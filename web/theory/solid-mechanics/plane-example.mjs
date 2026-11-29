@@ -10,6 +10,8 @@
 import assert from "node:assert/strict";
 import {
   kirschReference,
+  kirschStress,
+  kirschTraction,
   lameReference,
   planeStrainD,
   planeStressD,
@@ -93,6 +95,27 @@ const kirsch = kirschReference({ tension: 100, young: 210000, poisson: 0.3 });
 close(kirsch.hoopAtTop, 300, "Kirsch 3S");
 close(kirsch.hoopAtSide, -100, "Kirsch −S");
 close(kirsch.ezzAtTop, (-0.3 * 300) / 210000, "Kirsch εzz at the top");
+// The field the evidence loads and the figure draws agrees with it: σθθ at
+// the hole is 3S and −S, the hole is traction-free, and far away the field
+// is the remote tension, σrr = S cos²θ; at r = 10⁶ mm the hole's terms,
+// of order S(a/r)², are about 10⁻⁸ MPa.
+const load = { hole: 10, tension: 100 };
+close(kirschStress(load, 10, Math.PI / 2)[1], kirsch.hoopAtTop, "field 3S");
+close(kirschStress(load, 10, 0)[1], kirsch.hoopAtSide, "field −S");
+for (const angle of [0, 0.3, 1.1, Math.PI / 2]) {
+  const [radial, , shear] = kirschStress(load, 10, angle);
+  close(radial, 0, `hole σrr at θ = ${angle}`, 1e-12);
+  close(shear, 0, `hole τrθ at θ = ${angle}`, 1e-12);
+  close(
+    kirschStress(load, 1e6, angle)[0],
+    100 * Math.cos(angle) ** 2,
+    `remote σrr at θ = ${angle}`,
+    1e-6,
+  );
+  const [tx, ty] = kirschTraction(load, 1e6, angle);
+  close(tx, 100 * Math.cos(angle), `remote traction x at θ = ${angle}`, 1e-6);
+  close(ty, 0, `remote traction y at θ = ${angle}`, 1e-6);
+}
 
 // Lamé with a = 50, b = 100, p = 10: A = 10/3, B = 100000/3.
 const lame = lameReference({

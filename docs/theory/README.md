@@ -220,8 +220,10 @@ bun theory/solid-mechanics/plane-evidence.mjs
 The first checks the D matrices against the 3D law and the closed-form Kirsch
 and Lamé values. The second re-solves every case and compares each number with
 the record. Record with `--report` after committing the solver and script
-changes. The article's source links pin `planeRevision` in
-`web/theory/solid-mechanics/sources.mjs`. Review the article when changing the
+changes. The closed forms live in `plane-formulas.mjs`, the meshes in
+`plane-meshes.mjs` and the record's loader in `plane-record.mjs`; the article,
+its figures and both programs share them. Source links use the solid-mechanics
+`revision` in `web/theory/solid-mechanics/sources.mjs`. Review the article when changing the
 2D D matrices, elements, quadrature, edge loads, stress recovery, the material
 range checks, the 2D basis or how out-of-plane loads are handled.
 

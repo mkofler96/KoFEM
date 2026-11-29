@@ -12,18 +12,18 @@
     <link rel="icon" type="image/svg+xml" href="/kofem_logo.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
-    <title>Plane stress and plane strain in FEM: D matrices and limits | KoFEM</title>
+    <title>Plane stress and plane strain: D matrices, limits | KoFEM</title>
     <meta name="description" content="When plane stress and plane strain hold, how 3D Hooke's law reduces to their D matrices, the 2D triangle stiffness, how KoFEM builds a 2D model, and Kirsch and Lamé checks." />
     <link rel="canonical" href="https://kofem.org/theory/solid-mechanics/plane-stress-and-plane-strain/" />
     <meta name="robots" content="index, follow" />
 
     <meta property="og:type" content="article" />
-    <meta property="og:title" content="Plane stress and plane strain in FEM: D matrices and limits | KoFEM" />
+    <meta property="og:title" content="Plane stress and plane strain: D matrices, limits | KoFEM" />
     <meta property="og:description" content="When plane stress and plane strain hold, how 3D Hooke's law reduces to their D matrices, the 2D triangle stiffness, how KoFEM builds a 2D model, and Kirsch and Lamé checks." />
     <meta property="og:url" content="https://kofem.org/theory/solid-mechanics/plane-stress-and-plane-strain/" />
     <meta property="og:image" content="https://kofem.org/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Plane stress and plane strain in FEM: D matrices and limits | KoFEM" />
+    <meta name="twitter:title" content="Plane stress and plane strain: D matrices, limits | KoFEM" />
     <meta name="twitter:description" content="When plane stress and plane strain hold, how 3D Hooke's law reduces to their D matrices, the 2D triangle stiffness, how KoFEM builds a 2D model, and Kirsch and Lamé checks." />
     <meta name="twitter:image" content="https://kofem.org/og-image.png" />
 
@@ -1135,7 +1135,7 @@
       40 × 8 cells, cut either with alternating diagonals or all
       along the same diagonal.</p>
     <figure class="theory-figure full" id="figure-plane-locking">
-      <a href="/theory/figures/plane-locking.svg" class="figure-link"><picture class="figure-image"><source srcset="/theory/figures/plane-locking.svg" type="image/svg+xml" /><img src="/theory/figures/plane-locking.png" width="720" height="345" alt="Tip deflection of a plane-strain cantilever strip, as a share of a fine quadratic reference, for Poisson's ratios 0.3, 0.45, 0.49, 0.499 and 0.4999, on three meshes with the same nodes. Quadratic triangles stay near 97 to 100 percent. Linear triangles with alternating diagonals fall slowly from about 92 to 90 percent. Linear triangles with every cell cut the same way fall from about 90 percent to under 4 percent: they lock." loading="lazy" decoding="async" /></picture></a>
+      <a href="/theory/figures/plane-locking.svg" class="figure-link"><picture class="figure-image"><source srcset="/theory/figures/plane-locking.svg" type="image/svg+xml" /><img src="/theory/figures/plane-locking.png" width="720" height="345" alt="Tip deflection of a plane-strain cantilever strip, as a share of a fine quadratic reference, for Poisson's ratios 0.3, 0.45, 0.49, 0.499, 0.4999, on three meshes with the same nodes. Quadratic triangles go from 100 percent to 97 percent. Linear triangles with alternating diagonals go from 92 percent to 90 percent. Linear triangles with every cell cut the same way go from 90 percent to 3 percent. Only the last mesh locks." loading="lazy" decoding="async" /></picture></a>
       <figcaption>Tip deflection of a plane-strain cantilever as a share of a fine quadratic reference, on three meshes with the same nodes. Linear triangles cut along one diagonal lock as Poisson’s ratio approaches ½.</figcaption>
     </figure>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Tip deflection of the plane-strain cantilever: reference (mm) and each mesh as a share of it; scroll horizontally if needed"><table>

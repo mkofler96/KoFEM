@@ -3,10 +3,11 @@
 
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
 import { figure } from "../figures/index.mjs";
-import { planeEvidence, planeSource } from "./sources.mjs";
+import { source } from "./sources.mjs";
+import { loadPlaneRecord } from "./plane-record.mjs";
 import { kirschReference, lameReference } from "./plane-formulas.mjs";
 
-const record = planeEvidence;
+const record = loadPlaneRecord();
 // Negative values take a true minus sign, as in the equations.
 const number = (value, digits = 5) =>
   Number(value.toPrecision(digits))
@@ -94,18 +95,17 @@ const lockingRows = poissons.map((nu) => {
   ];
 });
 const lastNu = poissons.at(-1);
-const uniformShare =
-  (100 *
-    stripRun(lastNu, (run) => run.order === 1 && run.diagonals === "uniform")
-      .tipDeflection) /
+// Tip deflection at the last ν as a percentage of the reference.
+const lastShare = (pick) =>
+  (100 * stripRun(lastNu, pick).tipDeflection) /
   stripRun(lastNu, isReference).tipDeflection;
+const uniformShare = lastShare(
+  (run) => run.order === 1 && run.diagonals === "uniform",
+);
 const cylinderLinear = record.locking.cylinder.find(
   (run) => run.order === 1 && run.poisson === lastNu,
 );
 const cylinderExact = lameReference({ ...lameInput, poisson: lastNu });
-const lastShare = (pick) =>
-  (100 * stripRun(lastNu, pick).tipDeflection) /
-  stripRun(lastNu, isReference).tipDeflection;
 const alternatingLoss =
   100 - lastShare((run) => run.order === 1 && run.diagonals === "alternating");
 const quadraticLoss =
@@ -117,7 +117,7 @@ const [linearStrip] = strip.filter((run) => run.order === 1);
 
 export default {
   slug: "solid-mechanics/plane-stress-and-plane-strain",
-  searchTitle: "Plane stress and plane strain in FEM: D matrices and limits",
+  searchTitle: "Plane stress and plane strain: D matrices, limits",
   description:
     "When plane stress and plane strain hold, how 3D Hooke's law reduces to their D matrices, the 2D triangle stiffness, how KoFEM builds a 2D model, and Kirsch and Lamé checks.",
   sections: [
@@ -325,7 +325,7 @@ export default {
         the domain is the face itself. For a cut plane, it is the body's
         cross-section in that plane, which may have holes and several pieces.
         The domain is meshed with triangles, with the body's element size
-        (${planeSource("engine/cpp/plane_basis.h", 56, "plane_basis.h")}).
+        (${source("engine/cpp/plane_basis.h", 56, "plane_basis.h")}).
         A plane that misses the body, lies on one of its faces, or a face that
         is not planar is refused with an error that names it.</li>
       <li><strong>The plane's frame.</strong> The basis also fixes an orthonormal
@@ -333,13 +333,13 @@ export default {
         ${tex("u × v")}. For a face, the normal points out of the material; for a
         cut plane, it is the normal as given. The solver projects every mesh
         node onto ${tex("(u, v)")} and refuses a node that lies off the plane
-        (${planeSource("crates/kofem-fem/src/plane/mesh.rs", 508, "mesh.rs")}). Displacements,
+        (${source("crates/kofem-fem/src/plane/mesh.rs", 508, "mesh.rs")}). Displacements,
         stresses, loads and supports are all in this frame; on this page
         ${tex("x")} and ${tex("y")} stand for ${tex("u")} and ${tex("v")}.</li>
       <li><strong>Thickness and depth.</strong> Every 2D model needs
         ${tex("t > 0")} in mm: the plate thickness under plane stress, the depth of
         the slice under plane strain
-        (${planeSource("crates/kofem-fem/src/plane/mesh.rs", 191, "mesh.rs")}). When the body
+        (${source("crates/kofem-fem/src/plane/mesh.rs", 191, "mesh.rs")}). When the body
         is a prism along the plane's normal, the basis also reports its extent
         along the normal, which is the natural thickness or depth.</li>
       <li><strong>The idealisation.</strong> Plane stress or plane strain picks
@@ -538,25 +538,25 @@ export default {
     <h2 id="implementation">KoFEM implementation</h2>
     <ul>
       <li>The two D matrices are in
-        ${planeSource("crates/kofem-fem/src/plane/mesh.rs", 103, "PlaneMaterial::d_matrix")}.
+        ${source("crates/kofem-fem/src/plane/mesh.rs", 103, "PlaneMaterial::d_matrix")}.
         The material check refuses ${tex("E ≤ 0")}, and ${tex("ν")} outside
         ${tex("(-1, 0.5]")} under plane stress or outside ${tex("(-1, 0.5)")} under plane
-        strain (${planeSource("crates/kofem-fem/src/plane/mesh.rs", 52, "mesh.rs")}).</li>
+        strain (${source("crates/kofem-fem/src/plane/mesh.rs", 52, "mesh.rs")}).</li>
       <li>The area-coordinate gradients, ${tex("\\mathbf{B}")}, the quadrature rules and
         ${tex("t\\int\\mathbf{B}^T\\mathbf{D}\\mathbf{B}\\,dA")} are in
-        ${planeSource("crates/kofem-fem/src/plane/element.rs", 107, "element.rs")}; assembly
-        is in ${planeSource("crates/kofem-fem/src/plane/solve.rs", 42, "solve.rs")}.</li>
+        ${source("crates/kofem-fem/src/plane/element.rs", 107, "element.rs")}; assembly
+        is in ${source("crates/kofem-fem/src/plane/solve.rs", 42, "solve.rs")}.</li>
       <li>Edge forces, pressures and their nodal shares are in
-        ${planeSource("crates/kofem-fem/src/plane/load_case.rs", 224, "load_case.rs")}.</li>
+        ${source("crates/kofem-fem/src/plane/load_case.rs", 224, "load_case.rs")}.</li>
       <li>Stress recovery, ${tex("σ_{zz}")} and ${tex("ε_{zz}")}, von Mises and the principal
-        stresses are in ${planeSource("crates/kofem-fem/src/plane/stress.rs", 74, "stress.rs")}.</li>
+        stresses are in ${source("crates/kofem-fem/src/plane/stress.rs", 74, "stress.rs")}.</li>
       <li>The system is solved by conjugate gradients with an incomplete-Cholesky
         preconditioner, to a relative residual of ${exponent(1e-10, 1)}
-        (${planeSource("web/src/lib/solve/planeRust.ts", 91, "planeRust.ts")}); the
+        (${source("web/src/lib/solve/planeRust.ts", 91, "planeRust.ts")}); the
         <a href="/theory/numerical-methods/linear-solve/">Linear solve</a> page explains the
         stopping rule.</li>
       <li>The 2D basis, its frame and the prism depth come from the geometry
-        engine (${planeSource("engine/cpp/plane_basis.cpp", 351, "plane_basis.cpp")}).</li>
+        engine (${source("engine/cpp/plane_basis.cpp", 351, "plane_basis.cpp")}).</li>
     </ul>
     <p>Quadratic triangles place their midpoint nodes at the midpoints of
       straight edges, so a curved boundary is approximated by straight

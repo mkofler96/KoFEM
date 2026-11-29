@@ -13,12 +13,13 @@
 // (crates/kofem-fem/tests/plane_analytical.rs and its plane_support mesh
 // fixture), rebuilt here on the same structured meshes, plus the same
 // cylinder at Poisson's ratios approaching 0.5 for the locking section.
-// The meshes are built in JavaScript because the Theory Guide's evidence
-// programs run in node against the shipped module and its TypeScript driver;
-// there is no Rust entry point that builds a test mesh for them.
+// The meshes (plane-meshes.mjs) are built in JavaScript because the Theory
+// Guide's evidence programs run in node against the shipped module and its
+// TypeScript driver; there is no Rust entry point that builds a test mesh
+// for them.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { femModuleId } from "../../../examples/validation/lib/provenance.mjs";
 import { rustFem } from "../../../examples/validation/lib/solver.mjs";
@@ -26,9 +27,16 @@ import {
   PLANE_STRESS_STRIDE,
   solvePlaneInRust,
 } from "../../src/lib/solve/planeRust.ts";
+import {
+  kirschDisplacement,
+  kirschReference,
+  kirschTraction,
+  lameReference,
+} from "./plane-formulas.mjs";
+import { quarterAnnulus, rectangle } from "./plane-meshes.mjs";
+import { loadPlaneRecord, planeRecordUrl } from "./plane-record.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const recordFile = new URL("../../public/theory/plane.json", import.meta.url);
 const report = process.argv.includes("--report");
 const git = (...args) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -54,86 +62,6 @@ const embed = (points) =>
     ),
   );
 
-// Quarter annulus a ≤ r ≤ b, 0 ≤ θ ≤ 90°, of `radial` × `around` cells,
-// graded geometrically towards r = a (outermost over innermost cell =
-// `grading`), each cell split in two with alternating diagonals: the
-// quarter_annulus fixture of the Rust tests.
-function quarterAnnulus(inner, outer, radial, around, grading) {
-  const ratio = grading ** (1 / Math.max(radial - 1, 1));
-  const first =
-    Math.abs(ratio - 1) < 1e-12
-      ? (outer - inner) / radial
-      : ((outer - inner) * (ratio - 1)) / (ratio ** radial - 1);
-  const radii = [inner];
-  for (let k = 0; k < radial; k++) radii.push(radii[k] + first * ratio ** k);
-  radii[radial] = outer;
-  const points = [];
-  for (const radius of radii)
-    for (let i = 0; i <= around; i++) {
-      const angle = ((Math.PI / 2) * i) / around;
-      points.push([radius * Math.cos(angle), radius * Math.sin(angle)]);
-    }
-  const id = (i, j) => j * (around + 1) + i;
-  const triangles = [];
-  for (let j = 0; j < radial; j++)
-    for (let i = 0; i < around; i++) {
-      const [lowLeft, lowRight] = [id(i, j), id(i + 1, j)];
-      const [highRight, highLeft] = [id(i + 1, j + 1), id(i, j + 1)];
-      triangles.push(
-        ...((i + j) % 2 === 0
-          ? [lowLeft, lowRight, highRight, lowLeft, highRight, highLeft]
-          : [lowLeft, lowRight, highLeft, lowRight, highRight, highLeft]),
-      );
-    }
-  const range = (count) => Array.from({ length: count }, (_, k) => k);
-  return {
-    points,
-    triangles,
-    // θ = 0 (y = 0), θ = 90° (x = 0), the bore and the outer arc.
-    theta0: range(radial).map((j) => [id(0, j), id(0, j + 1)]),
-    theta90: range(radial).map((j) => [id(around, j), id(around, j + 1)]),
-    inner: range(around).map((i) => [id(i, 0), id(i + 1, 0)]),
-    outerArc: range(around).map((i) => [id(i, radial), id(i + 1, radial)]),
-    vertexAt: ([u, v]) => {
-      const index = points.findIndex(
-        (p) => Math.abs(p[0] - u) < 1e-9 && Math.abs(p[1] - v) < 1e-9,
-      );
-      if (index < 0) throw new Error(`No vertex at (${u}, ${v})`);
-      return index;
-    },
-  };
-}
-
-// A `width` × `height` rectangle from (0, 0) of nx × ny cells: split as the
-// annulus with alternating diagonals (the rectangle fixture of the Rust
-// tests, undistorted), or with every cell cut along the same diagonal.
-function rectangle(nx, ny, width, height, diagonals) {
-  const points = [];
-  for (let j = 0; j <= ny; j++)
-    for (let i = 0; i <= nx; i++)
-      points.push([(width * i) / nx, (height * j) / ny]);
-  const id = (i, j) => j * (nx + 1) + i;
-  const triangles = [];
-  for (let j = 0; j < ny; j++)
-    for (let i = 0; i < nx; i++) {
-      const [lowLeft, lowRight] = [id(i, j), id(i + 1, j)];
-      const [highRight, highLeft] = [id(i + 1, j + 1), id(i, j + 1)];
-      triangles.push(
-        ...(diagonals === "uniform" || (i + j) % 2 === 0
-          ? [lowLeft, lowRight, highRight, lowLeft, highRight, highLeft]
-          : [lowLeft, lowRight, highLeft, lowRight, highRight, highLeft]),
-      );
-    }
-  const range = (count) => Array.from({ length: count }, (_, k) => k);
-  return {
-    points,
-    triangles,
-    left: range(ny).map((j) => [id(0, j), id(0, j + 1)]),
-    right: range(ny).map((j) => [id(nx, j), id(nx, j + 1)]),
-    tip: id(nx, Math.floor(ny / 2)),
-  };
-}
-
 const fem = await rustFem();
 const quiet = () => undefined;
 // The Rust tests' iteration cap. Nearly incompressible plane strain is badly
@@ -147,7 +75,7 @@ const refuseMore = async () => {
 };
 
 async function solve(grid, idealisation, order, poisson, edgeGroups, rest) {
-  const result = await solvePlaneInRust(
+  return solvePlaneInRust(
     fem,
     {
       idealisation,
@@ -167,7 +95,6 @@ async function solve(grid, idealisation, order, poisson, edgeGroups, rest) {
     refuseMore,
     quiet,
   );
-  return result;
 }
 
 // The stress state at a vertex: the mean of the corner states of the
@@ -191,31 +118,7 @@ function nodalState(grid, result, vertex) {
 // ── Kirsch: a hole of radius a in a plate under remote tension S ──────────
 const KIRSCH = { hole: 10, outer: 100, tension: 100, grading: 12 };
 
-function kirschStress(radius, angle) {
-  const ratio = (KIRSCH.hole / radius) ** 2;
-  const half = KIRSCH.tension / 2;
-  const [sin, cos] = [Math.sin(2 * angle), Math.cos(2 * angle)];
-  return [
-    half * (1 - ratio) + half * (1 - 4 * ratio + 3 * ratio * ratio) * cos,
-    half * (1 + ratio) - half * (1 + 3 * ratio * ratio) * cos,
-    -half * (1 + 2 * ratio - 3 * ratio * ratio) * sin,
-  ];
-}
-
-function kirschDisplacement(radius, angle) {
-  const mu = YOUNG / (2 * (1 + POISSON));
-  const kappa = (3 - POISSON) / (1 + POISSON);
-  const scale = KIRSCH.tension / (4 * mu);
-  const [a2, a4] = [KIRSCH.hole ** 2, KIRSCH.hole ** 4];
-  const [sin, cos] = [Math.sin(2 * angle), Math.cos(2 * angle)];
-  return [
-    scale *
-      (radius * ((kappa - 1) / 2 + cos) +
-        (a2 / radius) * (1 + (1 + kappa) * cos) -
-        (a4 / radius ** 3) * cos),
-    scale * (((1 - kappa) * a2) / radius - radius - a4 / radius ** 3) * sin,
-  ];
-}
+const kirschLoad = { ...KIRSCH, young: YOUNG, poisson: POISSON };
 
 // 5-point Gauss–Legendre on [−1, 1].
 const GAUSS5 = [
@@ -249,9 +152,7 @@ async function kirsch(order, radial, around) {
     const total = [0, 0];
     for (const [abscissa, weight] of GAUSS5) {
       const angle = first + half * (1 + abscissa);
-      const [srr, , srt] = kirschStress(KIRSCH.outer, angle);
-      const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
-      const traction = [srr * cos - srt * sin, srr * sin + srt * cos];
+      const traction = kirschTraction(kirschLoad, KIRSCH.outer, angle);
       for (const k of [0, 1])
         total[k] +=
           weight * traction[k] * KIRSCH.outer * Math.abs(half) * THICKNESS;
@@ -283,7 +184,7 @@ async function kirsch(order, radial, around) {
     const x = at.reduce((sum, value, axis) => sum + value * FRAME.u[axis], 0);
     const y = at.reduce((sum, value, axis) => sum + value * FRAME.v[axis], 0);
     const [radius, angle] = [Math.hypot(x, y), Math.atan2(y, x)];
-    const [ur, ut] = kirschDisplacement(radius, angle);
+    const [ur, ut] = kirschDisplacement(kirschLoad, radius, angle);
     const exact = [
       ur * Math.cos(angle) - ut * Math.sin(angle),
       ur * Math.sin(angle) + ut * Math.cos(angle),
@@ -423,18 +324,16 @@ for (const poisson of LOCKING_POISSON) {
 const relative = (measured, reference) =>
   Math.abs(measured - reference) / Math.abs(reference);
 const [kirschQuadratic, kirschLinear] = record.kirsch.runs;
-assert.ok(relative(kirschQuadratic.hoopAtTop, 3 * KIRSCH.tension) < 0.02);
-assert.ok(relative(kirschQuadratic.hoopAtSide, -KIRSCH.tension) < 0.02);
-assert.ok(relative(kirschLinear.hoopAtTop, 3 * KIRSCH.tension) < 0.03);
-assert.ok(relative(kirschLinear.hoopAtSide, -KIRSCH.tension) < 0.06);
-const lameA =
-  (LAME.pressure * LAME.inner ** 2) / (LAME.outer ** 2 - LAME.inner ** 2);
-const lameB = lameA * LAME.outer ** 2;
-const lameHoop = lameA + lameB / LAME.inner ** 2;
+const kirschExact = kirschReference(kirschLoad);
+assert.ok(relative(kirschQuadratic.hoopAtTop, kirschExact.hoopAtTop) < 0.02);
+assert.ok(relative(kirschQuadratic.hoopAtSide, kirschExact.hoopAtSide) < 0.02);
+assert.ok(relative(kirschLinear.hoopAtTop, kirschExact.hoopAtTop) < 0.03);
+assert.ok(relative(kirschLinear.hoopAtSide, kirschExact.hoopAtSide) < 0.06);
+const lameExact = lameReference({ ...LAME, young: YOUNG, poisson: POISSON });
 for (const run of record.lame.runs) {
   const tolerance = run.order === 2 ? 0.01 : 0.03;
-  assert.ok(relative(run.hoop, lameHoop) < tolerance, "Lamé σθθ");
-  assert.ok(relative(run.radial, -LAME.pressure) < tolerance, "Lamé σrr");
+  assert.ok(relative(run.hoop, lameExact.hoop) < tolerance, "Lamé σθθ");
+  assert.ok(relative(run.radial, lameExact.radial) < tolerance, "Lamé σrr");
 }
 
 /** Every number in the record, by its path. */
@@ -449,7 +348,7 @@ function flatten(value, path = "", out = new Map()) {
 }
 
 if (!report) {
-  const committed = JSON.parse(readFileSync(recordFile, "utf8"));
+  const committed = loadPlaneRecord();
   const expected = flatten({
     material: committed.material,
     kirsch: committed.kirsch,
@@ -484,7 +383,7 @@ if (!report) {
 }
 
 writeFileSync(
-  recordFile,
+  planeRecordUrl,
   `${JSON.stringify(
     {
       sourceRevision: git("rev-parse", "HEAD"),
@@ -496,4 +395,4 @@ writeFileSync(
     2,
   )}\n`,
 );
-console.log(`Recorded ${fileURLToPath(recordFile)}.`);
+console.log(`Recorded ${fileURLToPath(planeRecordUrl)}.`);

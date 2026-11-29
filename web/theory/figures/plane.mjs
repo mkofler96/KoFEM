@@ -6,7 +6,9 @@
 // from the same graded quarter annulus the evidence solves, coarsened), and
 // the locking study from the recorded solves (public/theory/plane.json).
 
-import { readFileSync } from "node:fs";
+import { kirschTraction } from "../solid-mechanics/plane-formulas.mjs";
+import { quarterAnnulus } from "../solid-mechanics/plane-meshes.mjs";
+import { loadPlaneRecord } from "../solid-mechanics/plane-record.mjs";
 import {
   arrow,
   doubleArrow,
@@ -19,12 +21,7 @@ import {
   text,
 } from "./svg.mjs";
 
-const record = JSON.parse(
-  readFileSync(
-    new URL("../../public/theory/plane.json", import.meta.url),
-    "utf8",
-  ),
-);
+const record = loadPlaneRecord();
 
 // ── The two idealisations ────────────────────────────────────────────────
 
@@ -143,22 +140,6 @@ function idealisations() {
 
 // ── The quarter models of the worked example ─────────────────────────────
 
-// The graded quarter annulus of plane-evidence.mjs, as (u, v) points by
-// radius index j and angle index i.
-function quarterAnnulus(inner, outer, radial, around, grading) {
-  const ratio = grading ** (1 / Math.max(radial - 1, 1));
-  const first = ((outer - inner) * (ratio - 1)) / (ratio ** radial - 1);
-  const radii = [inner];
-  for (let k = 0; k < radial; k++) radii.push(radii[k] + first * ratio ** k);
-  radii[radial] = outer;
-  return radii.map((radius) =>
-    Array.from({ length: around + 1 }, (_, i) => {
-      const angle = ((Math.PI / 2) * i) / around;
-      return [radius * Math.cos(angle), radius * Math.sin(angle)];
-    }),
-  );
-}
-
 function meshLines(rings, map) {
   const parts = [];
   const radial = rings.length - 1;
@@ -213,13 +194,14 @@ function quarterModels() {
   const kirsch = record.kirsch;
   const k = 1.8;
   const K = ([u, v]) => [70 + k * u, 250 - k * v];
+  // The evidence's quarter annulus on a coarse 6 × 8 grid.
   const kirschRings = quarterAnnulus(
     kirsch.hole,
     kirsch.outer,
     6,
     8,
     kirsch.grading,
-  );
+  ).rings;
   parts.push(
     region(kirschRings, K),
     meshLines(kirschRings, K),
@@ -229,14 +211,8 @@ function quarterModels() {
   // The exact Kirsch traction σ·n on the outer arc, drawn to scale.
   for (let i = 0; i <= 8; i++) {
     const angle = ((Math.PI / 2) * i) / 8;
-    const ratio = (kirsch.hole / kirsch.outer) ** 2;
-    const half = kirsch.tension / 2;
-    const [s2, c2] = [Math.sin(2 * angle), Math.cos(2 * angle)];
-    const srr =
-      half * (1 - ratio) + half * (1 - 4 * ratio + 3 * ratio ** 2) * c2;
-    const srt = -half * (1 + 2 * ratio - 3 * ratio ** 2) * s2;
+    const traction = kirschTraction(kirsch, kirsch.outer, angle);
     const [s, c] = [Math.sin(angle), Math.cos(angle)];
-    const traction = [srr * c - srt * s, srr * s + srt * c];
     const base = [kirsch.outer * c, kirsch.outer * s];
     const length = Math.hypot(...traction);
     if (length < 0.08 * kirsch.tension) continue;
@@ -267,7 +243,13 @@ function quarterModels() {
   // Lamé: a = 50, b = 100 mm, drawn 1.8 px/mm.
   const lame = record.lame;
   const L = ([u, v]) => [480 + k * u, 250 - k * v];
-  const lameRings = quarterAnnulus(lame.inner, lame.outer, 4, 8, lame.grading);
+  const lameRings = quarterAnnulus(
+    lame.inner,
+    lame.outer,
+    4,
+    8,
+    lame.grading,
+  ).rings;
   parts.push(
     region(lameRings, L),
     meshLines(lameRings, L),
@@ -303,10 +285,12 @@ function quarterModels() {
 
 // ── Locking study ─────────────────────────────────────────────────────────
 
-function locking() {
+// Tip deflection over the 80 × 8 quadratic reference, per ν, for the three
+// meshes with the same 41 × 9 nodes.
+function lockingSeries() {
   const runs = record.locking.strip;
   const ratios = (pick) =>
-    record.locking.strip
+    runs
       .filter((run) => run.order === 2 && run.cells[0] === 80)
       .map((reference) => {
         const run = runs.find(
@@ -315,15 +299,17 @@ function locking() {
         );
         return [reference.poisson, run.tipDeflection / reference.tipDeflection];
       });
-  const series = [
+  return [
     {
       label: "quadratic, 20 × 4 cells",
+      name: "Quadratic triangles",
       cls: "accent",
       colour: palette.accent,
       points: ratios((run) => run.order === 2 && run.cells[0] === 20),
     },
     {
       label: "linear, alternating diagonals",
+      name: "Linear triangles with alternating diagonals",
       cls: "accent3",
       colour: palette.accent3,
       points: ratios(
@@ -332,11 +318,28 @@ function locking() {
     },
     {
       label: "linear, uniform diagonals",
+      name: "Linear triangles with every cell cut the same way",
       cls: "accent2",
       colour: palette.accent2,
       points: ratios((run) => run.order === 1 && run.diagonals === "uniform"),
     },
   ];
+}
+
+// The chart's alt text, from the same recorded ratios as the chart.
+function lockingAlt() {
+  const series = lockingSeries();
+  const poissons = series[0].points.map(([poisson]) => poisson);
+  const share = (ratio) => `${Math.round(100 * ratio)} percent`;
+  const trends = series.map(
+    ({ name, points }) =>
+      `${name} go from ${share(points[0][1])} to ${share(points.at(-1)[1])}.`,
+  );
+  return `Tip deflection of a plane-strain cantilever strip, as a share of a fine quadratic reference, for Poisson's ratios ${poissons.join(", ")}, on three meshes with the same nodes. ${trends.join(" ")} Only the last mesh locks.`;
+}
+
+function locking() {
+  const series = lockingSeries();
   const poissons = series[0].points.map(([poisson]) => poisson);
   const X = (index) => 100 + (index * 430) / (poissons.length - 1);
   const Y = scale([0, 1], [290, 50]);
@@ -406,7 +409,7 @@ export default [
     id: "plane-locking",
     title:
       "Tip deflection of a plane-strain cantilever as ν approaches one half",
-    alt: "Tip deflection of a plane-strain cantilever strip, as a share of a fine quadratic reference, for Poisson's ratios 0.3, 0.45, 0.49, 0.499 and 0.4999, on three meshes with the same nodes. Quadratic triangles stay near 97 to 100 percent. Linear triangles with alternating diagonals fall slowly from about 92 to 90 percent. Linear triangles with every cell cut the same way fall from about 90 percent to under 4 percent: they lock.",
+    alt: lockingAlt(),
     width: 720,
     height: 345,
     body: locking(),
