@@ -58,11 +58,7 @@ export function analyticsSnippet(gaId: string | undefined): string {
   return `
     <!-- Google Analytics (gtag.js) — loaded only after explicit consent. -->
     <style>
-      /* The banner lands on every page, so it takes the page's own font and
-         tokens: --bg, --border and --accent exist under those names in both
-         web/public/site.css and the app's Panel.module.css, and follow each
-         page's theme. Only the text colour is named differently (--text on
-         the public site, --ink in the app). */
+      /* Every page's theme tokens, so the banner follows the page. */
       #kofem-cookie-consent {
         position: fixed;
         left: 16px;
@@ -78,7 +74,7 @@ export function analyticsSnippet(gaId: string | undefined): string {
         padding: 16px 18px;
         border-radius: 12px;
         background: var(--bg);
-        color: var(--text, var(--ink));
+        color: var(--text);
         border: 1px solid var(--border);
         font-family: inherit;
         font-size: 13.5px;

@@ -12,10 +12,7 @@ import {
 import { openTree } from "./fixtures/tree";
 
 // The consent-gated GA4 loader (vite-analytics.ts) and the product events
-// behind it (src/lib/analytics.ts). The test build carries no measurement ID,
-// so each page's HTML gets one the way the Docker entrypoint fills it in, and
-// Google's endpoints are stubbed: nothing here talks to Google, and every
-// request that would have is recorded.
+// behind it (src/lib/analytics.ts).
 
 const PAGES = [
   "/",

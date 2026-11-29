@@ -3,11 +3,10 @@
 
 import type { Page } from "@playwright/test";
 
-// The test build carries no measurement ID, so each page's HTML gets one the
-// way the Docker entrypoint fills it in, and Google's endpoints are stubbed.
 export const GA_ID = "G-TEST000000";
 
-// Enable the loader on every page and record what would have gone to Google.
+// Fill in the measurement ID the test build lacks, stub Google and record what
+// would have gone to it.
 export async function withAnalytics(page: Page): Promise<string[]> {
   const googleRequests: string[] = [];
   await page.route(

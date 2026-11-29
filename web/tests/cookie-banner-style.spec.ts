@@ -5,16 +5,19 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { withAnalytics } from "./fixtures/analytics";
 
-// The consent banner (vite-analytics.ts) is injected verbatim into every page,
-// so it takes its font and colours from the page it lands on: the public
-// site's dark landing page, an example page in its light default and its dark
-// theme, and the light app. WCAG AA asks 4.5:1 for text.
-
 const THEMES = [
-  { name: "landing, dark", path: "/", dark: false },
-  { name: "example, light", path: "/examples/axial-bar/", dark: false },
-  { name: "example, dark", path: "/examples/axial-bar/", dark: true },
-  { name: "app, light", path: "/app/", dark: false },
+  { name: "landing, dark", path: "/", storedDarkTheme: false },
+  {
+    name: "example, light",
+    path: "/examples/axial-bar/",
+    storedDarkTheme: false,
+  },
+  {
+    name: "example, dark",
+    path: "/examples/axial-bar/",
+    storedDarkTheme: true,
+  },
+  { name: "app, light", path: "/app/", storedDarkTheme: false },
 ];
 
 interface BannerStyle {
@@ -55,7 +58,8 @@ function opaqueRgb(css: string): [number, number, number] {
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
-// Relative luminance and contrast ratio as WCAG 2.x defines them.
+// Relative luminance and contrast ratio as WCAG 2.x defines them; AA asks
+// 4.5:1 for text.
 function luminance(css: string): number {
   const [r, g, b] = opaqueRgb(css).map((channel) => {
     const unit = channel / 255;
@@ -72,7 +76,7 @@ function contrast(a: string, b: string): number {
 for (const theme of THEMES) {
   test(`cookie banner matches the page (${theme.name})`, async ({ page }) => {
     await withAnalytics(page);
-    if (theme.dark)
+    if (theme.storedDarkTheme)
       await page.addInitScript(() =>
         localStorage.setItem("kofem_docs_theme", "dark"),
       );
