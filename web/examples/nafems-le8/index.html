@@ -1027,7 +1027,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 7.5 mm maximum element size: 10,950 3-node shell triangles (OPT drilling membrane, DKT bending)</td></tr>
           <tr><th scope="row">Unknowns</th><td>5,611 nodes, 33,666 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-eed6ff3a8950); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-bad6ec1d3860</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-0ae74c378b7e); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-bad6ec1d3860</td></tr>
         </table>
       </div>
         <p>NAFEMS gives the dimensions in a figure: the cylinder radius, the
@@ -1058,7 +1058,7 @@
           <picture class="figure-image theme-light conv"><source srcset="/examples/nafems-le8/nafems-le8-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/nafems-le8/nafems-le8-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE8, curved shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/nafems-le8/nafems-le8-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/nafems-le8/nafems-le8-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE8, curved shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
         </figure>
-        <p>Rising towards the axisymmetric thin-shell solution it is checked against: 5.8 % below it at 10 mm, 2.4 to 2.9 % below from 7.5 to 5 mm. Only two facets meet at D on the cut, and how they are cut there sets the last half percent, so the curve is not monotone.</p>
+        <p>Rising towards the thin-shell solution it is checked against, though not monotonically: D sits on a steep flank of the stress.</p>
         <p>The read-out is a stress at a point on a shell of flat facets; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1118,16 +1118,10 @@
         thin-shell value is what they converge to; the difference from the
         target most likely lies in the geometry, which NAFEMS gives only as a
         figure.</p>
-        <p>KoFEM reads −2.43&nbsp;% from the thin-shell value. Along the
-        cut the facets follow its hoop stress closely, to 0.7&nbsp;% on
-        average over the knuckle. D is harder: it sits on the steep flank of
-        the knuckle's peak, where the stress falls by 3.6&nbsp;MPa per
-        millimetre, and only two facets meet there on the cut, so the value at
-        the node carries their straight-line extrapolation to the corner.
-        The mid-surface node at D also lies a fraction of a millimetre past D
-        along the meridian, which reads about 1&nbsp;% low. Both errors shrink
-        as the mesh is refined, but the first depends on how the two facets
-        are cut, so the convergence study does not fall monotonically.</p>
+        <p>KoFEM reads −2.43&nbsp;% from the thin-shell value. Its
+        facets track that solution to 0.7&nbsp;% along the knuckle; D sits on
+        a steep flank of the stress, so the value there converges slowly and
+        not monotonically.</p>
 
       <h2 id="reproduce">Reproduce</h2>
       <p>In the app: <a href="/app/?example=nafems-le8" data-testid="reproduce-open">open the model</a>, with its supports, loads and settings.</p>
@@ -1148,6 +1142,7 @@
       <ol class="refs">
         <li>NAFEMS, <cite>The Standard NAFEMS Benchmarks</cite>, publication TNSB, Rev. 3, National Agency for Finite Element Methods and Standards, 1990: linear elastic tests LE1–LE11.</li>
         <li>S. P. Timoshenko and J. N. Goodier, <cite>Theory of Elasticity</cite>, 3rd ed., McGraw-Hill, 1970.</li>
+        <li>C. A. Felippa, “A study of optimal membrane triangles with drilling freedoms”, <cite>Computer Methods in Applied Mechanics and Engineering</cite> 192 (2003) 2125–2168.</li>
       </ol>
       <p class="note" data-testid="disclaimer">
         KoFEM is research software and is not certified for safety-critical
