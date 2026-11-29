@@ -345,22 +345,6 @@ export const geometryMessages = defineMessages({
     es: "Tamaño máx. de elemento",
     pt: "Tamanho máx. do elemento",
   },
-  regionSizeTip: {
-    en: "Max element size for this region, in mm. Leave blank to use the size in the Mesh settings. It may be finer or coarser than that size.",
-    de: "Maximale Elementgröße für diesen Bereich in mm. Leer lassen, um die Größe aus den Netzeinstellungen zu verwenden. Sie darf feiner oder gröber als diese sein.",
-    fr: "Taille maximale d'élément pour cette région, en mm. Laissez vide pour utiliser la taille des réglages de maillage. Elle peut être plus fine ou plus grossière que celle-ci.",
-    it: "Dimensione massima degli elementi per questa regione, in mm. Lascia vuoto per usare la dimensione delle impostazioni mesh. Può essere più fine o più grossolana di quella.",
-    es: "Tamaño máximo de elemento para esta región, en mm. Déjalo vacío para usar el tamaño de los ajustes de malla. Puede ser más fino o más grueso que ese tamaño.",
-    pt: "Tamanho máximo do elemento para esta região, em mm. Deixe em branco para usar o tamanho das configurações de malha. Pode ser mais fino ou mais grosso que esse tamanho.",
-  },
-  meshSettingPlaceholder: {
-    en: (size: string) => `${size} (mesh setting)`,
-    de: (size: string) => `${size} (Netzeinstellung)`,
-    fr: (size: string) => `${size} (réglage du maillage)`,
-    it: (size: string) => `${size} (impostazione mesh)`,
-    es: (size: string) => `${size} (ajuste de malla)`,
-    pt: (size: string) => `${size} (configuração da malha)`,
-  },
   optimization: {
     en: "Optimization",
     de: "Optimierung",

@@ -15,7 +15,8 @@ import {
   isInternalInterface,
   unconnectedBodies,
 } from "../../lib/interfaces";
-import { bodyGroups } from "../../lib/regions";
+import { bodyGroups, solidName } from "../../lib/regions";
+import { listRefinements } from "../../lib/refinements";
 import {
   addSelection,
   MESH_ITEM_ID,
@@ -62,6 +63,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   const couplingGroups = useModelStore((s) => s.couplingGroups);
   const temperature = useModelStore((s) => s.temperature);
   const nodeCount = useModelStore((s) => s.nodes.length);
+  const faceSizes = useModelStore((s) => s.faceSizes);
   const meshType = useModelStore((s) =>
     s.nodes.length > 0 ? meshKind(s.elements) : null,
   );
@@ -134,8 +136,10 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
         label: m.name,
         color: m.color,
       })),
-      mesh:
-        meshType !== null
+      // The mesh, and its refinements under it (KOF-517); before there is a
+      // mesh the refinements stand on their own.
+      mesh: [
+        ...(meshType !== null
           ? [
               {
                 kind: "mesh" as const,
@@ -150,7 +154,25 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
                   : text.nodeCount(nodeCount.toLocaleString(intl)),
               },
             ]
-          : [],
+          : []),
+        ...listRefinements(faceSizes, properties).map((r, k): TreeItem =>
+          r.kind === "face"
+            ? {
+                kind: "faceRefinement",
+                id: r.key,
+                label: text.faceRefinement(k + 1),
+                detail: text.refinementFaces(r.size, r.faceIds.length),
+                nested: meshType !== null,
+              }
+            : {
+                kind: "bodyRefinement",
+                id: r.solidId,
+                label: solidName(properties, r.solidId),
+                detail: text.refinementSize(r.size),
+                nested: meshType !== null,
+              },
+        ),
+      ],
       boundary: [
         ...bcGroups.map((g) => ({
           kind: "bc" as const,
@@ -249,6 +271,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     couplingGroups,
     temperature,
     nodeCount,
+    faceSizes,
     meshType,
     meshOutOfDate,
     studies,
@@ -308,8 +331,11 @@ export function useTreeSelectionSync(): void {
       (i) =>
         !known.has(`${i.kind}:${i.id}`) &&
         // A boundary "+ Add" creates its own kind; materials have one kind.
-        // Interfaces are detected, never created by a form.
+        // Interfaces are detected, never created by a form. A refinement is
+        // made by its own form, whose Save returns to the mesh settings.
         i.kind !== "interface" &&
+        i.kind !== "faceRefinement" &&
+        i.kind !== "bodyRefinement" &&
         (target.kind === null || i.kind === target.kind),
     );
     // Import replaces the bodies wholesale and moves on to Mesh by itself.

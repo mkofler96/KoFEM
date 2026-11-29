@@ -52,12 +52,9 @@ test("a fresh import starts from a size computed for its own geometry (KOF-222)"
   const suggestedMin = parseFloat(await page.getByTestId(minSize).inputValue());
   expect(suggestedMin).toBeCloseTo(suggested / 10, 6);
 
-  // The panel says what the model is and what the size will cost, so an
-  // unbounded field is still an informed choice.
-  await expect(page.getByTestId("geometry-extent")).toContainText(
-    "1 × 1 × 1 mm",
-  );
-  await expect(page.getByTestId("geometry-extent")).toContainText("elements");
+  // The panel says what the size will cost, so an unbounded field is still
+  // an informed choice.
+  await expect(page.getByTestId("mesh-estimate")).toContainText("elements");
 });
 
 test("an unusable element size is refused with a specific message (KOF-222)", async ({

@@ -132,6 +132,8 @@ pub enum FemError {
     SectionInput { reason: String },
     #[error("field statistics: {reason}")]
     StatisticsInput { reason: String },
+    #[error("mesh statistics: {reason}")]
+    MeshStatisticsInput { reason: String },
     #[error("safety factor: {reason}")]
     SafetyFactorInput { reason: String },
     #[error("coupling {coupling}: {reason}")]

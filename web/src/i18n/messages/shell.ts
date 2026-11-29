@@ -270,6 +270,60 @@ export const shellMessages = defineMessages({
     es: "Material",
     pt: "Material",
   },
+  kindRefinement: {
+    en: "Refinement",
+    de: "Verfeinerung",
+    fr: "Raffinement",
+    it: "Raffinamento",
+    es: "Refinamiento",
+    pt: "Refinamento",
+  },
+  faceRefinement: {
+    en: (n: number) => `Refinement ${n}`,
+    de: (n: number) => `Verfeinerung ${n}`,
+    fr: (n: number) => `Raffinement ${n}`,
+    it: (n: number) => `Raffinamento ${n}`,
+    es: (n: number) => `Refinamiento ${n}`,
+    pt: (n: number) => `Refinamento ${n}`,
+  },
+  refinementFaces: {
+    en: (size: string, count: number) =>
+      `${size} mm · ${count} ${count === 1 ? "face" : "faces"}`,
+    de: (size: string, count: number) =>
+      `${size} mm · ${count} ${count === 1 ? "Fläche" : "Flächen"}`,
+    fr: (size: string, count: number) =>
+      `${size} mm · ${count} ${count === 1 ? "face" : "faces"}`,
+    it: (size: string, count: number) =>
+      `${size} mm · ${count} ${count === 1 ? "faccia" : "facce"}`,
+    es: (size: string, count: number) =>
+      `${size} mm · ${count} ${count === 1 ? "cara" : "caras"}`,
+    pt: (size: string, count: number) =>
+      `${size} mm · ${count} ${count === 1 ? "face" : "faces"}`,
+  },
+  refinementSize: {
+    en: (size: string) => `${size} mm`,
+    de: (size: string) => `${size} mm`,
+    fr: (size: string) => `${size} mm`,
+    it: (size: string) => `${size} mm`,
+    es: (size: string) => `${size} mm`,
+    pt: (size: string) => `${size} mm`,
+  },
+  addRefinement: {
+    en: "Add refinement",
+    de: "Verfeinerung hinzufügen",
+    fr: "Ajouter un raffinement",
+    it: "Aggiungi raffinamento",
+    es: "Añadir refinamiento",
+    pt: "Adicionar refinamento",
+  },
+  newRefinement: {
+    en: "New refinement",
+    de: "Neue Verfeinerung",
+    fr: "Nouveau raffinement",
+    it: "Nuovo raffinamento",
+    es: "Nuevo refinamiento",
+    pt: "Novo refinamento",
+  },
   kindMesh: {
     en: "Mesh",
     de: "Netz",

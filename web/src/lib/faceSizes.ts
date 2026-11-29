@@ -24,6 +24,38 @@ export function assignFaceSize(
   return [...kept, { faceIds: [...picked].sort((a, b) => a - b), size }];
 }
 
+// A face refinement (KOF-517) is one entry, named by its lowest face id: a face
+// belongs to one entry only, so no two entries share the key.
+export function faceRefinementKey(entry: FaceSize): number {
+  return Math.min(...entry.faceIds);
+}
+
+function refinementIndex(entries: FaceSize[], key: number): number {
+  const index = entries.findIndex((e) => faceRefinementKey(e) === key);
+  if (index < 0) throw new Error(tr(meshMessages).noRefinement(key));
+  return index;
+}
+
+// Save the faces and size of a refinement: a new one when `key` is null,
+// otherwise in place of the refinement `key` names.
+export function saveFaceRefinement(
+  entries: FaceSize[],
+  key: number | null,
+  faceIds: number[],
+  size: string,
+): FaceSize[] {
+  const rest = key === null ? entries : removeFaceRefinement(entries, key);
+  return assignFaceSize(rest, faceIds, size);
+}
+
+export function removeFaceRefinement(
+  entries: FaceSize[],
+  key: number,
+): FaceSize[] {
+  const index = refinementIndex(entries, key);
+  return entries.filter((_, i) => i !== index);
+}
+
 export function faceListLabel(faceIds: number[]): string {
   return tr(meshMessages).faceList(faceIds.length, faceIds.join(", "));
 }

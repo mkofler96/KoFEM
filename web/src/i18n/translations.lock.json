@@ -1807,14 +1807,6 @@
     "es": "9de039854477",
     "pt": "1f9e2e1519ac"
   },
-  "geometry.ts:geometryMessages.meshSettingPlaceholder": {
-    "en": "23bb55eb1936",
-    "de": "2d84edcdc1d3",
-    "fr": "e95cc65682e6",
-    "it": "aab3c531c03b",
-    "es": "f9ee07523297",
-    "pt": "b05914497fa6"
-  },
   "geometry.ts:geometryMessages.noFileToCombine": {
     "en": "9325fb59c9f5",
     "de": "84c308188a34",
@@ -1958,14 +1950,6 @@
     "it": "13f97853f3e6",
     "es": "ac757db5a43c",
     "pt": "5f59925b31a3"
-  },
-  "geometry.ts:geometryMessages.regionSizeTip": {
-    "en": "c9b29d34e772",
-    "de": "54f9ffab6d23",
-    "fr": "8047a315b708",
-    "it": "57a5e7bb709f",
-    "es": "43838bd36af5",
-    "pt": "236e0ed6a310"
   },
   "geometry.ts:geometryMessages.regions": {
     "en": "1589714e014b",
@@ -2519,6 +2503,14 @@
     "es": "5c9680027724",
     "pt": "2db2c9bc079f"
   },
+  "mesh.ts:meshMessages.addRefinement": {
+    "en": "d48ff0a9dc25",
+    "de": "a099f6b612ee",
+    "fr": "f1e244670e62",
+    "it": "2693ee52040f",
+    "es": "754c653c81c4",
+    "pt": "9293d589af09"
+  },
   "mesh.ts:meshMessages.allSuppressed": {
     "en": "cf15e9de1413",
     "de": "471d7cf4ddbf",
@@ -2527,37 +2519,13 @@
     "es": "b7f742d456b4",
     "pt": "34c80956dfae"
   },
-  "mesh.ts:meshMessages.andMore": {
-    "en": "80a6a6511bab",
-    "de": "731cb7dcc1b7",
-    "fr": "60e50a939d40",
-    "it": "6b7fac9512d4",
-    "es": "4df76e5216c3",
-    "pt": "38b619e9f65b"
-  },
-  "mesh.ts:meshMessages.applyToAllBodies": {
-    "en": "572212e03703",
-    "de": "2e595b4c8e8a",
-    "fr": "22e03540049e",
-    "it": "f8d0416a6190",
-    "es": "bdba1c16c08a",
-    "pt": "52f487945b1d"
-  },
-  "mesh.ts:meshMessages.applyToAllBodiesTip": {
-    "en": "f98db411b1c2",
-    "de": "3f72ae8e03e3",
-    "fr": "965e06e4d827",
-    "it": "fbb848926051",
-    "es": "a4abb5026a78",
-    "pt": "d0fc538a3a82"
-  },
-  "mesh.ts:meshMessages.bodiesAndRegions": {
-    "en": "ef0b055088b1",
-    "de": "f70e6bad2747",
-    "fr": "0bbd149dafd3",
-    "it": "c00593629d5e",
-    "es": "6950ff00200a",
-    "pt": "1d3b83de8e86"
+  "mesh.ts:meshMessages.bodies": {
+    "en": "7dcb37296c7c",
+    "de": "27572dca76e6",
+    "fr": "2b262b0a8871",
+    "it": "2b8c45f9abda",
+    "es": "6fd7ac1b6b0b",
+    "pt": "b1ad4440e3ee"
   },
   "mesh.ts:meshMessages.bodiesChanged": {
     "en": "fa7a8dff000f",
@@ -2567,13 +2535,13 @@
     "es": "1466c0eb4382",
     "pt": "0926efba9d19"
   },
-  "mesh.ts:meshMessages.changesSolids": {
-    "en": "d67ef9dfe482",
-    "de": "1693312ae01f",
-    "fr": "02571fbc427b",
-    "it": "51ef4e8d4259",
-    "es": "a6e890de46cd",
-    "pt": "f1a82e028e18"
+  "mesh.ts:meshMessages.body": {
+    "en": "814744a8f035",
+    "de": "27572dca76e6",
+    "fr": "2b262b0a8871",
+    "it": "14969bd222ea",
+    "es": "acc19211be62",
+    "pt": "14969bd222ea"
   },
   "mesh.ts:meshMessages.clickFacesToPick": {
     "en": "34c02d54ed28",
@@ -2607,6 +2575,14 @@
     "es": "8edc3ff51f2b",
     "pt": "f42481d05f41"
   },
+  "mesh.ts:meshMessages.deleteRefinement": {
+    "en": "689e63e7519e",
+    "de": "b8bf8412372a",
+    "fr": "108859dc3803",
+    "it": "5b247d863189",
+    "es": "d6b38b13e41f",
+    "pt": "4b4ad49475f3"
+  },
   "mesh.ts:meshMessages.droppedEntry": {
     "en": "9ce5794dae36",
     "de": "9ce5794dae36",
@@ -2630,22 +2606,6 @@
     "it": "dc47a2762bd2",
     "es": "28819e108b7c",
     "pt": "3d0c260f1681"
-  },
-  "mesh.ts:meshMessages.editElementSize": {
-    "en": "fd5410125e7d",
-    "de": "f0f216386ffc",
-    "fr": "8cb90e9eaab0",
-    "it": "d9cf492292ff",
-    "es": "f8a991d323ff",
-    "pt": "712c3479303f"
-  },
-  "mesh.ts:meshMessages.elementEstimate": {
-    "en": "c516e34ae362",
-    "de": "a5ac648334ae",
-    "fr": "7bb9edc80412",
-    "it": "b8d4972ba2ed",
-    "es": "1a9639f300de",
-    "pt": "1a9639f300de"
   },
   "mesh.ts:meshMessages.elementOrder": {
     "en": "eaeeb21e5569",
@@ -2671,6 +2631,22 @@
     "es": "6eb52713d2c6",
     "pt": "6eb52713d2c6"
   },
+  "mesh.ts:meshMessages.elementsEstimate": {
+    "en": "4f88144a9a91",
+    "de": "b676c2ca1e68",
+    "fr": "95ebb6d68d61",
+    "it": "b869b66e8622",
+    "es": "19bd63155c4e",
+    "pt": "19bd63155c4e"
+  },
+  "mesh.ts:meshMessages.faceCount": {
+    "en": "3090857dc6eb",
+    "de": "2cb7bc7ee9e6",
+    "fr": "3090857dc6eb",
+    "it": "2776405695ce",
+    "es": "2215ce27cf71",
+    "pt": "3090857dc6eb"
+  },
   "mesh.ts:meshMessages.faceList": {
     "en": "94b047c6e092",
     "de": "9ee63e06fb50",
@@ -2687,14 +2663,6 @@
     "es": "df5f5019c291",
     "pt": "e4cafe97e25c"
   },
-  "mesh.ts:meshMessages.faceSizeTip": {
-    "en": "9e27902fab3a",
-    "de": "6ace500cd12c",
-    "fr": "97ea5c364961",
-    "it": "ded2b0db2a91",
-    "es": "a171e1f5b4bd",
-    "pt": "3138cc160d52"
-  },
   "mesh.ts:meshMessages.faceSizes": {
     "en": "52898a777089",
     "de": "f3a8868c81e3",
@@ -2702,22 +2670,6 @@
     "it": "76c92c42ac60",
     "es": "f01234513dfb",
     "pt": "c6e91359c556"
-  },
-  "mesh.ts:meshMessages.faceSizesHint": {
-    "en": "aca35a1edbf4",
-    "de": "2860aa6d95f5",
-    "fr": "8c3457a431ab",
-    "it": "28755e7de8d9",
-    "es": "8abead110142",
-    "pt": "487dc751f64f"
-  },
-  "mesh.ts:meshMessages.facesPicked": {
-    "en": "172ee3d0eb42",
-    "de": "af01a250716a",
-    "fr": "4e277140fbb5",
-    "it": "4a4769514d27",
-    "es": "c920e1d86ac0",
-    "pt": "c106790d1372"
   },
   "mesh.ts:meshMessages.generateMesh": {
     "en": "c8971dfbe698",
@@ -2783,13 +2735,13 @@
     "es": "eb6c9eb12e01",
     "pt": "eb6c9eb12e01"
   },
-  "mesh.ts:meshMessages.madeWith": {
-    "en": "6d98a78509a1",
-    "de": "1c179957692b",
-    "fr": "0adb0b0b960b",
-    "it": "2946e428b09c",
-    "es": "6915f43c9147",
-    "pt": "f28429085165"
+  "mesh.ts:meshMessages.mass": {
+    "en": "f3384d9a9f12",
+    "de": "f2e797280850",
+    "fr": "f2e797280850",
+    "it": "48df13b0aa9c",
+    "es": "96d6051700bc",
+    "pt": "48df13b0aa9c"
   },
   "mesh.ts:meshMessages.maxElementSize": {
     "en": "f3aa7a9e1eec",
@@ -2823,13 +2775,29 @@
     "es": "1d83aedec155",
     "pt": "39225e5f37ba"
   },
-  "mesh.ts:meshMessages.meshSettings": {
-    "en": "d26465255da2",
-    "de": "da1b8be7c8e6",
-    "fr": "681c0de90f82",
-    "it": "7fb21dd35003",
-    "es": "106a1f0057a7",
-    "pt": "b0bdfa210dd9"
+  "mesh.ts:meshMessages.maxSizeLabel": {
+    "en": "78b86f4101e7",
+    "de": "b3337eb95340",
+    "fr": "eef5450ef11e",
+    "it": "0c879cbed365",
+    "es": "65066599efcb",
+    "pt": "4d8000a860ec"
+  },
+  "mesh.ts:meshMessages.meanEdge": {
+    "en": "51ef8a36af5e",
+    "de": "ceb9ae645d00",
+    "fr": "9fd0a75d6d00",
+    "it": "95e976e2eb6e",
+    "es": "eca4940c1fe3",
+    "pt": "2c00be14fdda"
+  },
+  "mesh.ts:meshMessages.meanEdgeTip": {
+    "en": "57a90698c9df",
+    "de": "2d00b92441e9",
+    "fr": "b0adb2475b0e",
+    "it": "bd7caac87f14",
+    "es": "f1adbe82aabf",
+    "pt": "6ae47355222f"
   },
   "mesh.ts:meshMessages.meshing": {
     "en": "fafe884becc1",
@@ -2887,13 +2855,13 @@
     "es": "5e99cfb990c1",
     "pt": "fca2bb0d863f"
   },
-  "mesh.ts:meshMessages.modelExtent": {
-    "en": "6ac1b88ecfc9",
-    "de": "311a8d60b8ba",
-    "fr": "a490d9926a2c",
-    "it": "283fa29be8c3",
-    "es": "8f16872badee",
-    "pt": "5ddf3ff6b23d"
+  "mesh.ts:meshMessages.minSizeLabel": {
+    "en": "6fd29c6c09af",
+    "de": "2a07ee21493b",
+    "fr": "4d05c7c4cd44",
+    "it": "449884c51b83",
+    "es": "56649a9ca765",
+    "pt": "7d278083309e"
   },
   "mesh.ts:meshMessages.narrowerThanMin": {
     "en": "fc05c21c5698",
@@ -2910,6 +2878,22 @@
     "it": "90a468b31d43",
     "es": "ef02d19694cb",
     "pt": "878ddc4b9e56"
+  },
+  "mesh.ts:meshMessages.noDensity": {
+    "en": "f3245ecc743c",
+    "de": "0335d4cb34a9",
+    "fr": "aacdd22479e4",
+    "it": "0589d5317973",
+    "es": "4692fd47e98c",
+    "pt": "f6049f5531a0"
+  },
+  "mesh.ts:meshMessages.noDensityTip": {
+    "en": "4b2b9ad7adbc",
+    "de": "ba0cbde04e72",
+    "fr": "7903f61d79c1",
+    "it": "221c0ac64ce3",
+    "es": "28430b9e3d48",
+    "pt": "7cde6a852434"
   },
   "mesh.ts:meshMessages.noFacePicked": {
     "en": "63a7a32d7399",
@@ -2950,6 +2934,14 @@
     "it": "d942d93da4eb",
     "es": "2101f89d20e8",
     "pt": "b57630694e22"
+  },
+  "mesh.ts:meshMessages.noRefinement": {
+    "en": "5bdf00ec55c2",
+    "de": "c79861e87150",
+    "fr": "df606dce58ef",
+    "it": "f2c16b99f380",
+    "es": "33b5a9e7cb76",
+    "pt": "16f4ceeab25e"
   },
   "mesh.ts:meshMessages.noStepFile": {
     "en": "628a281e6f11",
@@ -3039,21 +3031,21 @@
     "es": "991a0e43ed3a",
     "pt": "53239f516c8e"
   },
-  "mesh.ts:meshMessages.oneBody": {
-    "en": "26c63e6103f9",
-    "de": "27572dca76e6",
-    "fr": "626f386ff631",
-    "it": "d11ca594835d",
-    "es": "8295a20ae0ed",
-    "pt": "d11ca594835d"
+  "mesh.ts:meshMessages.orderLinear": {
+    "en": "88783d5270dc",
+    "de": "88783d5270dc",
+    "fr": "fdbfc3e933a6",
+    "it": "89855d4ad498",
+    "es": "f89416f21175",
+    "pt": "88783d5270dc"
   },
-  "mesh.ts:meshMessages.oneRegion": {
-    "en": "992cb24731ce",
-    "de": "f6812627ad80",
-    "fr": "f1f4effc63d9",
-    "it": "c54ac5f3514a",
-    "es": "55e4bb9f1e15",
-    "pt": "2f9c4f34e1c0"
+  "mesh.ts:meshMessages.orderQuadratic": {
+    "en": "2bae547cf5cf",
+    "de": "5d0b68ab387d",
+    "fr": "e063d3f98d3c",
+    "it": "fca5041c2206",
+    "es": "2e2cb8f4e5a3",
+    "pt": "91d8269645ce"
   },
   "mesh.ts:meshMessages.pickAgain": {
     "en": "8611aeaa10c2",
@@ -3079,6 +3071,46 @@
     "es": "f32225f00aa1",
     "pt": "b4f76895e52e"
   },
+  "mesh.ts:meshMessages.refineBody": {
+    "en": "814744a8f035",
+    "de": "27572dca76e6",
+    "fr": "2b262b0a8871",
+    "it": "14969bd222ea",
+    "es": "acc19211be62",
+    "pt": "14969bd222ea"
+  },
+  "mesh.ts:meshMessages.refineFaces": {
+    "en": "15e6e64a5cd6",
+    "de": "294639c6a63c",
+    "fr": "15e6e64a5cd6",
+    "it": "3735e7ea4f87",
+    "es": "23aaef192b84",
+    "pt": "15e6e64a5cd6"
+  },
+  "mesh.ts:meshMessages.refineWhat": {
+    "en": "7b1caeb15e1b",
+    "de": "8f7395a379f9",
+    "fr": "836899230462",
+    "it": "489edbd3aa20",
+    "es": "f2bca77811ac",
+    "pt": "10223ff56e23"
+  },
+  "mesh.ts:meshMessages.refinementSize": {
+    "en": "a69cabf8d7e5",
+    "de": "d393b6deb756",
+    "fr": "b1e9e5e58bc3",
+    "it": "068717d5ee9b",
+    "es": "d0572e0b2400",
+    "pt": "1298efe1efc6"
+  },
+  "mesh.ts:meshMessages.refinements": {
+    "en": "f1347c8d2c81",
+    "de": "ed8e3c2ca7f5",
+    "fr": "de71ee62ded2",
+    "it": "0381c8102ee0",
+    "es": "b51d70b8512f",
+    "pt": "9cbc7eaf4e9b"
+  },
   "mesh.ts:meshMessages.regenerateMesh": {
     "en": "628ffd293407",
     "de": "4d209b0bbf57",
@@ -3094,14 +3126,6 @@
     "it": "cdaa84074ac9",
     "es": "5cae9def1630",
     "pt": "fb25519a65c6"
-  },
-  "mesh.ts:meshMessages.removeFaceSize": {
-    "en": "782ac899c0ff",
-    "de": "5c6787733324",
-    "fr": "a4970fb0c6b7",
-    "it": "1e09b9833cd8",
-    "es": "17ff2330700c",
-    "pt": "3df34ec9c68c"
   },
   "mesh.ts:meshMessages.removeNarrowFaces": {
     "en": "03c15ad6a1c8",
@@ -3167,29 +3191,21 @@
     "es": "84687ddbbf56",
     "pt": "56face13aa0a"
   },
-  "mesh.ts:meshMessages.setFaceSize": {
-    "en": "d531e925347b",
-    "de": "acb18fff5aac",
-    "fr": "3b6b184b0439",
-    "it": "3d6bb4026658",
-    "es": "9033ecc9380b",
-    "pt": "6de870996933"
+  "mesh.ts:meshMessages.settings": {
+    "en": "f102a7f08af9",
+    "de": "070bf1342a6a",
+    "fr": "f0a4f4532f00",
+    "it": "18dfe2499b03",
+    "es": "edfbe8e4be9d",
+    "pt": "bf5c75cc7f33"
   },
-  "mesh.ts:meshMessages.severalBodies": {
-    "en": "74bc0da02b8f",
-    "de": "27572dca76e6",
-    "fr": "626f386ff631",
-    "it": "d245179582f0",
-    "es": "b16bfda3cfeb",
-    "pt": "a951b2439cbc"
-  },
-  "mesh.ts:meshMessages.severalRegions": {
-    "en": "685e7182e503",
-    "de": "80e1b6f47efe",
-    "fr": "4bb1fe055972",
-    "it": "8b9b4e89f1da",
-    "es": "9dc048ed6b41",
-    "pt": "6d8e8dbb6c16"
+  "mesh.ts:meshMessages.sizeMm": {
+    "en": "82589ac09986",
+    "de": "82589ac09986",
+    "fr": "82589ac09986",
+    "it": "82589ac09986",
+    "es": "82589ac09986",
+    "pt": "82589ac09986"
   },
   "mesh.ts:meshMessages.sizes": {
     "en": "62d50155590e",
@@ -3215,13 +3231,45 @@
     "es": "32e6eb71a2bf",
     "pt": "2961883588af"
   },
-  "mesh.ts:meshMessages.stopPickingFaces": {
-    "en": "cdebac3599b4",
-    "de": "e36af8e2be16",
-    "fr": "af1cda4bb0f5",
-    "it": "75205286894b",
-    "es": "8607186be9c4",
-    "pt": "8a59085f438e"
+  "mesh.ts:meshMessages.statisticsNoThickness": {
+    "en": "0e6c6d25775e",
+    "de": "297f4fea86e8",
+    "fr": "64e39b563220",
+    "it": "c3479b0e8697",
+    "es": "12829c38c36c",
+    "pt": "00f3ce6e4c49"
+  },
+  "mesh.ts:meshMessages.statisticsNodeCount": {
+    "en": "c02d168af72c",
+    "de": "021dda13d869",
+    "fr": "84e7e948b6bb",
+    "it": "1572571eb0fd",
+    "es": "1923d5d0db21",
+    "pt": "a59f563cac9c"
+  },
+  "mesh.ts:meshMessages.statisticsUnknownNode": {
+    "en": "33977f4144af",
+    "de": "2068d90ccb36",
+    "fr": "68a971a43abb",
+    "it": "d11570b8ae60",
+    "es": "e12463b5568a",
+    "pt": "5c4907697447"
+  },
+  "mesh.ts:meshMessages.statisticsUnknownProperty": {
+    "en": "5436c77fb346",
+    "de": "3b67bfc71064",
+    "fr": "1dc8ca61cde0",
+    "it": "a1edf3b40e4a",
+    "es": "164d8fedeebf",
+    "pt": "8e702e7dfde8"
+  },
+  "mesh.ts:meshMessages.statisticsUnreadable": {
+    "en": "46ea3f1e4e53",
+    "de": "a62dfd12685a",
+    "fr": "16dcb6ea0769",
+    "it": "80e1b8147919",
+    "es": "8be7a9a8def7",
+    "pt": "7d6c8b6abae4"
   },
   "mesh.ts:meshMessages.suppressedStillMeshed": {
     "en": "5fa1f1e8a11f",
@@ -3286,6 +3334,14 @@
     "it": "242146b05c8f",
     "es": "3cffc9ce34b4",
     "pt": "3fe6d352f09f"
+  },
+  "mesh.ts:meshMessages.volume": {
+    "en": "49c76fc49d2e",
+    "de": "be908f7bef13",
+    "fr": "49c76fc49d2e",
+    "it": "49c76fc49d2e",
+    "es": "be908f7bef13",
+    "pt": "49c76fc49d2e"
   },
   "mesh.ts:meshMessages.volumeMeshFailed": {
     "en": "7fdc9c32289c",
@@ -6631,6 +6687,14 @@
     "es": "c8d735c56cba",
     "pt": "904317494ef7"
   },
+  "shell.ts:shellMessages.addRefinement": {
+    "en": "d48ff0a9dc25",
+    "de": "a099f6b612ee",
+    "fr": "f1e244670e62",
+    "it": "2693ee52040f",
+    "es": "754c653c81c4",
+    "pt": "9293d589af09"
+  },
   "shell.ts:shellMessages.bonded": {
     "en": "1c4f802abd6a",
     "de": "244e5544f6d6",
@@ -6662,6 +6726,14 @@
     "it": "35c31c6e021d",
     "es": "0c51ce55c6b9",
     "pt": "be78b75f83fd"
+  },
+  "shell.ts:shellMessages.faceRefinement": {
+    "en": "2a2c68b44af7",
+    "de": "6ba9bde90cb6",
+    "fr": "a28fd434632c",
+    "it": "b58a8509bf46",
+    "es": "813de90b3acc",
+    "pt": "834362ea27a7"
   },
   "shell.ts:shellMessages.groupBoundary": {
     "en": "8a1b5d0ee11c",
@@ -6815,6 +6887,14 @@
     "es": "4500e2314d10",
     "pt": "f929ea36e234"
   },
+  "shell.ts:shellMessages.kindRefinement": {
+    "en": "f3f4bc5c206c",
+    "de": "207280bf8c6c",
+    "fr": "19bba13494a4",
+    "it": "f9d406f27459",
+    "es": "192a8ef2e630",
+    "pt": "20c60265e554"
+  },
   "shell.ts:shellMessages.kindRegion": {
     "en": "57fbb5745e25",
     "de": "f6812627ad80",
@@ -6927,6 +7007,14 @@
     "es": "d27d51f78316",
     "pt": "aadd9cf1b193"
   },
+  "shell.ts:shellMessages.newRefinement": {
+    "en": "7759db1c25f7",
+    "de": "93238bf9d71d",
+    "fr": "f901a4a877de",
+    "it": "24b9647dbad7",
+    "es": "b62fbc46eed5",
+    "pt": "3d8677d57de2"
+  },
   "shell.ts:shellMessages.newResultPlot": {
     "en": "d6733dda4a0d",
     "de": "cec166b62bff",
@@ -6990,6 +7078,22 @@
     "it": "ab4897325ac3",
     "es": "4500e2314d10",
     "pt": "f929ea36e234"
+  },
+  "shell.ts:shellMessages.refinementFaces": {
+    "en": "346a8a4e7c6c",
+    "de": "674c0c0390a3",
+    "fr": "346a8a4e7c6c",
+    "it": "cbf98da43de0",
+    "es": "1826d4dd7d79",
+    "pt": "346a8a4e7c6c"
+  },
+  "shell.ts:shellMessages.refinementSize": {
+    "en": "82589ac09986",
+    "de": "82589ac09986",
+    "fr": "82589ac09986",
+    "it": "82589ac09986",
+    "es": "82589ac09986",
+    "pt": "82589ac09986"
   },
   "shell.ts:shellMessages.regionCount": {
     "en": "5d120d4ce8dc",
