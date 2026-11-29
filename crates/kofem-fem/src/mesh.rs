@@ -274,12 +274,13 @@ impl TetMesh {
         .with_transitions()
     }
 
-    /// The same mesh with `laws[m]` as the law of material m (KOF-503): the
-    /// materials' E and ν stay, only the law changes.
+    /// Make `laws[m]` the law of material m (KOF-503): the materials' E and ν
+    /// stay, only the law changes.
     ///
     /// # Errors
-    /// [`FemError::MaterialLawCount`] unless there is one law per material.
-    pub fn with_material_laws(mut self, laws: &[MaterialLaw]) -> Result<Self, FemError> {
+    /// [`FemError::MaterialLawCount`] unless there is one law per material;
+    /// the laws are then left as they were.
+    pub fn set_material_laws(&mut self, laws: &[MaterialLaw]) -> Result<(), FemError> {
         if laws.len() != self.materials.len() {
             return Err(FemError::MaterialLawCount {
                 laws: laws.len(),
@@ -289,7 +290,7 @@ impl TetMesh {
         for (material, law) in self.materials.iter_mut().zip(laws) {
             *material = material.with_law(*law);
         }
-        Ok(self)
+        Ok(())
     }
 
     /// The same mesh with elements of `order`. Quadratic elements get one node

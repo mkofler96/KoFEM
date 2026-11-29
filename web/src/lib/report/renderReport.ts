@@ -37,7 +37,7 @@ import { escapeHtml, tex } from "./tex";
 import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { materialsMessages } from "../../i18n/messages/materials";
-import { materialLaw, type MaterialLaw } from "../materialLaw";
+import type { MaterialLaw } from "../materialLaw";
 import { resultsMessages } from "../../i18n/messages/results";
 
 const STYLE = `
@@ -359,12 +359,19 @@ function reactionsSection(
 function lawLabel(law: MaterialLaw, run: SolveRun | null): string {
   const text = tr(reportMessages);
   const names = tr(materialsMessages);
-  if (law === "linearElastic") {
-    if (run === null) return names.lawLinearElastic;
-    return `${names.lawLinearElastic} (${run.largeDeformation === null ? text.lawHooke : "St. Venant–Kirchhoff"})`;
+  switch (law) {
+    case "linearElastic":
+      if (run === null) return names.lawLinearElastic;
+      return `${names.lawLinearElastic} (${run.largeDeformation === null ? text.lawHooke : "St. Venant–Kirchhoff"})`;
+    case "neoHookean":
+      if (run === null || run.largeDeformation !== null)
+        return names.lawNeoHookean;
+      return `${names.lawNeoHookean} (${text.lawHookeSmallStrain})`;
+    default: {
+      const unknown: never = law;
+      throw new Error(`report: material law ${String(unknown)} is not known`);
+    }
   }
-  if (run === null || run.largeDeformation !== null) return names.lawNeoHookean;
-  return `${names.lawNeoHookean} (${text.lawHookeSmallStrain})`;
 }
 
 // The material law the bodies were solved with, on one line: the law alone
@@ -373,15 +380,12 @@ function materialLawLine(bodies: BodyRow[], run: SolveRun | null): string {
   const byMaterial = new Map(
     bodies.map((body) => [body.material.id, body.material]),
   );
-  const laws = new Set([...byMaterial.values()].map(materialLaw));
+  const laws = new Set([...byMaterial.values()].map((m) => m.law));
   const stated =
     laws.size === 1
       ? lawLabel([...laws][0], run)
       : [...byMaterial.values()]
-          .map(
-            (material) =>
-              `${material.name}: ${lawLabel(materialLaw(material), run)}`,
-          )
+          .map((material) => `${material.name}: ${lawLabel(material.law, run)}`)
           .join("; ");
   return `<p data-testid="report-material-law">${escapeHtml(tr(reportMessages).materialLaw(stated))}</p>`;
 }

@@ -1027,15 +1027,13 @@ fn a_column_past_its_euler_load_is_refused_as_unstable() {
 #[test]
 fn material_laws_set_after_meshing_take_effect_one_per_material() {
     let iso = material(1000.0, 0.3);
-    let mesh = box_of(Kind::Hex8, [1, 1, 1], [1.0, 1.0, 1.0], iso).mesh;
-    let neo = mesh
-        .clone()
-        .with_material_laws(&[MaterialLaw::NeoHookean])
+    let mut mesh = box_of(Kind::Hex8, [1, 1, 1], [1.0, 1.0, 1.0], iso).mesh;
+    mesh.set_material_laws(&[MaterialLaw::NeoHookean])
         .expect("one law for the one material");
-    assert_eq!(neo.material(0).law(), MaterialLaw::NeoHookean);
-    assert_eq!(neo.material(0).young(), iso.young());
+    assert_eq!(mesh.material(0).law(), MaterialLaw::NeoHookean);
+    assert_eq!(mesh.material(0).young(), iso.young());
     let error = mesh
-        .with_material_laws(&[MaterialLaw::NeoHookean, MaterialLaw::LinearElastic])
+        .set_material_laws(&[MaterialLaw::LinearElastic, MaterialLaw::LinearElastic])
         .expect_err("two laws for one material");
     assert!(
         matches!(
@@ -1046,5 +1044,10 @@ fn material_laws_set_after_meshing_take_effect_one_per_material() {
             }
         ),
         "{error}"
+    );
+    assert_eq!(
+        mesh.material(0).law(),
+        MaterialLaw::NeoHookean,
+        "a refused call leaves the laws as they were"
     );
 }

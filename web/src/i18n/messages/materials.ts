@@ -181,12 +181,4 @@ export const materialsMessages = defineMessages({
     es: "Neo-hookeano",
     pt: "Neo-hookeano",
   },
-  lawNote: {
-    en: "Matters only with large deformation, where linear elastic is St. Venant–Kirchhoff. Choose Neo-Hookean for rubber or strong compression.",
-    de: "Wirkt nur bei großen Verformungen; linear-elastisch ist dort St. Venant–Kirchhoff. Wählen Sie Neo-Hooke für Gummi oder starke Stauchung.",
-    fr: "N'agit qu'en grandes déformations, où élastique linéaire est Saint-Venant–Kirchhoff. Choisissez néo-hookéen pour le caoutchouc ou une forte compression.",
-    it: "Conta solo con grandi deformazioni, dove elastico lineare è St. Venant–Kirchhoff. Scegli neo-hookeano per la gomma o forti compressioni.",
-    es: "Solo influye con grandes deformaciones, donde elástico lineal es St. Venant–Kirchhoff. Elige neo-hookeano para caucho o compresión fuerte.",
-    pt: "Só influi com grandes deformações, onde elástico linear é St. Venant–Kirchhoff. Escolha neo-hookeano para borracha ou compressão forte.",
-  },
 });

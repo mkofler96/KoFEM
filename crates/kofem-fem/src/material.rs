@@ -3,13 +3,19 @@
 
 use crate::error::FemError;
 
+/// How a material maps strain to stress (KOF-503). Under small deformation
+/// both are Hooke's law; they differ only under large deformation
+/// ([`crate::hyperelastic::law`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MaterialLaw {
+    /// Hooke's law; St. Venant–Kirchhoff under large deformation.
     LinearElastic,
+    /// The compressible Neo-Hookean solid.
     NeoHookean,
 }
 
-/// Isotropic linear-elastic material, validated on construction.
+/// An isotropic elastic material: E and ν, validated on construction, and its
+/// law, linear elastic unless set with [`Isotropic::with_law`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Isotropic {
     young: f64,

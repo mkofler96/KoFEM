@@ -26,6 +26,7 @@ const steel = {
   young: 210000,
   poisson: 0.3,
   density: 7.85e-9,
+  law: "linearElastic" as const,
   color: "#4e79a7",
 };
 

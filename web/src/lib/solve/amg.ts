@@ -35,7 +35,6 @@ import type {
 import type {
   Couplings,
   ElasticModel,
-  MaterialLaws,
   ElasticSolution,
   SolveOptions,
   SolveRun,
@@ -78,7 +77,7 @@ import {
   largeDeformationLawNames,
   runLargeDeformationSolve,
 } from "./largeDeformation.js";
-import { materialLaw, type MaterialLaw } from "../materialLaw.js";
+import type { MaterialLaw } from "../materialLaw.js";
 import { tr } from "../../i18n/useLocale.js";
 import { solveMessages } from "../../i18n/messages/solve.js";
 
@@ -211,7 +210,6 @@ export interface FemModule {
 // formula evaluator for a temperature change, and the contact pairs.
 export interface SolidFemModule extends FemModule, ContactFemModule {
   Ties: typeof Ties;
-  MaterialLaws: typeof MaterialLaws;
   evaluateFieldExpression: EvaluateField;
 }
 
@@ -384,33 +382,29 @@ export async function solveSolidInRust(
       };
     };
     if (largeDeformation !== null) {
-      // One law per material, in the order createRustSolidModel numbers them.
-      const laws = new fem.MaterialLaws(model.materials.map(materialLaw));
-      try {
-        return await solveLargeDeformation(
-          fem,
-          elastic,
-          { fixedDofs, fixedValues, forces },
-          laws,
-          largeDeformation.increments,
-          method,
-          cgBudget(iterationLimit),
-          started,
-          log,
-          (solution) => {
-            const nodal = solution.displacements;
-            return {
-              displacements: nodal.slice(0, 3 * elastic.vertexCount),
-              vonMises: elastic.cauchyVonMises(nodal, laws),
-              stress: uniformStress(elastic.cauchyStressTensors(nodal, laws)),
-              reactions: readReactions(elastic, solution, forces, supports),
-              contact: null,
-            };
-          },
-        );
-      } finally {
-        release(laws);
-      }
+      // One law per material, in the order createRustSolidModel numbers
+      // them; only the large-deformation solve reads them.
+      elastic.setMaterialLaws(model.materials.map((material) => material.law));
+      return await solveLargeDeformation(
+        fem,
+        elastic,
+        { fixedDofs, fixedValues, forces },
+        largeDeformation.increments,
+        method,
+        cgBudget(iterationLimit),
+        started,
+        log,
+        (solution) => {
+          const nodal = solution.displacements;
+          return {
+            displacements: nodal.slice(0, 3 * elastic.vertexCount),
+            vonMises: elastic.cauchyVonMises(nodal),
+            stress: uniformStress(elastic.cauchyStressTensors(nodal)),
+            reactions: readReactions(elastic, solution, forces, supports),
+            contact: null,
+          };
+        },
+      );
     }
     const contacts = model.contacts ?? [];
     if (contacts.length > 0)
@@ -591,7 +585,6 @@ async function solveLargeDeformation<T>(
     fixedValues: Float64Array;
     forces: Float64Array;
   },
-  laws: MaterialLaws,
   increments: number,
   method: SolverMethod,
   budget: number,
@@ -611,7 +604,6 @@ async function solveLargeDeformation<T>(
       conditions.fixedDofs,
       conditions.fixedValues,
       conditions.forces,
-      laws,
       options,
       increments,
       log,
@@ -649,7 +641,7 @@ function bodyLaws(
       throw new Error(
         `solve: body ${property.id} is assigned material id ${property.materialId}, which does not exist`,
       );
-    return materialLaw(material);
+    return material.law;
   });
 }
 

@@ -12,7 +12,6 @@
 import type {
   ElasticModel,
   LargeDeformationSolution,
-  MaterialLaws,
   SolveOptions,
 } from "../../wasm/fem/kofem_wasm.js";
 import type { MaterialLaw } from "../materialLaw.js";
@@ -63,7 +62,7 @@ const CG_STEP = 50;
 const YIELD_AFTER_MS = 200;
 
 // Solve `elastic` with large deformation over `increments` load increments,
-// material m under law m of `laws`;
+// each material under the law set on `elastic`;
 // `options` sets each correction's tolerance, preconditioner and CG budget,
 // and the tolerance of the out-of-balance force. The caller frees the
 // solution.
@@ -72,7 +71,6 @@ export async function runLargeDeformationSolve(
   fixedDofs: Uint32Array,
   fixedValues: Float64Array,
   forces: Float64Array,
-  laws: MaterialLaws,
   options: SolveOptions,
   increments: number,
   log: (line: string) => void,
@@ -81,7 +79,6 @@ export async function runLargeDeformationSolve(
     fixedDofs,
     fixedValues,
     forces,
-    laws,
     options,
     increments,
     NEWTON_ITERATION_LIMIT,

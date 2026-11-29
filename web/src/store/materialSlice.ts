@@ -4,7 +4,7 @@
 // Material slice: material definitions and their CRUD actions.
 
 import type { SliceCreator } from "./modelStore";
-import type { StoredMaterialLaw } from "../lib/materialLaw";
+import type { MaterialLaw } from "../lib/materialLaw";
 
 export interface Material {
   id: number;
@@ -18,8 +18,8 @@ export interface Material {
   // Yield strength (MPa), KOF-496. Absent: none set; Results then show no
   // safety factor for the bodies of this material.
   yieldStrength?: number;
-  // Material law, KOF-503 (lib/materialLaw.ts). Absent: linear elastic.
-  law?: StoredMaterialLaw;
+  // Material law, KOF-503 (lib/materialLaw.ts).
+  law: MaterialLaw;
   // Display colour (hex) used to paint the bodies this material is assigned to
   // in the geometry view, so the body ↔ material mapping is visible at a glance
   // (issue #353). Auto-picked from MATERIAL_PALETTE on creation; user-editable.
@@ -59,6 +59,7 @@ export const DEFAULT_MATERIAL: Material = {
   young: 210000,
   poisson: 0.3,
   density: 7.85e-9,
+  law: "linearElastic",
   color: MATERIAL_PALETTE[0],
 };
 

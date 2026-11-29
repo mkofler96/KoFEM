@@ -22,7 +22,10 @@
 //   - a column pushed past its Euler load is refused as unstable.
 
 import { beforeAll, describe, expect, test } from "bun:test";
-import { solveSolidInRust } from "../../src/lib/solve/amg.ts";
+import {
+  createRustSolidModel,
+  solveSolidInRust,
+} from "../../src/lib/solve/amg.ts";
 import { buildVertexIndexer } from "../../src/lib/solveMeshPacking.ts";
 import { boxHexMesh } from "../../../examples/validation/lib/mesh.mjs";
 import { loadFem } from "../support/wasm.mjs";
@@ -187,7 +190,10 @@ const materials = [
 
 // The same materials, linear elastic: St. Venant–Kirchhoff under large
 // deformation.
-const linearMaterials = materials.map(({ law: _law, ...material }) => material);
+const linearMaterials = materials.map((material) => ({
+  ...material,
+  law: "linearElastic",
+}));
 
 const LAWS = [
   {
@@ -455,4 +461,26 @@ test("a column pushed past its Euler load is refused as unstable", async () => {
       { order: 2, method: "amg", increments: 4 },
     ),
   ).rejects.toThrow(/not positive definite.*buckles or snaps through/);
+});
+
+test("the model's laws are set once, one known law per material", () => {
+  const { nodes, elements } = box("CHEXA");
+  const vid = buildVertexIndexer(nodes);
+  const { elastic } = createRustSolidModel(
+    fem,
+    { nodes, elements, materials, properties: [{ id: 1, materialId: 1 }] },
+    1,
+    vid,
+  );
+  try {
+    expect(() =>
+      elastic.setMaterialLaws(["mooneyRivlin", "neoHookean"]),
+    ).toThrow('unknown material law "mooneyRivlin"');
+    expect(() => elastic.setMaterialLaws(["neoHookean"])).toThrow(
+      "1 material laws were given for 2 materials",
+    );
+    elastic.setMaterialLaws(["neoHookean", "linearElastic"]);
+  } finally {
+    elastic.free();
+  }
 });

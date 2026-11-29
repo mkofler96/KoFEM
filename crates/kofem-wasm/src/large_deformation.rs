@@ -15,9 +15,34 @@ use crate::{preconditioner_name, to_js, ElasticModel, ElasticSolution, SolveOpti
 
 #[wasm_bindgen]
 impl ElasticModel {
-    /// Solve with large deformation: material m with its E and ν under
-    /// law m of `material_laws`, linear elastic (St. Venant–Kirchhoff)
-    /// or compressible Neo-Hookean, the loads and prescribed
+    /// Set the law of each material, in the order of the constructor's
+    /// `materials`: `"linearElastic"` (St. Venant–Kirchhoff under large
+    /// deformation) or `"neoHookean"`. Every material is linear elastic
+    /// until this is called. Only large deformation reads the laws: under
+    /// small deformation both are Hooke's law.
+    ///
+    /// # Errors
+    /// A name other than those two, or not one law per material; the laws
+    /// are then left as they were.
+    #[wasm_bindgen(js_name = setMaterialLaws)]
+    pub fn set_material_laws(&mut self, names: Vec<String>) -> Result<(), JsError> {
+        let laws = names
+            .into_iter()
+            .map(|name| match name.as_str() {
+                "linearElastic" => Ok(MaterialLaw::LinearElastic),
+                "neoHookean" => Ok(MaterialLaw::NeoHookean),
+                other => Err(JsError::new(&format!(
+                    "unknown material law {other:?}; expected \"linearElastic\" or \"neoHookean\""
+                ))),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        self.mesh
+            .set_material_laws(&laws)
+            .map_err(|error| to_js(&error))
+    }
+
+    /// Solve with large deformation: each material with its E, ν and law
+    /// (`setMaterialLaws`), the loads and prescribed
     /// displacements applied over `increments` equal load increments, each
     /// solved by Newton's method within `max_iterations` iterations.
     /// Constraints and forces as for `startSolve`, 3 per node; the forces
@@ -29,25 +54,19 @@ impl ElasticModel {
     /// Malformed constraints or forces, a law name other than the two, not
     /// one law per material, or a zero increment count or iteration limit.
     #[wasm_bindgen(js_name = startLargeDeformationSolve)]
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the solve's inputs as the worker holds them, one array or number each"
-    )]
     pub fn start_large_deformation_solve(
         &self,
         fixed_dofs: &[u32],
         fixed_values: &[f64],
         forces: &[f64],
-        material_laws: &MaterialLaws,
         options: &SolveOptions,
         increments: u32,
         max_iterations: usize,
     ) -> Result<LargeDeformationRun, JsError> {
-        let mesh = self.with_laws(material_laws)?;
         let run = NewtonRun::start(
-            TotalLagrangian::new(&mesh),
-            DirichletCg::new(&mesh, options.settings, options.preconditioner),
-            &mesh,
+            TotalLagrangian::new(&self.mesh),
+            DirichletCg::new(&self.mesh, options.settings, options.preconditioner),
+            &self.mesh,
             fixed_dofs,
             fixed_values,
             forces,
@@ -71,19 +90,14 @@ impl ElasticModel {
     }
 
     /// The Cauchy stress of every element at each of its corner vertices,
-    /// laid out as `stressTensors`, for a large-deformation solution under
-    /// `material_laws` (as for `startLargeDeformationSolve`).
+    /// laid out as `stressTensors`, for a large-deformation solution.
     ///
     /// # Errors
     /// A displacement array that does not fit the mesh, or one that turns an
     /// element inside out.
     #[wasm_bindgen(js_name = cauchyStressTensors)]
-    pub fn cauchy_stress_tensors(
-        &self,
-        displacements: &[f64],
-        material_laws: &MaterialLaws,
-    ) -> Result<Vec<f64>, JsError> {
-        cauchy_corner_stress_tensors(&self.with_laws(material_laws)?, displacements)
+    pub fn cauchy_stress_tensors(&self, displacements: &[f64]) -> Result<Vec<f64>, JsError> {
+        cauchy_corner_stress_tensors(&self.mesh, displacements)
             .map(|tensors| tensors.into_iter().flatten().collect())
             .map_err(|error| to_js(&error))
     }
@@ -94,52 +108,8 @@ impl ElasticModel {
     /// # Errors
     /// As `cauchyStressTensors`.
     #[wasm_bindgen(js_name = cauchyVonMises)]
-    pub fn cauchy_von_mises(
-        &self,
-        displacements: &[f64],
-        material_laws: &MaterialLaws,
-    ) -> Result<Vec<f64>, JsError> {
-        cauchy_von_mises(&self.with_laws(material_laws)?, displacements)
-            .map_err(|error| to_js(&error))
-    }
-}
-
-impl ElasticModel {
-    /// The mesh with `material_laws` as its materials' laws.
-    fn with_laws(&self, material_laws: &MaterialLaws) -> Result<kofem_fem::TetMesh, JsError> {
-        self.mesh
-            .clone()
-            .with_material_laws(&material_laws.laws)
-            .map_err(|error| to_js(&error))
-    }
-}
-
-/// One material law per material, in the order of the model's materials
-/// (KOF-503).
-#[wasm_bindgen]
-pub struct MaterialLaws {
-    laws: Vec<MaterialLaw>,
-}
-
-#[wasm_bindgen]
-impl MaterialLaws {
-    /// `names`: `"linearElastic"` or `"neoHookean"`, one per material.
-    ///
-    /// # Errors
-    /// A name other than those two.
-    #[wasm_bindgen(constructor)]
-    pub fn new(names: Vec<String>) -> Result<MaterialLaws, JsError> {
-        let laws = names
-            .into_iter()
-            .map(|name| match name.as_str() {
-                "linearElastic" => Ok(MaterialLaw::LinearElastic),
-                "neoHookean" => Ok(MaterialLaw::NeoHookean),
-                other => Err(JsError::new(&format!(
-                    "unknown material law {other:?}; expected \"linearElastic\" or \"neoHookean\""
-                ))),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(MaterialLaws { laws })
+    pub fn cauchy_von_mises(&self, displacements: &[f64]) -> Result<Vec<f64>, JsError> {
+        cauchy_von_mises(&self.mesh, displacements).map_err(|error| to_js(&error))
     }
 }
 

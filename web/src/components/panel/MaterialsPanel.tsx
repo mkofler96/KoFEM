@@ -9,12 +9,7 @@ import { pickMaterialColor } from "../../store/materialSlice";
 import type { TreeTarget } from "../../store/viewSlice";
 import { useT } from "../../i18n/useLocale";
 import { materialsMessages } from "../../i18n/messages/materials";
-import {
-  MATERIAL_LAWS,
-  materialLaw,
-  storedLaw,
-  type MaterialLaw,
-} from "../../lib/materialLaw";
+import { MATERIAL_LAWS, type MaterialLaw } from "../../lib/materialLaw";
 import styles from "./Panel.module.css";
 
 function MaterialForm({
@@ -37,6 +32,7 @@ function MaterialForm({
   const [poisson, setPoisson] = useState(String(mat?.poisson ?? 0.3));
   const [density, setDensity] = useState(String(mat?.density ?? 7.85e-9));
   const [color, setColor] = useState(mat?.color ?? defaultColor ?? "#4e79a7");
+  const [law, setLaw] = useState<MaterialLaw>(mat?.law ?? "linearElastic");
   /* eslint-enable kofem/no-silent-fallback */
   // α: blank for a material without one; a temperature change on it is then
   // refused at the solve.
@@ -45,10 +41,6 @@ function MaterialForm({
   );
   const [yieldStrength, setYieldStrength] = useState(
     mat?.yieldStrength === undefined ? "" : String(mat.yieldStrength),
-  );
-  // A new material starts linear elastic, as a stored one without a law is.
-  const [law, setLaw] = useState<MaterialLaw>(
-    mat === undefined ? "linearElastic" : materialLaw(mat),
   );
   const [error, setError] = useState<string | null>(null);
   const text = useT(materialsMessages);
@@ -100,8 +92,7 @@ function MaterialForm({
       // Always present, so clearing a field removes the saved α or σy.
       expansion: expansionValue,
       yieldStrength: yieldValue,
-      // Absent for linear elastic, so choosing it again removes the law.
-      law: storedLaw(law),
+      law,
       color,
     });
   }
@@ -169,7 +160,6 @@ function MaterialForm({
           ))}
         </select>
       </div>
-      <p className={styles.formNote}>{text.lawNote}</p>
       <div className={styles.formRow}>
         <span className={styles.formLabel}>ρ (t/mm³)</span>
         <input

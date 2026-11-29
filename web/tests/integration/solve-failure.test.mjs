@@ -33,7 +33,14 @@ beforeAll(async () => {
 });
 
 const MATERIALS = [
-  { id: 1, name: "Soft", young: 1000, poisson: 0.3, density: 1 },
+  {
+    id: 1,
+    name: "Soft",
+    young: 1000,
+    poisson: 0.3,
+    density: 1,
+    law: "linearElastic",
+  },
 ];
 const silent = () => undefined;
 const stop = () => Promise.resolve(0);
@@ -190,7 +197,6 @@ test("newton_not_converged: an increment outruns its Newton iterations", () => {
     vid,
   );
   const options = new fem.SolveOptions(1e-6, 1000, "amg", "residual");
-  const laws = new fem.MaterialLaws(["linearElastic"]);
   let failure = null;
   try {
     // One Newton iteration per increment cannot reach the target.
@@ -198,7 +204,6 @@ test("newton_not_converged: an increment outruns its Newton iterations", () => {
       fixedDofs,
       fixedValues,
       forces,
-      laws,
       options,
       1,
       1,
@@ -207,7 +212,6 @@ test("newton_not_converged: an increment outruns its Newton iterations", () => {
   } catch (err) {
     failure = asWorkerSends(err);
   } finally {
-    laws.free();
     options.free();
     elastic.free();
   }

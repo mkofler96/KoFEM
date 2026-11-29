@@ -51,6 +51,13 @@ beforeAll(() => {
   analysis = parseAnalysisFile(text);
 });
 
+// The KoFEM metadata of a saved file.
+function metaOf(saved) {
+  const match = saved.match(/(Name="KoFEM"[^>]*>)([\s\S]*?)(<\/DataArray>)/);
+  const bytes = Buffer.from(match[2].trim(), "base64");
+  return JSON.parse(bytes.subarray(4).toString("utf8"));
+}
+
 // The file, saved with large deformation on, with its KoFEM metadata edited
 // by `change`.
 function withMeta(change) {
@@ -108,8 +115,10 @@ test("large deformation of the wrong shape is refused", () => {
 });
 
 test("a material's law round-trips, and linear elastic writes nothing", () => {
-  expect(analysis.materials.every((m) => m.law === undefined)).toBe(true);
-  expect(text).not.toContain('"law"');
+  // A file without laws reads as linear elastic, and saves unchanged.
+  expect(analysis.materials.every((m) => m.law === "linearElastic")).toBe(true);
+  expect(metaOf(text).materials.some((m) => "law" in m)).toBe(false);
+  expect(serializeAnalysis(analysis)).toBe(text);
   const rubber = {
     ...analysis.materials[0],
     id: analysis.materials.length + 1,
@@ -122,7 +131,11 @@ test("a material's law round-trips, and linear elastic writes nothing", () => {
   });
   const loaded = parseAnalysisFile(saved);
   expect(loaded.materials.at(-1).law).toBe("neoHookean");
-  expect(loaded.materials[0].law).toBeUndefined();
+  expect(loaded.materials[0].law).toBe("linearElastic");
+  expect(metaOf(saved).materials.map((m) => m.law)).toEqual([
+    ...analysis.materials.map(() => undefined),
+    "neoHookean",
+  ]);
   expect(serializeAnalysis(loaded)).toBe(saved);
 });
 
