@@ -15,6 +15,7 @@ import applications from "./applications.mjs";
 import couplings from "./couplings.mjs";
 import multigrid from "./multigrid.mjs";
 import plane from "./plane.mjs";
+import averaging from "./averaging.mjs";
 
 const all = [
   ...intro,
@@ -24,6 +25,7 @@ const all = [
   ...couplings,
   ...multigrid,
   ...plane,
+  ...averaging,
 ];
 
 export const figures = new Map();

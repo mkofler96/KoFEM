@@ -34,6 +34,7 @@ import couplings from "./numerical-methods/couplings.mjs";
 import linearSolve from "./numerical-methods/linear-solve.mjs";
 import multigrid from "./numerical-methods/multigrid.mjs";
 import displacementAndStress from "./results/displacement-and-stress.mjs";
+import nodalAndElementResults from "./results/nodal-and-element-results.mjs";
 import interpretationAndConvergence from "./results/interpretation-and-convergence.mjs";
 import shellFormulation from "./shells/formulation.mjs";
 import solidCoupling from "./shells/solid-coupling.mjs";
@@ -61,6 +62,7 @@ const articles = [
   linearSolve,
   multigrid,
   displacementAndStress,
+  nodalAndElementResults,
   interpretationAndConvergence,
   axialBar,
   verificationStrategy,
@@ -147,10 +149,19 @@ function frame(slug, sectionList, body) {
 
 // A search result shows the <title>; `searchTitle` leads it with the phrase
 // people search for (KOF-333) while the page keeps its short heading.
-function page({ title, searchTitle, description, path, body, article = false }) {
+function page({
+  title,
+  searchTitle,
+  description,
+  path,
+  body,
+  article = false,
+}) {
   const head = `<link href="/theory.css" rel="stylesheet" />${body.includes('class="result-viewer"') ? `\n    ${RESULT_VIEWER_HEAD}` : ""}`;
   return renderDocsPage({
-    title: searchTitle ? `${searchTitle} | KoFEM` : `${title} | KoFEM Theory Guide`,
+    title: searchTitle
+      ? `${searchTitle} | KoFEM`
+      : `${title} | KoFEM Theory Guide`,
     description,
     path,
     generatedBy: "web/theory/generate.mjs (cd web && bun run theory:generate)",

@@ -784,7 +784,7 @@
     </details><details class="docs-group">
       <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
     </details><details class="docs-group" open>
-      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/" aria-current="page">Displacement and stress</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
+      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/" aria-current="page">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
       <summary>Verification</summary><ul><li><a href="/theory/verification/axial-bar/">Axial-bar verification</a></li><li><a href="/theory/verification/strategy/">Verification strategy</a></li></ul>
     </details><details class="docs-group">
@@ -804,7 +804,7 @@
     </details><details class="docs-group">
       <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
     </details><details class="docs-group" open>
-      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/" aria-current="page">Displacement and stress</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
+      <summary>Results</summary><ul><li><a href="/theory/results/displacement-and-stress/" aria-current="page">Displacement and stress</a></li><li><a href="/theory/results/nodal-and-element-results/">Nodal and element results</a></li><li><a href="/theory/results/interpretation-and-convergence/">Interpretation and convergence</a></li></ul>
     </details><details class="docs-group">
       <summary>Verification</summary><ul><li><a href="/theory/verification/axial-bar/">Axial-bar verification</a></li><li><a href="/theory/verification/strategy/">Verification strategy</a></li></ul>
     </details><details class="docs-group">
@@ -903,19 +903,25 @@
       for recovery, but the returned displacement array contains only vertex
       values. The viewer does not reconstruct the complete quadratic field.</p>
     <p>The static result selector provides displacement magnitude,
-      <span class="math-nowrap"><math><msub><mi>U</mi><mi>x</mi></msub></math>,</span> <span class="math-nowrap"><math><msub><mi>U</mi><mi>y</mi></msub></math>,</span> <math><msub><mi>U</mi><mi>z</mi></msub></math> and von Mises stress.
-      Strain and tensor stress are intermediate calculations here, not shipped
-      static contour fields. Individual stress components, principal stresses
-      and reaction-force fields are not returned by this solid result interface.</p>
+      <span class="math-nowrap"><math><msub><mi>U</mi><mi>x</mi></msub></math>,</span> <span class="math-nowrap"><math><msub><mi>U</mi><mi>y</mi></msub></math>,</span> <span class="math-nowrap"><math><msub><mi>U</mi><mi>z</mi></msub></math>,</span> von Mises stress, the six
+      stress components and the principal stresses <math><msub><mi>σ</mi><mn>1</mn></msub></math> and
+      <span class="math-nowrap"><math><msub><mi>σ</mi><mn>3</mn></msub></math>.</span> The components and principal stresses come from each
+      element’s stress tensor at its corners rather than its centre;
+      <a href="/theory/results/nodal-and-element-results/#kofem">nodal and element results</a>
+      lists the sampling point of every element type. Strain and reaction
+      forces are not contour fields, apart from the out-of-plane strain of a
+      2D plane-stress model.</p>
 
     <h2 id="averaging">From element samples to a contour</h2>
-    <p>The web viewer first averages the <em>scalar von Mises samples</em>
+    <p>The plotted von Mises field averages the <em>scalar samples</em>
       of elements touching each node <span class="math-nowrap"><math><mi>a</mi></math>:</span></p>
     <div class="equation" tabindex="0" role="region" aria-label="A displayed node takes the weighted mean of the von Mises samples of elements sharing that node; scroll horizontally if needed"><math display="block"><msubsup><mi>σ</mi><mrow><mi mathvariant="normal">vm</mi><mo>,</mo><mi>a</mi></mrow><mrow><mi mathvariant="normal">avg</mi></mrow></msubsup><mo>=</mo><mfrac><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>w</mi><mi>e</mi></msub><msub><mi>σ</mi><mrow><mi mathvariant="normal">vm</mi><mo>,</mo><mi>e</mi></mrow></msub></mrow><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>w</mi><mi>e</mi></msub></mrow></mfrac><mo lspace="0" rspace="0">.</mo></math></div>
     <p><math><mi>e</mi></math> indexes adjacent elements and <math><msub><mi>w</mi><mi>e</mi></msub></math> is their
-      averaging weight. Tetrahedra use absolute volume; triangular facets use
-      area. Other element types, including hexahedra, currently use unit
-      weights. Consequently “volume-weighted” does not describe every mesh.</p>
+      averaging weight: the volume of every solid element, and area times
+      thickness for shell facets and 2D triangles.
+      <a href="/theory/results/nodal-and-element-results/">Nodal and element results</a>
+      explains why stress needs this step at all, and what averaging can hide
+      at a peak.</p>
     <figure class="theory-figure full" id="figure-stress-averaging">
       <a href="/theory/figures/stress-averaging.svg" class="figure-link"><picture class="figure-image"><source srcset="/theory/figures/stress-averaging.svg" type="image/svg+xml" /><img src="/theory/figures/stress-averaging.png" width="620" height="250" alt="Left: four elements around a node with constant element stresses of 100, 150, 150 and 150 MPa. Right: the nodal average of 137.5 MPa at the shared node and the smooth contour interpolated from the averaged nodal values." loading="lazy" decoding="async" /></picture></a>
       <figcaption>Four elements share a node: one at 100 MPa and three at 150 MPa. Equal weights give the same 137.5 MPa as the volume-weighted example below. The contour interpolates the averaged nodal values and hides the jump between elements.</figcaption>
@@ -989,7 +995,8 @@
     <ul class="refs">
       <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/stress.rs#L59">Element-centre recovery</a>
         and <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/amg.ts#L283">vertex displacements and result arrays after the linear solve</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/lib/resultField.ts#L51">Averaging weights, nodal field, extrema and units</a>,
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/field_statistics.rs#L449">Volume-weighted nodal average</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/web/src/lib/resultField.ts#L45">nodal field</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/components/viewport/ResultsColormap.tsx#L90">legend mapping and boundary colours</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/components/viewport/MeshScene.tsx#L59">automatic deformation scaling</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/components/viewport/useMeshTopology.ts#L170">model span</a>,
@@ -1007,7 +1014,7 @@
         (1970), the circular-hole solution.</li>
     </ul><nav class="pager" aria-label="Reading order">
       <a class="prev" rel="prev" href="/theory/numerical-methods/multigrid/"><small>Previous</small>← Algebraic multigrid</a>
-      <a class="next" rel="next" href="/theory/results/interpretation-and-convergence/"><small>Next</small>Interpretation and convergence →</a></nav>
+      <a class="next" rel="next" href="/theory/results/nodal-and-element-results/"><small>Next</small>Nodal and element results →</a></nav>
       </main>
       <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#recovery">From displacement to stress</a></li><li><a href="#von-mises">What von Mises measures</a></li><li><a href="#worked-example">Worked example: recover a stress tensor</a></li><li><a href="#sampling">What the solid solver returns</a></li><li><a href="#averaging">From element samples to a contour</a></li><li><a href="#display">Fields, units and deformation scale</a></li><li><a href="#verification">A public stress verification case</a></li><li><a href="#sources">Implementation and references</a></li></ul></nav>
     </div><footer class="site-footer">

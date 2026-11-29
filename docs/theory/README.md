@@ -18,7 +18,7 @@ articles: gradients/divergence, tensor products, integration by parts, and
 reference-element mappings, the solid-mechanics articles `linear-elasticity`,
 `equilibrium-and-weak-form` and `plane-stress-and-plane-strain`, the numerical-methods articles
 `elements-and-quadrature`, `assembly`, `loads-and-constraints`, `couplings`, `linear-solve` and `multigrid`,
-and the results articles `displacement-and-stress` and
+and the results articles `displacement-and-stress`, `nodal-and-element-results` and
 `interpretation-and-convergence`. The `reading-a-study` introduction connects
 these topics to `verification/axial-bar` and `verification/strategy`. The shell
 extension adds `shells/formulation` and `shells/solid-coupling`, with native plate
@@ -30,7 +30,7 @@ implementation sections are included when relevant. Remaining topics stay marked
 as planned until reviewed.
 Run `cd web && bun run theory:generate` after editing, and commit generated
 HTML, figures, viewer data and sitemap. `just test-web theory` checks output, content-map alignment
-and the worked elasticity, linear-solve, multigrid, stress and SIMP calculations, then executes the four
+and the worked elasticity, linear-solve, multigrid, stress, nodal-averaging and SIMP calculations, then executes the four
 axial-bar WASM solves and the recorded topology-optimization benchmarks and coupling comparisons
 (`web/theory/numerical-methods/coupling-evidence.mjs`, which also writes the
 coupling article's viewers and their section figures with `--report`).
@@ -107,14 +107,14 @@ issue planning and architecture decision records (ADRs).
 Use the same PR for an implementation change and the descriptions of its final
 behavior. Review this mapping before deciding which articles to update:
 
-| Changed behavior                                              | Review these articles and evidence                                                                                        |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Formulation, strain/material law, geometry or unit convention | What is FEM?, notation, relevant operators, linear elasticity, equilibrium/weak form, and the bar’s reference assumptions |
-| Element family/order, quadrature or assembly                  | Reference mapping, elements/quadrature, assembly, affected mesh/order studies and DOF counts                              |
-| Loads, constraints or their defaults                          | Loads/constraints, reading-a-study, bar setup, source references and numerical bands                                      |
-| Solver method, tolerance, continuation or failure behavior    | Linear solve, benchmark solver settings, live numerical checks and reviewed solver build                                  |
-| Result arrays, sampling, field names, averaging or display    | Displacement/stress, interpretation/convergence, bar measurement, app readout and example reproduction                    |
-| A measured number or numerical default                        | Investigate the difference, rerun the affected case/studies, explain the trend and review all dependent pages             |
+| Changed behavior                                              | Review these articles and evidence                                                                                            |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Formulation, strain/material law, geometry or unit convention | What is FEM?, notation, relevant operators, linear elasticity, equilibrium/weak form, and the bar’s reference assumptions     |
+| Element family/order, quadrature or assembly                  | Reference mapping, elements/quadrature, assembly, affected mesh/order studies and DOF counts                                  |
+| Loads, constraints or their defaults                          | Loads/constraints, reading-a-study, bar setup, source references and numerical bands                                          |
+| Solver method, tolerance, continuation or failure behavior    | Linear solve, benchmark solver settings, live numerical checks and reviewed solver build                                      |
+| Result arrays, sampling, field names, averaging or display    | Displacement/stress, nodal/element results, interpretation/convergence, bar measurement, app readout and example reproduction |
+| A measured number or numerical default                        | Investigate the difference, rerun the affected case/studies, explain the trend and review all dependent pages                 |
 
 A source edit does not itself verify a numerical claim. Run the affected case
 through the production solver and preserve the command, the Rust module ID and
