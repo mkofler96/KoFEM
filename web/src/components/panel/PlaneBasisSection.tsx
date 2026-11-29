@@ -132,8 +132,7 @@ export function PlaneBasisSection({ body }: { body: Property }) {
           stepBytes,
           geometryFormat,
           properties,
-          body: body.id,
-          basis,
+          bodies: [{ body: body.id, basis }],
           sizes: { max: size / 8, min: 0, regions: {}, faces: {} },
         });
         setBodyPlaneBasis(body.id, {

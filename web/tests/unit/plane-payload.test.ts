@@ -77,7 +77,7 @@ const source: SolveSource = {
     },
   ],
   planeMesh: {
-    bodyId: 1,
+    bodyIds: [1],
     frame: FRAME,
     edges: [
       { a: 0, b: 1, face: 1 },

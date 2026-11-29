@@ -187,7 +187,7 @@ describe("planeMeshTarget: what the Mesh step meshes", () => {
   test("one ready 2D body is meshed in its plane", () => {
     expect(planeMeshTarget([stress(1)])).toEqual({
       kind: "plane",
-      body: stress(1),
+      bodies: [stress(1)],
       thickness: 5,
     });
   });
@@ -205,11 +205,37 @@ describe("planeMeshTarget: what the Mesh step meshes", () => {
     });
   });
 
-  test("two 2D bodies in one plane are refused for now, naming them", () => {
-    expect(planeMeshTarget([stress(1), stress(2)])).toEqual({
+  test("2D bodies in one plane are meshed together, whatever their materials", () => {
+    expect(planeMeshTarget([stress(1, TOP, 1), stress(2, TOP, 2)])).toEqual({
+      kind: "plane",
+      bodies: [stress(1, TOP, 1), stress(2, TOP, 2)],
+      thickness: 5,
+    });
+  });
+
+  test("bodies of different thicknesses are refused, naming them", () => {
+    expect(
+      planeMeshTarget([stress(1), { ...stress(2), planeThickness: "3" }]),
+    ).toEqual({
       kind: "refused",
       message:
-        "The 2D mesh takes one body for now, but Body 1, Body 2 are 2D. Suppress all but one.",
+        "A 2D model has one thickness, but Body 1 has 5 mm and Body 2 has 3 mm. Give them the same.",
+    });
+  });
+
+  test("a face basis with a cut plane is refused, naming the bodies", () => {
+    const cut: Property = {
+      ...stress(2),
+      planeBasis: {
+        basis: { kind: "plane", origin: [0, 0, 5], normal: [0, 0, 1] },
+        frame: TOP,
+        depth: 5,
+      },
+    };
+    expect(planeMeshTarget([stress(1), cut])).toEqual({
+      kind: "refused",
+      message:
+        "2D bodies are meshed together on faces or on one cut plane: Body 1 has a face, Body 2 a cut plane. Give them one kind of basis.",
     });
   });
 });

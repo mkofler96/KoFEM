@@ -179,13 +179,12 @@ export interface PlaneMeshInput {
   stepBytes: Uint8Array;
   geometryFormat: GeometryFormat;
   properties: Property[];
-  body: number;
-  basis: PlaneBasis;
+  bodies: { body: number; basis: PlaneBasis }[];
   sizes: MeshSizes;
 }
 
-// Mesh body `body`'s 2D domain at `sizes` (KOF-522) — or, at a coarse size,
-// measure its section to prefill the thickness. Netgen runs, so the worker
+// Mesh the bodies' 2D domains at `sizes` as one domain (KOF-522) — or, for
+// one body at a coarse size, measure its section to prefill the thickness. Netgen runs, so the worker
 // is reset afterwards, as after a volume mesh (runVolumeMesh).
 export async function runPlaneMesh(
   input: PlaneMeshInput,
@@ -194,8 +193,7 @@ export async function runPlaneMesh(
   const request = sendToWorker<{ mesh: PlaneBasisMesh }>("plane_basis", {
     bytes: input.stepBytes,
     format: input.geometryFormat,
-    body: input.body,
-    basis: input.basis,
+    bodies: input.bodies,
     maxElementSize: sizes.max,
     minElementSize: sizes.min,
     solidMaxSizes: solidMaxSizesOf(input.properties, sizes),

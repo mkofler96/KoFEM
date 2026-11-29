@@ -136,18 +136,18 @@ export function useMesh() {
     const elapsed = startTimer();
     try {
       if (target.kind === "plane") {
-        const { body } = target;
-        if (!body.planeBasis)
-          throw new Error(`Body ${body.id} has no 2D basis to mesh`);
         const mesh = await runPlaneMesh({
           stepBytes,
           geometryFormat,
           properties,
-          body: body.id,
-          basis: body.planeBasis.basis,
+          bodies: target.bodies.map((body) => {
+            if (!body.planeBasis)
+              throw new Error(`Body ${body.id} has no 2D basis to mesh`);
+            return { body: body.id, basis: body.planeBasis.basis };
+          }),
           sizes,
         });
-        applyPlaneMesh(body.id, mesh, sizes);
+        applyPlaneMesh(mesh, sizes);
         track("mesh_completed", {
           ...workflowParams(),
           model_type: "plane",

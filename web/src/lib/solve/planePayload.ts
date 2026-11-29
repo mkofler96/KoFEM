@@ -14,7 +14,7 @@ import { planeLoadCase } from "../planeLoads";
 import {
   isPlaneDiscretization,
   planeIdealisation,
-  planeThicknessOf,
+  planeMeshTarget,
 } from "../planeModel";
 import { solidName } from "../regions";
 import { tr } from "../../i18n/useLocale";
@@ -36,17 +36,34 @@ export function planeSolveInput(s: PlaneSource): PlaneSolveInput {
   const { planeMesh, nodes, elements, properties } = s;
   if (planeMesh === null)
     throw new Error("planeSolveInput: the model has no 2D mesh");
-  const body = properties.find((p) => p.id === planeMesh.bodyId);
+  // The bodies as they are now: still 2D, of one type and one thickness.
+  const bodies = planeMesh.bodyIds.map((id) => {
+    const body = properties.find((p) => p.id === id);
+    if (
+      !body ||
+      !isPlaneDiscretization(body.discretization) ||
+      body.planeBasis === undefined
+    )
+      throw new Error(tr(planeMessages).meshStale(solidName(properties, id)));
+    return body;
+  });
+  const target = planeMeshTarget(properties);
+  if (target.kind === "refused") throw new Error(target.message);
   if (
-    !body ||
-    !isPlaneDiscretization(body.discretization) ||
-    body.planeBasis === undefined
+    target.kind !== "plane" ||
+    target.bodies.map((p) => p.id).join() !== planeMesh.bodyIds.join()
   )
     throw new Error(
-      tr(planeMessages).meshStale(solidName(properties, planeMesh.bodyId)),
+      tr(planeMessages).meshStale(
+        bodies.map((p) => solidName(properties, p.id)).join(", "),
+      ),
     );
-  const thickness = planeThicknessOf(properties, body);
-  if ("problem" in thickness) throw new Error(thickness.problem);
+  const [body] = bodies;
+  const discretization = body.discretization;
+  if (!isPlaneDiscretization(discretization))
+    throw new Error(
+      tr(planeMessages).meshStale(solidName(properties, body.id)),
+    );
   nodes.forEach((node, index) => {
     if (node.id !== index)
       throw new Error(
@@ -80,8 +97,8 @@ export function planeSolveInput(s: PlaneSource): PlaneSolveInput {
   });
 
   return {
-    idealisation: planeIdealisation(body.discretization),
-    thickness: thickness.thickness,
+    idealisation: planeIdealisation(discretization),
+    thickness: target.thickness,
     elementOrder: s.elementOrder === 2 ? 2 : 1,
     frame: planeMesh.frame,
     mesh: {

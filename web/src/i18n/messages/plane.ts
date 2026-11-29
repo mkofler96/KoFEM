@@ -309,19 +309,33 @@ export const planeMessages = defineMessages({
     pt: (first: string, second: string) =>
       `Um modelo 2D fica em um só plano, mas ${first} e ${second} têm bases 2D diferentes. Dê a eles bases no mesmo plano.`,
   },
-  oneBody: {
-    en: (bodies: string) =>
-      `The 2D mesh takes one body for now, but ${bodies} are 2D. Suppress all but one.`,
-    de: (bodies: string) =>
-      `Das 2D-Netz nimmt vorerst einen Körper, aber ${bodies} sind 2D. Unterdrücken Sie alle bis auf einen.`,
-    fr: (bodies: string) =>
-      `Le maillage 2D ne prend qu'un corps pour l'instant, mais ${bodies} sont en 2D. Supprimez tous sauf un.`,
-    it: (bodies: string) =>
-      `Per ora la mesh 2D accetta un solo corpo, ma ${bodies} sono 2D. Sopprimi tutti tranne uno.`,
-    es: (bodies: string) =>
-      `Por ahora, la malla 2D admite un solo cuerpo, pero ${bodies} son 2D. Suprime todos menos uno.`,
-    pt: (bodies: string) =>
-      `Por enquanto, a malha 2D aceita um só corpo, mas ${bodies} são 2D. Suprima todos menos um.`,
+  twoThicknesses: {
+    en: (first: string, a: string, second: string, b: string) =>
+      `A 2D model has one thickness, but ${first} has ${a} mm and ${second} has ${b} mm. Give them the same.`,
+    de: (first: string, a: string, second: string, b: string) =>
+      `Ein 2D-Modell hat eine Dicke, aber ${first} hat ${a} mm und ${second} hat ${b} mm. Geben Sie ihnen dieselbe.`,
+    fr: (first: string, a: string, second: string, b: string) =>
+      `Un modèle 2D a une seule épaisseur, mais ${first} a ${a} mm et ${second} a ${b} mm. Donnez-leur la même.`,
+    it: (first: string, a: string, second: string, b: string) =>
+      `Un modello 2D ha un solo spessore, ma ${first} ha ${a} mm e ${second} ha ${b} mm. Assegna loro lo stesso.`,
+    es: (first: string, a: string, second: string, b: string) =>
+      `Un modelo 2D tiene un solo espesor, pero ${first} tiene ${a} mm y ${second} tiene ${b} mm. Dales el mismo.`,
+    pt: (first: string, a: string, second: string, b: string) =>
+      `Um modelo 2D tem uma só espessura, mas ${first} tem ${a} mm e ${second} tem ${b} mm. Dê a eles a mesma.`,
+  },
+  mixedBasisKinds: {
+    en: (faced: string, cut: string) =>
+      `2D bodies are meshed together on faces or on one cut plane: ${faced} has a face, ${cut} a cut plane. Give them one kind of basis.`,
+    de: (faced: string, cut: string) =>
+      `2D-Körper werden gemeinsam auf Flächen oder auf einer Schnittebene vernetzt: ${faced} hat eine Fläche, ${cut} eine Schnittebene. Geben Sie ihnen eine Art von Basis.`,
+    fr: (faced: string, cut: string) =>
+      `Les corps 2D sont maillés ensemble sur des faces ou sur un seul plan de coupe : ${faced} a une face, ${cut} un plan de coupe. Donnez-leur un seul type de base.`,
+    it: (faced: string, cut: string) =>
+      `I corpi 2D si meshano insieme su facce o su un solo piano di taglio: ${faced} ha una faccia, ${cut} un piano di taglio. Assegna loro un solo tipo di base.`,
+    es: (faced: string, cut: string) =>
+      `Los cuerpos 2D se mallan juntos sobre caras o sobre un solo plano de corte: ${faced} tiene una cara, ${cut} un plano de corte. Dales un solo tipo de base.`,
+    pt: (faced: string, cut: string) =>
+      `Corpos 2D são malhados juntos em faces ou em um só plano de corte: ${faced} tem uma face, ${cut} um plano de corte. Dê a eles um só tipo de base.`,
   },
   missingBasis: {
     en: (body: string) =>

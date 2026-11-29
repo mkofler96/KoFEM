@@ -4407,6 +4407,14 @@
     "es": "b68e245d8f92",
     "pt": "bc3b62d63db3"
   },
+  "plane.ts:planeMessages.mixedBasisKinds": {
+    "en": "83ed3d353e10",
+    "de": "2195781fc839",
+    "fr": "3819164fce8c",
+    "it": "43b9c9dc1109",
+    "es": "a26fe6bc179e",
+    "pt": "7d3d401672ce"
+  },
   "plane.ts:planeMessages.mixedIdealisations": {
     "en": "ddf08ffc59d0",
     "de": "b426ec3d2255",
@@ -4502,14 +4510,6 @@
     "it": "683538576889",
     "es": "d6a1811a8048",
     "pt": "a33355cc4435"
-  },
-  "plane.ts:planeMessages.oneBody": {
-    "en": "3b2efaa25b60",
-    "de": "e566d9cdd498",
-    "fr": "1e05b8442b97",
-    "it": "d2a48f881596",
-    "es": "a0fc22c151ee",
-    "pt": "58ae8442b486"
   },
   "plane.ts:planeMessages.otherBodyFace": {
     "en": "1abbc35aa724",
@@ -4670,6 +4670,14 @@
     "it": "473e9b56c12f",
     "es": "b0fb10170ecd",
     "pt": "b55691e047c6"
+  },
+  "plane.ts:planeMessages.twoThicknesses": {
+    "en": "92fc7d1add96",
+    "de": "7a8e9c198c1d",
+    "fr": "42d11b14201f",
+    "it": "860be389d124",
+    "es": "0e49d62c1168",
+    "pt": "aca6256ef07a"
   },
   "refusals.ts:refusalMessages.bodiesCanStill": {
     "en": "5df315107e4a",

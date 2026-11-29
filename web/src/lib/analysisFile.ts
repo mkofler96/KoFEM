@@ -722,7 +722,9 @@ function checkPlaneMesh(value: unknown, properties: Property[]): void {
   if (
     typeof mesh !== "object" ||
     mesh === null ||
-    typeof mesh.bodyId !== "number" ||
+    !Array.isArray(mesh.bodyIds) ||
+    mesh.bodyIds.length === 0 ||
+    !mesh.bodyIds.every((id) => Number.isInteger(id)) ||
     !frame ||
     !isVec3(frame.origin) ||
     !isVec3(frame.u) ||
@@ -737,13 +739,19 @@ function checkPlaneMesh(value: unknown, properties: Property[]): void {
     )
   )
     throw new Error(
-      'Invalid analysis file: "planeMesh" must be { bodyId, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }',
+      'Invalid analysis file: "planeMesh" must be { bodyIds, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }',
     );
-  const body = properties.find((p) => p.id === mesh.bodyId);
-  if (!body || !isPlaneDiscretization(body.discretization) || !body.planeBasis)
-    throw new Error(
-      `Invalid analysis file: the 2D mesh of body ${mesh.bodyId} needs that body to be 2D, with a basis`,
-    );
+  for (const id of mesh.bodyIds) {
+    const body = properties.find((p) => p.id === id);
+    if (
+      !body ||
+      !isPlaneDiscretization(body.discretization) ||
+      !body.planeBasis
+    )
+      throw new Error(
+        `Invalid analysis file: the 2D mesh of body ${id} needs that body to be 2D, with a basis`,
+      );
+  }
 }
 
 function checkPlaneResult(value: unknown): void {

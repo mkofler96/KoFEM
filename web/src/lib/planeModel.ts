@@ -160,28 +160,50 @@ export function planeBasisLabel(basis: PlaneBasis): string {
   );
 }
 
-/** What the Mesh step meshes: the volume mesh of a 3D model, the plane of
- *  the one 2D body with its thickness, or the refusal naming the bodies — a
- *  model rule first, then what a body is missing. Each 2D body is its own
- *  Netgen mesh (lib/planeBasis), which would not join another body's at a
- *  shared edge, so a 2D model has one body for now. */
+/** What the Mesh step meshes: the volume mesh of a 3D model, or the 2D
+ *  bodies with their one thickness, meshed as one domain (lib/planeBasis); or
+ *  the refusal naming the bodies — a model rule first, then what a body is
+ *  missing. The bodies share one thickness, the plane solve's, and one kind
+ *  of basis: faces meshed with their shared edges, or one cut plane through
+ *  them all. */
 export function planeMeshTarget(
   properties: Property[],
 ):
   | { kind: "volume" }
-  | { kind: "plane"; body: Property; thickness: number }
+  | { kind: "plane"; bodies: Property[]; thickness: number }
   | { kind: "refused"; message: string } {
   const bodies = planeBodies(properties);
   if (bodies.length === 0) return { kind: "volume" };
   const rule = planeModelRefusal(properties) ?? planeBodyMissing(properties);
   if (rule !== null) return { kind: "refused", message: rule };
-  if (bodies.length > 1)
+  const text = tr(planeMessages);
+  const faced = bodies.find((p) => p.planeBasis?.basis.kind === "face");
+  const cut = bodies.find((p) => p.planeBasis?.basis.kind === "plane");
+  if (faced && cut)
     return {
       kind: "refused",
-      message: tr(planeMessages).oneBody(names(properties, bodies)),
+      message: text.mixedBasisKinds(
+        solidName(properties, faced.id),
+        solidName(properties, cut.id),
+      ),
     };
-  const thickness = planeThicknessOf(properties, bodies[0]);
-  if ("problem" in thickness)
-    return { kind: "refused", message: thickness.problem };
-  return { kind: "plane", body: bodies[0], thickness: thickness.thickness };
+  const thicknesses = bodies.map((body) => planeThicknessOf(properties, body));
+  const values: number[] = [];
+  for (const measured of thicknesses) {
+    if ("problem" in measured)
+      return { kind: "refused", message: measured.problem };
+    values.push(measured.thickness);
+  }
+  const other = values.findIndex((t) => t !== values[0]);
+  if (other > 0)
+    return {
+      kind: "refused",
+      message: text.twoThicknesses(
+        solidName(properties, bodies[0].id),
+        String(values[0]),
+        solidName(properties, bodies[other].id),
+        String(values[other]),
+      ),
+    };
+  return { kind: "plane", bodies, thickness: values[0] };
 }

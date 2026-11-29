@@ -197,6 +197,7 @@ const RECTANGLE: PlaneBasisMesh = {
   uv: Float64Array.from([0, 0, 2, 0, 2, 1, 0, 1]),
   triangles: Int32Array.from([0, 1, 2, 0, 2, 3]),
   boundaryEdges: Int32Array.from([0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0, 4]),
+  triangleBodies: Int32Array.from([1, 1]),
   frame: TOP,
   depth: 5,
 };
@@ -214,7 +215,7 @@ describe("the 2D mesh", () => {
   });
 
   test("replaces the volume mesh with the body's triangles in the plane", () => {
-    useModelStore.getState().applyPlaneMesh(1, RECTANGLE, sizes);
+    useModelStore.getState().applyPlaneMesh(RECTANGLE, sizes);
     const state = useModelStore.getState();
     expect(state.nodes).toEqual([
       { id: 0, x: 0, y: 0, z: 5 },
@@ -229,7 +230,7 @@ describe("the 2D mesh", () => {
     // The triangles are the basis face, for a face pick on the domain.
     expect(state.surfaceFaceIds).toEqual([7, 7]);
     expect(state.planeMesh).toEqual({
-      bodyId: 1,
+      bodyIds: [1],
       frame: TOP,
       edges: [
         { a: 0, b: 1, face: 1 },
@@ -241,13 +242,31 @@ describe("the 2D mesh", () => {
     expect(state.modelName).toBe("2D mesh");
   });
 
+  test("each triangle takes its body, and a face basis's triangles their body's face", () => {
+    const state = useModelStore.getState();
+    state.setBodyDiscretization(2, "planeStress");
+    state.setBodyPlaneBasis(2, {
+      basis: { kind: "face", face: 9 },
+      frame: TOP,
+      depth: 5,
+    });
+    state.applyPlaneMesh(
+      { ...RECTANGLE, triangleBodies: Int32Array.from([1, 2]) },
+      sizes,
+    );
+    const after = useModelStore.getState();
+    expect(after.elements.map((e) => e.propertyId)).toEqual([1, 2]);
+    expect(after.surfaceFaceIds).toEqual([7, 9]);
+    expect(after.planeMesh?.bodyIds).toEqual([1, 2]);
+  });
+
   test("a cut plane's triangles lie on no CAD face", () => {
     useModelStore.getState().setBodyPlaneBasis(1, {
       basis: { kind: "plane", origin: [0, 0, 5], normal: [0, 0, 1] },
       frame: TOP,
       depth: 5,
     });
-    useModelStore.getState().applyPlaneMesh(1, RECTANGLE, sizes);
+    useModelStore.getState().applyPlaneMesh(RECTANGLE, sizes);
     expect(useModelStore.getState().surfaceFaceIds).toBeNull();
   });
 
@@ -258,14 +277,14 @@ describe("the 2D mesh", () => {
       [0, 1, 2],
       0,
     );
-    state.applyPlaneMesh(1, RECTANGLE, sizes);
+    state.applyPlaneMesh(RECTANGLE, sizes);
     const [group] = useModelStore.getState().bcGroups;
     expect(group.faces[0].nodeIds).toEqual([0, 3]);
   });
 
   test("a volume mesh drops the 2D mesh", () => {
     const state = useModelStore.getState();
-    state.applyPlaneMesh(1, RECTANGLE, sizes);
+    state.applyPlaneMesh(RECTANGLE, sizes);
     state.applyMeshResult(
       [
         { id: 1, x: 0, y: 0, z: 0 },

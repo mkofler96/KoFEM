@@ -154,15 +154,14 @@ export interface VolumeMeshPayload {
   suppressedBodyIds?: number[];
   properties?: Property[];
 }
-// The 2D domain of one body (KOF-522): its basis, meshed at the Mesh step's
+// The 2D domain of the 2D bodies (KOF-522): their bases, meshed at the Mesh step's
 // sizes — or measured only, to prefill the thickness, at the basis prompt.
 export interface PlaneBasisPayload {
   // The current geometry file and its format — reloaded when this worker
   // holds no shape.
   bytes: Uint8Array;
   format: string;
-  body: number;
-  basis: PlaneBasis;
+  bodies: { body: number; basis: PlaneBasis }[];
   maxElementSize: number;
   minElementSize: number;
   solidMaxSizes?: number[];

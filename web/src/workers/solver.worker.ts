@@ -118,7 +118,7 @@ import {
 } from "../lib/solve/topOptRust.js";
 import { elementOrderOf } from "../lib/solve/messageDefaults.js";
 import { decodeCadFaceProperties } from "../lib/cadFaceProperties.js";
-import { meshPlaneBasis } from "../lib/planeBasis.js";
+import { meshPlaneBasisBodies } from "../lib/planeBasis.js";
 import { outOfPlaneOf, type PlaneResult } from "../lib/planeResult.js";
 import { useLocaleStore } from "../i18n/useLocale";
 import { loadLocale } from "../i18n/loadLocale";
@@ -538,7 +538,7 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
 
 // ── plane_basis ───────────────────────────────────────────────────────────────
 
-// The 2D domain of one body, meshed by Netgen (KOF-522): like volume_mesh, it
+// The 2D domain of the 2D bodies, meshed by Netgen as one (KOF-522): like volume_mesh, it
 // runs on a freshly loaded shape and leaves a module the caller resets.
 function handlePlaneBasis(id: number, payload: PlaneBasisPayload) {
   if (!geometryLoaded) {
@@ -551,9 +551,8 @@ function handlePlaneBasis(id: number, payload: PlaneBasisPayload) {
     geometryLoaded = true;
   }
   const mesh = inStage("meshing", () =>
-    meshPlaneBasis(m(), {
-      body: payload.body,
-      basis: payload.basis,
+    meshPlaneBasisBodies(m(), {
+      bodies: payload.bodies,
       mesh: {
         max_element_size: payload.maxElementSize,
         min_element_size: payload.minElementSize,
@@ -572,7 +571,7 @@ function handlePlaneBasis(id: number, payload: PlaneBasisPayload) {
   );
   self.postMessage({
     id,
-    log: `2D mesh of body ${payload.body}: ${mesh.vertices.length / 3} nodes, ${mesh.triangles.length / 3} triangles`,
+    log: `2D mesh of body ${payload.bodies.map((b) => b.body).join(", ")}: ${mesh.vertices.length / 3} nodes, ${mesh.triangles.length / 3} triangles`,
   });
   m().free_geometry_cache();
   geometryLoaded = false;

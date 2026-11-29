@@ -320,11 +320,12 @@ export interface GeometryVersion {
 // one body, the faces become several), or cut the bodies themselves in two.
 export type SplitMode = "faces" | "bodies";
 
-// What the 2D mesh is a section of (KOF-522): the body, its plane, and the
-// section's boundary edges on the CAD faces they lie on. The mesh's nodes and
-// elements are numbered from 0, so an edge's node ids are vertex indices too.
+// What the 2D mesh is a section of (KOF-522): the bodies, their plane, and
+// the section's boundary edges on the CAD faces they lie on. The mesh's nodes
+// and elements are numbered from 0, so an edge's node ids are vertex indices
+// too.
 export interface PlaneMesh {
-  bodyId: number;
+  bodyIds: number[];
   frame: PlaneFrame;
   edges: PlaneEdge[];
 }
@@ -507,13 +508,10 @@ export interface GeometrySlice {
       shellRoutes: ShellRoute[];
     },
   ): void;
-  // Make the 2D mesh of body `bodyId` (lib/planeBasis) the model's mesh,
-  // carrying the groups on CAD faces over to the section's edges on them.
-  applyPlaneMesh(
-    bodyId: number,
-    mesh: PlaneBasisMesh,
-    meshSizes: MeshSizes,
-  ): void;
+  // Make the 2D mesh of the 2D bodies (lib/planeBasis) the model's mesh, each
+  // triangle on its body, carrying the groups on CAD faces over to the
+  // section's edges on them.
+  applyPlaneMesh(mesh: PlaneBasisMesh, meshSizes: MeshSizes): void;
 }
 
 // One property per body, all made of the first material — the body table of a
@@ -1020,13 +1018,19 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         planeMesh: null,
       });
     }),
-  applyPlaneMesh: (bodyId, mesh, meshSizes) =>
+  applyPlaneMesh: (mesh, meshSizes) =>
     set((s) => {
-      const body = s.properties.find((p) => p.id === bodyId);
-      if (!body?.planeBasis)
-        throw new Error(
-          `Cannot apply a 2D mesh: body ${bodyId} has no 2D basis`,
-        );
+      const bodyIds = [...new Set(mesh.triangleBodies)].sort((a, b) => a - b);
+      // A face basis's triangles are their body's face, so a pick on the
+      // domain names it; a cut plane's lie on no CAD face.
+      const basisFace = new Map<number, number>();
+      for (const id of bodyIds) {
+        const body = s.properties.find((p) => p.id === id);
+        if (!body?.planeBasis)
+          throw new Error(`Cannot apply a 2D mesh: body ${id} has no 2D basis`);
+        if (body.planeBasis.basis.kind === "face")
+          basisFace.set(id, body.planeBasis.basis.face);
+      }
       const nodes: Node[] = [];
       for (let i = 0; i < mesh.vertices.length / 3; i++)
         nodes.push({
@@ -1049,29 +1053,35 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
           b: mesh.boundaryEdges[3 * e + 1],
           face: mesh.boundaryEdges[3 * e + 2],
         });
-      const { basis } = body.planeBasis;
       applyMesh(s, {
         nodes,
         elements: triangles.map((nodeIds, id) => ({
           id,
           type: "CPLANE3",
           nodeIds,
-          propertyId: bodyId,
+          propertyId: mesh.triangleBodies[id],
         })),
         name: MESH_KIND_LABEL.plane,
         meshSizes,
         surfaceTriangles: triangles,
-        // A face basis's triangles are that face, so a pick on the domain
-        // names it; a cut plane's lie on no CAD face.
         surfaceFaceIds:
-          basis.kind === "face" ? triangles.map(() => basis.face) : null,
+          basisFace.size > 0
+            ? triangles.map((_, t) => {
+                const face = basisFace.get(mesh.triangleBodies[t]);
+                if (face === undefined)
+                  throw new Error(
+                    `Cannot apply a 2D mesh: body ${mesh.triangleBodies[t]} has no basis face`,
+                  );
+                return face;
+              })
+            : null,
         properties: null,
         meshSuppressedIds: s.properties
           .filter((p) => isCadBody(p) && p.suppressed)
           .map((p) => p.id),
         midSurfaceLinks: null,
         shellRoutes: [],
-        planeMesh: { bodyId, frame: mesh.frame, edges },
+        planeMesh: { bodyIds, frame: mesh.frame, edges },
       });
     }),
 });

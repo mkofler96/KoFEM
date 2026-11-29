@@ -17,6 +17,8 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepClass_FaceClassifier.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepGProp.hxx>
@@ -42,6 +44,7 @@
 #include <TopoDS_Face.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Pnt2d.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 
@@ -94,12 +97,19 @@ struct Domain {
     // of the body it lies on.
     TopTools_IndexedMapOfShape edges;
     std::vector<int> edge_face;
+    // The 1-based body of each face of `faces`, by index.
+    std::vector<int> face_body;
     gp_Pnt point;  // a point of the plane
     gp_Dir normal;
-    int basis_face = 0;  // the face of a face basis
+    // The basis face of each body on a face basis, by body.
+    std::map<int, int> basis_face;
 };
 
+// An edge two bodies' domains share is added once: it lies inside the
+// joined domain, so no load acts on it and its face does not matter.
 void add_edge(Domain& domain, const TopoDS_Edge& edge, int face) {
+    if (domain.edges.Contains(edge))
+        return;
     domain.edges.Add(edge);
     domain.edge_face.push_back(face);
 }
@@ -144,8 +154,10 @@ double length_tolerance(const TopoDS_Shape& solid) {
 
 // ── Face basis ────────────────────────────────────────────────────────────────
 
-Domain face_domain(const TopoDS_Shape& shape, const TopTools_IndexedMapOfShape& solids,
-                   int body, int face_id) {
+// Add body `body`'s face `face_id` to `domain`: the first face sets the plane,
+// every other one must lie in it.
+void add_face_domain(Domain& domain, const TopoDS_Shape& shape,
+                     const TopTools_IndexedMapOfShape& solids, int body, int face_id) {
     TopTools_IndexedMapOfShape shape_faces;
     TopExp::MapShapes(shape, TopAbs_FACE, shape_faces);
     if (face_id > shape_faces.Extent())
@@ -176,14 +188,22 @@ Domain face_domain(const TopoDS_Shape& shape, const TopTools_IndexedMapOfShape& 
                                  surface_kind(face) +
                                  "): pick a planar face, or place a cut plane");
 
-    Domain domain;
-    domain.basis_face = face_id;
-    domain.point = planar.Plan().Location();
-    domain.normal = outward_normal(face);
+    const gp_Pln face_plane = planar.Plan();
+    if (domain.faces.IsEmpty()) {
+        domain.point = face_plane.Location();
+        domain.normal = outward_normal(face);
+    } else if (!parallel(face_plane.Axis().Direction(), domain.normal) ||
+               gp_Pln(domain.point, domain.normal).Distance(face_plane.Location()) >=
+                   length_tolerance(solid))
+        throw std::runtime_error(std::string(kCaller) + ": " + face_name(face_id) + " of " +
+                                 body_name(body) +
+                                 " is not in the plane of the other bodies' faces: give all "
+                                 "bodies faces in one plane");
+    domain.basis_face[body] = face_id;
     BRep_Builder builder;
-    builder.MakeCompound(domain.shape);
     builder.Add(domain.shape, face);
     domain.faces.Add(face);
+    domain.face_body.push_back(body);
 
     // Each edge of the face borders exactly one other face of the body: the
     // face a load picked there acts through.
@@ -204,113 +224,182 @@ Domain face_domain(const TopoDS_Shape& shape, const TopTools_IndexedMapOfShape& 
                                      ", not one, so a load there would act on no single face");
         add_edge(domain, edge, shape_faces.FindIndex(neighbours(1)));
     }
-    return domain;
 }
 
 // ── Cut-plane basis ───────────────────────────────────────────────────────────
 
+// A point inside `face`: the middle of its parameter range when that lies on
+// the face, else the first point of a grid over the range that does.
+gp_Pnt point_in_face(const TopoDS_Face& face, double tolerance) {
+    double u0 = 0.0;
+    double u1 = 0.0;
+    double v0 = 0.0;
+    double v1 = 0.0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    const BRepAdaptor_Surface surface(face);
+    constexpr int kSamples = 24;
+    for (int k = 0; k <= kSamples * kSamples; ++k) {
+        // k = 0 is the middle; then the grid's cell centres, row by row.
+        const int column = k == 0 ? 0 : (k - 1) % kSamples;
+        const int row = k == 0 ? 0 : (k - 1) / kSamples;
+        const double a = k == 0 ? 0.5 : (static_cast<double>(column) + 0.5) / kSamples;
+        const double b = k == 0 ? 0.5 : (static_cast<double>(row) + 0.5) / kSamples;
+        const gp_Pnt2d uv(u0 + a * (u1 - u0), v0 + b * (v1 - v0));
+        if (BRepClass_FaceClassifier(face, uv, tolerance).State() == TopAbs_IN)
+            return surface.Value(uv.X(), uv.Y());
+    }
+    throw std::runtime_error(std::string(kCaller) +
+                             ": found no point inside a face of the section");
+}
+
+// The section of the bodies `bodies` by `plane`, cut in one Boolean so the
+// edge where two touching bodies' sections meet is one edge of both.
 Domain section_domain(const TopoDS_Shape& shape, const TopTools_IndexedMapOfShape& solids,
-                      int body, const gp_Pln& plane) {
+                      const std::vector<int>& bodies, const gp_Pln& plane) {
     TopTools_IndexedMapOfShape shape_faces;
     TopExp::MapShapes(shape, TopAbs_FACE, shape_faces);
-    const TopoDS_Shape& solid = solids(body);
-    const double tolerance = length_tolerance(solid);
     const gp_Dir& normal = plane.Axis().Direction();
-
-    // On a face of the body, the section is that face and the body on one
-    // side of it: no cross-section, the face basis is meant.
-    TopTools_IndexedMapOfShape body_faces;
-    TopExp::MapShapes(solid, TopAbs_FACE, body_faces);
-    for (int i = 1; i <= body_faces.Extent(); ++i) {
-        const BRepAdaptor_Surface surface(TopoDS::Face(body_faces(i)));
-        if (surface.GetType() != GeomAbs_Plane)
-            continue;
-        const gp_Pln face_plane = surface.Plane();
-        if (parallel(face_plane.Axis().Direction(), normal) &&
-            plane.Distance(face_plane.Location()) < tolerance)
-            throw std::runtime_error(std::string(kCaller) + ": " + describe_plane(plane) +
-                                     " lies on " + face_name(shape_faces.FindIndex(body_faces(i))) +
-                                     " of " + body_name(body) +
-                                     ": pick that face as the basis instead");
+    BRep_Builder builder;
+    TopoDS_Compound cut;
+    builder.MakeCompound(cut);
+    Bnd_Box box;
+    for (const int body : bodies) {
+        const TopoDS_Shape& solid = solids(body);
+        builder.Add(cut, solid);
+        BRepBndLib::Add(solid, box);
+        const double tolerance = length_tolerance(solid);
+        // On a face of the body, the section is that face and the body on one
+        // side of it: no cross-section, the face basis is meant.
+        TopTools_IndexedMapOfShape body_faces;
+        TopExp::MapShapes(solid, TopAbs_FACE, body_faces);
+        for (int i = 1; i <= body_faces.Extent(); ++i) {
+            const BRepAdaptor_Surface surface(TopoDS::Face(body_faces(i)));
+            if (surface.GetType() != GeomAbs_Plane)
+                continue;
+            const gp_Pln face_plane = surface.Plane();
+            if (parallel(face_plane.Axis().Direction(), normal) &&
+                plane.Distance(face_plane.Location()) < tolerance)
+                throw std::runtime_error(
+                    std::string(kCaller) + ": " + describe_plane(plane) + " lies on " +
+                    face_name(shape_faces.FindIndex(body_faces(i))) + " of " + body_name(body) +
+                    ": pick that face as the basis instead");
+        }
     }
 
-    // A planar face that reaches past the body in every direction.
-    Bnd_Box box;
-    BRepBndLib::Add(solid, box);
+    // A planar face that reaches past the bodies in every direction.
     const gp_Pnt centre((box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2.0);
-    const double reach = shape_bbox_diagonal(solid) + centre.Distance(plane.Location());
+    const double reach = shape_bbox_diagonal(cut) + centre.Distance(plane.Location());
     const TopoDS_Face tool = BRepBuilderAPI_MakeFace(plane, -reach, reach, -reach, reach).Face();
-    BRepAlgoAPI_Common common(solid, tool);
+    BRepAlgoAPI_Common common(cut, tool);
     if (!common.IsDone() || common.HasErrors())
-        throw std::runtime_error(std::string(kCaller) + ": OCCT could not cut " + body_name(body) +
-                                 " with " + describe_plane(plane));
+        throw std::runtime_error(std::string(kCaller) + ": OCCT could not cut the bodies with " +
+                                 describe_plane(plane));
 
     Domain domain;
     domain.point = plane.Location();
     domain.normal = normal;
-    TopExp::MapShapes(common.Shape(), TopAbs_FACE, domain.faces);
-    if (domain.faces.IsEmpty())
-        throw std::runtime_error(std::string(kCaller) + ": " + describe_plane(plane) + " misses " +
-                                 body_name(body) + ": move the plane through the body");
-    BRep_Builder builder;
     builder.MakeCompound(domain.shape);
-    for (int i = 1; i <= domain.faces.Extent(); ++i)
-        builder.Add(domain.shape, domain.faces(i));
+    TopTools_IndexedMapOfShape section;
+    TopExp::MapShapes(common.Shape(), TopAbs_FACE, section);
+    // Each piece of the section lies in one body.
+    for (int i = 1; i <= section.Extent(); ++i) {
+        const TopoDS_Face& face = TopoDS::Face(section(i));
+        const gp_Pnt inside = point_in_face(face, length_tolerance(cut));
+        int owner = 0;
+        for (const int body : bodies) {
+            BRepClass3d_SolidClassifier classifier(solids(body), inside,
+                                                   length_tolerance(solids(body)));
+            if (classifier.State() == TopAbs_IN || classifier.State() == TopAbs_ON) {
+                owner = body;
+                break;
+            }
+        }
+        if (owner == 0)
+            throw std::runtime_error(std::string(kCaller) + ": a piece of the section by " +
+                                     describe_plane(plane) + " lies in none of the bodies");
+        builder.Add(domain.shape, face);
+        domain.faces.Add(face);
+        domain.face_body.push_back(owner);
+    }
+    for (const int body : bodies)
+        if (std::find(domain.face_body.begin(), domain.face_body.end(), body) ==
+            domain.face_body.end())
+            throw std::runtime_error(std::string(kCaller) + ": " + describe_plane(plane) +
+                                     " misses " + body_name(body) +
+                                     ": move the plane through the body");
 
-    // Every section edge is where one face of the body crosses the plane, or
-    // an edge of the body that lies in the plane (a cylinder's seam): the
-    // Boolean's history says which. An edge between two faces of the body
-    // lies on both, and no one of them.
+    // Every section edge is where one face of a body crosses the plane, or
+    // an edge of a body that lies in the plane (a cylinder's seam): the
+    // Boolean's history says which. An edge between two faces of a body lies
+    // on both, and no one of them. A face two touching bodies share crosses
+    // the plane inside the joined section.
     TopTools_DataMapOfShapeInteger source;
     constexpr int kSeveral = -1;
-    TopTools_IndexedDataMapOfShapeListOfShape edge_faces;
-    TopExp::MapShapesAndAncestors(solid, TopAbs_EDGE, TopAbs_FACE, edge_faces);
-    for (int i = 1; i <= edge_faces.Extent(); ++i) {
-        TopTools_IndexedMapOfShape owners;
-        for (TopTools_ListOfShape::Iterator it(edge_faces(i)); it.More(); it.Next())
-            owners.Add(it.Value());
-        const int id = owners.Extent() == 1 ? shape_faces.FindIndex(owners(1)) : kSeveral;
-        source.Bind(edge_faces.FindKey(i), id);
-        for (TopTools_ListOfShape::Iterator it(common.Modified(edge_faces.FindKey(i))); it.More();
-             it.Next())
-            source.Bind(it.Value(), id);
-    }
-    for (int i = 1; i <= body_faces.Extent(); ++i) {
-        const int id = shape_faces.FindIndex(body_faces(i));
-        for (TopTools_ListOfShape::Iterator it(common.Generated(body_faces(i))); it.More();
-             it.Next()) {
-            if (it.Value().ShapeType() != TopAbs_EDGE)
-                continue;
-            if (source.IsBound(it.Value()) && source.Find(it.Value()) != id)
-                source.Bind(it.Value(), kSeveral);
-            else
+    for (const int body : bodies) {
+        const TopoDS_Shape& solid = solids(body);
+        TopTools_IndexedDataMapOfShapeListOfShape edge_faces;
+        TopExp::MapShapesAndAncestors(solid, TopAbs_EDGE, TopAbs_FACE, edge_faces);
+        for (int i = 1; i <= edge_faces.Extent(); ++i) {
+            TopTools_IndexedMapOfShape owners;
+            for (TopTools_ListOfShape::Iterator it(edge_faces(i)); it.More(); it.Next())
+                owners.Add(it.Value());
+            const int id = owners.Extent() == 1 ? shape_faces.FindIndex(owners(1)) : kSeveral;
+            source.Bind(edge_faces.FindKey(i), id);
+            for (TopTools_ListOfShape::Iterator it(common.Modified(edge_faces.FindKey(i)));
+                 it.More(); it.Next())
                 source.Bind(it.Value(), id);
         }
     }
+    for (const int body : bodies) {
+        TopTools_IndexedMapOfShape body_faces;
+        TopExp::MapShapes(solids(body), TopAbs_FACE, body_faces);
+        for (int i = 1; i <= body_faces.Extent(); ++i) {
+            const int id = shape_faces.FindIndex(body_faces(i));
+            for (TopTools_ListOfShape::Iterator it(common.Generated(body_faces(i))); it.More();
+                 it.Next()) {
+                if (it.Value().ShapeType() != TopAbs_EDGE)
+                    continue;
+                if (source.IsBound(it.Value()) && source.Find(it.Value()) != id)
+                    source.Bind(it.Value(), kSeveral);
+                else
+                    source.Bind(it.Value(), id);
+            }
+        }
+    }
+    // A section edge two pieces use is inside the domain: it needs no face.
+    TopTools_IndexedDataMapOfShapeListOfShape edge_pieces;
+    TopExp::MapShapesAndAncestors(domain.shape, TopAbs_EDGE, TopAbs_FACE, edge_pieces);
     for (int i = 1; i <= domain.faces.Extent(); ++i)
         for (TopExp_Explorer e(domain.faces(i), TopAbs_EDGE); e.More(); e.Next()) {
             const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
             if (BRep_Tool::Degenerated(edge) || domain.edges.Contains(edge))
                 continue;
-            if (!source.IsBound(edge))
+            const bool inside = edge_pieces.FindFromKey(edge).Extent() > 1;
+            const int body = domain.face_body[static_cast<size_t>(i - 1)];
+            if (!source.IsBound(edge)) {
+                if (inside) {
+                    add_edge(domain, edge, 0);
+                    continue;
+                }
                 throw std::runtime_error(std::string(kCaller) + ": an edge of the section of " +
                                          body_name(body) + " by " + describe_plane(plane) +
                                          " lies on no face of the body");
-            if (source.Find(edge) == kSeveral)
+            }
+            if (source.Find(edge) == kSeveral && !inside)
                 throw std::runtime_error(std::string(kCaller) + ": " + describe_plane(plane) +
                                          " runs along an edge of " + body_name(body) +
                                          ", so a section edge there lies on two faces");
-            add_edge(domain, edge, source.Find(edge));
+            add_edge(domain, edge, inside ? 0 : source.Find(edge));
         }
     return domain;
 }
 
 // ── Sizes ─────────────────────────────────────────────────────────────────────
 
-// The domain takes the body's size, and the basis face's for a face basis; an
-// edge also the size of the face of the body it lies on.
-std::vector<KofemShapeMaxSize> domain_sizes(const Domain& domain, int body,
-                                            const MeshSizes& sizes) {
+// Each piece of the domain takes its body's size, and the basis face's for a
+// face basis; an edge the smallest size of the pieces it bounds, and also
+// the size of the face of the body it lies on.
+std::vector<KofemShapeMaxSize> domain_sizes(const Domain& domain, const MeshSizes& sizes) {
     std::map<int, double> face_size;
     for (const KofemFaceMaxSize& sized : sizes.face_max) {
         const auto [it, added] = face_size.emplace(sized.face, sized.max_size);
@@ -321,18 +410,31 @@ std::vector<KofemShapeMaxSize> domain_sizes(const Domain& domain, int body,
         const auto it = face_size.find(face);
         return it == face_size.end() ? kNoLimit : it->second;
     };
-    double domain_size =
-        sizes.solid_max.empty() ? kNoLimit : sizes.solid_max.at(static_cast<size_t>(body - 1));
-    if (domain.basis_face != 0)
-        domain_size = std::min(domain_size, size_of_face(domain.basis_face));
+    auto size_of_body = [&](int body) {
+        double size =
+            sizes.solid_max.empty() ? kNoLimit : sizes.solid_max.at(static_cast<size_t>(body - 1));
+        const auto basis = domain.basis_face.find(body);
+        if (basis != domain.basis_face.end())
+            size = std::min(size, size_of_face(basis->second));
+        return size;
+    };
 
     std::vector<KofemShapeMaxSize> out;
-    if (std::isfinite(domain_size))
-        for (int i = 1; i <= domain.faces.Extent(); ++i)
-            out.push_back({domain.faces(i), domain_size});
+    for (int i = 1; i <= domain.faces.Extent(); ++i) {
+        const double size = size_of_body(domain.face_body[static_cast<size_t>(i - 1)]);
+        if (std::isfinite(size))
+            out.push_back({domain.faces(i), size});
+    }
+    TopTools_IndexedDataMapOfShapeListOfShape edge_pieces;
+    TopExp::MapShapesAndAncestors(domain.shape, TopAbs_EDGE, TopAbs_FACE, edge_pieces);
     for (int i = 1; i <= domain.edges.Extent(); ++i) {
-        const double size =
-            std::min(domain_size, size_of_face(domain.edge_face[static_cast<size_t>(i - 1)]));
+        double size = size_of_face(domain.edge_face[static_cast<size_t>(i - 1)]);
+        for (TopTools_ListOfShape::Iterator it(edge_pieces.FindFromKey(domain.edges(i))); it.More();
+             it.Next()) {
+            const int piece = domain.faces.FindIndex(it.Value());
+            if (piece > 0)
+                size = std::min(size, size_of_body(domain.face_body[static_cast<size_t>(piece - 1)]));
+        }
         if (std::isfinite(size))
             out.push_back({domain.edges(i), size});
     }
@@ -439,6 +541,87 @@ gp_Pnt node(const std::vector<double>& vertices, int v) {
     return {vertices[i], vertices[i + 1], vertices[i + 2]};
 }
 
+// The bodies to mesh and their bases: { "body", "face" } or { "body" } with
+// the cut plane's "origin" and "normal", or a list of them in "bodies". Each
+// body once; all on a face basis, or all on the one cut plane.
+struct Request {
+    std::vector<int> bodies;
+    std::vector<int> faces;  // by body, on a face basis
+    std::optional<gp_Pln> plane;
+};
+
+Request request_of(const val& opts, int body_count) {
+    std::vector<val> entries;
+    if (!opts["bodies"].isUndefined()) {
+        if (!opts["body"].isUndefined() || !opts["face"].isUndefined())
+            throw std::runtime_error(std::string(kCaller) +
+                                     ": give \"bodies\", or \"body\" with its basis, not both");
+        const val list = opts["bodies"];
+        const int count = list["length"].as<int>();
+        if (count == 0)
+            throw std::runtime_error(std::string(kCaller) + ": \"bodies\" is empty");
+        for (int k = 0; k < count; ++k)
+            entries.push_back(list[k]);
+    } else {
+        entries.push_back(opts);
+    }
+    const bool cut = !opts["origin"].isUndefined() || !opts["normal"].isUndefined();
+    Request request;
+    for (const val& entry : entries) {
+        const int body = id_of(entry, "body");
+        if (body > body_count)
+            throw std::runtime_error(std::string(kCaller) + ": " + body_name(body) +
+                                     " does not exist: the geometry has bodies 1 to " +
+                                     std::to_string(body_count));
+        if (std::find(request.bodies.begin(), request.bodies.end(), body) != request.bodies.end())
+            throw std::runtime_error(std::string(kCaller) + ": " + body_name(body) +
+                                     " is listed twice");
+        const bool by_face = !entry["face"].isUndefined();
+        const bool by_plane = !entry["origin"].isUndefined() || !entry["normal"].isUndefined() ||
+                              (entries.size() == 1 && cut);
+        if (by_face == by_plane)
+            throw std::runtime_error(std::string(kCaller) +
+                                     ": give the basis as \"face\", or as \"origin\" and \"normal\" "
+                                     "of a cut plane, and not both");
+        if (by_face && cut)
+            throw std::runtime_error(std::string(kCaller) +
+                                     ": the bodies need one kind of basis: all faces, or one "
+                                     "cut plane");
+        if (by_plane) {
+            if (!request.faces.empty())
+                throw std::runtime_error(std::string(kCaller) +
+                                         ": the bodies need one kind of basis: all faces, or "
+                                         "one cut plane");
+            const gp_Pln plane = plane_from(entry["origin"].isUndefined() ? opts : entry, kCaller);
+            if (request.plane && (!parallel(request.plane->Axis().Direction(),
+                                            plane.Axis().Direction()) ||
+                                  request.plane->Distance(plane.Location()) > kRelativeTolerance))
+                throw std::runtime_error(std::string(kCaller) +
+                                         ": the bodies need one cut plane, not " +
+                                         describe_plane(*request.plane) + " and " +
+                                         describe_plane(plane));
+            request.plane = plane;
+        } else {
+            if (request.plane)
+                throw std::runtime_error(std::string(kCaller) +
+                                         ": the bodies need one kind of basis: all faces, or "
+                                         "one cut plane");
+            request.faces.push_back(id_of(entry, "face"));
+        }
+        request.bodies.push_back(body);
+    }
+    return request;
+}
+
+std::string bodies_name(const std::vector<int>& bodies) {
+    if (bodies.size() == 1)
+        return body_name(bodies.front());
+    std::string out = "bodies";
+    for (size_t k = 0; k < bodies.size(); ++k)
+        out += (k == 0 ? " " : ", ") + std::to_string(bodies[k]);
+    return out;
+}
+
 val plane_basis_owned(const std::string& opts_json) {
     if (!has_cached_shape())
         throw std::runtime_error(std::string(kCaller) +
@@ -447,34 +630,42 @@ val plane_basis_owned(const std::string& opts_json) {
     const TopoDS_Shape& shape = cached_shape();
     TopTools_IndexedMapOfShape solids;
     TopExp::MapShapes(shape, TopAbs_SOLID, solids);
-    const int body = id_of(opts, "body");
-    if (body > solids.Extent())
-        throw std::runtime_error(std::string(kCaller) + ": " + body_name(body) +
-                                 " does not exist: the geometry has bodies 1 to " +
-                                 std::to_string(solids.Extent()));
-
-    const bool by_face = !opts["face"].isUndefined();
-    const bool by_plane = !opts["origin"].isUndefined() || !opts["normal"].isUndefined();
-    if (by_face == by_plane)
-        throw std::runtime_error(std::string(kCaller) +
-                                 ": give the basis as \"face\", or as \"origin\" and \"normal\" "
-                                 "of a cut plane, and not both");
+    const Request request = request_of(opts, solids.Extent());
     const MeshOptions options = parse_mesh_options(opts, shape, kCaller);
-    const Domain domain = by_face
-                              ? face_domain(shape, solids, body, id_of(opts, "face"))
-                              : section_domain(shape, solids, body, plane_from(opts, kCaller));
+
+    Domain domain;
+    if (request.plane) {
+        domain = section_domain(shape, solids, request.bodies, *request.plane);
+    } else {
+        BRep_Builder builder;
+        builder.MakeCompound(domain.shape);
+        for (size_t k = 0; k < request.bodies.size(); ++k)
+            add_face_domain(domain, shape, solids, request.bodies[k], request.faces[k]);
+    }
     const Frame frame = frame_of(domain.point, domain.normal);
-    const std::optional<double> depth = prism_depth(solids(body), domain.normal);
+    // One depth for all the bodies, when each is a prism of that depth.
+    std::optional<double> depth;
+    for (size_t k = 0; k < request.bodies.size(); ++k) {
+        const std::optional<double> own = prism_depth(solids(request.bodies[k]), domain.normal);
+        if (!own || (k > 0 && (!depth || std::abs(*own - *depth) >
+                                             length_tolerance(solids(request.bodies[k]))))) {
+            depth = std::nullopt;
+            break;
+        }
+        depth = own;
+    }
+    const std::string body = bodies_name(request.bodies);
 
     double max_size = options.max_size;
     if (!options.sizes.solid_max.empty())
-        max_size = std::max(max_size, options.sizes.solid_max.at(static_cast<size_t>(body - 1)));
-    const FacesSurfaceMesh mesh =
-        mesh_faces(domain.shape, domain.faces, domain_sizes(domain, body, options.sizes), max_size,
-                   options, "plane-basis step");
+        for (const int b : request.bodies)
+            max_size = std::max(max_size, options.sizes.solid_max.at(static_cast<size_t>(b - 1)));
+    const FacesSurfaceMesh mesh = mesh_faces(domain.shape, domain.faces,
+                                             domain_sizes(domain, options.sizes), max_size, options,
+                                             "plane-basis step");
     if (!mesh.unmeshed.empty())
         throw std::runtime_error(std::string(kCaller) + ": Netgen could not mesh the 2D domain of " +
-                                 body_name(body));
+                                 body);
 
     // Counter-clockwise about the normal. Netgen winds the triangles of one
     // face one way; a face that needs both is a folded mesh.
@@ -492,7 +683,7 @@ val plane_basis_owned(const std::string& opts_json) {
             face_winding = sense;
         else if (face_winding != sense)
             throw std::runtime_error(std::string(kCaller) + ": Netgen wound the triangles of the "
-                                     "2D domain of " + body_name(body) +
+                                     "2D domain of " + body +
                                      " both ways, so the mesh folds over");
         if (sense < 0)
             std::swap(tri[1], tri[2]);
@@ -519,14 +710,15 @@ val plane_basis_owned(const std::string& opts_json) {
     for (const auto& [ends, use] : uses) {
         if (use.first > 2)
             throw std::runtime_error(std::string(kCaller) + ": a mesh edge of the 2D domain of " +
-                                     body_name(body) + " joins " + std::to_string(use.first) +
+                                     body + " joins " + std::to_string(use.first) +
                                      " triangles");
         if (use.first == 2)
             continue;
         const auto edge = segment_edge.find(ends);
-        if (edge == segment_edge.end() || edge->second == 0)
+        if (edge == segment_edge.end() || edge->second == 0 ||
+            domain.edge_face[static_cast<size_t>(edge->second - 1)] == 0)
             throw std::runtime_error(std::string(kCaller) + ": a boundary edge of the 2D mesh of " +
-                                     body_name(body) + " lies on no edge of its domain");
+                                     body + " lies on no edge of its domain");
         const auto [p, q] = use.second;
         boundary.insert(boundary.end(),
                         {p, q, domain.edge_face[static_cast<size_t>(edge->second - 1)]});
@@ -539,8 +731,8 @@ val plane_basis_owned(const std::string& opts_json) {
         uv.push_back(d.Dot(gp_Vec(frame.u)));
         uv.push_back(d.Dot(gp_Vec(frame.v)));
     }
-    (void)printf("[netgen] plane basis of body %d: %d pieces, %d triangles, %d boundary edges\n",
-                 body, domain.faces.Extent(), static_cast<int>(triangles.size() / 3),
+    (void)printf("[netgen] plane basis of %s: %d pieces, %d triangles, %d boundary edges\n",
+                 body.c_str(), domain.faces.Extent(), static_cast<int>(triangles.size() / 3),
                  static_cast<int>(boundary.size() / 3));
     (void)fflush(stdout);
 
@@ -554,6 +746,11 @@ val plane_basis_owned(const std::string& opts_json) {
     result.set("uv", float64_array(uv));
     result.set("triangles", int32_array(triangles));
     result.set("boundaryEdges", int32_array(boundary));
+    std::vector<int> triangle_bodies;
+    triangle_bodies.reserve(mesh.face.size());
+    for (const int face : mesh.face)
+        triangle_bodies.push_back(domain.face_body.at(static_cast<size_t>(face - 1)));
+    result.set("triangleBodies", int32_array(triangle_bodies));
     result.set("frame", frame_js);
     result.set("depth", depth ? val(*depth) : val::null());
     return result;
