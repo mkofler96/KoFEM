@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Each material's law (KOF-503), chosen in its editor: linear elastic by
-// default, Neo-Hookean on request. Linear elastic is stored as no law at all,
-// so a model that never chose one is unchanged. A large-deformation solve
+// default, Neo-Hookean on request. (The analysis file leaves linear elastic
+// out, so a file that never chose a law is unchanged; analysis-file unit
+// tests cover that.) A large-deformation solve
 // takes each material's law; under the cantilever example's small load
 // Neo-Hookean agrees with the linear solve.
 
@@ -15,12 +16,12 @@ interface StoreWindow {
     getState(): {
       stepBytes: Uint8Array | null;
       isRunning: boolean;
-      materials: { id: number; law?: string }[];
+      materials: { id: number; law: string }[];
       result: {
         displacements: Float64Array;
         run?: {
           largeDeformation: { increments: number } | null;
-          materials: { id: number; law?: string }[];
+          materials: { id: number; law: string }[];
         };
       } | null;
       setMode(mode: "solve"): void;
@@ -38,13 +39,12 @@ async function openCantilever(page: Page) {
   );
 }
 
-function storedMaterial(page: Page) {
-  return page.evaluate(() => {
-    const [material] = (
-      window as unknown as StoreWindow
-    ).__kofemStore.getState().materials;
-    return { hasLaw: "law" in material, law: material.law };
-  });
+function storedLaw(page: Page) {
+  return page.evaluate(
+    () =>
+      (window as unknown as StoreWindow).__kofemStore.getState().materials[0]
+        .law,
+  );
 }
 
 async function chooseLaw(page: Page, law: string) {
@@ -73,27 +73,21 @@ async function solve(page: Page) {
 const largest = (values: number[]) =>
   values.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
 
-test("a material's law is chosen in its editor and stored only when not linear elastic @pipeline", async ({
+test("a material's law is chosen in its editor, linear elastic by default @pipeline", async ({
   page,
 }) => {
   await openCantilever(page);
   await page.getByTestId("tree-material-1").click();
   await expect(page.getByTestId("material-law")).toHaveValue("linearElastic");
-  expect(await storedMaterial(page)).toEqual({
-    hasLaw: false,
-    law: undefined,
-  });
+  expect(await storedLaw(page)).toBe("linearElastic");
 
   await chooseLaw(page, "neoHookean");
   await expect(page.getByTestId("material-law")).toHaveValue("neoHookean");
-  expect(await storedMaterial(page)).toEqual({
-    hasLaw: true,
-    law: "neoHookean",
-  });
+  expect(await storedLaw(page)).toBe("neoHookean");
 
   await chooseLaw(page, "linearElastic");
   await expect(page.getByTestId("material-law")).toHaveValue("linearElastic");
-  expect((await storedMaterial(page)).law).toBeUndefined();
+  expect(await storedLaw(page)).toBe("linearElastic");
 });
 
 test("a large-deformation solve takes the Neo-Hookean law and agrees with the linear solve under a small load @pipeline", async ({
