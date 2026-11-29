@@ -959,15 +959,12 @@ fn tangent_torus_and_sphere_joint_lands_on_the_mid_surface_joint() {
 
 // ── A fold between two curved walls ───────────────────────────────────────────
 
-/// Half the distance between the two arcs' centres of the pointed arch.
-const ARCH_OFFSET: f64 = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
-
-/// A pointed arch of 2 mm sheet, 40 mm wide (y): two 45° arcs of mid radius
-/// 50 mm about centres (∓35.36, 0) in the xz plane, mirror images in x = 0,
-/// meeting at the apex in a 90° fold. Faces: 1 right arc outer, 2 left arc
-/// outer, 3 right arc inner, 4 left arc inner, 5, 6 the feet, 7 y = 0,
-/// 8 y = 40.
-fn pointed_arch() -> ShellizeMesh {
+/// A pointed arch of 2 mm sheet, 4 cells of `cell` mm wide (y): two 45° arcs
+/// of mid radius 50 mm about centres (∓`offset`, 0) in the xz plane, mirror
+/// images in x = 0, meeting at the apex in a fold of 2·asin(`offset`/50).
+/// Faces: 1 right arc outer, 2 left arc outer, 3 right arc inner, 4 left arc
+/// inner, 5, 6 the feet, 7 y = 0, 8 y = 4·`cell`.
+fn pointed_arch(offset: f64, cell: f64) -> ShellizeMesh {
     let arc = 8;
     let cells = [2, 4, 2 * arc];
     mapped_mesh(
@@ -975,15 +972,15 @@ fn pointed_arch() -> ShellizeMesh {
         |_| true,
         |[layer, around, along]| {
             let rho = S_RADIUS + SHEET * (layer as f64 / 2.0 - 0.5);
-            let width = 10.0 * around as f64;
+            let width = cell * around as f64;
             // Each layer's arc ends where it crosses the mirror plane x = 0.
-            let apex = (ARCH_OFFSET / rho).acos();
+            let apex = (offset / rho).acos();
             if along <= arc {
                 let angle = apex - PI / 4.0 * (1.0 - along as f64 / arc as f64);
-                [-ARCH_OFFSET + rho * angle.cos(), width, rho * angle.sin()]
+                [-offset + rho * angle.cos(), width, rho * angle.sin()]
             } else {
                 let angle = apex - PI / 4.0 * (along - arc) as f64 / arc as f64;
-                [ARCH_OFFSET - rho * angle.cos(), width, rho * angle.sin()]
+                [offset - rho * angle.cos(), width, rho * angle.sin()]
             }
         },
         |corners| {
@@ -1011,12 +1008,10 @@ fn pointed_arch() -> ShellizeMesh {
     )
 }
 
-/// A genuine fold keeps both walls' own mid-surfaces: the apex nodes land
-/// where the two mid arcs cross, x = 0, z = √(50² − 35.36²). One normal
-/// shared by both walls would put them t/2·(1 − cos 45°) ≈ 0.29 mm off.
-#[test]
-fn fold_between_curved_walls_keeps_both_mid_surfaces() {
-    let mesh = pointed_arch();
+/// The apex nodes of a pointed arch land where the two mid arcs cross,
+/// x = 0, z = √(50² − `offset`²), within 5 % of the sheet.
+fn assert_apex_on_both_mid_surfaces(offset: f64, cell: f64) {
+    let mesh = pointed_arch(offset, cell);
     let shells = extract(&mesh).expect("extraction");
     let kept: BTreeSet<i32> = shells.walls.iter().map(|wall| wall.keep).collect();
     assert!(
@@ -1024,7 +1019,7 @@ fn fold_between_curved_walls_keeps_both_mid_surfaces() {
         "{:?}",
         shells.walls
     );
-    let apex_height = (S_RADIUS * S_RADIUS - ARCH_OFFSET * ARCH_OFFSET).sqrt();
+    let apex_height = (S_RADIUS * S_RADIUS - offset * offset).sqrt();
     let apex: Vec<&Vec3> = shells
         .vertices
         .iter()
@@ -1036,4 +1031,19 @@ fn fold_between_curved_walls_keeps_both_mid_surfaces() {
         eprintln!("apex node {vertex:?}: {off:.5} mm off");
         assert!(off < 0.05 * SHEET, "{vertex:?} is {off} mm off the fold");
     }
+}
+
+/// A genuine fold keeps both walls' own mid-surfaces: a 90° fold. One normal
+/// shared by both walls would put the apex t/2·(1 − cos 45°) ≈ 0.29 mm off.
+#[test]
+fn fold_between_curved_walls_keeps_both_mid_surfaces() {
+    assert_apex_on_both_mid_surfaces(50.0 * std::f64::consts::FRAC_1_SQRT_2, 10.0);
+}
+
+/// A 60° fold meshed with cells 40 mm long along the walls' straight
+/// direction: a long fan there turns no normal, so it must not make the fold
+/// look tangent.
+#[test]
+fn fold_between_curved_walls_with_long_cells_keeps_both_mid_surfaces() {
+    assert_apex_on_both_mid_surfaces(25.0, 40.0);
 }

@@ -420,12 +420,15 @@ fn mid_plane_constraint(
 /// error is O(h²).
 ///
 /// Tangent or fold: the one-sided normal of wall i averages surface normals
-/// over its fan, which reaches `ρ_i` from the node, and on a smooth surface the
-/// normal turns by at most `κ_i·ρ_i` over that distance (`κ_i` the wall's largest
-/// principal curvature there). Two walls meeting tangentially therefore have
-/// one-sided normals at most `κ_a·ρ_a + κ_b·ρ_b` apart; a larger angle is a
-/// jump in the surface normal, a fold. Walls joined by tangent links form one
-/// smooth sheet and share the mean of their jet normals.
+/// over its fan. On a smooth surface the normal turns by `|H_i·p|` over a step
+/// `p` in the tangent plane (`H_i` the jet's Hessian, the shape operator at the
+/// node), so the fan's normals, and their mean, lie within `θ_i = max |H_i·p|`
+/// over the fan's nodes of the true one. Two walls meeting tangentially
+/// therefore have one-sided normals at most `θ_a + θ_b` apart; a larger angle
+/// is a jump in the surface normal, a fold. Taking the Hessian, not its
+/// largest eigenvalue, keeps a long fan along a direction the wall does not
+/// curve in (a cylinder's axis) from hiding a fold. Walls joined by tangent
+/// links form one smooth sheet and share the mean of their jet normals.
 fn joint_normals(
     mesh: &ShellizeMesh,
     normals: &NodeNormals,
@@ -450,7 +453,7 @@ fn joint_normals(
         for second in first + 1..curved.len() {
             let (left, right) = (&jets[first], &jets[second]);
             let angle = dot(left.one_sided, right.one_sided).clamp(-1.0, 1.0).acos();
-            if angle <= left.curvature * left.fan_reach + right.curvature * right.fan_reach {
+            if angle <= left.fan_turn + right.fan_turn {
                 let root_a = find(&mut sheet, first);
                 let root_b = find(&mut sheet, second);
                 sheet[root_a.max(root_b)] = root_a.min(root_b);
@@ -490,11 +493,9 @@ struct Jet {
     normal: Vec3,
     /// The one-sided normal ([`NodeNormals::at`]) the frame was built on.
     one_sided: Vec3,
-    /// The largest principal curvature magnitude of the fit.
-    curvature: f64,
-    /// How far the node's one-ring on this face reaches: the fan the
-    /// one-sided normal averages over.
-    fan_reach: f64,
+    /// The most the fitted normal turns (rad) from the node to a node of its
+    /// one-ring on this face: the fan the one-sided normal averages over.
+    fan_turn: f64,
 }
 
 /// Unknowns of the quadratic jet.
@@ -669,12 +670,13 @@ impl NodeNormals {
                 dot(offset, one_sided),
             ]
         };
-        let tangential = |node: &usize| {
-            let [along_first, along_second, _] = local(*node);
-            along_first.hypot(along_second)
-        };
-        let fan_reach = largest(0.0, ring.iter().map(tangential));
-        let reach = largest(0.0, sample.iter().map(tangential));
+        let reach = largest(
+            0.0,
+            sample.iter().map(|&node| {
+                let [along_first, along_second, _] = local(node);
+                along_first.hypot(along_second)
+            }),
+        );
         if reach <= 0.0 {
             return Err(ShellizeError::CoarseCurvedJoint { face });
         }
@@ -704,13 +706,20 @@ impl NodeNormals {
             one_sided,
             add(scale(first, slope_x), scale(second, slope_y)),
         ));
-        // Eigenvalues of the Hessian [[xx, xy], [xy, yy]] / reach.
-        let curvature = ((xx + yy).abs() / 2.0 + ((xx - yy) / 2.0).hypot(xy)) / reach;
+        // The Hessian is [[xx, xy], [xy, yy]] / reach; the step to a one-ring
+        // node is in mm, so |H·p| is the normal's turn in radians.
+        let fan_turn = largest(
+            0.0,
+            ring.iter().map(|&node| {
+                let [along_first, along_second, _] = local(node);
+                (xx * along_first + xy * along_second).hypot(xy * along_first + yy * along_second)
+                    / reach
+            }),
+        );
         Ok(Jet {
             normal,
             one_sided,
-            curvature,
-            fan_reach,
+            fan_turn,
         })
     }
 }
