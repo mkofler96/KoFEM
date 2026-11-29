@@ -3,14 +3,15 @@
 
 // Generates the coupled solid+shell crane analysis. NOT on the /examples/
 // gallery: the result is not validated yet (see README.md). It writes
-// crane-hook-shell.vtu and the gallery card crane-hook-shell.card.json next to
-// this file; promoting it back to the gallery means moving the .vtu into
+// crane-hook-shell.vtu into examples/dataset/unvalidated/crane-hook/ (the
+// dataset's files, too large for git: publish it as examples/README.md says)
+// and the gallery card crane-hook-shell.card.json next to this file; promoting it back to the gallery means moving the .vtu into
 // examples/gallery/site/, copying the STEP there as crane-hook-shell.step, and
 // appending the card to examples.json.
 //
 //   bun examples/unvalidated/crane-hook/generate-crane-shell.mjs
 
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { solveCoupledInRust } from "../../../web/src/lib/solve/coupledRust.ts";
@@ -88,7 +89,9 @@ for (const vi of tieVerts) {
   if (list) list.push(vi);
   else perBody.set(body, [vi]);
 }
-const [sideA, sideB] = [...perBody.values()].sort((x, y) => y.length - x.length);
+const [sideA, sideB] = [...perBody.values()].sort(
+  (x, y) => y.length - x.length,
+);
 if (!sideA || !sideB)
   throw new Error(
     `tie interface (CAD faces ${TIE_FACES.join(", ")}) did not split into two bodies`,
@@ -133,7 +136,9 @@ for (let t = 0; t < mesh.surfFace.length; t++) {
   ]) {
     const pi = model.solidPool.get(oi);
     if (pi === undefined)
-      throw new Error(`load face ${mesh.surfFace[t]}: node ${oi} is not in the pool`);
+      throw new Error(
+        `load face ${mesh.surfFace[t]}: node ${oi} is not in the pool`,
+      );
     loadNodes.get(mesh.surfFace[t]).add(pi);
     facet.push(pi);
   }
@@ -148,11 +153,7 @@ const groupTotal = Object.values(LOAD_FACES).reduce(
 const nodalLoads = new Map();
 distributeSurfaceLoad(
   { type: "force", force: groupTotal, faces: loadedFacets, name: "Load1" },
-  (pi) => [
-    model.pool[3 * pi],
-    model.pool[3 * pi + 1],
-    model.pool[3 * pi + 2],
-  ],
+  (pi) => [model.pool[3 * pi], model.pool[3 * pi + 1], model.pool[3 * pi + 2]],
   (pi) => {
     let entry = nodalLoads.get(pi);
     if (!entry) {
@@ -200,7 +201,9 @@ const r = await solveCoupledInRust(
       // does when this .vtu is loaded and re-solved (web/src/workers/solver.worker.ts).
       mpc: Int32Array.from(coupling.mpc),
       dof_mask: Int32Array.from(coupling.ref, () => 0b111111), // all six DOFs
-      ...(coupling.weights ? { weights: Float64Array.from(coupling.weights) } : {}),
+      ...(coupling.weights
+        ? { weights: Float64Array.from(coupling.weights) }
+        : {}),
       relaxation: 1.0,
     },
     bcs: {
@@ -581,7 +584,9 @@ const entry = {
   },
 };
 
-writeFileSync(join(here, "crane-hook-shell.vtu"), buildCraneVtu());
+const DATASET_DIR = join(here, "../../dataset/unvalidated/crane-hook");
+mkdirSync(DATASET_DIR, { recursive: true });
+writeFileSync(join(DATASET_DIR, "crane-hook-shell.vtu"), buildCraneVtu());
 const cardPath = join(here, "crane-hook-shell.card.json");
 writeFileSync(cardPath, JSON.stringify(entry));
 console.log(
