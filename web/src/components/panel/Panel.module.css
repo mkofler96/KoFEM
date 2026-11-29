@@ -268,7 +268,7 @@
   height: 28px;
   padding: 2px;
   background: var(--surface-2);
-  border: 1px solid var(--muted-2);
+  border: 1px solid var(--border);
   border-radius: 4px;
   cursor: pointer;
 }
@@ -416,7 +416,7 @@
 .formInput {
   flex: 1;
   background: var(--surface-2);
-  border: 1px solid var(--muted-2);
+  border: 1px solid var(--border);
   border-radius: 4px;
   color: var(--ink);
   font-size: 12.5px;
@@ -434,7 +434,7 @@
 .formSelect {
   flex: 1;
   background: var(--surface-2);
-  border: 1px solid var(--muted-2);
+  border: 1px solid var(--border);
   border-radius: 4px;
   color: var(--ink);
   font-size: 12.5px;
@@ -1610,7 +1610,7 @@ label.sectionHeadAction {
   gap: 6px;
   height: 34px;
   padding: 0 10px;
-  border: 1px solid var(--muted-2);
+  border: 1px solid var(--border-2);
   border-radius: var(--r-md);
   background: var(--surface);
 }

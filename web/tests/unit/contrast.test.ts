@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// WCAG AA contrast of the solver's grey text and input boundaries (KOF-511).
+// WCAG AA contrast of the solver's grey text and icon buttons (KOF-511).
 // Each pair is read from the stylesheets themselves, so the test fails when a
 // token value changes or when a rule switches to a weaker token: text people
-// read needs 4.5:1 on its surface (1.4.3), an input's boundary or an icon
-// button needs 3:1 (1.4.11).
+// read needs 4.5:1 on its surface (1.4.3), an icon button needs 3:1 (1.4.11).
+// Input fields keep their light hairline border by the maintainer's design
+// decision on KOF-511, so their boundaries are not listed here.
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -101,8 +102,7 @@ const tokens = (() => {
   return values;
 })();
 
-/** A colour value as six-digit hex: a token reference, a hex literal, or the
- *  colour in a `border` shorthand. */
+/** A colour value as six-digit hex: a token reference or a hex literal. */
 function hex(value: string): string {
   const reference = value.match(/var\((--[\w-]+)\)/);
   if (reference) {
@@ -267,42 +267,6 @@ const pairs: Pair[] = [
     fg: ["empty", ".note", "color"],
     bg: "var(--bg)",
     min: 4.5,
-  },
-  {
-    name: "Form input border",
-    fg: ["panel", ".formInput", "border"],
-    bg: panelSurface,
-    min: 3,
-  },
-  {
-    name: "Form input border in an inline form",
-    fg: ["panel", ".formInput", "border"],
-    bg: inlineForm,
-    min: 3,
-  },
-  {
-    name: "Form select border",
-    fg: ["panel", ".formSelect", "border"],
-    bg: panelSurface,
-    min: 3,
-  },
-  {
-    name: "Form select border in an inline form",
-    fg: ["panel", ".formSelect", "border"],
-    bg: inlineForm,
-    min: 3,
-  },
-  {
-    name: "Unit input border",
-    fg: ["panel", ".unitInput", "border"],
-    bg: panelSurface,
-    min: 3,
-  },
-  {
-    name: "Colour input border",
-    fg: ["panel", ".colorInput", "border"],
-    bg: panelSurface,
-    min: 3,
   },
 ];
 
