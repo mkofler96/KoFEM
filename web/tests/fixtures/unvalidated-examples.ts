@@ -4,8 +4,7 @@
 // Serves the analyses in examples/unvalidated/ at the URLs the app's
 // `/app/?example=<id>` loader fetches, for tests of how the app restores a
 // multibody analysis. Their results are not validated, so no test compares a
-// solve against them (examples/unvalidated/crane-hook/README.md). The .vtu is
-// too large for git: `just fetch-dataset` puts it in examples/dataset/.
+// solve against them (examples/unvalidated/crane-hook/README.md).
 
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
@@ -13,10 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const CRANE_DIR = join(
-  here,
-  "../../../examples/dataset/unvalidated/crane-hook",
-);
+const CRANE_DIR = join(here, "../../../examples/unvalidated/crane-hook");
 
 // id → the files the loader asks for: the .vtu, and the STEP it was saved
 // from, served as <id>.model.step (the geometry the .vtu's CAD faces refer

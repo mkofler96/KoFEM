@@ -163,5 +163,7 @@ write the minimal code that makes it pass, then clean up with the suite green.
 “Example” means the public example pages at `/examples/`, built from
 `examples/gallery/` and `examples/validation/`; read `examples/gallery/README.md`.
 Edit generators and regenerate outputs, then check the pages and app.
-Models must be buildable through the app. Do not hand-edit generated VTU/JSON,
-add Abaqus inputs/readers, or publish unvalidated examples without being asked.
+Models must be buildable through the app. A file too large for git goes in the
+pinned Hugging Face dataset (`examples/README.md`). Do not hand-edit generated
+VTU/JSON, add Abaqus inputs/readers, or publish unvalidated examples without
+being asked.
