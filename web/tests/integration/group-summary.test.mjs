@@ -288,4 +288,11 @@ describe("a group on a 2D body", () => {
       state: "noEdge",
     });
   });
+
+  test("a 2D model without a usable plane is not measured as 3D", () => {
+    const noPlane = { ...plane, context: { section: null, thickness: null } };
+    expect(groupArea([entry(1, 7)], cadFaces, noPlane)).toEqual({
+      state: "noPlane",
+    });
+  });
 });

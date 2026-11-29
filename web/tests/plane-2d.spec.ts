@@ -221,8 +221,7 @@ test("a 2D body without a thickness is refused in the Mesh step @pipeline", asyn
   );
 });
 
-// KOF-523: the card warns as soon as the load is set, with the solve's own
-// refusal; the summary says the edge length × thickness it is spread over.
+// KOF-523
 test("a load out of the plane warns on its card and refuses the solve, until it is in the plane @pipeline", async ({
   page,
 }) => {

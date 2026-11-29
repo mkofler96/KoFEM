@@ -227,7 +227,9 @@ export function BcSection({
                 : undefined
             }
             planeWarning={
-              plane && planeSupportProblem(group, plane.context.section)
+              plane?.context.section
+                ? planeSupportProblem(group, plane.context.section)
+                : null
             }
             dotClassName={styles.bcDot}
             editTitle={text.editBc}

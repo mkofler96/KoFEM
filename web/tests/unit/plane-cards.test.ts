@@ -107,8 +107,8 @@ const support = (dofs: number[]): NamedBcGroup => ({
 
 function contextOf(mesh: PlaneMesh | null) {
   const context = planeCardContext(plate(), mesh);
-  if (context === null) throw new Error("the plate is a 2D model");
-  return context;
+  if (context?.section == null) throw new Error("the plate has a plane");
+  return { ...context, section: context.section };
 }
 const meshed = () => contextOf(MESH);
 
@@ -128,8 +128,22 @@ describe("planeCardContext", () => {
     ).toBeNull();
   });
 
-  test("a 2D body without a basis has no plane to check against yet", () => {
-    expect(planeCardContext(plate({ planeBasis: undefined }), null)).toBeNull();
+  test("a 2D body without a basis has no plane yet, never 3D figures", () => {
+    expect(planeCardContext(plate({ planeBasis: undefined }), null)).toEqual({
+      section: null,
+      thickness: null,
+    });
+  });
+
+  test("2D bodies the Mesh step refuses have no plane either", () => {
+    const mixed: Property[] = [
+      ...plate(),
+      { id: 2, materialId: 1, discretization: "solid" },
+    ];
+    expect(planeCardContext(mixed, MESH)).toEqual({
+      section: null,
+      thickness: null,
+    });
   });
 
   test("the 2D mesh of the bodies as they are gives the section's edges", () => {
@@ -220,7 +234,7 @@ describe("the card warning", () => {
       }),
       MESH,
     );
-    if (side === null) throw new Error("still a 2D model");
+    if (side?.section == null) throw new Error("still a 2D model");
     expect(planeLoadProblem(force([0, 0, 50]), side.section)).toBeNull();
     expect(planeLoadProblem(force([50, 0, 0]), side.section)).toBe(
       'Load "Pull": Fx = 50 N is out of the 2D plane. Set it to 0.',

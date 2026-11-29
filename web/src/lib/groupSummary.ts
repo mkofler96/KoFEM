@@ -7,9 +7,7 @@
 // module (crates/kofem-fem/src/boundary_summary.rs) on the engine's CAD face
 // areas, the status bar's figures (KOF-493); the Rust module must be loaded
 // first (loadFemModule). Display only: the solve builds its loads elsewhere
-// (store/boundaryRebuild). On a 2D body a group acts on edges of the section
-// (KOF-523, lib/planeCards): the card shows their length, and a load over
-// edge length × thickness, the area the plane solve spreads it over.
+// (store/boundaryRebuild). On a 2D body: edge length × thickness (KOF-523).
 
 import {
   forceSummary,
@@ -59,10 +57,8 @@ export function cadFaceSelection(
 /** The area a group covers: the sum of its distinct CAD faces' areas (mm²),
  *  with the faces selected more than once. "noGeometry": its faces are whole
  *  CAD faces, but the model has no CAD geometry to measure them on (an
- *  analysis file opened without its STEP file). On a 2D body, "edges": the
- *  length (mm) of the section edges it acts on, and the thickness (mm), null
- *  while the body has none; "unmeshed" before the 2D mesh; "noEdge" when an
- *  entry has no edge in the section, which the card's warning names. */
+ *  analysis file opened without its STEP file). On a 2D body, the length and
+ *  thickness (mm) of the section edges it acts on, when known. */
 export type GroupArea =
   | { state: "empty" }
   | { state: "unmeasured" }
@@ -70,7 +66,8 @@ export type GroupArea =
   | { state: "measured"; area: number; repeated: number[] }
   | { state: "edges"; length: number; thickness: number | null }
   | { state: "unmeshed" }
-  | { state: "noEdge" };
+  | { state: "noEdge" }
+  | { state: "noPlane" };
 
 /** A 2D model's plane (lib/planeCards) and the mesh nodes its section edges
  *  run between. */
@@ -96,6 +93,7 @@ export function groupArea(
   if (faces.length === 0) return { state: "empty" };
   if (plane !== null) {
     const { context, nodes } = plane;
+    if (context.section === null) return { state: "noPlane" };
     const segments = planeGroupSegments(faces, context.section, nodes);
     if (segments.state !== "segments") return segments;
     return {
@@ -271,6 +269,7 @@ function areaHint(area: GroupArea, text: Text): string | undefined {
   if (area.state === "unmeasured") return text.summaryNotMeasured;
   if (area.state === "noGeometry") return text.summaryNoGeometry;
   if (area.state === "unmeshed") return text.summaryUnmeshed2D;
+  if (area.state === "noPlane") return text.summaryNoPlane2D;
   return undefined;
 }
 

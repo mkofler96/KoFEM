@@ -290,7 +290,9 @@ export function LoadSection({
                 : undefined
             }
             planeWarning={
-              plane && planeLoadProblem(group, plane.context.section)
+              plane?.context.section
+                ? planeLoadProblem(group, plane.context.section)
+                : null
             }
             dotClassName={styles.loadDot}
             editTitle={text.editLoad}

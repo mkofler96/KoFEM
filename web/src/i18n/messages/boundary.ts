@@ -285,6 +285,14 @@ export const boundaryMessages = defineMessages({
     es: "Longitud de arista aún no medida: malle el cuerpo 2D para medirla",
     pt: "Comprimento da aresta ainda não medido: gere a malha do corpo 2D para medi-lo",
   },
+  summaryNoPlane2D: {
+    en: "Edge length not measured: the 2D bodies have no usable basis yet. The Mesh step says why",
+    de: "Kantenlänge nicht gemessen: die 2D-Körper haben noch keine gültige Basis. Der Schritt Netz nennt den Grund",
+    fr: "Longueur d'arête non mesurée : les corps 2D n'ont pas encore de base valide. L'étape Maillage indique pourquoi",
+    it: "Lunghezza dello spigolo non misurata: i corpi 2D non hanno ancora una base valida. Il passo Mesh spiega perché",
+    es: "Longitud de arista no medida: los cuerpos 2D aún no tienen una base válida. El paso Malla indica por qué",
+    pt: "Comprimento da aresta não medido: os corpos 2D ainda não têm uma base válida. A etapa Malha diz por quê",
+  },
   summaryAppliedEach: {
     en: (count: number, total: string) =>
       `applied to each of ${count} selections → ${total}`,

@@ -33,8 +33,6 @@ export function GroupCard({
   meta: string;
   // Absent on groups that have none, and while the Rust module loads.
   summary?: SummaryText;
-  // On a 2D model, what of the group cannot act in the plane (lib/planeLoads),
-  // the solve's own refusal; null when all of it can.
   planeWarning?: string | null;
   dotClassName: string;
   editTitle: string;

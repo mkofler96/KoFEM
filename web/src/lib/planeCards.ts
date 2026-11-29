@@ -1,12 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// What the support and load cards of a 2D model check against (KOF-523): the
-// 2D mesh's section while it is the mesh of the 2D bodies as they are now,
-// else the plane of their basis alone, whose edges are not known until the
-// body is meshed. The cards' warnings are the solve's own refusals
-// (lib/planeLoads), and their summary measures the section edges a group
-// acts on instead of a CAD face area (lib/groupSummary).
+// The plane a 2D model's cards check against (KOF-523): the current 2D mesh's
+// section, else the basis alone.
 
 import type { Node, PlaneMesh, Property } from "../store/geometrySlice";
 import type { BcFaceEntry } from "../store/boundaryGroups";
@@ -23,24 +19,25 @@ import {
 } from "./planeModel";
 
 export interface PlaneCardContext {
-  section: PlaneCheck;
+  /** Null while the 2D bodies have no usable plane: no basis yet, or a model
+   *  the Mesh step refuses. */
+  section: PlaneCheck | null;
   /** The thickness (plane stress) or depth (plane strain) the solve spreads
    *  a load over, mm; null while the bodies have none it can take. */
   thickness: number | null;
 }
 
-/** The plane a 2D model's cards check against, or null when the model has
- *  no 2D body with a basis, or its bodies make no model (the Mesh step says
- *  why). */
+/** The plane a 2D model's cards check against; null for a model without 2D
+ *  bodies. */
 export function planeCardContext(
   properties: Property[],
   planeMesh: PlaneMesh | null,
 ): PlaneCardContext | null {
   const bodies = planeBodies(properties);
-  if (bodies.length === 0 || planeModelRefusal(properties) !== null)
-    return null;
+  if (bodies.length === 0) return null;
   const based = bodies.find((body) => body.planeBasis !== undefined);
-  if (based?.planeBasis === undefined) return null;
+  if (planeModelRefusal(properties) !== null || based?.planeBasis === undefined)
+    return { section: null, thickness: null };
   const current =
     planeMesh !== null &&
     planeMesh.bodyIds.length === bodies.length &&

@@ -364,6 +364,14 @@ describe("a group on a 2D body", () => {
     );
   });
 
+  test("2D bodies without a usable plane show a dash and point to the Mesh step", () => {
+    const text = supportSummaryText({ state: "noPlane" }, [], en, "en-US");
+    expect(text.summary).toBe("—");
+    expect(text.hint).toBe(
+      "Edge length not measured: the 2D bodies have no usable basis yet. The Mesh step says why",
+    );
+  });
+
   test("a face with no edge in the section has no length; the warning says why", () => {
     const text = supportSummaryText({ state: "noEdge" }, [], en, "en-US");
     expect(text.summary).toBe("—");

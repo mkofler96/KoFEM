@@ -919,6 +919,14 @@
     "es": "33d0cadf12fa",
     "pt": "6c952c9e0ee8"
   },
+  "boundary.ts:boundaryMessages.summaryNoPlane2D": {
+    "en": "135695604740",
+    "de": "0d98462889eb",
+    "fr": "85adf32397c9",
+    "it": "a33060f160b6",
+    "es": "a262da4aaa9a",
+    "pt": "c74c9151b2d5"
+  },
   "boundary.ts:boundaryMessages.summaryNoValue": {
     "en": "64cbcfaa8340",
     "de": "67e0e0d7bf1c",
