@@ -10,7 +10,11 @@
 // `bun run wasm:prepare` (engine + Rust module):
 //
 //   bun run validate                  # run + print table + check pages
-//   bun run validate --case <id>      # run one case (no page check)
+//   bun run validate --case <id>      # run one case and check what is
+//                                     # published for it (not the pages)
+//   bun run validate --check-pages    # check the pages, figures and sitemap
+//                                     # against the published results (no
+//                                     # solve)
 //   bun run validate:report           # also regenerate REPORT.md, each case's
 //                                     # analysis file, .step, .model.step and
 //                                     # figure, and the pages /examples/ and
@@ -23,7 +27,9 @@
 // solver regression — or if the numbers published on /examples/ no longer
 // match a fresh run, or a page, analysis file or STEP file no longer matches
 // its sources, so the public pages and the models the app opens cannot drift
-// from the engine. See README.md for what each case validates.
+// from the engine. `--case` and `--check-pages` split that check, so CI can
+// run it case by case; together they check what the plain run checks. See
+// README.md for what each case validates.
 
 import {
   existsSync,
@@ -89,25 +95,55 @@ const REPORT = join(here, "REPORT.md");
 // this relative tolerance — tighter than the page's five significant digits.
 const PUBLISHED_RTOL = 1e-4;
 
-const report = process.argv.includes("--report");
+const rel = (p) => relative(repo, p);
+const vtuPath = (id) => join(SITE_DIR, `${id}.vtu`);
+const pngPath = (id) => join(siteDirOf(id), `${id}.png`);
+const stepPath = (id) => join(SITE_DIR, `${id}.step`);
+
+const args = process.argv.slice(2);
+const caseFlag = args.indexOf("--case");
+const only = caseFlag >= 0 ? args[caseFlag + 1] : null;
+if (caseFlag >= 0 && (!only || only.startsWith("--")))
+  throw new Error("--case needs a case id, e.g. --case axial-bar");
+const FLAGS = ["--report", "--pages", "--check-pages"];
+const unknown = args.filter(
+  (a, i) =>
+    !FLAGS.includes(a) &&
+    a !== "--case" &&
+    !(caseFlag >= 0 && i === caseFlag + 1),
+);
+if (unknown.length)
+  throw new Error(
+    `unknown argument ${unknown.join(" ")}; use ${[...FLAGS, "--case <id>"].join(", ")}`,
+  );
+const report = args.includes("--report");
 
 // Page text or figure changes need no new solve: render from the published
 // results.json and stop.
-if (process.argv.includes("--pages")) {
-  if (report || process.argv.includes("--case"))
+if (args.includes("--pages")) {
+  if (args.length > 1)
     throw new Error("--pages renders from published data; use it alone");
   const published = JSON.parse(readFileSync(DATA, "utf8"));
   const written = await publishPages(published);
   console.log(
-    `Rendered ${written.pages} pages and ${written.figures} diagram/chart files from ${relative(repo, DATA)} (no solve).`,
+    `Rendered ${written.pages} pages and ${written.figures} diagram/chart files from ${rel(DATA)} (no solve).`,
   );
   process.exit(0);
 }
 
-const caseFlag = process.argv.indexOf("--case");
-const only = caseFlag >= 0 ? process.argv[caseFlag + 1] : null;
-if (caseFlag >= 0 && !only)
-  throw new Error("--case needs a case id, e.g. --case axial-bar");
+// The pages, figures and sitemap follow from the published results.json and
+// the page sources alone, so checking them needs no solve.
+if (args.includes("--check-pages")) {
+  if (args.length > 1)
+    throw new Error("--check-pages needs no solve; use it alone");
+  const published = readPublished();
+  exitIfStale(published ? await stalePages(published) : [missingData()]);
+  console.log(
+    `\nThe pages, figures and sitemap match ${rel(DATA)} and their sources.`,
+  );
+  process.exit(0);
+}
+
 if (only && report)
   throw new Error("--report regenerates every page; run it without --case");
 const selected = only ? cases.filter((c) => c.id === only) : cases;
@@ -235,13 +271,6 @@ console.log(
     `  (${seconds.toFixed(1)} s)`,
 );
 
-const rel = (p) => relative(repo, p);
-const vtuPath = (id) => join(SITE_DIR, `${id}.vtu`);
-const pngPath = (id) => join(siteDirOf(id), `${id}.png`);
-const stepPath = (id) => join(SITE_DIR, `${id}.step`);
-
-if (only) process.exit(failed ? 1 : 0);
-
 if (report) {
   // ── Analysis files, STEP files, figures, interactive views ──────────────────
   for (const run of runs) {
@@ -357,23 +386,44 @@ if (report) {
     `\nWrote ${rel(DATA)}, ${written.pages} pages in ${rel(PAGES)}, ${rows.length} analysis files and figures and ${written.figures} diagram/chart files in ${rel(SITE_DIR)}, ${rel(SITEMAP)} and ${rel(REPORT)}`,
   );
 } else {
-  const stale = await checkPublished();
-  if (stale.length) {
-    console.error(
-      `\nThe example pages /examples/ are out of date with this run or their sources:\n` +
-        stale.map((s) => `  • ${s}`).join("\n") +
-        `\nRegenerate the pages and commit the result:\n` +
-        `  cd web && bun run validate:report   (validate:pages if only page text or figures changed)\n` +
-        `  git add web/examples web/public/examples/results.json web/public/sitemap.xml examples/gallery/site examples/gallery/showcase examples/validation/REPORT.md`,
-    );
-    process.exit(1);
-  }
+  const published = readPublished();
+  exitIfStale(
+    published
+      ? [
+          ...runs.flatMap((run) => staleCase(run, published)),
+          ...(only ? [] : await stalePages(published)),
+        ]
+      : [missingData()],
+  );
   console.log(
-    `\n${rel(DATA)} matches this run, and the pages and analysis files match their sources (/examples/ is current).`,
+    only
+      ? `\n${rel(DATA)} and the analysis files match this run of case "${only}".`
+      : `\n${rel(DATA)} matches this run, and the pages and analysis files match their sources (/examples/ is current).`,
   );
 }
 
 process.exit(failed ? 1 : 0);
+
+function readPublished() {
+  return existsSync(DATA) ? JSON.parse(readFileSync(DATA, "utf8")) : null;
+}
+
+function missingData() {
+  return `${rel(DATA)} does not exist`;
+}
+
+// Report what is out of date, with how to regenerate it, and exit non-zero.
+function exitIfStale(stale) {
+  if (!stale.length) return;
+  console.error(
+    `\nThe example pages /examples/ are out of date with this run or their sources:\n` +
+      stale.map((s) => `  • ${s}`).join("\n") +
+      `\nRegenerate the pages and commit the result:\n` +
+      `  cd web && bun run validate:report   (validate:pages if only page text or figures changed)\n` +
+      `  git add web/examples web/public/examples/results.json web/public/sitemap.xml examples/gallery/site examples/gallery/showcase examples/validation/REPORT.md`,
+  );
+  process.exit(1);
+}
 
 /**
  * Every page, as [file, html], rendered from published data, and the figure
@@ -421,87 +471,86 @@ async function publishPages(data) {
   return { pages: pages.length, figures: figureFiles.length };
 }
 
-// Differences between the committed data, pages and analysis files and this
-// run, as messages.
-async function checkPublished() {
-  if (!existsSync(DATA)) return [`${rel(DATA)} does not exist`];
-  const published = JSON.parse(readFileSync(DATA, "utf8"));
+// Differences between a case's published row and analysis files and this run
+// of it, as messages.
+function staleCase(run, published) {
+  const { c, row: r } = run;
+  const p = published.cases.find((x) => x.id === c.id);
+  if (!p) return [`${r.name}: ${rel(DATA)} has no result for case "${c.id}"`];
   const out = [];
-  const ids = rows.map((r) => r.id).join(", ");
-  const pubIds = published.cases.map((c) => c.id).join(", ");
-  if (ids !== pubIds) return [`cases are [${ids}], the page lists [${pubIds}]`];
   const close = (a, b) =>
     Math.abs(a - b) <= PUBLISHED_RTOL * Math.max(Math.abs(a), Math.abs(b));
-  rows.forEach((r, i) => {
-    const p = published.cases[i];
-    if (!close(r.fe, p.fe))
-      out.push(`${r.name}: published ${fmt(p.fe)}, this run ${fmt(r.fe)}`);
-    if (!close(r.reference, p.reference) || r.tolPct !== p.tolPct)
+  if (!close(r.fe, p.fe))
+    out.push(`${r.name}: published ${fmt(p.fe)}, this run ${fmt(r.fe)}`);
+  if (!close(r.reference, p.reference) || r.tolPct !== p.tolPct)
+    out.push(
+      `${r.name}: reference/tolerance changed (published ${fmt(p.reference)} ±${p.tolPct}%, now ${fmt(r.reference)} ±${r.tolPct}%)`,
+    );
+  if (JSON.stringify(r.mesh) !== JSON.stringify(p.mesh))
+    out.push(
+      `${r.name}: mesh changed (published ${JSON.stringify(p.mesh)}, now ${JSON.stringify(r.mesh)})`,
+    );
+  const xf = r.expectedFailure,
+    pxf = p.expectedFailure;
+  if (Boolean(xf) !== Boolean(pxf))
+    out.push(
+      `${r.name}: ${xf ? "the page has no expected failure" : "the page shows an expected failure the case no longer has"}`,
+    );
+  else if (xf) {
+    if (!close(xf.fe, pxf.fe))
       out.push(
-        `${r.name}: reference/tolerance changed (published ${fmt(p.reference)} ±${p.tolPct}%, now ${fmt(r.reference)} ±${r.tolPct}%)`,
+        `${r.name}, P${xf.order}: published ${fmt(pxf.fe)}, this run ${fmt(xf.fe)}`,
       );
-    if (JSON.stringify(r.mesh) !== JSON.stringify(p.mesh))
-      out.push(
-        `${r.name}: mesh changed (published ${JSON.stringify(p.mesh)}, now ${JSON.stringify(r.mesh)})`,
-      );
-    const xf = r.expectedFailure,
-      pxf = p.expectedFailure;
-    if (Boolean(xf) !== Boolean(pxf))
-      out.push(
-        `${r.name}: ${xf ? "the page has no expected failure" : "the page shows an expected failure the case no longer has"}`,
-      );
-    else if (xf) {
-      if (!close(xf.fe, pxf.fe))
-        out.push(
-          `${r.name}, P${xf.order}: published ${fmt(pxf.fe)}, this run ${fmt(xf.fe)}`,
-        );
-      if (
-        xf.order !== pxf.order ||
-        xf.recordedErrPct !== pxf.recordedErrPct ||
-        xf.bandPct !== pxf.bandPct ||
-        JSON.stringify(xf.mesh) !== JSON.stringify(pxf.mesh)
-      )
-        out.push(`${r.name}: expected failure changed`);
-    }
-    if (JSON.stringify(r.inputs) !== JSON.stringify(p.inputs))
-      out.push(`${r.name}: inputs changed`);
-    if (JSON.stringify(r.readout) !== JSON.stringify(p.readout))
-      out.push(
-        r.readout
-          ? `${r.name}: the app shows ${r.readout.stat} ${r.readout.field} ${r.readout.value}, the page says ${p.readout?.value}`
-          : `${r.name}: the page states a Result-summary line the case no longer has`,
-      );
-  });
-  // The model the app opens must be the model this run solved.
-  for (const run of runs) {
-    const { c } = run;
-    const file = vtuPath(c.id);
-    if (!existsSync(file)) {
-      out.push(`${rel(file)} does not exist`);
-      continue;
-    }
-    // Netgen is deterministic within one engine build, so the file this run
-    // would write is byte for byte the committed one.
-    const same = (path, text) =>
-      existsSync(path) && readFileSync(path, "utf8") === text;
-    if (!same(file, buildAnalysisFile(run.build, c.name)))
-      out.push(`${rel(file)}: its model differs from case "${c.id}"`);
-    if (!same(stepPath(c.id), run.build.stepText))
-      out.push(`${rel(stepPath(c.id))} differs from case "${c.id}"'s STEP`);
-    // The geometry the app re-meshes from must be the one the .vtu's CAD
-    // face ids refer to: the import after the splits (lib/model-step.mjs).
-    const model = modelStepPath(SITE_DIR, c.id);
-    if (!sameModelStep(model, run.build.stepBytes))
-      out.push(
-        `${rel(model)} differs from case "${c.id}"'s geometry after its splits`,
-      );
-    // The interactive view shows this run's solve, enlarged as the figure.
-    const view = viewerFile(SITE_DIR, c.id);
-    const figure = published.cases.find((p) => p.id === c.id)?.figure;
-    if (!figure) out.push(`${c.name}: the page has no figure`);
-    else if (!same(view, caseSurface(run).payload(figure.deform)))
-      out.push(`${rel(view)} differs from this run's solve`);
+    if (
+      xf.order !== pxf.order ||
+      xf.recordedErrPct !== pxf.recordedErrPct ||
+      xf.bandPct !== pxf.bandPct ||
+      JSON.stringify(xf.mesh) !== JSON.stringify(pxf.mesh)
+    )
+      out.push(`${r.name}: expected failure changed`);
   }
+  if (JSON.stringify(r.inputs) !== JSON.stringify(p.inputs))
+    out.push(`${r.name}: inputs changed`);
+  if (JSON.stringify(r.readout) !== JSON.stringify(p.readout))
+    out.push(
+      r.readout
+        ? `${r.name}: the app shows ${r.readout.stat} ${r.readout.field} ${r.readout.value}, the page says ${p.readout?.value}`
+        : `${r.name}: the page states a Result-summary line the case no longer has`,
+    );
+  // The model the app opens must be the model this run solved.
+  const file = vtuPath(c.id);
+  if (!existsSync(file)) return [...out, `${rel(file)} does not exist`];
+  // Netgen is deterministic within one engine build, so the file this run
+  // would write is byte for byte the committed one.
+  const same = (path, text) =>
+    existsSync(path) && readFileSync(path, "utf8") === text;
+  if (!same(file, buildAnalysisFile(run.build, c.name)))
+    out.push(`${rel(file)}: its model differs from case "${c.id}"`);
+  if (!same(stepPath(c.id), run.build.stepText))
+    out.push(`${rel(stepPath(c.id))} differs from case "${c.id}"'s STEP`);
+  // The geometry the app re-meshes from must be the one the .vtu's CAD
+  // face ids refer to: the import after the splits (lib/model-step.mjs).
+  const model = modelStepPath(SITE_DIR, c.id);
+  if (!sameModelStep(model, run.build.stepBytes))
+    out.push(
+      `${rel(model)} differs from case "${c.id}"'s geometry after its splits`,
+    );
+  // The interactive view shows this run's solve, enlarged as the figure.
+  const view = viewerFile(SITE_DIR, c.id);
+  if (!p.figure) out.push(`${c.name}: the page has no figure`);
+  else if (!same(view, caseSurface(run).payload(p.figure.deform)))
+    out.push(`${rel(view)} differs from this run's solve`);
+  return out;
+}
+
+// Differences between the committed pages, figures and sitemap and what their
+// sources render from the published data, as messages.
+async function stalePages(published) {
+  const out = [];
+  const ids = cases.map((c) => c.id).join(", ");
+  const pubIds = published.cases.map((c) => c.id).join(", ");
+  if (ids !== pubIds)
+    out.push(`cases are [${ids}], the page lists [${pubIds}]`);
   // Every page has its figure and its interactive view (a showcase's
   // generator writes both).
   for (const id of ORDER)
