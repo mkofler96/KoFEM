@@ -12,9 +12,7 @@
 //   bun run validate                  # run + print table + check pages
 //   bun run validate --case <id>      # run one case and check what is
 //                                     # published for it (not the pages)
-//   bun run validate --check-pages    # check the pages, figures and sitemap
-//                                     # against the published results (no
-//                                     # solve)
+//   bun run validate --check-pages    # check the pages, figures and sitemap (no solve)
 //   bun run validate:report           # also regenerate REPORT.md, each case's
 //                                     # analysis file, .step, .model.step and
 //                                     # figure, and the pages /examples/ and
@@ -27,9 +25,7 @@
 // solver regression — or if the numbers published on /examples/ no longer
 // match a fresh run, or a page, analysis file or STEP file no longer matches
 // its sources, so the public pages and the models the app opens cannot drift
-// from the engine. `--case` and `--check-pages` split that check, so CI can
-// run it case by case; together they check what the plain run checks. See
-// README.md for what each case validates.
+// from the engine. See README.md for what each case validates.
 
 import {
   existsSync,
@@ -40,6 +36,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { dirname, join, relative } from "node:path";
 import {
   CONSOLE_RULE,
@@ -100,28 +97,23 @@ const vtuPath = (id) => join(SITE_DIR, `${id}.vtu`);
 const pngPath = (id) => join(siteDirOf(id), `${id}.png`);
 const stepPath = (id) => join(SITE_DIR, `${id}.step`);
 
-const args = process.argv.slice(2);
-const caseFlag = args.indexOf("--case");
-const only = caseFlag >= 0 ? args[caseFlag + 1] : null;
-if (caseFlag >= 0 && (!only || only.startsWith("--")))
-  throw new Error("--case needs a case id, e.g. --case axial-bar");
-const FLAGS = ["--report", "--pages", "--check-pages"];
-const unknown = args.filter(
-  (a, i) =>
-    !FLAGS.includes(a) &&
-    a !== "--case" &&
-    !(caseFlag >= 0 && i === caseFlag + 1),
-);
-if (unknown.length)
-  throw new Error(
-    `unknown argument ${unknown.join(" ")}; use ${[...FLAGS, "--case <id>"].join(", ")}`,
-  );
-const report = args.includes("--report");
+const { values: flags } = parseArgs({
+  strict: true,
+  options: {
+    case: { type: "string" },
+    report: { type: "boolean" },
+    pages: { type: "boolean" },
+    "check-pages": { type: "boolean" },
+  },
+});
+const only = flags.case ?? null;
+const report = flags.report === true;
+const flagCount = Object.keys(flags).length;
 
 // Page text or figure changes need no new solve: render from the published
 // results.json and stop.
-if (args.includes("--pages")) {
-  if (args.length > 1)
+if (flags.pages) {
+  if (flagCount > 1)
     throw new Error("--pages renders from published data; use it alone");
   const published = JSON.parse(readFileSync(DATA, "utf8"));
   const written = await publishPages(published);
@@ -133,8 +125,8 @@ if (args.includes("--pages")) {
 
 // The pages, figures and sitemap follow from the published results.json and
 // the page sources alone, so checking them needs no solve.
-if (args.includes("--check-pages")) {
-  if (args.length > 1)
+if (flags["check-pages"]) {
+  if (flagCount > 1)
     throw new Error("--check-pages needs no solve; use it alone");
   const published = readPublished();
   exitIfStale(published ? await stalePages(published) : [missingData()]);
@@ -416,7 +408,7 @@ function missingData() {
 function exitIfStale(stale) {
   if (!stale.length) return;
   console.error(
-    `\nThe example pages /examples/ are out of date with this run or their sources:\n` +
+    `\nThe example pages /examples/ are out of date with the published results or their sources:\n` +
       stale.map((s) => `  • ${s}`).join("\n") +
       `\nRegenerate the pages and commit the result:\n` +
       `  cd web && bun run validate:report   (validate:pages if only page text or figures changed)\n` +

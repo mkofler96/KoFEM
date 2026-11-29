@@ -6,8 +6,8 @@
 // examples/validation/run.mjs, which also checks that what is published for it
 // is current; rules.mjs holds what every example must meet (KOF-322). They are
 // command-line programs (`bun run validate`), so these tests run them as such.
-// One test per case: the whole suite in one test outgrew the watchdog
-// (tests/support/setup.mjs), and a failure should name its case.
+// One test per case, so each fits the watchdog (tests/support/setup.mjs) and a
+// failure names its case.
 
 import { expect, test } from "bun:test";
 import cases from "../../../examples/validation/cases/index.mjs";
