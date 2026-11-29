@@ -47,6 +47,23 @@ void kofem_apply_max_sizes(const TopoDS_Shape& meshed, const std::vector<KofemSh
 std::vector<TopoDS_Shape> kofem_occ_geometry_faces(void* geom);
 std::vector<TopoDS_Shape> kofem_occ_geometry_solids(void* geom);
 
+// The edges of a netgen::OCCGeometry, in Netgen's own order: entry k is what
+// edge number k + 1 of a segment refers to. Netgen skips an edge without
+// vertices, so this is not always the TopExp order.
+std::vector<TopoDS_Shape> kofem_occ_geometry_edges(void* geom);
+
+// A segment of an Ng_Mesh's edge mesh: its two 1-based points and the 1-based
+// number of the geometry edge it lies on, in kofem_occ_geometry_edges order.
+struct KofemEdgeSegment {
+    std::array<int, 2> points;
+    int edge;
+};
+
+// Every segment of an Ng_Mesh. Netgen records the edge of each segment it
+// generates; nglib has no accessor for it (only Ng_GetSegment_2D, for 2D
+// meshes), but Ng_Mesh* is a netgen::Mesh* internally.
+std::vector<KofemEdgeSegment> kofem_edge_segments(void* mesh);
+
 // OCC face index (1-based) of surface element i (1-based) of an Ng_Mesh.
 // Netgen records the owning CAD face of every surface element it generates;
 // nglib has no accessor for it, but Ng_Mesh* is a netgen::Mesh* internally.

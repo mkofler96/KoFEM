@@ -68,6 +68,12 @@ struct FacesSurfaceMesh {
     std::vector<std::array<int, 3>> triangles;
     // Per triangle, the 1-based index into `faces` of the face it meshes.
     std::vector<int> face;
+    // The edge mesh: 0-based nodes and the CAD edge each segment lies on.
+    struct Segment {
+        std::array<int, 2> nodes;
+        TopoDS_Shape edge;
+    };
+    std::vector<Segment> segments;
     // 1-based indices into `faces` of the faces Netgen gave up on.
     std::vector<int> unmeshed;
 };

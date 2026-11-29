@@ -1,19 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The 2D basis of a body (KOF-521, part of KOF-408): the engine's plane_basis
-// turns a planar CAD face of the body, or the body's section by a cut plane,
-// into the 2D domain and meshes it with Netgen as triangles.
-//
-// What the rest of the 2D work reads from the result:
-//   the solver (KOF-520)     `uv` and `triangles`: the mesh in the plane's own
-//                            coordinates, triangles counter-clockwise, corner
-//                            nodes only (the solver adds the quadratic nodes,
-//                            as for solids); `frame` to place results in 3D;
-//                            `depth` as the thickness to offer.
-//   loads, supports (KOF-523) `boundaryEdges`: every boundary edge with the 3D
-//                            CAD face it lies on, so a load or support picked
-//                            on a face acts on that face's edges.
+// The 2D basis of a body (KOF-521): the engine's plane_basis meshes a planar
+// face of the body, or its section by a cut plane (engine/cpp/plane_basis.h).
 
 import type { KofemModule, PlaneBasisArrays } from "../wasm/pkg/kofem_wasm";
 import type { Vec3 } from "./cadFaceProperties";

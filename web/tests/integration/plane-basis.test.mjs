@@ -4,11 +4,7 @@
 // The 2D basis of a body (KOF-521, part of KOF-408): the engine turns a planar
 // CAD face, or a cut plane through the body, into the 2D domain and meshes it
 // with Netgen as triangles. Called through web/src/lib/planeBasis.ts, as the
-// app calls it. Engine contract, as the wrapper documents it:
-//
-//   plane_basis({ body, face } | { body, origin, normal }, mesh options as
-//   generate_fem_mesh) → { vertices, uv, triangles, boundaryEdges:
-//   [a, b, face, …], frame: { origin, u, v, normal }, depth: number | null }
+// app calls it.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import {

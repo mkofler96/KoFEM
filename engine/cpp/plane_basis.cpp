@@ -15,7 +15,6 @@
 #include "netgen_glue.h"
 #include "wasm_util.h"
 
-#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepBndLib.hxx>
@@ -30,7 +29,6 @@
 #include <GeomAbs_SurfaceType.hxx>
 #include <GeomLib_IsPlanarSurface.hxx>
 #include <Geom_Surface.hxx>
-#include <ShapeAnalysis_Curve.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -136,6 +134,10 @@ gp_Dir outward_normal(const TopoDS_Face& face) {
     return {normal};
 }
 
+bool parallel(const gp_Dir& a, const gp_Dir& b) { return std::abs(std::abs(a.Dot(b)) - 1.0) < kParallel; }
+
+bool perpendicular(const gp_Dir& a, const gp_Dir& b) { return std::abs(a.Dot(b)) < kParallel; }
+
 double length_tolerance(const TopoDS_Shape& solid) {
     return kRelativeTolerance * shape_bbox_diagonal(solid);
 }
@@ -224,7 +226,7 @@ Domain section_domain(const TopoDS_Shape& shape, const TopTools_IndexedMapOfShap
         if (surface.GetType() != GeomAbs_Plane)
             continue;
         const gp_Pln face_plane = surface.Plane();
-        if (std::abs(std::abs(face_plane.Axis().Direction().Dot(normal)) - 1.0) < kParallel &&
+        if (parallel(face_plane.Axis().Direction(), normal) &&
             plane.Distance(face_plane.Location()) < tolerance)
             throw std::runtime_error(std::string(kCaller) + ": " + describe_plane(plane) +
                                      " lies on " + face_name(shape_faces.FindIndex(body_faces(i))) +
@@ -367,10 +369,6 @@ val components(const gp_XYZ& p) {
 
 // ── Depth ─────────────────────────────────────────────────────────────────────
 
-bool parallel(const gp_Dir& a, const gp_Dir& b) { return std::abs(std::abs(a.Dot(b)) - 1.0) < kParallel; }
-
-bool perpendicular(const gp_Dir& a, const gp_Dir& b) { return std::abs(a.Dot(b)) < kParallel; }
-
 // The extent of `solid` along `normal` when it is a prism along it: every
 // face a surface parallel to the normal, or a cap facing out of one of two
 // levels, the caps at each level of equal area. Any other surface, a cap
@@ -439,44 +437,6 @@ std::optional<double> prism_depth(const TopoDS_Shape& solid, const gp_Dir& norma
 gp_Pnt node(const std::vector<double>& vertices, int v) {
     const size_t i = 3 * static_cast<size_t>(v);
     return {vertices[i], vertices[i + 1], vertices[i + 2]};
-}
-
-// The distance from `point` to the edge, not to its whole curve: the
-// projection onto a line runs past the edge's ends, so two collinear edges
-// would both pass for the one a point lies on.
-double distance_to_edge(const BRepAdaptor_Curve& curve, const gp_Pnt& point, double tolerance) {
-    gp_Pnt on;
-    double parameter = 0.0;
-    const double distance = ShapeAnalysis_Curve().Project(curve, point, tolerance, on, parameter);
-    if (parameter >= curve.FirstParameter() && parameter <= curve.LastParameter())
-        return distance;
-    return std::min(point.Distance(curve.Value(curve.FirstParameter())),
-                    point.Distance(curve.Value(curve.LastParameter())));
-}
-
-// The domain edge a boundary segment of the mesh runs along: both its ends lie
-// on it, and of those edges, its middle lies closest (a chord of a curve lies
-// off it by its sagitta).
-int edge_under(const Domain& domain, const std::vector<BRepAdaptor_Curve>& curves, const gp_Pnt& p,
-               const gp_Pnt& q, double tolerance, int body) {
-    const gp_Pnt middle((p.XYZ() + q.XYZ()) / 2.0);
-    int best = 0;
-    double best_distance = kNoLimit;
-    for (int i = 1; i <= domain.edges.Extent(); ++i) {
-        const BRepAdaptor_Curve& curve = curves[static_cast<size_t>(i - 1)];
-        if (distance_to_edge(curve, p, tolerance) > tolerance ||
-            distance_to_edge(curve, q, tolerance) > tolerance)
-            continue;
-        const double distance = distance_to_edge(curve, middle, tolerance);
-        if (distance < best_distance) {
-            best_distance = distance;
-            best = i;
-        }
-    }
-    if (best == 0)
-        throw std::runtime_error(std::string(kCaller) + ": a boundary edge of the 2D mesh of " +
-                                 body_name(body) + " lies on no edge of its domain");
-    return best;
 }
 
 val plane_basis_owned(const std::string& opts_json) {
@@ -549,11 +509,12 @@ val plane_basis_owned(const std::string& opts_json) {
             use.first += 1;
             use.second = {p, q};
         }
-    std::vector<BRepAdaptor_Curve> curves;
-    curves.reserve(static_cast<size_t>(domain.edges.Extent()));
-    for (int i = 1; i <= domain.edges.Extent(); ++i)
-        curves.emplace_back(TopoDS::Edge(domain.edges(i)));
-    const double tolerance = 10.0 * length_tolerance(solids(body));
+    // Netgen records the CAD edge of every segment of the edge mesh.
+    std::map<std::pair<int, int>, int> segment_edge;
+    for (const FacesSurfaceMesh::Segment& segment : mesh.segments) {
+        const auto [p, q] = segment.nodes;
+        segment_edge[{std::min(p, q), std::max(p, q)}] = domain.edges.FindIndex(segment.edge);
+    }
     std::vector<int> boundary;
     for (const auto& [ends, use] : uses) {
         if (use.first > 2)
@@ -562,11 +523,13 @@ val plane_basis_owned(const std::string& opts_json) {
                                      " triangles");
         if (use.first == 2)
             continue;
+        const auto edge = segment_edge.find(ends);
+        if (edge == segment_edge.end() || edge->second == 0)
+            throw std::runtime_error(std::string(kCaller) + ": a boundary edge of the 2D mesh of " +
+                                     body_name(body) + " lies on no edge of its domain");
         const auto [p, q] = use.second;
-        const int edge = edge_under(domain, curves, node(mesh.vertices, p), node(mesh.vertices, q),
-                                    tolerance, body);
         boundary.insert(boundary.end(),
-                        {p, q, domain.edge_face[static_cast<size_t>(edge - 1)]});
+                        {p, q, domain.edge_face[static_cast<size_t>(edge->second - 1)]});
     }
 
     std::vector<double> uv;
