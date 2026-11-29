@@ -12,6 +12,7 @@ import {
 import createModule, { EngineLoadError } from "../wasm/pkg/kofem_wasm.js";
 import {
   ContactPairs,
+  MaterialLaws,
   Couplings,
   ElasticModel,
   freeRigidMotions,
@@ -897,6 +898,7 @@ async function handleSolidSolve(id: number, payload: SolvePayload) {
       SolveOptions,
       Ties,
       ContactPairs,
+      MaterialLaws,
       evaluateFieldExpression,
     },
     {

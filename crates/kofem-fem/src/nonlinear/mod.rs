@@ -10,7 +10,7 @@
 //!
 //! Elements and materials contribute their share of force and tangent:
 //! linear elasticity, [`LinearElastic`], and the Neo-Hookean solid of large
-//! deformation, [`crate::hyperelastic::NeoHookean`]. Contact enters as
+//! deformation, [`crate::hyperelastic::TotalLagrangian`]. Contact enters as
 //! constraints of the correction solve ([`crate::contact::ContactCg`]).
 
 mod newton;

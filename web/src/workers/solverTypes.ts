@@ -13,6 +13,7 @@ import type { TieDefinition } from "../lib/tie.js";
 import type { ContactDefinition } from "../lib/contact.js";
 import type { CouplingDefinition } from "../lib/coupling.js";
 import type { SolverMethod } from "../lib/solve/amg.js";
+import type { StoredMaterialLaw } from "../lib/materialLaw.js";
 
 export interface Node {
   id: number;
@@ -35,6 +36,8 @@ export interface Material {
   // Coefficient of thermal expansion α (1/°C), KOF-449. Absent: the material
   // has none set; a temperature load on it is refused.
   expansion?: number;
+  // Material law, KOF-503 (lib/materialLaw.ts). Absent: linear elastic.
+  law?: StoredMaterialLaw;
 }
 
 // A temperature change ΔT (°C) over the whole model, from the stress-free

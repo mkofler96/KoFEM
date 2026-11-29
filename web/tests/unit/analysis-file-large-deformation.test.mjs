@@ -5,7 +5,9 @@
 // increments, as the element order does: a result saved from a
 // large-deformation solve reopens with the setting it was solved with. A file
 // without it is written and read as before, and an entry of the wrong shape is
-// refused rather than dropped.
+// refused rather than dropped. Each material's law (KOF-503) travels the same
+// way: written only when it is not linear elastic, so a file of linear-elastic
+// materials stays byte for byte as it was.
 
 import { beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -103,4 +105,34 @@ test("large deformation of the wrong shape is refused", () => {
         }),
       ),
     ).toThrow('"largeDeformation"');
+});
+
+test("a material's law round-trips, and linear elastic writes nothing", () => {
+  expect(analysis.materials.every((m) => m.law === undefined)).toBe(true);
+  expect(text).not.toContain('"law"');
+  const rubber = {
+    ...analysis.materials[0],
+    id: analysis.materials.length + 1,
+    name: "Rubber",
+    law: "neoHookean",
+  };
+  const saved = serializeAnalysis({
+    ...analysis,
+    materials: [...analysis.materials, rubber],
+  });
+  const loaded = parseAnalysisFile(saved);
+  expect(loaded.materials.at(-1).law).toBe("neoHookean");
+  expect(loaded.materials[0].law).toBeUndefined();
+  expect(serializeAnalysis(loaded)).toBe(saved);
+});
+
+test("an unknown material law is refused", () => {
+  for (const wrong of ["linearElastic", "mooneyRivlin", 1, null])
+    expect(() =>
+      parseAnalysisFile(
+        withMeta((m) => {
+          m.materials[0].law = wrong;
+        }),
+      ),
+    ).toThrow(/material 1 has the law/);
 });

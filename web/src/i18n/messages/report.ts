@@ -413,17 +413,41 @@ export const reportMessages = defineMessages({
   },
   largeDeformation: {
     en: (increments: number) =>
-      `Large deformation (Neo-Hookean), ${increments} load increment${increments === 1 ? "" : "s"}`,
+      `Large deformation, ${increments} load increment${increments === 1 ? "" : "s"}`,
     de: (increments: number) =>
-      `Große Verformungen (Neo-Hooke), ${increments} Laststufe${increments === 1 ? "" : "n"}`,
+      `Große Verformungen, ${increments} Laststufe${increments === 1 ? "" : "n"}`,
     fr: (increments: number) =>
-      `Grandes déformations (néo-hookéen), ${increments} incrément${increments === 1 ? "" : "s"} de charge`,
+      `Grandes déformations, ${increments} incrément${increments === 1 ? "" : "s"} de charge`,
     it: (increments: number) =>
-      `Grandi deformazioni (neo-hookeano), ${increments} increment${increments === 1 ? "o" : "i"} di carico`,
+      `Grandi deformazioni, ${increments} increment${increments === 1 ? "o" : "i"} di carico`,
     es: (increments: number) =>
-      `Grandes deformaciones (neo-hookeano), ${increments} incremento${increments === 1 ? "" : "s"} de carga`,
+      `Grandes deformaciones, ${increments} incremento${increments === 1 ? "" : "s"} de carga`,
     pt: (increments: number) =>
-      `Grandes deformações (neo-hookeano), ${increments} incremento${increments === 1 ? "" : "s"} de carga`,
+      `Grandes deformações, ${increments} incremento${increments === 1 ? "" : "s"} de carga`,
+  },
+  materialLaw: {
+    en: (laws: string) => `Material law: ${laws}`,
+    de: (laws: string) => `Werkstoffgesetz: ${laws}`,
+    fr: (laws: string) => `Loi de comportement : ${laws}`,
+    it: (laws: string) => `Legge costitutiva: ${laws}`,
+    es: (laws: string) => `Ley de material: ${laws}`,
+    pt: (laws: string) => `Lei do material: ${laws}`,
+  },
+  lawHooke: {
+    en: "Hooke's law",
+    de: "Hookesches Gesetz",
+    fr: "loi de Hooke",
+    it: "legge di Hooke",
+    es: "ley de Hooke",
+    pt: "lei de Hooke",
+  },
+  lawHookeSmallStrain: {
+    en: "Hooke's law at small strain",
+    de: "Hookesches Gesetz bei kleinen Dehnungen",
+    fr: "loi de Hooke en petites déformations",
+    it: "legge di Hooke a piccole deformazioni",
+    es: "ley de Hooke en pequeñas deformaciones",
+    pt: "lei de Hooke em pequenas deformações",
   },
   preconditioner: {
     en: "Preconditioner (conjugate gradients)",

@@ -2599,6 +2599,38 @@
     "es": "0d8cebf366c0",
     "pt": "8ab25b9591ed"
   },
+  "materials.ts:materialsMessages.lawLabel": {
+    "en": "a055c5cc1218",
+    "de": "3150e1698106",
+    "fr": "aa3e71007e6a",
+    "it": "2e62040c45ce",
+    "es": "aa0c045676a6",
+    "pt": "80757f9d83b0"
+  },
+  "materials.ts:materialsMessages.lawLinearElastic": {
+    "en": "bd3384e7a60e",
+    "de": "401843bfe720",
+    "fr": "ec90a918432f",
+    "it": "d2c16ff4afe6",
+    "es": "cbfd865cd9fd",
+    "pt": "7db032de9331"
+  },
+  "materials.ts:materialsMessages.lawNeoHookean": {
+    "en": "94cc4631fd91",
+    "de": "7fbe4f7a68bb",
+    "fr": "e2e68480774e",
+    "it": "895a88ef9824",
+    "es": "895a88ef9824",
+    "pt": "895a88ef9824"
+  },
+  "materials.ts:materialsMessages.lawNote": {
+    "en": "92ac381a0144",
+    "de": "c499cb9f580f",
+    "fr": "72051086a1dc",
+    "it": "d5e33ff8a3e7",
+    "es": "bc426c63e5a3",
+    "pt": "5589b7e8217c"
+  },
   "materials.ts:materialsMessages.name": {
     "en": "304eedc56d4e",
     "de": "304eedc56d4e",
@@ -5488,12 +5520,28 @@
     "pt": "ac6ee98d506c"
   },
   "report.ts:reportMessages.largeDeformation": {
-    "en": "3a35a65b1239",
-    "de": "77c28f3e60d9",
-    "fr": "6212879055b6",
-    "it": "a1edbec91535",
-    "es": "0de6d62504cb",
-    "pt": "9512cf5e8bf5"
+    "en": "c60e7c411719",
+    "de": "e89d04e1ddab",
+    "fr": "7363fd90f3f7",
+    "it": "cd9ef8499f44",
+    "es": "f783b95da6e4",
+    "pt": "188c03d4b0d9"
+  },
+  "report.ts:reportMessages.lawHooke": {
+    "en": "0429f705fae4",
+    "de": "10dc1b6f55eb",
+    "fr": "6d0861a91572",
+    "it": "96799c77fa8b",
+    "es": "a3c99061d032",
+    "pt": "fcfd3c7351a7"
+  },
+  "report.ts:reportMessages.lawHookeSmallStrain": {
+    "en": "a72b88e250de",
+    "de": "0ff436fdd012",
+    "fr": "4be60afe5191",
+    "it": "8bc4e1baa838",
+    "es": "9f32ae5ccaaa",
+    "pt": "63e48246a936"
   },
   "report.ts:reportMessages.level": {
     "en": "108ebc86e7d5",
@@ -5534,6 +5582,14 @@
     "it": "a9fa309d8ce4",
     "es": "86b1508182a8",
     "pt": "86b1508182a8"
+  },
+  "report.ts:reportMessages.materialLaw": {
+    "en": "a9c22d5ac790",
+    "de": "5b8e28ae1ff0",
+    "fr": "758ae5198021",
+    "it": "66c8d3b778e1",
+    "es": "30df175827f0",
+    "pt": "007e73a3ca72"
   },
   "report.ts:reportMessages.maxDisplacement": {
     "en": "2cd946baa6d2",
@@ -8142,6 +8198,14 @@
     "it": "6971c8ef7d60",
     "es": "9ed151731e89",
     "pt": "e8ee545fce89"
+  },
+  "solve.ts:solveMessages.adviceMaterialLimit": {
+    "en": "5a5475f42274",
+    "de": "68d9a41adb26",
+    "fr": "e1458b4ab708",
+    "it": "67a0cd683aae",
+    "es": "8c50b5c9f87f",
+    "pt": "7324394b0cc1"
   },
   "solve.ts:solveMessages.adviceNewtonNotConverged": {
     "en": "61afc5e38069",

@@ -6,7 +6,7 @@ use crate::element::{
     cube_rule, hex8_reference_gradients, hex_jacobian, HEX27_RULE_POINTS, HEX8_RULE_POINTS,
 };
 use crate::error::FemError;
-use crate::material::Isotropic;
+use crate::material::{Isotropic, MaterialLaw};
 use crate::piece::{Piece, PieceGeometry, PieceRef};
 use crate::transition::{find_interface_faces, split_hexes, InterfaceFace, Split};
 
@@ -272,6 +272,24 @@ impl TetMesh {
             transition_hex: Vec::new(),
         }
         .with_transitions()
+    }
+
+    /// The same mesh with `laws[m]` as the law of material m (KOF-503): the
+    /// materials' E and ν stay, only the law changes.
+    ///
+    /// # Errors
+    /// [`FemError::MaterialLawCount`] unless there is one law per material.
+    pub fn with_material_laws(mut self, laws: &[MaterialLaw]) -> Result<Self, FemError> {
+        if laws.len() != self.materials.len() {
+            return Err(FemError::MaterialLawCount {
+                laws: laws.len(),
+                materials: self.materials.len(),
+            });
+        }
+        for (material, law) in self.materials.iter_mut().zip(laws) {
+            *material = material.with_law(*law);
+        }
+        Ok(self)
     }
 
     /// The same mesh with elements of `order`. Quadratic elements get one node

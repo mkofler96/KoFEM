@@ -29,6 +29,8 @@ pub enum NumericalReason {
     NewtonNotConverged,
     UnstableTangent,
     InvertedElement,
+    /// Strained past what the element's material law describes.
+    MaterialLimit,
     NonFiniteResult,
 }
 
@@ -54,6 +56,7 @@ impl FailureClass {
                 NumericalReason::NewtonNotConverged => "newton_not_converged",
                 NumericalReason::UnstableTangent => "unstable_tangent",
                 NumericalReason::InvertedElement => "inverted_element",
+                NumericalReason::MaterialLimit => "material_limit",
                 NumericalReason::NonFiniteResult => "non_finite_result",
             }),
             _ => None,
@@ -68,8 +71,8 @@ impl FemError {
             DegenerateElement, Internal, InvalidInput, Numerical, ResourceLimit, UnsupportedModel,
         };
         use NumericalReason::{
-            InvertedElement, NewtonNotConverged, NonFiniteResult, NotConverged, SingularMatrix,
-            UnstableTangent,
+            InvertedElement, MaterialLimit, NewtonNotConverged, NonFiniteResult, NotConverged,
+            SingularMatrix, UnstableTangent,
         };
         match self {
             Self::NotPositiveDefinite { .. }
@@ -81,6 +84,7 @@ impl FemError {
             Self::NewtonNotConverged { .. } => Numerical(NewtonNotConverged),
             Self::TangentNotPositiveDefinite { .. } => Numerical(UnstableTangent),
             Self::InvertedElement { .. } => Numerical(InvertedElement),
+            Self::StretchBeyondLaw { .. } => Numerical(MaterialLimit),
             Self::NonFiniteStress { .. } => Numerical(NonFiniteResult),
             Self::NonFinite { what, .. } if *what == INTERNAL_FORCE => Numerical(NonFiniteResult),
             Self::DegenerateTet { .. }
@@ -150,7 +154,8 @@ impl FemError {
             | Self::TopologyInput { .. }
             | Self::Convergence { .. }
             | Self::NewtonUnfinished { .. }
-            | Self::NonlinearInput { .. } => Internal,
+            | Self::NonlinearInput { .. }
+            | Self::MaterialLawCount { .. } => Internal,
         }
     }
 }

@@ -3,11 +3,18 @@
 
 use crate::error::FemError;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaterialLaw {
+    LinearElastic,
+    NeoHookean,
+}
+
 /// Isotropic linear-elastic material, validated on construction.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Isotropic {
     young: f64,
     poisson: f64,
+    law: MaterialLaw,
 }
 
 impl Isotropic {
@@ -27,7 +34,21 @@ impl Isotropic {
                 value: poisson,
             });
         }
-        Ok(Self { young, poisson })
+        Ok(Self {
+            young,
+            poisson,
+            law: MaterialLaw::LinearElastic,
+        })
+    }
+
+    #[must_use]
+    pub fn with_law(self, law: MaterialLaw) -> Self {
+        Self { law, ..self }
+    }
+
+    #[must_use]
+    pub fn law(&self) -> MaterialLaw {
+        self.law
     }
 
     #[must_use]

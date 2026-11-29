@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { isStoredMaterialLaw } from "./materialLaw";
 import type { PlaneMesh } from "../store/geometrySlice";
 import type { PlaneResult } from "./planeResult";
 import type { PlaneIdealisation } from "./solve/planeRust";
@@ -693,6 +694,16 @@ function checkYieldStrengths(materials: Record<string, unknown>[]): void {
       );
 }
 
+// A material's law (KOF-503) is optional: absent means linear elastic, the
+// only way that law is written; anything else must be a law KoFEM knows.
+function checkMaterialLaws(materials: Record<string, unknown>[]): void {
+  for (const material of materials)
+    if (material.law !== undefined && !isStoredMaterialLaw(material.law))
+      throw new Error(
+        `Invalid analysis file: material ${String(material.id)} has the law ${JSON.stringify(material.law)}; expected "neoHookean", or no law for linear elastic`,
+      );
+}
+
 function checkMeshSizes(value: unknown): void {
   const sizes = value as Partial<MeshSizes> | null;
   const valid =
@@ -826,6 +837,7 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
     }
 
   checkYieldStrengths(meta.materials as Record<string, unknown>[]);
+  checkMaterialLaws(meta.materials as Record<string, unknown>[]);
   if (meta.faceSizes !== undefined) checkFaceSizes(meta.faceSizes);
   if (meta.meshSizes !== undefined) checkMeshSizes(meta.meshSizes);
   if (meta.largeDeformation !== undefined)
