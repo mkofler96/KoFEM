@@ -18,6 +18,7 @@ import {
   type StressField,
 } from "./stressFields";
 import { isContactField, type ContactField } from "./contact";
+import { isPlaneField, planeFieldOf } from "./planeResult";
 import { RESULT_TYPES } from "../store/resultsSlice";
 import { packElements } from "./resultStatistics";
 import { nodalAverage, nodalAverageCorners } from "../wasm/fem/kofem_wasm.js";
@@ -124,6 +125,48 @@ export function nodeStressField(
   );
 }
 
+// The node-averaged out-of-plane σzz or εzz of a 2D result (KOF-522), or
+// null when the result carries none: one value per triangle corner, averaged
+// as the stress components are.
+function nodePlaneField(
+  result: SolverResult,
+  nodes: Node[],
+  elements: Element[],
+  properties: Property[],
+): Float64Array | null {
+  const plane = result.plane;
+  if (!plane || elements.length === 0 || nodes.length === 0) return null;
+  const offsets: number[] = [];
+  let corners = 0;
+  for (const element of elements) {
+    offsets.push(corners);
+    corners += cornerCount(element);
+  }
+  if (plane.outOfPlane.length !== corners)
+    throw new Error(
+      `the out-of-plane result carries ${plane.outOfPlane.length} element corners for a mesh of ${corners} — the result is stale or belongs to a different mesh`,
+    );
+  const packed = packElements(
+    nodes,
+    elements,
+    solvedProperties(result, properties),
+  );
+  const values = new Float64Array(corners);
+  let at = 0;
+  for (const e of packed.familyOrder)
+    for (let k = 0; k < cornerCount(elements[e]); k++)
+      values[at++] = plane.outOfPlane[offsets[e] + k];
+  return nodalAverageCorners(
+    packed.points,
+    packed.tets,
+    packed.tetNodes,
+    packed.hexes,
+    packed.shells,
+    packed.thicknesses,
+    values,
+  );
+}
+
 export interface ResultRange {
   min: number;
   max: number;
@@ -166,6 +209,8 @@ export function nodalResultValues(
     return nodeContactField(result, resultType, nodes);
   if (resultType === "Von Mises stress")
     return nodeVonMisesField(result, nodes, elements, properties);
+  if (isPlaneField(resultType))
+    return nodePlaneField(result, nodes, elements, properties);
   if (isStressField(resultType))
     return nodeStressField(
       result,
@@ -224,16 +269,24 @@ export function resultCarriesField(
   if (isContactField(resultType)) return !!result.contact;
   if (resultType === "Von Mises stress") return !!result.vonMises;
   if (isStressField(resultType)) return !!result.stress;
+  if (isPlaneField(resultType))
+    return (
+      !!result.plane && planeFieldOf(result.plane.idealisation) === resultType
+    );
   return true;
 }
 
 // The fields a result offers: the contact fields only where it solved a
-// contact.
+// contact, the out-of-plane field of a 2D result's own idealisation only.
 export function resultTypesOf(
-  result: Pick<SolverResult, "contact"> | null,
+  result: Pick<SolverResult, "contact" | "plane"> | null,
 ): ResultType[] {
-  return RESULT_TYPES.filter(
-    (type) => !isContactField(type) || !!result?.contact,
+  return RESULT_TYPES.filter((type) =>
+    isContactField(type)
+      ? !!result?.contact
+      : isPlaneField(type)
+        ? !!result?.plane && planeFieldOf(result.plane.idealisation) === type
+        : true,
   );
 }
 
@@ -268,7 +321,8 @@ export function computeResultRange(
 
 export function resultFieldSymbol(resultType: ResultType): string {
   // "Normal stress σxx" → "σxx", "Max principal stress σ1" → "σ1".
-  if (isStressField(resultType)) return resultType.split(" ").at(-1) as string;
+  if (isStressField(resultType) || isPlaneField(resultType))
+    return resultType.split(" ").at(-1) as string;
   if (resultType === "Contact pressure") return "p_c";
   if (resultType === "Contact status") return "touching";
   return resultType === "Von Mises stress"
@@ -280,13 +334,18 @@ export function resultFieldSymbol(resultType: ResultType): string {
 
 // Canonical unit system is N · mm · MPa: displacements come out in mm and
 // stresses and contact pressure in MPa (force/area = N/mm²). The contact
-// status (1 touching, 0 apart) has no unit.
+// status (1 touching, 0 apart) and a 2D result's strain εzz have no unit.
 export type ResultUnit = "MPa" | "mm" | "";
 
 export function resultUnit(resultType: ResultType): ResultUnit {
-  if (resultType === "Contact status") return "";
+  if (
+    resultType === "Contact status" ||
+    resultType === "Out-of-plane strain εzz"
+  )
+    return "";
   return resultType === "Von Mises stress" ||
     isStressField(resultType) ||
+    resultType === "Out-of-plane stress σzz" ||
     resultType === "Contact pressure"
     ? "MPa"
     : "mm";

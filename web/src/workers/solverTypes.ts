@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { PlaneSolveInput } from "../lib/solve/planeRust.js";
+import type { PlaneBasis } from "../lib/planeBasis.js";
 import type {
   SplitGeometryOptions,
   BooleanGeometryOptions,
@@ -52,7 +53,9 @@ export interface Property {
   // Per-body discretisation chosen before meshing: "shell" idealises the body's
   // thin walls as shells, "solid" keeps it as tets. Undefined on legacy models
   // (no per-body choice) — the auto-shell path then auto-detects thin bodies.
-  discretization?: "shell" | "solid";
+  // "planeStrain" / "planeStress": a 2D body (KOF-522), solved through
+  // SolveModel.plane.
+  discretization?: "shell" | "solid" | "planeStrain" | "planeStress";
   // On a mesh-time PSHELL: the CAD body whose thin walls it replaces. Lets the
   // viewport map the derived property back to a body that has a tessellation.
   sourceBodyId?: number;
@@ -150,6 +153,19 @@ export interface VolumeMeshPayload {
   // imprinted shape) and then dropped — see dropSuppressedBodies.
   suppressedBodyIds?: number[];
   properties?: Property[];
+}
+// The 2D domain of the 2D bodies (KOF-522): their bases, meshed at the Mesh step's
+// sizes — or measured only, to prefill the thickness, at the basis prompt.
+export interface PlaneBasisPayload {
+  // The current geometry file and its format — reloaded when this worker
+  // holds no shape.
+  bytes: Uint8Array;
+  format: string;
+  bodies: { body: number; basis: PlaneBasis }[];
+  maxElementSize: number;
+  minElementSize: number;
+  solidMaxSizes?: number[];
+  faceMaxSizes?: { face: number; max_size: number }[];
 }
 // Large deformation (KOF-486): the solids as Neo-Hookean, the loads applied
 // over `increments` equal load increments.

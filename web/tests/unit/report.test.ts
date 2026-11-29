@@ -187,6 +187,57 @@ describe("the report's bodies", () => {
     expect(doc.bodies[1].thickness).toBe(2);
   });
 
+  test("a 2D body states its idealisation, plane and thickness (KOF-522)", () => {
+    const frame = {
+      origin: [0, 0, 5] as [number, number, number],
+      u: [1, 0, 0] as [number, number, number],
+      v: [0, 1, 0] as [number, number, number],
+      normal: [0, 0, 1] as [number, number, number],
+    };
+    const stress = buildReport(
+      input(
+        [
+          {
+            id: 1,
+            materialId: 1,
+            discretization: "planeStress",
+            planeBasis: { basis: { kind: "face", face: 7 }, frame, depth: 5 },
+            planeThickness: "5",
+          },
+        ],
+        [element(1, "CPLANE3", 1)],
+        result(run("plane")),
+      ),
+    );
+    expect(stress.bodies[0]).toMatchObject({
+      family: "plane",
+      thickness: 5,
+      elementType: "2D plane stress, triangles in Face 7, thickness 5 mm",
+    });
+    const strain = buildReport(
+      input(
+        [
+          {
+            id: 1,
+            materialId: 1,
+            discretization: "planeStrain",
+            planeBasis: {
+              basis: { kind: "plane", origin: [0, 0, 2.5], normal: [0, 0, 1] },
+              frame,
+              depth: null,
+            },
+            planeThickness: "40",
+          },
+        ],
+        [element(1, "CPLANE3", 1)],
+        result(run("plane")),
+      ),
+    );
+    expect(strain.bodies[0].elementType).toBe(
+      "2D plane strain, triangles in Plane z = 2.5 mm, depth 40 mm",
+    );
+  });
+
   test("a body marked Shell on a solid mesh says it is idealised in the solve", () => {
     const doc = buildReport(
       input(

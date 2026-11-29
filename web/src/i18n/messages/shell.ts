@@ -230,6 +230,14 @@ export const shellMessages = defineMessages({
     es: "Malla de lámina",
     pt: "Malha de casca",
   },
+  planeMesh: {
+    en: "2D mesh",
+    de: "2D-Netz",
+    fr: "Maillage 2D",
+    it: "Mesh 2D",
+    es: "Malla 2D",
+    pt: "Malha 2D",
+  },
   mixedMesh: {
     en: "Mixed mesh",
     de: "Gemischtes Netz",

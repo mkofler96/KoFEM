@@ -43,6 +43,8 @@ import { computeResultRange } from "../lib/resultField";
 import { sendToWorker } from "../workers/sharedWorker";
 import { intlTag, tr, useLocale } from "../i18n/useLocale";
 import { studiesMessages } from "../i18n/messages/studies";
+import { planeMessages } from "../i18n/messages/plane";
+import { planeBodies } from "../lib/planeModel";
 
 type StudySource = Pick<
   ModelState,
@@ -87,6 +89,9 @@ function studyBase(s: StudySource): { sizes: MeshSizes; remesh: boolean } {
 export function refinementRefusal(s: StudySource): string | null {
   if (s.nodes.length === 0) return null; // the solve checks say "mesh first"
   if (s.stepBytes === null) return tr(studiesMessages).noGeometry;
+  // Each level is a volume mesh (runVolumeMesh); a 2D model's is not.
+  if (planeBodies(s.properties).length > 0)
+    return tr(planeMessages).studyRefusal;
   // Carry the groups onto the mesh they are on: what does not come across
   // here cannot come across to a finer mesh either.
   const carried = carryGroupsToMesh(

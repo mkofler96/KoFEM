@@ -5,6 +5,7 @@
 // (crates/kofem-fem/src/mesh_statistics.rs, called as meshBodyStatistics).
 // The Rust module must be loaded first (loadFemModule).
 
+import { triangleThickness } from "./planeModel";
 import { meshBodyStatistics as rustBodyStatistics } from "../wasm/fem/kofem_wasm.js";
 import type { Element, Node, Property } from "../store/modelStore";
 import type { Material } from "../store/materialSlice";
@@ -41,7 +42,7 @@ function densityOf(
 }
 
 // The mesh stores corners only; the solver adds the quadratic nodes.
-const CORNERS = { CTETRA: 4, CHEXA: 8, CTRIA3: 3 } as const;
+const CORNERS = { CTETRA: 4, CHEXA: 8, CTRIA3: 3, CPLANE3: 3 } as const;
 
 /**
  * The mean element edge length, volume and mass of every body with elements,
@@ -100,11 +101,12 @@ export function meshBodyStatistics(
       hexes.push(...at);
       hexBodies.push(body);
     } else {
-      if (property.thickness === undefined)
+      const thickness = triangleThickness(element.type, property);
+      if (thickness === undefined)
         throw new Error(text.statisticsNoThickness(element.id));
       facets.push(...at);
       facetBodies.push(body);
-      thicknesses.push(property.thickness);
+      thicknesses.push(thickness);
     }
   }
   const densityBodies: number[] = [];

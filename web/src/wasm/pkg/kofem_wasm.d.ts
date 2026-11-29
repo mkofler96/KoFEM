@@ -177,6 +177,7 @@ export interface PlaneBasisArrays {
   uv: Float64Array
   triangles: Int32Array
   boundaryEdges: Int32Array
+  triangleBodies: Int32Array
   frame: {
     origin: [number, number, number]
     u: [number, number, number]
@@ -239,7 +240,8 @@ export interface KofemModule {
    *  can't be closed. Releases the cached shape, like split_geometry.
    *  @param opts_json JSON-stringified `{ faceIds: number[] }`. */
   remove_faces(opts_json: string): { bytes: Uint8Array }
-  /** The 2D domain of one body and its triangle mesh (engine/cpp/plane_basis.h). */
+  /** The 2D domain of one or more bodies in one plane and its triangle mesh
+   *  (engine/cpp/plane_basis.h). */
   plane_basis(opts_json: string): PlaneBasisArrays
   /** Type, area and normal or axis of every CAD face of the shape
    *  tessellate_step cached. Throws when no shape is cached. */

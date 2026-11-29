@@ -7,6 +7,7 @@
 // report when something it must state is missing, rather than print a
 // placeholder. renderReport turns the document into the HTML file.
 
+import { planeBasisLabel, planeThicknessOf } from "../planeModel";
 import type {
   Element,
   Material,
@@ -79,7 +80,7 @@ export interface ReportRefinement {
   verdict: string;
 }
 
-export type ElementFamily = "solid" | "shell" | "mixed";
+export type ElementFamily = "solid" | "shell" | "mixed" | "plane";
 
 export interface BodyRow {
   propertyId: number;
@@ -178,6 +179,30 @@ function bodyRows(input: ReportInput, run: SolveRun | null): BodyRow[] {
         );
       const types: string[] = [];
       let thickness: number | null = null;
+      // A 2D body: its idealisation, its plane and its thickness or depth.
+      if (byType.has("CPLANE3")) {
+        const measured = planeThicknessOf(properties, property);
+        if ("problem" in measured || !property.planeBasis)
+          throw new Error(
+            `report: the 2D elements of property ${propertyId} have no basis or thickness`,
+          );
+        thickness = measured.thickness;
+        const plane = planeBasisLabel(property.planeBasis.basis);
+        types.push(
+          property.discretization === "planeStrain"
+            ? text.planeStrainBody(plane, reportNumber(thickness))
+            : text.planeStressBody(plane, reportNumber(thickness)),
+        );
+        return {
+          propertyId,
+          name: elementBodyName(properties, property),
+          material,
+          family: "plane" as const,
+          thickness,
+          elementType: types.join("; "),
+          elementCount: [...byType.values()].reduce((a, b) => a + b, 0),
+        };
+      }
       if (byType.has("CTRIA3")) {
         if (property.thickness === undefined)
           throw new Error(
