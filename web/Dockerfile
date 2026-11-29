@@ -1,8 +1,13 @@
-# Build context is ./web, plus the named context "gallery" = ./examples/gallery/site
-# (the /examples/ gallery, which lives outside web/). See .github/workflows/ci.yml,
+# Build context is ./web, plus two named contexts for the /examples/ files,
+# which live outside web/: "gallery" = ./examples/gallery/site and "dataset" =
+# ./examples/dataset/site, the example dataset's files too large for git
+# (fetch them first with `just fetch-dataset`). The image serves both itself,
+# so a visitor never reaches the dataset's host. See .github/workflows/ci.yml,
 # "docker" steps:
 #
-#   docker build --build-context gallery=./examples/gallery/site ./web
+#   just fetch-dataset
+#   docker build --build-context gallery=./examples/gallery/site \
+#     --build-context dataset=./examples/dataset/site ./web
 #
 # Stage 1: Build the static frontend bundle.
 #
@@ -35,15 +40,18 @@ RUN bun install --frozen-lockfile
 # and src/wasm/fem the Rust finite-element module, so populate both first:
 #
 #   bash scripts/fetch-wasm-engine.sh && bash scripts/build-fem-wasm.sh &&
-#     docker build --build-context gallery=./examples/gallery/site ./web
+#     just fetch-dataset && docker build --build-context gallery=./examples/gallery/site \
+#     --build-context dataset=./examples/dataset/site ./web
 #
 # The `bun run build` below would normally prepare them via its package.json
 # pre-hook, but the build context is web/ alone and the repo's scripts/ is not in
 # it; the hook detects that and uses what was copied in (and fails if the Rust
 # module is missing). No Emscripten or Rust needed inside the image.
 COPY . .
-# vite.config.ts reads the gallery from ../examples/gallery/site.
+# vite.config.ts reads the example files from ../examples/gallery/site and
+# ../examples/dataset/site.
 COPY --from=gallery . /examples/gallery/site
+COPY --from=dataset . /examples/dataset/site
 
 # Optional version stamp injected by CI. Vite exposes VITE_* vars to the
 # bundle via import.meta.env at build time.

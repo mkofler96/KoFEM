@@ -1,6 +1,7 @@
 /* ── Variables ─────────────────────────────────────────────── */
 :root {
   --ink: #0d1117;
+  --text: var(--ink); /* the public site's name, read by the cookie banner */
   --ink-2: #3a4150;
   --muted: #6b7280;
   --muted-2: #9aa1ad;

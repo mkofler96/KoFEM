@@ -31,6 +31,11 @@ import {
 } from "../../../examples/validation/lib/recipe.mjs";
 import { loadEngine } from "../../../examples/shell-coupling/lib.mjs";
 import { shellRimFaces, type ShellRim } from "../../src/lib/shellRim";
+import {
+  NETGEN_OPTIONS,
+  TESSELLATION_OPTIONS,
+} from "../../src/lib/engineOptions";
+import { solidMaxSizes } from "../../src/lib/regions";
 
 // ── The recipe contract, typed (mirrors the JSDoc in lib/recipe.mjs) ──────────
 
@@ -1381,11 +1386,10 @@ interface Engine {
 }
 
 // Mesh the geometry the app holds now (after its splits) in Node with a fresh
-// engine and the worker's exact options, and compare with the app's mesh.
-export async function compareWithNodeMesh(
-  page: Page,
-  mesh: MeshStep,
-): Promise<MeshComparison> {
+// engine and the worker's exact options, at the sizes the app's mesh request
+// used (the store's meshSizes: global, region and face sizes), and compare with
+// the app's mesh.
+export async function compareWithNodeMesh(page: Page): Promise<MeshComparison> {
   const app = await page.evaluate(() => {
     const st = (
       window as unknown as {
@@ -1394,12 +1398,27 @@ export async function compareWithNodeMesh(
             stepBytes: Uint8Array | null;
             nodes: StoreNode[];
             elements: { type: string; nodeIds: number[] }[];
+            properties: { id: number; sourceBodyId?: number }[];
+            meshSizes: {
+              max: number;
+              min: number;
+              regions: Record<number, number>;
+              faces: Record<number, number>;
+            } | null;
           };
         };
       }
     ).__kofemStore.getState();
     if (!st.stepBytes) throw new Error("the app holds no STEP bytes");
+    if (!st.meshSizes)
+      throw new Error("the app's mesh records no sizes it was made with");
     return {
+      sizes: st.meshSizes,
+      // The CAD solids (isCadBody): a shell section a mesh derived names its
+      // source body.
+      solidIds: st.properties
+        .filter((p) => p.sourceBodyId === undefined)
+        .map((p) => p.id),
       bytes: Array.from(st.stepBytes),
       coords: st.nodes.flatMap((n) => [n.x, n.y, n.z]),
       tets: st.elements
@@ -1410,22 +1429,24 @@ export async function compareWithNodeMesh(
   const engine = (await loadEngine()) as Engine;
   engine.tessellate_step(
     Uint8Array.from(app.bytes),
-    JSON.stringify({
-      deflection_relative: 0.001,
-      angular_deflection: 0.5,
-      format: "step",
-    }),
+    JSON.stringify({ ...TESSELLATION_OPTIONS, format: "step" }),
   );
+  const solidSizes = solidMaxSizes(
+    app.solidIds,
+    app.sizes.regions,
+    app.sizes.max,
+  );
+  const faceSizes = Object.entries(app.sizes.faces).map(([face, size]) => ({
+    face: Number(face),
+    max_size: size,
+  }));
   const dto = engine.generate_fem_mesh(
     JSON.stringify({
-      max_element_size: mesh.maxElementSize,
-      min_element_size: minElementSizeOf(mesh),
-      grading: 0.3,
-      second_order: false,
-      elementsperedge: 2.0,
-      elementspercurve: 2.0,
-      optsteps_2d: 3,
-      optsteps_3d: 3,
+      max_element_size: app.sizes.max,
+      min_element_size: app.sizes.min,
+      ...(solidSizes ? { solid_max_sizes: solidSizes } : {}),
+      ...(faceSizes.length > 0 ? { face_max_sizes: faceSizes } : {}),
+      ...NETGEN_OPTIONS,
     }),
   );
   if ("overlaps" in dto)
