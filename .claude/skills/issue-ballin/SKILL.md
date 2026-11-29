@@ -76,27 +76,28 @@ Branch from develop, target develop, write `Fixes KOF-nn` in the PR
 (`Refs KOF-nn` if the acceptance criteria may not be met, or if the issue
 has a GitHub issue attached: only the maintainer closes GitHub issues).
 
-Show the proof in this chat too, not only on Linear. When you post or update
-the Linear evidence comment, also send it here: the before/after screenshots
-as files (desktop and phone width; look at each one first), the red and
-green test output, and the numbers that show the fix (measured vs reference,
-before vs after). End with the PR link.
+Show the proof in this chat too, not only on Linear. When you upload or
+revise the review HTML on the Linear issue (the `pr` skill), also send it
+here: the HTML itself and the before/after screenshots as files (desktop and
+phone width; look at each one first), the red and green test output, and the
+numbers that show the fix (measured vs reference, before vs after). End with
+the PR link.
 ```
 
 The last paragraph goes into every brief. Linear stays the record, but the
 user follows the session in its chat and should see the proof there without
-opening Linear. For a UI change, the screenshots themselves belong in the
-chat, sent as files the user can open (`SendUserFile` in a cloud session),
-not just a link to the Linear comment.
+opening Linear. The review HTML and, for a UI change, the screenshots belong
+in the chat as files the user can open (`SendUserFile` in a cloud session),
+not just a link to the issue.
 
 Guards worth stating whenever they apply:
 
 - A change that moves solver results must not edit or loosen the stored
   references (`web/tests/fixtures/engine-solves`,
-  `examples/validation/oracle-reference.json`). Stop, record the evidence on
-  Linear, and ask the maintainer in the PR.
+  `examples/validation/oracle-reference.json`). Stop, record the evidence in
+  the review HTML, and ask the maintainer in the PR.
 - An open product question in the issue (should the app also warn about X?)
-  gets a recommendation in the evidence comment, not an implementation.
+  gets a recommendation in the review HTML, not an implementation.
 - An issue that is in progress separately (name it) is not to be
   restructured.
 

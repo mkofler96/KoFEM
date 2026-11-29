@@ -48,7 +48,7 @@ alt text and captions. Never copy measured results from the generated examples.
 
 Pages are read on the website and next to the app. Keep command lines,
 review dates, commit hashes and Linear issue references out of article text;
-they belong in this README, the PR and the Linear evidence comment. Source
+they belong in this README, the PR and the review HTML on the Linear issue. Source
 links may stay, pinned to the reviewed revision: link solver code with
 `codeSource` from `web/theory/numerical-methods/sources.mjs`, which pins one
 reviewed revision for all chapters.
@@ -170,7 +170,7 @@ anchors consistent, introduce necessary concepts in the explanation, omit
 prerequisite labels and visible heading permalinks, and preserve published IDs.
 Check pinned source links against the recorded revision, including line numbers.
 
-In the PR and the issue’s single evidence comment, distinguish executed tests,
+In the PR and the issue’s review HTML, distinguish executed tests,
 source review and reused evidence. Include the failing/passing reading-path
 check, site build, selected numerical output, screenshots at desktop/mobile
 widths, exact tested revision and any unresolved limitation. The public guide

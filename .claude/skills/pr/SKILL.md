@@ -27,17 +27,20 @@ the Evidence, and judge the risk from Merge Danger, before opening the diff.
 3. Make the change, then run the repo checks for the areas you touched
    (`AGENTS.md` → Build and checks). Re-run the step-2 test and save the green
    output.
-4. **UI changes: screenshots before the PR, not after review.** If a user can
-   see the change, take before/after screenshots with Playwright (the `run`
-   skill, or `web/tests/*.spec.ts` patterns) at desktop and phone width (about
-   1440 and 390 px). Take the "before" from `develop`. Upload them to the
-   Linear issue's evidence comment, editing one comment in place. GitHub does
-   not always accept images, so Linear is the record: the PR links to that
-   comment and needs no images of its own. Look at each screenshot; they have
-   found layout bugs that the tests did not.
+4. **Build the review HTML before the PR, not after review.** Every PR for a
+   KOF issue gets one self-contained HTML page with its evidence, uploaded to
+   the issue's Resources, where the maintainer reviews it in the Operations
+   Desk. See [Review HTML](#review-html). If a user can see the change, it
+   must hold before/after screenshots taken with Playwright (the `run` skill,
+   or `web/tests/*.spec.ts` patterns) at desktop and phone width (about 1440
+   and 390 px), the "before" from `develop`. Look at each screenshot; they
+   have found layout bugs that the tests did not.
 5. Write the body with the template below and open the PR against `develop`.
    Title: imperative, user-facing, no issue key. Do not touch `CHANGELOG.md`.
-   For a UI change, do not open the PR until step 4 is done.
+   Do not open the PR until step 4 is done.
+6. **After every push**, update the `kofem-pr-head` marker to the new head
+   SHA; the Desk refuses a review whose marker is stale. If the evidence
+   changed, publish a new revision of the HTML first.
 
 ## Template
 
@@ -66,9 +69,13 @@ Fixes KOF-nn
 <trimmed output showing the pass>
 ```
 
-<UI change: link to the Linear evidence comment with before/after screenshots at desktop and phone width>
-
 <checks run: e.g. `just check && just test-web && just test-e2e` — pass>
+
+## Interactive review
+
+<!-- kofem-pr-head: FULL_HEAD_SHA -->
+
+`kof-nn-review-<short sha>.html` in [KOF-nn](https://linear.app/kofem/issue/KOF-nn)'s Resources.
 
 ## Key Changes
 
@@ -90,7 +97,8 @@ Fixes KOF-nn
 - [ ] **No silent fallbacks** — no code path substitutes a plausible default when data is missing, invalid, or mismatched, instead of raising a clear error.
 - [ ] Every input accepted by the UI or an API is actually consumed downstream
 - [ ] All applicable solver paths covered (solid / shell / coupled), or N/A
-- [ ] **UI change:** before/after screenshots (desktop and phone width) are on the Linear issue and linked above, or N/A
+- [ ] Review HTML for the current head is in the Linear issue's Resources and referenced above
+- [ ] **UI change:** the review HTML holds before/after screenshots at desktop and phone width, or N/A
 ~~~
 
 Write `Fixes KOF-nn` for every issue whose scope the PR delivers, even when
@@ -250,8 +258,8 @@ Concrete evidence that the change works. Always show a before and after, and
 name the base commit the "before" ran on.
 
 Screenshots are S-tier when the change is visual, and required for any UI
-change. Put them on the Linear issue's evidence comment and link it; do not
-rely on images in the PR body.
+change. Put them in the review HTML; do not rely on images in the PR body.
+The PR body carries the trimmed text proof too, for GitHub readers.
 
 Execution-based evidence is A-tier: test results, console output, solver logs.
 Show the exact test that failed on `develop` and passes on the branch. Trim
@@ -266,6 +274,54 @@ green build and tests after removal.
 
 Never claim a check passed that you did not run. If a check could not run in
 your environment (e.g. no WASM build), say so in Evidence.
+
+### Review HTML
+
+One page per revision, holding the evidence a reviewer needs and nothing the
+Desk already shows. It is the only evidence record on the issue.
+
+1. **Write it.** One UTF-8 `.html` file under 5 MB, saved in the scratchpad,
+   never committed. Inline all CSS and JavaScript and embed images as `data:`
+   URIs (use JPEG if PNG screenshots push it past 5 MB); the Desk's sandbox
+   blocks every network request. Keep interactive state in memory. Start with
+   the first substantive section: no page header, PR stats, footer or files
+   table, since the Desk renders those from GitHub. It must read well at
+   phone width.
+2. **Fill it.** For each piece of evidence, say what the reader is looking at
+   and what it proves, for example: "Auto-shell now detects the I-beam
+   flanges as thin-walled (t/L = 0.04, below the 0.1 threshold). Left:
+   previous solid mesh, 48k tets. Right: mixed CTRIA3+CTETRA, 3.1k elements,
+   tip deflection within 2% of the solid reference." Include the red and
+   green runs, the numbers that show the fix, and for a UI change the
+   before/after screenshots side by side at both widths. A slider or toggle
+   between before and after is welcome where it makes the difference easier
+   to see. Leave out progress narration, routine green-run screenshots and CI
+   failure screenshots (those stay as the run's GitHub Actions artifact).
+3. **Name it** `kof-nn-review-<short sha>.html`, with the 7-character SHA of
+   the commit the evidence ran on: lowercase letters, digits, `.`, `_` and
+   `-` only. Every revision gets a new name.
+4. **Upload it** to the KOF issue's Resources, preparing, uploading and
+   finalizing in one go, because the signed URL expires after 60 seconds:
+   - `prepare_attachment_upload` with the issue, the filename, `text/html`
+     and the exact byte size (`wc -c < file`).
+   - PUT the raw bytes to `uploadRequest.url`, sending every header in
+     `uploadRequest.headers` verbatim:
+     `curl --fail -X PUT --data-binary @file -H '<name>: <value>' … '<url>'`.
+   - `create_attachment_from_upload` with the returned `assetUrl`, the issue,
+     and the exact filename as the title.
+
+   If the Linear tools are unavailable or the upload fails, say so in the PR
+   and to the user and hand them the file; do not open the PR as if the
+   review were in place.
+5. **Remove the previous revision** from Resources with `delete_attachment`
+   (the attachment ID from `get_issue`), so the issue holds one current
+   review.
+6. **Point the PR at it** with the `## Interactive review` section in the
+   template: the full 40-character head SHA in the marker, then the exact
+   filename and the issue link on one line. The Desk matches both exactly.
+7. **Check the links.** Once the PR is open, `get_issue` must show the PR
+   link and the HTML among the issue's attachments; the Desk only opens a
+   review on an issue linked to the PR.
 
 ### Merge Danger
 
