@@ -10,8 +10,9 @@ Unlike `plain-writing`, this copy is **modified** for KoFEM:
   Checklist).
 - Evidence must be reproduced: a red run on the base and a green run on the
   branch, using the repo's own test suites.
-- Screenshots go on the Linear issue's evidence comment, since Linear holds
-  evidence and decisions (see `AGENTS.md`).
+- Screenshots and other evidence go in a review HTML in the Linear issue's
+  Resources, which the Operations Desk opens beside the PR, since Linear
+  holds evidence and decisions (see `AGENTS.md`).
 - `GLOSSARY.md` references are replaced with the KoFEM domain terms in
   `AGENTS.md`.
 

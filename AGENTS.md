@@ -138,19 +138,17 @@ write the minimal code that makes it pass, then clean up with the suite green.
   prose.
 - When you start work on a Linear issue, move it to **In Progress** before
   writing code. After that, let the GitHub integration manage its status.
-- Record meaningful evidence on the Linear issue in one comment, edited in
-  place on later pushes; a comment per push buries the record. Say what the
-  reader is looking at and what it proves, for example: "Auto-shell now
-  detects the I-beam flanges as thin-walled (t/L = 0.04, below the 0.1
-  threshold). Left: previous solid mesh, 48k tets. Right: mixed
-  CTRIA3+CTETRA, 3.1k elements, tip deflection within 2% of the solid
-  reference." Keep CI failure screenshots (they stay as the run's GitHub
-  Actions artifact), routine green-run screenshots and progress narration off
-  the issue.
+- Record the evidence as one self-contained review HTML in the Linear
+  issue's Resources, where the maintainer reviews it in the Operations Desk.
+  Upload it before the PR is opened and reference it from the PR's
+  `## Interactive review` section; on later pushes upload a new revision,
+  remove the old one, and update the head marker. Say what the reader is
+  looking at and what it proves. The `pr` skill has the format, the upload
+  steps and what to leave out. No evidence comments on the issue.
 - Any change a user can see in the UI needs before/after screenshots
-  (Playwright, desktop and phone width) on that Linear evidence comment before
-  the PR is opened. GitHub does not always accept images, so Linear is the
-  record; the PR only links to the comment.
+  (Playwright, desktop and phone width) in that review HTML. GitHub does not
+  always accept images, so Linear is the record; the PR only references the
+  file.
 - Feature PRs do not edit `CHANGELOG.md`. Releases require an explicit request;
   `prepare-release` creates the Linear plan and readiness tasks;
   `create-release` rechecks them and opens the version/changelog PR. The legacy
