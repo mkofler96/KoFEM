@@ -58,6 +58,7 @@ export function analyticsSnippet(gaId: string | undefined): string {
   return `
     <!-- Google Analytics (gtag.js) — loaded only after explicit consent. -->
     <style>
+      /* Every page's theme tokens, so the banner follows the page. */
       #kofem-cookie-consent {
         position: fixed;
         left: 16px;
@@ -72,17 +73,21 @@ export function analyticsSnippet(gaId: string | undefined): string {
         gap: 12px 18px;
         padding: 16px 18px;
         border-radius: 12px;
-        background: #13151c;
-        color: #eceef3;
-        border: 1px solid #2d313b;
-        box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.6);
-        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        font-family: inherit;
         font-size: 13.5px;
         line-height: 1.5;
       }
       #kofem-cookie-consent[hidden] { display: none; }
-      #kofem-cookie-consent p { margin: 0; flex: 1 1 260px; }
-      #kofem-cookie-consent a { color: #8ea2ff; text-decoration: underline; }
+      #kofem-cookie-consent p {
+        margin: 0;
+        flex: 1 1 260px;
+        font: inherit;
+        color: inherit;
+      }
+      #kofem-cookie-consent a { color: var(--accent); text-decoration: underline; }
       #kofem-cookie-consent .kofem-consent-actions {
         display: flex;
         gap: 10px;
@@ -93,24 +98,15 @@ export function analyticsSnippet(gaId: string | undefined): string {
         font-weight: 600;
         cursor: pointer;
         padding: 8px 16px;
-        border-radius: 8px;
-        border: 1px solid #2d313b;
+        border-radius: 6px;
+        border: 1px solid var(--border);
         background: transparent;
-        color: #eceef3;
+        color: inherit;
       }
       #kofem-cookie-consent button[data-consent="granted"] {
-        background: #5b7cff;
-        border-color: #5b7cff;
-        color: #fff;
-      }
-      :root[data-theme="light"] #kofem-cookie-consent {
-        background: #ffffff;
-        color: #0d1117;
-        border-color: #d8dbe2;
-      }
-      :root[data-theme="light"] #kofem-cookie-consent button[data-consent="denied"] {
-        color: #0d1117;
-        border-color: #d8dbe2;
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--bg);
       }
     </style>
     <div
