@@ -2,8 +2,8 @@
 :root {
   --ink: #0d1117;
   --ink-2: #3a4150;
-  --muted: #6b7280;
-  --muted-2: #9aa1ad;
+  --muted: #646b77;
+  --muted-2: #808792;
   --bg: #f4f5f7;
   --surface: #ffffff;
   --surface-2: #fafbfc;
@@ -191,13 +191,13 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: var(--muted-2);
+  color: var(--muted);
   margin: 12px 0 8px;
 }
 
 .toleranceUnit {
   font-size: 11px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   width: 14px;
 }
@@ -268,7 +268,7 @@
   height: 28px;
   padding: 2px;
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--muted-2);
   border-radius: 4px;
   cursor: pointer;
 }
@@ -389,7 +389,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: var(--muted-2);
+  color: var(--muted);
   font-family: inherit;
 }
 
@@ -416,7 +416,7 @@
 .formInput {
   flex: 1;
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--muted-2);
   border-radius: 4px;
   color: var(--ink);
   font-size: 12.5px;
@@ -434,7 +434,7 @@
 .formSelect {
   flex: 1;
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--muted-2);
   border-radius: 4px;
   color: var(--ink);
   font-size: 12.5px;
@@ -1610,7 +1610,7 @@ label.sectionHeadAction {
   gap: 6px;
   height: 34px;
   padding: 0 10px;
-  border: 1px solid var(--border-2);
+  border: 1px solid var(--muted-2);
   border-radius: var(--r-md);
   background: var(--surface);
 }
