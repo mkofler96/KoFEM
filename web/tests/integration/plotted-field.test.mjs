@@ -242,7 +242,6 @@ describe("a quadratic-tetrahedron example", () => {
   });
 });
 
-// Moved from the unit tests when the averaging moved to Rust.
 describe("stress fields averaged to the nodes", () => {
   const nodes = [
     node(1, 0, 0, 0),

@@ -171,7 +171,6 @@ function HandCheckNote({
   const materials = useModelStore((s) => s.materials);
   const properties = useModelStore((s) => s.properties);
   const text = useT(resultsMessages);
-  // A stress probe reads the field the Rust module averages to the nodes.
   const { ready, error } = useFemModule();
   // A probe that cannot be read on this mesh is shown as such, with the reason,
   // rather than taking the whole panel down.

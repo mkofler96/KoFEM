@@ -28,8 +28,6 @@ export interface ProbeReadings {
 
 // The probes with what each reads on the current mesh, result and plotted
 // field (KOF-389). Shared by the Results panel rows and the viewport labels.
-// The stress fields are averaged to the nodes by the Rust module: readings
-// wait for it as for a result.
 export function useProbeReadings(): ProbeReadings {
   const { ready, error } = useFemModule();
   const probes = useModelStore((s) => s.probes);

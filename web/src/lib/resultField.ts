@@ -39,16 +39,8 @@ function solvedProperties(
   return result.run?.properties ?? properties;
 }
 
-// The solver returns one constant stress per element (or per element corner).
-// The plotted field is that averaged to the nodes by the Rust module
-// (crates/kofem-fem/src/field_statistics.rs, nodalAverage), each element
-// weighted by its volume, as the safety factor and the percentiles weigh it:
-// the tiny sliver tetrahedra Netgen leaves at sharp features carry extreme,
-// noisy stresses that a plain average lets speckle the colormap (issue #215).
-// The same field drives the colorbar range, the probes and the vertex
-// colouring in MeshScene, so they cannot disagree.
-
-// The node-averaged von Mises stress, or null when the result carries none.
+// The node-averaged von Mises stress (kofem_fem::nodal_average), or null when
+// the result carries none.
 export function nodeVonMisesField(
   result: SolverResult,
   nodes: Node[],

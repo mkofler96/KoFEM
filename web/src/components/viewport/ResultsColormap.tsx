@@ -34,7 +34,6 @@ export function ResultsColormap({
   const resultType = useModelStore((s) => s.resultType);
   const shellSurface = useModelStore((s) => s.shellSurface);
   const legendRange = useModelStore((s) => s.legendRange);
-  // The stress fields are averaged to the nodes by the Rust module.
   const { ready } = useFemModule();
 
   const { nodeMap, boundaryQuadFaceIds, boundaryTriFaceIds } = topology;

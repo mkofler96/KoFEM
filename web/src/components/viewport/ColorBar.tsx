@@ -26,7 +26,6 @@ export function ColorBar() {
   const elements = useModelStore((s) => s.elements);
   const legendRange = useModelStore((s) => s.legendRange);
   const properties = useModelStore((s) => s.properties);
-  // The stress fields are averaged to the nodes by the Rust module.
   const { ready } = useFemModule();
   const activeResult = useModelStore((s) => s.activeResult);
   const densityResult = useModelStore((s) => s.densityResult);
