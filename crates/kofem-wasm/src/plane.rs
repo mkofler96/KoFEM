@@ -7,15 +7,15 @@
 //! payload the app builds them from.
 
 use kofem_fem::plane::{
-    assemble_plane_stiffness, plane_corner_stresses, plane_reactions, plane_stresses,
-    prepare_plane_static, EdgeGroup, EdgeLoad, EdgeLoadKind, EdgeSupport, Idealisation, PlaneFrame,
-    PlaneLoadCase, PlaneMesh, PlanePreconditioner, PlaneSection, PlaneStress, PLANE_NODE_DOFS,
+    assemble_plane_stiffness, plane_corner_stresses, plane_reactions, plane_stresses, EdgeGroup,
+    EdgeLoad, EdgeLoadKind, EdgeSupport, Idealisation, PlaneFrame, PlaneLoadCase, PlaneMesh,
+    PlaneSection, PlaneStress, PLANE_NODE_DOFS,
 };
-use kofem_fem::{ElementOrder, FemError, PcgRun, StoppingRule};
+use kofem_fem::{prepare_ic_static, ElementOrder, FemError};
 use wasm_bindgen::prelude::*;
 
 use crate::stiffness::Stiffness;
-use crate::{to_js, ElasticSolution, RunOutput, SolveRun};
+use crate::{start_ic_run, to_js, ElasticSolution, SolveRun};
 
 /// Values per stress state in `stresses` and `cornerStresses`: σxx, σyy,
 /// τxy, σzz, εzz, von Mises, then the principal stresses σ1 ≥ σ2 ≥ σ3.
@@ -262,43 +262,13 @@ impl PlaneModel {
     pub fn start_solve(&self, relative_tolerance: f64) -> Result<SolveRun, JsError> {
         let applied = self.case.apply(&self.mesh).map_err(|error| to_js(&error))?;
         let matrix = self.stiffness.lend("startSolve")?;
-        let plane = match prepare_plane_static(&self.mesh, matrix, &applied) {
-            Ok(plane) => plane,
-            Err(error) => {
-                // The set-up may have consumed the matrix before it failed;
-                // assemble it again so the model stays as it was, then report.
-                self.stiffness.set(assemble_plane_stiffness(&self.mesh));
-                return Err(to_js(&error));
-            }
-        };
-        let mut prepared = self.stiffness.loan(plane.prepared);
-        let system = prepared.get_mut()?;
-        let run = PcgRun::start(
-            system.system.as_mut(),
-            &system.rhs,
-            relative_tolerance,
-            StoppingRule::ResidualNorm,
-        )
-        .map_err(|error| to_js(&error))?;
-        let preconditioner = match plane.preconditioner {
-            PlanePreconditioner::IncompleteCholesky { shift: 0.0 } => {
-                "incomplete Cholesky IC(0)".to_owned()
-            }
-            PlanePreconditioner::IncompleteCholesky { shift } => {
-                format!("incomplete Cholesky IC(0), diagonal shift {shift}")
-            }
-            PlanePreconditioner::SymmetricGaussSeidel => {
-                "symmetric Gauss–Seidel (IC(0) factorisation broke down)".to_owned()
-            }
-        };
-        Ok(SolveRun {
-            prepared,
-            run,
-            preconditioner,
-            reduction: None,
-            output: RunOutput::Translations,
-            tie_report: None,
-        })
+        let ic = prepare_ic_static(
+            matrix,
+            &applied.forces,
+            &applied.constraints,
+            self.mesh.unused_vertex_count(),
+        );
+        start_ic_run(&self.stiffness, ic, relative_tolerance)
     }
 
     /// The stress state of every triangle at its centre,

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use crate::error::FemError;
+use crate::mesh::{cross, dot};
 
 /// How far from unit length and from perpendicular the axes may be: the
 /// round-off of a frame computed in double precision, not a modelling
@@ -16,18 +17,6 @@ pub struct PlaneFrame {
     u_axis: [f64; 3],
     v_axis: [f64; 3],
     normal: [f64; 3],
-}
-
-fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
-    left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
-}
-
-fn cross(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
-    [
-        left[1] * right[2] - left[2] * right[1],
-        left[2] * right[0] - left[0] * right[2],
-        left[0] * right[1] - left[1] * right[0],
-    ]
 }
 
 impl PlaneFrame {

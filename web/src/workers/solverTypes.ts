@@ -192,10 +192,7 @@ export interface SolveModel {
   // needed to detect thin-walled bodies and idealise them as shells (auto-shell).
   surfaceTriangles?: [number, number, number][] | null;
   surfaceFaceIds?: number[] | null;
-  // A 2D plane stress or plane strain model (KOF-520) with its own
-  // triangulation, edge loads and edge supports: solved by planeRust.ts, and
-  // refused together with any 3D content (routeSolve). Absent or null: a 3D
-  // model.
+  // routeSolve refuses it together with any 3D content.
   plane?: PlaneSolveInput | null;
 }
 

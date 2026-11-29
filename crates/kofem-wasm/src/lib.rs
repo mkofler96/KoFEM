@@ -65,9 +65,9 @@ use kofem_fem::{
     load_on_held_nodes, nodal_residual, prepare_coupled_static, prepare_static,
     prepare_tied_static, solve_pcg_with, summarize_reactions, summarize_reactions_at, von_mises,
     widen_translations, AmgSettings, BoundaryFaces, CgSettings, CoupledReduction, Coupling,
-    CouplingKind, ElementOrder, FemError, Isotropic, PcgRun, PcgStatus, PreconditionerChoice,
-    PreparedCoupled, PreparedTied, ReactionSummary, ShellSurface, StoppingRule, SurfaceLoadKind,
-    TetMesh, TieReport, VertexTies, DOFS_PER_NODE,
+    CouplingKind, ElementOrder, FemError, IcPreconditioner, Isotropic, PcgRun, PcgStatus,
+    PreconditionerChoice, PreparedCoupled, PreparedIc, PreparedTied, ReactionSummary, ShellSurface,
+    StoppingRule, SurfaceLoadKind, TetMesh, TieReport, VertexTies, DOFS_PER_NODE,
 };
 use kofem_fem::{
     corner_stress_tensors_thermal, count_as_f64, thermal_load, thermal_strains_at_centres,
@@ -1082,6 +1082,43 @@ impl SolveRun {
             internal_force: None,
         })
     }
+}
+
+/// A residual-norm CG run on an IC(0)-preconditioned load case (a shell or
+/// 2D solve), with the model's matrix on loan inside `ic`.
+fn start_ic_run(
+    stiffness: &Stiffness,
+    ic: PreparedIc,
+    relative_tolerance: f64,
+) -> Result<SolveRun, JsError> {
+    let mut prepared = stiffness.loan(ic.prepared);
+    let system = prepared.get_mut()?;
+    let run = PcgRun::start(
+        system.system.as_mut(),
+        &system.rhs,
+        relative_tolerance,
+        StoppingRule::ResidualNorm,
+    )
+    .map_err(|error| to_js(&error))?;
+    let preconditioner = match ic.preconditioner {
+        IcPreconditioner::IncompleteCholesky { shift: 0.0 } => {
+            "incomplete Cholesky IC(0)".to_owned()
+        }
+        IcPreconditioner::IncompleteCholesky { shift } => {
+            format!("incomplete Cholesky IC(0), diagonal shift {shift}")
+        }
+        IcPreconditioner::SymmetricGaussSeidel => {
+            "symmetric Gauss–Seidel (IC(0) factorisation broke down)".to_owned()
+        }
+    };
+    Ok(SolveRun {
+        prepared,
+        run,
+        preconditioner,
+        reduction: None,
+        output: RunOutput::Translations,
+        tie_report: None,
+    })
 }
 
 /// How `ElasticModel.solve` iterates. Checked on construction, so a typo in a

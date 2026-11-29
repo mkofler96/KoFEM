@@ -41,8 +41,7 @@ export type SolveRoute =
   | { path: "auto-shell"; shellBodyIds: Set<number> }
   // All solid, no Shell body, no coupling → the Rust solid solve (amg.ts).
   | { path: "solid" }
-  // A 2D plane stress or plane strain model (SolveModel.plane) → the Rust
-  // plane solve (planeRust.ts), which takes nothing 3D.
+  // SolveModel.plane → the Rust plane solve (planeRust.ts).
   | { path: "plane"; plane: PlaneSolveInput };
 
 export function routeSolve(payload: SolveModel): SolveRoute {
@@ -70,7 +69,6 @@ export function routeSolve(payload: SolveModel): SolveRoute {
   return route;
 }
 
-// What a 2D model also carries that its plane solve cannot take, or null.
 function planeConflict(payload: SolveModel): PlaneConflict | null {
   if (
     payload.elements.length > 0 ||

@@ -156,7 +156,7 @@ export function solvePreconditioner(
   amgReason: string | null,
   elements: readonly Element[],
 ): Preconditioner {
-  // The plane solve has IC(0) only (planeRust.ts).
+  // The plane solve has IC(0) only.
   if (route.path === "plane") return "incomplete-cholesky";
   if (requested === "amg" && amgReason === null) return "amg";
   const hasShells =

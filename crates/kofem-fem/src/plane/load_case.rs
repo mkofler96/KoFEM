@@ -4,6 +4,7 @@
 //! Edge loads and supports of a 2D model, turned into nodal forces and
 //! prescribed DOFs.
 
+use crate::constraints::Dirichlet;
 use crate::count::index_as_u32;
 use crate::error::FemError;
 use crate::mesh::ElementOrder;
@@ -47,12 +48,12 @@ pub struct PlaneLoadCase {
     pub loads: Vec<EdgeLoad>,
 }
 
-/// A load case on a mesh: the prescribed DOFs (2·node + component) with
-/// their values, the support that first holds each DOF, and the nodal forces.
-#[derive(Debug, Clone, PartialEq)]
+/// A load case checked against a mesh: the prescribed DOFs (2·node +
+/// component, unused vertices held at zero), the support that first holds
+/// each DOF, and the nodal forces.
+#[derive(Debug, Clone)]
 pub struct AppliedCase {
-    pub fixed_dofs: Vec<u32>,
-    pub fixed_values: Vec<f64>,
+    pub constraints: Dirichlet,
     /// The support holding each DOF, by index; `None` for a free DOF.
     pub owners: Vec<Option<usize>>,
     pub forces: Vec<f64>,
@@ -65,22 +66,27 @@ fn refuse<T>(reason: String) -> Result<T, FemError> {
 /// The nodes of a boundary edge and the share of a uniform edge load each
 /// takes: half each on a 2-node edge; 1/6, 1/6 and 2/3 to the midpoint on a
 /// 3-node edge.
-fn edge_nodes(mesh: &PlaneMesh, [first, second]: [u32; 2]) -> Vec<(u32, f64)> {
-    match mesh.edge(first, second).and_then(|edge| edge.midpoint) {
-        Some(midpoint) if mesh.order() == ElementOrder::Quadratic => vec![
+fn edge_nodes(order: ElementOrder, edge: &BoundaryEdge) -> Vec<(u32, f64)> {
+    let [first, second] = edge.ends;
+    match (order, edge.midpoint) {
+        (ElementOrder::Linear, _) => vec![(first, 0.5), (second, 0.5)],
+        (ElementOrder::Quadratic, Some(midpoint)) => vec![
             (first, 1.0 / 6.0),
             (second, 1.0 / 6.0),
             (midpoint, 2.0 / 3.0),
         ],
-        _ => vec![(first, 0.5), (second, 0.5)],
+        (ElementOrder::Quadratic, None) => {
+            unreachable!("a quadratic mesh numbers a midpoint on every edge")
+        }
     }
 }
 
-/// A boundary edge of a group: its two vertices and the vertex opposite it
-/// in the triangle it bounds.
+/// A boundary edge of a group: its two vertices, its midpoint on a
+/// quadratic mesh, and the vertex opposite it in the triangle it bounds.
 #[derive(Debug, Clone, Copy)]
 struct BoundaryEdge {
     ends: [u32; 2],
+    midpoint: Option<u32>,
     opposite: u32,
 }
 
@@ -113,10 +119,20 @@ impl PlaneLoadCase {
             );
         }
         check_held(mesh, &held.owners)?;
+        let Held {
+            mut fixed_dofs,
+            mut fixed_values,
+            owners,
+        } = held;
+        for vertex in (0..mesh.vertex_count()).filter(|&vertex| !mesh.is_used(vertex)) {
+            for component in 0..2 {
+                fixed_dofs.push(index_as_u32(2 * vertex + component));
+                fixed_values.push(0.0);
+            }
+        }
         Ok(AppliedCase {
-            fixed_dofs: held.fixed_dofs,
-            fixed_values: held.fixed_values,
-            owners: held.owners,
+            constraints: Dirichlet::new(2 * mesh.node_count(), &fixed_dofs, &fixed_values)?,
+            owners,
             forces,
         })
     }
@@ -145,6 +161,7 @@ impl PlaneLoadCase {
                         )),
                         Some(edge) => Ok(BoundaryEdge {
                             ends: [first, second],
+                            midpoint: edge.midpoint,
                             opposite: edge.opposite,
                         }),
                     })
@@ -192,7 +209,7 @@ impl PlaneLoadCase {
                     });
                 }
                 for edge in edges {
-                    for (node, _) in edge_nodes(mesh, edge.ends) {
+                    for (node, _) in edge_nodes(mesh.order(), edge) {
                         let dof = 2 * node as usize + component;
                         held.owners[dof].get_or_insert(index);
                         held.fixed_dofs.push(index_as_u32(dof));
@@ -211,8 +228,8 @@ impl PlaneLoadCase {
             let (from, to) = (points[first as usize], points[second as usize]);
             (to[0] - from[0]).hypot(to[1] - from[1])
         };
-        let mut spread = |ends: [u32; 2], total: [f64; 2]| {
-            for (node, weight) in edge_nodes(mesh, ends) {
+        let mut spread = |edge: &BoundaryEdge, total: [f64; 2]| {
+            for (node, weight) in edge_nodes(mesh.order(), edge) {
                 for (component, value) in total.iter().enumerate() {
                     forces[2 * node as usize + component] += weight * value;
                 }
@@ -231,7 +248,7 @@ impl PlaneLoadCase {
                     let group_length: f64 = edges.iter().map(|edge| length(edge.ends)).sum();
                     for edge in edges {
                         let share = length(edge.ends) / group_length;
-                        spread(edge.ends, total.map(|value| share * value));
+                        spread(edge, total.map(|value| share * value));
                     }
                 }
                 EdgeLoadKind::Pressure(pressure) => {
@@ -253,7 +270,7 @@ impl PlaneLoadCase {
                             normal = normal.map(|value| -value);
                         }
                         let scale = -pressure * mesh.thickness();
-                        spread(edge.ends, normal.map(|value| scale * value));
+                        spread(edge, normal.map(|value| scale * value));
                     }
                 }
             }

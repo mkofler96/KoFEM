@@ -347,6 +347,6 @@ describe("refusals", () => {
   test("an unknown load kind", async () => {
     const input = base();
     input.loads = [{ group: 1, kind: "moment", moment: 3 }];
-    await expect(solve(input)).rejects.toThrow(/load 0/);
+    await expect(solve(input)).rejects.toThrow(/unknown load/);
   });
 });

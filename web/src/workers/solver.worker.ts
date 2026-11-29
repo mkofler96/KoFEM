@@ -606,10 +606,8 @@ function solveShell(
   );
 }
 
-// Solve a 2D plane stress or plane strain model (KOF-520). The result has
-// the solid contract — three translations per node, one von Mises stress per
-// element, corner stress tensors in x, y, z — over the 2D model's own nodes
-// (its vertices, then any edge midpoints) and triangles.
+// The result has the solid layout over the 2D model's own nodes and
+// triangles.
 async function handlePlaneSolve(
   id: number,
   plane: PlaneSolveInput,

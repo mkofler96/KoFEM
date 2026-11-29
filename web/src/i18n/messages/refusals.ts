@@ -593,8 +593,6 @@ export const refusalMessages = defineMessages({
     pt: (body: number, across: string, thickness: string) =>
       `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha) ou mude o corpo para Casca.`,
   },
-  // A 2D model (KOF-520) is solved in its plane alone, with its own edge
-  // loads and supports.
   planeConflict: {
     en: (feature: PlaneConflict) =>
       `A 2D model is solved in its plane alone, so it cannot also have ${{ elements: "3D elements, loads or supports", couplings: "couplings", ties: "ties", contacts: "contacts", temperature: "a temperature change", largeDeformation: "large deformation" }[feature]}. Remove them to solve it in 2D.`,

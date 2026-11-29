@@ -1,41 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The 2D plane stress / plane strain solve (KOF-520) through the Rust
-// finite-element module (crates/kofem-wasm PlaneModel). There is no C++
-// reference for this path; web/tests/integration/plane-rust.test.mjs checks it
-// against closed-form solutions.
-//
-// The payload (PlaneSolveInput) is one 2D model: a triangulation of a planar
-// face or cut plane in 3D coordinates with the plane's frame (KOF-521 builds
-// both), and loads and supports on groups of its boundary edges (KOF-523 maps
-// the 3D face picks to them).
-//
-//   idealisation  "plane_stress" | "plane_strain"
-//   thickness     t in mm: the plate thickness under plane stress, the depth
-//                 under plane strain. Element stiffness and edge loads are
-//                 totals over t, so a pressure gives stresses independent of
-//                 t and a total force gives stresses proportional to 1/t.
-//   elementOrder  1 (3-node triangles) or 2 (6-node; the edge midpoints are
-//                 generated in Rust, after the vertices, in the order the
-//                 edges first appear: triangle by triangle, edges 0–1, 1–2,
-//                 2–0)
-//   frame         { origin, u, v, normal }: an orthonormal frame with
-//                 normal = u × v. Every vertex must lie on the plane; Rust
-//                 projects it onto (u, v). All 2D input and output is in this
-//                 frame: ux along u, uy along v, σxx = σuu, σyy = σvv.
-//   mesh          { vertices: x, y, z per vertex; triangles: three vertex
-//                 indices each; materialOfTriangle: an index into materials }
-//   materials     [{ young_modulus, poisson_ratio }]: one per body, so
-//                 per-body materials are a materialOfTriangle per body
-//   edgeGroups    [{ edges: [[vertex, vertex], …] }]: boundary edges
-//   supports      [{ group, ux?, uy? }]: hold every node of the group's
-//                 edges at the given value (0 for fixed); an absent
-//                 component stays free
-//   loads         [{ group, kind: "force", force: [Fu, Fv] }]: a total force
-//                 in N spread over the group by edge length, or
-//                 [{ group, kind: "pressure", pressure }]: N/mm² normal to
-//                 each edge, positive pushing into the part
+// The 2D plane stress / plane strain solve through the Rust module's
+// PlaneModel. The `kofem_fem::plane` module docs define the model.
 
 import type {
   PlaneModel,
@@ -56,56 +23,59 @@ export interface PlaneFrameInput {
   normal: Vec3;
 }
 
+// Holds the nodes of the group's edges at the given ux, uy; an absent
+// component stays free.
 export interface PlaneSupport {
   group: number;
   ux?: number;
   uy?: number;
 }
 
+// A total force in N spread by edge length, or a pressure in N/mm² that is
+// positive pushing into the part.
 export type PlaneLoad =
   | { group: number; kind: "force"; force: [number, number] }
   | { group: number; kind: "pressure"; pressure: number };
 
+// Loads, supports and results are in the frame's (u, v) axes.
 export interface PlaneSolveInput {
   idealisation: PlaneIdealisation;
+  // mm: the plate thickness, or the depth under plane strain.
   thickness: number;
   elementOrder: 1 | 2;
   frame: PlaneFrameInput;
   mesh: {
+    // x, y, z per vertex, on the frame's plane.
     vertices: readonly number[];
     triangles: readonly number[];
     materialOfTriangle: readonly number[];
   };
   materials: readonly { young_modulus: number; poisson_ratio: number }[];
+  // Boundary edges as vertex pairs.
   edgeGroups: readonly { edges: readonly (readonly [number, number])[] }[];
   supports: readonly PlaneSupport[];
   loads: readonly PlaneLoad[];
 }
 
-// Values per stress state in centreStress and cornerStress (the Rust
-// module's PLANE_STRESS_STRIDE): σxx, σyy, τxy, σzz, εzz, von Mises, then
-// the principal stresses σ1 ≥ σ2 ≥ σ3.
+// The Rust module's layout of a stress state: σxx, σyy, τxy, σzz, εzz, von
+// Mises, then the principal stresses σ1 ≥ σ2 ≥ σ3.
 export const PLANE_STRESS_STRIDE = 9;
 const VON_MISES = 5;
 
+// Per node: the vertices, then (order 2) the edge midpoints.
 export interface PlaneSolveResult {
-  // ux, uy per node in the plane's frame: the vertices, then (order 2) the
-  // edge midpoints.
+  // ux, uy per node.
   displacements: Float64Array;
-  // The same displacements in x, y, z, three per node.
+  // x, y, z per node.
   translations: Float64Array;
-  // x, y, z of every node.
   nodeCoordinates: Float64Array;
-  // PLANE_STRESS_STRIDE values per triangle at its centre.
   centreStress: Float64Array;
-  // PLANE_STRESS_STRIDE values per triangle corner, three per triangle.
+  // Three corners per triangle.
   cornerStress: Float64Array;
-  // σxx, σyy, σzz, τxy, τyz, τzx in x, y, z per triangle corner: the
-  // layout the solid path's stress tensors have.
+  // In x, y, z per triangle corner, as the solid path lays them out.
   stressTensors: Float64Array;
-  // Von Mises per triangle at its centre, σzz included.
   vonMises: Float64Array;
-  // Each support's reaction (Fu, Fv) and the applied load, totals over t.
+  // Totals over the thickness.
   reactions: { supports: [number, number][]; applied: [number, number] };
   iterations: number;
 }
@@ -121,13 +91,15 @@ export interface PlaneFemModule {
 const RELATIVE_TOLERANCE = 1e-10;
 const LOG_EVERY = 100;
 
-// IC(0)-preconditioned CG on a 2D mesh needs O(√n) iterations; this budget
-// is the shell solve's, max(20000, 400·∛n), which covers it.
+// κ(K) grows as 1/h² ∝ n on a 2D mesh, so IC(0)-preconditioned CG needs
+// O(√n) iterations: measured 2.7·√n (linear) and 4.2·√n (quadratic) on a
+// cantilever strip from 600 to 300k unknowns. 20·√n leaves room for
+// distorted meshes and stiffness contrasts; the user is asked before more.
 function defaultIterationLimit(dofCount: number): number {
-  return Math.max(20000, Math.floor(400 * Math.cbrt(dofCount)));
+  return Math.max(1000, Math.ceil(20 * Math.sqrt(dofCount)));
 }
 
-// Build the Rust model and its load case. The caller frees it.
+// The caller frees the model.
 function createPlaneModel(
   fem: PlaneFemModule,
   input: PlaneSolveInput,
@@ -163,7 +135,7 @@ function createPlaneModel(
       model.addEdgeGroup(Uint32Array.from(group.edges.flat()));
     for (const support of input.supports)
       model.addSupport(support.group, support.ux, support.uy);
-    input.loads.forEach((load, index) => addLoad(model, load, index));
+    for (const load of input.loads) addLoad(model, load);
   } catch (err) {
     release(model);
     throw err;
@@ -171,9 +143,7 @@ function createPlaneModel(
   return model;
 }
 
-function addLoad(model: PlaneModel, load: PlaneLoad, index: number): void {
-  // The payload crosses a worker boundary untyped; its kind is checked here.
-  const kind: string = load.kind;
+function addLoad(model: PlaneModel, load: PlaneLoad): void {
   switch (load.kind) {
     case "force":
       model.addForce(load.group, load.force[0], load.force[1]);
@@ -181,10 +151,10 @@ function addLoad(model: PlaneModel, load: PlaneLoad, index: number): void {
     case "pressure":
       model.addPressure(load.group, load.pressure);
       return;
-    default:
-      throw new Error(
-        `2D model: load ${index} has the unknown kind "${kind}"; expected "force" or "pressure"`,
-      );
+    default: {
+      const unhandled: never = load;
+      throw new Error(`2D model: unknown load ${JSON.stringify(unhandled)}`);
+    }
   }
 }
 

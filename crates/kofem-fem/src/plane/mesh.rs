@@ -366,9 +366,11 @@ fn check_arrays(
     }
     let triangle_count = triangles.len() / 3;
     if material_of_triangle.len() != triangle_count {
-        return Err(FemError::ShellMaterialIdCount {
-            count: material_of_triangle.len(),
-            triangles: triangle_count,
+        return Err(FemError::Plane {
+            reason: format!(
+                "{} material ids given for {triangle_count} triangles",
+                material_of_triangle.len()
+            ),
         });
     }
     let vertex_count = vertices.len() / 3;
@@ -385,10 +387,11 @@ fn check_arrays(
         }
         let material = material_of_triangle[triangle];
         if material as usize >= material_count {
-            return Err(FemError::ShellMaterialOutOfRange {
-                triangle,
-                material,
-                count: material_count,
+            return Err(FemError::Plane {
+                reason: format!(
+                    "triangle {triangle} uses material {material}, but only {material_count} \
+                     materials are defined"
+                ),
             });
         }
     }

@@ -3,17 +3,14 @@
 
 //! Assembly and one load case of a 2D model.
 
-use crate::amg::{Preconditioner, SymmetricGaussSeidel};
 use crate::cg::{solve_pcg_with, CgSettings};
-use crate::constraints::{eliminate_dirichlet, Dirichlet};
 use crate::count::index_as_u32;
 use crate::error::FemError;
-use crate::incomplete_cholesky::IncompleteCholesky;
 use crate::plane::element::{triangle_stiffness, MAX_PLANE_NODES};
-use crate::plane::load_case::{AppliedCase, PlaneLoadCase};
+use crate::plane::load_case::PlaneLoadCase;
 use crate::plane::mesh::PlaneMesh;
 use crate::sparse::CsrMatrix;
-use crate::static_solve::PreparedStatic;
+use crate::static_solve::{prepare_ic_static, IcPreconditioner, PreparedIc};
 
 /// DOFs per node: ux, uy.
 pub const PLANE_NODE_DOFS: usize = 2;
@@ -78,87 +75,13 @@ pub fn assemble_plane_stiffness(mesh: &PlaneMesh) -> CsrMatrix {
     matrix
 }
 
-/// The preconditioner a 2D solve ended up with.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum PlanePreconditioner {
-    /// IC(0) of K + shift·diag(K).
-    IncompleteCholesky { shift: f64 },
-    /// Every IC(0) shift broke down; one symmetric Gauss–Seidel sweep instead.
-    SymmetricGaussSeidel,
-}
-
-/// A 2D load case ready for CG, and the preconditioner it uses.
-pub struct PreparedPlane {
-    pub prepared: PreparedStatic,
-    pub preconditioner: PlanePreconditioner,
-}
-
 #[derive(Debug, Clone)]
 pub struct PlaneSolution {
     /// ux, uy per node in the plane's frame, vertices first.
     pub displacements: Vec<f64>,
     pub iterations: usize,
     pub relative_residual: f64,
-    pub preconditioner: PlanePreconditioner,
-}
-
-/// Set up one load case for CG on `stiffness`, the matrix
-/// [`assemble_plane_stiffness`] built for `mesh`, which the solve takes, as
-/// [`crate::prepare_static`] does. Vertices no triangle uses are held at
-/// zero. The preconditioner is IC(0), falling back to symmetric Gauss–Seidel
-/// when no diagonal shift lets it factor.
-///
-/// # Errors
-/// [`FemError::ForceLength`] when `case` does not fit `mesh`, or the
-/// errors of [`Dirichlet::new`].
-pub fn prepare_plane_static(
-    mesh: &PlaneMesh,
-    stiffness: CsrMatrix,
-    case: &AppliedCase,
-) -> Result<PreparedPlane, FemError> {
-    let dof_count = PLANE_NODE_DOFS * mesh.node_count();
-    if case.forces.len() != dof_count || stiffness.rows() != dof_count {
-        return Err(FemError::ForceLength {
-            len: case.forces.len(),
-            count: dof_count,
-        });
-    }
-    let mut dofs = case.fixed_dofs.clone();
-    let mut values = case.fixed_values.clone();
-    for vertex in (0..mesh.vertex_count()).filter(|&vertex| !mesh.is_used(vertex)) {
-        for component in 0..PLANE_NODE_DOFS {
-            dofs.push(index_as_u32(PLANE_NODE_DOFS * vertex + component));
-            values.push(0.0);
-        }
-    }
-    let constraints = Dirichlet::new(dof_count, &dofs, &values)?;
-    let mut matrix = stiffness;
-    let mut rhs = case.forces.clone();
-    let eliminated = eliminate_dirichlet(&mut matrix, &mut rhs, &constraints);
-    let (system, preconditioner): (Box<dyn Preconditioner>, PlanePreconditioner) =
-        match IncompleteCholesky::new(matrix) {
-            Ok(factored) => {
-                let shift = factored.shift();
-                (
-                    Box::new(factored),
-                    PlanePreconditioner::IncompleteCholesky { shift },
-                )
-            }
-            Err(matrix) => (
-                Box::new(SymmetricGaussSeidel::new(matrix)),
-                PlanePreconditioner::SymmetricGaussSeidel,
-            ),
-        };
-    Ok(PreparedPlane {
-        prepared: PreparedStatic {
-            system,
-            rhs,
-            levels: Vec::new(),
-            unused_vertices: mesh.unused_vertex_count(),
-            eliminated: Some(eliminated),
-        },
-        preconditioner,
-    })
+    pub preconditioner: IcPreconditioner,
 }
 
 /// Check and solve one load case. `stiffness` is the matrix
@@ -166,8 +89,7 @@ pub fn prepare_plane_static(
 /// the price of a copy.
 ///
 /// # Errors
-/// As [`PlaneLoadCase::apply`] and [`prepare_plane_static`], plus a CG
-/// breakdown or non-convergence.
+/// As [`PlaneLoadCase::apply`], plus a CG breakdown or non-convergence.
 pub fn solve_plane_static(
     mesh: &PlaneMesh,
     stiffness: &CsrMatrix,
@@ -175,10 +97,15 @@ pub fn solve_plane_static(
     settings: CgSettings,
 ) -> Result<PlaneSolution, FemError> {
     let applied = case.apply(mesh)?;
-    let PreparedPlane {
+    let PreparedIc {
         mut prepared,
         preconditioner,
-    } = prepare_plane_static(mesh, stiffness.clone(), &applied)?;
+    } = prepare_ic_static(
+        stiffness.clone(),
+        &applied.forces,
+        &applied.constraints,
+        mesh.unused_vertex_count(),
+    );
     let (displacements, outcome) =
         solve_pcg_with(prepared.system.as_mut(), &prepared.rhs, settings)?;
     Ok(PlaneSolution {
