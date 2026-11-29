@@ -82,6 +82,7 @@ import {
   propertiesAfterEdit,
   solidMaxSizes,
 } from "../../../web/src/lib/regions.ts";
+import { NETGEN_OPTIONS } from "../../../web/src/lib/engineOptions.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ENGINE = join(here, "../../../web/src/wasm/pkg");
@@ -360,12 +361,7 @@ export async function buildFromRecipe(
                 ),
               }
             : {}),
-          grading: 0.3,
-          second_order: false,
-          elementsperedge: 2.0,
-          elementspercurve: 2.0,
-          optsteps_2d: 3,
-          optsteps_3d: 3,
+          ...NETGEN_OPTIONS,
         }),
       ),
   );

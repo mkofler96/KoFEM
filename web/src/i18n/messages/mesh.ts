@@ -46,14 +46,6 @@ export const meshMessages = defineMessages({
     es: "Elementos",
     pt: "Elementos",
   },
-  madeWith: {
-    en: "Made with",
-    de: "Erstellt mit",
-    fr: "Créé avec",
-    it: "Creata con",
-    es: "Creada con",
-    pt: "Gerada com",
-  },
   sizes: {
     en: (max: string, min: string) => `max ${max} mm, min ${min} mm`,
     de: (max: string, min: string) => `max. ${max} mm, min. ${min} mm`,
@@ -70,38 +62,6 @@ export const meshMessages = defineMessages({
     es: (size: string) => `máx. ${size} mm`,
     pt: (size: string) => `máx. ${size} mm`,
   },
-  editElementSize: {
-    en: (name: string) => `Edit the element size of ${name}`,
-    de: (name: string) => `Elementgröße von ${name} bearbeiten`,
-    fr: (name: string) => `Modifier la taille d'élément de ${name}`,
-    it: (name: string) => `Modifica la dimensione degli elementi di ${name}`,
-    es: (name: string) => `Editar el tamaño de elemento de ${name}`,
-    pt: (name: string) => `Editar o tamanho de elemento de ${name}`,
-  },
-  meshSettings: {
-    en: "Mesh settings",
-    de: "Netzeinstellungen",
-    fr: "Réglages du maillage",
-    it: "Impostazioni mesh",
-    es: "Ajustes de malla",
-    pt: "Configurações de malha",
-  },
-  modelExtent: {
-    en: (extent: string) => `Model extent ${extent} mm`,
-    de: (extent: string) => `Modellabmessungen ${extent} mm`,
-    fr: (extent: string) => `Encombrement du modèle ${extent} mm`,
-    it: (extent: string) => `Ingombro del modello ${extent} mm`,
-    es: (extent: string) => `Dimensiones del modelo ${extent} mm`,
-    pt: (extent: string) => `Dimensões do modelo ${extent} mm`,
-  },
-  elementEstimate: {
-    en: (estimate: string) => ` · ≈${estimate} elements`,
-    de: (estimate: string) => ` · ≈${estimate} Elemente`,
-    fr: (estimate: string) => ` · ≈${estimate} éléments`,
-    it: (estimate: string) => ` · ≈${estimate} elementi`,
-    es: (estimate: string) => ` · ≈${estimate} elementos`,
-    pt: (estimate: string) => ` · ≈${estimate} elementos`,
-  },
   maxElementSize: {
     en: "Max element size",
     de: "Max. Elementgröße",
@@ -117,84 +77,6 @@ export const meshMessages = defineMessages({
     it: "Limite superiore della dimensione degli elementi, in mm. È ammesso qualsiasi valore positivo — dimensionalo sul pezzo, non su un intervallo fisso.",
     es: "Límite superior del tamaño de elemento, en mm. Se admite cualquier valor positivo: ajústalo a la pieza, no a un rango fijo.",
     pt: "Limite superior do tamanho do elemento, em mm. Qualquer valor positivo é permitido — dimensione pela peça, não por uma faixa fixa.",
-  },
-  applyToAllBodies: {
-    en: "Apply to all bodies",
-    de: "Auf alle Körper anwenden",
-    fr: "Appliquer à tous les corps",
-    it: "Applica a tutti i corpi",
-    es: "Aplicar a todos los cuerpos",
-    pt: "Aplicar a todos os corpos",
-  },
-  applyToAllBodiesTip: {
-    en: "Clear the max element size each body and region sets, so the whole model uses this one.",
-    de: "Löscht die max. Elementgröße, die einzelne Körper und Bereiche festlegen, sodass das ganze Modell diese verwendet.",
-    fr: "Efface la taille max. d'élément définie par chaque corps et région, pour que tout le modèle utilise celle-ci.",
-    it: "Cancella la dimensione max degli elementi impostata da ogni corpo e regione, così tutto il modello usa questa.",
-    es: "Borra el tamaño máx. de elemento que fija cada cuerpo y región, para que todo el modelo use este.",
-    pt: "Apaga o tamanho máx. do elemento definido por cada corpo e região, para que o modelo inteiro use este.",
-  },
-  changesSolids: {
-    en: (count: number, noun: string, names: string) =>
-      `⚠ Changes ${count} ${noun}: ${names}.`,
-    de: (count: number, noun: string, names: string) =>
-      `⚠ Ändert ${count} ${noun}: ${names}.`,
-    fr: (count: number, noun: string, names: string) =>
-      `⚠ Modifie ${count} ${noun} : ${names}.`,
-    it: (count: number, noun: string, names: string) =>
-      `⚠ Modifica ${count} ${noun}: ${names}.`,
-    es: (count: number, noun: string, names: string) =>
-      `⚠ Cambia ${count} ${noun}: ${names}.`,
-    pt: (count: number, noun: string, names: string) =>
-      `⚠ Altera ${count} ${noun}: ${names}.`,
-  },
-  andMore: {
-    en: (count: number) => ` and ${count} more`,
-    de: (count: number) => ` und ${count} weitere`,
-    fr: (count: number) => ` et ${count} de plus`,
-    it: (count: number) => ` e altri ${count}`,
-    es: (count: number) => ` y ${count} más`,
-    pt: (count: number) => ` e mais ${count}`,
-  },
-  oneBody: {
-    en: "body",
-    de: "Körper",
-    fr: "corps",
-    it: "corpo",
-    es: "cuerpo",
-    pt: "corpo",
-  },
-  severalBodies: {
-    en: "bodies",
-    de: "Körper",
-    fr: "corps",
-    it: "corpi",
-    es: "cuerpos",
-    pt: "corpos",
-  },
-  oneRegion: {
-    en: "region",
-    de: "Bereich",
-    fr: "région",
-    it: "regione",
-    es: "región",
-    pt: "região",
-  },
-  severalRegions: {
-    en: "regions",
-    de: "Bereiche",
-    fr: "régions",
-    it: "regioni",
-    es: "regiones",
-    pt: "regiões",
-  },
-  bodiesAndRegions: {
-    en: "bodies and regions",
-    de: "Körper und Bereiche",
-    fr: "corps et régions",
-    it: "corpi e regioni",
-    es: "cuerpos y regiones",
-    pt: "corpos e regiões",
   },
   minElementSize: {
     en: "Min element size",
@@ -576,14 +458,6 @@ export const meshMessages = defineMessages({
     es: "Tamaños por cara",
     pt: "Tamanhos por face",
   },
-  faceSizesHint: {
-    en: "Mesh picked faces finer; the mesh grades out to the body size.",
-    de: "Gewählte Flächen feiner vernetzen; das Netz wird zur Körpergröße hin gröber.",
-    fr: "Mailler plus finement les faces choisies ; le maillage s'élargit vers la taille du corps.",
-    it: "Mesh più fine sulle facce scelte; la mesh si allarga fino alla dimensione del corpo.",
-    es: "Malla más fina en las caras elegidas; la malla crece hasta el tamaño del cuerpo.",
-    pt: "Malha mais fina nas faces escolhidas; a malha cresce até o tamanho do corpo.",
-  },
   pickFaces: {
     en: "Pick faces",
     de: "Flächen wählen",
@@ -592,22 +466,6 @@ export const meshMessages = defineMessages({
     es: "Elegir caras",
     pt: "Escolher faces",
   },
-  stopPickingFaces: {
-    en: "Stop picking",
-    de: "Auswahl beenden",
-    fr: "Arrêter la sélection",
-    it: "Termina selezione",
-    es: "Terminar selección",
-    pt: "Parar seleção",
-  },
-  facesPicked: {
-    en: (n: number) => (n === 1 ? "1 face picked" : `${n} faces picked`),
-    de: (n: number) => (n === 1 ? "1 Fläche gewählt" : `${n} Flächen gewählt`),
-    fr: (n: number) => (n === 1 ? "1 face choisie" : `${n} faces choisies`),
-    it: (n: number) => (n === 1 ? "1 faccia scelta" : `${n} facce scelte`),
-    es: (n: number) => (n === 1 ? "1 cara elegida" : `${n} caras elegidas`),
-    pt: (n: number) => (n === 1 ? "1 face escolhida" : `${n} faces escolhidas`),
-  },
   clickFacesToPick: {
     en: "Click faces in the view.",
     de: "Flächen in der Ansicht anklicken.",
@@ -615,22 +473,6 @@ export const meshMessages = defineMessages({
     it: "Fai clic sulle facce nella vista.",
     es: "Haz clic en caras de la vista.",
     pt: "Clique em faces na vista.",
-  },
-  setFaceSize: {
-    en: "Set size",
-    de: "Größe setzen",
-    fr: "Appliquer la taille",
-    it: "Imposta dimensione",
-    es: "Aplicar tamaño",
-    pt: "Aplicar tamanho",
-  },
-  faceSizeTip: {
-    en: "Max element size on the picked faces, in mm",
-    de: "Max. Elementgröße auf den gewählten Flächen, in mm",
-    fr: "Taille max. d'élément sur les faces choisies, en mm",
-    it: "Dimensione max degli elementi sulle facce scelte, in mm",
-    es: "Tamaño máx. de elemento en las caras elegidas, en mm",
-    pt: "Tamanho máx. de elemento nas faces escolhidas, em mm",
   },
   faceList: {
     en: (n: number, ids: string) => (n === 1 ? `Face ${ids}` : `Faces ${ids}`),
@@ -641,14 +483,6 @@ export const meshMessages = defineMessages({
       n === 1 ? `Faccia ${ids}` : `Facce ${ids}`,
     es: (n: number, ids: string) => (n === 1 ? `Cara ${ids}` : `Caras ${ids}`),
     pt: (n: number, ids: string) => (n === 1 ? `Face ${ids}` : `Faces ${ids}`),
-  },
-  removeFaceSize: {
-    en: (faces: string) => `Remove the element size of ${faces}`,
-    de: (faces: string) => `Elementgröße von ${faces} entfernen`,
-    fr: (faces: string) => `Retirer la taille d'élément de ${faces}`,
-    it: (faces: string) => `Rimuovi la dimensione degli elementi di ${faces}`,
-    es: (faces: string) => `Quitar el tamaño de elemento de ${faces}`,
-    pt: (faces: string) => `Remover o tamanho de elemento de ${faces}`,
   },
   noFacePicked: {
     en: "No face picked: pick the faces to size first.",
@@ -1052,5 +886,261 @@ export const meshMessages = defineMessages({
       `${kept} Borrados; vuelve a seleccionar: ${dropped}.`,
     pt: (kept: string, dropped: string) =>
       `${kept} Apagados — selecione de novo: ${dropped}.`,
+  },
+  meanEdge: {
+    en: "Mean edge",
+    de: "Mittl. Kante",
+    fr: "Arête moyenne",
+    it: "Lato medio",
+    es: "Arista media",
+    pt: "Aresta média",
+  },
+  meanEdgeTip: {
+    en: "Mean length of the element edges in this body's mesh. On thin walls it is far below the max size.",
+    de: "Mittlere Länge der Elementkanten im Netz dieses Körpers. An dünnen Wänden liegt sie weit unter der max. Größe.",
+    fr: "Longueur moyenne des arêtes des éléments du maillage de ce corps. Sur les parois minces, elle est bien inférieure à la taille max.",
+    it: "Lunghezza media dei lati degli elementi nella mesh di questo corpo. Sulle pareti sottili è molto inferiore alla dimensione max.",
+    es: "Longitud media de las aristas de los elementos en la malla de este cuerpo. En paredes delgadas queda muy por debajo del tamaño máx.",
+    pt: "Comprimento médio das arestas dos elementos na malha deste corpo. Em paredes finas fica bem abaixo do tamanho máx.",
+  },
+  volume: {
+    en: "Volume",
+    de: "Volumen",
+    fr: "Volume",
+    it: "Volume",
+    es: "Volumen",
+    pt: "Volume",
+  },
+  mass: {
+    en: "Mass",
+    de: "Masse",
+    fr: "Masse",
+    it: "Massa",
+    es: "Masa",
+    pt: "Massa",
+  },
+  noDensity: {
+    en: "No density",
+    de: "Keine Dichte",
+    fr: "Pas de masse volumique",
+    it: "Nessuna densità",
+    es: "Sin densidad",
+    pt: "Sem densidade",
+  },
+  noDensityTip: {
+    en: "This body's material has no density. Set one in Materials to see the mass.",
+    de: "Der Werkstoff dieses Körpers hat keine Dichte. Legen Sie unter Werkstoffe eine fest, um die Masse zu sehen.",
+    fr: "Le matériau de ce corps n'a pas de masse volumique. Définissez-en une dans Matériaux pour voir la masse.",
+    it: "Il materiale di questo corpo non ha densità. Impostala in Materiali per vedere la massa.",
+    es: "El material de este cuerpo no tiene densidad. Defina una en Materiales para ver la masa.",
+    pt: "O material deste corpo não tem densidade. Defina uma em Materiais para ver a massa.",
+  },
+  statisticsUnreadable: {
+    en: (reason: string) => `Body statistics unavailable: ${reason}`,
+    de: (reason: string) => `Körperwerte nicht verfügbar: ${reason}`,
+    fr: (reason: string) => `Valeurs par corps indisponibles : ${reason}`,
+    it: (reason: string) => `Valori per corpo non disponibili: ${reason}`,
+    es: (reason: string) => `Valores por cuerpo no disponibles: ${reason}`,
+    pt: (reason: string) => `Valores por corpo indisponíveis: ${reason}`,
+  },
+  statisticsUnknownNode: {
+    en: (element: number, node: number) =>
+      `element ${element} references node ${node}, which the mesh does not have`,
+    de: (element: number, node: number) =>
+      `Element ${element} verweist auf Knoten ${node}, den das Netz nicht hat`,
+    fr: (element: number, node: number) =>
+      `l'élément ${element} référence le nœud ${node}, absent du maillage`,
+    it: (element: number, node: number) =>
+      `l'elemento ${element} fa riferimento al nodo ${node}, che la mesh non ha`,
+    es: (element: number, node: number) =>
+      `el elemento ${element} hace referencia al nodo ${node}, que la malla no tiene`,
+    pt: (element: number, node: number) =>
+      `o elemento ${element} referencia o nó ${node}, que a malha não tem`,
+  },
+  statisticsUnknownProperty: {
+    en: (element: number, property: number) =>
+      `element ${element} belongs to body ${property}, which the model does not have`,
+    de: (element: number, property: number) =>
+      `Element ${element} gehört zu Körper ${property}, den das Modell nicht hat`,
+    fr: (element: number, property: number) =>
+      `l'élément ${element} appartient au corps ${property}, absent du modèle`,
+    it: (element: number, property: number) =>
+      `l'elemento ${element} appartiene al corpo ${property}, che il modello non ha`,
+    es: (element: number, property: number) =>
+      `el elemento ${element} pertenece al cuerpo ${property}, que el modelo no tiene`,
+    pt: (element: number, property: number) =>
+      `o elemento ${element} pertence ao corpo ${property}, que o modelo não tem`,
+  },
+  settings: {
+    en: "Settings",
+    de: "Einstellungen",
+    fr: "Paramètres",
+    it: "Impostazioni",
+    es: "Ajustes",
+    pt: "Configurações",
+  },
+  elementsEstimate: {
+    en: (estimate: string) => `≈${estimate} elements`,
+    de: (estimate: string) => `≈${estimate} Elemente`,
+    fr: (estimate: string) => `≈${estimate} éléments`,
+    it: (estimate: string) => `≈${estimate} elementi`,
+    es: (estimate: string) => `≈${estimate} elementos`,
+    pt: (estimate: string) => `≈${estimate} elementos`,
+  },
+  maxSizeLabel: {
+    en: "Max size",
+    de: "Max. Größe",
+    fr: "Taille max.",
+    it: "Dim. max",
+    es: "Tamaño máx.",
+    pt: "Tamanho máx.",
+  },
+  minSizeLabel: {
+    en: "Min size",
+    de: "Min. Größe",
+    fr: "Taille min.",
+    it: "Dim. min",
+    es: "Tamaño mín.",
+    pt: "Tamanho mín.",
+  },
+  orderLinear: {
+    en: "Linear",
+    de: "Linear",
+    fr: "Linéaire",
+    it: "Lineare",
+    es: "Lineal",
+    pt: "Linear",
+  },
+  orderQuadratic: {
+    en: "Quadratic",
+    de: "Quadratisch",
+    fr: "Quadratique",
+    it: "Quadratico",
+    es: "Cuadrático",
+    pt: "Quadrático",
+  },
+  refinements: {
+    en: "Refinements",
+    de: "Verfeinerungen",
+    fr: "Raffinements",
+    it: "Raffinamenti",
+    es: "Refinamientos",
+    pt: "Refinamentos",
+  },
+  addRefinement: {
+    en: "Add refinement",
+    de: "Verfeinerung hinzufügen",
+    fr: "Ajouter un raffinement",
+    it: "Aggiungi raffinamento",
+    es: "Añadir refinamiento",
+    pt: "Adicionar refinamento",
+  },
+  faceCount: {
+    en: (n: number) => (n === 1 ? "1 face" : `${n} faces`),
+    de: (n: number) => (n === 1 ? "1 Fläche" : `${n} Flächen`),
+    fr: (n: number) => (n === 1 ? "1 face" : `${n} faces`),
+    it: (n: number) => (n === 1 ? "1 faccia" : `${n} facce`),
+    es: (n: number) => (n === 1 ? "1 cara" : `${n} caras`),
+    pt: (n: number) => (n === 1 ? "1 face" : `${n} faces`),
+  },
+  sizeMm: {
+    en: (size: string) => `${size} mm`,
+    de: (size: string) => `${size} mm`,
+    fr: (size: string) => `${size} mm`,
+    it: (size: string) => `${size} mm`,
+    es: (size: string) => `${size} mm`,
+    pt: (size: string) => `${size} mm`,
+  },
+  bodies: {
+    en: "Bodies",
+    de: "Körper",
+    fr: "Corps",
+    it: "Corpi",
+    es: "Cuerpos",
+    pt: "Corpos",
+  },
+  body: {
+    en: "Body",
+    de: "Körper",
+    fr: "Corps",
+    it: "Corpo",
+    es: "Cuerpo",
+    pt: "Corpo",
+  },
+  refineWhat: {
+    en: "What to refine",
+    de: "Was verfeinert wird",
+    fr: "Ce qui est raffiné",
+    it: "Cosa raffinare",
+    es: "Qué refinar",
+    pt: "O que refinar",
+  },
+  refineFaces: {
+    en: "Faces",
+    de: "Flächen",
+    fr: "Faces",
+    it: "Facce",
+    es: "Caras",
+    pt: "Faces",
+  },
+  refineBody: {
+    en: "Body",
+    de: "Körper",
+    fr: "Corps",
+    it: "Corpo",
+    es: "Cuerpo",
+    pt: "Corpo",
+  },
+  refinementSize: {
+    en: "Element size",
+    de: "Elementgröße",
+    fr: "Taille d'élément",
+    it: "Dimensione elementi",
+    es: "Tamaño de elemento",
+    pt: "Tamanho do elemento",
+  },
+  deleteRefinement: {
+    en: "Delete refinement",
+    de: "Verfeinerung löschen",
+    fr: "Supprimer le raffinement",
+    it: "Elimina raffinamento",
+    es: "Eliminar refinamiento",
+    pt: "Excluir refinamento",
+  },
+  noRefinement: {
+    en: (key: number) => `There is no refinement on face ${key}`,
+    de: (key: number) => `Auf Fläche ${key} gibt es keine Verfeinerung`,
+    fr: (key: number) => `Il n'y a pas de raffinement sur la face ${key}`,
+    it: (key: number) => `Non c'è alcun raffinamento sulla faccia ${key}`,
+    es: (key: number) => `No hay ningún refinamiento en la cara ${key}`,
+    pt: (key: number) => `Não há refinamento na face ${key}`,
+  },
+  statisticsNodeCount: {
+    en: (element: number, type: string, count: number, corners: number) =>
+      `${type} element ${element} has ${count} nodes; the mesh stores its ${corners} corners`,
+    de: (element: number, type: string, count: number, corners: number) =>
+      `${type}-Element ${element} hat ${count} Knoten; das Netz speichert seine ${corners} Ecken`,
+    fr: (element: number, type: string, count: number, corners: number) =>
+      `l'élément ${type} ${element} a ${count} nœuds ; le maillage stocke ses ${corners} sommets`,
+    it: (element: number, type: string, count: number, corners: number) =>
+      `l'elemento ${type} ${element} ha ${count} nodi; la mesh memorizza i suoi ${corners} vertici`,
+    es: (element: number, type: string, count: number, corners: number) =>
+      `el elemento ${type} ${element} tiene ${count} nodos; la malla guarda sus ${corners} vértices`,
+    pt: (element: number, type: string, count: number, corners: number) =>
+      `o elemento ${type} ${element} tem ${count} nós; a malha guarda seus ${corners} vértices`,
+  },
+  statisticsNoThickness: {
+    en: (element: number) =>
+      `shell element ${element} has no thickness, so its volume is unknown`,
+    de: (element: number) =>
+      `Schalenelement ${element} hat keine Dicke, sein Volumen ist daher unbekannt`,
+    fr: (element: number) =>
+      `l'élément coque ${element} n'a pas d'épaisseur, son volume est donc inconnu`,
+    it: (element: number) =>
+      `l'elemento guscio ${element} non ha spessore, quindi il suo volume è ignoto`,
+    es: (element: number) =>
+      `el elemento lámina ${element} no tiene espesor, así que su volumen es desconocido`,
+    pt: (element: number) =>
+      `o elemento de casca ${element} não tem espessura, então seu volume é desconhecido`,
   },
 });

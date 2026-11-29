@@ -6,6 +6,7 @@ import type { TreeItemKind, TreeSelection } from "../../store/viewSlice";
 import { GeometryPanel } from "./GeometryPanel";
 import { MaterialsPanel } from "./MaterialsPanel";
 import { MeshPanel } from "./MeshPanel";
+import { isRefinement, RefinementPanel } from "./RefinementPanel";
 import { BoundaryConditionsPanel } from "./BoundaryConditionsPanel";
 import { StudiesPanel } from "./StudiesPanel";
 import { ResultsPanel } from "./ResultsPanel";
@@ -24,6 +25,8 @@ function kindLabel(text: ShellText, kind: TreeItemKind): string {
     interface: text.kindInterface,
     material: text.kindMaterial,
     mesh: text.kindMesh,
+    faceRefinement: text.kindRefinement,
+    bodyRefinement: text.kindRefinement,
     bc: text.kindSupport,
     load: text.kindLoad,
     tie: text.kindTie,
@@ -40,10 +43,17 @@ function kindLabel(text: ShellText, kind: TreeItemKind): string {
 function addTitle(text: ShellText, { group, target }: TreeSelection): string {
   if (group === "geometry") return text.addGeometry;
   if (group === "materials") return text.newMaterial;
-  if (group === "mesh") return text.newMesh;
+  if (group === "mesh")
+    return target.type === "add" && target.kind === "refinement"
+      ? text.newRefinement
+      : text.newMesh;
   if (group === "studies") return text.newStudy;
   if (group === "results") return text.newResultPlot;
-  if (target.type === "add" && target.kind !== null)
+  if (
+    target.type === "add" &&
+    target.kind !== null &&
+    target.kind !== "refinement"
+  )
     return {
       bc: text.newSupport,
       load: text.newLoad,
@@ -91,7 +101,11 @@ export function PropertiesPanel() {
       {group === "mesh" && (
         <div className={styles.panel}>
           <div className={styles.tabContent}>
-            <MeshPanel />
+            {isRefinement(target) ? (
+              <RefinementPanel key={key} target={target} />
+            ) : (
+              <MeshPanel />
+            )}
           </div>
         </div>
       )}

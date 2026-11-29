@@ -25,6 +25,29 @@ const BLOCK = prismStep(
   "block",
 );
 
+// A body refinement (KOF-517) giving CAD solid `solid` its own max size.
+async function refineSolid(
+  page: Page,
+  solid: number,
+  size: string,
+): Promise<void> {
+  await page.getByTestId("tree-add-refinement").click();
+  await page.getByTestId("refinement-kind-body").click();
+  await page.getByTestId("refinement-body").selectOption(String(solid));
+  await page.getByTestId("refinement-size").fill(size);
+  await page.getByTestId("refinement-save").click();
+}
+
+async function editSolidRefinement(
+  page: Page,
+  solid: number,
+  size: string,
+): Promise<void> {
+  await page.getByTestId(`tree-bodyRefinement-${solid}`).click();
+  await page.getByTestId("refinement-size").fill(size);
+  await page.getByTestId("refinement-save").click();
+}
+
 test("split a face with a plane, see the error for a plane that misses, undo", async ({
   page,
 }) => {
@@ -124,13 +147,12 @@ test("split a body into regions: one body, connected, each meshed at its own siz
   });
   expect(facesPerBody).toEqual([6, 6]);
 
-  // The body's panel now lists its regions instead of the split tool.
+  // The body's panel now lists its regions.
   await expect(page.getByTestId("body-region-2")).toBeVisible();
 
   // Region 1 meshes finer than the rest; Region 2 is kept solid by the
   // optimizer.
-  await page.getByTestId("tree-region-1").click();
-  await page.getByTestId("region-max-size-1").fill("6");
+  await refineSolid(page, 1, "6");
   await page.getByTestId("tree-region-2").click();
   await page.getByTestId("region-role-2").selectOption("solid");
 
@@ -145,17 +167,14 @@ test("split a body into regions: one body, connected, each meshed at its own siz
   // elements.
   const counts = await elementsPerRegion(page);
   expect(counts[1]).toBeGreaterThan(3 * counts[2]);
-  await expect(page.getByTestId("mesh-region-size-1")).toHaveText("max 6 mm");
-  // Its ✎ opens the region, where the size is edited (KOF-342).
-  await page.getByTestId("mesh-region-edit-1").click();
-  await expect(page.getByTestId("panel-title")).toHaveText("Region 1");
-  await expect(page.getByTestId("region-max-size-1")).toHaveValue("6");
+  await expect(page.getByTestId("mesh-refinement-body-1")).toContainText(
+    "6 mm",
+  );
 
-  // Changing the region size marks the mesh out of date.
-  await page.getByTestId("tree-region-1").click();
-  await page.getByTestId("region-max-size-1").fill("8");
+  // Changing the region's refinement marks the mesh out of date (KOF-517).
+  await editSolidRefinement(page, 1, "8");
   await expect(page.getByTestId("tree-mesh-1")).toContainText("out of date");
-  await page.getByTestId("region-max-size-1").fill("6");
+  await editSolidRefinement(page, 1, "6");
   await expect(page.getByTestId("tree-mesh-1")).not.toContainText(
     "out of date",
   );
@@ -171,6 +190,54 @@ test("split a body into regions: one body, connected, each meshed at its own siz
   );
   // It keeps its settings.
   await expect(page.getByTestId("region-role-2")).toHaveValue("solid");
+});
+
+// Cut with the plane `axis = position` in the open split tool's Regions mode.
+async function splitRegionsAt(
+  page: Page,
+  axis: "x" | "y" | "z",
+  position: number,
+): Promise<void> {
+  const before = (await geometryCounts(page)).edits;
+  await page.getByTestId("split-mode-bodies").click();
+  await page.getByTestId("split-axis").selectOption(axis);
+  await page.getByTestId("split-position").fill(String(position));
+  await page.getByTestId("split-apply").click();
+  await expect
+    .poll(async () => (await geometryCounts(page)).edits)
+    .toBe(before + 1);
+}
+
+// KOF-518
+test("split a body of regions again: every region the plane crosses is cut", async ({
+  page,
+}) => {
+  await importStepText(page, BLOCK);
+  await openTree(page, "split");
+  await page.getByTestId("split-open").click();
+  await splitRegionsAt(page, "x", 150);
+  await expect(page.getByTestId("tree-body-1")).toContainText("2 regions");
+
+  // The body's panel now lists its regions, and splits the body again. Its
+  // tool stays open for a run of cuts.
+  await page.getByTestId("split-open").click();
+  // Across both regions: each is cut, four in all.
+  await splitRegionsAt(page, "y", 25);
+  await expect(page.getByTestId("tree-body-1")).toContainText("4 regions");
+  // Across the two left regions only: they are cut, the right ones kept.
+  await splitRegionsAt(page, "x", 75);
+  await expect(page.getByTestId("tree-body-1")).toContainText("6 regions");
+  expect((await geometryCounts(page)).bodies).toBe(6);
+  await expect(page.getByTestId("tree-body-2")).toHaveCount(0);
+  await expect(page.getByTestId("tree-interface-1")).toHaveCount(0);
+
+  // A plane past the body cuts nothing, and says so.
+  await page.getByTestId("split-position").fill("400");
+  await page.getByTestId("split-apply").click();
+  await expect(page.getByTestId("split-error")).toContainText(
+    "None of the bodies to split is crossed by the plane x = 400 mm",
+  );
+  expect((await geometryCounts(page)).edits).toBe(3);
 });
 
 // The split answers after an await. Hold every split_geometry request in the

@@ -282,6 +282,18 @@ SplitShape split_faces(const TopoDS_Shape& shape, const std::vector<int>& face_i
     return split_result(shape, splitter);
 }
 
+// Why a body split cut nothing, naming what the caller asked to cut.
+std::string not_crossed(const std::vector<int>& body_ids, const gp_Pln& plane) {
+    if (body_ids.empty())
+        return "No body is crossed by " + describe_plane(plane) +
+               " — move the plane inside the model";
+    if (body_ids.size() == 1)
+        return "Body " + std::to_string(body_ids.front()) + " is not crossed by " +
+               describe_plane(plane) + " — move the plane inside the body";
+    return "None of the bodies to split is crossed by " + describe_plane(plane) +
+           " — move the plane inside them";
+}
+
 SplitShape split_bodies(const TopoDS_Shape& shape, const std::vector<int>& body_ids,
                           const gp_Pln& plane) {
     TopTools_IndexedMapOfShape solids;
@@ -318,15 +330,11 @@ SplitShape split_bodies(const TopoDS_Shape& shape, const std::vector<int>& body_
             ++n_split;
             (void)printf("[occt] split: body %d → %d bodies by %s\n", id, pieces,
                          describe_plane(plane).c_str());
-        } else if (!body_ids.empty()) {
-            throw std::runtime_error("Body " + std::to_string(id) + " is not crossed by " +
-                                     describe_plane(plane) + " — move the plane inside the body");
         }
     }
     (void)fflush(stdout);
     if (n_split == 0)
-        throw std::runtime_error("No body is crossed by " + describe_plane(plane) +
-                                 " — move the plane inside the model");
+        throw std::runtime_error(not_crossed(body_ids, plane));
     return split_result(shape, splitter);
 }
 

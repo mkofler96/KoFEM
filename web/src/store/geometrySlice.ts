@@ -9,7 +9,11 @@ import type { ModelState, SliceCreator } from "./modelStore";
 import { addSelection } from "./viewSlice";
 import { carryGroupsToMesh, remeshNotice } from "../lib/remeshGroups";
 import { modelShellRim } from "../lib/shellRim";
-import { assignFaceSize, faceSizesMatch } from "../lib/faceSizes";
+import {
+  faceSizesMatch,
+  removeFaceRefinement,
+  saveFaceRefinement,
+} from "../lib/faceSizes";
 import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
 import {
@@ -396,9 +400,6 @@ export interface GeometrySlice {
   setBodySuppressed(propertyId: number, suppressed: boolean): void;
   setBodyDiscretization(propertyId: number, disc: BodyDiscretization): void;
   setRegionMaxElementSize(propertyId: number, size: string): void;
-  // Clear every body's and region's own max element size, so the whole model
-  // meshes at the size in the Mesh settings.
-  clearRegionMaxElementSizes(): void;
   setRegionOptimizationRole(propertyId: number, role: OptimizationRole): void;
   // Make a region of a body with several regions a body of its own: its cut
   // then becomes an interface between two bodies.
@@ -412,12 +413,16 @@ export interface GeometrySlice {
   setMeshing(v: boolean): void;
   setMaxElementSize(size: string): void;
   setMinElementSize(size: string): void;
-  // Turning picking off drops the faces picked so far.
-  setFaceSizePicking(on: boolean): void;
+  // Pick faces for a refinement (KOF-517), starting from `faceIds` (the faces
+  // of the refinement being edited, or none for a new one).
+  startFaceSizePicking(faceIds: number[]): void;
+  // End the picking and drop the faces picked so far.
+  stopFaceSizePicking(): void;
   toggleFaceSizePick(faceId: number): void;
-  // Give the picked faces the element size `size` and end the picking.
-  addFaceSize(size: string): void;
-  removeFaceSize(index: number): void;
+  // Give the picked faces the element size `size`, as a new refinement (`key`
+  // null) or in place of the refinement `key` names, and end the picking.
+  saveFaceRefinement(key: number | null, size: string): void;
+  deleteFaceRefinement(key: number): void;
   setStepImportError(msg: string | null): void;
   // Replace the geometry with the result of an edit (a split): the new file and
   // its tessellation. The mesh, groups and results of the old geometry are
@@ -637,11 +642,6 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       if (size.trim() === "") delete prop.maxElementSize;
       else prop.maxElementSize = size;
     }),
-  clearRegionMaxElementSizes: () =>
-    set((s) => {
-      for (const prop of s.properties.filter(isCadBody))
-        delete prop.maxElementSize;
-    }),
   setRegionOptimizationRole: (propertyId, role) =>
     set((s) => {
       const prop = s.properties.find((p) => p.id === propertyId);
@@ -761,11 +761,16 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
     set((s) => {
       s.minElementSize = size;
     }),
-  setFaceSizePicking: (on) =>
+  startFaceSizePicking: (faceIds) =>
     set((s) => {
-      s.faceSizePicking = on;
-      if (on) s.splitPicking = false;
-      else s.faceSizePickIds = [];
+      s.faceSizePicking = true;
+      s.faceSizePickIds = [...faceIds];
+      s.splitPicking = false;
+    }),
+  stopFaceSizePicking: () =>
+    set((s) => {
+      s.faceSizePicking = false;
+      s.faceSizePickIds = [];
     }),
   toggleFaceSizePick: (faceId) =>
     set((s) => {
@@ -773,17 +778,20 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         ? s.faceSizePickIds.filter((id) => id !== faceId)
         : [...s.faceSizePickIds, faceId];
     }),
-  addFaceSize: (size) =>
+  saveFaceRefinement: (key, size) =>
     set((s) => {
-      s.faceSizes = assignFaceSize(s.faceSizes, s.faceSizePickIds, size);
+      s.faceSizes = saveFaceRefinement(
+        s.faceSizes,
+        key,
+        s.faceSizePickIds,
+        size,
+      );
       s.faceSizePickIds = [];
       s.faceSizePicking = false;
     }),
-  removeFaceSize: (index) =>
+  deleteFaceRefinement: (key) =>
     set((s) => {
-      if (index < 0 || index >= s.faceSizes.length)
-        throw new Error(`Cannot remove face size ${index}: there is none`);
-      s.faceSizes.splice(index, 1);
+      s.faceSizes = removeFaceRefinement(s.faceSizes, key);
     }),
   setStepImportError: (msg) =>
     set((s) => {

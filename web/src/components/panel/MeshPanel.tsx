@@ -3,34 +3,29 @@
 
 import { useModelStore } from "../../store/modelStore";
 import { useMesh } from "../../hooks/useMesh";
+import {
+  useMeshStatistics,
+  type MeshStatisticsReading,
+} from "../../hooks/useMeshStatistics";
+import type { BodyMeshStatistics } from "../../lib/meshStatistics";
 import { useEngineGate } from "../../store/engineStore";
 import {
-  isCadBody,
   meshSizesChanged,
   suppressionMismatch,
   type MeshSizes,
 } from "../../store/geometrySlice";
 import { estimateElementCount } from "../../lib/meshSizing";
-import { bodyGroupOf, solidName, solidsWithOwnSize } from "../../lib/regions";
-import { itemSelection } from "../../store/viewSlice";
-import type { Property } from "../../store/modelStore";
+import { listRefinements, type Refinement } from "../../lib/refinements";
+import { solidName } from "../../lib/regions";
+import { ADD_REFINEMENT, itemSelection } from "../../store/viewSlice";
 import type { GeometryMeasure } from "../../lib/meshSizing";
 import { LogSection } from "./LogSection";
 import { MeshOverlapCard } from "./MeshOverlapCard";
-import { FaceSizeSection } from "./FaceSizeSection";
-import { faceListLabel } from "../../lib/faceSizes";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "./Panel.module.css";
 
 type MeshText = (typeof meshMessages)["en"];
-
-// Bounding box of the import, as "x × y × z". Three significant digits keep a
-// 0.8 mm part and a 2400 mm weldment equally readable.
-function formatExtent({ dx, dy, dz }: GeometryMeasure): string {
-  const round = (value: number) => Number(value.toPrecision(3)).toString();
-  return `${round(dx)} × ${round(dy)} × ${round(dz)}`;
-}
 
 // Rough element count the current max size implies, as "12K"/"1.2M" — the size
 // fields are unbounded, so this is what tells the user a value is about to cost
@@ -45,58 +40,32 @@ function formatEstimate(measure: GeometryMeasure, size: string): string | null {
   return `${Math.round(count)}`;
 }
 
+function formatNumber(value: number, intlTag: string): string {
+  return value.toLocaleString(intlTag, { maximumSignificantDigits: 3 });
+}
+
+// Mass from tonnes (the app's N·mm·t system) in kg, or in g below 1 kg.
+function formatMass(tonnes: number, intlTag: string): string {
+  const kg = tonnes * 1000;
+  return kg >= 1
+    ? `${formatNumber(kg, intlTag)} kg`
+    : `${formatNumber(kg * 1000, intlTag)} g`;
+}
+
 function formatSizes({ max, min }: MeshSizes, text: MeshText): string {
   return text.sizes(String(max), String(min));
 }
 
-// Whether the model has more than one body or region. Only then do sizes per
-// body matter next to the global one: a single body just meshes at its size.
-function hasSeveralSolids(properties: Property[]): boolean {
-  return properties.filter(isCadBody).length > 1;
-}
-
-// A solid of a body a split cut into several regions; otherwise the solid is
-// the whole body.
-function isRegion(properties: Property[], solidId: number): boolean {
-  return bodyGroupOf(properties, solidId).regions.length > 1;
-}
-
-// What Apply to all changes, in the words the model tree uses: "1 body: Body 2",
-// "2 regions: Body 1 · Region 1, Body 1 · Region 2". Past three names the rest
-// is a count, so the note stays one or two lines.
-function describeSolids(
-  properties: Property[],
-  solids: Property[],
-  text: MeshText,
-): string {
-  const names = solids.map((p) => solidName(properties, p.id));
-  const regions = solids.filter((p) => isRegion(properties, p.id)).length;
-  const bodies = names.length - regions;
-  const plural = names.length > 1;
-  const noun =
-    regions === 0
-      ? plural
-        ? text.severalBodies
-        : text.oneBody
-      : bodies === 0
-        ? plural
-          ? text.severalRegions
-          : text.oneRegion
-        : text.bodiesAndRegions;
-  const shown = names.slice(0, 3).join(", ");
-  const rest = names.length > 3 ? text.andMore(names.length - 3) : "";
-  return text.changesSolids(names.length, noun, `${shown}${rest}`);
-}
-
-// The Mesh entry of the model tree. Before there is a mesh it is the mesh
-// settings and a Generate action; once there is one it is that mesh — what it
-// is, the settings it answers to, and a Regenerate action that applies them.
+// The Mesh entry of the model tree: the mesh's size, its settings and
+// refinements with the Generate (or Regenerate) action right below them, then
+// the numbers of each meshed body.
 export function MeshPanel() {
   const hasMesh = useModelStore((s) => s.nodes.length > 0);
   const remeshNotice = useModelStore((s) => s.remeshNotice);
   const setRemeshNotice = useModelStore((s) => s.setRemeshNotice);
   const { stepSurface, isMeshing, meshError, setMeshError, logs, ...mesh } =
     useMesh();
+  const statistics = useMeshStatistics();
   const text = useT(meshMessages);
 
   return (
@@ -113,7 +82,7 @@ export function MeshPanel() {
         minElementSize={mesh.minElementSize}
       />
 
-      {hasMesh && <MeshSummary />}
+      {hasMesh && <MeshCounts />}
 
       {stepSurface ? (
         <MeshSettings hasMesh={hasMesh} isMeshing={isMeshing} mesh={mesh} />
@@ -127,6 +96,8 @@ export function MeshPanel() {
       ) : (
         <div className={styles.empty}>{text.noMesh}</div>
       )}
+
+      {hasMesh && <BodyStatistics statistics={statistics} />}
 
       {remeshNotice && (
         <div className={styles.inlineForm} data-testid="remesh-notice">
@@ -147,92 +118,25 @@ export function MeshPanel() {
   );
 }
 
-// What the current mesh is: its size and the element sizes it was made with.
-function MeshSummary() {
+function MeshCounts() {
   const nodeCount = useModelStore((s) => s.nodes.length);
   const elementCount = useModelStore((s) => s.elements.length);
-  const meshSizes = useModelStore((s) => s.meshSizes);
-  const properties = useModelStore((s) => s.properties);
-  const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const text = useT(meshMessages);
   const intlTag = useIntlTag();
-  const editable = hasSeveralSolids(properties);
-  // A region's size is edited on its own tree entry; a body of one region has
-  // only the body entry.
-  const openSolid = (id: number) =>
-    selectTreeNode(
-      isRegion(properties, id)
-        ? itemSelection("geometry", "region", id)
-        : itemSelection("geometry", "body", bodyGroupOf(properties, id).body),
-    );
   return (
-    <div data-testid="mesh-summary">
-      <div className={styles.statRow}>
-        <span className={styles.statKey}>{text.nodes}</span>
-        <span className={styles.statVal}>
+    <div className={styles.statTiles} data-testid="mesh-summary">
+      <div className={styles.statTile}>
+        <span className={styles.statTileKey}>{text.nodes}</span>
+        <span className={styles.statTileVal}>
           {nodeCount.toLocaleString(intlTag)}
         </span>
       </div>
-      <div className={styles.statRow}>
-        <span className={styles.statKey}>{text.elements}</span>
-        <span className={styles.statVal}>
+      <div className={styles.statTile}>
+        <span className={styles.statTileKey}>{text.elements}</span>
+        <span className={styles.statTileVal}>
           {elementCount.toLocaleString(intlTag)}
         </span>
       </div>
-      {meshSizes && (
-        <div className={styles.statRow}>
-          <span className={styles.statKey}>{text.madeWith}</span>
-          <span className={styles.statVal} data-testid="mesh-made-with">
-            {formatSizes(meshSizes, text)}
-          </span>
-        </div>
-      )}
-      {meshSizes &&
-        Object.entries(meshSizes.regions)
-          .filter(([id]) => properties.some((p) => p.id === Number(id)))
-          .map(([key, size]) => {
-            const id = Number(key);
-            const name = solidName(properties, id);
-            return (
-              <div key={id} className={styles.statRow}>
-                <span className={styles.statKey}>{name}</span>
-                <span className={styles.statValWithAction}>
-                  <span
-                    className={styles.statVal}
-                    data-testid={`mesh-region-size-${id}`}
-                  >
-                    {text.maxSize(String(size))}
-                  </span>
-                  {editable && (
-                    <button
-                      className={styles.iconBtn}
-                      data-testid={`mesh-region-edit-${id}`}
-                      title={text.editElementSize(name)}
-                      aria-label={text.editElementSize(name)}
-                      onClick={() => openSolid(id)}
-                    >
-                      ✎
-                    </button>
-                  )}
-                </span>
-              </div>
-            );
-          })}
-      {meshSizes &&
-        Object.entries(meshSizes.faces).map(([key, size]) => {
-          const id = Number(key);
-          return (
-            <div key={`face-${id}`} className={styles.statRow}>
-              <span className={styles.statKey}>{faceListLabel([id])}</span>
-              <span
-                className={styles.statVal}
-                data-testid={`mesh-face-size-${id}`}
-              >
-                {text.maxSize(String(size))}
-              </span>
-            </div>
-          );
-        })}
     </div>
   );
 }
@@ -242,9 +146,9 @@ type MeshControls = Omit<
   "stepSurface" | "isMeshing" | "meshError" | "setMeshError" | "logs"
 >;
 
-// The mesh settings and the action that applies them: Generate before there is
-// a mesh, Regenerate after — highlighted, with the reason, once the settings or
-// the bodies no longer match the mesh.
+// The settings, refinements and the action that applies them: Generate before
+// there is a mesh, Regenerate after — highlighted, with the reason, once the
+// settings, the refinements or the bodies no longer match the mesh.
 function MeshSettings({
   hasMesh,
   isMeshing,
@@ -259,9 +163,6 @@ function MeshSettings({
   const properties = useModelStore((s) => s.properties);
   const meshSuppressedIds = useModelStore((s) => s.meshSuppressedIds);
   const faceSizes = useModelStore((s) => s.faceSizes);
-  const clearRegionMaxElementSizes = useModelStore(
-    (s) => s.clearRegionMaxElementSizes,
-  );
   const engine = useEngineGate();
   const text = useT(meshMessages);
   const {
@@ -289,81 +190,56 @@ function MeshSettings({
     bodies.stillMeshed.length > 0 || bodies.missing.length > 0;
   const estimate =
     geometryMeasure && formatEstimate(geometryMeasure, maxElementSize);
-  // Bodies and regions with a size of their own ignore the max size here;
-  // a single body is left as it is.
-  const ownSize = hasSeveralSolids(properties)
-    ? solidsWithOwnSize(properties)
-    : [];
 
   return (
-    <>
-      <div className={styles.sectionLabel}>{text.meshSettings}</div>
-      {geometryMeasure && (
-        <div className={styles.hint} data-testid="geometry-extent">
-          {text.modelExtent(formatExtent(geometryMeasure))}
-          {estimate && text.elementEstimate(estimate)}
-        </div>
-      )}
-      <div className={styles.formRow}>
-        <span className={styles.formLabel}>{text.maxElementSize}</span>
-        <input
-          className={styles.formInput}
-          data-testid="max-element-size"
-          type="number"
-          step="any"
+    <section className={styles.meshSection}>
+      <div className={styles.sectionHead}>
+        <h2 className={styles.sectionTitle}>{text.settings}</h2>
+        {estimate && (
+          <span className={styles.sectionAside} data-testid="mesh-estimate">
+            {text.elementsEstimate(estimate)}
+          </span>
+        )}
+      </div>
+      <div className={styles.sizeGrid}>
+        <SizeField
+          label={text.maxSizeLabel}
+          testId="max-element-size"
           value={maxElementSize}
           disabled={isMeshing}
-          onChange={(e) => setMaxElementSize(e.target.value)}
-          title={text.maxElementSizeTip}
+          tip={text.maxElementSizeTip}
+          onChange={setMaxElementSize}
         />
-        <span className={styles.toleranceUnit}>mm</span>
-      </div>
-      {ownSize.length > 0 && (
-        <div className={styles.applyAll}>
-          <button
-            className={styles.applyAllBtn}
-            data-testid="mesh-size-apply-all"
-            disabled={isMeshing}
-            title={text.applyToAllBodiesTip}
-            onClick={clearRegionMaxElementSizes}
-          >
-            {text.applyToAllBodies}
-          </button>
-          <span
-            className={styles.applyAllNote}
-            data-testid="mesh-size-apply-all-note"
-          >
-            {describeSolids(properties, ownSize, text)}
-          </span>
-        </div>
-      )}
-      <div className={styles.formRow}>
-        <span className={styles.formLabel}>{text.minElementSize}</span>
-        <input
-          className={styles.formInput}
-          data-testid="min-element-size"
-          type="number"
-          step="any"
+        <SizeField
+          label={text.minSizeLabel}
+          testId="min-element-size"
           value={minElementSize}
           disabled={isMeshing}
-          onChange={(e) => setMinElementSize(e.target.value)}
-          title={text.minElementSizeTip}
+          tip={text.minElementSizeTip}
+          onChange={setMinElementSize}
         />
-        <span className={styles.toleranceUnit}>mm</span>
       </div>
-      <div className={styles.formRow}>
-        <span className={styles.formLabel}>{text.elementOrder}</span>
-        <select
-          className={styles.formSelect}
-          value={elementOrder}
-          onChange={(e) => setElementOrder(Number(e.target.value))}
-          title={text.elementOrderTip}
-        >
-          <option value={1}>{text.linear}</option>
-          <option value={2}>{text.quadratic}</option>
-        </select>
+      <div className={styles.fieldLabel}>{text.elementOrder}</div>
+      <div
+        className={styles.segToggle}
+        role="group"
+        aria-label={text.elementOrder}
+        title={text.elementOrderTip}
+      >
+        {[1, 2].map((order) => (
+          <button
+            key={order}
+            type="button"
+            data-testid={`element-order-${order}`}
+            className={`${styles.segBtn} ${elementOrder === order ? styles.segBtnActive : ""}`}
+            aria-pressed={elementOrder === order}
+            onClick={() => setElementOrder(order)}
+          >
+            {order === 1 ? text.orderLinear : text.orderQuadratic}
+          </button>
+        ))}
       </div>
-      <FaceSizeSection disabled={isMeshing} />
+      <RefinementList />
       {sizesChanged && meshSizes && (
         <p className={styles.formNote} data-testid="mesh-sizes-changed">
           {text.sizesChanged(formatSizes(meshSizes, text))}
@@ -393,6 +269,179 @@ function MeshSettings({
             ? text.regenerateMesh
             : text.generateMesh}
       </button>
-    </>
+    </section>
+  );
+}
+
+function SizeField({
+  label,
+  testId,
+  value,
+  disabled,
+  tip,
+  onChange,
+}: {
+  label: string;
+  testId: string;
+  value: string;
+  disabled: boolean;
+  tip: string;
+  onChange(value: string): void;
+}) {
+  return (
+    <label className={styles.sizeField} title={tip}>
+      {label}
+      <span className={styles.unitInput}>
+        <input
+          className={styles.unitInputField}
+          data-testid={testId}
+          type="number"
+          step="any"
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <span className={styles.unitSuffix}>mm</span>
+      </span>
+    </label>
+  );
+}
+
+// The refinements (KOF-517), counted from the start: one row each, opening it,
+// and + Add refinement.
+function RefinementList() {
+  const faceSizes = useModelStore((s) => s.faceSizes);
+  const properties = useModelStore((s) => s.properties);
+  const selectTreeNode = useModelStore((s) => s.selectTreeNode);
+  const text = useT(meshMessages);
+  const refinements = listRefinements(faceSizes, properties);
+
+  const open = (r: Refinement) =>
+    selectTreeNode(
+      r.kind === "face"
+        ? itemSelection("mesh", "faceRefinement", r.key)
+        : itemSelection("mesh", "bodyRefinement", r.solidId),
+    );
+
+  return (
+    <div className={styles.refineList} data-testid="mesh-refinements">
+      <div className={styles.refineHead}>
+        <span className={styles.fieldLabel}>
+          {text.refinements}
+          <span
+            className={styles.countBadge}
+            data-testid="mesh-refinement-count"
+          >
+            {refinements.length}
+          </span>
+        </span>
+        <button
+          type="button"
+          className={styles.linkBtn}
+          data-testid="mesh-refinement-add"
+          onClick={() => selectTreeNode(ADD_REFINEMENT)}
+        >
+          + {text.addRefinement}
+        </button>
+      </div>
+      {refinements.map((r) => (
+        <button
+          key={r.kind === "face" ? `face-${r.key}` : `body-${r.solidId}`}
+          type="button"
+          className={styles.refineRow}
+          data-testid={
+            r.kind === "face"
+              ? `mesh-refinement-face-${r.key}`
+              : `mesh-refinement-body-${r.solidId}`
+          }
+          onClick={() => open(r)}
+        >
+          <span>
+            {r.kind === "face"
+              ? text.faceCount(r.faceIds.length)
+              : solidName(properties, r.solidId)}
+          </span>
+          <span className={styles.refineRowSize}>{text.sizeMm(r.size)} ›</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Each meshed body's mean edge, volume and mass (KOF-497). A body without a
+// density says so instead of showing a mass of zero.
+function BodyStatistics({
+  statistics,
+}: {
+  statistics: MeshStatisticsReading | null;
+}) {
+  const properties = useModelStore((s) => s.properties);
+  const text = useT(meshMessages);
+  const intlTag = useIntlTag();
+  if (statistics === null) return null;
+  if (statistics.kind === "unreadable")
+    return (
+      <p className={styles.formNote} data-testid="mesh-statistics-error">
+        {text.statisticsUnreadable(statistics.reason)}
+      </p>
+    );
+  return (
+    <section className={styles.meshSection}>
+      <h2 className={styles.sectionTitle}>{text.bodies}</h2>
+      <table className={styles.bodyTable}>
+        <thead>
+          <tr>
+            <th scope="col">{text.body}</th>
+            <th scope="col" title={text.meanEdgeTip}>
+              {text.meanEdge}
+            </th>
+            <th scope="col">{text.volume}</th>
+            <th scope="col">{text.mass}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {statistics.bodies.map((body) => (
+            <BodyRow
+              key={body.body}
+              name={solidName(properties, body.body)}
+              statistics={body}
+              intlTag={intlTag}
+              text={text}
+            />
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function BodyRow({
+  name,
+  statistics: { body, meanEdgeLength, volume, mass },
+  intlTag,
+  text,
+}: {
+  name: string;
+  statistics: BodyMeshStatistics;
+  intlTag: string;
+  text: MeshText;
+}) {
+  return (
+    <tr>
+      <th scope="row">{name}</th>
+      <td data-testid={`mesh-body-${body}-edge`}>
+        {formatNumber(meanEdgeLength, intlTag)} mm
+      </td>
+      <td data-testid={`mesh-body-${body}-volume`}>
+        {formatNumber(volume / 1000, intlTag)} cm³
+      </td>
+      <td
+        data-testid={`mesh-body-${body}-mass`}
+        className={mass === null ? styles.noDensity : undefined}
+        title={mass === null ? text.noDensityTip : undefined}
+      >
+        {mass === null ? text.noDensity : formatMass(mass, intlTag)}
+      </td>
+    </tr>
   );
 }

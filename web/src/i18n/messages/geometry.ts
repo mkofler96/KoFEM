@@ -345,22 +345,6 @@ export const geometryMessages = defineMessages({
     es: "Tamaño máx. de elemento",
     pt: "Tamanho máx. do elemento",
   },
-  regionSizeTip: {
-    en: "Max element size for this region, in mm. Leave blank to use the size in the Mesh settings. It may be finer or coarser than that size.",
-    de: "Maximale Elementgröße für diesen Bereich in mm. Leer lassen, um die Größe aus den Netzeinstellungen zu verwenden. Sie darf feiner oder gröber als diese sein.",
-    fr: "Taille maximale d'élément pour cette région, en mm. Laissez vide pour utiliser la taille des réglages de maillage. Elle peut être plus fine ou plus grossière que celle-ci.",
-    it: "Dimensione massima degli elementi per questa regione, in mm. Lascia vuoto per usare la dimensione delle impostazioni mesh. Può essere più fine o più grossolana di quella.",
-    es: "Tamaño máximo de elemento para esta región, en mm. Déjalo vacío para usar el tamaño de los ajustes de malla. Puede ser más fino o más grueso que ese tamaño.",
-    pt: "Tamanho máximo do elemento para esta região, em mm. Deixe em branco para usar o tamanho das configurações de malha. Pode ser mais fino ou mais grosso que esse tamanho.",
-  },
-  meshSettingPlaceholder: {
-    en: (size: string) => `${size} (mesh setting)`,
-    de: (size: string) => `${size} (Netzeinstellung)`,
-    fr: (size: string) => `${size} (réglage du maillage)`,
-    it: (size: string) => `${size} (impostazione mesh)`,
-    es: (size: string) => `${size} (ajuste de malla)`,
-    pt: (size: string) => `${size} (configuração da malha)`,
-  },
   optimization: {
     en: "Optimization",
     de: "Optimierung",
@@ -666,6 +650,14 @@ export const geometryMessages = defineMessages({
     it: "Lo taglia in due regioni dello stesso corpo. Restano collegate al taglio e partono con queste impostazioni; modifica poi ogni regione.",
     es: "Lo corta en dos regiones del mismo cuerpo. Siguen conectadas en el corte y empiezan con estos ajustes; cambia cada región después.",
     pt: "Corta isto em duas regiões do mesmo corpo. Elas continuam conectadas no corte e começam com estas configurações; altere cada região depois.",
+  },
+  splitBodyRegionsHint: {
+    en: "Cuts each region the plane crosses in two. The pieces stay regions of this body, connected at the cuts, with the settings of the region they came from.",
+    de: "Teilt jeden Bereich, den die Ebene schneidet, in zwei. Die Stücke bleiben Bereiche dieses Körpers, an den Schnitten verbunden, mit den Einstellungen des Bereichs, aus dem sie stammen.",
+    fr: "Coupe en deux chaque région que le plan traverse. Les morceaux restent des régions de ce corps, liées aux coupes, avec les réglages de la région dont ils proviennent.",
+    it: "Taglia in due ogni regione attraversata dal piano. I pezzi restano regioni di questo corpo, collegate ai tagli, con le impostazioni della regione da cui provengono.",
+    es: "Corta en dos cada región que cruza el plano. Las piezas siguen siendo regiones de este cuerpo, conectadas en los cortes, con los ajustes de la región de la que vienen.",
+    pt: "Corta em duas cada região que o plano atravessa. As peças continuam regiões deste corpo, conectadas nos cortes, com as configurações da região de onde vieram.",
   },
   splitWithPlane: {
     en: "✂ Split with a plane…",

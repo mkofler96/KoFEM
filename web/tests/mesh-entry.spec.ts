@@ -80,9 +80,6 @@ test("the mesh entry shows settings first, then the mesh with Regenerate (KOF-25
   );
   await expect(page.getByTestId("tree-mesh-1")).toContainText("4 nodes");
   await expect(page.getByTestId("tree-add-mesh")).toHaveCount(0);
-  await expect(page.getByTestId("mesh-made-with")).toHaveText(
-    "max 0.2 mm, min 0.02 mm",
-  );
   await expect(page.getByTestId("mesh-generate")).toHaveText(/Regenerate mesh/);
   await expect(page.getByTestId("mesh-sizes-changed")).toHaveCount(0);
 

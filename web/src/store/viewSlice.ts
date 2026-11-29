@@ -52,6 +52,10 @@ export type TreeItemKind =
   | "interface"
   | "material"
   | "mesh"
+  // Mesh refinements (KOF-517), under the mesh: a face refinement's id is its
+  // lowest face id (lib/faceSizes), a body refinement's the CAD solid's id.
+  | "faceRefinement"
+  | "bodyRefinement"
   | "bc"
   | "load"
   | "tie"
@@ -78,13 +82,16 @@ export const TEMPERATURE_ITEM_ID = 1;
 export type BoundaryKind =
   "bc" | "load" | "tie" | "contact" | "coupling" | "temperature";
 
+// What a "+ Add" entry creates: a boundary object, or under Mesh a refinement.
+export type AddKind = BoundaryKind | "refinement";
+
 export type TreeTarget =
   // created: the object was just made by its "+ Add" form, so its view opens
   // on the saved object rather than on its editor.
   | { type: "item"; kind: TreeItemKind; id: number; created?: boolean }
   // kind null: the creation form of the group, or for Boundary conditions the
   // type chooser before a type is picked.
-  | { type: "add"; kind: BoundaryKind | null };
+  | { type: "add"; kind: AddKind | null };
 
 export interface TreeSelection {
   group: TreeGroup;
@@ -119,6 +126,20 @@ export function addSelection(group: TreeGroup): TreeSelection {
   return { group, target: { type: "add", kind: null } };
 }
 
+// Mesh → + Add refinement: the new-refinement form.
+export const ADD_REFINEMENT: TreeSelection = {
+  group: "mesh",
+  target: { type: "add", kind: "refinement" },
+};
+
+// Where a refinement's Save, Cancel and Delete return to: the mesh, or the
+// new-mesh settings before there is one.
+export function meshSelection(hasMesh: boolean): TreeSelection {
+  return hasMesh
+    ? itemSelection("mesh", "mesh", MESH_ITEM_ID)
+    : addSelection("mesh");
+}
+
 // Which representation a tree group works on: the CAD geometry while shaping
 // the model (bodies, Booleans, the split tool, materials), the FEM mesh from
 // meshing on. Crossing between the two switches the viewport (see
@@ -139,9 +160,7 @@ export function modeSelection(mode: AppMode, s: ModelState): TreeSelection {
   };
   switch (mode) {
     case "geometry":
-      return s.nodes.length > 0
-        ? itemSelection("mesh", "mesh", MESH_ITEM_ID)
-        : addSelection("mesh");
+      return meshSelection(s.nodes.length > 0);
     case "constraints":
       return addSelection("boundary");
     case "solve":
@@ -167,8 +186,9 @@ export function applyTreeSelection(
   selection: TreeSelection,
 ): void {
   s.treeSelection = selection;
-  // Face sizes are picked from the Mesh settings; opening anything else ends
-  // the picking. Hiding the panel (on a phone, to see the view) does not.
+  // Faces are picked in a refinement's panel, which starts the picking;
+  // opening anything else ends it. Hiding the panel (on a phone, to see the
+  // view) does not.
   s.faceSizePicking = false;
   s.faceSizePickIds = [];
   const { target } = selection;

@@ -120,6 +120,7 @@ impl FemError {
             | Self::ConnectivityLength { .. }
             | Self::ReactionInput { .. }
             | Self::ReportField { .. }
+            | Self::BoundarySummary { .. }
             | Self::ReducedSystem
             | Self::DofOutOfRange { .. }
             | Self::ConstraintValueCount { .. }
@@ -128,6 +129,7 @@ impl FemError {
             | Self::AmgInput { .. }
             | Self::SectionInput { .. }
             | Self::StatisticsInput { .. }
+            | Self::MeshStatisticsInput { .. }
             | Self::SafetyFactorInput { .. }
             | Self::RigidBodyInput { .. }
             | Self::TriangleArrayLength { .. }

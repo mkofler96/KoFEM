@@ -69,7 +69,7 @@ test("the status bar describes the face picked for a mesh face size @pipeline", 
   await expect(bar).toContainText(/\d+ nodes.*\d+ CTETRA/);
   await expect(bar).not.toContainText("fixed");
 
-  await page.getByTestId("face-size-pick").click();
+  await page.getByTestId("mesh-refinement-add").click();
   await expect(bar).not.toContainText(/\d+ nodes/);
 
   await lookFrom(page, [1, 0.3, 0.3]);

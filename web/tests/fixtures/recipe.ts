@@ -759,23 +759,21 @@ async function meshIt(
   mesh: MeshStep,
 ): Promise<void> {
   await openTree(page, entry);
-  // Face sizes (KOF-394): pick the faces, type the size, Set size.
+  // Face sizes (KOF-394) as refinements (KOF-517): + Add refinement, pick the
+  // faces, type the size, Save.
   for (const local of mesh.localSizes ?? []) {
-    await page.getByTestId("face-size-pick").click();
+    await page.getByTestId("mesh-refinement-add").click();
     for (const face of local.faces) await clickFace(page, face.at, "faceSize");
-    await page.getByTestId("face-size-input").fill(String(local.size));
-    await page.getByTestId("face-size-add").click();
+    await page.getByTestId("refinement-size").fill(String(local.size));
+    await page.getByTestId("refinement-save").click();
+    await expect(page.getByTestId("mesh-refinement-add")).toBeVisible();
   }
   await page.getByTestId("max-element-size").fill(String(mesh.maxElementSize));
   // The import suggests its own minimum, so the recipe's is typed like the max.
   await page
     .getByTestId("min-element-size")
     .fill(String(minElementSizeOf(mesh)));
-  await page
-    .getByText("Element order", { exact: true })
-    .locator("..")
-    .locator("select")
-    .selectOption(String(mesh.order));
+  await page.getByTestId(`element-order-${mesh.order}`).click();
   await page.getByTestId("mesh-generate").click();
   await expect
     .poll(() =>

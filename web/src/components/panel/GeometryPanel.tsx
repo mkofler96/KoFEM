@@ -188,10 +188,6 @@ function BodyDetail({ id }: { id: number }) {
   const meshSuppressedIds = useModelStore((s) => s.meshSuppressedIds);
   const nodeCount = useModelStore((s) => s.nodes.length);
   const interfaces = useModelStore((s) => s.interfaces);
-  const globalMaxSize = useModelStore((s) => s.maxElementSize);
-  const setRegionMaxElementSize = useModelStore(
-    (s) => s.setRegionMaxElementSize,
-  );
   const setRegionOptimizationRole = useModelStore(
     (s) => s.setRegionOptimizationRole,
   );
@@ -333,20 +329,6 @@ function BodyDetail({ id }: { id: number }) {
           {shellRouteText(route, text)}
         </p>
       )}
-      <div className={styles.formRow} title={text.regionSizeTip}>
-        <span className={styles.formLabel}>{text.maxElementSize}</span>
-        <input
-          className={styles.formInput}
-          data-testid={`region-max-size-${prop.id}`}
-          type="number"
-          step="any"
-          // An empty field is how "use the global size" is shown.
-          value={prop.maxElementSize ?? ""}
-          placeholder={text.meshSettingPlaceholder(globalMaxSize)}
-          onChange={(e) => setRegionMaxElementSize(prop.id, e.target.value)}
-        />
-        <span className={styles.toleranceUnit}>mm</span>
-      </div>
       <div className={styles.formRow} title={text.roleTip}>
         <span className={styles.formLabel}>{text.optimization}</span>
         <select
@@ -391,7 +373,7 @@ function BodyDetail({ id }: { id: number }) {
           {text.promoteToBody}
         </button>
       )}
-      {!suppressed && <SplitSection bodyId={prop.id} />}
+      {!suppressed && <SplitSection solidIds={[prop.id]} ofRegions={false} />}
     </>
   );
 }
@@ -457,6 +439,14 @@ function RegionedBody({ group }: { group: BodyGroup }) {
           {text.regionName(k + 1)}
         </button>
       ))}
+      {!suppressed && (
+        <SplitSection
+          solidIds={group.regions
+            .filter((r) => r.suppressed !== true)
+            .map((r) => r.id)}
+          ofRegions
+        />
+      )}
     </>
   );
 }

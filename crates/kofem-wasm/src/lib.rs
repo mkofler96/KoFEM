@@ -10,13 +10,16 @@
 //! credit and BSD-3-Clause terms are retained in `../kofem-fem/NOTICE.md` and
 //! `../kofem-fem/LICENSE-MFEM`, also shipped beside the generated WASM module.
 
+mod boundary_summary;
 mod contact;
 mod convergence;
 mod failure;
 mod field;
 mod large_deformation;
+mod mesh_statistics;
 mod mixed;
 mod outline;
+mod quality;
 mod report;
 mod rigid_body;
 mod section;
@@ -27,6 +30,10 @@ mod stiffness;
 mod tie;
 mod topology;
 
+pub use boundary_summary::{
+    force_summary, moment_summary, pressure_summary, selected_area, ForceSummary, MomentSummary,
+    PressureSummary, SelectedArea,
+};
 pub use contact::{ContactPairs, ContactRun, ContactSolution};
 pub use convergence::{
     clamped_free_wedge_exponent, extrapolate_to_zero_size, fit_convergence_rate,
@@ -35,8 +42,10 @@ pub use convergence::{
 pub use failure::{record_panics, take_panic_message};
 pub use field::{check_field_expression, evaluate_field_expression};
 pub use large_deformation::{LargeDeformationRun, LargeDeformationSolution};
+pub use mesh_statistics::{mesh_body_statistics, MeshBodyStatistics};
 pub use mixed::MixedModel;
 pub use outline::{outer_faces, unique_edges, MeshOuterFaces};
+pub use quality::{tet_quality, TetMeshQuality};
 pub use report::report_stats;
 pub use rigid_body::{free_rigid_motions_js, FreeMotions};
 pub use shell::ShellModel;
