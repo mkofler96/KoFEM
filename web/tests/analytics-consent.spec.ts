@@ -156,6 +156,7 @@ test.describe("consent", () => {
     await setConsent(page, "granted");
     await page.goto("/app/");
     await expect.poll(() => eventNames(page)).toContain("solver_opened");
+    await startEmptyAnalysis(page);
     await page.evaluate(() => {
       for (const cookie of ["_ga=GA1.1.123.456", "_ga_TEST000000=GS1.1.789"])
         document.cookie = `${cookie}; path=/`;

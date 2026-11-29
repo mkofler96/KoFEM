@@ -231,7 +231,8 @@ test("?example= with an invalid id is rejected without a fetch", async ({
 
   // A slash fails the /^[\w-]+$/ guard, so no request is made.
   await page.goto("/app/?example=..%2Fsecret");
-  await expect(page.locator("nav")).toBeVisible();
+  // Nothing opens, so the workspace stays on the start screen.
+  await expect(page.getByTestId("start-screen")).toBeVisible();
 
   await expect.poll(() => dialogMessage).toContain("Invalid example id");
   // The model stays empty — nothing was loaded.
@@ -248,7 +249,8 @@ test("?example= with an unknown id surfaces a clear load error", async ({
   });
 
   await page.goto("/app/?example=does-not-exist");
-  await expect(page.locator("nav")).toBeVisible();
+  // Nothing opens, so the workspace stays on the start screen.
+  await expect(page.getByTestId("start-screen")).toBeVisible();
 
   await expect.poll(() => dialogMessage).toContain("Could not load example");
   expect((await readStore(page)).nodes).toBe(0);
@@ -326,9 +328,7 @@ test("a mesh without geometry says it cannot be re-meshed", async ({
   const { writeFile } = await import("node:fs/promises");
   await writeFile(file, withoutGeometry(await original.text()));
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file);
+  await page.getByTestId("load-analysis-input").setInputFiles(file);
   await expect
     .poll(async () => (await readStore(page)).nodes)
     .toBeGreaterThan(0);

@@ -68,9 +68,7 @@ test("touching bodies list a bonded interface that opens, highlights and survive
   expect(fs.readFileSync(file, "utf8")).toContain("KoFEM");
 
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file);
+  await page.getByTestId("load-analysis-input").setInputFiles(file);
   await expect(page.getByTestId("tree-interface-1")).toContainText(
     "Body 1 ↔ Body 2",
   );

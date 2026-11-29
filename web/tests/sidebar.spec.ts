@@ -163,6 +163,7 @@ test("the tree opens one entry at a time in the panel", async ({ page }) => {
 
 test("saving a new material selects it", async ({ page }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page.getByTestId("tree-add-materials").click();
   await page
     .getByTestId("material-color")

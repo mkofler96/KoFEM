@@ -272,9 +272,7 @@ test("a saved cantilever keeps its element order and hand check", async ({
 
   // Reopened in a fresh session: still quadratic, still checked.
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file);
+  await page.getByTestId("load-analysis-input").setInputFiles(file);
   await expect
     .poll(async () => (await readModel(page)).modelName)
     .toBe("Cantilever beam under tip load");

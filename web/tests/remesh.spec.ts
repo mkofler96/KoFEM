@@ -158,6 +158,7 @@ test("re-meshing without the original STEP shows an actionable banner (issue #25
       }
     ).__kofemStore;
     store.setState({
+      hasStarted: true,
       mode: "geometry",
       nodes: [
         { id: 0, x: 0, y: 0, z: 0 },
