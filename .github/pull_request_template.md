@@ -10,8 +10,6 @@ Fixes KOF-
 
 <!-- kofem-pr-head: FULL_HEAD_SHA -->
 
-<!-- The review HTML in the Linear issue's Resources (see the pr skill). Put the full head SHA above and update it on every push. -->
-
 `kof-nn-review-<short sha>.html` in [KOF-nn](https://linear.app/kofem/issue/KOF-nn)'s Resources.
 
 ## Key Changes
@@ -27,5 +25,5 @@ Fixes KOF-
 - [ ] **No silent fallbacks** — no code path in this PR substitutes a plausible default (`x ?? someValue`, `x || someValue`, `parseFloat(x) || n`, empty `catch`, no-op stub) when data is missing, invalid, or mismatched, instead of raising a clear error. Genuinely optional fields carry an `eslint-disable` comment with a justification.
 - [ ] Every input accepted by the UI or an API is actually consumed downstream
 - [ ] All applicable solver paths covered (solid / shell / coupled), or N/A
-- [ ] Review HTML for the current head is in the Linear issue's Resources and referenced above
+- [ ] Review HTML for the current head is in the Linear issue's Resources and referenced above, or N/A with the reason
 - [ ] **UI change:** the review HTML holds before/after screenshots at desktop and phone width, or N/A

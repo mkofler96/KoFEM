@@ -34,10 +34,17 @@ the Evidence, and judge the risk from Merge Danger, before opening the diff.
    must hold before/after screenshots taken with Playwright (the `run` skill,
    or `web/tests/*.spec.ts` patterns) at desktop and phone width (about 1440
    and 390 px), the "before" from `develop`. Look at each screenshot; they
-   have found layout bugs that the tests did not.
+   have found layout bugs that the tests did not. Two cases change the PR's
+   `## Interactive review` section, and both mark its checklist item N/A
+   with the reason:
+   - **No Linear issue:** there is nowhere to upload the page. Delete the
+     section and give the evidence in the PR body alone.
+   - **Upload failed or the Linear tools are missing:** replace the section's
+     marker and filename line with `Not uploaded: <reason>`, and send the
+     file to the user so they can attach it.
 5. Write the body with the template below and open the PR against `develop`.
    Title: imperative, user-facing, no issue key. Do not touch `CHANGELOG.md`.
-   Do not open the PR until step 4 is done.
+   Open it only once step 4 is done, including either case above.
 6. **After every push**, update the `kofem-pr-head` marker to the new head
    SHA; the Desk refuses a review whose marker is stale. If the evidence
    changed, publish a new revision of the HTML first.
@@ -97,7 +104,7 @@ Fixes KOF-nn
 - [ ] **No silent fallbacks** — no code path substitutes a plausible default when data is missing, invalid, or mismatched, instead of raising a clear error.
 - [ ] Every input accepted by the UI or an API is actually consumed downstream
 - [ ] All applicable solver paths covered (solid / shell / coupled), or N/A
-- [ ] Review HTML for the current head is in the Linear issue's Resources and referenced above
+- [ ] Review HTML for the current head is in the Linear issue's Resources and referenced above, or N/A with the reason
 - [ ] **UI change:** the review HTML holds before/after screenshots at desktop and phone width, or N/A
 ~~~
 
@@ -310,9 +317,7 @@ Desk already shows. It is the only evidence record on the issue.
    - `create_attachment_from_upload` with the returned `assetUrl`, the issue,
      and the exact filename as the title.
 
-   If the Linear tools are unavailable or the upload fails, say so in the PR
-   and to the user and hand them the file; do not open the PR as if the
-   review were in place.
+   If this fails, follow the upload-failed case in workflow step 4.
 5. **Remove the previous revision** from Resources with `delete_attachment`
    (the attachment ID from `get_issue`), so the issue holds one current
    review.
