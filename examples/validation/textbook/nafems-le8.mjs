@@ -64,15 +64,9 @@ export default {
         thin-shell value is what they converge to; the difference from the
         target most likely lies in the geometry, which NAFEMS gives only as a
         figure.</p>
-        <p>KoFEM reads ${pct(row.errPct)} from the thin-shell value. Along the
-        cut the facets follow its hoop stress closely, to 0.7&nbsp;% on
-        average over the knuckle. D is harder: it sits on the steep flank of
-        the knuckle's peak, where the stress falls by 3.6&nbsp;MPa per
-        millimetre, and only two facets meet there on the cut, so the value at
-        the node carries their straight-line extrapolation to the corner.
-        The mid-surface node at D also lies a fraction of a millimetre past D
-        along the meridian, which reads about 1&nbsp;% low. Both errors shrink
-        as the mesh is refined, but the first depends on how the two facets
-        are cut, so the convergence study does not fall monotonically.</p>`,
+        <p>KoFEM reads ${pct(row.errPct)} from the thin-shell value. Its
+        facets track that solution to 0.7&nbsp;% along the knuckle; D sits on
+        a steep flank of the stress, so the value there converges slowly and
+        not monotonically.</p>`,
   references: [REF.nafems, REF.timoshenkoGoodier],
 };

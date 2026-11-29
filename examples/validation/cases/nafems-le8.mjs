@@ -48,33 +48,15 @@
 // Read-out: σyy on the outer (top) surface at D on the cut θ = 0, where the
 // hoop direction is the global y axis.
 //
-// Reference: the thin-shell solution of this geometry, not the NAFEMS target.
-// An axisymmetric Kirchhoff shell of the same mid-surface meridian (the Rust
-// kofem_fem::axisymmetric_shell on conical frustums, run on thinShell below
-// by web/tests/integration/nafems-le8-thin-shell.test.mjs) gives 87.9 MPa at D, 7.0 % below NAFEMS' 94.5 MPa; Abaqus' axisymmetric
-// SAX2 shells give 90.4 MPa (−4.4 %). KoFEM's facets are Kirchhoff shells, so
-// the thin-shell value is what they converge to; the target stays on the page
-// as context (NAFEMS_TARGET).
+// Reference: the thin-shell solution of this geometry, not the NAFEMS target
+// (kept on the page as NAFEMS_TARGET). KoFEM's facets are Kirchhoff shells, so
+// the thin-shell value is what they converge to: an axisymmetric Kirchhoff
+// shell of the same meridian (kofem_fem::axisymmetric_shell, run on thinShell
+// below by web/tests/integration/nafems-le8-thin-shell.test.mjs).
 //
-// Tolerance: 3 %, from the mesh study (maximum element size → σyy at D, and
-// its difference from 87.9): 10 mm → 82.8 MPa (−5.8 %), 7.5 mm → 85.8
-// (−2.4 %), 6 mm → 85.4 (−2.9 %), 5 mm → 85.7 (−2.5 %), 4 mm → 86.2 (−1.9 %)
-// and 3 mm → 86.5 (−1.6 %, 70k facets). Along the cut the facets' own hoop
-// stresses follow the thin-shell solution to 0.7 % on average over the
-// knuckle (KOF-479); what the probe at D loses, 2.4 % at 7.5 mm, has two
-// causes, both O(h):
-//   - D is a node on the cut, so only two facets meet there, and it sits on
-//     the steep flank of the knuckle's peak, where the hoop stress falls by
-//     3.6 MPa per mm of meridian. Each facet's OPT membrane strain is linear,
-//     and its value extrapolated to the corner overshoots the slope on both
-//     sides; the two corners average to 1.2 MPa low. The bending part is
-//     within 0.2 MPa. How the two facets are cut at D sets this part, which
-//     is why the study does not fall monotonically (1.2 to 1.7 MPa from 7.5
-//     to 4 mm).
-//   - The mid-surface node at D lies 0.038·h along the meridian past D (0.29
-//     mm at 7.5 mm), on the sphere: the knuckle and the end each offset it
-//     along their own one-sided node normal, which differ at the tangent
-//     joint. On that flank it reads 1.0 MPa low (KOF-528).
+// Tolerance: 3 %, the study's coarsest mesh still in the band (6 mm, −2.9 %).
+// D loses O(h) to the two facets' corner extrapolation on the cut and to the
+// mid-surface node's offset past D (KOF-528).
 // Coarser meshes measure the knuckle's thickness more than 5e-4 of t off,
 // which the GUI cannot correct.
 
