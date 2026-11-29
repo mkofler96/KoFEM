@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useModelStore } from "../../store/modelStore";
-import type { Property } from "../../store/geometrySlice";
+import { bodyOfTriangle, type Property } from "../../store/geometrySlice";
 import type { PlaneBasis } from "../../lib/planeBasis";
 import type { Vec3 } from "../../lib/cadFaceProperties";
 import { planeBasisLabel } from "../../lib/planeModel";
@@ -66,8 +66,7 @@ export function PlaneBasisSection({ body }: { body: Property }) {
     if (!stepSurface) return [];
     const used = new Set<number>();
     stepSurface.triangles.forEach((triangle, t) => {
-      // eslint-disable-next-line kofem/no-silent-fallback -- bodyIds is absent on analyses saved before per-body colours; StepTessellation documents body 1 for the whole tessellation in that case
-      if ((stepSurface.bodyIds?.[t] ?? 1) === body.id)
+      if (bodyOfTriangle(stepSurface, t) === body.id)
         for (const corner of triangle) used.add(corner);
     });
     return [...used].map((i) => stepSurface.points[i]);
@@ -234,9 +233,6 @@ export function PlaneBasisSection({ body }: { body: Property }) {
 
       {mode !== "closed" && (
         <div className={styles.inlineForm} data-testid="plane-basis-prompt">
-          <p className={`${styles.formNote} ${styles.formNoteFull}`}>
-            {text.basisPrompt}
-          </p>
           <div
             className={styles.segToggle}
             role="group"
@@ -263,12 +259,6 @@ export function PlaneBasisSection({ body }: { body: Property }) {
               {text.cutPlane}
             </button>
           </div>
-
-          {mode === "face" && (
-            <p className={`${styles.formNote} ${styles.formNoteFull}`}>
-              {text.pickFaceHint}
-            </p>
-          )}
 
           {mode === "cut" && (
             <>

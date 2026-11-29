@@ -18,7 +18,8 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
-#include <BRepClass_FaceClassifier.hxx>
+#include <BOPTools_AlgoTools3D.hxx>
+#include <IntTools_Context.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepGProp.hxx>
@@ -228,28 +229,15 @@ void add_face_domain(Domain& domain, const TopoDS_Shape& shape,
 
 // ── Cut-plane basis ───────────────────────────────────────────────────────────
 
-// A point inside `face`: the middle of its parameter range when that lies on
-// the face, else the first point of a grid over the range that does.
-gp_Pnt point_in_face(const TopoDS_Face& face, double tolerance) {
-    double u0 = 0.0;
-    double u1 = 0.0;
-    double v0 = 0.0;
-    double v1 = 0.0;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepAdaptor_Surface surface(face);
-    constexpr int kSamples = 24;
-    for (int k = 0; k <= kSamples * kSamples; ++k) {
-        // k = 0 is the middle; then the grid's cell centres, row by row.
-        const int column = k == 0 ? 0 : (k - 1) % kSamples;
-        const int row = k == 0 ? 0 : (k - 1) / kSamples;
-        const double a = k == 0 ? 0.5 : (static_cast<double>(column) + 0.5) / kSamples;
-        const double b = k == 0 ? 0.5 : (static_cast<double>(row) + 0.5) / kSamples;
-        const gp_Pnt2d uv(u0 + a * (u1 - u0), v0 + b * (v1 - v0));
-        if (BRepClass_FaceClassifier(face, uv, tolerance).State() == TopAbs_IN)
-            return surface.Value(uv.X(), uv.Y());
-    }
-    throw std::runtime_error(std::string(kCaller) +
-                             ": found no point inside a face of the section");
+// A point inside `face`, found by OCCT's own search.
+gp_Pnt point_in_face(const TopoDS_Face& face) {
+    gp_Pnt point;
+    gp_Pnt2d uv;
+    const Handle(IntTools_Context) context = new IntTools_Context();
+    if (BOPTools_AlgoTools3D::PointInFace(face, point, uv, context) != 0)
+        throw std::runtime_error(std::string(kCaller) +
+                                 ": OCCT found no point inside a face of the section");
+    return point;
 }
 
 // The section of the bodies `bodies` by `plane`, cut in one Boolean so the
@@ -304,7 +292,7 @@ Domain section_domain(const TopoDS_Shape& shape, const TopTools_IndexedMapOfShap
     // Each piece of the section lies in one body.
     for (int i = 1; i <= section.Extent(); ++i) {
         const TopoDS_Face& face = TopoDS::Face(section(i));
-        const gp_Pnt inside = point_in_face(face, length_tolerance(cut));
+        const gp_Pnt inside = point_in_face(face);
         int owner = 0;
         for (const int body : bodies) {
             BRepClass3d_SolidClassifier classifier(solids(body), inside,
@@ -550,7 +538,8 @@ struct Request {
     std::optional<gp_Pln> plane;
 };
 
-Request request_of(const val& opts, int body_count) {
+Request request_of(const val& opts, const TopTools_IndexedMapOfShape& solids) {
+    const int body_count = solids.Extent();
     std::vector<val> entries;
     if (!opts["bodies"].isUndefined()) {
         if (!opts["body"].isUndefined() || !opts["face"].isUndefined())
@@ -595,7 +584,8 @@ Request request_of(const val& opts, int body_count) {
             const gp_Pln plane = plane_from(entry["origin"].isUndefined() ? opts : entry, kCaller);
             if (request.plane && (!parallel(request.plane->Axis().Direction(),
                                             plane.Axis().Direction()) ||
-                                  request.plane->Distance(plane.Location()) > kRelativeTolerance))
+                                  request.plane->Distance(plane.Location()) >
+                                      length_tolerance(solids(body))))
                 throw std::runtime_error(std::string(kCaller) +
                                          ": the bodies need one cut plane, not " +
                                          describe_plane(*request.plane) + " and " +
@@ -630,7 +620,7 @@ val plane_basis_owned(const std::string& opts_json) {
     const TopoDS_Shape& shape = cached_shape();
     TopTools_IndexedMapOfShape solids;
     TopExp::MapShapes(shape, TopAbs_SOLID, solids);
-    const Request request = request_of(opts, solids.Extent());
+    const Request request = request_of(opts, solids);
     const MeshOptions options = parse_mesh_options(opts, shape, kCaller);
 
     Domain domain;

@@ -71,14 +71,6 @@ export const planeMessages = defineMessages({
     es: "Definir base",
     pt: "Definir base",
   },
-  basisPrompt: {
-    en: "The 2D elements lie in a plane of this body. Pick one of its flat faces, or cut it with a plane.",
-    de: "Die 2D-Elemente liegen in einer Ebene dieses Körpers. Wählen Sie eine seiner ebenen Flächen oder schneiden Sie ihn mit einer Ebene.",
-    fr: "Les éléments 2D se trouvent dans un plan de ce corps. Choisissez l'une de ses faces planes ou coupez-le par un plan.",
-    it: "Gli elementi 2D giacciono in un piano di questo corpo. Scegli una delle sue facce piane o taglialo con un piano.",
-    es: "Los elementos 2D están en un plano de este cuerpo. Elige una de sus caras planas o córtalo con un plano.",
-    pt: "Os elementos 2D ficam em um plano deste corpo. Escolha uma de suas faces planas ou corte-o com um plano.",
-  },
   pickFace: {
     en: "Pick a face",
     de: "Fläche wählen",
@@ -94,14 +86,6 @@ export const planeMessages = defineMessages({
     it: "Piano di taglio",
     es: "Plano de corte",
     pt: "Plano de corte",
-  },
-  pickFaceHint: {
-    en: "Click a flat face of the body.",
-    de: "Klicken Sie auf eine ebene Fläche des Körpers.",
-    fr: "Cliquez sur une face plane du corps.",
-    it: "Fai clic su una faccia piana del corpo.",
-    es: "Haz clic en una cara plana del cuerpo.",
-    pt: "Clique em uma face plana do corpo.",
   },
   normal: {
     en: "Normal",

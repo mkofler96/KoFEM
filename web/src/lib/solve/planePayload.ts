@@ -41,15 +41,16 @@ export function planeSolveInput(s: PlaneSource): PlaneSolveInput {
   const bodies = planeMesh.bodyIds.map((id, k) => {
     const body = properties.find((p) => p.id === id);
     const meshed = planeMesh.bases[k];
+    const discretization = body?.discretization;
     if (
       !body ||
-      !isPlaneDiscretization(body.discretization) ||
+      !isPlaneDiscretization(discretization) ||
       body.planeBasis === undefined ||
       meshed === undefined ||
       !sameBasis(body.planeBasis.basis, meshed)
     )
       throw new Error(tr(planeMessages).meshStale(solidName(properties, id)));
-    return body;
+    return { id, discretization };
   });
   const target = planeMeshTarget(properties);
   if (target.kind === "refused") throw new Error(target.message);
@@ -62,12 +63,8 @@ export function planeSolveInput(s: PlaneSource): PlaneSolveInput {
         bodies.map((p) => solidName(properties, p.id)).join(", "),
       ),
     );
-  const [body] = bodies;
-  const discretization = body.discretization;
-  if (!isPlaneDiscretization(discretization))
-    throw new Error(
-      tr(planeMessages).meshStale(solidName(properties, body.id)),
-    );
+  // planeMeshTarget holds them to one type; the first names it.
+  const [{ discretization }] = bodies;
   nodes.forEach((node, index) => {
     if (node.id !== index)
       throw new Error(

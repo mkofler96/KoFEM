@@ -4295,14 +4295,6 @@
     "es": "ab79d820f3d7",
     "pt": "ab79d820f3d7"
   },
-  "plane.ts:planeMessages.basisPrompt": {
-    "en": "c9e18bae05c0",
-    "de": "2651c3679b81",
-    "fr": "636cc9a3231b",
-    "it": "405dca40d934",
-    "es": "6f7d73a10767",
-    "pt": "ef93e52d3185"
-  },
   "plane.ts:planeMessages.cancel": {
     "en": "d4fe38f56aca",
     "de": "9d433daf19c9",
@@ -4526,14 +4518,6 @@
     "it": "8d06187e25b4",
     "es": "0eb7dda08b9b",
     "pt": "8441e27c9fa4"
-  },
-  "plane.ts:planeMessages.pickFaceHint": {
-    "en": "35913eeacf7c",
-    "de": "ddc3c7e54c46",
-    "fr": "d4931476e3f0",
-    "it": "c8c240baeb4d",
-    "es": "8fedc74452a1",
-    "pt": "2a3c29d73446"
   },
   "plane.ts:planeMessages.planeStrain": {
     "en": "e95ca7ae4515",

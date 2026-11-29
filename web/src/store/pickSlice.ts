@@ -12,6 +12,7 @@ import type { TieSide } from "./tieSlice";
 import type { AppMode } from "./resultsSlice";
 import type { Vec3 } from "../lib/cadFaceProperties";
 import { solidName } from "../lib/regions";
+import { bodyOfTriangle } from "./geometrySlice";
 import { tr } from "../i18n/useLocale";
 import { planeMessages } from "../i18n/messages/plane";
 
@@ -207,8 +208,7 @@ export const createPickSlice: SliceCreator<PickSlice> = (set) => ({
       const ofBody =
         surface?.faceIds !== undefined &&
         surface.faceIds.some(
-          // eslint-disable-next-line kofem/no-silent-fallback -- bodyIds is absent on analyses saved before per-body colours; StepTessellation documents body 1 for the whole tessellation in that case
-          (f, t) => f === face && (surface.bodyIds?.[t] ?? 1) === pick.bodyId,
+          (f, t) => f === face && bodyOfTriangle(surface, t) === pick.bodyId,
         );
       if (!ofBody) {
         s.planeBasisPick = {

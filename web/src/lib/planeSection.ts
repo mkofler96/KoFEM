@@ -11,9 +11,11 @@
 import { sectionCut } from "../wasm/fem/kofem_wasm.js";
 import type { Vec3 } from "./cadFaceProperties";
 
-/** An orthonormal frame (u, v, normal) about a plane's normal, as the engine
- *  sets one up: u the coordinate axis least aligned with the normal, made
- *  perpendicular to it, v = normal × u. Throws for a zero normal. */
+/** An orthonormal frame (u, v, normal) about a plane's normal: u the
+ *  coordinate axis least aligned with the normal, made perpendicular to it,
+ *  v = normal × u. The preview draws the same outline and plane in any such
+ *  frame; the 2D model's own frame is the engine's (lib/planeBasis). Throws
+ *  for a zero normal. */
 export function frameAbout(normal: Vec3): { u: Vec3; v: Vec3; normal: Vec3 } {
   const length = Math.hypot(...normal);
   if (!(length > 0)) throw new Error("A plane needs a normal that is not 0");

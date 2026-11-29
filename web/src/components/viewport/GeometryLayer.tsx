@@ -18,6 +18,7 @@ import { useMemo } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { useModelStore } from "../../store/modelStore";
+import { bodyOfTriangle } from "../../store/geometrySlice";
 import type { BodyInterface } from "../../lib/interfaces";
 import { FaceOverlay } from "./FaceOverlay";
 import {
@@ -103,12 +104,11 @@ export function GeometryLayer({
   // props applied at render time, so they never trigger a geometry rebuild.
   const bodyGeometries = useMemo<BodyGeometry[]>(() => {
     if (!stepSurface || stepSurface.triangles.length === 0) return [];
-    const { points, triangles, bodyIds, faceIds } = stepSurface;
+    const { points, triangles, faceIds } = stepSurface;
 
     const triIndicesByBody = new Map<number, number[]>();
     for (let t = 0; t < triangles.length; t++) {
-      // eslint-disable-next-line kofem/no-silent-fallback -- bodyIds is absent on analyses saved before per-body colours; StepTessellation documents body 1 for the whole tessellation in that case
-      const body = bodyIds?.[t] ?? 1;
+      const body = bodyOfTriangle(stepSurface, t);
       let list = triIndicesByBody.get(body);
       if (!list) {
         list = [];
@@ -233,8 +233,7 @@ export function GeometryLayer({
     const offset =
       origin[0] * normal[0] + origin[1] * normal[1] + origin[2] * normal[2];
     const triangles = stepSurface.triangles.filter(
-      // eslint-disable-next-line kofem/no-silent-fallback -- bodyIds is absent on analyses saved before per-body colours; StepTessellation documents body 1 for the whole tessellation in that case
-      (_, t) => (stepSurface.bodyIds?.[t] ?? 1) === bodyId,
+      (_, t) => bodyOfTriangle(stepSurface, t) === bodyId,
     );
     return {
       rectangle: planeRectangle(stepSurface.points, normal, offset),

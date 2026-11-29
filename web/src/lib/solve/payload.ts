@@ -6,7 +6,8 @@
 // (hooks/useRefinementStudy) send exactly this.
 
 import type { ModelState } from "../../store/modelStore";
-import type { SolvePayload } from "../../workers/solverTypes";
+import type { SolveModel, SolvePayload } from "../../workers/solverTypes";
+import type { PlaneSolveInput } from "./planeRust";
 import { largeDeformationSetting } from "./largeDeformation";
 import { planeSolveInput } from "./planePayload";
 import { volumeMeshOf2DRefusal } from "../planeModel";
@@ -40,21 +41,56 @@ export type SolveSource = Pick<
 // takes the plane solve. What else it carries (ties, couplings, a
 // temperature, ...) goes along for the route to refuse by name.
 export function solvePayload(s: SolveSource): SolvePayload {
-  if (s.planeMesh)
+  if (s.planeMesh) {
+    const model = threeDimensional(s);
     return {
-      ...threeDimensional(s),
-      nodes: [],
-      elements: [],
-      constraints: [],
-      loads: [],
-      surfaceLoads: [],
-      surfaceTriangles: null,
-      surfaceFaceIds: null,
-      plane: planeSolveInput(s),
+      ...planeSolveModel(planeSolveInput(s), model),
+      solverMethod: model.solverMethod,
     };
+  }
   const refusal = volumeMeshOf2DRefusal(s.properties);
   if (refusal !== null) throw new Error(refusal);
   return threeDimensional(s);
+}
+
+// What a 2D model is besides its plane (KOF-522): what the route refuses for
+// 2D by name, and no 3D mesh or BCs. The one place a 2D SolveModel is made,
+// for the solve, the Solve panel's route and its rigid-body check.
+export type PlaneModelContext = Pick<SolveModel, "materials" | "properties"> &
+  Partial<
+    Pick<
+      SolveModel,
+      | "temperature"
+      | "elementOrder"
+      | "tieGroups"
+      | "couplings"
+      | "contacts"
+      | "largeDeformation"
+    >
+  >;
+
+export function planeSolveModel(
+  plane: PlaneSolveInput,
+  context: PlaneModelContext,
+): SolveModel {
+  return {
+    materials: context.materials,
+    properties: context.properties,
+    temperature: context.temperature,
+    elementOrder: context.elementOrder,
+    tieGroups: context.tieGroups,
+    couplings: context.couplings,
+    contacts: context.contacts,
+    largeDeformation: context.largeDeformation,
+    nodes: [],
+    elements: [],
+    constraints: [],
+    loads: [],
+    surfaceLoads: [],
+    surfaceTriangles: null,
+    surfaceFaceIds: null,
+    plane,
+  };
 }
 
 function threeDimensional(s: SolveSource): SolvePayload {

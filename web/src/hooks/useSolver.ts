@@ -10,7 +10,7 @@ import {
   meshCheckLabel,
 } from "../lib/modelDisplay";
 import { sendToWorker } from "../workers/sharedWorker";
-import { solvePayload } from "../lib/solve/payload";
+import { planeSolveModel, solvePayload } from "../lib/solve/payload";
 import type { SolveModel, SolvePayload } from "../workers/solverTypes";
 import { planeSolveInput } from "../lib/solve/planePayload";
 import { volumeMeshOf2DRefusal } from "../lib/planeModel";
@@ -173,21 +173,16 @@ export function useSolver() {
     planeMesh !== null
       ? plane.input === null
         ? null
-        : {
-            nodes: [],
-            elements: [],
+        : planeSolveModel(plane.input, {
             materials,
             properties,
-            constraints: [],
-            loads: [],
             temperature,
             elementOrder,
             tieGroups,
             couplings: couplingGroups,
             contacts: contactGroups,
             largeDeformation: largeDeformationRun,
-            plane: plane.input,
-          }
+          })
       : nodes.length > 0
         ? {
             nodes,
@@ -230,15 +225,7 @@ export function useSolver() {
     }
     // A 2D model is checked on its plane: 2 translations and 1 rotation.
     const checked: SolveModel = plane.input
-      ? {
-          nodes: [],
-          elements: [],
-          materials,
-          properties,
-          constraints: [],
-          loads: [],
-          plane: plane.input,
-        }
+      ? planeSolveModel(plane.input, { materials, properties })
       : {
           nodes,
           elements,

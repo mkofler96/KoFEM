@@ -54,12 +54,6 @@ describe("frameAbout", () => {
       expect(dot(n, normal)).toBeGreaterThan(0);
     }
   });
-
-  test("u is x for a plane normal to z, as the engine's frame", () => {
-    const { u, v } = frameAbout([0, 0, 1]);
-    expect(u).toEqual([1, 0, 0]);
-    expect(v).toEqual([0, 1, 0]);
-  });
 });
 
 test("the slider runs across the part along the normal", () => {

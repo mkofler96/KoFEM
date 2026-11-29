@@ -304,6 +304,13 @@ export interface StepTessellation {
   faceIds?: number[];
 }
 
+// The 1-based body of triangle `t` of the tessellation: one accessor for the
+// one rule a tessellation saved without bodyIds follows.
+export function bodyOfTriangle(surface: StepTessellation, t: number): number {
+  // eslint-disable-next-line kofem/no-silent-fallback -- bodyIds is absent on analyses saved before per-body colours; StepTessellation documents body 1 for the whole tessellation in that case
+  return surface.bodyIds?.[t] ?? 1;
+}
+
 // A geometry the split tool can return to: the file, its view, and the body
 // table that went with it (a body split renumbers the bodies).
 export interface GeometryVersion {
