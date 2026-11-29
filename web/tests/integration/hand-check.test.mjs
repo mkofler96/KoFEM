@@ -1,20 +1,26 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Unit tests for src/lib/handCheck.ts — an example's hand calculation is
+// Tests for src/lib/handCheck.ts — an example's hand calculation is
 // compared with the solve only while the model is the problem the formula was
 // worked out for: the same loads, supports and material. Each probe (mean
 // displacement over CAD faces, displacement at a point, twist of a face, peak
-// von Mises stress) is read on the current mesh, solid or shell. The browser
+// von Mises stress) is read on the current mesh, solid or shell; the stress
+// probes read the field the Rust module averages to the nodes. The browser
 // path is covered by tests/first-simulation.spec.ts.
 
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
+import { loadFem } from "../support/wasm.mjs";
 import {
   evaluateHandCheck,
   formatHandCheckValue,
   parseHandCheck,
 } from "../../src/lib/handCheck.ts";
 import { nodeVonMisesField } from "../../src/lib/resultField.ts";
+
+beforeAll(async () => {
+  await loadFem();
+});
 
 // How far a probe's value may be from the expected one: 1e-12, times the
 // expected value where that is above 1.
@@ -203,7 +209,15 @@ describe("Hand check: probes", () => {
     ).toBeLessThanOrEqual(tolerance(THETA));
   });
 
-  const nodalVm = nodeVonMisesField(model().result, NODES, model().elements);
+  const nodalVm = () => {
+    const solid = model();
+    return nodeVonMisesField(
+      solid.result,
+      NODES,
+      solid.elements,
+      solid.properties,
+    );
+  };
 
   test("stress: the largest von Mises averaged to the nodes like the result plot", () => {
     const peak = evaluateHandCheck(
@@ -215,7 +229,7 @@ describe("Hand check: probes", () => {
       }),
       model(),
     );
-    const largest = Math.max(...nodalVm);
+    const largest = Math.max(...nodalVm());
     expect(peak.kind).toBe("compare");
     expect(
       Math.abs(peak.fe - largest),
@@ -238,13 +252,14 @@ describe("Hand check: probes", () => {
       }),
       model(),
     );
-    const rootLargest = Math.max(nodalVm[0], nodalVm[1], nodalVm[2]);
+    const [root0, root1, root2] = nodalVm();
+    const rootLargest = Math.max(root0, root1, root2);
     expect(rootPeak.kind).toBe("compare");
     expect(
       Math.abs(rootPeak.fe - rootLargest),
       `${rootPeak.fe} vs ${rootLargest}`,
     ).toBeLessThanOrEqual(tolerance(rootLargest));
-    expect(rootPeak.fe).toBeLessThan(Math.max(...nodalVm));
+    expect(rootPeak.fe).toBeLessThan(Math.max(...nodalVm()));
   });
 
   test("divideBy turns the peak stress into a concentration factor", () => {
@@ -258,7 +273,7 @@ describe("Hand check: probes", () => {
       }),
       model(),
     );
-    const largestOverNominal = Math.max(...nodalVm) / 50;
+    const largestOverNominal = Math.max(...nodalVm()) / 50;
     expect(factor.kind).toBe("compare");
     expect(
       Math.abs(factor.fe - largestOverNominal),

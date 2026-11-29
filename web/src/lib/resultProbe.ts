@@ -15,6 +15,7 @@
 import type {
   Element,
   Node,
+  Property,
   ResultType,
   SolverResult,
 } from "../store/modelStore";
@@ -39,6 +40,8 @@ export type ResultProbe = {
 export interface ProbeModel extends CadFacedMesh {
   nodes: Node[];
   elements: Element[];
+  // A shell facet's thickness weighs it in the stress averaged to the nodes.
+  properties: Property[];
   result: SolverResult;
 }
 
@@ -129,13 +132,20 @@ function nodalField(
   field: ResultType,
   surface: ShellSurface,
 ): (i: number) => number {
-  const { nodes, elements, result } = model;
+  const { nodes, elements, properties, result } = model;
   const disp = result.displacements;
   if (disp.length !== 3 * nodes.length)
     throw new Error(
       tr(resultsMessages).resultOfOtherMesh(disp.length, nodes.length),
     );
-  const values = nodalResultValues(result, field, nodes, elements, surface);
+  const values = nodalResultValues(
+    result,
+    field,
+    nodes,
+    elements,
+    properties,
+    surface,
+  );
   if (!values)
     throw new Error(
       field === "Von Mises stress"

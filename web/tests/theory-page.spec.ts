@@ -20,6 +20,7 @@ const OPERATOR_PAGES = [
 const SOLID_PAGES = [
   "/theory/solid-mechanics/linear-elasticity/",
   "/theory/solid-mechanics/equilibrium-and-weak-form/",
+  "/theory/solid-mechanics/plane-stress-and-plane-strain/",
 ];
 const NUMERICAL_PAGES = [
   "/theory/numerical-methods/elements-and-quadrature/",
@@ -441,7 +442,7 @@ test("operator articles connect notation, worked equations and reading order", a
 test("solid-mechanics articles check the elastic law and the weak form", async ({
   page,
 }) => {
-  const [elasticity, weakForm] = SOLID_PAGES;
+  const [elasticity, weakForm, plane] = SOLID_PAGES;
   await page.goto(elasticity);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Linear elasticity",
@@ -474,6 +475,29 @@ test("solid-mechanics articles check the elastic law and the weak form", async (
     }),
   ).toContainText("0.7143 mm");
   await expect(page.locator("#decision")).toBeVisible();
+  await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
+    "href",
+    plane,
+  );
+
+  await page.goto(plane);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Plane stress and plane strain",
+  );
+  for (const name of [/^Plane stress D/, /^Plane strain D/])
+    await expect(page.getByRole("region", { name }).locator("mtr")).toHaveCount(
+      3,
+    );
+  // The worked example's rows come from the recorded 2D solves.
+  await expect(
+    page.getByRole("row").filter({
+      has: page.getByRole("rowheader", {
+        name: "Quadratic, 24 × 32 cells",
+        exact: true,
+      }),
+    }),
+  ).toContainText("297.91");
+  await expect(page.locator("#out-of-plane-loads")).toBeVisible();
   await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
     "href",
     NUMERICAL_PAGES[0],

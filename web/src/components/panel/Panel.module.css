@@ -3,8 +3,8 @@
   --ink: #0d1117;
   --text: var(--ink); /* the public site's name, read by the cookie banner */
   --ink-2: #3a4150;
-  --muted: #6b7280;
-  --muted-2: #9aa1ad;
+  --muted: #646b77;
+  --muted-2: #808792;
   --bg: #f4f5f7;
   --surface: #ffffff;
   --surface-2: #fafbfc;
@@ -192,13 +192,13 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: var(--muted-2);
+  color: var(--muted);
   margin: 12px 0 8px;
 }
 
 .toleranceUnit {
   font-size: 11px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   width: 14px;
 }
@@ -390,7 +390,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: var(--muted-2);
+  color: var(--muted);
   font-family: inherit;
 }
 

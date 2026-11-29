@@ -17,6 +17,11 @@ const CHECKS = [
     [],
   ],
   [
+    "the plane stress and plane strain reductions add up",
+    "theory/solid-mechanics/plane-example.mjs",
+    [],
+  ],
+  [
     "the two-DOF linear-solve example adds up",
     "theory/numerical-methods/linear-solve-example.mjs",
     [],
@@ -39,6 +44,11 @@ const CHECKS = [
   [
     "the axial-bar study still matches its recorded evidence",
     "../examples/validation/axial-bar-study.mjs",
+    [],
+  ],
+  [
+    "the Kirsch and Lamé 2D solves still match their recorded evidence",
+    "theory/solid-mechanics/plane-evidence.mjs",
     [],
   ],
   [
