@@ -4,6 +4,7 @@
 // Page text: NAFEMS LE8, the axisymmetric shell under pressure.
 
 import { meridianFigure } from "../lib/figures.mjs";
+import { NAFEMS_TARGET } from "../cases/nafems-le8.mjs";
 import { REF } from "./refs.mjs";
 
 export default {
@@ -29,8 +30,10 @@ export default {
         <p>A closed shell of revolution: a cylinder, a tight toroidal knuckle
         and a spherical end dished inward, under internal pressure. Where the
         knuckle meets the end, at D, the shell bends hard. NAFEMS gives the
-        hoop stress on the outer surface there,
-        ${tex(`σ_{θθ} = ${n(row.reference)}\\text{ MPa}`)}.</p>`,
+        hoop stress on the outer surface there as
+        ${tex(`σ_{θθ} = ${n(NAFEMS_TARGET)}\\text{ MPa}`)}; thin-shell
+        theory gives ${tex(`σ_{θθ} = ${n(row.reference)}\\text{ MPa}`)}, the
+        value KoFEM's shells are checked against.</p>`,
   theory: ({ tex, texBlock }) => `
         <p>A shell of revolution under pressure carries it as a membrane where
         its curvature changes slowly, with meridional and hoop forces set by
@@ -52,16 +55,24 @@ export default {
         <i>y</i>&nbsp;=&nbsp;0, on the top surface at D.</p>
         <p>${row.mesh.elements.toLocaleString("en-US")} flat triangles.</p>`,
   discussion: ({ row, pct }) => `
-        <p>KoFEM reads ${pct(row.errPct)} from the NAFEMS target, the widest
-        difference of the NAFEMS pages, and the band is wide to match. Thin
-        shell theory does not reach the target either: an axisymmetric
-        Kirchhoff shell solution of this geometry converges about 7&nbsp;%
-        below it, and Abaqus' own axisymmetric shell elements read about
-        4&nbsp;% below. KoFEM's flat facets approach that thin-shell solution
-        from below as the mesh is refined: 2.6&nbsp;% below it on this mesh,
-        1.7&nbsp;% on 3&nbsp;mm facets. The tight knuckle, only six
-        thicknesses in radius, is what they converge slowly on. The
-        difference from the target most likely lies in the geometry, which
-        NAFEMS gives only as a figure.</p>`,
+        <p>The reference is the thin-shell solution of this geometry, not the
+        NAFEMS target: an axisymmetric Kirchhoff shell of the same meridian,
+        solved with conical shell elements down to 0.125&nbsp;mm and
+        extrapolated, gives ${row.reference.toFixed(1)}&nbsp;MPa at D, 7&nbsp;%
+        below the target. Abaqus' axisymmetric shell elements read about
+        4&nbsp;% below the target. KoFEM's facets are thin shells too, so the
+        thin-shell value is what they converge to; the difference from the
+        target most likely lies in the geometry, which NAFEMS gives only as a
+        figure.</p>
+        <p>KoFEM reads ${pct(row.errPct)} from the thin-shell value. Along the
+        cut the facets follow its hoop stress closely, to 0.7&nbsp;% on
+        average over the knuckle. D is harder: it sits on the steep flank of
+        the knuckle's peak, where the stress falls by 3.6&nbsp;MPa per
+        millimetre, and only two facets meet there on the cut, so the value at
+        the node carries their straight-line extrapolation to the corner.
+        The mid-surface node at D also lies a fraction of a millimetre past D
+        along the meridian, which reads about 1&nbsp;% low. Both errors shrink
+        as the mesh is refined, but the first depends on how the two facets
+        are cut, so the convergence study does not fall monotonically.</p>`,
   references: [REF.nafems, REF.timoshenkoGoodier],
 };

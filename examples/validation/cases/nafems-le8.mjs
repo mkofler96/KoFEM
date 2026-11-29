@@ -48,22 +48,38 @@
 // Read-out: σyy on the outer (top) surface at D on the cut θ = 0, where the
 // hoop direction is the global y axis.
 //
-// Tolerance: 10 %. The FE value does not reach the NAFEMS target, and thin
-// shell theory does not either: an axisymmetric Kirchhoff shell solution of
-// this geometry (conical frustum elements, converged to 0.1 MPa) gives
-// 88.0 MPa at D, 6.9 % below 94.5; Abaqus' axisymmetric SAX2 shells give
-// 90.4 MPa (−4.4 %). The same check of NAFEMS LE9 reproduces its target to
-// 0.5 %. Mesh study (maximum element size → σyy at D): 10 mm → 82.8 MPa,
-// 7.5 mm → 85.8, 6 mm → 85.4, 5 mm → 85.7 (25k facets), and beyond the
-// study 4 mm → 86.2 and 3 mm → 86.5 (70k facets): rising towards the
-// thin-shell value, 2.6 % below it at 7.5 mm and 1.7 % at 3 mm, and 9.3 %
-// below the target at 7.5 mm. The knuckle's radius is only 6 t, so its facets
-// turn some 7° each at 7.5 mm; with the drilling axis on the smooth surface's
-// normal (KOF-453) they approach the curved shell from the stiff side. Coarser
-// meshes measure the knuckle's thickness more than 5e-4 of t off, which the
-// GUI cannot correct.
+// Reference: the thin-shell solution of this geometry, not the NAFEMS target.
+// An axisymmetric Kirchhoff shell of the same mid-surface meridian
+// (lib/axisymmetric-shell.mjs, conical frustums, thinShellReference below)
+// gives 87.9 MPa at D, 7.0 % below NAFEMS' 94.5 MPa; Abaqus' axisymmetric
+// SAX2 shells give 90.4 MPa (−4.4 %). KoFEM's facets are Kirchhoff shells, so
+// the thin-shell value is what they converge to; the target stays on the page
+// as context (NAFEMS_TARGET).
+//
+// Tolerance: 3 %, from the mesh study (maximum element size → σyy at D, and
+// its difference from 87.9): 10 mm → 82.8 MPa (−5.8 %), 7.5 mm → 85.8
+// (−2.4 %), 6 mm → 85.4 (−2.9 %), 5 mm → 85.7 (−2.5 %), 4 mm → 86.2 (−1.9 %)
+// and 3 mm → 86.5 (−1.6 %, 70k facets). Along the cut the facets' own hoop
+// stresses follow the thin-shell solution to 0.7 % on average over the
+// knuckle (KOF-479); what the probe at D loses, 2.4 % at 7.5 mm, has two
+// causes, both O(h):
+//   - D is a node on the cut, so only two facets meet there, and it sits on
+//     the steep flank of the knuckle's peak, where the hoop stress falls by
+//     3.6 MPa per mm of meridian. Each facet's OPT membrane strain is linear,
+//     and its value extrapolated to the corner overshoots the slope on both
+//     sides; the two corners average to 1.2 MPa low. The bending part is
+//     within 0.2 MPa. How the two facets are cut at D sets this part, which
+//     is why the study does not fall monotonically (1.2 to 1.7 MPa from 7.5
+//     to 4 mm).
+//   - The mid-surface node at D lies 0.038·h along the meridian past D (0.29
+//     mm at 7.5 mm), on the sphere: the knuckle and the end each offset it
+//     along their own one-sided node normal, which differ at the tangent
+//     joint. On that flank it reads 1.0 MPa low (KOF-528).
+// Coarser meshes measure the knuckle's thickness more than 5e-4 of t off,
+// which the GUI cannot correct.
 
 import { arc, line, revolvedSectorStep } from "../../gallery/step-revolve.mjs";
+import { hoopStressAtJoint } from "../lib/axisymmetric-shell.mjs";
 import { APP_STEEL } from "../lib/recipe.mjs";
 
 const E = APP_STEEL.young; // MPa
@@ -126,12 +142,47 @@ const onEnd = (rho, rD) =>
   /** @type {[number, number]} */ ([rD, S[1] - Math.sqrt(rho * rho - rD * rD)]);
 const midWall = /** @type {[number, number]} */ ([Rc, zB / 2]);
 
+/** NAFEMS' target for the hoop stress at D (MPa), shown on the page. */
+export const NAFEMS_TARGET = 94.5;
+
+// The mid-surface meridian A → B → D → E for the axisymmetric reference: the
+// normal (s, −c) of lib/axisymmetric-shell.mjs then points out of the vessel,
+// so the internal pressure is positive and ζ = +t/2 is the outer surface.
+export const thinShell = {
+  start: /** @type {[number, number]} */ ([Rc, 0]),
+  segments: [
+    { type: "line", to: /** @type {[number, number]} */ ([Rc, zB]) },
+    { type: "arc", to: onKD(Rk), center: K, ccw: true },
+    {
+      type: "arc",
+      to: /** @type {[number, number]} */ ([0, zE]),
+      center: S,
+      ccw: false,
+    },
+  ],
+  thickness: t,
+  young: E,
+  poisson: nu,
+  pressure: p,
+};
+
+let reference = 0;
+/**
+ * The hoop stress at D on the outer surface from the axisymmetric Kirchhoff
+ * shell (MPa): frustums of 0.5, 0.25 and 0.125 mm, extrapolated.
+ */
+export function thinShellReference() {
+  if (reference === 0)
+    reference = hoopStressAtJoint(thinShell, 1, t / 2, 0.5).extrapolated;
+  return reference;
+}
+
 export default {
   id: "nafems-le8",
   name: "NAFEMS LE8: axisymmetric shell under pressure",
   quantity: "hoop stress at D, outer surface",
   unit: "MPa",
-  tolPct: 10,
+  tolPct: 3,
   figure: { field: "vonMises", view: [-1, -0.6, -0.4], deform: true },
   page: {
     summary:
@@ -203,8 +254,8 @@ export default {
         at: at(onKD(Rk + ho), 0),
         unit: "MPa",
       },
-      formula: "NAFEMS LE8 target",
-      reference: 94.5,
+      formula: "Axisymmetric thin-shell solution",
+      reference: thinShellReference(),
     },
   },
 };

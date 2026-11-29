@@ -422,7 +422,7 @@ export default [
     id: "nafems-le8",
     caseId: "nafems-le8",
     title: "NAFEMS LE8, curved shell triangles",
-    note: "Rising slowly towards an axisymmetric thin-shell solution of the same geometry (2.6 % below it at 7.5 mm, 1.7 % at 3 mm), which itself lies below the NAFEMS target.",
+    note: "Rising towards the axisymmetric thin-shell solution it is checked against: 5.8 % below it at 10 mm, 2.4 to 2.9 % below from 7.5 to 5 mm. Only two facets meet at D on the cut, and how they are cut there sets the last half percent, so the curve is not monotone.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [
