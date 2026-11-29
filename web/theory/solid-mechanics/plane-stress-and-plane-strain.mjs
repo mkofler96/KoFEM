@@ -7,10 +7,11 @@ import { planeEvidence, planeSource } from "./sources.mjs";
 import { kirschReference, lameReference } from "./plane-formulas.mjs";
 
 const record = planeEvidence;
+// Negative values take a true minus sign, as in the equations.
 const number = (value, digits = 5) =>
-  Number(value.toPrecision(digits)).toLocaleString("en-US", {
-    maximumFractionDigits: 12,
-  });
+  Number(value.toPrecision(digits))
+    .toLocaleString("en-US", { maximumFractionDigits: 12 })
+    .replace(/^-/, "−");
 const percent = (measured, reference) =>
   `${number(100 * Math.abs(measured / reference - 1), 2)} %`;
 const exponent = (value, digits = 4) => {
@@ -127,7 +128,7 @@ export default {
     ["element-stiffness", "Triangle element stiffness"],
     ["kofem-model", "How KoFEM builds a 2D model"],
     ["worked-example", "Worked example: Kirsch and Lamé"],
-    ["locking", "Plane strain as ν approaches ½"],
+    ["locking", "Plane strain near incompressibility"],
     ["edge-effects", "What plane stress ignores at edges"],
     ["implementation", "KoFEM implementation"],
     ["references", "Sources and further reading"],
@@ -237,7 +238,7 @@ export default {
       Its factor ${tex("1/(1 - 2ν)")} grows without bound as ${tex("ν")} approaches ½. A
       section that may neither change its volume nor stretch along
       ${tex("z")} becomes rigid against any in-plane change of area.
-      <a href="#locking">Plane strain as ν approaches ½</a> shows what that does
+      <a href="#locking">Plane strain near incompressibility</a> shows what that does
       to the elements.</p>
     <p>The two matrices share the shear modulus: in both, the shear entry is
       ${tex("E/[2(1 + ν)] = μ")}. They differ in the normal entries. For steel,
@@ -411,8 +412,8 @@ export default {
     <p>The displacement error is the largest nodal error over the largest
       displacement. Displacements agree far better than the peak stress, as
       they should: stress is a derivative of displacement, and at the hole it
-      changes fastest. The linear triangles miss ${tex("-S")} by more than
-      ${tex("3S")}. A linear triangle's stress is constant, so its corner value is
+      changes fastest. The linear triangles are further off at ${tex("(a, 0)")}
+      than at ${tex("(0, a)")}. A linear triangle's stress is constant, so its corner value is
       really the value at its centre, a third of an element inside the hole;
       at ${tex("(a, 0)")} the hoop stress rises by ${tex("5S/a")} per mm, so that
       offset costs a few per cent.</p>
@@ -456,7 +457,7 @@ export default {
       because nothing holds it along ${tex("z")}. The depth ${tex("t")} drops out of
       every result here, since the load is a pressure.</p>
 
-    <h2 id="locking">Plane strain as ν approaches ½</h2>
+    <h2 id="locking">Plane strain near incompressibility</h2>
     <p>As ${tex("ν \\to 1/2")}, ${tex("\\mathbf{D}_{ε}")} penalises any change of area
       ever more strongly, and at ${tex("ν = 1/2")} it does not exist. KoFEM refuses
       ${tex("ν ≥ 1/2")} under plane strain. Plane stress has no such limit and
@@ -475,7 +476,7 @@ export default {
       triangles on ${cells(quadraticStrip)} cells, and linear triangles on
       ${cells(linearStrip)} cells, cut either with alternating diagonals or all
       along the same diagonal.</p>
-    ${figure("plane-locking", "Tip deflection of a plane-strain cantilever as a share of a fine quadratic reference, on three meshes with the same nodes. Linear triangles cut along one diagonal lock as ν approaches ½.")}
+    ${figure("plane-locking", "Tip deflection of a plane-strain cantilever as a share of a fine quadratic reference, on three meshes with the same nodes. Linear triangles cut along one diagonal lock as Poisson’s ratio approaches ½.")}
     ${table(
       "Tip deflection of the plane-strain cantilever: reference (mm) and each mesh as a share of it",
       ["ν", "Reference", "Quadratic", "Linear, alternating", "Linear, uniform"],
