@@ -10,6 +10,7 @@ import type {
   Element,
   LegendRange,
   Node,
+  Property,
   ResultType,
   SolverResult,
 } from "../store/modelStore";
@@ -90,6 +91,7 @@ export function fieldLegend(
   resultType: ResultType,
   nodes: Node[],
   elements: Element[],
+  properties: Property[],
   shellSurface: ShellSurface,
   legendRange: LegendRange | null,
 ): { legend: Legend; fieldRange: ResultRange } | null {
@@ -98,6 +100,7 @@ export function fieldLegend(
     resultType,
     nodes,
     elements,
+    properties,
     shellSurface,
   );
   if (!fieldRange) return null;

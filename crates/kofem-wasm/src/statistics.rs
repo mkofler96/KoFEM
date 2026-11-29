@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Browser bindings for the statistics of a result field the Results panel
-//! lists: the volume-weighted percentiles next to its min and max
+//! lists: the element field averaged to the nodes as it is plotted, the
+//! volume-weighted percentiles next to its min and max
 //! (`kofem_fem::field_statistics`), where the field peaks, with the idealised
 //! supports and loads on that node (`kofem_fem::field_peak`), and the safety
 //! factors against yield (`kofem_fem::safety_factor`).
@@ -48,6 +49,66 @@ pub fn nodal_percentiles(
             shell_thicknesses,
         },
         quantiles,
+    )
+    .map_err(|error| to_js(&error))
+}
+
+/// An element field averaged to the nodes, weighted by element volume, as the
+/// result is plotted: `values` holds one value per element (tetrahedra, then
+/// hexahedra, then shell facets). The mesh arrays are those of
+/// [`nodal_percentiles`].
+///
+/// # Errors
+/// The checks of [`kofem_fem::nodal_average`].
+#[wasm_bindgen(js_name = nodalAverage)]
+pub fn nodal_average(
+    points: &[f64],
+    tets: &[u32],
+    tet_nodes: u32,
+    hexes: &[u32],
+    shell_triangles: &[u32],
+    shell_thicknesses: &[f64],
+    values: &[f64],
+) -> Result<Vec<f64>, JsError> {
+    kofem_fem::nodal_average(
+        &ElementMesh {
+            points,
+            tets,
+            tet_nodes: tet_nodes as usize,
+            hexes,
+            shell_triangles,
+            shell_thicknesses,
+        },
+        values,
+    )
+    .map_err(|error| to_js(&error))
+}
+
+/// As [`nodal_average`], for one value per element node: each element's node
+/// values in its node order, the elements in family order.
+///
+/// # Errors
+/// The checks of [`kofem_fem::nodal_average_corners`].
+#[wasm_bindgen(js_name = nodalAverageCorners)]
+pub fn nodal_average_corners(
+    points: &[f64],
+    tets: &[u32],
+    tet_nodes: u32,
+    hexes: &[u32],
+    shell_triangles: &[u32],
+    shell_thicknesses: &[f64],
+    values: &[f64],
+) -> Result<Vec<f64>, JsError> {
+    kofem_fem::nodal_average_corners(
+        &ElementMesh {
+            points,
+            tets,
+            tet_nodes: tet_nodes as usize,
+            hexes,
+            shell_triangles,
+            shell_thicknesses,
+        },
+        values,
     )
     .map_err(|error| to_js(&error))
 }
