@@ -238,7 +238,7 @@ export default {
     <ul>
       <li>Each material stores ${tex("E")} (MPa), ${tex("ν")} and a density. The material form
         rejects ${tex("E ≤ 0")} and ${tex("ν")} outside ${tex("(-1, 0.5)")}
-        (${source("web/src/components/panel/MaterialsPanel.tsx", 40, "MaterialsPanel.tsx")}).
+        (${source("web/src/components/panel/MaterialsPanel.tsx", 51, "MaterialsPanel.tsx")}).
         Density is stored but does not enter the static solve.</li>
       <li>The solid solver requires ${tex("E")} and ${tex("ν")} for every material and selects
         one material per element from the element’s body
