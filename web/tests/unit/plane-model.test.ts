@@ -14,6 +14,7 @@ import {
   planeMeshTarget,
   planeModelRefusal,
   samePlane,
+  triangleThickness,
 } from "../../src/lib/planeModel";
 
 const TOP: PlaneFrame = {
@@ -237,5 +238,22 @@ describe("planeMeshTarget: what the Mesh step meshes", () => {
       message:
         "2D bodies are meshed together on faces or on one cut plane: Body 1 has a face, Body 2 a cut plane. Give them one kind of basis.",
     });
+  });
+});
+
+describe("triangleThickness: what a surface element's volume uses", () => {
+  test("a shell facet takes its section, a 2D triangle its body's thickness", () => {
+    expect(triangleThickness("CTRIA3", { thickness: 2 })).toBe(2);
+    expect(triangleThickness("CPLANE3", { planeThickness: "5" })).toBe(5);
+  });
+  test("none, blank or invalid is undefined, not a guess", () => {
+    expect(triangleThickness("CTRIA3", {})).toBeUndefined();
+    expect(
+      triangleThickness("CPLANE3", { planeThickness: "" }),
+    ).toBeUndefined();
+    expect(
+      triangleThickness("CPLANE3", { planeThickness: "-1" }),
+    ).toBeUndefined();
+    expect(triangleThickness("CPLANE3", undefined)).toBeUndefined();
   });
 });

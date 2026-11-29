@@ -207,3 +207,15 @@ export function planeMeshTarget(
     };
   return { kind: "plane", bodies, thickness: values[0] };
 }
+
+/** The thickness (mm) a surface element stands for: a shell facet's section
+ *  thickness, or a 2D triangle's thickness or depth as typed on its body;
+ *  undefined when there is none (blank or not a positive number). */
+export function triangleThickness(
+  type: "CTRIA3" | "CPLANE3",
+  property: Pick<Property, "thickness" | "planeThickness"> | undefined,
+): number | undefined {
+  if (type === "CTRIA3") return property?.thickness;
+  const thickness = Number(property?.planeThickness);
+  return thickness > 0 ? thickness : undefined;
+}

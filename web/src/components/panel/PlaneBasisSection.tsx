@@ -213,6 +213,7 @@ export function PlaneBasisSection({ body }: { body: Property }) {
         <span className={styles.formLabel}>{text.basis}</span>
         <span
           className={styles.statVal}
+          style={{ flex: 1 }}
           data-testid={`body-plane-basis-${body.id}`}
         >
           {body.planeBasis
@@ -221,7 +222,7 @@ export function PlaneBasisSection({ body }: { body: Property }) {
         </span>
         {mode === "closed" && (
           <button
-            className={styles.outlineBtn}
+            className={styles.linkBtn}
             data-testid={`body-plane-basis-change-${body.id}`}
             disabled={stepBytes === null}
             onClick={() => choose("choose")}
@@ -233,10 +234,17 @@ export function PlaneBasisSection({ body }: { body: Property }) {
 
       {mode !== "closed" && (
         <div className={styles.inlineForm} data-testid="plane-basis-prompt">
-          <p className={styles.formNote}>{text.basisPrompt}</p>
-          <div className={styles.formRow}>
+          <p className={`${styles.formNote} ${styles.formNoteFull}`}>
+            {text.basisPrompt}
+          </p>
+          <div
+            className={styles.segToggle}
+            role="group"
+            aria-label={text.basis}
+          >
             <button
-              className={styles.outlineBtn}
+              type="button"
+              className={`${styles.segBtn} ${mode === "face" ? styles.segBtnActive : ""}`}
               data-testid="plane-basis-pick-face"
               aria-pressed={mode === "face"}
               disabled={measuring || stepBytes === null}
@@ -245,7 +253,8 @@ export function PlaneBasisSection({ body }: { body: Property }) {
               {text.pickFace}
             </button>
             <button
-              className={styles.outlineBtn}
+              type="button"
+              className={`${styles.segBtn} ${mode === "cut" ? styles.segBtnActive : ""}`}
               data-testid="plane-basis-cut"
               aria-pressed={mode === "cut"}
               disabled={measuring || stepBytes === null}
@@ -256,7 +265,9 @@ export function PlaneBasisSection({ body }: { body: Property }) {
           </div>
 
           {mode === "face" && (
-            <p className={styles.formNote}>{text.pickFaceHint}</p>
+            <p className={`${styles.formNote} ${styles.formNoteFull}`}>
+              {text.pickFaceHint}
+            </p>
           )}
 
           {mode === "cut" && (
@@ -303,6 +314,7 @@ export function PlaneBasisSection({ body }: { body: Property }) {
                   <span className={styles.formLabel}>{text.offset}</span>
                   <input
                     type="range"
+                    style={{ flex: 1, minWidth: 0 }}
                     data-testid="plane-cut-offset"
                     aria-label={text.offset}
                     min={range.min}
@@ -313,6 +325,7 @@ export function PlaneBasisSection({ body }: { body: Property }) {
                   />
                   <input
                     className={styles.formInput}
+                    style={{ flex: "0 0 72px", minWidth: 0 }}
                     type="number"
                     data-testid="plane-cut-offset-value"
                     aria-label={`${text.offset} (mm)`}
@@ -334,7 +347,11 @@ export function PlaneBasisSection({ body }: { body: Property }) {
             </>
           )}
 
-          {measuring && <p className={styles.formNote}>{text.measuring}</p>}
+          {measuring && (
+            <p className={`${styles.formNote} ${styles.formNoteFull}`}>
+              {text.measuring}
+            </p>
+          )}
           {shownError && (
             <p className={styles.fieldError} data-testid="plane-basis-error">
               {shownError}

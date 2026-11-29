@@ -5,6 +5,7 @@
 // Rust computation (crates/kofem-fem/src/field_statistics.rs, called as
 // nodalPercentiles). The Rust module must be loaded first (loadFemModule).
 
+import { triangleThickness } from "./planeModel";
 import {
   fieldPeak,
   nodalPercentiles,
@@ -69,9 +70,10 @@ export function packElements(
       hexes.push(...at);
       hexOrder.push(e);
     } else {
-      const thickness = properties.find(
-        (p) => p.id === element.propertyId,
-      )?.thickness;
+      const thickness = triangleThickness(
+        element.type,
+        properties.find((p) => p.id === element.propertyId),
+      );
       if (thickness === undefined)
         throw new Error(text.percentileNoThickness(element.id));
       shells.push(...at);

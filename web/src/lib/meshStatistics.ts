@@ -5,6 +5,7 @@
 // (crates/kofem-fem/src/mesh_statistics.rs, called as meshBodyStatistics).
 // The Rust module must be loaded first (loadFemModule).
 
+import { triangleThickness } from "./planeModel";
 import { meshBodyStatistics as rustBodyStatistics } from "../wasm/fem/kofem_wasm.js";
 import type { Element, Node, Property } from "../store/modelStore";
 import type { Material } from "../store/materialSlice";
@@ -100,12 +101,8 @@ export function meshBodyStatistics(
       hexes.push(...at);
       hexBodies.push(body);
     } else {
-      // A shell facet's section, or a 2D triangle's thickness or depth.
-      const thickness =
-        element.type === "CPLANE3"
-          ? Number(property.planeThickness)
-          : property.thickness;
-      if (thickness === undefined || !(thickness > 0))
+      const thickness = triangleThickness(element.type, property);
+      if (thickness === undefined)
         throw new Error(text.statisticsNoThickness(element.id));
       facets.push(...at);
       facetBodies.push(body);
