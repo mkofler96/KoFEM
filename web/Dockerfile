@@ -20,7 +20,7 @@
 # from this line (.github/actions/setup-web) and `just setup` compares the
 # local Bun with it, so the image, CI and a developer's machine cannot drift
 # apart unnoticed.
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS builder
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS builder
 
 WORKDIR /app
 
@@ -69,7 +69,7 @@ RUN find dist/assets -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.css' 
 
 
 # Stage 2: Serve the static bundle with Nginx.
-FROM nginx:alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606
+FROM nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 
