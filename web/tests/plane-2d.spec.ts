@@ -93,7 +93,8 @@ async function meshIt(page: Page): Promise<void> {
 }
 
 // Fixed on the y = −50 edge, pulled along +y on the y = +50 edge, both picked
-// as edges of the 2D mesh in the plane z = `level`.
+// as edges of the 2D mesh in the plane z = `level`: a click on a triangle
+// next to the edge, 1 mm inside the plate, selects that edge.
 async function supportAndPull(
   page: Page,
   level: number,
@@ -102,12 +103,12 @@ async function supportAndPull(
   await lookFrom(page, [0, 0, 1]);
   await addBoundary(page, "bc");
   await page.getByTestId("pick-geometry-edge").click();
-  await clickModelAt(page, [0, -HALF, level]);
+  await clickModelAt(page, [0, -(HALF - 1), level]);
   await page.getByRole("button", { name: "Apply BC" }).click();
 
   await addBoundary(page, "load");
   await page.getByTestId("pick-geometry-edge").click();
-  await clickModelAt(page, [0, HALF, level]);
+  await clickModelAt(page, [0, HALF - 1, level]);
   const inputs = page.locator('[data-testid^="load-component-"]');
   for (let k = 0; k < 3; k++) await inputs.nth(k).fill(force[k]);
   await page.getByRole("button", { name: "Apply Load" }).click();
