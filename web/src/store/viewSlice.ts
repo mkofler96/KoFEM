@@ -257,6 +257,9 @@ export interface ViewSlice {
   // (modeSelection), so a step entered by the pipeline (solve → results) never
   // keeps an object of another step open.
   treeSelection: TreeSelection;
+  // The start screen (KOF-529) stands in for the panel until the user picks a
+  // start or a tree entry; a model of any kind ends it (showStartScreen).
+  startScreen: boolean;
 
   // Body (CAD solid) presentation in the geometry view (issue #353). Both are
   // transient — not persisted. highlightBodyId is the body whose material is
@@ -297,6 +300,13 @@ export interface ViewSlice {
   setDensitySmooth(v: boolean): void;
 }
 
+export function showStartScreen(s: {
+  startScreen: boolean;
+  hasStarted: boolean;
+}): boolean {
+  return s.startScreen && !s.hasStarted;
+}
+
 export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   viewRepr: "surface",
   meshRepr: "surface",
@@ -310,6 +320,7 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   sidebarOpen: !window.matchMedia(SMALL_SCREEN_QUERY).matches,
   sidebarWidth: initialSidebarWidth(),
   treeSelection: addSelection("geometry"),
+  startScreen: true,
   highlightBodyId: null,
   hiddenBodyIds: [],
   highlightInterfaceId: null,
@@ -376,6 +387,7 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
       endPickSessionOutside(s, s.mode);
       applyTreeSelection(s, selection);
       s.sidebarOpen = true;
+      s.startScreen = false;
     }),
   setHighlightBodyId: (id) =>
     set((s) => {

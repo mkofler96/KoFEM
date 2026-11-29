@@ -38,6 +38,14 @@ splits that the `.vtu`'s CAD faces refer to. The app restores the second when it
 opens the example, so a re-mesh keeps every support and load on its face
 (`examples/validation/lib/model-step.mjs`).
 
+The report also writes `web/public/examples/start-panel.json`, the examples
+the app's start screen offers: the showcases, the validation cases and the
+NAFEMS benchmarks, each section in page order with its name in title case
+(`examples/validation/lib/start-panel.mjs`). A new example is in it once the
+report has run; list its id in `HIDDEN_FROM_START_PANEL`
+(`examples/validation/catalog.mjs`) to leave it out. The start screen shows
+its `site/<id>.png` as the tile.
+
 `site/` is served at `/examples/`, next to the pages: Vite serves it in dev and
 copies it into `dist/examples/` on build (`web/vite.config.ts`). Never hand-edit
 a `.vtu`, `.png`, record or page; change the case, recipe, generator or page

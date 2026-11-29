@@ -26,10 +26,13 @@
         height: 100%;
         overflow: hidden;
       }
+      /* Shown until the app mounts, before any module CSS loads: copies of
+         the shell's colours and font stack in App.module.css .layout. */
       body {
-        font-family: "IBM Plex Sans", "Inter", system-ui, sans-serif;
-        background: #1a1a2e;
-        color: #e0e0e0;
+        font-family: "IBM Plex Sans", "Helvetica Neue", Helvetica, Arial,
+          sans-serif;
+        background: #f4f5f7;
+        color: #0d1117;
       }
     </style>
   </head>

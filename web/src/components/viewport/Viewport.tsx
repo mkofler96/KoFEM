@@ -11,11 +11,12 @@ import { ProjectionSwitch } from "./ProjectionSwitch";
 import { pickingEvents } from "./pickingEvents";
 import { ColorBar } from "./ColorBar";
 import { DensityColorBar } from "./DensityColorBar";
-import { EmptyState } from "./EmptyState";
+import { StartScreen } from "./StartScreen";
 import { RefinementChart } from "./RefinementChart";
 import { TopOptChart } from "./TopOptChart";
 import { SampleGuide } from "./SampleGuide";
 import { useModelStore } from "../../store/modelStore";
+import { showStartScreen } from "../../store/viewSlice";
 import { useFemModule } from "../../hooks/useFemModule";
 import { VIEW_FOV } from "../../lib/projection";
 import { useT } from "../../i18n/useLocale";
@@ -54,12 +55,16 @@ export function Viewport() {
   const splitPicking = useModelStore((s) => s.splitPicking);
   const faceSizePicking = useModelStore((s) => s.faceSizePicking);
   const triggerFitView = useModelStore((s) => s.triggerFitView);
+  const onStartScreen = useModelStore(showStartScreen);
   const text = useT(viewportMessages);
 
   return (
     <div style={{ position: "relative", width: "100%", height: "100%" }}>
-      {/* Top-right HUD */}
-      <div style={{ position: "absolute", top: 10, right: 10, zIndex: 10 }}>
+      {/* Top-right HUD; the start screen has nothing to fit */}
+      <div
+        hidden={onStartScreen}
+        style={{ position: "absolute", top: 10, right: 10, zIndex: 10 }}
+      >
         <button
           style={{
             padding: "4px 10px",
@@ -90,8 +95,8 @@ export function Viewport() {
       {/* Results → Density on its chart: the optimization's convergence. */}
       <TopOptChart />
 
-      {/* Nothing loaded yet: the sample entry; then the sample's guide */}
-      <EmptyState />
+      {/* Nothing loaded yet: the ways to start; then the sample's guide */}
+      <StartScreen />
       <SampleGuide />
 
       {/* Render on demand, not every frame: nothing in the scene animates on

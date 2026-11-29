@@ -5,12 +5,13 @@
 // file, click faces in the viewport, cut them with a plane.
 
 import { expect, type Page } from "@playwright/test";
-import { gotoApp } from "./app";
+import { gotoApp, startEmptyAnalysis } from "./app";
 import { clickModelAt, type Point } from "./viewport";
 
 // Import STEP text through the Geometry panel's import card.
 export async function importStepText(page: Page, step: string): Promise<void> {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
     name: "model.step",
     mimeType: "application/step",

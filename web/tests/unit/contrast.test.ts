@@ -19,7 +19,7 @@ const sheets = {
   tree: "panel/ModelTree.module.css",
   study: "panel/RefinementStudy.module.css",
   chart: "viewport/StudyChart.module.css",
-  empty: "viewport/EmptyState.module.css",
+  start: "viewport/StartScreen.module.css",
   status: "statusbar/StatusBar.module.css",
   top: "topbar/TopBar.module.css",
 } as const;
@@ -263,9 +263,33 @@ const pairs: Pair[] = [
     min: 4.5,
   },
   {
-    name: "Sample-model overlay note",
-    fg: ["empty", ".note", "color"],
-    bg: "var(--bg)",
+    name: "Start screen tile label",
+    fg: ["start", ".label", "color"],
+    bg: ["start", ".screen", "background"],
+    min: 4.5,
+  },
+  {
+    name: "Start screen link to all examples",
+    fg: ["start", ".all", "color"],
+    bg: ["start", ".screen", "background"],
+    min: 4.5,
+  },
+  {
+    name: "Start screen error",
+    fg: ["start", ".error", "color"],
+    bg: ["start", ".screen", "background"],
+    min: 4.5,
+  },
+  {
+    name: "Start screen file extension",
+    fg: ["start", ".ext", "color"],
+    bg: ["start", ".frame", "background"],
+    min: 4.5,
+  },
+  {
+    name: "Start screen coming-soon badge",
+    fg: ["start", ".badge", "color"],
+    bg: ["start", ".badge", "background"],
     min: 4.5,
   },
 ];

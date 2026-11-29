@@ -19,6 +19,7 @@
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { test, expect } from "./coverage";
+import { startEmptyAnalysis } from "./fixtures/app";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STEP_PATH = join(here, "../../test_files/I_beam.step");
@@ -49,7 +50,8 @@ test("i-beam shell: import STEP, mesh, mark Shell, solve through the shell path 
   page.on("console", (msg) => logs.push(msg.text()));
 
   await page.goto("/app/");
-  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
+  await startEmptyAnalysis(page);
   await page.waitForFunction(() =>
     Boolean((window as unknown as { __kofem?: unknown }).__kofem),
   );

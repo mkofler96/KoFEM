@@ -3,13 +3,11 @@
 
 import { useRef, type ChangeEvent } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { analysisFileName, serializeAnalysis } from "../../lib/analysisFile";
 import {
-  analysisFileName,
-  parseAnalysisFile,
-  serializeAnalysis,
-} from "../../lib/analysisFile";
-import { parseReport } from "../../lib/bugReport";
-import { looksLikeZip } from "../../lib/zip";
+  ANALYSIS_FILE_ACCEPT,
+  loadAnalysisFile,
+} from "../../lib/loadAnalysisFile";
 import { resetWorker } from "../../workers/sharedWorker";
 import { setWorkflow } from "../../lib/analytics";
 import { clearWorkerLogs } from "../../hooks/useWorkerLogs";
@@ -18,8 +16,6 @@ import { SiteMenu, confirmLeave } from "./SiteMenu";
 import { SettingsMenu } from "./SettingsMenu";
 import { tr, useT } from "../../i18n/useLocale";
 import { topbarMessages } from "../../i18n/messages/topbar";
-import { sendToWorker } from "../../workers/sharedWorker";
-import type { CadFaceProperties } from "../../lib/cadFaceProperties";
 import styles from "./TopBar.module.css";
 
 // A development deployment is marked at container start with
@@ -32,7 +28,6 @@ const DEV_CHANNEL =
 
 export function TopBar() {
   const modelName = useModelStore((s) => s.modelName);
-  const loadAnalysis = useModelStore((s) => s.loadAnalysis);
   const loadInputRef = useRef<HTMLInputElement | null>(null);
   const text = useT(topbarMessages);
 
@@ -65,35 +60,7 @@ export function TopBar() {
     if (!file) return;
     e.target.value = "";
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (looksLikeZip(bytes)) {
-        // A problem report (lib/bugReport): its analysis, then the CAD file it
-        // was built from, so the model can be re-meshed and solved again.
-        const report = await parseReport(bytes);
-        // Loaded into the engine first, so a file it cannot read leaves the
-        // current model as it was.
-        const cad = report.cad && {
-          ...report.cad,
-          faces: (
-            await sendToWorker<{ cadFaces: CadFaceProperties[] }>(
-              "parse_step",
-              { bytes: report.cad.bytes, format: report.cad.format },
-            )
-          ).cadFaces,
-        };
-        loadAnalysis(report.analysis);
-        clearWorkerLogs();
-        if (cad) {
-          const { bytes: cadBytes, format, faces: cadFaces } = cad;
-          const store = useModelStore.getState();
-          store.setGeometryFormat(format);
-          store.setStepBytes(cadBytes, cadFaces);
-        }
-      } else {
-        loadAnalysis(parseAnalysisFile(new TextDecoder("utf-8").decode(bytes)));
-        clearWorkerLogs();
-      }
-      setWorkflow("saved_file");
+      await loadAnalysisFile(file);
     } catch (err) {
       window.alert(tr(topbarMessages).loadFailed((err as Error).message));
     }
@@ -139,7 +106,7 @@ export function TopBar() {
         <input
           ref={loadInputRef}
           type="file"
-          accept=".vtu,.zip"
+          accept={ANALYSIS_FILE_ACCEPT}
           data-testid="load-analysis-input"
           style={{ display: "none" }}
           onChange={handleLoadFile}

@@ -117,9 +117,7 @@ test("renaming keeps the result, and the names survive save and reopen", async (
   await (await download).saveAs(file);
 
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file);
+  await page.getByTestId("load-analysis-input").setInputFiles(file);
   await expect(bcEntry(page)).toHaveText("Fixed end");
   await expect(loadEntry(page)).toHaveText("Tip load");
   expect(await groupNames(page)).toEqual({

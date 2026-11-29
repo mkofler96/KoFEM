@@ -125,14 +125,14 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   await gotoApp(page);
   const start = Date.now();
 
-  // Nothing loaded: the viewport offers the sample.
-  const emptyState = page.getByTestId("empty-state");
-  await expect(emptyState).toBeVisible();
-  await page.getByRole("button", { name: "Try a sample simulation" }).click();
+  // Nothing loaded: the start screen offers the sample as the Tutorial.
+  const startScreen = page.getByTestId("start-screen");
+  await expect(startScreen).toBeVisible();
+  await startScreen.getByRole("button", { name: "Tutorial" }).click();
 
   // It opens as CAD geometry only, with nothing set up, on the mesh controls.
   await expect(guideAt(page, "mesh")).toBeVisible();
-  await expect(emptyState).toBeHidden();
+  await expect(startScreen).toBeHidden();
   const opened = await page.evaluate(() => {
     const st = (
       window as unknown as {
@@ -203,7 +203,10 @@ test("the guide goes away when another model replaces the sample", async ({
   page,
 }) => {
   await gotoApp(page);
-  await page.getByRole("button", { name: "Try a sample simulation" }).click();
+  await page
+    .getByTestId("start-screen")
+    .getByRole("button", { name: "Tutorial" })
+    .click();
   await expect(guideAt(page, "mesh")).toBeVisible();
 
   // The user's own part, imported over it.
@@ -269,9 +272,7 @@ test("a saved cantilever keeps its element order and hand check", async ({
 
   // Reopened in a fresh session: still quadratic, still checked.
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file);
+  await page.getByTestId("load-analysis-input").setInputFiles(file);
   await expect
     .poll(async () => (await readModel(page)).modelName)
     .toBe("Cantilever beam under tip load");

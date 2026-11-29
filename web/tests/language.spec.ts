@@ -3,7 +3,7 @@
 
 import type { Browser, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
 import { buildCantilever } from "./fixtures/cantilever";
 
 // The app speaks English, German, French, Italian, Spanish and Portuguese
@@ -27,7 +27,9 @@ test.describe("German browser", () => {
     await expect(
       page.getByRole("button", { name: "Neue Analyse" }),
     ).toBeVisible();
-    await expect(page.locator("nav")).toContainText("Geometrie");
+    await expect(page.getByTestId("start-screen")).toContainText(
+      "Eigenes Modell",
+    );
   });
 });
 
@@ -39,13 +41,13 @@ test("a language chosen in Settings is kept after a reload", async ({
   await page.getByLabel("Language").selectOption("fr");
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await expect(
-    page.getByRole("button", { name: "Nouvelle analyse" }),
+    page.getByRole("button", { name: "Nouvelle analyse", exact: true }),
   ).toBeVisible();
 
   await page.reload();
-  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Nouvelle analyse" }),
+    page.getByRole("button", { name: "Nouvelle analyse", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Paramètres" }).click();
   await expect(page.getByLabel("Langue")).toHaveValue("fr");
@@ -124,6 +126,7 @@ async function languagesLoaded(
   });
   const page = await context.newPage();
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await expect(page.getByTestId("engine-status")).toHaveAttribute(
     "data-phase",
     "ready",
@@ -270,6 +273,7 @@ test("an engine that fails before the language arrives is reported once it has",
     await route.continue();
   });
   await page.goto("/app/");
+  await startEmptyAnalysis(page);
   const error = page.getByTestId("engine-error");
   await expect(error).toContainText("Download blockiert");
   expect(errors).toEqual([]);

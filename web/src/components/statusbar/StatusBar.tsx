@@ -5,7 +5,7 @@ import { Fragment } from "react";
 import { useModelStore, loadKind } from "../../store/modelStore";
 import { APP_VERSION } from "../../lib/version";
 import { consentBanner } from "../../lib/analytics";
-import type { ViewRepr } from "../../store/viewSlice";
+import { showStartScreen, type ViewRepr } from "../../store/viewSlice";
 import type { Projection } from "../../lib/projection";
 import { EngineStatus } from "./EngineStatus";
 import { useIntlTag, useT } from "../../i18n/useLocale";
@@ -192,6 +192,7 @@ export function StatusBar() {
   const setLoadDisplay = useModelStore((s) => s.setLoadDisplay);
   const stepSurface = useModelStore((s) => s.stepSurface);
   const cadFaces = useModelStore((s) => s.cadFaces);
+  const onStartScreen = useModelStore(showStartScreen);
   const text = useT(statusMessages);
   const intl = useIntlTag();
   const picked = pickedCadFace(cadFaces, pickedFaceId);
@@ -230,132 +231,143 @@ export function StatusBar() {
     <div className={styles.bar} data-testid="status-bar">
       {/* Left: the face being picked while a tool picks, else the step's counts */}
       <div className={styles.left}>
-        {picking
-          ? pickedLabel && (
-              <span
-                className={styles.faceInfo}
-                title={pickedLabel}
-                data-testid="picked-face"
-              >
-                {pickedLabel}
-              </span>
-            )
-          : counts.map((count, i) => (
-              <Fragment key={count}>
-                {i > 0 && <span className={styles.sep}>·</span>}
-                <span className={styles.stat}>{count}</span>
-              </Fragment>
-            ))}
+        {onStartScreen
+          ? null
+          : picking
+            ? pickedLabel && (
+                <span
+                  className={styles.faceInfo}
+                  title={pickedLabel}
+                  data-testid="picked-face"
+                >
+                  {pickedLabel}
+                </span>
+              )
+            : counts.map((count, i) => (
+                <Fragment key={count}>
+                  {i > 0 && <span className={styles.sep}>·</span>}
+                  <span className={styles.stat}>{count}</span>
+                </Fragment>
+              ))}
       </div>
 
-      {/* Center — repr toolbar + undeformed overlay toggle */}
-      <div
-        role="toolbar"
-        aria-label={text.viewToolbar}
-        style={{ display: "flex", alignItems: "center", gap: 6 }}
-      >
-        <div className={styles.reprGroup}>
-          {REPR_BUTTONS.map(({ id, icon }, i) => (
+      {/* Center — repr toolbar + undeformed overlay toggle; the start screen
+          has nothing to view yet, so it keeps the version and the disclaimer
+          only (KOF-529). */}
+      {!onStartScreen && (
+        <div
+          role="toolbar"
+          aria-label={text.viewToolbar}
+          style={{ display: "flex", alignItems: "center", gap: 6 }}
+        >
+          <div className={styles.reprGroup}>
+            {REPR_BUTTONS.map(({ id, icon }, i) => (
+              <button
+                key={id}
+                disabled={isDisabled(id)}
+                onClick={() => setViewRepr(id)}
+                className={`${styles.reprBtn} ${viewRepr === id ? styles.reprBtnActive : ""}`}
+                aria-label={reprLabels(text, id).label}
+                data-tooltip={reprLabels(text, id).tooltip}
+                style={{ borderLeft: i > 0 ? "1px solid #e2e5ea" : "none" }}
+              >
+                {icon}
+              </button>
+            ))}
             <button
-              key={id}
-              disabled={isDisabled(id)}
-              onClick={() => setViewRepr(id)}
-              className={`${styles.reprBtn} ${viewRepr === id ? styles.reprBtnActive : ""}`}
-              aria-label={reprLabels(text, id).label}
-              data-tooltip={reprLabels(text, id).tooltip}
-              style={{ borderLeft: i > 0 ? "1px solid #e2e5ea" : "none" }}
+              onClick={() =>
+                setProjection(
+                  projection === "perspective" ? "orthographic" : "perspective",
+                )
+              }
+              className={styles.reprBtn}
+              aria-label={projectionLabels(text, projection).label}
+              data-tooltip={projectionLabels(text, projection).tooltip}
+              style={{ borderLeft: "1px solid #e2e5ea" }}
             >
-              {icon}
+              {PROJECTION_ICON[projection]}
             </button>
-          ))}
-          <button
-            onClick={() =>
-              setProjection(
-                projection === "perspective" ? "orthographic" : "perspective",
-              )
-            }
-            className={styles.reprBtn}
-            aria-label={projectionLabels(text, projection).label}
-            data-tooltip={projectionLabels(text, projection).tooltip}
-            style={{ borderLeft: "1px solid #e2e5ea" }}
-          >
-            {PROJECTION_ICON[projection]}
-          </button>
-        </div>
-        {result && (
-          <button
-            onClick={() => setShowUndeformedOverlay(!showUndeformedOverlay)}
-            className={`${styles.reprBtn} ${showUndeformedOverlay ? styles.reprBtnActive : ""}`}
-            aria-label={text.undeformedToggle}
-            data-tooltip={text.undeformedTip}
-            style={{
-              width: "auto",
-              padding: "0 7px",
-              borderRadius: 5,
-              border: "1px solid #e2e5ea",
-            }}
-          >
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              width="13"
-              height="13"
-              style={{ marginRight: 4 }}
+          </div>
+          {result && (
+            <button
+              onClick={() => setShowUndeformedOverlay(!showUndeformedOverlay)}
+              className={`${styles.reprBtn} ${showUndeformedOverlay ? styles.reprBtnActive : ""}`}
+              aria-label={text.undeformedToggle}
+              data-tooltip={text.undeformedTip}
+              style={{
+                width: "auto",
+                padding: "0 7px",
+                borderRadius: 5,
+                border: "1px solid #e2e5ea",
+              }}
             >
-              <path
-                d="M8 2L13 5v6L8 14L3 11V5z"
+              <svg
+                viewBox="0 0 16 16"
                 fill="none"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinejoin="round"
-                strokeDasharray="2.5 1.5"
-              />
-            </svg>
-            <span className={styles.toggleLabel}>{text.undeformed}</span>
-          </button>
-        )}
-        {showLoadDisplayToggle && (
-          <button
-            onClick={() =>
-              setLoadDisplay(loadDisplay === "nodal" ? "resultant" : "nodal")
-            }
-            className={`${styles.reprBtn} ${loadDisplay === "nodal" ? styles.reprBtnActive : ""}`}
-            aria-label={text.nodalToggle}
-            data-tooltip={text.nodalTip}
-            style={{
-              width: "auto",
-              padding: "0 7px",
-              borderRadius: 5,
-              border: "1px solid #e2e5ea",
-            }}
-          >
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              width="13"
-              height="13"
-              style={{ marginRight: 4 }}
+                width="13"
+                height="13"
+                style={{ marginRight: 4 }}
+              >
+                <path
+                  d="M8 2L13 5v6L8 14L3 11V5z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                  strokeLinejoin="round"
+                  strokeDasharray="2.5 1.5"
+                />
+              </svg>
+              <span className={styles.toggleLabel}>{text.undeformed}</span>
+            </button>
+          )}
+          {showLoadDisplayToggle && (
+            <button
+              onClick={() =>
+                setLoadDisplay(loadDisplay === "nodal" ? "resultant" : "nodal")
+              }
+              className={`${styles.reprBtn} ${loadDisplay === "nodal" ? styles.reprBtnActive : ""}`}
+              aria-label={text.nodalToggle}
+              data-tooltip={text.nodalTip}
+              style={{
+                width: "auto",
+                padding: "0 7px",
+                borderRadius: 5,
+                border: "1px solid #e2e5ea",
+              }}
             >
-              {/* three small down-arrows — the per-node load field */}
-              <path
-                d="M3 2v8M3 10l-1.6-1.8M3 10l1.6-1.8M8 2v9M8 11l-1.6-1.8M8 11l1.6-1.8M13 2v8M13 10l-1.6-1.8M13 10l1.6-1.8"
-                stroke="currentColor"
-                strokeWidth="1.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className={styles.toggleLabel}>{text.nodalLoads}</span>
-          </button>
-        )}
-      </div>
+              <svg
+                viewBox="0 0 16 16"
+                fill="none"
+                width="13"
+                height="13"
+                style={{ marginRight: 4 }}
+              >
+                {/* three small down-arrows — the per-node load field */}
+                <path
+                  d="M3 2v8M3 10l-1.6-1.8M3 10l1.6-1.8M8 2v9M8 11l-1.6-1.8M8 11l1.6-1.8M13 2v8M13 10l-1.6-1.8M13 10l1.6-1.8"
+                  stroke="currentColor"
+                  strokeWidth="1.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span className={styles.toggleLabel}>{text.nodalLoads}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Right */}
       <div className={styles.right}>
-        <EngineStatus />
+        <EngineStatus failureOnly={onStartScreen} />
         <span className={styles.muted}>
-          {MODEL_UNITS.length} · {MODEL_UNITS.force} · {MODEL_UNITS.stress} ·{" "}
-          {APP_VERSION}
+          {!onStartScreen && (
+            <>
+              {MODEL_UNITS.length} · {MODEL_UNITS.force} · {MODEL_UNITS.stress}{" "}
+              ·{" "}
+            </>
+          )}
+          <span data-testid="app-version">{APP_VERSION}</span>
         </span>
         <a
           className={styles.discLink}

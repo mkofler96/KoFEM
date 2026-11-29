@@ -20,6 +20,7 @@ import {
   wheelViewportAt,
   type Point,
 } from "./fixtures/viewport";
+import { startEmptyAnalysis } from "./fixtures/app";
 
 // A 300 × 50 × 10 mm block.
 const BLOCK = prismStep(
@@ -245,6 +246,7 @@ test("the projection is remembered after a reload @pipeline", async ({
   await expect(projectionButton(page, "Orthographic")).toBeVisible();
 
   await page.reload();
+  await startEmptyAnalysis(page);
   await expect(projectionButton(page, "Orthographic")).toBeVisible();
   expect((await viewCamera(page)).type).toBe("OrthographicCamera");
 });

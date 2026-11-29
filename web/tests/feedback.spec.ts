@@ -4,7 +4,7 @@
 import { readFileSync } from "fs";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
 import { readZip } from "../src/lib/zip";
 
 // KOF-265: the top bar's report entry leads to the GitHub issue forms. KoFEM
@@ -100,6 +100,7 @@ test("a problem report previews its diagnostics and opens the prefilled bug form
 }) => {
   await stubGitHub(page);
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
     name: SECRET_FILE,
     mimeType: "application/octet-stream",
@@ -168,6 +169,7 @@ test("an error shown in the UI reaches the preview with names and coordinates re
   page,
 }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   // A material the user named, and an error quoting a coupling name the way
   // lib/coupling.ts does, next to a file name and a coordinate triple.
   await page.evaluate(() => {
@@ -327,6 +329,7 @@ test("in the email path the report ZIP downloads on request, with or without the
   page,
 }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
     name: SECRET_FILE,
     mimeType: "application/octet-stream",
@@ -440,12 +443,16 @@ test("a report carries only the current model's log, not one from before New ana
     await d.accept();
   });
   await gotoApp(page);
-  const importTube = () =>
-    page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
-      name: SECRET_FILE,
-      mimeType: "application/octet-stream",
-      buffer: TUBE,
-    });
+  const importTube = async () => {
+    await startEmptyAnalysis(page);
+    await page
+      .locator('input[type="file"][accept=".stp,.step"]')
+      .setInputFiles({
+        name: SECRET_FILE,
+        mimeType: "application/octet-stream",
+        buffer: TUBE,
+      });
+  };
   await importTube();
   const meshButton = page.getByRole("button", { name: /Generate mesh/ });
   await expect(meshButton).toBeVisible();

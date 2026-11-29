@@ -68,7 +68,14 @@ import { viewerFile } from "./lib/viewer.mjs";
 import { solvedViews } from "./lib/result-views.mjs";
 import { resultFigure } from "./lib/render.mjs";
 import { renderExamplePage, renderIndexPage } from "./lib/page.mjs";
-import { ORDER, SITE_DIR, catalog, siteDirOf } from "./catalog.mjs";
+import {
+  HIDDEN_FROM_START_PANEL,
+  ORDER,
+  SITE_DIR,
+  catalog,
+  siteDirOf,
+} from "./catalog.mjs";
+import { startPanel } from "./lib/start-panel.mjs";
 import {
   figureAssets,
   imageEntries,
@@ -86,6 +93,7 @@ const INDEX = join(PAGES, "index.html");
 const SITEMAP = join(repo, "web/public/sitemap.xml");
 const SITE = "https://kofem.org";
 const DATA = join(repo, "web/public/examples/results.json");
+const START_PANEL = join(repo, "web/public/examples/start-panel.json");
 const REPORT = join(here, "REPORT.md");
 
 // A published FE value counts as current when a fresh run reproduces it to
@@ -412,14 +420,15 @@ function exitIfStale(stale) {
       stale.map((s) => `  • ${s}`).join("\n") +
       `\nRegenerate the pages and commit the result:\n` +
       `  cd web && bun run validate:report   (validate:pages if only page text or figures changed)\n` +
-      `  git add web/examples web/public/examples/results.json web/public/sitemap.xml examples/gallery/site examples/gallery/showcase examples/validation/REPORT.md`,
+      `  git add web/examples web/public/examples/results.json web/public/examples/start-panel.json web/public/sitemap.xml examples/gallery/site examples/gallery/showcase examples/validation/REPORT.md`,
   );
   process.exit(1);
 }
 
 /**
- * Every page, as [file, html], rendered from published data, and the figure
- * assets the pages show (web/figure-assets.mjs).
+ * Every page, as [file, html], rendered from published data, with the app's
+ * start-panel list, and the figure assets the pages show
+ * (web/figure-assets.mjs).
  */
 function renderPages(data) {
   const entries = catalog(data.cases);
@@ -430,6 +439,11 @@ function renderPages(data) {
       join(PAGES, e.id, "index.html"),
       renderExamplePage(data, entries, { studies, textbook, assets }, e.id),
     ]),
+    [
+      START_PANEL,
+      JSON.stringify(startPanel(entries, HIDDEN_FROM_START_PANEL), null, 2) +
+        "\n",
+    ],
   ];
   return { pages, assets };
 }

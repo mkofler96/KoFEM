@@ -157,9 +157,7 @@ test("a face picked in the Mesh step meshes at its own size, and keeps it throug
   const file = path.join(dir, "strip.vtu");
   await saveAnalysis(page, file);
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file);
+  await page.getByTestId("load-analysis-input").setInputFiles(file);
   await openTree(page, "mesh");
   await expect(page.getByTestId(`mesh-refinement-face-${hole}`)).toContainText(
     "0.5 mm",

@@ -22,13 +22,41 @@ export function fixturePath(name: string): string {
 // Open the solver app with an empty model.
 export async function gotoApp(page: Page): Promise<void> {
   await page.goto(APP_PATH);
-  // The model tree renders as soon as the workspace mounts.
-  await expect(page.locator("nav")).toBeVisible();
+  // The top bar renders as soon as the workspace mounts; the model tree waits
+  // for a start to be picked (KOF-529).
+  await expect(page.getByRole("banner")).toBeVisible();
+}
+
+// Open a gallery example and wait until its model is loaded. The tree shows
+// before the example lands, and an entry chosen from it meanwhile (a study to
+// add, say) is gone when the example's own selection replaces it.
+export async function gotoExample(page: Page, id: string): Promise<void> {
+  await page.goto(`${APP_PATH}?example=${id}`);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __kofemStore: { getState(): { nodes: unknown[] } };
+            }
+          ).__kofemStore.getState().nodes.length,
+      ),
+    )
+    .toBeGreaterThan(0);
+}
+
+// Leave the start screen for an empty analysis: the Geometry panel opens on
+// its import cards.
+export async function startEmptyAnalysis(page: Page): Promise<void> {
+  await page.getByTestId("start-tile-new").click();
+  await expect(page.getByTestId("panel-title")).toBeVisible();
 }
 
 // Open the app and import a STEP file via the Geometry panel's import card.
 export async function importStep(page: Page, stepFile: string): Promise<void> {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page
     .locator('input[type="file"][accept=".stp,.step"]')
     .setInputFiles(stepFile);
@@ -46,6 +74,7 @@ export async function importStep(page: Page, stepFile: string): Promise<void> {
 // Open the app and import an IGES file via the Geometry panel's import card.
 export async function importIges(page: Page, igesFile: string): Promise<void> {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page
     .locator('input[type="file"][accept=".igs,.iges"]')
     .setInputFiles(igesFile);

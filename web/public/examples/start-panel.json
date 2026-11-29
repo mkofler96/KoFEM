@@ -1,0 +1,123 @@
+{
+  "sections": [
+    {
+      "id": "showcases",
+      "examples": [
+        {
+          "id": "mbb-beam-topopt",
+          "name": "MBB Beam, Topology Optimization"
+        },
+        {
+          "id": "angle-bracket",
+          "name": "Angle Bracket, Meshing the Fillet"
+        }
+      ]
+    },
+    {
+      "id": "validation",
+      "examples": [
+        {
+          "id": "axial-bar",
+          "name": "Axial Bar in Tension"
+        },
+        {
+          "id": "surface-pressure",
+          "name": "Bar under End Pressure"
+        },
+        {
+          "id": "cantilever-beam",
+          "name": "Cantilever Beam under Tip Load"
+        },
+        {
+          "id": "beam-torsion",
+          "name": "Square Beam under Torsion"
+        },
+        {
+          "id": "shaft-torsion",
+          "name": "Hollow Shaft under Torsion"
+        },
+        {
+          "id": "plate-with-hole",
+          "name": "Plate with a Hole"
+        },
+        {
+          "id": "plate-with-hole-shell",
+          "name": "Plate with a Hole (Shells)"
+        },
+        {
+          "id": "cooks-membrane",
+          "name": "Cook's Membrane"
+        },
+        {
+          "id": "cooks-membrane-incompressible",
+          "name": "Cook's Membrane, Nearly Incompressible"
+        },
+        {
+          "id": "tie-patch-test",
+          "name": "Tie Patch Test"
+        },
+        {
+          "id": "tie-lame-cylinder",
+          "name": "Tied Thick-Walled Cylinder"
+        },
+        {
+          "id": "tie-cantilever",
+          "name": "Tied Cantilever Beam"
+        },
+        {
+          "id": "scordelis-lo-roof",
+          "name": "Scordelis–Lo Roof"
+        },
+        {
+          "id": "pinched-cylinder",
+          "name": "Pinched Cylinder with End Diaphragms"
+        }
+      ]
+    },
+    {
+      "id": "nafems",
+      "examples": [
+        {
+          "id": "nafems-le1",
+          "name": "LE1: Elliptic Membrane"
+        },
+        {
+          "id": "nafems-le2",
+          "name": "LE2: Cylindrical Shell Patch"
+        },
+        {
+          "id": "nafems-le3",
+          "name": "LE3: Hemisphere with Point Loads"
+        },
+        {
+          "id": "nafems-le4",
+          "name": "LE4: Hyperbolic Shell"
+        },
+        {
+          "id": "nafems-le5",
+          "name": "LE5: Z-Section Cantilever"
+        },
+        {
+          "id": "nafems-le6",
+          "name": "LE6: Skew Plate"
+        },
+        {
+          "id": "nafems-le7",
+          "name": "LE7: Cylinder with Hemispherical Cap"
+        },
+        {
+          "id": "nafems-le8",
+          "name": "LE8: Axisymmetric Shell under Pressure"
+        },
+        {
+          "id": "nafems-le10",
+          "name": "LE10: Thick Plate under Pressure"
+        },
+        {
+          "id": "nafems-le11",
+          "name": "LE11: Solid Cylinder/Taper/Sphere, Temperature Loading"
+        }
+      ]
+    }
+  ]
+}

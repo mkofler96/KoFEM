@@ -4,7 +4,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { GA_ID, withAnalytics } from "./fixtures/analytics";
-import { importStep } from "./fixtures/app";
+import { importStep, startEmptyAnalysis } from "./fixtures/app";
 import {
   bootstrapCantilever,
   hingeBlockOnCantilever,
@@ -137,7 +137,7 @@ test.describe("consent", () => {
   }) => {
     const googleRequests = await withAnalytics(page);
     await page.goto("/app/");
-    await expect(page.locator("nav")).toBeVisible();
+    await expect(page.getByRole("banner")).toBeVisible();
     expect(googleRequests).toEqual([]);
 
     await banner(page).getByRole("button", { name: "Accept" }).click();
@@ -156,6 +156,7 @@ test.describe("consent", () => {
     await setConsent(page, "granted");
     await page.goto("/app/");
     await expect.poll(() => eventNames(page)).toContain("solver_opened");
+    await startEmptyAnalysis(page);
     await page.evaluate(() => {
       for (const cookie of ["_ga=GA1.1.123.456", "_ga_TEST000000=GS1.1.789"])
         document.cookie = `${cookie}; path=/`;
@@ -193,7 +194,7 @@ test.describe("consent", () => {
     page,
   }) => {
     await page.goto("/app/");
-    await expect(page.locator("nav")).toBeVisible();
+    await expect(page.getByRole("banner")).toBeVisible();
     await expect(banner(page)).toBeHidden();
     await expect(
       page.getByRole("link", { name: "Cookie settings" }),
@@ -282,7 +283,10 @@ test.describe("workflow events", () => {
     await withAnalytics(page);
     await setConsent(page, "granted");
     await page.goto("/app/");
-    await page.getByRole("button", { name: "Try a sample simulation" }).click();
+    await page
+      .getByTestId("start-screen")
+      .getByRole("button", { name: "Tutorial" })
+      .click();
 
     await expect.poll(() => eventNames(page)).toContain("example_loaded");
     const events = await gaEvents(page);
@@ -296,7 +300,10 @@ test.describe("workflow events", () => {
     await withAnalytics(page);
     await setConsent(page, "granted");
     await page.goto("/app/");
-    await page.getByRole("button", { name: "Try a sample simulation" }).click();
+    await page
+      .getByTestId("start-screen")
+      .getByRole("button", { name: "Tutorial" })
+      .click();
     await expect.poll(() => eventNames(page)).toContain("example_loaded");
 
     // A size the mesher refuses fails before Netgen runs.
@@ -320,6 +327,7 @@ test.describe("workflow events", () => {
     await setConsent(page, "granted");
 
     await page.goto("/app/");
+    await startEmptyAnalysis(page);
     await page
       .locator('input[type="file"][accept=".stp,.step"]')
       .setInputFiles({

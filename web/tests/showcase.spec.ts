@@ -4,7 +4,7 @@
 import { test, expect } from "./coverage";
 import path from "path";
 import fs from "fs";
-import { fixturePath, gotoApp } from "./fixtures/app";
+import { fixturePath, gotoApp, startEmptyAnalysis } from "./fixtures/app";
 import { bootstrapCantilever } from "./fixtures/cantilever";
 import { openTree } from "./fixtures/tree";
 import { settleViewport } from "./fixtures/viewport";
@@ -49,8 +49,9 @@ test.describe("Full workflow showcase", () => {
     });
 
     await gotoApp(page);
+    await startEmptyAnalysis(page);
 
-    // 1. Empty app — geometry import card
+    // 1. New empty analysis — geometry import card
     await Promise.race([
       expect(page.getByRole("button", { name: "Import STEP" })).toBeVisible(),
       fatalError,

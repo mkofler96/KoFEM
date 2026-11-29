@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { test, expect, type Page } from "./coverage";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
 
 async function asideWidth(page: Page): Promise<number> {
   const box = await page.locator("aside").boundingBox();
@@ -24,6 +24,7 @@ async function dragHandleBy(page: Page, widen: number): Promise<void> {
 
 test("drag resizes the sidebar and clamps to min/max", async ({ page }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   expect(await asideWidth(page)).toBe(340);
 
   await dragHandleBy(page, 140);
@@ -37,11 +38,13 @@ test("drag resizes the sidebar and clamps to min/max", async ({ page }) => {
 
 test("width survives a reload; double-click resets it", async ({ page }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await dragHandleBy(page, 80);
   expect(await asideWidth(page)).toBe(420);
 
   await page.reload();
-  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
+  await startEmptyAnalysis(page);
   expect(await asideWidth(page)).toBe(420);
 
   await page.locator('[aria-label="Resize sidebar"]').dblclick();
@@ -53,11 +56,13 @@ test("a garbage stored width falls back to the default", async ({ page }) => {
     localStorage.setItem("kofem.sidebarWidth", "banana"),
   );
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   expect(await asideWidth(page)).toBe(340);
 });
 
 test("footer button collapses, floating button expands", async ({ page }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
 
   await page.getByRole("button", { name: "Hide panel" }).click();
   await expect(page.locator("aside")).toBeHidden();
@@ -70,6 +75,7 @@ test("auto-collapses and reopens when crossing the breakpoint", async ({
   page,
 }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await expect(page.locator("aside")).toBeVisible();
 
   await page.setViewportSize({ width: 700, height: 800 });
@@ -82,21 +88,17 @@ test("auto-collapses and reopens when crossing the breakpoint", async ({
 test.describe("small screens", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("starts collapsed and opens as an overlay with backdrop close", async ({
+  test("a new analysis opens the panel as an overlay with backdrop close", async ({
     page,
   }) => {
-    // On a phone the consent banner spans the bottom edge, over the button.
+    // On a phone the consent banner spans the bottom edge, over the tiles.
     // It only exists when a GA ID is configured (locally via web/.env, not in
     // CI), so answer it up front instead of clicking it.
     await page.addInitScript(() =>
       localStorage.setItem("kofem_analytics_consent", "denied"),
     );
     await page.goto("/app/");
-    const expandBtn = page.getByRole("button", { name: "Show panel" });
-    await expect(expandBtn).toBeVisible();
-    await expect(page.locator("aside")).toBeHidden();
-
-    await expandBtn.click();
+    await startEmptyAnalysis(page);
     const width = await asideWidth(page);
     expect(width).toBeGreaterThan(300);
     expect(width).toBeLessThan(360);
@@ -105,13 +107,17 @@ test.describe("small screens", () => {
     // eslint-disable-next-line kofem/viewport-through-fixture -- the drawer's backdrop, a strip of the page left of the drawer; not the viewport
     await page.mouse.click(15, 400);
     await expect(page.locator("aside")).toBeHidden();
+
+    await page.getByRole("button", { name: "Show panel" }).click();
+    await expect(page.locator("aside")).toBeVisible();
   });
 });
 
 test("the tree opens one entry at a time in the panel", async ({ page }) => {
   await gotoApp(page);
+  // A new empty analysis opens on Geometry → + Add: the import cards.
+  await startEmptyAnalysis(page);
   const title = page.getByTestId("panel-title");
-  // A fresh workspace opens on Geometry → + Add: the import cards.
   await expect(title).toHaveText("Add geometry");
   await expect(page.getByRole("button", { name: "Import STEP" })).toBeVisible();
 
@@ -157,6 +163,7 @@ test("the tree opens one entry at a time in the panel", async ({ page }) => {
 
 test("saving a new material selects it", async ({ page }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page.getByTestId("tree-add-materials").click();
   await page
     .getByTestId("material-color")
@@ -171,6 +178,7 @@ test("saving a new material selects it", async ({ page }) => {
 
 test("dividers collapse their entries and select nothing", async ({ page }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   const title = page.getByTestId("panel-title");
   await expect(page.getByTestId("tree-add-mesh")).toBeVisible();
   await page.getByTestId("tree-group-mesh").click();

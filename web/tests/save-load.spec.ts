@@ -54,13 +54,13 @@ test("save → load → re-save round-trips the analysis losslessly", async ({
   await expect(
     page.getByRole("button", { name: "Load analysis" }),
   ).toBeVisible();
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file1);
+  await page.getByTestId("load-analysis-input").setInputFiles(file1);
 
   // Saved in results mode → restored session shows the result stats again
   await expect(page.getByText(/Max \|U\|/)).toBeVisible();
-  await expect(page.getByText("Cantilever Beam")).toBeVisible();
+  await expect(
+    page.getByRole("banner").getByText("Cantilever Beam"),
+  ).toBeVisible();
 
   // ── 4. Re-save and verify byte-identical output ───────────────────────────
   const file2 = path.join(tmpDir, "second.vtu");
@@ -125,9 +125,7 @@ test("loading a non-KoFEM file shows a clear error", async ({ page }) => {
   });
 
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(bogus);
+  await page.getByTestId("load-analysis-input").setInputFiles(bogus);
 
   await expect.poll(() => dialogMessage).toContain("Not a KoFEM analysis file");
 });
@@ -186,10 +184,10 @@ test("max-stress TO settings round-trip; older files load with it off", async ({
   });
 
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file1);
-  await expect(page.getByText("Cantilever Beam")).toBeVisible();
+  await page.getByTestId("load-analysis-input").setInputFiles(file1);
+  await expect(
+    page.getByRole("banner").getByText("Cantilever Beam"),
+  ).toBeVisible();
   expect(await readTopOpt()).toMatchObject(meta.topOpt);
 
   // A pre-KOF-236 file: the same block without the four stress fields.
@@ -218,10 +216,10 @@ test("max-stress TO settings round-trip; older files load with it off", async ({
   fs.writeFileSync(file2, legacy);
 
   await gotoApp(page);
-  await page
-    .locator('input[type="file"][accept=".vtu,.zip"]')
-    .setInputFiles(file2);
-  await expect(page.getByText("Cantilever Beam")).toBeVisible();
+  await page.getByTestId("load-analysis-input").setInputFiles(file2);
+  await expect(
+    page.getByRole("banner").getByText("Cantilever Beam"),
+  ).toBeVisible();
   expect(await readTopOpt()).toMatchObject({
     volumeFraction: "0.35",
     stressConstraint: false,
