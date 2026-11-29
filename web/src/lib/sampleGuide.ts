@@ -10,7 +10,7 @@ import {
   type NamedLoadGroup,
 } from "../store/boundaryGroups";
 
-// The sample simulation the empty workspace offers (KOF-261): a real CAD part,
+// The sample simulation the start screen's Tutorial offers (KOF-261): a real CAD part,
 // the wall bracket, opened as geometry only. The user takes the steps every
 // model needs (mesh, supports, load, run) with a guide that says what to do
 // next and marks the faces to pick. Nothing is set up for them.
@@ -20,6 +20,8 @@ export const SAMPLE = {
   exampleId: "wall-bracket",
   url: "/samples/wall-bracket.step",
   fileName: "wall-bracket.step",
+  // The Tutorial tile's picture, written by tests/tutorial-capture.spec.ts.
+  thumbnail: "/samples/wall-bracket.png",
   // CAD face ids of public/samples/wall-bracket.step (the mesh's
   // surfaceFaceIds numbering; tests/integration/sample-guide.test.mjs pins them).
   boltHoleFaces: [34, 35, 36],

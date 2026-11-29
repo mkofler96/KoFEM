@@ -377,6 +377,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.couplingDraft = null;
       s.mode = "geometry";
       s.treeSelection = addSelection("geometry");
+      s.startScreen = true;
       s.stepImportError = null;
       s.isRunning = false;
       s.isMeshing = false;

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { test, expect, type Page } from "./coverage";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
 
 async function asideWidth(page: Page): Promise<number> {
   const box = await page.locator("aside").boundingBox();
@@ -110,8 +110,9 @@ test.describe("small screens", () => {
 
 test("the tree opens one entry at a time in the panel", async ({ page }) => {
   await gotoApp(page);
+  // A new empty analysis opens on Geometry → + Add: the import cards.
+  await startEmptyAnalysis(page);
   const title = page.getByTestId("panel-title");
-  // A fresh workspace opens on Geometry → + Add: the import cards.
   await expect(title).toHaveText("Add geometry");
   await expect(page.getByRole("button", { name: "Import STEP" })).toBeVisible();
 
@@ -171,6 +172,7 @@ test("saving a new material selects it", async ({ page }) => {
 
 test("dividers collapse their entries and select nothing", async ({ page }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   const title = page.getByTestId("panel-title");
   await expect(page.getByTestId("tree-add-mesh")).toBeVisible();
   await page.getByTestId("tree-group-mesh").click();

@@ -8,7 +8,7 @@
 
 import { test, expect } from "./coverage";
 import { annulusStep } from "../../examples/gallery/step-prism.mjs";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
 import { openTree } from "./fixtures/tree";
 
 // 2 mm wall, 40/44 mm bore/outside, 60 mm long.
@@ -18,6 +18,7 @@ test("a thin tube with linear elements gets the thin-wall warning, with the Shel
   page,
 }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
     name: "thin-tube.step",
     mimeType: "application/octet-stream",

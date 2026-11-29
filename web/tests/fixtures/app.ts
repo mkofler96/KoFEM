@@ -26,9 +26,20 @@ export async function gotoApp(page: Page): Promise<void> {
   await expect(page.locator("nav")).toBeVisible();
 }
 
+// Leave the start screen for an empty analysis: the Geometry panel opens on
+// its import cards.
+export async function startEmptyAnalysis(page: Page): Promise<void> {
+  await page
+    .getByTestId("start-screen")
+    .getByRole("button", { name: "New empty analysis" })
+    .click();
+  await expect(page.getByTestId("panel-title")).toHaveText("Add geometry");
+}
+
 // Open the app and import a STEP file via the Geometry panel's import card.
 export async function importStep(page: Page, stepFile: string): Promise<void> {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page
     .locator('input[type="file"][accept=".stp,.step"]')
     .setInputFiles(stepFile);
@@ -46,6 +57,7 @@ export async function importStep(page: Page, stepFile: string): Promise<void> {
 // Open the app and import an IGES file via the Geometry panel's import card.
 export async function importIges(page: Page, igesFile: string): Promise<void> {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page
     .locator('input[type="file"][accept=".igs,.iges"]')
     .setInputFiles(igesFile);

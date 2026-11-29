@@ -4,7 +4,7 @@
 import { test, expect } from "./coverage";
 import type { BrowserContext, Page } from "@playwright/test";
 import { fileURLToPath } from "url";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
 
 // The solver engine's readiness in the status bar (KOF-263): it loads at
 // start-up, an import picked meanwhile waits for it, and a failed download
@@ -44,6 +44,7 @@ test("a blocked engine download names the cause, and Retry recovers", async ({
     blocked ? route.abort("failed") : route.continue(),
   );
   await gotoApp(page);
+  await startEmptyAnalysis(page);
 
   const error = page.getByTestId("engine-error");
   await expect(error).toBeVisible();
@@ -90,6 +91,7 @@ test("a file picked while the engine downloads waits for it", async ({
     await route.continue();
   });
   await gotoApp(page);
+  await startEmptyAnalysis(page);
 
   await expect(status(page)).toHaveAttribute("data-phase", "downloading");
   await expect(status(page)).toContainText("Loading engine…");
@@ -117,6 +119,7 @@ test("a blocked Rust module download fails the engine, and Retry recovers", asyn
     blocked ? route.abort("failed") : route.continue(),
   );
   await gotoApp(page);
+  await startEmptyAnalysis(page);
 
   const error = page.getByTestId("engine-error");
   await expect(error).toBeVisible();

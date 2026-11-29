@@ -84,11 +84,9 @@ test("New analysis confirms, then clears the loaded analysis", async ({
     loadGroups: 0,
   } satisfies StoreSnapshot);
 
-  // Back to a fresh workspace: Untitled crumb and the import cards.
+  // Back to a fresh workspace: Untitled crumb and the start screen.
   await expect(page.getByText("Untitled")).toBeVisible();
-  await expect(
-    page.getByRole("button").filter({ hasText: "Import STEP" }),
-  ).toBeVisible();
+  await expect(page.getByTestId("start-screen")).toBeVisible();
 });
 
 test("dismissing the confirm keeps the current analysis", async ({ page }) => {

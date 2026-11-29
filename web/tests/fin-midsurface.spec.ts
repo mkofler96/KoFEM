@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { test, expect } from "./coverage";
 import { openTree, setElementType } from "./fixtures/tree";
+import { startEmptyAnalysis } from "./fixtures/app";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STEP_PATH = join(here, "../../test_files/fin_two_parts.step");
@@ -34,6 +35,7 @@ test("mesh-time auto-shell: the fin is stored as a mid-surface shell mesh @pipel
 
   await page.goto("/app/");
   await expect(page.locator("nav")).toBeVisible();
+  await startEmptyAnalysis(page);
   await page.waitForFunction(() =>
     Boolean((window as unknown as { __kofem?: unknown }).__kofem),
   );

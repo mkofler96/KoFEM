@@ -11,7 +11,7 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { prismStep } from "../../examples/gallery/step-prism.mjs";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
 import {
   addBoundary,
   openBody,
@@ -97,6 +97,7 @@ test("a plate marked Shell is meshed as its CAD mid-surface, without a volume me
   page.on("console", (msg) => logs.push(msg.text()));
 
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
     name: "le6.step",
     mimeType: "application/octet-stream",
@@ -124,6 +125,7 @@ test("a plate marked Shell is meshed as its CAD mid-surface, without a volume me
 
 async function meshAsShell(page: Page, step: Buffer = LE6): Promise<void> {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
     name: "part.step",
     mimeType: "application/octet-stream",

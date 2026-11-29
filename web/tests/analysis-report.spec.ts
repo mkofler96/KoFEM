@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { test, expect } from "./coverage";
 import type { Browser, Page } from "@playwright/test";
 import { openTree, setElementType } from "./fixtures/tree";
+import { startEmptyAnalysis } from "./fixtures/app";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIN_STEP = join(here, "../../test_files/fin_two_parts.step");
@@ -192,6 +193,7 @@ test("a coupled shell and solid model's report lists both families @pipeline", a
 }) => {
   await page.goto("/app/");
   await expect(page.locator("nav")).toBeVisible();
+  await startEmptyAnalysis(page);
   await page.setInputFiles('input[accept=".stp,.step"]', FIN_STEP);
   await expect(page.getByTestId("tree-body-2")).toBeVisible();
   // Body 2 is the 2 mm fin under the 50 × 100 × 30 mm base block.

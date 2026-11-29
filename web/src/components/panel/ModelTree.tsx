@@ -6,6 +6,7 @@ import { useModelStore } from "../../store/modelStore";
 import {
   ADD_REFINEMENT,
   addSelection,
+  showStartScreen,
   type AddKind,
   type TreeGroup,
   type TreeItemKind,
@@ -130,6 +131,7 @@ function DeleteButton({
 // an entry opens its editor in the properties panel on the right.
 export function ModelTree() {
   const selection = useModelStore((s) => s.treeSelection);
+  const onStartScreen = useModelStore(showStartScreen);
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const setHighlightBodyId = useModelStore((s) => s.setHighlightBodyId);
   const setHighlightInterfaceId = useModelStore(
@@ -179,7 +181,9 @@ export function ModelTree() {
     remove(itemId);
   }
 
+  // The start screen shows no panel, so no group or row is the open one.
   const isAdd = (group: TreeGroup, kind: AddKind | null) =>
+    !onStartScreen &&
     selection.group === group &&
     target.type === "add" &&
     (group !== "mesh" || target.kind === kind);
@@ -246,7 +250,7 @@ export function ModelTree() {
         return (
           <section key={id} className={styles.group}>
             <button
-              className={`${styles.divider} ${selection.group === id ? styles.dividerCurrent : ""}`}
+              className={`${styles.divider} ${!onStartScreen && selection.group === id ? styles.dividerCurrent : ""}`}
               aria-expanded={open}
               data-testid={`tree-group-${id}`}
               onClick={() => toggle(id)}

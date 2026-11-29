@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { test, expect } from "./coverage";
 import { openTree, setElementType } from "./fixtures/tree";
+import { startEmptyAnalysis } from "./fixtures/app";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STEP_PATH = join(here, "../../test_files/full-crane-hook.step");
@@ -28,6 +29,7 @@ test("a crane holder marked Shell whole is refused: its thick block is not a wal
 }) => {
   await page.goto("/app/");
   await expect(page.locator("nav")).toBeVisible();
+  await startEmptyAnalysis(page);
   await page.setInputFiles('input[accept=".stp,.step"]', STEP_PATH);
   await expect
     .poll(() =>

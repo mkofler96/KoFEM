@@ -5,7 +5,7 @@ import type { Request } from "@playwright/test";
 import { fileURLToPath } from "url";
 import { test, expect } from "./coverage";
 import { buildCantilever } from "./fixtures/cantilever";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
 
 // KoFEM says where visitors decide whether to try it that their CAD stays on
 // their device (KOF-392): one line in the homepage hero, linking to the
@@ -72,6 +72,7 @@ test("importing, meshing and solving send nothing off the device @pipeline", asy
   context.on("request", (request) => requests.push(request));
 
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await page
     .locator('input[type="file"][accept=".stp,.step"]')
     .setInputFiles(STEP_FILE);

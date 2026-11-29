@@ -1703,6 +1703,38 @@
     "es": "65328dbd7c93",
     "pt": "a116e495496c"
   },
+  "geometry.ts:geometryMessages.exampleCantilever": {
+    "en": "7bc82def50d2",
+    "de": "11047392b4b1",
+    "fr": "bddb0727f4d9",
+    "it": "e040a0c539f1",
+    "es": "f438bc94315e",
+    "pt": "a8aaba0eed55"
+  },
+  "geometry.ts:geometryMessages.exampleMbbBeam": {
+    "en": "5b6d5dde7175",
+    "de": "af0d75a6258a",
+    "fr": "3d97e4446e6c",
+    "it": "95b6e46c7b49",
+    "es": "5c5b6fce6f38",
+    "pt": "b58ab1f31a00"
+  },
+  "geometry.ts:geometryMessages.examplePlateWithHole": {
+    "en": "db24a62e72aa",
+    "de": "ec71cb85060e",
+    "fr": "fa225ca458c0",
+    "it": "037588452e70",
+    "es": "3d382201e62f",
+    "pt": "97557cb374ec"
+  },
+  "geometry.ts:geometryMessages.exampleScordelisLo": {
+    "en": "adcab099039d",
+    "de": "be6a46c56bbf",
+    "fr": "2c365d27271e",
+    "it": "3d0bca193fc5",
+    "es": "80d3bdeac920",
+    "pt": "da3869353d34"
+  },
   "geometry.ts:geometryMessages.faceName": {
     "en": "b7abcf7f9899",
     "de": "a07332a8fe3f",
@@ -1862,6 +1894,14 @@
     "it": "b6af4fcc1628",
     "es": "9de039854477",
     "pt": "1f9e2e1519ac"
+  },
+  "geometry.ts:geometryMessages.newEmptyAnalysis": {
+    "en": "d1cea540bd15",
+    "de": "9bbdb78c803f",
+    "fr": "bfe1b579bfbf",
+    "it": "ccd39d555c8e",
+    "es": "47dff2d88963",
+    "pt": "8edccfd8e026"
   },
   "geometry.ts:geometryMessages.noFileToCombine": {
     "en": "9325fb59c9f5",
@@ -2111,14 +2151,6 @@
     "es": "9a620fc1e155",
     "pt": "9f83eef66344"
   },
-  "geometry.ts:geometryMessages.sampleNote": {
-    "en": "421a6e1c53af",
-    "de": "64ef7fe95d6d",
-    "fr": "ed0e24c468d9",
-    "it": "460376783076",
-    "es": "b1cfb45e6299",
-    "pt": "1edc50878b14"
-  },
   "geometry.ts:geometryMessages.sharedFaces": {
     "en": "85101acca518",
     "de": "d0946ef3739b",
@@ -2279,6 +2311,14 @@
     "es": "d69333149727",
     "pt": "28daef08485f"
   },
+  "geometry.ts:geometryMessages.startTiles": {
+    "en": "8b4f689d4208",
+    "de": "8b4f689d4208",
+    "fr": "a74bd4117f61",
+    "it": "c570f82eb67f",
+    "es": "538a3ff1cf9b",
+    "pt": "31b53ffd1d73"
+  },
   "geometry.ts:geometryMessages.subtract": {
     "en": "083fd308a62d",
     "de": "605f048cb77e",
@@ -2335,13 +2375,13 @@
     "es": "8f7687868bc9",
     "pt": "60c87806d5a1"
   },
-  "geometry.ts:geometryMessages.trySample": {
-    "en": "7e1f3499917a",
-    "de": "396098354ca1",
-    "fr": "6125cbf0ae0d",
-    "it": "4a1a2730fe08",
-    "es": "7cc53afe64ea",
-    "pt": "7ebdb72b3274"
+  "geometry.ts:geometryMessages.tutorial": {
+    "en": "18925670d0f1",
+    "de": "18925670d0f1",
+    "fr": "2400f057d196",
+    "it": "18925670d0f1",
+    "es": "18925670d0f1",
+    "pt": "18925670d0f1"
   },
   "geometry.ts:geometryMessages.unbondedNote": {
     "en": "7a84aed22d6e",

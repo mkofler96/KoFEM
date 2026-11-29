@@ -3,7 +3,12 @@
 
 import { test, expect } from "./coverage";
 import { bootstrapCantilever } from "./fixtures/cantilever";
-import { fixturePath, gotoApp, importStep } from "./fixtures/app";
+import {
+  fixturePath,
+  gotoApp,
+  importStep,
+  startEmptyAnalysis,
+} from "./fixtures/app";
 import { openTree } from "./fixtures/tree";
 
 // Navigate to the "04 Solve" mode tab in the top navigation bar
@@ -42,6 +47,7 @@ test("app loads with import and load options", async ({ page }) => {
   const fatal = watchForErrors(page, "load");
 
   await gotoApp(page);
+  await startEmptyAnalysis(page);
 
   // The Geometry panel offers STEP import; the top bar offers loading a .vtu.
   await Promise.race([

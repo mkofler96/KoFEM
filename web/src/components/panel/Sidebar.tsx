@@ -6,6 +6,7 @@ import { useModelStore } from "../../store/modelStore";
 import {
   SIDEBAR_DEFAULT_WIDTH,
   SMALL_SCREEN_QUERY,
+  showStartScreen,
 } from "../../store/viewSlice";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ModelTree } from "./ModelTree";
@@ -60,6 +61,7 @@ export function Sidebar() {
   const drag = useRef<{ startX: number; startWidth: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const small = useMediaQuery(SMALL_SCREEN_QUERY);
+  const onStartScreen = useModelStore(showStartScreen);
   const text = useT(shellMessages);
 
   // Follow breakpoint crossings: collapse when the screen becomes small,
@@ -83,6 +85,9 @@ export function Sidebar() {
     drag.current = null;
     setDragging(false);
   }
+
+  // Nothing is open until the user picks a start, so there is no panel yet.
+  if (onStartScreen) return null;
 
   if (!open) {
     // Expand: bar on the right (the collapsed panel), arrow pointing left.
