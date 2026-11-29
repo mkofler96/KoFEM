@@ -179,13 +179,18 @@ export default {
       is not zero; it follows from the in-plane stresses.</p>
     <p><strong>Plane strain</strong> holds for a long prismatic part whose
       cross-section, material and loads do not change along its axis, and whose
-      cross-sections cannot move along that axis: either the ends are held, or
-      the part is so long that sections far from the ends behave as if they
-      were. Then</p>
+      cross-sections cannot move along that axis because its ends are held
+      axially. Then</p>
     ${equation("ε_{zz} = γ_{xz} = γ_{yz} = 0.", "Plane strain: the normal strain along z and both out-of-plane engineering shear strains are zero")}
     <p>Holding the section against axial strain takes an axial stress:
-      ${tex("σ_{zz}")} is not zero under plane strain. Dams, tunnels, retaining
-      walls, long pipes under pressure and long rollers are the usual examples.</p>
+      ${tex("σ_{zz}")} is not zero under plane strain. Dams, tunnels and
+      retaining walls held by the ground around them, and pipes whose ends
+      are restrained, are the usual examples.</p>
+    <p>Length alone is not enough. A long prism whose ends are free carries no
+      net axial force, so far from its ends it stretches or shortens uniformly
+      along ${tex("z")} instead (generalised plane strain). Its ${tex("σ_{zz}")} and
+      ${tex("ε_{zz}")} then differ from plane strain at every section, however long
+      the part is.</p>
     <p>A short, thick part fits neither: its out-of-plane stress and strain
       are both significant and it needs a 3D model.</p>
 
@@ -437,8 +442,11 @@ export default {
     <p>Lamé's solution describes a thick cylinder, inner radius ${tex("a")}, outer
       radius ${tex("b")}, under internal pressure ${tex("p")}. With
       ${tex("A = pa^2/(b^2 - a^2)")} and ${tex("B = Ab^2")}, the stresses are
-      ${tex("σ_{rr} = A - B/r^2")} and ${tex("σ_{θθ} = A + B/r^2")}. A long pipe is the
-      textbook plane-strain part; there, ${tex("σ_{zz} = 2νA")}. Here
+      ${tex("σ_{rr} = A - B/r^2")} and ${tex("σ_{θθ} = A + B/r^2")}. A pipe whose ends are held
+      so that it cannot stretch is in plane strain; there, ${tex("σ_{zz} = 2νA")}.
+      An open-ended pipe instead has ${tex("σ_{zz} = 0")}, and a pipe closed by end
+      caps ${tex("σ_{zz} = A")}; both stretch along their axis, which a
+      plane-strain model cannot show. Here
       ${tex(`a = ${record.lame.inner}`)} mm, ${tex(`b = ${record.lame.outer}`)} mm and
       ${tex(`p = ${record.lame.pressure}`)} MPa, so at the bore
       ${tex(`σ_{θθ} = ${number(lame.hoop)}`)} MPa, ${tex("σ_{rr} = -p")} and
@@ -517,11 +525,12 @@ export default {
       <li>Out-of-plane shear stresses appear near free edges and where the
         thickness changes.</li>
     </ul>
-    <p>Plane strain has the matching limit at the ends of a prism. A free end
-      has ${tex("σ_{zz} = 0")}, not the ${tex("σ_{zz}")} of plane strain, and that
-      disturbance reaches about one cross-section size into the part
-      (Saint-Venant's principle). Plane strain describes the sections away from
-      the ends.</p>
+    <p>Plane strain has the matching limit at the ends of a prism whose ends are
+      held. The way an end is held is not the uniform restraint of plane
+      strain, and that difference reaches about one cross-section size into
+      the part (Saint-Venant's principle); plane strain describes the sections
+      beyond. A prism with free ends is not in plane strain anywhere, as
+      <a href="#idealisations">Two ways to drop a dimension</a> explains.</p>
     <p>When the peak stress at a hole or notch matters and the plate is not thin
       compared with the feature, or a prism is short, compare with a 3D model of
       the region.</p>

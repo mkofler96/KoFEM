@@ -867,13 +867,18 @@
       is not zero; it follows from the in-plane stresses.</p>
     <p><strong>Plane strain</strong> holds for a long prismatic part whose
       cross-section, material and loads do not change along its axis, and whose
-      cross-sections cannot move along that axis: either the ends are held, or
-      the part is so long that sections far from the ends behave as if they
-      were. Then</p>
+      cross-sections cannot move along that axis because its ends are held
+      axially. Then</p>
     <div class="equation" tabindex="0" role="region" aria-label="Plane strain: the normal strain along z and both out-of-plane engineering shear strains are zero; scroll horizontally if needed"><math display="block"><msub><mi>ε</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub><mo>=</mo><msub><mi>γ</mi><mrow><mi>x</mi><mi>z</mi></mrow></msub><mo>=</mo><msub><mi>γ</mi><mrow><mi>y</mi><mi>z</mi></mrow></msub><mo>=</mo><mn>0</mn><mo lspace="0" rspace="0">.</mo></math></div>
     <p>Holding the section against axial strain takes an axial stress:
-      <math><msub><mi>σ</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub></math> is not zero under plane strain. Dams, tunnels, retaining
-      walls, long pipes under pressure and long rollers are the usual examples.</p>
+      <math><msub><mi>σ</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub></math> is not zero under plane strain. Dams, tunnels and
+      retaining walls held by the ground around them, and pipes whose ends
+      are restrained, are the usual examples.</p>
+    <p>Length alone is not enough. A long prism whose ends are free carries no
+      net axial force, so far from its ends it stretches or shortens uniformly
+      along <math><mi>z</mi></math> instead (generalised plane strain). Its <math><msub><mi>σ</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub></math> and
+      <math><msub><mi>ε</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub></math> then differ from plane strain at every section, however long
+      the part is.</p>
     <p>A short, thick part fits neither: its out-of-plane stress and strain
       are both significant and it needs a 3D model.</p>
 
@@ -1089,8 +1094,11 @@
     <p>Lamé's solution describes a thick cylinder, inner radius <span class="math-nowrap"><math><mi>a</mi></math>,</span> outer
       radius <span class="math-nowrap"><math><mi>b</mi></math>,</span> under internal pressure <span class="math-nowrap"><math><mi>p</mi></math>.</span> With
       <math><mi>A</mi><mo>=</mo></math>​<math><mi>p</mi><msup><mi>a</mi><mn>2</mn></msup><mo lspace="0" rspace="0">/</mo><mo stretchy="false" lspace="0" rspace="0">(</mo><msup><mi>b</mi><mn>2</mn></msup><mo>−</mo><msup><mi>a</mi><mn>2</mn></msup><mo stretchy="false" lspace="0" rspace="0">)</mo></math> and <math><mi>B</mi><mo>=</mo></math>​<span class="math-nowrap"><math><mi>A</mi><msup><mi>b</mi><mn>2</mn></msup></math>,</span> the stresses are
-      <math><msub><mi>σ</mi><mrow><mi>r</mi><mi>r</mi></mrow></msub><mo>=</mo></math>​<math><mi>A</mi><mo>−</mo><mi>B</mi><mo lspace="0" rspace="0">/</mo><msup><mi>r</mi><mn>2</mn></msup></math> and <math><msub><mi>σ</mi><mrow><mi>θ</mi><mi>θ</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><mi>A</mi><mo>+</mo><mi>B</mi><mo lspace="0" rspace="0">/</mo><msup><mi>r</mi><mn>2</mn></msup></math>.</span> A long pipe is the
-      textbook plane-strain part; there, <math><msub><mi>σ</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><mn>2</mn><mi>ν</mi><mi>A</mi></math>.</span> Here
+      <math><msub><mi>σ</mi><mrow><mi>r</mi><mi>r</mi></mrow></msub><mo>=</mo></math>​<math><mi>A</mi><mo>−</mo><mi>B</mi><mo lspace="0" rspace="0">/</mo><msup><mi>r</mi><mn>2</mn></msup></math> and <math><msub><mi>σ</mi><mrow><mi>θ</mi><mi>θ</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><mi>A</mi><mo>+</mo><mi>B</mi><mo lspace="0" rspace="0">/</mo><msup><mi>r</mi><mn>2</mn></msup></math>.</span> A pipe whose ends are held
+      so that it cannot stretch is in plane strain; there, <math><msub><mi>σ</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><mn>2</mn><mi>ν</mi><mi>A</mi></math>.</span>
+      An open-ended pipe instead has <math><msub><mi>σ</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><mn>0</mn></math>,</span> and a pipe closed by end
+      caps <math><msub><mi>σ</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><mi>A</mi></math>;</span> both stretch along their axis, which a
+      plane-strain model cannot show. Here
       <math><mi>a</mi><mo>=</mo></math>​<math><mn>50</mn></math> mm, <math><mi>b</mi><mo>=</mo></math>​<math><mn>100</mn></math> mm and
       <math><mi>p</mi><mo>=</mo></math>​<math><mn>10</mn></math> MPa, so at the bore
       <math><msub><mi>σ</mi><mrow><mi>θ</mi><mi>θ</mi></mrow></msub><mo>=</mo></math>​<math><mn>16.667</mn></math> MPa, <math><msub><mi>σ</mi><mrow><mi>r</mi><mi>r</mi></mrow></msub><mo>=</mo></math>​<math><mo form="prefix" lspace="0" rspace="0">−</mo><mi>p</mi></math> and
@@ -1168,11 +1176,12 @@
       <li>Out-of-plane shear stresses appear near free edges and where the
         thickness changes.</li>
     </ul>
-    <p>Plane strain has the matching limit at the ends of a prism. A free end
-      has <math><msub><mi>σ</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><mn>0</mn></math>,</span> not the <math><msub><mi>σ</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub></math> of plane strain, and that
-      disturbance reaches about one cross-section size into the part
-      (Saint-Venant's principle). Plane strain describes the sections away from
-      the ends.</p>
+    <p>Plane strain has the matching limit at the ends of a prism whose ends are
+      held. The way an end is held is not the uniform restraint of plane
+      strain, and that difference reaches about one cross-section size into
+      the part (Saint-Venant's principle); plane strain describes the sections
+      beyond. A prism with free ends is not in plane strain anywhere, as
+      <a href="#idealisations">Two ways to drop a dimension</a> explains.</p>
     <p>When the peak stress at a hole or notch matters and the plate is not thin
       compared with the feature, or a prism is short, compare with a 3D model of
       the region.</p>
