@@ -1053,6 +1053,14 @@ export const meshMessages = defineMessages({
     pt: (kept: string, dropped: string) =>
       `${kept} Apagados — selecione de novo: ${dropped}.`,
   },
+  bodyStatisticsToggle: {
+    en: "Mean edge, volume and mass per body",
+    de: "Mittlere Kante, Volumen und Masse je Körper",
+    fr: "Arête moyenne, volume et masse par corps",
+    it: "Lato medio, volume e massa per corpo",
+    es: "Arista media, volumen y masa por cuerpo",
+    pt: "Aresta média, volume e massa por corpo",
+  },
   meanEdge: {
     en: "Mean edge",
     de: "Mittl. Kante",

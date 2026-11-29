@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { useMesh } from "../../hooks/useMesh";
 import {
@@ -176,6 +177,7 @@ function MeshSummary({
   const meshSizes = useModelStore((s) => s.meshSizes);
   const properties = useModelStore((s) => s.properties);
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
+  const [showBodies, setShowBodies] = useState(false);
   const text = useT(meshMessages);
   const intlTag = useIntlTag();
   const editable = hasSeveralSolids(properties);
@@ -197,10 +199,38 @@ function MeshSummary({
       </div>
       <div className={styles.statRow}>
         <span className={styles.statKey}>{text.elements}</span>
-        <span className={styles.statVal}>
-          {elementCount.toLocaleString(intlTag)}
+        <span className={styles.statValWithAction}>
+          <span className={styles.statVal}>
+            {elementCount.toLocaleString(intlTag)}
+          </span>
+          {statistics && (
+            <button
+              className={styles.iconBtn}
+              data-testid="mesh-body-info"
+              aria-expanded={showBodies}
+              title={text.bodyStatisticsToggle}
+              aria-label={text.bodyStatisticsToggle}
+              onClick={() => setShowBodies((open) => !open)}
+            >
+              ⓘ
+            </button>
+          )}
         </span>
       </div>
+      {showBodies && statistics?.kind === "unreadable" && (
+        <p className={styles.formNote} data-testid="mesh-statistics-error">
+          {text.statisticsUnreadable(statistics.reason)}
+        </p>
+      )}
+      {showBodies &&
+        statistics?.kind === "value" &&
+        statistics.bodies.map((body) => (
+          <BodyStatisticsRows
+            key={body.body}
+            name={solidName(properties, body.body)}
+            statistics={body}
+          />
+        ))}
       {meshSizes && (
         <div className={styles.statRow}>
           <span className={styles.statKey}>{text.madeWith}</span>
@@ -255,19 +285,6 @@ function MeshSummary({
             </div>
           );
         })}
-      {statistics?.kind === "unreadable" && (
-        <p className={styles.formNote} data-testid="mesh-statistics-error">
-          {text.statisticsUnreadable(statistics.reason)}
-        </p>
-      )}
-      {statistics?.kind === "value" &&
-        statistics.bodies.map((body) => (
-          <BodyStatisticsRows
-            key={body.body}
-            name={solidName(properties, body.body)}
-            statistics={body}
-          />
-        ))}
     </div>
   );
 }

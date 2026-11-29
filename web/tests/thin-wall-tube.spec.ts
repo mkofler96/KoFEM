@@ -28,6 +28,7 @@ test("a thin tube with linear elements gets the thin-wall warning, with the Shel
   // The suggested element size, linear elements (the default).
   await meshButton.click();
   await expect(page.getByTestId("mesh-summary")).toBeVisible();
+  await page.getByTestId("mesh-body-info").click();
   await expect(page.getByTestId("mesh-body-1-edge")).toContainText("mm");
   await expect(page.getByText(/Thin wall/)).toHaveCount(0);
 

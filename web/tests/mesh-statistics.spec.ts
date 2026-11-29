@@ -9,6 +9,15 @@ import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { openTree } from "./fixtures/tree";
 
+// The per-body numbers sit behind the info button of the Elements row.
+async function showBodyStatistics(page: Page): Promise<void> {
+  const info = page.getByTestId("mesh-body-info");
+  await expect(info).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("mesh-body-1-volume")).toHaveCount(0);
+  await info.click();
+  await expect(info).toHaveAttribute("aria-expanded", "true");
+}
+
 async function openExample(page: Page): Promise<void> {
   await page.goto("/app/?example=axial-bar");
   await expect(
@@ -27,6 +36,7 @@ test("the mesh step shows each body's mean edge, volume and mass @pipeline", asy
 }) => {
   await openExample(page);
   await openTree(page, "mesh");
+  await showBodyStatistics(page);
 
   await expect(page.getByTestId("mesh-body-1-volume")).toHaveText(
     "10,000,000 mm³",
@@ -60,6 +70,7 @@ test("a body whose material has no density shows no mass @pipeline", async ({
   await page.getByRole("button", { name: "Save", exact: true }).click();
 
   await openTree(page, "mesh");
+  await showBodyStatistics(page);
   await expect(page.getByTestId("mesh-body-1-mass")).toHaveText("No density");
   await expect(page.getByTestId("mesh-body-1-volume")).toHaveText(
     "10,000,000 mm³",
