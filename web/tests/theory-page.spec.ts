@@ -742,7 +742,7 @@ test("stress recovery separates solver samples from displayed averages", async (
     page.locator('main a[href="/examples/plate-with-hole/"]'),
   ).not.toHaveCount(0);
   await expect(
-    page.locator(`main a[href^="${averaging}"]`).first(),
+    page.locator(`main p a[href^="${averaging}"]`).first(),
   ).toBeVisible();
   await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
     "href",
@@ -799,7 +799,7 @@ test("nodal and element results explain the averaged node value with a worked ju
   );
   await page.goto("/theory/");
   await expect(
-    page.locator(`main a[href="${averaging}"]`).first(),
+    page.locator(`.theory-topics a[href="${averaging}"]`),
   ).toBeVisible();
 });
 
