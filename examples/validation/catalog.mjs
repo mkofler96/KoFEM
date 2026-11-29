@@ -70,6 +70,11 @@ export const GROUPS = [
       "nafems-le11",
     ],
   },
+  {
+    id: "shell",
+    name: "Shell obstacle course",
+    ids: ["scordelis-lo-roof", "pinched-cylinder"],
+  },
 ];
 
 export const ORDER = [...GROUPS.flatMap((g) => g.ids), "mbb-beam-topopt"];
