@@ -1,0 +1,187 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The 2D model (KOF-522): a body is 2D when its element type is plane strain
+// or plane stress, and then carries its basis (lib/planeBasis) and a
+// thickness, or a depth under plane strain. A model is all 2D or all 3D, of
+// one 2D type, in one plane; the Mesh step refuses anything else here, naming
+// the bodies, before meshing.
+
+import type { Property } from "../store/geometrySlice";
+import type { PlaneBasis, PlaneFrame } from "./planeBasis";
+import type { PlaneIdealisation } from "./solve/planeRust";
+import { solidName } from "./regions";
+import { tr } from "../i18n/useLocale";
+import { planeMessages } from "../i18n/messages/plane";
+
+export type PlaneDiscretization = "planeStrain" | "planeStress";
+
+/** A body's 2D basis as the engine measured it when it was set: the basis,
+ *  the plane's frame, and the body's depth along the normal (null when the
+ *  body is no prism along it). */
+export interface BodyPlaneBasis {
+  basis: PlaneBasis;
+  frame: PlaneFrame;
+  depth: number | null;
+}
+
+export function isPlaneDiscretization(
+  discretization: string | undefined,
+): discretization is PlaneDiscretization {
+  return discretization === "planeStrain" || discretization === "planeStress";
+}
+
+export function planeIdealisation(
+  discretization: PlaneDiscretization,
+): PlaneIdealisation {
+  return discretization === "planeStrain" ? "plane_strain" : "plane_stress";
+}
+
+// The CAD bodies the model analyses: not suppressed, not a mesh's section.
+function activeBodies(properties: Property[]): Property[] {
+  return properties.filter(
+    (p) => p.sourceBodyId === undefined && p.suppressed !== true,
+  );
+}
+
+/** The 2D bodies the model analyses, in id order. */
+export function planeBodies(properties: Property[]): Property[] {
+  return activeBodies(properties).filter((p) =>
+    isPlaneDiscretization(p.discretization),
+  );
+}
+
+const names = (properties: Property[], bodies: Property[]): string =>
+  bodies.map((p) => solidName(properties, p.id)).join(", ");
+
+const dot = (a: readonly number[], b: readonly number[]) =>
+  a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+// Relative to the planes' distance from the origin, at least 1 mm.
+const SAME_PLANE_TOLERANCE = 1e-6;
+
+/** Whether two frames lie in one plane, whichever way their normals face. */
+export function samePlane(a: PlaneFrame, b: PlaneFrame): boolean {
+  if (Math.abs(Math.abs(dot(a.normal, b.normal)) - 1) > SAME_PLANE_TOLERANCE)
+    return false;
+  const scale = Math.max(1, Math.hypot(...a.origin), Math.hypot(...b.origin));
+  const apart = [0, 1, 2].map((k) => b.origin[k] - a.origin[k]);
+  return Math.abs(dot(apart, a.normal)) <= SAME_PLANE_TOLERANCE * scale;
+}
+
+/** Why the bodies' element types make no model, or null: 2D mixed with Solid
+ *  or Shell, plane strain with plane stress, or 2D bases in two planes. */
+export function planeModelRefusal(properties: Property[]): string | null {
+  const text = tr(planeMessages);
+  const bodies = activeBodies(properties);
+  const planar = bodies.filter((p) => isPlaneDiscretization(p.discretization));
+  if (planar.length === 0) return null;
+  const others = bodies.filter((p) => !isPlaneDiscretization(p.discretization));
+  if (others.length > 0)
+    return text.mixedTypes(
+      names(properties, planar),
+      planar.length,
+      names(properties, others),
+      others.length,
+    );
+  const strain = planar.filter((p) => p.discretization === "planeStrain");
+  const stress = planar.filter((p) => p.discretization === "planeStress");
+  if (strain.length > 0 && stress.length > 0)
+    return text.mixedIdealisations(
+      names(properties, strain),
+      names(properties, stress),
+    );
+  const based = planar.filter((p) => p.planeBasis !== undefined);
+  for (const body of based.slice(1)) {
+    const first = based[0];
+    if (
+      first.planeBasis &&
+      body.planeBasis &&
+      !samePlane(first.planeBasis.frame, body.planeBasis.frame)
+    )
+      return text.twoPlanes(
+        solidName(properties, first.id),
+        solidName(properties, body.id),
+      );
+  }
+  return null;
+}
+
+/** The thickness (plane stress) or depth (plane strain) of a 2D body in mm,
+ *  or the message naming the body and what is wrong with it. */
+export function planeThicknessOf(
+  properties: Property[],
+  body: Property,
+): { thickness: number } | { problem: string } {
+  const text = tr(planeMessages);
+  const name = solidName(properties, body.id);
+  const typed = body.planeThickness?.trim();
+  if (typed === undefined || typed === "")
+    return {
+      problem:
+        body.discretization === "planeStrain"
+          ? text.missingDepth(name)
+          : text.missingThickness(name),
+    };
+  const thickness = Number(typed);
+  if (!Number.isFinite(thickness) || thickness <= 0)
+    return { problem: text.thicknessInvalid(name, typed) };
+  return { thickness };
+}
+
+/** What keeps a 2D body from being meshed — no basis, or no valid thickness
+ *  — for the first such body, naming it; null when every 2D body is ready. */
+export function planeBodyMissing(properties: Property[]): string | null {
+  for (const body of planeBodies(properties)) {
+    if (body.planeBasis === undefined)
+      return tr(planeMessages).missingBasis(solidName(properties, body.id));
+    const thickness = planeThicknessOf(properties, body);
+    if ("problem" in thickness) return thickness.problem;
+  }
+  return null;
+}
+
+const AXES = ["x", "y", "z"] as const;
+// Three significant digits, without trailing zeros: 0.707, 2.5, 0.
+const short = (value: number) => String(Number(value.toPrecision(3)));
+
+/** What the user calls a basis: "Face 7", "Plane z = 2.5 mm", or a plane by
+ *  a point and its normal. */
+export function planeBasisLabel(basis: PlaneBasis): string {
+  const text = tr(planeMessages);
+  if (basis.kind === "face") return text.faceName(basis.face);
+  const length = Math.hypot(...basis.normal);
+  const unit = basis.normal.map((c) => c / length);
+  const axis = unit.findIndex((c) => Math.abs(Math.abs(c) - 1) < 1e-12);
+  if (axis >= 0) return text.axisPlane(AXES[axis], short(basis.origin[axis]));
+  return text.skewPlane(
+    basis.origin.map(short).join(", "),
+    unit.map(short).join(", "),
+  );
+}
+
+/** What the Mesh step meshes: the volume mesh of a 3D model, the plane of
+ *  the one 2D body with its thickness, or the refusal naming the bodies — a
+ *  model rule first, then what a body is missing. Each 2D body is its own
+ *  Netgen mesh (lib/planeBasis), which would not join another body's at a
+ *  shared edge, so a 2D model has one body for now. */
+export function planeMeshTarget(
+  properties: Property[],
+):
+  | { kind: "volume" }
+  | { kind: "plane"; body: Property; thickness: number }
+  | { kind: "refused"; message: string } {
+  const bodies = planeBodies(properties);
+  if (bodies.length === 0) return { kind: "volume" };
+  const rule = planeModelRefusal(properties) ?? planeBodyMissing(properties);
+  if (rule !== null) return { kind: "refused", message: rule };
+  if (bodies.length > 1)
+    return {
+      kind: "refused",
+      message: tr(planeMessages).oneBody(names(properties, bodies)),
+    };
+  const thickness = planeThicknessOf(properties, bodies[0]);
+  if ("problem" in thickness)
+    return { kind: "refused", message: thickness.problem };
+  return { kind: "plane", body: bodies[0], thickness: thickness.thickness };
+}

@@ -225,6 +225,9 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.surfaceFaceIds = a.surfaceFaceIds;
       s.midSurfaceLinks = a.midSurfaceLinks;
       s.shellRoutes = a.shellRoutes;
+      s.planeMesh = a.planeMesh;
+      s.planeBasisPick = null;
+      s.planeCutDraft = null;
       s.modelName = a.modelName;
       s.result = a.result;
       s.resultType = a.resultType;
@@ -346,6 +349,9 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.surfaceFaceIds = null;
       s.midSurfaceLinks = null;
       s.shellRoutes = [];
+      s.planeMesh = null;
+      s.planeBasisPick = null;
+      s.planeCutDraft = null;
       s.viewRepr = "surface";
       s.deformScale = AUTO_DEFORM_SCALE;
       s.densityThreshold = DEFAULT_DENSITY_THRESHOLD;

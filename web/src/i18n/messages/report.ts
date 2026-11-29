@@ -159,6 +159,34 @@ export const reportMessages = defineMessages({
     es: (thickness: string) => `Lámina, triángulos, espesor ${thickness} mm`,
     pt: (thickness: string) => `Casca, triângulos, espessura ${thickness} mm`,
   },
+  planeStressBody: {
+    en: (plane: string, thickness: string) =>
+      `2D plane stress, triangles in ${plane}, thickness ${thickness} mm`,
+    de: (plane: string, thickness: string) =>
+      `2D ebener Spannungszustand, Dreiecke in ${plane}, Dicke ${thickness} mm`,
+    fr: (plane: string, thickness: string) =>
+      `2D contrainte plane, triangles dans ${plane}, épaisseur ${thickness} mm`,
+    it: (plane: string, thickness: string) =>
+      `2D tensione piana, triangoli in ${plane}, spessore ${thickness} mm`,
+    es: (plane: string, thickness: string) =>
+      `2D tensión plana, triángulos en ${plane}, espesor ${thickness} mm`,
+    pt: (plane: string, thickness: string) =>
+      `2D estado plano de tensão, triângulos em ${plane}, espessura ${thickness} mm`,
+  },
+  planeStrainBody: {
+    en: (plane: string, depth: string) =>
+      `2D plane strain, triangles in ${plane}, depth ${depth} mm`,
+    de: (plane: string, depth: string) =>
+      `2D ebener Verzerrungszustand, Dreiecke in ${plane}, Tiefe ${depth} mm`,
+    fr: (plane: string, depth: string) =>
+      `2D déformation plane, triangles dans ${plane}, profondeur ${depth} mm`,
+    it: (plane: string, depth: string) =>
+      `2D deformazione piana, triangoli in ${plane}, profondità ${depth} mm`,
+    es: (plane: string, depth: string) =>
+      `2D deformación plana, triángulos en ${plane}, profundidad ${depth} mm`,
+    pt: (plane: string, depth: string) =>
+      `2D estado plano de deformação, triângulos em ${plane}, profundidade ${depth} mm`,
+  },
   shellAtSolve: {
     en: "Shell, idealised at solve time; its thickness is measured in the solve and not recorded here",
     de: "Schale, beim Lösen idealisiert; ihre Dicke wird beim Lösen gemessen und hier nicht festgehalten",

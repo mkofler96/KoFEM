@@ -1,0 +1,178 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The solve request of a 2D model (KOF-522): the store's 2D mesh, its body's
+// type and thickness, and the supports and loads mapped to the section's
+// edges, as SolveModel.plane — with nothing 3D beside it, so the route takes
+// the plane solve. A load that cannot act in the plane refuses the request.
+
+import { describe, expect, test } from "bun:test";
+import { planeSolveInput } from "../../src/lib/solve/planePayload";
+import { solvePayload, type SolveSource } from "../../src/lib/solve/payload";
+import { routeSolve, routeTopOpt } from "../../src/lib/solve/route";
+import type { TopOptPayload } from "../../src/workers/solverTypes";
+import type { Property } from "../../src/store/geometrySlice";
+
+const FRAME = {
+  origin: [0, 0, 5] as [number, number, number],
+  u: [1, 0, 0] as [number, number, number],
+  v: [0, 1, 0] as [number, number, number],
+  normal: [0, 0, 1] as [number, number, number],
+};
+
+const body: Property = {
+  id: 1,
+  materialId: 7,
+  discretization: "planeStress",
+  planeBasis: { basis: { kind: "face", face: 7 }, frame: FRAME, depth: 5 },
+  planeThickness: "5",
+};
+
+const source: SolveSource = {
+  nodes: [
+    { id: 0, x: 0, y: 0, z: 5 },
+    { id: 1, x: 2, y: 0, z: 5 },
+    { id: 2, x: 2, y: 1, z: 5 },
+    { id: 3, x: 0, y: 1, z: 5 },
+  ],
+  elements: [
+    { id: 0, type: "CPLANE3", nodeIds: [0, 1, 2], propertyId: 1 },
+    { id: 1, type: "CPLANE3", nodeIds: [0, 2, 3], propertyId: 1 },
+  ],
+  materials: [
+    { id: 7, name: "Steel", young: 210000, poisson: 0.3, density: 7.85e-9 },
+  ],
+  properties: [body],
+  constraints: [{ nodeId: 0, dof: 0, prescribedValue: 0, group: 0 }],
+  loads: [],
+  surfaceLoads: [],
+  temperature: null,
+  elementOrder: 2,
+  solverMethod: "amg",
+  tieGroups: [],
+  couplingGroups: [],
+  contactGroups: [],
+  surfaceTriangles: null,
+  surfaceFaceIds: null,
+  largeDeformation: false,
+  loadIncrements: 10,
+  bcGroups: [
+    {
+      id: 1,
+      name: "Fixed",
+      dofs: [0, 1, 2],
+      value: 0,
+      faces: [{ id: 1, label: "Face 1", nodeIds: [0, 3], cadFaceId: 4 }],
+    },
+  ],
+  loadGroups: [
+    {
+      id: 1,
+      name: "Pull",
+      kind: "force",
+      dof: 0,
+      totalForce: 100,
+      components: [100, 0, 0],
+      faces: [{ id: 2, label: "Face 1", nodeIds: [1, 2], cadFaceId: 2 }],
+    },
+  ],
+  planeMesh: {
+    bodyId: 1,
+    frame: FRAME,
+    edges: [
+      { a: 0, b: 1, face: 1 },
+      { a: 1, b: 2, face: 2 },
+      { a: 2, b: 3, face: 3 },
+      { a: 3, b: 0, face: 4 },
+    ],
+  },
+};
+
+describe("planeSolveInput", () => {
+  test("the 2D mesh, its body's type, thickness and material, and the edge groups", () => {
+    expect(planeSolveInput(source)).toEqual({
+      idealisation: "plane_stress",
+      thickness: 5,
+      elementOrder: 2,
+      frame: FRAME,
+      mesh: {
+        vertices: [0, 0, 5, 2, 0, 5, 2, 1, 5, 0, 1, 5],
+        triangles: [0, 1, 2, 0, 2, 3],
+        materialOfTriangle: [0, 0],
+      },
+      materials: [{ young_modulus: 210000, poisson_ratio: 0.3 }],
+      edgeGroups: [{ edges: [[3, 0]] }, { edges: [[1, 2]] }],
+      supports: [{ group: 0, ux: 0, uy: 0 }],
+      loads: [{ group: 1, kind: "force", force: [100, 0] }],
+    });
+  });
+
+  test("plane strain takes the depth", () => {
+    const strain = {
+      ...source,
+      properties: [
+        {
+          ...body,
+          discretization: "planeStrain" as const,
+          planeThickness: "40",
+        },
+      ],
+    };
+    const input = planeSolveInput(strain);
+    expect(input.idealisation).toBe("plane_strain");
+    expect(input.thickness).toBe(40);
+  });
+
+  test("a body that left 2D since the mesh asks for a new mesh", () => {
+    const solid = {
+      ...source,
+      properties: [{ id: 1, materialId: 7, discretization: "solid" as const }],
+    };
+    expect(() => planeSolveInput(solid)).toThrow(/Mesh again/);
+  });
+
+  test("a load out of the plane refuses the request, naming it", () => {
+    const outOfPlane = {
+      ...source,
+      loadGroups: [
+        {
+          ...source.loadGroups[0],
+          components: [100, 0, 5] as [number, number, number],
+        },
+      ],
+    };
+    expect(() => planeSolveInput(outOfPlane)).toThrow(/Load "Pull" has 5 N/);
+  });
+});
+
+describe("solvePayload of a 2D model", () => {
+  test("sends the plane alone, which the route takes to the plane solve", () => {
+    const payload = solvePayload(source);
+    expect(payload.elements).toEqual([]);
+    expect(payload.constraints).toEqual([]);
+    expect(payload.surfaceLoads).toEqual([]);
+    expect(routeSolve(payload).path).toBe("plane");
+  });
+
+  test("a 3D model's request is unchanged", () => {
+    const payload = solvePayload({ ...source, planeMesh: null });
+    expect(payload.plane).toBeUndefined();
+    expect(payload.elements).toBe(source.elements);
+  });
+});
+
+describe("topology optimization of a 2D model", () => {
+  test("is refused by name, not optimized as a solid", () => {
+    expect(() =>
+      routeTopOpt({
+        nodes: source.nodes,
+        elements: source.elements,
+        materials: source.materials,
+        properties: source.properties,
+        constraints: source.constraints,
+        loads: [],
+        settings: {} as TopOptPayload["settings"],
+      }),
+    ).toThrow("Topology optimization does not take 2D models yet.");
+  });
+});

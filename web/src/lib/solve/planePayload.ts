@@ -1,0 +1,95 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The plane solve's input (planeRust.ts) for the 2D model in the store
+// (KOF-522): its CPLANE3 mesh, numbered from 0 (applyPlaneMesh), its body's
+// idealisation and thickness as they are now, the materials of its
+// triangles, and the supports and loads mapped to the section's edges
+// (lib/planeLoads). Throws, naming the body or the groups, for a model the
+// plane solve cannot take.
+
+import type { ModelState } from "../../store/modelStore";
+import type { PlaneSolveInput } from "./planeRust";
+import { planeLoadCase } from "../planeLoads";
+import {
+  isPlaneDiscretization,
+  planeIdealisation,
+  planeThicknessOf,
+} from "../planeModel";
+import { solidName } from "../regions";
+import { tr } from "../../i18n/useLocale";
+import { planeMessages } from "../../i18n/messages/plane";
+
+export type PlaneSource = Pick<
+  ModelState,
+  | "planeMesh"
+  | "nodes"
+  | "elements"
+  | "materials"
+  | "properties"
+  | "bcGroups"
+  | "loadGroups"
+  | "elementOrder"
+>;
+
+export function planeSolveInput(s: PlaneSource): PlaneSolveInput {
+  const { planeMesh, nodes, elements, properties } = s;
+  if (planeMesh === null)
+    throw new Error("planeSolveInput: the model has no 2D mesh");
+  const body = properties.find((p) => p.id === planeMesh.bodyId);
+  if (
+    !body ||
+    !isPlaneDiscretization(body.discretization) ||
+    body.planeBasis === undefined
+  )
+    throw new Error(
+      tr(planeMessages).meshStale(solidName(properties, planeMesh.bodyId)),
+    );
+  const thickness = planeThicknessOf(properties, body);
+  if ("problem" in thickness) throw new Error(thickness.problem);
+  nodes.forEach((node, index) => {
+    if (node.id !== index)
+      throw new Error(
+        `planeSolveInput: node ${node.id} is at index ${index}; a 2D mesh is numbered from 0`,
+      );
+  });
+
+  const materialIndex = new Map<number, number>();
+  const materials: { young_modulus: number; poisson_ratio: number }[] = [];
+  const materialOfTriangle = elements.map((element) => {
+    if (element.type !== "CPLANE3")
+      throw new Error(
+        `planeSolveInput: element ${element.id} is a ${element.type}, not a 2D triangle`,
+      );
+    const property = properties.find((p) => p.id === element.propertyId);
+    const material = s.materials.find((m) => m.id === property?.materialId);
+    if (!material)
+      throw new Error(
+        `planeSolveInput: element ${element.id} has no material (property ${element.propertyId})`,
+      );
+    let index = materialIndex.get(material.id);
+    if (index === undefined) {
+      index = materials.length;
+      materialIndex.set(material.id, index);
+      materials.push({
+        young_modulus: material.young,
+        poisson_ratio: material.poisson,
+      });
+    }
+    return index;
+  });
+
+  return {
+    idealisation: planeIdealisation(body.discretization),
+    thickness: thickness.thickness,
+    elementOrder: s.elementOrder === 2 ? 2 : 1,
+    frame: planeMesh.frame,
+    mesh: {
+      vertices: nodes.flatMap((n) => [n.x, n.y, n.z]),
+      triangles: elements.flatMap((e) => e.nodeIds),
+      materialOfTriangle,
+    },
+    materials,
+    ...planeLoadCase(s.bcGroups, s.loadGroups, planeMesh),
+  };
+}

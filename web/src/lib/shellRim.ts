@@ -26,6 +26,7 @@
 // as a polyline (facePick pickEdgeNodeIds), without a face to remember.
 
 import type { MidSurfaceLinks } from "./cadShell";
+import type { PlaneEdge } from "./planeLoads";
 import type { Point3 } from "./spatialGrid";
 import { TriangleGrid } from "./spatialGrid";
 
@@ -49,6 +50,10 @@ export interface ShellRimModel {
   // The links of a CAD mid-surface (lib/cadShell, KOF-498): its rim edges
   // name their side faces exactly. Absent or null on the mesh-based path.
   midSurfaceLinks?: MidSurfaceLinks | null;
+  // The boundary edges of a 2D section (KOF-522), each on the CAD face it
+  // lies on: the faces through the plane collapse onto them as a shell's side
+  // faces collapse onto its rim. Absent or null on a 3D mesh.
+  planeEdges?: readonly PlaneEdge[] | null;
 }
 
 export interface FacedGeometry {
@@ -205,18 +210,21 @@ export function shellRimFaces(
 }
 
 /**
- * The rim of a CAD mid-surface, straight from its links: each rim edge came
- * from the side face the engine found for it on the B-rep.
+ * A rim whose edges name their CAD faces exactly: a CAD mid-surface's, from
+ * the side face the engine found for each rim edge on the B-rep, or a 2D
+ * section's, from the face each boundary edge lies on.
  */
-export function linkedShellRim(links: MidSurfaceLinks): ShellRim {
+function rimOfEdges(
+  edges: Iterable<{ a: number; b: number; face: number }>,
+): ShellRim {
   const faceOfEdge = new Map<string, number>();
   const nodeSets = new Map<number, Set<number>>();
-  for (const { nodeIds, sideFace } of links.rim) {
-    faceOfEdge.set(rimEdgeKey(nodeIds[0], nodeIds[1]), sideFace);
-    const set = nodeSets.get(sideFace) ?? new Set<number>();
-    set.add(nodeIds[0]);
-    set.add(nodeIds[1]);
-    nodeSets.set(sideFace, set);
+  for (const { a, b, face } of edges) {
+    faceOfEdge.set(rimEdgeKey(a, b), face);
+    const set = nodeSets.get(face) ?? new Set<number>();
+    set.add(a);
+    set.add(b);
+    nodeSets.set(face, set);
   }
   const nodesByFace = new Map<number, number[]>();
   for (const [face, set] of nodeSets)
@@ -227,8 +235,19 @@ export function linkedShellRim(links: MidSurfaceLinks): ShellRim {
   return { faceOfEdge, nodesByFace };
 }
 
+function linkedShellRim(links: MidSurfaceLinks): ShellRim {
+  return rimOfEdges(
+    links.rim.map(({ nodeIds, sideFace }) => ({
+      a: nodeIds[0],
+      b: nodeIds[1],
+      face: sideFace,
+    })),
+  );
+}
+
 /**
- * The shell rim of a stored model. A CAD mid-surface's comes from its links;
+ * The shell rim of a stored model. A 2D section's comes from its boundary
+ * edges, a CAD mid-surface's from its links;
  * a mesh-based one's from its mesh against the CAD geometry it was meshed
  * from (the store's stepSurface), and is empty when there is no geometry with
  * CAD face ids (a model built without a STEP import) or no shell facet.
@@ -241,6 +260,7 @@ export function modelShellRim(
     faceIds?: number[];
   } | null,
 ): ShellRim {
+  if (model.planeEdges) return rimOfEdges(model.planeEdges);
   if (model.midSurfaceLinks) return linkedShellRim(model.midSurfaceLinks);
   if (!geometry?.faceIds) return EMPTY;
   return shellRimFaces(model, {

@@ -11,6 +11,10 @@ import {
 } from "../lib/modelDisplay";
 import { sendToWorker } from "../workers/sharedWorker";
 import { solvePayload } from "../lib/solve/payload";
+import type { SolveModel, SolvePayload } from "../workers/solverTypes";
+import { planeSolveInput } from "../lib/solve/planePayload";
+import type { PlaneSolveInput } from "../lib/solve/planeRust";
+import type { PlaneResult } from "../lib/planeResult";
 import { largeDeformationSetting } from "../lib/solve/largeDeformation";
 import {
   amgUnavailableReason,
@@ -56,6 +60,9 @@ export function useSolver() {
   const properties = useModelStore((s) => s.properties);
   const constraints = useModelStore((s) => s.constraints);
   const loads = useModelStore((s) => s.loads);
+  const bcGroups = useModelStore((s) => s.bcGroups);
+  const loadGroups = useModelStore((s) => s.loadGroups);
+  const planeMesh = useModelStore((s) => s.planeMesh);
   const surfaceLoads = useModelStore((s) => s.surfaceLoads);
   const temperature = useModelStore((s) => s.temperature);
   const isRunning = useModelStore((s) => s.isRunning);
@@ -106,10 +113,50 @@ export function useSolver() {
   // The supports must hold every body against sliding and spinning (KOF-388):
   // the worker's rigid-body check, below, says which body is loose and how.
   const [unheld, setUnheld] = useState<string | null>(null);
-  const bcOk = constraints.length > 0 && unheld === null;
+  // A 2D model's supports and loads act on the section's edges (KOF-522):
+  // its plane solve input, or why a group cannot act in the plane, naming it.
+  const plane = useMemo((): {
+    input: PlaneSolveInput | null;
+    refusal: string | null;
+  } => {
+    if (planeMesh === null) return { input: null, refusal: null };
+    try {
+      return {
+        input: planeSolveInput({
+          planeMesh,
+          nodes,
+          elements,
+          materials,
+          properties,
+          bcGroups,
+          loadGroups,
+          elementOrder,
+        }),
+        refusal: null,
+      };
+    } catch (err) {
+      if (!(err instanceof Error)) throw err;
+      return { input: null, refusal: err.message };
+    }
+  }, [
+    planeMesh,
+    nodes,
+    elements,
+    materials,
+    properties,
+    bcGroups,
+    loadGroups,
+    elementOrder,
+  ]);
+  const bcOk =
+    (planeMesh === null ? constraints.length > 0 : bcGroups.length > 0) &&
+    unheld === null;
   // Force/pressure loads now reach the solver as surface tractions, moments as
   // nodal forces — either kind makes the model loaded.
-  const loadOk = loads.length > 0 || surfaceLoads.length > 0;
+  const loadOk =
+    planeMesh === null
+      ? loads.length > 0 || surfaceLoads.length > 0
+      : loadGroups.length > 0;
   // A non-zero prescribed displacement drives the deformation on its own, so the
   // model is solvable without an applied load. Without either, the solve returns
   // the trivial zero field, so at least one driving action is still required.
@@ -121,25 +168,45 @@ export function useSolver() {
   // element order the path cannot apply, KOF-353) — the worker refuses it with
   // the same words, so say so before the solve. Only with a mesh: before one
   // there is no model.
-  const { route, routeRefusal } = routeOrRefusal(
-    nodes.length > 0
-      ? {
-          nodes,
-          elements,
-          materials,
-          properties,
-          constraints,
-          loads,
-          surfaceLoads,
-          temperature,
-          elementOrder,
-          tieGroups,
-          couplings: couplingGroups,
-          contacts: contactGroups,
-          largeDeformation: largeDeformationRun,
-        }
-      : null,
+  const routed = routeOrRefusal(
+    planeMesh !== null
+      ? plane.input === null
+        ? null
+        : {
+            nodes: [],
+            elements: [],
+            materials,
+            properties,
+            constraints: [],
+            loads: [],
+            temperature,
+            elementOrder,
+            tieGroups,
+            couplings: couplingGroups,
+            contacts: contactGroups,
+            largeDeformation: largeDeformationRun,
+            plane: plane.input,
+          }
+      : nodes.length > 0
+        ? {
+            nodes,
+            elements,
+            materials,
+            properties,
+            constraints,
+            loads,
+            surfaceLoads,
+            temperature,
+            elementOrder,
+            tieGroups,
+            couplings: couplingGroups,
+            contacts: contactGroups,
+            largeDeformation: largeDeformationRun,
+          }
+        : null,
   );
+  const route = routed.route;
+  const routeRefusal = plane.refusal ?? routed.routeRefusal;
   const allOk = meshOk && matOk && bcOk && drivingOk && routeRefusal === null;
 
   // The refusal the solve would make for a loose body, checked in the worker on
@@ -155,22 +222,34 @@ export function useSolver() {
       setUnheld(null);
       return;
     }
-    sendToWorker<{ message: string | null }>("rigid_body_check", {
-      nodes,
-      elements,
-      materials,
-      properties,
-      constraints,
-      loads: [],
-      surfaceLoads: [],
-      elementOrder,
-      tieGroups,
-      couplings: couplingGroups,
-      contacts: contactGroups,
-      // A body marked Shell is checked on its idealisation, found from these.
-      surfaceTriangles,
-      surfaceFaceIds,
-    })
+    // A 2D model is checked on its plane: 2 translations and 1 rotation.
+    const checked: SolveModel = plane.input
+      ? {
+          nodes: [],
+          elements: [],
+          materials,
+          properties,
+          constraints: [],
+          loads: [],
+          plane: plane.input,
+        }
+      : {
+          nodes,
+          elements,
+          materials,
+          properties,
+          constraints,
+          loads: [],
+          surfaceLoads: [],
+          elementOrder,
+          tieGroups,
+          couplings: couplingGroups,
+          contacts: contactGroups,
+          // A body marked Shell is checked on its idealisation, found from these.
+          surfaceTriangles,
+          surfaceFaceIds,
+        };
+    sendToWorker<{ message: string | null }>("rigid_body_check", checked)
       .then(({ message }) => {
         if (current) setUnheld(message);
       })
@@ -195,13 +274,15 @@ export function useSolver() {
     surfaceTriangles,
     surfaceFaceIds,
     routeRefusal,
+    plane.input,
   ]);
 
   // Linear tets on a thin wall give too-stiff results (KOF-274): check the
   // meshed model for walls spanned by too few elements.
   useEffect(() => {
     let current = true;
-    if (nodes.length === 0 || elementOrder !== 1) {
+    // A 2D model has no walls through its thickness to span.
+    if (nodes.length === 0 || elementOrder !== 1 || planeMesh !== null) {
       setThinWalls([]);
       return;
     }
@@ -230,6 +311,7 @@ export function useSolver() {
     surfaceTriangles,
     surfaceFaceIds,
     elementOrder,
+    planeMesh,
   ]);
 
   // Linear elements lock on a nearly incompressible material (KOF-400).
@@ -247,6 +329,7 @@ export function useSolver() {
     properties,
     elementOrder,
     couplingCount: couplingGroups.length,
+    plane: plane.input,
   };
   const amgReason = route !== null ? amgUnavailableReason(amgModel) : null;
   const solverNote =
@@ -287,25 +370,38 @@ export function useSolver() {
     const workflow = workflowParams();
     const elapsed = startTimer();
     track("solve_started", { ...workflow, analysis_type: "static" });
-    const payload = solvePayload({
-      nodes,
-      elements,
-      materials,
-      properties,
-      constraints,
-      loads,
-      surfaceLoads,
-      temperature,
-      elementOrder,
-      solverMethod,
-      tieGroups,
-      couplingGroups,
-      contactGroups,
-      surfaceTriangles,
-      surfaceFaceIds,
-      largeDeformation,
-      loadIncrements,
-    });
+    let payload: SolvePayload;
+    try {
+      payload = solvePayload({
+        nodes,
+        elements,
+        materials,
+        properties,
+        constraints,
+        loads,
+        surfaceLoads,
+        temperature,
+        elementOrder,
+        solverMethod,
+        tieGroups,
+        couplingGroups,
+        contactGroups,
+        surfaceTriangles,
+        surfaceFaceIds,
+        largeDeformation,
+        loadIncrements,
+        bcGroups,
+        loadGroups,
+        planeMesh,
+      });
+    } catch (err) {
+      // A 2D model's group that cannot act in the plane (lib/planeLoads); the
+      // panel names it before the solve, so this is the same refusal.
+      if (!(err instanceof Error)) throw err;
+      setRunning(false);
+      setError(failureNotice(classifyFailure(err), err.message));
+      return;
+    }
     // The worker transfers the solver's Float64Array buffers here zero-copy
     // (issue #166) — store them as-is, no per-element copy.
     sendToWorker<{
@@ -314,16 +410,27 @@ export function useSolver() {
       stress: ElementStress;
       reactions: ReactionSummary | null;
       contact: ContactResult | null;
+      plane: PlaneResult | null;
     }>("solve", payload)
-      .then(({ displacements, vonMises, stress, reactions, contact }) => {
-        setResult({ displacements, vonMises, stress, reactions, contact, run });
-        trackSolveCompleted({
-          ...workflow,
-          analysis_type: "static",
-          duration_bucket: elapsed(),
-        });
-        setMode("results");
-      })
+      .then(
+        ({ displacements, vonMises, stress, reactions, contact, plane }) => {
+          setResult({
+            displacements,
+            vonMises,
+            stress,
+            reactions,
+            contact,
+            plane,
+            run,
+          });
+          trackSolveCompleted({
+            ...workflow,
+            analysis_type: "static",
+            duration_bucket: elapsed(),
+          });
+          setMode("results");
+        },
+      )
       .catch((err) => {
         console.error("[solve] solver failed:", err.message);
         const failure = classifyFailure(err);

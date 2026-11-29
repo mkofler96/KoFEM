@@ -1,0 +1,236 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// KOF-522: a body becomes a 2D model in Geometry / Body → Element type. The
+// basis is a flat face of the body or a cut plane through it; the thickness
+// comes from the part when it is a prism along the plane's normal. The plate
+// meshes as triangles in the plane, its supports and loads act on the
+// section's edges, and the result shows σyy in the plane. A load out of the
+// plane refuses the solve by name.
+
+import { test, expect } from "./coverage";
+import type { Page } from "@playwright/test";
+import { importStepText } from "./fixtures/split";
+import { addBoundary, openBody, openTree } from "./fixtures/tree";
+import { clickModelAt, drawnSegments, lookFrom } from "./fixtures/viewport";
+import { plateWithHoleStep } from "../../examples/gallery/step-prism.mjs";
+
+// 100 × 100 × 5 mm with a Ø20 mm hole, centred on the z axis.
+const HOLE = 10;
+const HALF = 50;
+const THICKNESS = 5;
+const PLATE = plateWithHoleStep(HOLE, HALF, THICKNESS, "Plate with a hole");
+// 10 kN pulling the y = 50 edge: 10000 / (100 · 5) = 20 MPa far from the hole.
+const PULL = 10000;
+const NOMINAL = PULL / (2 * HALF * THICKNESS);
+
+interface PlaneState {
+  basis: { kind: string; face?: number } | null;
+  thickness: string | null;
+  elementTypes: string[];
+  planeMesh: boolean;
+}
+
+function planeState(page: Page): Promise<PlaneState> {
+  return page.evaluate(() => {
+    const state = (
+      window as unknown as {
+        __kofemStore: {
+          getState(): {
+            properties: {
+              id: number;
+              planeBasis?: { basis: { kind: string; face?: number } };
+              planeThickness?: string;
+            }[];
+            elements: { type: string }[];
+            planeMesh: unknown;
+          };
+        };
+      }
+    ).__kofemStore.getState();
+    const body = state.properties.find((p) => p.id === 1);
+    return {
+      basis: body?.planeBasis?.basis ?? null,
+      thickness: body?.planeThickness ?? null,
+      elementTypes: [...new Set(state.elements.map((e) => e.type))],
+      planeMesh: state.planeMesh !== null,
+    };
+  });
+}
+
+// The largest σyy over the nodes as plotted.
+function peakStressYy(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const state = (
+      window as unknown as {
+        __kofemStore: {
+          getState(): { result: { stress: { middle: Float64Array } } | null };
+        };
+      }
+    ).__kofemStore.getState();
+    const tensors = state.result?.stress.middle;
+    if (!tensors) throw new Error("no stress result");
+    let peak = -Infinity;
+    for (let i = 1; i < tensors.length; i += 6)
+      peak = Math.max(peak, tensors[i]);
+    return peak;
+  });
+}
+
+async function choosePlaneStress(page: Page): Promise<void> {
+  await importStepText(page, PLATE);
+  await openBody(page, 1);
+  await page.getByTestId("body-type-1").selectOption("planeStress");
+  await expect(page.getByTestId("plane-basis-prompt")).toBeVisible();
+}
+
+async function meshIt(page: Page): Promise<void> {
+  await openTree(page, "add-mesh");
+  await page.getByTestId("max-element-size").fill("4");
+  await page.getByTestId("min-element-size").fill("0.5");
+  await page.getByTestId("mesh-generate").click();
+  await expect(page.getByTestId("mesh-summary")).toBeVisible();
+}
+
+// Fixed on the y = −50 edge, pulled along +y on the y = +50 edge, both picked
+// as edges of the 2D mesh in the plane z = `level`.
+async function supportAndPull(
+  page: Page,
+  level: number,
+  force: [string, string, string],
+): Promise<void> {
+  await lookFrom(page, [0, 0, 1]);
+  await addBoundary(page, "bc");
+  await page.getByTestId("pick-geometry-edge").click();
+  await clickModelAt(page, [0, -HALF, level]);
+  await page.getByRole("button", { name: "Apply BC" }).click();
+
+  await addBoundary(page, "load");
+  await page.getByTestId("pick-geometry-edge").click();
+  await clickModelAt(page, [0, HALF, level]);
+  const inputs = page.locator('[data-testid^="load-component-"]');
+  for (let k = 0; k < 3; k++) await inputs.nth(k).fill(force[k]);
+  await page.getByRole("button", { name: "Apply Load" }).click();
+}
+
+async function solveAndShowSyy(page: Page): Promise<number> {
+  await openTree(page, "static");
+  const run = page.getByRole("button", { name: /Run static solve/ });
+  await expect(run).toBeEnabled();
+  await run.click();
+  await expect(page.getByTestId("plot-field")).toBeVisible();
+  await page.getByTestId("plot-field").selectOption("Normal stress σyy");
+  await expect(page.getByTestId("plot-field")).toHaveValue("Normal stress σyy");
+  // Plane stress offers εzz, not σzz.
+  const options = page.getByTestId("plot-field").locator("option");
+  await expect(
+    options.filter({ hasText: "Out-of-plane strain εzz" }),
+  ).toHaveCount(1);
+  await expect(
+    options.filter({ hasText: "Out-of-plane stress σzz" }),
+  ).toHaveCount(0);
+  return peakStressYy(page);
+}
+
+test("a plate with a hole as 2D plane stress on its top face shows σyy @pipeline", async ({
+  page,
+}) => {
+  await choosePlaneStress(page);
+  await page.getByTestId("plane-basis-pick-face").click();
+  await lookFrom(page, [0, 0, 1]);
+  await clickModelAt(page, [30, 30, THICKNESS]);
+
+  // The plate is a prism along z: the thickness comes from the part.
+  await expect(page.getByTestId("body-plane-basis-1")).toContainText("Face");
+  await expect(page.getByTestId("body-plane-thickness-1")).toHaveValue("5");
+  const set = await planeState(page);
+  expect(set.basis?.kind).toBe("face");
+
+  await meshIt(page);
+  const meshed = await planeState(page);
+  expect(meshed.elementTypes).toEqual(["CPLANE3"]);
+  expect(meshed.planeMesh).toBe(true);
+
+  await supportAndPull(page, THICKNESS, ["0", String(PULL), "0"]);
+  const peak = await solveAndShowSyy(page);
+  // The hole raises the 20 MPa far-field stress about threefold (Kirsch).
+  expect(peak).toBeGreaterThan(2.4 * NOMINAL);
+  expect(peak).toBeLessThan(3.6 * NOMINAL);
+});
+
+test("the same plate on a cut plane through its middle @pipeline", async ({
+  page,
+}) => {
+  await choosePlaneStress(page);
+  await page.getByTestId("plane-basis-cut").click();
+  await page.getByTestId("plane-cut-normal").selectOption("z");
+  await page.getByTestId("plane-cut-offset-value").fill("2.5");
+  // The section's outline is drawn on the part before the plane is applied.
+  await expect
+    .poll(() => drawnSegments(page, "plane-cut-outline"))
+    .toBeGreaterThan(0);
+  await page.getByTestId("plane-cut-apply").click();
+
+  await expect(page.getByTestId("body-plane-basis-1")).toHaveText(
+    "Plane z = 2.5 mm",
+  );
+  await expect(page.getByTestId("body-plane-thickness-1")).toHaveValue("5");
+
+  await meshIt(page);
+  await supportAndPull(page, THICKNESS / 2, ["0", String(PULL), "0"]);
+  const peak = await solveAndShowSyy(page);
+  expect(peak).toBeGreaterThan(2.4 * NOMINAL);
+  expect(peak).toBeLessThan(3.6 * NOMINAL);
+});
+
+test("a curved face is refused as a basis @pipeline", async ({ page }) => {
+  await choosePlaneStress(page);
+  await page.getByTestId("plane-basis-pick-face").click();
+  await lookFrom(page, [-1, -1, 0.3]);
+  await clickModelAt(page, [
+    HOLE * Math.SQRT1_2,
+    HOLE * Math.SQRT1_2,
+    THICKNESS / 2,
+  ]);
+  await expect(page.getByTestId("plane-basis-error")).toContainText(
+    "is curved. Pick a flat face.",
+  );
+  expect((await planeState(page)).basis).toBeNull();
+});
+
+test("a 2D body without a thickness is refused in the Mesh step @pipeline", async ({
+  page,
+}) => {
+  await choosePlaneStress(page);
+  await page.getByTestId("plane-basis-pick-face").click();
+  await lookFrom(page, [0, 0, 1]);
+  await clickModelAt(page, [30, 30, THICKNESS]);
+  await expect(page.getByTestId("body-plane-thickness-1")).toHaveValue("5");
+  await page.getByTestId("body-plane-thickness-1").fill("");
+
+  await openTree(page, "add-mesh");
+  await page.getByTestId("mesh-generate").click();
+  await expect(page.getByTestId("meshing-error")).toContainText(
+    "Body 1 needs a thickness: enter it in Geometry → Body 1.",
+  );
+});
+
+test("a load out of the plane refuses the solve, naming it @pipeline", async ({
+  page,
+}) => {
+  await choosePlaneStress(page);
+  await page.getByTestId("plane-basis-pick-face").click();
+  await lookFrom(page, [0, 0, 1]);
+  await clickModelAt(page, [30, 30, THICKNESS]);
+  await expect(page.getByTestId("body-plane-thickness-1")).toHaveValue("5");
+  await meshIt(page);
+  await supportAndPull(page, THICKNESS, ["0", String(PULL), "500"]);
+
+  await openTree(page, "static");
+  await expect(
+    page.getByRole("button", { name: /Run static solve/ }),
+  ).toBeDisabled();
+  await expect(page.getByTestId("check-fail")).toContainText(
+    "has 500 N along the plane's normal, which a 2D model cannot carry.",
+  );
+});

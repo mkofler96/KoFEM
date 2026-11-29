@@ -41,7 +41,7 @@ function densityOf(
 }
 
 // The mesh stores corners only; the solver adds the quadratic nodes.
-const CORNERS = { CTETRA: 4, CHEXA: 8, CTRIA3: 3 } as const;
+const CORNERS = { CTETRA: 4, CHEXA: 8, CTRIA3: 3, CPLANE3: 3 } as const;
 
 /**
  * The mean element edge length, volume and mass of every body with elements,
@@ -100,11 +100,16 @@ export function meshBodyStatistics(
       hexes.push(...at);
       hexBodies.push(body);
     } else {
-      if (property.thickness === undefined)
+      // A shell facet's section, or a 2D triangle's thickness or depth.
+      const thickness =
+        element.type === "CPLANE3"
+          ? Number(property.planeThickness)
+          : property.thickness;
+      if (thickness === undefined || !(thickness > 0))
         throw new Error(text.statisticsNoThickness(element.id));
       facets.push(...at);
       facetBodies.push(body);
-      thicknesses.push(property.thickness);
+      thicknesses.push(thickness);
     }
   }
   const densityBodies: number[] = [];

@@ -8,7 +8,11 @@ import {
   isCadBody,
   shellSectionsOf,
   suppressionMismatch,
+  type BodyDiscretization,
 } from "../../store/geometrySlice";
+import { isPlaneDiscretization } from "../../lib/planeModel";
+import { planeMessages } from "../../i18n/messages/plane";
+import { PlaneBasisSection } from "./PlaneBasisSection";
 import { itemSelection, type TreeTarget } from "../../store/viewSlice";
 import { useGeometry } from "../../hooks/useGeometry";
 import { useEngineGate } from "../../store/engineStore";
@@ -194,6 +198,7 @@ function BodyDetail({ id }: { id: number }) {
   const promoteRegion = useModelStore((s) => s.promoteRegion);
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const text = useT(geometryMessages);
+  const planeText = useT(planeMessages);
   if (!prop) return null;
   const roleLabels: Record<OptimizationRole, string> = {
     design: text.roleDesign,
@@ -313,13 +318,18 @@ function BodyDetail({ id }: { id: number }) {
           // eslint-disable-next-line kofem/no-silent-fallback -- selected option for a body left at the default discretization; absent means solid, matching how geometrySlice assigns it
           value={prop.discretization ?? "solid"}
           onChange={(e) =>
-            setBodyDiscretization(prop.id, e.target.value as "shell" | "solid")
+            setBodyDiscretization(prop.id, e.target.value as BodyDiscretization)
           }
         >
           <option value="solid">{text.solid}</option>
           <option value="shell">{text.shell}</option>
+          <option value="planeStrain">{planeText.planeStrain}</option>
+          <option value="planeStress">{planeText.planeStress}</option>
         </select>
       </div>
+      {isPlaneDiscretization(prop.discretization) && !suppressed && (
+        <PlaneBasisSection body={prop} />
+      )}
       {tip && <p className={styles.formNote}>{tip}</p>}
       {route && (
         <p

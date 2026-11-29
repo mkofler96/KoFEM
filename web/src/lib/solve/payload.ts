@@ -8,6 +8,7 @@
 import type { ModelState } from "../../store/modelStore";
 import type { SolvePayload } from "../../workers/solverTypes";
 import { largeDeformationSetting } from "./largeDeformation";
+import { planeSolveInput } from "./planePayload";
 
 export type SolveSource = Pick<
   ModelState,
@@ -28,9 +29,32 @@ export type SolveSource = Pick<
   | "surfaceFaceIds"
   | "largeDeformation"
   | "loadIncrements"
+  | "bcGroups"
+  | "loadGroups"
+  | "planeMesh"
 >;
 
+// A 2D model (KOF-522) sends its plane alone: its supports and loads are
+// mapped to the section's edges, and the 3D arrays stay empty, so the route
+// takes the plane solve. What else it carries (ties, couplings, a
+// temperature, ...) goes along for the route to refuse by name.
 export function solvePayload(s: SolveSource): SolvePayload {
+  if (s.planeMesh)
+    return {
+      ...threeDimensional(s),
+      nodes: [],
+      elements: [],
+      constraints: [],
+      loads: [],
+      surfaceLoads: [],
+      surfaceTriangles: null,
+      surfaceFaceIds: null,
+      plane: planeSolveInput(s),
+    };
+  return threeDimensional(s);
+}
+
+function threeDimensional(s: SolveSource): SolvePayload {
   return {
     nodes: s.nodes,
     elements: s.elements,

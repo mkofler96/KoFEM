@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type { PlaneMesh } from "../store/geometrySlice";
+import type { PlaneResult } from "./planeResult";
+import type { PlaneIdealisation } from "./solve/planeRust";
+import { isPlaneDiscretization } from "./planeModel";
 import type { MidSurfaceLinks } from "./cadShell";
 import type { ShellRoute } from "../wasm/pkg/kofem_wasm";
 import type { LargeDeformation, TemperatureLoad } from "../workers/solverTypes";
@@ -120,11 +124,14 @@ export interface AnalysisState {
   surfaceFaceIds: number[] | null;
   midSurfaceLinks: MidSurfaceLinks | null;
   shellRoutes: ShellRoute[];
+  // The 2D mesh's body, plane and section edges (KOF-522); null for a 3D mesh.
+  planeMesh: PlaneMesh | null;
   result: {
     displacements: Float64Array;
     vonMises?: Float64Array;
     stress?: ElementStress;
     contact?: ContactResult | null;
+    plane?: PlaneResult | null;
   } | null;
   resultType: ResultType;
   // Topology-optimization setup (KOF-232). Absent in files written before TO
@@ -199,6 +206,11 @@ interface KofemFieldDataV1 {
   // before, whose shells came from the mesh-based path.
   midSurfaceLinks?: MidSurfaceLinks;
   shellRoutes?: ShellRoute[];
+  // A 2D model's mesh (KOF-522), and the idealisation of its out-of-plane
+  // result, whose values travel as the "OutOfPlane" field data. Written only
+  // for a 2D model, so files without one are unchanged.
+  planeMesh?: PlaneMesh;
+  planeResult?: { idealisation: PlaneIdealisation };
   // Topology-optimization setup. Absent in files written before TO existed.
   topOpt?: TopOptSettingsState;
   // Absent in files written before the order was saved; they were solved with
@@ -227,6 +239,8 @@ function vtkCellType(type: ElementType, nNodes: number): number {
       return nNodes === 20 ? 25 : 12; // VTK_(QUADRATIC_)HEXAHEDRON
     case "CTRIA3":
       return 5; // VTK_TRIANGLE — 3-node Kirchhoff shell facet
+    case "CPLANE3":
+      return 5; // VTK_TRIANGLE — 3-node triangle of a 2D model
     default:
       throw new Error(
         `Cannot serialize analysis: unknown element type "${type}"`,
@@ -371,6 +385,10 @@ export function serializeAnalysis(state: AnalysisState): string {
       `Cannot save analysis: von Mises field has ${result.vonMises.length} values but the mesh has ${elements.length} elements (von Mises is stored per element)`,
     );
   const corners = elements.reduce((n, el) => n + cornerCount(el), 0);
+  if (result?.plane && result.plane.outOfPlane.length !== corners)
+    throw new Error(
+      `Cannot save analysis: the out-of-plane result has ${result.plane.outOfPlane.length} values but the mesh's elements have ${corners} corners (expected one per corner)`,
+    );
   if (result?.stress)
     for (const surface of SHELL_SURFACES)
       if (result.stress[surface].length !== 6 * corners)
@@ -430,6 +448,10 @@ export function serializeAnalysis(state: AnalysisState): string {
       ? { midSurfaceLinks: state.midSurfaceLinks }
       : {}),
     ...(state.shellRoutes.length > 0 ? { shellRoutes: state.shellRoutes } : {}),
+    ...(state.planeMesh ? { planeMesh: state.planeMesh } : {}),
+    ...(result?.plane
+      ? { planeResult: { idealisation: result.plane.idealisation } }
+      : {}),
     topOpt: state.topOpt,
     elementOrder: state.elementOrder,
     ...(state.largeDeformation
@@ -493,6 +515,15 @@ export function serializeAnalysis(state: AnalysisState): string {
       ] as const)
         fieldData.push(dataArray("Float64", name, joinTuples(values, 6), 6));
   }
+  // σzz or εzz per triangle corner of a 2D result.
+  if (result?.plane)
+    fieldData.push(
+      dataArray(
+        "Float64",
+        "OutOfPlane",
+        joinTuples(result.plane.outOfPlane, 1),
+      ),
+    );
 
   const points = nodes.map((n) => `${n.x} ${n.y} ${n.z}`).join("\n");
   const encodedMeta = encodeVtkBinary(JSON.stringify(meta));
@@ -573,7 +604,7 @@ const VIEW_REPRS = ["geometry", "surface", "volume", "wireframe"] as const;
 function savedViewRepr(saved: KofemFieldDataV1["viewRepr"]): ViewRepr {
   return saved === "volume" ? "surface" : saved;
 }
-const ELEMENT_TYPES: ElementType[] = ["CTETRA", "CHEXA", "CTRIA3"];
+const ELEMENT_TYPES: ElementType[] = ["CTETRA", "CHEXA", "CTRIA3", "CPLANE3"];
 
 function dataArrayContent(xml: string, name: string): string {
   const match = xml.match(
@@ -675,6 +706,52 @@ function checkMeshSizes(value: unknown): void {
   if (!valid)
     throw new Error(
       'Invalid analysis file: "meshSizes" must hold max, min, regions and faces sizes',
+    );
+}
+
+const isVec3 = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.length === 3 &&
+  value.every((c) => typeof c === "number" && Number.isFinite(c));
+
+// A 2D mesh names a 2D body with a basis, its plane's frame and its section
+// edges (KOF-522); anything else would be solved as some other model.
+function checkPlaneMesh(value: unknown, properties: Property[]): void {
+  const mesh = value as Partial<PlaneMesh> | null;
+  const frame = mesh?.frame;
+  if (
+    typeof mesh !== "object" ||
+    mesh === null ||
+    typeof mesh.bodyId !== "number" ||
+    !frame ||
+    !isVec3(frame.origin) ||
+    !isVec3(frame.u) ||
+    !isVec3(frame.v) ||
+    !isVec3(frame.normal) ||
+    !Array.isArray(mesh.edges) ||
+    !mesh.edges.every(
+      (e) =>
+        Number.isInteger(e.a) &&
+        Number.isInteger(e.b) &&
+        Number.isInteger(e.face),
+    )
+  )
+    throw new Error(
+      'Invalid analysis file: "planeMesh" must be { bodyId, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }',
+    );
+  const body = properties.find((p) => p.id === mesh.bodyId);
+  if (!body || !isPlaneDiscretization(body.discretization) || !body.planeBasis)
+    throw new Error(
+      `Invalid analysis file: the 2D mesh of body ${mesh.bodyId} needs that body to be 2D, with a basis`,
+    );
+}
+
+function checkPlaneResult(value: unknown): void {
+  const idealisation = (value as { idealisation?: unknown } | null)
+    ?.idealisation;
+  if (idealisation !== "plane_stress" && idealisation !== "plane_strain")
+    throw new Error(
+      `Invalid analysis file: "planeResult.idealisation" must be "plane_stress" or "plane_strain", got ${JSON.stringify(idealisation)}`,
     );
 }
 
@@ -854,6 +931,9 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
   for (const t of meta.elementTypes as unknown[])
     if (!ELEMENT_TYPES.includes(t as ElementType))
       throw new Error(`Invalid analysis file: unknown element type "${t}"`);
+  if (meta.planeMesh !== undefined)
+    checkPlaneMesh(meta.planeMesh, meta.properties as Property[]);
+  if (meta.planeResult !== undefined) checkPlaneResult(meta.planeResult);
 
   return meta as unknown as KofemFieldDataV1;
 }
@@ -962,6 +1042,17 @@ export function parseAnalysisFile(text: string): AnalysisState {
         middle: tensors("StressMiddle"),
         bottom: tensors("StressBottom"),
       };
+    if (meta.planeResult !== undefined) {
+      const values = parseNumbers(
+        dataArrayContent(text, "OutOfPlane"),
+        "OutOfPlane",
+      );
+      expectLength(values.length, corners, "OutOfPlane");
+      result.plane = {
+        idealisation: meta.planeResult.idealisation,
+        outOfPlane: new Float64Array(values),
+      };
+    }
     if (meta.contactResult !== undefined)
       result.contact = restoredContactResult(
         meta.contactResult,
@@ -1018,6 +1109,8 @@ export function parseAnalysisFile(text: string): AnalysisState {
     surfaceFaceIds: meta.surfaceFaceIds,
     midSurfaceLinks: meta.midSurfaceLinks ?? null,
     shellRoutes: meta.shellRoutes ?? [],
+    // A file written before 2D models (KOF-522) has a 3D mesh.
+    planeMesh: meta.planeMesh ?? null,
     result,
     resultType: meta.resultType,
     topOpt: meta.topOpt,

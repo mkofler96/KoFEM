@@ -246,12 +246,12 @@ export const geometryMessages = defineMessages({
     pt: "Tipo de elemento",
   },
   elementTypeTip: {
-    en: "Solid uses tetrahedra. Shell uses wall mid-surfaces and retains solid material at planar joints. Split thick or curved regions into separate Solid bodies first.",
-    de: "Volumen verwendet Tetraeder. Schale verwendet Wand-Mittelflächen und behält an ebenen Verbindungsstellen Volumenmaterial. Teilen Sie dicke oder gekrümmte Bereiche zuerst in eigene Volumenkörper auf.",
-    fr: "Volumique utilise des tétraèdres. Coque utilise les surfaces moyennes des parois et conserve de la matière volumique aux jonctions planes. Découpez d'abord les régions épaisses ou courbes en corps volumiques séparés.",
-    it: "Solido usa tetraedri. Guscio usa le superfici medie delle pareti e mantiene materiale solido nei giunti piani. Dividi prima le regioni spesse o curve in corpi solidi separati.",
-    es: "Sólido usa tetraedros. Lámina usa las superficies medias de las paredes y conserva material sólido en las uniones planas. Divide primero las regiones gruesas o curvas en cuerpos sólidos separados.",
-    pt: "Sólido usa tetraedros. Casca usa as superfícies médias das paredes e mantém material sólido nas junções planas. Divida antes as regiões espessas ou curvas em corpos sólidos separados.",
+    en: "Solid uses tetrahedra. Shell uses wall mid-surfaces and retains solid material at planar joints. Split thick or curved regions into separate Solid bodies first. 2D solves the body's section in a plane, as plane strain or plane stress.",
+    de: "Volumen verwendet Tetraeder. Schale verwendet Wand-Mittelflächen und behält an ebenen Verbindungsstellen Volumenmaterial. Teilen Sie dicke oder gekrümmte Bereiche zuerst in eigene Volumenkörper auf. 2D löst den Schnitt des Körpers in einer Ebene, als ebenen Verzerrungs- oder Spannungszustand.",
+    fr: "Volumique utilise des tétraèdres. Coque utilise les surfaces moyennes des parois et conserve de la matière volumique aux jonctions planes. Découpez d'abord les régions épaisses ou courbes en corps volumiques séparés. La 2D résout la section du corps dans un plan, en déformation plane ou en contrainte plane.",
+    it: "Solido usa tetraedri. Guscio usa le superfici medie delle pareti e mantiene materiale solido nei giunti piani. Dividi prima le regioni spesse o curve in corpi solidi separati. Il 2D risolve la sezione del corpo in un piano, in deformazione piana o in tensione piana.",
+    es: "Sólido usa tetraedros. Lámina usa las superficies medias de las paredes y conserva material sólido en las uniones planas. Divide primero las regiones gruesas o curvas en cuerpos sólidos separados. 2D resuelve la sección del cuerpo en un plano, en deformación plana o en tensión plana.",
+    pt: "Sólido usa tetraedros. Casca usa as superfícies médias das paredes e mantém material sólido nas junções planas. Divida antes as regiões espessas ou curvas em corpos sólidos separados. 2D resolve a seção do corpo em um plano, em estado plano de deformação ou de tensão.",
   },
   shellRouteMesh: {
     en: (face: number, why: string) =>

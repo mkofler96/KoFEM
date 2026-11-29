@@ -10,6 +10,27 @@ import type { SliceCreator } from "./modelStore";
 import type { PickGeometry } from "../lib/facePick";
 import type { TieSide } from "./tieSlice";
 import type { AppMode } from "./resultsSlice";
+import type { Vec3 } from "../lib/cadFaceProperties";
+import { solidName } from "../lib/regions";
+import { tr } from "../i18n/useLocale";
+import { planeMessages } from "../i18n/messages/plane";
+
+// Picking a 2D body's basis face in the geometry view (KOF-522): the body,
+// the planar face picked (the panel then measures it), or why the last
+// click was refused.
+export interface PlaneBasisPick {
+  bodyId: number;
+  face: number | null;
+  error: string | null;
+}
+
+// The cut plane a 2D body's basis prompt is placing, drawn on the part with
+// the body's section outline while the prompt is open.
+export interface PlaneCutDraft {
+  bodyId: number;
+  origin: Vec3;
+  normal: Vec3;
+}
 
 export interface FaceSelection {
   nodeIds: number[];
@@ -52,6 +73,9 @@ export interface PickSlice {
   // viewport inferring the nodes from whichever session it thinks is live.
   couplingDraft: { point: [number, number, number]; nodeIds: number[] } | null;
 
+  planeBasisPick: PlaneBasisPick | null;
+  planeCutDraft: PlaneCutDraft | null;
+
   setPickMode(mode: PickMode | null, targetGroupId?: number | null): void;
   setPickGeometry(geometry: PickGeometry): void;
   setSelectedFace(face: FaceSelection | null): void;
@@ -60,6 +84,13 @@ export interface PickSlice {
   setCouplingDraft(
     draft: { point: [number, number, number]; nodeIds: number[] } | null,
   ): void;
+  // Start picking the basis face of 2D body `bodyId`; ends a cut plane draft.
+  startPlaneBasisPick(bodyId: number): void;
+  // A click on CAD face `face`: taken when it is a planar face of the body,
+  // refused with a short message otherwise.
+  choosePlaneBasisFace(face: number): void;
+  stopPlaneBasisPick(): void;
+  setPlaneCutDraft(draft: PlaneCutDraft | null): void;
 }
 
 type PickSessionState = Pick<
@@ -107,6 +138,8 @@ export const createPickSlice: SliceCreator<PickSlice> = (set) => ({
   pickTieSide: "a",
   tieDraft: { a: [], b: [] },
   couplingDraft: null,
+  planeBasisPick: null,
+  planeCutDraft: null,
 
   setPickMode: (mode: PickMode | null, targetGroupId: number | null = null) =>
     set((s) => {
@@ -157,5 +190,54 @@ export const createPickSlice: SliceCreator<PickSlice> = (set) => ({
   setPendingFaces: (faces: FaceSelection[]) =>
     set((s) => {
       s.pendingFaces = faces;
+    }),
+
+  startPlaneBasisPick: (bodyId) =>
+    set((s) => {
+      s.planeBasisPick = { bodyId, face: null, error: null };
+      s.planeCutDraft = null;
+    }),
+
+  choosePlaneBasisFace: (face) =>
+    set((s) => {
+      const pick = s.planeBasisPick;
+      if (!pick) return;
+      const text = tr(planeMessages);
+      const surface = s.stepSurface;
+      const ofBody =
+        surface?.faceIds !== undefined &&
+        surface.faceIds.some(
+          // eslint-disable-next-line kofem/no-silent-fallback -- bodyIds is absent on analyses saved before per-body colours; StepTessellation documents body 1 for the whole tessellation in that case
+          (f, t) => f === face && (surface.bodyIds?.[t] ?? 1) === pick.bodyId,
+        );
+      if (!ofBody) {
+        s.planeBasisPick = {
+          bodyId: pick.bodyId,
+          face: null,
+          error: text.otherBodyFace(face, solidName(s.properties, pick.bodyId)),
+        };
+        return;
+      }
+      const kind = s.cadFaces?.[face - 1]?.kind;
+      if (kind !== "plane") {
+        s.planeBasisPick = {
+          bodyId: pick.bodyId,
+          face: null,
+          error: text.curvedFace(face),
+        };
+        return;
+      }
+      s.planeBasisPick = { bodyId: pick.bodyId, face, error: null };
+    }),
+
+  stopPlaneBasisPick: () =>
+    set((s) => {
+      s.planeBasisPick = null;
+    }),
+
+  setPlaneCutDraft: (draft) =>
+    set((s) => {
+      s.planeCutDraft = draft;
+      if (draft !== null) s.planeBasisPick = null;
     }),
 });

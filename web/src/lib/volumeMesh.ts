@@ -29,6 +29,7 @@ import { parseFaceSizes } from "./faceSizes";
 import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
 import type { ModelState } from "../store/modelStore";
+import type { PlaneBasis, PlaneBasisMesh } from "./planeBasis";
 
 // The Mesh settings as typed (the global max and min, each region's own max
 // and the face sizes), validated into sizes a mesh request takes. Throws with
@@ -105,19 +106,7 @@ export async function runVolumeMesh(
   input: VolumeMeshInput,
 ): Promise<VolumeMeshReply> {
   const { stepBytes, geometryFormat, properties, sizes } = input;
-  // One size per CAD solid, in solid order: the region's own, else the global.
-  const regionCount = Object.keys(sizes.regions).length;
-  const solidMaxSizes =
-    regionCount > 0
-      ? properties
-          .filter(isCadBody)
-          .map((p) => p.id)
-          .sort((a, b) => a - b)
-          .map((id) => {
-            const own = sizes.regions[id];
-            return own === undefined ? sizes.max : own;
-          })
-      : undefined;
+  const solidMaxSizes = solidMaxSizesOf(properties, sizes);
   // Captured at request time: the mesh records what it left out, even if the
   // user toggles a body while Netgen runs.
   const suppressedBodyIds = properties
@@ -167,6 +156,60 @@ export async function runVolumeMesh(
   if ("overlaps" in reply)
     return { kind: "overlaps", overlaps: reply.overlaps };
   return { kind: "mesh", mesh: { ...reply, suppressedBodyIds } };
+}
+
+// One size per CAD solid, in solid order: the region's own, else the global;
+// undefined when no region has a size of its own.
+function solidMaxSizesOf(
+  properties: Property[],
+  sizes: MeshSizes,
+): number[] | undefined {
+  if (Object.keys(sizes.regions).length === 0) return undefined;
+  return properties
+    .filter(isCadBody)
+    .map((p) => p.id)
+    .sort((a, b) => a - b)
+    .map((id) => {
+      const own = sizes.regions[id];
+      return own === undefined ? sizes.max : own;
+    });
+}
+
+export interface PlaneMeshInput {
+  stepBytes: Uint8Array;
+  geometryFormat: GeometryFormat;
+  properties: Property[];
+  body: number;
+  basis: PlaneBasis;
+  sizes: MeshSizes;
+}
+
+// Mesh body `body`'s 2D domain at `sizes` (KOF-522) — or, at a coarse size,
+// measure its section to prefill the thickness. Netgen runs, so the worker
+// is reset afterwards, as after a volume mesh (runVolumeMesh).
+export async function runPlaneMesh(
+  input: PlaneMeshInput,
+): Promise<PlaneBasisMesh> {
+  const { sizes } = input;
+  const request = sendToWorker<{ mesh: PlaneBasisMesh }>("plane_basis", {
+    bytes: input.stepBytes,
+    format: input.geometryFormat,
+    body: input.body,
+    basis: input.basis,
+    maxElementSize: sizes.max,
+    minElementSize: sizes.min,
+    solidMaxSizes: solidMaxSizesOf(input.properties, sizes),
+    faceMaxSizes: Object.entries(sizes.faces).map(([face, size]) => ({
+      face: Number(face),
+      max_size: size,
+    })),
+  });
+  const reply = await request.catch((err: unknown) => {
+    if (!(err instanceof WorkerResetError)) resetWorker();
+    throw err;
+  });
+  resetWorker();
+  return reply.mesh;
 }
 
 // Make `mesh`, meshed at `sizes`, the model's mesh: the store carries the

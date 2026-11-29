@@ -7,8 +7,10 @@ import { isCadBody, type MeshSizes } from "../store/geometrySlice";
 import {
   applyVolumeMesh,
   parseMeshSizes,
+  runPlaneMesh,
   runVolumeMesh,
 } from "../lib/volumeMesh";
+import { planeMeshTarget } from "../lib/planeModel";
 import { useWorkerLogs } from "./useWorkerLogs";
 import { measureTessellation } from "../lib/meshSizing";
 import {
@@ -40,6 +42,7 @@ export function useMesh() {
   const faceSizes = useModelStore((s) => s.faceSizes);
   const elementOrder = useModelStore((s) => s.elementOrder);
   const setElementOrder = useModelStore((s) => s.setElementOrder);
+  const applyPlaneMesh = useModelStore((s) => s.applyPlaneMesh);
 
   // Typed text (see GeometrySlice.maxElementSize), validated when meshing
   // starts. The min size floors curvature-driven refinement; 0 lets Netgen
@@ -70,12 +73,15 @@ export function useMesh() {
   const activeBodies = properties.filter(
     (p) => isCadBody(p) && !p.suppressed,
   ).length;
+  const target = planeMeshTarget(properties);
   const requestedModelType: ModelType =
-    shellBodies === 0
-      ? "solid"
-      : shellBodies === activeBodies
-        ? "shell"
-        : "mixed";
+    target.kind !== "volume"
+      ? "plane"
+      : shellBodies === 0
+        ? "solid"
+        : shellBodies === activeBodies
+          ? "shell"
+          : "mixed";
 
   function rejectInput(message: string) {
     setMeshError(message);
@@ -116,12 +122,39 @@ export function useMesh() {
       return;
     }
 
+    // A 2D model is refused before meshing when its bodies make no model or
+    // a body lacks its basis or thickness (lib/planeModel).
+    if (target.kind === "refused") {
+      rejectInput(target.message);
+      return;
+    }
+
     setMeshError(null);
     setMeshOverlaps([]);
     setMeshing(true);
     clearLogs();
     const elapsed = startTimer();
     try {
+      if (target.kind === "plane") {
+        const { body } = target;
+        if (!body.planeBasis)
+          throw new Error(`Body ${body.id} has no 2D basis to mesh`);
+        const mesh = await runPlaneMesh({
+          stepBytes,
+          geometryFormat,
+          properties,
+          body: body.id,
+          basis: body.planeBasis.basis,
+          sizes,
+        });
+        applyPlaneMesh(body.id, mesh, sizes);
+        track("mesh_completed", {
+          ...workflowParams(),
+          model_type: "plane",
+          duration_bucket: elapsed(),
+        });
+        return;
+      }
       const reply = await runVolumeMesh({
         stepBytes,
         geometryFormat,

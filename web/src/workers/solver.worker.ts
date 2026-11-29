@@ -43,6 +43,7 @@ import type {
   SplitConeTipsPayload,
   RemoveFacesPayload,
   VolumeMeshPayload,
+  PlaneBasisPayload,
   SolveModel,
   SolvePayload,
   TopOptPayload,
@@ -117,6 +118,8 @@ import {
 } from "../lib/solve/topOptRust.js";
 import { elementOrderOf } from "../lib/solve/messageDefaults.js";
 import { decodeCadFaceProperties } from "../lib/cadFaceProperties.js";
+import { meshPlaneBasis } from "../lib/planeBasis.js";
+import { outOfPlaneOf, type PlaneResult } from "../lib/planeResult.js";
 import { useLocaleStore } from "../i18n/useLocale";
 import { loadLocale } from "../i18n/loadLocale";
 import { inEnglish } from "../i18n/english";
@@ -533,6 +536,50 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
   self.postMessage({ id, ok: true, ...stored });
 }
 
+// ── plane_basis ───────────────────────────────────────────────────────────────
+
+// The 2D domain of one body, meshed by Netgen (KOF-522): like volume_mesh, it
+// runs on a freshly loaded shape and leaves a module the caller resets.
+function handlePlaneBasis(id: number, payload: PlaneBasisPayload) {
+  if (!geometryLoaded) {
+    inStage("geometry_reload", () =>
+      m().tessellate_step(
+        payload.bytes,
+        JSON.stringify({ ...TESSELLATION_OPTIONS, format: payload.format }),
+      ),
+    );
+    geometryLoaded = true;
+  }
+  const mesh = inStage("meshing", () =>
+    meshPlaneBasis(m(), {
+      body: payload.body,
+      basis: payload.basis,
+      mesh: {
+        max_element_size: payload.maxElementSize,
+        min_element_size: payload.minElementSize,
+        grading: NETGEN_OPTIONS.grading,
+        elementsperedge: NETGEN_OPTIONS.elementsperedge,
+        elementspercurve: NETGEN_OPTIONS.elementspercurve,
+        optsteps_2d: NETGEN_OPTIONS.optsteps_2d,
+        ...(payload.solidMaxSizes
+          ? { solid_max_sizes: payload.solidMaxSizes }
+          : {}),
+        ...(payload.faceMaxSizes && payload.faceMaxSizes.length > 0
+          ? { face_max_sizes: payload.faceMaxSizes }
+          : {}),
+      },
+    }),
+  );
+  self.postMessage({
+    id,
+    log: `2D mesh of body ${payload.body}: ${mesh.vertices.length / 3} nodes, ${mesh.triangles.length / 3} triangles`,
+  });
+  m().free_geometry_cache();
+  geometryLoaded = false;
+  flushCoverage();
+  self.postMessage({ id, ok: true, mesh });
+}
+
 // ── solve ─────────────────────────────────────────────────────────────────────
 //
 // Each solve path's payload is built in src/lib/solve/* (pure, testable without
@@ -552,6 +599,7 @@ function postSolveResult(
   result: SolveResultFields,
   reactions: ReactionSummary | null,
   contact: ContactResult | null = null,
+  plane: PlaneResult | null = null,
 ) {
   self.postMessage(
     {
@@ -562,6 +610,7 @@ function postSolveResult(
       stress: result.stress,
       reactions,
       contact,
+      plane,
     },
     // A model without shells holds one stress array on every surface: each
     // buffer is transferred once.
@@ -578,6 +627,7 @@ function postSolveResult(
               contact.area.buffer,
             ]
           : []),
+        ...(plane ? [plane.outOfPlane.buffer] : []),
       ]),
     ],
   );
@@ -607,7 +657,9 @@ function solveShell(
 }
 
 // The result has the solid layout over the 2D model's own nodes and
-// triangles.
+// triangles: the store's mesh, whose nodes are the vertices, so a quadratic
+// solve's midpoint displacements stay in the solve. Its reactions are in the
+// plane's (u, v) and have no moments to report; the log states them.
 async function handlePlaneSolve(
   id: number,
   plane: PlaneSolveInput,
@@ -627,14 +679,20 @@ async function handlePlaneSolve(
       `${result.vonMises.length} triangle stresses; applied load (${fu.toPrecision(4)}, ` +
       `${fv.toPrecision(4)}) N in the plane's (u, v)`,
   );
+  const vertices = plane.mesh.vertices.length / 3;
   postSolveResult(
     id,
     {
-      displacements: result.translations,
+      displacements: result.translations.slice(0, 3 * vertices),
       vonMises: result.vonMises,
       stress: uniformStress(result.stressTensors),
     },
     null,
+    null,
+    {
+      idealisation: plane.idealisation,
+      outOfPlane: outOfPlaneOf(result.cornerStress, plane.idealisation),
+    },
   );
 }
 
@@ -1125,6 +1183,9 @@ function dispatchRequest({
       return null;
     case "volume_mesh":
       handleVolumeMesh(id, payload as VolumeMeshPayload);
+      return null;
+    case "plane_basis":
+      handlePlaneBasis(id, payload as PlaneBasisPayload);
       return null;
     case "solve":
       return inStageAsync("solving", () =>

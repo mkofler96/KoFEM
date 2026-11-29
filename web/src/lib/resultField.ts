@@ -17,6 +17,7 @@ import {
   type StressField,
 } from "./stressFields";
 import { isContactField, type ContactField } from "./contact";
+import { isPlaneField, planeFieldOf } from "./planeResult";
 import { RESULT_TYPES } from "../store/resultsSlice";
 
 // Maps a normalized scalar t ∈ [0,1] to the viewport result color: blue (low)
@@ -126,12 +127,14 @@ function nodeAveraged(
 }
 
 // As nodeAveraged, for a value per element corner: `atCorner` gets the offset
-// of the corner's tensor (six per corner, corners in each element's node
-// order), and each node takes the weighted mean of the corners at it.
+// of the corner's values (`stride` per corner, six for a stress tensor,
+// corners in each element's node order), and each node takes the weighted
+// mean of the corners at it.
 function nodeAveragedCorners(
   atCorner: (offset: number) => number,
   nodes: Node[],
   elements: Element[],
+  stride: number,
 ): Float64Array {
   const nodeIndex = new Map<number, number>();
   for (let i = 0; i < nodes.length; i++) nodeIndex.set(nodes[i].id, i);
@@ -146,7 +149,7 @@ function nodeAveragedCorners(
         sums[ni] += weight * atCorner(offset);
         weights[ni] += weight;
       }
-      offset += 6;
+      offset += stride;
     }
   }
   const avg = new Float64Array(nodes.length);
@@ -196,7 +199,7 @@ export function nodeStressField(
     index < 6
       ? tensors[offset + index]
       : principalStresses(tensors, offset)[which];
-  return nodeAveragedCorners(atCorner, nodes, elements);
+  return nodeAveragedCorners(atCorner, nodes, elements, 6);
 }
 
 export interface ResultRange {
@@ -239,6 +242,21 @@ export function nodalResultValues(
     return nodeContactField(result, resultType, nodes);
   if (resultType === "Von Mises stress")
     return nodeVonMisesField(result, nodes, elements);
+  if (isPlaneField(resultType)) {
+    const plane = result.plane;
+    if (!plane) return null;
+    const corners = elements.reduce((n, el) => n + cornerCount(el), 0);
+    if (plane.outOfPlane.length !== corners)
+      throw new Error(
+        `the out-of-plane result carries ${plane.outOfPlane.length} element corners for a mesh of ${corners} — the result is stale or belongs to a different mesh`,
+      );
+    return nodeAveragedCorners(
+      (offset) => plane.outOfPlane[offset],
+      nodes,
+      elements,
+      1,
+    );
+  }
   if (isStressField(resultType))
     return nodeStressField(result, resultType, surface, nodes, elements);
   const values = new Float64Array(nodes.length);
@@ -284,10 +302,14 @@ function nodeContactField(
 // The fields a result offers: the contact fields only where it solved a
 // contact.
 export function resultTypesOf(
-  result: Pick<SolverResult, "contact"> | null,
+  result: Pick<SolverResult, "contact" | "plane"> | null,
 ): ResultType[] {
-  return RESULT_TYPES.filter(
-    (type) => !isContactField(type) || !!result?.contact,
+  return RESULT_TYPES.filter((type) =>
+    isContactField(type)
+      ? !!result?.contact
+      : isPlaneField(type)
+        ? !!result?.plane && planeFieldOf(result.plane.idealisation) === type
+        : true,
   );
 }
 
@@ -320,7 +342,8 @@ export function computeResultRange(
 
 export function resultFieldSymbol(resultType: ResultType): string {
   // "Normal stress σxx" → "σxx", "Max principal stress σ1" → "σ1".
-  if (isStressField(resultType)) return resultType.split(" ").at(-1) as string;
+  if (isStressField(resultType) || isPlaneField(resultType))
+    return resultType.split(" ").at(-1) as string;
   if (resultType === "Contact pressure") return "p_c";
   if (resultType === "Contact status") return "touching";
   return resultType === "Von Mises stress"
@@ -336,9 +359,14 @@ export function resultFieldSymbol(resultType: ResultType): string {
 export type ResultUnit = "MPa" | "mm" | "";
 
 export function resultUnit(resultType: ResultType): ResultUnit {
-  if (resultType === "Contact status") return "";
+  if (
+    resultType === "Contact status" ||
+    resultType === "Out-of-plane strain εzz"
+  )
+    return "";
   return resultType === "Von Mises stress" ||
     isStressField(resultType) ||
+    resultType === "Out-of-plane stress σzz" ||
     resultType === "Contact pressure"
     ? "MPa"
     : "mm";
