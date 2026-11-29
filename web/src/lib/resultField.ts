@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type {
   Element,
   Node,
+  Property,
   ResultType,
   SolverResult,
 } from "../store/modelStore";
@@ -18,6 +19,8 @@ import {
 } from "./stressFields";
 import { isContactField, type ContactField } from "./contact";
 import { RESULT_TYPES } from "../store/resultsSlice";
+import { packElements } from "./resultStatistics";
+import { nodalAverage, nodalAverageCorners } from "../wasm/fem/kofem_wasm.js";
 
 // Maps a normalized scalar t ∈ [0,1] to the viewport result color: blue (low)
 // → red (high).  Must stay identical to MeshScene's vertex coloring so the
@@ -26,140 +29,31 @@ export function resultColor(t: number): THREE.Color {
   return new THREE.Color().setHSL(0.667 * (1 - t), 1, 0.5);
 }
 
-// Volume of a 4-node tetrahedron from its node positions: |(b−a)·((c−a)×(d−a))|/6.
-function tetVolume(a: Node, b: Node, c: Node, d: Node): number {
-  const bx = b.x - a.x,
-    by = b.y - a.y,
-    bz = b.z - a.z;
-  const cx = c.x - a.x,
-    cy = c.y - a.y,
-    cz = c.z - a.z;
-  const dx = d.x - a.x,
-    dy = d.y - a.y,
-    dz = d.z - a.z;
-  const det =
-    bx * (cy * dz - cz * dy) -
-    by * (cx * dz - cz * dx) +
-    bz * (cx * dy - cy * dx);
-  return Math.abs(det) / 6;
+// The bodies a result was solved with: a shell facet's thickness is part of
+// its weight in the average at its nodes. A result loaded from a file has no
+// run; the file's own properties are the ones it was solved with.
+function solvedProperties(
+  result: SolverResult,
+  properties: Property[],
+): Property[] {
+  return result.run?.properties ?? properties;
 }
 
-// Area of a 3-node triangle from its node positions: |(b−a)×(c−a)|/2.
-function triArea(a: Node, b: Node, c: Node): number {
-  const abx = b.x - a.x,
-    aby = b.y - a.y,
-    abz = b.z - a.z;
-  const acx = c.x - a.x,
-    acy = c.y - a.y,
-    acz = c.z - a.z;
-  const nx = aby * acz - abz * acy;
-  const ny = abz * acx - abx * acz;
-  const nz = abx * acy - aby * acx;
-  return Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
-}
-
-// Averaging weight for one element: its measure, so a node's averaged stress is
-// dominated by the elements that actually fill the space around it. Tetrahedra
-// use the signed-volume formula; 3-node shell facets use their area (uniform
-// thickness cancels in the average); any other element type falls back to unit
-// weight (still counted, just unweighted).
-function elementWeight(
-  el: Element,
-  nodeIndex: Map<number, number>,
-  nodes: Node[],
-): number {
-  if (el.nodeIds.length === 3) {
-    const i0 = nodeIndex.get(el.nodeIds[0]);
-    const i1 = nodeIndex.get(el.nodeIds[1]);
-    const i2 = nodeIndex.get(el.nodeIds[2]);
-    if (i0 === undefined || i1 === undefined || i2 === undefined) return 1;
-    return triArea(nodes[i0], nodes[i1], nodes[i2]);
-  }
-  if (el.nodeIds.length !== 4) return 1;
-  const i0 = nodeIndex.get(el.nodeIds[0]);
-  const i1 = nodeIndex.get(el.nodeIds[1]);
-  const i2 = nodeIndex.get(el.nodeIds[2]);
-  const i3 = nodeIndex.get(el.nodeIds[3]);
-  if (
-    i0 === undefined ||
-    i1 === undefined ||
-    i2 === undefined ||
-    i3 === undefined
-  )
-    return 1;
-  return tetVolume(nodes[i0], nodes[i1], nodes[i2], nodes[i3]);
-}
-
-// The solver returns one constant stress per element (evaluated at the element
-// center). This recovers a smooth C⁰ per-node field by volume-weighted
-// averaging: each node takes the volume-weighted mean of the values of the
-// elements touching it. Weighting by volume (rather than a plain element count)
-// down-weights the tiny sliver tetrahedra Netgen leaves at sharp features —
-// those slivers carry extreme, noisy stresses that a plain average lets speckle
-// the colormap at stress concentrations (issue #215). Returned in node-array
-// order; the same field drives the colorbar range here and the vertex coloring
-// in MeshScene, so the two must stay identical.
-function nodeAveraged(
-  perElement: (element: number) => number,
-  nodes: Node[],
-  elements: Element[],
-): Float64Array {
-  const nodeIndex = new Map<number, number>();
-  for (let i = 0; i < nodes.length; i++) nodeIndex.set(nodes[i].id, i);
-  const sums = new Float64Array(nodes.length);
-  const weights = new Float64Array(nodes.length);
-  for (let ei = 0; ei < elements.length; ei++) {
-    const value = perElement(ei);
-    const weight = elementWeight(elements[ei], nodeIndex, nodes);
-    for (const nodeId of elements[ei].nodeIds) {
-      const ni = nodeIndex.get(nodeId);
-      if (ni !== undefined) {
-        sums[ni] += weight * value;
-        weights[ni] += weight;
-      }
-    }
-  }
-  const avg = new Float64Array(nodes.length);
-  for (let i = 0; i < nodes.length; i++)
-    avg[i] = weights[i] > 0 ? sums[i] / weights[i] : 0;
-  return avg;
-}
-
-// As nodeAveraged, for a value per element corner: `atCorner` gets the offset
-// of the corner's tensor (six per corner, corners in each element's node
-// order), and each node takes the weighted mean of the corners at it.
-function nodeAveragedCorners(
-  atCorner: (offset: number) => number,
-  nodes: Node[],
-  elements: Element[],
-): Float64Array {
-  const nodeIndex = new Map<number, number>();
-  for (let i = 0; i < nodes.length; i++) nodeIndex.set(nodes[i].id, i);
-  const sums = new Float64Array(nodes.length);
-  const weights = new Float64Array(nodes.length);
-  let offset = 0;
-  for (const element of elements) {
-    const weight = elementWeight(element, nodeIndex, nodes);
-    for (const nodeId of element.nodeIds) {
-      const ni = nodeIndex.get(nodeId);
-      if (ni !== undefined) {
-        sums[ni] += weight * atCorner(offset);
-        weights[ni] += weight;
-      }
-      offset += 6;
-    }
-  }
-  const avg = new Float64Array(nodes.length);
-  for (let i = 0; i < nodes.length; i++)
-    avg[i] = weights[i] > 0 ? sums[i] / weights[i] : 0;
-  return avg;
-}
+// The solver returns one constant stress per element (or per element corner).
+// The plotted field is that averaged to the nodes by the Rust module
+// (crates/kofem-fem/src/field_statistics.rs, nodalAverage), each element
+// weighted by its volume, as the safety factor and the percentiles weigh it:
+// the tiny sliver tetrahedra Netgen leaves at sharp features carry extreme,
+// noisy stresses that a plain average lets speckle the colormap (issue #215).
+// The same field drives the colorbar range, the probes and the vertex
+// colouring in MeshScene, so they cannot disagree.
 
 // The node-averaged von Mises stress, or null when the result carries none.
 export function nodeVonMisesField(
   result: SolverResult,
   nodes: Node[],
   elements: Element[],
+  properties: Property[],
 ): Float64Array | null {
   if (!result.vonMises || elements.length === 0 || nodes.length === 0)
     return null;
@@ -168,7 +62,20 @@ export function nodeVonMisesField(
     throw new Error(
       `von Mises result carries ${vm.length} values for ${elements.length} elements — the result is stale or belongs to a different mesh`,
     );
-  return nodeAveraged((e) => vm[e], nodes, elements);
+  const packed = packElements(
+    nodes,
+    elements,
+    solvedProperties(result, properties),
+  );
+  return nodalAverage(
+    packed.points,
+    packed.tets,
+    packed.tetNodes,
+    packed.hexes,
+    packed.shells,
+    packed.thicknesses,
+    Float64Array.from(packed.familyOrder, (e) => vm[e]),
+  );
 }
 
 // The node-averaged stress component or principal stress on `surface`, or null
@@ -179,11 +86,19 @@ export function nodeStressField(
   surface: ShellSurface,
   nodes: Node[],
   elements: Element[],
+  properties: Property[],
 ): Float64Array | null {
   if (!result.stress || elements.length === 0 || nodes.length === 0)
     return null;
   const tensors = result.stress[surface];
-  const corners = elements.reduce((n, el) => n + cornerCount(el), 0);
+  // Each element's first corner tensor, six values per corner, corners in
+  // each element's node order.
+  const offsets: number[] = [];
+  let corners = 0;
+  for (const element of elements) {
+    offsets.push(6 * corners);
+    corners += cornerCount(element);
+  }
   if (tensors.length !== 6 * corners)
     throw new Error(
       `the stress result carries ${tensors.length / 6} element corners for a mesh of ${corners} — the result is stale or belongs to a different mesh`,
@@ -196,7 +111,25 @@ export function nodeStressField(
     index < 6
       ? tensors[offset + index]
       : principalStresses(tensors, offset)[which];
-  return nodeAveragedCorners(atCorner, nodes, elements);
+  const packed = packElements(
+    nodes,
+    elements,
+    solvedProperties(result, properties),
+  );
+  const values = new Float64Array(corners);
+  let at = 0;
+  for (const e of packed.familyOrder)
+    for (let k = 0; k < cornerCount(elements[e]); k++)
+      values[at++] = atCorner(offsets[e] + 6 * k);
+  return nodalAverageCorners(
+    packed.points,
+    packed.tets,
+    packed.tetNodes,
+    packed.hexes,
+    packed.shells,
+    packed.thicknesses,
+    values,
+  );
 }
 
 export interface ResultRange {
@@ -223,11 +156,13 @@ export function resultFraction(
 // magnitude, or the node-averaged von Mises stress. The result surface's
 // colours, the legend's range and the section cut all read it, so they cannot
 // disagree. Null when von Mises is requested and the result carries none.
+// The Rust module must be loaded first (loadFemModule) for the stress fields.
 export function nodalResultValues(
   result: SolverResult,
   resultType: ResultType,
   nodes: Node[],
   elements: Element[],
+  properties: Property[],
   surface: ShellSurface,
 ): Float64Array | null {
   const disp = result.displacements;
@@ -238,9 +173,16 @@ export function nodalResultValues(
   if (isContactField(resultType))
     return nodeContactField(result, resultType, nodes);
   if (resultType === "Von Mises stress")
-    return nodeVonMisesField(result, nodes, elements);
+    return nodeVonMisesField(result, nodes, elements, properties);
   if (isStressField(resultType))
-    return nodeStressField(result, resultType, surface, nodes, elements);
+    return nodeStressField(
+      result,
+      resultType,
+      surface,
+      nodes,
+      elements,
+      properties,
+    );
   const values = new Float64Array(nodes.length);
   for (let i = 0; i < nodes.length; i++) {
     const ux = disp[i * 3],
@@ -281,6 +223,18 @@ function nodeContactField(
   return values;
 }
 
+// Whether the result carries `resultType`: a stress field only from a solve
+// that returned stresses, a contact field only from a contact solve.
+export function resultCarriesField(
+  result: SolverResult,
+  resultType: ResultType,
+): boolean {
+  if (isContactField(resultType)) return !!result.contact;
+  if (resultType === "Von Mises stress") return !!result.vonMises;
+  if (isStressField(resultType)) return !!result.stress;
+  return true;
+}
+
 // The fields a result offers: the contact fields only where it solved a
 // contact.
 export function resultTypesOf(
@@ -298,6 +252,7 @@ export function computeResultRange(
   resultType: ResultType,
   nodes: Node[],
   elements: Element[],
+  properties: Property[],
   surface: ShellSurface,
 ): ResultRange | null {
   if (nodes.length === 0) return null;
@@ -306,6 +261,7 @@ export function computeResultRange(
     resultType,
     nodes,
     elements,
+    properties,
     surface,
   );
   if (!values) return null;

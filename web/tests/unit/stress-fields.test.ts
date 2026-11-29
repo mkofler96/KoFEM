@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Stress components and principal stresses as result fields (KOF-447): one
-// value per element from the solve's tensors, on the chosen shell surface,
-// averaged to the nodes as von Mises is, so the colours, the legend, the
-// probes and the hand check read the same numbers.
+// value per element from the solve's tensors, on the chosen shell surface.
+// Their average to the nodes runs in the Rust module and is tested in
+// tests/integration/plotted-field.test.mjs.
 
 import { describe, expect, test } from "bun:test";
 import {
@@ -66,86 +66,6 @@ describe("stress fields", () => {
     expect(resultFieldSymbol("Max principal stress σ1")).toBe("σ1");
   });
 
-  test("averages a component to the nodes on the chosen surface", () => {
-    const top = nodalResultValues(
-      result,
-      "Normal stress σxx",
-      nodes,
-      elements,
-      "top",
-    )!;
-    // Node 1 is on facet 1 only, node 4 on facet 2 only, nodes 2 and 3 on both.
-    expect([...top]).toEqual([11, 21, 21, 31]);
-    const middle = nodalResultValues(
-      result,
-      "Normal stress σxx",
-      nodes,
-      elements,
-      "middle",
-    )!;
-    expect([...middle]).toEqual([5, 10, 10, 15]);
-    expect([
-      ...nodalResultValues(
-        result,
-        "Shear stress τxy",
-        nodes,
-        elements,
-        "bottom",
-      )!,
-    ]).toEqual([-2, -3, -3, -4]);
-  });
-
-  test("averages each element's principal stresses to the nodes", () => {
-    expect([
-      ...nodalResultValues(
-        result,
-        "Max principal stress σ1",
-        nodes,
-        elements,
-        "top",
-      )!,
-    ]).toEqual([11, 21, 21, 31]);
-    const range = computeResultRange(
-      result,
-      "Min principal stress σ3",
-      nodes,
-      elements,
-      "bottom",
-    )!;
-    // Facet 1 bottom: [[0, −2], [−2, −1]] in x, y; facet 2: [[0, −4], [−4, −3]].
-    expect(range.min).toBeCloseTo((-3 - Math.sqrt(73)) / 2, 12);
-    expect(range.max).toBeCloseTo((-1 - Math.sqrt(17)) / 2, 12);
-  });
-
-  test("averages each node over the element corners at it", () => {
-    // Facet 1's corners at nodes 1, 2, 3 read 1, 2, 3; facet 2's at 2, 4, 3
-    // read 4, 5, 6 (σxx only).
-    const corner = (v: number) => [v, 0, 0, 0, 0, 0];
-    const tensors = Float64Array.from(
-      [1, 2, 3, 4, 5, 6].flatMap((v) => corner(v)),
-    );
-    const cornered: SolverResult = {
-      displacements: new Float64Array(12),
-      stress: { top: tensors, middle: tensors, bottom: tensors },
-    };
-    expect([
-      ...nodalResultValues(
-        cornered,
-        "Normal stress σxx",
-        nodes,
-        elements,
-        "middle",
-      )!,
-    ]).toEqual([1, (2 + 4) / 2, (3 + 6) / 2, 5]);
-  });
-
-  test("leaves von Mises and the displacements independent of the surface", () => {
-    for (const s of ["top", "middle", "bottom"] as const)
-      expect([
-        ...nodalResultValues(result, "Von Mises stress", nodes, elements, s)!,
-      ]).toEqual([1, 1.5, 1.5, 2]);
-  });
-
   test("is null for a stress field when the result carries no tensors", () => {
     expect(
       nodalResultValues(
@@ -153,6 +73,7 @@ describe("stress fields", () => {
         "Normal stress σyy",
         nodes,
         elements,
+        [],
         "top",
       ),
     ).toBeNull();
@@ -168,24 +89,8 @@ describe("stress fields", () => {
       },
     };
     expect(() =>
-      nodalResultValues(stale, "Normal stress σxx", nodes, elements, "top"),
+      nodalResultValues(stale, "Normal stress σxx", nodes, elements, [], "top"),
     ).toThrow(/3 element corners for a mesh of 6/);
-  });
-
-  test("a probe reads the component at its point", () => {
-    const [reading] = readProbes(
-      [{ id: 1, point: [0, 0, 0], triangle: [1, 2, 3] }],
-      {
-        nodes,
-        elements,
-        result,
-        surfaceTriangles: [],
-        surfaceFaceIds: [],
-      },
-      "Normal stress σyy",
-      "top",
-    );
-    expect(reading).toMatchObject({ kind: "value", value: 0 });
   });
 });
 

@@ -11,6 +11,7 @@ import {
   type ResultProbe,
 } from "../lib/resultProbe";
 import { useLocale } from "../i18n/useLocale";
+import { useFemModule } from "./useFemModule";
 
 export interface ProbeReadings {
   // The placed probes with what each reads; null readings while there is no
@@ -27,10 +28,14 @@ export interface ProbeReadings {
 
 // The probes with what each reads on the current mesh, result and plotted
 // field (KOF-389). Shared by the Results panel rows and the viewport labels.
+// The stress fields are averaged to the nodes by the Rust module: readings
+// wait for it as for a result.
 export function useProbeReadings(): ProbeReadings {
+  const { ready, error } = useFemModule();
   const probes = useModelStore((s) => s.probes);
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
   const surfaceTriangles = useModelStore((s) => s.surfaceTriangles);
   const surfaceFaceIds = useModelStore((s) => s.surfaceFaceIds);
   const result = useModelStore((s) => s.result);
@@ -38,12 +43,27 @@ export function useProbeReadings(): ProbeReadings {
   const shellSurface = useModelStore((s) => s.shellSurface);
   const locale = useLocale();
   return useMemo((): ProbeReadings => {
-    if (!result)
+    if (error !== null && result)
+      return {
+        placed: probes.map((probe) => ({
+          probe,
+          reading: { kind: "unreadable", reason: error },
+        })),
+        extremes: { kind: "unreadable", reason: error },
+      };
+    if (!result || !ready)
       return {
         placed: probes.map((probe) => ({ probe, reading: null })),
         extremes: null,
       };
-    const model = { nodes, elements, surfaceTriangles, surfaceFaceIds, result };
+    const model = {
+      nodes,
+      elements,
+      properties,
+      surfaceTriangles,
+      surfaceFaceIds,
+      result,
+    };
     const readings = readProbes(probes, model, resultType, shellSurface);
     let extremes: ProbeReadings["extremes"];
     try {
@@ -62,9 +82,12 @@ export function useProbeReadings(): ProbeReadings {
       extremes,
     };
   }, [
+    ready,
+    error,
     probes,
     nodes,
     elements,
+    properties,
     surfaceTriangles,
     surfaceFaceIds,
     result,

@@ -185,6 +185,7 @@ function levelMetrics(s: ModelState, sizes: MeshSizes): StudyLevel {
     "Displacement (magnitude)",
     s.nodes,
     s.elements,
+    s.properties,
     s.shellSurface,
   );
   if (disp === null)
@@ -194,6 +195,7 @@ function levelMetrics(s: ModelState, sizes: MeshSizes): StudyLevel {
     "Von Mises stress",
     s.nodes,
     s.elements,
+    s.properties,
     s.shellSurface,
   );
   return {

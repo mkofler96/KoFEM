@@ -28,10 +28,10 @@ const result = {
 describe("nodalResultValues", () => {
   test("gives each displacement component and the magnitude per node", () => {
     expect([
-      ...nodalResultValues(result, "Ux", nodes, elements, "top")!,
+      ...nodalResultValues(result, "Ux", nodes, elements, [], "top")!,
     ]).toEqual([0, 3, 0, 0]);
     expect([
-      ...nodalResultValues(result, "Uy", nodes, elements, "top")!,
+      ...nodalResultValues(result, "Uy", nodes, elements, [], "top")!,
     ]).toEqual([0, 4, -2, 0]);
     expect([
       ...nodalResultValues(
@@ -39,23 +39,10 @@ describe("nodalResultValues", () => {
         "Displacement (magnitude)",
         nodes,
         elements,
+        [],
         "top",
       )!,
     ]).toEqual([0, 5, 2, 1]);
-  });
-
-  test("averages von Mises to the nodes, as the legend does", () => {
-    const values = nodalResultValues(
-      result,
-      "Von Mises stress",
-      nodes,
-      elements,
-      "top",
-    )!;
-    expect([...values]).toEqual([42, 42, 42, 42]);
-    expect(
-      computeResultRange(result, "Von Mises stress", nodes, elements, "top"),
-    ).toEqual({ min: 42, max: 42 });
   });
 
   test("is null for von Mises when the result carries none", () => {
@@ -65,6 +52,7 @@ describe("nodalResultValues", () => {
         "Von Mises stress",
         nodes,
         elements,
+        [],
         "top",
       ),
     ).toBeNull();
@@ -77,6 +65,7 @@ describe("nodalResultValues", () => {
         "Ux",
         nodes,
         elements,
+        [],
         "top",
       ),
     ).toThrow("stale");
