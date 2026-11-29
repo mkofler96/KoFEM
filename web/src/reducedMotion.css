@@ -1,0 +1,20 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Michael Kofler
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Users who ask their system for reduced motion get a solver that holds still
+ * (KOF-513): no animation and no transition anywhere in the app. One rule here
+ * instead of one per CSS module, so a new module cannot forget it. A pulse then
+ * rests on its element's own style, at full opacity, and still reads as active.
+ * WCAG 2.2, Success Criterion 2.3.3 Animation from Interactions:
+ * https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
