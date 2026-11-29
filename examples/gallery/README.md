@@ -45,9 +45,18 @@ text (`examples/validation/textbook/<id>.mjs`) and regenerate. CI fails when a
 page no longer matches its sources or a case's `.vtu` no longer matches its
 model.
 
-| Generator                 | Example                         | Run (in `web/`)                        |
-| ------------------------- | ------------------------------- | -------------------------------------- |
-| `generate-mbb-topopt.mjs` | MBB beam, topology optimization | `bun run examples:generate-mbb-topopt` |
+A showcase whose files are too large for git keeps them in the example
+dataset's `site/` instead (`examples/dataset/site/`, see `examples/README.md`),
+listed in `DATASET_SHOWCASES` (`examples/validation/catalog.mjs`). Vite serves
+and copies both folders to `/examples/`, and the Docker image gets the dataset
+as a build context, so kofem.org serves those files itself. Its record and its
+diagram files stay here. After its generator ran, publish the dataset and pin
+it.
+
+| Generator                    | Example                                     | Run (in `web/`)                           |
+| ---------------------------- | ------------------------------------------- | ----------------------------------------- |
+| `generate-mbb-topopt.mjs`    | MBB beam, topology optimization             | `bun run examples:generate-mbb-topopt`    |
+| `generate-angle-bracket.mjs` | Angle bracket, meshing the fillet (dataset) | `bun run examples:generate-angle-bracket` |
 
 A page's figure is drawn by `examples/validation/lib/render.mjs` from the solved
 model, coloured as the app colours it, so the page needs no script or WebGL.

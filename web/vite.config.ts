@@ -12,7 +12,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { extname, join } from "node:path";
+import { dirname, extname, join, sep } from "node:path";
 import react from "@vitejs/plugin-react";
 import istanbul from "vite-plugin-istanbul";
 import { injectSiteLayout } from "./site-layout.mjs";
@@ -51,12 +51,42 @@ const STATIC_PAGES = [
 ];
 
 // The files each example is opened and drawn from live outside web/, with
-// everything else example-related (examples/gallery/site/): the <id>.vtu (and
-// optional <id>.model.step) the app's `?example=` loader fetches, the <id>.step
-// its page offers for import and the <id>.png figure of its page. They are served at /examples/, next to the pages. The
-// Docker build receives the folder as the named build context "gallery"
-// (web/Dockerfile).
-const GALLERY_SITE = htmlEntry("../examples/gallery/site/");
+// everything else example-related: the <id>.vtu and <id>.model.step the app's
+// `?example=` loader fetches, the <id>.step its page offers for import and the
+// <id>.png figure of its page. They are served at /examples/, next to the
+// pages, from two folders: examples/gallery/site/, and the example dataset's
+// site/ for the examples too large for git (examples/README.md), which
+// `bun run dataset:fetch` fetches. The Docker build receives them as the named
+// build contexts "gallery" and "dataset" (web/Dockerfile), so the image serves
+// every file itself.
+const SITE_DIRS = [
+  htmlEntry("../examples/gallery/site/"),
+  htmlEntry("../examples/dataset/site/"),
+];
+
+// Every file of the site folders by its path under /examples/. A path in both
+// folders would serve one and hide the other, so it is refused.
+function siteFiles(): Map<string, string> {
+  const files = new Map<string, string>();
+  for (const dir of SITE_DIRS) {
+    if (!existsSync(dir))
+      throw new Error(
+        `${dir} is missing: run \`bun run dataset:fetch\` (just fetch-dataset) for the example dataset, or pass the folder as a Docker build context (web/Dockerfile).`,
+      );
+    for (const entry of readdirSync(dir, { recursive: true })) {
+      const file = join(dir, String(entry));
+      if (!statSync(file).isFile()) continue;
+      const path = String(entry).split(sep).join("/");
+      const other = files.get(path);
+      if (other)
+        throw new Error(
+          `/examples/${path} is in two site folders: ${other} and ${file}`,
+        );
+      files.set(path, file);
+    }
+  }
+  return files;
+}
 
 // three.js for the result viewers of the Theory Guide and the example pages
 // (public/theory/viewer.js), served from the installed package rather than a
@@ -75,7 +105,11 @@ const copyStaticPages = (snippet: string): PluginOption => ({
   name: "copy-static-pages",
   apply: "build",
   closeBundle() {
-    cpSync(GALLERY_SITE, htmlEntry("./dist/examples/"), { recursive: true });
+    for (const [path, file] of siteFiles()) {
+      const target = htmlEntry(`./dist/examples/${path}`);
+      mkdirSync(dirname(target), { recursive: true });
+      cpSync(file, target);
+    }
     mkdirSync(htmlEntry("./dist/vendor/three/"), { recursive: true });
     for (const [name, file] of Object.entries(THREE_VENDOR))
       cpSync(file, htmlEntry(`./dist/vendor/three/${name}`));
@@ -183,9 +217,8 @@ const serveGallery = (): PluginOption => ({
       const path = decodeURIComponent((req.url ?? "/").split("?")[0]);
       const type = GALLERY_TYPES[extname(path)];
       if (!type) return next();
-      const file = join(GALLERY_SITE, path.slice(1));
-      if (!file.startsWith(GALLERY_SITE) || !existsSync(file)) return next();
-      if (!statSync(file).isFile()) return next();
+      const file = siteFiles().get(path.slice(1));
+      if (!file) return next();
       res.setHeader("Content-Type", type);
       res.end(readFileSync(file));
     });

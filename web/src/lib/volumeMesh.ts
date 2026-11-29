@@ -24,7 +24,7 @@ import {
   sendToWorker,
   WorkerResetError,
 } from "../workers/sharedWorker";
-import { regionMaxSizes, solidName } from "./regions";
+import { regionMaxSizes, solidMaxSizes, solidName } from "./regions";
 import { parseFaceSizes } from "./faceSizes";
 import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
@@ -106,7 +106,11 @@ export async function runVolumeMesh(
   input: VolumeMeshInput,
 ): Promise<VolumeMeshReply> {
   const { stepBytes, geometryFormat, properties, sizes } = input;
-  const solidMaxSizes = solidMaxSizesOf(properties, sizes);
+  const solidSizes = solidMaxSizes(
+    properties.filter(isCadBody).map((p) => p.id),
+    sizes.regions,
+    sizes.max,
+  );
   // Captured at request time: the mesh records what it left out, even if the
   // user toggles a body while Netgen runs.
   const suppressedBodyIds = properties
@@ -128,7 +132,7 @@ export async function runVolumeMesh(
     format: geometryFormat,
     maxElementSize: sizes.max,
     minElementSize: sizes.min,
-    solidMaxSizes,
+    solidMaxSizes: solidSizes,
     faceMaxSizes: Object.entries(sizes.faces).map(([face, size]) => ({
       face: Number(face),
       max_size: size,
@@ -158,23 +162,6 @@ export async function runVolumeMesh(
   return { kind: "mesh", mesh: { ...reply, suppressedBodyIds } };
 }
 
-// One size per CAD solid, in solid order: the region's own, else the global;
-// undefined when no region has a size of its own.
-function solidMaxSizesOf(
-  properties: Property[],
-  sizes: MeshSizes,
-): number[] | undefined {
-  if (Object.keys(sizes.regions).length === 0) return undefined;
-  return properties
-    .filter(isCadBody)
-    .map((p) => p.id)
-    .sort((a, b) => a - b)
-    .map((id) => {
-      const own = sizes.regions[id];
-      return own === undefined ? sizes.max : own;
-    });
-}
-
 export interface PlaneMeshInput {
   stepBytes: Uint8Array;
   geometryFormat: GeometryFormat;
@@ -196,7 +183,11 @@ export async function runPlaneMesh(
     bodies: input.bodies,
     maxElementSize: sizes.max,
     minElementSize: sizes.min,
-    solidMaxSizes: solidMaxSizesOf(input.properties, sizes),
+    solidMaxSizes: solidMaxSizes(
+      input.properties.filter(isCadBody).map((p) => p.id),
+      sizes.regions,
+      sizes.max,
+    ),
     faceMaxSizes: Object.entries(sizes.faces).map(([face, size]) => ({
       face: Number(face),
       max_size: size,
