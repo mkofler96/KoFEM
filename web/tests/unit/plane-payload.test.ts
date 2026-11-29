@@ -78,6 +78,7 @@ const source: SolveSource = {
   ],
   planeMesh: {
     bodyIds: [1],
+    bases: [{ kind: "face", face: 7 }],
     frame: FRAME,
     edges: [
       { a: 0, b: 1, face: 1 },
@@ -131,6 +132,29 @@ describe("planeSolveInput", () => {
     expect(() => planeSolveInput(solid)).toThrow(/Mesh again/);
   });
 
+  test("a basis changed since the mesh asks for a new mesh", () => {
+    const moved = {
+      ...source,
+      properties: [
+        {
+          ...body,
+          planeBasis: {
+            basis: {
+              kind: "plane" as const,
+              origin: [0, 0, 1] as [number, number, number],
+              normal: [0, 0, 1] as [number, number, number],
+            },
+            frame: FRAME,
+            depth: 5,
+          },
+        },
+      ],
+    };
+    expect(() => planeSolveInput(moved)).toThrow(
+      "The 2D mesh was made for Body 1, whose element type or basis has changed since. Mesh again.",
+    );
+  });
+
   test("a load out of the plane refuses the request, naming it", () => {
     const outOfPlane = {
       ...source,
@@ -154,8 +178,26 @@ describe("solvePayload of a 2D model", () => {
     expect(routeSolve(payload).path).toBe("plane");
   });
 
+  test("a body made 2D after a volume mesh refuses the request", () => {
+    expect(() =>
+      solvePayload({
+        ...source,
+        elements: [
+          { id: 0, type: "CTETRA", nodeIds: [0, 1, 2, 3], propertyId: 1 },
+        ],
+        planeMesh: null,
+      }),
+    ).toThrow(
+      "The mesh is a 3D mesh, but Body 1 is 2D now. Mesh again to solve it in its plane.",
+    );
+  });
+
   test("a 3D model's request is unchanged", () => {
-    const payload = solvePayload({ ...source, planeMesh: null });
+    const payload = solvePayload({
+      ...source,
+      properties: [{ id: 1, materialId: 7, discretization: "solid" }],
+      planeMesh: null,
+    });
     expect(payload.plane).toBeUndefined();
     expect(payload.elements).toBe(source.elements);
   });

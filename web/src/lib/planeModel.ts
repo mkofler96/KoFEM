@@ -219,3 +219,25 @@ export function triangleThickness(
   const thickness = Number(property?.planeThickness);
   return thickness > 0 ? thickness : undefined;
 }
+
+/** Why a 3D mesh cannot be solved now that bodies are 2D, naming them; null
+ *  when no body is 2D. A 2D body is solved only on its own 2D mesh. */
+export function volumeMeshOf2DRefusal(properties: Property[]): string | null {
+  const bodies = planeBodies(properties);
+  if (bodies.length === 0) return null;
+  return tr(planeMessages).volumeMeshOf2D(
+    names(properties, bodies),
+    bodies.length,
+  );
+}
+
+/** Whether two bases are the same: the same face, or the same plane given
+ *  the same way. */
+export function sameBasis(a: PlaneBasis, b: PlaneBasis): boolean {
+  if (a.kind === "face") return b.kind === "face" && a.face === b.face;
+  if (b.kind === "face") return false;
+  return (
+    a.origin.every((c, k) => c === b.origin[k]) &&
+    a.normal.every((c, k) => c === b.normal[k])
+  );
+}

@@ -231,6 +231,7 @@ describe("the 2D mesh", () => {
     expect(state.surfaceFaceIds).toEqual([7, 7]);
     expect(state.planeMesh).toEqual({
       bodyIds: [1],
+      bases: [{ kind: "face", face: 7 }],
       frame: TOP,
       edges: [
         { a: 0, b: 1, face: 1 },

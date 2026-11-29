@@ -4679,6 +4679,14 @@
     "es": "0e49d62c1168",
     "pt": "aca6256ef07a"
   },
+  "plane.ts:planeMessages.volumeMeshOf2D": {
+    "en": "ccaddfd78c5c",
+    "de": "1130c596941b",
+    "fr": "af9d554cc01e",
+    "it": "d58b653f6a6a",
+    "es": "9400ed23b8e5",
+    "pt": "a2db6b8c2202"
+  },
   "refusals.ts:refusalMessages.bodiesCanStill": {
     "en": "5df315107e4a",
     "de": "3ecb8d794167",

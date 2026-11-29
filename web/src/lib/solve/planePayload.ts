@@ -15,6 +15,7 @@ import {
   isPlaneDiscretization,
   planeIdealisation,
   planeMeshTarget,
+  sameBasis,
 } from "../planeModel";
 import { solidName } from "../regions";
 import { tr } from "../../i18n/useLocale";
@@ -37,12 +38,15 @@ export function planeSolveInput(s: PlaneSource): PlaneSolveInput {
   if (planeMesh === null)
     throw new Error("planeSolveInput: the model has no 2D mesh");
   // The bodies as they are now: still 2D, of one type and one thickness.
-  const bodies = planeMesh.bodyIds.map((id) => {
+  const bodies = planeMesh.bodyIds.map((id, k) => {
     const body = properties.find((p) => p.id === id);
+    const meshed = planeMesh.bases[k];
     if (
       !body ||
       !isPlaneDiscretization(body.discretization) ||
-      body.planeBasis === undefined
+      body.planeBasis === undefined ||
+      meshed === undefined ||
+      !sameBasis(body.planeBasis.basis, meshed)
     )
       throw new Error(tr(planeMessages).meshStale(solidName(properties, id)));
     return body;

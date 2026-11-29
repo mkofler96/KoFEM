@@ -9,6 +9,7 @@ import type { ModelState } from "../../store/modelStore";
 import type { SolvePayload } from "../../workers/solverTypes";
 import { largeDeformationSetting } from "./largeDeformation";
 import { planeSolveInput } from "./planePayload";
+import { volumeMeshOf2DRefusal } from "../planeModel";
 
 export type SolveSource = Pick<
   ModelState,
@@ -51,6 +52,8 @@ export function solvePayload(s: SolveSource): SolvePayload {
       surfaceFaceIds: null,
       plane: planeSolveInput(s),
     };
+  const refusal = volumeMeshOf2DRefusal(s.properties);
+  if (refusal !== null) throw new Error(refusal);
   return threeDimensional(s);
 }
 

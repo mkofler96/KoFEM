@@ -176,17 +176,31 @@ function supportAction(
         return { held: clean(held), edges: edges.edges };
       }
     }
-  // One direction: it must be u or v itself.
+  // One direction: every row must hold u itself or v itself, all the same
+  // one, at the same displacement.
   const row = inPlane[0];
-  if (Math.abs(row.cv) <= RELATIVE_ZERO) held.ux = group.value / row.cu;
-  else if (Math.abs(row.cu) <= RELATIVE_ZERO) held.uy = group.value / row.cv;
-  else
+  const alongU = Math.abs(row.cv) <= RELATIVE_ZERO;
+  const alongV = Math.abs(row.cu) <= RELATIVE_ZERO;
+  const value = alongU ? group.value / row.cu : group.value / row.cv;
+  const disagree = inPlane.filter((r) => {
+    const own = alongU ? r.cu : r.cv;
+    const other = alongU ? r.cv : r.cu;
+    return (
+      (!alongU && !alongV) ||
+      Math.abs(other) > RELATIVE_ZERO ||
+      Math.abs(own * value - group.value) >
+        RELATIVE_ZERO * Math.max(1, Math.abs(group.value))
+    );
+  });
+  if (disagree.length > 0)
     return {
       problem: text.supportSkew(
         name,
         inPlane.map((r) => AXES[r.dof]).join(", "),
       ),
     };
+  if (alongU) held.ux = value;
+  else held.uy = value;
   const edges = groupEdges(name, group.faces, section);
   if ("problem" in edges) return edges;
   return { held: clean(held), edges: edges.edges };

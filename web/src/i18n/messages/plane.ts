@@ -393,6 +393,20 @@ export const planeMessages = defineMessages({
     pt: (body: string, typed: string) =>
       `${body}: a espessura deve ser um número positivo de mm, não "${typed}".`,
   },
+  volumeMeshOf2D: {
+    en: (bodies: string, count: number) =>
+      `The mesh is a 3D mesh, but ${bodies} ${count > 1 ? "are" : "is"} 2D now. Mesh again to solve ${count > 1 ? "them" : "it"} in ${count > 1 ? "their" : "its"} plane.`,
+    de: (bodies: string, count: number) =>
+      `Das Netz ist ein 3D-Netz, aber ${bodies} ${count > 1 ? "sind" : "ist"} jetzt 2D. Vernetzen Sie neu, um in der Ebene zu lösen.`,
+    fr: (bodies: string, count: number) =>
+      `Le maillage est un maillage 3D, mais ${bodies} ${count > 1 ? "sont" : "est"} maintenant en 2D. Maillez à nouveau pour résoudre dans le plan.`,
+    it: (bodies: string, count: number) =>
+      `La mesh è una mesh 3D, ma ${bodies} ${count > 1 ? "sono" : "è"} ora 2D. Genera di nuovo la mesh per risolvere nel piano.`,
+    es: (bodies: string, count: number) =>
+      `La malla es una malla 3D, pero ${bodies} ${count > 1 ? "son" : "es"} ahora 2D. Vuelve a mallar para resolver en el plano.`,
+    pt: (bodies: string, count: number) =>
+      `A malha é uma malha 3D, mas ${bodies} ${count > 1 ? "são" : "é"} 2D agora. Gere a malha de novo para resolver no plano.`,
+  },
   meshStale: {
     en: (body: string) =>
       `The 2D mesh was made for ${body}, whose element type or basis has changed since. Mesh again.`,

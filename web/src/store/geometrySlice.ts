@@ -14,7 +14,7 @@ import {
   type BodyPlaneBasis,
   type PlaneDiscretization,
 } from "../lib/planeModel";
-import type { PlaneBasisMesh, PlaneFrame } from "../lib/planeBasis";
+import type { PlaneBasis, PlaneBasisMesh, PlaneFrame } from "../lib/planeBasis";
 import type { PlaneEdge } from "../lib/planeLoads";
 import {
   faceSizesMatch,
@@ -326,6 +326,9 @@ export type SplitMode = "faces" | "bodies";
 // too.
 export interface PlaneMesh {
   bodyIds: number[];
+  // The basis each body was meshed on, by the index of bodyIds: a basis
+  // changed since needs a new mesh.
+  bases: PlaneBasis[];
   frame: PlaneFrame;
   edges: PlaneEdge[];
 }
@@ -1000,11 +1003,13 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       const bodyIds = [...new Set(mesh.triangleBodies)].sort((a, b) => a - b);
       // A face basis's triangles are their body's face, so a pick on the
       // domain names it; a cut plane's lie on no CAD face.
+      const bases: PlaneBasis[] = [];
       const basisFace = new Map<number, number>();
       for (const id of bodyIds) {
         const body = s.properties.find((p) => p.id === id);
         if (!body?.planeBasis)
           throw new Error(`Cannot apply a 2D mesh: body ${id} has no 2D basis`);
+        bases.push(body.planeBasis.basis);
         if (body.planeBasis.basis.kind === "face")
           basisFace.set(id, body.planeBasis.basis.face);
       }
@@ -1058,7 +1063,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
           .map((p) => p.id),
         midSurfaceLinks: null,
         shellRoutes: [],
-        planeMesh: { bodyIds, frame: mesh.frame, edges },
+        planeMesh: { bodyIds, bases, frame: mesh.frame, edges },
       });
     }),
 });

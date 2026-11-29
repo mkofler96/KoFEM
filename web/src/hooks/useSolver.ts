@@ -13,6 +13,7 @@ import { sendToWorker } from "../workers/sharedWorker";
 import { solvePayload } from "../lib/solve/payload";
 import type { SolveModel, SolvePayload } from "../workers/solverTypes";
 import { planeSolveInput } from "../lib/solve/planePayload";
+import { volumeMeshOf2DRefusal } from "../lib/planeModel";
 import type { PlaneSolveInput } from "../lib/solve/planeRust";
 import type { PlaneResult } from "../lib/planeResult";
 import { largeDeformationSetting } from "../lib/solve/largeDeformation";
@@ -206,7 +207,12 @@ export function useSolver() {
         : null,
   );
   const route = routed.route;
-  const routeRefusal = plane.refusal ?? routed.routeRefusal;
+  // A body made 2D after a volume mesh is solved only once it has its 2D mesh.
+  const volumeMeshOf2D =
+    planeMesh === null && nodes.length > 0
+      ? volumeMeshOf2DRefusal(properties)
+      : null;
+  const routeRefusal = plane.refusal ?? volumeMeshOf2D ?? routed.routeRefusal;
   const allOk = meshOk && matOk && bcOk && drivingOk && routeRefusal === null;
 
   // The refusal the solve would make for a loose body, checked in the worker on

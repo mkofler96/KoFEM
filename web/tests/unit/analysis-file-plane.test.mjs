@@ -80,6 +80,7 @@ function planeModel() {
   state.surfaceFaceIds = [7, 7];
   state.planeMesh = {
     bodyIds: [1],
+    bases: [{ kind: "face", face: 7 }],
     frame: FRAME,
     edges: [
       { a: 0, b: 1, face: 1 },

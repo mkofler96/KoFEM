@@ -725,6 +725,8 @@ function checkPlaneMesh(value: unknown, properties: Property[]): void {
     !Array.isArray(mesh.bodyIds) ||
     mesh.bodyIds.length === 0 ||
     !mesh.bodyIds.every((id) => Number.isInteger(id)) ||
+    !Array.isArray(mesh.bases) ||
+    mesh.bases.length !== mesh.bodyIds.length ||
     !frame ||
     !isVec3(frame.origin) ||
     !isVec3(frame.u) ||
@@ -739,7 +741,7 @@ function checkPlaneMesh(value: unknown, properties: Property[]): void {
     )
   )
     throw new Error(
-      'Invalid analysis file: "planeMesh" must be { bodyIds, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }',
+      'Invalid analysis file: "planeMesh" must be { bodyIds, bases, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }',
     );
   for (const id of mesh.bodyIds) {
     const body = properties.find((p) => p.id === id);

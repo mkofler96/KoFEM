@@ -268,6 +268,28 @@ describe("planeSupportProblem", () => {
     );
   });
 
+  test("two axes that both hold the same in-plane direction must agree", () => {
+    // Normal (1, 1, 0)/√2: x and y each hold only v = (1, −1, 0)/√2.
+    const tilted: PlaneSection = {
+      ...SECTION,
+      frame: {
+        origin: [0, 0, 0],
+        u: [0, 0, 1],
+        v: [Math.SQRT1_2, -Math.SQRT1_2, 0],
+        normal: [Math.SQRT1_2, Math.SQRT1_2, 0],
+      },
+    };
+    expect(
+      planeSupportProblem(support([onFace(1, 4, [0, 3])], [0, 1], 1), tilted),
+    ).toBe(
+      'Support "Fixed" holds x, y, which lies at an angle to the plane\'s axes. Hold both in-plane directions, or none.',
+    );
+    expect(
+      planeLoadCase([support([onFace(1, 4, [0, 3])], [0, 1])], [], tilted)
+        .supports,
+    ).toEqual([{ group: 0, uy: 0 }]);
+  });
+
   test("a prescribed displacement along the normal is named", () => {
     expect(
       planeSupportProblem(
