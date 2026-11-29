@@ -190,6 +190,7 @@ test("newton_not_converged: an increment outruns its Newton iterations", () => {
     vid,
   );
   const options = new fem.SolveOptions(1e-6, 1000, "amg", "residual");
+  const laws = new fem.MaterialLaws(["linearElastic"]);
   let failure = null;
   try {
     // One Newton iteration per increment cannot reach the target.
@@ -197,6 +198,7 @@ test("newton_not_converged: an increment outruns its Newton iterations", () => {
       fixedDofs,
       fixedValues,
       forces,
+      laws,
       options,
       1,
       1,
@@ -205,6 +207,7 @@ test("newton_not_converged: an increment outruns its Newton iterations", () => {
   } catch (err) {
     failure = asWorkerSends(err);
   } finally {
+    laws.free();
     options.free();
     elastic.free();
   }
@@ -214,14 +217,37 @@ test("newton_not_converged: an increment outruns its Newton iterations", () => {
 
 describe("large deformation in one increment", () => {
   test("unstable_tangent: a bar pulled far past its limit", async () => {
+    // Neo-Hookean, whose pull peaks in tension; St. Venant–Kirchhoff stiffens.
     const bar = clampedBar();
     const err = await failedSolve({
       ...bar,
+      materials: [{ ...MATERIALS[0], law: "neoHookean" }],
       loads: bar.endLoad(0, 1000),
       largeDeformation: { increments: 1 },
     });
     expect(err.english).toContain("buckles or snaps through");
     expect(classifyFailure(err)).toEqual(numerical("unstable_tangent"));
+  });
+
+  test("material_limit: a linear-elastic bar compressed past St. Venant–Kirchhoff's limit stretch", async () => {
+    // The free end pushed to half the bar's length: stretch 0.5 < 1/√3.
+    const bar = clampedBar();
+    const pushed = bar.nodes
+      .filter((node) => node.x === 10)
+      .map((node) => ({
+        nodeId: node.id,
+        dof: 0,
+        group: 1,
+        prescribedValue: -5,
+      }));
+    const err = await failedSolve({
+      ...bar,
+      constraints: [...bar.constraints, ...pushed],
+      loads: [],
+      largeDeformation: { increments: 1 },
+    });
+    expect(err.english).toContain("1/√3");
+    expect(classifyFailure(err)).toEqual(numerical("material_limit"));
   });
 
   test("inverted_element: a bar bent far in one step", async () => {
