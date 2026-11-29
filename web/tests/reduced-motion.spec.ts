@@ -6,10 +6,7 @@ import type { Locator, Page, Route } from "@playwright/test";
 import { fileURLToPath } from "url";
 import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
 
-// Users who ask their system for reduced motion see no pulsing in the solver
-// (KOF-513): the status bar's engine bar and the log's busy dot hold still at
-// full strength, so they still read as active, and nothing else in the app
-// transitions. Everyone else keeps the motion.
+// KOF-513
 
 const STEP_FILE = fileURLToPath(
   new URL("./fixtures/tube.stp", import.meta.url),
@@ -20,8 +17,6 @@ const animationName = (el: Locator) =>
 const opacity = (el: Locator) =>
   el.evaluate((node) => getComputedStyle(node).opacity);
 
-// Every element on the page that would still move, with its transition and
-// animation.
 const movingElements = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll("*")].flatMap((node) => {
