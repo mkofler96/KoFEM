@@ -169,6 +169,7 @@ test("an error shown in the UI reaches the preview with names and coordinates re
   page,
 }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   // A material the user named, and an error quoting a coupling name the way
   // lib/coupling.ts does, next to a file name and a coordinate triple.
   await page.evaluate(() => {
