@@ -2167,6 +2167,14 @@
     "es": "6eb11020ae57",
     "pt": "6eb11020ae57"
   },
+  "geometry.ts:geometryMessages.splitBodyRegionsHint": {
+    "en": "68356736dd96",
+    "de": "583d89065979",
+    "fr": "8f3d94302650",
+    "it": "4af4eeef1f1c",
+    "es": "f75aba1f697b",
+    "pt": "3b2c2af19e6c"
+  },
   "geometry.ts:geometryMessages.splitClearsMesh": {
     "en": "3150fb470615",
     "de": "9ba61b1a4cc6",

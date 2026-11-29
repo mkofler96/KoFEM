@@ -60,7 +60,8 @@ export function useGeometryEdit() {
     axis: SplitAxis,
     position: number,
     faceIds: number[],
-    // Bodies mode: the bodies to cut; empty cuts every body the plane crosses.
+    // Bodies mode: the solids to cut, of which the plane cuts the ones it
+    // crosses; empty cuts every body the plane crosses.
     bodyIds: number[] = [],
   ): Promise<boolean> {
     if (!stepBytes) {

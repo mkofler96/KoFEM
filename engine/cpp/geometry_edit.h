@@ -20,9 +20,10 @@
 //                                      as tessellate_step's triangleFaceIds
 //                                      reports them. Only these faces are cut;
 //                                      the solid stays one body.
-//     "bodyIds": [..] }                "bodies": the bodies to cut in two —
-//                                      1-based solid ids; absent or empty cuts
-//                                      every body the plane crosses.
+//     "bodyIds": [..] }                "bodies": the bodies to cut — 1-based
+//                                      solid ids; the plane cuts the ones it
+//                                      crosses. Absent or empty cuts every body
+//                                      the plane crosses.
 //
 // "faces" imprints the plane's intersection with each picked face as a new edge,
 // so the face becomes two (or more) faces of the same solid. "bodies" cuts the
@@ -31,9 +32,11 @@
 //
 // Returns { bytes: Uint8Array (STEP AP214 of the edited shape), bodySources }.
 // bodySources[j] is the old id of new body j+1: a body cut in two appears twice,
-// so the app can carry its settings to both pieces. Every requested face or body must actually be split — a plane
-// that misses it, runs along its boundary or lies parallel to it is an error
-// naming the face or body, never a silent no-op.
+// so the app can carry its settings to both pieces. Every requested face must
+// actually be split — a plane that misses it, runs along its boundary or lies
+// parallel to it is an error naming the face. A body split must cut at least
+// one of the requested bodies; a plane that crosses none of them is an error
+// naming them, never a silent no-op.
 //
 // The edit is handed back as a STEP file rather than kept in memory: the app
 // re-meshes from file bytes (the worker is torn down after every mesh), so the

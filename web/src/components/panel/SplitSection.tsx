@@ -20,9 +20,16 @@ function formatMm(value: number): string {
 }
 
 // The split tool, an edit of one body: cut its faces, or the body itself, with an
-// axis-aligned plane. Closed, it is one button; open, it draws the cutting
-// plane in the viewport and (in face mode) lets the user pick the faces to cut.
-export function SplitSection({ bodyId }: { bodyId: number }) {
+// axis-aligned plane; a Regions split cuts the solids it crosses. Closed, it is
+// one button; open, it draws the cutting plane in the viewport and (in face
+// mode) lets the user pick the faces to cut.
+export function SplitSection({
+  solidIds,
+  ofRegions,
+}: {
+  solidIds: number[];
+  ofRegions: boolean;
+}) {
   const stepSurface = useModelStore((s) => s.stepSurface);
   const stepBytes = useModelStore((s) => s.stepBytes);
   const hasMesh = useModelStore((s) => s.nodes.length > 0);
@@ -41,7 +48,7 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
   const text = useT(geometryMessages);
   const modeHint: Record<SplitMode, string> = {
     faces: text.splitFacesHint,
-    bodies: text.splitRegionsHint,
+    bodies: ofRegions ? text.splitBodyRegionsHint : text.splitRegionsHint,
   };
 
   const [open, setOpen] = useState(false);
@@ -130,7 +137,7 @@ export function SplitSection({ bodyId }: { bodyId: number }) {
   }
 
   async function applySplit() {
-    const ok = await split(mode, axis, parsed, splitFaceIds, [bodyId]);
+    const ok = await split(mode, axis, parsed, splitFaceIds, solidIds);
     // The edit replaced every face id, so the old picks are gone; keep picking
     // so a run of cuts (both pads of a beam, say) needs no extra clicks.
     if (ok && liveTool.current.open && liveTool.current.mode === "faces")

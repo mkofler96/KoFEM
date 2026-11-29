@@ -651,6 +651,14 @@ export const geometryMessages = defineMessages({
     es: "Lo corta en dos regiones del mismo cuerpo. Siguen conectadas en el corte y empiezan con estos ajustes; cambia cada región después.",
     pt: "Corta isto em duas regiões do mesmo corpo. Elas continuam conectadas no corte e começam com estas configurações; altere cada região depois.",
   },
+  splitBodyRegionsHint: {
+    en: "Cuts each region the plane crosses in two. The pieces stay regions of this body, connected at the cuts, with the settings of the region they came from.",
+    de: "Teilt jeden Bereich, den die Ebene schneidet, in zwei. Die Stücke bleiben Bereiche dieses Körpers, an den Schnitten verbunden, mit den Einstellungen des Bereichs, aus dem sie stammen.",
+    fr: "Coupe en deux chaque région que le plan traverse. Les morceaux restent des régions de ce corps, liées aux coupes, avec les réglages de la région dont ils proviennent.",
+    it: "Taglia in due ogni regione attraversata dal piano. I pezzi restano regioni di questo corpo, collegate ai tagli, con le impostazioni della regione da cui provengono.",
+    es: "Corta en dos cada región que cruza el plano. Las piezas siguen siendo regiones de este cuerpo, conectadas en los cortes, con los ajustes de la región de la que vienen.",
+    pt: "Corta em duas cada região que o plano atravessa. As peças continuam regiões deste corpo, conectadas nos cortes, com as configurações da região de onde vieram.",
+  },
   splitWithPlane: {
     en: "✂ Split with a plane…",
     de: "✂ Mit Ebene teilen…",

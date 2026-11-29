@@ -373,7 +373,7 @@ function BodyDetail({ id }: { id: number }) {
           {text.promoteToBody}
         </button>
       )}
-      {!suppressed && <SplitSection bodyId={prop.id} />}
+      {!suppressed && <SplitSection solidIds={[prop.id]} ofRegions={false} />}
     </>
   );
 }
@@ -439,6 +439,14 @@ function RegionedBody({ group }: { group: BodyGroup }) {
           {text.regionName(k + 1)}
         </button>
       ))}
+      {!suppressed && (
+        <SplitSection
+          solidIds={group.regions
+            .filter((r) => r.suppressed !== true)
+            .map((r) => r.id)}
+          ofRegions
+        />
+      )}
     </>
   );
 }
