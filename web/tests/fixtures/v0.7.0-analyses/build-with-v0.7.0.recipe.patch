@@ -1,0 +1,58 @@
+diff --git a/web/tests/fixtures/recipe.ts b/web/tests/fixtures/recipe.ts
+index 4a36363..24d8170 100644
+--- a/web/tests/fixtures/recipe.ts
++++ b/web/tests/fixtures/recipe.ts
+@@ -627,7 +627,7 @@ async function pickGeometryFor(
+ }
+ 
+ // Pick a support's or load's faces in the open panel.
+-async function pickBoundary(
++export async function pickBoundary(
+   page: Page,
+   faces: FaceRef[],
+   what: string,
+@@ -699,7 +699,7 @@ async function cadBodyIds(page: Page): Promise<number[]> {
+     .map((p) => p.id);
+ }
+ 
+-async function chooseElementType(
++export async function chooseElementType(
+   page: Page,
+   discretization: Discretization,
+ ): Promise<void> {
+@@ -715,7 +715,7 @@ async function chooseElementType(
+ const minElementSizeOf = (mesh: MeshStep): number =>
+   mesh.minElementSize ?? mesh.maxElementSize / 10;
+ 
+-async function meshIt(page: Page, mesh: MeshStep): Promise<void> {
++export async function meshIt(page: Page, mesh: MeshStep): Promise<void> {
+   if (mesh.localSizes && mesh.localSizes.length > 0)
+     throw new MissingUiCapability(
+       "set a per-face element size",
+@@ -778,7 +778,7 @@ async function checkShellThickness(
+       );
+ }
+ 
+-async function setMaterial(page: Page, material: Material): Promise<void> {
++export async function setMaterial(page: Page, material: Material): Promise<void> {
+   const before = (await snapshot(page)).materials.map((m) => m.id);
+   await addMaterial(page);
+   const field = (label: string) =>
+@@ -805,7 +805,7 @@ async function setMaterial(page: Page, material: Material): Promise<void> {
+ 
+ const DOF_LABELS = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
+ 
+-async function addSupport(page: Page, support: Support): Promise<void> {
++export async function addSupport(page: Page, support: Support): Promise<void> {
+   await addBoundary(page, "bc");
+   await pickBoundary(page, support.faces, `"${support.name}"`);
+   for (let dof = 0; dof < DOF_LABELS.length; dof++) {
+@@ -925,7 +925,7 @@ async function addTie(page: Page, tie: Tie): Promise<void> {
+   await expect(page.getByTestId("panel-title")).toHaveText(/^Tie\d+$/);
+ }
+ 
+-async function solve(page: Page): Promise<void> {
++export async function solve(page: Page): Promise<void> {
+   await openTree(page, "static");
+   const run = page.getByRole("button", { name: /Run static solve/ });
+   await expect(run).toBeEnabled();

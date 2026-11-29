@@ -1,0 +1,133 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Builds the analysis files of this folder with the v0.7.0 app (KOF-489): its
+// own click driver (tests/fixtures/recipe.ts, with build-with-v0.7.0.recipe.patch
+// exporting the steps used here), solved and saved with "Save analysis".
+// Runs in a v0.7.0 checkout only, as web/tests/<name>.spec.ts; see README.md.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test, expect } from "./coverage";
+import type { Page } from "@playwright/test";
+import {
+  asRecipe,
+  buildByHand,
+  addSupport,
+  chooseElementType,
+  meshIt,
+  setMaterial,
+  pickBoundary,
+  solve,
+  type Recipe,
+} from "./fixtures/recipe";
+import { addBoundary, addMaterial, openBody } from "./fixtures/tree";
+import { showcaseRecipe } from "../../examples/validation/catalog.mjs";
+import cases from "../../examples/validation/cases/index.mjs";
+import { importStepText } from "./fixtures/split";
+import { UNVALIDATED_CRANE_SHELL } from "./fixtures/unvalidated-examples";
+
+const OUT = process.env.KOF489_OUT as string;
+if (!OUT) throw new Error("set KOF489_OUT");
+
+function recipeFor(id: string): Recipe {
+  const mod = (cases as { id: string; recipe?: unknown }[]).find((c) => c.id === id);
+  if (mod?.recipe !== undefined) return asRecipe(id, mod.recipe);
+  return asRecipe(id, showcaseRecipe(id));
+}
+
+async function save(page: Page, name: string): Promise<void> {
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save analysis" }).click();
+  await (await download).saveAs(join(OUT, name));
+}
+
+type St = { __kofemStore: { getState(): Record<string, unknown> } };
+const state = (page: Page) =>
+  page.evaluate(() => {
+    const s = (window as unknown as St).__kofemStore.getState() as {
+      couplingGroups: { refNodeId: number }[];
+      materials: { id: number; name: string }[];
+    };
+    return { couplingGroups: s.couplingGroups, materials: s.materials };
+  });
+
+test("solid: cantilever beam, quadratic tetrahedra @pipeline", async ({ page }) => {
+  await buildByHand(page, recipeFor("cantilever-beam"));
+  await save(page, "solid-cantilever.vtu");
+});
+
+test("shell: plate with a hole @pipeline", async ({ page }) => {
+  await buildByHand(page, recipeFor("plate-with-hole-shell"));
+  await save(page, "shell-plate-with-hole.vtu");
+});
+
+test("tie + per-body materials: tied cantilever, body 2 aluminium @pipeline", async ({ page }) => {
+  await buildByHand(page, recipeFor("tie-cantilever"));
+  await addMaterial(page);
+  const field = (label: string) =>
+    page.getByText(label, { exact: true }).locator("..").locator("input");
+  await field("Name").fill("Aluminium");
+  await field("E (MPa)").fill("70000");
+  await field("ν").fill("0.33");
+  await field("ρ (t/mm³)").fill("2.7e-9");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const alu = (await state(page)).materials.find((m) => m.name === "Aluminium");
+  if (!alu) throw new Error("no Aluminium");
+  await openBody(page, 2);
+  await page.getByTestId("body-material-2").selectOption(String(alu.id));
+  await solve(page);
+  await save(page, "tie-per-body-materials.vtu");
+});
+
+test("coupling: distributing, reference point 100 mm past the tip @pipeline", async ({ page }) => {
+  const base = recipeFor("cantilever-beam");
+  await importStepText(page, base.step());
+  await chooseElementType(page, base.discretization);
+  await meshIt(page, { maxElementSize: 50, order: 2 });
+  await setMaterial(page, base.material);
+  for (const support of base.supports) await addSupport(page, support);
+  const tip = { at: [1000, 50, 50] as [number, number, number] };
+  await addBoundary(page, "coupling");
+  await pickBoundary(page, [tip], "coupling surface");
+  await page.getByTestId("coupling-kind").selectOption("distributing");
+  await page.getByTestId("coupling-point-x").fill("1100");
+  await page.getByTestId("coupling-point-y").fill("50");
+  await page.getByTestId("coupling-point-z").fill("50");
+  await page.getByTestId("apply-coupling").click();
+  const { couplingGroups } = await state(page);
+  expect(couplingGroups).toHaveLength(1);
+  const ref = couplingGroups[0].refNodeId;
+  await addBoundary(page, "load");
+  await page.getByTestId("pick-geometry-point").click();
+  await page.evaluate((id) => {
+    (window as unknown as { __kofemStore: { getState(): { setSelectedFace(f: object): void } } }).__kofemStore
+      .getState()
+      .setSelectedFace({ nodeIds: [id], label: "Reference point", axis: "X", isMax: true });
+  }, ref);
+  const input = (label: string) =>
+    page.getByText(label, { exact: true }).locator("..").locator("input");
+  await input("Fy (N)").fill("-10000");
+  await page.getByRole("button", { name: "Apply Load" }).click();
+  await expect(page.getByTestId("panel-title")).toHaveText(/^Load\d+$/);
+  await solve(page);
+  await save(page, "solid-coupling-offset.vtu");
+});
+
+test("coupled shell + solid: crane hook, per-body materials and a tie @pipeline", async ({ page }) => {
+  await page.goto("/app/");
+  await expect(page.locator("nav")).toBeVisible();
+  await page.locator('input[type="file"][accept=".vtu,.zip"]').setInputFiles(UNVALIDATED_CRANE_SHELL);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as St).__kofemStore.getState().result !== null))
+    .toBe(true);
+  await page.evaluate(() => {
+    (window as unknown as { __kofemStore: { setState(s: object): void } }).__kofemStore.setState({ result: null });
+  });
+  await solve(page);
+  await save(page, "coupled-crane-hook.vtu");
+});
+
+test("topology optimization: MBB beam (SIMP) @pipeline", async ({ page }) => {
+  await buildByHand(page, recipeFor("mbb-beam-topopt"));
+  await save(page, "topopt-mbb-beam.vtu");
+});
