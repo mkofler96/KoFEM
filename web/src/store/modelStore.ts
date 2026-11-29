@@ -104,6 +104,7 @@ export { ALL_DOFS, referencePointOptions } from "../lib/coupling";
 export type {
   SolverResult,
   SolveRun,
+  OrderCheckRun,
   ResultType,
   AppMode,
   LegendRange,
@@ -350,6 +351,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.deformScale = AUTO_DEFORM_SCALE;
       s.densityThreshold = DEFAULT_DENSITY_THRESHOLD;
       s.elementOrder = 1;
+      s.orderCheck = null;
       s.largeDeformation = false;
       s.loadIncrements = DEFAULT_LOAD_INCREMENTS;
       s.handCheck = null;

@@ -35,6 +35,7 @@ import { formatSafetyFactor, SAFETY_PERCENTILE } from "../../lib/safetyFactor";
 import { DeformScaleControl } from "./DeformScaleControl";
 import { SectionControls } from "./SectionControls";
 import { RefinementResult } from "./RefinementStudy";
+import { OrderCheckSection } from "./OrderCheck";
 import { TopOptResult } from "./TopOptResult";
 import { SupportReactions } from "./SupportReactions";
 import { useLocale, useT } from "../../i18n/useLocale";
@@ -795,6 +796,8 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
         {stats && <MinMaxSection field={resultType} />}
 
         <SafetyFactorSection />
+
+        <OrderCheckSection />
 
         <ProbeSection field={resultType} />
 

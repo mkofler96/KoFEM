@@ -1,0 +1,42 @@
+/* Check convergence (KOF-492): the order-1 and order-2 numbers side by side,
+   and the verdict, in the mesh refinement study's colours. */
+
+.table {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr auto;
+  column-gap: 8px;
+  row-gap: 3px;
+  margin: 8px 0;
+  font-size: 12px;
+}
+
+.label {
+  color: var(--muted);
+}
+
+.value {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  color: var(--ink-2);
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.head {
+  font-family: inherit;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.converged {
+  composes: converged from "./RefinementStudy.module.css";
+}
+
+.notConverged {
+  composes: notConverged from "./RefinementStudy.module.css";
+}
+
+.hint {
+  composes: hint from "./RefinementStudy.module.css";
+}

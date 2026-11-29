@@ -18,6 +18,7 @@ import {
   type SolverMethod,
 } from "../lib/solve/amg";
 import type { SolveRoute } from "../lib/solve/route";
+import type { OrderMetrics } from "../lib/orderCheck";
 import type { LargeDeformation } from "../workers/solverTypes";
 import {
   DEFAULT_LOAD_INCREMENTS,
@@ -108,6 +109,19 @@ export interface ResultSection {
 // the run the user just launched, not the older field left in the store.
 export type ActiveResult = "static" | "density";
 
+// Check convergence (KOF-492): the order-2 re-solve of `result`. It is shown
+// only while `result` is the store's result; any new solve or edit that
+// replaces or clears the result leaves it behind.
+export type OrderCheckRun =
+  | { status: "running"; result: SolverResult }
+  | {
+      status: "done";
+      result: SolverResult;
+      linear: OrderMetrics;
+      quadratic: OrderMetrics;
+    }
+  | { status: "failed"; result: SolverResult; error: string };
+
 export interface ResultsSlice {
   result: SolverResult | null;
   resultType: ResultType;
@@ -159,6 +173,7 @@ export interface ResultsSlice {
   // Why the section could not be drawn (the Rust module failed to load, or
   // the cut refused its input), or null.
   sectionError: string | null;
+  orderCheck: OrderCheckRun | null;
 
   setResult(result: SolverResult): void;
   setResultType(t: ResultType): void;
@@ -175,6 +190,7 @@ export interface ResultsSlice {
   setShowSectionRange(on: boolean): void;
   setSectionRange(range: LegendRange | null): void;
   setSectionError(message: string | null): void;
+  setOrderCheck(run: OrderCheckRun | null): void;
   addProbe(
     point: [number, number, number],
     anchor: { cadFaceId: number } | { triangle: [number, number, number] },
@@ -212,6 +228,7 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   showSectionRange: false,
   sectionRange: null,
   sectionError: null,
+  orderCheck: null,
 
   setResult: (result) =>
     set((s) => {
@@ -296,6 +313,10 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   setSectionError: (message) =>
     set((s) => {
       s.sectionError = message;
+    }),
+  setOrderCheck: (run) =>
+    set((s) => {
+      s.orderCheck = run;
     }),
   addProbe: (point, anchor) =>
     set((s) => {
