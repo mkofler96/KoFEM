@@ -48,6 +48,10 @@
 // @property {{ faces: FaceRef[], size: number }[]} [localSizes]
 //                                       element sizes on faces (mm), as the
 //                                       Mesh step's face sizes set them
+// @property {{ faces: FaceRef[], size: number }[]} [regionSizes]
+//                                       max element sizes of regions (mm), as
+//                                       a region's row in the Mesh step sets
+//                                       them; a region is named by a face on it
 //
 // @typedef {{ kind: "solid" } | { kind: "shell", thickness: number }} Discretization
 //
@@ -347,6 +351,17 @@ export function validateRecipe(id, r) {
     );
   if (r.mesh.order !== 1 && r.mesh.order !== 2)
     throw new Error(`${at}: mesh.order must be 1 or 2`);
+  if (r.mesh.regionSizes !== undefined) {
+    if (!Array.isArray(r.mesh.regionSizes))
+      throw new Error(
+        `${at}: mesh.regionSizes must be an array (absent for none)`,
+      );
+    r.mesh.regionSizes.forEach((region, i) => {
+      faceRefs(region.faces, `${at}.mesh.regionSizes[${i}]`);
+      if (!(region.size > 0))
+        throw new Error(`${at}.mesh.regionSizes[${i}]: size must be positive`);
+    });
+  }
   const m = r.material;
   if (!m || typeof m.name !== "string" || !(m.young > 0) || !(m.density > 0))
     throw new Error(`${at}: material needs name, young > 0 and density > 0`);

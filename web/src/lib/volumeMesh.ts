@@ -24,7 +24,7 @@ import {
   sendToWorker,
   WorkerResetError,
 } from "../workers/sharedWorker";
-import { regionMaxSizes, solidName } from "./regions";
+import { regionMaxSizes, solidMaxSizes, solidName } from "./regions";
 import { parseFaceSizes } from "./faceSizes";
 import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
@@ -105,19 +105,11 @@ export async function runVolumeMesh(
   input: VolumeMeshInput,
 ): Promise<VolumeMeshReply> {
   const { stepBytes, geometryFormat, properties, sizes } = input;
-  // One size per CAD solid, in solid order: the region's own, else the global.
-  const regionCount = Object.keys(sizes.regions).length;
-  const solidMaxSizes =
-    regionCount > 0
-      ? properties
-          .filter(isCadBody)
-          .map((p) => p.id)
-          .sort((a, b) => a - b)
-          .map((id) => {
-            const own = sizes.regions[id];
-            return own === undefined ? sizes.max : own;
-          })
-      : undefined;
+  const solidSizes = solidMaxSizes(
+    properties.filter(isCadBody).map((p) => p.id),
+    sizes.regions,
+    sizes.max,
+  );
   // Captured at request time: the mesh records what it left out, even if the
   // user toggles a body while Netgen runs.
   const suppressedBodyIds = properties
@@ -139,7 +131,7 @@ export async function runVolumeMesh(
     format: geometryFormat,
     maxElementSize: sizes.max,
     minElementSize: sizes.min,
-    solidMaxSizes,
+    solidMaxSizes: solidSizes,
     faceMaxSizes: Object.entries(sizes.faces).map(([face, size]) => ({
       face: Number(face),
       max_size: size,

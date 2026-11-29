@@ -470,8 +470,11 @@ test("the cantilever example opens ready to run and re-mesh", async ({
 let EXAMPLE_ANALYSES: { id: string }[];
 
 test.beforeAll(async () => {
-  // Every example ships the analysis file the app opens (examples/gallery/site/).
-  EXAMPLE_ANALYSES = (await readdir("../examples/gallery/site"))
+  // Every example ships the analysis file the app opens, in examples/gallery/site/
+  // or the example dataset's site/ (examples/README.md).
+  const folders = ["../examples/gallery/site", "../examples/dataset/site"];
+  EXAMPLE_ANALYSES = (await Promise.all(folders.map((dir) => readdir(dir))))
+    .flat()
     .filter((file) => file.endsWith(".vtu"))
     .map((file) => ({ id: file.slice(0, -".vtu".length) }));
 });

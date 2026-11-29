@@ -62,10 +62,12 @@ Option B — Build it yourself
 # finite-element module into web/src/wasm/fem/ (see Development below).
 bash scripts/fetch-wasm-engine.sh
 bash scripts/build-fem-wasm.sh
+# Fetch the example dataset, the examples too large for git, into examples/dataset/.
+just fetch-dataset
 
 # Build context is web/ (Dockerfile lives at web/Dockerfile), plus the /examples/
-# gallery as the named context "gallery". Run from the repository root.
-docker build -t kofem-web --build-context gallery=./examples/gallery/site ./web
+# files as the named contexts "gallery" and "dataset". Run from the repository root.
+docker build -t kofem-web --build-context gallery=./examples/gallery/site --build-context dataset=./examples/dataset/site ./web
 docker run kofem-web
 ```
 

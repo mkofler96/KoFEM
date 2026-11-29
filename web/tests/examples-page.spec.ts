@@ -277,6 +277,38 @@ test("diagrams and charts are SVG images with a crawlable PNG, in both themes", 
     .toContain("-dark.svg");
 });
 
+test("at phone width every diagram fits its figure, whole", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const id of IDS) {
+    await page.goto(`/examples/${id}/`);
+    await expect(page.locator("figure.diagram").first()).toBeVisible();
+    // Each light-theme diagram image against the content box of its figure.
+    const overflows = await page
+      .locator("figure.diagram")
+      .evaluateAll((figures) =>
+        figures.flatMap((figure) => {
+          const frame = figure.getBoundingClientRect();
+          const style = getComputedStyle(figure);
+          const left = frame.left + parseFloat(style.paddingLeft);
+          const right = frame.right - parseFloat(style.paddingRight);
+          return [
+            ...figure.querySelectorAll("picture.theme-light img"),
+          ].flatMap((img) => {
+            const drawn = img.getBoundingClientRect();
+            return drawn.left < left - 0.5 || drawn.right > right + 0.5
+              ? [
+                  `${img.getAttribute("src")}: ${drawn.left}–${drawn.right} in ${left}–${right}`,
+                ]
+              : [];
+          });
+        }),
+      );
+    expect(overflows, id).toEqual([]);
+  }
+});
+
 test("the contents open only the section of the current page", async ({
   page,
 }) => {
