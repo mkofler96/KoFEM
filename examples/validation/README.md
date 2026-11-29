@@ -24,7 +24,8 @@ fetches the engine and builds the Rust module (`bun run wasm:prepare`):
 
 ```bash
 bun run validate                  # run all cases, print a table
-bun run validate --case <id>      # run one case, e.g. axial-bar
+bun run validate --case <id>      # run one case, e.g. axial-bar, and check its published result
+bun run validate --check-pages    # check the pages, figures and sitemap (no solve)
 bun run validate:report           # also regenerate the pages, figures, .vtu/.step files + REPORT.md
 bun run validate:pages            # only re-render pages and diagram/chart files (no solve)
 bun ../examples/validation/rules.mjs   # the rules every example meets
