@@ -8,7 +8,18 @@
 
 #include <emscripten/val.h>
 
+#include <gp_Pln.hxx>
+
 #include <string>
+
+// The plane opts.origin, opts.normal give, as split_geometry and plane_basis
+// take it. `caller` names the entry point in the errors.
+gp_Pln plane_from(const emscripten::val& opts, const char* caller);
+
+// "the plane x = 5 mm" for an axis-aligned plane, the point and normal
+// otherwise — the way the user typed it, so an error message reads back their
+// own input.
+std::string describe_plane(const gp_Pln& plane);
 
 // Split the cached CAD shape (loaded by tessellate_step) with a plane.
 //

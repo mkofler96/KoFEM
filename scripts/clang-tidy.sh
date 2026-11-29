@@ -22,12 +22,14 @@
 # script inside the kofem-dependencies image.
 #
 # KOFEM_TIDY_BUILD_DIR overrides where the compile database is configured
-# (default: target/wasm-build, shared with scripts/build-wasm.sh).
+# (default: target/tidy-build). It is not target/wasm-build: that one is
+# configured by whichever build ran last, and scripts/docker-build-wasm.sh
+# records the container's /repo paths there, which clang-tidy cannot open.
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD_DIR="${KOFEM_TIDY_BUILD_DIR:-$REPO_ROOT/target/wasm-build}"
+BUILD_DIR="${KOFEM_TIDY_BUILD_DIR:-$REPO_ROOT/target/tidy-build}"
 
 EMSDK="${EMSDK:-/emsdk}"
 SYSROOT="$EMSDK/upstream/emscripten/cache/sysroot"
@@ -58,18 +60,17 @@ if [ -z "$TIDY" ]; then
     exit 1
 fi
 
-# ── Ensure a compile database exists (configure-only, no build needed) ─────────
-if [ ! -f "$BUILD_DIR/compile_commands.json" ]; then
-    echo "▶ no compile database — running emcmake configure…"
-    export OCCT_WASM_ROOT="${OCCT_WASM_ROOT:-/opt/kofem-deps/occt}"
-    export NETGEN_WASM_ROOT="${NETGEN_WASM_ROOT:-/opt/kofem-deps/netgen}"
-    # emsdk_env.sh puts emcmake and emsdk's node on PATH; tolerate `set -u`.
-    set +u
-    # shellcheck disable=SC1091
-    source "$EMSDK/emsdk_env.sh" >/dev/null 2>&1
-    set -u
-    emcmake cmake "$REPO_ROOT/engine" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release
-fi
+# ── Configure the compile database (configure-only, no build needed) ─────────
+# Every run: a cached configure takes about a second, and it picks up source
+# files added to or removed from engine/CMakeLists.txt since the last one.
+export OCCT_WASM_ROOT="${OCCT_WASM_ROOT:-/opt/kofem-deps/occt}"
+export NETGEN_WASM_ROOT="${NETGEN_WASM_ROOT:-/opt/kofem-deps/netgen}"
+# emsdk_env.sh puts emcmake and emsdk's node on PATH; tolerate `set -u`.
+set +u
+# shellcheck disable=SC1091
+source "$EMSDK/emsdk_env.sh" >/dev/null 2>&1
+set -u
+emcmake cmake "$REPO_ROOT/engine" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
 
 FILES=("$@")
 if [ "${#FILES[@]}" -eq 0 ]; then

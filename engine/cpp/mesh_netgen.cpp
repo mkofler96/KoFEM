@@ -180,6 +180,15 @@ constexpr const char* out_of_memory_message =
 
 val generate_fem_mesh_owned(const std::string& opts_json);
 
+void init_netgen()
+{
+    static bool initialized = false;
+    if (!initialized) {
+        nglib::Ng_Init();
+        initialized = true;
+    }
+}
+
 } // namespace
 
 // ── Netgen: STEP → FEM surface mesh + tetrahedral volume mesh ────────────────
@@ -205,84 +214,6 @@ val generate_fem_mesh(const std::string& opts_json)
 namespace {
 
 #ifdef KOFEM_NETGEN_OCC
-
-struct MeshOptions {
-    double max_size = 10.0;
-    double min_size = 0.0;
-    double grading = 0.3;
-    bool second_order = false;
-    double elems_per_edge = 2.0;
-    double elems_per_curve = 2.0;
-    int optsteps_2d = 0;
-    int optsteps_3d = 0;
-    MeshSizes sizes;
-};
-
-MeshOptions parse_mesh_options(const val& opts, const TopoDS_Shape& shape)
-{
-    MeshOptions o;
-    o.max_size        = jdouble(opts, "max_element_size",   10.0);
-    o.min_size        = jdouble(opts, "min_element_size",    0.0);
-    o.grading         = jdouble(opts, "grading",             0.3);
-    o.second_order    = jbool  (opts, "second_order",       false);
-    o.elems_per_edge  = jdouble(opts, "elementsperedge",     2.0);
-    o.elems_per_curve = jdouble(opts, "elementspercurve",    2.0);
-    o.optsteps_2d     = jint   (opts, "optsteps_2d",           0);
-    o.optsteps_3d     = jint   (opts, "optsteps_3d",           0);
-
-    TopTools_IndexedMapOfShape solids;
-    TopTools_IndexedMapOfShape faces;
-    TopExp::MapShapes(shape, TopAbs_SOLID, solids);
-    TopExp::MapShapes(shape, TopAbs_FACE, faces);
-
-    // Per-region sizes (KOF-257): entry k is the max element size of solid k+1.
-    // Absent: every solid meshes at max_element_size.
-    const val solid_sizes_js = opts["solid_max_sizes"];
-    if (!solid_sizes_js.isUndefined() && !solid_sizes_js.isNull()) {
-        o.sizes.solid_max = f64_vector(solid_sizes_js, "solid_max_sizes");
-        if (static_cast<int>(o.sizes.solid_max.size()) != solids.Extent())
-            throw std::runtime_error(
-                "generate_fem_mesh: solid_max_sizes has " +
-                std::to_string(o.sizes.solid_max.size()) + " entries but the geometry has " +
-                std::to_string(solids.Extent()) + " solids");
-        for (size_t k = 0; k < o.sizes.solid_max.size(); ++k) {
-            const double h = o.sizes.solid_max[k];
-            if (!std::isfinite(h) || h <= 0.0)
-                throw std::runtime_error("generate_fem_mesh: solid " + std::to_string(k + 1) +
-                                         " has max size " + std::to_string(h) +
-                                         " — it must be a positive number");
-        }
-    }
-
-    // Face sizes (KOF-394): [{face, max_size}], face a 1-based OCC face index.
-    // Absent or empty: no face is meshed finer than its solid.
-    const val face_sizes_js = opts["face_max_sizes"];
-    if (!face_sizes_js.isUndefined() && !face_sizes_js.isNull()) {
-        if (!face_sizes_js.isArray())
-            throw std::runtime_error("generate_fem_mesh: face_max_sizes must be an array");
-        const int count = face_sizes_js["length"].as<int>();
-        for (int k = 0; k < count; ++k) {
-            const val entry = face_sizes_js[k];
-            if (!entry["face"].isNumber() || !entry["max_size"].isNumber())
-                throw std::runtime_error("generate_fem_mesh: face_max_sizes entry " +
-                                         std::to_string(k) +
-                                         " needs a numeric face and max_size");
-            const double face = entry["face"].as<double>();
-            if (face != std::floor(face) || face < 1.0 || face > faces.Extent())
-                throw std::runtime_error("generate_fem_mesh: face " + std::to_string(face) +
-                                         " has an element size, but the geometry has faces 1 to " +
-                                         std::to_string(faces.Extent()));
-            const double h = entry["max_size"].as<double>();
-            if (!std::isfinite(h) || h <= 0.0)
-                throw std::runtime_error("generate_fem_mesh: face " +
-                                         std::to_string(static_cast<int>(face)) +
-                                         " has max size " + std::to_string(h) +
-                                         " — it must be a positive number");
-            o.sizes.face_max.push_back({static_cast<int>(face), h});
-        }
-    }
-    return o;
-}
 
 nglib::Ng_Meshing_Parameters netgen_parameters(const MeshOptions& o, double maxh)
 {
@@ -374,7 +305,12 @@ void mesh_edges_and_surfaces(nglib::Ng_OCC_Geometry* geom, nglib::Ng_Mesh* mesh,
     fflush(stdout);
     log_mem("generate_fem_mesh: step 3 GenerateSurfaceMesh");
     res = nglib::Ng_OCC_GenerateSurfaceMesh(geom, mesh, mp);
-    if (res != nglib::NG_OK)
+    // nglib also returns NG_ERROR when the surface mesh added no node to the
+    // edge mesh, which a face one element across rightly does: its triangles
+    // join edge nodes only. With surface elements present that is a mesh;
+    // faces Netgen gave up on are found by kofem_unmeshed_faces.
+    const bool no_new_nodes_only = res == nglib::NG_ERROR && nglib::Ng_GetNSE(mesh) > 0;
+    if (res != nglib::NG_OK && !no_new_nodes_only)
         throw std::runtime_error(
             "Ng_OCC_GenerateSurfaceMesh failed (code " + std::to_string((int)res) + ")");
     printf("[netgen] %s 3/%d: surface mesh done — %d surface nodes\n", label, steps,
@@ -640,35 +576,19 @@ val mesh_mid_surfaces(const TopoDS_Shape& shape,
         const std::vector<KofemShapeMaxSize> own = mid_surface_mesh_sizes(*body, o.sizes);
         sizes.insert(sizes.end(), own.begin(), own.end());
     }
-    kofem_apply_max_sizes(mid_shape, sizes);
     double max_size = o.max_size;
     if (!o.sizes.solid_max.empty())
         for (const ShellBodyAnalysis* body : bodies)
             max_size = std::max(max_size, o.sizes.solid_max.at(static_cast<size_t>(body->body - 1)));
 
-    OccGeometryPtr geom(
-        static_cast<nglib::Ng_OCC_Geometry*>(kofem_occ_geometry_from_shape(mid_shape)));
-    if (!geom)
-        throw std::runtime_error("OCCGeometry construction failed for the mid-surface");
-    std::vector<size_t> mid_of_netgen_face;
-    for (const TopoDS_Shape& face : kofem_occ_geometry_faces(static_cast<void*>(geom.get()))) {
-        const int k = mid_faces.FindIndex(face);
-        if (k == 0)
-            throw std::runtime_error("generate_fem_mesh: Netgen meshed a face that is not a mid face");
-        mid_of_netgen_face.push_back(static_cast<size_t>(k - 1));
-    }
-
-    nglib::Ng_Meshing_Parameters mp = netgen_parameters(o, max_size);
-    NetgenMeshPtr mesh(nglib::Ng_NewMesh());
-    if (!mesh)
-        throw std::runtime_error("Ng_NewMesh returned null");
-    mesh_edges_and_surfaces(geom.get(), mesh.get(), &mp, "mid-surface step", 3);
+    const FacesSurfaceMesh surface =
+        mesh_faces(mid_shape, mid_faces, sizes, max_size, o, "mid-surface step");
 
     // A mid face Netgen gave up on is a hole in the shell: report it by its
     // top face, the face the user knows.
     std::vector<int> unmeshed;
-    for (const int netgen_face : kofem_unmeshed_faces(static_cast<void*>(geom.get()))) {
-        const MidRef& ref = refs.at(mid_of_netgen_face.at(static_cast<size_t>(netgen_face - 1)));
+    for (const int k : surface.unmeshed) {
+        const MidRef& ref = refs.at(static_cast<size_t>(k - 1));
         unmeshed.push_back(ref.body->mid_faces[ref.index].top);
     }
     if (!unmeshed.empty()) {
@@ -679,12 +599,12 @@ val mesh_mid_surfaces(const TopoDS_Shape& shape,
         return unmeshed_result;
     }
 
-    const std::vector<double> vertices = mesh_points(mesh.get());
+    const std::vector<double>& vertices = surface.vertices;
     auto point = [&](int v) {
         return gp_Pnt(vertices[3 * static_cast<size_t>(v)], vertices[3 * static_cast<size_t>(v) + 1],
                       vertices[3 * static_cast<size_t>(v) + 2]);
     };
-    const int nse = nglib::Ng_GetNSE(mesh.get());
+    const int nse = static_cast<int>(surface.triangles.size());
     std::vector<int> triangles;
     std::vector<int> mid_face;
     triangles.reserve(3 * static_cast<size_t>(nse));
@@ -695,13 +615,9 @@ val mesh_mid_surfaces(const TopoDS_Shape& shape,
     // source face; a face whose triangles would need both windings is a folded
     // mesh, and an error.
     std::vector<int> winding(refs.size(), 0);
-    for (int i = 1; i <= nse; ++i) {
-        std::array<int, 3> tri{};
-        nglib::Ng_GetSurfaceElement(mesh.get(), i, tri.data());
-        for (int& v : tri)
-            v -= 1;
-        const size_t g = mid_of_netgen_face.at(static_cast<size_t>(
-            kofem_surface_element_face_index(static_cast<void*>(mesh.get()), i) - 1));
+    for (size_t i = 0; i < surface.triangles.size(); ++i) {
+        std::array<int, 3> tri = surface.triangles[i];
+        const size_t g = static_cast<size_t>(surface.face[i] - 1);
         const gp_Pnt a = point(tri[0]);
         const gp_Pnt b = point(tri[1]);
         const gp_Pnt c = point(tri[2]);
@@ -755,9 +671,6 @@ val mesh_mid_surfaces(const TopoDS_Shape& shape,
            static_cast<int>(refs.size()), nse, static_cast<int>(rim.size() / 3));
     fflush(stdout);
 
-    mesh.reset();
-    geom.reset();
-
     val faces = val::array();
     for (const MidRef& ref : refs) {
         const MidFace& mid = ref.body->mid_faces[ref.index];
@@ -788,13 +701,12 @@ val generate_fem_mesh_owned(const std::string& opts_json)
         throw std::runtime_error(
             "generate_fem_mesh: no STEP shape loaded — call tessellate_step first");
 
-    static bool ng_initialized = false;
-    if (!ng_initialized) { nglib::Ng_Init(); ng_initialized = true; }
+    init_netgen();
 
 #ifdef KOFEM_NETGEN_OCC
     const val opts = parse_json(opts_json);
     const TopoDS_Shape& shape = cached_shape();
-    const MeshOptions options = parse_mesh_options(opts, shape);
+    const MeshOptions options = parse_mesh_options(opts, shape, "generate_fem_mesh");
 
     // Bodies marked Shell (KOF-498): each takes the CAD mid-surface path or
     // keeps the mesh-based one, which meshes it as a solid like any other body.
@@ -853,3 +765,122 @@ val generate_fem_mesh_owned(const std::string& opts_json)
 }
 
 } // namespace
+
+#ifdef KOFEM_NETGEN_OCC
+
+MeshOptions parse_mesh_options(const val& opts, const TopoDS_Shape& shape, const char* caller)
+{
+    MeshOptions o;
+    o.max_size        = jdouble(opts, "max_element_size",   10.0);
+    o.min_size        = jdouble(opts, "min_element_size",    0.0);
+    o.grading         = jdouble(opts, "grading",             0.3);
+    o.second_order    = jbool  (opts, "second_order",       false);
+    o.elems_per_edge  = jdouble(opts, "elementsperedge",     2.0);
+    o.elems_per_curve = jdouble(opts, "elementspercurve",    2.0);
+    o.optsteps_2d     = jint   (opts, "optsteps_2d",           0);
+    o.optsteps_3d     = jint   (opts, "optsteps_3d",           0);
+
+    TopTools_IndexedMapOfShape solids;
+    TopTools_IndexedMapOfShape faces;
+    TopExp::MapShapes(shape, TopAbs_SOLID, solids);
+    TopExp::MapShapes(shape, TopAbs_FACE, faces);
+
+    // Per-region sizes (KOF-257): entry k is the max element size of solid k+1.
+    // Absent: every solid meshes at max_element_size.
+    const val solid_sizes_js = opts["solid_max_sizes"];
+    if (!solid_sizes_js.isUndefined() && !solid_sizes_js.isNull()) {
+        o.sizes.solid_max = f64_vector(solid_sizes_js, "solid_max_sizes");
+        if (static_cast<int>(o.sizes.solid_max.size()) != solids.Extent())
+            throw std::runtime_error(
+                std::string(caller) + ": solid_max_sizes has " +
+                std::to_string(o.sizes.solid_max.size()) + " entries but the geometry has " +
+                std::to_string(solids.Extent()) + " solids");
+        for (size_t k = 0; k < o.sizes.solid_max.size(); ++k) {
+            const double h = o.sizes.solid_max[k];
+            if (!std::isfinite(h) || h <= 0.0)
+                throw std::runtime_error(std::string(caller) + ": solid " + std::to_string(k + 1) +
+                                         " has max size " + std::to_string(h) +
+                                         " — it must be a positive number");
+        }
+    }
+
+    // Face sizes (KOF-394): [{face, max_size}], face a 1-based OCC face index.
+    // Absent or empty: no face is meshed finer than its solid.
+    const val face_sizes_js = opts["face_max_sizes"];
+    if (!face_sizes_js.isUndefined() && !face_sizes_js.isNull()) {
+        if (!face_sizes_js.isArray())
+            throw std::runtime_error(std::string(caller) + ": face_max_sizes must be an array");
+        const int count = face_sizes_js["length"].as<int>();
+        for (int k = 0; k < count; ++k) {
+            const val entry = face_sizes_js[k];
+            if (!entry["face"].isNumber() || !entry["max_size"].isNumber())
+                throw std::runtime_error(std::string(caller) + ": face_max_sizes entry " +
+                                         std::to_string(k) +
+                                         " needs a numeric face and max_size");
+            const double face = entry["face"].as<double>();
+            if (face != std::floor(face) || face < 1.0 || face > faces.Extent())
+                throw std::runtime_error(std::string(caller) + ": face " + std::to_string(face) +
+                                         " has an element size, but the geometry has faces 1 to " +
+                                         std::to_string(faces.Extent()));
+            const double h = entry["max_size"].as<double>();
+            if (!std::isfinite(h) || h <= 0.0)
+                throw std::runtime_error(std::string(caller) + ": face " +
+                                         std::to_string(static_cast<int>(face)) +
+                                         " has max size " + std::to_string(h) +
+                                         " — it must be a positive number");
+            o.sizes.face_max.push_back({static_cast<int>(face), h});
+        }
+    }
+    return o;
+}
+
+FacesSurfaceMesh mesh_faces(const TopoDS_Shape& meshed, const TopTools_IndexedMapOfShape& faces,
+                            const std::vector<KofemShapeMaxSize>& sizes, double max_size,
+                            const MeshOptions& o, const char* label)
+{
+    init_netgen();
+    kofem_apply_max_sizes(meshed, sizes);
+    OccGeometryPtr geom(
+        static_cast<nglib::Ng_OCC_Geometry*>(kofem_occ_geometry_from_shape(meshed)));
+    if (!geom)
+        throw std::runtime_error(std::string("OCCGeometry construction failed for the ") + label);
+    std::vector<int> face_of_netgen_face;
+    for (const TopoDS_Shape& face : kofem_occ_geometry_faces(static_cast<void*>(geom.get()))) {
+        const int k = faces.FindIndex(face);
+        if (k == 0)
+            throw std::runtime_error(std::string(label) +
+                                     ": Netgen meshed a face that is not one of the faces to mesh");
+        face_of_netgen_face.push_back(k);
+    }
+
+    nglib::Ng_Meshing_Parameters mp = netgen_parameters(o, max_size);
+    NetgenMeshPtr mesh(nglib::Ng_NewMesh());
+    if (!mesh)
+        throw std::runtime_error("Ng_NewMesh returned null");
+    mesh_edges_and_surfaces(geom.get(), mesh.get(), &mp, label, 3);
+
+    FacesSurfaceMesh out;
+    const std::vector<TopoDS_Shape> netgen_edges =
+        kofem_occ_geometry_edges(static_cast<void*>(geom.get()));
+    for (const KofemEdgeSegment& segment : kofem_edge_segments(static_cast<void*>(mesh.get())))
+        out.segments.push_back({{segment.points[0] - 1, segment.points[1] - 1},
+                                netgen_edges.at(static_cast<size_t>(segment.edge - 1))});
+    for (const int netgen_face : kofem_unmeshed_faces(static_cast<void*>(geom.get())))
+        out.unmeshed.push_back(face_of_netgen_face.at(static_cast<size_t>(netgen_face - 1)));
+    out.vertices = mesh_points(mesh.get());
+    const int nse = nglib::Ng_GetNSE(mesh.get());
+    out.triangles.reserve(static_cast<size_t>(nse));
+    out.face.reserve(static_cast<size_t>(nse));
+    for (int i = 1; i <= nse; ++i) {
+        std::array<int, 3> tri{};
+        nglib::Ng_GetSurfaceElement(mesh.get(), i, tri.data());
+        for (int& v : tri)
+            v -= 1;
+        out.triangles.push_back(tri);
+        out.face.push_back(face_of_netgen_face.at(static_cast<size_t>(
+            kofem_surface_element_face_index(static_cast<void*>(mesh.get()), i) - 1)));
+    }
+    return out;
+}
+
+#endif  // KOFEM_NETGEN_OCC

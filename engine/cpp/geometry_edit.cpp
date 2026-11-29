@@ -102,18 +102,18 @@ std::array<double, 3> vec3(const val& opts, const char* key,
     return {v[0], v[1], v[2]};
 }
 
-gp_Pln plane_from(const val& opts) {
-    const std::array<double, 3> origin = vec3(opts, "origin");
-    const std::array<double, 3> normal = vec3(opts, "normal");
+}  // namespace
+
+gp_Pln plane_from(const val& opts, const char* caller) {
+    const std::array<double, 3> origin = vec3(opts, "origin", caller);
+    const std::array<double, 3> normal = vec3(opts, "normal", caller);
     if (std::hypot(normal[0], normal[1], normal[2]) < 1e-12)
-        throw std::runtime_error(
-            "split_geometry: the plane normal is the zero vector — give it a direction");
+        throw std::runtime_error(std::string(caller) +
+                                 ": the plane normal is the zero vector — give it a direction");
     return {gp_Pnt(origin[0], origin[1], origin[2]),
             gp_Dir(normal[0], normal[1], normal[2])};
 }
 
-// "x = 5 mm" for an axis-aligned plane, the point and normal otherwise — the
-// way the user typed it, so an error message reads back their own input.
 std::string describe_plane(const gp_Pln& plane) {
     const gp_Dir& n = plane.Axis().Direction();
     const gp_Pnt& o = plane.Location();
@@ -129,6 +129,8 @@ std::string describe_plane(const gp_Pln& plane) {
         << ") with normal (" << n.X() << ", " << n.Y() << ", " << n.Z() << ")";
     return out.str();
 }
+
+namespace {
 
 std::vector<int> id_list(const val& opts, const char* key) {
     if (opts[key].isUndefined() || opts[key].isNull())
@@ -806,7 +808,7 @@ val split_geometry(const std::string& opts_json) {
     // Named in sequence: mode, then plane, then the shape, so a caller always
     // meets the first invalid input — not one of two unsequenced arguments.
     const std::string mode = jstring(opts, "mode", "");
-    const gp_Pln plane = plane_from(opts);
+    const gp_Pln plane = plane_from(opts, "split_geometry");
     const TopoDS_Shape& shape = cached_shape();
     const SplitShape edited = split_by_mode(mode, shape, opts, plane);
 

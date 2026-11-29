@@ -109,6 +109,31 @@ void kofem_occ_geometry_delete(void* geom) {
     delete static_cast<netgen::OCCGeometry*>(geom);
 }
 
+std::vector<TopoDS_Shape> kofem_occ_geometry_edges(void* geom) {
+    // OCCGeometry's GetEdge(const TopoDS_Shape&) hides the base class's
+    // GetEdge(int), which indexes the edge array that segments number.
+    const auto* geometry = static_cast<const netgen::NetgenGeometry*>(
+        static_cast<const netgen::OCCGeometry*>(geom));
+    std::vector<TopoDS_Shape> edges;
+    edges.reserve(geometry->GetNEdges());
+    for (size_t i = 0; i < geometry->GetNEdges(); ++i)
+        edges.push_back(
+            static_cast<const netgen::OCCEdge&>(geometry->GetEdge(static_cast<int>(i))).edge);
+    return edges;
+}
+
+std::vector<KofemEdgeSegment> kofem_edge_segments(void* mesh) {
+    const auto* m = static_cast<const netgen::Mesh*>(mesh);
+    std::vector<KofemEdgeSegment> segments;
+    segments.reserve(static_cast<size_t>(m->GetNSeg()));
+    for (int i = 1; i <= m->GetNSeg(); ++i) {
+        const netgen::Segment& segment = m->LineSegment(i);
+        segments.push_back({{static_cast<int>(segment[0]), static_cast<int>(segment[1])},
+                            segment.edgenr});
+    }
+    return segments;
+}
+
 int kofem_surface_element_face_index(void* mesh, int i) {
     // Element2d::GetIndex() is the 1-based FaceDescriptor number, which for
     // OCC-meshed geometry equals the position of the owning face in Netgen's

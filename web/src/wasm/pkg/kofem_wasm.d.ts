@@ -171,6 +171,21 @@ export interface CadFacePropertyArrays {
   radii: Float64Array
 }
 
+/** Result of {@link KofemModule.plane_basis}; decoded by web/src/lib/planeBasis.ts. */
+export interface PlaneBasisArrays {
+  vertices: Float64Array
+  uv: Float64Array
+  triangles: Int32Array
+  boundaryEdges: Int32Array
+  frame: {
+    origin: [number, number, number]
+    u: [number, number, number]
+    v: [number, number, number]
+    normal: [number, number, number]
+  }
+  depth: number | null
+}
+
 /** Runtime interface of the initialised Emscripten/Embind module. */
 export interface KofemModule {
   /** Load a STEP or IGES file and tessellate it for display.
@@ -224,6 +239,8 @@ export interface KofemModule {
    *  can't be closed. Releases the cached shape, like split_geometry.
    *  @param opts_json JSON-stringified `{ faceIds: number[] }`. */
   remove_faces(opts_json: string): { bytes: Uint8Array }
+  /** The 2D domain of one body and its triangle mesh (engine/cpp/plane_basis.h). */
+  plane_basis(opts_json: string): PlaneBasisArrays
   /** Type, area and normal or axis of every CAD face of the shape
    *  tessellate_step cached. Throws when no shape is cached. */
   cad_face_properties(): CadFacePropertyArrays
