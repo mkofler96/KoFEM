@@ -14,14 +14,13 @@ import { dirname, join } from "node:path";
 import { test, expect } from "./coverage";
 import type { Browser, Page } from "@playwright/test";
 import { openTree, setElementType } from "./fixtures/tree";
-import { startEmptyAnalysis } from "./fixtures/app";
+import { gotoExample, startEmptyAnalysis } from "./fixtures/app";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIN_STEP = join(here, "../../test_files/fin_two_parts.step");
 
 async function solveExample(page: Page, id: string): Promise<void> {
-  await page.goto(`/app/?example=${id}`);
-  await expect(page.locator("nav")).toBeVisible();
+  await gotoExample(page, id);
   await runSolve(page);
 }
 
@@ -363,8 +362,7 @@ test("a topology optimization gets its own section in the report @pipeline", asy
 }) => {
   // The example opens on its optimization; a few iterations make a history,
   // and the static solve after it gives the report its result.
-  await page.goto("/app/?example=mbb-beam-topopt");
-  await expect(page.locator("nav")).toBeVisible();
+  await gotoExample(page, "mbb-beam-topopt");
   await openTree(page, "topopt");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("12");

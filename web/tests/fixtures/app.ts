@@ -26,6 +26,25 @@ export async function gotoApp(page: Page): Promise<void> {
   await expect(page.locator("nav")).toBeVisible();
 }
 
+// Open a gallery example and wait until its model is loaded. The tree shows
+// before the example lands, and an entry chosen from it meanwhile (a study to
+// add, say) is gone when the example's own selection replaces it.
+export async function gotoExample(page: Page, id: string): Promise<void> {
+  await page.goto(`${APP_PATH}?example=${id}`);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __kofemStore: { getState(): { nodes: unknown[] } };
+            }
+          ).__kofemStore.getState().nodes.length,
+      ),
+    )
+    .toBeGreaterThan(0);
+}
+
 // Leave the start screen for an empty analysis: the Geometry panel opens on
 // its import cards.
 export async function startEmptyAnalysis(page: Page): Promise<void> {
