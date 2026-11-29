@@ -22,6 +22,7 @@ import {
   type ReportStats,
 } from "./buildReport";
 import { showPlot, type ResultPlot } from "../../store/studySlice";
+import { CONTACT_PRESSURE } from "../contact";
 import { safetyFactors, safetyModel } from "../safetyFactor";
 import { renderReport } from "./renderReport";
 import { intlTag, tr } from "../../i18n/useLocale";
@@ -46,9 +47,7 @@ export const reportFileName = (modelName: string): string =>
 // The density figure, when there is an optimized layout: the current view
 // switched to the density for the capture and back, so the static figures
 // show the static result whichever the user was looking at. The contact
-// pressure figure likewise, when the model has that plot (KOF-504): the plot
-// is shown as Results shows it, with its own cut and legend, and the view
-// the user left is put back.
+// pressure plot is captured the same way, and the user's view is restored.
 async function captureFigures(
   withDensity: boolean,
   contactPlot: ResultPlot | null,
@@ -59,7 +58,6 @@ async function captureFigures(
 }> {
   const store = useModelStore;
   const now = store.getState();
-  // The view the user left: its plot, field, legend range and cut.
   const view = {
     shownPlotId: now.shownPlotId,
     resultType: now.resultType,
@@ -87,7 +85,7 @@ async function captureFigures(
       if (result === null) throw new Error(tr(reportMessages).noResult);
       const legend = fieldLegend(
         result,
-        "Contact pressure",
+        CONTACT_PRESSURE,
         state.nodes,
         state.elements,
         state.properties,
@@ -140,13 +138,11 @@ export async function saveReport(): Promise<void> {
   if (legend === null) throw new Error(text.noStress);
   const solved = safetyModel(result.run, state.properties, state.materials);
   const { densityResult } = state;
-  // The contact pressure plot, as Results lists it, when the solve had contact.
   const contactPlot =
     result.contact === undefined || result.contact === null
       ? null
       : (state.resultPlots.find(
-          (plot) =>
-            plot.source === "static" && plot.field === "Contact pressure",
+          (plot) => plot.source === "static" && plot.field === CONTACT_PRESSURE,
         ) ?? null);
   const { figures, density, contact } = await captureFigures(
     densityResult !== null,

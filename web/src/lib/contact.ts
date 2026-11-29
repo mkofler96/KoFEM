@@ -13,6 +13,7 @@
 // nothing presses.
 export const CONTACT_FIELDS = ["Contact pressure", "Contact status"] as const;
 export type ContactField = (typeof CONTACT_FIELDS)[number];
+export const [CONTACT_PRESSURE] = CONTACT_FIELDS;
 
 export function isContactField(field: string): field is ContactField {
   return (CONTACT_FIELDS as readonly string[]).includes(field);

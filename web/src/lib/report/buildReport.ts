@@ -353,15 +353,13 @@ function tieRow(group: TieGroup): TieRow {
   };
 }
 
-// The contacts' outcome. The result and the contacts that made it come
-// together: a solve clears its result when a contact changes, and a contact
-// solve without contacts, or contacts without one, has nothing to report.
+// A solve clears its result when a contact changes, so the two come together.
 function contactOutcome(input: ReportInput): ReportContact | null {
   const text = tr(reportMessages);
   const solved = input.result?.contact ?? null;
   if (solved === null) {
-    if (input.contactGroups.length > 0) throw new Error(text.noContactResult);
-    if (input.contactFigure !== null) throw new Error(text.noContactResult);
+    if (input.contactGroups.length > 0 || input.contactFigure !== null)
+      throw new Error(text.noContactResult);
     return null;
   }
   if (input.contactGroups.length === 0) throw new Error(text.noContacts);

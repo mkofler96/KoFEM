@@ -837,7 +837,6 @@ export function renderReport(doc: ReportDocument): string {
       doc.supports.map((s) => s.name),
       numbering,
     ),
-    // Present only with contact, so a report without it is the one it was.
     ...(doc.contact === null ? [] : [contactSection(doc.contact, numbering)]),
     bodiesSection(doc.bodies, numbering),
     boundarySection(doc, numbering),
