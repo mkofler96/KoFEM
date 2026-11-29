@@ -68,5 +68,5 @@ export default {
         facets track that solution to 0.7&nbsp;% along the knuckle; D sits on
         a steep flank of the stress, so the value there converges slowly and
         not monotonically.</p>`,
-  references: [REF.nafems, REF.timoshenkoGoodier],
+  references: [REF.nafems, REF.timoshenkoGoodier, REF.felippa2003],
 };
