@@ -76,6 +76,12 @@ upright subscript); Greek letters in other labels go to the math font
 automatically; powers of ten use `powerOfTen`. Characters a font lacks
 (for example ⁻⁶ or ∝) fail the build with the label to change.
 
+Loads and dimensions follow the [`figures` skill](../../.claude/skills/figures/SKILL.md).
+Draw a distributed load on a discretised edge with `nodalLoadArrows`: one arrow
+at every node of the loaded edge, end nodes included. Give a radius with
+`radiusDimension`, below the part. `sym` labels take braced multi-character
+subscripts (`σ_{zz}`).
+
 `resultViewer(id, { caption })` from `web/theory/viewers/index.mjs` embeds a
 solved public example in 3D: the generator takes the field of the example's own
 figure from its solved surface, `examples/gallery/site/<id>.result.json` (the

@@ -125,6 +125,10 @@ cd web && bun run validate:pages     # seconds: page text or a figure changed, n
 
 ### Diagrams and charts as image files
 
+Draw supports, loads and dimensions by the
+[`figures` skill](../../.claude/skills/figures/SKILL.md): a distributed load
+spreads its arrows over the whole loaded edge or face, end to end.
+
 The sketches (`lib/figures.mjs`) and charts (`lib/page.mjs`, `textbook/*.mjs`)
 are written as SVG markup with `role="img"` and an `aria-label`, styled by the
 figure CSS in `web/docs-layout.mjs`. `web/figure-assets.mjs` turns each one into

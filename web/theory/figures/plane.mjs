@@ -6,16 +6,21 @@
 // from the same graded quarter annulus the evidence solves, coarsened), and
 // the locking study from the recorded solves (public/theory/plane.json).
 
-import { kirschTraction } from "../solid-mechanics/plane-formulas.mjs";
+import {
+  kirschArcForce,
+  nodalForces,
+} from "../solid-mechanics/plane-formulas.mjs";
 import { quarterAnnulus } from "../solid-mechanics/plane-meshes.mjs";
 import { loadPlaneRecord } from "../solid-mechanics/plane-record.mjs";
 import {
   arrow,
   doubleArrow,
+  nodalLoadArrows,
   line,
   palette,
   polygon,
   polyline,
+  radiusDimension,
   rollerSupport,
   scale,
   text,
@@ -208,30 +213,51 @@ function quarterModels() {
     symmetryRollers(K, [kirsch.hole, 0], [kirsch.outer, 0], "below"),
     symmetryRollers(K, [0, kirsch.hole], [0, kirsch.outer], "left"),
   );
-  // The exact Kirsch traction σ·n on the outer arc, drawn to scale.
-  for (let i = 0; i <= 8; i++) {
-    const angle = ((Math.PI / 2) * i) / 8;
-    const traction = kirschTraction(kirsch, kirsch.outer, angle);
-    const [s, c] = [Math.sin(angle), Math.cos(angle)];
-    const base = [kirsch.outer * c, kirsch.outer * s];
-    const length = Math.hypot(...traction);
-    if (length < 0.08 * kirsch.tension) continue;
-    const tip = [base[0] + 0.3 * traction[0], base[1] + 0.3 * traction[1]];
-    parts.push(arrow(K(base), K(tip), "load"));
-  }
+  // The nodal forces of the exact Kirsch traction on the outer arc, as the
+  // evidence applies them: each edge's integral, half to each of its nodes.
+  // The largest is drawn 30 mm long.
+  const { thickness } = record.material;
+  const arc = kirschRings.at(-1);
+  const arcForces = nodalForces(
+    arc.slice(1).map((end, k) => {
+      const start = arc[k];
+      const angle = ([u, v]) => Math.atan2(v, u);
+      return kirschArcForce(
+        kirsch,
+        kirsch.outer,
+        angle(start),
+        angle(end),
+        thickness,
+      );
+    }),
+  );
+  const kirschScale = 30 / Math.max(...arcForces.map((f) => Math.hypot(...f)));
+  parts.push(
+    nodalLoadArrows(
+      arc,
+      ([u, v], k) => {
+        const [fx, fy] = arcForces[k];
+        return [K([u, v]), K([u + kirschScale * fx, v + kirschScale * fy])];
+      },
+      { touch: "tail" },
+    ),
+  );
   parts.push(
     text(
-      [K([50, 0])[0], 300],
+      [K([50, 0])[0], 345],
       "Kirsch: plate with a hole, plane stress",
       "title",
     ),
     text(
-      [K([kirsch.outer, 0])[0] + 40, K([kirsch.outer, 0])[1] - 6],
+      [
+        K([kirsch.outer + kirschScale * arcForces[0][0], 0])[0] + 6,
+        K([0, 0])[1] + 5,
+      ],
       "S",
       "sym load-text",
       "start",
     ),
-    text([K([kirsch.hole / 2, 0])[0], K([0, 0])[1] + 18], "a", "sym"),
+    radiusDimension(K, kirsch.hole, "a", 34),
     text(
       [K([0, kirsch.outer])[0] + 22, K([0, kirsch.outer])[1] - 4],
       "exact traction on r = 10a",
@@ -256,16 +282,38 @@ function quarterModels() {
     symmetryRollers(L, [lame.inner, 0], [lame.outer, 0], "below"),
     symmetryRollers(L, [0, lame.inner], [0, lame.outer], "left"),
   );
-  for (let i = 1; i < 8; i++) {
-    const angle = ((Math.PI / 2) * i) / 8;
-    const [c, s] = [Math.cos(angle), Math.sin(angle)];
-    const from = [(lame.inner - 14) * c, (lame.inner - 14) * s];
-    const to = [(lame.inner - 1) * c, (lame.inner - 1) * s];
-    parts.push(arrow(L(from), L(to), "load"));
-  }
+  // The pressure at every node of the bore, pushing outward.
+  // The nodal forces of the pressure on the bore's edges, as the solver
+  // shares them: p·t·length along each edge's normal into the part, half to
+  // each node, so the two end nodes take half. The largest is drawn 14 mm.
+  const bore = lameRings[0];
+  const boreForces = nodalForces(
+    bore.slice(1).map(([u1, v1], k) => {
+      const [u0, v0] = bore[k];
+      // (dv, −du) is normal to the edge and as long as it; from the bore it
+      // points away from the centre, into the part.
+      const normal = [v1 - v0, -(u1 - u0)];
+      const outward =
+        normal[0] * (u0 + u1) + normal[1] * (v0 + v1) > 0 ? 1 : -1;
+      return normal.map(
+        (value) => outward * value * lame.pressure * record.material.thickness,
+      );
+    }),
+  );
+  const lameScale = 14 / Math.max(...boreForces.map((f) => Math.hypot(...f)));
+  parts.push(
+    nodalLoadArrows(
+      bore,
+      ([u, v], k) => {
+        const [fx, fy] = boreForces[k];
+        return [L([u - lameScale * fx, v - lameScale * fy]), L([u, v])];
+      },
+      { touch: "head" },
+    ),
+  );
   parts.push(
     text(
-      [L([50, 0])[0] + 10, 300],
+      [L([50, 0])[0] + 10, 345],
       "Lamé: thick cylinder, plane strain",
       "title",
     ),
@@ -277,8 +325,8 @@ function quarterModels() {
       "p",
       "sym load-text",
     ),
-    text([L([lame.inner, 0])[0] + 2, L([0, 0])[1] - 26], "a", "sym", "start"),
-    text([L([lame.outer, 0])[0] - 8, L([0, 0])[1] - 26], "b", "sym", "end"),
+    radiusDimension(L, lame.inner, "a", 34),
+    radiusDimension(L, lame.outer, "b", 54, 0.75),
   );
   return parts.join("\n");
 }
@@ -400,9 +448,9 @@ export default [
   {
     id: "plane-quarter-models",
     title: "Quarter models of the Kirsch plate and the Lamé cylinder",
-    alt: "Two quarter annuli with coarse graded triangle meshes, each held by rollers on its two straight symmetry edges. Left: the Kirsch model, a hole of radius a in a plate, with the exact traction of a remote tension S drawn as arrows on the outer arc at ten times the hole radius. Right: the Lamé model, a cylinder of inner radius a and outer radius b, with a pressure p pushing outward on the bore.",
+    alt: "Two quarter annuli with coarse graded triangle meshes, each held by rollers on its two straight symmetry edges. Left: the Kirsch model, a hole of radius a in a plate, with the exact traction of a remote tension S on the outer arc, at ten times the hole radius, drawn as the force at every node of that arc; the two end nodes carry half; a dimension below gives the hole radius a. Right: the Lamé model, a cylinder with a pressure p drawn as the force it puts on every node of the bore, half at the two end nodes, and dimensions below for its inner radius a and outer radius b.",
     width: 800,
-    height: 315,
+    height: 360,
     body: quarterModels(),
   },
   {

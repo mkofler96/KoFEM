@@ -28,9 +28,9 @@ import {
   solvePlaneInRust,
 } from "../../src/lib/solve/planeRust.ts";
 import {
+  kirschArcForce,
   kirschDisplacement,
   kirschReference,
-  kirschTraction,
   lameReference,
 } from "./plane-formulas.mjs";
 import { quarterAnnulus, rectangle } from "./plane-meshes.mjs";
@@ -120,15 +120,6 @@ const KIRSCH = { hole: 10, outer: 100, tension: 100, grading: 12 };
 
 const kirschLoad = { ...KIRSCH, young: YOUNG, poisson: POISSON };
 
-// 5-point Gauss–Legendre on [−1, 1].
-const GAUSS5 = [
-  [0, 0.5688888888888889],
-  [-0.538469310105683, 0.4786286704993665],
-  [0.538469310105683, 0.4786286704993665],
-  [-0.906179845938664, 0.2369268850561891],
-  [0.906179845938664, 0.2369268850561891],
-];
-
 async function kirsch(order, radial, around) {
   const grid = quarterAnnulus(
     KIRSCH.hole,
@@ -148,15 +139,13 @@ async function kirsch(order, radial, around) {
   const loads = [];
   for (const edge of grid.outerArc) {
     const [first, second] = edge.map(angleOf);
-    const half = (second - first) / 2;
-    const total = [0, 0];
-    for (const [abscissa, weight] of GAUSS5) {
-      const angle = first + half * (1 + abscissa);
-      const traction = kirschTraction(kirschLoad, KIRSCH.outer, angle);
-      for (const k of [0, 1])
-        total[k] +=
-          weight * traction[k] * KIRSCH.outer * Math.abs(half) * THICKNESS;
-    }
+    const total = kirschArcForce(
+      kirschLoad,
+      KIRSCH.outer,
+      first,
+      second,
+      THICKNESS,
+    );
     edgeGroups.push([edge]);
     loads.push({ group: edgeGroups.length - 1, kind: "force", force: total });
   }

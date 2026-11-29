@@ -9,6 +9,8 @@
 // the solver.
 import assert from "node:assert/strict";
 import {
+  kirschArcForce,
+  nodalForces,
   kirschReference,
   kirschStress,
   kirschTraction,
@@ -151,4 +153,30 @@ close(
   2 * 0.4999 * (10 / 3),
   "Lamé σzz at ν = 0.4999",
 );
+// Nodal forces share each edge's total half to each node, so they sum to the
+// total load and the end nodes carry half an edge each. The arc integral is
+// additive up to its 5-point Gauss rule, about 10⁻⁸ relative here for a
+// trigonometric traction.
+const arc = [0, 0.3, 0.9, Math.PI / 2];
+const edges = arc
+  .slice(1)
+  .map((to, k) => kirschArcForce(load, 100, arc[k], to, 5));
+const nodes = nodalForces(edges);
+for (const axis of [0, 1]) {
+  const total = edges.reduce((sum, edge) => sum + edge[axis], 0);
+  close(
+    nodes.reduce((sum, node) => sum + node[axis], 0),
+    total,
+    `nodal forces sum to the edge totals, axis ${axis}`,
+  );
+  close(nodes[0][axis], edges[0][axis] / 2, `first node, axis ${axis}`);
+  close(nodes.at(-1)[axis], edges.at(-1)[axis] / 2, `last node, axis ${axis}`);
+  const whole = kirschArcForce(load, 100, 0, 0.9, 5)[axis];
+  close(
+    edges[0][axis] + edges[1][axis],
+    whole,
+    `arc additivity, axis ${axis}`,
+    1e-6,
+  );
+}
 console.log("Plane stress and plane strain worked examples check out.");

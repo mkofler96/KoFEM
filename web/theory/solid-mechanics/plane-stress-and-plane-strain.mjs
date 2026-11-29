@@ -394,7 +394,7 @@ export default {
       Stresses at a node are the mean of the corner stresses of the triangles
       that meet there. Every number below comes from KoFEM's 2D solver, run on
       these models.</p>
-    ${figure("plane-quarter-models", "The two quarter models on coarse versions of their meshes. Left: Kirsch, a hole of radius a = 10 mm with the exact traction of a remote tension S on the arc r = 100 mm. Right: Lamé, a cylinder with a = 50 mm and b = 100 mm under internal pressure p. Rollers hold the symmetry edges.")}
+    ${figure("plane-quarter-models", "The two quarter models on coarse versions of their meshes. Left: Kirsch, a hole of radius a = 10 mm with the exact traction of a remote tension S on the arc r = 100 mm. Right: Lamé, a cylinder with a = 50 mm and b = 100 mm under internal pressure p. The arrows are the nodal forces the solver receives: each edge’s load shared half to each of its nodes, so the end nodes of a loaded edge carry half. Rollers hold the symmetry edges.")}
 
     <h3 id="kirsch">Plate with a hole, plane stress</h3>
     <p>Kirsch's solution describes an infinite plate with a circular hole of

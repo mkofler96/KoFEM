@@ -59,6 +59,44 @@ export function kirschTraction(load, radius, angle) {
   return [srr * cos - srt * sin, srr * sin + srt * cos];
 }
 
+// 5-point Gauss–Legendre on [−1, 1].
+const GAUSS5 = [
+  [0, 0.5688888888888889],
+  [-0.538469310105683, 0.4786286704993665],
+  [0.538469310105683, 0.4786286704993665],
+  [-0.906179845938664, 0.2369268850561891],
+  [0.906179845938664, 0.2369268850561891],
+];
+
+/** The total force (N) of the Kirsch traction on the arc of radius `radius`
+ *  from angle `from` to `to`, over the thickness `thickness` (mm): the load
+ *  the evidence puts on one outer edge. */
+export function kirschArcForce(load, radius, from, to, thickness) {
+  const half = (to - from) / 2;
+  const total = [0, 0];
+  for (const [abscissa, weight] of GAUSS5) {
+    const traction = kirschTraction(load, radius, from + half * (1 + abscissa));
+    for (const k of [0, 1])
+      total[k] += weight * traction[k] * radius * Math.abs(half) * thickness;
+  }
+  return total;
+}
+
+/** The nodal forces of edge loads on a chain of 2-node edges, edge k from
+ *  node k to node k + 1: each edge's total goes half to each of its nodes,
+ *  as the solver shares a uniform edge load (crates/kofem-fem/src/plane/
+ *  load_case.rs). The end nodes take half an edge each. */
+export function nodalForces(edgeTotals) {
+  const forces = Array.from({ length: edgeTotals.length + 1 }, () => [0, 0]);
+  edgeTotals.forEach(([fx, fy], k) => {
+    for (const node of [k, k + 1]) {
+      forces[node][0] += fx / 2;
+      forces[node][1] += fy / 2;
+    }
+  });
+  return forces;
+}
+
 /** Kirsch's displacements (ur, uθ) at polar (r, θ) under plane stress. */
 export function kirschDisplacement(
   { hole, tension, young, poisson },
