@@ -81,9 +81,6 @@ coverage:
     -cd web && COVERAGE=1 NODE_OPTIONS=--max-old-space-size=6144 bunx playwright test
     cd web && bun run coverage:report
 
-# A file that differs from the pinned one is an error, not overwritten: it may
-# be a change waiting to be published (examples/README.md).
-
 # Example files too large for git, from the Hugging Face dataset pinned in examples/dataset.json.
 fetch-dataset:
     bun scripts/example-dataset.mjs fetch

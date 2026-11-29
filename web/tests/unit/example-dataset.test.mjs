@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The example files too large for git live in a Hugging Face dataset, pinned
-// by commit and sha256 in examples/dataset.json and mirrored into the
-// gitignored examples/dataset/ (scripts/example-dataset.mjs, KOF-519). These
-// tests run the fetch and the pin against a fake Hugging Face.
+// The dataset fetch and pin (scripts/example-dataset.mjs) against a fake
+// Hugging Face.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";

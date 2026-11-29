@@ -1,15 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The example files too large for git (KOF-519): a public Hugging Face dataset,
-// pinned in examples/dataset.json by commit and by each file's size and
-// sha256, and mirrored into the gitignored examples/dataset/.
-//
 //   bun scripts/example-dataset.mjs fetch             download what is missing
 //   bun scripts/example-dataset.mjs pin [revision]    pin a dataset commit
 //
-// `just fetch-dataset` and `just pin-dataset` run these. The app never fetches
-// from Hugging Face: kofem.org serves every file from its own origin.
+// The dataset and its workflow: examples/README.md (KOF-519).
 
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";

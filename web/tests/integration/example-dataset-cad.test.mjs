@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Every CAD model the example dataset pins (examples/dataset.json, `cad/…`) is
-// a STEP file KoFEM imports and meshes, every CAD face covered: a model the
-// engine cannot read does not belong there (KOF-519). `just test-web` fetches
-// the dataset into examples/dataset/ first.
+// Every pinned `cad/**/*.step` imports and meshes with every CAD face covered.
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
