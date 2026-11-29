@@ -439,8 +439,6 @@ function RegionedBody({ group }: { group: BodyGroup }) {
           {text.regionName(k + 1)}
         </button>
       ))}
-      {/* A suppressed region is out of the model, so a split of the body
-          leaves it as it is. */}
       {!suppressed && (
         <SplitSection
           solidIds={group.regions

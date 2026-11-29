@@ -21,10 +21,9 @@
 //                                      reports them. Only these faces are cut;
 //                                      the solid stays one body.
 //     "bodyIds": [..] }                "bodies": the bodies to cut — 1-based
-//                                      solid ids, of which the plane cuts the
-//                                      ones it crosses (the regions of one body
-//                                      it splits again, KOF-518); absent or
-//                                      empty cuts every body the plane crosses.
+//                                      solid ids; the plane cuts the ones it
+//                                      crosses. Absent or empty cuts every body
+//                                      the plane crosses.
 //
 // "faces" imprints the plane's intersection with each picked face as a new edge,
 // so the face becomes two (or more) faces of the same solid. "bodies" cuts the

@@ -208,9 +208,7 @@ async function splitRegionsAt(
     .toBe(before + 1);
 }
 
-// KOF-518: a body a split cut into regions is split again from its own panel.
-// The plane cuts every region of the body it crosses, and the pieces stay
-// regions of the one body.
+// KOF-518
 test("split a body of regions again: every region the plane crosses is cut", async ({
   page,
 }) => {

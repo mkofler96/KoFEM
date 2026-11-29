@@ -19,12 +19,10 @@ function formatMm(value: number): string {
   return String(Number(value.toPrecision(6)));
 }
 
-// The split tool, an edit of one body or region: cut its faces, or the solids
-// themselves, with an axis-aligned plane. `solidIds` are the CAD solids a
-// Regions split may cut — one region, or the regions of a body (`ofRegions`) —
-// of which the plane cuts the ones it crosses. Closed, it is one button; open,
-// it draws the cutting plane in the viewport and (in face mode) lets the user
-// pick the faces to cut.
+// The split tool, an edit of one body: cut its faces, or the body itself, with an
+// axis-aligned plane; a Regions split cuts the solids it crosses. Closed, it is
+// one button; open, it draws the cutting plane in the viewport and (in face
+// mode) lets the user pick the faces to cut.
 export function SplitSection({
   solidIds,
   ofRegions,
