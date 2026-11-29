@@ -4415,6 +4415,14 @@
     "es": "da914be0d211",
     "pt": "abb2c405dcc6"
   },
+  "refusals.ts:refusalMessages.planeConflict": {
+    "en": "62729bf29bf3",
+    "de": "ba7149436fec",
+    "fr": "a78e96ece722",
+    "it": "b6d0a098403c",
+    "es": "9b59265c5a2d",
+    "pt": "83eac17209a8"
+  },
   "refusals.ts:refusalMessages.rotateAbout": {
     "en": "fb4455ce748e",
     "de": "fde6cfb6b08e",
@@ -5190,6 +5198,14 @@
     "it": "129b99d6af34",
     "es": "4f76dfc2e74c",
     "pt": "f22a5641e1cd"
+  },
+  "report.ts:reportMessages.pathPlane": {
+    "en": "37366e3661c9",
+    "de": "ff517320c171",
+    "fr": "2addf54d88a4",
+    "it": "5c2629327cd8",
+    "es": "1d1bfbd21ef1",
+    "pt": "874481e7ad58"
   },
   "report.ts:reportMessages.pathShell": {
     "en": "d0180986c5c7",
@@ -7574,6 +7590,14 @@
     "it": "377f6a82c043",
     "es": "36507dba6144",
     "pt": "3b31fd4b1994"
+  },
+  "solve.ts:solveMessages.amgPlane": {
+    "en": "e3ff46f9b15f",
+    "de": "d38a242657b9",
+    "fr": "29b4dae3ed2a",
+    "it": "b696b800786d",
+    "es": "e4fd98c7079f",
+    "pt": "93b453a76a87"
   },
   "solve.ts:solveMessages.amgShellBodies": {
     "en": "365b68824011",
