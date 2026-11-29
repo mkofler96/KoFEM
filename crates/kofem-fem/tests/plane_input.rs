@@ -8,7 +8,7 @@ mod plane_support;
 
 use kofem_fem::plane::{
     assemble_plane_stiffness, solve_plane_static, Idealisation, PlaneFrame, PlaneLoadCase,
-    PlaneMesh,
+    PlaneMesh, PlaneSection,
 };
 use kofem_fem::{ElementOrder, FemError};
 use plane_support::{embed, force, frame, group, pressure, rectangle, support, Model, SETTINGS};
@@ -276,4 +276,33 @@ fn malformed_arrays_are_refused() {
     let mut out_of_range = grid.triangles.clone();
     out_of_range[0] = 99;
     assert!(build(&vertices, &out_of_range, &model.material_of_triangle).is_err());
+}
+
+/// Two triangles that share only a vertex form a hinge: either can rotate
+/// about it, so the mesh is not a connected 2D region and is refused before
+/// a support check could count them as one part.
+#[test]
+fn triangles_joined_only_at_a_vertex_are_refused() {
+    let points = [
+        [0.0, 0.0],
+        [10.0, 0.0],
+        [0.0, 10.0],
+        [-10.0, 0.0],
+        [0.0, -10.0],
+    ];
+    let error = PlaneMesh::new(
+        &embed(&points),
+        &[0, 1, 2, 0, 3, 4],
+        &[0, 0],
+        &[[210_000.0, 0.3]],
+        frame(),
+        PlaneSection {
+            idealisation: Idealisation::PlaneStress,
+            thickness: 5.0,
+            order: ElementOrder::Linear,
+        },
+    )
+    .expect_err("a hinge at vertex 0 is refused");
+    assert!(message(&error).contains("vertex 0"), "{error}");
+    assert!(message(&error).contains("share no edge"), "{error}");
 }

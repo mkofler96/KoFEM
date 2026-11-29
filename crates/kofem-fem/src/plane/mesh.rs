@@ -208,6 +208,7 @@ impl PlaneMesh {
         let mut nodes = project(vertices, &frame)?;
         check_shapes(&nodes, corners)?;
         let vertex_count = nodes.len();
+        check_fans(corners, vertex_count)?;
         let (elements, edges) = connect(corners, &mut nodes, order)?;
         let mut used = vec![false; vertex_count];
         for &vertex in triangles {
@@ -407,6 +408,51 @@ fn check_shapes(points: &[[f64; 2]], corners: &[[u32; 3]]) -> Result<(), FemErro
             .fold(0.0_f64, f64::max);
         if doubled.is_nan() || doubled <= DEGENERATE * longest || longest == 0.0 {
             return Err(FemError::DegenerateTriangle { triangle });
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a vertex whose triangles fall into groups that share no edge: a
+/// hinge, about which each group could rotate on its own, so the mesh is not
+/// one region connected through its edges.
+fn check_fans(corners: &[[u32; 3]], vertex_count: usize) -> Result<(), FemError> {
+    let mut around: Vec<Vec<usize>> = vec![Vec::new(); vertex_count];
+    for (triangle, corner) in corners.iter().enumerate() {
+        for &vertex in corner {
+            around[vertex as usize].push(triangle);
+        }
+    }
+    for (vertex, triangles) in around.iter().enumerate() {
+        // Walk from the first triangle across edges through `vertex`: two
+        // triangles there share such an edge when they share a second vertex.
+        let mut reached = vec![false; triangles.len()];
+        let mut pending = Vec::new();
+        if !triangles.is_empty() {
+            reached[0] = true;
+            pending.push(0);
+        }
+        while let Some(at) = pending.pop() {
+            let from = corners[triangles[at]];
+            for (next, &triangle) in triangles.iter().enumerate() {
+                let shares_edge = corners[triangle]
+                    .iter()
+                    .any(|&other| other as usize != vertex && from.contains(&other));
+                if !reached[next] && shares_edge {
+                    reached[next] = true;
+                    pending.push(next);
+                }
+            }
+        }
+        if let Some(apart) = reached.iter().position(|&seen| !seen) {
+            return Err(FemError::Plane {
+                reason: format!(
+                    "triangles {} and {} meet only at vertex {vertex} and share no edge: a hinge, \
+                     about which either side could rotate on its own; a 2D mesh must be one \
+                     region connected through its edges",
+                    triangles[0], triangles[apart]
+                ),
+            });
         }
     }
     Ok(())
