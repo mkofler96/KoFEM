@@ -129,6 +129,7 @@ impl FemError {
             | Self::SectionInput { .. }
             | Self::StatisticsInput { .. }
             | Self::MeshStatisticsInput { .. }
+            | Self::SafetyFactorInput { .. }
             | Self::RigidBodyInput { .. }
             | Self::TriangleArrayLength { .. }
             | Self::TriangleVertexOutOfRange { .. }
