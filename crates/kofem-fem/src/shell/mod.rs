@@ -22,8 +22,7 @@ pub use assembly::{assemble_shell_stiffness, SHELL_NODE_DOFS};
 pub use element::facet_stiffness;
 pub use mesh::{ShellMesh, MAX_SHELL_VERTICES};
 pub use solve::{
-    prepare_shell_static, shell_translations, solve_shell_static, PreparedShell,
-    ShellPreconditioner, ShellSolution,
+    prepare_shell_static, shell_constraints, shell_translations, solve_shell_static, ShellSolution,
 };
 pub use stress::{
     shell_corner_stress_tensors, shell_stress_tensors, shell_von_mises, ShellSurface,

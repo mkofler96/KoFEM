@@ -449,6 +449,7 @@ function pathLabel(path: SolveRun["path"]): string {
     shell: text.pathShell,
     coupled: text.pathCoupled,
     "auto-shell": text.pathAutoShell,
+    plane: text.pathPlane,
   }[path];
 }
 

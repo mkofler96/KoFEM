@@ -4,7 +4,11 @@
 
 // Runs kofem-wasm off the main thread so heavy solves don't freeze the UI.
 
-import { SHELL_SURFACES, type ElementStress } from "../lib/stressFields";
+import {
+  SHELL_SURFACES,
+  uniformStress,
+  type ElementStress,
+} from "../lib/stressFields";
 import createModule, { EngineLoadError } from "../wasm/pkg/kofem_wasm.js";
 import {
   ContactPairs,
@@ -13,6 +17,8 @@ import {
   freeRigidMotions,
   MixedModel,
   MortarSurface,
+  PlaneModel,
+  PlaneSettings,
   ShellModel,
   SolveOptions,
   Ties,
@@ -41,6 +47,7 @@ import type {
   SolvePayload,
   TopOptPayload,
 } from "./solverTypes.js";
+import type { PlaneSolveInput } from "../lib/solve/planeRust.js";
 import {
   thinWallFindings,
   type ThinWallCheckInput,
@@ -67,6 +74,10 @@ import {
 import { routeSolve, routeTopOpt, topOptStartLog } from "../lib/solve/route.js";
 import { buildShellEngineInputs } from "../lib/solve/shell.js";
 import { solveShellInRust } from "../lib/solve/shellRust.js";
+import {
+  checkPlaneLoadCase,
+  solvePlaneInRust,
+} from "../lib/solve/planeRust.js";
 import {
   solveCoupledInRust,
   type MixedPreconditionerName,
@@ -595,6 +606,38 @@ function solveShell(
   );
 }
 
+// The result has the solid layout over the 2D model's own nodes and
+// triangles.
+async function handlePlaneSolve(
+  id: number,
+  plane: PlaneSolveInput,
+  payload: SolvePayload,
+) {
+  const log = logTo(id);
+  const result = await solvePlaneInRust(
+    { PlaneModel, PlaneSettings },
+    plane,
+    payload.cgIterationLimit,
+    onCgLimit,
+    log,
+  );
+  const [fu, fv] = result.reactions.applied;
+  log(
+    `2D solve complete: ${result.translations.length / 3} node displacements, ` +
+      `${result.vonMises.length} triangle stresses; applied load (${fu.toPrecision(4)}, ` +
+      `${fv.toPrecision(4)}) N in the plane's (u, v)`,
+  );
+  postSolveResult(
+    id,
+    {
+      displacements: result.translations,
+      vonMises: result.vonMises,
+      stress: uniformStress(result.stressTensors),
+    },
+    null,
+  );
+}
+
 // Solve a pure-shell (all-CTRIA3) model with the Kirchhoff shell solver. The
 // result matches the solid contract — three translations per node, one von
 // Mises surface stress per element — so the store and viewport consume it
@@ -762,6 +805,7 @@ function amgReason(payload: SolvePayload): string | null {
     properties: payload.properties,
     elementOrder: elementOrderOf(payload),
     couplingCount: (payload.couplings ?? []).length,
+    plane: payload.plane,
   });
 }
 
@@ -846,6 +890,8 @@ function refuseUnheldBodies(
 // The Solve panel's pre-check: the refusal the solve would make for a loose
 // body, or null, on the model the route solves.
 function rigidBodyCheck(model: SolveModel): string | null {
+  if (model.plane)
+    return checkPlaneLoadCase({ PlaneModel, PlaneSettings }, model.plane);
   // The builders' progress lines are the solve's to report, not the check's.
   const quiet: SolveLog = () => undefined;
   return unheldBodiesMessage(
@@ -881,6 +927,9 @@ async function handleSolve(id: number, payload: SolvePayload) {
       return;
     case "solid":
       await handleSolidSolve(id, payload);
+      return;
+    case "plane":
+      await handlePlaneSolve(id, route.plane, payload);
       return;
     default: {
       // Compile-time exhaustiveness: a new route without a case fails to build.

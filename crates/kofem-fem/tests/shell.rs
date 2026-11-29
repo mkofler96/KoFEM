@@ -17,7 +17,7 @@
 use kofem_fem::shell::facet_stiffness;
 use kofem_fem::{
     assemble_shell_stiffness, shell_translations, shell_von_mises, solve_shell_static, CgSettings,
-    FemError, Isotropic, ShellMesh, ShellPreconditioner, ShellSolution, StoppingRule,
+    FemError, IcPreconditioner, Isotropic, ShellMesh, ShellSolution, StoppingRule,
 };
 
 /// The C++ shell solve's stopping rule: ‖r‖/‖f‖ < 1e-10.
@@ -895,7 +895,7 @@ fn the_shell_solve_preconditions_with_incomplete_cholesky() {
     assert!(
         matches!(
             solution.preconditioner,
-            ShellPreconditioner::IncompleteCholesky { .. }
+            IcPreconditioner::IncompleteCholesky { .. }
         ),
         "{:?}",
         solution.preconditioner

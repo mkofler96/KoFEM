@@ -3,31 +3,14 @@
 
 //! One load case on an assembled shell stiffness matrix.
 
-use crate::amg::{Preconditioner, SymmetricGaussSeidel};
 use crate::cg::{solve_pcg_with, CgSettings};
-use crate::constraints::{eliminate_dirichlet, Dirichlet};
+use crate::constraints::Dirichlet;
 use crate::count::index_as_u32;
 use crate::error::FemError;
-use crate::incomplete_cholesky::IncompleteCholesky;
 use crate::shell::assembly::SHELL_NODE_DOFS;
 use crate::shell::mesh::ShellMesh;
 use crate::sparse::CsrMatrix;
-use crate::static_solve::PreparedStatic;
-
-/// The preconditioner a shell solve ended up with.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ShellPreconditioner {
-    /// IC(0) of K + shift·diag(K).
-    IncompleteCholesky { shift: f64 },
-    /// Every IC(0) shift broke down; one symmetric Gauss–Seidel sweep instead.
-    SymmetricGaussSeidel,
-}
-
-/// A shell load case ready for CG, and the preconditioner it uses.
-pub struct PreparedShell {
-    pub prepared: PreparedStatic,
-    pub preconditioner: ShellPreconditioner,
-}
+use crate::static_solve::{prepare_ic_static, IcPreconditioner, PreparedIc};
 
 #[derive(Debug, Clone)]
 pub struct ShellSolution {
@@ -37,7 +20,7 @@ pub struct ShellSolution {
     pub iterations: usize,
     pub relative_residual: f64,
     pub unused_vertices: usize,
-    pub preconditioner: ShellPreconditioner,
+    pub preconditioner: IcPreconditioner,
 }
 
 /// Solve K·u = f with the given DOFs (6·vertex + component, component 0..5 =
@@ -56,7 +39,7 @@ pub fn solve_shell_static(
     forces: &[f64],
     settings: CgSettings,
 ) -> Result<ShellSolution, FemError> {
-    let PreparedShell {
+    let PreparedIc {
         mut prepared,
         preconditioner,
     } = prepare_shell_static(mesh, stiffness.clone(), fixed_dofs, fixed_values, forces)?;
@@ -70,23 +53,42 @@ pub fn solve_shell_static(
     })
 }
 
-/// Check one shell load case and set it up for CG. Forces and moments are 6
-/// per vertex. The preconditioner is IC(0), falling back to symmetric
-/// Gauss–Seidel when no diagonal shift lets it factor — the C++ engine's
-/// choice for shells. The solve takes `stiffness`, as [`crate::prepare_static`]
-/// does.
+/// Check one shell load case and set it up for CG on `stiffness`, which the
+/// solve takes, as [`crate::prepare_static`] does: [`shell_constraints`],
+/// then [`prepare_ic_static`]. To keep the matrix when the check fails, call
+/// the two in turn.
 ///
 /// # Errors
-/// Malformed forces or constraints, a DOF constrained to two values, or a
-/// support or load on a vertex no facet uses (it has no stiffness: a load
-/// there would vanish).
+/// As [`shell_constraints`].
 pub fn prepare_shell_static(
     mesh: &ShellMesh,
     stiffness: CsrMatrix,
     fixed_dofs: &[u32],
     fixed_values: &[f64],
     forces: &[f64],
-) -> Result<PreparedShell, FemError> {
+) -> Result<PreparedIc, FemError> {
+    let constraints = shell_constraints(mesh, fixed_dofs, fixed_values, forces)?;
+    Ok(prepare_ic_static(
+        stiffness,
+        forces,
+        &constraints,
+        mesh.unused_vertex_count(),
+    ))
+}
+
+/// The prescribed DOFs of one shell load case, with every unused vertex
+/// held at zero. Forces and moments are 6 per vertex.
+///
+/// # Errors
+/// Malformed forces or constraints, a DOF constrained to two values, or a
+/// support or load on a vertex no facet uses (it has no stiffness: a load
+/// there would vanish).
+pub fn shell_constraints(
+    mesh: &ShellMesh,
+    fixed_dofs: &[u32],
+    fixed_values: &[f64],
+    forces: &[f64],
+) -> Result<Dirichlet, FemError> {
     let dof_count = SHELL_NODE_DOFS * mesh.vertex_count();
     if forces.len() != dof_count {
         return Err(FemError::ForceLength {
@@ -129,35 +131,7 @@ pub fn prepare_shell_static(
             values.push(0.0);
         }
     }
-    let constraints = Dirichlet::new(dof_count, &dofs, &values)?;
-
-    let mut matrix = stiffness;
-    let mut rhs = forces.to_vec();
-    let eliminated = eliminate_dirichlet(&mut matrix, &mut rhs, &constraints);
-    let (system, preconditioner): (Box<dyn Preconditioner>, ShellPreconditioner) =
-        match IncompleteCholesky::new(matrix) {
-            Ok(factored) => {
-                let shift = factored.shift();
-                (
-                    Box::new(factored),
-                    ShellPreconditioner::IncompleteCholesky { shift },
-                )
-            }
-            Err(matrix) => (
-                Box::new(SymmetricGaussSeidel::new(matrix)),
-                ShellPreconditioner::SymmetricGaussSeidel,
-            ),
-        };
-    Ok(PreparedShell {
-        prepared: PreparedStatic {
-            system,
-            rhs,
-            levels: Vec::new(),
-            unused_vertices: mesh.unused_vertex_count(),
-            eliminated: Some(eliminated),
-        },
-        preconditioner,
-    })
+    Dirichlet::new(dof_count, &dofs, &values)
 }
 
 /// The three translations of every vertex from a shell solution (six DOFs per

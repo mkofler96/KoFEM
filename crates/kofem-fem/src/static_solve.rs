@@ -10,6 +10,7 @@ use crate::cg::{solve_pcg_with, CgSettings};
 use crate::constraints::{eliminate_dirichlet, Dirichlet, EliminatedEntries};
 use crate::count::{count_as_f64, index_as_u32};
 use crate::error::FemError;
+use crate::incomplete_cholesky::IncompleteCholesky;
 use crate::mesh::{ElementOrder, TetMesh};
 use crate::sparse::CsrMatrix;
 use crate::surface::BoundaryFaces;
@@ -292,4 +293,60 @@ pub(crate) fn extend_to_boundary_nodes(
             values.push(value);
         }
     });
+}
+
+/// The preconditioner [`prepare_ic_static`] ended up with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum IcPreconditioner {
+    /// IC(0) of K + shift·diag(K).
+    IncompleteCholesky { shift: f64 },
+    /// Every IC(0) shift broke down; one symmetric Gauss–Seidel sweep instead.
+    SymmetricGaussSeidel,
+}
+
+/// A load case ready for CG with an IC(0) preconditioner, and the one used.
+pub struct PreparedIc {
+    pub prepared: PreparedStatic,
+    pub preconditioner: IcPreconditioner,
+}
+
+/// Eliminate `constraints` from `stiffness` and `forces` and precondition
+/// with IC(0), falling back to symmetric Gauss–Seidel when no diagonal shift
+/// lets it factor — the C++ engine's choice for shells. It cannot fail, so a
+/// caller checks its load case before handing over the matrix, which the
+/// solve then works on in place.
+#[must_use]
+pub fn prepare_ic_static(
+    stiffness: CsrMatrix,
+    forces: &[f64],
+    constraints: &Dirichlet,
+    unused_vertices: usize,
+) -> PreparedIc {
+    let mut matrix = stiffness;
+    let mut rhs = forces.to_vec();
+    let eliminated = eliminate_dirichlet(&mut matrix, &mut rhs, constraints);
+    let (system, preconditioner): (Box<dyn Preconditioner>, IcPreconditioner) =
+        match IncompleteCholesky::new(matrix) {
+            Ok(factored) => {
+                let shift = factored.shift();
+                (
+                    Box::new(factored),
+                    IcPreconditioner::IncompleteCholesky { shift },
+                )
+            }
+            Err(matrix) => (
+                Box::new(SymmetricGaussSeidel::new(matrix)),
+                IcPreconditioner::SymmetricGaussSeidel,
+            ),
+        };
+    PreparedIc {
+        prepared: PreparedStatic {
+            system,
+            rhs,
+            levels: Vec::new(),
+            unused_vertices,
+            eliminated: Some(eliminated),
+        },
+        preconditioner,
+    }
 }

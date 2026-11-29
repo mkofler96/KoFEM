@@ -43,6 +43,7 @@ import type {
 import type { TieConstraint } from "../tieConstraints.js";
 import type { ContactDefinition, ContactResult } from "../contact.js";
 import type { SolveRoute } from "./route.js";
+import type { PlaneSolveInput } from "./planeRust.js";
 import {
   groupDirichlet,
   groupPointLoads,
@@ -103,7 +104,10 @@ export function amgUnavailableReason(model: {
   properties: Property[];
   elementOrder: number;
   couplingCount: number;
+  // A 2D model (SolveModel.plane); its multigrid would need 2D rigid modes.
+  plane?: PlaneSolveInput | null;
 }): string | null {
+  if (model.plane) return tr(solveMessages).amgPlane;
   if (model.elementOrder !== 1 && model.elementOrder !== 2)
     return tr(solveMessages).amgOrder;
   const shellCount = model.elements.filter(
@@ -152,6 +156,8 @@ export function solvePreconditioner(
   amgReason: string | null,
   elements: readonly Element[],
 ): Preconditioner {
+  // The plane solve has IC(0) only.
+  if (route.path === "plane") return "incomplete-cholesky";
   if (requested === "amg" && amgReason === null) return "amg";
   const hasShells =
     route.path === "shell" ||

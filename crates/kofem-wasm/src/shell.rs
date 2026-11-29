@@ -5,15 +5,16 @@
 
 use kofem_fem::shell::SHELL_NODE_DOFS;
 use kofem_fem::{
-    assemble_shell_stiffness, nodal_residual, prepare_shell_static, shell_corner_stress_tensors,
-    shell_translations, shell_von_mises, summarize_reactions, PcgRun, ShellMesh,
-    ShellPreconditioner, StoppingRule,
+    assemble_shell_stiffness, nodal_residual, prepare_ic_static, shell_constraints,
+    shell_corner_stress_tensors, shell_translations, shell_von_mises, summarize_reactions,
+    ShellMesh,
 };
 use wasm_bindgen::prelude::*;
 
 use crate::stiffness::Stiffness;
 use crate::{
-    flatten_reactions, parse_materials, shell_surface, to_js, ElasticSolution, RunOutput, SolveRun,
+    flatten_reactions, parse_materials, shell_surface, start_ic_run, to_js, ElasticSolution,
+    SolveRun,
 };
 
 /// A validated Kirchhoff shell model (OPT drilling membrane + DKT bending facets).
@@ -86,45 +87,16 @@ impl ShellModel {
         forces: &[f64],
         relative_tolerance: f64,
     ) -> Result<SolveRun, JsError> {
+        let constraints = shell_constraints(&self.mesh, fixed_dofs, fixed_values, forces)
+            .map_err(|error| to_js(&error))?;
         let matrix = self.stiffness.lend("startSolve")?;
-        let shell = match prepare_shell_static(&self.mesh, matrix, fixed_dofs, fixed_values, forces)
-        {
-            Ok(shell) => shell,
-            Err(error) => {
-                // The set-up may have consumed the matrix before it failed;
-                // assemble it again so the model stays as it was, then report.
-                self.stiffness.set(assemble_shell_stiffness(&self.mesh));
-                return Err(to_js(&error));
-            }
-        };
-        let mut prepared = self.stiffness.loan(shell.prepared);
-        let system = prepared.get_mut()?;
-        let run = PcgRun::start(
-            system.system.as_mut(),
-            &system.rhs,
-            relative_tolerance,
-            StoppingRule::ResidualNorm,
-        )
-        .map_err(|error| to_js(&error))?;
-        let preconditioner = match shell.preconditioner {
-            ShellPreconditioner::IncompleteCholesky { shift: 0.0 } => {
-                "incomplete Cholesky IC(0)".to_owned()
-            }
-            ShellPreconditioner::IncompleteCholesky { shift } => {
-                format!("incomplete Cholesky IC(0), diagonal shift {shift}")
-            }
-            ShellPreconditioner::SymmetricGaussSeidel => {
-                "symmetric Gauss–Seidel (IC(0) factorisation broke down)".to_owned()
-            }
-        };
-        Ok(SolveRun {
-            prepared,
-            run,
-            preconditioner,
-            reduction: None,
-            output: RunOutput::Translations,
-            tie_report: None,
-        })
+        let ic = prepare_ic_static(
+            matrix,
+            forces,
+            &constraints,
+            self.mesh.unused_vertex_count(),
+        );
+        start_ic_run(&self.stiffness, ic, relative_tolerance)
     }
 
     /// The reaction of each support for a solution of this model and the

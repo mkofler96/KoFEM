@@ -428,6 +428,10 @@ export function routedRigidBodyInput(
     case "shell":
     case "solid":
       return modelRigidBodyInput(model);
+    case "plane":
+      throw new Error(
+        "rigid-body check: a 2D model's supports are checked by checkPlaneLoadCase",
+      );
     default: {
       const unhandled: never = route;
       throw new Error(

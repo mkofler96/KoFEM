@@ -506,4 +506,12 @@ export const solveMessages = defineMessages({
     es: "el worker no se inició, recarga la página",
     pt: "o worker não iniciou, recarregue a página",
   },
+  amgPlane: {
+    en: "it does not support 2D models",
+    de: "er unterstützt keine 2D-Modelle",
+    fr: "il ne prend pas en charge les modèles 2D",
+    it: "non supporta modelli 2D",
+    es: "no admite modelos 2D",
+    pt: "ele não aceita modelos 2D",
+  },
 });

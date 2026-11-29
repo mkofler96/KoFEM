@@ -15,7 +15,8 @@ The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
   with `lib/solve/amg.ts` (couplings take tetrahedra only) with either
   Solve-panel preconditioner, AMG or Gauss–Seidel; pure shells with
   `lib/solve/shellRust.ts`; mixed shell/solid models with
-  `lib/solve/coupledRust.ts`; topology optimization (SIMP on solid, shell and
+  `lib/solve/coupledRust.ts`; 2D plane stress and plane strain models
+  (`SolveModel.plane`) with `lib/solve/planeRust.ts`; topology optimization (SIMP on solid, shell and
   coupled domains, the level-set method on solids) with
   `lib/solve/topOptRust.ts`. What the removed C++ solvers computed is kept as
   stored references: `web/tests/fixtures/engine-solves` for the Rust-vs-C++
