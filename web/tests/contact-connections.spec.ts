@@ -339,6 +339,28 @@ test("a contact model's report lists the contact, its force and its pressure fig
   ).toBeGreaterThan(0);
 });
 
+// A report saved from the contact pressure plot with the legend limits set
+// by hand: the figure is drawn in those limits, so its legend states them.
+test("the contact pressure figure's legend is the range its plot draws", async ({
+  page,
+  browser,
+}) => {
+  await solvePushedAcrossGap(page);
+  await page.getByTestId("tree-add-results").click();
+  await page.getByTestId("add-plot-contact-pressure").click();
+  await page.evaluate(() =>
+    (window as unknown as { __kofemStore: Store }).__kofemStore.setState({
+      legendRange: { min: 0, max: 1000 },
+    }),
+  );
+
+  const { report } = await saveReport(page, browser, "tree-plot-2");
+
+  const legend = report.getByTestId("report-contact-legend");
+  await expect(legend).toContainText("1.00e+3");
+  await expect(legend).not.toContainText("5.25e+3");
+});
+
 // Box B on no support, pushed by a force (KOF-501): only the contact holds
 // it, and only along x. It is pressed onto box A across the gap all the
 // same; a load across the contact is refused, naming the body and motion.

@@ -395,7 +395,7 @@ function contactSection(contact: ReportContact, numbering: Numbering): string {
             "report-figure-contact-pressure",
             figure.figure,
             text.contactPressureCaption,
-          )}${fieldLegendBox(figure.legend)}</div>${numbering.figure(escapeHtml(text.contactPressureCaption))}</figure></div>`,
+          )}${fieldLegendBox(figure.legend, "report-contact-legend")}</div>${numbering.figure(escapeHtml(text.contactPressureCaption))}</figure></div>`,
         );
   return `<div data-testid="report-contact">${results}${pressure}</div>`;
 }

@@ -92,7 +92,9 @@ async function captureFigures(
         state.elements,
         state.properties,
         state.shellSurface,
-        null,
+        // The range the viewport draws the plot in: the user's own limits
+        // when the plot already showed with them.
+        state.legendRange,
       )?.legend;
       if (legend === undefined)
         throw new Error(tr(reportMessages).noContactResult);
