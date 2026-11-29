@@ -46,7 +46,7 @@
               "https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-diagram.png",
               "https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-compliance-history.png"
             ],
-            "dateModified": "2026-11-21",
+            "dateModified": "2026-11-29",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -771,11 +771,7 @@
           color: var(--muted);
         }
         figure.diagram {
-          overflow-x: auto;
           padding: 10px 8px 8px;
-        }
-        figure.diagram > picture.fig img {
-          min-width: 540px;
         }
       }
     </style>
@@ -874,6 +870,7 @@
           <summary>Examples</summary>
           <ul>
             <li><a href="/examples/mbb-beam-topopt/" aria-current="page">MBB beam, topology optimization</a></li>
+            <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
           </ul>
         </details>
       </nav>
@@ -940,12 +937,13 @@
           <summary>Examples</summary>
           <ul>
             <li><a href="/examples/mbb-beam-topopt/" aria-current="page">MBB beam, topology optimization</a></li>
+            <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
           </ul>
         </details>
         <button type="button" class="theme-toggle" hidden>Dark theme</button>
         </div>
       </details>
-      <p class="crumbs"><a href="/examples/#examples">Examples</a> / 1 of 1</p>
+      <p class="crumbs"><a href="/examples/#examples">Examples</a> / 1 of 2</p>
       <h1>MBB beam, topology optimization</h1>
       <div class="lede">
         <p>Topology optimization decides where material should go. The MBB
@@ -1018,7 +1016,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 5 mm maximum element size: 7,887 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>2,225 nodes, 6,675 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's topology optimizer (SIMP with MMA, KoFEM's Rust module, build fem-22391462c75d); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-3606d8ab1090</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's topology optimizer (SIMP with MMA, KoFEM's Rust module, build fem-96ec6667ec76); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-f6443e1cd400</td></tr>
         </table>
       </div>
         <p>The block is a STEP file, cut with the app's split tool so that
@@ -1090,6 +1088,7 @@
 
       <nav class="pager" aria-label="Other examples">
         <a class="prev" href="/examples/pinched-cylinder/"><small>Previous</small>Pinched cylinder with end diaphragms</a>
+        <a class="next" href="/examples/angle-bracket/"><small>Next</small>Angle bracket, meshing the fillet</a>
       </nav>
       </main>
       <nav class="docs-toc" aria-label="On this page">

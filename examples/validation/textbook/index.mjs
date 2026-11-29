@@ -23,6 +23,7 @@ import cooksMembraneIncompressible from "./cooks-membrane-incompressible.mjs";
 import cantileverBeam from "./cantilever-beam.mjs";
 import plateWithHoleShell from "./plate-with-hole-shell.mjs";
 import mbbBeamTopopt from "./mbb-beam-topopt.mjs";
+import angleBracket from "./angle-bracket.mjs";
 import surfacePressure from "./surface-pressure.mjs";
 import tiePatchTest from "./tie-patch-test.mjs";
 import tieLameCylinder from "./tie-lame-cylinder.mjs";
@@ -50,6 +51,7 @@ export default new Map([
   ["cantilever-beam", cantileverBeam],
   ["plate-with-hole-shell", plateWithHoleShell],
   ["mbb-beam-topopt", mbbBeamTopopt],
+  ["angle-bracket", angleBracket],
   ["surface-pressure", surfacePressure],
   ["tie-patch-test", tiePatchTest],
   ["tie-lame-cylinder", tieLameCylinder],

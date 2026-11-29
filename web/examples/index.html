@@ -167,6 +167,11 @@
                 "@type": "TechArticle",
                 "headline": "MBB beam, topology optimization",
                 "url": "https://kofem.org/examples/mbb-beam-topopt/"
+              },
+              {
+                "@type": "TechArticle",
+                "headline": "Angle bracket, meshing the fillet",
+                "url": "https://kofem.org/examples/angle-bracket/"
               }
             ]
           },
@@ -878,11 +883,7 @@
           color: var(--muted);
         }
         figure.diagram {
-          overflow-x: auto;
           padding: 10px 8px 8px;
-        }
-        figure.diagram > picture.fig img {
-          min-width: 540px;
         }
       }
     </style>
@@ -978,6 +979,7 @@
           <summary>Examples</summary>
           <ul>
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
+            <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
           </ul>
         </details>
       </nav>
@@ -1044,6 +1046,7 @@
           <summary>Examples</summary>
           <ul>
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
+            <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
           </ul>
         </details>
         <button type="button" class="theme-toggle" hidden>Dark theme</button>
@@ -1233,6 +1236,12 @@
           <h3><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></h3>
           <p>A simply supported beam with half its material to spend. The optimizer carves the block into a truss.</p>
           <p class="meta">Compliance 192.6 → 47.4 N·mm in 104 iterations at volume fraction 0.500</p>
+        </li>
+        <li data-entry="angle-bracket">
+          <a href="/examples/angle-bracket/" tabindex="-1" aria-hidden="true"><img src="/examples/angle-bracket.png" width="1200" height="900" alt="" loading="lazy" /></a>
+          <h3><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></h3>
+          <p>Two ways to mesh a stress concentration: refine the fillet's face, or give the junction a region of its own.</p>
+          <p class="meta">Peak von Mises on the fillet 135 MPa with the fillet refined, 103 MPa with a 1 mm junction region</p>
         </li>
       </ul>
 

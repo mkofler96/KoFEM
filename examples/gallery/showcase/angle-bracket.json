@@ -1,0 +1,89 @@
+{
+  "id": "angle-bracket",
+  "name": "Angle bracket, meshing the fillet",
+  "script": "examples:generate-angle-bracket",
+  "headline": "Peak von Mises on the fillet 135 MPa with the fillet refined, 103 MPa with a 1 mm junction region",
+  "inputs": [
+    {
+      "symbol": "L",
+      "value": 100,
+      "unit": "mm"
+    },
+    {
+      "symbol": "a",
+      "value": 10,
+      "unit": "mm"
+    },
+    {
+      "symbol": "r",
+      "value": 1,
+      "unit": "mm"
+    },
+    {
+      "symbol": "E",
+      "value": 210000,
+      "unit": "MPa"
+    },
+    {
+      "symbol": "ν",
+      "value": 0.3,
+      "unit": ""
+    },
+    {
+      "symbol": "F",
+      "value": 100,
+      "unit": "N"
+    }
+  ],
+  "mesh": {
+    "elements": "14,220 quadratic 10-node tetrahedra (P2)",
+    "nodes": 21839,
+    "dofs": 65517,
+    "maxElementSize": 5
+  },
+  "strategies": [
+    {
+      "id": "fillet-refinement",
+      "strategy": "5 mm quadratic tetrahedra, refined to 0.2 mm on the inner fillet with a face size.",
+      "elements": 14220,
+      "displacement": -0.6344635966353317,
+      "peakVonMises": 134.7648064269978
+    },
+    {
+      "id": "junction-regions",
+      "strategy": "The body split at x = 85 mm and y = 15 mm into three regions; the 15 × 15 mm junction meshed at 1 mm, the arms at 5 mm, with quadratic tetrahedra.",
+      "elements": 13872,
+      "displacement": -0.634245105100554,
+      "peakVonMises": 103.39208036983227
+    }
+  ],
+  "fe": -0.6344635966353317,
+  "readout": null,
+  "handCheck": {
+    "quantity": "Displacement of the top along the load",
+    "formula": "−(4/3)·F·L³ / (E·I), L = 95 mm",
+    "value": -0.6532380952380952,
+    "unit": "mm"
+  },
+  "figure": {
+    "field": "vonMises",
+    "unit": "MPa",
+    "min": 1.4668027779498796,
+    "max": 134.7648064269978,
+    "deform": 10,
+    "width": 1200,
+    "height": 900
+  },
+  "page": {
+    "summary": "Two ways to mesh a stress concentration: refine the fillet's face, or give the junction a region of its own.",
+    "model": "Two arms of length L and square section a; the inner corner rounded with radius r.",
+    "supports": "The end of the bottom arm clamped (Ux, Uy, Uz).",
+    "loads": "F in −x on the top of the upright, back towards the clamp.",
+    "measured": "The peak von Mises stress on the fillet, and the top's displacement along the load against beam theory.",
+    "mesh": "Netgen, 5 mm, refined at the fillet",
+    "source": "Beam theory hand check"
+  },
+  "engine": "engine-b6806e69bfa2",
+  "fem": "fem-571a0096c957",
+  "generated": "2026-11-29"
+}

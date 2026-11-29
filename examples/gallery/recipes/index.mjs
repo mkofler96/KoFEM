@@ -9,10 +9,12 @@
 // carry their recipe in their case module instead.
 
 import { validateRecipe } from "../../validation/lib/recipe.mjs";
+import angleBracket from "./angle-bracket.mjs";
 import mbbBeamTopopt from "./mbb-beam-topopt.mjs";
 
 const recipes = {
   "mbb-beam-topopt": mbbBeamTopopt,
+  "angle-bracket": angleBracket,
 };
 
 for (const [id, recipe] of Object.entries(recipes)) validateRecipe(id, recipe);
