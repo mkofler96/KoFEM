@@ -6,6 +6,7 @@
 // topology optimizer so both route the same model the same way.
 
 import type { SolveModel, TopOptPayload } from "../../workers/solverTypes.js";
+import type { PlaneSolveInput } from "./planeRust.js";
 import { shellMarkedBodies, requireOneShellBody } from "./autoShell.js";
 import { amgUnavailableReason } from "./amg.js";
 import {
@@ -23,7 +24,10 @@ import {
 } from "./refusals.js";
 import { elementOrderOf } from "./messageDefaults.js";
 import { tr } from "../../i18n/useLocale.js";
-import { refusalMessages } from "../../i18n/messages/refusals.js";
+import {
+  refusalMessages,
+  type PlaneConflict,
+} from "../../i18n/messages/refusals.js";
 
 export type SolveRoute =
   // All CTRIA3 → the Kirchhoff shell solve (shellRust.ts).
@@ -36,9 +40,18 @@ export type SolveRoute =
   // solid bodies or as a pure shell.
   | { path: "auto-shell"; shellBodyIds: Set<number> }
   // All solid, no Shell body, no coupling → the Rust solid solve (amg.ts).
-  | { path: "solid" };
+  | { path: "solid" }
+  // A 2D plane stress or plane strain model (SolveModel.plane) → the Rust
+  // plane solve (planeRust.ts), which takes nothing 3D.
+  | { path: "plane"; plane: PlaneSolveInput };
 
 export function routeSolve(payload: SolveModel): SolveRoute {
+  if (payload.plane) {
+    const conflict = planeConflict(payload);
+    if (conflict !== null)
+      throw new Error(tr(refusalMessages).planeConflict(conflict));
+    return { path: "plane", plane: payload.plane };
+  }
   const route = routeModel(payload);
   // Large deformation is solved on the solid path alone (KOF-486); checked
   // first, as its refusal names the setting to turn off.
@@ -57,6 +70,23 @@ export function routeSolve(payload: SolveModel): SolveRoute {
   return route;
 }
 
+// What a 2D model also carries that its plane solve cannot take, or null.
+function planeConflict(payload: SolveModel): PlaneConflict | null {
+  if (
+    payload.elements.length > 0 ||
+    payload.constraints.length > 0 ||
+    payload.loads.length > 0 ||
+    (payload.surfaceLoads ?? []).length > 0
+  )
+    return "elements";
+  if ((payload.couplings ?? []).length > 0) return "couplings";
+  if ((payload.tieGroups ?? []).length > 0) return "ties";
+  if ((payload.contacts ?? []).length > 0) return "contacts";
+  if (payload.temperature) return "temperature";
+  if (payload.largeDeformation) return "largeDeformation";
+  return null;
+}
+
 // routeSolve on the Solve panel's model: the route it takes, or the reason it
 // is refused, in the worker's words. Null model (no mesh yet): neither.
 export function routeOrRefusal(model: SolveModel | null): {
@@ -72,7 +102,10 @@ export function routeOrRefusal(model: SolveModel | null): {
   }
 }
 
-function routeModel(payload: SolveModel): SolveRoute {
+// The routes of a 3D model.
+type ModelRoute = Exclude<SolveRoute, { path: "plane" }>;
+
+function routeModel(payload: SolveModel): ModelRoute {
   // A load no path can apply in full is refused on every path (KOF-411).
   const loadRefusal = surfaceLoadRefusal(
     payload.elements,

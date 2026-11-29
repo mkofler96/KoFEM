@@ -351,6 +351,14 @@ export const reportMessages = defineMessages({
     es: "Acoplado: lámina y sólido, o sólido con acoplamientos (estático)",
     pt: "Acoplado: casca e sólido, ou sólido com acoplamentos (estático)",
   },
+  pathPlane: {
+    en: "2D plane stress or plane strain (linear elastic, static)",
+    de: "2D, ebener Spannungs- oder Verzerrungszustand (linear-elastisch, statisch)",
+    fr: "2D, contraintes planes ou déformations planes (élastique linéaire, statique)",
+    it: "2D, stato piano di tensione o di deformazione (elastico lineare, statico)",
+    es: "2D, tensión plana o deformación plana (elástico lineal, estático)",
+    pt: "2D, estado plano de tensão ou de deformação (elástico linear, estático)",
+  },
   pathAutoShell: {
     en: "Shell bodies idealised at solve time, coupled to the solid bodies (static)",
     de: "Schalenkörper beim Lösen idealisiert, mit den Volumenkörpern gekoppelt (statisch)",

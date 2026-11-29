@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Linear-elastic finite elements for KoFEM: linear and quadratic tetrahedra
-//! and hexahedra, Kirchhoff shell facets, sparse assembly, Dirichlet elimination,
+//! and hexahedra, Kirchhoff shell facets, plane stress and plane strain
+//! triangles, sparse assembly, Dirichlet elimination,
 //! surface-to-point couplings, constraint ties with dual mortar weights, a
 //! preconditioned conjugate-gradient solve, a Newton driver for nonlinear
 //! solves (frictionless contact, and a compressible Neo-Hookean solid for
@@ -41,6 +42,7 @@ pub mod mesh_statistics;
 pub mod mortar;
 pub mod nonlinear;
 pub mod piece;
+pub mod plane;
 pub mod reactions;
 pub mod report;
 pub mod rigid_body;
