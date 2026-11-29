@@ -54,11 +54,11 @@
 // shell of the same meridian (kofem_fem::axisymmetric_shell, run on thinShell
 // below by web/tests/integration/nafems-le8-thin-shell.test.mjs).
 //
-// Tolerance: 3 %, which the case's 7.5 mm mesh meets (−2.4 %). The study's 6
-// and 5 mm levels fall outside it (−3.4 %, −3.2 %), and finer meshes settle
-// about 2.8 % short (2.5 mm): what D loses is the two facets' corner
-// extrapolation on the cut, not the place of its node, which lies on the
-// mid-surface joint (KOF-528).
+// Tolerance: 3 %, set against the converged read-out: refined meshes settle
+// about 2.8 % below the reference (−2.79 % at 2.5 mm), the stress at D, a
+// curvature reversal, being extrapolated to the corners of the facets on
+// either side and averaged (KOF-532). The study's 6 and 5 mm levels fall just
+// outside it (−3.4 %, −3.2 %).
 // Coarser meshes measure the knuckle's thickness more than 5e-4 of t off,
 // which the GUI cannot correct.
 

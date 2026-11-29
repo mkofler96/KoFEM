@@ -937,8 +937,7 @@ fn le8_joint_error(refinement: usize) -> f64 {
 }
 
 /// KOF-528: at a tangent joint the two walls share one normal, so the joint
-/// node lands on the exact mid-surface joint, with an error that falls as h²
-/// (a node offset along a one-sided normal lands ≈ 0.038·h past D instead).
+/// node lands on the exact mid-surface joint, with an error that falls as h².
 #[test]
 fn tangent_torus_and_sphere_joint_lands_on_the_mid_surface_joint() {
     let refinements = [1, 2, 4];

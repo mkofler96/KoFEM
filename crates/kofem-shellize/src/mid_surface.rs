@@ -413,22 +413,15 @@ fn mid_plane_constraint(
 /// wall: one normal for walls that meet tangentially, each wall's own where
 /// they fold. Empty for a node on fewer than two curved walls.
 ///
-/// A one-sided normal ([`NodeNormals::at`]) averages the facets of one wall's
-/// fan only, so it leans by about κh/2 towards that wall, and the node offset
-/// t/2 along it lands ≈ t·κh/4 along the surface off the mid-surface joint
-/// (KOF-528). Here each wall's normal comes from a [`Jet`] instead, whose
-/// error is O(h²).
+/// One-sided normals ([`NodeNormals::at`]) lean O(h) towards their own wall,
+/// so each wall's normal comes from a [`Jet`] (O(h²)).
 ///
-/// Tangent or fold: the one-sided normal of wall i averages surface normals
-/// over its fan. On a smooth surface the normal turns by `|H_i·p|` over a step
-/// `p` in the tangent plane (`H_i` the jet's Hessian, the shape operator at the
-/// node), so the fan's normals, and their mean, lie within `θ_i = max |H_i·p|`
-/// over the fan's nodes of the true one. Two walls meeting tangentially
-/// therefore have one-sided normals at most `θ_a + θ_b` apart; a larger angle
-/// is a jump in the surface normal, a fold. Taking the Hessian, not its
-/// largest eigenvalue, keeps a long fan along a direction the wall does not
-/// curve in (a cylinder's axis) from hiding a fold. Walls joined by tangent
-/// links form one smooth sheet and share the mean of their jet normals.
+/// Tangent or fold: the normal turns by `|H_i·p|` over a tangent step `p`
+/// (`H_i` the jet's Hessian), so wall i's one-sided normal, a mean over its
+/// fan, lies within `θ_i = max |H_i·p|` over the fan's nodes of the true one.
+/// Tangent walls' one-sided normals are thus at most `θ_a + θ_b` apart; a
+/// larger angle is a fold. Walls joined by tangent links share the mean of
+/// their jet normals.
 fn joint_normals(
     mesh: &ShellizeMesh,
     normals: &NodeNormals,
@@ -460,23 +453,16 @@ fn joint_normals(
             }
         }
     }
-    let mut shared: HashMap<usize, Vec3> = HashMap::new();
+    let mut shared: Vec<Vec3> = vec![[0.0; 3]; curved.len()];
     for (index, jet) in jets.iter().enumerate() {
         let root = find(&mut sheet, index);
-        let sum = shared.entry(root).or_insert([0.0; 3]);
-        *sum = add(*sum, jet.normal);
+        shared[root] = add(shared[root], jet.normal);
     }
-    curved
+    Ok(curved
         .iter()
         .enumerate()
-        .map(|(index, &face)| {
-            let root = find(&mut sheet, index);
-            let sum = shared.get(&root).copied().ok_or(ShellizeError::Internal {
-                reason: "a curved wall's sheet has no normal",
-            })?;
-            Ok((face, unit(sum)))
-        })
-        .collect()
+        .map(|(index, &face)| (face, unit(shared[find(&mut sheet, index)])))
+        .collect())
 }
 
 /// A second-order estimate of one curved kept face at one of its nodes: the
@@ -653,11 +639,13 @@ impl NodeNormals {
         // A tangent pair completing a right-handed frame with the normal, built
         // on the axis least aligned with it.
         let mut helper = [0.0; 3];
-        let least = (0..3)
-            .min_by(|&left, &right| one_sided[left].abs().total_cmp(&one_sided[right].abs()))
-            .ok_or(ShellizeError::Internal {
-                reason: "a vector has no axes",
-            })?;
+        let least = [1, 2].into_iter().fold(0, |best, axis| {
+            if one_sided[axis].abs() < one_sided[best].abs() {
+                axis
+            } else {
+                best
+            }
+        });
         helper[least] = 1.0;
         let first = unit(cross(one_sided, helper));
         let second = cross(one_sided, first);
