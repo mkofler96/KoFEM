@@ -367,6 +367,7 @@ export function PlaneBasisSection({ body }: { body: Property }) {
 
       <a
         className={styles.linkBtn}
+        style={{ display: "inline-block", marginBottom: 8 }}
         data-testid="plane-theory-link"
         href={PLANE_THEORY_HREF}
         target="_blank"
