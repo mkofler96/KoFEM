@@ -49,9 +49,9 @@
 // hoop direction is the global y axis.
 //
 // Reference: the thin-shell solution of this geometry, not the NAFEMS target.
-// An axisymmetric Kirchhoff shell of the same mid-surface meridian
-// (lib/axisymmetric-shell.mjs, conical frustums, thinShellReference below)
-// gives 87.9 MPa at D, 7.0 % below NAFEMS' 94.5 MPa; Abaqus' axisymmetric
+// An axisymmetric Kirchhoff shell of the same mid-surface meridian (the Rust
+// kofem_fem::axisymmetric_shell on conical frustums, run on thinShell below
+// by web/tests/integration/nafems-le8-thin-shell.test.mjs) gives 87.9 MPa at D, 7.0 % below NAFEMS' 94.5 MPa; Abaqus' axisymmetric
 // SAX2 shells give 90.4 MPa (−4.4 %). KoFEM's facets are Kirchhoff shells, so
 // the thin-shell value is what they converge to; the target stays on the page
 // as context (NAFEMS_TARGET).
@@ -79,7 +79,6 @@
 // which the GUI cannot correct.
 
 import { arc, line, revolvedSectorStep } from "../../gallery/step-revolve.mjs";
-import { hoopStressAtJoint } from "../lib/axisymmetric-shell.mjs";
 import { APP_STEEL } from "../lib/recipe.mjs";
 
 const E = APP_STEEL.young; // MPa
@@ -145,9 +144,11 @@ const midWall = /** @type {[number, number]} */ ([Rc, zB / 2]);
 /** NAFEMS' target for the hoop stress at D (MPa), shown on the page. */
 export const NAFEMS_TARGET = 94.5;
 
-// The mid-surface meridian A → B → D → E for the axisymmetric reference: the
-// normal (s, −c) of lib/axisymmetric-shell.mjs then points out of the vessel,
-// so the internal pressure is positive and ζ = +t/2 is the outer surface.
+// The mid-surface meridian A → B → D → E for the axisymmetric reference
+// (kofem_fem::axisymmetric_shell): its normal (s, −c) then points out of the
+// vessel, so the internal pressure is positive and ζ = +t/2 is the outer
+// surface. D is where segment 1, the knuckle, ends; the reference is
+// extrapolated from frustums of 0.5, 0.25 and 0.125 mm.
 export const thinShell = {
   start: /** @type {[number, number]} */ ([Rc, 0]),
   segments: [
@@ -164,18 +165,12 @@ export const thinShell = {
   young: E,
   poisson: nu,
   pressure: p,
+  joint: 1,
+  frustum: 0.5,
 };
 
-let reference = 0;
-/**
- * The hoop stress at D on the outer surface from the axisymmetric Kirchhoff
- * shell (MPa): frustums of 0.5, 0.25 and 0.125 mm, extrapolated.
- */
-export function thinShellReference() {
-  if (reference === 0)
-    reference = hoopStressAtJoint(thinShell, 1, t / 2, 0.5).extrapolated;
-  return reference;
-}
+/** The thin-shell hoop stress at D on the outer surface (MPa), from thinShell. */
+export const THIN_SHELL_REFERENCE = 87.894;
 
 export default {
   id: "nafems-le8",
@@ -256,7 +251,7 @@ export default {
         unit: "MPa",
       },
       formula: "axisymmetric thin-shell solution",
-      reference: thinShellReference(),
+      reference: THIN_SHELL_REFERENCE,
     },
   },
 };
