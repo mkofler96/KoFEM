@@ -490,12 +490,18 @@ fn tangent_cylinder_and_cap_weld_on_the_mid_surface() {
         let off = (mid - MID_RADIUS).abs();
         assert!(off < 0.01 * PANEL_THICKNESS, "{vertex:?} is {off} mm off");
     }
-    // The ring nodes carry facets of both walls.
+    // The ring nodes stay on the tangent ring and carry facets of both walls.
+    // They are picked within half a 50 mm cell of it.
     let ring: Vec<usize> = (0..shells.vertices.len())
-        .filter(|&node| shells.vertices[node][2].abs() < 1e-9)
+        .filter(|&node| shells.vertices[node][2].abs() < 25.0)
         .collect();
     assert_eq!(ring.len(), 10);
     for node in ring {
+        let height = shells.vertices[node][2].abs();
+        assert!(
+            height < 0.01 * PANEL_THICKNESS,
+            "ring node {node} is {height} mm off the ring"
+        );
         let sources: BTreeSet<i32> = shells
             .triangles
             .iter()
@@ -834,4 +840,200 @@ fn wall_standing_on_a_curved_wall_is_refused() {
         "{error}"
     );
     assert!(error.to_string().contains("curved"), "{error}");
+}
+
+// ── A torus running tangentially into a sphere (NAFEMS LE8's joint D) ─────────
+
+/// The NAFEMS LE8 meridian near D, in the (r, z) half-plane (mm): the knuckle
+/// (a torus of mid radius 62.5 about K) runs tangentially at D into the dished
+/// end (a sphere of mid radius 250 about S), curving the other way. The
+/// geometry is `examples/validation/cases/nafems-le8.mjs`'s.
+const LE8_KNUCKLE: f64 = 62.5;
+const LE8_END: f64 = 250.0;
+const LE8_THICKNESS: f64 = 10.0;
+const LE8_K: [f64; 2] = [187.5, 500.0];
+const LE8_S: [f64; 2] = [0.0, 750.0];
+/// The mid-surface joint circle: r = 150 mm at z = 550 mm.
+const LE8_D: [f64; 2] = [150.0, 550.0];
+/// Azimuth span of the sector (rad).
+const LE8_SECTOR: f64 = PI / 9.0;
+
+/// A 20° sector of the LE8 wall around D, with cells of about 10/`refinement`
+/// mm: the knuckle's last 36.87° (40 mm of meridian) up to D, then 40 mm of
+/// the end past it, 4·`refinement` cells each, and 5·`refinement` cells round
+/// the 52 mm arc of D. Two layers through the 10 mm wall; w runs out of the vessel, v
+/// along the meridian towards the pole. Faces: 1 outer knuckle, 2 outer end,
+/// 3 inner knuckle, 4 inner end, 5…8 the cuts.
+fn le8_joint(refinement: usize) -> (ShellizeMesh, usize) {
+    let meridian = 4 * refinement;
+    let around = 5 * refinement;
+    let cells = [2, around, 2 * meridian];
+    // Angle of K→D from the +r axis, and the end's polar angle at D from −z.
+    let knuckle_d = (0.8f64).atan2(-0.6);
+    let end_d = (0.6f64).asin();
+    let knuckle_span = 40.0 / LE8_KNUCKLE;
+    let end_span = 40.0 / LE8_END;
+    let mesh = mapped_mesh(
+        cells,
+        |_| true,
+        |[layer, around_index, along]| {
+            let off = LE8_THICKNESS * (layer as f64 / 2.0 - 0.5);
+            let azimuth = LE8_SECTOR * (1.0 - around_index as f64 / around as f64);
+            let (ring, height) = if along <= meridian {
+                let angle = knuckle_d - knuckle_span * (1.0 - along as f64 / meridian as f64);
+                let rho = LE8_KNUCKLE + off;
+                (LE8_K[0] + rho * angle.cos(), LE8_K[1] + rho * angle.sin())
+            } else {
+                let polar = end_d - end_span * (along - meridian) as f64 / meridian as f64;
+                let rho = LE8_END - off;
+                (LE8_S[0] + rho * polar.sin(), LE8_S[1] - rho * polar.cos())
+            };
+            [ring * azimuth.cos(), ring * azimuth.sin(), height]
+        },
+        |corners| {
+            let end = corners.iter().any(|corner| corner[2] > meridian);
+            if all(corners, 2, 0) {
+                5
+            } else if all(corners, 2, cells[2]) {
+                6
+            } else if all(corners, 1, 0) {
+                7
+            } else if all(corners, 1, cells[1]) {
+                8
+            } else if all(corners, 0, cells[0]) {
+                if end {
+                    2
+                } else {
+                    1
+                }
+            } else if end {
+                4
+            } else {
+                3
+            }
+        },
+    );
+    (mesh, around)
+}
+
+/// The largest distance of a shell joint node from the exact mid-surface
+/// joint circle, over the `around + 1` joint nodes of the sector.
+fn le8_joint_error(refinement: usize) -> f64 {
+    let (mesh, around) = le8_joint(refinement);
+    let shells = extract(&mesh).expect("extraction");
+    let kept: BTreeSet<i32> = shells.walls.iter().map(|wall| wall.keep).collect();
+    assert_eq!(kept, BTreeSet::from([1, 2]), "{:?}", shells.walls);
+    (0..=around)
+        .map(|index| {
+            let azimuth = LE8_SECTOR * (1.0 - index as f64 / around as f64);
+            let exact = [LE8_D[0] * azimuth.cos(), LE8_D[0] * azimuth.sin(), LE8_D[1]];
+            shells
+                .vertices
+                .iter()
+                .map(|vertex| length(sub(*vertex, exact)))
+                .fold(f64::INFINITY, f64::min)
+        })
+        .fold(0.0, f64::max)
+}
+
+/// KOF-528: at a tangent joint the two walls share one normal, so the joint
+/// node lands on the exact mid-surface joint, with an error that falls as h²
+/// (a node offset along a one-sided normal lands ≈ 0.038·h past D instead).
+#[test]
+fn tangent_torus_and_sphere_joint_lands_on_the_mid_surface_joint() {
+    let refinements = [1, 2, 4];
+    let errors = refinements.map(le8_joint_error);
+    for (refinement, error) in refinements.iter().zip(errors) {
+        let size = 10.0 / *refinement as f64;
+        eprintln!(
+            "h = {size} mm: joint node {error:.5} mm off, {:.5}·h",
+            error / size
+        );
+    }
+    for pair in errors.windows(2) {
+        let order = (pair[0] / pair[1]).log2();
+        eprintln!("observed order {order:.2}");
+        assert!(order > 1.8, "joint error {errors:?} does not fall as h²");
+    }
+}
+
+// ── A fold between two curved walls ───────────────────────────────────────────
+
+/// Half the distance between the two arcs' centres of the pointed arch.
+const ARCH_OFFSET: f64 = 50.0 * std::f64::consts::FRAC_1_SQRT_2;
+
+/// A pointed arch of 2 mm sheet, 40 mm wide (y): two 45° arcs of mid radius
+/// 50 mm about centres (∓35.36, 0) in the xz plane, mirror images in x = 0,
+/// meeting at the apex in a 90° fold. Faces: 1 right arc outer, 2 left arc
+/// outer, 3 right arc inner, 4 left arc inner, 5, 6 the feet, 7 y = 0,
+/// 8 y = 40.
+fn pointed_arch() -> ShellizeMesh {
+    let arc = 8;
+    let cells = [2, 4, 2 * arc];
+    mapped_mesh(
+        cells,
+        |_| true,
+        |[layer, around, along]| {
+            let rho = S_RADIUS + SHEET * (layer as f64 / 2.0 - 0.5);
+            let width = 10.0 * around as f64;
+            // Each layer's arc ends where it crosses the mirror plane x = 0.
+            let apex = (ARCH_OFFSET / rho).acos();
+            if along <= arc {
+                let angle = apex - PI / 4.0 * (1.0 - along as f64 / arc as f64);
+                [-ARCH_OFFSET + rho * angle.cos(), width, rho * angle.sin()]
+            } else {
+                let angle = apex - PI / 4.0 * (along - arc) as f64 / arc as f64;
+                [ARCH_OFFSET - rho * angle.cos(), width, rho * angle.sin()]
+            }
+        },
+        |corners| {
+            let left = corners.iter().any(|corner| corner[2] > arc);
+            if all(corners, 2, 0) {
+                5
+            } else if all(corners, 2, cells[2]) {
+                6
+            } else if all(corners, 1, 0) {
+                7
+            } else if all(corners, 1, cells[1]) {
+                8
+            } else if all(corners, 0, cells[0]) {
+                if left {
+                    2
+                } else {
+                    1
+                }
+            } else if left {
+                4
+            } else {
+                3
+            }
+        },
+    )
+}
+
+/// A genuine fold keeps both walls' own mid-surfaces: the apex nodes land
+/// where the two mid arcs cross, x = 0, z = √(50² − 35.36²). One normal
+/// shared by both walls would put them t/2·(1 − cos 45°) ≈ 0.29 mm off.
+#[test]
+fn fold_between_curved_walls_keeps_both_mid_surfaces() {
+    let mesh = pointed_arch();
+    let shells = extract(&mesh).expect("extraction");
+    let kept: BTreeSet<i32> = shells.walls.iter().map(|wall| wall.keep).collect();
+    assert!(
+        kept == BTreeSet::from([1, 2]) || kept == BTreeSet::from([3, 4]),
+        "{:?}",
+        shells.walls
+    );
+    let apex_height = (S_RADIUS * S_RADIUS - ARCH_OFFSET * ARCH_OFFSET).sqrt();
+    let apex: Vec<&Vec3> = shells
+        .vertices
+        .iter()
+        .filter(|vertex| vertex[0].abs() < SHEET)
+        .collect();
+    assert_eq!(apex.len(), 5, "{apex:?}");
+    for vertex in apex {
+        let off = vertex[0].hypot(vertex[2] - apex_height);
+        eprintln!("apex node {vertex:?}: {off:.5} mm off");
+        assert!(off < 0.05 * SHEET, "{vertex:?} is {off} mm off the fold");
+    }
 }
