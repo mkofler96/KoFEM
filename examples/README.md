@@ -15,6 +15,7 @@ Every example model lives here, and only here.
 | `shell-coupling/` | Dev script: the crane holder as shells coupled to solids; run by `just test-web`                                                   |
 | `topopt-shell/`   | Dev scripts: shell and coupled shell/solid topology optimization (KOF-237)                                                         |
 | `dataset/`        | Gitignored: the files too large for git, fetched from the example dataset (below)                                                  |
+| `simulations/`    | Recipes and generator of the dataset's simulations (below)                                                                         |
 
 "Add or change an example" means `gallery/` — see `AGENTS.md`.
 
@@ -47,3 +48,21 @@ Record where each model comes from and its license in the dataset's card
 (`examples/dataset/README.md`, uploaded with the files). Removing a file from
 the dataset is a commit like any other, and the pin keeps older checkouts on
 the commit they name.
+
+## The dataset's simulations
+
+`simulations/` builds the dataset's KoFEM simulations from their recipes, the
+way a user builds them in the app (`validation/lib/pipeline.mjs`), into
+`dataset/simulations/<model>/<id>/`: the analysis (`.vtu`), the geometry after
+its splits (`.model.step`) and `summary.json`, the mesh and the solved numbers.
+One model can have several simulations side by side, for example one per
+meshing strategy (`simulations/winkel.mjs`).
+
+```bash
+cd web && bun run examples:generate-simulations
+```
+
+Then publish and pin them as above. `just check-simulations` rebuilds them
+and fails when a number leaves its band around the pinned `summary.json`;
+the Dataset simulations workflow runs it every night and on pull requests
+that change the simulations.

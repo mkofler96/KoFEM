@@ -90,6 +90,10 @@ pin-dataset revision="main":
     bun scripts/example-dataset.mjs pin "$1"
     just fetch-dataset
 
+# Rebuild the dataset's simulations and compare them with the pinned ones.
+check-simulations: _wasm fetch-dataset
+    cd web && bun ../examples/simulations/generate.mjs --check
+
 # The C++ engine (fetched) and the Rust module (built) under web/src/wasm.
 _wasm:
     cd web && bun run wasm:prepare

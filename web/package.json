@@ -27,6 +27,7 @@
     "validate:oracle": "bun ../examples/validation/oracle.mjs",
     "examples:generate-crane-shell": "bun ../examples/unvalidated/crane-hook/generate-crane-shell.mjs",
     "examples:generate-mbb-topopt": "bun ../examples/gallery/generate-mbb-topopt.mjs",
+    "examples:generate-simulations": "bun ../examples/simulations/generate.mjs",
     "coverage:report": "nyc report && bun scripts/coverage-dead-code.ts",
     "capture:tutorial": "playwright test -c playwright.capture.config.ts tutorial-capture.spec.ts",
     "capture:readme": "playwright test -c playwright.capture.config.ts example-load.spec.ts",

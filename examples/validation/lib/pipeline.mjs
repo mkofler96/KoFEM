@@ -78,6 +78,10 @@ import { buildShellEngineInputs } from "../../../web/src/lib/solve/shell.ts";
 import { solveShellInRust } from "../../../web/src/lib/solve/shellRust.ts";
 import { optimizeSolidInRust } from "../../../web/src/lib/solve/topOptRust.ts";
 import { modelShellRim } from "../../../web/src/lib/shellRim.ts";
+import {
+  propertiesAfterEdit,
+  solidMaxSizes,
+} from "../../../web/src/lib/regions.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ENGINE = join(here, "../../../web/src/wasm/pkg");
@@ -230,6 +234,17 @@ export async function buildFromRecipe(
   const mesher = await freshEngine();
   let stepBytes = new TextEncoder().encode(stepText);
   let tess = loadGeometry(mesher, stepBytes, `${where}: import`);
+  // The store's property table: an import makes every solid a body of its
+  // own; a split maps it as applyGeometryEdit does, the pieces of a split body
+  // staying regions of it, connected at the cut (KOF-257).
+  let cadProperties = Array.from(
+    { length: Math.max(1, tess.bodyCount) },
+    (_, i) => ({
+      id: i + 1,
+      materialId: 1,
+      discretization: recipe.discretization.kind,
+    }),
+  );
 
   // ── Splits (the worker's handleSplitGeometry) ──────────────────────────────
   recipe.splits.forEach((split, i) => {
@@ -247,17 +262,26 @@ export async function buildFromRecipe(
     engineCall(mesher, `${at}: reloading the geometry`, () =>
       mesher.tessellate_step(stepBytes, TESSELLATE),
     ); // reloadForEdit
-    const { bytes } = engineCall(mesher, `${at}: split_geometry`, () =>
-      mesher.split_geometry(
-        JSON.stringify({
-          mode: split.mode,
-          ...plane,
-          ...(split.mode === "faces" ? { faceIds } : {}),
-        }),
-      ),
+    const { bytes, bodySources } = engineCall(
+      mesher,
+      `${at}: split_geometry`,
+      () =>
+        mesher.split_geometry(
+          JSON.stringify({
+            mode: split.mode,
+            ...plane,
+            ...(split.mode === "faces" ? { faceIds } : {}),
+          }),
+        ),
     );
     stepBytes = bytes;
     tess = loadGeometry(mesher, stepBytes, at);
+    const sources = Array.from(bodySources);
+    if (sources.length !== Math.max(1, tess.bodyCount))
+      throw new Error(
+        `${at}: split_geometry reports ${sources.length} body sources for ${tess.bodyCount} bodies`,
+      );
+    cadProperties = propertiesAfterEdit(cadProperties, sources, "regions");
   });
 
   // ── Mesh (the worker's handleVolumeMesh) ───────────────────────────────────
@@ -277,6 +301,39 @@ export async function buildFromRecipe(
       size: local.size,
     };
   });
+  // Region sizes (KOF-257), typed into a region's row of the Mesh step: the
+  // region is the solid a picked face belongs to.
+  const regionSizes = {};
+  (recipe.mesh.regionSizes ?? []).forEach((region, k) => {
+    const at = `${where}: mesh.regionSizes[${k}]`;
+    if (!(region.size > 0) || region.size < minElementSize)
+      throw new Error(
+        `${at}: size ${region.size} mm must be positive and at least the min element size ${minElementSize} mm`,
+      );
+    region.faces.forEach((f, j) => {
+      const face = resolveOnTessellation(f.at, tess, `${at}.faces[${j}]`);
+      const solid = tess.bodyIds[tess.faceIds.indexOf(face)];
+      if (
+        regionSizes[solid] !== undefined &&
+        regionSizes[solid] !== region.size
+      )
+        throw new Error(
+          `${at}.faces[${j}]: region ${solid} already has the size ${regionSizes[solid]} mm`,
+        );
+      regionSizes[solid] = region.size;
+    });
+  });
+  cadProperties = cadProperties.map((p) =>
+    regionSizes[p.id] === undefined
+      ? p
+      : { ...p, maxElementSize: String(regionSizes[p.id]) },
+  );
+  const solidSizes = solidMaxSizes(
+    cadProperties.map((p) => p.id),
+    regionSizes,
+    maxElementSize,
+  );
+
   // The recipe's element type applies to every CAD body: with Shell, the
   // engine builds the mid-surface from the CAD faces where they pair
   // (KOF-498), and storedMesh idealises the rest, as the worker does.
@@ -295,6 +352,7 @@ export async function buildFromRecipe(
           max_element_size: maxElementSize,
           min_element_size: minElementSize,
           ...shellMeshOptions(shellBodyIds),
+          ...(solidSizes ? { solid_max_sizes: solidSizes } : {}),
           ...(localSizes.length > 0
             ? {
                 face_max_sizes: localSizes.flatMap(({ faceIds, size }) =>
@@ -316,11 +374,7 @@ export async function buildFromRecipe(
       `${where}: Netgen reports ${dto.overlaps.length} surface-mesh overlaps — the app would ask the user to repair the geometry`,
     );
   mesher.free_geometry_cache();
-  const bodyProperties = bodyIds.map((bodyId) => ({
-    id: bodyId,
-    materialId: 1,
-    discretization: recipe.discretization.kind,
-  }));
+  const bodyProperties = cadProperties;
   const stored = storedMesh(
     dto,
     { properties: bodyProperties, shellBodyIds },
