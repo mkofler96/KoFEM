@@ -204,7 +204,8 @@ export default {
       "Internal pressure 1 MPa: −1 MPa on the outer faces of the three walls.",
     measured:
       "σyy on the outer (top) surface at D on the cut θ = 0, read with a probe: the hoop stress.",
-    source: "NAFEMS TNSB Rev. 3 (1990), test LE8",
+    source:
+      "NAFEMS TNSB Rev. 3 (1990), test LE8, solved as a Kirchhoff shell of revolution",
   },
   recipe: {
     step: () =>
@@ -254,7 +255,7 @@ export default {
         at: at(onKD(Rk + ho), 0),
         unit: "MPa",
       },
-      formula: "Axisymmetric thin-shell solution",
+      formula: "axisymmetric thin-shell solution",
       reference: thinShellReference(),
     },
   },
