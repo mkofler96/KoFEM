@@ -19,6 +19,7 @@
 
 pub mod amg;
 pub mod assembly;
+pub mod boundary_summary;
 pub mod cg;
 pub mod constraints;
 pub mod contact;
@@ -53,6 +54,7 @@ pub mod sparse;
 pub mod static_solve;
 pub mod stress;
 pub mod surface;
+pub mod tet_quality;
 pub mod thermal;
 pub mod tie;
 pub mod topology;
@@ -62,6 +64,10 @@ pub use amg::{
     AmgSettings, LevelInfo, NodeBlock, Preconditioner, SmoothedAggregation, SymmetricGaussSeidel,
 };
 pub use assembly::assemble_stiffness;
+pub use boundary_summary::{
+    force_summary, moment_summary, pressure_summary, selected_area, ForceSummary, MomentSummary,
+    PressureSummary, SelectedArea,
+};
 pub use cg::{solve_pcg, solve_pcg_with, CgOutcome, CgSettings, PcgRun, PcgStatus, StoppingRule};
 pub use constraints::{apply_dirichlet, eliminate_dirichlet, Dirichlet, EliminatedEntries};
 pub use count::{count_as_f64, index_as_u32};
@@ -108,6 +114,7 @@ pub use static_solve::{
 };
 pub use stress::{corner_stress_tensors, stress_tensors, von_mises};
 pub use surface::{BoundaryFaces, SurfaceLoadKind, SurfaceLoadReport};
+pub use tet_quality::{tet_quality, TetQuality};
 pub use thermal::{
     corner_stress_tensors_thermal, thermal_load, thermal_strain_at_centre,
     thermal_strains_at_centres,
