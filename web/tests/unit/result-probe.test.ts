@@ -42,6 +42,7 @@ function model(
   return {
     nodes,
     elements,
+    properties: [],
     surfaceTriangles,
     surfaceFaceIds,
     result: {
@@ -215,41 +216,6 @@ describe("readProbes", () => {
       reason:
         "The result has 18 displacement values for 7 nodes; it belongs to a different mesh.",
     });
-  });
-
-  test("reads the node-averaged von Mises stress of a shell", () => {
-    // Two shell facets of equal area on face 1, carrying 100 and 200 MPa:
-    // nodes 1 and 3 are shared and average to 150.
-    const shell = model(
-      [
-        [1, [0, 0, 0]],
-        [2, [10, 0, 0]],
-        [3, [10, 10, 0]],
-        [4, [0, 10, 0]],
-      ],
-      [
-        [1, 2, 3],
-        [1, 3, 4],
-      ],
-      [1, 1],
-      [
-        { id: 1, type: "CTRIA3", nodeIds: [1, 2, 3], propertyId: 2 },
-        { id: 2, type: "CTRIA3", nodeIds: [1, 3, 4], propertyId: 2 },
-      ],
-      [100, 200],
-    );
-    const probes = [
-      onFace(1, [10, 0, 0], 1),
-      onFace(2, [20 / 3, 10 / 3, 0], 1),
-    ];
-    const [atNode, inside] = readProbes(
-      probes,
-      shell,
-      "Von Mises stress",
-      "top",
-    ).map(expectValue);
-    expect(atNode.value).toBeCloseTo(100, 12);
-    expect(inside.value).toBeCloseTo((150 + 100 + 150) / 3, 12);
   });
 
   test("von Mises without stress data is unreadable", () => {

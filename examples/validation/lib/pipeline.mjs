@@ -635,6 +635,7 @@ export async function buildFromRecipe(
   const fe = evaluateProbe(probe, {
     nodes,
     elements,
+    properties,
     surfaceTriangles,
     surfaceFaceIds,
     result,
@@ -966,7 +967,7 @@ function resolvedProbe(p, cadFaceIds) {
  * then divided by `divideBy` when the probe has one.
  *
  * @param {{spec: object, divideBy?: number}} probe
- * @param {{nodes, elements, surfaceTriangles, surfaceFaceIds, result}} model
+ * @param {{nodes, elements, properties, surfaceTriangles, surfaceFaceIds, result}} model
  */
 export function evaluateProbe(probe, model) {
   const { spec } = probe;
@@ -1055,6 +1056,7 @@ export function evaluateProbe(probe, model) {
       { displacements: result.displacements, vonMises: result.vonMises },
       nodes,
       model.elements,
+      model.properties,
     );
     if (!nodal)
       throw new Error("probe: the solve returned no von Mises stress");
@@ -1075,6 +1077,7 @@ export function nodalVonMises(build) {
     },
     build.nodes,
     build.elements,
+    build.properties,
   );
   if (!nodal)
     throw new Error(`${build.id}: the solve returned no von Mises stress`);

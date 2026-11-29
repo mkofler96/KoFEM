@@ -16,6 +16,7 @@ import type { Vec3 } from "../../lib/cadFaceProperties";
 import { planeBasisLabel } from "../../lib/planeModel";
 import { frameAbout, offsetRange } from "../../lib/planeSection";
 import { runPlaneMesh } from "../../lib/volumeMesh";
+import { PLANE_THEORY_HREF } from "../../lib/siteLinks";
 import { tessellationBounds } from "../../lib/cadFaces";
 import { useT } from "../../i18n/useLocale";
 import { planeMessages } from "../../i18n/messages/plane";
@@ -364,6 +365,15 @@ export function PlaneBasisSection({ body }: { body: Property }) {
         </div>
       )}
 
+      <a
+        className={styles.linkBtn}
+        data-testid="plane-theory-link"
+        href={PLANE_THEORY_HREF}
+        target="_blank"
+        rel="noopener"
+      >
+        {text.learnMore}
+      </a>
       <label className={styles.formRow}>
         <span className={styles.formLabel}>{thicknessLabel}</span>
         <input

@@ -5,8 +5,8 @@
 //! written in area coordinates (L1, L2, L3). On a straight-sided triangle
 //! ∂Li/∂x = bi/2A and ∂Li/∂y = ci/2A are constant, so the 3-node triangle's
 //! strain is constant and the 6-node triangle's is linear; the 3-point rule
-//! at the edge midpoints of the area-coordinate triangle integrates `BᵀDB` of
-//! the 6-node triangle exactly.
+//! at area coordinates (2/3, 1/6, 1/6) and its permutations integrates `BᵀDB`
+//! of the 6-node triangle exactly.
 
 use crate::plane::mesh::PlaneMesh;
 

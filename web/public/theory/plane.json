@@ -1,0 +1,539 @@
+{
+  "sourceRevision": "7bb508ff53641cccc4da37a45f0e067d82ce6020",
+  "femModule": "fem-eed6ff3a8950",
+  "recordedAt": "2026-11-29T14:16:30.979Z",
+  "material": {
+    "young": 210000,
+    "poisson": 0.3,
+    "thickness": 5
+  },
+  "kirsch": {
+    "hole": 10,
+    "outer": 100,
+    "tension": 100,
+    "grading": 12,
+    "runs": [
+      {
+        "order": 2,
+        "cells": [
+          24,
+          32
+        ],
+        "triangles": 1536,
+        "dofs": 6370,
+        "hoopAtTop": 297.9135334575843,
+        "hoopAtSide": -98.28123675998575,
+        "ezzAtTop": -0.00042753738687446635,
+        "szzAtTop": 0,
+        "displacementError": 0.00008700785638850051
+      },
+      {
+        "order": 1,
+        "cells": [
+          96,
+          128
+        ],
+        "triangles": 24576,
+        "dofs": 25026,
+        "hoopAtTop": 292.7864544092453,
+        "hoopAtSide": -94.86424902070488,
+        "ezzAtTop": -0.0004226548820468415,
+        "szzAtTop": 0,
+        "displacementError": 0.00014585440968085763
+      },
+      {
+        "order": 2,
+        "cells": [
+          6,
+          8
+        ],
+        "triangles": 96,
+        "dofs": 442,
+        "hoopAtTop": 282.659732265702,
+        "hoopAtSide": -85.98294498590306,
+        "ezzAtTop": -0.0004220646794152121,
+        "szzAtTop": 0,
+        "displacementError": 0.0023057534140089367
+      },
+      {
+        "order": 2,
+        "cells": [
+          12,
+          16
+        ],
+        "triangles": 384,
+        "dofs": 1650,
+        "hoopAtTop": 293.4756928318099,
+        "hoopAtSide": -94.66384451085608,
+        "ezzAtTop": -0.0004257079930523028,
+        "szzAtTop": 0,
+        "displacementError": 0.00042240461397314807
+      }
+    ]
+  },
+  "lame": {
+    "inner": 50,
+    "outer": 100,
+    "pressure": 10,
+    "grading": 3,
+    "runs": [
+      {
+        "idealisation": "plane_strain",
+        "order": 2,
+        "poisson": 0.3,
+        "cells": [
+          16,
+          32
+        ],
+        "triangles": 1024,
+        "dofs": 4290,
+        "hoop": 16.667380576844295,
+        "radial": -10.006484273873664,
+        "szz": 1.9982688908911894,
+        "ezz": 0,
+        "ur": 0.004538030247550877
+      },
+      {
+        "idealisation": "plane_strain",
+        "order": 1,
+        "poisson": 0.3,
+        "cells": [
+          32,
+          64
+        ],
+        "triangles": 4096,
+        "dofs": 4290,
+        "hoop": 16.435304528296733,
+        "radial": -9.768582813299314,
+        "szz": 2.000016514499225,
+        "ezz": 0,
+        "ur": 0.004537752927054702
+      },
+      {
+        "idealisation": "plane_stress",
+        "order": 2,
+        "poisson": 0.3,
+        "cells": [
+          16,
+          32
+        ],
+        "triangles": 1024,
+        "dofs": 4290,
+        "hoop": 16.667732380688168,
+        "radial": -10.006220689158502,
+        "szz": 0,
+        "ezz": -0.00000951644527361381,
+        "ur": 0.004680884823800219
+      }
+    ]
+  },
+  "locking": {
+    "length": 100,
+    "height": 10,
+    "load": -2000,
+    "cylinder": [
+      {
+        "idealisation": "plane_strain",
+        "order": 1,
+        "poisson": 0.3,
+        "cells": [
+          32,
+          64
+        ],
+        "triangles": 4096,
+        "dofs": 4290,
+        "hoop": 16.435304528296733,
+        "radial": -9.768582813299314,
+        "szz": 2.000016514499225,
+        "ezz": 0,
+        "ur": 0.004537752927054702
+      },
+      {
+        "idealisation": "plane_strain",
+        "order": 2,
+        "poisson": 0.3,
+        "cells": [
+          16,
+          32
+        ],
+        "triangles": 1024,
+        "dofs": 4290,
+        "hoop": 16.667380576844295,
+        "radial": -10.006484273873664,
+        "szz": 1.9982688908911894,
+        "ezz": 0,
+        "ur": 0.004538030247550877
+      },
+      {
+        "idealisation": "plane_strain",
+        "order": 1,
+        "poisson": 0.45,
+        "cells": [
+          32,
+          64
+        ],
+        "triangles": 4096,
+        "dofs": 4290,
+        "hoop": 16.434406635893094,
+        "radial": -9.76814225145824,
+        "szz": 2.9998189729956843,
+        "ezz": 0,
+        "ur": 0.004715701531028696
+      },
+      {
+        "idealisation": "plane_strain",
+        "order": 2,
+        "poisson": 0.45,
+        "cells": [
+          16,
+          32
+        ],
+        "triangles": 1024,
+        "dofs": 4290,
+        "hoop": 16.666315888278028,
+        "radial": -10.007796395037545,
+        "szz": 2.9963337719582173,
+        "ezz": 0,
+        "ur": 0.004716422940461157
+      },
+      {
+        "idealisation": "plane_strain",
+        "order": 1,
+        "poisson": 0.49,
+        "cells": [
+          32,
+          64
+        ],
+        "triangles": 4096,
+        "dofs": 4290,
+        "hoop": 16.43393464682967,
+        "radial": -9.767960372080779,
+        "szz": 3.2663273946269564,
+        "ezz": 0,
+        "ur": 0.004751010614185866
+      },
+      {
+        "idealisation": "plane_strain",
+        "order": 2,
+        "poisson": 0.49,
+        "cells": [
+          16,
+          32
+        ],
+        "triangles": 1024,
+        "dofs": 4290,
+        "hoop": 16.665927496278442,
+        "radial": -10.008633114770618,
+        "szz": 3.262074246938834,
+        "ezz": 0,
+        "ur": 0.004751934144147961
+      },
+      {
+        "idealisation": "plane_strain",
+        "order": 1,
+        "poisson": 0.499,
+        "cells": [
+          32,
+          64
+        ],
+        "triangles": 4096,
+        "dofs": 4290,
+        "hoop": 16.433799638172104,
+        "radial": -9.767912555770863,
+        "szz": 3.3262776541182193,
+        "ezz": 0,
+        "ur": 0.004758248073919035
+      },
+      {
+        "idealisation": "plane_strain",
+        "order": 2,
+        "poisson": 0.499,
+        "cells": [
+          16,
+          32
+        ],
+        "triangles": 1024,
+        "dofs": 4290,
+        "hoop": 16.665830991096982,
+        "radial": -10.008891892186966,
+        "szz": 3.3218126103560977,
+        "ezz": 0,
+        "ur": 0.004759224530330359
+      },
+      {
+        "idealisation": "plane_strain",
+        "order": 1,
+        "poisson": 0.4999,
+        "cells": [
+          32,
+          64
+        ],
+        "triangles": 4096,
+        "dofs": 4290,
+        "hoop": 16.43378456386563,
+        "radial": -9.767907304378241,
+        "szz": 3.3322720420177454,
+        "ezz": 0,
+        "ur": 0.004758957719775747
+      },
+      {
+        "idealisation": "plane_strain",
+        "order": 2,
+        "poisson": 0.4999,
+        "cells": [
+          16,
+          32
+        ],
+        "triangles": 1024,
+        "dofs": 4290,
+        "hoop": 16.665821124533977,
+        "radial": -10.0089197345078,
+        "szz": 3.3277850048740865,
+        "ezz": 0,
+        "ur": 0.004759939434487643
+      }
+    ],
+    "strip": [
+      {
+        "order": 1,
+        "poisson": 0.3,
+        "diagonals": "alternating",
+        "cells": [
+          40,
+          8
+        ],
+        "triangles": 640,
+        "dofs": 738,
+        "tipDeflection": -6.429142179611723
+      },
+      {
+        "order": 1,
+        "poisson": 0.3,
+        "diagonals": "uniform",
+        "cells": [
+          40,
+          8
+        ],
+        "triangles": 640,
+        "dofs": 738,
+        "tipDeflection": -6.2686199567279965
+      },
+      {
+        "order": 2,
+        "poisson": 0.3,
+        "diagonals": "alternating",
+        "cells": [
+          20,
+          4
+        ],
+        "triangles": 160,
+        "dofs": 738,
+        "tipDeflection": -6.952315977152093
+      },
+      {
+        "order": 2,
+        "poisson": 0.3,
+        "diagonals": "alternating",
+        "cells": [
+          80,
+          8
+        ],
+        "triangles": 1280,
+        "dofs": 5474,
+        "tipDeflection": -6.967025825166957
+      },
+      {
+        "order": 1,
+        "poisson": 0.45,
+        "diagonals": "alternating",
+        "cells": [
+          40,
+          8
+        ],
+        "triangles": 640,
+        "dofs": 738,
+        "tipDeflection": -5.59854139051935
+      },
+      {
+        "order": 1,
+        "poisson": 0.45,
+        "diagonals": "uniform",
+        "cells": [
+          40,
+          8
+        ],
+        "triangles": 640,
+        "dofs": 738,
+        "tipDeflection": -5.030538470140925
+      },
+      {
+        "order": 2,
+        "poisson": 0.45,
+        "diagonals": "alternating",
+        "cells": [
+          20,
+          4
+        ],
+        "triangles": 160,
+        "dofs": 738,
+        "tipDeflection": -6.003448617653322
+      },
+      {
+        "order": 2,
+        "poisson": 0.45,
+        "diagonals": "alternating",
+        "cells": [
+          80,
+          8
+        ],
+        "triangles": 1280,
+        "dofs": 5474,
+        "tipDeflection": -6.069421053954471
+      },
+      {
+        "order": 1,
+        "poisson": 0.49,
+        "diagonals": "alternating",
+        "cells": [
+          40,
+          8
+        ],
+        "triangles": 640,
+        "dofs": 738,
+        "tipDeflection": -5.247067581141762
+      },
+      {
+        "order": 1,
+        "poisson": 0.49,
+        "diagonals": "uniform",
+        "cells": [
+          40,
+          8
+        ],
+        "triangles": 640,
+        "dofs": 738,
+        "tipDeflection": -3.3260318235330257
+      },
+      {
+        "order": 2,
+        "poisson": 0.49,
+        "diagonals": "alternating",
+        "cells": [
+          20,
+          4
+        ],
+        "triangles": 160,
+        "dofs": 738,
+        "tipDeflection": -5.643558043903631
+      },
+      {
+        "order": 2,
+        "poisson": 0.49,
+        "diagonals": "alternating",
+        "cells": [
+          80,
+          8
+        ],
+        "triangles": 1280,
+        "dofs": 5474,
+        "tipDeflection": -5.764127642779039
+      },
+      {
+        "order": 1,
+        "poisson": 0.499,
+        "diagonals": "alternating",
+        "cells": [
+          40,
+          8
+        ],
+        "triangles": 640,
+        "dofs": 738,
+        "tipDeflection": -5.148880382052509
+      },
+      {
+        "order": 1,
+        "poisson": 0.499,
+        "diagonals": "uniform",
+        "cells": [
+          40,
+          8
+        ],
+        "triangles": 640,
+        "dofs": 738,
+        "tipDeflection": -0.8565450336514528
+      },
+      {
+        "order": 2,
+        "poisson": 0.499,
+        "diagonals": "alternating",
+        "cells": [
+          20,
+          4
+        ],
+        "triangles": 160,
+        "dofs": 738,
+        "tipDeflection": -5.543919449896417
+      },
+      {
+        "order": 2,
+        "poisson": 0.499,
+        "diagonals": "alternating",
+        "cells": [
+          80,
+          8
+        ],
+        "triangles": 1280,
+        "dofs": 5474,
+        "tipDeflection": -5.691272873478432
+      },
+      {
+        "order": 1,
+        "poisson": 0.4999,
+        "diagonals": "alternating",
+        "cells": [
+          40,
+          8
+        ],
+        "triangles": 640,
+        "dofs": 738,
+        "tipDeflection": -5.138432491067969
+      },
+      {
+        "order": 1,
+        "poisson": 0.4999,
+        "diagonals": "uniform",
+        "cells": [
+          40,
+          8
+        ],
+        "triangles": 640,
+        "dofs": 738,
+        "tipDeflection": -0.19737459543704425
+      },
+      {
+        "order": 2,
+        "poisson": 0.4999,
+        "diagonals": "alternating",
+        "cells": [
+          20,
+          4
+        ],
+        "triangles": 160,
+        "dofs": 738,
+        "tipDeflection": -5.533119171906284
+      },
+      {
+        "order": 2,
+        "poisson": 0.4999,
+        "diagonals": "alternating",
+        "cells": [
+          80,
+          8
+        ],
+        "triangles": 1280,
+        "dofs": 5474,
+        "tipDeflection": -5.683897702861723
+      }
+    ]
+  }
+}

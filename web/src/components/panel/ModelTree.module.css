@@ -112,7 +112,7 @@
 .detail {
   flex-shrink: 0;
   font-size: 11px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 

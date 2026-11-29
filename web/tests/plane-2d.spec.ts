@@ -82,6 +82,11 @@ async function choosePlaneStress(page: Page): Promise<void> {
   await openBody(page, 1);
   await page.getByTestId("body-type-1").selectOption("planeStress");
   await expect(page.getByTestId("plane-basis-prompt")).toBeVisible();
+  // The assumptions are the Theory Guide's to explain (KOF-524).
+  await expect(page.getByTestId("plane-theory-link")).toHaveAttribute(
+    "href",
+    "/theory/solid-mechanics/plane-stress-and-plane-strain/",
+  );
 }
 
 async function meshIt(page: Page): Promise<void> {

@@ -87,7 +87,7 @@ button.rowShown:hover:not(:disabled) {
 }
 
 .rowPending {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 
 .rowMain,

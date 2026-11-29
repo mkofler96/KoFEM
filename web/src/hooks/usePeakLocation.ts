@@ -19,6 +19,7 @@ export function usePeakLocation(): PeakReading | null {
   const { ready, error } = useFemModule();
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
   const result = useModelStore((s) => s.result);
   const resultType = useModelStore((s) => s.resultType);
   const shellSurface = useModelStore((s) => s.shellSurface);
@@ -36,6 +37,7 @@ export function usePeakLocation(): PeakReading | null {
         resultType,
         nodes,
         elements,
+        properties,
         shellSurface,
       );
       if (!values) return null;
@@ -61,6 +63,7 @@ export function usePeakLocation(): PeakReading | null {
     error,
     nodes,
     elements,
+    properties,
     result,
     resultType,
     shellSurface,

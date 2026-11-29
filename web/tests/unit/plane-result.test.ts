@@ -3,15 +3,12 @@
 
 // The out-of-plane result of a 2D model (KOF-522): σzz under plane strain,
 // εzz under plane stress, read from the plane solve's corner states and
-// plotted node-averaged like the stress components. A result offers the
-// field of its own idealisation only.
+// plotted node-averaged like the stress components
+// (integration/plane-result.test.mjs). A result offers the field of its own
+// idealisation only.
 
 import { describe, expect, test } from "bun:test";
-import {
-  nodalResultValues,
-  resultTypesOf,
-  resultUnit,
-} from "../../src/lib/resultField";
+import { resultTypesOf, resultUnit } from "../../src/lib/resultField";
 import { outOfPlaneOf } from "../../src/lib/planeResult";
 import { PLANE_STRESS_STRIDE } from "../../src/lib/solve/planeRust";
 
@@ -29,15 +26,6 @@ describe("outOfPlaneOf", () => {
   });
 });
 
-// One triangle, its three corners carrying 1, 2, 3.
-const nodes = [
-  { id: 0, x: 0, y: 0, z: 0 },
-  { id: 1, x: 1, y: 0, z: 0 },
-  { id: 2, x: 0, y: 1, z: 0 },
-];
-const elements = [
-  { id: 0, type: "CPLANE3" as const, nodeIds: [0, 1, 2], propertyId: 1 },
-];
 const result = {
   displacements: new Float64Array(9),
   plane: {
@@ -47,18 +35,6 @@ const result = {
 };
 
 describe("the out-of-plane field", () => {
-  test("is plotted per node from the corners at it", () => {
-    expect([
-      ...(nodalResultValues(
-        result,
-        "Out-of-plane strain εzz",
-        nodes,
-        elements,
-        "middle",
-      ) ?? []),
-    ]).toEqual([1, 2, 3]);
-  });
-
   test("a result offers the field of its idealisation only", () => {
     const fields = resultTypesOf(result);
     expect(fields).toContain("Out-of-plane strain εzz");

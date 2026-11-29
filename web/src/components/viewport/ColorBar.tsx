@@ -14,6 +14,7 @@ import {
   type Legend,
 } from "../../lib/legend";
 import { useT } from "../../i18n/useLocale";
+import { useFemModule } from "../../hooks/useFemModule";
 import { viewportMessages } from "../../i18n/messages/viewport";
 
 export function ColorBar() {
@@ -24,6 +25,8 @@ export function ColorBar() {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
   const legendRange = useModelStore((s) => s.legendRange);
+  const properties = useModelStore((s) => s.properties);
+  const { ready } = useFemModule();
   const activeResult = useModelStore((s) => s.activeResult);
   const densityResult = useModelStore((s) => s.densityResult);
   const reactionsShown = useModelStore((s) => s.reactionsShown);
@@ -60,11 +63,13 @@ export function ColorBar() {
     return legend ? <LegendBox legend={legend} /> : null;
   }
 
+  if (!ready) return null;
   const shown = fieldLegend(
     result,
     resultType,
     nodes,
     elements,
+    properties,
     shellSurface,
     legendRange,
   );

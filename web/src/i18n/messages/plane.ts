@@ -159,6 +159,14 @@ export const planeMessages = defineMessages({
     es: "Obligatorio",
     pt: "Obrigatório",
   },
+  learnMore: {
+    en: "When to use 2D",
+    de: "Wann 2D passt",
+    fr: "Quand utiliser la 2D",
+    it: "Quando usare il 2D",
+    es: "Cuándo usar 2D",
+    pt: "Quando usar 2D",
+  },
   faceName: {
     en: (face: number) => `Face ${face}`,
     de: (face: number) => `Fläche ${face}`,

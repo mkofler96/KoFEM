@@ -52,10 +52,10 @@
 }
 
 .crumbMuted {
-  color: #9aa1ad;
+  color: var(--muted);
 }
 .crumbSep {
-  color: #cdd2d9;
+  color: var(--muted);
 }
 .crumbPage {
   color: #3a4150;
@@ -69,7 +69,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #6b7280;
+  color: var(--muted);
   font-size: 12.5px;
 }
 
@@ -81,7 +81,7 @@
   border-radius: 5px;
   background: none;
   border: none;
-  color: #6b7280;
+  color: var(--muted);
   cursor: pointer;
   transition:
     background 100ms ease,

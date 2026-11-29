@@ -608,7 +608,12 @@ function readProbe(probe: HandCheckProbe, model: HandCheckModel): number {
           throw new Error(`Hand check: ${reading.reason}`);
         return reading.value;
       }
-      const vm = nodeVonMisesField(result, nodes, model.elements);
+      const vm = nodeVonMisesField(
+        result,
+        nodes,
+        model.elements,
+        model.properties,
+      );
       if (!vm)
         throw new Error(
           "Hand check: the result has no von Mises stress to read",
