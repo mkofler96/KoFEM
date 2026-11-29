@@ -24,6 +24,7 @@ import {
 } from "./refusals.js";
 import { elementOrderOf } from "./messageDefaults.js";
 import { tr } from "../../i18n/useLocale.js";
+import { planeMessages } from "../../i18n/messages/plane.js";
 import {
   refusalMessages,
   type PlaneConflict,
@@ -186,6 +187,10 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   const shellElements = elements.filter((e) => e.type === "CTRIA3");
   const solidElements = elements.filter((e) => e.type !== "CTRIA3");
   const couplings = payload.couplings ?? [];
+
+  // No optimizer takes a 2D model's triangles (KOF-522); they are no solid.
+  if (elements.some((e) => e.type === "CPLANE3"))
+    throw new Error(tr(planeMessages).topOptRefusal);
 
   // A load no path can apply in full is refused here as by the solve (KOF-411).
   const loadRefusal = surfaceLoadRefusal(elements, payload.surfaceLoads);

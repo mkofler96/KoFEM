@@ -35,8 +35,8 @@ export interface MeshTopology {
   // Whether the Rust module that finds the outer faces and edges is loaded;
   // until it is, the mesh has none to draw.
   femReady: boolean;
-  // The CAD faces a shell idealisation collapsed onto the mesh's rim, for edge
-  // picking (lib/shellRim).
+  // The CAD faces a shell idealisation, or a 2D section, collapsed onto the
+  // mesh's rim, for edge picking (lib/shellRim).
   shellRim: ShellRim;
 }
 
@@ -86,6 +86,7 @@ export function useMeshTopology(): MeshTopology {
   const surfaceFaceIds = useModelStore((s) => s.surfaceFaceIds);
   const stepSurface = useModelStore((s) => s.stepSurface);
   const midSurfaceLinks = useModelStore((s) => s.midSurfaceLinks);
+  const planeMesh = useModelStore((s) => s.planeMesh);
 
   const nodeMap = useMemo(
     () => new Map(nodes.map((n, i) => [n.id, { n, i }])),
@@ -132,8 +133,12 @@ export function useMeshTopology(): MeshTopology {
     () => visibleElements.filter((e) => e.type === "CTETRA"),
     [visibleElements],
   );
+  // Shell facets and a 2D model's triangles: elements that are surface.
   const triElements = useMemo(
-    () => visibleElements.filter((e) => e.type === "CTRIA3"),
+    () =>
+      visibleElements.filter(
+        (e) => e.type === "CTRIA3" || e.type === "CPLANE3",
+      ),
     [visibleElements],
   );
 
@@ -214,7 +219,14 @@ export function useMeshTopology(): MeshTopology {
   const shellRim = useMemo(
     () =>
       modelShellRim(
-        { nodes, elements, surfaceTriangles, surfaceFaceIds, midSurfaceLinks },
+        {
+          nodes,
+          elements,
+          surfaceTriangles,
+          surfaceFaceIds,
+          midSurfaceLinks,
+          planeEdges: planeMesh?.edges ?? null,
+        },
         stepSurface,
       ),
     [
@@ -223,6 +235,7 @@ export function useMeshTopology(): MeshTopology {
       surfaceTriangles,
       surfaceFaceIds,
       midSurfaceLinks,
+      planeMesh,
       stepSurface,
     ],
   );

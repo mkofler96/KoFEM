@@ -46,10 +46,11 @@ export function LoadSection({
   const pickMode = useModelStore((s) => s.pickMode);
   const pickGeometry = useModelStore((s) => s.pickGeometry);
   const setPickGeometry = useModelStore((s) => s.setPickGeometry);
-  // Edge picking (grabbing the rim of the flat sheet for a line load) is only
-  // offered for shell models — a flat shell is a single face-pick region.
-  const hasShells = useModelStore((s) =>
-    s.elements.some((el) => el.type === "CTRIA3"),
+  // Edge picking (grabbing the rim of the flat sheet for a line load) is
+  // offered for shells and 2D models — a flat sheet is a single face-pick
+  // region.
+  const hasRim = useModelStore((s) =>
+    s.elements.some((el) => el.type === "CTRIA3" || el.type === "CPLANE3"),
   );
   // A nodal MOMENT on an ordinary node is offered on the pure-shell path only
   // (shellPointLoads carries DOFs 3..5). A solid node has three translations
@@ -229,7 +230,7 @@ export function LoadSection({
               face to spread it over. */}
           <PickGeometryToggle
             value={pickGeometry}
-            options={hasShells ? ["face", "edge", "point"] : ["face", "point"]}
+            options={hasRim ? ["face", "edge", "point"] : ["face", "point"]}
             onChange={setPickGeometry}
           />
 

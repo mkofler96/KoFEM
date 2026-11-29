@@ -148,6 +148,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
                   volume: text.volumeMesh,
                   shell: text.shellMesh,
                   mixed: text.mixedMesh,
+                  plane: text.planeMesh,
                 }[meshType],
                 detail: meshOutOfDate
                   ? text.outOfDate

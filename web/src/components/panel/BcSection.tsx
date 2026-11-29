@@ -38,10 +38,14 @@ export function BcSection({
   const pickMode = useModelStore((s) => s.pickMode);
   const pickGeometry = useModelStore((s) => s.pickGeometry);
   const setPickGeometry = useModelStore((s) => s.setPickGeometry);
-  // Shell nodes carry rotational DOFs, so shell models expose Rx/Ry/Rz too, and
-  // edge picking (grabbing the rim of the flat sheet) is only offered for them.
+  // Shell nodes carry rotational DOFs, so shell models expose Rx/Ry/Rz too.
   const hasShells = useModelStore((s) =>
     s.elements.some((el) => el.type === "CTRIA3"),
+  );
+  // Edge picking grabs the rim of a flat sheet: a shell's, or a 2D model's
+  // section, where supports act on edges (KOF-522).
+  const hasRim = useModelStore((s) =>
+    s.elements.some((el) => el.type === "CTRIA3" || el.type === "CPLANE3"),
   );
   const couplingGroups = useModelStore((s) => s.couplingGroups);
   const createBcGroup = useModelStore((s) => s.createBcGroup);
@@ -153,7 +157,7 @@ export function BcSection({
               legitimate way to remove a rigid-body mode. */}
           <PickGeometryToggle
             value={pickGeometry}
-            options={hasShells ? ["face", "edge", "point"] : ["face", "point"]}
+            options={hasRim ? ["face", "edge", "point"] : ["face", "point"]}
             onChange={setPickGeometry}
           />
 
