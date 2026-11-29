@@ -17,6 +17,7 @@ export function GroupCard({
   name,
   meta,
   summary,
+  planeWarning,
   dotClassName,
   editTitle,
   deleteTitle,
@@ -32,6 +33,9 @@ export function GroupCard({
   meta: string;
   // Absent on groups that have none, and while the Rust module loads.
   summary?: SummaryText;
+  // On a 2D model, what of the group cannot act in the plane (lib/planeLoads),
+  // the solve's own refusal; null when all of it can.
+  planeWarning?: string | null;
   dotClassName: string;
   editTitle: string;
   deleteTitle: string;
@@ -75,15 +79,23 @@ export function GroupCard({
           </button>
         </div>
       </div>
-      {summary && (
+      {(summary || planeWarning) && (
         <div className={styles.bcGroupSummary} data-testid="group-summary">
-          <div title={summary.hint}>{summary.summary}</div>
-          {summary.warning && (
+          {summary && <div title={summary.hint}>{summary.summary}</div>}
+          {summary?.warning && (
             <div
               className={styles.bcGroupWarning}
               data-testid="group-summary-warning"
             >
               {summary.warning}
+            </div>
+          )}
+          {planeWarning && (
+            <div
+              className={styles.bcGroupWarning}
+              data-testid="group-plane-warning"
+            >
+              {planeWarning}
             </div>
           )}
         </div>

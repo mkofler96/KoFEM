@@ -7,12 +7,15 @@
 // module (crates/kofem-fem/src/boundary_summary.rs) on the engine's CAD face
 // areas, the status bar's figures (KOF-493); the Rust module must be loaded
 // first (loadFemModule). Display only: the solve builds its loads elsewhere
-// (store/boundaryRebuild).
+// (store/boundaryRebuild). On a 2D body a group acts on edges of the section
+// (KOF-523, lib/planeCards): the card shows their length, and a load over
+// edge length × thickness, the area the plane solve spreads it over.
 
 import {
   forceSummary,
   momentSummary,
   pressureSummary,
+  sectionEdgeLength,
   selectedArea,
 } from "../wasm/fem/kofem_wasm.js";
 import {
@@ -27,6 +30,8 @@ import { referencePointIds } from "./coupling";
 import { formatMeasure, type CadFaceProperties } from "./cadFaceProperties";
 import { MODEL_UNITS } from "./modelUnits";
 import type { boundaryMessages } from "../i18n/messages/boundary";
+import type { Node } from "../store/geometrySlice";
+import { planeGroupSegments, type PlaneCardContext } from "./planeCards";
 
 type Text = (typeof boundaryMessages)["en"];
 
@@ -54,17 +59,51 @@ export function cadFaceSelection(
 /** The area a group covers: the sum of its distinct CAD faces' areas (mm²),
  *  with the faces selected more than once. "noGeometry": its faces are whole
  *  CAD faces, but the model has no CAD geometry to measure them on (an
- *  analysis file opened without its STEP file). */
+ *  analysis file opened without its STEP file). On a 2D body, "edges": the
+ *  length (mm) of the section edges it acts on, and the thickness (mm), null
+ *  while the body has none; "unmeshed" before the 2D mesh; "noEdge" when an
+ *  entry has no edge in the section, which the card's warning names. */
 export type GroupArea =
   | { state: "empty" }
   | { state: "unmeasured" }
   | { state: "noGeometry" }
-  | { state: "measured"; area: number; repeated: number[] };
+  | { state: "measured"; area: number; repeated: number[] }
+  | { state: "edges"; length: number; thickness: number | null }
+  | { state: "unmeshed" }
+  | { state: "noEdge" };
+
+/** A 2D model's plane (lib/planeCards) and the mesh nodes its section edges
+ *  run between. */
+export interface PlaneGroupInput {
+  context: PlaneCardContext;
+  nodes: readonly Node[];
+}
+
+// The area a load is spread over: the faces' area, or on a 2D body the edge
+// length × thickness.
+function spreadArea(area: GroupArea): number | undefined {
+  if (area.state === "measured") return area.area;
+  if (area.state === "edges" && area.thickness !== null)
+    return area.length * area.thickness;
+  return undefined;
+}
 
 export function groupArea(
   faces: readonly BcFaceEntry[],
   cadFaces: readonly CadFaceProperties[] | null,
+  plane: PlaneGroupInput | null,
 ): GroupArea {
+  if (faces.length === 0) return { state: "empty" };
+  if (plane !== null) {
+    const { context, nodes } = plane;
+    const segments = planeGroupSegments(faces, context.section, nodes);
+    if (segments.state !== "segments") return segments;
+    return {
+      state: "edges",
+      length: sectionEdgeLength(segments.segments),
+      thickness: context.thickness,
+    };
+  }
   const selection = cadFaceSelection(faces);
   if (selection.state !== "faces") return selection;
   if (cadFaces === null) return { state: "noGeometry" };
@@ -133,10 +172,11 @@ export function loadFigures(
   group: NamedLoadGroup,
   cadFaces: readonly CadFaceProperties[] | null,
   couplingGroups: readonly CouplingGroup[],
+  plane: PlaneGroupInput | null,
 ): LoadFigures {
   const kind = loadKind(group);
-  const area = groupArea(group.faces, cadFaces);
-  const known = area.state === "measured" ? area.area : undefined;
+  const area = groupArea(group.faces, cadFaces, plane);
+  const known = spreadArea(area);
   const vector = Float64Array.from(loadComponents(group));
   const axes = vector.filter((component) => component !== 0).length;
   const faces = area.state !== "empty";
@@ -230,13 +270,19 @@ function repeatedWarning(
 function areaHint(area: GroupArea, text: Text): string | undefined {
   if (area.state === "unmeasured") return text.summaryNotMeasured;
   if (area.state === "noGeometry") return text.summaryNoGeometry;
+  if (area.state === "unmeshed") return text.summaryUnmeshed2D;
   return undefined;
 }
 
 function areaText(area: GroupArea, intl: string): string {
-  return area.state === "measured"
-    ? quantity(area.area, UNIT.area, intl)
-    : NOT_MEASURED;
+  if (area.state === "measured") return quantity(area.area, UNIT.area, intl);
+  if (area.state === "edges") {
+    const length = quantity(area.length, MODEL_UNITS.length, intl);
+    return area.thickness === null
+      ? length
+      : `${length} × ${quantity(area.thickness, MODEL_UNITS.length, intl)}`;
+  }
+  return NOT_MEASURED;
 }
 
 export function loadSummaryText(

@@ -11,6 +11,8 @@
 //
 // planeLoadProblem and planeSupportProblem are the in-plane check of one
 // group, for the solve here and for the load and support cards (KOF-523).
+// A card checks before the 2D mesh too, against the basis alone: then only
+// the directions, as the section's edges are not known yet.
 
 import type {
   BcFaceEntry,
@@ -36,10 +38,19 @@ export interface PlaneSection {
   edges: readonly PlaneEdge[];
 }
 
+/** What a group is checked against: the meshed section, or the basis's
+ *  plane before meshing (`edges` null). */
+export interface PlaneCheck {
+  frame: PlaneFrame;
+  edges: readonly PlaneEdge[] | null;
+}
+
 type Edge = [number, number];
 type Vec3 = readonly [number, number, number];
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+const AXES = ["x", "y", "z"] as const;
 
 // A component below this share of the vector's size is round-off.
 const RELATIVE_ZERO = 1e-9;
@@ -48,11 +59,11 @@ const RELATIVE_ZERO = 1e-9;
 const shortNumber = (value: number) => String(Number(value.toPrecision(6)));
 
 // The edges a group's entries act on, or the refusal of the first entry that
-// has none.
+// has none. Without the section's edges, only points are refused.
 function groupEdges(
   owner: string,
   entries: readonly BcFaceEntry[],
-  section: PlaneSection,
+  section: PlaneCheck,
 ): { edges: Edge[] } | { problem: string } {
   const text = tr(planeMessages);
   const edges: Edge[] = [];
@@ -60,6 +71,7 @@ function groupEdges(
   for (const entry of entries) {
     if (entry.geometry === "point")
       return { problem: text.pointEntry(owner, entry.label) };
+    if (section.edges === null) continue;
     const nodes = new Set(entry.nodeIds);
     const covered = section.edges.filter((edge) =>
       entry.cadFaceId !== undefined
@@ -89,7 +101,7 @@ type LoadAction =
 
 function loadAction(
   group: NamedLoadGroup,
-  section: PlaneSection,
+  section: PlaneCheck,
 ): { action: LoadAction; edges: Edge[] } | { problem: string } {
   const text = tr(planeMessages);
   const name = text.namedLoad(group.name);
@@ -111,8 +123,18 @@ function loadAction(
   else {
     const force = loadComponents(group);
     const along = dot(force, section.frame.normal);
-    if (Math.abs(along) > RELATIVE_ZERO * Math.hypot(...force))
-      return { problem: text.normalForce(name, shortNumber(along)) };
+    if (Math.abs(along) > RELATIVE_ZERO * Math.hypot(...force)) {
+      // Named by the component the user typed when the normal is an axis.
+      const axis = section.frame.normal.findIndex(
+        (c) => 1 - Math.abs(c) <= RELATIVE_ZERO,
+      );
+      return {
+        problem:
+          axis >= 0
+            ? text.normalForceAxis(name, AXES[axis], shortNumber(force[axis]))
+            : text.normalForce(name, shortNumber(along)),
+      };
+    }
     action = {
       kind: "force",
       force: [dot(force, section.frame.u), dot(force, section.frame.v)],
@@ -123,11 +145,9 @@ function loadAction(
   return { action, edges: edges.edges };
 }
 
-const AXES = ["x", "y", "z"] as const;
-
 function supportAction(
   group: NamedBcGroup,
-  section: PlaneSection,
+  section: PlaneCheck,
 ): { held: Omit<PlaneSupport, "group">; edges: Edge[] } | { problem: string } {
   const text = tr(planeMessages);
   const name = text.namedSupport(group.name);
@@ -218,7 +238,7 @@ function clean(held: Omit<PlaneSupport, "group">): Omit<PlaneSupport, "group"> {
 /** Why the load group cannot act in the 2D section, or null when it can. */
 export function planeLoadProblem(
   group: NamedLoadGroup,
-  section: PlaneSection,
+  section: PlaneCheck,
 ): string | null {
   const action = loadAction(group, section);
   return "problem" in action ? action.problem : null;
@@ -227,10 +247,21 @@ export function planeLoadProblem(
 /** Why the support group cannot act in the 2D section, or null when it can. */
 export function planeSupportProblem(
   group: NamedBcGroup,
-  section: PlaneSection,
+  section: PlaneCheck,
 ): string | null {
   const action = supportAction(group, section);
   return "problem" in action ? action.problem : null;
+}
+
+/** The section edges, as node pairs, a group's entries act on, each once;
+ *  null when an entry has none (planeLoadProblem / planeSupportProblem say
+ *  why). */
+export function planeGroupEdges(
+  entries: readonly BcFaceEntry[],
+  section: PlaneSection,
+): Edge[] | null {
+  const edges = groupEdges("", entries, section);
+  return "problem" in edges ? null : edges.edges;
 }
 
 /** The edge groups, supports and loads of the 2D solve (lib/solve/planeRust),

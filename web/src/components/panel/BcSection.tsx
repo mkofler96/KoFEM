@@ -6,6 +6,8 @@ import { useModelStore } from "../../store/modelStore";
 import { usePickedFaces } from "../../hooks/usePickedFaces";
 import { useFemModule } from "../../hooks/useFemModule";
 import { groupArea, supportSummaryText } from "../../lib/groupSummary";
+import { planeSupportProblem } from "../../lib/planeLoads";
+import { usePlaneGroupInput } from "../../hooks/usePlaneGroupInput";
 import { DOF_LABELS, toFaceEntries } from "./bcFormUtils";
 import {
   DofCheckboxes,
@@ -66,6 +68,7 @@ export function BcSection({
   const intl = useIntlTag();
   const cadFaces = useModelStore((s) => s.cadFaces);
   const { ready: femReady } = useFemModule();
+  const plane = usePlaneGroupInput();
 
   // Group whose values are being edited inline (✎), if any.
   const [editingBcId, setEditingBcId] = useState<number | null>(
@@ -216,12 +219,15 @@ export function BcSection({
             summary={
               femReady
                 ? supportSummaryText(
-                    groupArea(group.faces, cadFaces),
+                    groupArea(group.faces, cadFaces, plane),
                     group.faces,
                     text,
                     intl,
                   )
                 : undefined
+            }
+            planeWarning={
+              plane && planeSupportProblem(group, plane.context.section)
             }
             dotClassName={styles.bcDot}
             editTitle={text.editBc}

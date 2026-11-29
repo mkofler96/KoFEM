@@ -7,6 +7,8 @@ import type { LoadKind } from "../../store/modelStore";
 import { usePickedFaces } from "../../hooks/usePickedFaces";
 import { useFemModule } from "../../hooks/useFemModule";
 import { loadFigures, loadSummaryText } from "../../lib/groupSummary";
+import { planeLoadProblem } from "../../lib/planeLoads";
+import { usePlaneGroupInput } from "../../hooks/usePlaneGroupInput";
 import {
   loadGroupMeta,
   parseLoadVector,
@@ -81,6 +83,7 @@ export function LoadSection({
   const intl = useIntlTag();
   const cadFaces = useModelStore((s) => s.cadFaces);
   const { ready: femReady } = useFemModule();
+  const plane = usePlaneGroupInput();
 
   // Group whose values are being edited inline (✎), if any.
   const [editingLoadId, setEditingLoadId] = useState<number | null>(
@@ -279,12 +282,15 @@ export function LoadSection({
             summary={
               femReady
                 ? loadSummaryText(
-                    loadFigures(group, cadFaces, couplingGroups),
+                    loadFigures(group, cadFaces, couplingGroups, plane),
                     group.faces,
                     text,
                     intl,
                   )
                 : undefined
+            }
+            planeWarning={
+              plane && planeLoadProblem(group, plane.context.section)
             }
             dotClassName={styles.loadDot}
             editTitle={text.editLoad}

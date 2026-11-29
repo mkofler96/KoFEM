@@ -277,6 +277,14 @@ export const boundaryMessages = defineMessages({
     es: "Área no medida: la geometría CAD no está cargada. Importe el archivo STEP para medirla",
     pt: "Área não medida: a geometria CAD não está carregada. Importe o arquivo STEP para medi-la",
   },
+  summaryUnmeshed2D: {
+    en: "Edge length not measured yet: mesh the 2D body to measure it",
+    de: "Kantenlänge noch nicht gemessen: vernetzen Sie den 2D-Körper, um sie zu messen",
+    fr: "Longueur d'arête pas encore mesurée : maillez le corps 2D pour la mesurer",
+    it: "Lunghezza dello spigolo non ancora misurata: genera la mesh del corpo 2D per misurarla",
+    es: "Longitud de arista aún no medida: malle el cuerpo 2D para medirla",
+    pt: "Comprimento da aresta ainda não medido: gere a malha do corpo 2D para medi-lo",
+  },
   summaryAppliedEach: {
     en: (count: number, total: string) =>
       `applied to each of ${count} selections → ${total}`,

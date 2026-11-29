@@ -951,6 +951,14 @@
     "es": "94e08dc1f1a2",
     "pt": "93be35bcffce"
   },
+  "boundary.ts:boundaryMessages.summaryUnmeshed2D": {
+    "en": "1546f124bae3",
+    "de": "d5d4cbfe9500",
+    "fr": "622489c33389",
+    "it": "6a17a5c239c7",
+    "es": "787a1f7951b0",
+    "pt": "99af68f256bc"
+  },
   "boundary.ts:boundaryMessages.surfaceA": {
     "en": "734e73f90ec9",
     "de": "89568a9eeb6e",
@@ -4488,12 +4496,20 @@
     "pt": "f8cd94b9c01f"
   },
   "plane.ts:planeMessages.normalForce": {
-    "en": "331edf820b3b",
-    "de": "3e25ffc24ef6",
-    "fr": "e05147d2ba9d",
-    "it": "5a251ac1c4d2",
-    "es": "1f3ce8e92f4a",
-    "pt": "b392ccb6b664"
+    "en": "b754458de307",
+    "de": "dd890143034d",
+    "fr": "19aacf56ffd5",
+    "it": "874c31eade58",
+    "es": "958e481d5378",
+    "pt": "548f69bb13fd"
+  },
+  "plane.ts:planeMessages.normalForceAxis": {
+    "en": "67403f676f5a",
+    "de": "c920f56cc7f0",
+    "fr": "63a72d3b3bf5",
+    "it": "64a895a1541d",
+    "es": "01906631a399",
+    "pt": "b80c19193a2f"
   },
   "plane.ts:planeMessages.normalInvalid": {
     "en": "d12d29993de8",

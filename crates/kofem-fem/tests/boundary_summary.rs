@@ -9,7 +9,9 @@
     reason = "a fixture that fails should abort the test"
 )]
 
-use kofem_fem::{force_summary, moment_summary, pressure_summary, selected_area, FemError};
+use kofem_fem::{
+    force_summary, moment_summary, pressure_summary, section_edge_length, selected_area, FemError,
+};
 
 // The axial-bar example's CAD face areas: four 1000 × 100 mm sides and the
 // two 100 × 100 mm ends (faces 2 and 4).
@@ -185,6 +187,46 @@ fn an_area_that_is_not_positive_is_refused() {
 fn a_moment_applied_nowhere_is_refused() {
     assert!(matches!(
         moment_summary([0.0, 0.0, 1000.0], 0, Some(1.0)),
+        Err(FemError::BoundarySummary { .. })
+    ));
+}
+
+// KOF-523: a group on a 2D body acts on edges of the section, so its card
+// shows their length. Segments are [ax, ay, az, bx, by, bz] each (mm).
+
+#[test]
+fn the_edge_length_of_a_2d_group_is_the_sum_of_its_segments() {
+    // The y = 50 edge of the 100 mm plate, meshed as a 60 mm and a 40 mm
+    // segment, and a 3-4-5 segment out of the axes.
+    let length = section_edge_length(&[
+        -50.0, 50.0, 5.0, 10.0, 50.0, 5.0, //
+        10.0, 50.0, 5.0, 50.0, 50.0, 5.0, //
+        0.0, 0.0, 0.0, 3.0, 4.0, 0.0,
+    ])
+    .expect("length");
+    assert!(close(length, 105.0));
+}
+
+#[test]
+fn no_segment_is_refused_rather_than_zero_length() {
+    assert!(matches!(
+        section_edge_length(&[]),
+        Err(FemError::BoundarySummary { .. })
+    ));
+}
+
+#[test]
+fn a_partial_segment_or_a_degenerate_one_is_refused() {
+    assert!(matches!(
+        section_edge_length(&[0.0, 0.0, 0.0, 1.0, 0.0]),
+        Err(FemError::BoundarySummary { .. })
+    ));
+    assert!(matches!(
+        section_edge_length(&[1.0, 2.0, 3.0, 1.0, 2.0, 3.0]),
+        Err(FemError::BoundarySummary { .. })
+    ));
+    assert!(matches!(
+        section_edge_length(&[0.0, 0.0, 0.0, f64::NAN, 0.0, 0.0]),
         Err(FemError::BoundarySummary { .. })
     ));
 }

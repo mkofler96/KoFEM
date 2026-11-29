@@ -287,3 +287,86 @@ describe("supportSummaryText", () => {
     ).toBe("No faces selected");
   });
 });
+
+// KOF-523: a group on a 2D body acts on edges of the section, so the card
+// shows their length, and a load's traction over edge length × thickness —
+// the area the plane solve spreads it over.
+describe("a group on a 2D body", () => {
+  const edges = (length: number, thickness: number | null): GroupArea => ({
+    state: "edges",
+    length,
+    thickness,
+  });
+
+  test("a force shows edge length × thickness and the traction over it", () => {
+    // The issue's plate: 10 kN on the 100 mm edge of a 5 mm plate is 20 MPa.
+    expect(
+      loadSummaryText(
+        {
+          kind: "force",
+          axes: 1,
+          area: edges(100, 5),
+          value: { total: 10_000, meanTraction: 20 },
+        },
+        [],
+        en,
+        "en-US",
+      ),
+    ).toEqual({
+      summary: "100 mm × 5 mm → 20 MPa",
+      hint: undefined,
+      warning: null,
+    });
+  });
+
+  test("a pressure says the total force over edge length × thickness", () => {
+    expect(
+      loadSummaryText(
+        {
+          kind: "pressure",
+          area: edges(100, 5),
+          value: { pressure: 2, total: 1000 },
+        },
+        [],
+        en,
+        "en-US",
+      ).summary,
+    ).toBe("100 mm × 5 mm → 1,000 N");
+  });
+
+  test("a support shows the edge length, never an area", () => {
+    expect(supportSummaryText(edges(40, 5), [], en, "en-US").summary).toBe(
+      "40 mm × 5 mm",
+    );
+  });
+
+  test("without a thickness the length shows alone", () => {
+    expect(
+      loadSummaryText(
+        {
+          kind: "force",
+          axes: 1,
+          area: edges(100, null),
+          value: { total: 10_000, meanTraction: null },
+        },
+        [],
+        en,
+        "en-US",
+      ).summary,
+    ).toBe("100 mm");
+  });
+
+  test("before the 2D mesh the length is a dash, with the reason", () => {
+    const text = supportSummaryText({ state: "unmeshed" }, [], en, "en-US");
+    expect(text.summary).toBe("—");
+    expect(text.hint).toBe(
+      "Edge length not measured yet: mesh the 2D body to measure it",
+    );
+  });
+
+  test("a face with no edge in the section has no length; the warning says why", () => {
+    const text = supportSummaryText({ state: "noEdge" }, [], en, "en-US");
+    expect(text.summary).toBe("—");
+    expect(text.hint).toBeUndefined();
+  });
+});
