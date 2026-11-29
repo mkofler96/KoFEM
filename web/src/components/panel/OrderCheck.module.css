@@ -1,6 +1,3 @@
-/* Check convergence (KOF-492): the order-1 and order-2 numbers side by side,
-   and the verdict, in the mesh refinement study's colours. */
-
 .table {
   display: grid;
   grid-template-columns: auto 1fr 1fr auto;

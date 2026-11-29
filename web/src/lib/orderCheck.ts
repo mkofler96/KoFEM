@@ -40,7 +40,6 @@ export interface OrderCheckVerdict {
   converged: boolean;
   displacementChange: number;
   stressChange: number;
-  text: string;
 }
 
 /** The signed change from `from` to `to`, as a fraction of `from`. */
@@ -52,7 +51,7 @@ export function relativeChange(from: number, to: number): number {
 
 // "104", "1.2", "−30": a percentage with the typographic minus.
 export function signedPercent(fraction: number): string {
-  return percentLabel(fraction).replace("-", "−");
+  return (fraction < 0 ? "−" : "") + percentLabel(Math.abs(fraction));
 }
 
 export function orderCheckVerdict(
@@ -67,25 +66,12 @@ export function orderCheckVerdict(
     linear.p99VonMises,
     quadratic.p99VonMises,
   );
-  const displacementMoved =
-    Math.abs(displacementChange) > ORDER_CHECK_TOLERANCE;
-  const stressMoved = Math.abs(stressChange) > ORDER_CHECK_TOLERANCE;
-  const text = tr(orderCheckMessages);
-  const displacement = signedPercent(displacementChange);
-  const stress = signedPercent(stressChange);
-  const tolerance = percentLabel(ORDER_CHECK_TOLERANCE);
   return {
-    converged: !displacementMoved && !stressMoved,
+    converged:
+      Math.abs(displacementChange) <= ORDER_CHECK_TOLERANCE &&
+      Math.abs(stressChange) <= ORDER_CHECK_TOLERANCE,
     displacementChange,
     stressChange,
-    text:
-      displacementMoved && stressMoved
-        ? text.notConvergedBoth(displacement, stress, tolerance)
-        : displacementMoved
-          ? text.notConvergedDisplacement(displacement, tolerance)
-          : stressMoved
-            ? text.notConvergedStress(stress, tolerance)
-            : text.converged(displacement, stress, tolerance),
   };
 }
 
@@ -108,16 +94,22 @@ export function orderCheckPayload(
   };
 }
 
-/** Why the result cannot be checked at order 2, or null when it can. */
-export function orderCheckRefusal(
+/**
+ * The run the result was solved with, which the order-2 re-solve repeats, or
+ * why the result cannot be checked at order 2.
+ */
+export function orderCheckable(
   result: SolverResult,
   model: SolveSource,
-): string | null {
+): { run: SolveRun } | { refusal: string } {
   const text = tr(orderCheckMessages);
-  if (result.run === undefined) return text.noRun;
-  if (result.run.elementOrder !== 1) return text.alreadyQuadratic;
-  const { routeRefusal } = routeOrRefusal(orderCheckPayload(model, result.run));
-  return routeRefusal === null ? null : text.refused(routeRefusal);
+  const { run } = result;
+  if (run === undefined) return { refusal: text.noRun };
+  if (run.elementOrder !== 1) return { refusal: text.alreadyQuadratic };
+  const { routeRefusal } = routeOrRefusal(orderCheckPayload(model, run));
+  return routeRefusal === null
+    ? { run }
+    : { refusal: text.refused(routeRefusal) };
 }
 
 /**

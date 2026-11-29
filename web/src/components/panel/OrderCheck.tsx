@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { useOrderCheck } from "../../hooks/useOrderCheck";
 import {
@@ -35,31 +34,23 @@ const ROWS: {
   },
 ];
 
-// Results → Convergence (KOF-492): re-solve the result's mesh at element
-// order 2 and show how far the result moved.
+// KOF-492
 export function OrderCheckSection() {
   const { run, refusal, start } = useOrderCheck();
   const isRunning = useModelStore((s) => s.isRunning);
-  const [error, setError] = useState<string | null>(null);
   const text = useT(orderCheckMessages);
   const checking = run?.status === "running";
   const verdict =
     run?.status === "done"
       ? orderCheckVerdict(run.linear, run.quadratic)
       : null;
-  const check = () => {
-    setError(null);
-    start().catch((err: unknown) =>
-      setError(err instanceof Error ? err.message : String(err)),
-    );
-  };
   return (
     <div data-testid="order-check">
       <div className={styles.sectionLabel}>{text.title}</div>
       {run?.status === "done" && verdict && (
         <>
           <div className={own.table} data-testid="order-check-table">
-            <span className={own.head}>{text.quantity}</span>
+            <span className={own.head} />
             <span className={`${own.head} ${own.value}`}>{text.order(1)}</span>
             <span className={`${own.head} ${own.value}`}>{text.order(2)}</span>
             <span className={`${own.head} ${own.value}`}>{text.change}</span>
@@ -106,7 +97,7 @@ export function OrderCheckSection() {
             data-testid="order-check-verdict"
             data-converged={String(verdict.converged)}
           >
-            {verdict.text}
+            {verdict.converged ? text.converged : text.notConverged}
           </div>
         </>
       )}
@@ -119,31 +110,21 @@ export function OrderCheckSection() {
           {run.error}
         </div>
       )}
-      {error && (
-        <div
-          className={`${styles.formNote} ${styles.formNoteFull}`}
-          data-testid="order-check-error"
-          role="alert"
-        >
-          {error}
-        </div>
-      )}
       {run?.status !== "done" && (
         <button
           className={styles.outlineBtn}
           data-testid="order-check-run"
           disabled={refusal !== null || isRunning}
-          onClick={check}
+          title={text.hint}
+          onClick={() => void start()}
         >
           {checking ? text.checking : text.check}
         </button>
       )}
-      {refusal !== null ? (
+      {refusal !== null && (
         <div className={own.hint} data-testid="order-check-refusal">
           {refusal}
         </div>
-      ) : (
-        run === null && <div className={own.hint}>{text.hint}</div>
       )}
     </div>
   );

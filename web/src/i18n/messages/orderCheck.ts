@@ -3,7 +3,7 @@
 
 import { defineMessages } from "../messages";
 
-// Results → Check convergence (KOF-492): the order-2 re-solve of a result.
+// KOF-492
 export const orderCheckMessages = defineMessages({
   title: {
     en: "Convergence",
@@ -29,22 +29,6 @@ export const orderCheckMessages = defineMessages({
     es: "Resolviendo con orden 2…",
     pt: "Resolvendo com ordem 2…",
   },
-  hint: {
-    en: "Solves this mesh again with quadratic elements and compares.",
-    de: "Löst dieses Netz erneut mit quadratischen Elementen und vergleicht.",
-    fr: "Résout ce maillage à nouveau avec des éléments quadratiques et compare.",
-    it: "Risolve di nuovo questa mesh con elementi quadratici e confronta.",
-    es: "Resuelve de nuevo esta malla con elementos cuadráticos y compara.",
-    pt: "Resolve esta malha de novo com elementos quadráticos e compara.",
-  },
-  quantity: {
-    en: "Quantity",
-    de: "Größe",
-    fr: "Grandeur",
-    it: "Grandezza",
-    es: "Magnitud",
-    pt: "Grandeza",
-  },
   order: {
     en: (order: number) => `Order ${order}`,
     de: (order: number) => `Ordnung ${order}`,
@@ -61,61 +45,29 @@ export const orderCheckMessages = defineMessages({
     es: "Cambio",
     pt: "Variação",
   },
+  hint: {
+    en: "Solves this mesh again with quadratic elements and compares.",
+    de: "Löst dieses Netz erneut mit quadratischen Elementen und vergleicht.",
+    fr: "Résout ce maillage à nouveau avec des éléments quadratiques et compare.",
+    it: "Risolve di nuovo questa mesh con elementi quadratici e confronta.",
+    es: "Resuelve de nuevo esta malla con elementos cuadráticos y compara.",
+    pt: "Resolve esta malha de novo com elementos quadráticos e compara.",
+  },
   converged: {
-    en: (displacement: string, stress: string, tolerance: string) =>
-      `Converged: max |U| changed by ${displacement} % and P99 σ_vm by ${stress} % at order 2, both within ${tolerance} %.`,
-    de: (displacement: string, stress: string, tolerance: string) =>
-      `Konvergiert: max. |U| änderte sich mit Ordnung 2 um ${displacement} % und P99 σ_vm um ${stress} %, beide innerhalb ${tolerance} %.`,
-    fr: (displacement: string, stress: string, tolerance: string) =>
-      `Convergé : |U| max. a varié de ${displacement} % et P99 σ_vm de ${stress} % à l'ordre 2, tous deux dans les ${tolerance} %.`,
-    it: (displacement: string, stress: string, tolerance: string) =>
-      `Convergente: |U| max è variato del ${displacement} % e P99 σ_vm del ${stress} % all'ordine 2, entrambi entro il ${tolerance} %.`,
-    es: (displacement: string, stress: string, tolerance: string) =>
-      `Convergido: |U| máx. cambió un ${displacement} % y P99 σ_vm un ${stress} % con orden 2, ambos dentro del ${tolerance} %.`,
-    pt: (displacement: string, stress: string, tolerance: string) =>
-      `Convergido: |U| máx. variou ${displacement} % e P99 σ_vm ${stress} % com ordem 2, ambos dentro de ${tolerance} %.`,
+    en: "Converged",
+    de: "Konvergiert",
+    fr: "Convergé",
+    it: "Convergente",
+    es: "Convergido",
+    pt: "Convergido",
   },
-  notConvergedDisplacement: {
-    en: (displacement: string, tolerance: string) =>
-      `Not converged: max |U| changed by ${displacement} % at order 2, more than ${tolerance} %. Solve with quadratic elements.`,
-    de: (displacement: string, tolerance: string) =>
-      `Nicht konvergiert: max. |U| änderte sich mit Ordnung 2 um ${displacement} %, mehr als ${tolerance} %. Lösen Sie mit quadratischen Elementen.`,
-    fr: (displacement: string, tolerance: string) =>
-      `Non convergé : |U| max. a varié de ${displacement} % à l'ordre 2, plus de ${tolerance} %. Résolvez avec des éléments quadratiques.`,
-    it: (displacement: string, tolerance: string) =>
-      `Non convergente: |U| max è variato del ${displacement} % all'ordine 2, più del ${tolerance} %. Risolvi con elementi quadratici.`,
-    es: (displacement: string, tolerance: string) =>
-      `No convergido: |U| máx. cambió un ${displacement} % con orden 2, más del ${tolerance} %. Resuelva con elementos cuadráticos.`,
-    pt: (displacement: string, tolerance: string) =>
-      `Não convergido: |U| máx. variou ${displacement} % com ordem 2, mais de ${tolerance} %. Resolva com elementos quadráticos.`,
-  },
-  notConvergedStress: {
-    en: (stress: string, tolerance: string) =>
-      `Not converged: P99 σ_vm changed by ${stress} % at order 2, more than ${tolerance} %. Solve with quadratic elements.`,
-    de: (stress: string, tolerance: string) =>
-      `Nicht konvergiert: P99 σ_vm änderte sich mit Ordnung 2 um ${stress} %, mehr als ${tolerance} %. Lösen Sie mit quadratischen Elementen.`,
-    fr: (stress: string, tolerance: string) =>
-      `Non convergé : P99 σ_vm a varié de ${stress} % à l'ordre 2, plus de ${tolerance} %. Résolvez avec des éléments quadratiques.`,
-    it: (stress: string, tolerance: string) =>
-      `Non convergente: P99 σ_vm è variato del ${stress} % all'ordine 2, più del ${tolerance} %. Risolvi con elementi quadratici.`,
-    es: (stress: string, tolerance: string) =>
-      `No convergido: P99 σ_vm cambió un ${stress} % con orden 2, más del ${tolerance} %. Resuelva con elementos cuadráticos.`,
-    pt: (stress: string, tolerance: string) =>
-      `Não convergido: P99 σ_vm variou ${stress} % com ordem 2, mais de ${tolerance} %. Resolva com elementos quadráticos.`,
-  },
-  notConvergedBoth: {
-    en: (displacement: string, stress: string, tolerance: string) =>
-      `Not converged: max |U| changed by ${displacement} % and P99 σ_vm by ${stress} % at order 2, more than ${tolerance} %. Solve with quadratic elements.`,
-    de: (displacement: string, stress: string, tolerance: string) =>
-      `Nicht konvergiert: max. |U| änderte sich mit Ordnung 2 um ${displacement} % und P99 σ_vm um ${stress} %, mehr als ${tolerance} %. Lösen Sie mit quadratischen Elementen.`,
-    fr: (displacement: string, stress: string, tolerance: string) =>
-      `Non convergé : |U| max. a varié de ${displacement} % et P99 σ_vm de ${stress} % à l'ordre 2, plus de ${tolerance} %. Résolvez avec des éléments quadratiques.`,
-    it: (displacement: string, stress: string, tolerance: string) =>
-      `Non convergente: |U| max è variato del ${displacement} % e P99 σ_vm del ${stress} % all'ordine 2, più del ${tolerance} %. Risolvi con elementi quadratici.`,
-    es: (displacement: string, stress: string, tolerance: string) =>
-      `No convergido: |U| máx. cambió un ${displacement} % y P99 σ_vm un ${stress} % con orden 2, más del ${tolerance} %. Resuelva con elementos cuadráticos.`,
-    pt: (displacement: string, stress: string, tolerance: string) =>
-      `Não convergido: |U| máx. variou ${displacement} % e P99 σ_vm ${stress} % com ordem 2, mais de ${tolerance} %. Resolva com elementos quadráticos.`,
+  notConverged: {
+    en: "Not converged: use quadratic elements",
+    de: "Nicht konvergiert: quadratische Elemente verwenden",
+    fr: "Non convergé : utilisez des éléments quadratiques",
+    it: "Non convergente: usa elementi quadratici",
+    es: "No convergido: use elementos cuadráticos",
+    pt: "Não convergido: use elementos quadráticos",
   },
   noRun: {
     en: "This result was opened from a file. Solve again to check it.",

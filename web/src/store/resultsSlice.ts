@@ -109,9 +109,9 @@ export interface ResultSection {
 // the run the user just launched, not the older field left in the store.
 export type ActiveResult = "static" | "density";
 
-// Check convergence (KOF-492): the order-2 re-solve of `result`. It is shown
-// only while `result` is the store's result; any new solve or edit that
-// replaces or clears the result leaves it behind.
+// The order-2 re-solve of `result` (KOF-492). Results shows it only while
+// `result` is the store's result, so a solve or edit that replaces or clears
+// the result leaves it behind without having to reset it.
 export type OrderCheckRun =
   | { status: "running"; result: SolverResult }
   | {

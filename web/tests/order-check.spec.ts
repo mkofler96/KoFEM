@@ -1,12 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Check convergence (KOF-492): one click in Results re-solves the result's
-// mesh at element order 2 and shows how far the max displacement and the P99
-// von Mises moved. On the cantilever beam, linear tetrahedra lock in bending
-// (−15 % at 25 mm, examples/validation/cases/cantilever-beam.mjs), so the
-// check flags the order-1 result; order 2 lands on beam theory. A shell model
-// refuses order 2 in the solver's words.
+// KOF-492
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
@@ -77,9 +72,7 @@ test("the order-2 re-solve flags a locked linear cantilever @pipeline", async ({
   expect(stressChange).toBeCloseTo((p99Quadratic - p99Linear) / p99Linear, 9);
 
   await expect(verdict).toHaveAttribute("data-converged", "false");
-  await expect(verdict).toHaveText(
-    /^Not converged: max \|U\| changed by [\d.]+ %.* at order 2, more than 5 %\. Solve with quadratic elements\.$/,
-  );
+  await expect(verdict).toHaveText("Not converged: use quadratic elements");
   // The check leaves the result and the Solve setting as they were.
   expect(
     await page.evaluate(

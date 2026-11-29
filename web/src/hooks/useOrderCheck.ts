@@ -1,18 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Results → Check convergence (KOF-492): one click re-solves the result's mesh
-// at element order 2, exactly as the Solve button sends it (lib/solve/payload)
-// but at order 2 and with the materials the result was solved with, and
-// compares the max displacement and the P99 von Mises. The result on display
-// and the Solve settings stay as they are.
+// KOF-492
 
 import { useMemo } from "react";
-import { useModelStore, type OrderCheckRun } from "../store/modelStore";
-import type { ElementStress } from "../lib/stressFields";
+import { useShallow } from "zustand/react/shallow";
 import {
+  useModelStore,
+  type ModelState,
+  type OrderCheckRun,
+} from "../store/modelStore";
+import type { ElementStress } from "../lib/stressFields";
+import type { SolveSource } from "../lib/solve/payload";
+import {
+  orderCheckable,
   orderCheckPayload,
-  orderCheckRefusal,
   orderCheckVerdict,
   orderMetrics,
 } from "../lib/orderCheck";
@@ -20,6 +22,28 @@ import { loadFemModule } from "../lib/femModule";
 import { sendToWorker } from "../workers/sharedWorker";
 import { tr, useLocale } from "../i18n/useLocale";
 import { orderCheckMessages } from "../i18n/messages/orderCheck";
+
+function solveSource(s: ModelState): SolveSource {
+  return {
+    nodes: s.nodes,
+    elements: s.elements,
+    materials: s.materials,
+    properties: s.properties,
+    constraints: s.constraints,
+    loads: s.loads,
+    surfaceLoads: s.surfaceLoads,
+    temperature: s.temperature,
+    elementOrder: s.elementOrder,
+    solverMethod: s.solverMethod,
+    tieGroups: s.tieGroups,
+    couplingGroups: s.couplingGroups,
+    contactGroups: s.contactGroups,
+    surfaceTriangles: s.surfaceTriangles,
+    surfaceFaceIds: s.surfaceFaceIds,
+    largeDeformation: s.largeDeformation,
+    loadIncrements: s.loadIncrements,
+  };
+}
 
 export function useOrderCheck(): {
   // The check of the result on display, or null when it has none.
@@ -29,28 +53,14 @@ export function useOrderCheck(): {
 } {
   const result = useModelStore((s) => s.result);
   const orderCheck = useModelStore((s) => s.orderCheck);
-  const nodes = useModelStore((s) => s.nodes);
-  const elements = useModelStore((s) => s.elements);
-  const surfaceLoads = useModelStore((s) => s.surfaceLoads);
-  const tieGroups = useModelStore((s) => s.tieGroups);
-  const couplingGroups = useModelStore((s) => s.couplingGroups);
-  const contactGroups = useModelStore((s) => s.contactGroups);
-  const temperature = useModelStore((s) => s.temperature);
+  const source = useModelStore(useShallow(solveSource));
   const locale = useLocale();
-  const refusal = useMemo(() => {
-    if (result === null) return null;
-    return orderCheckRefusal(result, useModelStore.getState());
-  }, [
-    result,
-    nodes,
-    elements,
-    surfaceLoads,
-    tieGroups,
-    couplingGroups,
-    contactGroups,
-    temperature,
-    locale,
-  ]);
+  const checkable = useMemo(
+    () => (result === null ? null : orderCheckable(result, source)),
+    [result, source, locale],
+  );
+  const refusal =
+    checkable !== null && "refusal" in checkable ? checkable.refusal : null;
   const run =
     orderCheck !== null && orderCheck.result === result ? orderCheck : null;
 
@@ -59,14 +69,12 @@ export function useOrderCheck(): {
     const s0 = get();
     const baseline = s0.result;
     if (baseline === null) throw new Error("There is no result to check");
-    const refused = orderCheckRefusal(baseline, s0);
-    if (refused !== null) throw new Error(refused);
-    if (baseline.run === undefined)
-      throw new Error("The result does not record how it was solved");
-    const payload = orderCheckPayload(s0, baseline.run);
     s0.setOrderCheck({ status: "running", result: baseline });
     s0.setRunning(true);
     try {
+      const allowed = orderCheckable(baseline, s0);
+      if ("refusal" in allowed) throw new Error(allowed.refusal);
+      const payload = orderCheckPayload(s0, allowed.run);
       await loadFemModule();
       const linear = orderMetrics(
         baseline,
@@ -90,9 +98,8 @@ export function useOrderCheck(): {
         payload.properties,
         s0.shellSurface,
       );
-      // The panel builds the verdict from these on every render, in the
-      // language shown; built once here, a comparison it cannot make fails
-      // the check instead of the panel.
+      // The panel builds the verdict on every render; built once here, a
+      // comparison it cannot make fails the check instead of the panel.
       orderCheckVerdict(linear, quadratic);
       get().setOrderCheck({
         status: "done",

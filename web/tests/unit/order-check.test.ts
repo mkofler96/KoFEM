@@ -9,9 +9,10 @@ import { describe, expect, test } from "bun:test";
 import {
   ORDER_CHECK_TOLERANCE,
   orderCheckPayload,
-  orderCheckRefusal,
+  orderCheckable,
   orderCheckVerdict,
   relativeChange,
+  signedPercent,
 } from "../../src/lib/orderCheck";
 import { shellOrderRefusal } from "../../src/lib/solve/refusals";
 import type { SolveSource } from "../../src/lib/solve/payload";
@@ -78,6 +79,14 @@ describe("relativeChange", () => {
   });
 });
 
+describe("signedPercent", () => {
+  test("a percentage with the typographic minus", () => {
+    expect(signedPercent(1.04)).toBe("104");
+    expect(signedPercent(0.012)).toBe("1.2");
+    expect(signedPercent(-0.3)).toBe("−30");
+  });
+});
+
 describe("orderCheckVerdict", () => {
   test("both within the tolerance: converged, with both changes", () => {
     const verdict = orderCheckVerdict(
@@ -87,31 +96,23 @@ describe("orderCheckVerdict", () => {
     expect(verdict.converged).toBe(true);
     expect(verdict.displacementChange).toBeCloseTo(0.012, 12);
     expect(verdict.stressChange).toBeCloseTo(0.03, 12);
-    expect(verdict.text).toBe(
-      "Converged: max |U| changed by 1.2 % and P99 σ_vm by 3 % at order 2, both within 5 %.",
-    );
   });
 
-  test("a displacement that doubles is flagged in plain words", () => {
+  test("a displacement that doubles is not converged", () => {
     const verdict = orderCheckVerdict(
       { maxDisplacement: 1, p99VonMises: 100 },
       { maxDisplacement: 2.04, p99VonMises: 101 },
     );
     expect(verdict.converged).toBe(false);
-    expect(verdict.text).toBe(
-      "Not converged: max |U| changed by 104 % at order 2, more than 5 %. Solve with quadratic elements.",
-    );
   });
 
-  test("both beyond the tolerance are both named", () => {
+  test("a stress change beyond the tolerance alone is not converged", () => {
     const verdict = orderCheckVerdict(
       { maxDisplacement: 1, p99VonMises: 100 },
-      { maxDisplacement: 1.2, p99VonMises: 70 },
+      { maxDisplacement: 1.01, p99VonMises: 70 },
     );
     expect(verdict.converged).toBe(false);
-    expect(verdict.text).toBe(
-      "Not converged: max |U| changed by 20 % and P99 σ_vm by −30 % at order 2, more than 5 %. Solve with quadratic elements.",
-    );
+    expect(verdict.stressChange).toBeCloseTo(-0.3, 12);
   });
 
   test("the tolerance is 5 %", () => {
@@ -134,21 +135,23 @@ describe("orderCheckPayload", () => {
   });
 });
 
-describe("orderCheckRefusal", () => {
-  test("a linear solid result can be checked", () => {
-    expect(orderCheckRefusal(result(run()), tetModel)).toBeNull();
+describe("orderCheckable", () => {
+  test("a linear solid result can be checked, with the run it was solved with", () => {
+    const solved = run();
+    expect(orderCheckable(result(solved), tetModel)).toEqual({ run: solved });
   });
 
   test("a result opened from a file does not say how it was solved", () => {
-    expect(orderCheckRefusal(result(undefined), tetModel)).toBe(
-      "This result was opened from a file. Solve again to check it.",
-    );
+    expect(orderCheckable(result(undefined), tetModel)).toEqual({
+      refusal: "This result was opened from a file. Solve again to check it.",
+    });
   });
 
   test("a result already at order 2 has no higher order to check against", () => {
-    expect(orderCheckRefusal(result(run({ elementOrder: 2 })), tetModel)).toBe(
-      "This result is already quadratic. Run a mesh refinement study to check it.",
-    );
+    expect(orderCheckable(result(run({ elementOrder: 2 })), tetModel)).toEqual({
+      refusal:
+        "This result is already quadratic. Run a mesh refinement study to check it.",
+    });
   });
 
   test("a shell model refuses order 2 in the solver's words", () => {
@@ -163,8 +166,8 @@ describe("orderCheckRefusal", () => {
       path: "shell",
       properties: shellModel.properties,
     });
-    expect(orderCheckRefusal(result(shellRun), shellModel)).toBe(
-      `Order 2 cannot be checked on this model. ${shellOrderRefusal(2)}`,
-    );
+    expect(orderCheckable(result(shellRun), shellModel)).toEqual({
+      refusal: `Order 2 cannot be checked on this model. ${shellOrderRefusal(2)}`,
+    });
   });
 });
