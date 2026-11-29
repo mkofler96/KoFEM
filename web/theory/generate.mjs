@@ -26,6 +26,7 @@ import integrationByParts from "./operators/integration-by-parts.mjs";
 import referenceMapping from "./operators/reference-mapping.mjs";
 import linearElasticity from "./solid-mechanics/linear-elasticity.mjs";
 import equilibriumAndWeakForm from "./solid-mechanics/equilibrium-and-weak-form.mjs";
+import planeStressAndPlaneStrain from "./solid-mechanics/plane-stress-and-plane-strain.mjs";
 import elementsAndQuadrature from "./numerical-methods/elements-and-quadrature.mjs";
 import assembly from "./numerical-methods/assembly.mjs";
 import loadsAndConstraints from "./numerical-methods/loads-and-constraints.mjs";
@@ -52,6 +53,7 @@ const articles = [
   referenceMapping,
   linearElasticity,
   equilibriumAndWeakForm,
+  planeStressAndPlaneStrain,
   elementsAndQuadrature,
   assembly,
   loadsAndConstraints,

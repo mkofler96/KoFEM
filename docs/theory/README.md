@@ -15,8 +15,8 @@ The published articles are `foundations/what-is-fem` (formerly
 `foundations/model-and-units`, which redirects), the separate
 `foundations/consistent-units` comparison, `notation`, and four focused operator
 articles: gradients/divergence, tensor products, integration by parts, and
-reference-element mappings, the solid-mechanics articles `linear-elasticity`
-and `equilibrium-and-weak-form`, the numerical-methods articles
+reference-element mappings, the solid-mechanics articles `linear-elasticity`,
+`equilibrium-and-weak-form` and `plane-stress-and-plane-strain`, the numerical-methods articles
 `elements-and-quadrature`, `assembly`, `loads-and-constraints`, `couplings`, `linear-solve` and `multigrid`,
 and the results articles `displacement-and-stress` and
 `interpretation-and-convergence`. The `reading-a-study` introduction connects
@@ -201,6 +201,29 @@ kinematics, thickness, materials, loads, extraction, or coupling. Re-run the
 affected comparisons, retaining their sampling regions and reference limits.
 Same-mesh planar transition agreement does not verify arbitrary junction-stress
 accuracy or general distributing coupling.
+
+## Plane stress and plane strain evidence
+
+`web/public/theory/plane.json` records the worked examples of
+`solid-mechanics/plane-stress-and-plane-strain`: the Kirsch plate (plane
+stress) and Lamé cylinder (plane strain) of the Rust solver's own tests
+(`crates/kofem-fem/tests/plane_analytical.rs`), rebuilt on the same structured
+meshes, and a locking study (the cylinder and the cantilever strip of
+`plane_strain_strip.rs` as ν approaches ½). They run through the app's 2D path,
+`solvePlaneInRust`, in WebAssembly. From `web/`:
+
+```sh
+bun theory/solid-mechanics/plane-example.mjs
+bun theory/solid-mechanics/plane-evidence.mjs
+```
+
+The first checks the D matrices against the 3D law and the closed-form Kirsch
+and Lamé values. The second re-solves every case and compares each number with
+the record. Record with `--report` after committing the solver and script
+changes. The article's source links pin `planeRevision` in
+`web/theory/solid-mechanics/sources.mjs`. Review the article when changing the
+2D D matrices, elements, quadrature, edge loads, stress recovery, the material
+range checks, the 2D basis or how out-of-plane loads are handled.
 
 ## Topology optimization evidence
 

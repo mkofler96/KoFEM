@@ -20,6 +20,7 @@ const OPERATOR_PAGES = [
 const SOLID_PAGES = [
   "/theory/solid-mechanics/linear-elasticity/",
   "/theory/solid-mechanics/equilibrium-and-weak-form/",
+  "/theory/solid-mechanics/plane-stress-and-plane-strain/",
 ];
 const NUMERICAL_PAGES = [
   "/theory/numerical-methods/elements-and-quadrature/",

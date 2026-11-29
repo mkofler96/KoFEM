@@ -156,12 +156,13 @@ export function text([x, y], content, cls = "", anchor = "middle", extra = "") {
   const symbol = classes.includes("sym");
   // In a symbol, letters become math italic; in a label, Greek letters and
   // math signs (absent from the sans font) are set in the math font.
-  // A symbol's "_x" is an upright subscript: k_1 + k_2.
+  // A symbol's "_x" is an upright subscript: k_1 + k_2; braces take
+  // several characters: σ_{zz}.
   const subscripts = (value) => {
-    const [head, ...rest] = value.split(/_(\w)/);
+    const [head, ...rest] = value.split(/_(\{\w+\}|\w)/);
     let out = escapeXml(mathLetters(head));
     for (let i = 0; i < rest.length; i += 2)
-      out += `<tspan dy="4" font-size="70%">${escapeXml(rest[i])}</tspan><tspan dy="-4">${escapeXml(mathLetters(rest[i + 1]))}</tspan>`;
+      out += `<tspan dy="4" font-size="70%">${escapeXml(rest[i].replace(/^\{(.*)\}$/, "$1"))}</tspan><tspan dy="-4">${escapeXml(mathLetters(rest[i + 1]))}</tspan>`;
     return out;
   };
   const letters = (value) =>
