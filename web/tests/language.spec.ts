@@ -39,13 +39,13 @@ test("a language chosen in Settings is kept after a reload", async ({
   await page.getByLabel("Language").selectOption("fr");
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await expect(
-    page.getByRole("button", { name: "Nouvelle analyse" }),
+    page.getByRole("button", { name: "Nouvelle analyse", exact: true }),
   ).toBeVisible();
 
   await page.reload();
   await expect(page.locator("nav")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Nouvelle analyse" }),
+    page.getByRole("button", { name: "Nouvelle analyse", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Paramètres" }).click();
   await expect(page.getByLabel("Langue")).toHaveValue("fr");

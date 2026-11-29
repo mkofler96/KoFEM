@@ -52,6 +52,7 @@ test("once the hero fades, its privacy link leaves the tab order", async ({
 
 test("the app's import step says CAD stays on the device", async ({ page }) => {
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await expect(page.getByRole("button", { name: "Import STEP" })).toBeVisible();
   await expect(page.getByText(CLAIM, { exact: true })).toBeVisible();
 });
