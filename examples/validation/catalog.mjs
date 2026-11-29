@@ -12,8 +12,10 @@
 //             examples/gallery/showcase/<id>.json.
 //
 // Both are built from one STEP file in the GUI's steps (lib/recipe.mjs).
-// Every example is opened by /app/?example=<id> from examples/gallery/site/,
-// and has a page /examples/<id>/ with text from ./textbook/<id>.mjs.
+// Every example is opened by /app/?example=<id> from its site folder (served
+// at /examples/: examples/gallery/site/, or the example dataset's site/ for a
+// showcase whose files are too large for git), and has a page /examples/<id>/
+// with text from ./textbook/<id>.mjs.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -25,6 +27,11 @@ import showcaseRecipes from "../gallery/recipes/index.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 export const SITE_DIR = join(here, "../gallery/site");
 export const SHOWCASE_DIR = join(here, "../gallery/showcase");
+// The example dataset's site/ (examples/README.md), fetched by
+// `just fetch-dataset`: the analysis file, STEP files, figure and 3D view of
+// the showcases listed below. Their diagrams and charts stay in SITE_DIR.
+export const DATASET_SITE_DIR = join(here, "../dataset/site");
+export const DATASET_SHOWCASES = new Set(["angle-bracket"]);
 
 // The validation cases in groups, so the contents and /examples/ list them
 // under a heading each. `namePrefix` is what every name in the group starts
@@ -77,7 +84,11 @@ export const GROUPS = [
   },
 ];
 
-export const ORDER = [...GROUPS.flatMap((g) => g.ids), "mbb-beam-topopt"];
+export const ORDER = [
+  ...GROUPS.flatMap((g) => g.ids),
+  "mbb-beam-topopt",
+  "angle-bracket",
+];
 
 const caseIds = new Set(cases.map((c) => c.id));
 export const SHOWCASE_IDS = ORDER.filter((id) => !caseIds.has(id));
@@ -109,6 +120,17 @@ for (const id of Object.keys(showcaseRecipes))
     throw new Error(
       `examples/gallery/recipes names "${id}", which is not a showcase in the example order`,
     );
+
+for (const id of DATASET_SHOWCASES)
+  if (!SHOWCASE_IDS.includes(id))
+    throw new Error(
+      `"${id}" is listed as a dataset showcase but is not a showcase in the example order`,
+    );
+
+/** The folder an example's analysis file, STEP files and figure live in. */
+export function siteDirOf(id) {
+  return DATASET_SHOWCASES.has(id) ? DATASET_SITE_DIR : SITE_DIR;
+}
 
 /** A showcase's recipe (examples/gallery/recipes/), or undefined. */
 export function showcaseRecipe(id) {
@@ -176,5 +198,6 @@ export function writeShowcase(record, png, { solver = "engine" } = {}) {
       2,
     ) + "\n",
   );
-  writeFileSync(join(SITE_DIR, `${record.id}.png`), png);
+  mkdirSync(siteDirOf(record.id), { recursive: true });
+  writeFileSync(join(siteDirOf(record.id), `${record.id}.png`), png);
 }

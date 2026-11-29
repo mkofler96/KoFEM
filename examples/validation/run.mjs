@@ -47,11 +47,9 @@ import {
   appReadout,
   buildAnalysisFile,
   buildMeshStats,
-  buildResultSurface,
 } from "./lib/app-model.mjs";
 import {
   buildFromRecipe,
-  nodalVonMises,
   rustFem,
   scaledLocalSizes,
   withMesh,
@@ -63,10 +61,11 @@ import {
   writeModelStep,
 } from "./lib/model-step.mjs";
 import { engineId, femModuleId } from "./lib/provenance.mjs";
-import { viewerFile, viewerPayload } from "./lib/viewer.mjs";
-import { ISO_VIEW, resultFigure } from "./lib/render.mjs";
+import { viewerFile } from "./lib/viewer.mjs";
+import { solvedViews } from "./lib/result-views.mjs";
+import { resultFigure } from "./lib/render.mjs";
 import { renderExamplePage, renderIndexPage } from "./lib/page.mjs";
-import { ORDER, SITE_DIR, catalog } from "./catalog.mjs";
+import { ORDER, SITE_DIR, catalog, siteDirOf } from "./catalog.mjs";
 import {
   figureAssets,
   imageEntries,
@@ -206,24 +205,7 @@ async function studyLevel(caseId, level, order, scaleLocalSizes) {
 // enlargement `deform`.
 function caseSurface(run) {
   const fig = run.c.figure ?? {};
-  const field = fig.field ?? "displacement";
-  const vonMises = nodalVonMises(run.build);
-  const surface = buildResultSurface(
-    run.build,
-    field,
-    field === "vonMises" ? vonMises : null,
-  );
-  const payload = (deform) =>
-    viewerPayload(
-      run.c.id,
-      surface,
-      {
-        displacement: buildResultSurface(run.build, "displacement").scalars,
-        vonMises: Array.from(vonMises),
-      },
-      { field, deform, view: fig.view ?? ISO_VIEW, focus: fig.focus },
-    );
-  return { fig, field, surface, payload };
+  return { fig, ...solvedViews(run.build, run.c.id, fig) };
 }
 // A case fails when it leaves its tolerance, or when its expected failure is
 // no longer the recorded one.
@@ -255,7 +237,7 @@ console.log(
 
 const rel = (p) => relative(repo, p);
 const vtuPath = (id) => join(SITE_DIR, `${id}.vtu`);
-const pngPath = (id) => join(SITE_DIR, `${id}.png`);
+const pngPath = (id) => join(siteDirOf(id), `${id}.png`);
 const stepPath = (id) => join(SITE_DIR, `${id}.step`);
 
 if (only) process.exit(failed ? 1 : 0);
@@ -523,7 +505,7 @@ async function checkPublished() {
   // Every page has its figure and its interactive view (a showcase's
   // generator writes both).
   for (const id of ORDER)
-    for (const file of [pngPath(id), viewerFile(SITE_DIR, id)])
+    for (const file of [pngPath(id), viewerFile(siteDirOf(id), id)])
       if (!existsSync(file)) out.push(`${rel(file)} does not exist`);
   // The committed HTML must be what the current sources render from the
   // committed data, so a text or layout change cannot ship without the pages.

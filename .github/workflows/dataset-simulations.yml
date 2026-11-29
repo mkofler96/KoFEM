@@ -1,0 +1,86 @@
+name: Dataset simulations
+
+# Rebuilds the example dataset's simulations from their recipes and compares
+# them with the pinned summary.json files (`just check-simulations`,
+# examples/README.md). Netgen and the solvers change under these models
+# without touching their recipes, so a pinned simulation can drift away from
+# what the app builds today; this run is where that shows.
+#
+# - every night on develop;
+# - on a pull request that changes the simulations, the dataset pin or this
+#   file;
+# - on demand.
+#
+# It is not a merge gate. A red run means a rebuilt number left its band:
+# regenerate and re-pin the simulations, or fix what moved them.
+
+on:
+  schedule:
+    - cron: "11 4 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - examples/simulations/**
+      - examples/dataset.json
+      - .github/workflows/dataset-simulations.yml
+
+# A newer push to a pull request replaces its run. Nightly and on-demand runs
+# each stand alone: starting one must not cancel another.
+concurrency:
+  group: dataset-simulations-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Rebuild and compare
+    runs-on: ubuntu-24.04
+    # A watchdog for a hung job: meshing and solving both models takes minutes.
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # rustup reads the version, components and targets from
+      # rust-toolchain.toml; the Rust module is built from source here.
+      - name: Install the pinned Rust toolchain
+        run: |
+          rustup toolchain install || rustup show active-toolchain
+          rustc --version
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: fem-wasm
+
+      - name: Set up the web app (Bun, dependencies, just, wasm-bindgen)
+        uses: ./.github/actions/setup-web
+        with:
+          wasm-artifacts: "false"
+
+      # The published engine for these engine sources, and the Rust module
+      # built from this checkout. A pull request that also changes engine/ has
+      # no published engine yet; the nightly run covers it after the merge.
+      # Anywhere else a missing engine is an error: a check that rebuilt
+      # nothing must not look like a check that passed.
+      - name: Prepare both WebAssembly modules
+        id: wasm
+        run: |
+          bash scripts/fetch-wasm-engine.sh --optional
+          if [ ! -s web/src/wasm/pkg/kofem_wasm_emcc.wasm ]; then
+            if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+              echo "::error title=No published engine::No engine release exists for these engine sources, so nothing was rebuilt. CI publishes one from develop and main once the C++ jobs pass there."
+              exit 1
+            fi
+            echo "::notice title=Simulation check skipped::No published engine for these engine sources yet. The nightly run on develop covers this change after it merges."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          (cd web && bun run wasm:prepare)
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Rebuild the simulations and compare them with the pinned ones
+        if: steps.wasm.outputs.ready == 'true'
+        run: just check-simulations
