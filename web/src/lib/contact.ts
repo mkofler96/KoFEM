@@ -45,22 +45,25 @@ export interface ContactResult {
 }
 
 // What one contact carried in a solve: its slave nodes (those on either of
-// its surfaces), how many of them touch, and the normal force over them.
+// its surfaces), how many of them touch, the normal force over them and the
+// highest pressure on any of them.
 export function contactSummaryOf(
   contact: ContactDefinition,
   result: ContactResult,
-): { touching: number; total: number; force: number } {
+): { touching: number; total: number; force: number; peak: number } {
   const onContact = new Set<number>();
   for (const face of [...contact.facesA, ...contact.facesB])
     for (const id of face.nodeIds) onContact.add(id);
   let touching = 0;
   let total = 0;
   let force = 0;
+  let peak = 0;
   result.nodeIds.forEach((id, index) => {
     if (!onContact.has(id)) return;
     total++;
     touching += result.closed[index];
     force += result.pressure[index] * result.area[index];
+    peak = Math.max(peak, result.pressure[index]);
   });
-  return { touching, total, force };
+  return { touching, total, force, peak };
 }

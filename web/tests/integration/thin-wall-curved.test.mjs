@@ -96,7 +96,7 @@ describe("linear thin-wall check on a tube", () => {
     // be set to Shell like a flat wall.
     const [finding] = thinWallFindings(tube);
     expect(finding.curved).toBe(true);
-    const message = thinWallMessage(finding);
+    const message = thinWallMessage(finding, false);
     expect(message).toContain("quadratic");
     expect(message).toContain("set the body to Shell");
   });

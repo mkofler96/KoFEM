@@ -14,12 +14,13 @@ import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { boxHexMesh } from "../../examples/validation/lib/mesh.mjs";
 import { addBoundary, openTree } from "./fixtures/tree";
+import { saveReport } from "./fixtures/report";
 
 interface ContactGroupState {
   id: number;
   name: string;
-  facesA: { id: number; nodeIds: number[] }[];
-  facesB: { id: number; nodeIds: number[] }[];
+  facesA: { id: number; label: string; nodeIds: number[] }[];
+  facesB: { id: number; label: string; nodeIds: number[] }[];
 }
 
 interface ContactResultState {
@@ -194,12 +195,10 @@ test("a contact needs both surfaces", async ({ page }) => {
   expect(await contactState(page)).toHaveLength(0);
 });
 
-test("the static solve reports the contact pressure and force", async ({
-  page,
-}) => {
+// Roller supports, box B's far end pushed 1 mm towards box A across the
+// 0.5 mm gap, a contact between the facing surfaces, solved.
+async function solvePushedAcrossGap(page: Page) {
   const model = await openConstraintsMode(page);
-  // Roller supports, box B's far end pushed 1 mm towards box A across the
-  // 0.5 mm gap: two bars in series, F = E·A·(push − gap) / 2L.
   await page.evaluate(
     ({ nodes, farB }) => {
       const constraints: object[] = [];
@@ -230,6 +229,16 @@ test("the static solve reports the contact pressure and force", async ({
     )
     .not.toBeNull();
 
+  return model;
+}
+
+// Two bars in series: F = E·A·(push − gap) / 2L.
+const EXPECTED_FORCE = (YOUNG * SIDE * SIDE * (PUSH - GAP)) / (2 * LENGTH);
+
+test("the static solve reports the contact pressure and force", async ({
+  page,
+}) => {
+  const model = await solvePushedAcrossGap(page);
   const contact = await page.evaluate(() => {
     const result = (
       window as unknown as { __kofemStore: Store }
@@ -243,8 +252,9 @@ test("the static solve reports the contact pressure and force", async ({
       force: found.force,
     };
   });
-  const expected = (YOUNG * SIDE * SIDE * (PUSH - GAP)) / (2 * LENGTH);
-  expect(Math.abs(contact.force - expected) / expected).toBeLessThan(1e-4);
+  expect(
+    Math.abs(contact.force - EXPECTED_FORCE) / EXPECTED_FORCE,
+  ).toBeLessThan(1e-4);
   // Box B's facing surface is the finer one: its 16 nodes carry the contact,
   // all touching, in store node ids.
   expect([...contact.nodeIds].sort((a, b) => a - b)).toEqual(
@@ -273,6 +283,60 @@ test("the static solve reports the contact pressure and force", async ({
     .toBe("Contact pressure");
   await page.getByTestId("tree-add-results").click();
   await expect(page.getByTestId("add-plot-contact-status")).toBeVisible();
+});
+
+// The report of a contact model (KOF-504) names the contact, what it
+// carried and how the solve found it, and draws the contact pressure plot.
+test("a contact model's report lists the contact, its force and its pressure figure", async ({
+  page,
+  browser,
+}) => {
+  const model = await solvePushedAcrossGap(page);
+  const iterations = await page.evaluate(
+    () =>
+      (window as unknown as { __kofemStore: Store }).__kofemStore.getState()
+        .result?.contact?.iterations ?? null,
+  );
+  if (iterations === null) throw new Error("the solve has no contact result");
+  await page.getByTestId("tree-add-results").click();
+  await page.getByTestId("add-plot-contact-pressure").click();
+
+  const { report, requests } = await saveReport(page, browser);
+  expect(requests.filter((url) => !url.startsWith("data:"))).toEqual([]);
+
+  const definition = report.getByTestId("report-contact-def-1");
+  await expect(definition).toHaveText("Contact1");
+  // Surface A, surface B as the contact names them, and their node counts:
+  // box A's coarser face has 3 × 3 nodes, box B's finer one 4 × 4.
+  const [group] = await contactState(page);
+  const labels = (faces: { label: string }[]) =>
+    faces.map((face) => face.label).join(", ");
+  await expect(report.locator("tr", { has: definition })).toHaveText(
+    `Contact1${labels(group.facesA)}${labels(group.facesB)}${model.facingA.length}/${model.facingB.length}`,
+  );
+
+  const result = report.getByTestId("report-contact-1");
+  const force = Number(await result.getAttribute("data-force"));
+  expect(Math.abs(force - EXPECTED_FORCE) / EXPECTED_FORCE).toBeLessThan(1e-4);
+  await expect(result).toHaveAttribute("data-touching", "16");
+  await expect(result).toHaveAttribute("data-total", "16");
+  expect(Number(await result.getAttribute("data-peak"))).toBeGreaterThan(0);
+  await expect(report.getByTestId("report-contact-iterations")).toHaveAttribute(
+    "data-value",
+    String(iterations),
+  );
+
+  const path = report.getByTestId("report-solver-path");
+  await expect(path).toHaveAttribute("data-contact", "active-set");
+  await expect(path).toHaveText(
+    "Solid with frictionless contact (nonlinear: active set; static)",
+  );
+
+  const figure = report.getByTestId("report-figure-contact-pressure");
+  await expect(figure).toHaveAttribute("src", /^data:image\/png;base64,/);
+  expect(
+    await figure.evaluate((img: HTMLImageElement) => img.naturalWidth),
+  ).toBeGreaterThan(0);
 });
 
 // Box B on no support, pushed by a force (KOF-501): only the contact holds

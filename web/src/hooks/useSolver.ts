@@ -307,6 +307,8 @@ export function useSolver() {
     planeMesh,
   ]);
 
+  const hasContact = contactGroups.length > 0;
+
   // Linear elements lock on a nearly incompressible material (KOF-400).
   const incompressible = useMemo(
     () =>
@@ -352,7 +354,7 @@ export function useSolver() {
             largeDeformation: largeDeformationRun,
             warnings: [
               ...(solverNote === null ? [] : [solverNote]),
-              ...thinWalls.map(thinWallMessage),
+              ...thinWalls.map((f) => thinWallMessage(f, hasContact)),
               ...incompressible.map(incompressibleMessage),
             ],
             materials,
@@ -478,7 +480,10 @@ export function useSolver() {
             ? text.temperatureDrives
             : text.nothingDrives,
     ],
-    ...thinWalls.map((f): [boolean, string] => [false, thinWallMessage(f)]),
+    ...thinWalls.map((f): [boolean, string] => [
+      false,
+      thinWallMessage(f, hasContact),
+    ]),
     ...incompressible.map((f): [boolean, string] => [
       false,
       incompressibleMessage(f),
