@@ -3,10 +3,7 @@
 
 import { test, expect } from "./coverage";
 
-// What /app/ shows before the app mounts (KOF-512): only the inline styles of
-// web/app/index.html apply, so the body must already carry the app's light
-// background and ink, or a slow load flashes another theme. Blocking every
-// script keeps the app from mounting, leaving index.html's styles alone.
+// Aborting scripts keeps the app unmounted, so only index.html's inline styles apply (KOF-512).
 
 test("the solver page body is light before the app mounts", async ({
   page,
@@ -29,6 +26,7 @@ test("the solver page body is light before the app mounts", async ({
   });
   expect(body.background).toBe("rgb(244, 245, 247)");
   expect(body.color).toBe("rgb(13, 17, 23)");
-  expect(body.fontFamily).toContain("IBM Plex Sans");
-  expect(body.fontFamily).not.toContain("Inter");
+  expect(body.fontFamily).toBe(
+    '"IBM Plex Sans", "Helvetica Neue", Helvetica, Arial, sans-serif',
+  );
 });
