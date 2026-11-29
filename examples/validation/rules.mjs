@@ -38,9 +38,9 @@ import { join } from "node:path";
 import {
   ORDER,
   SHOWCASE_IDS,
-  SITE_DIR,
   showcaseRecipe,
   showcaseRecord,
+  siteDirOf,
 } from "./catalog.mjs";
 import cases from "./cases/index.mjs";
 import { readAnalysisSetup } from "./lib/app-model.mjs";
@@ -107,7 +107,8 @@ function violations(id) {
         ? "is a case without a recipe"
         : "is a showcase without a recipe (examples/gallery/recipes/)",
     );
-  const step = join(SITE_DIR, `${id}.step`);
+  const site = siteDirOf(id);
+  const step = join(site, `${id}.step`);
   if (!existsSync(step)) out.push(`has no ${id}.step`);
   else {
     const text = readFileSync(step, "utf8");
@@ -116,7 +117,7 @@ function violations(id) {
     else if (recipe && text !== recipe.step())
       out.push(`${id}.step is not the STEP file its recipe imports`);
   }
-  const model = modelStepPath(SITE_DIR, id);
+  const model = modelStepPath(site, id);
   if (!existsSync(model)) out.push(`has no ${id}.model.step`);
   else if (!readFileSync(model, "utf8").startsWith("ISO-10303-21"))
     out.push(`${id}.model.step is not a STEP file`);
@@ -129,7 +130,7 @@ function violations(id) {
     out.push(
       `${id}.model.step is not ${id}.step, though the recipe has no splits`,
     );
-  const vtuFile = join(SITE_DIR, `${id}.vtu`);
+  const vtuFile = join(site, `${id}.vtu`);
   if (!existsSync(vtuFile)) {
     out.push(`has no ${id}.vtu`);
     return out;

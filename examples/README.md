@@ -25,7 +25,9 @@ A real part's STEP file, or an analysis file of a fine mesh, does not go in
 git. It goes in the public Hugging Face dataset
 [mkofler96/kofem-examples](https://huggingface.co/datasets/mkofler96/kofem-examples),
 whose `cad/` folder holds the geometry of models to build examples from (a
-STEP file and the CAD document it was exported from).
+STEP file and the CAD document it was exported from), `simulations/` the
+simulations below, and `site/` the files of the example pages too large for
+git (`gallery/README.md`).
 `examples/dataset.json` pins one commit of it, with every file's size and
 sha256, and `just fetch-dataset` mirrors that commit into `examples/dataset/`.
 The setup and test recipes fetch first; a file that does not match its pin

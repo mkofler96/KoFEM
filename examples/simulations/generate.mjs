@@ -21,67 +21,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildFromRecipe, nodalVonMises } from "../validation/lib/pipeline.mjs";
 import { buildAnalysisFile } from "../validation/lib/app-model.mjs";
 import { writeModelStep } from "../validation/lib/model-step.mjs";
-import { resolveFaceAt } from "../validation/lib/recipe.mjs";
-import winkel, { fillet } from "./winkel.mjs";
+import { MODELS, summaryOf } from "./summary.mjs";
 
-// Each model's simulations, and the face whose peak stress they compare: the
-// model-wide peak sits on the clamped edges, where the stress is singular.
-const MODELS = { winkel: { simulations: winkel, peakFace: fillet } };
 const OUT = fileURLToPath(new URL("../dataset/simulations/", import.meta.url));
 
 // Relative bands of --check.
 const BANDS = { elements: 0.05, displacement: 0.01, peakVonMises: 0.05 };
-
-// The largest nodal von Mises stress on the nodes of one CAD face.
-function peakOnFace(build, faceRef) {
-  const face = resolveFaceAt(build.stepSurface, faceRef.at);
-  const nodes = new Set(
-    build.surfaceTriangles
-      .filter((_, k) => build.surfaceFaceIds[k] === face)
-      .flat(),
-  );
-  if (nodes.size === 0)
-    throw new Error(`${build.id}: CAD face ${face} has no surface mesh`);
-  const vonMises = nodalVonMises(build);
-  const index = new Map(build.nodes.map((n, i) => [n.id, i]));
-  let peak = -Infinity;
-  for (const id of nodes) {
-    const i = index.get(id);
-    if (i === undefined)
-      throw new Error(`${build.id}: surface node ${id} is not a mesh node`);
-    peak = Math.max(peak, vonMises[i]);
-  }
-  return peak;
-}
-
-async function summaryOf(model, id, simulation, peakFace) {
-  const build = await buildFromRecipe(`${model}/${id}`, simulation.recipe);
-  const summary = {
-    title: simulation.title,
-    strategy: simulation.strategy,
-    mesh: {
-      elements: build.elements.length,
-      nodes: build.nodes.length,
-      order: simulation.recipe.mesh.order,
-    },
-    displacement: {
-      quantity: simulation.recipe.readout.quantity,
-      value: build.fe,
-      reference: simulation.recipe.readout.reference,
-      formula: simulation.recipe.readout.formula,
-      unit: simulation.recipe.readout.probe.unit,
-    },
-    peakVonMises: {
-      on: "fillet",
-      value: peakOnFace(build, peakFace),
-      unit: "MPa",
-    },
-  };
-  return { build, summary };
-}
 
 function outOfBand(name, pinned, rebuilt, band) {
   const moved = Math.abs(rebuilt - pinned) / Math.abs(pinned);
@@ -92,10 +39,10 @@ function outOfBand(name, pinned, rebuilt, band) {
 
 const check = process.argv.includes("--check");
 const failures = [];
-for (const [model, { simulations, peakFace }] of Object.entries(MODELS))
+for (const [model, { simulations }] of Object.entries(MODELS))
   for (const [id, simulation] of Object.entries(simulations)) {
     const dir = join(OUT, model, id);
-    const { build, summary } = await summaryOf(model, id, simulation, peakFace);
+    const { build, summary } = await summaryOf(model, id);
     console.log(
       `${model}/${id}: ${summary.mesh.elements} elements, ${summary.displacement.value.toPrecision(4)} mm (beam theory ${summary.displacement.reference.toPrecision(4)}), peak von Mises on the ${summary.peakVonMises.on} ${summary.peakVonMises.value.toPrecision(4)} MPa`,
     );

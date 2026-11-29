@@ -673,6 +673,47 @@ export function mbbFigure() {
   );
 }
 
+// ── Angle bracket ───────────────────────────────────────────────────────────
+
+/**
+ * The angle bracket of the example dataset: two arms of length L and square
+ * section a, the bottom arm's end clamped, the upright's top pushed back
+ * towards the clamp with F, and the inner corner rounded with radius r.
+ */
+export function angleBracketFigure() {
+  const s = 2.8; // px per mm
+  const X = (x) => 60 + x * s;
+  const Y = (y) => 330 - y * s;
+  const outline = [
+    [0, 0],
+    [100, 0],
+    [100, 100],
+    [90, 100],
+    [90, 10],
+    [0, 10],
+  ].map(([x, y]) => [X(x), Y(y)]);
+  const parts = [
+    poly(outline, "body"),
+    clamp(X(0), Y(10), Y(0)),
+    arrow(X(100) + 44, Y(100) + 6, X(100) + 4, Y(100) + 6),
+    sym(X(100) + 26, Y(100) + 24, "F"),
+    dim(X(0), Y(0) + 30, X(100), Y(0) + 30),
+    sym((X(0) + X(100)) / 2, Y(0) + 24, "L"),
+    dim(X(100) + 60, Y(0), X(100) + 60, Y(100)),
+    sym(X(100) + 70, (Y(0) + Y(100)) / 2 + 5, "L", "start"),
+    dim(X(90), Y(100) - 14, X(100), Y(100) - 14),
+    sym(X(95), Y(100) - 22, "a"),
+    sym(X(90) - 8, Y(10) - 10, "r", "end"),
+    triad(24, 388),
+  ];
+  return svg(
+    450,
+    400,
+    "Angle bracket: an L of two arms of length L and section a, clamped at the end of the bottom arm, with a force F at the top of the upright pointing back towards the clamp, and a fillet of radius r in the inner corner",
+    parts.join("\n    "),
+  );
+}
+
 // ── Tied bodies ──────────────────────────────────────────────────────────────
 
 /** Short dashed links across a gap from x1 to x2 at the heights `ys`. */
