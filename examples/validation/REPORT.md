@@ -32,8 +32,8 @@ cd web && bun run validate:report
 | NAFEMS LE4: hyperbolic shell | meridional stress at K, mid-surface | -50.295 MPa | NAFEMS LE4 target | +0.59% | 3% | ✅ |
 | NAFEMS LE5: Z-section cantilever | axial stress at A, mid-surface | -109.40 MPa | NAFEMS LE5 target | +1.30% | 3% | ✅ |
 | NAFEMS LE6: skew plate | max principal stress at E, lower surface | 0.80820 MPa | NAFEMS LE6 target | +0.77% | 2% | ✅ |
-| NAFEMS LE7: cylinder with hemispherical cap | axial stress at D, outer surface | 26.029 MPa | NAFEMS LE7 target | +0.50% | 3% | ✅ |
-| NAFEMS LE8: axisymmetric shell under pressure | hoop stress at D, outer surface | 85.757 MPa | axisymmetric thin-shell solution | -2.43% | 3% | ✅ |
+| NAFEMS LE7: cylinder with hemispherical cap | axial stress at D, outer surface | 26.021 MPa | NAFEMS LE7 target | +0.47% | 3% | ✅ |
+| NAFEMS LE8: axisymmetric shell under pressure | hoop stress at D, outer surface | 85.751 MPa | axisymmetric thin-shell solution | -2.44% | 3% | ✅ |
 | NAFEMS LE10: thick plate under pressure | direct stress σyy at D | -5.3684 MPa | NAFEMS LE10 target | -0.22% | 2% | ✅ |
 | NAFEMS LE11: solid cylinder/taper/sphere, temperature loading | direct stress σzz at A | -103.77 MPa | NAFEMS LE11 target | -1.17% | 3% | ✅ |
 | Scordelis–Lo roof | vertical displacement at the middle of the free edge | -299.25 mm | MacNeal and Harder (1985) | -1.04% | 2% | ✅ |

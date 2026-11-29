@@ -1,7 +1,7 @@
 {
   "generated": "2026-11-29",
-  "engine": "engine-bad6ec1d3860",
-  "fem": "fem-51d5d5c5a92c",
+  "engine": "engine-49ffe0d4e458",
+  "fem": "fem-b073a927d72b",
   "cases": [
     {
       "id": "axial-bar",
@@ -1183,8 +1183,8 @@
       "reference": 25.9,
       "referenceLabel": "NAFEMS LE7 target",
       "tolPct": 3,
-      "fe": 26.029199600691236,
-      "errPct": 0.4988401571090233,
+      "fe": 26.020687120653623,
+      "errPct": 0.46597343881708186,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -1231,8 +1231,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 19.795709119118285,
-        "max": 36.01360082496831,
+        "min": 19.795726317870468,
+        "max": 36.011782051642406,
         "deform": 1000,
         "width": 1200,
         "height": 762
@@ -1246,8 +1246,8 @@
       "reference": 87.894,
       "referenceLabel": "axisymmetric thin-shell solution",
       "tolPct": 3,
-      "fe": 85.75683083039978,
-      "errPct": -2.431530217762563,
+      "fe": 85.75132783960194,
+      "errPct": -2.4377911579835527,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -1299,8 +1299,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 17.56789430566244,
-        "max": 143.35664889809593,
+        "min": 17.548589545909564,
+        "max": 143.40002174235548,
         "deform": 100,
         "width": 1200,
         "height": 785
@@ -3388,8 +3388,8 @@
               "dofs": 11334,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 25.991691574614027,
-              "errPct": 0.354021523606287,
+              "fe": 25.967823471191267,
+              "errPct": 0.26186668413616976,
               "ci": false
             },
             {
@@ -3402,8 +3402,8 @@
               "dofs": 23136,
               "maxElementSize": 35,
               "minElementSize": 3.5,
-              "fe": 25.933486191097263,
-              "errPct": 0.12929031311684996,
+              "fe": 25.917379654710146,
+              "errPct": 0.06710291393879331,
               "ci": false
             },
             {
@@ -3416,8 +3416,8 @@
               "dofs": 45384,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 26.029199600691236,
-              "errPct": 0.4988401571090233,
+              "fe": 26.020687120653623,
+              "errPct": 0.46597343881708186,
               "ci": true
             },
             {
@@ -3430,8 +3430,8 @@
               "dofs": 91668,
               "maxElementSize": 17.5,
               "minElementSize": 1.75,
-              "fe": 25.95101357469458,
-              "errPct": 0.196963608859393,
+              "fe": 25.946763986688826,
+              "errPct": 0.18055593316149413,
               "ci": false
             }
           ]
@@ -3463,8 +3463,8 @@
               "dofs": 19278,
               "maxElementSize": 10,
               "minElementSize": 1,
-              "fe": 82.8088288289456,
-              "errPct": -5.785572588634505,
+              "fe": 83.06922060106851,
+              "errPct": -5.489315993050148,
               "ci": false
             },
             {
@@ -3477,8 +3477,8 @@
               "dofs": 33666,
               "maxElementSize": 7.5,
               "minElementSize": 0.75,
-              "fe": 85.75683083039978,
-              "errPct": -2.431530217762563,
+              "fe": 85.75132783960194,
+              "errPct": -2.4377911579835527,
               "ci": true
             },
             {
@@ -3491,8 +3491,8 @@
               "dofs": 51984,
               "maxElementSize": 6,
               "minElementSize": 0.6,
-              "fe": 85.38861743499855,
-              "errPct": -2.850459149659197,
+              "fe": 84.89884476811598,
+              "errPct": -3.4076902085284857,
               "ci": false
             },
             {
@@ -3505,8 +3505,8 @@
               "dofs": 75624,
               "maxElementSize": 5,
               "minElementSize": 0.5,
-              "fe": 85.72200895806908,
-              "errPct": -2.471148248948646,
+              "fe": 85.04597858216508,
+              "errPct": -3.240291052671318,
               "ci": false
             }
           ]

@@ -977,8 +977,8 @@
           <tbody>
             <tr>
               <td class="num">25.900&nbsp;MPa</td>
-              <td class="num"><strong data-testid="fe-value">26.029&nbsp;MPa</strong></td>
-              <td class="num">+0.50&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">26.021&nbsp;MPa</strong></td>
+              <td class="num">+0.47&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1026,7 +1026,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 25 mm maximum element size: 14,812 3-node shell triangles (OPT drilling membrane, DKT bending)</td></tr>
           <tr><th scope="row">Unknowns</th><td>7,564 nodes, 45,384 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-51d5d5c5a92c); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-bad6ec1d3860</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-b073a927d72b); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
         </table>
       </div>
         <p>A quarter of the vessel, its cut meridians held by symmetry,
@@ -1043,8 +1043,8 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>axial stress at D, outer surface</td></tr>
           <tr><th scope="row">Reference</th><td>NAFEMS LE7 target = 25.900&nbsp;MPa <span class="meta">(NAFEMS TNSB Rev. 3 (1990), test LE7)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>26.029&nbsp;MPa</td></tr>
-          <tr><th scope="row">Difference</th><td>+0.50&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>26.021&nbsp;MPa</td></tr>
+          <tr><th scope="row">Difference</th><td>+0.47&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="nafems-le7">
@@ -1074,29 +1074,29 @@
                   <td>Shell (linear)</td>
                   <td>50 mm</td>
                   <td class="num">11,334</td>
-                  <td class="num">25.992&nbsp;MPa</td>
-                  <td class="num">+0.35&nbsp;%</td>
+                  <td class="num">25.968&nbsp;MPa</td>
+                  <td class="num">+0.26&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>35 mm</td>
                   <td class="num">23,136</td>
-                  <td class="num">25.933&nbsp;MPa</td>
-                  <td class="num">+0.13&nbsp;%</td>
+                  <td class="num">25.917&nbsp;MPa</td>
+                  <td class="num">+0.07&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>25 mm (this example)</td>
                   <td class="num">45,384</td>
-                  <td class="num">26.029&nbsp;MPa</td>
-                  <td class="num">+0.50&nbsp;%</td>
+                  <td class="num">26.021&nbsp;MPa</td>
+                  <td class="num">+0.47&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>17.5 mm</td>
                   <td class="num">91,668</td>
-                  <td class="num">25.951&nbsp;MPa</td>
-                  <td class="num">+0.20&nbsp;%</td>
+                  <td class="num">25.947&nbsp;MPa</td>
+                  <td class="num">+0.18&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1105,7 +1105,7 @@
       </section>
 
       <h2 id="discussion">Discussion</h2>
-        <p>KoFEM reads +0.50&nbsp;% from the NAFEMS target. The
+        <p>KoFEM reads +0.47&nbsp;% from the NAFEMS target. The
         convergence study shows the bending at the junction resolved once a
         few elements span its decay length.</p>
 

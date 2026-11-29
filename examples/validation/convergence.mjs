@@ -422,7 +422,7 @@ export default [
     id: "nafems-le8",
     caseId: "nafems-le8",
     title: "NAFEMS LE8, curved shell triangles",
-    note: "Rising towards the thin-shell solution it is checked against, though not monotonically: D sits on a steep flank of the stress.",
+    note: "Below the thin-shell solution it is checked against at every level, and not monotonically: the stress at D, where the knuckle meets the end, is extrapolated to the corner of the facets on either side.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [
