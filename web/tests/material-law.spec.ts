@@ -73,7 +73,7 @@ async function solve(page: Page) {
 const largest = (values: number[]) =>
   values.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
 
-test("a material's law is chosen in its editor and stored only when not linear elastic", async ({
+test("a material's law is chosen in its editor and stored only when not linear elastic @pipeline", async ({
   page,
 }) => {
   await openCantilever(page);
@@ -96,7 +96,7 @@ test("a material's law is chosen in its editor and stored only when not linear e
   expect((await storedMaterial(page)).law).toBeUndefined();
 });
 
-test("a large-deformation solve takes the Neo-Hookean law and agrees with the linear solve under a small load", async ({
+test("a large-deformation solve takes the Neo-Hookean law and agrees with the linear solve under a small load @pipeline", async ({
   page,
 }) => {
   await openCantilever(page);
