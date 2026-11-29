@@ -3,7 +3,7 @@
 
 // Pinned source links for the solid-mechanics articles. Update the revision,
 // and line numbers together when the implementation changes.
-export const revision = "6ba4db0ed963d6c8c0cb3263edf6737763994b6c";
+export const revision = "be696035ae87212c8c5b06872f43c6bf1b48e3d6";
 export const mfemVersion = "v4.7";
 
 export const source = (path, line, label) =>

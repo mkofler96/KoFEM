@@ -12,7 +12,7 @@ import { SMALL_SCREEN_QUERY, type TreeTarget } from "../../store/viewSlice";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { plotLabel } from "../../store/studySlice";
 import {
-  computeResultRange,
+  resultCarriesField,
   resultFieldSymbol,
   resultTypesOf,
   resultUnit,
@@ -31,6 +31,7 @@ import {
 } from "../../hooks/useFieldPercentiles";
 import { usePeakLocation } from "../../hooks/usePeakLocation";
 import { useSafetyFactors } from "../../hooks/useSafetyFactors";
+import { useFemModule } from "../../hooks/useFemModule";
 import { formatSafetyFactor, SAFETY_PERCENTILE } from "../../lib/safetyFactor";
 import { DeformScaleControl } from "./DeformScaleControl";
 import { SectionControls } from "./SectionControls";
@@ -170,9 +171,12 @@ function HandCheckNote({
   const materials = useModelStore((s) => s.materials);
   const properties = useModelStore((s) => s.properties);
   const text = useT(resultsMessages);
+  const { ready, error } = useFemModule();
   // A probe that cannot be read on this mesh is shown as such, with the reason,
   // rather than taking the whole panel down.
   const outcome = useMemo(() => {
+    if (error !== null) return { kind: "unreadable" as const, reason: error };
+    if (!ready) return null;
     try {
       return evaluateHandCheck(check, {
         nodes,
@@ -192,6 +196,8 @@ function HandCheckNote({
       };
     }
   }, [
+    ready,
+    error,
     check,
     nodes,
     elements,
@@ -203,6 +209,7 @@ function HandCheckNote({
     properties,
     result,
   ]);
+  if (outcome === null) return null;
   const shown = (value: number) => formatHandCheckValue(value, check.unit);
   return (
     <p className={styles.handCheck} data-testid="hand-check">
@@ -686,7 +693,6 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
   const topOptError = useModelStore((s) => s.topOptError);
   const setPlotField = useModelStore((s) => s.setPlotField);
   const deleteResultPlot = useModelStore((s) => s.deleteResultPlot);
-  const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
   const shellSurface = useModelStore((s) => s.shellSurface);
   const setShellSurface = useModelStore((s) => s.setShellSurface);
@@ -734,15 +740,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
     return <Empty message={text.noResults} footer={footer} />;
 
   const resultType = plot.field;
-  // The range of the plotted field over all nodes — the same field and node
-  // averaging as the viewport colouring; null when the field has no data.
-  const stats = computeResultRange(
-    result,
-    resultType,
-    nodes,
-    elements,
-    shellSurface,
-  );
+  const carried = resultCarriesField(result, resultType);
   // The surface choice matters only for a stress component on a shell.
   const surfaceChoice =
     isStressField(resultType) && elements.some((e) => e.type === "CTRIA3");
@@ -782,7 +780,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
           </>
         )}
 
-        {!stats && (
+        {!carried && (
           <div className={styles.empty}>
             {resultType === "Von Mises stress" || isStressField(resultType)
               ? text.noStressData
@@ -792,7 +790,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
 
         <DeformScaleControl />
 
-        {stats && <MinMaxSection field={resultType} />}
+        {carried && <MinMaxSection field={resultType} />}
 
         <SafetyFactorSection />
 

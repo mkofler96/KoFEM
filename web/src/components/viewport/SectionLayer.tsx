@@ -42,6 +42,7 @@ function colours(values: Float64Array, min: number, max: number) {
 export function SectionLayer({ topology, section }: SectionLayerProps) {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
   const result = useModelStore((s) => s.result);
   const resultType = useModelStore((s) => s.resultType);
   const shellSurface = useModelStore((s) => s.shellSurface);
@@ -72,6 +73,7 @@ export function SectionLayer({ topology, section }: SectionLayerProps) {
       resultType,
       nodes,
       elements,
+      properties,
       shellSurface,
     );
     if (!values) return null;
@@ -116,6 +118,7 @@ export function SectionLayer({ topology, section }: SectionLayerProps) {
     shellSurface,
     nodes,
     elements,
+    properties,
     nodeMap,
     tetElements,
     hexElements,

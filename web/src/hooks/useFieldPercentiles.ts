@@ -35,6 +35,7 @@ export function useFieldPercentiles(): PercentileReadings | null {
         resultType,
         nodes,
         elements,
+        properties,
         shellSurface,
       );
       if (!values) return null;

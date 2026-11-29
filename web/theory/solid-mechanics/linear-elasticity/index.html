@@ -777,7 +777,7 @@
     </details><details class="docs-group">
       <summary>Notation and operators</summary><ul><li><a href="/theory/notation/">Notation</a></li><li><a href="/theory/operators/gradient-divergence/">Gradient and divergence</a></li><li><a href="/theory/operators/tensor-products/">Tensor products and contractions</a></li><li><a href="/theory/operators/integration-by-parts/">Integration and the weak form</a></li><li><a href="/theory/operators/reference-mapping/">Reference elements and Jacobians</a></li></ul>
     </details><details class="docs-group" open>
-      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/" aria-current="page">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li></ul>
+      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/" aria-current="page">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
       <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
     </details><details class="docs-group">
@@ -797,7 +797,7 @@
     </details><details class="docs-group">
       <summary>Notation and operators</summary><ul><li><a href="/theory/notation/">Notation</a></li><li><a href="/theory/operators/gradient-divergence/">Gradient and divergence</a></li><li><a href="/theory/operators/tensor-products/">Tensor products and contractions</a></li><li><a href="/theory/operators/integration-by-parts/">Integration and the weak form</a></li><li><a href="/theory/operators/reference-mapping/">Reference elements and Jacobians</a></li></ul>
     </details><details class="docs-group" open>
-      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/" aria-current="page">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li></ul>
+      <summary>Solid mechanics</summary><ul><li><a href="/theory/solid-mechanics/linear-elasticity/" aria-current="page">Linear elasticity</a></li><li><a href="/theory/solid-mechanics/equilibrium-and-weak-form/">Equilibrium and weak form</a></li><li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">Plane stress and plane strain</a></li></ul>
     </details><details class="docs-group">
       <summary>Numerical methods</summary><ul><li><a href="/theory/numerical-methods/elements-and-quadrature/">Elements and quadrature</a></li><li><a href="/theory/numerical-methods/assembly/">Assembly</a></li><li><a href="/theory/numerical-methods/loads-and-constraints/">Loads and constraints</a></li><li><a href="/theory/numerical-methods/couplings/">Kinematic and distributing couplings</a></li><li><a href="/theory/numerical-methods/linear-solve/">Linear solve</a></li><li><a href="/theory/numerical-methods/multigrid/">Algebraic multigrid</a></li></ul>
     </details><details class="docs-group">
@@ -1020,7 +1020,7 @@
     <ul>
       <li>Each material stores <math><mi>E</mi></math> (MPa), <math><mi>ν</mi></math> and a density. The material form
         rejects <math><mi>E</mi><mo>≤</mo></math>​<math><mn>0</mn></math> and <math><mi>ν</mi></math> outside <math><mo stretchy="false" lspace="0" rspace="0">(</mo><mo form="prefix" lspace="0" rspace="0">−</mo><mn>1</mn><mo>,</mo><mn>0.5</mn><mo stretchy="false" lspace="0" rspace="0">)</mo></math>
-        (<a href="https://github.com/mkofler96/KoFEM/blob/6ba4db0ed963d6c8c0cb3263edf6737763994b6c/web/src/components/panel/MaterialsPanel.tsx#L40">MaterialsPanel.tsx</a>).
+        (<a href="https://github.com/mkofler96/KoFEM/blob/be696035ae87212c8c5b06872f43c6bf1b48e3d6/web/src/components/panel/MaterialsPanel.tsx#L51">MaterialsPanel.tsx</a>).
         Density is stored but does not enter the static solve.</li>
       <li>The solid solver requires <math><mi>E</mi></math> and <math><mi>ν</mi></math> for every material and selects
         one material per element from the element’s body

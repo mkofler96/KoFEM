@@ -67,11 +67,13 @@ export async function saveReport(): Promise<void> {
   const state = useModelStore.getState();
   const { result, nodes, elements } = state;
   if (result === null) throw new Error(text.noResult);
+  const [assets] = await Promise.all([loadReportAssets(), loadFemModule()]);
   const vonMises = nodalResultValues(
     result,
     "Von Mises stress",
     nodes,
     elements,
+    state.properties,
     state.shellSurface,
   );
   if (vonMises === null || result.vonMises === undefined)
@@ -83,12 +85,12 @@ export async function saveReport(): Promise<void> {
         state.resultType,
         nodes,
         elements,
+        state.properties,
         state.shellSurface,
         state.legendRange,
       )?.legend ?? null);
   if (legend === null) throw new Error(text.noStress);
   const solved = safetyModel(result.run, state.properties, state.materials);
-  const [assets] = await Promise.all([loadReportAssets(), loadFemModule()]);
   const { densityResult } = state;
   const { figures, density } = await captureFigures(densityResult !== null);
   const doc = buildReport({

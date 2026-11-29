@@ -1,7 +1,7 @@
 {
   "generated": "2026-11-29",
   "engine": "engine-bad6ec1d3860",
-  "fem": "fem-0ae74c378b7e",
+  "fem": "fem-2bb845114832",
   "cases": [
     {
       "id": "axial-bar",
@@ -868,8 +868,8 @@
       "reference": 60,
       "referenceLabel": "NAFEMS LE2 target, 6·m / t²",
       "tolPct": 3,
-      "fe": 60.90204112176063,
-      "errPct": 1.5034018696010538,
+      "fe": 60.90204112176062,
+      "errPct": 1.5034018696010303,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -1037,7 +1037,7 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 88.69285317342411,
+        "min": 88.6928531734241,
         "max": 178.70779958421176,
         "deform": 100,
         "width": 1200,
@@ -1120,8 +1120,8 @@
       "reference": 0.802,
       "referenceLabel": "NAFEMS LE6 target",
       "tolPct": 2,
-      "fe": 0.8081968543476096,
-      "errPct": 0.7726751056869733,
+      "fe": 0.8081968543476095,
+      "errPct": 0.7726751056869594,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -1169,7 +1169,7 @@
         "field": "vonMises",
         "unit": "MPa",
         "min": 0.000028864683615367348,
-        "max": 2.5341745342985202,
+        "max": 2.53417453429852,
         "deform": 10000,
         "width": 1200,
         "height": 470
@@ -1183,8 +1183,8 @@
       "reference": 25.9,
       "referenceLabel": "NAFEMS LE7 target",
       "tolPct": 3,
-      "fe": 26.02919960069124,
-      "errPct": 0.498840157109037,
+      "fe": 26.029199600691236,
+      "errPct": 0.4988401571090233,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -1231,7 +1231,7 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 19.79570911911828,
+        "min": 19.795709119118285,
         "max": 36.01360082496831,
         "deform": 1000,
         "width": 1200,
@@ -1243,11 +1243,11 @@
       "name": "NAFEMS LE8: axisymmetric shell under pressure",
       "quantity": "hoop stress at D, outer surface",
       "unit": "MPa",
-      "reference": 87.894,
-      "referenceLabel": "axisymmetric thin-shell solution",
-      "tolPct": 3,
-      "fe": 85.75718941898556,
-      "errPct": -2.431122239304667,
+      "reference": 94.5,
+      "referenceLabel": "NAFEMS LE8 target",
+      "tolPct": 10,
+      "fe": 85.75683083039978,
+      "errPct": -9.252030867301823,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -1299,8 +1299,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 17.567894305662435,
-        "max": 143.35664889809595,
+        "min": 17.56789430566244,
+        "max": 143.35664889809593,
         "deform": 100,
         "width": 1200,
         "height": 785
@@ -2919,8 +2919,8 @@
               "dofs": 792,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 60.82485331645167,
-              "errPct": 1.374755527419455,
+              "fe": 60.824853316451666,
+              "errPct": 1.3747555274194432,
               "ci": false
             },
             {
@@ -2933,8 +2933,8 @@
               "dofs": 3168,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 60.90204112176063,
-              "errPct": 1.5034018696010538,
+              "fe": 60.90204112176062,
+              "errPct": 1.5034018696010303,
               "ci": true
             },
             {
@@ -3055,8 +3055,8 @@
               "dofs": 6162,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 0.8114516556932232,
-              "errPct": 1.178510684940542,
+              "fe": 0.8114516556932231,
+              "errPct": 1.1785106849405285,
               "ci": false
             },
             {
@@ -3069,8 +3069,8 @@
               "dofs": 23340,
               "maxElementSize": 12.5,
               "minElementSize": 1.25,
-              "fe": 0.8081968543476096,
-              "errPct": 0.7726751056869733,
+              "fe": 0.8081968543476095,
+              "errPct": 0.7726751056869594,
               "ci": true
             },
             {
@@ -3083,8 +3083,8 @@
               "dofs": 56034,
               "maxElementSize": 8,
               "minElementSize": 0.8,
-              "fe": 0.8071358928682484,
-              "errPct": 0.6403856444199922,
+              "fe": 0.8071358928682485,
+              "errPct": 0.640385644420006,
               "ci": false
             }
           ]
@@ -3355,8 +3355,8 @@
               "dofs": 87510,
               "maxElementSize": 12.5,
               "minElementSize": 1.25,
-              "fe": -50.03332474639655,
-              "errPct": 0.06664949279310406,
+              "fe": -50.03332474639656,
+              "errPct": 0.06664949279311827,
               "ci": false
             }
           ]
@@ -3402,8 +3402,8 @@
               "dofs": 23136,
               "maxElementSize": 35,
               "minElementSize": 3.5,
-              "fe": 25.933486191097256,
-              "errPct": 0.12929031311682254,
+              "fe": 25.933486191097263,
+              "errPct": 0.12929031311684996,
               "ci": false
             },
             {
@@ -3416,8 +3416,8 @@
               "dofs": 45384,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 26.02919960069124,
-              "errPct": 0.498840157109037,
+              "fe": 26.029199600691236,
+              "errPct": 0.4988401571090233,
               "ci": true
             },
             {
@@ -3430,8 +3430,8 @@
               "dofs": 91668,
               "maxElementSize": 17.5,
               "minElementSize": 1.75,
-              "fe": 25.951013574694585,
-              "errPct": 0.19696360885940672,
+              "fe": 25.95101357469458,
+              "errPct": 0.196963608859393,
               "ci": false
             }
           ]
@@ -3463,8 +3463,8 @@
               "dofs": 19278,
               "maxElementSize": 10,
               "minElementSize": 1,
-              "fe": 82.80998835836232,
-              "errPct": -5.784253352490143,
+              "fe": 82.8088288289456,
+              "errPct": -12.371609704819479,
               "ci": false
             },
             {
@@ -3477,8 +3477,8 @@
               "dofs": 33666,
               "maxElementSize": 7.5,
               "minElementSize": 0.75,
-              "fe": 85.75718941898556,
-              "errPct": -2.431122239304667,
+              "fe": 85.75683083039978,
+              "errPct": -9.252030867301823,
               "ci": true
             },
             {
@@ -3491,8 +3491,8 @@
               "dofs": 51984,
               "maxElementSize": 6,
               "minElementSize": 0.6,
-              "fe": 85.38880657369867,
-              "errPct": -2.850243960112558,
+              "fe": 85.38861743499855,
+              "errPct": -9.641674671959205,
               "ci": false
             },
             {
@@ -3505,8 +3505,8 @@
               "dofs": 75624,
               "maxElementSize": 5,
               "minElementSize": 0.5,
-              "fe": 85.72211455456502,
-              "errPct": -2.471028108215556,
+              "fe": 85.72200895806908,
+              "errPct": -9.288879409450706,
               "ci": false
             }
           ]

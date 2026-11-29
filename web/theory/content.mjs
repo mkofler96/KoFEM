@@ -35,6 +35,11 @@ export const topics = [
     "Equilibrium and weak form",
   ],
   [
+    "Solid mechanics",
+    "solid-mechanics/plane-stress-and-plane-strain",
+    "Plane stress and plane strain",
+  ],
+  [
     "Numerical methods",
     "numerical-methods/elements-and-quadrature",
     "Elements and quadrature",

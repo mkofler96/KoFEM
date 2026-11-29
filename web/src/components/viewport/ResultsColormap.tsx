@@ -11,6 +11,7 @@ import type { ThreeEvent } from "@react-three/fiber";
 import { useModelStore } from "../../store/modelStore";
 import { nodalResultValues, resultFraction } from "../../lib/resultField";
 import type { MeshTopology } from "./useMeshTopology";
+import { useFemModule } from "../../hooks/useFemModule";
 
 interface ResultsColormapProps {
   topology: MeshTopology;
@@ -28,15 +29,17 @@ export function ResultsColormap({
 }: ResultsColormapProps) {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
   const result = useModelStore((s) => s.result);
   const resultType = useModelStore((s) => s.resultType);
   const shellSurface = useModelStore((s) => s.shellSurface);
   const legendRange = useModelStore((s) => s.legendRange);
+  const { ready } = useFemModule();
 
   const { nodeMap, boundaryQuadFaceIds, boundaryTriFaceIds } = topology;
 
   const deformedSurface = useMemo(() => {
-    if (!result) return null;
+    if (!result || !ready) return null;
     const hasQuads = boundaryQuadFaceIds.length > 0;
     const hasTris = boundaryTriFaceIds.length > 0;
     if (!hasQuads && !hasTris) return null;
@@ -58,6 +61,7 @@ export function ResultsColormap({
       resultType,
       nodes,
       elements,
+      properties,
       shellSurface,
     );
     if (!values) return null;
@@ -120,8 +124,10 @@ export function ResultsColormap({
       colors: new Float32Array(colors),
     };
   }, [
+    ready,
     result,
     resultType,
+    properties,
     shellSurface,
     legendRange,
     elements,

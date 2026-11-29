@@ -87,7 +87,8 @@ pub use field_peak::{
     Selection,
 };
 pub use field_statistics::{
-    grouped_element_statistics, nodal_percentiles, ElementMesh, GroupStatistics, StatisticsMesh,
+    grouped_element_statistics, nodal_average, nodal_average_corners, nodal_percentiles,
+    ElementMesh, GroupStatistics, StatisticsMesh,
 };
 pub use incomplete_cholesky::IncompleteCholesky;
 pub use material::Isotropic;
