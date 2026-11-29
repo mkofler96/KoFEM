@@ -2567,14 +2567,6 @@
     "es": "1466c0eb4382",
     "pt": "0926efba9d19"
   },
-  "mesh.ts:meshMessages.bodyStatisticsToggle": {
-    "en": "6388765d4cfe",
-    "de": "c479c327225e",
-    "fr": "2b544b71a114",
-    "it": "948db02b75f3",
-    "es": "07e257cf0b2b",
-    "pt": "d714abe6f5ff"
-  },
   "mesh.ts:meshMessages.changesSolids": {
     "en": "d67ef9dfe482",
     "de": "1693312ae01f",
