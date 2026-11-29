@@ -3,7 +3,7 @@
 
 import type { Browser, Page } from "@playwright/test";
 import { test, expect } from "./coverage";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
 import { buildCantilever } from "./fixtures/cantilever";
 
 // The app speaks English, German, French, Italian, Spanish and Portuguese
@@ -126,6 +126,7 @@ async function languagesLoaded(
   });
   const page = await context.newPage();
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   await expect(page.getByTestId("engine-status")).toHaveAttribute(
     "data-phase",
     "ready",
@@ -272,6 +273,7 @@ test("an engine that fails before the language arrives is reported once it has",
     await route.continue();
   });
   await page.goto("/app/");
+  await startEmptyAnalysis(page);
   const error = page.getByTestId("engine-error");
   await expect(error).toContainText("Download blockiert");
   expect(errors).toEqual([]);

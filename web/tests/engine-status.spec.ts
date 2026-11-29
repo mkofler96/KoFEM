@@ -73,6 +73,7 @@ test("a missing engine file says to reload the page", async ({
     route.fulfill({ status: 404, body: "Not Found" }),
   );
   await gotoApp(page);
+  await startEmptyAnalysis(page);
   const error = page.getByTestId("engine-error");
   await expect(error).toContainText("reload the page");
   await expect(error).toHaveAttribute("title", /HTTP 404/);

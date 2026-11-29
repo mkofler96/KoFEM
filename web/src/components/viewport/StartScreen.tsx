@@ -229,6 +229,7 @@ export function StartScreen() {
       <li key={key}>
         <button
           className={styles.tile}
+          data-testid={`start-tile-${key}`}
           disabled={onClick === null || disabled || gate.blocked}
           title={gate.hint}
           aria-busy={opening === key || loadingExample === key || undefined}

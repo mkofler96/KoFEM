@@ -66,7 +66,8 @@ function Workspace() {
   useTreeSelectionSync();
   // Model tree left, viewport centre, properties right. Small screens have no
   // room for the tree column; the properties drawer carries it instead. The
-  // start screen takes the whole width until a start is picked (KOF-529).
+  // start screen takes the whole space, without the tree or the status bar,
+  // until a start is picked (KOF-529).
   const small = useMediaQuery(SMALL_SCREEN_QUERY);
   const onStartScreen = useModelStore(showStartScreen);
   return (
@@ -83,7 +84,7 @@ function Workspace() {
         </main>
         <Sidebar />
       </div>
-      <StatusBar />
+      {!onStartScreen && <StatusBar />}
       <CgContinuationDialog />
       <ConfirmDeleteDialog />
     </div>

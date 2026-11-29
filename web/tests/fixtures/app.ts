@@ -49,11 +49,8 @@ export async function gotoExample(page: Page, id: string): Promise<void> {
 // Leave the start screen for an empty analysis: the Geometry panel opens on
 // its import cards.
 export async function startEmptyAnalysis(page: Page): Promise<void> {
-  await page
-    .getByTestId("start-screen")
-    .getByRole("button", { name: "New empty analysis" })
-    .click();
-  await expect(page.getByTestId("panel-title")).toHaveText("Add geometry");
+  await page.getByTestId("start-tile-new").click();
+  await expect(page.getByTestId("panel-title")).toBeVisible();
 }
 
 // Open the app and import a STEP file via the Geometry panel's import card.
