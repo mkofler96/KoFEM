@@ -153,5 +153,6 @@ export function orderMetrics(
   const [p99] = fieldPercentiles(vonMises, nodes, elements, properties, [
     ORDER_CHECK_PERCENTILE,
   ]);
+  if (p99 === 0) throw new Error(text.unstressed);
   return { maxDisplacement: displacement.max, p99VonMises: p99 };
 }

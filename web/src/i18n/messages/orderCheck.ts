@@ -173,6 +173,14 @@ export const orderCheckMessages = defineMessages({
     es: "El resultado no desplaza nada, así que no hay desplazamiento que comparar.",
     pt: "O resultado não desloca nada, então não há deslocamento a comparar.",
   },
+  unstressed: {
+    en: "The result carries no stress, so there is no stress to compare.",
+    de: "Das Ergebnis enthält keine Spannung, es gibt also keine Spannung zum Vergleichen.",
+    fr: "Le résultat ne comporte aucune contrainte : il n'y a aucune contrainte à comparer.",
+    it: "Il risultato non contiene tensioni, quindi non c'è tensione da confrontare.",
+    es: "El resultado no tiene tensión, así que no hay tensión que comparar.",
+    pt: "O resultado não tem tensão, então não há tensão a comparar.",
+  },
   noStress: {
     en: "The solve returned no von Mises stress to compare.",
     de: "Die Lösung lieferte keine Von-Mises-Spannung zum Vergleichen.",

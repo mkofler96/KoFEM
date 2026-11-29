@@ -13,6 +13,7 @@ import type { ElementStress } from "../lib/stressFields";
 import {
   orderCheckPayload,
   orderCheckRefusal,
+  orderCheckVerdict,
   orderMetrics,
 } from "../lib/orderCheck";
 import { loadFemModule } from "../lib/femModule";
@@ -89,6 +90,10 @@ export function useOrderCheck(): {
         payload.properties,
         s0.shellSurface,
       );
+      // The panel builds the verdict from these on every render, in the
+      // language shown; built once here, a comparison it cannot make fails
+      // the check instead of the panel.
+      orderCheckVerdict(linear, quadratic);
       get().setOrderCheck({
         status: "done",
         result: baseline,
