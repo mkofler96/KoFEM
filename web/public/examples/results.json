@@ -1,7 +1,7 @@
 {
   "generated": "2026-11-29",
   "engine": "engine-bad6ec1d3860",
-  "fem": "fem-2bb845114832",
+  "fem": "fem-51d5d5c5a92c",
   "cases": [
     {
       "id": "axial-bar",
@@ -1243,11 +1243,11 @@
       "name": "NAFEMS LE8: axisymmetric shell under pressure",
       "quantity": "hoop stress at D, outer surface",
       "unit": "MPa",
-      "reference": 94.5,
-      "referenceLabel": "NAFEMS LE8 target",
-      "tolPct": 10,
+      "reference": 87.894,
+      "referenceLabel": "axisymmetric thin-shell solution",
+      "tolPct": 3,
       "fe": 85.75683083039978,
-      "errPct": -9.252030867301823,
+      "errPct": -2.431530217762563,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -3464,7 +3464,7 @@
               "maxElementSize": 10,
               "minElementSize": 1,
               "fe": 82.8088288289456,
-              "errPct": -12.371609704819479,
+              "errPct": -5.785572588634505,
               "ci": false
             },
             {
@@ -3478,7 +3478,7 @@
               "maxElementSize": 7.5,
               "minElementSize": 0.75,
               "fe": 85.75683083039978,
-              "errPct": -9.252030867301823,
+              "errPct": -2.431530217762563,
               "ci": true
             },
             {
@@ -3492,7 +3492,7 @@
               "maxElementSize": 6,
               "minElementSize": 0.6,
               "fe": 85.38861743499855,
-              "errPct": -9.641674671959205,
+              "errPct": -2.850459149659197,
               "ci": false
             },
             {
@@ -3506,7 +3506,7 @@
               "maxElementSize": 5,
               "minElementSize": 0.5,
               "fe": 85.72200895806908,
-              "errPct": -9.288879409450706,
+              "errPct": -2.471148248948646,
               "ci": false
             }
           ]

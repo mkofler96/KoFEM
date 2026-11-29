@@ -12,7 +12,10 @@ import {
   plateWithHoleStep,
   prismStep,
 } from "../../../examples/gallery/step-prism.mjs";
-import { meshPlaneBasis } from "../../src/lib/planeBasis.ts";
+import {
+  meshPlaneBasis,
+  meshPlaneBasisBodies,
+} from "../../src/lib/planeBasis.ts";
 import { faceWhere } from "../support/cad-faces.mjs";
 import { TESSELLATION_OPTIONS } from "../support/step-parts.mjs";
 import { loadEngine } from "../support/wasm.mjs";
@@ -469,5 +472,141 @@ describe("a U-shaped bracket", () => {
     expect(domainArea(mesh)).toBeCloseTo(60 * 40 - 30 * 30, 6);
     expect(lengthByFace(mesh).size).toBe(8);
     expect(mesh.depth).toBeCloseTo(20, 9);
+  });
+});
+
+// Two 10 × 10 × 5 mm blocks touching at x = 10: imprinted on import, so they
+// share the face there. Bodies with bases in one plane mesh as one domain
+// (KOF-522): the triangles of both meet at shared nodes along the interface.
+describe("two touching blocks in one plane", () => {
+  let engine;
+  let tessellation;
+  const block = (x0) => ({
+    outer: [
+      { type: "line", to: [x0 + 10, 0] },
+      { type: "line", to: [x0 + 10, 10] },
+      { type: "line", to: [x0, 10] },
+      { type: "line", to: [x0, 0] },
+    ],
+    holes: [],
+  });
+  beforeAll(async () => {
+    ({ engine, tessellation } = await engineWith(
+      extrudedProfilesStep([block(0), block(10)], 5, "two touching blocks"),
+    ));
+  });
+  const topOf = (left) =>
+    faceWhere(
+      tessellation,
+      (x, _y, z) => z > 5 - 1e-6 && (left ? x < 10 + 1e-6 : x > 10 - 1e-6),
+    );
+  const interfaceFace = () =>
+    faceWhere(tessellation, (x) => Math.abs(x - 10) < 1e-6);
+
+  // Every triangle's body, and the area each body's triangles cover.
+  function expectJoined(mesh, perBody) {
+    expectWellFormed(mesh);
+    expect(pieceCount(mesh)).toBe(1);
+    expect(mesh.triangleBodies).toHaveLength(mesh.triangles.length / 3);
+    const area = new Map();
+    for (let t = 0; t < mesh.triangles.length / 3; t++) {
+      const body = mesh.triangleBodies[t];
+      area.set(body, (area.get(body) ?? 0) + signedArea2(mesh, t) / 2);
+    }
+    expect([...area.keys()].sort()).toEqual([1, 2]);
+    expect(area.get(1)).toBeCloseTo(perBody, 6);
+    expect(area.get(2)).toBeCloseTo(perBody, 6);
+    // The interface is inside the domain: no boundary edge lies on it.
+    expect(edgesOf(mesh).some(({ face }) => face === interfaceFace())).toBe(
+      false,
+    );
+  }
+
+  test("their top faces mesh together, sharing the nodes along the interface", () => {
+    const mesh = meshPlaneBasisBodies(engine, {
+      bodies: [
+        { body: 1, basis: { kind: "face", face: topOf(true) } },
+        { body: 2, basis: { kind: "face", face: topOf(false) } },
+      ],
+      mesh: MESH,
+    });
+    expectJoined(mesh, 100);
+    expect(mesh.depth).toBeCloseTo(5, 9);
+  });
+
+  test("one cut plane through both meshes them together", () => {
+    const plane = { kind: "plane", origin: [0, 0, 2.5], normal: [0, 0, 1] };
+    const mesh = meshPlaneBasisBodies(engine, {
+      bodies: [
+        { body: 1, basis: plane },
+        { body: 2, basis: plane },
+      ],
+      mesh: MESH,
+    });
+    expectJoined(mesh, 100);
+  });
+
+  test("a cut plane across both, along x, keeps them joined", () => {
+    const plane = { kind: "plane", origin: [0, 5, 0], normal: [0, 1, 0] };
+    const mesh = meshPlaneBasisBodies(engine, {
+      bodies: [
+        { body: 1, basis: plane },
+        { body: 2, basis: plane },
+      ],
+      mesh: MESH,
+    });
+    expectJoined(mesh, 50);
+  });
+
+  test("a face basis with a cut plane, or two planes, is refused", () => {
+    expect(
+      refusalOf(engine, () =>
+        meshPlaneBasisBodies(engine, {
+          bodies: [
+            { body: 1, basis: { kind: "face", face: topOf(true) } },
+            {
+              body: 2,
+              basis: { kind: "plane", origin: [0, 0, 2.5], normal: [0, 0, 1] },
+            },
+          ],
+          mesh: MESH,
+        }),
+      ),
+    ).toMatch(/one kind of basis/);
+    expect(
+      refusalOf(engine, () =>
+        meshPlaneBasisBodies(engine, {
+          bodies: [
+            {
+              body: 1,
+              basis: { kind: "plane", origin: [0, 0, 1], normal: [0, 0, 1] },
+            },
+            {
+              body: 2,
+              basis: { kind: "plane", origin: [0, 0, 2], normal: [0, 0, 1] },
+            },
+          ],
+          mesh: MESH,
+        }),
+      ),
+    ).toMatch(/one cut plane/);
+  });
+
+  test("faces in two planes are refused, naming them", () => {
+    const bottomRight = faceWhere(
+      tessellation,
+      (x, _y, z) => z < 1e-6 && x > 10 - 1e-6,
+    );
+    expect(
+      refusalOf(engine, () =>
+        meshPlaneBasisBodies(engine, {
+          bodies: [
+            { body: 1, basis: { kind: "face", face: topOf(true) } },
+            { body: 2, basis: { kind: "face", face: bottomRight } },
+          ],
+          mesh: MESH,
+        }),
+      ),
+    ).toMatch(new RegExp(`face ${bottomRight} of body 2 is not in the plane`));
   });
 });

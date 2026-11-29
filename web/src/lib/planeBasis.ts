@@ -36,6 +36,13 @@ export interface PlaneBasisRequest {
   mesh: PlaneBasisMeshOptions;
 }
 
+/** Several bodies in one plane, meshed as one domain: all on a face basis
+ *  (each its own face), or all on the same cut plane. */
+export interface PlaneBasisBodiesRequest {
+  bodies: { body: number; basis: PlaneBasis }[];
+  mesh: PlaneBasisMeshOptions;
+}
+
 /** The plane's frame: `origin` is the point of the plane closest to the model
  *  origin; u, v and normal are a right-handed orthonormal basis, `normal` the
  *  face's outward normal or the cut plane's normal as given. */
@@ -56,9 +63,11 @@ export interface PlaneBasisMesh {
   /** [a, b, face] per boundary edge, run with the domain on its left; `face`
    *  is the 1-based CAD face of the 3D body the edge lies on. */
   boundaryEdges: Int32Array;
+  /** The 1-based body of each triangle. */
+  triangleBodies: Int32Array;
   frame: PlaneFrame;
-  /** The body's extent along the normal (mm) when it is a prism along it;
-   *  null otherwise. */
+  /** The bodies' extent along the normal (mm) when each is a prism along it,
+   *  all of one depth; null otherwise. */
   depth: number | null;
 }
 
@@ -68,12 +77,34 @@ export function meshPlaneBasis(
   engine: Pick<KofemModule, "plane_basis">,
   request: PlaneBasisRequest,
 ): PlaneBasisMesh {
-  const basis =
-    request.basis.kind === "face"
-      ? { face: request.basis.face }
-      : { origin: request.basis.origin, normal: request.basis.normal };
+  return meshPlaneBasisBodies(engine, {
+    bodies: [{ body: request.body, basis: request.basis }],
+    mesh: request.mesh,
+  });
+}
+
+/** Mesh the 2D domains of several bodies in one plane as one domain, so the
+ *  triangles of bodies that touch share the nodes where they meet. Throws
+ *  the engine's error, naming the face or body, when there is no such
+ *  domain, or the bases mix faces and cut planes or lie in two planes. */
+export function meshPlaneBasisBodies(
+  engine: Pick<KofemModule, "plane_basis">,
+  request: PlaneBasisBodiesRequest,
+): PlaneBasisMesh {
+  const [first] = request.bodies;
+  if (first === undefined) throw new Error("plane_basis: no body to mesh");
+  // A cut plane is one plane for all bodies; the engine checks they agree.
+  const plane =
+    first.basis.kind === "plane"
+      ? { origin: first.basis.origin, normal: first.basis.normal }
+      : {};
+  const bodies = request.bodies.map(({ body, basis }) =>
+    basis.kind === "face"
+      ? { body, face: basis.face }
+      : { body, origin: basis.origin, normal: basis.normal },
+  );
   const raw = engine.plane_basis(
-    JSON.stringify({ body: request.body, ...basis, ...request.mesh }),
+    JSON.stringify({ bodies, ...plane, ...request.mesh }),
   );
   return checkedPlaneBasis(raw);
 }
@@ -83,6 +114,10 @@ function checkedPlaneBasis(raw: PlaneBasisArrays): PlaneBasisMesh {
   if (!Number.isInteger(nodes) || raw.uv.length !== 2 * nodes)
     throw new Error(
       `plane_basis: ${raw.vertices.length} vertex coordinates and ${raw.uv.length} uv coordinates do not describe the same nodes`,
+    );
+  if (raw.triangleBodies.length * 3 !== raw.triangles.length)
+    throw new Error(
+      `plane_basis: ${raw.triangleBodies.length} triangle bodies for ${raw.triangles.length / 3} triangles`,
     );
   if (raw.triangles.length % 3 !== 0 || raw.boundaryEdges.length % 3 !== 0)
     throw new Error(
@@ -98,6 +133,7 @@ function checkedPlaneBasis(raw: PlaneBasisArrays): PlaneBasisMesh {
     uv: raw.uv,
     triangles: raw.triangles,
     boundaryEdges: raw.boundaryEdges,
+    triangleBodies: raw.triangleBodies,
     frame: {
       origin: [...raw.frame.origin],
       u: [...raw.frame.u],

@@ -1728,12 +1728,12 @@
     "pt": "6fa4c760deff"
   },
   "geometry.ts:geometryMessages.elementTypeTip": {
-    "en": "e3b961919019",
-    "de": "c14ec26e3516",
-    "fr": "f9a849c0e5b8",
-    "it": "b65442aeabe6",
-    "es": "65328dbd7c93",
-    "pt": "a116e495496c"
+    "en": "5b6b708c04ed",
+    "de": "9ca4a70fdee6",
+    "fr": "371cd9b28c77",
+    "it": "17b185cb6a83",
+    "es": "3cd2595ef1d4",
+    "pt": "f67a15db9e16"
   },
   "geometry.ts:geometryMessages.examplesFailed": {
     "en": "707742f41304",
@@ -4383,6 +4383,414 @@
     "es": "fc8ee5808114",
     "pt": "635af742aed1"
   },
+  "plane.ts:planeMessages.apply": {
+    "en": "2d4baec6633a",
+    "de": "d52e53b13be4",
+    "fr": "b7e7b165324b",
+    "it": "56f62b8f7c62",
+    "es": "f407e15e7a88",
+    "pt": "f407e15e7a88"
+  },
+  "plane.ts:planeMessages.axisPlane": {
+    "en": "818157c23c50",
+    "de": "88ec53e98a47",
+    "fr": "f5026ee4f92c",
+    "it": "12d7d4103dd7",
+    "es": "364c1c6a8192",
+    "pt": "364c1c6a8192"
+  },
+  "plane.ts:planeMessages.basis": {
+    "en": "0299a57f74e4",
+    "de": "8d14612b49de",
+    "fr": "ab79d820f3d7",
+    "it": "ab79d820f3d7",
+    "es": "ab79d820f3d7",
+    "pt": "ab79d820f3d7"
+  },
+  "plane.ts:planeMessages.cancel": {
+    "en": "d4fe38f56aca",
+    "de": "9d433daf19c9",
+    "fr": "6df031cab69a",
+    "it": "533824ad8683",
+    "es": "4ec826066543",
+    "pt": "4ec826066543"
+  },
+  "plane.ts:planeMessages.change": {
+    "en": "173bf6852476",
+    "de": "92fbe0447486",
+    "fr": "ef5bb91b3451",
+    "it": "d9ffa7412bbd",
+    "es": "18c66e286a6d",
+    "pt": "1b186e4f6529"
+  },
+  "plane.ts:planeMessages.curvedFace": {
+    "en": "60c5e9ea5b6a",
+    "de": "bd093f2ced0a",
+    "fr": "e611eee884c0",
+    "it": "81d5dddb42b2",
+    "es": "200f96342f68",
+    "pt": "dff07f4ad7f6"
+  },
+  "plane.ts:planeMessages.custom": {
+    "en": "f6a4dbb85879",
+    "de": "f78082a6aecd",
+    "fr": "11a4d735e8a1",
+    "it": "78c79d03115b",
+    "es": "aa8dc7ca0d44",
+    "pt": "aa8dc7ca0d44"
+  },
+  "plane.ts:planeMessages.cutPlane": {
+    "en": "5ab3feb1564a",
+    "de": "367f4a5a824a",
+    "fr": "48dcc2ebdada",
+    "it": "e5eb08c7cd86",
+    "es": "fe2657cd13af",
+    "pt": "fe2657cd13af"
+  },
+  "plane.ts:planeMessages.depth": {
+    "en": "8991dc91b602",
+    "de": "26acd77d2278",
+    "fr": "325c00c0baa9",
+    "it": "3df12c5c526f",
+    "es": "da80847762bd",
+    "pt": "4cbeb46c134d"
+  },
+  "plane.ts:planeMessages.faceName": {
+    "en": "b7abcf7f9899",
+    "de": "a07332a8fe3f",
+    "fr": "b7abcf7f9899",
+    "it": "1c05a8a97e44",
+    "es": "ba6059a2337d",
+    "pt": "b7abcf7f9899"
+  },
+  "plane.ts:planeMessages.inPlaneMoment": {
+    "en": "1660e0b1fd1f",
+    "de": "f2df53854a99",
+    "fr": "11297049b63b",
+    "it": "3f1fd88cc81d",
+    "es": "1566f8af83aa",
+    "pt": "9404bacb6b54"
+  },
+  "plane.ts:planeMessages.learnMore": {
+    "en": "5ea18b2cfe41",
+    "de": "39989aee8841",
+    "fr": "cfc0b6bd8010",
+    "it": "2c54186d4cb7",
+    "es": "a658ef726689",
+    "pt": "4f0f8547b086"
+  },
+  "plane.ts:planeMessages.measuring": {
+    "en": "06b8f7f10bc0",
+    "de": "c6e3fbff5114",
+    "fr": "ac0be566505f",
+    "it": "d66ad7ce375a",
+    "es": "67c848dfff1f",
+    "pt": "b033409caf65"
+  },
+  "plane.ts:planeMessages.meshStale": {
+    "en": "764d97e403fa",
+    "de": "b7f75ab93caa",
+    "fr": "2d1abddd1ad9",
+    "it": "65714792fe3c",
+    "es": "412a43417287",
+    "pt": "a1dd9cd04c89"
+  },
+  "plane.ts:planeMessages.missingBasis": {
+    "en": "92b8c5559b0e",
+    "de": "f88c28c6bcb4",
+    "fr": "25c7a0876461",
+    "it": "82ca33a058a5",
+    "es": "1d065a16dae2",
+    "pt": "625209b9a4e8"
+  },
+  "plane.ts:planeMessages.missingDepth": {
+    "en": "9f1f288ead76",
+    "de": "8c8189b6a564",
+    "fr": "49d9a4c1acd6",
+    "it": "14b0f30f805b",
+    "es": "b0f37a6132be",
+    "pt": "34d8d23b6547"
+  },
+  "plane.ts:planeMessages.missingThickness": {
+    "en": "90b14a04fff8",
+    "de": "51dd49786c6d",
+    "fr": "4e4ed1afa586",
+    "it": "761cb97db62a",
+    "es": "b68e245d8f92",
+    "pt": "bc3b62d63db3"
+  },
+  "plane.ts:planeMessages.mixedBasisKinds": {
+    "en": "83ed3d353e10",
+    "de": "2195781fc839",
+    "fr": "3819164fce8c",
+    "it": "43b9c9dc1109",
+    "es": "a26fe6bc179e",
+    "pt": "7d3d401672ce"
+  },
+  "plane.ts:planeMessages.mixedIdealisations": {
+    "en": "ddf08ffc59d0",
+    "de": "b426ec3d2255",
+    "fr": "350e7b749077",
+    "it": "5376e9f6e81a",
+    "es": "033d1d5795ee",
+    "pt": "780b6ab284d7"
+  },
+  "plane.ts:planeMessages.mixedTypes": {
+    "en": "f102fe9c7fe3",
+    "de": "0794713fffde",
+    "fr": "f430d8bd7138",
+    "it": "3bbde929f3d6",
+    "es": "627b28c5ed9c",
+    "pt": "d767e0f97fb0"
+  },
+  "plane.ts:planeMessages.momentAboutNormal": {
+    "en": "b8f9200ba53e",
+    "de": "53e519788f5e",
+    "fr": "57ad4314c0e1",
+    "it": "5c8e28d4e982",
+    "es": "eb6dc6ef89c3",
+    "pt": "4cbf2343e86d"
+  },
+  "plane.ts:planeMessages.namedLoad": {
+    "en": "aa09c5411c69",
+    "de": "ad99997ec386",
+    "fr": "50543c2e98ab",
+    "it": "03e11c8f870a",
+    "es": "8b98ba242bc5",
+    "pt": "8b98ba242bc5"
+  },
+  "plane.ts:planeMessages.namedSupport": {
+    "en": "4316805683ea",
+    "de": "7ffe39f994ef",
+    "fr": "c72f5266defe",
+    "it": "4968ca8621c7",
+    "es": "df2cd854c2de",
+    "pt": "d9d05ded3e02"
+  },
+  "plane.ts:planeMessages.noBasis": {
+    "en": "f14b57c01202",
+    "de": "9226302ece3f",
+    "fr": "bc0141c2057c",
+    "it": "385194955ab2",
+    "es": "5490c7ccb0eb",
+    "pt": "b1f258232dbc"
+  },
+  "plane.ts:planeMessages.noEdge": {
+    "en": "201e8f4c74b3",
+    "de": "0580878b413e",
+    "fr": "3602d54768a8",
+    "it": "7e756e0755e8",
+    "es": "06974ebb5772",
+    "pt": "1596032ada25"
+  },
+  "plane.ts:planeMessages.noEdgeOnFace": {
+    "en": "e450bc114a36",
+    "de": "f3079b701f19",
+    "fr": "8155e75ad148",
+    "it": "23d182f75d55",
+    "es": "26f78c7117a1",
+    "pt": "b3bebd87fb36"
+  },
+  "plane.ts:planeMessages.normal": {
+    "en": "f8cd94b9c01f",
+    "de": "d50515cc0971",
+    "fr": "d50515cc0971",
+    "it": "d50515cc0971",
+    "es": "f8cd94b9c01f",
+    "pt": "f8cd94b9c01f"
+  },
+  "plane.ts:planeMessages.normalForce": {
+    "en": "331edf820b3b",
+    "de": "3e25ffc24ef6",
+    "fr": "e05147d2ba9d",
+    "it": "5a251ac1c4d2",
+    "es": "1f3ce8e92f4a",
+    "pt": "b392ccb6b664"
+  },
+  "plane.ts:planeMessages.normalInvalid": {
+    "en": "d12d29993de8",
+    "de": "9d13f227c145",
+    "fr": "d6409f60c7a6",
+    "it": "4503f4b7ea12",
+    "es": "dd2b76a8b7c1",
+    "pt": "0c7e0993faf4"
+  },
+  "plane.ts:planeMessages.offset": {
+    "en": "0fa79681ead3",
+    "de": "67a6d671f0d6",
+    "fr": "65c7e67c7a81",
+    "it": "683538576889",
+    "es": "d6a1811a8048",
+    "pt": "a33355cc4435"
+  },
+  "plane.ts:planeMessages.otherBodyFace": {
+    "en": "1abbc35aa724",
+    "de": "62d6e07af407",
+    "fr": "e93d37ac09f9",
+    "it": "7d5388c2978e",
+    "es": "3623757e6c47",
+    "pt": "969ed39839b4"
+  },
+  "plane.ts:planeMessages.pickFace": {
+    "en": "285f26279c36",
+    "de": "2ace009d7ef6",
+    "fr": "45047a604d62",
+    "it": "8d06187e25b4",
+    "es": "0eb7dda08b9b",
+    "pt": "8441e27c9fa4"
+  },
+  "plane.ts:planeMessages.planeStrain": {
+    "en": "e95ca7ae4515",
+    "de": "cd64ad0c7e4b",
+    "fr": "13af76e6d6b2",
+    "it": "8b9a946f70fe",
+    "es": "511aa9b61a0c",
+    "pt": "b3c1772982c7"
+  },
+  "plane.ts:planeMessages.planeStrainName": {
+    "en": "8d333d5e413e",
+    "de": "7d36bc424305",
+    "fr": "c42460b949db",
+    "it": "f0ad386c74cb",
+    "es": "c62d92ac295d",
+    "pt": "8976b0782bd6"
+  },
+  "plane.ts:planeMessages.planeStress": {
+    "en": "1f3efeaff99d",
+    "de": "1b964cb5e38e",
+    "fr": "e861a683d31b",
+    "it": "394098cd73cc",
+    "es": "1e0b0e36bb3d",
+    "pt": "dfd4960015a0"
+  },
+  "plane.ts:planeMessages.planeStressName": {
+    "en": "efb999aa5762",
+    "de": "9fa497383fcb",
+    "fr": "b54689c0d35e",
+    "it": "65bbf086a963",
+    "es": "48a30687356b",
+    "pt": "346834957220"
+  },
+  "plane.ts:planeMessages.pointEntry": {
+    "en": "413b4a0af219",
+    "de": "55191a97e953",
+    "fr": "8c464931b64b",
+    "it": "958213d94315",
+    "es": "06f598be8451",
+    "pt": "ef712f707c03"
+  },
+  "plane.ts:planeMessages.required": {
+    "en": "ca017f4f5c31",
+    "de": "0d1717e1a1d0",
+    "fr": "13f0658c0623",
+    "it": "41093a76729a",
+    "es": "5f6d0568f81a",
+    "pt": "e8f0b152c199"
+  },
+  "plane.ts:planeMessages.setBasis": {
+    "en": "7736206bdf9a",
+    "de": "4cca82ebc3cb",
+    "fr": "0049f8025b6b",
+    "it": "c2322078692c",
+    "es": "1ecff44222af",
+    "pt": "1ecff44222af"
+  },
+  "plane.ts:planeMessages.skewPlane": {
+    "en": "80028f2f068e",
+    "de": "6473ab0938a2",
+    "fr": "73b6a011ed9b",
+    "it": "ac5b8a208a2a",
+    "es": "18712e72f98b",
+    "pt": "18712e72f98b"
+  },
+  "plane.ts:planeMessages.studyRefusal": {
+    "en": "90035bfc9e8c",
+    "de": "86de1c4d6c83",
+    "fr": "9e6d97c33f79",
+    "it": "f9dfec64aa6e",
+    "es": "655780bcb07f",
+    "pt": "dda79d5166ae"
+  },
+  "plane.ts:planeMessages.supportNormalMove": {
+    "en": "9f0a3003d342",
+    "de": "35213b250935",
+    "fr": "b40cb859cff5",
+    "it": "1b8d86199038",
+    "es": "61e24f538ddd",
+    "pt": "40ce7512157d"
+  },
+  "plane.ts:planeMessages.supportNormalOnly": {
+    "en": "273935126464",
+    "de": "1747bcd844e4",
+    "fr": "f610a5b69693",
+    "it": "c780b722b960",
+    "es": "93fddf73f998",
+    "pt": "3d59dccf2fcd"
+  },
+  "plane.ts:planeMessages.supportRotation": {
+    "en": "85208c849ddf",
+    "de": "ded79a9952f0",
+    "fr": "19fefec6cc2e",
+    "it": "59d21636dbd1",
+    "es": "8bcca0534988",
+    "pt": "0a315f01cdf5"
+  },
+  "plane.ts:planeMessages.supportSkew": {
+    "en": "b035ade7688c",
+    "de": "bf3f988314af",
+    "fr": "4343064e397d",
+    "it": "032f217edfc3",
+    "es": "236315f5119e",
+    "pt": "434f7ade95e5"
+  },
+  "plane.ts:planeMessages.thickness": {
+    "en": "16a56763802d",
+    "de": "ab7c8207e20a",
+    "fr": "82d05d28531a",
+    "it": "d7f55387e6a2",
+    "es": "d7de9134266e",
+    "pt": "7267aa3e6c0a"
+  },
+  "plane.ts:planeMessages.thicknessInvalid": {
+    "en": "eba43c24b2c1",
+    "de": "1c2df65d7094",
+    "fr": "f8b9246cd6c3",
+    "it": "55d9ef2b9e50",
+    "es": "d9f34c0eb8dd",
+    "pt": "9f55fb7f07b3"
+  },
+  "plane.ts:planeMessages.topOptRefusal": {
+    "en": "d6624c17fb8c",
+    "de": "682c011bdb51",
+    "fr": "a5cc5a9651e7",
+    "it": "1589efe9efb1",
+    "es": "625116ef9c17",
+    "pt": "6ecbdd064d87"
+  },
+  "plane.ts:planeMessages.twoPlanes": {
+    "en": "a67b91373a61",
+    "de": "11600d88e15f",
+    "fr": "20857b09ed64",
+    "it": "473e9b56c12f",
+    "es": "b0fb10170ecd",
+    "pt": "b55691e047c6"
+  },
+  "plane.ts:planeMessages.twoThicknesses": {
+    "en": "92fc7d1add96",
+    "de": "7a8e9c198c1d",
+    "fr": "42d11b14201f",
+    "it": "860be389d124",
+    "es": "0e49d62c1168",
+    "pt": "aca6256ef07a"
+  },
+  "plane.ts:planeMessages.volumeMeshOf2D": {
+    "en": "ccaddfd78c5c",
+    "de": "1130c596941b",
+    "fr": "af9d554cc01e",
+    "it": "d58b653f6a6a",
+    "es": "9400ed23b8e5",
+    "pt": "a2db6b8c2202"
+  },
   "refusals.ts:refusalMessages.bodiesCanStill": {
     "en": "5df315107e4a",
     "de": "3ecb8d794167",
@@ -5399,6 +5807,22 @@
     "es": "cade1ccafb26",
     "pt": "2765eb8f67e6"
   },
+  "report.ts:reportMessages.planeStrainBody": {
+    "en": "7fe9a530f8bd",
+    "de": "7027e3ae2824",
+    "fr": "3695d2037652",
+    "it": "7d3673502d02",
+    "es": "a6acfbd131cf",
+    "pt": "8154f31c4a7e"
+  },
+  "report.ts:reportMessages.planeStressBody": {
+    "en": "2407fca2a2d3",
+    "de": "818c59b94a1e",
+    "fr": "133af0d208fa",
+    "it": "b61ba3a3bfbb",
+    "es": "dcd09624086d",
+    "pt": "b0f7043dea98"
+  },
   "report.ts:reportMessages.preconditioner": {
     "en": "782ee2f95f1c",
     "de": "0fbceeadf9fb",
@@ -5814,6 +6238,22 @@
     "it": "30771fee51a1",
     "es": "b15c631ea663",
     "pt": "934187cc591a"
+  },
+  "results.ts:resultFieldMessages.Out-of-plane strain εzz": {
+    "en": "fc91de8e377b",
+    "de": "461b718e6d9c",
+    "fr": "cc548dbd17fe",
+    "it": "b34881d964ba",
+    "es": "78e78f94f40a",
+    "pt": "a8ae176ac8ee"
+  },
+  "results.ts:resultFieldMessages.Out-of-plane stress σzz": {
+    "en": "4614a546d27f",
+    "de": "6cd150ec5168",
+    "fr": "d43e806ef97f",
+    "it": "a194713862b7",
+    "es": "1836debec856",
+    "pt": "e3eba016090b"
   },
   "results.ts:resultFieldMessages.Shear stress τxy": {
     "en": "947ca805c354",
@@ -7262,6 +7702,14 @@
     "it": "474f3ead8af1",
     "es": "c28be14a07f8",
     "pt": "dfaaf3ace0c4"
+  },
+  "shell.ts:shellMessages.planeMesh": {
+    "en": "da3760daf2f2",
+    "de": "5c990105f98c",
+    "fr": "f4b308784a4e",
+    "it": "44475d7e6a2a",
+    "es": "3f4ca2fc3f55",
+    "pt": "75874bf22b4c"
   },
   "shell.ts:shellMessages.reactions": {
     "en": "5a33e9b54266",

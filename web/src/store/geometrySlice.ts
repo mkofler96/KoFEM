@@ -10,6 +10,13 @@ import { addSelection } from "./viewSlice";
 import { carryGroupsToMesh, remeshNotice } from "../lib/remeshGroups";
 import { modelShellRim } from "../lib/shellRim";
 import {
+  isPlaneDiscretization,
+  type BodyPlaneBasis,
+  type PlaneDiscretization,
+} from "../lib/planeModel";
+import type { PlaneBasis, PlaneBasisMesh, PlaneFrame } from "../lib/planeBasis";
+import type { PlaneEdge } from "../lib/planeLoads";
+import {
   faceSizesMatch,
   removeFaceRefinement,
   saveFaceRefinement,
@@ -54,8 +61,10 @@ export interface Node {
 // (CTETRA) and hexahedra (CHEXA). CTRIA3 is a 3-node Kirchhoff shell triangle
 // (DKT bending + OPT drilling membrane, 6 DOF/node) solved by the Rust shell solve;
 // shell models currently enter the app via saved analyses (.vtu), not the
-// meshing pipeline. 1D (beam) elements are not modelled.
-export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3";
+// meshing pipeline. CPLANE3 is a 3-node triangle of a 2D model (KOF-522),
+// two in-plane DOFs per node, solved by the Rust plane solve. 1D (beam)
+// elements are not modelled.
+export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3" | "CPLANE3";
 
 // Body → material mapping (#317/#353). One property per body of the imported
 // assembly: the property id is the 1-based body (CAD solid) index — the same
@@ -71,7 +80,9 @@ export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3";
 // element order); "shell" idealises thin walls as Kirchhoff shells on the
 // mid-surface, retaining solid sections at planar joints. Every body
 // starts "solid"; a part that is only partly thin is split into bodies first.
-export type BodyDiscretization = "shell" | "solid";
+// "planeStrain" and "planeStress" make the body a 2D model (KOF-522): its
+// section in a plane (Property.planeBasis), meshed as CPLANE3 triangles.
+export type BodyDiscretization = "shell" | "solid" | PlaneDiscretization;
 
 export interface Property {
   id: number;
@@ -96,6 +107,11 @@ export interface Property {
   maxElementSize?: string;
   // What topology optimization may do with the region; absent is "design".
   optimizationRole?: OptimizationRole;
+  // A 2D body's basis, as measured when it was set (lib/planeModel), and its
+  // thickness (plane stress) or depth (plane strain) in mm, as typed;
+  // validated when meshing starts. Absent on every other body.
+  planeBasis?: BodyPlaneBasis;
+  planeThickness?: string;
   // Set on a body the mesh contained but the body table did not (meshing split
   // a domain of an imported part, KOF-413). Its materialId is only the offer of
   // the first material: nobody chose it, so the solve waits until the user
@@ -166,15 +182,18 @@ export function suppressionMismatchMessage(
 
 // What a mesh is made of: tetrahedra (and hexahedra) only, shell triangles
 // only, or both — a model with some bodies idealised as shells.
-export type MeshKind = "volume" | "shell" | "mixed";
+// A 2D model's mesh is its CPLANE3 triangles alone ("plane").
+export type MeshKind = "volume" | "shell" | "mixed" | "plane";
 
 export const MESH_KIND_LABEL: Record<MeshKind, string> = {
   volume: "Volume mesh",
   shell: "Shell mesh",
   mixed: "Mixed mesh",
+  plane: "2D mesh",
 };
 
 export function meshKind(elements: { type: ElementType }[]): MeshKind {
+  if (elements.length > 0 && elements[0].type === "CPLANE3") return "plane";
   let shell = false;
   let solid = false;
   for (const e of elements) {
@@ -285,6 +304,13 @@ export interface StepTessellation {
   faceIds?: number[];
 }
 
+// The 1-based body of triangle `t` of the tessellation: one accessor for the
+// one rule a tessellation saved without bodyIds follows.
+export function bodyOfTriangle(surface: StepTessellation, t: number): number {
+  // eslint-disable-next-line kofem/no-silent-fallback -- bodyIds is absent on analyses saved before per-body colours; StepTessellation documents body 1 for the whole tessellation in that case
+  return surface.bodyIds?.[t] ?? 1;
+}
+
 // A geometry the split tool can return to: the file, its view, and the body
 // table that went with it (a body split renumbers the bodies).
 export interface GeometryVersion {
@@ -300,6 +326,19 @@ export interface GeometryVersion {
 // How the split tool cuts: imprint the plane on the picked faces (the part stays
 // one body, the faces become several), or cut the bodies themselves in two.
 export type SplitMode = "faces" | "bodies";
+
+// What the 2D mesh is a section of (KOF-522): the bodies, their plane, and
+// the section's boundary edges on the CAD faces they lie on. The mesh's nodes
+// and elements are numbered from 0, so an edge's node ids are vertex indices
+// too.
+export interface PlaneMesh {
+  bodyIds: number[];
+  // The basis each body was meshed on, by the index of bodyIds: a basis
+  // changed since needs a new mesh.
+  bases: PlaneBasis[];
+  frame: PlaneFrame;
+  edges: PlaneEdge[];
+}
 
 export interface VolMesh {
   points: [number, number, number][];
@@ -385,6 +424,8 @@ export interface GeometrySlice {
   // view toggles a CAD face in `faceSizePickIds`. Transient.
   faceSizePicking: boolean;
   faceSizePickIds: number[];
+  // Set while the mesh is a 2D model's (applyPlaneMesh); null otherwise.
+  planeMesh: PlaneMesh | null;
 
   addNode(node: Node): void;
   addElement(el: Element): void;
@@ -398,7 +439,12 @@ export interface GeometrySlice {
   // Keep the material a body was offered when the mesh added it (KOF-413).
   confirmBodyMaterial(propertyId: number): void;
   setBodySuppressed(propertyId: number, suppressed: boolean): void;
+  // Leaving the 2D types drops the body's basis and thickness.
   setBodyDiscretization(propertyId: number, disc: BodyDiscretization): void;
+  // Set a 2D body's basis; the thickness becomes the measured depth, or
+  // empty when the body is no prism along the plane's normal.
+  setBodyPlaneBasis(propertyId: number, basis: BodyPlaneBasis): void;
+  setBodyPlaneThickness(propertyId: number, thickness: string): void;
   setRegionMaxElementSize(propertyId: number, size: string): void;
   setRegionOptimizationRole(propertyId: number, role: OptimizationRole): void;
   // Make a region of a body with several regions a body of its own: its cut
@@ -472,6 +518,10 @@ export interface GeometrySlice {
       shellRoutes: ShellRoute[];
     },
   ): void;
+  // Make the 2D mesh of the 2D bodies (lib/planeBasis) the model's mesh, each
+  // triangle on its body, carrying the groups on CAD faces over to the
+  // section's edges on them.
+  applyPlaneMesh(mesh: PlaneBasisMesh, meshSizes: MeshSizes): void;
 }
 
 // One property per body, all made of the first material — the body table of a
@@ -521,6 +571,10 @@ function dropAnalysis(s: ModelState): void {
   s.surfaceFaceIds = null;
   s.midSurfaceLinks = null;
   s.shellRoutes = [];
+  s.planeMesh = null;
+  // A basis face or cut plane being placed belongs to the geometry that is gone.
+  s.planeBasisPick = null;
+  s.planeCutDraft = null;
   s.bcGroups = [];
   s.loadGroups = [];
   s.tieGroups = [];
@@ -598,6 +652,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   faceSizes: [],
   faceSizePicking: false,
   faceSizePickIds: [],
+  planeMesh: null,
 
   addNode: (node) =>
     set((s) => {
@@ -631,6 +686,29 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
           `Cannot set element type: body ${propertyId} does not exist`,
         );
       prop.discretization = disc;
+      if (!isPlaneDiscretization(disc)) {
+        delete prop.planeBasis;
+        delete prop.planeThickness;
+      }
+    }),
+  setBodyPlaneBasis: (propertyId, basis) =>
+    set((s) => {
+      const prop = s.properties.find((p) => p.id === propertyId);
+      if (!prop || !isPlaneDiscretization(prop.discretization))
+        throw new Error(
+          `Cannot set a 2D basis: body ${propertyId} is not a 2D body`,
+        );
+      prop.planeBasis = basis;
+      prop.planeThickness = basis.depth === null ? "" : String(basis.depth);
+    }),
+  setBodyPlaneThickness: (propertyId, thickness) =>
+    set((s) => {
+      const prop = s.properties.find((p) => p.id === propertyId);
+      if (!prop || !isPlaneDiscretization(prop.discretization))
+        throw new Error(
+          `Cannot set a thickness: body ${propertyId} is not a 2D body`,
+        );
+      prop.planeThickness = thickness;
     }),
   setRegionMaxElementSize: (propertyId, size) =>
     set((s) => {
@@ -913,112 +991,216 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
     shell,
   ) =>
     set((s) => {
-      s.nodes = nodes;
-      s.meshSizes = meshSizes;
-      s.meshSuppressedIds = meshSuppressedIds ?? [];
-      s.elements = elements;
-      if (properties) s.properties = properties;
-      s.surfaceTriangles = surfaceTriangles ?? null;
-      s.surfaceFaceIds = surfaceFaceIds ?? null;
-      s.midSurfaceLinks = shell?.midSurfaceLinks ?? null;
-      s.shellRoutes = shell?.shellRoutes ?? [];
-      // Groups picked on whole CAD faces follow those faces onto the new mesh
-      // (lib/remeshGroups); the rest are cleared and named in the notice. The
-      // id counters run on, so a carried group's id is never handed out again.
-      const before = current(s);
-      const carried = carryGroupsToMesh(
-        {
-          bcGroups: before.bcGroups,
-          loadGroups: before.loadGroups,
-          tieGroups: before.tieGroups,
-          couplingGroups: before.couplingGroups,
-          contactGroups: before.contactGroups,
-        },
-        surfaceTriangles ?? null,
-        surfaceFaceIds ?? null,
-        new Set(nodes.map((n) => n.id)),
-        modelShellRim(
-          {
-            nodes,
-            elements,
-            surfaceTriangles: surfaceTriangles ?? null,
-            surfaceFaceIds: surfaceFaceIds ?? null,
-            midSurfaceLinks: shell?.midSurfaceLinks ?? null,
-          },
-          before.stepSurface,
-        ).nodesByFace,
-        shell?.midSurfaceLinks
-          ? shellFaceNodes(shell.midSurfaceLinks, elements)
-          : new Map(),
-      );
-      // A carried coupling's reference point is a node of the new mesh too.
-      const meshNodes = [...nodes, ...carried.referenceNodes];
-      s.nodes = meshNodes;
-      s.bcGroups = carried.bcGroups;
-      s.loadGroups = carried.loadGroups;
-      s.tieGroups = carried.tieGroups;
-      s.contactGroups = carried.contactGroups;
-      s.couplingGroups = carried.couplingGroups;
-      s.constraints = rebuildConstraints(carried.bcGroups);
-      s.loads = rebuildLoads(
-        carried.loadGroups,
-        meshNodes,
-        carried.couplingGroups,
-      );
-      s.surfaceLoads = rebuildSurfaceLoads(
-        carried.loadGroups,
+      applyMesh(s, {
+        nodes,
         elements,
-        carried.couplingGroups,
-        s.midSurfaceLinks,
-      );
-      s.remeshNotice = remeshNotice(carried);
-      s.result = null;
-      // A mesh of its own is no refinement level.
-      s.refinementLevelShown = null;
-      // Probes on CAD faces follow them onto the new mesh (lib/resultProbe);
-      // one on a triangle without a CAD face is gone with its mesh.
-      s.probes = s.probes.filter((p) => p.cadFaceId !== undefined);
-      s.probing = false;
-      // A fresh mesh changes the element set, so any density from a prior run is
-      // stale (KOF-233) — drop it alongside the static result.
-      s.densityResult = null;
-      s.selectedFace = null;
-      s.pendingFaces = [];
-      s.pickMode = null;
-      s.pickTargetGroupId = null;
-      s.pickTieSide = "a";
-      s.tieDraft = { a: [], b: [] };
-      s.couplingDraft = null;
-      s.modelName = name;
-      s.viewRepr = "surface";
-      s.fitViewTrigger++;
-      // Every body present in the mesh needs a material assignment. The bodies
-      // were listed at import (setBodies), so a body the table does not know
-      // came from meshing splitting a domain (KOF-413). Nobody chose its
-      // material: it is offered the first one, marked unconfirmed, and named
-      // in the notice, and the solve waits until the user chooses.
-      const knownBodies = new Set(s.properties.map((p) => p.id));
-      const newBodies = [...new Set(elements.map((e) => e.propertyId))]
-        .filter((id) => !knownBodies.has(id))
-        .sort((a, b) => a - b);
-      if (newBodies.length === 0) return;
-      const mat = s.materials[0];
-      if (!mat)
-        throw new Error(
-          `Cannot create a material assignment for body ${newBodies.join(", ")}: the model has no materials`,
-        );
-      if (s.stepBytes === null) {
-        defaultBodiesOfModelWithoutImport(s.properties, newBodies, mat.id);
-        return;
+        name,
+        meshSizes,
+        surfaceTriangles: surfaceTriangles ?? null,
+        surfaceFaceIds: surfaceFaceIds ?? null,
+        properties: properties ?? null,
+        meshSuppressedIds: meshSuppressedIds ?? [],
+        midSurfaceLinks: shell?.midSurfaceLinks ?? null,
+        shellRoutes: shell?.shellRoutes ?? [],
+        planeMesh: null,
+      });
+    }),
+  applyPlaneMesh: (mesh, meshSizes) =>
+    set((s) => {
+      const bodyIds = [...new Set(mesh.triangleBodies)].sort((a, b) => a - b);
+      // A face basis's triangles are their body's face, so a pick on the
+      // domain names it; a cut plane's lie on no CAD face.
+      const bases: PlaneBasis[] = [];
+      const basisFace = new Map<number, number>();
+      for (const id of bodyIds) {
+        const body = s.properties.find((p) => p.id === id);
+        if (!body?.planeBasis)
+          throw new Error(`Cannot apply a 2D mesh: body ${id} has no 2D basis`);
+        bases.push(body.planeBasis.basis);
+        if (body.planeBasis.basis.kind === "face")
+          basisFace.set(id, body.planeBasis.basis.face);
       }
-      for (const bodyId of newBodies)
-        s.properties.push({
-          id: bodyId,
-          materialId: mat.id,
-          materialUnconfirmed: true,
+      const nodes: Node[] = [];
+      for (let i = 0; i < mesh.vertices.length / 3; i++)
+        nodes.push({
+          id: i,
+          x: mesh.vertices[3 * i],
+          y: mesh.vertices[3 * i + 1],
+          z: mesh.vertices[3 * i + 2],
         });
-      s.remeshNotice = [s.remeshNotice, newBodiesNotice(newBodies)]
-        .filter((line) => line !== null)
-        .join(" ");
+      const triangles: [number, number, number][] = [];
+      for (let t = 0; t < mesh.triangles.length / 3; t++)
+        triangles.push([
+          mesh.triangles[3 * t],
+          mesh.triangles[3 * t + 1],
+          mesh.triangles[3 * t + 2],
+        ]);
+      const edges: PlaneEdge[] = [];
+      for (let e = 0; e < mesh.boundaryEdges.length / 3; e++)
+        edges.push({
+          a: mesh.boundaryEdges[3 * e],
+          b: mesh.boundaryEdges[3 * e + 1],
+          face: mesh.boundaryEdges[3 * e + 2],
+        });
+      applyMesh(s, {
+        nodes,
+        elements: triangles.map((nodeIds, id) => ({
+          id,
+          type: "CPLANE3",
+          nodeIds,
+          propertyId: mesh.triangleBodies[id],
+        })),
+        name: MESH_KIND_LABEL.plane,
+        meshSizes,
+        surfaceTriangles: triangles,
+        surfaceFaceIds:
+          basisFace.size > 0
+            ? triangles.map((_, t) => {
+                const face = basisFace.get(mesh.triangleBodies[t]);
+                if (face === undefined)
+                  throw new Error(
+                    `Cannot apply a 2D mesh: body ${mesh.triangleBodies[t]} has no basis face`,
+                  );
+                return face;
+              })
+            : null,
+        properties: null,
+        meshSuppressedIds: s.properties
+          .filter((p) => isCadBody(p) && p.suppressed)
+          .map((p) => p.id),
+        midSurfaceLinks: null,
+        shellRoutes: [],
+        planeMesh: { bodyIds, bases, frame: mesh.frame, edges },
+      });
     }),
 });
+
+interface MeshToApply {
+  nodes: Node[];
+  elements: Element[];
+  name: string;
+  meshSizes: MeshSizes;
+  surfaceTriangles: [number, number, number][] | null;
+  surfaceFaceIds: number[] | null;
+  properties: Property[] | null;
+  meshSuppressedIds: number[];
+  midSurfaceLinks: MidSurfaceLinks | null;
+  shellRoutes: ShellRoute[];
+  planeMesh: PlaneMesh | null;
+}
+
+// Make `mesh` the model's mesh: a volume, shell or mixed mesh
+// (applyMeshResult) or a 2D model's (applyPlaneMesh).
+function applyMesh(s: ModelState, mesh: MeshToApply): void {
+  const { nodes, elements, surfaceTriangles, surfaceFaceIds } = mesh;
+  s.nodes = nodes;
+  s.meshSizes = mesh.meshSizes;
+  s.meshSuppressedIds = mesh.meshSuppressedIds;
+  s.elements = elements;
+  if (mesh.properties) s.properties = mesh.properties;
+  s.surfaceTriangles = surfaceTriangles;
+  s.surfaceFaceIds = surfaceFaceIds;
+  s.midSurfaceLinks = mesh.midSurfaceLinks;
+  s.shellRoutes = mesh.shellRoutes;
+  s.planeMesh = mesh.planeMesh;
+  // Groups picked on whole CAD faces follow those faces onto the new mesh
+  // (lib/remeshGroups); the rest are cleared and named in the notice. The
+  // id counters run on, so a carried group's id is never handed out again.
+  const before = current(s);
+  const rim = modelShellRim(
+    {
+      nodes,
+      elements,
+      surfaceTriangles,
+      surfaceFaceIds,
+      midSurfaceLinks: mesh.midSurfaceLinks,
+      planeEdges: mesh.planeMesh?.edges ?? null,
+    },
+    before.stepSurface,
+  ).nodesByFace;
+  const carried = carryGroupsToMesh(
+    {
+      bcGroups: before.bcGroups,
+      loadGroups: before.loadGroups,
+      tieGroups: before.tieGroups,
+      couplingGroups: before.couplingGroups,
+      contactGroups: before.contactGroups,
+    },
+    surfaceTriangles,
+    surfaceFaceIds,
+    new Set(nodes.map((n) => n.id)),
+    rim,
+    mesh.midSurfaceLinks
+      ? shellFaceNodes(mesh.midSurfaceLinks, elements)
+      : // A face picked on the 3D part acts in 2D on its edges in the
+        // section (lib/planeLoads): its entry moves to those edges' nodes.
+        mesh.planeMesh
+        ? rim
+        : new Map(),
+  );
+  // A carried coupling's reference point is a node of the new mesh too.
+  const meshNodes = [...nodes, ...carried.referenceNodes];
+  s.nodes = meshNodes;
+  s.bcGroups = carried.bcGroups;
+  s.loadGroups = carried.loadGroups;
+  s.tieGroups = carried.tieGroups;
+  s.contactGroups = carried.contactGroups;
+  s.couplingGroups = carried.couplingGroups;
+  s.constraints = rebuildConstraints(carried.bcGroups);
+  s.loads = rebuildLoads(carried.loadGroups, meshNodes, carried.couplingGroups);
+  s.surfaceLoads = rebuildSurfaceLoads(
+    carried.loadGroups,
+    elements,
+    carried.couplingGroups,
+    s.midSurfaceLinks,
+  );
+  s.remeshNotice = remeshNotice(carried);
+  s.result = null;
+  // A mesh of its own is no refinement level.
+  s.refinementLevelShown = null;
+  // Probes on CAD faces follow them onto the new mesh (lib/resultProbe);
+  // one on a triangle without a CAD face is gone with its mesh.
+  s.probes = s.probes.filter((p) => p.cadFaceId !== undefined);
+  s.probing = false;
+  // A fresh mesh changes the element set, so any density from a prior run is
+  // stale (KOF-233) — drop it alongside the static result.
+  s.densityResult = null;
+  s.selectedFace = null;
+  s.pendingFaces = [];
+  s.pickMode = null;
+  s.pickTargetGroupId = null;
+  s.pickTieSide = "a";
+  s.tieDraft = { a: [], b: [] };
+  s.couplingDraft = null;
+  s.modelName = mesh.name;
+  s.viewRepr = "surface";
+  s.fitViewTrigger++;
+  // Every body present in the mesh needs a material assignment. The bodies
+  // were listed at import (setBodies), so a body the table does not know
+  // came from meshing splitting a domain (KOF-413). Nobody chose its
+  // material: it is offered the first one, marked unconfirmed, and named
+  // in the notice, and the solve waits until the user chooses.
+  const knownBodies = new Set(s.properties.map((p) => p.id));
+  const newBodies = [...new Set(elements.map((e) => e.propertyId))]
+    .filter((id) => !knownBodies.has(id))
+    .sort((a, b) => a - b);
+  if (newBodies.length === 0) return;
+  const mat = s.materials[0];
+  if (!mat)
+    throw new Error(
+      `Cannot create a material assignment for body ${newBodies.join(", ")}: the model has no materials`,
+    );
+  if (s.stepBytes === null) {
+    defaultBodiesOfModelWithoutImport(s.properties, newBodies, mat.id);
+    return;
+  }
+  for (const bodyId of newBodies)
+    s.properties.push({
+      id: bodyId,
+      materialId: mat.id,
+      materialUnconfirmed: true,
+    });
+  s.remeshNotice = [s.remeshNotice, newBodiesNotice(newBodies)]
+    .filter((line) => line !== null)
+    .join(" ");
+}

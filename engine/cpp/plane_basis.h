@@ -12,7 +12,8 @@
 
 #include <string>
 
-// Embind export: the 2D domain of one body of the cached shape and its mesh.
+// Embind export: the 2D domain of one or more bodies of the cached shape in
+// one plane, and its mesh.
 //
 // opts_json:
 //   { "body":   id,                 1-based body (solid) id
@@ -25,6 +26,10 @@
 //                                   elementsperedge, elementspercurve,
 //                                   optsteps_2d, solid_max_sizes?,
 //                                   face_max_sizes?
+//   or, for several bodies (KOF-522), "bodies": [{ "body", "face" }, ...] with
+//   a face of each body, all in one plane, or "bodies": [{ "body" }, ...] with
+//   the one cut plane's "origin" and "normal". The domains are meshed as one,
+//   so the triangles of bodies that touch share the nodes where they meet.
 //
 // The domain is meshed with the body's element size; a size on a face of the
 // body refines the edges where that face meets the plane, and a size on the
@@ -41,6 +46,7 @@
 //                    run with the domain on its left; face is the 1-based CAD
 //                    face of the body the edge lies on: the face that crosses the
 //                    plane there, or for a face basis the face next to it
+//     triangleBodies: Int32Array, the 1-based body of each triangle
 //     frame:         { origin, u, v, normal }, each [x, y, z]: origin is the point
 //                    of the plane closest to the model origin; normal the face's
 //                    outward normal, or the cut plane's normal as given, made
@@ -48,7 +54,9 @@
 //                    made perpendicular to it; v = normal × u
 //     depth:         the body's extent along the normal (mm) when the body is a
 //                    prism along it — every face a cap at one of two levels or
-//                    a surface parallel to the normal — otherwise null }
+//                    a surface parallel to the normal — otherwise null; for
+//                    several bodies, their one depth when each is a prism of
+//                    it }
 //
 // Throws, naming the face or body, for a body or face that does not exist, a
 // face of another body, a face that is not planar, a plane that misses the body

@@ -142,6 +142,7 @@ export function LoadVectorInputs({
           <input
             className={styles.formInput}
             type="number"
+            data-testid={`load-component-${i}`}
             value={vec[i]}
             step="100"
             onChange={(e) => onChange(i, e.target.value)}

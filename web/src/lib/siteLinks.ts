@@ -16,3 +16,8 @@ export const SITE_PAGES: readonly SitePage[] = [
   { section: "examples", href: "/examples/", label: "Examples" },
   { section: "theory", href: "/theory/", label: "Theory" },
 ];
+
+// The Theory Guide article on plane stress and plane strain (KOF-524), which
+// the 2D element types link to for their assumptions.
+export const PLANE_THEORY_HREF =
+  "/theory/solid-mechanics/plane-stress-and-plane-strain/";

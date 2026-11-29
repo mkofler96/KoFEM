@@ -127,6 +127,22 @@ export const resultFieldMessages = defineMessages({
     es: "Estado del contacto (1 = en contacto)",
     pt: "Estado do contato (1 = em contato)",
   },
+  "Out-of-plane stress σzz": {
+    en: "Out-of-plane stress σzz",
+    de: "Spannung senkrecht zur Ebene σzz",
+    fr: "Contrainte hors plan σzz",
+    it: "Tensione fuori piano σzz",
+    es: "Tensión fuera del plano σzz",
+    pt: "Tensão fora do plano σzz",
+  },
+  "Out-of-plane strain εzz": {
+    en: "Out-of-plane strain εzz",
+    de: "Dehnung senkrecht zur Ebene εzz",
+    fr: "Déformation hors plan εzz",
+    it: "Deformazione fuori piano εzz",
+    es: "Deformación fuera del plano εzz",
+    pt: "Deformação fora do plano εzz",
+  },
 });
 
 // The Results panel: adding plots, a plot's field, scale, probes and section
