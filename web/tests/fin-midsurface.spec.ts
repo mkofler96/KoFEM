@@ -34,7 +34,7 @@ test("mesh-time auto-shell: the fin is stored as a mid-surface shell mesh @pipel
   page.on("console", (msg) => logs.push(msg.text()));
 
   await page.goto("/app/");
-  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
   await startEmptyAnalysis(page);
   await page.waitForFunction(() =>
     Boolean((window as unknown as { __kofem?: unknown }).__kofem),

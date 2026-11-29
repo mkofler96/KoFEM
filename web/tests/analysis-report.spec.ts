@@ -191,7 +191,7 @@ test("a coupled shell and solid model's report lists both families @pipeline", a
   browser,
 }) => {
   await page.goto("/app/");
-  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
   await startEmptyAnalysis(page);
   await page.setInputFiles('input[accept=".stp,.step"]', FIN_STEP);
   await expect(page.getByTestId("tree-body-2")).toBeVisible();

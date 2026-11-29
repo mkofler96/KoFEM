@@ -38,7 +38,7 @@ test("i-beam solid: import STEP, mesh, cantilever tip load, all-solid solve @pip
   page.on("console", (msg) => logs.push(msg.text()));
 
   await page.goto("/app/");
-  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
   await startEmptyAnalysis(page);
   await page.waitForFunction(() =>
     Boolean((window as unknown as { __kofem?: unknown }).__kofem),

@@ -43,7 +43,7 @@ test("width survives a reload; double-click resets it", async ({ page }) => {
   expect(await asideWidth(page)).toBe(420);
 
   await page.reload();
-  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
   await startEmptyAnalysis(page);
   expect(await asideWidth(page)).toBe(420);
 

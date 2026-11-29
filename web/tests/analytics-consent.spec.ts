@@ -137,7 +137,7 @@ test.describe("consent", () => {
   }) => {
     const googleRequests = await withAnalytics(page);
     await page.goto("/app/");
-    await expect(page.locator("nav")).toBeVisible();
+    await expect(page.getByRole("banner")).toBeVisible();
     expect(googleRequests).toEqual([]);
 
     await banner(page).getByRole("button", { name: "Accept" }).click();
@@ -193,7 +193,7 @@ test.describe("consent", () => {
     page,
   }) => {
     await page.goto("/app/");
-    await expect(page.locator("nav")).toBeVisible();
+    await expect(page.getByRole("banner")).toBeVisible();
     await expect(banner(page)).toBeHidden();
     await expect(
       page.getByRole("link", { name: "Cookie settings" }),

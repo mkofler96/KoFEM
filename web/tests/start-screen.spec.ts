@@ -3,23 +3,18 @@
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
-import { gotoApp } from "./fixtures/app";
+import { fixturePath, gotoApp } from "./fixtures/app";
 
-// The solver opens on a start screen (KOF-529): the logo, then the tutorial,
-// chosen examples and a tile for a new empty analysis, which alone opens the
-// import panel.
-
-const TILES = [
-  "Tutorial",
-  "Cantilever beam under tip load",
-  "Plate with a hole",
-  "Scordelis–Lo roof",
-  "MBB beam, topology optimization",
-  "New empty analysis",
-];
+// The solver opens on a start screen (KOF-529): ways to start your own model,
+// the tutorial, and the examples from the generated start-panel list
+// (examples/validation/lib/start-panel.mjs), one section each.
 
 function startScreen(page: Page) {
   return page.getByTestId("start-screen");
+}
+
+function section(page: Page, name: string) {
+  return startScreen(page).getByRole("region", { name });
 }
 
 function nodeCount(page: Page): Promise<number> {
@@ -33,65 +28,141 @@ function nodeCount(page: Page): Promise<number> {
   );
 }
 
-test("the solver opens on the start screen, without the import panel", async ({
+test("the solver opens on the start screen, without the tree or the import panel", async ({
   page,
 }) => {
   await gotoApp(page);
-  await expect(startScreen(page)).toBeVisible();
+  await expect(startScreen(page).getByRole("heading")).toHaveText([
+    "Start Your Own",
+    "Tutorials",
+    "Showcases",
+    "Validation",
+    "NAFEMS",
+  ]);
+  await expect(section(page, "Start Your Own").getByRole("button")).toHaveText([
+    "New Empty Analysis",
+    /From STEP/,
+    /From IGES/,
+    /Open KoFEM File/,
+    /From STL/,
+  ]);
+  const stl = section(page, "Start Your Own").getByRole("button", {
+    name: /From STL/,
+  });
+  await expect(stl).toBeDisabled();
+  await expect(stl).toContainText("Coming soon");
   await expect(
-    startScreen(page).getByRole("img", { name: "KoFEM" }),
+    section(page, "Tutorials").getByRole("button", {
+      name: "Interactive Tutorial",
+    }),
   ).toBeVisible();
   await expect(
-    startScreen(page).getByRole("listitem").getByRole("button"),
-  ).toHaveText(TILES);
-  await expect(page.getByRole("button", { name: "Import STEP" })).toHaveCount(
-    0,
-  );
+    page.getByRole("navigation", { name: "Model tree" }),
+  ).toHaveCount(0);
   await expect(page.getByTestId("panel-title")).toHaveCount(0);
 });
 
-test("New empty analysis opens the import panel", async ({ page }) => {
+test("the example sections come from the generated start-panel list", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  await expect(
+    section(page, "Showcases").getByRole("button", {
+      name: "MBB Beam, Topology Optimization",
+    }),
+  ).toBeVisible();
+  await expect(
+    section(page, "NAFEMS").getByRole("button", {
+      name: "LE1: Elliptic Membrane",
+    }),
+  ).toBeVisible();
+  await expect(
+    section(page, "NAFEMS").getByRole("link", {
+      name: "All NAFEMS benchmarks",
+    }),
+  ).toHaveAttribute("href", "/examples/#nafems");
+});
+
+test("a start-panel list that fails to load is reported", async ({ page }) => {
+  await page.route("**/examples/start-panel.json", (route) =>
+    route.fulfill({ status: 404, body: "Not Found" }),
+  );
+  await gotoApp(page);
+  await expect(startScreen(page).getByRole("alert")).toContainText(
+    "The examples could not be loaded",
+  );
+  await expect(
+    section(page, "Start Your Own").getByRole("button", {
+      name: "New Empty Analysis",
+    }),
+  ).toBeEnabled();
+});
+
+test("New Empty Analysis opens the import panel and the tree", async ({
+  page,
+}) => {
   await gotoApp(page);
   await startScreen(page)
-    .getByRole("button", { name: "New empty analysis" })
+    .getByRole("button", { name: "New Empty Analysis" })
     .click();
   await expect(startScreen(page)).toBeHidden();
   await expect(page.getByTestId("panel-title")).toHaveText("Add geometry");
-  await expect(page.getByRole("button", { name: "Import STEP" })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Model tree" }),
+  ).toBeVisible();
+});
+
+test("From STEP imports the picked file @pipeline", async ({ page }) => {
+  await gotoApp(page);
+  const chooser = page.waitForEvent("filechooser");
+  await startScreen(page)
+    .getByRole("button", { name: /From STEP/ })
+    .click();
+  await (await chooser).setFiles(fixturePath("tube.stp"));
+  await expect(
+    page.getByRole("button").filter({ hasText: "Generate mesh" }),
+  ).toBeVisible();
+  await expect(startScreen(page)).toBeHidden();
+});
+
+test("Open KoFEM File picks a saved analysis", async ({ page }) => {
+  await gotoApp(page);
+  const chooser = page.waitForEvent("filechooser");
+  await startScreen(page)
+    .getByRole("button", { name: /Open KoFEM File/ })
+    .click();
+  expect(await (await chooser).element().getAttribute("accept")).toBe(
+    ".vtu,.zip",
+  );
 });
 
 test("an example tile opens that example", async ({ page }) => {
   await gotoApp(page);
-  await startScreen(page)
-    .getByRole("button", { name: "Cantilever beam under tip load" })
+  await section(page, "Validation")
+    .getByRole("button", { name: "Axial Bar in Tension" })
     .click();
   await expect.poll(() => nodeCount(page)).toBeGreaterThan(0);
   await expect(startScreen(page)).toBeHidden();
 });
 
-test("the Tutorial tile starts the guided sample", async ({ page }) => {
+test("the Interactive Tutorial tile starts the guided sample", async ({
+  page,
+}) => {
   await gotoApp(page);
-  await startScreen(page).getByRole("button", { name: "Tutorial" }).click();
+  await startScreen(page)
+    .getByRole("button", { name: "Interactive Tutorial" })
+    .click();
   await expect(startScreen(page)).toBeHidden();
   await expect(page.getByTestId("sample-guide")).toBeVisible();
-});
-
-test("a click in the model tree leaves the start screen", async ({ page }) => {
-  await gotoApp(page);
-  await expect(startScreen(page)).toBeVisible();
-  await page.getByTestId("tree-add-geometry").click();
-  await expect(startScreen(page)).toBeHidden();
-  await expect(page.getByTestId("panel-title")).toHaveText("Add geometry");
 });
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("New empty analysis opens the import panel", async ({ page }) => {
-    await page.goto("/app/");
-    await expect(startScreen(page)).toBeVisible();
+  test("New Empty Analysis opens the import panel", async ({ page }) => {
+    await gotoApp(page);
     await startScreen(page)
-      .getByRole("button", { name: "New empty analysis" })
+      .getByRole("button", { name: "New Empty Analysis" })
       .click();
     await expect(
       page.getByRole("button", { name: "Import STEP" }),

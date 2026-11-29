@@ -22,8 +22,9 @@ export function fixturePath(name: string): string {
 // Open the solver app with an empty model.
 export async function gotoApp(page: Page): Promise<void> {
   await page.goto(APP_PATH);
-  // The model tree renders as soon as the workspace mounts.
-  await expect(page.locator("nav")).toBeVisible();
+  // The top bar renders as soon as the workspace mounts; the model tree waits
+  // for a start to be picked (KOF-529).
+  await expect(page.getByRole("banner")).toBeVisible();
 }
 
 // Open a gallery example and wait until its model is loaded. The tree shows

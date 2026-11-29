@@ -12,7 +12,7 @@ import { StatusBar } from "./components/statusbar/StatusBar";
 import { CgContinuationDialog } from "./components/CgContinuationDialog";
 import { ConfirmDeleteDialog } from "./components/ConfirmDeleteDialog";
 import { useModelStore } from "./store/modelStore";
-import { SMALL_SCREEN_QUERY } from "./store/viewSlice";
+import { SMALL_SCREEN_QUERY, showStartScreen } from "./store/viewSlice";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { isExampleId, openExample } from "./lib/examples";
 import {
@@ -65,13 +65,15 @@ function Workspace() {
   useExampleFromUrl();
   useTreeSelectionSync();
   // Model tree left, viewport centre, properties right. Small screens have no
-  // room for the tree column; the properties drawer carries it instead.
+  // room for the tree column; the properties drawer carries it instead. The
+  // start screen takes the whole width until a start is picked (KOF-529).
   const small = useMediaQuery(SMALL_SCREEN_QUERY);
+  const onStartScreen = useModelStore(showStartScreen);
   return (
     <div className={styles.layout}>
       <TopBar />
       <div className={styles.main}>
-        {!small && (
+        {!small && !onStartScreen && (
           <div className={styles.treeColumn}>
             <ModelTree />
           </div>

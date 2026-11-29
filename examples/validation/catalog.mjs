@@ -32,6 +32,9 @@ export const SHOWCASE_DIR = join(here, "../gallery/showcase");
 // the showcases listed below. Their diagrams and charts stay in SITE_DIR.
 export const DATASET_SITE_DIR = join(here, "../dataset/site");
 export const DATASET_SHOWCASES = new Set(["angle-bracket"]);
+// Examples the app's start screen leaves out (lib/start-panel.mjs). Every
+// other example is offered there, so a new one appears without being listed.
+export const HIDDEN_FROM_START_PANEL = new Set([]);
 
 // The validation cases in groups, so the contents and /examples/ list them
 // under a heading each. `namePrefix` is what every name in the group starts

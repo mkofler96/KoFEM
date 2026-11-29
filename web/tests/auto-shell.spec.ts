@@ -33,7 +33,7 @@ test("auto-shell: thin plate on a block solves through the coupled path", async 
   page.on("console", (msg) => logs.push(msg.text()));
 
   await page.goto("/app/");
-  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
   await page.waitForFunction(() =>
     Boolean((window as unknown as { __kofem?: unknown }).__kofem),
   );
@@ -302,7 +302,7 @@ test("auto-shell: a Shell body on a hexahedral mesh is refused, not solved as so
   page,
 }) => {
   await page.goto("/app/");
-  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
   await page.waitForFunction(() =>
     Boolean((window as unknown as { __kofem?: unknown }).__kofem),
   );

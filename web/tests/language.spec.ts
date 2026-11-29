@@ -27,7 +27,9 @@ test.describe("German browser", () => {
     await expect(
       page.getByRole("button", { name: "Neue Analyse" }),
     ).toBeVisible();
-    await expect(page.locator("nav")).toContainText("Geometrie");
+    await expect(page.getByTestId("start-screen")).toContainText(
+      "Eigenes Modell",
+    );
   });
 });
 
@@ -43,7 +45,7 @@ test("a language chosen in Settings is kept after a reload", async ({
   ).toBeVisible();
 
   await page.reload();
-  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Nouvelle analyse", exact: true }),
   ).toBeVisible();

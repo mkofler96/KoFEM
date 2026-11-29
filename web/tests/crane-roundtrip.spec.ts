@@ -28,7 +28,7 @@ test("a crane holder marked Shell whole is refused: its thick block is not a wal
   page,
 }) => {
   await page.goto("/app/");
-  await expect(page.locator("nav")).toBeVisible();
+  await expect(page.getByRole("banner")).toBeVisible();
   await startEmptyAnalysis(page);
   await page.setInputFiles('input[accept=".stp,.step"]', STEP_PATH);
   await expect
