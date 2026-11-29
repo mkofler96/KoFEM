@@ -293,4 +293,31 @@ pub enum FemError {
         face: usize,
         triangles: usize,
     },
+    #[error("an axisymmetric shell's {what} must be positive, got {value}")]
+    AxisymmetricNonPositive { what: &'static str, value: f64 },
+    #[error(
+        "an axisymmetric shell's meridian must end on the axis (r = 0), but it ends at r = {radius}"
+    )]
+    AxisymmetricMeridianOffAxis { radius: f64 },
+    #[error(
+        "meridian arc {segment} starts {start} and ends {end} from its centre: an arc's ends must \
+         lie at one radius"
+    )]
+    AxisymmetricArcRadii {
+        segment: usize,
+        start: f64,
+        end: f64,
+    },
+    #[error("meridian segment {segment} does not exist: the meridian has {count} segments")]
+    AxisymmetricSegment { segment: usize, count: usize },
+    #[error(
+        "the axisymmetric shell's stiffness is not positive at degree of freedom {dof}: the \
+         meridian is not supported"
+    )]
+    AxisymmetricNotPositive { dof: usize },
+    #[error(
+        "the hoop stress at the end of meridian segment {segment} does not converge as the \
+         frustums halve ({values:?})"
+    )]
+    AxisymmetricNotConverging { segment: usize, values: [f64; 3] },
 }

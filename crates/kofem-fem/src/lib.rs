@@ -19,6 +19,7 @@
 
 pub mod amg;
 pub mod assembly;
+pub mod axisymmetric_shell;
 pub mod boundary_summary;
 pub mod cg;
 pub mod constraints;

@@ -142,8 +142,14 @@ export default {
       node for the displacement field, rather than the six-component internal
       vector. A surface maximum loses the tension/compression sign and which
       side governed. It omits transverse normal and transverse shear stress;
-      it is not a three-dimensional junction-stress estimate. Viewport smoothing
-      adds the separate <a href="/theory/results/displacement-and-stress/#averaging">display recovery</a>.</p>
+      it is not a three-dimensional junction-stress estimate. The plotted
+      stress fields and probes take each facet’s stress at its corners
+      instead: the OPT membrane strain there follows Felippa (2003), eq. (49),
+      with the scale 3/2 he recommends for the higher-order part. A corner
+      value extrapolates the facet’s linear field, so where few facets meet,
+      as on a symmetry cut, and the stress changes steeply, the node carries
+      an error that shrinks with the mesh. Viewport smoothing adds the separate
+      <a href="/theory/results/displacement-and-stress/#averaging">display recovery</a>.</p>
 
     ${resultViewer("plate-with-hole-shell", {
       caption:
@@ -241,7 +247,7 @@ export default {
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
       <li>Batoz, Bathe and Ho (1980), <cite>A study of three-node triangular plate bending elements</cite>, International Journal for Numerical Methods in Engineering 15, 1771–1812. This is the DKT reference, not a validation of KoFEM’s complete shell workflow.</li>
-      <li>Felippa (2003), <cite>A study of optimal membrane triangles with drilling freedoms</cite>, Computer Methods in Applied Mechanics and Engineering 192, 2125–2168: the OPT membrane. The Rust tests reproduce its Cook’s membrane and end-moment cantilever tables.</li>
+      <li>Felippa (2003), <cite>A study of optimal membrane triangles with drilling freedoms</cite>, Computer Methods in Applied Mechanics and Engineering 192, 2125–2168: the OPT membrane and its strain recovery, eq. (49). The Rust tests reproduce its Cook’s membrane and end-moment cantilever tables. An <a href="https://www.scipedia.com/public/Felippa_2003b">open copy</a> is on Scipedia.</li>
       <li>Felippa and Haugen (2005), <cite>A unified formulation of small-strain corotational finite elements: I. Theory</cite>, Computer Methods in Applied Mechanics and Engineering 194, 2285–2335: the rigid-body projector.</li>
       <li>Timoshenko and Woinowsky-Krieger, <cite>Theory of Plates and Shells</cite>, 2nd ed. (1959), uniformly loaded square plates.</li>
       <li>${codeSource("crates/kofem-fem/src/shell/membrane.rs", 43, "OPT membrane")},

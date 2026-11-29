@@ -72,10 +72,12 @@ impl FemError {
             UnstableTangent,
         };
         match self {
-            Self::NotPositiveDefinite { .. } | Self::CoarseNotPositiveDefinite { .. } => {
-                Numerical(SingularMatrix)
-            }
-            Self::NotConverged { .. } | Self::TangentSolve { .. } => Numerical(NotConverged),
+            Self::NotPositiveDefinite { .. }
+            | Self::CoarseNotPositiveDefinite { .. }
+            | Self::AxisymmetricNotPositive { .. } => Numerical(SingularMatrix),
+            Self::NotConverged { .. }
+            | Self::TangentSolve { .. }
+            | Self::AxisymmetricNotConverging { .. } => Numerical(NotConverged),
             Self::NewtonNotConverged { .. } => Numerical(NewtonNotConverged),
             Self::TangentNotPositiveDefinite { .. } => Numerical(UnstableTangent),
             Self::InvertedElement { .. } => Numerical(InvertedElement),
@@ -109,7 +111,11 @@ impl FemError {
             | Self::Contact { .. }
             | Self::Plane { .. }
             | Self::ContactUnheld { .. }
-            | Self::PartialHexTetInterface { .. } => InvalidInput,
+            | Self::PartialHexTetInterface { .. }
+            | Self::AxisymmetricNonPositive { .. }
+            | Self::AxisymmetricMeridianOffAxis { .. }
+            | Self::AxisymmetricArcRadii { .. }
+            | Self::AxisymmetricSegment { .. } => InvalidInput,
             Self::VertexArrayLength { .. }
             | Self::TetArrayLength { .. }
             | Self::VertexOutOfRange { .. }

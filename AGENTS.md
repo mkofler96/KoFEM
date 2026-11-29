@@ -45,6 +45,13 @@ The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
   they never narrate removed code. Keep `KOF-nn` tags. A repeated exemption
   means the shape is wrong: fix the shape, or the rule. `/no-comments` reviews
   a diff for this.
+- Cite every source you use: a paper, book, standard or other implementation
+  that code, a test or a page relies on is named where it is used (doc
+  comment, page references), with a link to an openly accessible copy where
+  one exists. Use only sources you can reach openly (open access, author
+  copies, preprints, open repositories) and code whose licence allows the
+  reuse. Never get around a paywall, login or licence; if a source is closed,
+  say so and work from what is open.
 - Analytics require opt-in consent. Use `web/src/lib/analytics.ts`; never
   send model data, filenames, results, or raw errors.
 - Keep UI copy brief and user-focused; link to technical detail and extended
