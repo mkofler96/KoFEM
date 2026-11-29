@@ -124,15 +124,20 @@ function loadAction(
     const force = loadComponents(group);
     const along = dot(force, section.frame.normal);
     if (Math.abs(along) > RELATIVE_ZERO * Math.hypot(...force)) {
-      // Named by the component the user typed when the normal is an axis.
-      const axis = section.frame.normal.findIndex(
-        (c) => 1 - Math.abs(c) <= RELATIVE_ZERO,
+      // Named by the component the user typed when setting it to 0 is the
+      // fix: the force without it passes this same check.
+      const { normal } = section.frame;
+      const axis = [0, 1, 2].reduce((best, k) =>
+        Math.abs(normal[k]) > Math.abs(normal[best]) ? k : best,
       );
+      const without = (k: number) => (k === axis ? 0 : force[k]);
+      const rest: Vec3 = [without(0), without(1), without(2)];
+      const fixedByAxis =
+        Math.abs(dot(rest, normal)) <= RELATIVE_ZERO * Math.hypot(...rest);
       return {
-        problem:
-          axis >= 0
-            ? text.normalForceAxis(name, AXES[axis], shortNumber(force[axis]))
-            : text.normalForce(name, shortNumber(along)),
+        problem: fixedByAxis
+          ? text.normalForceAxis(name, AXES[axis], shortNumber(force[axis]))
+          : text.normalForce(name, shortNumber(along)),
       };
     }
     action = {

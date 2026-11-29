@@ -204,6 +204,40 @@ describe("planeLoadProblem: the in-plane check", () => {
     ).toBeNull();
   });
 
+  // Codex review on PR #696: a component is named only when setting it to 0
+  // clears the refusal, never "Fz = 0 N" on a slightly tilted plane.
+  test("a plane tilted off an axis by a hair names the part along its normal, not a zero component", () => {
+    const tilted: PlaneSection = {
+      ...SECTION,
+      frame: {
+        origin: [0, 0, 0],
+        u: [Math.sqrt(1 - 1e-10), 0, -1e-5],
+        v: [0, 1, 0],
+        normal: [1e-5, 0, Math.sqrt(1 - 1e-10)],
+      },
+    };
+    expect(
+      planeLoadProblem(force([onFace(1, 2, [1, 2])], [100, 0, 0]), tilted),
+    ).toBe(
+      'Load "Pull": 0.001 N is out of the 2D plane, along its normal. Keep the force in the plane.',
+    );
+  });
+
+  test("the typed component is named when zeroing it is the fix, whatever the plane's tilt", () => {
+    const skew: PlaneSection = {
+      ...SECTION,
+      frame: {
+        origin: [0, 0, 0],
+        u: [0.8, 0, -0.6],
+        v: [0, 1, 0],
+        normal: [0.6, 0, 0.8],
+      },
+    };
+    expect(
+      planeLoadProblem(force([onFace(1, 2, [1, 2])], [0, 0, 5]), skew),
+    ).toBe('Load "Pull": Fz = 5 N is out of the 2D plane. Set it to 0.');
+  });
+
   test("a normal off the model axes is named by the part along it", () => {
     const skew: PlaneSection = {
       ...SECTION,
