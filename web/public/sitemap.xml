@@ -134,6 +134,11 @@
     <priority>0.6</priority>
     <image:image><image:loc>https://kofem.org/examples/mbb-beam-topopt.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-compliance-history.png</image:loc></image:image>
   </url>
+  <url>
+    <loc>https://kofem.org/examples/angle-bracket/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/angle-bracket.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/angle-bracket/angle-bracket-diagram.png</image:loc></image:image>
+  </url>
   <!-- examples:end -->
   <url>
     <loc>https://kofem.org/privacy/</loc>

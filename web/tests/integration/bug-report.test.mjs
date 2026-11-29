@@ -19,26 +19,8 @@ import { createZip, crc32, looksLikeZip, readZip } from "../../src/lib/zip.ts";
 // lib/analysisFile reaches the model store, which reads the screen size when
 // and saved sidebar width when it is created; give it a desktop-sized window
 // and an empty storage.
-globalThis.localStorage ??= {
-  getItem: () => null,
-  setItem() {
-    // Nothing is persisted in this test.
-  },
-  removeItem() {
-    // Nothing is persisted in this test.
-  },
-};
-globalThis.window ??= {
-  matchMedia: () => ({
-    matches: false,
-    addEventListener() {
-      // The screen size never changes in this test.
-    },
-    removeEventListener() {
-      // The screen size never changes in this test.
-    },
-  }),
-};
+import "../support/browser-globals.mjs";
+
 const {
   MAX_LOG_LINES,
   buildReport,
