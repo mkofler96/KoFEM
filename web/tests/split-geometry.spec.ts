@@ -25,6 +25,29 @@ const BLOCK = prismStep(
   "block",
 );
 
+// A body refinement (KOF-517) giving CAD solid `solid` its own max size.
+async function refineSolid(
+  page: Page,
+  solid: number,
+  size: string,
+): Promise<void> {
+  await page.getByTestId("tree-add-refinement").click();
+  await page.getByTestId("refinement-kind-body").click();
+  await page.getByTestId("refinement-body").selectOption(String(solid));
+  await page.getByTestId("refinement-size").fill(size);
+  await page.getByTestId("refinement-save").click();
+}
+
+async function editSolidRefinement(
+  page: Page,
+  solid: number,
+  size: string,
+): Promise<void> {
+  await page.getByTestId(`tree-bodyRefinement-${solid}`).click();
+  await page.getByTestId("refinement-size").fill(size);
+  await page.getByTestId("refinement-save").click();
+}
+
 test("split a face with a plane, see the error for a plane that misses, undo", async ({
   page,
 }) => {
@@ -129,8 +152,7 @@ test("split a body into regions: one body, connected, each meshed at its own siz
 
   // Region 1 meshes finer than the rest; Region 2 is kept solid by the
   // optimizer.
-  await page.getByTestId("tree-region-1").click();
-  await page.getByTestId("region-max-size-1").fill("6");
+  await refineSolid(page, 1, "6");
   await page.getByTestId("tree-region-2").click();
   await page.getByTestId("region-role-2").selectOption("solid");
 
@@ -145,17 +167,14 @@ test("split a body into regions: one body, connected, each meshed at its own siz
   // elements.
   const counts = await elementsPerRegion(page);
   expect(counts[1]).toBeGreaterThan(3 * counts[2]);
-  await expect(page.getByTestId("mesh-region-size-1")).toHaveText("max 6 mm");
-  // Its ✎ opens the region, where the size is edited (KOF-342).
-  await page.getByTestId("mesh-region-edit-1").click();
-  await expect(page.getByTestId("panel-title")).toHaveText("Region 1");
-  await expect(page.getByTestId("region-max-size-1")).toHaveValue("6");
+  await expect(page.getByTestId("mesh-refinement-body-1")).toContainText(
+    "6 mm",
+  );
 
-  // Changing the region size marks the mesh out of date.
-  await page.getByTestId("tree-region-1").click();
-  await page.getByTestId("region-max-size-1").fill("8");
+  // Changing the region's refinement marks the mesh out of date (KOF-517).
+  await editSolidRefinement(page, 1, "8");
   await expect(page.getByTestId("tree-mesh-1")).toContainText("out of date");
-  await page.getByTestId("region-max-size-1").fill("6");
+  await editSolidRefinement(page, 1, "6");
   await expect(page.getByTestId("tree-mesh-1")).not.toContainText(
     "out of date",
   );

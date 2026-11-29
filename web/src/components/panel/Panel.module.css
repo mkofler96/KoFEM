@@ -1510,3 +1510,215 @@ label.sectionHeadAction {
 .formNoteFull {
   margin-left: 0;
 }
+
+/* ── Mesh panel (KOF-517) ───────────────────────────────────── */
+
+.statTiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.statTile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
+}
+
+.statTileKey {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.statTileVal {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.meshSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sectionAside {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.fieldLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.sizeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sizeField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.unitInput {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.unitInput:focus-within {
+  border-color: var(--accent);
+}
+
+.unitInputField {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.unitSuffix {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.refineList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.refineHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.countBadge {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--surface-3);
+  border-radius: 999px;
+  padding: 1px 7px;
+  color: var(--ink-2);
+}
+
+.linkBtn {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.linkBtn:hover {
+  text-decoration: underline;
+}
+
+.refineRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--bg);
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.refineRow:hover {
+  background: var(--hover);
+}
+
+.refineRowSize {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  color: var(--ink-2);
+}
+
+.bodyTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.bodyTable th,
+.bodyTable td {
+  padding: 7px 0;
+  text-align: right;
+  border-top: 1px solid var(--border);
+}
+
+.bodyTable thead th {
+  padding-top: 0;
+  border-top: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.bodyTable th:first-child {
+  text-align: left;
+}
+
+.bodyTable tbody th {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.bodyTable td {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  color: var(--ink);
+}
+
+.bodyTable td.noDensity {
+  font-family: inherit;
+  color: var(--warn);
+}

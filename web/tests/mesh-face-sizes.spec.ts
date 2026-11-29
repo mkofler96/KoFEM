@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // KOF-394: in the Mesh step the user picks CAD faces and gives them an element
-// size of their own. Netgen meshes those faces at that size and grades out to
+// size of their own, as a refinement (KOF-517). Netgen meshes those faces at that size and grades out to
 // the body size; the size shows in the mesh summary, survives a re-mesh, and is
 // saved in and loaded from the analysis file.
 
@@ -94,6 +94,17 @@ async function generate(page: Page): Promise<void> {
   await expect(page.getByTestId("mesh-generate")).toBeEnabled();
 }
 
+// + Add refinement, pick the hole face, give it `size`, Save.
+async function refineHole(page: Page, size: string): Promise<void> {
+  await page.getByTestId("mesh-refinement-add").click();
+  await lookFrom(page, INTO_HOLE);
+  await clickModelAt(page, ON_HOLE);
+  await expect(page.locator('[data-testid^="face-size-pick-"]')).toHaveCount(1);
+  await page.getByTestId("refinement-size").fill(size);
+  await page.getByTestId("refinement-save").click();
+  await expect(page.getByTestId("mesh-refinement-add")).toBeVisible();
+}
+
 async function saveAnalysis(page: Page, filePath: string): Promise<void> {
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save analysis" }).click();
@@ -112,19 +123,14 @@ test("a face picked in the Mesh step meshes at its own size, and keeps it throug
   await generate(page);
 
   // Pick the hole face and give it 0.5 mm.
-  await page.getByTestId("face-size-pick").click();
-  await lookFrom(page, INTO_HOLE);
-  await clickModelAt(page, ON_HOLE);
-  await expect(page.getByTestId("face-size-picked")).toHaveText(
-    "1 face picked",
-  );
-  await page.getByTestId("face-size-input").fill("0.5");
-  await page.getByTestId("face-size-add").click();
+  await refineHole(page, "0.5");
   const [entry] = await faceSizeIds(page);
   expect(entry).toEqual({ faceIds: [expect.any(Number)], size: "0.5" });
   const hole = entry.faceIds[0];
   const plain = await readMesh(page, hole);
-  await expect(page.getByTestId("face-size-0")).toContainText("0.5");
+  await expect(page.getByTestId(`mesh-refinement-face-${hole}`)).toContainText(
+    "0.5 mm",
+  );
 
   // The settings no longer match the mesh until it is regenerated.
   await expect(page.getByTestId("mesh-sizes-changed")).toBeVisible();
@@ -138,16 +144,11 @@ test("a face picked in the Mesh step meshes at its own size, and keeps it throug
   expect(sized.holeEdge).toBeLessThan(0.7);
   expect(sized.elements).toBeGreaterThan(plain.elements);
 
-  // The mesh summary lists the face size.
-  await expect(page.getByTestId(`mesh-face-size-${hole}`)).toHaveText(
-    "max 0.5 mm",
-  );
-
   // A re-mesh keeps it.
   await page.getByTestId("max-element-size").fill("6");
   await generate(page);
-  await expect(page.getByTestId(`mesh-face-size-${hole}`)).toHaveText(
-    "max 0.5 mm",
+  await expect(page.getByTestId(`mesh-refinement-face-${hole}`)).toContainText(
+    "0.5 mm",
   );
   expect((await readMesh(page, hole)).holeEdge).toBeLessThan(0.7);
 
@@ -160,11 +161,10 @@ test("a face picked in the Mesh step meshes at its own size, and keeps it throug
     .locator('input[type="file"][accept=".vtu,.zip"]')
     .setInputFiles(file);
   await openTree(page, "mesh");
-  await expect(page.getByTestId(`mesh-face-size-${hole}`)).toHaveText(
-    "max 0.5 mm",
+  await expect(page.getByTestId(`mesh-refinement-face-${hole}`)).toContainText(
+    "0.5 mm",
   );
   expect(await faceSizeIds(page)).toEqual([{ faceIds: [hole], size: "0.5" }]);
-  await expect(page.getByTestId("face-size-0")).toContainText("0.5");
 });
 
 test("removing the face size meshes as before (KOF-394) @pipeline", async ({
@@ -177,16 +177,14 @@ test("removing the face size meshes as before (KOF-394) @pipeline", async ({
   await generate(page);
   const plain = await readMesh(page, 0);
 
-  await page.getByTestId("face-size-pick").click();
-  await lookFrom(page, INTO_HOLE);
-  await clickModelAt(page, ON_HOLE);
-  await page.getByTestId("face-size-input").fill("0.5");
-  await page.getByTestId("face-size-add").click();
+  await refineHole(page, "0.5");
   await generate(page);
   expect((await readMesh(page, 0)).elements).toBeGreaterThan(plain.elements);
 
-  await page.getByTestId("face-size-remove-0").click();
-  await expect(page.getByTestId("face-size-0")).toHaveCount(0);
+  const [{ faceIds }] = await faceSizeIds(page);
+  await page.getByTestId(`mesh-refinement-face-${faceIds[0]}`).click();
+  await page.getByTestId("refinement-delete").click();
+  await expect(page.getByTestId("mesh-refinement-count")).toHaveText("0");
   await expect(page.getByTestId("mesh-sizes-changed")).toBeVisible();
   await generate(page);
   expect((await readMesh(page, 0)).elements).toBe(plain.elements);
@@ -199,11 +197,7 @@ test("a face size that is not a positive number is refused when meshing (KOF-394
   await openTree(page, "add-mesh");
   await page.getByTestId("max-element-size").fill("5");
   await page.getByTestId("min-element-size").fill("0.1");
-  await page.getByTestId("face-size-pick").click();
-  await lookFrom(page, INTO_HOLE);
-  await clickModelAt(page, ON_HOLE);
-  await page.getByTestId("face-size-input").fill("0");
-  await page.getByTestId("face-size-add").click();
+  await refineHole(page, "0");
   await page.getByTestId("mesh-generate").click();
   await expect(page.getByTestId("meshing-error")).toContainText(
     "Face size 0 mm",

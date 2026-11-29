@@ -4,7 +4,9 @@
 import { useState, type ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
 import {
+  ADD_REFINEMENT,
   addSelection,
+  type AddKind,
   type TreeGroup,
   type TreeItemKind,
 } from "../../store/viewSlice";
@@ -48,10 +50,6 @@ const KIND_DOT: Partial<Record<TreeItemKind, string>> = {
   coupling: styles.kindCoupling,
   interface: styles.kindInterface,
 };
-
-// Groups that hold at most one object: a model has one mesh, so once it exists
-// it is regenerated from its own entry and "+ Add" goes.
-const SINGLE_ITEM_GROUPS: TreeGroup[] = ["mesh"];
 
 // Boundary objects the user made, so the tree offers to delete them on hover
 // (KOF-423). Interfaces come from the geometry and stay.
@@ -150,6 +148,7 @@ export function ModelTree() {
   const deleteContactGroup = useModelStore((s) => s.deleteContactGroup);
   const deleteCouplingGroup = useModelStore((s) => s.deleteCouplingGroup);
   const items = useTreeItems();
+  const hasGeometry = useModelStore((s) => s.stepSurface !== null);
   const text = useT(shellMessages);
   const [collapsed, setCollapsed] = useState<TreeGroup[]>([]);
 
@@ -180,8 +179,10 @@ export function ModelTree() {
     remove(itemId);
   }
 
-  const isAdd = (group: TreeGroup) =>
-    selection.group === group && target.type === "add";
+  const isAdd = (group: TreeGroup, kind: AddKind | null) =>
+    selection.group === group &&
+    target.type === "add" &&
+    (group !== "mesh" || target.kind === kind);
 
   function entry({
     key,
@@ -350,14 +351,28 @@ export function ModelTree() {
                     ),
                   });
                 })}
-                {!(SINGLE_ITEM_GROUPS.includes(id) && items[id].length > 0) &&
+                {/* A model has one mesh: once it exists it is regenerated from
+                    its own entry, and only refinements are added. */}
+                {!(
+                  id === "mesh" && items.mesh.some((i) => i.kind === "mesh")
+                ) &&
                   entry({
                     key: "add",
-                    active: isAdd(id),
+                    active: isAdd(id, null),
                     testId: `tree-add-${id}`,
                     onClick: () => selectTreeNode(addSelection(id)),
                     marker: <span className={styles.addIcon}>+</span>,
                     label: text.add,
+                  })}
+                {id === "mesh" &&
+                  hasGeometry &&
+                  entry({
+                    key: "add-refinement",
+                    active: isAdd(id, "refinement"),
+                    testId: "tree-add-refinement",
+                    onClick: () => selectTreeNode(ADD_REFINEMENT),
+                    marker: <span className={styles.addIcon}>+</span>,
+                    label: text.addRefinement,
                   })}
               </ul>
             )}

@@ -8,8 +8,11 @@
 import { describe, expect, test } from "bun:test";
 import {
   assignFaceSize,
+  faceRefinementKey,
   faceSizesMatch,
   parseFaceSizes,
+  removeFaceRefinement,
+  saveFaceRefinement,
 } from "../../src/lib/faceSizes";
 import { levelSizes } from "../../src/lib/refinementStudy";
 
@@ -33,6 +36,48 @@ describe("assignFaceSize", () => {
 
   test("no picked face is an error", () => {
     expect(() => assignFaceSize([], [], "1")).toThrow(/no face/i);
+  });
+});
+
+// A face refinement (KOF-517) is one entry, named by its lowest face id: a
+// face belongs to one entry only, so the key is unique.
+describe("face refinements", () => {
+  const entries = [
+    { faceIds: [3, 7], size: "0.5" },
+    { faceIds: [9], size: "1" },
+  ];
+
+  test("an entry's key is its lowest face id", () => {
+    expect(entries.map(faceRefinementKey)).toEqual([3, 9]);
+  });
+
+  test("saving a new refinement adds it", () => {
+    expect(saveFaceRefinement(entries, null, [12], "2")).toEqual([
+      ...entries,
+      { faceIds: [12], size: "2" },
+    ]);
+  });
+
+  test("saving an edited refinement replaces its faces and size", () => {
+    expect(saveFaceRefinement(entries, 3, [7, 12], "0.8")).toEqual([
+      { faceIds: [9], size: "1" },
+      { faceIds: [7, 12], size: "0.8" },
+    ]);
+  });
+
+  test("an edited refinement takes a face from another one", () => {
+    expect(saveFaceRefinement(entries, 3, [3, 9], "0.5")).toEqual([
+      { faceIds: [3, 9], size: "0.5" },
+    ]);
+  });
+
+  test("editing or removing a refinement that does not exist is an error", () => {
+    expect(() => saveFaceRefinement(entries, 5, [5], "1")).toThrow(/5/);
+    expect(() => removeFaceRefinement(entries, 5)).toThrow(/5/);
+  });
+
+  test("removing a refinement keeps the others", () => {
+    expect(removeFaceRefinement(entries, 9)).toEqual([entries[0]]);
   });
 });
 
