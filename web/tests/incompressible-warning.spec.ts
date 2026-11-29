@@ -49,11 +49,7 @@ test("linear elements on a nearly incompressible material get a warning that doe
   await openTree(page, "mesh");
   await page.getByTestId("max-element-size").fill("2");
   await page.getByTestId("min-element-size").fill("0.2");
-  await page
-    .getByText("Element order", { exact: true })
-    .locator("..")
-    .locator("select")
-    .selectOption("1");
+  await page.getByTestId("element-order-1").click();
   await page.getByTestId("mesh-generate").click();
   await expect
     .poll(async () => {
