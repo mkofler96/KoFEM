@@ -98,7 +98,7 @@
 
 .tickSub {
   font-size: 11px;
-  fill: var(--muted-2);
+  fill: var(--muted);
 }
 
 .value {
