@@ -171,6 +171,29 @@ export interface CadFacePropertyArrays {
   radii: Float64Array
 }
 
+/** The 2D domain of a body and its triangle mesh, as
+ *  {@link KofemModule.plane_basis} returns it (KOF-521). See
+ *  web/src/lib/planeBasis.ts, which checks and decodes it.
+ *  `vertices`: xyz per node (mm). `uv`: the node's coordinates in the frame,
+ *  u then v per node. `triangles`: three 0-based nodes per triangle, counter-
+ *  clockwise about `frame.normal`. `boundaryEdges`: [a, b, face] per edge of
+ *  the domain's boundary, run with the domain on its left; `face` is the
+ *  1-based CAD face of the 3D body the edge lies on. `depth`: the body's
+ *  extent along the normal when it is a prism along it, otherwise null. */
+export interface PlaneBasisArrays {
+  vertices: Float64Array
+  uv: Float64Array
+  triangles: Int32Array
+  boundaryEdges: Int32Array
+  frame: {
+    origin: [number, number, number]
+    u: [number, number, number]
+    v: [number, number, number]
+    normal: [number, number, number]
+  }
+  depth: number | null
+}
+
 /** Runtime interface of the initialised Emscripten/Embind module. */
 export interface KofemModule {
   /** Load a STEP or IGES file and tessellate it for display.
@@ -224,6 +247,15 @@ export interface KofemModule {
    *  can't be closed. Releases the cached shape, like split_geometry.
    *  @param opts_json JSON-stringified `{ faceIds: number[] }`. */
   remove_faces(opts_json: string): { bytes: Uint8Array }
+  /** The 2D domain of one body and its Netgen triangle mesh (KOF-521): a
+   *  planar CAD face of the body, or the body's section by a plane. Throws,
+   *  naming the face or body, for a face that is not planar or not on the
+   *  body, and for a plane that misses the body or lies on one of its faces.
+   *  @param opts_json JSON `{ body, face }` or `{ body, origin, normal }`,
+   *                   plus the mesh options of generate_fem_mesh
+   *                   (`max_element_size`, `solid_max_sizes?`,
+   *                   `face_max_sizes?`, ...). */
+  plane_basis(opts_json: string): PlaneBasisArrays
   /** Type, area and normal or axis of every CAD face of the shape
    *  tessellate_step cached. Throws when no shape is cached. */
   cad_face_properties(): CadFacePropertyArrays

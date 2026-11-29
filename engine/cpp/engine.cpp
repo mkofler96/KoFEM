@@ -21,6 +21,8 @@
 //   mesh_sizes.cpp    — element sizes per solid, face and edge
 //   mid_surface.cpp   — CAD mid-surfaces of Shell bodies (face pairing)
 //   face_properties.cpp — per-face CAD properties: type, area, normal or axis
+//   plane_basis.cpp   — the 2D domain of a body (planar face or cut plane)
+//                       and its Netgen triangle mesh
 //   json_util.cpp     — manual JSON in/out helpers
 //   wasm_util.cpp     — WASM memory diagnostics + typed-array returns
 //
@@ -34,6 +36,7 @@
 #include "geometry_edit.h"
 #include "mesh_netgen.h"
 #include "mid_surface.h"
+#include "plane_basis.h"
 #include "tessellate.h"
 
 // ── Embind registrations ──────────────────────────────────────────────────────
@@ -49,4 +52,5 @@ EMSCRIPTEN_BINDINGS(kofem) {
     emscripten::function("split_cone_tips",        &split_cone_tips);
     emscripten::function("remove_faces",           &remove_faces);
     emscripten::function("cad_face_properties",    &cad_face_properties);
+    emscripten::function("plane_basis",            &plane_basis);
 }
