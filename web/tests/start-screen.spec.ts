@@ -60,7 +60,13 @@ test("the solver opens on the start screen, without the tree or the import panel
     page.getByRole("navigation", { name: "Model tree" }),
   ).toHaveCount(0);
   await expect(page.getByTestId("panel-title")).toHaveCount(0);
-  await expect(page.getByTestId("status-bar")).toHaveCount(0);
+  // The status bar keeps only the version and the disclaimer link.
+  const bar = page.getByTestId("status-bar");
+  await expect(bar.getByTestId("app-version")).toBeVisible();
+  await expect(bar.getByRole("link", { name: "No warranty" })).toBeVisible();
+  await expect(bar.getByRole("toolbar")).toHaveCount(0);
+  await expect(bar.getByTestId("engine-status")).toHaveCount(0);
+  await expect(bar).not.toContainText("MPa");
 });
 
 test("the example sections come from the generated start-panel list", async ({
@@ -111,7 +117,9 @@ test("New Empty Analysis opens the import panel and the tree", async ({
   await expect(
     page.getByRole("navigation", { name: "Model tree" }),
   ).toBeVisible();
-  await expect(page.getByTestId("status-bar")).toBeVisible();
+  await expect(
+    page.getByTestId("status-bar").getByRole("toolbar"),
+  ).toBeVisible();
 });
 
 test("From STEP imports the picked file @pipeline", async ({ page }) => {

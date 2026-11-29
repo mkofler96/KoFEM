@@ -10,7 +10,9 @@ import styles from "./StatusBar.module.css";
 const mb = (bytes: number) => Math.round(bytes / 1e6);
 
 // The solver engine's readiness (KOF-263). Import, mesh and solve wait on it.
-export function EngineStatus() {
+// `failureOnly` (the start screen, KOF-529) shows a failed engine and its
+// Retry, and nothing while it loads or once it is ready.
+export function EngineStatus({ failureOnly }: { failureOnly: boolean }) {
   const { phase, loaded, total, failure, wasReady } = useEngineStatus();
   const text = useT(statusMessages);
 
@@ -35,6 +37,8 @@ export function EngineStatus() {
         </button>
       </span>
     );
+
+  if (failureOnly) return null;
 
   if (phase === "ready")
     return (
