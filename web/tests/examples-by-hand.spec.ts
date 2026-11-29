@@ -215,10 +215,10 @@ async function rebuild(
     expect(Math.abs(shown - value)).toBeLessThanOrEqual(1e-9 * Math.abs(value));
   }
 
-  // The node-side build meshes the same STEP bytes with the same options; Netgen
-  // is deterministic for a given engine, so the meshes must be identical.
+  // A node-side mesh of the same STEP bytes with the same options and sizes;
+  // Netgen is deterministic for a given engine, so the meshes must be identical.
   if (recipe.discretization.kind === "solid") {
-    const mesh = await compareWithNodeMesh(page, recipe.mesh);
+    const mesh = await compareWithNodeMesh(page);
     console.log(
       `[examples-by-hand] ${label} mesh vs node-side: ${JSON.stringify(mesh)}`,
     );

@@ -126,6 +126,55 @@ export function nextBodyNumber(properties: Property[]): number {
   return Math.max(0, ...properties.filter(isCadBody).map((p) => bodyOf(p))) + 1;
 }
 
+// The CAD solids' properties after a geometry edit that knows where each new
+// solid came from (a split, a Boolean, a hinge repair): entry j of
+// `bodySources` is the old id of new solid j+1, whose settings it inherits.
+// The pieces of one solid join its body as regions — connected at the cut —
+// or, after a hinge repair, every piece past the first becomes a body of its
+// own. Bodies are then numbered 1, 2, … in the order of their first solid, so
+// a Boolean that fuses bodies leaves no gap.
+export function propertiesAfterEdit(
+  cadBodies: Property[],
+  bodySources: number[],
+  piecesAs: "regions" | "bodies",
+): Property[] {
+  let nextBody = nextBodyNumber(cadBodies);
+  const seen = new Set<number>();
+  const properties = bodySources.map((sourceId, j) => {
+    const source = cadBodies.find((p) => p.id === sourceId);
+    if (!source)
+      throw new Error(
+        `Geometry edit: new Body ${j + 1} comes from Body ${sourceId}, which does not exist`,
+      );
+    const extraPiece = seen.has(sourceId);
+    seen.add(sourceId);
+    const body =
+      extraPiece && piecesAs === "bodies" ? nextBody++ : bodyOf(source);
+    return { ...source, id: j + 1, body };
+  });
+  const renumber = new Map<number, number>();
+  for (const p of properties)
+    if (!renumber.has(p.body)) renumber.set(p.body, renumber.size + 1);
+  return properties.map((p) => ({ ...p, body: renumber.get(p.body) }));
+}
+
+// The max element size of every CAD solid, in solid-id order, as the mesher
+// takes them: the region's own size, else the global one. Undefined when no
+// region has a size of its own, so the mesher uses the global size alone.
+export function solidMaxSizes(
+  solidIds: number[],
+  regionSizes: Record<number, number>,
+  globalMax: number,
+): number[] | undefined {
+  if (Object.keys(regionSizes).length === 0) return undefined;
+  return [...solidIds]
+    .sort((a, b) => a - b)
+    .map((id) => {
+      const own = regionSizes[id];
+      return own === undefined ? globalMax : own;
+    });
+}
+
 // The CAD solids that set a max element size of their own, in solid-id order:
 // the ones the global size in the Mesh settings does not reach.
 export function solidsWithOwnSize(properties: Property[]): Property[] {

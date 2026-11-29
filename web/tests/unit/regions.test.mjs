@@ -10,8 +10,10 @@ import {
   bodyGroups,
   nextBodyNumber,
   passiveElements,
+  propertiesAfterEdit,
   regionMaxSizes,
   sameBody,
+  solidMaxSizes,
   solidName,
   solidsWithOwnSize,
 } from "../../src/lib/regions.ts";
@@ -64,6 +66,55 @@ describe("bodies and regions", () => {
   });
 });
 
+describe("the property table after a geometry edit", () => {
+  // Body 1 is solid 1, with a material and a size of its own; Body 2 is solid 2.
+  const before = [
+    { id: 1, materialId: 2, body: 1, maxElementSize: "1" },
+    { id: 2, materialId: 1, body: 2 },
+  ];
+
+  test("the pieces of a split solid become regions of its body, with its settings", () => {
+    // Solid 1 split in three: new solids 1, 2 and 4 come from it.
+    expect(propertiesAfterEdit(before, [1, 1, 2, 1], "regions")).toEqual([
+      { id: 1, materialId: 2, body: 1, maxElementSize: "1" },
+      { id: 2, materialId: 2, body: 1, maxElementSize: "1" },
+      { id: 3, materialId: 1, body: 2 },
+      { id: 4, materialId: 2, body: 1, maxElementSize: "1" },
+    ]);
+  });
+
+  test("a solid imported without a body number keeps its id as its body", () => {
+    expect(
+      propertiesAfterEdit([{ id: 1, materialId: 1 }], [1, 1], "regions"),
+    ).toEqual([
+      { id: 1, materialId: 1, body: 1 },
+      { id: 2, materialId: 1, body: 1 },
+    ]);
+  });
+
+  test("pieces that become bodies of their own get the next body numbers", () => {
+    expect(
+      propertiesAfterEdit(before, [1, 1, 2], "bodies").map((p) => p.body),
+    ).toEqual([1, 2, 3]);
+  });
+
+  test("bodies are numbered 1, 2, … again after a fusion leaves a gap", () => {
+    expect(
+      propertiesAfterEdit(
+        [...before, { id: 3, materialId: 1, body: 3 }],
+        [1, 3],
+        "bodies",
+      ).map((p) => p.body),
+    ).toEqual([1, 2]);
+  });
+
+  test("a new solid from a solid that does not exist is refused", () => {
+    expect(() => propertiesAfterEdit(before, [1, 7], "regions")).toThrow(
+      /Body 7/,
+    );
+  });
+});
+
 describe("region element sizes", () => {
   test("region sizes: only the regions that set one", () => {
     expect([
@@ -93,6 +144,16 @@ describe("region element sizes", () => {
         { id: 2, materialId: 1, body: 1, maxElementSize: "-1" },
       ]),
     ).toThrow(/Body 1 · Region 2 must be a positive number of mm — got "-1"/);
+  });
+});
+
+describe("the size each solid is meshed at", () => {
+  test("a region's own size, else the global size, in solid-id order", () => {
+    expect(solidMaxSizes([3, 1, 2], { 2: 0.5 }, 5)).toEqual([5, 0.5, 5]);
+  });
+
+  test("no list when no region has a size of its own", () => {
+    expect(solidMaxSizes([1, 2], {}, 5)).toBeUndefined();
   });
 });
 

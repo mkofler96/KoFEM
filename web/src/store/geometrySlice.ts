@@ -18,8 +18,8 @@ import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
 import {
   bodyGroupOf,
-  bodyOf,
   nextBodyNumber,
+  propertiesAfterEdit,
   solidName,
   type OptimizationRole,
 } from "../lib/regions";
@@ -806,11 +806,6 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
     piecesAs,
   ) =>
     set((s) => {
-      // Where the pieces of one solid go is the edit's to say (KOF-432).
-      if (bodySources && piecesAs === undefined)
-        throw new Error(
-          "Geometry edit: body sources given without saying whether the pieces of a solid become regions or bodies",
-        );
       if (!s.stepBytes || !s.cadFaces || !s.stepSurface)
         throw new Error(
           "Cannot apply a geometry edit: no geometry is loaded to edit",
@@ -839,34 +834,16 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       // go, with the mesh. A body split renumbers the bodies — start the table
       // over, as an import would.
       if (bodySources) {
+        // Where the pieces of one solid go is the edit's to say (KOF-432).
+        if (piecesAs === undefined)
+          throw new Error(
+            "Geometry edit: body sources given without saying whether the pieces of a solid become regions or bodies",
+          );
         if (bodySources.length !== Math.max(1, bodyCount))
           throw new Error(
             `Geometry edit: ${bodySources.length} body sources for ${bodyCount} bodies`,
           );
-        // Body numbers stay as they were: the pieces of a split solid join its
-        // body as regions, or — after a hinge repair — every piece past the
-        // first becomes a body of its own.
-        let nextBody = nextBodyNumber(cadBodies);
-        const seen = new Set<number>();
-        s.properties = bodySources.map((sourceId, j) => {
-          const source = cadBodies.find((p) => p.id === sourceId);
-          if (!source)
-            throw new Error(
-              `Geometry edit: new Body ${j + 1} comes from Body ${sourceId}, which does not exist`,
-            );
-          const extraPiece = seen.has(sourceId);
-          seen.add(sourceId);
-          const body =
-            extraPiece && piecesAs === "bodies" ? nextBody++ : bodyOf(source);
-          return { ...source, id: j + 1, body };
-        });
-        // A Boolean that fuses bodies leaves gaps in the numbering: number the
-        // bodies 1, 2, … again, in the order of their first solid.
-        const renumber = new Map<number, number>();
-        for (const p of s.properties)
-          if (!renumber.has(bodyOf(p)))
-            renumber.set(bodyOf(p), renumber.size + 1);
-        for (const p of s.properties) p.body = renumber.get(bodyOf(p));
+        s.properties = propertiesAfterEdit(cadBodies, bodySources, piecesAs);
       } else
         s.properties =
           cadBodies.length === Math.max(1, bodyCount)

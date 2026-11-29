@@ -3,6 +3,7 @@
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
+import { GA_ID, withAnalytics } from "./fixtures/analytics";
 import { importStep, startEmptyAnalysis } from "./fixtures/app";
 import {
   bootstrapCantilever,
@@ -11,12 +12,8 @@ import {
 import { openTree } from "./fixtures/tree";
 
 // The consent-gated GA4 loader (vite-analytics.ts) and the product events
-// behind it (src/lib/analytics.ts). The test build carries no measurement ID,
-// so each page's HTML gets one the way the Docker entrypoint fills it in, and
-// Google's endpoints are stubbed: nothing here talks to Google, and every
-// request that would have is recorded.
+// behind it (src/lib/analytics.ts).
 
-const GA_ID = "G-TEST000000";
 const PAGES = [
   "/",
   "/app/",
@@ -30,32 +27,6 @@ const CONSENT_KEY = "kofem_analytics_consent";
 interface GaEvent {
   name: string;
   params: Record<string, string>;
-}
-
-// Enable the loader on every page and record what would have gone to Google.
-async function withAnalytics(page: Page): Promise<string[]> {
-  const googleRequests: string[] = [];
-  await page.route(
-    (url) =>
-      url.hostname === "localhost" &&
-      (url.pathname.endsWith("/") || url.pathname.endsWith(".html")),
-    async (route) => {
-      const response = await route.fetch();
-      const html = (await response.text()).replaceAll("__KOFEM_GA_ID__", GA_ID);
-      await route.fulfill({ response, body: html });
-    },
-  );
-  await page.route(
-    /googletagmanager\.com|google-analytics\.com/,
-    async (route) => {
-      googleRequests.push(route.request().url());
-      await route.fulfill({
-        contentType: "application/javascript",
-        body: "/* gtag.js stub */",
-      });
-    },
-  );
-  return googleRequests;
 }
 
 function setConsent(page: Page, choice: "granted" | "denied") {
