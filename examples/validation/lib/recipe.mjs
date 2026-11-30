@@ -319,10 +319,12 @@ export function resolveFaceAt(tess, at) {
 /** The element types a recipe may give its bodies. */
 const DISCRETIZATIONS = ["solid", "shell", "planeStress", "planeStrain"];
 
-/** Whether the recipe's bodies are 2D (plane stress or plane strain). */
-export const isPlaneRecipe = (r) =>
-  r.discretization?.kind === "planeStress" ||
-  r.discretization?.kind === "planeStrain";
+/** Whether a discretization makes the bodies 2D (plane stress or plane strain). */
+export const isPlaneDiscretization = (d) =>
+  d?.kind === "planeStress" || d?.kind === "planeStrain";
+
+/** Whether the recipe's bodies are 2D. */
+export const isPlaneRecipe = (r) => isPlaneDiscretization(r.discretization);
 
 /**
  * The axis (0, 1, 2) of a unit axis normal [1, 0, 0], [0, 1, 0] or [0, 0, 1],

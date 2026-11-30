@@ -92,13 +92,14 @@ import {
   solidMaxSizes,
 } from "../../../web/src/lib/regions.ts";
 import { NETGEN_OPTIONS } from "../../../web/src/lib/engineOptions.ts";
-import { meshPlaneBasisBodies } from "../../../web/src/lib/planeBasis.ts";
+import {
+  basisSectionSizes,
+  meshPlaneBasisBodies,
+} from "../../../web/src/lib/planeBasis.ts";
 import { planeMeshModel } from "../../../web/src/lib/planeModel.ts";
 import { solvePayload } from "../../../web/src/lib/solve/payload.ts";
 import { solvePlaneInRust } from "../../../web/src/lib/solve/planeRust.ts";
-import { outOfPlaneOf } from "../../../web/src/lib/planeResult.ts";
-import { uniformStress } from "../../../web/src/lib/stressFields.ts";
-import { tessellationBounds } from "../../../web/src/lib/cadFaces.ts";
+import { planeSolveResult } from "../../../web/src/lib/planeResult.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ENGINE = join(here, "../../../web/src/wasm/pkg");
@@ -765,8 +766,8 @@ async function meshVolumeLikeTheApp({
 }
 
 // A 2D model as the app builds it (KOF-522). The basis prompt measures each
-// body's basis on a coarse section of its own (PlaneBasisSection: max size
-// an eighth of the body's diagonal, no min) and prefills the thickness with
+// body's basis on a coarse section of its own (basisSectionSizes) and
+// prefills the thickness with
 // the depth it measured, which the recipe's thickness replaces as typed. The
 // Mesh step then meshes every body in the one plane (runPlaneMesh → the
 // worker's handlePlaneBasis) and the store makes the model of it
@@ -820,18 +821,13 @@ async function meshPlaneLikeTheApp({
     tess.triangles.forEach((tri, t) => {
       if (tess.bodyIds[t] === body.id) for (const v of tri) points.add(v);
     });
-    const bounds = tessellationBounds([...points].map((v) => tess.points[v]));
-    if (bounds === null)
-      throw new Error(`${where}: body ${body.id} has no display tessellation`);
-    const size = Math.hypot(
-      ...[0, 1, 2].map((k) => bounds.max[k] - bounds.min[k]),
-    );
+    const sizes = basisSectionSizes([...points].map((v) => tess.points[v]));
     const measured = await planeRequest(
       [{ body: body.id, basis }],
       {
-        max: size / 8,
-        min: 0,
-        solidSizes: solidMaxSizes(bodyIds, {}, size / 8),
+        max: sizes.max,
+        min: sizes.min,
+        solidSizes: solidMaxSizes(bodyIds, sizes.regions, sizes.max),
         faceSizes: [],
       },
       `${where}: measuring the 2D basis of body ${body.id}`,
@@ -902,16 +898,7 @@ async function solvePlane(plane, payload, where) {
     neverAsk,
     () => {},
   );
-  const vertices = plane.mesh.vertices.length / 3;
-  return {
-    displacements: result.translations.slice(0, 3 * vertices),
-    vonMises: result.vonMises,
-    stress: uniformStress(result.stressTensors),
-    plane: {
-      idealisation: plane.idealisation,
-      outOfPlane: outOfPlaneOf(result.cornerStress, plane.idealisation),
-    },
-  };
+  return planeSolveResult(plane, result);
 }
 
 /**

@@ -138,7 +138,7 @@ async function checkBuild(
   expect(types.has("CHEXA")).toBe(false);
   if (recipe.discretization.kind === "solid")
     expect([...types]).toEqual(["CTETRA"]);
-  else if (isPlaneKind(recipe.discretization.kind))
+  else if (isPlaneKind(recipe.discretization))
     expect([...types]).toEqual(["CPLANE3"]);
   else expect(types.has("CTRIA3")).toBe(true);
   expect(snap.elementOrder).toBe(recipe.mesh.order);

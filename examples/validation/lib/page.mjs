@@ -25,6 +25,7 @@ import {
   renderDocsPage as layout,
 } from "../../../web/docs-layout.mjs";
 import { FIELDS, viewerUrl } from "./viewer.mjs";
+import { isPlaneDiscretization } from "./recipe.mjs";
 
 const SITE = "https://kofem.org";
 const REPO = "https://github.com/mkofler96/KoFEM";
@@ -686,7 +687,7 @@ function byHand(e) {
   // the user picks those edges (Edge mode); a 2D section meets the part's
   // faces in its edges, picked the same way.
   const d = r.discretization;
-  const plane2d = d.kind === "planeStress" || d.kind === "planeStrain";
+  const plane2d = isPlaneDiscretization(d);
   const what = d.kind === "shell" || plane2d ? "edge" : "face";
   const faces = (refs) =>
     refs.length === 1

@@ -27,6 +27,7 @@ import {
 } from "./tree";
 import {
   DEFLECTION_RELATIVE,
+  isPlaneDiscretization,
   validateRecipe,
 } from "../../../examples/validation/lib/recipe.mjs";
 import { loadEngine } from "../../../examples/shell-coupling/lib.mjs";
@@ -74,8 +75,16 @@ export type Discretization =
       thickness: number;
     };
 
-export const isPlaneKind = (kind: Discretization["kind"]): boolean =>
-  kind === "planeStress" || kind === "planeStrain";
+export type PlaneDiscretizationStep = Extract<
+  Discretization,
+  { basis: PlaneBasisStep }
+>;
+
+// The recipe contract's own predicate (lib/recipe.mjs), as a type guard.
+export const isPlaneKind = (
+  discretization: Discretization,
+): discretization is PlaneDiscretizationStep =>
+  isPlaneDiscretization(discretization);
 export interface Material {
   name: string;
   young: number;
@@ -784,10 +793,7 @@ async function chooseElementType(
   for (const id of await cadBodyIds(page)) {
     await openBody(page, id);
     await page.getByTestId(`body-type-${id}`).selectOption(discretization.kind);
-    if (
-      discretization.kind === "planeStress" ||
-      discretization.kind === "planeStrain"
-    )
+    if (isPlaneKind(discretization))
       await setPlaneBasis(page, id, discretization);
   }
 }
@@ -798,7 +804,7 @@ async function chooseElementType(
 async function setPlaneBasis(
   page: Page,
   id: number,
-  d: Extract<Discretization, { basis: PlaneBasisStep }>,
+  d: PlaneDiscretizationStep,
 ): Promise<void> {
   await expect(page.getByTestId("plane-basis-prompt")).toBeVisible();
   if (d.basis.kind === "face") {

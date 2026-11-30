@@ -251,9 +251,8 @@ export function sameBasis(a: PlaneBasis, b: PlaneBasis): boolean {
 /** The model a 2D mesh (lib/planeBasis) makes, as the store holds it: the
  *  nodes and CPLANE3 triangles numbered from 0, the triangles as the surface
  *  — on their body's basis face, so a pick on the domain names it; a cut
- *  plane's lie on no CAD face — and what the mesh is a section of. The Mesh
- *  step (applyPlaneMesh) and the examples' build (examples/validation) make
- *  it here. Throws for a meshed body without a 2D basis. */
+ *  plane's lie on no CAD face — and what the mesh is a section of. Throws
+ *  for a meshed body without a 2D basis. */
 export function planeMeshModel(
   mesh: PlaneBasisMesh,
   properties: readonly Property[],
