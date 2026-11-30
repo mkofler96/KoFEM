@@ -18,7 +18,6 @@
 // An entry whose model an example no longer builds is kept as `retired`, with
 // the reason and the mesh it was computed on: the C++ solvers are gone, so it
 // cannot be recomputed, and run.mjs checks the example against its reference.
-// Which entry each example is compared with: lib/oracle-plan.mjs.
 //
 // Run from web/ after `bun run wasm:prepare`:
 //
@@ -35,11 +34,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import cases from "./cases/index.mjs";
 import galleryRecipes from "../gallery/recipes/index.mjs";
-import {
-  ADDED_AFTER_CPP,
-  TOPOPT_METHODS,
-  planOracle,
-} from "./lib/oracle-plan.mjs";
+import { ADDED_AFTER_CPP, planOracle } from "./lib/oracle-plan.mjs";
 import { buildFromRecipe } from "./lib/pipeline.mjs";
 import { routeSolve } from "../../web/src/lib/solve/route.ts";
 import { constraintTieCount } from "../../web/src/lib/tie.ts";
@@ -145,8 +140,7 @@ function topOptSettings(optimize, method) {
 async function topOptRows(id, recipe, entries) {
   const build = await buildFromRecipe(id, recipe, { skipOptimization: true });
   const rows = [];
-  for (const [i, { method }] of TOPOPT_METHODS.entries()) {
-    const was = entries[i];
+  for (const { method, entry: was } of entries) {
     const settings = topOptSettings(recipe.optimize, method);
     const rust = optimizeSolidInRust(
       fem,
@@ -219,7 +213,7 @@ for (const { id, recipe, entries } of selected) {
   if (entries === null) rows.push({ id, oracle: ADDED_AFTER_CPP });
   else if (recipe.optimize)
     rows.push(...(await topOptRows(id, recipe, entries)));
-  else rows.push(await staticRow(id, recipe, entries[0]));
+  else rows.push(await staticRow(id, recipe, entries[0].entry));
 }
 
 const sci = (x) => (x === undefined ? "—" : x.toExponential(1));

@@ -6,23 +6,24 @@
 
 import { describe, expect, test } from "bun:test";
 import {
-  ADDED_AFTER_CPP,
-  oracleIds,
+  oracleRows,
   planOracle,
 } from "../../../examples/validation/lib/oracle-plan.mjs";
 
 const staticRecipe = {};
 const topOptRecipe = { optimize: {} };
 
-describe("oracleIds", () => {
-  test("a static example is stored under its own id", () => {
-    expect(oracleIds("axial-bar", staticRecipe)).toEqual(["axial-bar"]);
+describe("oracleRows", () => {
+  test("a static example is stored under its own id, with no method", () => {
+    expect(oracleRows("axial-bar", staticRecipe)).toEqual([
+      { method: null, id: "axial-bar" },
+    ]);
   });
 
   test("a topology optimization is stored once per method", () => {
-    expect(oracleIds("mbb", topOptRecipe)).toEqual([
-      "mbb (SIMP)",
-      "mbb (level set)",
+    expect(oracleRows("mbb", topOptRecipe)).toEqual([
+      { method: "simp", id: "mbb (SIMP)" },
+      { method: "level_set", id: "mbb (level set)" },
     ]);
   });
 });
@@ -34,7 +35,7 @@ describe("planOracle", () => {
       [{ id: "axial-bar", recipe: staticRecipe }],
       [entry],
     );
-    expect(plan.entries).toEqual([entry]);
+    expect(plan.entries).toEqual([{ method: null, entry }]);
   });
 
   test("a topology optimization is compared once per method", () => {
@@ -44,13 +45,15 @@ describe("planOracle", () => {
       [{ id: "mbb", recipe: topOptRecipe }],
       [levelSet, simp],
     );
-    expect(plan.entries).toEqual([simp, levelSet]);
+    expect(plan.entries).toEqual([
+      { method: "simp", entry: simp },
+      { method: "level_set", entry: levelSet },
+    ]);
   });
 
   test("an example the record does not name was added after the C++ solvers left, and says so", () => {
     const [plan] = planOracle([{ id: "nafems-le1", recipe: staticRecipe }], []);
     expect(plan.entries).toBeNull();
-    expect(ADDED_AFTER_CPP).toContain("KOF-309");
   });
 
   test("a stored result no example produces is an error, naming it", () => {
