@@ -876,10 +876,10 @@ export function lameFigure() {
     dim(ox, oy + 28, ox + a, oy + 28),
     sym(ox + a / 2, oy + 24, "a"),
     dim(ox, oy + 46, ox + b, oy + 46),
-    sym(ox + b / 2, oy + 42, "b"),
+    sym(ox + (a + b) / 2, oy + 42, "b"),
     sym(...at(a - 34, Math.PI / 4), "p"),
     `<circle class="pt" cx="${f(ox + a)}" cy="${oy}" r="3.5"/>`,
-    label(ox + a + 6, oy - 8, "σθ", { anchor: "start" }),
+    sym(ox + a + 6, oy - 8, "σ", "start", "θ"),
     triad(ox + b + 20, oy),
   );
   return svg(

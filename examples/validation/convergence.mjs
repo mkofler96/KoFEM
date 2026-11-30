@@ -473,7 +473,7 @@ export default [
     id: "plate-with-hole-2d",
     caseId: "plate-with-hole-2d",
     title: "Plate with a hole in 2D, P1 vs. P2",
-    note: "TBD",
+    note: "Quadratic triangles stay within half a percent of 3.14 on every mesh and settle a few tenths of a percent above it, the hole edge refined with the rest. Linear triangles read 1–7 % low and come up only slowly.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [
@@ -497,7 +497,7 @@ export default [
     id: "lame-cylinder-2d",
     caseId: "lame-cylinder-2d",
     title: "Thick-walled cylinder in 2D, P1 vs. P2",
-    note: "TBD",
+    note: "Quadratic triangles approach Lamé's hoop stress from below, the error falling to a quarter each time the elements halve. Linear triangles read 3–11 % low.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [
@@ -519,7 +519,7 @@ export default [
     id: "nafems-le1-2d",
     caseId: "nafems-le1-2d",
     title: "NAFEMS LE1 in 2D, P1 vs. P2",
-    note: "TBD",
+    note: "Refined along the inner ellipse, quadratic triangles are within 0.05 % of the target on every mesh. Linear triangles approach it from below, about 1 % low at 100 mm and 0.2 % at 50 mm.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [

@@ -37,7 +37,7 @@ export default {
         ${tex("σ_{r}")} and a hoop stress ${tex("σ_{θ}")} that depend on the
         radius alone. Equilibrium, ${tex("\\mathrm{d}σ_{r}/\\mathrm{d}r + (σ_{r} - σ_{θ})/r = 0")},
         and compatible strains give Lamé's (1852) solution</p>
-        ${texBlock("σ_{r} = A - \\frac{B}{r^{2}},\\qquad σ_{θ} = A + \\frac{B}{r^{2}},\\qquad A = \\frac{p\\, a^{2}}{b^{2} - a^{2}},\\quad B = \\frac{p\\, a^{2} b^{2}}{b^{2} - a^{2}},")}
+        ${texBlock("σ_{r} = A - \\frac{B}{r^{2}},\\quad σ_{θ} = A + \\frac{B}{r^{2}},\\quad A = \\frac{p\\, a^{2}}{b^{2} - a^{2}},\\quad B = \\frac{p\\, a^{2} b^{2}}{b^{2} - a^{2}},")}
         <p>with ${tex("σ_{r}(a) = -p")} and ${tex("σ_{r}(b) = 0")} on the two
         surfaces. The hoop stress is largest at the bore,</p>
         ${texBlock("σ_{θ}(a) = p\\,\\frac{a^{2} + b^{2}}{b^{2} - a^{2}},")}

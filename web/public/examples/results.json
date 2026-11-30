@@ -1,7 +1,7 @@
 {
-  "generated": "2026-11-29",
-  "engine": "engine-bad6ec1d3860",
-  "fem": "fem-51d5d5c5a92c",
+  "generated": "2026-11-30",
+  "engine": "engine-49ffe0d4e458",
+  "fem": "fem-0e5fd36ae5bc",
   "cases": [
     {
       "id": "axial-bar",
@@ -1534,6 +1534,190 @@
         "min": 4.654960832013703e-9,
         "max": 0.000018309290626507855,
         "deform": 1000000,
+        "width": 1200,
+        "height": 900
+      }
+    },
+    {
+      "id": "plate-with-hole-2d",
+      "name": "Plate with a hole in 2D",
+      "quantity": "stress-concentration factor Kt",
+      "unit": "",
+      "reference": 3.14,
+      "referenceLabel": "Howland's Kt for 2a/W = 0.2",
+      "tolPct": 1,
+      "fe": 3.14611132085653,
+      "errPct": 0.19462805275573214,
+      "pass": true,
+      "mesh": {
+        "order": 2,
+        "elementType": "CPLANE3",
+        "elements": 1300,
+        "vertices": 718,
+        "nodes": 2735,
+        "dofs": 5470,
+        "maxElementSize": 4,
+        "minElementSize": 0.4
+      },
+      "inputs": [
+        {
+          "symbol": "a",
+          "value": 10,
+          "unit": "mm"
+        },
+        {
+          "symbol": "b",
+          "value": 50,
+          "unit": "mm"
+        },
+        {
+          "symbol": "L",
+          "value": 150,
+          "unit": "mm"
+        },
+        {
+          "symbol": "t",
+          "value": 1,
+          "unit": "mm"
+        },
+        {
+          "symbol": "E",
+          "value": 210000,
+          "unit": "MPa"
+        },
+        {
+          "symbol": "ν",
+          "value": 0.3,
+          "unit": ""
+        },
+        {
+          "symbol": "σ",
+          "value": 100,
+          "unit": "MPa"
+        }
+      ],
+      "figure": {
+        "field": "vonMises",
+        "unit": "MPa",
+        "min": 15.503749807852497,
+        "max": 301.69399593173875,
+        "deform": 0,
+        "width": 1200,
+        "height": 720
+      }
+    },
+    {
+      "id": "lame-cylinder-2d",
+      "name": "Thick-walled cylinder in 2D",
+      "quantity": "hoop stress σθ at the bore",
+      "unit": "MPa",
+      "reference": 16.666666666666668,
+      "referenceLabel": "Lamé: p·(a² + b²)/(b² − a²)",
+      "tolPct": 0.5,
+      "fe": 16.657473980195043,
+      "errPct": -0.055156118829749794,
+      "pass": true,
+      "mesh": {
+        "order": 2,
+        "elementType": "CPLANE3",
+        "elements": 2128,
+        "vertices": 1132,
+        "nodes": 4391,
+        "dofs": 8782,
+        "maxElementSize": 2.5,
+        "minElementSize": 0.25
+      },
+      "inputs": [
+        {
+          "symbol": "a",
+          "value": 50,
+          "unit": "mm"
+        },
+        {
+          "symbol": "b",
+          "value": 100,
+          "unit": "mm"
+        },
+        {
+          "symbol": "L",
+          "value": 100,
+          "unit": "mm"
+        },
+        {
+          "symbol": "E",
+          "value": 210000,
+          "unit": "MPa"
+        },
+        {
+          "symbol": "ν",
+          "value": 0.3,
+          "unit": ""
+        },
+        {
+          "symbol": "p",
+          "value": 10,
+          "unit": "MPa"
+        }
+      ],
+      "figure": {
+        "field": "vonMises",
+        "unit": "MPa",
+        "min": 6.0054246611894,
+        "max": 22.461674544968382,
+        "deform": 0,
+        "width": 1200,
+        "height": 900
+      }
+    },
+    {
+      "id": "nafems-le1-2d",
+      "name": "NAFEMS LE1 in 2D: elliptic membrane",
+      "quantity": "tangential stress σyy at D",
+      "unit": "MPa",
+      "reference": 92.7,
+      "referenceLabel": "NAFEMS LE1 target",
+      "tolPct": 0.5,
+      "fe": 92.66972520476057,
+      "errPct": -0.03265889454092292,
+      "pass": true,
+      "mesh": {
+        "order": 2,
+        "elementType": "CPLANE3",
+        "elements": 6372,
+        "vertices": 3362,
+        "nodes": 13095,
+        "dofs": 26190,
+        "maxElementSize": 50,
+        "minElementSize": 5
+      },
+      "inputs": [
+        {
+          "symbol": "t",
+          "value": 100,
+          "unit": "mm"
+        },
+        {
+          "symbol": "E",
+          "value": 210000,
+          "unit": "MPa"
+        },
+        {
+          "symbol": "ν",
+          "value": 0.3,
+          "unit": ""
+        },
+        {
+          "symbol": "p",
+          "value": 10,
+          "unit": "MPa"
+        }
+      ],
+      "figure": {
+        "field": "vonMises",
+        "unit": "MPa",
+        "min": 0.18701003295683338,
+        "max": 90.62013547128583,
+        "deform": 0,
         "width": 1200,
         "height": 900
       }
@@ -3694,6 +3878,322 @@
         "reference": null,
         "series": [],
         "noRate": "The read-out is a displacement on a shell of flat facets, which approximate the curved surface; the rate check covers solid meshes only."
+      }
+    },
+    {
+      "id": "plate-with-hole-2d",
+      "caseId": "plate-with-hole-2d",
+      "title": "Plate with a hole in 2D, P1 vs. P2",
+      "series": [
+        {
+          "label": "P1 (linear)",
+          "caseId": "plate-with-hole-2d",
+          "order": 1,
+          "points": [
+            {
+              "mesh": "8 mm",
+              "order": 1,
+              "elementType": "CPLANE3",
+              "elements": 396,
+              "vertices": 234,
+              "nodes": 234,
+              "dofs": 468,
+              "maxElementSize": 8,
+              "minElementSize": 0.8,
+              "fe": 2.997025450742497,
+              "errPct": -4.553329594188,
+              "ci": false
+            },
+            {
+              "mesh": "4 mm",
+              "order": 1,
+              "elementType": "CPLANE3",
+              "elements": 1300,
+              "vertices": 718,
+              "nodes": 718,
+              "dofs": 1436,
+              "maxElementSize": 4,
+              "minElementSize": 0.4,
+              "fe": 2.9275266518220353,
+              "errPct": -6.76666713942563,
+              "ci": false
+            },
+            {
+              "mesh": "2 mm",
+              "order": 1,
+              "elementType": "CPLANE3",
+              "elements": 4764,
+              "vertices": 2512,
+              "nodes": 2512,
+              "dofs": 5024,
+              "maxElementSize": 2,
+              "minElementSize": 0.2,
+              "fe": 3.098031531516522,
+              "errPct": -1.3365754294101277,
+              "ci": false
+            }
+          ]
+        },
+        {
+          "label": "P2 (quadratic)",
+          "caseId": "plate-with-hole-2d",
+          "order": 2,
+          "points": [
+            {
+              "mesh": "8 mm",
+              "order": 2,
+              "elementType": "CPLANE3",
+              "elements": 396,
+              "vertices": 234,
+              "nodes": 863,
+              "dofs": 1726,
+              "maxElementSize": 8,
+              "minElementSize": 0.8,
+              "fe": 3.1546776188779875,
+              "errPct": 0.46744009165564815,
+              "ci": false
+            },
+            {
+              "mesh": "4 mm",
+              "order": 2,
+              "elementType": "CPLANE3",
+              "elements": 1300,
+              "vertices": 718,
+              "nodes": 2735,
+              "dofs": 5470,
+              "maxElementSize": 4,
+              "minElementSize": 0.4,
+              "fe": 3.14611132085653,
+              "errPct": 0.19462805275573214,
+              "ci": true
+            },
+            {
+              "mesh": "2 mm",
+              "order": 2,
+              "elementType": "CPLANE3",
+              "elements": 4764,
+              "vertices": 2512,
+              "nodes": 9787,
+              "dofs": 19574,
+              "maxElementSize": 2,
+              "minElementSize": 0.2,
+              "fe": 3.152580076859936,
+              "errPct": 0.40063939044382185,
+              "ci": false
+            }
+          ]
+        }
+      ],
+      "rates": {
+        "reference": null,
+        "series": [],
+        "noRate": "The read-out is a stress at a point, recovered at triangle corners; the rate check covers energy-type results and point displacements on solid meshes only."
+      }
+    },
+    {
+      "id": "lame-cylinder-2d",
+      "caseId": "lame-cylinder-2d",
+      "title": "Thick-walled cylinder in 2D, P1 vs. P2",
+      "series": [
+        {
+          "label": "P1 (linear)",
+          "caseId": "lame-cylinder-2d",
+          "order": 1,
+          "points": [
+            {
+              "mesh": "10 mm",
+              "order": 1,
+              "elementType": "CPLANE3",
+              "elements": 132,
+              "vertices": 84,
+              "nodes": 84,
+              "dofs": 168,
+              "maxElementSize": 10,
+              "minElementSize": 1,
+              "fe": 14.797570710650742,
+              "errPct": -11.214575736095552,
+              "ci": false
+            },
+            {
+              "mesh": "5 mm",
+              "order": 1,
+              "elementType": "CPLANE3",
+              "elements": 525,
+              "vertices": 297,
+              "nodes": 297,
+              "dofs": 594,
+              "maxElementSize": 5,
+              "minElementSize": 0.5,
+              "fe": 15.597202242867958,
+              "errPct": -6.416786542792259,
+              "ci": false
+            },
+            {
+              "mesh": "2.5 mm",
+              "order": 1,
+              "elementType": "CPLANE3",
+              "elements": 2128,
+              "vertices": 1132,
+              "nodes": 1132,
+              "dofs": 2264,
+              "maxElementSize": 2.5,
+              "minElementSize": 0.25,
+              "fe": 16.10800248277672,
+              "errPct": -3.351985103339693,
+              "ci": false
+            }
+          ]
+        },
+        {
+          "label": "P2 (quadratic)",
+          "caseId": "lame-cylinder-2d",
+          "order": 2,
+          "points": [
+            {
+              "mesh": "10 mm",
+              "order": 2,
+              "elementType": "CPLANE3",
+              "elements": 132,
+              "vertices": 84,
+              "nodes": 299,
+              "dofs": 598,
+              "maxElementSize": 10,
+              "minElementSize": 1,
+              "fe": 16.52307120652513,
+              "errPct": -0.8615727608492206,
+              "ci": false
+            },
+            {
+              "mesh": "5 mm",
+              "order": 2,
+              "elementType": "CPLANE3",
+              "elements": 525,
+              "vertices": 297,
+              "nodes": 1118,
+              "dofs": 2236,
+              "maxElementSize": 5,
+              "minElementSize": 0.5,
+              "fe": 16.629624662215612,
+              "errPct": -0.22225202670633593,
+              "ci": false
+            },
+            {
+              "mesh": "2.5 mm",
+              "order": 2,
+              "elementType": "CPLANE3",
+              "elements": 2128,
+              "vertices": 1132,
+              "nodes": 4391,
+              "dofs": 8782,
+              "maxElementSize": 2.5,
+              "minElementSize": 0.25,
+              "fe": 16.657473980195043,
+              "errPct": -0.055156118829749794,
+              "ci": true
+            }
+          ]
+        }
+      ],
+      "rates": {
+        "reference": null,
+        "series": [],
+        "noRate": "The read-out is a stress at a point, recovered at triangle corners; the rate check covers energy-type results and point displacements on solid meshes only."
+      }
+    },
+    {
+      "id": "nafems-le1-2d",
+      "caseId": "nafems-le1-2d",
+      "title": "NAFEMS LE1 in 2D, P1 vs. P2",
+      "series": [
+        {
+          "label": "P1 (linear)",
+          "caseId": "nafems-le1-2d",
+          "order": 1,
+          "points": [
+            {
+              "mesh": "100 mm",
+              "order": 1,
+              "elementType": "CPLANE3",
+              "elements": 1876,
+              "vertices": 1027,
+              "nodes": 1027,
+              "dofs": 2054,
+              "maxElementSize": 100,
+              "minElementSize": 10,
+              "fe": 91.68834907470347,
+              "errPct": -1.0913170715172984,
+              "ci": false
+            },
+            {
+              "mesh": "50 mm",
+              "order": 1,
+              "elementType": "CPLANE3",
+              "elements": 6372,
+              "vertices": 3362,
+              "nodes": 3362,
+              "dofs": 6724,
+              "maxElementSize": 50,
+              "minElementSize": 5,
+              "fe": 92.51799780671841,
+              "errPct": -0.19633462058424003,
+              "ci": false
+            }
+          ]
+        },
+        {
+          "label": "P2 (quadratic)",
+          "caseId": "nafems-le1-2d",
+          "order": 2,
+          "points": [
+            {
+              "mesh": "100 mm",
+              "order": 2,
+              "elementType": "CPLANE3",
+              "elements": 1876,
+              "vertices": 1027,
+              "nodes": 3929,
+              "dofs": 7858,
+              "maxElementSize": 100,
+              "minElementSize": 10,
+              "fe": 92.68761226779795,
+              "errPct": -0.01336324940890785,
+              "ci": false
+            },
+            {
+              "mesh": "50 mm",
+              "order": 2,
+              "elementType": "CPLANE3",
+              "elements": 6372,
+              "vertices": 3362,
+              "nodes": 13095,
+              "dofs": 26190,
+              "maxElementSize": 50,
+              "minElementSize": 5,
+              "fe": 92.66972520476057,
+              "errPct": -0.03265889454092292,
+              "ci": true
+            },
+            {
+              "mesh": "25 mm",
+              "order": 2,
+              "elementType": "CPLANE3",
+              "elements": 22516,
+              "vertices": 11608,
+              "nodes": 45731,
+              "dofs": 91462,
+              "maxElementSize": 25,
+              "minElementSize": 2.5,
+              "fe": 92.66073682817661,
+              "errPct": -0.04235509366061801,
+              "ci": false
+            }
+          ]
+        }
+      ],
+      "rates": {
+        "reference": null,
+        "series": [],
+        "noRate": "The read-out is a stress at a point, recovered at triangle corners; the rate check covers energy-type results and point displacements on solid meshes only."
       }
     }
   ]
