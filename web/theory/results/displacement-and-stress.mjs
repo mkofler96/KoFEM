@@ -3,7 +3,7 @@
 
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
 import { gradient, worked } from "./stress-example.mjs";
-import { source } from "./sources.mjs";
+import { recoverySource, source } from "./sources.mjs";
 import { codeSource } from "../numerical-methods/sources.mjs";
 import { figure } from "../figures/index.mjs";
 import { resultViewer } from "../viewers/index.mjs";
@@ -112,19 +112,25 @@ export default {
       for recovery, but the returned displacement array contains only vertex
       values. The viewer does not reconstruct the complete quadratic field.</p>
     <p>The static result selector provides displacement magnitude,
-      ${tex("U_x")}, ${tex("U_y")}, ${tex("U_z")} and von Mises stress.
-      Strain and tensor stress are intermediate calculations here, not shipped
-      static contour fields. Individual stress components, principal stresses
-      and reaction-force fields are not returned by this solid result interface.</p>
+      ${tex("U_x")}, ${tex("U_y")}, ${tex("U_z")}, von Mises stress, the six
+      stress components and the principal stresses ${tex("σ_1")} and
+      ${tex("σ_3")}. The components and principal stresses come from each
+      element’s stress tensor at its corners rather than its centre;
+      <a href="/theory/results/nodal-and-element-results/#kofem">nodal and element results</a>
+      lists the sampling point of every element type. Strain and reaction
+      forces are not contour fields, apart from the out-of-plane strain of a
+      2D plane-stress model.</p>
 
     <h2 id="averaging">From element samples to a contour</h2>
-    <p>The web viewer first averages the <em>scalar von Mises samples</em>
+    <p>The plotted von Mises field averages the <em>scalar samples</em>
       of elements touching each node ${tex("a")}:</p>
     ${equation("σ_{\\mathrm{vm},a}^{\\mathrm{avg}} = \\frac{\\sum_{e∋a} w_e σ_{\\mathrm{vm},e}}{\\sum_{e∋a} w_e}.", "A displayed node takes the weighted mean of the von Mises samples of elements sharing that node")}
     <p>${tex("e")} indexes adjacent elements and ${tex("w_e")} is their
-      averaging weight. Tetrahedra use absolute volume; triangular facets use
-      area. Other element types, including hexahedra, currently use unit
-      weights. Consequently “volume-weighted” does not describe every mesh.</p>
+      averaging weight: the volume of every solid element, and area times
+      thickness for shell facets and 2D triangles.
+      <a href="/theory/results/nodal-and-element-results/">Nodal and element results</a>
+      explains why stress needs this step at all, and what averaging can hide
+      at a peak.</p>
     ${figure("stress-averaging", "Four elements share a node: one at 100 MPa and three at 150 MPa. Equal weights give the same 137.5 MPa as the volume-weighted example below. The contour interpolates the averaged nodal values and hides the jump between elements.")}
     <p>For two tetrahedra of volumes 1 and 3 mm³ with samples 100 and
       150 MPa, a shared node receives ${tex("(1 × 100 + 3 × 150)/4")}, or
@@ -186,7 +192,8 @@ export default {
     <ul class="refs">
       <li>${codeSource("crates/kofem-fem/src/stress.rs", 59, "Element-centre recovery")}
         and ${codeSource("web/src/lib/solve/amg.ts", 283, "vertex displacements and result arrays after the linear solve")}.</li>
-      <li>${source("web/src/lib/resultField.ts", 51, "Averaging weights, nodal field, extrema and units")},
+      <li>${recoverySource("crates/kofem-fem/src/field_statistics.rs", 449, "Volume-weighted nodal average")},
+        ${recoverySource("web/src/lib/resultField.ts", 45, "nodal field")},
         ${source("web/src/components/viewport/ResultsColormap.tsx", 90, "legend mapping and boundary colours")},
         ${source("web/src/components/viewport/MeshScene.tsx", 59, "automatic deformation scaling")},
         ${source("web/src/components/viewport/useMeshTopology.ts", 170, "model span")},

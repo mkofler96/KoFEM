@@ -32,6 +32,7 @@ const NUMERICAL_PAGES = [
 ];
 const RESULT_PAGES = [
   "/theory/results/displacement-and-stress/",
+  "/theory/results/nodal-and-element-results/",
   "/theory/results/interpretation-and-convergence/",
 ];
 const SHELL_PAGES = [
@@ -717,7 +718,7 @@ test("multigrid explains the coarse levels with a checked bar and a refinement s
 test("stress recovery separates solver samples from displayed averages", async ({
   page,
 }) => {
-  const [stress, interpretation] = RESULT_PAGES;
+  const [stress, averaging, interpretation] = RESULT_PAGES;
   await page.goto(stress);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Displacement and stress",
@@ -740,9 +741,12 @@ test("stress recovery separates solver samples from displayed averages", async (
   await expect(
     page.locator('main a[href="/examples/plate-with-hole/"]'),
   ).not.toHaveCount(0);
+  await expect(
+    page.locator(`main p a[href^="${averaging}"]`).first(),
+  ).toBeVisible();
   await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
     "href",
-    interpretation,
+    averaging,
   );
   await page.goto(interpretation);
   await expect(page.locator("#singularities")).toHaveText(
@@ -751,8 +755,48 @@ test("stress recovery separates solver samples from displayed averages", async (
   await expect(page.locator("main")).toContainText("same physical location");
   await expect(page.locator('.pager a[rel="prev"]')).toHaveAttribute(
     "href",
+    averaging,
+  );
+});
+
+test("nodal and element results explain what KoFEM samples and averages", async ({
+  page,
+}) => {
+  const [stress, averaging, interpretation] = RESULT_PAGES;
+  await page.goto(averaging);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Nodal and element results",
+  );
+  await expect(page.locator("main h2")).toHaveText([
+    "Displacement lives at the nodes",
+    "Stress belongs to the element",
+    "Where element stress is most accurate",
+    "What KoFEM computes and plots",
+    "Not yet available in KoFEM",
+    "Implementation and references",
+  ]);
+  await expect(
+    page.getByRole("region", { name: /Where KoFEM reads element stress/ }),
+  ).toContainText("area × thickness");
+  await expect(page.locator("main")).not.toContainText(/Abaqus|OptiStruct/);
+  await expect(
+    page
+      .locator('main a[href*="crates/kofem-fem/src/field_statistics.rs"]')
+      .first(),
+  ).toHaveAttribute("href", /blob\/[a-f0-9]{40}\//);
+  await expect(page.locator("main")).toContainText("not yet available");
+  await expect(page.locator('.pager a[rel="prev"]')).toHaveAttribute(
+    "href",
     stress,
   );
+  await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
+    "href",
+    interpretation,
+  );
+  await page.goto("/theory/");
+  await expect(
+    page.locator(`.theory-topics a[href="${averaging}"]`),
+  ).toBeVisible();
 });
 
 test("the unit comparison is separate and explains SI stress defaults", async ({

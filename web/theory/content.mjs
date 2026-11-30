@@ -58,6 +58,7 @@ export const topics = [
   ["Numerical methods", "numerical-methods/linear-solve", "Linear solve"],
   ["Numerical methods", "numerical-methods/multigrid", "Algebraic multigrid"],
   ["Results", "results/displacement-and-stress", "Displacement and stress"],
+  ["Results", "results/nodal-and-element-results", "Nodal and element results"],
   [
     "Results",
     "results/interpretation-and-convergence",
