@@ -39,21 +39,16 @@ for (let row = 0; row < cells; row++)
       triangles.push([lowLeft, lowRight, upLeft], [lowRight, upRight, upLeft]);
   }
 
-// A linear σxx, and each facet's corner values scattered about it by an error
-// that sums to zero over the facet, as a facet's corner extrapolation does.
+// A linear σxx, and each facet's constant value: the field at its centroid,
+// at each of its corners, which the corner average cannot recover at an edge.
 const linear = (node) => 10 + 3 * node.x - 2 * node.y;
 const cornerTensors = Float64Array.from(
-  triangles.flatMap((facet, index) => {
-    const scatter = index % 2 === 0 ? 4 : 3;
-    return facet.flatMap((nodeId, k) => [
-      linear(nodes[nodeId - 1]) +
-        [scatter, -0.25 * scatter, -0.75 * scatter][k],
-      0,
-      0,
-      0,
-      0,
-      0,
-    ]);
+  triangles.flatMap((facet) => {
+    const centre = {
+      x: facet.reduce((sum, id) => sum + nodes[id - 1].x, 0) / 3,
+      y: facet.reduce((sum, id) => sum + nodes[id - 1].y, 0) / 3,
+    };
+    return facet.flatMap(() => [linear(centre), 0, 0, 0, 0, 0]);
   }),
 );
 const result = {

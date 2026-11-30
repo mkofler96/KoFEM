@@ -190,14 +190,14 @@ fn the_max_agrees_with_the_grouped_statistics() {
 
 #[test]
 fn corner_values_weigh_by_the_element_volume() {
-    // One value per element node, in each element's node order.
-    let corners = [1.0, 2.0, 3.0, 4.0, 10.0, 30.0, 20.0, 50.0];
+    // One value per element node, in each element's node order: constant in
+    // each element, two samples, too few for a fit.
+    let corners = [3.0, 3.0, 3.0, 3.0, 30.0, 30.0, 30.0, 30.0];
     let averaged = nodal_recovery_corners(&mesh(&TET_POINTS, &TETS, 4, &[]), &corners).unwrap();
-    assert_close(averaged[0], (1.0 + 2.0 * 10.0) / 3.0);
-    assert_close(averaged[1], (2.0 + 2.0 * 20.0) / 3.0);
-    assert_close(averaged[2], (3.0 + 2.0 * 30.0) / 3.0);
-    assert_close(averaged[3], 4.0);
-    assert_close(averaged[4], 50.0);
+    let shared = (3.0 + 2.0 * 30.0) / 3.0;
+    for (node, expected) in [shared, shared, shared, 3.0, 30.0].into_iter().enumerate() {
+        assert_close(averaged[node], expected);
+    }
 }
 
 #[test]

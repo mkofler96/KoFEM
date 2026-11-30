@@ -11,10 +11,21 @@
 //! An element's stress is most accurate inside it; its values at the corners
 //! scatter about that, so a node where few elements meet (on a free edge, a
 //! symmetry cut, a surface) inherits their scatter in a plain average. Each
-//! element gives one sample, its value at its centroid, and each node takes a
-//! linear least-squares fit to the samples of a patch of elements around it,
+//! element gives samples where its stress is accurate, and each node takes a
+//! least-squares fit to the samples of a patch of elements around it,
 //! evaluated at the node:
 //!
+//! - An element with a constant field (a linear tetrahedron, a field given
+//!   once per element) is sampled at its centroid, its superconvergent
+//!   point. An element whose values vary is sampled along the field its
+//!   corner values define, at the points of a rule exact for quadratics over
+//!   it: the 4-point rule of the quadratic tetrahedron ([`degree_two_points`]),
+//!   the 3-point rule of the triangle ([`TRIANGLE_RULE`]), 2 × 2 × 2 Gauss
+//!   points ([`gauss_legendre`]) over a hexahedron. A quadratic
+//!   tetrahedron's linear stress so enters with its variation, under a
+//!   linear fit: a higher-order fit, extrapolated to a surface node, is not
+//!   stable (Guo and Zhang, Remark 4.12, on patch recovery for quadratic
+//!   elements).
 //! - The elements at a node form groups: the solid elements, fitted in x, y
 //!   and z, and each smooth sheet of triangles (shell facets or a 2D model's
 //!   plane triangles), fitted in its tangent plane. A sheet ends at a fold
@@ -34,11 +45,13 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use crate::element::{degree_two_points, gauss_legendre};
 use crate::error::FemError;
 use crate::field_statistics::{
     check_elements, check_finite, invalid, weighted_elements, ElementMesh,
 };
 use crate::mesh::{cross, dot, sub};
+use crate::plane::element::RULE as TRIANGLE_RULE;
 use crate::shell::normals::FEATURE_ANGLE_DEG;
 
 /// An element field at the nodes. `values` holds one value per element, taken
@@ -59,14 +72,21 @@ pub fn nodal_recovery(elements: &ElementMesh<'_>, values: &[f64]) -> Result<Vec<
         )));
     }
     check_finite("element", values)?;
-    Ok(model.recover(values, |element, _| values[element]))
+    let samples = model
+        .elements
+        .iter()
+        .zip(values)
+        .map(|(element, &value)| vec![(element.centroid, value)])
+        .collect::<Vec<_>>();
+    Ok(model.recover(&samples, |element, _| values[element]))
 }
 
 /// As [`nodal_recovery`], for one value per element node: `values` holds each
-/// element's node values in its node order, the elements in family order. An
-/// element's sample is the mean of its node values, its centroid value for a
-/// field that is linear over a triangle or tetrahedron (and trilinear over a
-/// parallelepiped).
+/// element's node values in its node order, the elements in family order. A
+/// element whose node values are all equal carries a constant field, sampled
+/// at its centroid; any other is sampled along the field its corner values
+/// define (linear over a triangle or tetrahedron, trilinear over a
+/// hexahedron) at the points of a rule exact for quadratics over it.
 ///
 /// # Errors
 /// As [`nodal_recovery`], with a value count that differs from the sum of the
@@ -89,13 +109,37 @@ pub fn nodal_recovery_corners(
         )));
     }
     check_finite("element node", values)?;
-    let samples: Vec<f64> = model
+    let samples: Vec<Vec<([f64; 3], f64)>> = model
         .elements
         .iter()
         .zip(&offsets)
         .map(|(element, &offset)| {
             let nodes = &values[offset..offset + element.nodes.len()];
-            nodes.iter().sum::<f64>() / crate::count::count_as_f64(nodes.len())
+            // A constant field is most accurate as itself at the centroid,
+            // the superconvergent point of a constant-strain element.
+            if nodes
+                .iter()
+                .all(|&value| value.to_bits() == nodes[0].to_bits())
+            {
+                return vec![(element.centroid, nodes[0])];
+            }
+            Model::rule(element)
+                .into_iter()
+                .map(|weights| {
+                    let corners = weights.len();
+                    let at = [0, 1, 2].map(|axis| {
+                        (0..corners)
+                            .map(|corner| {
+                                weights[corner] * model.point(element.nodes[corner])[axis]
+                            })
+                            .sum()
+                    });
+                    let value = (0..corners)
+                        .map(|corner| weights[corner] * nodes[corner])
+                        .sum();
+                    (at, value)
+                })
+                .collect()
         })
         .collect();
     Ok(model.recover(&samples, |element, k| values[offsets[element] + k]))
@@ -250,6 +294,45 @@ impl<'a> Model<'a> {
             points: mesh.points,
             smooth: FEATURE_ANGLE_DEG.to_radians().cos(),
         })
+    }
+
+    /// The weights of an element's corners at each point of its rule.
+    fn rule(element: &Element<'_>) -> Vec<Vec<f64>> {
+        match (element.kind, element.nodes.len()) {
+            (Kind::Triangle, _) => TRIANGLE_RULE
+                .iter()
+                .map(|(weights, _)| weights.to_vec())
+                .collect(),
+            (Kind::Solid, 8) => {
+                let line = gauss_legendre(2);
+                let mut points = Vec::with_capacity(8);
+                for &(zeta, _) in &line {
+                    for &(eta, _) in &line {
+                        for &(xi, _) in &line {
+                            // CHEXA corners: bottom 0–3, top 4–7, each
+                            // counter-clockwise from the origin corner.
+                            let along = [
+                                (1.0 - xi, 1.0 - eta),
+                                (xi, 1.0 - eta),
+                                (xi, eta),
+                                (1.0 - xi, eta),
+                            ];
+                            points.push(
+                                [1.0 - zeta, zeta]
+                                    .iter()
+                                    .flat_map(|&level| along.map(|(one, two)| one * two * level))
+                                    .collect(),
+                            );
+                        }
+                    }
+                }
+                points
+            }
+            (Kind::Solid, _) => degree_two_points()
+                .iter()
+                .map(|weights| weights.to_vec())
+                .collect(),
+        }
     }
 
     fn point(&self, node: u32) -> [f64; 3] {
@@ -430,22 +513,27 @@ impl<'a> Model<'a> {
         origin: [f64; 3],
         axes: &[[f64; 3]],
         patch: &BTreeSet<usize>,
-        samples: &[f64],
+        samples: &[Vec<([f64; 3], f64)>],
     ) -> Option<f64> {
         let terms = axes.len() + 1;
-        if patch.len() < terms {
-            return None;
-        }
-        let offsets: Vec<Vec<f64>> = patch
+        let points: Vec<(Vec<f64>, f64, f64)> = patch
             .iter()
-            .map(|&element| {
-                let offset = sub(self.elements[element].centroid, origin);
-                axes.iter().map(|axis| dot(offset, *axis)).collect()
+            .flat_map(|&element| {
+                let share = self.elements[element].volume
+                    / crate::count::count_as_f64(samples[element].len());
+                samples[element].iter().map(move |&(at, value)| {
+                    let offset = sub(at, origin);
+                    let along: Vec<f64> = axes.iter().map(|axis| dot(offset, *axis)).collect();
+                    (along, value, share)
+                })
             })
             .collect();
-        let reach = offsets
+        if points.len() < terms {
+            return None;
+        }
+        let reach = points
             .iter()
-            .map(|offset| offset.iter().map(|value| value * value).sum::<f64>().sqrt())
+            .map(|(along, _, _)| along.iter().map(|value| value * value).sum::<f64>().sqrt())
             .fold(0.0, f64::max);
         if reach <= 0.0 {
             return None;
@@ -454,24 +542,27 @@ impl<'a> Model<'a> {
         // conditioned at any mesh size.
         let mut matrix = vec![vec![0.0; terms]; terms];
         let mut rhs = vec![0.0; terms];
-        for (&element, offset) in patch.iter().zip(&offsets) {
-            let weight = self.elements[element].volume;
+        for (along, value, share) in &points {
             let row: Vec<f64> = std::iter::once(1.0)
-                .chain(offset.iter().map(|value| value / reach))
+                .chain(along.iter().map(|value| value / reach))
                 .collect();
             for ((cells, entry), &term) in matrix.iter_mut().zip(&mut rhs).zip(&row) {
-                *entry += weight * term * samples[element];
+                *entry += share * term * value;
                 for (cell, &other) in cells.iter_mut().zip(&row) {
-                    *cell += weight * term * other;
+                    *cell += share * term * other;
                 }
             }
         }
         solve_spd(&matrix, &rhs).map(|solution| solution[0])
     }
 
-    /// Every node's recovered value, from each element's `samples` value at
-    /// its centroid and `at(element, k)` its value at its k-th node.
-    fn recover(&self, samples: &[f64], at: impl Fn(usize, usize) -> f64) -> Vec<f64> {
+    /// Every node's recovered value, from each element's `samples` (where,
+    /// what) and `at(element, k)` its value at its k-th node.
+    fn recover(
+        &self,
+        samples: &[Vec<([f64; 3], f64)>],
+        at: impl Fn(usize, usize) -> f64,
+    ) -> Vec<f64> {
         (0..self.at_node.len())
             .map(|node| {
                 if self.at_node[node].is_empty() {

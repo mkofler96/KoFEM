@@ -15,7 +15,7 @@ pub const MAX_PLANE_NODES: usize = 6;
 
 /// The 3-point rule exact for quadratics on a triangle: area coordinates
 /// and weights (summing to 1, times the area).
-const RULE: [([f64; 3], f64); 3] = [
+pub(crate) const RULE: [([f64; 3], f64); 3] = [
     ([2.0 / 3.0, 1.0 / 6.0, 1.0 / 6.0], 1.0 / 3.0),
     ([1.0 / 6.0, 2.0 / 3.0, 1.0 / 6.0], 1.0 / 3.0),
     ([1.0 / 6.0, 1.0 / 6.0, 2.0 / 3.0], 1.0 / 3.0),

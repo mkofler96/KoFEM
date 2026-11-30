@@ -347,7 +347,7 @@ pub fn hex_gradients<const N: usize>(
 }
 
 /// Gauss–Legendre points and weights on [0, 1], for 2, 3 or 4 points.
-fn gauss_legendre(count: usize) -> Vec<(f64, f64)> {
+pub(crate) fn gauss_legendre(count: usize) -> Vec<(f64, f64)> {
     let symmetric: Vec<(f64, f64)> = match count {
         2 => vec![(1.0 / 3.0_f64.sqrt(), 1.0)],
         3 => vec![(0.0, 8.0 / 9.0), ((3.0_f64 / 5.0).sqrt(), 5.0 / 9.0)],

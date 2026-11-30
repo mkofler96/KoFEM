@@ -72,35 +72,16 @@ fn field([along_x, along_y, along_z]: [f64; 3]) -> f64 {
     10.0 + 3.0 * along_x - 2.0 * along_y + 0.5 * along_z
 }
 
-/// Each facet's corner values: the field plus an error that sums to zero over
-/// the facet, as a facet's corner extrapolation scatters about its centroid
-/// value.
-fn corner_values(points: &[f64], triangles: &[u32]) -> Vec<f64> {
-    triangles
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .enumerate()
-        .flat_map(|(facet, nodes)| {
-            let scatter = if facet % 2 == 0 { 4.0 } else { 3.0 };
-            [scatter, -0.25 * scatter, -0.75 * scatter]
-                .into_iter()
-                .zip(nodes)
-                .map(|(error, &node)| field(point(points, node)) + error)
-                .collect::<Vec<_>>()
-        })
-        .collect()
-}
-
 /// Every node of a flat sheet, corners and edges included, recovers a linear
-/// field exactly from corner values that scatter about it.
+/// field exactly from each facet's constant value, the field at its centroid,
+/// which the corner average cannot at the sheet's edges.
 #[test]
 fn corner_values_recover_a_linear_field_at_every_node() {
     let (points, triangles) = grid(4);
     let thicknesses = vec![2.0; triangles.len() / 3];
     let recovered = nodal_recovery_corners(
         &shells(&points, &triangles, &thicknesses),
-        &corner_values(&points, &triangles),
+        &constant(&points, &triangles, 3, 3),
     )
     .expect("recovered");
     for (node, &value) in recovered.iter().enumerate() {
@@ -190,27 +171,20 @@ fn a_patch_does_not_reach_across_a_fold() {
     }
 }
 
-/// A sheet of two facets has too few centroids for any linear fit: its nodes
-/// take the volume-weighted mean of the facets' values at them.
+/// A sheet of two facets of constant value has two samples, too few for any
+/// linear fit: its nodes take the volume-weighted mean of the facets' values.
 #[test]
 fn a_sheet_too_small_to_fit_is_averaged() {
     let points = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0];
     let triangles = [0, 1, 2, 0, 2, 3];
     let thicknesses = [1.0, 3.0];
-    let values = [1.0, 2.0, 3.0, 10.0, 30.0, 40.0];
+    let values = [2.0, 2.0, 2.0, 30.0, 30.0, 30.0];
     let recovered = nodal_recovery_corners(&shells(&points, &triangles, &thicknesses), &values)
         .expect("recovered");
-    // Equal areas: node 0 lies on both facets, node 1 on the first only,
-    // node 2 on both, node 3 on the second only.
-    for (node, expected) in [
-        (0.0 + 1.0 * 1.0 + 3.0 * 10.0) / 4.0,
-        2.0,
-        (3.0 + 3.0 * 30.0) / 4.0,
-        40.0,
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    // Equal areas, thicknesses 1 and 3: nodes 0 and 2 lie on both facets,
+    // node 1 on the first only, node 3 on the second only.
+    let shared = (2.0 + 3.0 * 30.0) / 4.0;
+    for (node, expected) in [shared, 2.0, shared, 30.0].into_iter().enumerate() {
         assert_close(recovered[node], expected, &format!("node {node}"));
     }
 }
@@ -269,38 +243,32 @@ fn solids<'a>(
     }
 }
 
-/// Each element's node values: the field plus an error that sums to zero over
-/// the element.
-fn scattered(points: &[f64], connectivity: &[u32], per: usize) -> Vec<f64> {
+/// Each element's centroid value of the field at each of its nodes: the
+/// constant stress of a linear element.
+fn constant(points: &[f64], connectivity: &[u32], vertices: usize, per: usize) -> Vec<f64> {
     connectivity
         .chunks_exact(per)
-        .enumerate()
-        .flat_map(|(element, nodes)| {
-            let scatter = 2.0 + (element % 3) as f64;
-            nodes
+        .flat_map(|nodes| {
+            let at: Vec<[f64; 3]> = nodes[..vertices]
                 .iter()
-                .enumerate()
-                .map(|(k, &node)| {
-                    let error = if k == 0 {
-                        scatter
-                    } else {
-                        -scatter / (per - 1) as f64
-                    };
-                    field(point(points, node)) + error
-                })
-                .collect::<Vec<_>>()
+                .map(|&node| point(points, node))
+                .collect();
+            let centroid = [0, 1, 2]
+                .map(|axis| at.iter().map(|corner| corner[axis]).sum::<f64>() / vertices as f64);
+            vec![field(centroid); per]
         })
         .collect()
 }
 
 /// Every node of a block of linear tetrahedra, surface and corner nodes
-/// included, recovers a linear field in x, y and z.
+/// included, recovers a linear field in x, y and z from the elements'
+/// constant values, which the corner average cannot.
 #[test]
 fn linear_tetrahedra_recover_a_linear_field_at_every_node() {
     let (points, tets) = tet_block(3);
     let recovered = nodal_recovery_corners(
         &solids(&points, &tets, 4, &[]),
-        &scattered(&points, &tets, 4),
+        &constant(&points, &tets, 4, 4),
     )
     .expect("recovered");
     for (node, &value) in recovered.iter().enumerate() {
@@ -309,8 +277,29 @@ fn linear_tetrahedra_recover_a_linear_field_at_every_node() {
     }
 }
 
+/// A quadratic solve lists its tetrahedra by their four corners, each
+/// carrying its linear stress there: from four samples per element along
+/// those fields, every node recovers the field.
+#[test]
+fn tetrahedra_with_linear_fields_recover_at_every_node() {
+    let (points, tets) = tet_block(3);
+    let values: Vec<f64> = tets
+        .iter()
+        .map(|&node| field(point(&points, node)))
+        .collect();
+    let recovered =
+        nodal_recovery_corners(&solids(&points, &tets, 4, &[]), &values).expect("recovered");
+    for (node, &value) in recovered.iter().enumerate() {
+        let node = u32::try_from(node).expect("small block");
+        assert_close(value, field(point(&points, node)), &format!("node {node}"));
+    }
+}
+
 /// The same block as 10-node tetrahedra, the mid-side nodes in the order 01
-/// 12 20 03 13 23: corner and mid-side nodes alike recover the field.
+/// 12 20 03 13 23, each element carrying the field (linear, as a quadratic
+/// tetrahedron's stress is) at its nodes: its four samples at the points of
+/// its integration rule fit a quadratic, and corner and mid-side nodes alike
+/// recover the field.
 #[test]
 fn quadratic_tetrahedra_recover_a_linear_field_at_every_node() {
     let (mut points, corners) = tet_block(2);
@@ -330,7 +319,10 @@ fn quadratic_tetrahedra_recover_a_linear_field_at_every_node() {
     }
     let recovered = nodal_recovery_corners(
         &solids(&points, &tets, 10, &[]),
-        &scattered(&points, &tets, 10),
+        &tets
+            .iter()
+            .map(|&node| field(point(&points, node)))
+            .collect::<Vec<_>>(),
     )
     .expect("recovered");
     for (node, &value) in recovered.iter().enumerate() {
@@ -339,7 +331,8 @@ fn quadratic_tetrahedra_recover_a_linear_field_at_every_node() {
     }
 }
 
-/// A block of 3 × 3 × 3 unit hexahedra recovers a linear field at every node.
+/// A block of 3 × 3 × 3 unit hexahedra carrying a linear field at their
+/// corners recovers it at every node, sampled at their Gauss points.
 #[test]
 fn hexahedra_recover_a_linear_field_at_every_node() {
     let cells = 3;
@@ -365,9 +358,49 @@ fn hexahedra_recover_a_linear_field_at_every_node() {
     }
     let recovered = nodal_recovery_corners(
         &solids(&points, &[], 4, &hexes),
-        &scattered(&points, &hexes, 8),
+        &hexes
+            .iter()
+            .map(|&node| field(point(&points, node)))
+            .collect::<Vec<_>>(),
     )
     .expect("recovered");
+    for (node, &value) in recovered.iter().enumerate() {
+        let node = u32::try_from(node).expect("small block");
+        assert_close(value, field(point(&points, node)), &format!("node {node}"));
+    }
+}
+
+/// A 10-node tetrahedron's samples follow its linear field through its vertex
+/// values: what its mid-side nodes carry does not enter them.
+#[test]
+fn quadratic_tetrahedra_sample_their_vertex_field() {
+    let (mut points, corners) = tet_block(2);
+    let mut middle: std::collections::HashMap<(u32, u32), u32> = std::collections::HashMap::new();
+    let mut tets = Vec::new();
+    for tet in corners.as_chunks::<4>().0 {
+        tets.extend_from_slice(tet);
+        for (first, second) in [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)] {
+            let key = (tet[first].min(tet[second]), tet[first].max(tet[second]));
+            let node = *middle.entry(key).or_insert_with(|| {
+                let [one, two] = [key.0, key.1].map(|node| point(&points, node));
+                points.extend([0, 1, 2].map(|axis| f64::midpoint(one[axis], two[axis])));
+                u32::try_from(points.len() / 3 - 1).expect("small block")
+            });
+            tets.push(node);
+        }
+    }
+    let mesh = solids(&points, &tets, 10, &[]);
+    let exact: Vec<f64> = tets
+        .iter()
+        .map(|&node| field(point(&points, node)))
+        .collect();
+    let mut disturbed = exact.clone();
+    for (index, value) in disturbed.iter_mut().enumerate() {
+        if index % 10 >= 4 {
+            *value += 7.0;
+        }
+    }
+    let recovered = nodal_recovery_corners(&mesh, &disturbed).expect("recovered");
     for (node, &value) in recovered.iter().enumerate() {
         let node = u32::try_from(node).expect("small block");
         assert_close(value, field(point(&points, node)), &format!("node {node}"));

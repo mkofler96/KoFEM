@@ -29,12 +29,12 @@ const properties = [
   { id: 1, materialId: 1, discretization: "planeStress", planeThickness: "5" },
 ];
 
-test("each node takes the area-weighted mean of the corners at it", () => {
+test("a mesh too small to fit takes the area-weighted mean at each node", () => {
   const result = {
     displacements: new Float64Array(12),
     plane: {
       idealisation: "plane_stress",
-      outOfPlane: Float64Array.from([1, 2, 3, 5, 7, 9]),
+      outOfPlane: Float64Array.from([2, 2, 2, 7, 7, 7]),
     },
   };
   const values = nodalResultValues(
@@ -45,6 +45,7 @@ test("each node takes the area-weighted mean of the corners at it", () => {
     properties,
     "middle",
   );
-  // Equal areas: shared nodes take the mean of their two corners.
-  expect([...values]).toEqual([3, 2, 5, 9]);
+  // Two triangles of constant value, too few samples for a fit (KOF-532):
+  // equal areas, so shared nodes take the mean of the two.
+  expect([...values]).toEqual([4.5, 2, 4.5, 7]);
 });
