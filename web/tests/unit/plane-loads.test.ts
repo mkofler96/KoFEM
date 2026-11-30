@@ -177,8 +177,84 @@ describe("planeLoadProblem: the in-plane check", () => {
   test("a force component along the normal is named", () => {
     expect(
       planeLoadProblem(force([onFace(1, 2, [1, 2])], [10, 0, 4]), SECTION),
+    ).toBe('Load "Pull": Fz = 4 N is out of the 2D plane. Set it to 0.');
+  });
+
+  // KOF-523: the card names the out-of-plane part by the component the user
+  // typed when the normal is a model axis, whichever way it faces.
+  test("the component along a normal facing −z is named as typed", () => {
+    const flipped: PlaneSection = {
+      ...SECTION,
+      frame: { ...SECTION.frame, v: [0, -1, 0], normal: [0, 0, -1] },
+    };
+    expect(
+      planeLoadProblem(force([onFace(1, 2, [1, 2])], [0, 0, 50]), flipped),
+    ).toBe('Load "Pull": Fz = 50 N is out of the 2D plane. Set it to 0.');
+  });
+
+  test("a tilted force with a small normal component is named, not dropped", () => {
+    expect(
+      planeLoadProblem(force([onFace(1, 2, [1, 2])], [1000, 0, 0.01]), SECTION),
+    ).toBe('Load "Pull": Fz = 0.01 N is out of the 2D plane. Set it to 0.');
+  });
+
+  test("a normal component at round-off of the force's size is no warning", () => {
+    expect(
+      planeLoadProblem(force([onFace(1, 2, [1, 2])], [1000, 0, 1e-8]), SECTION),
+    ).toBeNull();
+  });
+
+  // A normal is an axis only when its other components are round-off, so a
+  // slightly tilted plane never reads "Fz = 0 N".
+  test("a plane tilted off an axis by a hair names the part along its normal, not a zero component", () => {
+    const tilted: PlaneSection = {
+      ...SECTION,
+      frame: {
+        origin: [0, 0, 0],
+        u: [Math.sqrt(1 - 1e-10), 0, -1e-5],
+        v: [0, 1, 0],
+        normal: [1e-5, 0, Math.sqrt(1 - 1e-10)],
+      },
+    };
+    expect(
+      planeLoadProblem(force([onFace(1, 2, [1, 2])], [100, 0, 0]), tilted),
     ).toBe(
-      'Load "Pull" has 4 N along the plane\'s normal, which a 2D model cannot carry. Set that component to 0.',
+      'Load "Pull": 0.001 N is out of the 2D plane, along its normal. Keep the force in the plane.',
+    );
+  });
+
+  test("a normal off the model axes is named by the part along it", () => {
+    const skew: PlaneSection = {
+      ...SECTION,
+      frame: {
+        origin: [0, 0, 0],
+        u: [0, 0, 1],
+        v: [Math.SQRT1_2, -Math.SQRT1_2, 0],
+        normal: [Math.SQRT1_2, Math.SQRT1_2, 0],
+      },
+    };
+    expect(
+      planeLoadProblem(force([onFace(1, 2, [1, 2])], [30, 10, 0]), skew),
+    ).toBe(
+      'Load "Pull": 28.2843 N is out of the 2D plane, along its normal. Keep the force in the plane.',
+    );
+  });
+
+  test("before the 2D mesh only the direction is checked: the edges are not known yet", () => {
+    const unmeshed = { frame: SECTION.frame, edges: null };
+    expect(
+      planeLoadProblem(
+        force([onFace(1, 7, [0, 1, 2, 3])], [10, 0, 0]),
+        unmeshed,
+      ),
+    ).toBeNull();
+    expect(
+      planeLoadProblem(force([onFace(1, 2, [1, 2])], [0, 0, 50]), unmeshed),
+    ).toBe('Load "Pull": Fz = 50 N is out of the 2D plane. Set it to 0.');
+    expect(
+      planeSupportProblem(support([onFace(1, 4, [0, 3])], [2]), unmeshed),
+    ).toBe(
+      'Support "Fixed" holds only the direction along the plane\'s normal, which a 2D model has no displacement in.',
     );
   });
 

@@ -17,7 +17,7 @@
 
 mod support;
 
-use kofem_fem::hyperelastic::NeoHookean;
+use kofem_fem::hyperelastic::TotalLagrangian;
 use kofem_fem::nonlinear::NonlinearProblem;
 use kofem_fem::{
     assemble_shell_stiffness, assemble_stiffness, fold_onto_vertices, fold_onto_vertices_at,
@@ -575,7 +575,7 @@ fn deformed(order: ElementOrder, field: impl Fn([f64; 3]) -> [f64; 3]) -> Deform
         displacements[3 * node..3 * node + 3].copy_from_slice(&motion);
         positions.push(std::array::from_fn(|axis| point[axis] + motion[axis]));
     }
-    let mut problem = NeoHookean::new(&mesh);
+    let mut problem = TotalLagrangian::new(&mesh);
     let mut tangent = problem.tangent_pattern();
     let reactions = problem
         .internal_force_and_tangent(&displacements, &mut tangent)

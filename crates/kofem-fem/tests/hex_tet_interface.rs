@@ -29,7 +29,7 @@
 mod support;
 
 use kofem_fem::element::{hex8_reference_gradients, hex8_shape, hex_jacobian};
-use kofem_fem::hyperelastic::NeoHookean;
+use kofem_fem::hyperelastic::TotalLagrangian;
 use kofem_fem::nonlinear::{solve_newton, DirichletCg, NewtonSettings};
 use kofem_fem::piece::{PieceGeometry, PiecePoint};
 use kofem_fem::topology::level_set::{optimize_level_set, LevelSetSettings};
@@ -644,7 +644,7 @@ fn a_large_homogeneous_stretch_crosses_a_hex_tet_interface_exactly() {
         let mesh = &bar.mesh;
         let (fixed, values) = held_surface(&bar, stretch);
         let solution = solve_newton(
-            NeoHookean::new(mesh),
+            TotalLagrangian::new(mesh),
             DirichletCg::new(mesh, CG, PreconditionerChoice::SymmetricGaussSeidel),
             mesh,
             &fixed,

@@ -72,6 +72,7 @@ export const NUMERICAL_REASONS = [
   "newton_not_converged",
   "unstable_tangent",
   "inverted_element",
+  "material_limit",
   "non_finite_result",
 ] as const;
 export type NumericalReason = (typeof NUMERICAL_REASONS)[number];

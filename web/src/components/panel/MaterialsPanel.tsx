@@ -9,6 +9,7 @@ import { pickMaterialColor } from "../../store/materialSlice";
 import type { TreeTarget } from "../../store/viewSlice";
 import { useT } from "../../i18n/useLocale";
 import { materialsMessages } from "../../i18n/messages/materials";
+import { MATERIAL_LAWS, type MaterialLaw } from "../../lib/materialLaw";
 import styles from "./Panel.module.css";
 
 function MaterialForm({
@@ -31,6 +32,7 @@ function MaterialForm({
   const [poisson, setPoisson] = useState(String(mat?.poisson ?? 0.3));
   const [density, setDensity] = useState(String(mat?.density ?? 7.85e-9));
   const [color, setColor] = useState(mat?.color ?? defaultColor ?? "#4e79a7");
+  const [law, setLaw] = useState<MaterialLaw>(mat?.law ?? "linearElastic");
   /* eslint-enable kofem/no-silent-fallback */
   // α: blank for a material without one; a temperature change on it is then
   // refused at the solve.
@@ -42,6 +44,10 @@ function MaterialForm({
   );
   const [error, setError] = useState<string | null>(null);
   const text = useT(materialsMessages);
+  const lawName: Record<MaterialLaw, string> = {
+    linearElastic: text.lawLinearElastic,
+    neoHookean: text.lawNeoHookean,
+  };
 
   function handleSave() {
     const youngModulus = parseFloat(young);
@@ -86,6 +92,7 @@ function MaterialForm({
       // Always present, so clearing a field removes the saved α or σy.
       expansion: expansionValue,
       yieldStrength: yieldValue,
+      law,
       color,
     });
   }
@@ -136,6 +143,22 @@ function MaterialForm({
           step="0.01"
           onChange={(e) => setPoisson(e.target.value)}
         />
+      </div>
+      <div className={styles.formRow}>
+        <span className={styles.formLabel}>{text.lawLabel}</span>
+        <select
+          className={styles.formInput}
+          value={law}
+          data-testid="material-law"
+          aria-label={text.lawLabel}
+          onChange={(e) => setLaw(e.target.value as MaterialLaw)}
+        >
+          {MATERIAL_LAWS.map((option) => (
+            <option key={option} value={option}>
+              {lawName[option]}
+            </option>
+          ))}
+        </select>
       </div>
       <div className={styles.formRow}>
         <span className={styles.formLabel}>ρ (t/mm³)</span>
