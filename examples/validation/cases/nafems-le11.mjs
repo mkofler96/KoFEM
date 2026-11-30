@@ -30,10 +30,10 @@
 //     strain, which a linear tetrahedron's constant strain cannot follow.
 //
 // Read-out: σzz at A = (1000, 0, 0) mm, as a probe placed there by its
-// coordinates reads it: each element's stress at its corner A with the
-// thermal strain removed, averaged over the elements that meet there.
+// coordinates reads it: the stress with the thermal strain removed,
+// recovered at A from the elements around it (patch recovery, KOF-532).
 //
-// Tolerance: 3 %. The read-out converges from below: −3.0 %, −1.2 % and −0.6 %
+// Tolerance: 3 %. The read-out converges from below: −2.6 %, −1.0 % and −0.5 %
 // on meshes of 100, 50 and 35 mm (the page's convergence study).
 
 import { revolvedSectorStep, line, arc } from "../../gallery/step-revolve.mjs";

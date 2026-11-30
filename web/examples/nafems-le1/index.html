@@ -46,7 +46,7 @@
               "https://kofem.org/examples/nafems-le1/nafems-le1-elliptic-membrane-diagram.png",
               "https://kofem.org/examples/nafems-le1/nafems-le1-mesh-convergence.png"
             ],
-            "dateModified": "2026-11-29",
+            "dateModified": "2026-11-30",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -958,7 +958,7 @@
           <img src="/examples/nafems-le1.png" width="1200" height="900" alt="NAFEMS LE1: elliptic membrane: von mises stress on the undeformed shape" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">0.507&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">90.1&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">0.250&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">788&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1024,7 +1024,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 50 mm maximum element size: 14,455 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>29,511 nodes, 88,533 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-b073a927d72b); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-0ad1e89ac55c); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
         </table>
       </div>
         <p>The ring is 100&nbsp;mm thick and in plane stress, so it
@@ -1035,9 +1035,9 @@
         (the app's pressure pushes along the inward normal, so it is entered
         as negative).</p>
         <p>Netgen fills it with 14,455
-        quadratic tetrahedra. Each element's stress is recovered at its
-        corners and averaged over the elements that meet at a node; a probe
-        placed at D by its coordinates reads <i>σyy</i> there.</p>
+        quadratic tetrahedra. The stress at each node is recovered from
+        the elements around it, with a linear fit evaluated at the node; a
+        probe placed at D by its coordinates reads <i>σyy</i> there.</p>
 
       <h2 id="results">Results</h2>
       <div class="table-wrap">
@@ -1055,7 +1055,7 @@
           <picture class="figure-image theme-light conv"><source srcset="/examples/nafems-le1/nafems-le1-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/nafems-le1/nafems-le1-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE1, quadratic tetrahedra: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/nafems-le1/nafems-le1-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/nafems-le1/nafems-le1-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE1, quadratic tetrahedra: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
         </figure>
-        <p>The corner stresses of the few elements at D scatter around the peak: 1–2 % high on coarse meshes, a few tenths of a percent on the finest.</p>
+        <p>The stress at D is about 1.6 % high on the two coarser meshes and 0.7 % on the finest.</p>
         <p>The read-out is a stress at a point, recovered at element corners; the rate check covers energy-type results and point displacements only.</p>
         <details>
           <summary>Data</summary>
@@ -1075,8 +1075,8 @@
                   <td>P2 (quadratic)</td>
                   <td>100 mm</td>
                   <td class="num">24,090</td>
-                  <td class="num">94.126&nbsp;MPa</td>
-                  <td class="num">+1.54&nbsp;%</td>
+                  <td class="num">94.190&nbsp;MPa</td>
+                  <td class="num">+1.61&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
@@ -1089,7 +1089,7 @@
                   <td>P2 (quadratic)</td>
                   <td>35 mm</td>
                   <td class="num">192,564</td>
-                  <td class="num">93.301&nbsp;MPa</td>
+                  <td class="num">93.303&nbsp;MPa</td>
                   <td class="num">+0.65&nbsp;%</td>
                 </tr>
               </tbody>

@@ -134,7 +134,7 @@ export default [
     id: "plate-with-hole",
     caseId: "plate-with-hole",
     title: "Plate with a hole, P1 vs. P2",
-    note: "Quadratic elements stay within 2 % below Howland's 3.14 on every mesh; the nodal average of element-centre stresses keeps them slightly low. Linear elements overshoot by several percent and come down only slowly.",
+    note: "Quadratic elements approach Howland's 3.14 from above, within 3 % on every mesh and under 1 % at 1 mm. Linear elements overshoot by several percent and come down only slowly.",
     expect: null,
     noRate:
       "There is no rate to fit here. The quadratic series does not converge monotonically: the peak of element-centre stresses averaged to the nodes moves between nodes from one mesh to the next. The linear one falls steadily but has not yet reached the range where its slope settles. Recovering the stress at the integration points would give both a rate.",
@@ -260,7 +260,7 @@ export default [
     id: "plate-with-hole-shell",
     caseId: "plate-with-hole-shell",
     title: "Plate with a hole, shell triangles",
-    note: "Kt rises steadily towards Howland's 3.14 from below as the plate and its hole edge are refined together, the hole edge at h/8: −2.2 % at 4 mm, −0.8 % at 1 mm, within a few hundredths of a percent at 0.5 mm.",
+    note: "Kt rises on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 0.4 % below Howland's 3.14 at 4 mm to 0.5 % above it at 0.5 mm.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [
@@ -277,7 +277,7 @@ export default [
     id: "nafems-le1",
     caseId: "nafems-le1",
     title: "NAFEMS LE1, quadratic tetrahedra",
-    note: "The corner stresses of the few elements at D scatter around the peak: 1–2 % high on coarse meshes, a few tenths of a percent on the finest.",
+    note: "The stress at D is about 1.6 % high on the two coarser meshes and 0.7 % on the finest.",
     expect: null,
     noRate: NAFEMS_STRESS_SOLID,
     series: [
@@ -293,7 +293,7 @@ export default [
     id: "nafems-le2",
     caseId: "nafems-le2",
     title: "NAFEMS LE2, curved shell triangles",
-    note: "The difference stays near 1.7 % as the mesh is refined: it comes from flat facets standing in for the curved panel, not from the mesh size.",
+    note: "The difference settles near 1.6 % as the mesh is refined: it comes from flat facets standing in for the curved panel, not from the mesh size.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [
@@ -341,7 +341,7 @@ export default [
     id: "nafems-le10",
     caseId: "nafems-le10",
     title: "NAFEMS LE10, quadratic tetrahedra",
-    note: "Read at the element corners, the surface stress at D is within half a percent on every mesh.",
+    note: "The surface stress at D is within 1.2 % on every mesh.",
     expect: null,
     noRate: NAFEMS_STRESS_SOLID,
     series: [
@@ -406,7 +406,7 @@ export default [
     id: "nafems-le7",
     caseId: "nafems-le7",
     title: "NAFEMS LE7, curved shell triangles",
-    note: "The bending stress near the junction is within half a percent of the target on every mesh.",
+    note: "The bending stress near the junction approaches the target from below, within half a percent from 25 mm on.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [
@@ -422,7 +422,7 @@ export default [
     id: "nafems-le8",
     caseId: "nafems-le8",
     title: "NAFEMS LE8, curved shell triangles",
-    note: "Below the thin-shell solution it is checked against at every level, and not monotonically: the stress at D, where the knuckle meets the end, is extrapolated to the corner of the facets on either side.",
+    note: "Below the thin-shell solution it is checked against at every level, by under 2 % from 7.5 mm on, and not monotonically.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [

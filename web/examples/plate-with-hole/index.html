@@ -47,7 +47,7 @@
               "https://kofem.org/examples/plate-with-hole/plate-with-hole-kirsch-stress-distribution.png",
               "https://kofem.org/examples/plate-with-hole/plate-with-hole-mesh-convergence.png"
             ],
-            "dateModified": "2026-11-29",
+            "dateModified": "2026-11-30",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -960,7 +960,7 @@
           <img src="/examples/plate-with-hole.png" width="1200" height="720" alt="Plate with a hole: von mises stress on the undeformed shape" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">27.9&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">313&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">26.4&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">319&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -977,8 +977,8 @@
           <tbody>
             <tr>
               <td class="num">3.1400</td>
-              <td class="num"><strong data-testid="fe-value">3.1268</strong></td>
-              <td class="num">−0.42&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">3.1871</strong></td>
+              <td class="num">+1.50&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1007,7 +1007,7 @@
         <table class="spec">
           <tr><th scope="row">Supports</th><td>Symmetry: Ux on the x = 0 face, Uy on the y = 0 face, Uz on the mid-plane z = 0.</td></tr>
           <tr><th scope="row">Load</th><td>σ·b·t/2 in +x as a force on the x = L face.</td></tr>
-          <tr><th scope="row">Measured</th><td>Largest von Mises stress on the hole face, averaged to the nodes as the app shows it, divided by σ.</td></tr>
+          <tr><th scope="row">Measured</th><td>Largest von Mises stress on the hole face, at the nodes as the app shows it, divided by σ.</td></tr>
         </table>
       </div>
 
@@ -1052,7 +1052,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 2 mm maximum element size: 13,522 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>27,705 nodes, 83,115 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-b073a927d72b); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-0ad1e89ac55c); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
         </table>
       </div>
         <p>The strip is symmetric about <math><mi>x</mi><mo>=</mo><mn>0</mn></math>, about <math><mi>y</mi><mo>=</mo><mn>0</mn></math>
@@ -1075,8 +1075,9 @@
         of a millimetre, much finer than in the rest of the plate, where the
         stress hardly changes.</p>
         <p>The read-out is the one the Results panel shows. The solver gives
-        one von Mises stress per element, at its centre, and the app averages
-        these to the nodes. The hand check takes the largest nodal value on
+        one von Mises stress per element, at its centre, and the app recovers
+        the value at each node from those of the elements around it, with a
+        linear fit evaluated at the node. The hand check takes the largest nodal value on
         the hole face and divides it by <math><mi>σ</mi></math>. At A the surface is free
         and the only stress is <math><msub><mi>σ</mi><mrow><mi>θ</mi><mi>θ</mi></mrow></msub></math>, so there the von Mises
         stress equals <math><msub><mi>σ</mi><mrow><mi>θ</mi><mi>θ</mi></mrow></msub></math>.</p>
@@ -1086,8 +1087,8 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>stress-concentration factor Kt</td></tr>
           <tr><th scope="row">Reference</th><td>Howland's Kt for 2a/W = 0.2 = 3.1400 <span class="meta">(Kirsch (1898); Howland (1930); Peterson's)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>3.1268</td></tr>
-          <tr><th scope="row">Difference</th><td>−0.42&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>3.1871</td></tr>
+          <tr><th scope="row">Difference</th><td>+1.50&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="plate-with-hole">
@@ -1097,7 +1098,7 @@
           <picture class="figure-image theme-light conv"><source srcset="/examples/plate-with-hole/plate-with-hole-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole/plate-with-hole-mesh-convergence.png" width="440" height="250" alt="Plate with a hole, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/plate-with-hole/plate-with-hole-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole/plate-with-hole-mesh-convergence.png" width="440" height="250" alt="Plate with a hole, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
         </figure>
-        <p>Quadratic elements stay within 2 % below Howland's 3.14 on every mesh; the nodal average of element-centre stresses keeps them slightly low. Linear elements overshoot by several percent and come down only slowly.</p>
+        <p>Quadratic elements approach Howland's 3.14 from above, within 3 % on every mesh and under 1 % at 1 mm. Linear elements overshoot by several percent and come down only slowly.</p>
         <p>There is no rate to fit here. The quadratic series does not converge monotonically: the peak of element-centre stresses averaged to the nodes moves between nodes from one mesh to the next. The linear one falls steadily but has not yet reached the range where its slope settles. Recovering the stress at the integration points would give both a rate.</p>
         <details>
           <summary>Data</summary>
@@ -1117,43 +1118,43 @@
                   <td>P1 (linear)</td>
                   <td>4 mm</td>
                   <td class="num">3,894</td>
-                  <td class="num">3.3691</td>
-                  <td class="num">+7.30&nbsp;%</td>
+                  <td class="num">3.6930</td>
+                  <td class="num">+17.61&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>2 mm</td>
                   <td class="num">14,199</td>
-                  <td class="num">3.3454</td>
-                  <td class="num">+6.54&nbsp;%</td>
+                  <td class="num">3.6591</td>
+                  <td class="num">+16.53&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>1 mm</td>
                   <td class="num">52,803</td>
-                  <td class="num">3.2231</td>
-                  <td class="num">+2.65&nbsp;%</td>
+                  <td class="num">3.3049</td>
+                  <td class="num">+5.25&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>4 mm</td>
                   <td class="num">22,179</td>
-                  <td class="num">3.0909</td>
-                  <td class="num">−1.56&nbsp;%</td>
+                  <td class="num">3.2295</td>
+                  <td class="num">+2.85&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>2 mm (this example)</td>
                   <td class="num">83,115</td>
-                  <td class="num">3.1268</td>
-                  <td class="num">−0.42&nbsp;%</td>
+                  <td class="num">3.1871</td>
+                  <td class="num">+1.50&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>1 mm</td>
                   <td class="num">313,041</td>
-                  <td class="num">3.1025</td>
-                  <td class="num">−1.19&nbsp;%</td>
+                  <td class="num">3.1681</td>
+                  <td class="num">+0.89&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1163,16 +1164,14 @@
 
       <h2 id="discussion">Discussion</h2>
         <p>KoFEM's <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> differs from Howland's 3.14 by
-        −0.42&nbsp;%. The nodal average explains why it reads low. The
-        elements around A have their centres a fraction of an element inside
-        the plate, where the stress has already started to fall, and with
-        the steep drop <math><mn>7</mn><mi>σ</mi><mo lspace="0" rspace="0">/</mo><mi>a</mi></math> even a small distance counts. Finer
-        elements at A would move the centres closer to the edge.</p>
+        +1.50&nbsp;%. The value at A is fitted to the element-centre
+        stresses around it and evaluated on the edge, where the stress falls
+        steeply away from the hole, <math><mn>7</mn><mi>σ</mi><mo lspace="0" rspace="0">/</mo><mi>a</mi></math>: it reads high on a
+        coarse mesh and closes in as the elements at A shrink.</p>
         <p>The mesh convergence study above changes only the maximum element
-        size. With quadratic elements the result stays between
-        0.4&nbsp;% and 1.6&nbsp;% below 3.14 on every mesh,
-        because the elements at A keep their size. That is why the band is
-        ±3&nbsp;%. Linear elements read several percent high on
+        size. With quadratic elements the result comes down from
+        2.9&nbsp;% to 0.9&nbsp;% above 3.14 as the mesh is
+        refined. That is why the band is ±3&nbsp;%. Linear elements read several percent high on
         the same meshes: their constant stress per element is noisy where the
         stress changes fast. For a peak stress in a design, use quadratic
         elements and refine at the stress raiser until the peak stops

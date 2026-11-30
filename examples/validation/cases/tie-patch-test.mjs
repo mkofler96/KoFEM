@@ -83,7 +83,7 @@ export default {
       "Symmetry: Ux = 0 on x = 0, Uy = 0 on both y = 0 faces, Uz = 0 on both z = 0 faces.",
     loads: "σ·W·H in +x as a force on the far end face.",
     ties: "The two facing faces, by constraint (MPC), whole surface.",
-    measured: "Largest von Mises stress over the model (nodal average).",
+    measured: "Largest von Mises stress over the model, at the nodes.",
     source: "patch test (Irons); Puso (2004)",
   },
   recipe: {

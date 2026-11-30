@@ -45,7 +45,7 @@
               "https://kofem.org/examples/tie-patch-test.png",
               "https://kofem.org/examples/tie-patch-test/tie-patch-test-diagram.png"
             ],
-            "dateModified": "2026-11-29",
+            "dateModified": "2026-11-30",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -1005,7 +1005,7 @@
           <tr><th scope="row">Supports</th><td>Symmetry: Ux = 0 on x = 0, Uy = 0 on both y = 0 faces, Uz = 0 on both z = 0 faces.</td></tr>
           <tr><th scope="row">Load</th><td>σ·W·H in +x as a force on the far end face.</td></tr>
           <tr><th scope="row">Tie</th><td>The two facing faces, by constraint (MPC), whole surface.</td></tr>
-          <tr><th scope="row">Measured</th><td>Largest von Mises stress over the model (nodal average).</td></tr>
+          <tr><th scope="row">Measured</th><td>Largest von Mises stress over the model, at the nodes.</td></tr>
         </table>
       </div>
 
@@ -1028,7 +1028,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 10 mm maximum element size: 742 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>276 nodes, 828 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-b073a927d72b); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-0ad1e89ac55c); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
         </table>
       </div>
         <p>The two blocks are separate solids in one STEP file. Netgen meshes
