@@ -53,7 +53,23 @@
 //                                       a region's row in the Mesh step sets
 //                                       them; a region is named by a face on it
 //
-// @typedef {{ kind: "solid" } | { kind: "shell", thickness: number }} Discretization
+// @typedef {{ kind: "solid" } | { kind: "shell", thickness: number } | PlaneDiscretization} Discretization
+//
+// @typedef {object} PlaneDiscretization  Geometry / Body → Element type 2D
+//                                       (KOF-522): the body's section in a
+//                                       plane, meshed as 2D triangles
+// @property {"planeStress" | "planeStrain"} kind
+// @property {PlaneBasis} basis          the basis prompt's choice
+// @property {number} thickness          mm: the thickness (plane stress) or
+//                                       depth (plane strain) the body's field
+//                                       holds; typed when it differs from the
+//                                       depth the prompt measured
+//
+// @typedef {{ kind: "face", at: Point }
+//         | { kind: "plane", normal: Point, offset: number }} PlaneBasis
+//   "face": the planar face of the body that `at` lies on, picked in the view;
+//   "plane": the cut plane normal·p = offset, normal +x, +y or +z (the
+//   prompt's Normal X, Y or Z) and the offset in mm (its Offset field).
 //
 // @typedef {object} Material
 // @property {string} name
@@ -300,6 +316,47 @@ export function resolveFaceAt(tess, at) {
   return near[0];
 }
 
+/** The element types a recipe may give its bodies. */
+const DISCRETIZATIONS = ["solid", "shell", "planeStress", "planeStrain"];
+
+/** Whether the recipe's bodies are 2D (plane stress or plane strain). */
+export const isPlaneRecipe = (r) =>
+  r.discretization?.kind === "planeStress" ||
+  r.discretization?.kind === "planeStrain";
+
+/**
+ * The axis (0, 1, 2) of a unit axis normal [1, 0, 0], [0, 1, 0] or [0, 0, 1],
+ * or undefined: the planes the split tool and the basis prompt's Normal X, Y
+ * and Z offer.
+ */
+export function axisOfNormal(normal) {
+  return [0, 1, 2].find((k) => normal.every((v, j) => v === (j === k ? 1 : 0)));
+}
+
+// A 2D body's basis and thickness, as the basis prompt and the body's
+// thickness field take them.
+function validatePlaneDiscretization(at, d) {
+  const b = d.basis;
+  if (!b || (b.kind !== "face" && b.kind !== "plane"))
+    throw new Error(
+      `${at}: a 2D body needs a basis, { kind: "face", at } or { kind: "plane", normal, offset }`,
+    );
+  if (b.kind === "face" && !isPoint(b.at))
+    throw new Error(`${at}: a face basis names its face by a point, at`);
+  if (b.kind === "plane") {
+    if (!isPoint(b.normal) || axisOfNormal(b.normal) === undefined)
+      throw new Error(
+        `${at}: a cut plane's normal must be x, y or z ([1, 0, 0], [0, 1, 0] or [0, 0, 1]), as the basis prompt offers`,
+      );
+    if (!Number.isFinite(b.offset))
+      throw new Error(`${at}: a cut plane needs an offset (mm)`);
+  }
+  if (!(d.thickness > 0))
+    throw new Error(
+      `${at}: a 2D body needs a positive thickness (plane stress) or depth (plane strain)`,
+    );
+}
+
 const isPoint = (p) =>
   Array.isArray(p) && p.length === 3 && p.every((v) => Number.isFinite(v));
 
@@ -333,10 +390,13 @@ export function validateRecipe(id, r) {
       throw new Error(`${at}.splits[${i}]: origin and normal must be points`);
   });
   const d = r.discretization;
-  if (!d || (d.kind !== "solid" && d.kind !== "shell"))
-    throw new Error(`${at}: discretization.kind must be "solid" or "shell"`);
+  if (!d || !DISCRETIZATIONS.includes(d.kind))
+    throw new Error(
+      `${at}: discretization.kind must be one of ${DISCRETIZATIONS.join(", ")}`,
+    );
   if (d.kind === "shell" && !(d.thickness > 0))
     throw new Error(`${at}: a shell needs a positive thickness`);
+  if (isPlaneRecipe(r)) validatePlaneDiscretization(at, d);
   if (!(r.mesh?.maxElementSize > 0))
     throw new Error(`${at}: mesh.maxElementSize must be positive`);
   if (

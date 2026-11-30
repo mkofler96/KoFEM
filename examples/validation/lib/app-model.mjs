@@ -203,6 +203,8 @@ export function buildAnalysisSetup(build, title) {
       ? { midSurfaceLinks: build.midSurfaceLinks }
       : {}),
     ...(build.shellRoutes.length > 0 ? { shellRoutes: build.shellRoutes } : {}),
+    // A 2D model's section (KOF-522): its bodies, plane and edges.
+    ...(build.planeMesh ? { planeMesh: build.planeMesh } : {}),
     elementOrder: build.meshSettings.order,
     // The Mesh step's face sizes (KOF-394), as the store holds them, so a
     // re-mesh of the opened example keeps them. Only written when there are
@@ -241,12 +243,13 @@ function optimizeSetup(settings) {
   };
 }
 
-// The element types a recipe build makes: Netgen's tetrahedra, and the shell
-// facets the app idealises a Shell body into (web/src/lib/analysisFile.ts
-// vtkCellType).
+// The element types a recipe build makes: Netgen's tetrahedra, the shell
+// facets the app idealises a Shell body into, and the triangles of a 2D
+// model (web/src/lib/analysisFile.ts vtkCellType).
 const VTK_CELL = {
   CTETRA: { nodes: 4, type: 10 }, // VTK_TETRA
   CTRIA3: { nodes: 3, type: 5 }, // VTK_TRIANGLE
+  CPLANE3: { nodes: 3, type: 5 }, // VTK_TRIANGLE
 };
 
 /** The .vtu of a recipe build, unsolved: no result arrays. */
@@ -255,7 +258,7 @@ export function buildAnalysisFile(build, title) {
   for (const e of elements)
     if (VTK_CELL[e.type]?.nodes !== e.nodeIds.length)
       throw new Error(
-        `analysis file: element ${e.id} is a ${e.nodeIds.length}-node ${e.type}, not a 4-node tetrahedron or a 3-node shell facet`,
+        `analysis file: element ${e.id} is a ${e.nodeIds.length}-node ${e.type}, not a 4-node tetrahedron, a 3-node shell facet or a 3-node 2D triangle`,
       );
   let offset = 0;
   const offsets = elements.map((e) => (offset += e.nodeIds.length));
@@ -332,18 +335,46 @@ export function buildResultSurface(build, field, nodalVonMises) {
   };
 }
 
+// The distinct edges of elements with `corners` nodes, each edge between
+// every two of its corners: where a quadratic element adds a node.
+function edgeCount(elements, corners) {
+  const edges = new Set();
+  for (const { nodeIds: t } of elements)
+    for (let i = 0; i < corners; i++)
+      for (let j = i + 1; j < corners; j++)
+        edges.add(t[i] < t[j] ? `${t[i]},${t[j]}` : `${t[j]},${t[i]}`);
+  return edges.size;
+}
+
 /**
- * Elements, nodes and DOFs of a recipe build — a quadratic tetrahedron adds a
- * node on every edge, a shell node carries six DOFs — and the mesher settings,
- * so the page states them.
+ * Elements, nodes and DOFs of a recipe build — a quadratic tetrahedron or 2D
+ * triangle adds a node on every edge, a shell node carries six DOFs, a 2D
+ * node two — and the mesher settings, so the page states them.
  */
 export function buildMeshStats(build) {
   const { order, maxElementSize, minElementSize } = build.meshSettings;
   const types = new Set(build.elements.map((e) => e.type));
-  if (types.size !== 1 || !(types.has("CTETRA") || types.has("CTRIA3")))
+  if (
+    types.size !== 1 ||
+    !(types.has("CTETRA") || types.has("CTRIA3") || types.has("CPLANE3"))
+  )
     throw new Error(
-      `mesh stats: a recipe build is all tetrahedra or all shell facets, got ${[...types].join(", ")}`,
+      `mesh stats: a recipe build is all tetrahedra, all shell facets or all 2D triangles, got ${[...types].join(", ")}`,
     );
+  if (types.has("CPLANE3")) {
+    const nodes =
+      build.nodes.length + (order === 2 ? edgeCount(build.elements, 3) : 0);
+    return {
+      order,
+      elementType: "CPLANE3",
+      elements: build.elements.length,
+      vertices: build.nodes.length,
+      nodes,
+      dofs: 2 * nodes,
+      maxElementSize,
+      minElementSize,
+    };
+  }
   if (types.has("CTRIA3")) {
     // A shell facet has corner nodes only, whatever order the mesh panel shows.
     const shellNodes = build.nodes.length;
@@ -358,15 +389,8 @@ export function buildMeshStats(build) {
       minElementSize,
     };
   }
-  let nodes = build.nodes.length;
-  if (order === 2) {
-    const edges = new Set();
-    for (const { nodeIds: t } of build.elements)
-      for (let i = 0; i < 4; i++)
-        for (let j = i + 1; j < 4; j++)
-          edges.add(t[i] < t[j] ? `${t[i]},${t[j]}` : `${t[j]},${t[i]}`);
-    nodes += edges.size;
-  }
+  const nodes =
+    build.nodes.length + (order === 2 ? edgeCount(build.elements, 4) : 0);
   return {
     order,
     elementType: "CTETRA",

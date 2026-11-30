@@ -15,7 +15,10 @@
 //   geometry   its analysis file carries the imported geometry (stepSurface)
 //              and the CAD face of every boundary triangle (surfaceFaceIds),
 //              so the opened example shows its body, can be re-meshed and
-//              changed — not just a mesh;
+//              changed — not just a mesh. A 2D model (KOF-522) carries its
+//              section instead (planeMesh): every edge of it on a CAD face of
+//              the geometry; its triangles lie on the basis face, or on no
+//              face for a cut plane, which the app stores as no face ids;
 //   no hexes   its analysis file holds no hexahedra (Netgen meshes tetrahedra);
 //   CAD faces  every support, load and tie face entry is a whole CAD face
 //              (cadFaceId), so it survives a re-mesh as in the app;
@@ -77,6 +80,21 @@ function geometryFaceIds(id, setup, out) {
   const faces = new Set(faceIds);
   const meshTris = setup.surfaceTriangles;
   const meshFaces = setup.surfaceFaceIds;
+  if (setup.planeMesh) {
+    const edges = setup.planeMesh.edges;
+    if (!Array.isArray(edges) || edges.length === 0)
+      out.push(`${id}.vtu: the 2D section has no edges (planeMesh.edges)`);
+    else {
+      const stray = [...new Set(edges.map((e) => e.face))].filter(
+        (f) => !faces.has(f),
+      );
+      if (stray.length)
+        out.push(
+          `${id}.vtu: 2D section edges on faces [${stray.join(", ")}] that are not faces of its geometry`,
+        );
+    }
+    if (meshFaces === null) return faces;
+  }
   if (
     !Array.isArray(meshTris) ||
     !Array.isArray(meshFaces) ||

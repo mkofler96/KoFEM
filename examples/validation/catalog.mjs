@@ -85,6 +85,11 @@ export const GROUPS = [
     name: "Shell obstacle course",
     ids: ["scordelis-lo-roof", "pinched-cylinder"],
   },
+  {
+    id: "plane",
+    name: "2D models",
+    ids: ["plate-with-hole-2d", "lame-cylinder-2d", "nafems-le1-2d"],
+  },
 ];
 
 export const ORDER = [

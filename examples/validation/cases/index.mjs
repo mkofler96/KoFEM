@@ -54,6 +54,9 @@ import nafemsLe7 from "./nafems-le7.mjs";
 import nafemsLe8 from "./nafems-le8.mjs";
 import scordelisLoRoof from "./scordelis-lo-roof.mjs";
 import pinchedCylinder from "./pinched-cylinder.mjs";
+import plateWithHole2d from "./plate-with-hole-2d.mjs";
+import lameCylinder2d from "./lame-cylinder-2d.mjs";
+import nafemsLe12d from "./nafems-le1-2d.mjs";
 import { validateRecipe } from "../lib/recipe.mjs";
 
 const CASE_KEYS = new Set([
@@ -142,4 +145,7 @@ export default [
   nafemsLe11,
   scordelisLoRoof,
   pinchedCylinder,
+  plateWithHole2d,
+  lameCylinder2d,
+  nafemsLe12d,
 ].map(register);

@@ -40,6 +40,9 @@ import nafemsLe10 from "./nafems-le10.mjs";
 import nafemsLe11 from "./nafems-le11.mjs";
 import scordelisLoRoof from "./scordelis-lo-roof.mjs";
 import pinchedCylinder from "./pinched-cylinder.mjs";
+import plateWithHole2d from "./plate-with-hole-2d.mjs";
+import lameCylinder2d from "./lame-cylinder-2d.mjs";
+import nafemsLe12d from "./nafems-le1-2d.mjs";
 
 export default new Map([
   ["axial-bar", axialBar],
@@ -68,4 +71,7 @@ export default new Map([
   ["nafems-le11", nafemsLe11],
   ["scordelis-lo-roof", scordelisLoRoof],
   ["pinched-cylinder", pinchedCylinder],
+  ["plate-with-hole-2d", plateWithHole2d],
+  ["lame-cylinder-2d", lameCylinder2d],
+  ["nafems-le1-2d", nafemsLe12d],
 ]);
