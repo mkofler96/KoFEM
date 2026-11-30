@@ -2,14 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { equation, tex } from "../operators/math.mjs";
-import { bar, exactStress, worked } from "./averaging-example.mjs";
 import { recoverySource } from "./sources.mjs";
-import { figure } from "../figures/index.mjs";
-
-const mpa = (value) => `${Number(value.toFixed(2))} MPa`;
-const [h1, h2] = worked.lengths;
-const [s1, s2] = worked.stresses;
-const shared = bar.nodes[1];
 
 const field = "crates/kofem-fem/src/field_statistics.rs";
 const stress = "crates/kofem-fem/src/stress.rs";
@@ -22,9 +15,7 @@ export default {
     ["displacement-at-nodes", "Displacement lives at the nodes"],
     ["stress-in-elements", "Stress belongs to the element"],
     ["sampling-points", "Where element stress is most accurate"],
-    ["worked-example", "Worked example: a jump between two elements"],
     ["kofem", "What KoFEM computes and plots"],
-    ["other-choices", "Averaged, unaveraged and grid-point plots"],
     ["not-yet-available", "Not yet available in KoFEM"],
     ["sources", "Implementation and references"],
   ],
@@ -79,44 +70,8 @@ export default {
       superconvergent points.</p>
     <p>For a linear tetrahedron no point is better than another, since its
       strain is constant, and on general unstructured meshes of tetrahedra no
-      such points are guaranteed. Recovery methods use the better points where
-      they exist: superconvergent patch recovery fits a smooth polynomial
-      stress through the sampling points of a patch of elements around each
-      node, instead of averaging the element values there. Simple averaging is
-      known to be least accurate on a boundary, where the peak usually is.</p>
-
-    <h2 id="worked-example">Worked example: a jump between two elements</h2>
-    <p>A bar of length ${tex(`L = ${bar.length}`)} mm and cross-section
-      ${tex(`A = ${bar.area}`)} mm² is clamped at ${tex("x = 0")} and carries
-      a uniform axial load ${tex(`q = ${bar.load}`)} N/mm along its whole
-      length, with ${tex(`E = ${bar.young}`)} MPa. The exact stress falls
-      linearly to zero at the free end:</p>
-    ${equation("σ(x) = \\frac{q\\,(L - x)}{A}.", "The exact axial stress is the load per length times the remaining length, divided by the area")}
-    <p>Two linear elements of lengths ${h1} and ${h2} mm, with consistent
-      nodal loads, reproduce the exact nodal displacements. Each element’s
-      stress is constant: ${tex("σ_e = E\\,(u_{j} - u_{i})/h_e")}. Element 1
-      gives <strong>${mpa(s1)}</strong> and element 2 <strong>${mpa(s2)}</strong>,
-      each exactly the exact stress at its own centre (x = ${worked.centres[0]}
-      and ${worked.centres[1]} mm).</p>
-    ${figure("averaging-jump", `The two element stresses (orange) jump by ${mpa(worked.jump)} at the shared node, where the exact stress (dashed) is ${mpa(exactStress(shared))}. The plotted contour (blue) interpolates the volume-weighted nodal averages. At the clamp the node shows ${mpa(worked.nodal[0])} against an exact peak of ${mpa(exactStress(0))}.`)}
-    <p>At the shared node ${tex(`x = ${shared}`)} mm the exact stress is
-      <strong>${mpa(exactStress(shared))}</strong>, and the elements jump from
-      ${mpa(s1)} to ${mpa(s2)}. Averaging them with their volumes ${tex("A h_e")}
-      as weights, as KoFEM does, gives</p>
-    ${equation(`σ_{\\mathrm{node}} = \\frac{${h1} × ${s1} + ${h2} × ${s2}}{${h1} + ${h2}} = ${worked.nodal[1]}\\,\\mathrm{MPa}.`, `The volume-weighted average at the shared node is ${mpa(worked.nodal[1])}`)}
-    <p>A plain mean gives <strong>${mpa(worked.equalWeights)}</strong>. Both
-      are below the exact value: the larger element pulls the node towards its
-      own value, read at a centre that lies farther away. Volume weighting
-      keeps a sliver element from dominating a node; it does not make the node
-      value more accurate where neighbouring elements differ in size.</p>
-    <p>At the clamp only element 1 touches the node, so the plot shows
-      ${mpa(worked.nodal[0])}. The exact peak there is
-      <strong>${mpa(exactStress(0))}</strong>: equilibrium requires the clamp
-      to carry the whole load, ${tex("qL = σ(0)\\,A")}. The averaged and the
-      unaveraged plots both read this boundary peak low, because no stress is
-      evaluated at the boundary itself.</p>
-    <p>A <a href="https://github.com/mkofler96/KoFEM/blob/develop/web/theory/results/averaging-example.mjs">checkable calculation</a>
-      solves the two elements and verifies every number above.</p>
+      such points are guaranteed. Averaging element values at the nodes is
+      least accurate on a boundary, where the peak usually is.</p>
 
     <h2 id="kofem">What KoFEM computes and plots</h2>
     <p>After the solve, KoFEM recovers two things in each element from that
@@ -164,43 +119,16 @@ export default {
       <li>The contour colours, the legend range, the result summary, probes,
         percentiles and the safety factor all read this one nodal field.</li>
     </ul>
-
-    <h2 id="other-choices">Averaged, unaveraged and grid-point plots</h2>
-    <p>Finite element post-processors differ mainly in where they sample each
-      element and whether, and where, they average. Each choice can hide or
-      exaggerate a peak:</p>
+    <p>What the averaged plot can hide:</p>
     <ul>
-      <li><strong>Unaveraged element values.</strong> Each element is coloured
-        with its own values, so the jumps stay visible. Large jumps show where
-        the mesh is too coarse. The peak is the largest single element value,
-        which at a singularity grows without limit as the mesh is refined, and
-        corner values extrapolated from the interior can overshoot.</li>
-      <li><strong>Nodal averaging</strong>, as KoFEM plots. The field looks
-        smooth and the jumps are hidden. A peak at a free surface, a fillet or
-        a support is read low, and a real jump at a material interface is
-        smeared.</li>
-      <li><strong>Averaging with a threshold.</strong> Element values are
-        averaged at a node only where they agree to within a chosen fraction
-        of the field’s range; elsewhere they are shown unaveraged. A smooth
-        plot then signals that the elements agree, and the unaveraged patches
-        point to where they do not.</li>
-      <li><strong>Averaging within regions.</strong> Averaging stops at
-        boundaries between bodies, materials or sections, so a real jump
-        between them stays visible.</li>
-      <li><strong>Grid-point stresses.</strong> Element corner stresses are
-        averaged at each node, often transformed to a chosen output
-        coordinate system or to a surface first. This is nodal averaging of
-        corner values, as KoFEM does for the components.</li>
-      <li><strong>Patch recovery.</strong> A smooth stress is fitted over the
-        elements around each node, through their most accurate sampling
-        points. It is usually more accurate than plain averaging, and the
-        difference between the recovered and the element stress is a common
-        error estimate.</li>
+      <li>The jumps between elements disappear, and with them the sign of a
+        mesh that is too coarse.</li>
+      <li>A peak at a free surface, a fillet or a support is read low: a node
+        on the boundary only averages values read inside its elements.</li>
+      <li>Volume weighting keeps a sliver element from dominating a node, but
+        where neighbouring elements differ in size it pulls the node towards
+        the larger element, whose sampling point lies farther away.</li>
     </ul>
-    <p>Commercial codes offer several of these under their own names and
-      defaults. Before comparing a peak with another code, check which point
-      each code samples and how it averages: two correct models can show
-      different peaks for that reason alone.</p>
 
     <h2 id="not-yet-available">Not yet available in KoFEM</h2>
     <p>Unaveraged element plots, extrapolation from Gauss points, an averaging
@@ -232,15 +160,13 @@ export default {
         openly available.</li>
       <li>Barlow, “Optimal stress locations in finite element models”,
         <cite>International Journal for Numerical Methods in Engineering</cite>
-        10 (1976) 243–251, the optimal sampling points; Zienkiewicz and Zhu,
-        “The superconvergent patch recovery and a posteriori error estimates.
-        Part 1: The recovery technique”, same journal, 33 (1992) 1331–1364.
-        Neither is openly available.</li>
+        10 (1976) 243–251, the optimal sampling points; not openly
+        available.</li>
       <li>González-Estrada, Nadal, Ródenas, Kerfriden, Bordas and Fuenmayor,
         “Mesh adaptivity driven by goal-oriented locally equilibrated
         superconvergent patch recovery” (2013),
         <a href="https://arxiv.org/abs/1209.3102">arXiv:1209.3102</a>,
-        an open summary of nodal averaging and patch recovery, and of why
-        simple averaging is inaccurate on boundaries.</li>
+        an open summary of nodal averaging and of why it is inaccurate on
+        boundaries.</li>
     </ul>`,
 };

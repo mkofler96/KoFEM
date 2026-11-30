@@ -813,7 +813,7 @@
         </div></details>
         <nav class="crumbs" aria-label="Breadcrumb"><a href="/">KoFEM</a> / <a href="/theory/">Theory</a> / Results / Nodal and element results</nav>
         <h1>Nodal and element results</h1>
-        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#displacement-at-nodes">Displacement lives at the nodes</a></li><li><a href="#stress-in-elements">Stress belongs to the element</a></li><li><a href="#sampling-points">Where element stress is most accurate</a></li><li><a href="#worked-example">Worked example: a jump between two elements</a></li><li><a href="#kofem">What KoFEM computes and plots</a></li><li><a href="#other-choices">Averaged, unaveraged and grid-point plots</a></li><li><a href="#not-yet-available">Not yet available in KoFEM</a></li><li><a href="#sources">Implementation and references</a></li></ul></details>
+        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#displacement-at-nodes">Displacement lives at the nodes</a></li><li><a href="#stress-in-elements">Stress belongs to the element</a></li><li><a href="#sampling-points">Where element stress is most accurate</a></li><li><a href="#kofem">What KoFEM computes and plots</a></li><li><a href="#not-yet-available">Not yet available in KoFEM</a></li><li><a href="#sources">Implementation and references</a></li></ul></details>
 
     <p class="lede">Why is displacement read at the nodes, stress in the elements, and what does the stress contour show?</p>
     <p>A finite element solve returns one displacement per node. Stress is
@@ -865,47 +865,8 @@
       superconvergent points.</p>
     <p>For a linear tetrahedron no point is better than another, since its
       strain is constant, and on general unstructured meshes of tetrahedra no
-      such points are guaranteed. Recovery methods use the better points where
-      they exist: superconvergent patch recovery fits a smooth polynomial
-      stress through the sampling points of a patch of elements around each
-      node, instead of averaging the element values there. Simple averaging is
-      known to be least accurate on a boundary, where the peak usually is.</p>
-
-    <h2 id="worked-example">Worked example: a jump between two elements</h2>
-    <p>A bar of length <math><mi>L</mi><mo>=</mo></math>​<math><mn>300</mn></math> mm and cross-section
-      <math><mi>A</mi><mo>=</mo></math>​<math><mn>100</mn></math> mm² is clamped at <math><mi>x</mi><mo>=</mo></math>​<math><mn>0</mn></math> and carries
-      a uniform axial load <math><mi>q</mi><mo>=</mo></math>​<math><mn>10</mn></math> N/mm along its whole
-      length, with <math><mi>E</mi><mo>=</mo></math>​<math><mn>200000</mn></math> MPa. The exact stress falls
-      linearly to zero at the free end:</p>
-    <div class="equation" tabindex="0" role="region" aria-label="The exact axial stress is the load per length times the remaining length, divided by the area; scroll horizontally if needed"><math display="block"><mi>σ</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>x</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>=</mo><mfrac><mrow><mi>q</mi><mspace width="0.17em"/><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>L</mi><mo>−</mo><mi>x</mi><mo stretchy="false" lspace="0" rspace="0">)</mo></mrow><mrow><mi>A</mi></mrow></mfrac><mo lspace="0" rspace="0">.</mo></math></div>
-    <p>Two linear elements of lengths 100 and 200 mm, with consistent
-      nodal loads, reproduce the exact nodal displacements. Each element’s
-      stress is constant: <math><msub><mi>σ</mi><mi>e</mi></msub><mo>=</mo></math>​<span class="math-nowrap"><math><mi>E</mi><mspace width="0.17em"/><mo stretchy="false" lspace="0" rspace="0">(</mo><msub><mi>u</mi><mrow><mi>j</mi></mrow></msub><mo>−</mo><msub><mi>u</mi><mrow><mi>i</mi></mrow></msub><mo stretchy="false" lspace="0" rspace="0">)</mo><mo lspace="0" rspace="0">/</mo><msub><mi>h</mi><mi>e</mi></msub></math>.</span> Element 1
-      gives <strong>25 MPa</strong> and element 2 <strong>10 MPa</strong>,
-      each exactly the exact stress at its own centre (x = 50
-      and 200 mm).</p>
-    <figure class="theory-figure full" id="figure-averaging-jump">
-      <a href="/theory/figures/averaging-jump.svg" class="figure-link"><picture class="figure-image"><source srcset="/theory/figures/averaging-jump.svg" type="image/svg+xml" /><img src="/theory/figures/averaging-jump.png" width="660" height="460" alt="A bar clamped at the left carries a uniform axial load. Two linear elements, 100 and 200 mm long, give constant stresses of 25 MPa and 10 MPa, each equal to the exact linear stress at the element centre. At the shared node the exact stress is 20 MPa; the volume-weighted nodal average is 15 MPa and a plain mean 17.5 MPa. At the clamp the exact peak is 30 MPa, while the node shows 25 MPa." loading="lazy" decoding="async" /></picture></a>
-      <figcaption>The two element stresses (orange) jump by 15 MPa at the shared node, where the exact stress (dashed) is 20 MPa. The plotted contour (blue) interpolates the volume-weighted nodal averages. At the clamp the node shows 25 MPa against an exact peak of 30 MPa.</figcaption>
-    </figure>
-    <p>At the shared node <math><mi>x</mi><mo>=</mo></math>​<math><mn>100</mn></math> mm the exact stress is
-      <strong>20 MPa</strong>, and the elements jump from
-      25 MPa to 10 MPa. Averaging them with their volumes <math><mi>A</mi><msub><mi>h</mi><mi>e</mi></msub></math>
-      as weights, as KoFEM does, gives</p>
-    <div class="equation" tabindex="0" role="region" aria-label="The volume-weighted average at the shared node is 15 MPa; scroll horizontally if needed"><math display="block"><msub><mi>σ</mi><mrow><mi mathvariant="normal">node</mi></mrow></msub><mo>=</mo><mfrac><mrow><mn>100</mn><mo>×</mo><mn>25</mn><mo>+</mo><mn>200</mn><mo>×</mo><mn>9.999999999999998</mn></mrow><mrow><mn>100</mn><mo>+</mo><mn>200</mn></mrow></mfrac><mo>=</mo><mn>15</mn><mspace width="0.17em"/><mi mathvariant="normal">MPa</mi><mo lspace="0" rspace="0">.</mo></math></div>
-    <p>A plain mean gives <strong>17.5 MPa</strong>. Both
-      are below the exact value: the larger element pulls the node towards its
-      own value, read at a centre that lies farther away. Volume weighting
-      keeps a sliver element from dominating a node; it does not make the node
-      value more accurate where neighbouring elements differ in size.</p>
-    <p>At the clamp only element 1 touches the node, so the plot shows
-      25 MPa. The exact peak there is
-      <strong>30 MPa</strong>: equilibrium requires the clamp
-      to carry the whole load, <math><mi>q</mi><mi>L</mi><mo>=</mo></math>​<span class="math-nowrap"><math><mi>σ</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mn>0</mn><mo stretchy="false" lspace="0" rspace="0">)</mo><mspace width="0.17em"/><mi>A</mi></math>.</span> The averaged and the
-      unaveraged plots both read this boundary peak low, because no stress is
-      evaluated at the boundary itself.</p>
-    <p>A <a href="https://github.com/mkofler96/KoFEM/blob/develop/web/theory/results/averaging-example.mjs">checkable calculation</a>
-      solves the two elements and verifies every number above.</p>
+      such points are guaranteed. Averaging element values at the nodes is
+      least accurate on a boundary, where the peak usually is.</p>
 
     <h2 id="kofem">What KoFEM computes and plots</h2>
     <p>After the solve, KoFEM recovers two things in each element from that
@@ -953,43 +914,16 @@
       <li>The contour colours, the legend range, the result summary, probes,
         percentiles and the safety factor all read this one nodal field.</li>
     </ul>
-
-    <h2 id="other-choices">Averaged, unaveraged and grid-point plots</h2>
-    <p>Finite element post-processors differ mainly in where they sample each
-      element and whether, and where, they average. Each choice can hide or
-      exaggerate a peak:</p>
+    <p>What the averaged plot can hide:</p>
     <ul>
-      <li><strong>Unaveraged element values.</strong> Each element is coloured
-        with its own values, so the jumps stay visible. Large jumps show where
-        the mesh is too coarse. The peak is the largest single element value,
-        which at a singularity grows without limit as the mesh is refined, and
-        corner values extrapolated from the interior can overshoot.</li>
-      <li><strong>Nodal averaging</strong>, as KoFEM plots. The field looks
-        smooth and the jumps are hidden. A peak at a free surface, a fillet or
-        a support is read low, and a real jump at a material interface is
-        smeared.</li>
-      <li><strong>Averaging with a threshold.</strong> Element values are
-        averaged at a node only where they agree to within a chosen fraction
-        of the field’s range; elsewhere they are shown unaveraged. A smooth
-        plot then signals that the elements agree, and the unaveraged patches
-        point to where they do not.</li>
-      <li><strong>Averaging within regions.</strong> Averaging stops at
-        boundaries between bodies, materials or sections, so a real jump
-        between them stays visible.</li>
-      <li><strong>Grid-point stresses.</strong> Element corner stresses are
-        averaged at each node, often transformed to a chosen output
-        coordinate system or to a surface first. This is nodal averaging of
-        corner values, as KoFEM does for the components.</li>
-      <li><strong>Patch recovery.</strong> A smooth stress is fitted over the
-        elements around each node, through their most accurate sampling
-        points. It is usually more accurate than plain averaging, and the
-        difference between the recovered and the element stress is a common
-        error estimate.</li>
+      <li>The jumps between elements disappear, and with them the sign of a
+        mesh that is too coarse.</li>
+      <li>A peak at a free surface, a fillet or a support is read low: a node
+        on the boundary only averages values read inside its elements.</li>
+      <li>Volume weighting keeps a sliver element from dominating a node, but
+        where neighbouring elements differ in size it pulls the node towards
+        the larger element, whose sampling point lies farther away.</li>
     </ul>
-    <p>Commercial codes offer several of these under their own names and
-      defaults. Before comparing a peak with another code, check which point
-      each code samples and how it averages: two correct models can show
-      different peaks for that reason alone.</p>
 
     <h2 id="not-yet-available">Not yet available in KoFEM</h2>
     <p>Unaveraged element plots, extrapolation from Gauss points, an averaging
@@ -1021,21 +955,19 @@
         openly available.</li>
       <li>Barlow, “Optimal stress locations in finite element models”,
         <cite>International Journal for Numerical Methods in Engineering</cite>
-        10 (1976) 243–251, the optimal sampling points; Zienkiewicz and Zhu,
-        “The superconvergent patch recovery and a posteriori error estimates.
-        Part 1: The recovery technique”, same journal, 33 (1992) 1331–1364.
-        Neither is openly available.</li>
+        10 (1976) 243–251, the optimal sampling points; not openly
+        available.</li>
       <li>González-Estrada, Nadal, Ródenas, Kerfriden, Bordas and Fuenmayor,
         “Mesh adaptivity driven by goal-oriented locally equilibrated
         superconvergent patch recovery” (2013),
         <a href="https://arxiv.org/abs/1209.3102">arXiv:1209.3102</a>,
-        an open summary of nodal averaging and patch recovery, and of why
-        simple averaging is inaccurate on boundaries.</li>
+        an open summary of nodal averaging and of why it is inaccurate on
+        boundaries.</li>
     </ul><nav class="pager" aria-label="Reading order">
       <a class="prev" rel="prev" href="/theory/results/displacement-and-stress/"><small>Previous</small>← Displacement and stress</a>
       <a class="next" rel="next" href="/theory/results/interpretation-and-convergence/"><small>Next</small>Interpretation and convergence →</a></nav>
       </main>
-      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#displacement-at-nodes">Displacement lives at the nodes</a></li><li><a href="#stress-in-elements">Stress belongs to the element</a></li><li><a href="#sampling-points">Where element stress is most accurate</a></li><li><a href="#worked-example">Worked example: a jump between two elements</a></li><li><a href="#kofem">What KoFEM computes and plots</a></li><li><a href="#other-choices">Averaged, unaveraged and grid-point plots</a></li><li><a href="#not-yet-available">Not yet available in KoFEM</a></li><li><a href="#sources">Implementation and references</a></li></ul></nav>
+      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#displacement-at-nodes">Displacement lives at the nodes</a></li><li><a href="#stress-in-elements">Stress belongs to the element</a></li><li><a href="#sampling-points">Where element stress is most accurate</a></li><li><a href="#kofem">What KoFEM computes and plots</a></li><li><a href="#not-yet-available">Not yet available in KoFEM</a></li><li><a href="#sources">Implementation and references</a></li></ul></nav>
     </div><footer class="site-footer">
       <span>KoFEM — finite element analysis in your browser</span>
       <nav aria-label="Footer">

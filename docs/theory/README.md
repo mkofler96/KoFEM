@@ -30,7 +30,7 @@ implementation sections are included when relevant. Remaining topics stay marked
 as planned until reviewed.
 Run `cd web && bun run theory:generate` after editing, and commit generated
 HTML, figures, viewer data and sitemap. `just test-web theory` checks output, content-map alignment
-and the worked elasticity, linear-solve, multigrid, stress, nodal-averaging and SIMP calculations, then executes the four
+and the worked elasticity, linear-solve, multigrid, stress and SIMP calculations, then executes the four
 axial-bar WASM solves and the recorded topology-optimization benchmarks and coupling comparisons
 (`web/theory/numerical-methods/coupling-evidence.mjs`, which also writes the
 coupling article's viewers and their section figures with `--report`).

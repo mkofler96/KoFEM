@@ -37,11 +37,6 @@ const CHECKS = [
     [],
   ],
   [
-    "the two-element averaging example adds up",
-    "theory/results/averaging-example.mjs",
-    [],
-  ],
-  [
     "the SIMP example adds up, sensitivities included",
     "theory/optimization/simp-example.mjs",
     [],

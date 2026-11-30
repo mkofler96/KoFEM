@@ -759,7 +759,7 @@ test("stress recovery separates solver samples from displayed averages", async (
   );
 });
 
-test("nodal and element results explain the averaged node value with a worked jump", async ({
+test("nodal and element results explain what KoFEM samples and averages", async ({
   page,
 }) => {
   const [stress, averaging, interpretation] = RESULT_PAGES;
@@ -767,22 +767,18 @@ test("nodal and element results explain the averaged node value with a worked ju
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Nodal and element results",
   );
-  for (const id of [
-    "displacement-at-nodes",
-    "stress-in-elements",
-    "worked-example",
-    "kofem",
-    "other-choices",
-    "sources",
-  ])
-    await expect(page.locator(`#${id}`)).toHaveCount(1);
-  const worked = page.locator("#worked-example").locator("..");
-  for (const value of ["25 MPa", "10 MPa", "15 MPa", "17.5 MPa", "20 MPa"])
-    await expect(worked).toContainText(value);
-  await expect(page.locator("#figure-averaging-jump img")).toHaveAttribute(
-    "alt",
-    /25 MPa.*10 MPa.*15 MPa/,
-  );
+  await expect(page.locator("main h2")).toHaveText([
+    "Displacement lives at the nodes",
+    "Stress belongs to the element",
+    "Where element stress is most accurate",
+    "What KoFEM computes and plots",
+    "Not yet available in KoFEM",
+    "Implementation and references",
+  ]);
+  await expect(
+    page.getByRole("region", { name: /Where KoFEM reads element stress/ }),
+  ).toContainText("area × thickness");
+  await expect(page.locator("main")).not.toContainText(/Abaqus|OptiStruct/);
   await expect(
     page
       .locator('main a[href*="crates/kofem-fem/src/field_statistics.rs"]')
