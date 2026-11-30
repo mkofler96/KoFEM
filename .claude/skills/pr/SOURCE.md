@@ -13,6 +13,8 @@ Unlike `plain-writing`, this copy is **modified** for KoFEM:
 - Screenshots and other evidence go in a review HTML in the Linear issue's
   Resources, which the Operations Desk opens beside the PR, since Linear
   holds evidence and decisions (see `AGENTS.md`).
+- A Sources section lists the papers, standards and implementations a PR
+  relies on, with open links (`AGENTS.md` asks for these citations).
 - `GLOSSARY.md` references are replaced with the KoFEM domain terms in
   `AGENTS.md`.
 
