@@ -6,6 +6,8 @@
 
 import type { KofemModule, PlaneBasisArrays } from "../wasm/pkg/kofem_wasm";
 import type { Vec3 } from "./cadFaceProperties";
+import type { MeshSizes } from "../store/geometrySlice";
+import { tessellationBounds } from "./cadFaces";
 
 /** The plane the 2D elements live in: a planar CAD face of the body (1-based
  *  face id, as the tessellation reports it), or a cut plane through it, in the
@@ -69,6 +71,22 @@ export interface PlaneBasisMesh {
   /** The bodies' extent along the normal (mm) when each is a prism along it,
    *  all of one depth; null otherwise. */
   depth: number | null;
+}
+
+/** The sizes of the coarse section the basis prompt measures a body's basis
+ *  on: an eighth of the body's diagonal, no minimum. The frame and the depth
+ *  do not depend on the mesh. `bodyPoints` are the body's points of the
+ *  display tessellation; throws when there are none. */
+export function basisSectionSizes(bodyPoints: readonly Vec3[]): MeshSizes {
+  const bounds = tessellationBounds([...bodyPoints]);
+  if (bounds === null)
+    throw new Error(
+      "The body has no display tessellation to measure its 2D basis on",
+    );
+  const diagonal = Math.hypot(
+    ...[0, 1, 2].map((k) => bounds.max[k] - bounds.min[k]),
+  );
+  return { max: diagonal / 8, min: 0, regions: {}, faces: {} };
 }
 
 /** Mesh the 2D domain `request.basis` gives body `request.body`. Throws the

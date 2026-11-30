@@ -4,11 +4,7 @@
 
 // Runs kofem-wasm off the main thread so heavy solves don't freeze the UI.
 
-import {
-  SHELL_SURFACES,
-  uniformStress,
-  type ElementStress,
-} from "../lib/stressFields";
+import { SHELL_SURFACES, type ElementStress } from "../lib/stressFields";
 import createModule, { EngineLoadError } from "../wasm/pkg/kofem_wasm.js";
 import {
   ContactPairs,
@@ -119,7 +115,7 @@ import {
 import { elementOrderOf } from "../lib/solve/messageDefaults.js";
 import { decodeCadFaceProperties } from "../lib/cadFaceProperties.js";
 import { meshPlaneBasisBodies } from "../lib/planeBasis.js";
-import { outOfPlaneOf, type PlaneResult } from "../lib/planeResult.js";
+import { planeSolveResult, type PlaneResult } from "../lib/planeResult.js";
 import { useLocaleStore } from "../i18n/useLocale";
 import { loadLocale } from "../i18n/loadLocale";
 import { inEnglish } from "../i18n/english";
@@ -678,21 +674,8 @@ async function handlePlaneSolve(
       `${result.vonMises.length} triangle stresses; applied load (${fu.toPrecision(4)}, ` +
       `${fv.toPrecision(4)}) N in the plane's (u, v)`,
   );
-  const vertices = plane.mesh.vertices.length / 3;
-  postSolveResult(
-    id,
-    {
-      displacements: result.translations.slice(0, 3 * vertices),
-      vonMises: result.vonMises,
-      stress: uniformStress(result.stressTensors),
-    },
-    null,
-    null,
-    {
-      idealisation: plane.idealisation,
-      outOfPlane: outOfPlaneOf(result.cornerStress, plane.idealisation),
-    },
-  );
+  const solved = planeSolveResult(plane, result);
+  postSolveResult(id, solved, null, null, solved.plane);
 }
 
 // Solve a pure-shell (all-CTRIA3) model with the Kirchhoff shell solver. The

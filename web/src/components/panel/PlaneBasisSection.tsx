@@ -11,13 +11,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { bodyOfTriangle, type Property } from "../../store/geometrySlice";
-import type { PlaneBasis } from "../../lib/planeBasis";
+import { basisSectionSizes, type PlaneBasis } from "../../lib/planeBasis";
 import type { Vec3 } from "../../lib/cadFaceProperties";
 import { planeBasisLabel } from "../../lib/planeModel";
 import { frameAbout, offsetRange } from "../../lib/planeSection";
 import { runPlaneMesh } from "../../lib/volumeMesh";
 import { PLANE_THEORY_HREF } from "../../lib/siteLinks";
-import { tessellationBounds } from "../../lib/cadFaces";
 import { useT } from "../../i18n/useLocale";
 import { planeMessages } from "../../i18n/messages/plane";
 import styles from "./Panel.module.css";
@@ -120,20 +119,15 @@ export function PlaneBasisSection({ body }: { body: Property }) {
   const measure = useCallback(
     async (basis: PlaneBasis) => {
       if (!stepBytes) return;
-      const bounds = tessellationBounds(bodyPoints);
-      const size = bounds
-        ? Math.hypot(...[0, 1, 2].map((k) => bounds.max[k] - bounds.min[k]))
-        : 0;
       setMeasuring(true);
       setError(null);
       try {
-        // A coarse section: the frame and the depth do not depend on the mesh.
         const mesh = await runPlaneMesh({
           stepBytes,
           geometryFormat,
           properties,
           bodies: [{ body: body.id, basis }],
-          sizes: { max: size / 8, min: 0, regions: {}, faces: {} },
+          sizes: basisSectionSizes(bodyPoints),
         });
         setBodyPlaneBasis(body.id, {
           basis,

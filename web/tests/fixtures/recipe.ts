@@ -27,10 +27,16 @@ import {
 } from "./tree";
 import {
   DEFLECTION_RELATIVE,
+  isPlaneDiscretization,
   validateRecipe,
 } from "../../../examples/validation/lib/recipe.mjs";
 import { loadEngine } from "../../../examples/shell-coupling/lib.mjs";
-import { shellRimFaces, type ShellRim } from "../../src/lib/shellRim";
+import {
+  modelShellRim,
+  shellRimFaces,
+  type ShellRim,
+} from "../../src/lib/shellRim";
+import type { PlaneEdge } from "../../src/lib/planeLoads";
 import {
   NETGEN_OPTIONS,
   TESSELLATION_OPTIONS,
@@ -57,8 +63,28 @@ export interface MeshStep {
   order: 1 | 2;
   localSizes?: { faces: FaceRef[]; size: number }[];
 }
+export type PlaneBasisStep =
+  | { kind: "face"; at: Point }
+  | { kind: "plane"; normal: Point; offset: number };
 export type Discretization =
-  { kind: "solid" } | { kind: "shell"; thickness: number };
+  | { kind: "solid" }
+  | { kind: "shell"; thickness: number }
+  | {
+      kind: "planeStress" | "planeStrain";
+      basis: PlaneBasisStep;
+      thickness: number;
+    };
+
+export type PlaneDiscretizationStep = Extract<
+  Discretization,
+  { basis: PlaneBasisStep }
+>;
+
+// The recipe contract's own predicate (lib/recipe.mjs), as a type guard.
+export const isPlaneKind = (
+  discretization: Discretization,
+): discretization is PlaneDiscretizationStep =>
+  isPlaneDiscretization(discretization);
 export interface Material {
   name: string;
   young: number;
@@ -229,6 +255,9 @@ export interface Snapshot {
     method: string;
   }[];
   elementOrder: number;
+  // The 2D section's edges on the part's CAD faces (KOF-522); null for a 3D
+  // mesh.
+  planeEdges: PlaneEdge[] | null;
   displacements: number[] | null;
   vonMises: number[] | null;
 }
@@ -267,6 +296,8 @@ export function snapshot(page: Page): Promise<Snapshot> {
       loadGroups: st.loadGroups as Snapshot["loadGroups"],
       tieGroups: st.tieGroups as Snapshot["tieGroups"],
       elementOrder: st.elementOrder as number,
+      planeEdges:
+        (st.planeMesh as { edges: PlaneEdge[] } | null)?.edges ?? null,
       displacements: result ? Array.from(result.displacements) : null,
       vonMises: result?.vonMises ? Array.from(result.vonMises) : null,
     };
@@ -395,9 +426,21 @@ function nodesOfFaces(snap: Snapshot, cadFaceIds: number[]): number[] {
   return [...out].sort((a, b) => a - b);
 }
 
-// The CAD faces the shell idealisation collapsed onto the mesh's rim — what the
-// app's edge pick selects whole (src/lib/shellRim.ts, the app's own code).
+// The CAD faces the shell idealisation collapsed onto the mesh's rim, or that a
+// 2D section meets in its edges — what the app's edge pick selects whole
+// (src/lib/shellRim.ts, the app's own code).
 function snapshotRim(snap: Snapshot): ShellRim {
+  if (snap.planeEdges)
+    return modelShellRim(
+      {
+        nodes: snap.nodes,
+        elements: snap.elements,
+        surfaceTriangles: snap.surfaceTriangles,
+        surfaceFaceIds: snap.surfaceFaceIds,
+        planeEdges: snap.planeEdges,
+      },
+      snap.tess,
+    );
   return shellRimFaces(
     {
       nodes: snap.nodes,
@@ -584,7 +627,7 @@ async function clickRimFace(page: Page, at: Point): Promise<number> {
   const rimNodes = rim.nodesByFace.get(face.cadFaceId);
   if (!rimNodes)
     throw new Error(
-      `face at [${at.join(", ")}] (CAD face ${face.cadFaceId}) is not on the rim of the shell mid-surface`,
+      `face at [${at.join(", ")}] (CAD face ${face.cadFaceId}) is not on the rim of the shell mid-surface or an edge of the 2D section`,
     );
   const index = new Map(snap.nodes.map((n, i) => [n.id, i]));
   const pos = (id: number): Point => {
@@ -596,7 +639,7 @@ async function clickRimFace(page: Page, at: Point): Promise<number> {
   // The rim edge of this face nearest `at`, and the facet that owns it.
   let best: { facet: number[]; dist: number } | null = null;
   for (const el of snap.elements) {
-    if (el.type !== "CTRIA3") continue;
+    if (el.type !== "CTRIA3" && el.type !== "CPLANE3") continue;
     for (let k = 0; k < 3; k++) {
       const [na, nb] = [el.nodeIds[k], el.nodeIds[(k + 1) % 3]];
       const key = na < nb ? `${na},${nb}` : `${nb},${na}`;
@@ -655,7 +698,8 @@ async function pickGeometryFor(
   what: string,
 ): Promise<"face" | "edge"> {
   const snap = await snapshot(page);
-  if (!snap.elements.some((e) => e.type === "CTRIA3")) return "face";
+  if (!snap.elements.some((e) => e.type === "CTRIA3" || e.type === "CPLANE3"))
+    return "face";
   const rim = snapshotRim(snap);
   const onRim = faces.map((f) =>
     rim.nodesByFace.has(resolveFace(snap, f.at).cadFaceId),
@@ -749,7 +793,103 @@ async function chooseElementType(
   for (const id of await cadBodyIds(page)) {
     await openBody(page, id);
     await page.getByTestId(`body-type-${id}`).selectOption(discretization.kind);
+    if (isPlaneKind(discretization))
+      await setPlaneBasis(page, id, discretization);
   }
+}
+
+// The basis prompt of a 2D body (KOF-522): pick the flat face, or place the
+// cut plane by its axis and offset and apply it; then the thickness or depth
+// the prompt prefilled from the part, retyped when the recipe's differs.
+async function setPlaneBasis(
+  page: Page,
+  id: number,
+  d: PlaneDiscretizationStep,
+): Promise<void> {
+  await expect(page.getByTestId("plane-basis-prompt")).toBeVisible();
+  if (d.basis.kind === "face") {
+    await page.getByTestId("plane-basis-pick-face").click();
+    await clickBasisFace(page, id, d.basis.at);
+  } else {
+    const { normal, offset } = d.basis;
+    await page.getByTestId("plane-basis-cut").click();
+    await page
+      .getByTestId("plane-cut-normal")
+      .selectOption(AXIS_NAMES[splitAxis(normal)]);
+    await page.getByTestId("plane-cut-offset-value").fill(String(offset));
+    await page.getByTestId("plane-cut-apply").click();
+    await expect
+      .poll(async () => (await bodyBasis(page, id))?.kind ?? null)
+      .toBe("plane");
+  }
+  const thickness = page.getByTestId(`body-plane-thickness-${id}`);
+  if (Number(await thickness.inputValue()) !== d.thickness)
+    await thickness.fill(String(d.thickness));
+  await expect(thickness).toHaveValue(String(d.thickness));
+}
+
+function bodyBasis(
+  page: Page,
+  id: number,
+): Promise<{ kind: string; face?: number } | null> {
+  return page.evaluate((bodyId) => {
+    const st = (
+      window as unknown as {
+        __kofemStore: {
+          getState(): {
+            properties: {
+              id: number;
+              planeBasis?: { basis: { kind: string; face?: number } };
+            }[];
+          };
+        };
+      }
+    ).__kofemStore.getState();
+    return (
+      st.properties.find((p) => p.id === bodyId)?.planeBasis?.basis ?? null
+    );
+  }, id);
+}
+
+// Click the face `at` lies on while the basis prompt waits for a face, and
+// wait until the prompt has measured it: square onto the face first, then
+// the oblique directions clickFace tries.
+async function clickBasisFace(
+  page: Page,
+  id: number,
+  at: Point,
+): Promise<void> {
+  const face = resolveFace(await snapshot(page), at);
+  const tried: string[] = [];
+  for (const dir of viewDirections(face.normal)) {
+    await lookFrom(page, dir);
+    const screen = await canvasPixel(page, at);
+    if (!screen) {
+      tried.push(`[${dir.map((v) => v.toFixed(2))}]: off-canvas`);
+      continue;
+    }
+    await clickViewportAt(page, screen.x, screen.y);
+    const error = page.getByTestId("plane-basis-error");
+    await expect
+      .poll(
+        async () =>
+          (await bodyBasis(page, id)) !== null || (await error.isVisible()),
+      )
+      .toBe(true);
+    const basis = await bodyBasis(page, id);
+    if (basis?.kind === "face" && basis.face === face.cadFaceId) return;
+    if (basis !== null)
+      throw new Error(
+        `the basis prompt measured face ${basis.face}, not the face at [${at.join(", ")}] (CAD face ${face.cadFaceId})`,
+      );
+    tried.push(
+      `[${dir.map((v) => v.toFixed(2))}]: ${await error.textContent()}`,
+    );
+  }
+  throw new MissingUiCapability(
+    `pick the face at [${at.join(", ")}] (CAD face ${face.cadFaceId}) as the 2D basis`,
+    `no click selected it — ${tried.slice(0, 6).join("; ")}`,
+  );
 }
 
 // The floor Netgen refines curvature to: the recipe's, or max / 10 when it

@@ -45,7 +45,7 @@
               "https://kofem.org/examples/surface-pressure.png",
               "https://kofem.org/examples/surface-pressure/surface-pressure-diagram.png"
             ],
-            "dateModified": "2026-11-29",
+            "dateModified": "2026-11-30",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -864,6 +864,14 @@
             <li><a href="/examples/pinched-cylinder/">Pinched cylinder with end diaphragms</a></li>
             </ul>
           </details>
+          <details class="docs-group" data-group="plane">
+            <summary>2D models</summary>
+            <ul>
+            <li><a href="/examples/plate-with-hole-2d/">Plate with a hole in 2D</a></li>
+            <li><a href="/examples/lame-cylinder-2d/">Thick-walled cylinder in 2D</a></li>
+            <li><a href="/examples/nafems-le1-2d/">NAFEMS LE1 in 2D: elliptic membrane</a></li>
+            </ul>
+          </details>
         </details>
         <details class="docs-group" data-section="examples">
           <summary>Examples</summary>
@@ -929,6 +937,14 @@
             <ul>
             <li><a href="/examples/scordelis-lo-roof/">Scordelis–Lo roof</a></li>
             <li><a href="/examples/pinched-cylinder/">Pinched cylinder with end diaphragms</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="plane">
+            <summary>2D models</summary>
+            <ul>
+            <li><a href="/examples/plate-with-hole-2d/">Plate with a hole in 2D</a></li>
+            <li><a href="/examples/lame-cylinder-2d/">Thick-walled cylinder in 2D</a></li>
+            <li><a href="/examples/nafems-le1-2d/">NAFEMS LE1 in 2D: elliptic membrane</a></li>
             </ul>
           </details>
         </details>
@@ -1025,7 +1041,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 25 mm maximum element size: 2,991 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>911 nodes, 2,733 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-51d5d5c5a92c); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-bad6ec1d3860</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-0e5fd36ae5bc); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
         </table>
       </div>
         <p>The bar, its Netgen mesh and its clamp are the

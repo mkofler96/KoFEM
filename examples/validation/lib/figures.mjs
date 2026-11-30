@@ -836,6 +836,62 @@ export function tieLameFigure() {
 }
 
 /**
+ * Lamé's thick-walled cylinder as a 2D section: a quarter ring a ≤ r ≤ b on
+ * rollers along both cut edges, the pressure p on the whole bore from one cut
+ * edge to the other, the radii as dimensions below the part, and the bore
+ * point on y = 0 where the hoop stress is read.
+ */
+export function lameFigure() {
+  const ox = 46,
+    oy = 230,
+    s = 1.8;
+  const [a, b] = [50, 100].map((r) => r * s);
+  const at = (r, angle) => [ox + r * Math.cos(angle), oy - r * Math.sin(angle)];
+  const parts = [
+    `<path class="body" d="M${f(ox + a)} ${oy}H${f(ox + b)}A${f(b)} ${f(b)} 0 0 0 ${ox} ${f(oy - b)}V${f(oy - a)}A${f(a)} ${f(a)} 0 0 1 ${f(ox + a)} ${oy}Z"/>`,
+  ];
+  // The pressure pushes the bore outward: every arrow's head on the bore,
+  // from θ = 0 to θ = 90°.
+  for (let k = 0; k <= 6; k++) {
+    const angle = (Math.PI / 2) * (k / 6);
+    const [x1, y1] = at(a - 24, angle);
+    const [x2, y2] = at(a - 2, angle);
+    parts.push(arrow(x1, y1, x2, y2));
+  }
+  // Rollers: Uy held on y = 0, Ux held on x = 0.
+  for (let k = 0; k < 4; k++) {
+    const r = a + 8 + ((b - a - 16) * k) / 3;
+    parts.push(
+      `<circle class="hole" cx="${f(ox + r)}" cy="${f(oy + 6)}" r="4"/>`,
+      `<circle class="hole" cx="${f(ox - 6)}" cy="${f(oy - r)}" r="4"/>`,
+    );
+  }
+  parts.push(
+    line(ox + a, oy + 12, ox + b, oy + 12, "wall"),
+    line(ox - 12, oy - a, ox - 12, oy - b, "wall"),
+    // The radii, measured from the axis, below the rollers.
+    line(ox, oy + 2, ox, oy + 50, "ext"),
+    line(ox + a, oy + 16, ox + a, oy + 32, "ext"),
+    line(ox + b, oy + 16, ox + b, oy + 50, "ext"),
+    dim(ox, oy + 28, ox + a, oy + 28),
+    sym(ox + a / 2, oy + 24, "a"),
+    dim(ox, oy + 46, ox + b, oy + 46),
+    sym(ox + (a + b) / 2, oy + 42, "b"),
+    sym(...at(a - 34, Math.PI / 4), "p"),
+    `<circle class="pt" cx="${f(ox + a)}" cy="${oy}" r="3.5"/>`,
+    sym(ox + a + 6, oy - 8, "σ", "start", "θ"),
+    triad(ox + b + 20, oy),
+  );
+  return svg(
+    330,
+    300,
+    "A quarter of a thick-walled cylinder in its cross-section, inner radius a and outer radius b, on rollers along both cut edges, with the internal pressure p on the whole bore; the hoop stress is read where the bore meets the horizontal cut",
+    parts.join("\n    "),
+    { cls: "fig half", name: "lame-diagram" },
+  );
+}
+
+/**
  * The cantilever cut at mid-span into two bodies a small gap apart (drawn
  * wider than to scale), tied across the gap: clamp, tip load and deflection.
  */

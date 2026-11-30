@@ -34,6 +34,7 @@ import {
   buildByHand,
   compareWithNodeMesh,
   groupFaces,
+  isPlaneKind,
   isPointStressProbe,
   probeValue,
   readFinalCompliance,
@@ -131,11 +132,14 @@ async function checkBuild(
   });
 
   const snap = await snapshot(page);
-  // Tetrahedra (and shell triangles), never hexahedra.
+  // Tetrahedra (and shell triangles), or a 2D model's triangles, never
+  // hexahedra.
   const types = new Set(snap.elements.map((e) => e.type));
   expect(types.has("CHEXA")).toBe(false);
   if (recipe.discretization.kind === "solid")
     expect([...types]).toEqual(["CTETRA"]);
+  else if (isPlaneKind(recipe.discretization))
+    expect([...types]).toEqual(["CPLANE3"]);
   else expect(types.has("CTRIA3")).toBe(true);
   expect(snap.elementOrder).toBe(recipe.mesh.order);
 

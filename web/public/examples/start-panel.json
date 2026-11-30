@@ -71,6 +71,18 @@
         {
           "id": "pinched-cylinder",
           "name": "Pinched Cylinder with End Diaphragms"
+        },
+        {
+          "id": "plate-with-hole-2d",
+          "name": "Plate with a Hole in 2D"
+        },
+        {
+          "id": "lame-cylinder-2d",
+          "name": "Thick-Walled Cylinder in 2D"
+        },
+        {
+          "id": "nafems-le1-2d",
+          "name": "NAFEMS LE1 in 2D: Elliptic Membrane"
         }
       ]
     },

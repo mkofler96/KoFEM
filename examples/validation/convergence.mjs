@@ -60,6 +60,8 @@ const NAFEMS_STRESS_SHELL =
 // curved surface: the rate check has theory for solid meshes only.
 const SHELL_DISPLACEMENT =
   "The read-out is a displacement on a shell of flat facets, which approximate the curved surface; the rate check covers solid meshes only.";
+const PLANE_STRESS_POINT =
+  "The read-out is a stress at a point, recovered at triangle corners; the rate check covers energy-type results and point displacements on solid meshes only.";
 
 /** A convergence study: levels are max element sizes (mm). */
 export function recipeStudy(study) {
@@ -463,6 +465,76 @@ export default [
         caseId: "pinched-cylinder",
         order: 1,
         levels: [40, 20, 10, 5, 2.5],
+      },
+    ],
+  }),
+  recipeStudy({
+    id: "plate-with-hole-2d",
+    caseId: "plate-with-hole-2d",
+    title: "Plate with a hole in 2D, P1 vs. P2",
+    note: "Quadratic triangles stay within half a percent of 3.14 on every mesh and settle a few tenths of a percent above it, the hole edge refined with the rest. Linear triangles read 1–7 % low and come up only slowly.",
+    expect: null,
+    noRate: PLANE_STRESS_POINT,
+    series: [
+      {
+        label: "P1 (linear)",
+        caseId: "plate-with-hole-2d",
+        order: 1,
+        levels: [8, 4, 2],
+        scaleLocalSizes: true,
+      },
+      {
+        label: "P2 (quadratic)",
+        caseId: "plate-with-hole-2d",
+        order: 2,
+        levels: [8, 4, 2],
+        scaleLocalSizes: true,
+      },
+    ],
+  }),
+  recipeStudy({
+    id: "lame-cylinder-2d",
+    caseId: "lame-cylinder-2d",
+    title: "Thick-walled cylinder in 2D, P1 vs. P2",
+    note: "Quadratic triangles approach Lamé's hoop stress from below, the error falling to a quarter each time the elements halve. Linear triangles read 3–11 % low.",
+    expect: null,
+    noRate: PLANE_STRESS_POINT,
+    series: [
+      {
+        label: "P1 (linear)",
+        caseId: "lame-cylinder-2d",
+        order: 1,
+        levels: [10, 5, 2.5],
+      },
+      {
+        label: "P2 (quadratic)",
+        caseId: "lame-cylinder-2d",
+        order: 2,
+        levels: [10, 5, 2.5],
+      },
+    ],
+  }),
+  recipeStudy({
+    id: "nafems-le1-2d",
+    caseId: "nafems-le1-2d",
+    title: "NAFEMS LE1 in 2D, P1 vs. P2",
+    note: "Refined along the inner ellipse, quadratic triangles are within 0.05 % of the target on every mesh. Linear triangles approach it from below, about 1 % low at 100 mm and 0.2 % at 50 mm.",
+    expect: null,
+    noRate: PLANE_STRESS_POINT,
+    series: [
+      {
+        label: "P1 (linear)",
+        caseId: "nafems-le1-2d",
+        order: 1,
+        levels: [100, 50],
+        scaleLocalSizes: true,
+      },
+      {
+        label: "P2 (quadratic)",
+        caseId: "nafems-le1-2d",
+        order: 2,
+        levels: [100, 50, 25],
+        scaleLocalSizes: true,
       },
     ],
   }),
