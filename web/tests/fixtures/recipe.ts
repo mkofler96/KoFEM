@@ -259,7 +259,9 @@ export interface Snapshot {
   // mesh.
   planeEdges: PlaneEdge[] | null;
   displacements: number[] | null;
-  vonMises: number[] | null;
+  // The von Mises stress per node as the app plots it, null when the result
+  // carries none.
+  nodalVonMises: number[] | null;
 }
 
 export function snapshot(page: Page): Promise<Snapshot> {
@@ -280,6 +282,22 @@ export function snapshot(page: Page): Promise<Snapshot> {
       displacements: Float64Array;
       vonMises?: Float64Array;
     } | null;
+    const plotted = (type: "Von Mises stress"): number[] => {
+      const viewport = (
+        window as unknown as {
+          __kofemViewport?: {
+            plottedField(type: string): number[] | null;
+          };
+        }
+      ).__kofemViewport;
+      if (!viewport)
+        throw new Error(
+          "snapshot: the viewport is not mounted to plot the result",
+        );
+      const values = viewport.plottedField(type);
+      if (!values) throw new Error(`snapshot: the result carries no ${type}`);
+      return values;
+    };
     return {
       tess: {
         points: surface.points,
@@ -299,7 +317,7 @@ export function snapshot(page: Page): Promise<Snapshot> {
       planeEdges:
         (st.planeMesh as { edges: PlaneEdge[] } | null)?.edges ?? null,
       displacements: result ? Array.from(result.displacements) : null,
-      vonMises: result?.vonMises ? Array.from(result.vonMises) : null,
+      nodalVonMises: result?.vonMises ? plotted("Von Mises stress") : null,
     };
   });
 }
@@ -1363,47 +1381,6 @@ export function recipeFaceIds(snap: Snapshot, faces: FaceRef[]): number[] {
 
 // ── The read-out, exactly as the contract defines the probe ──────────────────
 
-// Nodal von Mises as the app averages it (lib/resultField.ts nodeVonMisesField):
-// volume-weighted for tetrahedra, area-weighted for shell facets.
-function nodalVonMises(snap: Snapshot): number[] {
-  if (!snap.vonMises) throw new Error("the result carries no von Mises field");
-  const vm = snap.vonMises;
-  if (vm.length !== snap.elements.length)
-    throw new Error(
-      `von Mises has ${vm.length} values for ${snap.elements.length} elements`,
-    );
-  const index = new Map(snap.nodes.map((n, i) => [n.id, i]));
-  const pos = (id: number): Point => {
-    const i = index.get(id);
-    if (i === undefined) throw new Error(`element names unknown node ${id}`);
-    const n = snap.nodes[i];
-    return [n.x, n.y, n.z];
-  };
-  const sums = new Float64Array(snap.nodes.length);
-  const weights = new Float64Array(snap.nodes.length);
-  snap.elements.forEach((el, e) => {
-    const corner = el.nodeIds.map(pos);
-    let weight = 1;
-    if (el.nodeIds.length === 3)
-      weight =
-        norm(cross(sub(corner[1], corner[0]), sub(corner[2], corner[0]))) / 2;
-    else if (el.nodeIds.length === 4)
-      weight =
-        Math.abs(
-          dot(
-            sub(corner[1], corner[0]),
-            cross(sub(corner[2], corner[0]), sub(corner[3], corner[0])),
-          ),
-        ) / 6;
-    for (const id of el.nodeIds) {
-      const i = index.get(id) as number;
-      sums[i] += weight * vm[e];
-      weights[i] += weight;
-    }
-  });
-  return Array.from(sums, (s, i) => (weights[i] > 0 ? s / weights[i] : 0));
-}
-
 export function probeValue(snap: Snapshot, probe: Probe): number {
   const disp = snap.displacements;
   if (!disp) throw new Error("the model is not solved");
@@ -1466,7 +1443,8 @@ export function probeValue(snap: Snapshot, probe: Probe): number {
       "a stress field at a point is read in the Results panel (readStressAtPoint), not from a snapshot",
     );
   } else {
-    const vm = nodalVonMises(snap);
+    const vm = snap.nodalVonMises;
+    if (!vm) throw new Error("the result carries no von Mises field");
     const nodes = probe.faces
       ? faceNodes(probe.faces)
       : snap.nodes.map((_, i) => i);
