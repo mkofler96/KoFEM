@@ -29,6 +29,7 @@ import type {
   Material,
   Node,
   Property,
+  SolveModel,
   SurfaceLoad,
   TemperatureLoad,
 } from "../../workers/solverTypes.js";
@@ -43,7 +44,6 @@ import type {
 import type { TieConstraint } from "../tieConstraints.js";
 import type { ContactDefinition, ContactResult } from "../contact.js";
 import type { SolveRoute } from "./route.js";
-import type { PlaneSolveInput } from "./planeRust.js";
 import {
   groupDirichlet,
   groupPointLoads,
@@ -54,6 +54,7 @@ import {
 import { surfaceLoadsToVertices } from "./bcs.js";
 import { rustTieTables } from "./solid.js";
 import { shellMarkedBodies } from "./autoShell.js";
+import { elementOrderOf } from "./messageDefaults.js";
 import type { EngineCoupledBcs, EngineCoupling } from "./coupled.js";
 import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
 import { uniformStress, type ElementStress } from "../stressFields.js";
@@ -108,10 +109,7 @@ export function amgUnavailableReason(model: {
   properties: Property[];
   elementOrder: number;
   couplingCount: number;
-  // A 2D model (SolveModel.plane); its multigrid would need 2D rigid modes.
-  plane?: PlaneSolveInput | null;
 }): string | null {
-  if (model.plane) return tr(solveMessages).amgPlane;
   if (model.elementOrder !== 1 && model.elementOrder !== 2)
     return tr(solveMessages).amgOrder;
   const shellCount = model.elements.filter(
@@ -147,7 +145,22 @@ export function amgUnavailableReason(model: {
   return null;
 }
 
+// amgUnavailableReason on a solve model of either kind. A 2D model's
+// multigrid would need 2D rigid modes.
+export function modelAmgReason(model: SolveModel): string | null {
+  if (model.kind === "plane") return tr(solveMessages).amgPlane;
+  return amgUnavailableReason({
+    elements: model.elements,
+    properties: model.properties,
+    elementOrder: elementOrderOf(model),
+    couplingCount: (model.couplings ?? []).length,
+  });
+}
+
 export type Preconditioner = SolverMethod | "incomplete-cholesky";
+
+// The plane solve has IC(0) only.
+export const PLANE_PRECONDITIONER: Preconditioner = "incomplete-cholesky";
 
 // The preconditioner a solve uses for the chosen method, decided by the route
 // the model takes (routeSolve), so the Solve panel and the worker agree. A
@@ -160,8 +173,7 @@ export function solvePreconditioner(
   amgReason: string | null,
   elements: readonly Element[],
 ): Preconditioner {
-  // The plane solve has IC(0) only.
-  if (route.path === "plane") return "incomplete-cholesky";
+  if (route.path === "plane") return PLANE_PRECONDITIONER;
   if (requested === "amg" && amgReason === null) return "amg";
   const hasShells =
     route.path === "shell" ||

@@ -39,6 +39,7 @@ test("solve worker returns displacements and von Mises for the cantilever", asyn
       }
     ).__kofem;
     return kofem.sendToWorker("solve", {
+      kind: "volume",
       solverMethod: "gauss-seidel",
       nodes: m.nodes,
       elements: m.elements,
@@ -130,6 +131,7 @@ test("AMG solves the hex cantilever and matches Gauss–Seidel", async ({
         ).__kofem;
         const solve = (solverMethod: string) =>
           kofem.sendToWorker("solve", {
+            kind: "volume",
             solverMethod,
             elementOrder: order,
             nodes: m.nodes,

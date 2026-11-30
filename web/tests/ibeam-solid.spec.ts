@@ -105,6 +105,7 @@ test("i-beam solid: import STEP, mesh, cantilever tip load, all-solid solve @pip
       }));
 
       const res = (await win.__kofem.sendToWorker("solve", {
+        kind: "volume",
         solverMethod: "gauss-seidel",
         nodes: st.nodes,
         elements: st.elements,

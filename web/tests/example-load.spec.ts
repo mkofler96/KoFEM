@@ -100,6 +100,7 @@ test("re-solving a loaded example does not trap on its node ids (#288)", async (
     const st = win.__kofemStore.getState();
     try {
       const res = (await win.__kofem.sendToWorker("solve", {
+        kind: "volume",
         solverMethod: "gauss-seidel",
         nodes: st.nodes,
         elements: st.elements,

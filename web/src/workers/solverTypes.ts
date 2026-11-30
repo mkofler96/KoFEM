@@ -56,8 +56,8 @@ export interface Property {
   // Per-body discretisation chosen before meshing: "shell" idealises the body's
   // thin walls as shells, "solid" keeps it as tets. Undefined on legacy models
   // (no per-body choice) — the auto-shell path then auto-detects thin bodies.
-  // "planeStrain" / "planeStress": a 2D body (KOF-522), solved through
-  // SolveModel.plane.
+  // "planeStrain" / "planeStress": a 2D body (KOF-522), solved as a
+  // PlaneSolveModel.
   discretization?: "shell" | "solid" | "planeStrain" | "planeStress";
   // On a mesh-time PSHELL: the CAD body whose thin walls it replaces. Lets the
   // viewport map the derived property back to a body that has a tessellation.
@@ -176,15 +176,19 @@ export interface LargeDeformation {
   increments: number;
 }
 
-// The model a solve (or a topology optimization) works on — everything in the
-// solve request except the choice of solver.
-export interface SolveModel {
+// What a model carries whatever its kind: its bodies and their materials.
+interface ModelBase {
   /** Optional initial CG budget; absent uses each solver's built-in cap. */
   cgIterationLimit?: number;
-  nodes: Node[];
-  elements: Element[];
   materials: Material[];
   properties: Property[];
+}
+
+// A 3D model: its volume (or shell) mesh, supports and loads (KOF-533).
+export interface VolumeSolveModel extends ModelBase {
+  kind: "volume";
+  nodes: Node[];
+  elements: Element[];
   constraints: Constraint[];
   loads: Load[];
   surfaceLoads?: SurfaceLoad[];
@@ -211,11 +215,27 @@ export interface SolveModel {
   // needed to detect thin-walled bodies and idealise them as shells (auto-shell).
   surfaceTriangles?: [number, number, number][] | null;
   surfaceFaceIds?: number[] | null;
-  // routeSolve refuses it together with any 3D content.
-  plane?: PlaneSolveInput | null;
 }
 
-export interface SolvePayload extends SolveModel {
+// A 2D model (KOF-522, KOF-533): its plane holds the mesh, the element order,
+// the supports and the loads, mapped to the section's edges. The rest is what
+// the user can set on any model and the plane solve does not apply; it goes
+// along for routeSolve to refuse by name.
+export interface PlaneSolveModel extends ModelBase {
+  kind: "plane";
+  plane: PlaneSolveInput;
+  temperature?: TemperatureLoad | null;
+  tieGroups?: TieDefinition[];
+  couplings?: CouplingDefinition[];
+  contacts?: ContactDefinition[];
+  largeDeformation?: LargeDeformation | null;
+}
+
+// The model a solve (or a topology optimization) works on — everything in the
+// solve request except the choice of solver. Readers narrow on `kind`.
+export type SolveModel = VolumeSolveModel | PlaneSolveModel;
+
+interface SolverChoice {
   // Which CG preconditioner to use: smoothed-aggregation multigrid or
   // symmetric Gauss–Seidel. Both solve in the Rust module the all-solid tet and
   // hex models of order 1 or 2 it covers (amgUnavailableReason); a model with
@@ -223,6 +243,10 @@ export interface SolvePayload extends SolveModel {
   // solve says so when that is not the chosen one (preconditionerNotice).
   solverMethod: SolverMethod;
 }
+
+export type VolumeSolvePayload = VolumeSolveModel & SolverChoice;
+export type PlaneSolvePayload = PlaneSolveModel & SolverChoice;
+export type SolvePayload = VolumeSolvePayload | PlaneSolvePayload;
 
 // Topology-optimization request: the same model the static solve takes (mesh +
 // materials + BCs/loads + ties/couplings) plus the TO settings block. The design

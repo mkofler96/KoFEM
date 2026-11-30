@@ -65,7 +65,7 @@ the exemption, with the reason:
 ```ts
 // web/src/lib/solve/messageDefaults.ts
 export function elementOrderOf(
-  model: Pick<SolveModel, "elementOrder">,
+  model: Pick<VolumeSolveModel, "elementOrder">,
 ): number {
   // eslint-disable-next-line kofem/no-silent-fallback -- a solve message without elementOrder asks for linear elements
   return model.elementOrder ?? 1;

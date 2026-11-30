@@ -66,12 +66,14 @@ test("mixed worker applies total force, traction and pressure like equivalent no
       // gives a mixed model) on the other: the two preconditioners of the
       // Rust mixed solve must agree too.
       const viaSurface = await worker.sendToWorker("solve", {
+        kind: "volume",
         ...model,
         solverMethod: "amg",
         loads: [],
         surfaceLoads: [surface],
       });
       const viaNodes = await worker.sendToWorker("solve", {
+        kind: "volume",
         ...model,
         solverMethod: "gauss-seidel",
         loads: faces[0].flatMap((nodeId) =>

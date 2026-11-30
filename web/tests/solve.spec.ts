@@ -100,6 +100,7 @@ test("results panel switches to von Mises stress", async ({ page }) => {
         };
       }
     ).__kofem.sendToWorker("solve", {
+      kind: "volume",
       solverMethod: "gauss-seidel",
       nodes: state.nodes,
       elements: state.elements,

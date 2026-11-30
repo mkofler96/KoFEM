@@ -4,7 +4,10 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { buildCantilever } from "./fixtures/cantilever";
-import type { SolveModel } from "../src/workers/solverTypes";
+import type { VolumeSolveModel } from "../src/workers/solverTypes";
+
+// A 3D model as built here; the solve request adds its kind.
+type SolveModel = Omit<VolumeSolveModel, "kind">;
 
 type Fields = { displacements: number[]; vonMises: number[] };
 type Outcome = { fields: Fields } | { error: string };
@@ -34,6 +37,7 @@ async function startSolve(
       delete scope.__cgOutcome;
       scope.__kofem
         .sendToWorker("solve", {
+          kind: "volume",
           ...model,
           solverMethod,
           cgIterationLimit: cap,
@@ -88,6 +92,7 @@ test("CG pauses, resumes repeatedly without changing results, and stops explicit
   await page.waitForFunction(() => Boolean((window as TestWindow).__kofem));
   const baseline = await page.evaluate(async (model) => {
     const result = await (window as TestWindow).__kofem.sendToWorker("solve", {
+      kind: "volume",
       ...model,
       solverMethod: "gauss-seidel",
     });
@@ -259,7 +264,7 @@ for (const path of ["shell", "coupled"] as const) {
     const baseline = await page.evaluate(async (model) => {
       const result = await (window as TestWindow).__kofem.sendToWorker(
         "solve",
-        { ...model, solverMethod: "gauss-seidel" },
+        { kind: "volume", ...model, solverMethod: "gauss-seidel" },
       );
       return {
         displacements: Array.from(result.displacements),
@@ -348,6 +353,7 @@ test("AMG solve logs progress, asks to continue, resumes to identical fields and
   const model = tetBeam();
   const baseline = await page.evaluate(async (model) => {
     const result = await (window as TestWindow).__kofem.sendToWorker("solve", {
+      kind: "volume",
       ...model,
       solverMethod: "amg",
     });

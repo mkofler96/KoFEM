@@ -9,7 +9,10 @@
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
-import type { SolveModel } from "../src/workers/solverTypes";
+import type { VolumeSolveModel } from "../src/workers/solverTypes";
+
+// A 3D model as built here; the solve request adds its kind.
+type SolveModel = Omit<VolumeSolveModel, "kind">;
 
 interface StoreWindow {
   __kofemStore: {
@@ -227,7 +230,7 @@ test("a solid model with a coupling solves with AMG and matches Gauss–Seidel",
           (
             await (window as unknown as WorkerWindow).__kofem.sendToWorker(
               "solve",
-              { ...model, solverMethod },
+              { kind: "volume", ...model, solverMethod },
             )
           ).displacements,
         ),

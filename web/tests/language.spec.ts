@@ -199,6 +199,7 @@ test("the solver worker refuses in the language picked in Settings", async ({
     ).__kofem;
     try {
       await kofem.sendToWorker("solve", {
+        kind: "volume",
         solverMethod: "gauss-seidel",
         ...model,
       });

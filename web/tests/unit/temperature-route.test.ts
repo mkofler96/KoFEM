@@ -9,7 +9,7 @@ import { expect, test } from "bun:test";
 import type {
   Element,
   Node,
-  SolveModel,
+  VolumeSolveModel,
   TopOptPayload,
 } from "../../src/workers/solverTypes";
 import { routeSolve, routeTopOpt } from "../../src/lib/solve/route";
@@ -32,7 +32,7 @@ const shellProperty = {
   discretization: "shell" as const,
   thickness: 1,
 };
-const withShells = (elements: Element[]): SolveModel => ({
+const withShells = (elements: Element[]): VolumeSolveModel => ({
   ...base,
   elements,
   properties: [...base.properties, shellProperty],
@@ -43,7 +43,8 @@ const tri: Element = {
   nodeIds: [1, 2, 3],
   propertyId: 2,
 };
-const base: SolveModel = {
+const base: VolumeSolveModel = {
+  kind: "volume",
   nodes,
   elements: [tet],
   materials: [

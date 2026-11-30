@@ -543,6 +543,7 @@ export async function buildFromRecipe(
 
   const elementOrder = recipe.mesh.order;
   const payload = {
+    kind: "volume",
     nodes,
     elements,
     materials,
@@ -619,7 +620,7 @@ export async function buildFromRecipe(
   }
 
   // ── Solve (the worker's handleSolve) ───────────────────────────────────────
-  // A 2D model sends its plane alone (solvePayload), the 3D arrays empty.
+  // A 2D model sends a plane model (solvePayload), with no 3D mesh.
   const solved = plane
     ? solvePayload({
         ...payload,
@@ -641,7 +642,7 @@ export async function buildFromRecipe(
       : route.path === "solid"
         ? await solveSolid(payload, where)
         : route.path === "plane"
-          ? await solvePlane(route.plane, solved, where)
+          ? await solvePlane(solved.plane, solved, where)
           : unsupportedRoute(route.path, where);
   if (result.displacements.length !== 3 * nNodes)
     throw new Error(

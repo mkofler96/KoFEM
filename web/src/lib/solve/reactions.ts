@@ -6,7 +6,10 @@
 // (crates/kofem-fem/src/reactions.rs); this module builds what it reads — which
 // support holds each solver DOF — and reads its result back.
 
-import type { Constraint, SolveModel } from "../../workers/solverTypes.js";
+import type {
+  Constraint,
+  VolumeSolveModel,
+} from "../../workers/solverTypes.js";
 import { buildVertexIndexer } from "../solveMeshPacking.js";
 
 export type Vec3 = [number, number, number];
@@ -86,7 +89,7 @@ export function supportOwners(
 // The owners of a solve whose vertices are the payload's nodes, in order (the
 // explicit shell path).
 export function payloadSupportOwners(
-  payload: Pick<SolveModel, "nodes" | "constraints">,
+  payload: Pick<VolumeSolveModel, "nodes" | "constraints">,
 ): SupportOwners {
   const vid = buildVertexIndexer(payload.nodes);
   return supportOwners(payload.constraints, payload.nodes.length, (nodeId) =>

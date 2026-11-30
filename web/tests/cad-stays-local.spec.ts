@@ -90,6 +90,7 @@ test("importing, meshing and solving send nothing off the device @pipeline", asy
       }
     ).__kofem;
     const result = (await kofem.sendToWorker("solve", {
+      kind: "volume",
       solverMethod: "gauss-seidel",
       nodes: m.nodes,
       elements: m.elements,

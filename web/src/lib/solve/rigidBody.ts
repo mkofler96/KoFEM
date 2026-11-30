@@ -28,7 +28,7 @@ import type {
   Element,
   Node,
   Property,
-  SolveModel,
+  VolumeSolveModel,
 } from "../../workers/solverTypes.js";
 import {
   buildCoupledEngineInputs,
@@ -42,7 +42,7 @@ import {
   type AutoCoupledSolve,
   type PureShellSolve,
 } from "./autoShell.js";
-import type { SolveRoute } from "./route.js";
+import type { VolumeRoute } from "./route.js";
 import { bodyMembership, tieSides, type TieDefinition } from "../tie.js";
 import {
   coupledNodeIds,
@@ -215,7 +215,7 @@ function supportDof(constraint: Constraint, vertex: number): number {
 // (the coupled nodes move with the reference point on its DOFs), and per
 // contact the surfaces holding each other along their normal.
 export function modelRigidBodyInput(
-  model: Pick<SolveModel, "nodes" | "elements" | "constraints"> & {
+  model: Pick<VolumeSolveModel, "nodes" | "elements" | "constraints"> & {
     tieGroups?: TieDefinition[];
     couplings?: CouplingDefinition[];
     contacts?: ContactDefinition[];
@@ -333,7 +333,7 @@ function addPooledElements(
 // The rigid-body input of the coupled solve's inputs. Its tets and facets are
 // the store's solid and shell elements, in order.
 export function coupledRigidBodyInput(
-  model: Pick<SolveModel, "nodes" | "couplings">,
+  model: Pick<VolumeSolveModel, "nodes" | "couplings">,
   inputs: Pick<
     CoupledEngineInputs,
     "mesh" | "coupling" | "bcs" | "model" | "solidElements" | "shellElements"
@@ -412,8 +412,8 @@ export function pureShellRigidBodyInput(solve: PureShellSolve): RigidBodyInput {
 // inputs where the route builds them (only there are shells joined to
 // solids), the model as the user defined it otherwise.
 export function routedRigidBodyInput(
-  model: SolveModel,
-  route: SolveRoute,
+  model: VolumeSolveModel,
+  route: VolumeRoute,
   log: SolveLog,
 ): RigidBodyInput {
   switch (route.path) {
@@ -428,10 +428,6 @@ export function routedRigidBodyInput(
     case "shell":
     case "solid":
       return modelRigidBodyInput(model);
-    case "plane":
-      throw new Error(
-        "rigid-body check: a 2D model's supports are checked by checkPlaneLoadCase",
-      );
     default: {
       const unhandled: never = route;
       throw new Error(

@@ -15,7 +15,7 @@ import {
 import type {
   Element,
   Property,
-  SolveModel,
+  VolumeSolveModel,
   SurfaceLoad,
 } from "../../workers/solverTypes.js";
 import { mixedCoupledMaterials } from "../coupledMaterials.js";
@@ -234,7 +234,8 @@ export interface CoupledEngineInputs {
 // zero shell triangles. Nothing else about the path changes — the shell arrays
 // are simply empty.
 export function buildCoupledEngineInputs(
-  payload: SolveModel,
+  // The solve's model or the optimizer's.
+  payload: Omit<VolumeSolveModel, "kind">,
   log: SolveLog,
 ): CoupledEngineInputs {
   const {
@@ -401,7 +402,7 @@ export function buildCoupledEngineInputs(
 // The owners of a coupled solve built by buildCoupledEngineInputs: each held
 // node's pool node, as its constraints reach the solve.
 export function coupledSupportOwners(
-  payload: Pick<SolveModel, "nodes" | "constraints">,
+  payload: Pick<VolumeSolveModel, "nodes" | "constraints">,
   model: CoupledEngineInputs["model"],
 ): SupportOwners {
   const vid = buildVertexIndexer(payload.nodes);
@@ -422,7 +423,7 @@ export function coupledSupportOwners(
 // shell triangles) — walk the original element list and pull from whichever
 // field the element type selects.
 export function mapMixedResult(
-  payload: Pick<SolveModel, "nodes" | "elements">,
+  payload: Pick<VolumeSolveModel, "nodes" | "elements">,
   model: CoupledEngineInputs["model"],
   result: {
     displacements: Float64Array;
@@ -456,7 +457,7 @@ export function mapMixedResult(
 // solid tets and shell facets interleaved as mapMixedResult interleaves their
 // von Mises. Apart from it because the stored C++ results carry no tensors.
 export function mapMixedStress(
-  payload: Pick<SolveModel, "elements">,
+  payload: Pick<VolumeSolveModel, "elements">,
   result: { stress_tets: Float64Array; stress_tris: ElementStress },
 ): ElementStress {
   return mapSurfaces((surface) =>
