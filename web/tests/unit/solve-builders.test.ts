@@ -12,7 +12,7 @@ import type {
   Material,
   Node,
   Property,
-  SolveModel,
+  VolumeSolveModel,
   TopOptPayload,
 } from "../../src/workers/solverTypes";
 import {
@@ -68,8 +68,9 @@ const shellElements: Element[] = [
   { id: 2, type: "CTRIA3", nodeIds: [11, 13, 14], propertyId: 5 },
 ];
 
-function payload(over: Partial<SolveModel>): SolveModel {
+function payload(over: Partial<VolumeSolveModel>): VolumeSolveModel {
   return {
+    kind: "volume",
     nodes: quadNodes,
     elements: shellElements,
     materials: [steel],
@@ -555,7 +556,7 @@ test("solve routing follows the element mix, couplings and Shell choice", () => 
     kind: "kinematic",
     referencePoint: 99,
     nodes: [11],
-  } as unknown as NonNullable<SolveModel["couplings"]>[number];
+  } as unknown as NonNullable<VolumeSolveModel["couplings"]>[number];
   expect(routeSolve(payload({}))).toEqual({ path: "shell" });
   expect(() => routeSolve(payload({ couplings: [coupling] }))).toThrow(
     /all shell elements and declares 1/,
@@ -736,7 +737,9 @@ test("topology optimization routing refuses models it would optimize wrongly", (
 
 // KOF-353: a path that cannot apply a tie or element order 2 refuses the model
 // and names what it cannot apply, rather than solve a different model.
-const tie = (name: string): NonNullable<SolveModel["tieGroups"]>[number] => ({
+const tie = (
+  name: string,
+): NonNullable<VolumeSolveModel["tieGroups"]>[number] => ({
   name,
   facesA: [{ nodeIds: [2, 3, 4] }],
   facesB: [{ nodeIds: [5, 6, 7] }],
@@ -853,7 +856,7 @@ test("routing refuses an all-solid model the Rust solver does not take", () => {
     kind: "kinematic",
     referencePoint: 99,
     nodes: [tetNodes[0].id],
-  } as unknown as NonNullable<SolveModel["couplings"]>[number];
+  } as unknown as NonNullable<VolumeSolveModel["couplings"]>[number];
   const solid = payload({
     nodes: tetNodes,
     elements: tetElements,

@@ -14,7 +14,7 @@ import {
   unheldBodiesMessage,
 } from "../../src/lib/solve/rigidBody.ts";
 import { buildCoupledEngineInputs } from "../../src/lib/solve/coupled.ts";
-import { routeSolve } from "../../src/lib/solve/route.ts";
+import { routeVolume } from "../../src/lib/solve/route.ts";
 import { loadFem } from "../support/wasm.mjs";
 
 let fem = null;
@@ -523,7 +523,7 @@ describe("a body marked Shell, idealised at solve time", () => {
       .filter(predicate)
       .flatMap((n) => dofs.map((dof) => ({ nodeId: n.id, dof })));
   const message = (model) => {
-    const route = routeSolve(model);
+    const route = routeVolume(model);
     expect(route.path).toBe("auto-shell");
     return unheldBodiesMessage(
       fem,

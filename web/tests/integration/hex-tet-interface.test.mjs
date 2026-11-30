@@ -12,7 +12,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { buildVertexIndexer } from "../../src/lib/solveMeshPacking.ts";
 import { solveSolidInRust } from "../../src/lib/solve/amg.ts";
 import { optimizeSolidInRust } from "../../src/lib/solve/topOptRust.ts";
-import { routeSolve } from "../../src/lib/solve/route.ts";
+import { routeVolume } from "../../src/lib/solve/route.ts";
 import { loadFem } from "../support/wasm.mjs";
 
 let fem;
@@ -168,7 +168,7 @@ describe("hex/tet interface through the app's solid solve", () => {
       (slot) => model.elements[1].nodeIds[slot],
     );
     expect(() =>
-      routeSolve({
+      routeVolume({
         ...model,
         constraints: [],
         loads: [],

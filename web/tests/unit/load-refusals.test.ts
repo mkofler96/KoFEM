@@ -15,7 +15,7 @@ import type {
   Material,
   Node,
   Property,
-  SolveModel,
+  VolumeSolveModel,
   SurfaceLoad,
   TopOptPayload,
 } from "../../src/workers/solverTypes";
@@ -94,8 +94,9 @@ const properties: Property[] = [
   { id: 3, materialId: 1, thickness: 0.1 },
 ];
 
-function solid(surfaceLoads: SurfaceLoad[]): SolveModel {
+function solid(surfaceLoads: SurfaceLoad[]): VolumeSolveModel {
   return {
+    kind: "volume",
     nodes: [...cubeNodes, ...sideNodes],
     elements: [...cubeTets, sideTet],
     materials: [steel],
@@ -107,14 +108,14 @@ function solid(surfaceLoads: SurfaceLoad[]): SolveModel {
 }
 
 // The same surface load on every route the static solve takes.
-function everyRoute(surfaceLoads: SurfaceLoad[]): [string, SolveModel][] {
+function everyRoute(surfaceLoads: SurfaceLoad[]): [string, VolumeSolveModel][] {
   const base = solid(surfaceLoads);
   const coupling = {
     name: "c",
     kind: "kinematic",
     referencePoint: 99,
     nodes: at(4, 5, 6, 7),
-  } as unknown as NonNullable<SolveModel["couplings"]>[number];
+  } as unknown as NonNullable<VolumeSolveModel["couplings"]>[number];
   return [
     ["solid", base],
     [
@@ -192,7 +193,8 @@ test("a shell model refuses a surface load on a facet that is not in the mesh", 
     { id: 1, type: "CTRIA3", nodeIds: [11, 12, 13], propertyId: 3 },
     { id: 2, type: "CTRIA3", nodeIds: [11, 13, 14], propertyId: 3 },
   ];
-  const model: SolveModel = {
+  const model: VolumeSolveModel = {
+    kind: "volume",
     nodes: quadNodes,
     elements: facets,
     materials: [steel],

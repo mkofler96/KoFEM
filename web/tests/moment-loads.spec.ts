@@ -254,6 +254,7 @@ test("solve worker completes when loads include a moment (Mz)", async ({
       }
     ).__kofem;
     return kofem.sendToWorker("solve", {
+      kind: "volume",
       solverMethod: "gauss-seidel",
       nodes: freshState.nodes,
       elements: freshState.elements,

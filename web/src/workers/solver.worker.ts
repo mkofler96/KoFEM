@@ -31,20 +31,22 @@ import type {
 } from "../wasm/pkg/kofem_wasm.js";
 import type { CgLimitProgress } from "../lib/solve/contracts.js";
 import type { ContactResult } from "../lib/contact.js";
-import type {
-  ParseStepPayload,
-  SplitGeometryPayload,
-  BooleanGeometryPayload,
-  RepairHingesPayload,
-  SplitConeTipsPayload,
-  RemoveFacesPayload,
-  VolumeMeshPayload,
-  PlaneBasisPayload,
-  SolveModel,
-  SolvePayload,
-  TopOptPayload,
+import {
+  type ParseStepPayload,
+  type SplitGeometryPayload,
+  type BooleanGeometryPayload,
+  type RepairHingesPayload,
+  type SplitConeTipsPayload,
+  type RemoveFacesPayload,
+  type VolumeMeshPayload,
+  type PlaneBasisPayload,
+  type PlaneSolvePayload,
+  type SolveModel,
+  type SolvePayload,
+  type TopOptPayload,
+  type VolumeSolvePayload,
+  unknownSolveModelKind,
 } from "./solverTypes.js";
-import type { PlaneSolveInput } from "../lib/solve/planeRust.js";
 import {
   thinWallFindings,
   type ThinWallCheckInput,
@@ -68,7 +70,12 @@ import {
   mapMixedStress,
   type SolveLog,
 } from "../lib/solve/coupled.js";
-import { routeSolve, routeTopOpt, topOptStartLog } from "../lib/solve/route.js";
+import {
+  routePlane,
+  routeTopOpt,
+  routeVolume,
+  topOptStartLog,
+} from "../lib/solve/route.js";
 import { buildShellEngineInputs } from "../lib/solve/shell.js";
 import { solveShellInRust } from "../lib/solve/shellRust.js";
 import {
@@ -80,12 +87,14 @@ import {
   type MixedPreconditionerName,
 } from "../lib/solve/coupledRust.js";
 import {
-  amgUnavailableReason,
   isSolverMethod,
+  modelAmgReason,
+  PLANE_PRECONDITIONER,
   preconditionerNotice,
   solveCoupledSolidInRust,
   solvePreconditioner,
   solveSolidInRust,
+  type Preconditioner,
   type SolverMethod,
 } from "../lib/solve/amg.js";
 import { constraintTieCount } from "../lib/tie.js";
@@ -637,7 +646,7 @@ function logTo(id: number): SolveLog {
 // payload and stays the test oracle (tests/integration/shell-rust.test.mjs).
 function solveShell(
   inputs: Parameters<typeof solveShellInRust>[1],
-  payload: SolvePayload,
+  payload: VolumeSolvePayload,
   log: SolveLog,
   supports: SupportOwners,
 ) {
@@ -655,11 +664,16 @@ function solveShell(
 // triangles: the store's mesh, whose nodes are the vertices, so a quadratic
 // solve's midpoint displacements stay in the solve. Its reactions are in the
 // plane's (u, v) and have no moments to report; the log states them.
-async function handlePlaneSolve(
-  id: number,
-  plane: PlaneSolveInput,
-  payload: SolvePayload,
-) {
+async function handlePlaneSolve(id: number, payload: PlaneSolvePayload) {
+  routePlane(payload);
+  const requested = requestedSolver(payload);
+  postPreconditionerNotice(
+    id,
+    requested,
+    PLANE_PRECONDITIONER,
+    modelAmgReason(payload),
+  );
+  const { plane } = payload;
   const log = logTo(id);
   const result = await solvePlaneInRust(
     { PlaneModel, PlaneSettings },
@@ -683,7 +697,7 @@ async function handlePlaneSolve(
 // Mises surface stress per element — so the store and viewport consume it
 // unchanged. The DKT facet is linear and the shell solver applies no tie, so
 // routeSolve refuses element order 2 and ties before this runs.
-async function handleShellSolve(id: number, payload: SolvePayload) {
+async function handleShellSolve(id: number, payload: VolumeSolvePayload) {
   const { nodes, elements } = payload;
   const inputs = buildShellEngineInputs(payload);
 
@@ -719,12 +733,12 @@ async function handleShellSolve(id: number, payload: SolvePayload) {
 // the same inputs and stays the test oracle (tests/integration/coupled-rust.test.mjs).
 function solveMixed(
   inputs: Parameters<typeof solveCoupledInRust>[1],
-  payload: SolvePayload,
+  payload: VolumeSolvePayload,
   log: SolveLog,
   supports: SupportOwners,
 ) {
   const preconditioner: MixedPreconditionerName =
-    requestedSolver(payload) === "amg" && amgReason(payload) === null
+    requestedSolver(payload) === "amg" && modelAmgReason(payload) === null
       ? "amg"
       : "incomplete-cholesky";
   return solveCoupledInRust(
@@ -744,7 +758,7 @@ function solveMixed(
 // inputs. The mixed solve is linear tets + DKT facets: routeSolve refuses
 // element order 2 on a model with shells, and an all-solid coupled model the
 // Rust solid solve does not take.
-async function handleMixedSolve(id: number, payload: SolvePayload) {
+async function handleMixedSolve(id: number, payload: VolumeSolvePayload) {
   const inp = buildCoupledEngineInputs(payload, logTo(id));
   refuseUnheldBodies(coupledRigidBodyInput(payload, inp), payload);
 
@@ -754,7 +768,7 @@ async function handleMixedSolve(id: number, payload: SolvePayload) {
   });
   const order = elementOrderOf(payload);
   const hasShells = inp.shellElements.length > 0;
-  const reason = amgReason(payload);
+  const reason = modelAmgReason(payload);
   if (!hasShells && reason !== null) throw new Error(solidModelRefusal(reason));
   const supports = coupledSupportOwners(payload, inp.model);
   const result = hasShells
@@ -788,7 +802,7 @@ async function handleMixedSolve(id: number, payload: SolvePayload) {
 // when neither applies.
 async function handleAutoShellSolve(
   id: number,
-  payload: SolvePayload,
+  payload: VolumeSolvePayload,
   shellBodyIds: Set<number>,
 ): Promise<void> {
   // The auto-shell progress lines have always gone to the shared log (id 0).
@@ -838,21 +852,10 @@ function requestedSolver(payload: SolvePayload): SolverMethod {
   return payload.solverMethod;
 }
 
-// Why AMG does not apply to this request, or null when it does.
-function amgReason(payload: SolvePayload): string | null {
-  return amgUnavailableReason({
-    elements: payload.elements,
-    properties: payload.properties,
-    elementOrder: elementOrderOf(payload),
-    couplingCount: (payload.couplings ?? []).length,
-    plane: payload.plane,
-  });
-}
-
 // All-solid static solve in Rust with the chosen preconditioner, with tie
 // connections applied: node-merge ties welded, constraint ties eliminated.
 // routeSolve has refused a model the Rust solver does not take.
-async function handleSolidSolve(id: number, payload: SolvePayload) {
+async function handleSolidSolve(id: number, payload: VolumeSolvePayload) {
   const { nodes, elements } = payload;
   // FE polynomial order, chosen in the frontend (Solver settings). Order 2
   // (quadratic / second-order) adds edge-midpoint DOFs that resolve bending
@@ -862,7 +865,7 @@ async function handleSolidSolve(id: number, payload: SolvePayload) {
   // vertex Dirichlet BCs to the new edge DOFs so clamped/prescribed faces
   // stay fully constrained. Defaults to 1 (linear) when the payload omits it.
   const order = elementOrderOf(payload);
-  const reason = amgReason(payload);
+  const reason = modelAmgReason(payload);
   if (reason !== null) throw new Error(solidModelRefusal(reason));
   const constraintTies = constraintTieCount(payload.tieGroups);
   const tied = weldTies(
@@ -930,31 +933,61 @@ function refuseUnheldBodies(
 // The Solve panel's pre-check: the refusal the solve would make for a loose
 // body, or null, on the model the route solves.
 function rigidBodyCheck(model: SolveModel): string | null {
-  if (model.plane)
-    return checkPlaneLoadCase({ PlaneModel, PlaneSettings }, model.plane);
-  // The builders' progress lines are the solve's to report, not the check's.
-  const quiet: SolveLog = () => undefined;
-  return unheldBodiesMessage(
-    { freeRigidMotions },
-    routedRigidBodyInput(model, routeSolve(model), quiet),
-    model.properties,
-  );
+  switch (model.kind) {
+    case "plane":
+      return checkPlaneLoadCase({ PlaneModel, PlaneSettings }, model.plane);
+    case "volume": {
+      // The builders' progress lines are the solve's to report, not the check's.
+      const quiet: SolveLog = () => undefined;
+      return unheldBodiesMessage(
+        { freeRigidMotions },
+        routedRigidBodyInput(model, routeVolume(model), quiet),
+        model.properties,
+      );
+    }
+    default:
+      return unknownSolveModelKind("rigid-body check", model);
+  }
 }
 
 async function handleSolve(id: number, payload: SolvePayload) {
-  const reason = amgReason(payload);
-  const route = routeSolve(payload);
+  switch (payload.kind) {
+    case "plane":
+      await handlePlaneSolve(id, payload);
+      return;
+    case "volume":
+      await handleVolumeSolve(id, payload);
+      return;
+    default:
+      unknownSolveModelKind("solve", payload);
+  }
+}
+
+// The solve log's line when the chosen method is not the one the solve uses.
+function postPreconditionerNotice(
+  id: number,
+  requested: SolverMethod,
+  used: Preconditioner,
+  amgReason: string | null,
+) {
+  const notice = preconditionerNotice(requested, used, amgReason);
+  if (notice !== null) self.postMessage({ id, log: notice });
+}
+
+async function handleVolumeSolve(id: number, payload: VolumeSolvePayload) {
+  const reason = modelAmgReason(payload);
+  const route = routeVolume(payload);
   // The coupled and auto-shell routes check the model they build, where the
   // shells are joined to the solids (handleMixedSolve, handleAutoShellSolve).
   if (route.path === "solid" || route.path === "shell")
     refuseUnheldBodies(modelRigidBodyInput(payload), payload);
   const requested = requestedSolver(payload);
-  const notice = preconditionerNotice(
+  postPreconditionerNotice(
+    id,
     requested,
     solvePreconditioner(requested, route, reason, payload.elements),
     reason,
   );
-  if (notice !== null) self.postMessage({ id, log: notice });
   switch (route.path) {
     case "shell":
       await handleShellSolve(id, payload);
@@ -967,9 +1000,6 @@ async function handleSolve(id: number, payload: SolvePayload) {
       return;
     case "solid":
       await handleSolidSolve(id, payload);
-      return;
-    case "plane":
-      await handlePlaneSolve(id, route.plane, payload);
       return;
     default: {
       // Compile-time exhaustiveness: a new route without a case fails to build.

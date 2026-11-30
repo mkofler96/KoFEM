@@ -4,7 +4,7 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { buildCantilever } from "./fixtures/cantilever";
-import type { SolveModel } from "../src/workers/solverTypes";
+import type { VolumeModelData } from "../src/workers/solverTypes";
 
 type Fields = { displacements: number[]; vonMises: number[] };
 type Outcome = { fields: Fields } | { error: string };
@@ -25,7 +25,7 @@ type TestWindow = Window & {
 async function startSolve(
   page: Page,
   cap: number,
-  model: SolveModel = buildCantilever(),
+  model: VolumeModelData = buildCantilever(),
   solverMethod: "amg" | "gauss-seidel" = "gauss-seidel",
 ) {
   await page.evaluate(
@@ -34,6 +34,7 @@ async function startSolve(
       delete scope.__cgOutcome;
       scope.__kofem
         .sendToWorker("solve", {
+          kind: "volume",
           ...model,
           solverMethod,
           cgIterationLimit: cap,
@@ -88,6 +89,7 @@ test("CG pauses, resumes repeatedly without changing results, and stops explicit
   await page.waitForFunction(() => Boolean((window as TestWindow).__kofem));
   const baseline = await page.evaluate(async (model) => {
     const result = await (window as TestWindow).__kofem.sendToWorker("solve", {
+      kind: "volume",
       ...model,
       solverMethod: "gauss-seidel",
     });
@@ -183,8 +185,8 @@ test("CG pauses, resumes repeatedly without changing results, and stops explicit
   await expect(dialog).toBeHidden();
 });
 
-function shellModel(coupled: boolean): SolveModel {
-  const model: SolveModel = {
+function shellModel(coupled: boolean): VolumeModelData {
+  const model: VolumeModelData = {
     nodes: [],
     elements: [],
     materials: buildCantilever().materials,
@@ -259,7 +261,7 @@ for (const path of ["shell", "coupled"] as const) {
     const baseline = await page.evaluate(async (model) => {
       const result = await (window as TestWindow).__kofem.sendToWorker(
         "solve",
-        { ...model, solverMethod: "gauss-seidel" },
+        { kind: "volume", ...model, solverMethod: "gauss-seidel" },
       );
       return {
         displacements: Array.from(result.displacements),
@@ -284,13 +286,13 @@ for (const path of ["shell", "coupled"] as const) {
 
 // A linear-tet cantilever (40×4×4 cubes, six tets each, ~3000 DOFs): large
 // enough that AMG builds a real hierarchy and needs more than a few iterations.
-function tetBeam(): SolveModel {
+function tetBeam(): VolumeModelData {
   const nx = 40,
     ny = 4,
     nz = 4;
   const id = (ix: number, iy: number, iz: number) =>
     ix + (nx + 1) * (iy + (ny + 1) * iz);
-  const model: SolveModel = {
+  const model: VolumeModelData = {
     nodes: [],
     elements: [],
     materials: buildCantilever().materials,
@@ -348,6 +350,7 @@ test("AMG solve logs progress, asks to continue, resumes to identical fields and
   const model = tetBeam();
   const baseline = await page.evaluate(async (model) => {
     const result = await (window as TestWindow).__kofem.sendToWorker("solve", {
+      kind: "volume",
       ...model,
       solverMethod: "amg",
     });

@@ -9,7 +9,7 @@ import { expect, test } from "bun:test";
 import type {
   Element,
   Node,
-  SolveModel,
+  VolumeSolveModel,
   TopOptPayload,
 } from "../../src/workers/solverTypes";
 import type { ContactDefinition } from "../../src/lib/contact";
@@ -38,7 +38,8 @@ const contact: ContactDefinition = {
   facesA: [{ nodeIds: [1, 2, 3] }],
   facesB: [{ nodeIds: [1, 2, 4] }],
 };
-const base: SolveModel = {
+const base: VolumeSolveModel = {
+  kind: "volume",
   nodes,
   elements: [tet],
   materials: [
@@ -61,7 +62,7 @@ test("a solid model with contact routes to the solid solve", () => {
 });
 
 test("a mixed shell and solid model refuses a contact by name", () => {
-  const model: SolveModel = {
+  const model: VolumeSolveModel = {
     ...base,
     elements: [tet, tri],
     properties: [...base.properties, shellProperty],
@@ -70,7 +71,7 @@ test("a mixed shell and solid model refuses a contact by name", () => {
 });
 
 test("a model with a coupling refuses a contact", () => {
-  const model: SolveModel = {
+  const model: VolumeSolveModel = {
     ...base,
     couplings: [
       {
@@ -79,13 +80,13 @@ test("a model with a coupling refuses a contact", () => {
         faces: [{ nodeIds: [1, 2, 3] }],
         refPoint: [0, 0, 0],
       },
-    ] as unknown as SolveModel["couplings"],
+    ] as unknown as VolumeSolveModel["couplings"],
   };
   expect(() => routeSolve(model)).toThrow(/contact "Contact1".*solid/i);
 });
 
 test("a body solved as a shell refuses a contact", () => {
-  const model: SolveModel = {
+  const model: VolumeSolveModel = {
     ...base,
     properties: [
       { id: 1, materialId: 1, discretization: "shell", thickness: 1 },

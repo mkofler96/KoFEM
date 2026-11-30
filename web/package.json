@@ -16,7 +16,7 @@
     "prebuild:dev": "bun run wasm:prepare && bun run dataset:fetch",
     "build:dev": "tsc && vite build --mode development",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests/types",
     "lint": "eslint src tests eslint-rules",
     "format": "prettier --write src tests eslint-rules eslint.config.js playwright.config.ts playwright.capture.config.ts playwright.docker.config.ts \"../*.md\" \"../.github/**/*.md\"",
     "format:check": "prettier --check src tests eslint-rules eslint.config.js playwright.config.ts playwright.capture.config.ts playwright.docker.config.ts \"../*.md\" \"../.github/**/*.md\"",

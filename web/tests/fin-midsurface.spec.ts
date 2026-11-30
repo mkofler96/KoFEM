@@ -170,6 +170,7 @@ test("mesh-time auto-shell: the fin is stored as a mid-surface shell mesh @pipel
     for (const n of tip)
       loads.push({ nodeId: n.id, dof: 1, value: 500 / tip.length });
     const result = (await win.__kofem.sendToWorker("solve", {
+      kind: "volume",
       // The app's default solver: AMG takes mixed shell/solid models.
       solverMethod: "amg",
       nodes: state.nodes,

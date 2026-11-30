@@ -3,16 +3,21 @@
 
 // A 2D model (KOF-520) routes to the plane solve (planeRust.ts), which takes
 // the model's own triangulation, edge loads and edge supports and nothing
-// else: a 3D element, load or support, a coupling, a tie, a contact, a
-// temperature change or large deformation is refused by name rather than
-// left out of the solve.
+// else. A 3D element, load or support cannot be on a 2D model at all
+// (KOF-533, tests/types/solve-model.test-d.ts); a coupling, a tie, a contact,
+// a temperature change or large deformation, which the user can set on any
+// model, is refused by name rather than left out of the solve.
 
 import { expect, test } from "bun:test";
-import type { SolveModel } from "../../src/workers/solverTypes";
+import type {
+  Material,
+  PlaneSolveModel,
+  VolumeSolveModel,
+} from "../../src/workers/solverTypes";
 import type { PlaneSolveInput } from "../../src/lib/solve/planeRust";
 import { routeSolve } from "../../src/lib/solve/route";
 import {
-  amgUnavailableReason,
+  modelAmgReason,
   preconditionerNotice,
   solvePreconditioner,
 } from "../../src/lib/solve/amg";
@@ -36,44 +41,58 @@ const plane: PlaneSolveInput = {
   loads: [{ group: 2, kind: "pressure", pressure: 1 }],
 };
 
-const base: SolveModel = {
-  nodes: [],
-  elements: [],
-  materials: [
-    { id: 1, name: "Steel", young: 210000, poisson: 0.3, density: 7.85e-9 },
-  ],
+const steel: Material = {
+  id: 1,
+  name: "Steel",
+  young: 210000,
+  poisson: 0.3,
+  density: 7.85e-9,
+  law: "linearElastic",
+};
+
+const base: PlaneSolveModel = {
+  kind: "plane",
+  materials: [steel],
   properties: [],
-  constraints: [],
-  loads: [],
   plane,
 };
 
+// One linear tetrahedron, held at its base and pulled at its tip.
+const tet: VolumeSolveModel = {
+  kind: "volume",
+  nodes: [
+    { id: 1, x: 0, y: 0, z: 0 },
+    { id: 2, x: 1, y: 0, z: 0 },
+    { id: 3, x: 0, y: 1, z: 0 },
+    { id: 4, x: 0, y: 0, z: 1 },
+  ],
+  elements: [{ id: 1, type: "CTETRA", nodeIds: [1, 2, 3, 4], propertyId: 1 }],
+  materials: [steel],
+  properties: [{ id: 1, materialId: 1 }],
+  constraints: [1, 2, 3].flatMap((nodeId) =>
+    [0, 1, 2].map((dof) => ({ nodeId, dof })),
+  ),
+  loads: [{ nodeId: 4, dof: 2, value: 1 }],
+  elementOrder: 1,
+};
+
 test("a 2D model routes to the plane solve", () => {
-  expect(routeSolve(base)).toEqual({ path: "plane", plane });
+  expect(routeSolve(base)).toEqual({ path: "plane" });
 });
 
-test("a 2D model with 3D elements, loads or supports is refused", () => {
-  const withElements: SolveModel = {
-    ...base,
-    nodes: [
-      { id: 1, x: 0, y: 0, z: 0 },
-      { id: 2, x: 1, y: 0, z: 0 },
-      { id: 3, x: 0, y: 1, z: 0 },
-      { id: 4, x: 0, y: 0, z: 1 },
-    ],
-    elements: [{ id: 1, type: "CTETRA", nodeIds: [1, 2, 3, 4], propertyId: 1 }],
-  };
-  expect(() => routeSolve(withElements)).toThrow(/2D model.*3D elements/);
-  const withLoad: SolveModel = {
-    ...base,
-    loads: [{ nodeId: 1, dof: 0, value: 1 }],
-  };
-  expect(() => routeSolve(withLoad)).toThrow(/2D model.*3D elements/);
+test("a 3D model routes by its elements, never to the plane solve", () => {
+  expect(routeSolve(tet)).toEqual({ path: "solid" });
+  expect(
+    routeSolve({
+      ...tet,
+      elements: [{ id: 1, type: "CTRIA3", nodeIds: [1, 2, 3], propertyId: 1 }],
+    }),
+  ).toEqual({ path: "shell" });
 });
 
 test("a 2D model refuses couplings, ties, contacts, temperature and large deformation", () => {
   const faces = [{ nodeIds: [1, 2, 3] }];
-  const refusals: [Partial<SolveModel>, RegExp][] = [
+  const refusals: [Partial<PlaneSolveModel>, RegExp][] = [
     [
       {
         couplings: [
@@ -106,21 +125,22 @@ test("a 2D model refuses couplings, ties, contacts, temperature and large deform
 
 test("the plane solve uses incomplete Cholesky and says why AMG is not used", () => {
   const route = routeSolve(base);
-  const reason = amgUnavailableReason({
-    elements: base.elements,
-    properties: base.properties,
-    elementOrder: 1,
-    couplingCount: 0,
-    plane: base.plane,
-  });
+  const reason = modelAmgReason(base);
   expect(reason).toMatch(/2D/);
-  expect(solvePreconditioner("amg", route, reason, base.elements)).toBe(
+  expect(solvePreconditioner("amg", route, reason, [])).toBe(
     "incomplete-cholesky",
   );
-  expect(
-    solvePreconditioner("gauss-seidel", route, reason, base.elements),
-  ).toBe("incomplete-cholesky");
+  expect(solvePreconditioner("gauss-seidel", route, reason, [])).toBe(
+    "incomplete-cholesky",
+  );
   expect(preconditionerNotice("amg", "incomplete-cholesky", reason)).toMatch(
     /2D/,
+  );
+});
+
+test("a 3D model's AMG reason is the solid solver's", () => {
+  expect(modelAmgReason(tet)).toBeNull();
+  expect(modelAmgReason({ ...tet, elementOrder: 3 })).toMatch(
+    /linear and quadratic/,
   );
 });

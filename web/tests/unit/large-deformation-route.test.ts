@@ -11,7 +11,7 @@ import { expect, test } from "bun:test";
 import type {
   Element,
   Node,
-  SolveModel,
+  VolumeSolveModel,
   TopOptPayload,
 } from "../../src/workers/solverTypes";
 import type { TieDefinition, TieMethod } from "../../src/lib/tie";
@@ -36,7 +36,8 @@ const tri: Element = {
   nodeIds: [1, 2, 3],
   propertyId: 2,
 };
-const base: SolveModel = {
+const base: VolumeSolveModel = {
+  kind: "volume",
   nodes,
   elements: [tet],
   materials: [
@@ -60,7 +61,7 @@ const shellProperty = {
   discretization: "shell" as const,
   thickness: 1,
 };
-const withShells = (elements: Element[]): SolveModel => ({
+const withShells = (elements: Element[]): VolumeSolveModel => ({
   ...base,
   elements,
   properties: [...base.properties, shellProperty],

@@ -18,7 +18,7 @@ import type {
   Element,
   Node,
   Property,
-  SolveModel,
+  VolumeSolveModel,
 } from "../../workers/solverTypes.js";
 import type { ShellMesh } from "./contracts.js";
 import { coupledMaterials } from "../coupledMaterials.js";
@@ -189,7 +189,7 @@ function shellBodiesMarked(shellBodyIds: Set<number>): string {
 // A Shell body is never solved as solid, so a model the idealisation cannot
 // take is refused with the reason (KOF-352).
 function tetShellizeInput(
-  payload: SolveModel,
+  payload: VolumeSolveModel,
   shellBodyIds: Set<number>,
 ): {
   tetElements: Element[];
@@ -537,7 +537,7 @@ export interface AutoCoupledSolve {
 // idealised (tetShellizeInput) or a body is marked Shell but carries no
 // detectable thin wall.
 export function prepareAutoCoupledSolve(
-  payload: SolveModel,
+  payload: VolumeSolveModel,
   shellBodyIds: Set<number>,
   log: SolveLog,
 ): AutoCoupledSolve | null {
@@ -755,7 +755,7 @@ export interface PureShellSolve {
 // is never silently ignored — and when the model has a tie, which the shell
 // solver cannot apply.
 export function preparePureShellSolve(
-  payload: SolveModel,
+  payload: VolumeSolveModel,
   shellBodyIds: Set<number>,
   log: SolveLog,
 ): PureShellSolve {
@@ -928,7 +928,7 @@ export type AutoShellSolve =
 // the body and the reason when neither applies — a Shell body is never solved
 // as solid (KOF-352).
 export function prepareAutoShellSolve(
-  payload: SolveModel,
+  payload: VolumeSolveModel,
   shellBodyIds: Set<number>,
   log: SolveLog,
 ): AutoShellSolve {

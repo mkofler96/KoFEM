@@ -9,7 +9,7 @@
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
-import type { SolveModel } from "../src/workers/solverTypes";
+import type { VolumeModelData } from "../src/workers/solverTypes";
 
 interface StoreWindow {
   __kofemStore: {
@@ -143,11 +143,11 @@ interface WorkerWindow {
 // A linear-tet cantilever 1 × 0.1 × 0.1 m, clamped at x = 0, its tip face
 // coupled kinematically to a reference point that carries a force and a
 // moment.
-function coupledTetBeam(): SolveModel {
+function coupledTetBeam(): VolumeModelData {
   const [nx, ny, nz] = [10, 2, 2];
   const id = (ix: number, iy: number, iz: number) =>
     ix + (nx + 1) * (iy + (ny + 1) * iz);
-  const model: SolveModel = {
+  const model: VolumeModelData = {
     nodes: [],
     elements: [],
     materials: [
@@ -227,7 +227,7 @@ test("a solid model with a coupling solves with AMG and matches Gauss–Seidel",
           (
             await (window as unknown as WorkerWindow).__kofem.sendToWorker(
               "solve",
-              { ...model, solverMethod },
+              { kind: "volume", ...model, solverMethod },
             )
           ).displacements,
         ),

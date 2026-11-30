@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { buildVertexIndexer } from "../../src/lib/solveMeshPacking.ts";
 import { buildSolidEngineInputs } from "../../src/lib/solve/solid.ts";
-import { routeSolve } from "../../src/lib/solve/route.ts";
+import { routeVolume } from "../../src/lib/solve/route.ts";
 import {
   amgUnavailableReason,
   solvePreconditioner,
@@ -323,13 +323,13 @@ describe("wall bracket: Rust AMG against MFEM", () => {
 
     // With Gauss–Seidel chosen, a solid model solves with it, couplings
     // included; shells and bodies solved as shells take the shell and coupled
-    // solvers' incomplete Cholesky (KOF-461). The choice follows routeSolve, so
+    // solvers' incomplete Cholesky (KOF-461). The choice follows the route, so
     // the two cannot drift.
     const fallbackFor = (over) => {
       const routed = { ...model, ...over };
       return solvePreconditioner(
         "gauss-seidel",
-        routeSolve(routed),
+        routeVolume(routed),
         amgUnavailableReason({
           elements: routed.elements,
           properties: routed.properties,
