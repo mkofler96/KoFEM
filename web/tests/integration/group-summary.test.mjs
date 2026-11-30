@@ -46,33 +46,39 @@ function expectClose(value, expected) {
 
 describe("groupArea", () => {
   test("is the status bar's area of the picked face", () => {
-    const area = groupArea([entry(1, 7)], cadFaces);
+    const area = groupArea([entry(1, 7)], cadFaces, null);
     expect(area.state).toBe("measured");
     expectClose(area.area, cadFaces[6].area);
     expectClose(area.area, plateArea);
   });
 
   test("adds the faces of a group", () => {
-    const area = groupArea([entry(1, 7), entry(2, 5)], cadFaces);
+    const area = groupArea([entry(1, 7), entry(2, 5)], cadFaces, null);
     expectClose(area.area, plateArea + holeArea);
     expect(area.repeated).toEqual([]);
   });
 
   test("counts a face picked twice once and names it", () => {
-    const area = groupArea([entry(1, 5), entry(2, 7), entry(3, 5)], cadFaces);
+    const area = groupArea(
+      [entry(1, 5), entry(2, 7), entry(3, 5)],
+      cadFaces,
+      null,
+    );
     expectClose(area.area, plateArea + holeArea);
     expect(area.repeated).toEqual([5]);
   });
 
   test("is not measured without geometry, nor on a point", () => {
-    expect(groupArea([entry(1, 7)], null)).toEqual({ state: "noGeometry" });
-    expect(groupArea([entry(1, 7, "point")], cadFaces)).toEqual({
+    expect(groupArea([entry(1, 7)], null, null)).toEqual({
+      state: "noGeometry",
+    });
+    expect(groupArea([entry(1, 7, "point")], cadFaces, null)).toEqual({
       state: "unmeasured",
     });
   });
 
   test("is empty without a selection", () => {
-    expect(groupArea([], cadFaces)).toEqual({ state: "empty" });
+    expect(groupArea([], cadFaces, null)).toEqual({ state: "empty" });
   });
 });
 
@@ -91,6 +97,7 @@ describe("loadFigures", () => {
       group({ kind: "force", components: [0, 0, -100] }),
       cadFaces,
       [],
+      null,
     );
     expect(figures.kind).toBe("force");
     expect(figures.axes).toBe(1);
@@ -107,6 +114,7 @@ describe("loadFigures", () => {
       }),
       cadFaces,
       [],
+      null,
     );
     expectClose(figures.value.total, 2 * 2 * plateArea);
     expect(figures.value.pressure).toBe(2);
@@ -117,6 +125,7 @@ describe("loadFigures", () => {
       group({ dof: 1, totalForce: -50 }),
       cadFaces,
       [],
+      null,
     );
     expectClose(figures.value.total, 50);
   });
@@ -130,6 +139,7 @@ describe("loadFigures", () => {
       }),
       cadFaces,
       [],
+      null,
     );
     expect(figures.value).toEqual({ each: 1000, applied: 2, total: 2000 });
   });
@@ -143,6 +153,7 @@ describe("loadFigures", () => {
       }),
       cadFaces,
       [],
+      null,
     );
     expect(figures.value).toEqual({ each: 1000, applied: 1, total: 1000 });
   });
@@ -154,6 +165,7 @@ describe("loadFigures", () => {
       group({ kind: "moment", components: [500, 0, 0], faces: [refPoint] }),
       cadFaces,
       [{ refNodeId: 99 }],
+      null,
     );
     expect(figures.value).toEqual({ each: 500, applied: 1, total: 500 });
   });
@@ -163,6 +175,7 @@ describe("loadFigures", () => {
       group({ kind: "moment", components: [0, 0, 1000], faces: [] }),
       cadFaces,
       [],
+      null,
     );
     expect(figures.area).toEqual({ state: "empty" });
     expect(figures.value).toBeNull();
@@ -173,7 +186,113 @@ describe("loadFigures", () => {
       group({ kind: "force", components: [0, 0, 0] }),
       cadFaces,
       [],
+      null,
     );
     expect(figures.value).toBeNull();
+  });
+});
+
+// KOF-523: a group on a 2D body acts on the section's edges (lib/planeCards),
+// measured by the Rust module's sectionEdgeLength, and a load is spread over
+// edge length × thickness, as the plane solve spreads it.
+describe("a group on a 2D body", () => {
+  // A 2 × 1 mm rectangle on the top face 7 of a 5 mm plate; the x = 2 side
+  // (face 2) meshed as two segments.
+  const plane = {
+    context: {
+      section: {
+        frame: {
+          origin: [0, 0, 5],
+          u: [1, 0, 0],
+          v: [0, 1, 0],
+          normal: [0, 0, 1],
+        },
+        edges: [
+          { a: 0, b: 1, face: 1 },
+          { a: 1, b: 4, face: 2 },
+          { a: 4, b: 2, face: 2 },
+          { a: 2, b: 3, face: 3 },
+          { a: 3, b: 0, face: 4 },
+        ],
+      },
+      thickness: 5,
+    },
+    nodes: [
+      { id: 0, x: 0, y: 0, z: 5 },
+      { id: 1, x: 2, y: 0, z: 5 },
+      { id: 2, x: 2, y: 1, z: 5 },
+      { id: 3, x: 0, y: 1, z: 5 },
+      { id: 4, x: 2, y: 0.4, z: 5 },
+    ],
+  };
+
+  test("its length is the section edges' on its faces, not a CAD area", () => {
+    const area = groupArea([entry(1, 2), entry(2, 3)], cadFaces, plane);
+    expect(area.state).toBe("edges");
+    expectClose(area.length, 3);
+    expect(area.thickness).toBe(5);
+  });
+
+  test("needs no CAD geometry: the 2D mesh is measured", () => {
+    expect(groupArea([entry(1, 2)], null, plane).state).toBe("edges");
+  });
+
+  test("a force is spread over edge length × thickness", () => {
+    const figures = loadFigures(
+      {
+        id: 1,
+        name: "Pull",
+        kind: "force",
+        dof: 0,
+        totalForce: 0,
+        components: [10_000, 0, 0],
+        faces: [entry(1, 2)],
+      },
+      null,
+      [],
+      plane,
+    );
+    expectClose(figures.value.total, 10_000);
+    expectClose(figures.value.meanTraction, 10_000 / (1 * 5));
+  });
+
+  test("a pressure pushes with pressure × edge length × thickness", () => {
+    const figures = loadFigures(
+      {
+        id: 1,
+        name: "Push",
+        kind: "pressure",
+        dof: 0,
+        totalForce: 2,
+        faces: [entry(1, 1)],
+      },
+      null,
+      [],
+      plane,
+    );
+    expectClose(figures.value.total, 2 * 2 * 5);
+  });
+
+  test("before the 2D mesh, and on a face off the section, nothing is measured", () => {
+    const unmeshed = {
+      ...plane,
+      context: {
+        ...plane.context,
+        section: { ...plane.context.section, edges: null },
+      },
+    };
+    expect(groupArea([entry(1, 2)], cadFaces, unmeshed)).toEqual({
+      state: "unmeshed",
+    });
+    expect(groupArea([entry(1, 7)], cadFaces, plane)).toEqual({
+      state: "noEdge",
+    });
+  });
+
+  test("a 2D model without a usable plane is not measured as 3D", () => {
+    const noPlane = { ...plane, context: { section: null, thickness: null } };
+    expect(groupArea([entry(1, 7)], cadFaces, noPlane)).toEqual({
+      state: "noPlane",
+    });
   });
 });

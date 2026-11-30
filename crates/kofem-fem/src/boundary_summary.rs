@@ -185,3 +185,39 @@ pub fn pressure_summary(
         total: area.map(|area| pressure * area),
     }))
 }
+
+/// The length (mm) of the 2D section edges a group on a 2D body acts on
+/// (KOF-523): `segments` holds [ax, ay, az, bx, by, bz] per edge, each edge
+/// once. The plane solve spreads a load over this length times the thickness.
+///
+/// # Errors
+/// [`FemError::BoundarySummary`] for no segment, a partial one, a coordinate
+/// that is not finite, or a segment of zero length.
+pub fn section_edge_length(segments: &[f64]) -> Result<f64, FemError> {
+    if segments.is_empty() {
+        return Err(refuse("no edge is selected"));
+    }
+    let (edges, rest) = segments.as_chunks::<6>();
+    if !rest.is_empty() {
+        return Err(refuse(format!(
+            "an edge has 6 coordinates, got {} in all",
+            segments.len()
+        )));
+    }
+    let mut length = 0.0;
+    for (index, segment) in edges.iter().enumerate() {
+        if segment.iter().any(|coordinate| !coordinate.is_finite()) {
+            return Err(refuse(format!("edge {index} has a coordinate not finite")));
+        }
+        let edge = magnitude([
+            segment[3] - segment[0],
+            segment[4] - segment[1],
+            segment[5] - segment[2],
+        ]);
+        if edge <= 0.0 {
+            return Err(refuse(format!("edge {index} has length 0")));
+        }
+        length += edge;
+    }
+    Ok(length)
+}

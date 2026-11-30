@@ -265,6 +265,21 @@ pub enum FemError {
     )]
     InvertedElement { element: usize, jacobian: f64 },
     #[error(
+        "{laws} material laws were given for {materials} materials; expected one per material"
+    )]
+    MaterialLawCount { laws: usize, materials: usize },
+    #[error(
+        "element {element} is compressed to a principal stretch of {stretch:.4}, past the \
+         least St. Venant–Kirchhoff (linear elastic under large deformation) describes, \
+         1/√3 = {limit:.4}: further compression would meet less resistance — choose \
+         Neo-Hookean for this material"
+    )]
+    StretchBeyondLaw {
+        element: usize,
+        stretch: f64,
+        limit: f64,
+    },
+    #[error(
         "the Newton solve has not finished: it stands at increment {increment}, iteration \
          {iteration}"
     )]

@@ -30,6 +30,7 @@ const steel = {
   young: 210000,
   poisson: 0.3,
   density: 7.85e-9,
+  law: "linearElastic" as const,
   color: "#4e79a7",
 };
 
@@ -308,10 +309,81 @@ describe("the report states the deformation it solved", () => {
     );
   });
 
-  test("a large-deformation solve names its material model and increments", () => {
+  test("a large-deformation solve names its increments", () => {
+    const report = html({
+      ...run("solid"),
+      largeDeformation: { increments: 12 },
+    });
+    expect(report).toContain("Large deformation, 12 load increments");
+    expect(report).not.toContain("Large deformation (Neo-Hookean)");
+  });
+});
+
+describe("the material law (KOF-503)", () => {
+  const rubber = {
+    ...steel,
+    id: 2,
+    name: "Rubber",
+    young: 5,
+    poisson: 0.45,
+    law: "neoHookean" as const,
+  };
+  const lawLine = (solveRun: SolveRun, properties: Property[]) => {
+    const page = renderReport(
+      buildReport({
+        ...input(
+          properties,
+          properties.map((p) => element(p.id, "CTETRA", p.id)),
+          result({ ...solveRun, properties }),
+        ),
+        materials: solveRun.materials,
+      }),
+    );
+    const match = page.match(
+      /<p data-testid="report-material-law">([^<]*)<\/p>/,
+    );
+    if (!match) throw new Error("the report has no material-law line");
+    return match[1];
+  };
+
+  test("a linear-elastic material under small deformation is Hooke's law", () => {
+    expect(lawLine(run("solid"), [{ id: 1, materialId: 1 }])).toBe(
+      "Material law: Linear elastic (Hooke&#39;s law)",
+    );
+  });
+
+  test("a linear-elastic material under large deformation is St. Venant–Kirchhoff", () => {
     expect(
-      html({ ...run("solid"), largeDeformation: { increments: 12 } }),
-    ).toContain("Large deformation (Neo-Hookean), 12 load increments");
+      lawLine({ ...run("solid"), largeDeformation: { increments: 4 } }, [
+        { id: 1, materialId: 1 },
+      ]),
+    ).toBe("Material law: Linear elastic (St. Venant–Kirchhoff)");
+  });
+
+  test("bodies of different laws each name their material's law", () => {
+    expect(
+      lawLine(
+        {
+          ...run("solid"),
+          materials: [steel, rubber],
+          largeDeformation: { increments: 4 },
+        },
+        [
+          { id: 1, materialId: 1 },
+          { id: 2, materialId: 2 },
+        ],
+      ),
+    ).toBe(
+      "Material law: Steel: Linear elastic (St. Venant–Kirchhoff); Rubber: Neo-Hookean",
+    );
+  });
+
+  test("Neo-Hookean under small deformation says it is Hooke's law there", () => {
+    expect(
+      lawLine({ ...run("solid"), materials: [rubber] }, [
+        { id: 1, materialId: 2 },
+      ]),
+    ).toBe("Material law: Neo-Hookean (Hooke&#39;s law at small strain)");
   });
 });
 

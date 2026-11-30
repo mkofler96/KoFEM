@@ -157,4 +157,28 @@ export const materialsMessages = defineMessages({
     es: "Eliminar material",
     pt: "Remover material",
   },
+  lawLabel: {
+    en: "Law",
+    de: "Gesetz",
+    fr: "Loi",
+    it: "Legge",
+    es: "Ley",
+    pt: "Lei",
+  },
+  lawLinearElastic: {
+    en: "Linear elastic",
+    de: "Linear-elastisch",
+    fr: "Élastique linéaire",
+    it: "Elastico lineare",
+    es: "Elástico lineal",
+    pt: "Elástico linear",
+  },
+  lawNeoHookean: {
+    en: "Neo-Hookean",
+    de: "Neo-Hooke",
+    fr: "Néo-hookéen",
+    it: "Neo-hookeano",
+    es: "Neo-hookeano",
+    pt: "Neo-hookeano",
+  },
 });

@@ -2,19 +2,47 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Browser bindings for large deformation (`kofem_fem::hyperelastic`): the
-//! Neo-Hookean solve as a run the worker advances in steps, one Newton
-//! iteration at a time, and the Cauchy stress of its solution.
+//! total-Lagrangian solve, each material with its own law (KOF-503), as a run
+//! the worker advances in steps, one Newton iteration at a time, and the
+//! Cauchy stress of its solution.
 
-use kofem_fem::hyperelastic::{cauchy_corner_stress_tensors, cauchy_von_mises, NeoHookean};
+use kofem_fem::hyperelastic::{cauchy_corner_stress_tensors, cauchy_von_mises, TotalLagrangian};
 use kofem_fem::nonlinear::{DirichletCg, NewtonRun, NewtonSettings, NewtonStatus};
+use kofem_fem::MaterialLaw;
 use wasm_bindgen::prelude::*;
 
 use crate::{preconditioner_name, to_js, ElasticModel, ElasticSolution, SolveOptions};
 
 #[wasm_bindgen]
 impl ElasticModel {
-    /// Solve with large deformation: the elements' materials as compressible
-    /// Neo-Hookean solids with the same E and ν, the loads and prescribed
+    /// Set the law of each material, in the order of the constructor's
+    /// `materials`: `"linearElastic"` (St. Venant–Kirchhoff under large
+    /// deformation) or `"neoHookean"`. Every material is linear elastic
+    /// until this is called. Only large deformation reads the laws: under
+    /// small deformation both are Hooke's law.
+    ///
+    /// # Errors
+    /// A name other than those two, or not one law per material; the laws
+    /// are then left as they were.
+    #[wasm_bindgen(js_name = setMaterialLaws)]
+    pub fn set_material_laws(&mut self, names: Vec<String>) -> Result<(), JsError> {
+        let laws = names
+            .into_iter()
+            .map(|name| match name.as_str() {
+                "linearElastic" => Ok(MaterialLaw::LinearElastic),
+                "neoHookean" => Ok(MaterialLaw::NeoHookean),
+                other => Err(JsError::new(&format!(
+                    "unknown material law {other:?}; expected \"linearElastic\" or \"neoHookean\""
+                ))),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        self.mesh
+            .set_material_laws(&laws)
+            .map_err(|error| to_js(&error))
+    }
+
+    /// Solve with large deformation: each material with its E, ν and law
+    /// (`setMaterialLaws`), the loads and prescribed
     /// displacements applied over `increments` equal load increments, each
     /// solved by Newton's method within `max_iterations` iterations.
     /// Constraints and forces as for `startSolve`, 3 per node; the forces
@@ -23,8 +51,8 @@ impl ElasticModel {
     /// out-of-balance force is held to the same tolerance. Needs no assembly.
     ///
     /// # Errors
-    /// Malformed constraints or forces, or a zero increment count or
-    /// iteration limit.
+    /// Malformed constraints or forces, a law name other than the two, not
+    /// one law per material, or a zero increment count or iteration limit.
     #[wasm_bindgen(js_name = startLargeDeformationSolve)]
     pub fn start_large_deformation_solve(
         &self,
@@ -36,7 +64,7 @@ impl ElasticModel {
         max_iterations: usize,
     ) -> Result<LargeDeformationRun, JsError> {
         let run = NewtonRun::start(
-            NeoHookean::new(&self.mesh),
+            TotalLagrangian::new(&self.mesh),
             DirichletCg::new(&self.mesh, options.settings, options.preconditioner),
             &self.mesh,
             fixed_dofs,
@@ -89,7 +117,7 @@ impl ElasticModel {
 /// `ElasticModel.startLargeDeformationSolve`).
 #[wasm_bindgen]
 pub struct LargeDeformationRun {
-    run: NewtonRun<NeoHookean, DirichletCg>,
+    run: NewtonRun<TotalLagrangian, DirichletCg>,
     status: NewtonStatus,
     increments: u32,
     preconditioner: String,

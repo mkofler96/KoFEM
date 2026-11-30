@@ -38,6 +38,8 @@ import { scientificChart } from "./chart";
 import { escapeHtml, tex } from "./tex";
 import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
+import { materialsMessages } from "../../i18n/messages/materials";
+import type { MaterialLaw } from "../materialLaw";
 import { resultsMessages } from "../../i18n/messages/results";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 
@@ -400,7 +402,47 @@ function contactSection(contact: ReportContact, numbering: Numbering): string {
   return `<div data-testid="report-contact">${results}${pressure}</div>`;
 }
 
-function bodiesSection(bodies: BodyRow[], numbering: Numbering): string {
+// One law's name as the report states it: what it is under the deformation
+// the run solved (KOF-503); without a run, the law alone.
+function lawLabel(law: MaterialLaw, run: SolveRun | null): string {
+  const text = tr(reportMessages);
+  const names = tr(materialsMessages);
+  switch (law) {
+    case "linearElastic":
+      if (run === null) return names.lawLinearElastic;
+      return `${names.lawLinearElastic} (${run.largeDeformation === null ? text.lawHooke : "St. Venant–Kirchhoff"})`;
+    case "neoHookean":
+      if (run === null || run.largeDeformation !== null)
+        return names.lawNeoHookean;
+      return `${names.lawNeoHookean} (${text.lawHookeSmallStrain})`;
+    default: {
+      const unknown: never = law;
+      throw new Error(`report: material law ${String(unknown)} is not known`);
+    }
+  }
+}
+
+// The material law the bodies were solved with, on one line: the law alone
+// when every body shares it, else each material's.
+function materialLawLine(bodies: BodyRow[], run: SolveRun | null): string {
+  const byMaterial = new Map(
+    bodies.map((body) => [body.material.id, body.material]),
+  );
+  const laws = new Set([...byMaterial.values()].map((m) => m.law));
+  const stated =
+    laws.size === 1
+      ? lawLabel([...laws][0], run)
+      : [...byMaterial.values()]
+          .map((material) => `${material.name}: ${lawLabel(material.law, run)}`)
+          .join("; ");
+  return `<p data-testid="report-material-law">${escapeHtml(tr(reportMessages).materialLaw(stated))}</p>`;
+}
+
+function bodiesSection(
+  bodies: BodyRow[],
+  run: SolveRun | null,
+  numbering: Numbering,
+): string {
   const text = tr(reportMessages);
   const heads = [
     text.body,
@@ -435,7 +477,9 @@ function bodiesSection(bodies: BodyRow[], numbering: Numbering): string {
         (h, i) =>
           `<th${[2, 3, 4, 6].includes(i) ? ' class="n"' : ""}>${tex(h)}</th>`,
       )
-      .join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`,
+      .join(
+        "",
+      )}</tr></thead><tbody>${rows.join("")}</tbody></table>${materialLawLine(bodies, run)}`,
   );
 }
 
@@ -838,7 +882,7 @@ export function renderReport(doc: ReportDocument): string {
       numbering,
     ),
     ...(doc.contact === null ? [] : [contactSection(doc.contact, numbering)]),
-    bodiesSection(doc.bodies, numbering),
+    bodiesSection(doc.bodies, doc.run, numbering),
     boundarySection(doc, numbering),
     meshSolverSection(doc, numbering),
     doc.refinement === null ? "" : refinementSection(doc.refinement, numbering),

@@ -73,7 +73,11 @@ import {
   type ContactFemModule,
 } from "./contactRun.js";
 import { contactUnheldMessage } from "./rigidBody.js";
-import { runLargeDeformationSolve } from "./largeDeformation.js";
+import {
+  largeDeformationLawNames,
+  runLargeDeformationSolve,
+} from "./largeDeformation.js";
+import type { MaterialLaw } from "../materialLaw.js";
 import { tr } from "../../i18n/useLocale.js";
 import { solveMessages } from "../../i18n/messages/solve.js";
 
@@ -263,8 +267,9 @@ const RELATIVE_TOLERANCE = 1e-6;
 // on quadratic elements their tied surface's edge and face nodes come along.
 // Contacts (`model.contacts`, linear elements) make it a contact solve, which
 // also returns the contact pressure and status of every slave node.
-// `model.largeDeformation` makes it a Neo-Hookean solve over load increments,
-// whose stresses are Cauchy stresses; routeSolve has refused it with a
+// `model.largeDeformation` makes it a total-Lagrangian solve over load
+// increments, each material under its own law, whose stresses are Cauchy
+// stresses; routeSolve has refused it with a
 // contact, a constraint tie or a temperature change.
 export async function solveSolidInRust(
   fem: SolidFemModule,
@@ -318,7 +323,7 @@ export async function solveSolidInRust(
       // The Newton solve assembles its own tangent each iteration.
       log(
         `${METHOD_LABEL[method]} large-deformation solve: ${model.nodes.length} nodes, ${describeSolidElements(tetCount, hexCount)} (order ${elementOrder}), ` +
-          `${elastic.dofCount} unknowns, Neo-Hookean solids over ${largeDeformation.increments} load increments`,
+          `${elastic.dofCount} unknowns, ${largeDeformationLawNames(bodyLaws(model))} over ${largeDeformation.increments} load increments`,
       );
     } else {
       const nonzeros = elastic.assemble();
@@ -376,7 +381,10 @@ export async function solveSolidInRust(
         reactions: readReactions(elastic, solution, forces, supports),
       };
     };
-    if (largeDeformation !== null)
+    if (largeDeformation !== null) {
+      // One law per material, in the order createRustSolidModel numbers
+      // them; only the large-deformation solve reads them.
+      elastic.setMaterialLaws(model.materials.map((material) => material.law));
       return await solveLargeDeformation(
         fem,
         elastic,
@@ -397,6 +405,7 @@ export async function solveSolidInRust(
           };
         },
       );
+    }
     const contacts = model.contacts ?? [];
     if (contacts.length > 0)
       return await solveWithContact(
@@ -618,6 +627,22 @@ async function solveLargeDeformation<T>(
   } finally {
     release(options);
   }
+}
+
+// The law of each body's material, for the solve log.
+function bodyLaws(
+  model: Pick<AmgSolidModel, "materials" | "properties">,
+): MaterialLaw[] {
+  return model.properties.map((property) => {
+    const material = model.materials.find(
+      (candidate) => candidate.id === property.materialId,
+    );
+    if (!material)
+      throw new Error(
+        `solve: body ${property.id} is assigned material id ${property.materialId}, which does not exist`,
+      );
+    return material.law;
+  });
 }
 
 // The solid model of tetrahedra and hexahedra (tets first, then hexes, as
