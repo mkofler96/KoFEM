@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The Solve panel's Large deformation option (KOF-486): off by default; on,
-// it asks for the load increments and solves the solid model with
-// Neo-Hookean solids, which under the cantilever example's small load agrees
-// with the linear solve. A model the large-deformation solve does not take
+// it asks for the load increments and solves the solid model in a
+// total-Lagrangian formulation, each material under its own law (the
+// example's is linear elastic: St. Venant–Kirchhoff), which under the
+// cantilever example's small load agrees with the linear solve. A model the large-deformation solve does not take
 // (a body solved as a shell) is refused before the run, and so is a topology
 // optimization while the option is on.
 

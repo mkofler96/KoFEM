@@ -29,6 +29,7 @@ export function failureNotice(
     newton_not_converged: text.adviceNewtonNotConverged,
     unstable_tangent: text.adviceUnstableTangent,
     inverted_element: text.adviceInvertedElement,
+    material_limit: text.adviceMaterialLimit,
     non_finite_result: text.adviceNonFiniteResult,
   };
   return { advice: advice[failure.numerical_reason], detail };

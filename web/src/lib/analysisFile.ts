@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { isMaterialLaw, type MaterialLaw } from "./materialLaw";
 import type { PlaneMesh } from "../store/geometrySlice";
 import type { PlaneResult } from "./planeResult";
 import type { PlaneIdealisation } from "./solve/planeRust";
@@ -164,7 +165,7 @@ interface KofemFieldDataV1 {
   viewRepr: ViewRepr | "volume";
   resultType: ResultType;
   elementTypes: ElementType[];
-  materials: Material[];
+  materials: FileMaterial[];
   properties: Property[];
   bcGroups: NamedBcGroup[];
   loadGroups: NamedLoadGroup[];
@@ -424,7 +425,7 @@ export function serializeAnalysis(state: AnalysisState): string {
     viewRepr: state.viewRepr,
     resultType: state.resultType,
     elementTypes: elements.map((el) => el.type),
-    materials: state.materials,
+    materials: state.materials.map(fileMaterial),
     properties: state.properties,
     bcGroups: state.bcGroups,
     loadGroups: state.loadGroups,
@@ -693,6 +694,37 @@ function checkYieldStrengths(materials: Record<string, unknown>[]): void {
       );
 }
 
+// A material as a file holds it: the law (KOF-503) only when it is not
+// linear elastic, so a file of linear-elastic materials is the same as before
+// laws existed.
+type FileMaterial = Omit<Material, "law"> & {
+  law?: Exclude<MaterialLaw, "linearElastic">;
+};
+
+function fileMaterial({ law, ...material }: Material): FileMaterial {
+  return law === "linearElastic" ? material : { ...material, law };
+}
+
+function modelMaterial(material: FileMaterial): Material {
+  if (material.law === undefined) return { ...material, law: "linearElastic" };
+  return { ...material, law: material.law };
+}
+
+// A material's law (KOF-503) is written only when it is not linear elastic,
+// so a file of linear-elastic materials reads and saves as it did before laws
+// existed. Absent means linear elastic; anything else must be a law KoFEM
+// knows, other than the one that is never written.
+function checkMaterialLaws(materials: Record<string, unknown>[]): void {
+  for (const material of materials)
+    if (
+      material.law !== undefined &&
+      (material.law === "linearElastic" || !isMaterialLaw(material.law))
+    )
+      throw new Error(
+        `Invalid analysis file: material ${String(material.id)} has the law ${JSON.stringify(material.law)}; expected "neoHookean", or no law for linear elastic`,
+      );
+}
+
 function checkMeshSizes(value: unknown): void {
   const sizes = value as Partial<MeshSizes> | null;
   const valid =
@@ -826,6 +858,7 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
     }
 
   checkYieldStrengths(meta.materials as Record<string, unknown>[]);
+  checkMaterialLaws(meta.materials as Record<string, unknown>[]);
   if (meta.faceSizes !== undefined) checkFaceSizes(meta.faceSizes);
   if (meta.meshSizes !== undefined) checkMeshSizes(meta.meshSizes);
   if (meta.largeDeformation !== undefined)
@@ -1096,7 +1129,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
     viewRepr: savedViewRepr(meta.viewRepr),
     nodes,
     elements,
-    materials: meta.materials,
+    materials: meta.materials.map(modelMaterial),
     properties: meta.properties,
     bcGroups: meta.bcGroups,
     loadGroups: meta.loadGroups,

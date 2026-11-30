@@ -91,7 +91,7 @@ pub use field_statistics::{
     ElementMesh, GroupStatistics, StatisticsMesh,
 };
 pub use incomplete_cholesky::IncompleteCholesky;
-pub use material::Isotropic;
+pub use material::{Isotropic, MaterialLaw};
 pub use mesh::{ElementOrder, ElementShape, Pieces, TetMesh};
 pub use mesh_outline::{outer_faces, unique_edges, OuterFaces};
 pub use mesh_statistics::{body_statistics, BodyMesh, BodyStatistics};

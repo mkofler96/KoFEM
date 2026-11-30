@@ -49,6 +49,14 @@ fn each_nonlinear_failure_has_its_own_reason() {
             NumericalReason::InvertedElement,
         ),
         (
+            FemError::StretchBeyondLaw {
+                element: 0,
+                stretch: 0.5,
+                limit: 0.577,
+            },
+            NumericalReason::MaterialLimit,
+        ),
+        (
             FemError::TangentSolve {
                 increment: 1,
                 iteration: 2,
