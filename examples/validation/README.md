@@ -29,7 +29,16 @@ bun run validate --check-pages    # check the pages, figures and sitemap (no sol
 bun run validate:report           # also regenerate the pages, figures, .vtu/.step files + REPORT.md
 bun run validate:pages            # only re-render pages and diagram/chart files (no solve)
 bun ../examples/validation/rules.mjs   # the rules every example meets
+bun run validate:oracle           # compare with what the removed C++ solvers computed
+bun run validate:oracle --example <id>
 ```
+
+The oracle (`oracle.mjs`) compares each example with what the C++ engine
+computed for it before its solvers were removed (KOF-309), stored in
+`oracle-reference.json`. That record is closed: an example added since has no
+C++ result and is listed as such, and a stored result no example produces any
+more (an example renamed or removed) is an error. Rename or remove the stored
+entry together with its example; never write new values into it.
 
 The MBB showcase's record is written by its own generator, so to regenerate
 everything run it before the report:
@@ -41,8 +50,8 @@ bun run examples:generate-mbb-topopt && bun run validate:report
 It exits non-zero if any case leaves its tolerance band, or if the public
 pages, analysis files or STEP files no longer match the run or their sources
 (below). Netgen is deterministic within one engine build, so a case's `.vtu`
-must match byte for byte. CI runs it, the rule check and the single-DOF
-test below via `just test-web`.
+must match byte for byte. CI runs it, the rule check, the oracle and the
+single-DOF test below via `just test-web`.
 
 ## Adding a case
 

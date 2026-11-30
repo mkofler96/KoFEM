@@ -33,7 +33,14 @@ beforeAll(async () => {
 });
 
 const MATERIALS = [
-  { id: 1, name: "Soft", young: 1000, poisson: 0.3, density: 1 },
+  {
+    id: 1,
+    name: "Soft",
+    young: 1000,
+    poisson: 0.3,
+    density: 1,
+    law: "linearElastic",
+  },
 ];
 const silent = () => undefined;
 const stop = () => Promise.resolve(0);
@@ -214,14 +221,37 @@ test("newton_not_converged: an increment outruns its Newton iterations", () => {
 
 describe("large deformation in one increment", () => {
   test("unstable_tangent: a bar pulled far past its limit", async () => {
+    // Neo-Hookean, whose pull peaks in tension; St. Venant–Kirchhoff stiffens.
     const bar = clampedBar();
     const err = await failedSolve({
       ...bar,
+      materials: [{ ...MATERIALS[0], law: "neoHookean" }],
       loads: bar.endLoad(0, 1000),
       largeDeformation: { increments: 1 },
     });
     expect(err.english).toContain("buckles or snaps through");
     expect(classifyFailure(err)).toEqual(numerical("unstable_tangent"));
+  });
+
+  test("material_limit: a linear-elastic bar compressed past St. Venant–Kirchhoff's limit stretch", async () => {
+    // The free end pushed to half the bar's length: stretch 0.5 < 1/√3.
+    const bar = clampedBar();
+    const pushed = bar.nodes
+      .filter((node) => node.x === 10)
+      .map((node) => ({
+        nodeId: node.id,
+        dof: 0,
+        group: 1,
+        prescribedValue: -5,
+      }));
+    const err = await failedSolve({
+      ...bar,
+      constraints: [...bar.constraints, ...pushed],
+      loads: [],
+      largeDeformation: { increments: 1 },
+    });
+    expect(err.english).toContain("1/√3");
+    expect(classifyFailure(err)).toEqual(numerical("material_limit"));
   });
 
   test("inverted_element: a bar bent far in one step", async () => {

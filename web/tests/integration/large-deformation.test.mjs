@@ -1,21 +1,31 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Large deformation through the app's solve path (KOF-486): solveSolidInRust
-// with `largeDeformation`, as the solver worker calls it, into the Rust
-// module's Neo-Hookean solve (crates/kofem-fem/src/hyperelastic.rs). The C++
-// engine had no large-deformation path, so the checks are against the
-// closed-form Neo-Hookean answer:
+// Large deformation through the app's solve path (KOF-486, KOF-503):
+// solveSolidInRust with `largeDeformation`, as the solver worker calls it,
+// into the Rust module's total-Lagrangian solve
+// (crates/kofem-fem/src/hyperelastic), each material with its own law. The
+// C++ engine had no large-deformation path, so the checks are against the
+// closed-form answer of each law:
 //   - a cube stretched to 1.5 times its length along x, free to contract
 //     across, contracts by the lateral stretch that leaves σyy = σzz = 0, and
-//     carries σxx on its contracted face, which the support reaction reports;
+//     carries σxx on its contracted face, which the support reaction reports:
+//     Neo-Hookean for a Neo-Hookean material, St. Venant–Kirchhoff for a
+//     linear-elastic one (the default);
 //   - two bodies of different stiffness (same ν) stretched side by side
 //     contract alike and each carries the stress of its own material;
+//   - two bodies of different laws (ν = 0, so neither contracts) stretched
+//     side by side each carry the stress of their own law;
 //   - for tetrahedra and hexahedra of both orders, with both preconditioners;
+//   - with large deformation off, a Neo-Hookean material gives the linear
+//     answer exactly;
 //   - a column pushed past its Euler load is refused as unstable.
 
 import { beforeAll, describe, expect, test } from "bun:test";
-import { solveSolidInRust } from "../../src/lib/solve/amg.ts";
+import {
+  createRustSolidModel,
+  solveSolidInRust,
+} from "../../src/lib/solve/amg.ts";
 import { buildVertexIndexer } from "../../src/lib/solveMeshPacking.ts";
 import { boxHexMesh } from "../../../examples/validation/lib/mesh.mjs";
 import { loadFem } from "../support/wasm.mjs";
@@ -123,12 +133,31 @@ function closedForm(young) {
   return { lateral, sigmaXX };
 }
 
-async function solve(model, { order, method, increments = 5 }) {
+// St. Venant–Kirchhoff, S = λ·tr E·I + 2μ·E: S₂₂ = 0 gives E₂₂ = −ν·E₁₁,
+// so S₁₁ = E·E₁₁ and σxx = STRETCH²·S₁₁/J.
+function stVenantKirchhoff(young, poisson = POISSON) {
+  const green = (STRETCH * STRETCH - 1) / 2;
+  const lateral = Math.sqrt(1 - 2 * poisson * green);
+  const jacobian = STRETCH * lateral * lateral;
+  return {
+    lateral,
+    sigmaXX: (STRETCH * STRETCH * young * green) / jacobian,
+  };
+}
+
+async function solve(
+  model,
+  { order, method, increments = 5, largeDeformation = true },
+) {
   const logs = [];
   const vid = buildVertexIndexer(model.nodes);
   const result = await solveSolidInRust(
     fem,
-    { loads: [], ...model, largeDeformation: { increments } },
+    {
+      loads: [],
+      ...model,
+      largeDeformation: largeDeformation ? { increments } : null,
+    },
     order,
     method,
     vid,
@@ -141,63 +170,171 @@ async function solve(model, { order, method, increments = 5 }) {
 }
 
 const materials = [
-  { id: 1, name: "Soft", young: YOUNG, poisson: POISSON, density: 1e-9 },
-  { id: 2, name: "Stiff", young: 3 * YOUNG, poisson: POISSON, density: 1e-9 },
+  {
+    id: 1,
+    name: "Soft",
+    young: YOUNG,
+    poisson: POISSON,
+    density: 1e-9,
+    law: "neoHookean",
+  },
+  {
+    id: 2,
+    name: "Stiff",
+    young: 3 * YOUNG,
+    poisson: POISSON,
+    density: 1e-9,
+    law: "neoHookean",
+  },
+];
+
+// The same materials, linear elastic: St. Venant–Kirchhoff under large
+// deformation.
+const linearMaterials = materials.map((material) => ({
+  ...material,
+  law: "linearElastic",
+}));
+
+const LAWS = [
+  {
+    law: "Neo-Hookean",
+    materials,
+    expected: closedForm(YOUNG),
+  },
+  {
+    law: "St. Venant–Kirchhoff",
+    materials: linearMaterials,
+    expected: stVenantKirchhoff(YOUNG),
+  },
 ];
 
 describe("a cube stretched to 1.5 times its length", () => {
-  const { lateral, sigmaXX } = closedForm(YOUNG);
-  for (const elementType of ["CHEXA", "CTETRA"])
-    for (const order of [1, 2])
-      for (const method of ["amg", "gauss-seidel"])
-        test(`${elementType}, order ${order}, ${method}: the closed-form Neo-Hookean answer`, async () => {
-          const { nodes, elements } = box(elementType);
-          const { result, logs } = await solve(
-            {
-              nodes,
-              elements,
-              materials,
-              properties: [{ id: 1, materialId: 1 }],
-              constraints: stretchSupports(nodes),
-            },
-            { order, method },
-          );
-          nodes.forEach((node, index) => {
-            for (const [axis, coordinate] of [
-              [1, node.y],
-              [2, node.z],
-            ])
-              expect(
-                Math.abs(
-                  result.displacements[3 * index + axis] -
-                    (lateral - 1) * coordinate,
-                ),
-              ).toBeLessThan(1e-5);
+  for (const { law, materials, expected } of LAWS)
+    for (const elementType of ["CHEXA", "CTETRA"])
+      for (const order of [1, 2])
+        for (const method of ["amg", "gauss-seidel"])
+          test(`${law}, ${elementType}, order ${order}, ${method}: the closed-form answer`, async () => {
+            const { lateral, sigmaXX } = expected;
+            const { nodes, elements } = box(elementType);
+            const { result, logs } = await solve(
+              {
+                nodes,
+                elements,
+                materials,
+                properties: [{ id: 1, materialId: 1 }],
+                constraints: stretchSupports(nodes),
+              },
+              { order, method },
+            );
+            nodes.forEach((node, index) => {
+              for (const [axis, coordinate] of [
+                [1, node.y],
+                [2, node.z],
+              ])
+                expect(
+                  Math.abs(
+                    result.displacements[3 * index + axis] -
+                      (lateral - 1) * coordinate,
+                  ),
+                ).toBeLessThan(1e-5);
+            });
+            // Cauchy stress at every element corner (σxx, σyy, σzz, τxy, τyz,
+            // τzx): uniaxial, σxx on the contracted face.
+            const tensors = result.stress.top;
+            expect(tensors.length).toBeGreaterThan(0);
+            for (let i = 0; i < tensors.length; i += 6) {
+              expect(Math.abs(tensors[i] - sigmaXX) / sigmaXX).toBeLessThan(
+                1e-5,
+              );
+              for (let k = 1; k < 6; k++)
+                expect(Math.abs(tensors[i + k]) / sigmaXX).toBeLessThan(1e-5);
+            }
+            for (const vonMises of result.vonMises)
+              expect(Math.abs(vonMises - sigmaXX) / sigmaXX).toBeLessThan(1e-5);
+            // The pulled face's reaction is σxx on its current area lateral²;
+            // the symmetry planes take the opposite.
+            const pulled = result.reactions.supports[1].force[0];
+            expect(
+              Math.abs(pulled - sigmaXX * lateral * lateral) / sigmaXX,
+            ).toBeLessThan(1e-5);
+            expect(
+              Math.abs(result.reactions.supports[0].force[0] + pulled) /
+                sigmaXX,
+            ).toBeLessThan(1e-5);
+            expect(
+              logs.some((line) =>
+                line.startsWith("Large deformation converged"),
+              ),
+            ).toBe(true);
+            expect(logs.some((line) => line.includes(law))).toBe(true);
           });
-          // Cauchy stress at every element corner (σxx, σyy, σzz, τxy, τyz,
-          // τzx): uniaxial, σxx on the contracted face.
-          const tensors = result.stress.top;
-          expect(tensors.length).toBeGreaterThan(0);
-          for (let i = 0; i < tensors.length; i += 6) {
-            expect(Math.abs(tensors[i] - sigmaXX) / sigmaXX).toBeLessThan(1e-5);
-            for (let k = 1; k < 6; k++)
-              expect(Math.abs(tensors[i + k]) / sigmaXX).toBeLessThan(1e-5);
-          }
-          for (const vonMises of result.vonMises)
-            expect(Math.abs(vonMises - sigmaXX) / sigmaXX).toBeLessThan(1e-5);
-          // The pulled face's reaction is σxx on its current area lateral²;
-          // the symmetry planes take the opposite.
-          const pulled = result.reactions.supports[1].force[0];
-          expect(
-            Math.abs(pulled - sigmaXX * lateral * lateral) / sigmaXX,
-          ).toBeLessThan(1e-5);
-          expect(
-            Math.abs(result.reactions.supports[0].force[0] + pulled) / sigmaXX,
-          ).toBeLessThan(1e-5);
-          expect(
-            logs.some((line) => line.startsWith("Large deformation converged")),
-          ).toBe(true);
-        });
+});
+
+test("two bodies of different laws stretched side by side carry the stress of their own law", async () => {
+  const { nodes, elements } = box("CHEXA", 2, 1);
+  const unstrained = [
+    { ...linearMaterials[0], poisson: 0 },
+    { ...materials[1], young: YOUNG, poisson: 0 },
+  ];
+  const { result, logs } = await solve(
+    {
+      nodes,
+      elements,
+      materials: unstrained,
+      properties: [
+        { id: 1, materialId: 1 },
+        { id: 2, materialId: 2 },
+      ],
+      constraints: stretchSupports(nodes),
+    },
+    { order: 1, method: "amg" },
+  );
+  // With ν = 0, Neo-Hookean's lateral stretch is 1 as St. Venant–Kirchhoff's.
+  const hooke = stVenantKirchhoff(YOUNG, 0);
+  const neoHookean = (YOUNG / 2) * (STRETCH - 1 / STRETCH);
+  expect(hooke.lateral).toBe(1);
+  expect(Math.abs(hooke.sigmaXX - neoHookean)).toBeGreaterThan(0.1 * YOUNG);
+  const tensors = result.stress.top;
+  elements.forEach((element, index) => {
+    const expected = element.propertyId === 1 ? hooke.sigmaXX : neoHookean;
+    for (let corner = 0; corner < 8; corner++)
+      expect(
+        Math.abs(tensors[6 * (8 * index + corner)] - expected) / expected,
+      ).toBeLessThan(1e-5);
+  });
+  expect(
+    logs.some((line) => line.includes("St. Venant–Kirchhoff and Neo-Hookean")),
+  ).toBe(true);
+});
+
+test("with large deformation off, a Neo-Hookean material gives the linear answer exactly", async () => {
+  const { nodes, elements } = box("CHEXA");
+  const load = nodes
+    .filter((node) => node.x === 1)
+    .map((node) => ({ nodeId: node.id, dof: 2, value: -1 }));
+  const clamp = nodes
+    .filter((node) => node.x === 0)
+    .flatMap((node) => [0, 1, 2].map((dof) => ({ nodeId: node.id, dof })));
+  const run = (laws) =>
+    solve(
+      {
+        nodes,
+        elements,
+        materials: laws,
+        properties: [{ id: 1, materialId: 1 }],
+        constraints: clamp,
+        loads: load,
+      },
+      { order: 2, method: "amg", largeDeformation: false },
+    );
+  const linear = await run(linearMaterials);
+  const neoHookean = await run(materials);
+  expect(Array.from(neoHookean.result.displacements)).toEqual(
+    Array.from(linear.result.displacements),
+  );
+  expect(Array.from(neoHookean.result.vonMises)).toEqual(
+    Array.from(linear.result.vonMises),
+  );
 });
 
 test("two bodies of different stiffness stretched side by side carry their own stress", async () => {
@@ -217,6 +354,7 @@ test("two bodies of different stiffness stretched side by side carry their own s
   );
   const soft = closedForm(YOUNG);
   const stiff = closedForm(3 * YOUNG);
+  // Both materials are Neo-Hookean.
   expect(Math.abs(soft.lateral - stiff.lateral)).toBeLessThan(1e-12);
   // CHEXA stress is read at the eight corners of each element, in order,
   // six components each.
@@ -323,4 +461,26 @@ test("a column pushed past its Euler load is refused as unstable", async () => {
       { order: 2, method: "amg", increments: 4 },
     ),
   ).rejects.toThrow(/not positive definite.*buckles or snaps through/);
+});
+
+test("the model's laws are set once, one known law per material", () => {
+  const { nodes, elements } = box("CHEXA");
+  const vid = buildVertexIndexer(nodes);
+  const { elastic } = createRustSolidModel(
+    fem,
+    { nodes, elements, materials, properties: [{ id: 1, materialId: 1 }] },
+    1,
+    vid,
+  );
+  try {
+    expect(() =>
+      elastic.setMaterialLaws(["mooneyRivlin", "neoHookean"]),
+    ).toThrow('unknown material law "mooneyRivlin"');
+    expect(() => elastic.setMaterialLaws(["neoHookean"])).toThrow(
+      "1 material laws were given for 2 materials",
+    );
+    elastic.setMaterialLaws(["neoHookean", "linearElastic"]);
+  } finally {
+    elastic.free();
+  }
 });

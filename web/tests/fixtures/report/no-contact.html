@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analysis report: Bracket</title>
+<style>@font-face{font-family:Test}
+
+:root{--a:#16181d;--chart:#26667f;--rl:#c9ced6;--lb:#f3f4f6;--f:"STIX Two Text","Times New Roman",serif;--hf:Caladea,Cambria,serif;--n:"KoFEM Math","Latin Modern Math",serif;color-scheme:light}
+*{box-sizing:border-box}
+html{background:#fff}
+body{margin:0;color:#16181d;font:10pt/1.5 var(--f)}
+main{max-width:178mm;margin:0 auto;padding:14mm 0}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:2.5px solid var(--a);padding-bottom:10px;margin-bottom:6px}
+.hd .l{display:flex;gap:10px;align-items:center;min-width:0}
+.hd .lo{width:36px;height:36px;flex:none}.hd .lo svg{width:100%;height:100%;display:block}
+.hd .tt{font:700 1.55em/1.15 var(--hf)}.hd .st{color:#3f4650;overflow-wrap:anywhere}
+.hd .hr{text-align:right;color:#5d6470;font-size:.85em;line-height:1.6;flex:none}
+section.blk{break-inside:avoid;padding-top:10px}
+h2{font:700 1.2em/1.3 var(--hf);color:var(--a);display:flex;align-items:center;gap:10px;margin:10px 0 6px;break-after:avoid}
+h2:after{content:"";flex:1;height:1px;background:#dfe2e6}
+p{margin:4px 0}
+table{border-collapse:collapse;width:100%;font-size:inherit;color:inherit}
+th,td{text-align:left;padding:4px 7px;vertical-align:top;border:1px solid var(--rl)}
+thead th{font-weight:600;font-size:.9em;background:var(--lb)}
+.n{text-align:right;white-space:nowrap}
+.kv th{font-weight:400;color:#4b5563;width:42%}
+math{font-family:"KoFEM Math",math;font-size:1.06em;math-style:normal}
+.tcap{font-size:.9em;margin:8px 0 3px}.tcap b,figcaption b{font-family:var(--hf)}
+.note{color:#5d6470;font-size:.9em}
+.ok{color:#15803d}.bad{color:#b91c1c}
+ul{margin:4px 0;padding-left:20px}
+figure{margin:0;break-inside:avoid}
+figcaption{font-size:.9em;margin-top:4px}
+.ff{display:flex;gap:6px;align-items:flex-start}.ff img{flex:1;min-width:0;width:100%;height:auto}
+.lg{flex:none;border:.5px solid #888;background:#fff;padding:3px 5px;font-size:6.8pt}
+.lgt{font-weight:600;margin-bottom:2px;white-space:nowrap}
+.lgb{display:flex;gap:4px}
+.lgbar{position:relative;width:8px;height:84px}
+.lgk{display:flex;flex-direction:column;justify-content:space-between;height:84px;line-height:1;font-family:var(--n)}
+.cut{position:absolute;left:-3px;right:-3px;border-top:2px solid #d62728}
+.lgc{margin-top:3px;color:#b91c1c;white-space:nowrap}
+.figs{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.single{width:62%;margin:0 auto}
+.chart{display:block;width:100%;height:auto;overflow:visible}
+.chart text{font:10.5px "KoFEM Math",serif;fill:#16181d}
+@page{size:A4;margin:16mm 16mm 20mm;
+@bottom-left{content:"KoFEM analysis report · Bracket";font:8pt "STIX Two Text",serif;color:#6b7280}
+@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt "STIX Two Text",serif;color:#6b7280}}
+@media print{main{max-width:none;padding:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media (max-width:640px){main{padding:16px}.figs,.pair{grid-template-columns:1fr}.single{width:100%}.hd{flex-wrap:wrap}.hd .hr{text-align:left}}
+</style>
+</head>
+<body>
+<main>
+<header class="hd"><div class="l"><span class="lo"><svg></svg></span><div><div class="tt">Analysis report</div><div class="st" data-testid="report-model-name">Bracket</div></div></div><div class="hr">25 November 2026<br>KoFEM dev · N, mm, MPa</div></header>
+<section class="blk"><h2>Results</h2><table class="kv"><tbody><tr><th>Max displacement <math><mo>|</mo><mi>U</mi><mo>|</mo></math></th><td data-testid="report-max-displacement" data-value="1.5"><math><mn>1.5</mn><mspace width="0.17em"/><mi mathvariant="normal">mm</mi></math></td></tr><tr><th>Max von Mises stress <math><msub><mrow><mi>σ</mi></mrow><mrow><mrow><mi mathvariant="normal">vm</mi></mrow></mrow></msub></math></th><td data-testid="report-max-von-mises" data-value="200"><math><mn>200</mn><mspace width="0.17em"/><mi mathvariant="normal">MPa</mi></math></td></tr><tr><th>Von Mises stress, 99th percentile of the nodes</th><td data-testid="report-p99-von-mises" data-value="150"><math><mn>150</mn><mspace width="0.17em"/><mi mathvariant="normal">MPa</mi></math></td></tr><tr><th>Equilibrium</th><td data-testid="report-balance" data-balanced="true"><span class="ok">Balanced</span>: <math><mi mathvariant="normal">Σ</mi></math> reactions = applied load</td></tr></tbody></table><p class="note">Values at the nodes, averaged from the elements around them, as the app draws them.</p></section>
+<section class="blk"><div class="figs"><figure><div class="ff"><img data-testid="report-figure-current" src="data:image/png;base64,AA" width="400" height="300" alt="Displacement (magnitude), current view"><div class="lg" data-testid="report-legend"><div class="lgt">|U| [mm]</div><div class="lgb"><div class="lgbar" style="background:linear-gradient(to top, rgb(7,0,255) 0%, rgb(0,156,255) 8.333333333333332%, rgb(0,213,255) 16.666666666666664%, rgb(0,255,255) 25%, rgb(0,255,213) 33.33333333333333%, rgb(0,255,156) 41.66666666666667%, rgb(0,255,3) 50%, rgb(156,255,0) 58.333333333333336%, rgb(213,255,0) 66.66666666666666%, rgb(255,255,0) 75%, rgb(255,213,0) 83.33333333333334%, rgb(255,156,0) 91.66666666666666%, rgb(255,0,0) 100%)"></div><div class="lgk"><span>1.50e+0</span><span>1.13e+0</span><span>7.50e-1</span><span>3.75e-1</span><span>0.00e+0</span></div></div></div></div><figcaption><b>Figure 1.</b> Displacement (magnitude), current view</figcaption></figure><figure><div class="ff"><img data-testid="report-figure-iso" src="data:image/png;base64,BB" width="400" height="300" alt="Displacement (magnitude), isometric view"><div class="lg"><div class="lgt">|U| [mm]</div><div class="lgb"><div class="lgbar" style="background:linear-gradient(to top, rgb(7,0,255) 0%, rgb(0,156,255) 8.333333333333332%, rgb(0,213,255) 16.666666666666664%, rgb(0,255,255) 25%, rgb(0,255,213) 33.33333333333333%, rgb(0,255,156) 41.66666666666667%, rgb(0,255,3) 50%, rgb(156,255,0) 58.333333333333336%, rgb(213,255,0) 66.66666666666666%, rgb(255,255,0) 75%, rgb(255,213,0) 83.33333333333334%, rgb(255,156,0) 91.66666666666666%, rgb(255,0,0) 100%)"></div><div class="lgk"><span>1.50e+0</span><span>1.13e+0</span><span>7.50e-1</span><span>3.75e-1</span><span>0.00e+0</span></div></div></div></div><figcaption><b>Figure 2.</b> Displacement (magnitude), isometric view</figcaption></figure></div></section>
+<section class="blk"><h2>Support reactions</h2><p class="tcap"><b>Table 1.</b> Reaction forces</p><table aria-label="Reaction forces"><thead><tr><th>Support</th><th class="n"><math><msub><mrow><mi>F</mi></mrow><mrow><mi>x</mi></mrow></msub></math> (N)</th><th class="n"><math><msub><mrow><mi>F</mi></mrow><mrow><mi>y</mi></mrow></msub></math> (N)</th><th class="n"><math><msub><mrow><mi>F</mi></mrow><mrow><mi>z</mi></mrow></msub></math> (N)</th><th class="n"><math><mo>|</mo><mi>F</mi><mo>|</mo></math> (N)</th></tr></thead><tbody><tr><td>Clamp</td><td class="n"><math><mn>0</mn></math></td><td class="n"><math><mn>10</mn></math></td><td class="n"><math><mn>0</mn></math></td><td class="n"><math><mn>10</mn></math></td></tr><tr data-testid="report-reaction-sum" data-force="0,10,0"><td><math><mi mathvariant="normal">Σ</mi></math> reactions</td><td class="n"><math><mn>0</mn></math></td><td class="n"><math><mn>10</mn></math></td><td class="n"><math><mn>0</mn></math></td><td class="n"><math><mn>10</mn></math></td></tr><tr><td>Applied</td><td class="n"><math><mn>0</mn></math></td><td class="n"><math><mo>−</mo><mn>10</mn></math></td><td class="n"><math><mn>0</mn></math></td><td class="n"><math><mn>10</mn></math></td></tr></tbody></table></section>
+<section class="blk"><h2>Model</h2><p class="tcap"><b>Table 2.</b> Bodies and materials</p><table><thead><tr><th>Body</th><th>Material</th><th class="n"><math><mi>E</mi></math> (MPa)</th><th class="n"><math><mi>ν</mi></math></th><th class="n"><math><mi>ρ</mi></math> (<math><mi mathvariant="normal">t</mi><mo lspace="0" rspace="0">/</mo><msup><mrow><mi mathvariant="normal">mm</mi></mrow><mrow><mn>3</mn></mrow></msup></math>)</th><th>Element type</th><th class="n">Elements</th></tr></thead><tbody><tr data-testid="report-body-1" data-element="solid"><td>Body 1</td><td>Steel</td><td class="n"><math><mn>210 000</mn></math></td><td class="n"><math><mn>0.3</mn></math></td><td class="n"><math><mn>7.85</mn><mo>×</mo><msup><mrow><mn>10</mn></mrow><mrow><mrow><mo>−</mo><mn>9</mn></mrow></mrow></msup></math></td><td>Solid, tetrahedra</td><td class="n"><math><mn>2</mn></math></td></tr></tbody></table><p data-testid="report-material-law">Material law: Linear elastic (Hooke&#39;s law)</p></section>
+<section class="blk"><h2>Boundary conditions</h2><p class="tcap"><b>Table 3.</b> Supports</p><table><thead><tr><th>Support</th><th>Faces</th><th>Held DOFs</th><th class="n">Prescribed value (mm)</th></tr></thead><tbody><tr><td>Clamp</td><td>Face 1</td><td>Ux, Uy, Uz</td><td class="n"><math><mn>0</mn></math></td></tr></tbody></table><p class="tcap"><b>Table 4.</b> Loads</p><table><thead><tr><th>Load</th><th>Kind</th><th>Faces</th><th class="n">Value</th></tr></thead><tbody><tr><td>Tip</td><td>Force</td><td>Face 2</td><td class="n"><math><mo>(</mo><mn>0</mn><mo>,</mo><mspace width="0.17em"/><mo>−</mo><mn>10</mn><mo>,</mo><mspace width="0.17em"/><mn>0</mn><mo>)</mo><mspace width="0.17em"/><mi mathvariant="normal">N</mi></math></td></tr></tbody></table><p data-testid="report-applied-total" data-force="0,-10,0">Total applied force: <math><mo>(</mo><mn>0</mn><mo>,</mo><mspace width="0.17em"/><mo>−</mo><mn>10</mn><mo>,</mo><mspace width="0.17em"/><mn>0</mn><mo>)</mo><mspace width="0.17em"/><mi mathvariant="normal">N</mi></math></p></section>
+<section class="blk"><h2>Mesh and solver</h2><p class="tcap"><b>Table 5.</b> Mesh and solver</p><table class="kv"><tbody><tr><th>Nodes</th><td><math><mn>4</mn></math></td></tr><tr><th>Elements</th><td><math><mn>2</mn></math></td></tr><tr><th>Max element size</th><td><math><mn>5</mn><mspace width="0.17em"/><mi mathvariant="normal">mm</mi></math></td></tr><tr><th>Min element size</th><td><math><mn>0.5</mn><mspace width="0.17em"/><mi mathvariant="normal">mm</mi></math></td></tr><tr><th>Element order</th><td>Linear</td></tr><tr><th>Solve path</th><td data-testid="report-solver-path" data-path="solid">Solid (linear elastic, static)</td></tr><tr><th>Deformation</th><td>Small deformation (linear elasticity)</td></tr><tr><th>Preconditioner (conjugate gradients)</th><td>AMG</td></tr></tbody></table></section>
+
+
+<section class="blk"><h2>Warnings</h2><ul data-testid="report-warnings"><li>Thin wall on body 1: about 2.0 linear elements across 3.0 mm — results may be far too stiff. Use quadratic elements (Mesh panel) or set the body to Shell.</li></ul></section>
+</main>
+</body>
+</html>

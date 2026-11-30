@@ -4,6 +4,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import "./reducedMotion.css";
 import { LanguageNotLoaded } from "./components/LanguageNotLoaded";
 import { loadLocale } from "./i18n/loadLocale";
 import { LOCALE_NAMES } from "./i18n/locale";

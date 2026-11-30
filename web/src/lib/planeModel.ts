@@ -7,8 +7,14 @@
 // one 2D type, in one plane; the Mesh step refuses anything else here, naming
 // the bodies, before meshing.
 
-import type { Property } from "../store/geometrySlice";
-import type { PlaneBasis, PlaneFrame } from "./planeBasis";
+import type {
+  Element,
+  Node,
+  PlaneMesh,
+  Property,
+} from "../store/geometrySlice";
+import type { PlaneBasis, PlaneBasisMesh, PlaneFrame } from "./planeBasis";
+import type { PlaneEdge } from "./planeLoads";
 import type { PlaneIdealisation } from "./solve/planeRust";
 import { solidName } from "./regions";
 import { tr } from "../i18n/useLocale";
@@ -240,4 +246,76 @@ export function sameBasis(a: PlaneBasis, b: PlaneBasis): boolean {
     a.origin.every((c, k) => c === b.origin[k]) &&
     a.normal.every((c, k) => c === b.normal[k])
   );
+}
+
+/** The model a 2D mesh (lib/planeBasis) makes, as the store holds it: the
+ *  nodes and CPLANE3 triangles numbered from 0, the triangles as the surface
+ *  — on their body's basis face, so a pick on the domain names it; a cut
+ *  plane's lie on no CAD face — and what the mesh is a section of. Throws
+ *  for a meshed body without a 2D basis. */
+export function planeMeshModel(
+  mesh: PlaneBasisMesh,
+  properties: readonly Property[],
+): {
+  nodes: Node[];
+  elements: Element[];
+  surfaceTriangles: [number, number, number][];
+  surfaceFaceIds: number[] | null;
+  planeMesh: PlaneMesh;
+} {
+  const bodyIds = [...new Set(mesh.triangleBodies)].sort((a, b) => a - b);
+  const bases: PlaneBasis[] = [];
+  const basisFace = new Map<number, number>();
+  for (const id of bodyIds) {
+    const body = properties.find((p) => p.id === id);
+    if (!body?.planeBasis)
+      throw new Error(`Cannot apply a 2D mesh: body ${id} has no 2D basis`);
+    bases.push(body.planeBasis.basis);
+    if (body.planeBasis.basis.kind === "face")
+      basisFace.set(id, body.planeBasis.basis.face);
+  }
+  const nodes: Node[] = [];
+  for (let i = 0; i < mesh.vertices.length / 3; i++)
+    nodes.push({
+      id: i,
+      x: mesh.vertices[3 * i],
+      y: mesh.vertices[3 * i + 1],
+      z: mesh.vertices[3 * i + 2],
+    });
+  const triangles: [number, number, number][] = [];
+  for (let t = 0; t < mesh.triangles.length / 3; t++)
+    triangles.push([
+      mesh.triangles[3 * t],
+      mesh.triangles[3 * t + 1],
+      mesh.triangles[3 * t + 2],
+    ]);
+  const edges: PlaneEdge[] = [];
+  for (let e = 0; e < mesh.boundaryEdges.length / 3; e++)
+    edges.push({
+      a: mesh.boundaryEdges[3 * e],
+      b: mesh.boundaryEdges[3 * e + 1],
+      face: mesh.boundaryEdges[3 * e + 2],
+    });
+  return {
+    nodes,
+    elements: triangles.map((nodeIds, id) => ({
+      id,
+      type: "CPLANE3",
+      nodeIds,
+      propertyId: mesh.triangleBodies[id],
+    })),
+    surfaceTriangles: triangles,
+    surfaceFaceIds:
+      basisFace.size > 0
+        ? triangles.map((_, t) => {
+            const face = basisFace.get(mesh.triangleBodies[t]);
+            if (face === undefined)
+              throw new Error(
+                `Cannot apply a 2D mesh: body ${mesh.triangleBodies[t]} has no basis face`,
+              );
+            return face;
+          })
+        : null,
+    planeMesh: { bodyIds, bases, frame: mesh.frame, edges },
+  };
 }

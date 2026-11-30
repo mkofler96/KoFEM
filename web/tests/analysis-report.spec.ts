@@ -8,13 +8,13 @@
 // (solid, shell, the two coupled) names itself in the body table, a shell with
 // its thickness.
 
-import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { test, expect } from "./coverage";
-import type { Browser, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { openTree, setElementType } from "./fixtures/tree";
 import { gotoExample, startEmptyAnalysis } from "./fixtures/app";
+import { saveReport } from "./fixtures/report";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIN_STEP = join(here, "../../test_files/fin_two_parts.step");
@@ -52,30 +52,6 @@ async function shownReactionSum(page: Page): Promise<number[]> {
   ))
     force.split(",").forEach((value, axis) => (sum[axis] += Number(value)));
   return sum;
-}
-
-// Click Report on the shown plot and open the saved file in a page of its own
-// that may load nothing from anywhere: every request it makes is recorded.
-async function saveReport(
-  page: Page,
-  browser: Browser,
-  plot = "tree-plot-1",
-): Promise<{ report: Page; html: string; requests: string[] }> {
-  await page.getByTestId(plot).click();
-  const button = page.getByTestId("report-save");
-  await expect(button).toBeEnabled();
-  const download = page.waitForEvent("download");
-  await button.click();
-  const file = await download;
-  expect(file.suggestedFilename()).toMatch(/\.html$/);
-  const path = await file.path();
-  const html = await readFile(path, "utf8");
-  const context = await browser.newContext();
-  const report = await context.newPage();
-  const requests: string[] = [];
-  report.on("request", (request) => requests.push(request.url()));
-  await report.setContent(html, { waitUntil: "load" });
-  return { report, html, requests };
 }
 
 const valueOf = async (report: Page, testId: string): Promise<number> =>

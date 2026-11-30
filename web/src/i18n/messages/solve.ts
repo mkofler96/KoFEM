@@ -410,6 +410,14 @@ export const solveMessages = defineMessages({
     es: "Usa más incrementos de carga, o una malla más fina donde la pieza se deforma más.",
     pt: "Use mais incrementos de carga, ou uma malha mais fina onde a peça mais se deforma.",
   },
+  adviceMaterialLimit: {
+    en: "Set this body's material to Neo-Hookean (Materials), or reduce the compression.",
+    de: "Stellen Sie den Werkstoff dieses Körpers auf Neo-Hooke (Werkstoffe) oder verringern Sie die Stauchung.",
+    fr: "Passez le matériau de ce corps en néo-hookéen (Matériaux), ou réduisez la compression.",
+    it: "Imposta il materiale di questo corpo su neo-hookeano (Materiali), o riduci la compressione.",
+    es: "Cambia el material de este cuerpo a neo-hookeano (Materiales), o reduce la compresión.",
+    pt: "Mude o material deste corpo para neo-hookeano (Materiais), ou reduza a compressão.",
+  },
   adviceNonFiniteResult: {
     en: "Check material values and load magnitudes for typos and consistent units.",
     de: "Prüfen Sie Werkstoffwerte und Lastgrößen auf Tippfehler und einheitliche Einheiten.",

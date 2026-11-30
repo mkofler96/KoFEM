@@ -23,7 +23,9 @@ export function LogSection({
   const text = useT(meshMessages);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    // CSS scroll-behavior does not reach a scroll asked for in script.
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    endRef.current?.scrollIntoView({ behavior: reduce ? "instant" : "smooth" });
   }, [logs]);
 
   if (logs.length === 0 && !busy) return null;
@@ -37,7 +39,11 @@ export function LogSection({
           ▶
         </span>
         <span>{text.logs}</span>
-        {busy && <span className={styles.logSpinner}>●</span>}
+        {busy && (
+          <span className={styles.logSpinner} data-testid="log-busy">
+            ●
+          </span>
+        )}
         {logs.length > 0 && (
           <span className={styles.logBadge}>{logs.length}</span>
         )}

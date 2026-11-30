@@ -3,8 +3,8 @@
 
 // The solve request of a 2D model (KOF-522): the store's 2D mesh, its body's
 // type and thickness, and the supports and loads mapped to the section's
-// edges, as SolveModel.plane — with nothing 3D beside it, so the route takes
-// the plane solve. A load that cannot act in the plane refuses the request.
+// edges, as a PlaneSolveModel (KOF-533), which has no 3D mesh beside it and
+// which the route takes to the plane solve. A load that cannot act in the plane refuses the request.
 
 import { describe, expect, test } from "bun:test";
 import { planeSolveInput } from "../../src/lib/solve/planePayload";
@@ -165,16 +165,28 @@ describe("planeSolveInput", () => {
         },
       ],
     };
-    expect(() => planeSolveInput(outOfPlane)).toThrow(/Load "Pull" has 5 N/);
+    expect(() => planeSolveInput(outOfPlane)).toThrow(
+      /Load "Pull": Fz = 5 N is out of the 2D plane/,
+    );
   });
 });
 
 describe("solvePayload of a 2D model", () => {
-  test("sends the plane alone, which the route takes to the plane solve", () => {
+  test("sends a plane model, which the route takes to the plane solve", () => {
     const payload = solvePayload(source);
-    expect(payload.elements).toEqual([]);
-    expect(payload.constraints).toEqual([]);
-    expect(payload.surfaceLoads).toEqual([]);
+    expect(payload.kind).toBe("plane");
+    expect(Object.keys(payload).sort()).toEqual([
+      "contacts",
+      "couplings",
+      "kind",
+      "largeDeformation",
+      "materials",
+      "plane",
+      "properties",
+      "solverMethod",
+      "temperature",
+      "tieGroups",
+    ]);
     expect(routeSolve(payload).path).toBe("plane");
   });
 
@@ -198,7 +210,8 @@ describe("solvePayload of a 2D model", () => {
       properties: [{ id: 1, materialId: 7, discretization: "solid" }],
       planeMesh: null,
     });
-    expect(payload.plane).toBeUndefined();
+    if (payload.kind !== "volume") throw new Error("expected a 3D model");
+    expect("plane" in payload).toBe(false);
     expect(payload.elements).toBe(source.elements);
   });
 });

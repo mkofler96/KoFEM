@@ -176,3 +176,13 @@ pub fn pressure_summary(
         .map_err(|error| to_js(&error))?
         .map(|inner| PressureSummary { inner }))
 }
+
+/// The length (mm) of a 2D group's section edges, [ax, ay, az, bx, by, bz]
+/// per edge, each edge once.
+///
+/// # Errors
+/// The checks of [`kofem_fem::section_edge_length`].
+#[wasm_bindgen(js_name = sectionEdgeLength)]
+pub fn section_edge_length(segments: &[f64]) -> Result<f64, JsError> {
+    kofem_fem::section_edge_length(segments).map_err(|error| to_js(&error))
+}

@@ -18,7 +18,7 @@ import type { PlaneSolveInput } from "../lib/solve/planeRust";
 import type { PlaneResult } from "../lib/planeResult";
 import { largeDeformationSetting } from "../lib/solve/largeDeformation";
 import {
-  amgUnavailableReason,
+  modelAmgReason,
   preconditionerNotice,
   solvePreconditioner,
 } from "../lib/solve/amg";
@@ -169,7 +169,7 @@ export function useSolver() {
   // element order the path cannot apply, KOF-353) — the worker refuses it with
   // the same words, so say so before the solve. Only with a mesh: before one
   // there is no model.
-  const routed = routeOrRefusal(
+  const panelModel: SolveModel | null =
     planeMesh !== null
       ? plane.input === null
         ? null
@@ -177,7 +177,6 @@ export function useSolver() {
             materials,
             properties,
             temperature,
-            elementOrder,
             tieGroups,
             couplings: couplingGroups,
             contacts: contactGroups,
@@ -185,6 +184,7 @@ export function useSolver() {
           })
       : nodes.length > 0
         ? {
+            kind: "volume",
             nodes,
             elements,
             materials,
@@ -199,8 +199,8 @@ export function useSolver() {
             contacts: contactGroups,
             largeDeformation: largeDeformationRun,
           }
-        : null,
-  );
+        : null;
+  const routed = routeOrRefusal(panelModel);
   const route = routed.route;
   // A body made 2D after a volume mesh is solved only once it has its 2D mesh.
   const volumeMeshOf2D =
@@ -227,6 +227,7 @@ export function useSolver() {
     const checked: SolveModel = plane.input
       ? planeSolveModel(plane.input, { materials, properties })
       : {
+          kind: "volume",
           nodes,
           elements,
           materials,
@@ -307,6 +308,8 @@ export function useSolver() {
     planeMesh,
   ]);
 
+  const hasContact = contactGroups.length > 0;
+
   // Linear elements lock on a nearly incompressible material (KOF-400).
   const incompressible = useMemo(
     () =>
@@ -317,14 +320,8 @@ export function useSolver() {
   // Why the chosen solver will not take this model and what the solve uses
   // instead (shown under the solver choice), or null. Only computed with a
   // mesh: before one there is no model.
-  const amgModel = {
-    elements,
-    properties,
-    elementOrder,
-    couplingCount: couplingGroups.length,
-    plane: plane.input,
-  };
-  const amgReason = route !== null ? amgUnavailableReason(amgModel) : null;
+  const amgReason =
+    route !== null && panelModel !== null ? modelAmgReason(panelModel) : null;
   const solverNote =
     route === null
       ? null
@@ -352,7 +349,7 @@ export function useSolver() {
             largeDeformation: largeDeformationRun,
             warnings: [
               ...(solverNote === null ? [] : [solverNote]),
-              ...thinWalls.map(thinWallMessage),
+              ...thinWalls.map((f) => thinWallMessage(f, hasContact)),
               ...incompressible.map(incompressibleMessage),
             ],
             materials,
@@ -478,7 +475,10 @@ export function useSolver() {
             ? text.temperatureDrives
             : text.nothingDrives,
     ],
-    ...thinWalls.map((f): [boolean, string] => [false, thinWallMessage(f)]),
+    ...thinWalls.map((f): [boolean, string] => [
+      false,
+      thinWallMessage(f, hasContact),
+    ]),
     ...incompressible.map((f): [boolean, string] => [
       false,
       incompressibleMessage(f),

@@ -126,8 +126,14 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
   return findings;
 }
 
-export function thinWallMessage(finding: ThinWallFinding): string {
-  return tr(refusalMessages).thinWall(
+// A model with contact takes neither of the usual remedies, quadratic
+// elements or a shell, so its warning names the one it can use.
+export function thinWallMessage(
+  finding: ThinWallFinding,
+  hasContact: boolean,
+): string {
+  const text = tr(refusalMessages);
+  return (hasContact ? text.thinWallContact : text.thinWall)(
     finding.bodyId,
     finding.elementsThrough.toFixed(1),
     finding.thickness.toFixed(1),

@@ -97,6 +97,7 @@ export function buildCantilever(): CantileverModel {
       young: 210e9,
       poisson: 0.3,
       density: 7850,
+      law: "linearElastic",
       color: "#4e79a7",
     },
   ];

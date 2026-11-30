@@ -1,0 +1,16 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Michael Kofler
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * KOF-513. App-wide so no CSS module needs its own copy. WCAG 2.2 SC 2.3.3:
+ * https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -25,6 +25,7 @@ import {
   renderDocsPage as layout,
 } from "../../../web/docs-layout.mjs";
 import { FIELDS, viewerUrl } from "./viewer.mjs";
+import { isPlaneDiscretization } from "./recipe.mjs";
 
 const SITE = "https://kofem.org";
 const REPO = "https://github.com/mkofler96/KoFEM";
@@ -658,6 +659,17 @@ function inApp(e) {
 const DOF_NAMES = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
 const AXES = ["x", "y", "z"];
 
+/** A recipe's 2D body, as the Element type and the basis prompt set it. */
+function planeStep(d, point) {
+  const type = d.kind === "planeStress" ? "plane stress" : "plane strain";
+  const basis =
+    d.basis.kind === "face"
+      ? `pick the flat face through ${point(d.basis.at)} as its basis`
+      : `cut it with the plane ${AXES[d.basis.normal.indexOf(1)]} = ${trim(d.basis.offset)} mm as its basis`;
+  const size = d.kind === "planeStress" ? "thickness" : "depth";
+  return `Set the body's Element type to 2D (${type}), ${basis}, and give it a ${trim(d.thickness)} mm ${size}. Supports and loads picked on the part's faces act on the edges the section meets them in, which you pick as Edges.`;
+}
+
 /** A recipe's optimization study, as the Optimize panel asks for it. */
 function optimizeStep(o) {
   return `Add an optimization study and run it: minimum compliance, volume fraction ${trim(o.volumeFraction)}, penalty p = ${trim(o.penalty)}, filter r<sub>min</sub> = ${trim(o.filterRadius)} mm; under Advanced, move limit ${trim(o.moveLimit)}, at most ${trim(o.maxIterations)} iterations, tolerance ${trim(o.tolerance)}.`;
@@ -672,8 +684,11 @@ function byHand(e) {
     );
   const point = (p) => `(${p.map(trim).join(", ")})`;
   // On a shell the faces through the wall collapse to the shell's edges, and
-  // the user picks those edges (Edge mode).
-  const what = r.discretization.kind === "shell" ? "edge" : "face";
+  // the user picks those edges (Edge mode); a 2D section meets the part's
+  // faces in its edges, picked the same way.
+  const d = r.discretization;
+  const plane2d = isPlaneDiscretization(d);
+  const what = d.kind === "shell" || plane2d ? "edge" : "face";
   const faces = (refs) =>
     refs.length === 1
       ? `the ${what} through ${point(refs[0].at)}`
@@ -689,7 +704,6 @@ function byHand(e) {
     return `moment M${AXES[l.axis]} = ${trim(l.value)} N·mm`;
   };
   const m = r.material;
-  const d = r.discretization;
   const steps = [
     `Import <a href="/examples/${encodeURIComponent(e.id)}.step" download>${esc(e.id)}.step</a>.`,
     ...r.splits.map((s) =>
@@ -702,9 +716,10 @@ function byHand(e) {
           `Set the body to Shell. Meshing measures the ${trim(d.thickness)} mm wall and replaces it by its mid-surface; the faces through the wall become the shell's edges, which you pick as Edges.`,
         ]
       : []),
+    ...(plane2d ? [planeStep(d, point)] : []),
     ...(r.mesh.localSizes ?? []).map(
       (local) =>
-        `Under Face sizes in the mesh settings, give ${faces(local.faces)} a ${trim(local.size)} mm element size.`,
+        `Under Face sizes in the mesh settings, give ${plane2d ? `the face through ${local.faces.map((f) => point(f.at)).join(", ")}` : faces(local.faces)} a ${trim(local.size)} mm element size.`,
     ),
     `Mesh with a ${trim(r.mesh.maxElementSize)} mm maximum element size${r.mesh.minElementSize === undefined ? "" : ` and a ${trim(r.mesh.minElementSize)} mm minimum`}, ${r.mesh.order === 2 ? "quadratic" : "linear"} elements.`,
     `Material ${esc(m.name)}: E = ${trim(m.young)} MPa, ν = ${trim(m.poisson)}.`,
@@ -928,6 +943,10 @@ const ELEMENTS = {
   CTRIA3: {
     1: "3-node shell triangles (OPT drilling membrane, DKT bending)",
   },
+  CPLANE3: {
+    1: "linear 3-node 2D triangles (P1)",
+    2: "quadratic 6-node 2D triangles (P2)",
+  },
 };
 
 /** "Mesh" and "Unknowns": from the solved mesh, or as the generator wrote them. */
@@ -963,6 +982,8 @@ function solverText(e, data) {
     );
   if (e.recipe?.optimize)
     return `The app's topology optimizer (SIMP with MMA, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
+  if (e.mesh.elementType === "CPLANE3")
+    return `The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
   if (e.mesh.elementType === "CTRIA3")
     return `The app's shell solver (conjugate gradients, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
   return `The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;

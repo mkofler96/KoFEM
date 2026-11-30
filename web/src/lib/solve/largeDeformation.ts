@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Large deformation (KOF-486): the solid solve with the elements as
-// compressible Neo-Hookean solids (crates/kofem-fem/src/hyperelastic.rs),
-// the loads applied over load increments, each solved by Newton's method in
-// the Rust module (crates/kofem-wasm LargeDeformationRun). This drives the run
+// Large deformation (KOF-486): the solid solve in a total-Lagrangian
+// formulation, each material under its own law (KOF-503,
+// crates/kofem-fem/src/hyperelastic), the loads applied over load
+// increments, each solved by Newton's method in the Rust module
+// (crates/kofem-wasm LargeDeformationRun). This drives the run
 // to convergence, logging each Newton iteration as it finishes and handing
 // control back to the worker's event loop now and then.
 
@@ -13,6 +14,7 @@ import type {
   LargeDeformationSolution,
   SolveOptions,
 } from "../../wasm/fem/kofem_wasm.js";
+import type { MaterialLaw } from "../materialLaw.js";
 import type { LargeDeformation } from "../../workers/solverTypes.js";
 import { release } from "./rustFailure.js";
 
@@ -36,6 +38,17 @@ export function largeDeformationSetting(
   return on ? { increments } : null;
 }
 
+// The laws a large-deformation solve uses, for the solve log: linear elastic
+// is St. Venant–Kirchhoff there.
+export function largeDeformationLawNames(laws: MaterialLaw[]): string {
+  const name: Record<MaterialLaw, string> = {
+    linearElastic: "St. Venant–Kirchhoff",
+    neoHookean: "Neo-Hookean",
+  };
+  const used = [...new Set(laws)].sort();
+  return `${used.map((law) => name[law]).join(" and ")} ${used.length === 1 ? "solids" : "solids by material"}`;
+}
+
 // Newton iterations allowed per increment. Near the solution each iteration
 // squares the error, so an increment that has not converged in this many is
 // too large or past a limit load; the error says which increment it was.
@@ -48,7 +61,8 @@ const CG_STEP = 50;
 // event loop.
 const YIELD_AFTER_MS = 200;
 
-// Solve `elastic` with large deformation over `increments` load increments;
+// Solve `elastic` with large deformation over `increments` load increments,
+// each material under the law set on `elastic`;
 // `options` sets each correction's tolerance, preconditioner and CG budget,
 // and the tolerance of the out-of-balance force. The caller frees the
 // solution.

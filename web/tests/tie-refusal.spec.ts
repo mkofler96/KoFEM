@@ -38,6 +38,7 @@ interface TieGroup {
   searchDistance: number;
 }
 interface SolvePayload {
+  kind: "volume";
   nodes: Node[];
   elements: Element[];
   materials: unknown[];
@@ -138,6 +139,7 @@ function payloadFor(
   extraNodes: Node[] = [],
 ): SolvePayload {
   return {
+    kind: "volume",
     nodes: [...model.nodes, ...extraNodes],
     elements: model.elements,
     materials: [

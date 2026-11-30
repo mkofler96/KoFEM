@@ -20,10 +20,15 @@ Fixes KOF-
 
 <!-- Design decisions, trade-offs, and anything a reviewer would otherwise have to reverse-engineer from the diff. -->
 
+## Sources
+
+<!-- Every paper, book, standard, website or other implementation the diff relies on: what relies on it, the exact equation or section, and an open link (or "closed"). Write "None" with the reason if nothing does. -->
+
 ## Checklist
 
 - [ ] **No silent fallbacks** — no code path in this PR substitutes a plausible default (`x ?? someValue`, `x || someValue`, `parseFloat(x) || n`, empty `catch`, no-op stub) when data is missing, invalid, or mismatched, instead of raising a clear error. Genuinely optional fields carry an `eslint-disable` comment with a justification.
 - [ ] Every input accepted by the UI or an API is actually consumed downstream
 - [ ] All applicable solver paths covered (solid / shell / coupled), or N/A
+- [ ] **Sources:** every paper, book, standard or other implementation the change relies on is listed above and cited where it is used, or N/A
 - [ ] Review HTML for the current head is in the Linear issue's Resources and referenced above, or N/A with the reason
 - [ ] **UI change:** the review HTML holds before/after screenshots at desktop and phone width, or N/A

@@ -89,6 +89,10 @@ Fixes KOF-nn
 - **engine:** …
 - **web:** …
 
+## Sources
+
+- <what in the diff relies on it>: <author, title, year, equation or section> — <open link>
+
 ## Merge Danger
 
 **Door:** <one-way or two-way>
@@ -104,6 +108,7 @@ Fixes KOF-nn
 - [ ] **No silent fallbacks** — no code path substitutes a plausible default when data is missing, invalid, or mismatched, instead of raising a clear error.
 - [ ] Every input accepted by the UI or an API is actually consumed downstream
 - [ ] All applicable solver paths covered (solid / shell / coupled), or N/A
+- [ ] **Sources:** every paper, book, standard or other implementation the change relies on is listed above and cited where it is used, or N/A
 - [ ] Review HTML for the current head is in the Linear issue's Resources and referenced above, or N/A with the reason
 - [ ] **UI change:** the review HTML holds before/after screenshots at desktop and phone width, or N/A
 ~~~
@@ -327,6 +332,30 @@ Desk already shows. It is the only evidence record on the issue.
 7. **Check the links.** Once the PR is open, `get_issue` must show the PR
    link and the HTML among the issue's attachments; the Desk only opens a
    review on an issue linked to the PR.
+
+### Sources
+
+List every paper, book, standard, website or other implementation that the
+code, a test or a page in the diff relies on: an equation, an algorithm, a
+reference value, a benchmark. Name it precisely enough to find the exact
+place (equation, table, section or file at a commit), say which part of the
+diff relies on it, and link an openly accessible copy (open access, author
+copy, preprint, open repository). If the only copy is closed, say so instead
+of a link; never link a copy that gets around a paywall or licence. The same
+source must also be cited where the code uses it (`AGENTS.md` → Implementation).
+
+Write `None` with the reason when nothing in the diff rests on an outside
+source, for example UI wiring or a refactor that keeps the maths unchanged.
+A source the PR only moves, unchanged, need not be listed.
+
+```markdown
+- `crates/kofem-fem/src/topology/filter.rs` density filter: Andreassen et al.,
+  "Efficient topology optimization in MATLAB using 88 lines of code", 2011,
+  their H and Hs — <open link to the authors' copy>
+- `crates/kofem-fem/src/shell/element.rs` DKT bending: Batoz, Bathe & Ho,
+  "A study of three-node triangular plate bending elements", 1980 — closed
+  (publisher only)
+```
 
 ### Merge Danger
 

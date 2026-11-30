@@ -130,6 +130,21 @@
     <image:image><image:loc>https://kofem.org/examples/pinched-cylinder.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/pinched-cylinder/pinched-cylinder-pinched-cylinder-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/pinched-cylinder/pinched-cylinder-mesh-convergence.png</image:loc></image:image>
   </url>
   <url>
+    <loc>https://kofem.org/examples/plate-with-hole-2d/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/plate-with-hole-2d.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-2d/plate-with-hole-2d-quarter-plate-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/lame-cylinder-2d/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/lame-cylinder-2d.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/lame-cylinder-2d/lame-cylinder-2d-lame-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/lame-cylinder-2d/lame-cylinder-2d-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/nafems-le1-2d/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/nafems-le1-2d.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le1-2d/nafems-le1-2d-elliptic-membrane-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
     <loc>https://kofem.org/examples/mbb-beam-topopt/</loc>
     <priority>0.6</priority>
     <image:image><image:loc>https://kofem.org/examples/mbb-beam-topopt.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-compliance-history.png</image:loc></image:image>
@@ -164,6 +179,7 @@
   <url><loc>https://kofem.org/theory/numerical-methods/linear-solve/</loc><image:image><image:loc>https://kofem.org/theory/figures/cg-convergence.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/numerical-methods/multigrid/</loc><image:image><image:loc>https://kofem.org/theory/figures/multigrid-smoothing.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-aggregates.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-v-cycle.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-prolongator.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/multigrid-scaling.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/results/displacement-and-stress/</loc><image:image><image:loc>https://kofem.org/theory/figures/stress-averaging.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/plate-hole-concentration.png</image:loc></image:image></url>
+  <url><loc>https://kofem.org/theory/results/nodal-and-element-results/</loc></url>
   <url><loc>https://kofem.org/theory/results/interpretation-and-convergence/</loc><image:image><image:loc>https://kofem.org/theory/figures/convergence-rates.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/verification/axial-bar/</loc><image:image><image:loc>https://kofem.org/theory/figures/axial-bar.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/verification/strategy/</loc><image:image><image:loc>https://kofem.org/theory/figures/verification-validation.png</image:loc></image:image></url>

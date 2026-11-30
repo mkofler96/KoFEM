@@ -8,7 +8,13 @@
 // and the strain, which is no stress. No store or React imports, so the
 // solve, the result fields and the analysis file can all use it.
 
-import { PLANE_STRESS_STRIDE, type PlaneIdealisation } from "./solve/planeRust";
+import {
+  PLANE_STRESS_STRIDE,
+  type PlaneIdealisation,
+  type PlaneSolveInput,
+  type PlaneSolveResult,
+} from "./solve/planeRust";
+import { uniformStress, type ElementStress } from "./stressFields";
 
 export const PLANE_FIELDS = [
   "Out-of-plane stress σzz",
@@ -47,4 +53,29 @@ export function outOfPlaneOf(
   for (let k = 0; k < out.length; k++)
     out[k] = cornerStress[PLANE_STRESS_STRIDE * k + at];
   return out;
+}
+
+/** A plane solve's result as the app holds a solve's result: three
+ *  translations per vertex of the 2D mesh (a quadratic solve's midpoint
+ *  nodes stay in the solve), one stress tensor per triangle corner on every
+ *  surface, the von Mises stress per triangle, and the out-of-plane value. */
+export function planeSolveResult(
+  plane: PlaneSolveInput,
+  result: PlaneSolveResult,
+): {
+  displacements: Float64Array;
+  vonMises: Float64Array;
+  stress: ElementStress;
+  plane: PlaneResult;
+} {
+  const vertices = plane.mesh.vertices.length / 3;
+  return {
+    displacements: result.translations.slice(0, 3 * vertices),
+    vonMises: result.vonMises,
+    stress: uniformStress(result.stressTensors),
+    plane: {
+      idealisation: plane.idealisation,
+      outOfPlane: outOfPlaneOf(result.cornerStress, plane.idealisation),
+    },
+  };
 }

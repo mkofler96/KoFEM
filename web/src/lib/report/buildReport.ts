@@ -9,6 +9,7 @@
 
 import { planeBasisLabel, planeThicknessOf } from "../planeModel";
 import type {
+  ContactGroup,
   Element,
   Material,
   MeshSizes,
@@ -18,8 +19,15 @@ import type {
   Property,
   SolverResult,
   SolveRun,
+  TieGroup,
 } from "../../store/modelStore";
-import { loadComponents, loadKind } from "../../store/boundaryGroups";
+import {
+  loadComponents,
+  loadKind,
+  type BcFaceEntry,
+} from "../../store/boundaryGroups";
+import { contactSummaryOf } from "../contact";
+import { tieMethod } from "../tie";
 import type { TemperatureLoad } from "../../workers/solverTypes";
 import type { ReactionSummary, Vec3 } from "../solve/reactions";
 import type { Legend } from "../legend";
@@ -32,6 +40,7 @@ import { safetyRowLabel, type SafetyFactorRow } from "../safetyFactor";
 import { elementBodyName, solidName } from "../regions";
 import { tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
+import { boundaryMessages } from "../../i18n/messages/boundary";
 
 // The report's result numbers, as reportStats returns them.
 export interface ReportStats {
@@ -50,6 +59,8 @@ export interface ReportInput {
   materials: Material[];
   bcGroups: NamedBcGroup[];
   loadGroups: NamedLoadGroup[];
+  tieGroups: TieGroup[];
+  contactGroups: ContactGroup[];
   temperature: TemperatureLoad | null;
   meshSizes: MeshSizes | null;
   result: SolverResult | null;
@@ -60,6 +71,9 @@ export interface ReportInput {
   // The mesh refinement study as the store holds it; reported once it is done.
   refinement: RefinementStudyRun | null;
   topology: ReportTopology | null;
+  // The contact pressure as its result plot draws it; only when the model
+  // has that plot.
+  contactFigure: ReportContactFigure | null;
   // The legend of the view the figures show, and the field's name.
   legend: Legend;
   figureField: string;
@@ -71,6 +85,47 @@ export interface ReportTopology {
   result: DensityResult;
   threshold: number;
   figure: FigureImage;
+}
+
+export interface ReportContactFigure {
+  figure: FigureImage;
+  legend: Legend;
+}
+
+// One connection between two picked surfaces, a tie or a contact: the faces
+// of each surface and how many nodes each holds.
+export interface ConnectionRow {
+  id: number;
+  name: string;
+  facesA: string[];
+  facesB: string[];
+  nodesA: number;
+  nodesB: number;
+}
+
+export interface TieRow extends ConnectionRow {
+  method: string;
+  extent: string;
+}
+
+// What one contact carried: the normal force over its slave nodes, how many
+// of them touch, and the highest contact pressure on them (MPa).
+export interface ContactResultRow {
+  id: number;
+  name: string;
+  force: number;
+  touching: number;
+  total: number;
+  peak: number;
+}
+
+// The contact solve's outcome: the total normal force across every contact
+// and the active-set iterations until the touching nodes stopped changing.
+export interface ReportContact {
+  force: number;
+  iterations: number;
+  rows: ContactResultRow[];
+  figure: ReportContactFigure | null;
 }
 
 export interface ReportRefinement {
@@ -125,6 +180,8 @@ export interface ReportDocument {
   bodies: BodyRow[];
   supports: SupportRow[];
   loads: LoadRow[];
+  ties: TieRow[];
+  contacts: ConnectionRow[];
   temperature: string | null;
   mesh: {
     nodes: number;
@@ -143,6 +200,8 @@ export interface ReportDocument {
   assets: ReportAssets;
   refinement: ReportRefinement | null;
   topology: ReportTopology | null;
+  // Null for a solve without contact.
+  contact: ReportContact | null;
   legend: Legend;
   figureField: string;
 }
@@ -261,6 +320,61 @@ function refinement(study: RefinementStudyRun | null): ReportRefinement | null {
   return { levels: study.levels, converged, verdict: text };
 }
 
+const nodeCount = (faces: BcFaceEntry[]) =>
+  new Set(faces.flatMap((face) => face.nodeIds)).size;
+
+function connectionRow(group: {
+  id: number;
+  name: string;
+  facesA: BcFaceEntry[];
+  facesB: BcFaceEntry[];
+}): ConnectionRow {
+  return {
+    id: group.id,
+    name: group.name,
+    facesA: group.facesA.map((face) => face.label),
+    facesB: group.facesB.map((face) => face.label),
+    nodesA: nodeCount(group.facesA),
+    nodesB: nodeCount(group.facesB),
+  };
+}
+
+function tieRow(group: TieGroup): TieRow {
+  const text = tr(reportMessages);
+  const boundary = tr(boundaryMessages);
+  return {
+    ...connectionRow(group),
+    method:
+      tieMethod(group) === "mpc" ? boundary.methodMpc : boundary.methodMerge,
+    extent:
+      group.extent === "full"
+        ? boundary.extentFull
+        : text.tieWithin(reportNumber(group.searchDistance)),
+  };
+}
+
+// A solve clears its result when a contact changes, so the two come together.
+function contactOutcome(input: ReportInput): ReportContact | null {
+  const text = tr(reportMessages);
+  const solved = input.result?.contact ?? null;
+  if (solved === null) {
+    if (input.contactGroups.length > 0 || input.contactFigure !== null)
+      throw new Error(text.noContactResult);
+    return null;
+  }
+  if (input.contactGroups.length === 0) throw new Error(text.noContacts);
+  return {
+    force: solved.force,
+    iterations: solved.iterations,
+    rows: input.contactGroups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      ...contactSummaryOf(group, solved),
+    })),
+    figure: input.contactFigure,
+  };
+}
+
 function topology(given: ReportTopology | null): ReportTopology | null {
   if (given === null) return null;
   if (given.result.history.length === 0)
@@ -290,6 +404,8 @@ export function buildReport(input: ReportInput): ReportDocument {
       faces: group.faces.map((face) => face.label),
       ...loadValue(group),
     })),
+    ties: input.tieGroups.map(tieRow),
+    contacts: input.contactGroups.map(connectionRow),
     temperature:
       input.temperature === null
         ? null
@@ -329,6 +445,7 @@ export function buildReport(input: ReportInput): ReportDocument {
     assets: input.assets,
     refinement: refinement(input.refinement),
     topology: topology(input.topology),
+    contact: contactOutcome(input),
     legend: input.legend,
     figureField: input.figureField,
   };

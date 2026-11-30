@@ -471,19 +471,33 @@ export const planeMessages = defineMessages({
     es: (name: string) => `Apoyo "${name}"`,
     pt: (name: string) => `Apoio "${name}"`,
   },
+  normalForceAxis: {
+    en: (load: string, axis: string, value: string) =>
+      `${load}: F${axis} = ${value} N is out of the 2D plane. Set it to 0.`,
+    de: (load: string, axis: string, value: string) =>
+      `${load}: F${axis} = ${value} N liegt außerhalb der 2D-Ebene. Setzen Sie sie auf 0.`,
+    fr: (load: string, axis: string, value: string) =>
+      `${load} : F${axis} = ${value} N est hors du plan 2D. Mettez-la à 0.`,
+    it: (load: string, axis: string, value: string) =>
+      `${load}: F${axis} = ${value} N è fuori dal piano 2D. Impostala a 0.`,
+    es: (load: string, axis: string, value: string) =>
+      `${load}: F${axis} = ${value} N está fuera del plano 2D. Ponla a 0.`,
+    pt: (load: string, axis: string, value: string) =>
+      `${load}: F${axis} = ${value} N está fora do plano 2D. Defina-a como 0.`,
+  },
   normalForce: {
     en: (load: string, value: string) =>
-      `${load} has ${value} N along the plane's normal, which a 2D model cannot carry. Set that component to 0.`,
+      `${load}: ${value} N is out of the 2D plane, along its normal. Keep the force in the plane.`,
     de: (load: string, value: string) =>
-      `${load} hat ${value} N entlang der Ebenennormalen, die ein 2D-Modell nicht aufnehmen kann. Setzen Sie diese Komponente auf 0.`,
+      `${load}: ${value} N liegen außerhalb der 2D-Ebene, entlang ihrer Normalen. Halten Sie die Kraft in der Ebene.`,
     fr: (load: string, value: string) =>
-      `${load} a ${value} N selon la normale du plan, qu'un modèle 2D ne peut pas reprendre. Mettez cette composante à 0.`,
+      `${load} : ${value} N sont hors du plan 2D, selon sa normale. Gardez la force dans le plan.`,
     it: (load: string, value: string) =>
-      `${load} ha ${value} N lungo la normale del piano, che un modello 2D non può sostenere. Imposta quella componente a 0.`,
+      `${load}: ${value} N sono fuori dal piano 2D, lungo la sua normale. Mantieni la forza nel piano.`,
     es: (load: string, value: string) =>
-      `${load} tiene ${value} N a lo largo de la normal del plano, que un modelo 2D no puede soportar. Pon esa componente a 0.`,
+      `${load}: ${value} N están fuera del plano 2D, a lo largo de su normal. Mantén la fuerza en el plano.`,
     pt: (load: string, value: string) =>
-      `${load} tem ${value} N ao longo da normal do plano, que um modelo 2D não pode suportar. Defina essa componente como 0.`,
+      `${load}: ${value} N estão fora do plano 2D, ao longo da sua normal. Mantenha a força no plano.`,
   },
   inPlaneMoment: {
     en: (load: string) =>

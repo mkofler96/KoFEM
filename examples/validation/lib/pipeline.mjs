@@ -15,7 +15,11 @@
 //               engine instance, as the worker does after an import or edit;
 //               a Shell body is then idealised to its mid-surface as the
 //               worker does (buildMeshTimeShellModel), and the thickness it
-//               measured is checked against the recipe's;
+//               measured is checked against the recipe's. A 2D body (KOF-522)
+//               takes its basis as the basis prompt measures it (plane_basis
+//               on a coarse section), its thickness as typed, and is meshed
+//               in its plane as the Mesh step meshes it (the worker's
+//               handlePlaneBasis, then the store's planeMeshModel);
 //   material    the recipe's material, assigned to every body;
 //   supports,   one group per support / load, each face entry a whole CAD face
 //   loads       (cadFaceId), its nodes those of the face on the mesh — or, for a
@@ -27,7 +31,10 @@
 //               (weldTies → solveSolidInRust → expandTiedDisplacements) in the
 //               Rust module, with the recipe's element order; an all-shell
 //               model takes the worker's pure-shell path instead
-//               (buildShellEngineInputs → solveShellInRust);
+//               (buildShellEngineInputs → solveShellInRust), and a 2D model
+//               the plane solve (solvePayload → solvePlaneInRust), its
+//               supports and loads acting on the section's edges of their
+//               faces;
 //   read-out    the recipe's probe, evaluated as lib/recipe.mjs defines it.
 //
 // A recipe with an `optimize` step runs the topology optimisation in place of
@@ -43,8 +50,10 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
+  axisOfNormal,
   DEFLECTION_RELATIVE,
   faceDistances,
+  isPlaneRecipe,
   modelSize,
   resolveFaceAt,
   validateRecipe,
@@ -83,6 +92,14 @@ import {
   solidMaxSizes,
 } from "../../../web/src/lib/regions.ts";
 import { NETGEN_OPTIONS } from "../../../web/src/lib/engineOptions.ts";
+import {
+  basisSectionSizes,
+  meshPlaneBasisBodies,
+} from "../../../web/src/lib/planeBasis.ts";
+import { planeMeshModel } from "../../../web/src/lib/planeModel.ts";
+import { solvePayload } from "../../../web/src/lib/solve/payload.ts";
+import { solvePlaneInRust } from "../../../web/src/lib/solve/planeRust.ts";
+import { planeSolveResult } from "../../../web/src/lib/planeResult.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ENGINE = join(here, "../../../web/src/wasm/pkg");
@@ -335,64 +352,43 @@ export async function buildFromRecipe(
     maxElementSize,
   );
 
-  // The recipe's element type applies to every CAD body: with Shell, the
-  // engine builds the mid-surface from the CAD faces where they pair
-  // (KOF-498), and storedMesh idealises the rest, as the worker does.
-  const bodyIds = Array.from(
-    { length: Math.max(1, tess.bodyCount) },
-    (_, i) => i + 1,
-  );
-  const shellBodyIds = new Set(shell ? bodyIds : []);
-  if (shell) await rustFem(); // the thin-wall rule and idealisation run in Rust
-  const dto = engineCall(
-    mesher,
-    `${where}: Netgen could not mesh the geometry at max element size ${maxElementSize} mm (min ${minElementSize} mm)`,
-    () =>
-      mesher.generate_fem_mesh(
-        JSON.stringify({
-          max_element_size: maxElementSize,
-          min_element_size: minElementSize,
-          ...shellMeshOptions(shellBodyIds),
-          ...(solidSizes ? { solid_max_sizes: solidSizes } : {}),
-          ...(localSizes.length > 0
-            ? {
-                face_max_sizes: localSizes.flatMap(({ faceIds, size }) =>
-                  faceIds.map((face) => ({ face, max_size: size })),
-                ),
-              }
-            : {}),
-          ...NETGEN_OPTIONS,
-        }),
-      ),
-  );
-  if ("overlaps" in dto)
-    throw new Error(
-      `${where}: Netgen reports ${dto.overlaps.length} surface-mesh overlaps — the app would ask the user to repair the geometry`,
-    );
-  mesher.free_geometry_cache();
-  const bodyProperties = cadProperties;
-  const stored = storedMesh(
-    dto,
-    { properties: bodyProperties, shellBodyIds },
-    () => {},
-  );
-  const { nodes, elements, surfaceTriangles, surfaceFaceIds } = stored;
-  if (shell && !stored.properties)
-    throw new Error(
-      `${where}: the body is marked Shell, but meshing did not idealise it`,
-    );
-  const properties = stored.properties ?? bodyProperties;
-  if (shell)
-    checkShellThickness(properties, recipe.discretization.thickness, where);
+  const plane = isPlaneRecipe(recipe);
+  const meshed = plane
+    ? await meshPlaneLikeTheApp({
+        where,
+        recipe,
+        stepBytes,
+        tess,
+        cadProperties,
+        maxElementSize,
+        minElementSize,
+        solidSizes,
+        localSizes,
+      })
+    : await meshVolumeLikeTheApp({
+        where,
+        recipe,
+        mesher,
+        tess,
+        cadProperties,
+        maxElementSize,
+        minElementSize,
+        solidSizes,
+        localSizes,
+      });
+  const { nodes, elements, surfaceTriangles, surfaceFaceIds, properties } =
+    meshed;
   const nNodes = nodes.length;
-  // The faces a shell collapsed to the rim of its mid-surface (none for solids).
+  // The faces a shell collapsed to the rim of its mid-surface, or whose edges
+  // bound a 2D section (none for solids).
   const rim = modelShellRim(
     {
       nodes,
       elements,
       surfaceTriangles,
       surfaceFaceIds,
-      midSurfaceLinks: stored.midSurfaceLinks,
+      midSurfaceLinks: meshed.midSurfaceLinks,
+      planeEdges: meshed.planeMesh?.edges ?? null,
     },
     tess,
   );
@@ -407,18 +403,25 @@ export async function buildFromRecipe(
   // triangle of the mesh must carry the same CAD face id, so the two
   // numberings cannot silently disagree.
   const nodesOfFace = new Map();
-  surfaceTriangles.forEach((tri, t) => {
-    const face = surfaceFaceIds[t];
-    if (!nodesOfFace.has(face)) nodesOfFace.set(face, new Set());
-    for (const v of tri) nodesOfFace.get(face).add(v);
-  });
+  // A 2D section on a cut plane lies on no CAD face: its surface names none.
+  if (surfaceFaceIds !== null)
+    surfaceTriangles.forEach((tri, t) => {
+      const face = surfaceFaceIds[t];
+      if (!nodesOfFace.has(face)) nodesOfFace.set(face, new Set());
+      for (const v of tri) nodesOfFace.get(face).add(v);
+    });
   const resolve = (refs, at, { rimFaces = false } = {}) =>
     distinct(
       refs.map((ref, k) => {
         const label = `${at}.faces[${k}]`;
         const face = resolveOnTessellation(ref.at, tess, label);
-        // A face a shell collapsed to its rim: picked as an Edge selection.
+        // A face a shell collapsed to its rim, or a face a 2D section meets
+        // in an edge: picked as an Edge selection.
         if (rimFaces && isRimFace(face)) return face;
+        if (surfaceFaceIds === null)
+          throw new Error(
+            `${label}: CAD face ${face} does not meet the 2D section in an edge, and the section on a cut plane lies on no face`,
+          );
         const nearest = faceDistances(meshSurface, ref.at)[0];
         if (!nearest || nearest[0] !== face)
           throw new Error(
@@ -426,7 +429,7 @@ export async function buildFromRecipe(
           );
         if (!nodesOfFace.has(face))
           throw new Error(
-            `${label}: CAD face ${face} is not on the mesh's surface${shell ? " nor on the rim of its shell mid-surface" : ""}`,
+            `${label}: CAD face ${face} is not on the mesh's surface${shell ? " nor on the rim of its shell mid-surface" : plane ? " nor meets the 2D section in an edge" : ""}`,
           );
         return face;
       }),
@@ -451,8 +454,9 @@ export async function buildFromRecipe(
   ];
   let nextFaceEntryId = 1;
   // toFaceEntries: one entry per pick, labelled "Face n" for a whole CAD face
-  // on the mesh surface, "Edge n" for the rim a shell collapsed a face to. A
-  // selection holds faces or edges, not both: the panel picks one or the other.
+  // on the mesh surface, "Edge n" for the rim a shell collapsed a face to or
+  // the edges a 2D section meets a face in. A selection holds faces or edges,
+  // not both: the panel picks one or the other.
   const entries = (faces, at) => {
     const edges = faces.filter(isRimFace);
     if (edges.length > 0 && edges.length !== faces.length)
@@ -472,10 +476,10 @@ export async function buildFromRecipe(
     }));
   };
   const supportFaces = recipe.supports.map((s, i) =>
-    resolve(s.faces, `${where}.supports[${i}]`, { rimFaces: shell }),
+    resolve(s.faces, `${where}.supports[${i}]`, { rimFaces: shell || plane }),
   );
   const loadFaces = recipe.loads.map((l, i) =>
-    resolve(l.faces, `${where}.loads[${i}]`, { rimFaces: shell }),
+    resolve(l.faces, `${where}.loads[${i}]`, { rimFaces: shell || plane }),
   );
   // The panel offers Rx, Ry, Rz on shell models only.
   const hasShells = elements.some((e) => e.type === "CTRIA3");
@@ -539,6 +543,7 @@ export async function buildFromRecipe(
 
   const elementOrder = recipe.mesh.order;
   const payload = {
+    kind: "volume",
     nodes,
     elements,
     materials,
@@ -572,8 +577,9 @@ export async function buildFromRecipe(
     elements,
     surfaceTriangles,
     surfaceFaceIds,
-    midSurfaceLinks: stored.midSurfaceLinks,
-    shellRoutes: stored.shellRoutes,
+    midSurfaceLinks: meshed.midSurfaceLinks,
+    shellRoutes: meshed.shellRoutes,
+    planeMesh: meshed.planeMesh,
     meshSettings: {
       maxElementSize,
       minElementSize,
@@ -614,13 +620,30 @@ export async function buildFromRecipe(
   }
 
   // ── Solve (the worker's handleSolve) ───────────────────────────────────────
-  const route = routeSolve(payload);
+  // A 2D model sends a plane model (solvePayload), with no 3D mesh.
+  const solved = plane
+    ? solvePayload({
+        ...payload,
+        planeMesh: meshed.planeMesh,
+        bcGroups,
+        loadGroups,
+        couplingGroups: [],
+        contactGroups: [],
+        surfaceTriangles,
+        surfaceFaceIds,
+        largeDeformation: false,
+        loadIncrements: 1,
+      })
+    : payload;
+  const route = routeSolve(solved);
   const result =
     route.path === "shell"
       ? await solveShell(payload, where)
       : route.path === "solid"
         ? await solveSolid(payload, where)
-        : unsupportedRoute(route.path, where);
+        : route.path === "plane"
+          ? await solvePlane(solved.plane, solved, where)
+          : unsupportedRoute(route.path, where);
   if (result.displacements.length !== 3 * nNodes)
     throw new Error(
       `${where}: the solve returned ${result.displacements.length / 3} displacements for ${nNodes} nodes`,
@@ -668,7 +691,215 @@ export async function buildFromRecipe(
     },
   };
 
-  return { ...model(), handCheck, result, solvePayload: payload, probe, fe };
+  return { ...model(), handCheck, result, solvePayload: solved, probe, fe };
+}
+
+// The worker's handleVolumeMesh: Netgen in the import's engine instance, then
+// storedMesh. The recipe's element type applies to every CAD body: with
+// Shell, the engine builds the mid-surface from the CAD faces where they pair
+// (KOF-498), and storedMesh idealises the rest, as the worker does.
+async function meshVolumeLikeTheApp({
+  where,
+  recipe,
+  mesher,
+  tess,
+  cadProperties,
+  maxElementSize,
+  minElementSize,
+  solidSizes,
+  localSizes,
+}) {
+  const shell = recipe.discretization.kind === "shell";
+  const bodyIds = Array.from(
+    { length: Math.max(1, tess.bodyCount) },
+    (_, i) => i + 1,
+  );
+  const shellBodyIds = new Set(shell ? bodyIds : []);
+  if (shell) await rustFem(); // the thin-wall rule and idealisation run in Rust
+  const dto = engineCall(
+    mesher,
+    `${where}: Netgen could not mesh the geometry at max element size ${maxElementSize} mm (min ${minElementSize} mm)`,
+    () =>
+      mesher.generate_fem_mesh(
+        JSON.stringify({
+          max_element_size: maxElementSize,
+          min_element_size: minElementSize,
+          ...shellMeshOptions(shellBodyIds),
+          ...(solidSizes ? { solid_max_sizes: solidSizes } : {}),
+          ...(localSizes.length > 0
+            ? {
+                face_max_sizes: localSizes.flatMap(({ faceIds, size }) =>
+                  faceIds.map((face) => ({ face, max_size: size })),
+                ),
+              }
+            : {}),
+          ...NETGEN_OPTIONS,
+        }),
+      ),
+  );
+  if ("overlaps" in dto)
+    throw new Error(
+      `${where}: Netgen reports ${dto.overlaps.length} surface-mesh overlaps — the app would ask the user to repair the geometry`,
+    );
+  mesher.free_geometry_cache();
+  const stored = storedMesh(
+    dto,
+    { properties: cadProperties, shellBodyIds },
+    () => {},
+  );
+  if (shell && !stored.properties)
+    throw new Error(
+      `${where}: the body is marked Shell, but meshing did not idealise it`,
+    );
+  const properties = stored.properties ?? cadProperties;
+  if (shell)
+    checkShellThickness(properties, recipe.discretization.thickness, where);
+  return {
+    nodes: stored.nodes,
+    elements: stored.elements,
+    surfaceTriangles: stored.surfaceTriangles,
+    surfaceFaceIds: stored.surfaceFaceIds,
+    properties,
+    midSurfaceLinks: stored.midSurfaceLinks,
+    shellRoutes: stored.shellRoutes,
+    planeMesh: null,
+  };
+}
+
+// A 2D model as the app builds it (KOF-522). The basis prompt measures each
+// body's basis on a coarse section of its own (basisSectionSizes) and
+// prefills the thickness with
+// the depth it measured, which the recipe's thickness replaces as typed. The
+// Mesh step then meshes every body in the one plane (runPlaneMesh → the
+// worker's handlePlaneBasis) and the store makes the model of it
+// (planeMeshModel). Netgen runs in each request, so each gets a fresh engine
+// that loads the geometry first, as the worker reset after a mesh does.
+async function meshPlaneLikeTheApp({
+  where,
+  recipe,
+  stepBytes,
+  tess,
+  cadProperties,
+  maxElementSize,
+  minElementSize,
+  solidSizes,
+  localSizes,
+}) {
+  if (recipe.optimize)
+    throw new Error(
+      `${where}: the optimizer takes solid, shell and coupled domains, not a 2D model`,
+    );
+  const d = recipe.discretization;
+  const bodyIds = cadProperties.map((p) => p.id);
+  const basis = planeBasisOf(d.basis, tess, bodyIds, where);
+  const planeRequest = async (bodies, mesh, what) => {
+    const engine = await freshEngine();
+    engineCall(engine, `${what}: loading the geometry`, () =>
+      engine.tessellate_step(stepBytes, TESSELLATE),
+    );
+    return engineCall(engine, what, () =>
+      meshPlaneBasisBodies(engine, {
+        bodies,
+        mesh: {
+          max_element_size: mesh.max,
+          min_element_size: mesh.min,
+          grading: NETGEN_OPTIONS.grading,
+          elementsperedge: NETGEN_OPTIONS.elementsperedge,
+          elementspercurve: NETGEN_OPTIONS.elementspercurve,
+          optsteps_2d: NETGEN_OPTIONS.optsteps_2d,
+          ...(mesh.solidSizes ? { solid_max_sizes: mesh.solidSizes } : {}),
+          ...(mesh.faceSizes.length > 0
+            ? { face_max_sizes: mesh.faceSizes }
+            : {}),
+        },
+      }),
+    );
+  };
+
+  const properties = [];
+  for (const body of cadProperties) {
+    const points = new Set();
+    tess.triangles.forEach((tri, t) => {
+      if (tess.bodyIds[t] === body.id) for (const v of tri) points.add(v);
+    });
+    const sizes = basisSectionSizes([...points].map((v) => tess.points[v]));
+    const measured = await planeRequest(
+      [{ body: body.id, basis }],
+      {
+        max: sizes.max,
+        min: sizes.min,
+        solidSizes: solidMaxSizes(bodyIds, sizes.regions, sizes.max),
+        faceSizes: [],
+      },
+      `${where}: measuring the 2D basis of body ${body.id}`,
+    );
+    properties.push({
+      ...body,
+      planeBasis: { basis, frame: measured.frame, depth: measured.depth },
+      planeThickness: String(d.thickness),
+    });
+  }
+
+  const mesh = await planeRequest(
+    properties.map((p) => ({ body: p.id, basis })),
+    {
+      max: maxElementSize,
+      min: minElementSize,
+      solidSizes,
+      faceSizes: localSizes.flatMap(({ faceIds, size }) =>
+        faceIds.map((face) => ({ face, max_size: size })),
+      ),
+    },
+    `${where}: Netgen could not mesh the 2D section at max element size ${maxElementSize} mm (min ${minElementSize} mm)`,
+  );
+  const model = planeMeshModel(mesh, properties);
+  return {
+    ...model,
+    properties,
+    midSurfaceLinks: null,
+    shellRoutes: [],
+  };
+}
+
+// The basis a recipe gives its 2D bodies, as the basis prompt sets it: the
+// planar face `at` lies on, picked in the view, or the cut plane through the
+// point offset·normal along the axis normal (PlaneBasisSection applyCut). A
+// face is one body's: a recipe naming a face has that one body.
+function planeBasisOf(basis, tess, bodyIds, where) {
+  if (basis.kind === "plane") {
+    const axis = axisOfNormal(basis.normal);
+    const normal = [0, 1, 2].map((k) => (k === axis ? 1 : 0));
+    return {
+      kind: "plane",
+      origin: normal.map((v) => v * basis.offset),
+      normal,
+    };
+  }
+  if (bodyIds.length !== 1)
+    throw new Error(
+      `${where}: a face basis is one body's face, but the geometry has ${bodyIds.length} bodies — give each body its basis, or cut them all with one plane`,
+    );
+  return {
+    kind: "face",
+    face: resolveOnTessellation(basis.at, tess, `${where}: the 2D basis face`),
+  };
+}
+
+// The worker's handlePlaneSolve: the plane solve in the Rust module, its
+// result in the solid layout over the 2D mesh's vertices.
+async function solvePlane(plane, payload, where) {
+  const fem = await rustFem();
+  const neverAsk = () => {
+    throw new Error(`${where}: the 2D solve reached its iteration limit`);
+  };
+  const result = await solvePlaneInRust(
+    { PlaneModel: fem.PlaneModel, PlaneSettings: fem.PlaneSettings },
+    plane,
+    payload.cgIterationLimit,
+    neverAsk,
+    () => {},
+  );
+  return planeSolveResult(plane, result);
 }
 
 /**
@@ -876,9 +1107,7 @@ export function cxxExceptionText(engine, ptr) {
 // The split tool cuts with an axis-aligned plane at a position along the axis
 // (useGeometryEdit splitPlane); any other plane cannot be entered in the GUI.
 function splitPlane(split, where) {
-  const axis = [0, 1, 2].find((k) =>
-    split.normal.every((v, j) => v === (j === k ? 1 : 0)),
-  );
+  const axis = axisOfNormal(split.normal);
   if (axis === undefined)
     throw new Error(
       `${where}: normal ${fmtPoint(split.normal)} — the split tool cuts along +x, +y or +z only ([1, 0, 0], [0, 1, 0], [0, 0, 1])`,

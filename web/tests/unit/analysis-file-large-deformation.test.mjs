@@ -5,7 +5,9 @@
 // increments, as the element order does: a result saved from a
 // large-deformation solve reopens with the setting it was solved with. A file
 // without it is written and read as before, and an entry of the wrong shape is
-// refused rather than dropped.
+// refused rather than dropped. Each material's law (KOF-503) travels the same
+// way: written only when it is not linear elastic, so a file of linear-elastic
+// materials stays byte for byte as it was.
 
 import { beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -48,6 +50,13 @@ beforeAll(() => {
   text = readFileSync(EXAMPLE, "utf8");
   analysis = parseAnalysisFile(text);
 });
+
+// The KoFEM metadata of a saved file.
+function metaOf(saved) {
+  const match = saved.match(/(Name="KoFEM"[^>]*>)([\s\S]*?)(<\/DataArray>)/);
+  const bytes = Buffer.from(match[2].trim(), "base64");
+  return JSON.parse(bytes.subarray(4).toString("utf8"));
+}
 
 // The file, saved with large deformation on, with its KoFEM metadata edited
 // by `change`.
@@ -103,4 +112,40 @@ test("large deformation of the wrong shape is refused", () => {
         }),
       ),
     ).toThrow('"largeDeformation"');
+});
+
+test("a material's law round-trips, and linear elastic writes nothing", () => {
+  // A file without laws reads as linear elastic, and saves unchanged.
+  expect(analysis.materials.every((m) => m.law === "linearElastic")).toBe(true);
+  expect(metaOf(text).materials.some((m) => "law" in m)).toBe(false);
+  expect(serializeAnalysis(analysis)).toBe(text);
+  const rubber = {
+    ...analysis.materials[0],
+    id: analysis.materials.length + 1,
+    name: "Rubber",
+    law: "neoHookean",
+  };
+  const saved = serializeAnalysis({
+    ...analysis,
+    materials: [...analysis.materials, rubber],
+  });
+  const loaded = parseAnalysisFile(saved);
+  expect(loaded.materials.at(-1).law).toBe("neoHookean");
+  expect(loaded.materials[0].law).toBe("linearElastic");
+  expect(metaOf(saved).materials.map((m) => m.law)).toEqual([
+    ...analysis.materials.map(() => undefined),
+    "neoHookean",
+  ]);
+  expect(serializeAnalysis(loaded)).toBe(saved);
+});
+
+test("an unknown material law is refused", () => {
+  for (const wrong of ["linearElastic", "mooneyRivlin", 1, null])
+    expect(() =>
+      parseAnalysisFile(
+        withMeta((m) => {
+          m.materials[0].law = wrong;
+        }),
+      ),
+    ).toThrow(/material 1 has the law/);
 });

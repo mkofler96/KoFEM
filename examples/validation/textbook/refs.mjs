@@ -11,6 +11,7 @@ export const REF = {
     "S. P. Timoshenko and J. N. Goodier, <cite>Theory of Elasticity</cite>, 3rd ed., McGraw-Hill, 1970.",
   timoshenkoShear:
     "S. P. Timoshenko, “On the correction for shear of the differential equation for transverse vibrations of prismatic bars”, <cite>Philosophical Magazine</cite> 41 (1921) 744–746.",
+  lame: "G. Lamé, <cite>Leçons sur la théorie mathématique de l’élasticité des corps solides</cite>, Bachelier, Paris, 1852.",
   roark:
     "W. C. Young and R. G. Budynas, <cite>Roark’s Formulas for Stress and Strain</cite>, 7th ed., McGraw-Hill, 2002.",
   kirsch:

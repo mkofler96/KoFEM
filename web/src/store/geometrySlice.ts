@@ -11,6 +11,7 @@ import { carryGroupsToMesh, remeshNotice } from "../lib/remeshGroups";
 import { modelShellRim } from "../lib/shellRim";
 import {
   isPlaneDiscretization,
+  planeMeshModel,
   type BodyPlaneBasis,
   type PlaneDiscretization,
 } from "../lib/planeModel";
@@ -1007,70 +1008,17 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
     }),
   applyPlaneMesh: (mesh, meshSizes) =>
     set((s) => {
-      const bodyIds = [...new Set(mesh.triangleBodies)].sort((a, b) => a - b);
-      // A face basis's triangles are their body's face, so a pick on the
-      // domain names it; a cut plane's lie on no CAD face.
-      const bases: PlaneBasis[] = [];
-      const basisFace = new Map<number, number>();
-      for (const id of bodyIds) {
-        const body = s.properties.find((p) => p.id === id);
-        if (!body?.planeBasis)
-          throw new Error(`Cannot apply a 2D mesh: body ${id} has no 2D basis`);
-        bases.push(body.planeBasis.basis);
-        if (body.planeBasis.basis.kind === "face")
-          basisFace.set(id, body.planeBasis.basis.face);
-      }
-      const nodes: Node[] = [];
-      for (let i = 0; i < mesh.vertices.length / 3; i++)
-        nodes.push({
-          id: i,
-          x: mesh.vertices[3 * i],
-          y: mesh.vertices[3 * i + 1],
-          z: mesh.vertices[3 * i + 2],
-        });
-      const triangles: [number, number, number][] = [];
-      for (let t = 0; t < mesh.triangles.length / 3; t++)
-        triangles.push([
-          mesh.triangles[3 * t],
-          mesh.triangles[3 * t + 1],
-          mesh.triangles[3 * t + 2],
-        ]);
-      const edges: PlaneEdge[] = [];
-      for (let e = 0; e < mesh.boundaryEdges.length / 3; e++)
-        edges.push({
-          a: mesh.boundaryEdges[3 * e],
-          b: mesh.boundaryEdges[3 * e + 1],
-          face: mesh.boundaryEdges[3 * e + 2],
-        });
+      const model = planeMeshModel(mesh, s.properties);
       applyMesh(s, {
-        nodes,
-        elements: triangles.map((nodeIds, id) => ({
-          id,
-          type: "CPLANE3",
-          nodeIds,
-          propertyId: mesh.triangleBodies[id],
-        })),
+        ...model,
         name: MESH_KIND_LABEL.plane,
         meshSizes,
-        surfaceTriangles: triangles,
-        surfaceFaceIds:
-          basisFace.size > 0
-            ? triangles.map((_, t) => {
-                const face = basisFace.get(mesh.triangleBodies[t]);
-                if (face === undefined)
-                  throw new Error(
-                    `Cannot apply a 2D mesh: body ${mesh.triangleBodies[t]} has no basis face`,
-                  );
-                return face;
-              })
-            : null,
         properties: null,
         meshSuppressedIds: s.properties
           .filter((p) => isCadBody(p) && p.suppressed)
           .map((p) => p.id),
         midSurfaceLinks: null,
         shellRoutes: [],
-        planeMesh: { bodyIds, bases, frame: mesh.frame, edges },
       });
     }),
 });

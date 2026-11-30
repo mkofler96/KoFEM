@@ -67,6 +67,7 @@ export function EngineStatus({ failureOnly }: { failureOnly: boolean }) {
     >
       <span className={styles.engineTrack}>
         <span
+          data-testid="engine-fill"
           className={`${styles.engineFill} ${downloading ? "" : styles.engineFillBusy}`}
           style={{ width: downloading ? `${(100 * loaded) / total}%` : "100%" }}
         />

@@ -5,11 +5,12 @@
 // the words the worker would refuse the solve with (KOF-353, KOF-460).
 
 import { expect, test } from "bun:test";
-import type { SolveModel } from "../../src/workers/solverTypes";
+import type { VolumeSolveModel } from "../../src/workers/solverTypes";
 import { routeOrRefusal } from "../../src/lib/solve/route";
 import { shellOrderRefusal } from "../../src/lib/solve/refusals";
 
-const shellModel: SolveModel = {
+const shellModel: VolumeSolveModel = {
+  kind: "volume",
   nodes: [
     { id: 1, x: 0, y: 0, z: 0 },
     { id: 2, x: 1, y: 0, z: 0 },
@@ -45,7 +46,7 @@ test("a refused model gives the refusal message verbatim", () => {
 test("a throw that is not a refusal is not shown as one", () => {
   const broken = {
     ...shellModel,
-    get elements(): SolveModel["elements"] {
+    get elements(): VolumeSolveModel["elements"] {
       throw "not an Error";
     },
   };

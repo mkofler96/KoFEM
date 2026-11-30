@@ -18,6 +18,16 @@ const IDS = readdirSync("examples", { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name);
 
+// The cases a group of the catalog lists, which is what its heading and its
+// part of the contents show.
+function groupIds(id: string): string[] {
+  const group = (GROUPS as { id: string; ids: string[] }[]).find(
+    (g) => g.id === id,
+  );
+  if (!group) throw new Error(`the catalog has no group "${id}"`);
+  return [...group.ids];
+}
+
 type Published = {
   engine: string;
   cases: { id: string; name: string }[];
@@ -344,7 +354,7 @@ test("the validation contents are grouped, and only the current page's group is 
       "LE3: hemisphere with point loads",
     );
     await expect(group("nafems").locator("a")).toHaveCount(
-      IDS.filter((id) => id.startsWith("nafems-")).length,
+      groupIds("nafems").length,
     );
 
     await page.goto("/examples/cantilever-beam/");
@@ -378,12 +388,8 @@ test("/examples/ lists the validation cases under their group's heading", async 
     page
       .locator(`h3#${id} + ul.examples li[data-entry]`)
       .evaluateAll((els) => els.map((e) => e.getAttribute("data-entry") ?? ""));
-  expect((await listed("nafems")).sort()).toEqual(
-    IDS.filter((id) => id.startsWith("nafems-")).sort(),
-  );
-  expect((await listed("ties")).sort()).toEqual(
-    IDS.filter((id) => id.startsWith("tie-")).sort(),
-  );
+  expect((await listed("nafems")).sort()).toEqual(groupIds("nafems").sort());
+  expect((await listed("ties")).sort()).toEqual(groupIds("ties").sort());
   await expect(page.locator("h3#nafems")).toHaveText("NAFEMS benchmarks");
 });
 
