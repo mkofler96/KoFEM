@@ -221,7 +221,8 @@ test("a 2D body without a thickness is refused in the Mesh step @pipeline", asyn
   );
 });
 
-test("a load out of the plane refuses the solve, naming it @pipeline", async ({
+// KOF-523
+test("a load out of the plane warns on its card and refuses the solve, until it is in the plane @pipeline", async ({
   page,
 }) => {
   await choosePlaneStress(page);
@@ -230,13 +231,32 @@ test("a load out of the plane refuses the solve, naming it @pipeline", async ({
   await clickModelAt(page, [30, 30, THICKNESS]);
   await expect(page.getByTestId("body-plane-thickness-1")).toHaveValue("5");
   await meshIt(page);
-  await supportAndPull(page, THICKNESS, ["0", String(PULL), "500"]);
+  await supportAndPull(page, THICKNESS, ["0", "0", "500"]);
+
+  const outOfPlane =
+    'Load "Load1": Fz = 500 N is out of the 2D plane. Set it to 0.';
+  await page.locator('[data-testid^="tree-load-"]').click();
+  const warning = page.getByTestId("group-plane-warning");
+  await expect(warning).toHaveText(outOfPlane);
 
   await openTree(page, "static");
   await expect(
     page.getByRole("button", { name: /Run static solve/ }),
   ).toBeDisabled();
-  await expect(page.getByTestId("check-fail")).toContainText(
-    "has 500 N along the plane's normal, which a 2D model cannot carry.",
+  await expect(page.getByTestId("check-fail")).toContainText(outOfPlane);
+
+  await page.locator('[data-testid^="tree-load-"]').click();
+  const form = page.getByTestId("load-edit-form");
+  await form.locator("input").nth(1).fill(String(PULL));
+  await form.locator("input").nth(2).fill("0");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(warning).toHaveCount(0);
+  // 10 kN over the 100 mm edge of the 5 mm plate: the 20 MPa far field.
+  await expect(page.getByTestId("group-summary")).toHaveText(
+    "100 mm × 5 mm → 20 MPa",
   );
+
+  const peak = await solveAndShowSyy(page);
+  expect(peak).toBeGreaterThan(2.4 * NOMINAL);
+  expect(peak).toBeLessThan(3.6 * NOMINAL);
 });

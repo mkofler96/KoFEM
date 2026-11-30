@@ -165,7 +165,9 @@ describe("planeSolveInput", () => {
         },
       ],
     };
-    expect(() => planeSolveInput(outOfPlane)).toThrow(/Load "Pull" has 5 N/);
+    expect(() => planeSolveInput(outOfPlane)).toThrow(
+      /Load "Pull": Fz = 5 N is out of the 2D plane/,
+    );
   });
 });
 
