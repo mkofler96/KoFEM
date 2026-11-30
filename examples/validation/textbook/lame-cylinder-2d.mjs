@@ -20,7 +20,7 @@ function seriesErrors(study, order) {
 }
 
 export default {
-  searchTitle: "Thick-walled cylinder in 2D plane strain: FEM vs Lamé",
+  searchTitle: "Thick-walled cylinder, 2D plane strain: FEM vs Lamé",
   description:
     "Lamé's thick-walled cylinder under internal pressure, solved as a 2D plane-strain section in the browser, against the closed-form hoop stress at the bore.",
   figure: () => lameFigure(),
