@@ -9,7 +9,7 @@ import type {
   Element,
   Material,
   Property,
-  VolumeSolveModel,
+  VolumeModelData,
 } from "../../workers/solverTypes.js";
 import type { ShellMesh } from "./contracts.js";
 import { buildVertexIndexer } from "../solveMeshPacking.js";
@@ -77,9 +77,8 @@ export interface ShellEngineInputs {
   bcsJson: string;
 }
 
-// The solve's model or the optimizer's: the mesh, materials, supports and loads.
 export function buildShellEngineInputs(
-  payload: Omit<VolumeSolveModel, "kind">,
+  payload: VolumeModelData,
 ): ShellEngineInputs {
   const {
     nodes,

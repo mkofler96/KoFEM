@@ -184,9 +184,9 @@ interface ModelBase {
   properties: Property[];
 }
 
-// A 3D model: its volume (or shell) mesh, supports and loads (KOF-533).
-export interface VolumeSolveModel extends ModelBase {
-  kind: "volume";
+// A 3D model's volume (or shell) mesh, supports and loads (KOF-533),
+// without its kind: the optimizer's payload shares the input builders.
+export interface VolumeModelData extends ModelBase {
   nodes: Node[];
   elements: Element[];
   constraints: Constraint[];
@@ -217,6 +217,10 @@ export interface VolumeSolveModel extends ModelBase {
   surfaceFaceIds?: number[] | null;
 }
 
+export interface VolumeSolveModel extends VolumeModelData {
+  kind: "volume";
+}
+
 // A 2D model (KOF-522, KOF-533): its plane holds the mesh, the element order,
 // the supports and the loads, mapped to the section's edges. The rest is what
 // the user can set on any model and the plane solve does not apply; it goes
@@ -234,6 +238,14 @@ export interface PlaneSolveModel extends ModelBase {
 // The model a solve (or a topology optimization) works on — everything in the
 // solve request except the choice of solver. Readers narrow on `kind`.
 export type SolveModel = VolumeSolveModel | PlaneSolveModel;
+
+// A model reaches the worker in a message: one of no known kind is refused,
+// not solved as either. `what` names the step that refuses it.
+export function unknownSolveModelKind(what: string, model: never): never {
+  throw new Error(
+    `${what}: a solve model has kind "volume" or "plane"; this one has the fields ${JSON.stringify(Object.keys(model))}`,
+  );
+}
 
 interface SolverChoice {
   // Which CG preconditioner to use: smoothed-aggregation multigrid or

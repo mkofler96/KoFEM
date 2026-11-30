@@ -4,10 +4,7 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { buildCantilever } from "./fixtures/cantilever";
-import type { VolumeSolveModel } from "../src/workers/solverTypes";
-
-// A 3D model as built here; the solve request adds its kind.
-type SolveModel = Omit<VolumeSolveModel, "kind">;
+import type { VolumeModelData } from "../src/workers/solverTypes";
 
 type Fields = { displacements: number[]; vonMises: number[] };
 type Outcome = { fields: Fields } | { error: string };
@@ -28,7 +25,7 @@ type TestWindow = Window & {
 async function startSolve(
   page: Page,
   cap: number,
-  model: SolveModel = buildCantilever(),
+  model: VolumeModelData = buildCantilever(),
   solverMethod: "amg" | "gauss-seidel" = "gauss-seidel",
 ) {
   await page.evaluate(
@@ -188,8 +185,8 @@ test("CG pauses, resumes repeatedly without changing results, and stops explicit
   await expect(dialog).toBeHidden();
 });
 
-function shellModel(coupled: boolean): SolveModel {
-  const model: SolveModel = {
+function shellModel(coupled: boolean): VolumeModelData {
+  const model: VolumeModelData = {
     nodes: [],
     elements: [],
     materials: buildCantilever().materials,
@@ -289,13 +286,13 @@ for (const path of ["shell", "coupled"] as const) {
 
 // A linear-tet cantilever (40×4×4 cubes, six tets each, ~3000 DOFs): large
 // enough that AMG builds a real hierarchy and needs more than a few iterations.
-function tetBeam(): SolveModel {
+function tetBeam(): VolumeModelData {
   const nx = 40,
     ny = 4,
     nz = 4;
   const id = (ix: number, iy: number, iz: number) =>
     ix + (nx + 1) * (iy + (ny + 1) * iz);
-  const model: SolveModel = {
+  const model: VolumeModelData = {
     nodes: [],
     elements: [],
     materials: buildCantilever().materials,

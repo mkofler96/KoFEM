@@ -85,7 +85,6 @@ async function staticRow(id, recipe) {
     id,
     nodes: build.nodes.length,
     elements: build.elements.length,
-    // A 2D model's element order is its plane's (KOF-533).
     order:
       payload.kind === "plane"
         ? payload.plane.elementOrder

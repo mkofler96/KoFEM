@@ -9,10 +9,7 @@
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
-import type { VolumeSolveModel } from "../src/workers/solverTypes";
-
-// A 3D model as built here; the solve request adds its kind.
-type SolveModel = Omit<VolumeSolveModel, "kind">;
+import type { VolumeModelData } from "../src/workers/solverTypes";
 
 interface StoreWindow {
   __kofemStore: {
@@ -146,11 +143,11 @@ interface WorkerWindow {
 // A linear-tet cantilever 1 × 0.1 × 0.1 m, clamped at x = 0, its tip face
 // coupled kinematically to a reference point that carries a force and a
 // moment.
-function coupledTetBeam(): SolveModel {
+function coupledTetBeam(): VolumeModelData {
   const [nx, ny, nz] = [10, 2, 2];
   const id = (ix: number, iy: number, iz: number) =>
     ix + (nx + 1) * (iy + (ny + 1) * iz);
-  const model: SolveModel = {
+  const model: VolumeModelData = {
     nodes: [],
     elements: [],
     materials: [

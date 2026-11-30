@@ -31,20 +31,21 @@ import type {
 } from "../wasm/pkg/kofem_wasm.js";
 import type { CgLimitProgress } from "../lib/solve/contracts.js";
 import type { ContactResult } from "../lib/contact.js";
-import type {
-  ParseStepPayload,
-  SplitGeometryPayload,
-  BooleanGeometryPayload,
-  RepairHingesPayload,
-  SplitConeTipsPayload,
-  RemoveFacesPayload,
-  VolumeMeshPayload,
-  PlaneBasisPayload,
-  PlaneSolvePayload,
-  SolveModel,
-  SolvePayload,
-  TopOptPayload,
-  VolumeSolvePayload,
+import {
+  type ParseStepPayload,
+  type SplitGeometryPayload,
+  type BooleanGeometryPayload,
+  type RepairHingesPayload,
+  type SplitConeTipsPayload,
+  type RemoveFacesPayload,
+  type VolumeMeshPayload,
+  type PlaneBasisPayload,
+  type PlaneSolvePayload,
+  type SolveModel,
+  type SolvePayload,
+  type TopOptPayload,
+  type VolumeSolvePayload,
+  unknownSolveModelKind,
 } from "./solverTypes.js";
 import {
   thinWallFindings,
@@ -945,11 +946,10 @@ function rigidBodyCheck(model: SolveModel): string | null {
       );
     }
     default:
-      return unknownKind("rigid-body check", model);
+      return unknownSolveModelKind("rigid-body check", model);
   }
 }
 
-// The model's kind decides between the plane solve and the 3D routes.
 async function handleSolve(id: number, payload: SolvePayload) {
   switch (payload.kind) {
     case "plane":
@@ -959,16 +959,8 @@ async function handleSolve(id: number, payload: SolvePayload) {
       await handleVolumeSolve(id, payload);
       return;
     default:
-      unknownKind("solve", payload);
+      unknownSolveModelKind("solve", payload);
   }
-}
-
-// The model comes from a message: one of no known kind is refused, not
-// solved as either.
-function unknownKind(what: string, model: never): never {
-  throw new Error(
-    `${what}: a solve model has kind "volume" or "plane"; this one has the fields ${JSON.stringify(Object.keys(model))}`,
-  );
 }
 
 // The solve log's line when the chosen method is not the one the solve uses.

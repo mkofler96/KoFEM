@@ -5,11 +5,12 @@
 // and the per-body Shell/Solid choice — shared by the static solve and the
 // topology optimizer so both route the same model the same way.
 
-import type {
-  PlaneSolveModel,
-  SolveModel,
-  TopOptPayload,
-  VolumeSolveModel,
+import {
+  unknownSolveModelKind,
+  type PlaneSolveModel,
+  type SolveModel,
+  type TopOptPayload,
+  type VolumeSolveModel,
 } from "../../workers/solverTypes.js";
 import { shellMarkedBodies, requireOneShellBody } from "./autoShell.js";
 import { amgUnavailableReason } from "./amg.js";
@@ -59,14 +60,8 @@ export function routeSolve(model: SolveModel): SolveRoute {
       return routeVolume(model);
     case "plane":
       return routePlane(model);
-    default: {
-      // The worker takes the model from a message: one of no known kind is
-      // refused rather than solved as either.
-      const unknown: never = model;
-      throw new Error(
-        `routeSolve: a solve model has kind "volume" or "plane"; this one has the fields ${JSON.stringify(Object.keys(unknown))}`,
-      );
-    }
+    default:
+      return unknownSolveModelKind("routeSolve", model);
   }
 }
 
