@@ -55,10 +55,10 @@
 // below by web/tests/integration/nafems-le8-thin-shell.test.mjs).
 //
 // Tolerance: 3 %, set against the converged read-out: refined meshes settle
-// about 2.8 % below the reference (−2.79 % at 2.5 mm), the stress at D, a
-// curvature reversal, being extrapolated to the corners of the facets on
-// either side and averaged (KOF-532). The study's 6 and 5 mm levels fall just
-// outside it (−3.4 %, −3.2 %).
+// about 1.3 % below the reference (−1.26 % at 3 mm, −1.25 % at 2.5 mm), and
+// every level from 7.5 mm on is within 2 %. What remains is the facet
+// shell's bending, which differs from this axisymmetric Love shell by about
+// +2 % on the knuckle and −0.6 % on the end, roughly as t/R (KOF-532).
 // Coarser meshes measure the knuckle's thickness more than 5e-4 of t off,
 // which the GUI cannot correct.
 
