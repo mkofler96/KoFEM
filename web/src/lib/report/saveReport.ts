@@ -16,7 +16,13 @@ import { APP_VERSION } from "../version";
 import { track, workflowParams } from "../analytics";
 import { captureViews, type FigureImage, type ReportFigures } from "./figures";
 import { loadReportAssets } from "./assets";
-import { buildReport, type ReportStats } from "./buildReport";
+import {
+  buildReport,
+  type ReportContactFigure,
+  type ReportStats,
+} from "./buildReport";
+import { showPlot, type ResultPlot } from "../../store/studySlice";
+import { CONTACT_PRESSURE } from "../contact";
 import { safetyFactors, safetyModel } from "../safetyFactor";
 import { renderReport } from "./renderReport";
 import { intlTag, tr } from "../../i18n/useLocale";
@@ -40,25 +46,65 @@ export const reportFileName = (modelName: string): string =>
 
 // The density figure, when there is an optimized layout: the current view
 // switched to the density for the capture and back, so the static figures
-// show the static result whichever the user was looking at.
-async function captureFigures(withDensity: boolean): Promise<{
+// show the static result whichever the user was looking at. The contact
+// pressure plot is captured the same way, and the user's view is restored.
+async function captureFigures(
+  withDensity: boolean,
+  contactPlot: ResultPlot | null,
+): Promise<{
   figures: ReportFigures;
   density: FigureImage | null;
+  contact: ReportContactFigure | null;
 }> {
   const store = useModelStore;
-  const shown = store.getState().activeResult;
+  const now = store.getState();
+  const view = {
+    shownPlotId: now.shownPlotId,
+    resultType: now.resultType,
+    legendRange: now.legendRange,
+    section: now.section,
+    sectionRange: now.sectionRange,
+    sectionError: now.sectionError,
+    reactionsShown: now.reactionsShown,
+  };
+  const shown = now.activeResult;
   try {
     let density: FigureImage | null = null;
     if (withDensity) {
       store.setState({ activeResult: "density" });
       density = (await captureViews(false)).current;
     }
+    let contact: ReportContactFigure | null = null;
+    if (contactPlot !== null) {
+      store.setState((s) => {
+        showPlot(s, contactPlot);
+        s.reactionsShown = false;
+      });
+      const state = store.getState();
+      const { result } = state;
+      if (result === null) throw new Error(tr(reportMessages).noResult);
+      const legend = fieldLegend(
+        result,
+        CONTACT_PRESSURE,
+        state.nodes,
+        state.elements,
+        state.properties,
+        state.shellSurface,
+        // The range the viewport draws the plot in: the user's own limits
+        // when the plot already showed with them.
+        state.legendRange,
+      )?.legend;
+      if (legend === undefined)
+        throw new Error(tr(reportMessages).noContactResult);
+      contact = { figure: (await captureViews(false)).current, legend };
+      store.setState(view);
+    }
     store.setState({ activeResult: "static" });
     const { current, isometric } = await captureViews(true);
     if (isometric === null) throw new Error(tr(reportMessages).noViewport);
-    return { figures: { current, isometric }, density };
+    return { figures: { current, isometric }, density, contact };
   } finally {
-    store.setState({ activeResult: shown });
+    store.setState({ ...view, activeResult: shown });
   }
 }
 
@@ -92,7 +138,16 @@ export async function saveReport(): Promise<void> {
   if (legend === null) throw new Error(text.noStress);
   const solved = safetyModel(result.run, state.properties, state.materials);
   const { densityResult } = state;
-  const { figures, density } = await captureFigures(densityResult !== null);
+  const contactPlot =
+    result.contact === undefined || result.contact === null
+      ? null
+      : (state.resultPlots.find(
+          (plot) => plot.source === "static" && plot.field === CONTACT_PRESSURE,
+        ) ?? null);
+  const { figures, density, contact } = await captureFigures(
+    densityResult !== null,
+    contactPlot,
+  );
   const doc = buildReport({
     modelName: state.modelName,
     createdAt: new Date().toLocaleString(intlTag(), {
@@ -106,6 +161,8 @@ export async function saveReport(): Promise<void> {
     materials: state.materials,
     bcGroups: state.bcGroups,
     loadGroups: state.loadGroups,
+    tieGroups: state.tieGroups,
+    contactGroups: state.contactGroups,
     temperature: state.temperature,
     meshSizes: state.meshSizes,
     result,
@@ -128,6 +185,7 @@ export async function saveReport(): Promise<void> {
             threshold: state.densityThreshold,
             figure: density,
           },
+    contactFigure: contact,
     legend,
     figureField: state.reactionsShown
       ? text.reactionArrows

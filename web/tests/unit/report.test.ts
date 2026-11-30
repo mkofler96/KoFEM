@@ -11,6 +11,8 @@ import {
   type ReportInput,
 } from "../../src/lib/report/buildReport";
 import { renderReport } from "../../src/lib/report/renderReport";
+import type { ContactResult } from "../../src/lib/contact";
+import type { ContactGroup, TieGroup } from "../../src/store/modelStore";
 import type {
   Element,
   Property,
@@ -19,6 +21,8 @@ import type {
 } from "../../src/store/modelStore";
 import type { RefinementStudyRun } from "../../src/store/studySlice";
 import type { DensityResult } from "../../src/store/topOptSlice";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const steel = {
   id: 1,
@@ -112,6 +116,8 @@ function input(
         faces: [{ id: 2, label: "Face 2", nodeIds: [4] }],
       },
     ],
+    tieGroups: [],
+    contactGroups: [],
     temperature: null,
     meshSizes: { max: 5, min: 0.5, regions: {} },
     result: solved,
@@ -124,6 +130,7 @@ function input(
     assets: { fontCss: "@font-face{font-family:Test}", logo: "<svg></svg>" },
     refinement: null,
     topology: null,
+    contactFigure: null,
     legend: {
       title: "|U| [mm]",
       min: 0,
@@ -614,5 +621,254 @@ describe("the printed report", () => {
       'data-testid="report-density-cutoff" data-value="0.5"',
     );
     expect(html).toContain('data-testid="report-figure-density"');
+  });
+});
+
+// A model without contact or ties prints the report it printed before
+// contact was reported (KOF-504): the file is the output of the code before
+// that change, byte for byte.
+describe("a report without contact (KOF-504)", () => {
+  test("is the report it was before contact was reported", () => {
+    const html = renderReport(
+      buildReport(
+        input(
+          [{ id: 1, materialId: 1 }],
+          [element(1, "CTETRA", 1), element(2, "CTETRA", 1)],
+          result({
+            ...run("solid"),
+            warnings: [
+              "Thin wall on body 1: about 2.0 linear elements across 3.0 mm — results may be far too stiff. Use quadratic elements (Mesh panel) or set the body to Shell.",
+            ],
+          }),
+        ),
+      ),
+    );
+    const before = readFileSync(
+      join(import.meta.dir, "../fixtures/report/no-contact.html"),
+      "utf8",
+    );
+    expect(html).toBe(before);
+  });
+});
+
+// Two contacts: Contact1 has one of its two slave nodes touching, Contact2
+// all three. Force per contact = Σ pressure · area over its slave nodes.
+const face = (id: number, nodeIds: number[]) => ({
+  id,
+  label: `Face ${id}`,
+  nodeIds,
+});
+
+const contactGroups: ContactGroup[] = [
+  {
+    id: 1,
+    name: "Contact1",
+    facesA: [face(3, [1, 2])],
+    facesB: [face(4, [3, 4])],
+  },
+  {
+    id: 2,
+    name: "Contact2",
+    facesA: [face(5, [5, 6])],
+    facesB: [face(6, [7, 8]), face(7, [8, 9])],
+  },
+];
+
+const contactResult: ContactResult = {
+  nodeIds: [3, 4, 7, 8, 9],
+  pressure: new Float64Array([5, 0, 1, 3, 2]),
+  gap: new Float64Array([0, 0.1, 0, 0, 0]),
+  closed: new Uint8Array([1, 0, 1, 1, 1]),
+  area: new Float64Array([2, 2, 1, 1, 1]),
+  force: 16,
+  iterations: 3,
+};
+
+function contactInput(): ReportInput {
+  const base = input(
+    [
+      { id: 1, materialId: 1 },
+      { id: 2, materialId: 1 },
+    ],
+    [element(1, "CTETRA", 1), element(2, "CTETRA", 2)],
+    { ...result(run("solid")), contact: contactResult },
+  );
+  return { ...base, contactGroups };
+}
+
+const contactFigure = {
+  figure: { src: "data:image/png;base64,CC", width: 400, height: 300 },
+  legend: {
+    title: "Contact pressure [MPa]",
+    min: 0,
+    max: 5,
+    clampsAbove: false,
+    clampsBelow: false,
+  },
+};
+
+describe("a report with contact (KOF-504)", () => {
+  test("lists each contact with its surfaces and node counts", () => {
+    const doc = buildReport(contactInput());
+    expect(doc.contacts).toEqual([
+      {
+        id: 1,
+        name: "Contact1",
+        facesA: ["Face 3"],
+        facesB: ["Face 4"],
+        nodesA: 2,
+        nodesB: 2,
+      },
+      {
+        id: 2,
+        name: "Contact2",
+        facesA: ["Face 5"],
+        facesB: ["Face 6", "Face 7"],
+        nodesA: 2,
+        nodesB: 3,
+      },
+    ]);
+  });
+
+  test("states each contact's force, touching nodes and peak pressure, and the iterations", () => {
+    const doc = buildReport(contactInput());
+    expect(doc.contact).toMatchObject({
+      force: 16,
+      iterations: 3,
+      rows: [
+        { id: 1, name: "Contact1", force: 10, touching: 1, total: 2, peak: 5 },
+        { id: 2, name: "Contact2", force: 6, touching: 3, total: 3, peak: 3 },
+      ],
+      figure: null,
+    });
+  });
+
+  test("the HTML lists the contacts beside the supports and loads, with their results", () => {
+    const html = renderReport(buildReport(contactInput()));
+    const boundary = html.slice(
+      html.indexOf("Boundary conditions"),
+      html.indexOf("Mesh and solver"),
+    );
+    expect(boundary).toContain('data-testid="report-contact-def-1"');
+    expect(boundary).toContain("Face 6, Face 7");
+    expect(html).toContain(
+      'data-testid="report-contact-1" data-force="10" data-touching="1" data-total="2" data-peak="5"',
+    );
+    expect(html).toContain(
+      'data-testid="report-contact-2" data-force="6" data-touching="3" data-total="3" data-peak="3"',
+    );
+    expect(html).toContain(
+      'data-testid="report-contact-iterations" data-value="3"',
+    );
+    expect(html).toContain(
+      'data-testid="report-contact-force" data-value="16"',
+    );
+  });
+
+  test("names the solve nonlinear, by active set, not linear elastic", () => {
+    const html = renderReport(buildReport(contactInput()));
+    expect(html).toContain(
+      'data-testid="report-solver-path" data-path="solid" data-contact="active-set"',
+    );
+    expect(html).toContain(
+      "Solid with frictionless contact (nonlinear: active set; static)",
+    );
+    expect(html).not.toContain("linear elastic, static");
+  });
+
+  test("includes the contact pressure figure when its plot exists", () => {
+    const without = renderReport(buildReport(contactInput()));
+    expect(without).not.toContain("report-figure-contact-pressure");
+    const html = renderReport(
+      buildReport({ ...contactInput(), contactFigure }),
+    );
+    expect(html).toContain('data-testid="report-figure-contact-pressure"');
+    expect(html).toContain('src="data:image/png;base64,CC"');
+    expect(html).toContain("Contact pressure [MPa]");
+  });
+
+  test("a contact result without the contacts that made it is refused", () => {
+    expect(() => buildReport({ ...contactInput(), contactGroups: [] })).toThrow(
+      /contact/,
+    );
+  });
+
+  test("contacts without a contact result are refused", () => {
+    const base = contactInput();
+    const solved = base.result?.run;
+    if (!solved) throw new Error("the contact fixture has no run");
+    expect(() => buildReport({ ...base, result: result(solved) })).toThrow(
+      /contact/,
+    );
+  });
+
+  test("a contact figure without a contact result is refused", () => {
+    const base = input(
+      [{ id: 1, materialId: 1 }],
+      [element(1, "CTETRA", 1)],
+      result(run("solid")),
+    );
+    expect(() => buildReport({ ...base, contactFigure })).toThrow(/contact/);
+  });
+});
+
+describe("a report with ties (KOF-504)", () => {
+  const ties: TieGroup[] = [
+    {
+      id: 1,
+      name: "Tie1",
+      facesA: [face(3, [1, 2])],
+      facesB: [face(4, [3, 4, 5])],
+      extent: "full",
+      searchDistance: 0.5,
+      method: "mpc",
+    },
+    {
+      id: 2,
+      name: "Tie2",
+      facesA: [face(5, [6])],
+      facesB: [face(6, [7])],
+      extent: "region",
+      searchDistance: 0.25,
+      method: "merge",
+    },
+  ];
+
+  test("lists each tie with its surfaces, node counts, method and extent", () => {
+    const base = input(
+      [{ id: 1, materialId: 1 }],
+      [element(1, "CTETRA", 1)],
+      result(run("solid")),
+    );
+    const doc = buildReport({ ...base, tieGroups: ties });
+    expect(doc.ties).toEqual([
+      {
+        id: 1,
+        name: "Tie1",
+        facesA: ["Face 3"],
+        facesB: ["Face 4"],
+        nodesA: 2,
+        nodesB: 3,
+        method: "Constraint (MPC)",
+        extent: "Full surface",
+      },
+      {
+        id: 2,
+        name: "Tie2",
+        facesA: ["Face 5"],
+        facesB: ["Face 6"],
+        nodesA: 1,
+        nodesB: 1,
+        method: "Node merge",
+        extent: "Within 0.25 mm",
+      },
+    ]);
+    const html = renderReport(doc);
+    const boundary = html.slice(
+      html.indexOf("Boundary conditions"),
+      html.indexOf("Mesh and solver"),
+    );
+    expect(boundary).toContain('data-testid="report-tie-1"');
+    expect(boundary).toContain('data-testid="report-tie-2"');
   });
 });

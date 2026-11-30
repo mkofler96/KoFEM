@@ -165,7 +165,7 @@ describe("linear thin-wall check", () => {
       model(boxes([slab([60, 40], [6, 4, 1])]), 1),
     );
     expect(finding.curved).toBe(false);
-    expect(thinWallMessage(finding)).toContain("Shell");
+    expect(thinWallMessage(finding, false)).toContain("Shell");
   });
 
   test("fine mesh: no finding", () => {

@@ -13,6 +13,8 @@
 import { formatSafetyFactor } from "../safetyFactor";
 import type {
   BodyRow,
+  ConnectionRow,
+  ReportContact,
   ReportDocument,
   ReportRefinement,
   ReportTopology,
@@ -39,6 +41,7 @@ import { reportMessages } from "../../i18n/messages/report";
 import { materialsMessages } from "../../i18n/messages/materials";
 import type { MaterialLaw } from "../materialLaw";
 import { resultsMessages } from "../../i18n/messages/results";
+import { boundaryMessages } from "../../i18n/messages/boundary";
 
 const STYLE = `
 :root{--a:#16181d;--chart:#26667f;--rl:#c9ced6;--lb:#f3f4f6;--f:"STIX Two Text","Times New Roman",serif;--hf:Caladea,Cambria,serif;--n:"KoFEM Math","Latin Modern Math",serif;color-scheme:light}
@@ -354,6 +357,51 @@ function reactionsSection(
   );
 }
 
+function contactSection(contact: ReportContact, numbering: Numbering): string {
+  const text = tr(reportMessages);
+  const rows = contact.rows.map(
+    (row) =>
+      `<tr data-testid="report-contact-${row.id}" data-force="${row.force}" data-touching="${row.touching}" data-total="${row.total}" data-peak="${row.peak}"><td>${escapeHtml(row.name)}</td><td class="n">${math(sig4(row.force))}</td><td class="n">${escapeHtml(text.touchingOf(String(row.touching), String(row.total)))}</td><td class="n">${math(sig4(row.peak))}</td></tr>`,
+  );
+  const heads = [
+    text.contact,
+    `${text.normalForce} (N)`,
+    text.nodesTouching,
+    `${text.peakPressure} (MPa)`,
+  ];
+  const summary = kv([
+    [
+      text.totalContactForce,
+      withUnit(sig4(contact.force), "N"),
+      ` data-testid="report-contact-force" data-value="${contact.force}"`,
+    ],
+    [
+      text.activeSetIterations,
+      math(String(contact.iterations)),
+      ` data-testid="report-contact-iterations" data-value="${contact.iterations}"`,
+    ],
+  ]);
+  const results = block(
+    `${heading(text.contact)}${numbering.table(escapeHtml(text.contactResults))}<table><thead><tr>${heads
+      .map((h, i) => `<th${i > 0 ? ' class="n"' : ""}>${tex(h)}</th>`)
+      .join(
+        "",
+      )}</tr></thead><tbody>${rows.join("")}</tbody></table>${summary}<p class="note">${escapeHtml(text.contactNote)}</p>`,
+  );
+  const { figure } = contact;
+  const pressure =
+    figure === null
+      ? ""
+      : block(
+          `<div class="single"><figure><div class="ff">${image(
+            "report-figure-contact-pressure",
+            figure.figure,
+            text.contactPressureCaption,
+          )}${fieldLegendBox(figure.legend, "report-contact-legend")}</div>${numbering.figure(escapeHtml(text.contactPressureCaption))}</figure></div>`,
+        );
+  return `<div data-testid="report-contact">${results}${pressure}</div>`;
+}
+
 // One law's name as the report states it: what it is under the deformation
 // the run solved (KOF-503); without a run, the law alone.
 function lawLabel(law: MaterialLaw, run: SolveRun | null): string {
@@ -473,6 +521,35 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
           ]),
           [3],
         );
+  const connection = (row: ConnectionRow, kind: string, extra: string[]) => [
+    `<span data-testid="report-${kind}-${row.id}">${escapeHtml(row.name)}</span>`,
+    faces(row.facesA),
+    faces(row.facesB),
+    math(`${count(row.nodesA)}~/~${count(row.nodesB)}`),
+    ...extra,
+  ];
+  const boundary = tr(boundaryMessages);
+  const connectionHeads = [boundary.surfaceA, boundary.surfaceB, text.nodesAB];
+  const ties =
+    doc.ties.length === 0
+      ? ""
+      : numbering.table(escapeHtml(text.ties)) +
+        table(
+          [text.tie, ...connectionHeads, boundary.method, boundary.extent],
+          doc.ties.map((t) =>
+            connection(t, "tie", [escapeHtml(t.method), escapeHtml(t.extent)]),
+          ),
+          [3],
+        );
+  const contacts =
+    doc.contacts.length === 0
+      ? ""
+      : numbering.table(escapeHtml(text.contacts)) +
+        table(
+          [text.contact, ...connectionHeads],
+          doc.contacts.map((c) => connection(c, "contact-def", [])),
+          [3],
+        );
   const temperature =
     doc.temperature === null ? "" : `<p>${escapeHtml(doc.temperature)}</p>`;
   const total =
@@ -482,12 +559,19 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
           `(${doc.appliedTotal.map((c) => sig4(c)).join(",~")})~\\u{N}`,
         )}</p>`;
   return block(
-    `${heading(text.boundaryConditions)}${supports}${loads}${temperature}${total}`,
+    `${heading(text.boundaryConditions)}${supports}${loads}${ties}${contacts}${temperature}${total}`,
   );
 }
 
-function pathLabel(path: SolveRun["path"]): string {
+// A solve with contact is nonlinear: the active set iterates on which nodes
+// touch. Contact takes solid models only (lib/solve/route.ts).
+function pathLabel(path: SolveRun["path"], contact: boolean): string {
   const text = tr(reportMessages);
+  if (contact) {
+    if (path !== "solid")
+      throw new Error(`report: a contact solve on the ${path} path`);
+    return text.pathSolidContact;
+  }
   return {
     solid: text.pathSolid,
     shell: text.pathShell,
@@ -520,8 +604,10 @@ function meshSolverSection(doc: ReportDocument, numbering: Numbering): string {
       ],
       [
         text.path,
-        escapeHtml(pathLabel(run.path)),
-        ` data-testid="report-solver-path" data-path="${run.path}"`,
+        escapeHtml(pathLabel(run.path, doc.contact !== null)),
+        ` data-testid="report-solver-path" data-path="${run.path}"${
+          doc.contact === null ? "" : ' data-contact="active-set"'
+        }`,
       ],
       [
         text.deformation,
@@ -795,6 +881,7 @@ export function renderReport(doc: ReportDocument): string {
       doc.supports.map((s) => s.name),
       numbering,
     ),
+    ...(doc.contact === null ? [] : [contactSection(doc.contact, numbering)]),
     bodiesSection(doc.bodies, doc.run, numbering),
     boundarySection(doc, numbering),
     meshSolverSection(doc, numbering),

@@ -593,6 +593,22 @@ export const refusalMessages = defineMessages({
     pt: (body: number, across: string, thickness: string) =>
       `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha) ou mude o corpo para Casca.`,
   },
+  // Contact refuses quadratic elements and shells (KOF-504), so the one
+  // remedy left is a finer mesh.
+  thinWallContact: {
+    en: (body: number, across: string, thickness: string) =>
+      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Contact takes neither quadratic elements nor shells: refine the mesh across the wall (Mesh panel).`,
+    de: (body: number, across: string, thickness: string) =>
+      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Kontakt erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie das Netz über die Wand (Netz-Bereich).`,
+    fr: (body: number, across: string, thickness: string) =>
+      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Le contact n'accepte ni éléments quadratiques ni coques : affinez le maillage dans l'épaisseur de la paroi (panneau Maillage).`,
+    it: (body: number, across: string, thickness: string) =>
+      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Il contatto non accetta né elementi quadratici né gusci: infittisci la mesh attraverso la parete (pannello Mesh).`,
+    es: (body: number, across: string, thickness: string) =>
+      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. El contacto no admite elementos cuadráticos ni láminas: refina la malla a través de la pared (panel Malla).`,
+    pt: (body: number, across: string, thickness: string) =>
+      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. O contato não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`,
+  },
   planeConflict: {
     en: (feature: PlaneConflict) =>
       `A 2D model is solved in its plane alone, so it cannot also have ${{ elements: "3D elements, loads or supports", couplings: "couplings", ties: "ties", contacts: "contacts", temperature: "a temperature change", largeDeformation: "large deformation" }[feature]}. Remove them to solve it in 2D.`,
