@@ -11,13 +11,13 @@
 //! volume is shared equally among its nodes, and the q-percentile is the lowest
 //! nodal value with at least the share q of the volume at or below it.
 //!
-//! The plotted result averages an element field to the nodes with the same
-//! element volumes (`nodal_average`, KOF-506), so the plot, its legend and
-//! the safety factor read one field.
+//! The plotted result recovers an element field at the nodes with the same
+//! element volumes as weights ([`nodal_recovery`], KOF-506, KOF-532), so the
+//! plot, its legend and the safety factor read one field.
 
 use crate::error::FemError;
 use crate::mesh::{cross, dot, sub};
-use crate::patch_recovery::{nodal_recovery, FacetNodes};
+use crate::patch_recovery::nodal_recovery;
 
 /// The model: node coordinates (x, y, z per node), one field value per node,
 /// and the element connectivities by node index.
@@ -278,7 +278,7 @@ pub fn nodal_percentiles(
 }
 
 /// The statistics of one group of elements: the max and the asked percentile
-/// of the group's field averaged to its nodes.
+/// of the group's field recovered at its nodes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GroupStatistics {
     pub max: f64,
@@ -286,9 +286,8 @@ pub struct GroupStatistics {
 }
 
 /// Per group, the max and the volume-weighted `quantile` (in [0, 1]) of an
-/// element field taken to the nodes over that group's elements only, as it
-/// is plotted: averaged with each element weighted by its volume, the
-/// triangles' nodes recovered instead where `facets` says so. `values` and `groups` hold one entry per
+/// element field recovered at the nodes over that group's elements only, as
+/// it is plotted ([`nodal_recovery`]). `values` and `groups` hold one entry per
 /// element, tetrahedra first, then hexahedra, then shell facets; groups are
 /// numbered from 0 to `group_count` − 1. A stiff group's stress so does not
 /// leak into a soft neighbour at the nodes they share.
@@ -304,7 +303,6 @@ pub fn grouped_element_statistics(
     groups: &[u32],
     group_count: usize,
     quantile: f64,
-    facets: FacetNodes,
 ) -> Result<Vec<GroupStatistics>, FemError> {
     let node_count = check_elements(elements)?;
     let element_count = elements.element_count();
@@ -321,7 +319,6 @@ pub fn grouped_element_statistics(
             "an element is in group {group}, but there are {group_count} groups"
         )));
     }
-    let weighted = weighted_elements(elements)?;
     (0..group_count)
         .map(|group| {
             let members: Vec<usize> = (0..element_count)
@@ -350,35 +347,23 @@ pub fn grouped_element_statistics(
                 .filter(|(index, _)| groups[tet_count + hex_count + index] as usize == group)
                 .map(|(_, &thickness)| thickness)
                 .collect();
-            let (averaged, used) = match facets {
-                FacetNodes::Averaged => average_to_nodes(
-                    node_count,
-                    &weighted,
-                    members.iter().copied(),
-                    |element, _| values[element],
-                ),
-                FacetNodes::Recovered => {
-                    let own_values: Vec<f64> =
-                        members.iter().map(|&element| values[element]).collect();
-                    let recovered = nodal_recovery(
-                        &ElementMesh {
-                            points: elements.points,
-                            tets: &tets,
-                            tet_nodes: elements.tet_nodes,
-                            hexes: &hexes,
-                            shell_triangles: &shell_triangles,
-                            shell_thicknesses: &shell_thicknesses,
-                        },
-                        &own_values,
-                    )?;
-                    let mut used = vec![false; node_count];
-                    for &node in tets.iter().chain(&hexes).chain(&shell_triangles) {
-                        used[node as usize] = true;
-                    }
-                    (recovered, used)
-                }
-            };
-            let max = averaged
+            let own_values: Vec<f64> = members.iter().map(|&element| values[element]).collect();
+            let recovered = nodal_recovery(
+                &ElementMesh {
+                    points: elements.points,
+                    tets: &tets,
+                    tet_nodes: elements.tet_nodes,
+                    hexes: &hexes,
+                    shell_triangles: &shell_triangles,
+                    shell_thicknesses: &shell_thicknesses,
+                },
+                &own_values,
+            )?;
+            let mut used = vec![false; node_count];
+            for &node in tets.iter().chain(&hexes).chain(&shell_triangles) {
+                used[node as usize] = true;
+            }
+            let max = recovered
                 .iter()
                 .zip(&used)
                 .filter(|(_, &used)| used)
@@ -387,7 +372,7 @@ pub fn grouped_element_statistics(
             let [quantile] = nodal_percentiles(
                 &StatisticsMesh {
                     points: elements.points,
-                    values: &averaged,
+                    values: &recovered,
                     tets: &tets,
                     tet_nodes: elements.tet_nodes,
                     hexes: &hexes,
@@ -424,34 +409,6 @@ pub(crate) fn weighted_elements<'m>(
         .collect()
 }
 
-/// Each node's volume-weighted mean of the values the given elements give
-/// it, `value(element, k)` for the element's k-th node, and whether any
-/// element uses the node. A node no element uses (a coupling's reference
-/// point) is 0: no surface draws it.
-pub(crate) fn average_to_nodes(
-    node_count: usize,
-    weighted: &[(&[u32], f64)],
-    members: impl Iterator<Item = usize>,
-    value: impl Fn(usize, usize) -> f64,
-) -> (Vec<f64>, Vec<bool>) {
-    let mut sums = vec![0.0; node_count];
-    let mut weights = vec![0.0; node_count];
-    for element in members {
-        let (nodes, volume) = weighted[element];
-        for (k, &node) in nodes.iter().enumerate() {
-            sums[node as usize] += volume * value(element, k);
-            weights[node as usize] += volume;
-        }
-    }
-    let used: Vec<bool> = weights.iter().map(|&weight| weight > 0.0).collect();
-    let averaged = sums
-        .iter()
-        .zip(&weights)
-        .map(|(&sum, &weight)| if weight > 0.0 { sum / weight } else { 0.0 })
-        .collect();
-    (averaged, used)
-}
-
 pub(crate) fn check_finite(what: &str, values: &[f64]) -> Result<(), FemError> {
     match values.iter().position(|value| !value.is_finite()) {
         Some(at) => Err(invalid(format!(
@@ -460,67 +417,4 @@ pub(crate) fn check_finite(what: &str, values: &[f64]) -> Result<(), FemError> {
         ))),
         None => Ok(()),
     }
-}
-
-/// An element field averaged to the nodes, as the result is plotted: each
-/// node takes the mean of the elements at it, weighted by their volumes as
-/// in [`grouped_element_statistics`], so a sliver at a sharp feature does not
-/// weigh as much as the large elements around it. `values` holds one value
-/// per element, tetrahedra first, then hexahedra, then shell facets. A node
-/// no element uses is 0.
-///
-/// # Errors
-/// [`FemError::StatisticsInput`] for the element checks of
-/// [`nodal_percentiles`], a value count that differs from the element count,
-/// a non-finite value, or an element without a positive volume.
-pub fn nodal_average(elements: &ElementMesh<'_>, values: &[f64]) -> Result<Vec<f64>, FemError> {
-    let node_count = check_elements(elements)?;
-    let element_count = elements.element_count();
-    if values.len() != element_count {
-        return Err(invalid(format!(
-            "{} values for {element_count} elements",
-            values.len()
-        )));
-    }
-    check_finite("element", values)?;
-    let weighted = weighted_elements(elements)?;
-    Ok(
-        average_to_nodes(node_count, &weighted, 0..element_count, |element, _| {
-            values[element]
-        })
-        .0,
-    )
-}
-
-/// As [`nodal_average`], for one value per element node: `values` holds each
-/// element's node values in its node order, the elements in family order.
-///
-/// # Errors
-/// As [`nodal_average`], with a value count that differs from the sum of
-/// the elements' node counts.
-pub fn nodal_average_corners(
-    elements: &ElementMesh<'_>,
-    values: &[f64],
-) -> Result<Vec<f64>, FemError> {
-    let node_count = check_elements(elements)?;
-    let weighted = weighted_elements(elements)?;
-    let mut offsets = Vec::with_capacity(weighted.len());
-    let mut corners = 0;
-    for (nodes, _) in &weighted {
-        offsets.push(corners);
-        corners += nodes.len();
-    }
-    if values.len() != corners {
-        return Err(invalid(format!(
-            "{} values for {corners} element nodes",
-            values.len()
-        )));
-    }
-    check_finite("element node", values)?;
-    Ok(
-        average_to_nodes(node_count, &weighted, 0..weighted.len(), |element, k| {
-            values[offsets[element] + k]
-        })
-        .0,
-    )
 }

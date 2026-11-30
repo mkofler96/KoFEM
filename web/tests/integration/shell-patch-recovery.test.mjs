@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// A shell's plotted stress is recovered at its nodes by a patch fit to the
-// facet-centroid values (kofem_fem::nodal_recovery_corners, KOF-532), so a
-// node where few facets meet does not inherit their corner scatter. A 2D
-// model's plane triangles keep the volume-weighted average.
+// The plotted stress is recovered at the nodes by a patch fit to the element
+// centroid values (kofem_fem::nodal_recovery_corners, KOF-532), so a node
+// where few elements meet does not inherit their corner scatter: a shell's
+// facets and a 2D model's plane triangles alike.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
@@ -87,13 +87,13 @@ describe("plotted stress of triangles at their nodes", () => {
     );
   });
 
-  test("a 2D model's plane triangles keep the average at the corner node", () => {
+  test("a 2D model's plane triangles recover it too", () => {
     const values = plotted("CPLANE3", [
       { id: 1, name: "P1", materialId: 1, planeThickness: 2 },
     ]);
-    // Node 1 lies on facets 1 and 2 only, at their first corners: errors +4
-    // and +3 over equal areas.
-    expect(values[0]).toBeCloseTo(linear(nodes[0]) + 3.5, 9);
+    nodes.forEach((node, index) =>
+      expect(values[index]).toBeCloseTo(linear(node), 9),
+    );
   });
 
   test("a shell's safety factor reads the plotted (recovered) von Mises", () => {

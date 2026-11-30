@@ -83,7 +83,6 @@ export function safetyFactors(
     Uint32Array.from(withYield, (m) => m.id),
     Float64Array.from(withYield, (m) => m.yield),
     SAFETY_PERCENTILE,
-    packed.recoverFacets,
   );
   try {
     const bodyOfRow = rows.bodies;

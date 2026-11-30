@@ -7,7 +7,7 @@
 //! one per body whose material has a yield strength. Without a yield strength
 //! there is no factor, never one against a default.
 
-use kofem_fem::{safety_factors, ElementMesh, FacetNodes, FemError, SafetyInput, SafetyScope};
+use kofem_fem::{safety_factors, ElementMesh, FemError, SafetyInput, SafetyScope};
 
 /// Two tetrahedra on either side of the shared face 0-1-2.
 const POINTS: [f64; 15] = [
@@ -33,7 +33,6 @@ fn input<'a>(body_materials: &'a [u32], yields: &'a [(u32, f64)]) -> SafetyInput
         element_bodies: &[0, 1],
         body_materials,
         yield_strengths: yields,
-        facets: FacetNodes::Averaged,
     }
 }
 

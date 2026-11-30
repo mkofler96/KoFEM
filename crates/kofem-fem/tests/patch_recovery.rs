@@ -12,7 +12,7 @@
               indices are small"
 )]
 
-use kofem_fem::{nodal_average_corners, nodal_recovery, nodal_recovery_corners, ElementMesh};
+use kofem_fem::{nodal_recovery, nodal_recovery_corners, ElementMesh};
 
 fn assert_close(actual: f64, expected: f64, what: &str) {
     assert!(
@@ -109,20 +109,6 @@ fn corner_values_recover_a_linear_field_at_every_node() {
     }
 }
 
-/// The corner average does not: at the grid's corner node, where one or two
-/// facets meet, it keeps their scatter. This is what the recovery is for.
-#[test]
-fn corner_average_keeps_the_scatter_at_a_corner_node() {
-    let (points, triangles) = grid(4);
-    let thicknesses = vec![2.0; triangles.len() / 3];
-    let averaged = nodal_average_corners(
-        &shells(&points, &triangles, &thicknesses),
-        &corner_values(&points, &triangles),
-    )
-    .expect("averaged");
-    assert!((averaged[0] - field(point(&points, 0))).abs() > 1.0);
-}
-
 /// One value per facet, taken at its centroid, recovers a linear field too.
 #[test]
 fn facet_values_recover_a_linear_field_at_every_node() {
@@ -205,48 +191,185 @@ fn a_patch_does_not_reach_across_a_fold() {
 }
 
 /// A sheet of two facets has too few centroids for any linear fit: its nodes
-/// keep the weighted average of the facets' corner values.
+/// take the volume-weighted mean of the facets' values at them.
 #[test]
 fn a_sheet_too_small_to_fit_is_averaged() {
     let points = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0];
     let triangles = [0, 1, 2, 0, 2, 3];
     let thicknesses = [1.0, 3.0];
     let values = [1.0, 2.0, 3.0, 10.0, 30.0, 40.0];
-    let mesh = shells(&points, &triangles, &thicknesses);
-    assert_eq!(
-        nodal_recovery_corners(&mesh, &values).expect("recovered"),
-        nodal_average_corners(&mesh, &values).expect("averaged"),
-    );
+    let recovered = nodal_recovery_corners(&shells(&points, &triangles, &thicknesses), &values)
+        .expect("recovered");
+    // Equal areas: node 0 lies on both facets, node 1 on the first only,
+    // node 2 on both, node 3 on the second only.
+    for (node, expected) in [
+        (0.0 + 1.0 * 1.0 + 3.0 * 10.0) / 4.0,
+        2.0,
+        (3.0 + 3.0 * 30.0) / 4.0,
+        40.0,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_close(recovered[node], expected, &format!("node {node}"));
+    }
 }
 
-/// A node shared with a solid element keeps the volume-weighted average: the
-/// recovery is for shell nodes.
-#[test]
-fn a_node_shared_with_a_solid_is_averaged() {
-    let (mut points, triangles) = grid(3);
-    let apex = u32::try_from(points.len() / 3).expect("small");
-    points.extend([0.0, 0.0, 1.0]);
-    let tets = [0, 1, 4, apex];
-    let thicknesses = vec![1.0; triangles.len() / 3];
-    let mesh = ElementMesh {
-        points: &points,
-        tets: &tets,
-        tet_nodes: 4,
-        hexes: &[],
-        shell_triangles: &triangles,
-        shell_thicknesses: &thicknesses,
-    };
-    let mut values = vec![100.0; 4];
-    values.extend(corner_values(&points, &triangles));
-    let recovered = nodal_recovery_corners(&mesh, &values).expect("recovered");
-    let averaged = nodal_average_corners(&mesh, &values).expect("averaged");
-    for node in [0, 1, 4, apex as usize] {
-        assert_close(recovered[node], averaged[node], &format!("node {node}"));
+/// A cube of n³ unit cells, each split into six tetrahedra about its main
+/// diagonal (Kuhn), nodes on the integer lattice.
+fn tet_block(cells: usize) -> (Vec<f64>, Vec<u32>) {
+    const KUHN: [[usize; 4]; 6] = [
+        [0, 1, 3, 7],
+        [0, 3, 2, 7],
+        [0, 2, 6, 7],
+        [0, 6, 4, 7],
+        [0, 4, 5, 7],
+        [0, 5, 1, 7],
+    ];
+    let side = cells + 1;
+    let mut points = Vec::new();
+    for layer in 0..side {
+        for row in 0..side {
+            for column in 0..side {
+                points.extend([column as f64, row as f64, layer as f64]);
+            }
+        }
     }
-    let interior = 10;
-    assert_close(
-        recovered[interior],
-        field(point(&points, 10)),
-        "interior shell node",
-    );
+    let id = |column: usize, row: usize, layer: usize| {
+        u32::try_from(column + side * (row + side * layer)).expect("small block")
+    };
+    let mut tets = Vec::new();
+    for layer in 0..cells {
+        for row in 0..cells {
+            for column in 0..cells {
+                let corner =
+                    |bits: usize| id(column + bits % 2, row + (bits / 2) % 2, layer + bits / 4);
+                for tet in KUHN {
+                    tets.extend(tet.map(corner));
+                }
+            }
+        }
+    }
+    (points, tets)
+}
+
+fn solids<'a>(
+    points: &'a [f64],
+    tets: &'a [u32],
+    tet_nodes: usize,
+    hexes: &'a [u32],
+) -> ElementMesh<'a> {
+    ElementMesh {
+        points,
+        tets,
+        tet_nodes,
+        hexes,
+        shell_triangles: &[],
+        shell_thicknesses: &[],
+    }
+}
+
+/// Each element's node values: the field plus an error that sums to zero over
+/// the element.
+fn scattered(points: &[f64], connectivity: &[u32], per: usize) -> Vec<f64> {
+    connectivity
+        .chunks_exact(per)
+        .enumerate()
+        .flat_map(|(element, nodes)| {
+            let scatter = 2.0 + (element % 3) as f64;
+            nodes
+                .iter()
+                .enumerate()
+                .map(|(k, &node)| {
+                    let error = if k == 0 {
+                        scatter
+                    } else {
+                        -scatter / (per - 1) as f64
+                    };
+                    field(point(points, node)) + error
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Every node of a block of linear tetrahedra, surface and corner nodes
+/// included, recovers a linear field in x, y and z.
+#[test]
+fn linear_tetrahedra_recover_a_linear_field_at_every_node() {
+    let (points, tets) = tet_block(3);
+    let recovered = nodal_recovery_corners(
+        &solids(&points, &tets, 4, &[]),
+        &scattered(&points, &tets, 4),
+    )
+    .expect("recovered");
+    for (node, &value) in recovered.iter().enumerate() {
+        let node = u32::try_from(node).expect("small block");
+        assert_close(value, field(point(&points, node)), &format!("node {node}"));
+    }
+}
+
+/// The same block as 10-node tetrahedra, the mid-side nodes in the order 01
+/// 12 20 03 13 23: corner and mid-side nodes alike recover the field.
+#[test]
+fn quadratic_tetrahedra_recover_a_linear_field_at_every_node() {
+    let (mut points, corners) = tet_block(2);
+    let mut middle: std::collections::HashMap<(u32, u32), u32> = std::collections::HashMap::new();
+    let mut tets = Vec::new();
+    for tet in corners.as_chunks::<4>().0 {
+        tets.extend_from_slice(tet);
+        for (first, second) in [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)] {
+            let key = (tet[first].min(tet[second]), tet[first].max(tet[second]));
+            let node = *middle.entry(key).or_insert_with(|| {
+                let [one, two] = [key.0, key.1].map(|node| point(&points, node));
+                points.extend([0, 1, 2].map(|axis| f64::midpoint(one[axis], two[axis])));
+                u32::try_from(points.len() / 3 - 1).expect("small block")
+            });
+            tets.push(node);
+        }
+    }
+    let recovered = nodal_recovery_corners(
+        &solids(&points, &tets, 10, &[]),
+        &scattered(&points, &tets, 10),
+    )
+    .expect("recovered");
+    for (node, &value) in recovered.iter().enumerate() {
+        let node = u32::try_from(node).expect("small block");
+        assert_close(value, field(point(&points, node)), &format!("node {node}"));
+    }
+}
+
+/// A block of 3 × 3 × 3 unit hexahedra recovers a linear field at every node.
+#[test]
+fn hexahedra_recover_a_linear_field_at_every_node() {
+    let cells = 3;
+    let side = cells + 1;
+    let (points, _) = tet_block(cells);
+    let id = |column: usize, row: usize, layer: usize| {
+        u32::try_from(column + side * (row + side * layer)).expect("small block")
+    };
+    let mut hexes = Vec::new();
+    for layer in 0..cells {
+        for row in 0..cells {
+            for column in 0..cells {
+                for level in [layer, layer + 1] {
+                    hexes.extend([
+                        id(column, row, level),
+                        id(column + 1, row, level),
+                        id(column + 1, row + 1, level),
+                        id(column, row + 1, level),
+                    ]);
+                }
+            }
+        }
+    }
+    let recovered = nodal_recovery_corners(
+        &solids(&points, &[], 4, &hexes),
+        &scattered(&points, &hexes, 8),
+    )
+    .expect("recovered");
+    for (node, &value) in recovered.iter().enumerate() {
+        let node = u32::try_from(node).expect("small block");
+        assert_close(value, field(point(&points, node)), &format!("node {node}"));
+    }
 }

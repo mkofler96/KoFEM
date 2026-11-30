@@ -9,8 +9,8 @@
 //! factors against yield (`kofem_fem::safety_factor`).
 
 use kofem_fem::{
-    BoundaryGroup, Condition, CouplingSurface, ElementMesh, FacetNodes, PeakInput, PickGeometry,
-    SafetyFactor, SafetyInput, SafetyScope, Selection, StatisticsMesh,
+    BoundaryGroup, Condition, CouplingSurface, ElementMesh, PeakInput, PickGeometry, SafetyFactor,
+    SafetyInput, SafetyScope, Selection, StatisticsMesh,
 };
 use wasm_bindgen::prelude::*;
 
@@ -49,66 +49,6 @@ pub fn nodal_percentiles(
             shell_thicknesses,
         },
         quantiles,
-    )
-    .map_err(|error| to_js(&error))
-}
-
-/// An element field averaged to the nodes, weighted by element volume, as the
-/// result is plotted: `values` holds one value per element (tetrahedra, then
-/// hexahedra, then shell facets). The mesh arrays are those of
-/// [`nodal_percentiles`].
-///
-/// # Errors
-/// The checks of [`kofem_fem::nodal_average`].
-#[wasm_bindgen(js_name = nodalAverage)]
-pub fn nodal_average(
-    points: &[f64],
-    tets: &[u32],
-    tet_nodes: u32,
-    hexes: &[u32],
-    shell_triangles: &[u32],
-    shell_thicknesses: &[f64],
-    values: &[f64],
-) -> Result<Vec<f64>, JsError> {
-    kofem_fem::nodal_average(
-        &ElementMesh {
-            points,
-            tets,
-            tet_nodes: tet_nodes as usize,
-            hexes,
-            shell_triangles,
-            shell_thicknesses,
-        },
-        values,
-    )
-    .map_err(|error| to_js(&error))
-}
-
-/// As [`nodal_average`], for one value per element node: each element's node
-/// values in its node order, the elements in family order.
-///
-/// # Errors
-/// The checks of [`kofem_fem::nodal_average_corners`].
-#[wasm_bindgen(js_name = nodalAverageCorners)]
-pub fn nodal_average_corners(
-    points: &[f64],
-    tets: &[u32],
-    tet_nodes: u32,
-    hexes: &[u32],
-    shell_triangles: &[u32],
-    shell_thicknesses: &[f64],
-    values: &[f64],
-) -> Result<Vec<f64>, JsError> {
-    kofem_fem::nodal_average_corners(
-        &ElementMesh {
-            points,
-            tets,
-            tet_nodes: tet_nodes as usize,
-            hexes,
-            shell_triangles,
-            shell_thicknesses,
-        },
-        values,
     )
     .map_err(|error| to_js(&error))
 }
@@ -190,9 +130,7 @@ impl SafetyFactorRows {
 /// and its volume-weighted `quantile`. `element_bodies` gives each element's
 /// body as an index into `body_materials`, which holds each body's material
 /// id; `yield_materials` and `yield_strengths` list the materials that have a
-/// yield strength. The mesh arrays are those of [`nodal_percentiles`];
-/// `recover_facets` says whether the triangles are a shell's facets, whose
-/// nodes are recovered as the plot draws them, or a 2D model's, averaged.
+/// yield strength. The mesh arrays are those of [`nodal_percentiles`].
 ///
 /// # Errors
 /// Yield lists of different lengths, and the checks of
@@ -215,7 +153,6 @@ pub fn safety_factors(
     yield_materials: &[u32],
     yield_strengths: &[f64],
     quantile: f64,
-    recover_facets: bool,
 ) -> Result<SafetyFactorRows, JsError> {
     if yield_materials.len() != yield_strengths.len() {
         return Err(JsError::new(&format!(
@@ -243,11 +180,6 @@ pub fn safety_factors(
             element_bodies,
             body_materials,
             yield_strengths: &yields,
-            facets: if recover_facets {
-                FacetNodes::Recovered
-            } else {
-                FacetNodes::Averaged
-            },
         },
         quantile,
     )
@@ -396,9 +328,9 @@ pub fn field_peak(
     .map_err(|error| to_js(&error))
 }
 
-/// An element field at the nodes, as a shell's result is plotted: shell nodes
-/// by patch recovery, nodes of solid elements by the volume-weighted average
-/// of [`nodal_average`]. The arrays are those of [`nodal_average`].
+/// An element field recovered at the nodes, as the result is plotted: one
+/// value per element (tetrahedra, then hexahedra, then triangles), taken at
+/// its centroid. The mesh arrays are those of [`nodal_percentiles`].
 ///
 /// # Errors
 /// The checks of [`kofem_fem::nodal_recovery`].
@@ -426,8 +358,8 @@ pub fn nodal_recovery(
     .map_err(|error| to_js(&error))
 }
 
-/// As [`nodal_recovery`], for one value per element node, as
-/// [`nodal_average_corners`] takes them.
+/// As [`nodal_recovery`], for one value per element node: each element's node
+/// values in its node order, the elements in family order.
 ///
 /// # Errors
 /// The checks of [`kofem_fem::nodal_recovery_corners`].

@@ -21,12 +21,7 @@ import { isContactField, type ContactField } from "./contact";
 import { isPlaneField, planeFieldOf } from "./planeResult";
 import { RESULT_TYPES } from "../store/resultsSlice";
 import { packElements } from "./resultStatistics";
-import {
-  nodalAverage,
-  nodalAverageCorners,
-  nodalRecovery,
-  nodalRecoveryCorners,
-} from "../wasm/fem/kofem_wasm.js";
+import { nodalRecovery, nodalRecoveryCorners } from "../wasm/fem/kofem_wasm.js";
 
 // Maps a normalized scalar t ∈ [0,1] to the viewport result color: blue (low)
 // → red (high).  Must stay identical to MeshScene's vertex coloring so the
@@ -36,7 +31,7 @@ export function resultColor(t: number): THREE.Color {
 }
 
 // The bodies a result was solved with: a shell facet's thickness is part of
-// its weight in the average at its nodes. A result loaded from a file has no
+// its weight in the fit at its nodes. A result loaded from a file has no
 // run; the file's own properties are the ones it was solved with.
 function solvedProperties(
   result: SolverResult,
@@ -64,10 +59,9 @@ export function nodeVonMisesField(
     elements,
     solvedProperties(result, properties),
   );
-  // A shell's facets are recovered at their nodes by a patch fit to the facet
-  // centroids (kofem_fem::nodal_recovery, KOF-532); solid elements and a 2D
-  // model's plane triangles take the volume-weighted average.
-  return (packed.recoverFacets ? nodalRecovery : nodalAverage)(
+  // Recovered at the nodes by a patch fit to the element centroids
+  // (kofem_fem::nodal_recovery, KOF-532).
+  return nodalRecovery(
     packed.points,
     packed.tets,
     packed.tetNodes,
@@ -121,7 +115,7 @@ export function nodeStressField(
   for (const e of packed.familyOrder)
     for (let k = 0; k < cornerCount(elements[e]); k++)
       values[at++] = atCorner(offsets[e] + 6 * k);
-  return (packed.recoverFacets ? nodalRecoveryCorners : nodalAverageCorners)(
+  return nodalRecoveryCorners(
     packed.points,
     packed.tets,
     packed.tetNodes,
@@ -132,9 +126,9 @@ export function nodeStressField(
   );
 }
 
-// The node-averaged out-of-plane σzz or εzz of a 2D result (KOF-522), or
-// null when the result carries none: one value per triangle corner, averaged
-// as the stress components are.
+// The out-of-plane σzz or εzz of a 2D result at the nodes (KOF-522), or null
+// when the result carries none: one value per triangle corner, recovered as
+// the stress components are.
 function nodePlaneField(
   result: SolverResult,
   nodes: Node[],
@@ -163,7 +157,7 @@ function nodePlaneField(
   for (const e of packed.familyOrder)
     for (let k = 0; k < cornerCount(elements[e]); k++)
       values[at++] = plane.outOfPlane[offsets[e] + k];
-  return nodalAverageCorners(
+  return nodalRecoveryCorners(
     packed.points,
     packed.tets,
     packed.tetNodes,
@@ -195,7 +189,7 @@ export function resultFraction(
 }
 
 // The plotted field per node, in node order: a displacement component or
-// magnitude, or the node-averaged von Mises stress. The result surface's
+// magnitude, or the recovered von Mises stress. The result surface's
 // colours, the legend's range and the section cut all read it, so they cannot
 // disagree. Null when von Mises is requested and the result carries none.
 // The Rust module must be loaded first (loadFemModule) for the stress fields.
