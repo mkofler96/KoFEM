@@ -85,7 +85,11 @@ async function staticRow(id, recipe) {
     id,
     nodes: build.nodes.length,
     elements: build.elements.length,
-    order: payload.elementOrder,
+    // A 2D model's element order is its plane's (KOF-533).
+    order:
+      payload.kind === "plane"
+        ? payload.plane.elementOrder
+        : payload.elementOrder,
   };
   const was = storedEntry(row);
   // A reference whose model the example no longer builds, kept with why.
