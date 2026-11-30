@@ -38,6 +38,18 @@ use crate::field_statistics::{
 use crate::mesh::{cross, dot, sub};
 use crate::shell::normals::FEATURE_ANGLE_DEG;
 
+/// How an element field reaches the nodes of the triangles in
+/// [`ElementMesh::shell_triangles`]: a shell's facets are recovered, a 2D
+/// model's plane triangles averaged. The caller knows which the triangles
+/// are; nodes of solid elements are averaged either way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FacetNodes {
+    /// The volume-weighted average of [`nodal_average`].
+    Averaged,
+    /// Patch recovery, as [`nodal_recovery`].
+    Recovered,
+}
+
 /// An element field at the nodes: shell nodes by patch recovery, from one
 /// value per facet taken at its centroid; nodes of solid elements by the
 /// volume-weighted average of [`nodal_average`]. `values` holds one value per

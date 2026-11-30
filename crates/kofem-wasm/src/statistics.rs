@@ -9,8 +9,8 @@
 //! factors against yield (`kofem_fem::safety_factor`).
 
 use kofem_fem::{
-    BoundaryGroup, Condition, CouplingSurface, ElementMesh, PeakInput, PickGeometry, SafetyFactor,
-    SafetyInput, SafetyScope, Selection, StatisticsMesh,
+    BoundaryGroup, Condition, CouplingSurface, ElementMesh, FacetNodes, PeakInput, PickGeometry,
+    SafetyFactor, SafetyInput, SafetyScope, Selection, StatisticsMesh,
 };
 use wasm_bindgen::prelude::*;
 
@@ -190,7 +190,9 @@ impl SafetyFactorRows {
 /// and its volume-weighted `quantile`. `element_bodies` gives each element's
 /// body as an index into `body_materials`, which holds each body's material
 /// id; `yield_materials` and `yield_strengths` list the materials that have a
-/// yield strength. The mesh arrays are those of [`nodal_percentiles`].
+/// yield strength. The mesh arrays are those of [`nodal_percentiles`];
+/// `recover_facets` says whether the triangles are a shell's facets, whose
+/// nodes are recovered as the plot draws them, or a 2D model's, averaged.
 ///
 /// # Errors
 /// Yield lists of different lengths, and the checks of
@@ -213,6 +215,7 @@ pub fn safety_factors(
     yield_materials: &[u32],
     yield_strengths: &[f64],
     quantile: f64,
+    recover_facets: bool,
 ) -> Result<SafetyFactorRows, JsError> {
     if yield_materials.len() != yield_strengths.len() {
         return Err(JsError::new(&format!(
@@ -240,6 +243,11 @@ pub fn safety_factors(
             element_bodies,
             body_materials,
             yield_strengths: &yields,
+            facets: if recover_facets {
+                FacetNodes::Recovered
+            } else {
+                FacetNodes::Averaged
+            },
         },
         quantile,
     )

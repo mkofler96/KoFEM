@@ -8,7 +8,8 @@
 //! weights the field statistics and the safety factor use.
 
 use kofem_fem::{
-    grouped_element_statistics, nodal_average, nodal_average_corners, ElementMesh, FemError,
+    grouped_element_statistics, nodal_average, nodal_average_corners, ElementMesh, FacetNodes,
+    FemError,
 };
 
 fn close(actual: f64, expected: f64) -> bool {
@@ -183,7 +184,9 @@ fn the_max_agrees_with_the_grouped_statistics() {
     let values = [30.0, 120.0];
     let averaged = nodal_average(&elements, &values).unwrap();
     let plotted = averaged.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let stats = grouped_element_statistics(&elements, &values, &[0, 0], 1, 0.99).unwrap();
+    let stats =
+        grouped_element_statistics(&elements, &values, &[0, 0], 1, 0.99, FacetNodes::Averaged)
+            .unwrap();
     assert_close(plotted, stats[0].max);
 }
 

@@ -9,6 +9,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
 import { nodalResultValues } from "../../src/lib/resultField.ts";
+import { safetyFactors } from "../../src/lib/safetyFactor.ts";
 
 beforeAll(async () => {
   await loadFem();
@@ -93,5 +94,36 @@ describe("plotted stress of triangles at their nodes", () => {
     // Node 1 lies on facets 1 and 2 only, at their first corners: errors +4
     // and +3 over equal areas.
     expect(values[0]).toBeCloseTo(linear(nodes[0]) + 3.5, 9);
+  });
+
+  test("a shell's safety factor reads the plotted (recovered) von Mises", () => {
+    const elements = triangles.map((nodeIds, index) => ({
+      id: index + 1,
+      type: "CTRIA3",
+      nodeIds,
+      propertyId: 1,
+    }));
+    const properties = [{ id: 1, name: "P1", materialId: 1, thickness: 2 }];
+    // One von Mises value per facet, linear over the grid at the centroids.
+    const vonMises = Float64Array.from(triangles, (facet) =>
+      linear({
+        x: facet.reduce((sum, id) => sum + nodes[id - 1].x, 0) / 3,
+        y: facet.reduce((sum, id) => sum + nodes[id - 1].y, 0) / 3,
+      }),
+    );
+    const plottedMax = Math.max(
+      ...nodalResultValues(
+        { ...result, vonMises },
+        "Von Mises stress",
+        nodes,
+        elements,
+        properties,
+        "top",
+      ),
+    );
+    const [row] = safetyFactors(vonMises, nodes, elements, properties, [
+      { id: 1, name: "Steel", young: 210000, poisson: 0.3, yieldStrength: 355 },
+    ]);
+    expect(row.maxVonMises).toBeCloseTo(plottedMax, 9);
   });
 });

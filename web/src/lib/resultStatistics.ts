@@ -31,6 +31,9 @@ export interface PackedElements {
   shells: Uint32Array;
   thicknesses: Float64Array;
   familyOrder: number[];
+  // Whether the triangles are a shell's facets, whose nodes a stress is
+  // recovered at (KOF-532), not a 2D model's plane triangles, averaged.
+  recoverFacets: boolean;
 }
 
 export function packElements(
@@ -55,6 +58,7 @@ export function packElements(
   const hexOrder: number[] = [];
   const shellOrder: number[] = [];
   let tetNodes = 4;
+  const triangleTypes = new Set<string>();
   elements.forEach((element, e) => {
     const at = element.nodeIds.map((id) => {
       const i = index.get(id);
@@ -76,11 +80,16 @@ export function packElements(
       );
       if (thickness === undefined)
         throw new Error(text.percentileNoThickness(element.id));
+      triangleTypes.add(element.type);
       shells.push(...at);
       thicknesses.push(thickness);
       shellOrder.push(e);
     }
   });
+  if (triangleTypes.size > 1)
+    throw new Error(
+      "The mesh mixes shell facets (CTRIA3) and plane triangles (CPLANE3), which no model holds together",
+    );
   return {
     points,
     tets: Uint32Array.from(tets),
@@ -89,6 +98,7 @@ export function packElements(
     shells: Uint32Array.from(shells),
     thicknesses: Float64Array.from(thicknesses),
     familyOrder: [...tetOrder, ...hexOrder, ...shellOrder],
+    recoverFacets: !triangleTypes.has("CPLANE3"),
   };
 }
 

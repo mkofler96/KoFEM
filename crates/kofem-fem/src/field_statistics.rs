@@ -17,6 +17,7 @@
 
 use crate::error::FemError;
 use crate::mesh::{cross, dot, sub};
+use crate::patch_recovery::{nodal_recovery, FacetNodes};
 
 /// The model: node coordinates (x, y, z per node), one field value per node,
 /// and the element connectivities by node index.
@@ -285,8 +286,9 @@ pub struct GroupStatistics {
 }
 
 /// Per group, the max and the volume-weighted `quantile` (in [0, 1]) of an
-/// element field averaged to the nodes over that group's elements only, each
-/// element weighted by its volume. `values` and `groups` hold one entry per
+/// element field taken to the nodes over that group's elements only, as it
+/// is plotted: averaged with each element weighted by its volume, the
+/// triangles' nodes recovered instead where `facets` says so. `values` and `groups` hold one entry per
 /// element, tetrahedra first, then hexahedra, then shell facets; groups are
 /// numbered from 0 to `group_count` − 1. A stiff group's stress so does not
 /// leak into a soft neighbour at the nodes they share.
@@ -302,6 +304,7 @@ pub fn grouped_element_statistics(
     groups: &[u32],
     group_count: usize,
     quantile: f64,
+    facets: FacetNodes,
 ) -> Result<Vec<GroupStatistics>, FemError> {
     let node_count = check_elements(elements)?;
     let element_count = elements.element_count();
@@ -327,18 +330,6 @@ pub fn grouped_element_statistics(
             if members.is_empty() {
                 return Err(invalid(format!("group {group} has no elements")));
             }
-            let (averaged, used) = average_to_nodes(
-                node_count,
-                &weighted,
-                members.iter().copied(),
-                |element, _| values[element],
-            );
-            let max = averaged
-                .iter()
-                .zip(&used)
-                .filter(|(_, &used)| used)
-                .map(|(&value, _)| value)
-                .fold(f64::NEG_INFINITY, f64::max);
             let own = |family: &[u32], per: usize, offset: usize| -> Vec<u32> {
                 family
                     .chunks_exact(per)
@@ -359,6 +350,40 @@ pub fn grouped_element_statistics(
                 .filter(|(index, _)| groups[tet_count + hex_count + index] as usize == group)
                 .map(|(_, &thickness)| thickness)
                 .collect();
+            let (averaged, used) = match facets {
+                FacetNodes::Averaged => average_to_nodes(
+                    node_count,
+                    &weighted,
+                    members.iter().copied(),
+                    |element, _| values[element],
+                ),
+                FacetNodes::Recovered => {
+                    let own_values: Vec<f64> =
+                        members.iter().map(|&element| values[element]).collect();
+                    let recovered = nodal_recovery(
+                        &ElementMesh {
+                            points: elements.points,
+                            tets: &tets,
+                            tet_nodes: elements.tet_nodes,
+                            hexes: &hexes,
+                            shell_triangles: &shell_triangles,
+                            shell_thicknesses: &shell_thicknesses,
+                        },
+                        &own_values,
+                    )?;
+                    let mut used = vec![false; node_count];
+                    for &node in tets.iter().chain(&hexes).chain(&shell_triangles) {
+                        used[node as usize] = true;
+                    }
+                    (recovered, used)
+                }
+            };
+            let max = averaged
+                .iter()
+                .zip(&used)
+                .filter(|(_, &used)| used)
+                .map(|(&value, _)| value)
+                .fold(f64::NEG_INFINITY, f64::max);
             let [quantile] = nodal_percentiles(
                 &StatisticsMesh {
                     points: elements.points,

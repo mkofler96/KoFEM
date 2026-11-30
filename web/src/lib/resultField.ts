@@ -45,12 +45,6 @@ function solvedProperties(
   return result.run?.properties ?? properties;
 }
 
-// A shell's facets are recovered at their nodes by a patch fit to the facet
-// centroids (kofem_fem::nodal_recovery, KOF-532); solid elements average.
-// A 2D model's plane triangles keep the volume-weighted average.
-const isPlaneModel = (elements: Element[]) =>
-  elements.some((element) => element.type === "CPLANE3");
-
 // The von Mises stress at the nodes, or null when the result carries none.
 export function nodeVonMisesField(
   result: SolverResult,
@@ -70,7 +64,10 @@ export function nodeVonMisesField(
     elements,
     solvedProperties(result, properties),
   );
-  return (isPlaneModel(elements) ? nodalAverage : nodalRecovery)(
+  // A shell's facets are recovered at their nodes by a patch fit to the facet
+  // centroids (kofem_fem::nodal_recovery, KOF-532); solid elements and a 2D
+  // model's plane triangles take the volume-weighted average.
+  return (packed.recoverFacets ? nodalRecovery : nodalAverage)(
     packed.points,
     packed.tets,
     packed.tetNodes,
@@ -124,7 +121,7 @@ export function nodeStressField(
   for (const e of packed.familyOrder)
     for (let k = 0; k < cornerCount(elements[e]); k++)
       values[at++] = atCorner(offsets[e] + 6 * k);
-  return (isPlaneModel(elements) ? nodalAverageCorners : nodalRecoveryCorners)(
+  return (packed.recoverFacets ? nodalRecoveryCorners : nodalAverageCorners)(
     packed.points,
     packed.tets,
     packed.tetNodes,

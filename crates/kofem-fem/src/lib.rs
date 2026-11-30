@@ -97,7 +97,7 @@ pub use mesh::{ElementOrder, ElementShape, Pieces, TetMesh};
 pub use mesh_outline::{outer_faces, unique_edges, OuterFaces};
 pub use mesh_statistics::{body_statistics, BodyMesh, BodyStatistics};
 pub use mortar::{mortar_integrals, mortar_weights, MortarFace, MortarRow, SlaveIntegrals};
-pub use patch_recovery::{nodal_recovery, nodal_recovery_corners};
+pub use patch_recovery::{nodal_recovery, nodal_recovery_corners, FacetNodes};
 pub use reactions::{
     fold_onto_vertices, fold_onto_vertices_at, load_on_held_nodes, nodal_residual,
     summarize_reactions, summarize_reactions_at, widen_translations, NodalReaction,

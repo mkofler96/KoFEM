@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use crate::error::FemError;
 use crate::field_statistics::{grouped_element_statistics, ElementMesh};
+use crate::patch_recovery::FacetNodes;
 
 /// A result's von Mises stress and what each element is made of.
 #[derive(Debug, Clone, Copy)]
@@ -23,6 +24,8 @@ pub struct SafetyInput<'a> {
     pub body_materials: &'a [u32],
     /// `(material id, yield strength in MPa)` of each material that has one.
     pub yield_strengths: &'a [(u32, f64)],
+    /// How the field reaches the nodes of the triangles, as it is plotted.
+    pub facets: FacetNodes,
 }
 
 /// What one safety factor is taken over.
@@ -177,6 +180,7 @@ pub fn safety_factors(
         &groups,
         scopes.len() + usize::from(ungrouped),
         quantile,
+        input.facets,
     )?;
     Ok(scopes
         .iter()
