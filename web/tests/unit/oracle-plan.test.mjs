@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Which stored C++ result each published example is compared with
-// (examples/validation/oracle.mjs, KOF-536). The C++ solvers left the engine
-// with KOF-309, so oracle-reference.json is a closed record: an example it
-// does not name was added later and has no C++ result, while a stored result
-// that no example produces any more means an example was renamed or removed.
+// (examples/validation/lib/oracle-plan.mjs, KOF-536).
 
 import { describe, expect, test } from "bun:test";
 import {

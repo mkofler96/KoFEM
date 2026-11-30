@@ -18,9 +18,7 @@
 // An entry whose model an example no longer builds is kept as `retired`, with
 // the reason and the mesh it was computed on: the C++ solvers are gone, so it
 // cannot be recomputed, and run.mjs checks the example against its reference.
-// For the same reason the record is closed: an example it does not name was
-// added after KOF-309, has no C++ result and is listed as such, while a stored
-// result no example produces is an error (lib/oracle-plan.mjs).
+// Which entry each example is compared with: lib/oracle-plan.mjs.
 //
 // Run from web/ after `bun run wasm:prepare`:
 //
