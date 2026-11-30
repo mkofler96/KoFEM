@@ -113,7 +113,7 @@ const HEX_TETS: [[usize; 4]; 6] = [
 /// that ties a quantile exactly must not fall just short of it.
 const SHARE_TOLERANCE: f64 = 1e-12;
 
-fn invalid(reason: String) -> FemError {
+pub(crate) fn invalid(reason: String) -> FemError {
     FemError::StatisticsInput { reason }
 }
 
@@ -172,7 +172,7 @@ fn nodal_volumes(mesh: &ElementMesh<'_>, node_count: usize) -> Vec<f64> {
 }
 
 /// The checks every statistic makes of the elements; the node count.
-fn check_elements(elements: &ElementMesh<'_>) -> Result<usize, FemError> {
+pub(crate) fn check_elements(elements: &ElementMesh<'_>) -> Result<usize, FemError> {
     if !elements.points.len().is_multiple_of(3) {
         return Err(invalid(format!(
             "{} coordinates, which is not a multiple of 3",
@@ -381,7 +381,9 @@ pub fn grouped_element_statistics(
 /// The elements' nodes and volumes, in family order, each volume checked:
 /// an element without a positive, finite volume has no weight to average
 /// its value with, and no other weight stands in for it.
-fn weighted_elements<'m>(elements: &'m ElementMesh<'_>) -> Result<Vec<(&'m [u32], f64)>, FemError> {
+pub(crate) fn weighted_elements<'m>(
+    elements: &'m ElementMesh<'_>,
+) -> Result<Vec<(&'m [u32], f64)>, FemError> {
     elements
         .measured()
         .enumerate()
@@ -401,7 +403,7 @@ fn weighted_elements<'m>(elements: &'m ElementMesh<'_>) -> Result<Vec<(&'m [u32]
 /// it, `value(element, k)` for the element's k-th node, and whether any
 /// element uses the node. A node no element uses (a coupling's reference
 /// point) is 0: no surface draws it.
-fn average_to_nodes(
+pub(crate) fn average_to_nodes(
     node_count: usize,
     weighted: &[(&[u32], f64)],
     members: impl Iterator<Item = usize>,
@@ -425,7 +427,7 @@ fn average_to_nodes(
     (averaged, used)
 }
 
-fn check_finite(what: &str, values: &[f64]) -> Result<(), FemError> {
+pub(crate) fn check_finite(what: &str, values: &[f64]) -> Result<(), FemError> {
     match values.iter().position(|value| !value.is_finite()) {
         Some(at) => Err(invalid(format!(
             "{what} {at} has the non-finite value {}",

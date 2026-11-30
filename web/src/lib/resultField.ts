@@ -21,7 +21,12 @@ import { isContactField, type ContactField } from "./contact";
 import { isPlaneField, planeFieldOf } from "./planeResult";
 import { RESULT_TYPES } from "../store/resultsSlice";
 import { packElements } from "./resultStatistics";
-import { nodalAverage, nodalAverageCorners } from "../wasm/fem/kofem_wasm.js";
+import {
+  nodalAverage,
+  nodalAverageCorners,
+  nodalRecovery,
+  nodalRecoveryCorners,
+} from "../wasm/fem/kofem_wasm.js";
 
 // Maps a normalized scalar t ∈ [0,1] to the viewport result color: blue (low)
 // → red (high).  Must stay identical to MeshScene's vertex coloring so the
@@ -40,8 +45,13 @@ function solvedProperties(
   return result.run?.properties ?? properties;
 }
 
-// The node-averaged von Mises stress (kofem_fem::nodal_average), or null when
-// the result carries none.
+// A shell's facets are recovered at their nodes by a patch fit to the facet
+// centroids (kofem_fem::nodal_recovery, KOF-532); solid elements average.
+// A 2D model's plane triangles keep the volume-weighted average.
+const isPlaneModel = (elements: Element[]) =>
+  elements.some((element) => element.type === "CPLANE3");
+
+// The von Mises stress at the nodes, or null when the result carries none.
 export function nodeVonMisesField(
   result: SolverResult,
   nodes: Node[],
@@ -60,7 +70,7 @@ export function nodeVonMisesField(
     elements,
     solvedProperties(result, properties),
   );
-  return nodalAverage(
+  return (isPlaneModel(elements) ? nodalAverage : nodalRecovery)(
     packed.points,
     packed.tets,
     packed.tetNodes,
@@ -71,7 +81,7 @@ export function nodeVonMisesField(
   );
 }
 
-// The node-averaged stress component or principal stress on `surface`, or null
+// The stress component or principal stress on `surface` at the nodes, or null
 // when the result carries no stress tensors (KOF-447).
 export function nodeStressField(
   result: SolverResult,
@@ -98,7 +108,7 @@ export function nodeStressField(
     );
   const index = STRESS_FIELDS.indexOf(field);
   // A corner's value: the component, or the principal stress of the corner's
-  // tensor, averaged to the node as von Mises is.
+  // tensor, taken to the node as von Mises is.
   const which = field === "Max principal stress σ1" ? 0 : 2;
   const atCorner = (offset: number) =>
     index < 6
@@ -114,7 +124,7 @@ export function nodeStressField(
   for (const e of packed.familyOrder)
     for (let k = 0; k < cornerCount(elements[e]); k++)
       values[at++] = atCorner(offsets[e] + 6 * k);
-  return nodalAverageCorners(
+  return (isPlaneModel(elements) ? nodalAverageCorners : nodalRecoveryCorners)(
     packed.points,
     packed.tets,
     packed.tetNodes,
