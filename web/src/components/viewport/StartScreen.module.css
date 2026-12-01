@@ -52,9 +52,8 @@
 }
 
 /* An example section shows its first row; its "all" link leads to the rest.
-   The first row is the one template row, every further row collapses. Both
-   classes in the selector outrank any later .tiles rule, so a gap set for a
-   narrower screen cannot give the collapsed rows height (KOF-542). */
+   The first row is the one template row, every further row collapses. Two
+   classes so the phone .tiles gap cannot override row-gap. */
 .tiles.oneRow {
   grid-template-rows: auto;
   grid-auto-rows: 0;

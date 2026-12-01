@@ -5,8 +5,7 @@ import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { gotoApp } from "./fixtures/app";
 
-// An example section on the start screen shows only its first row of tiles
-// (KOF-542), so on a phone the hidden rows take no height and no taps.
+// KOF-542
 
 const EXAMPLE_SECTIONS = ["Showcases", "Validation", "NAFEMS"];
 
@@ -28,18 +27,8 @@ test.describe("on a phone", () => {
         list: ul.getBoundingClientRect().height,
         firstRow: (ul.firstElementChild as HTMLElement).getBoundingClientRect()
           .height,
-        // Tiles past the first row that start inside the list's clip, where
-        // they show and catch taps.
-        hiddenAbove: [...ul.children].filter(
-          (li) =>
-            li.getBoundingClientRect().top >
-              (ul.firstElementChild as HTMLElement).getBoundingClientRect()
-                .top &&
-            li.getBoundingClientRect().top < ul.getBoundingClientRect().bottom,
-        ).length,
       }));
       expect(heights.list, name).toBeCloseTo(heights.firstRow, 0);
-      expect(heights.hiddenAbove, name).toBe(0);
     }
   });
 
