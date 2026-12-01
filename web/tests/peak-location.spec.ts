@@ -29,6 +29,7 @@ type StoreWindow = {
   __kofemStore: {
     getState(): {
       bcGroups: { name: string; faces: { nodeIds: number[] }[] }[];
+      elements: { nodeIds: number[] }[];
     };
   };
 };
@@ -59,21 +60,25 @@ async function peakAt(page: Page): Promise<Point> {
   return [x, y, z];
 }
 
-// The supports, by name, whose selections hold the max's node.
-async function supportsOnPeak(page: Page): Promise<string[]> {
+// The supports, by name, whose selections hold the max's node or a node it
+// shares an element with.
+async function supportsAtPeak(page: Page): Promise<string[]> {
   const nodeId = Number(
     await page.getByTestId("peak-location").getAttribute("data-node-id"),
   );
-  return page.evaluate(
-    (id) =>
-      (window as unknown as StoreWindow).__kofemStore
-        .getState()
-        .bcGroups.filter((group) =>
-          group.faces.some((face) => face.nodeIds.includes(id)),
-        )
-        .map((group) => group.name),
-    nodeId,
-  );
+  return page.evaluate((id) => {
+    const state = (window as unknown as StoreWindow).__kofemStore.getState();
+    const near = new Set(
+      state.elements
+        .filter((element) => element.nodeIds.includes(id))
+        .flatMap((element) => element.nodeIds),
+    );
+    return state.bcGroups
+      .filter((group) =>
+        group.faces.some((face) => face.nodeIds.some((n) => near.has(n))),
+      )
+      .map((group) => group.name);
+  }, nodeId);
 }
 
 const pixels = (
@@ -92,11 +97,12 @@ test("Cook's membrane peaks on its clamp: the note points to P99, and Show frame
   await runSolve(page);
   await showVonMises(page);
 
-  // The clamped edge is x = 0, from y = 0 to 44 mm.
+  // The clamped edge is x = 0, from y = 0 to 44 mm. The stress is singular at
+  // its upper corner; the recovered field peaks there or on a node beside it
+  // (KOF-532), within the clamp's elements.
   const at = await peakAt(page);
-  expect(at[0]).toBeCloseTo(0, 6);
-  expect(at[1]).toBeCloseTo(44, 6);
-  const [clamp] = await supportsOnPeak(page);
+  expect(Math.hypot(at[0], at[1] - 44)).toBeLessThan(2);
+  const [clamp] = await supportsAtPeak(page);
   expect(clamp).toBe("Clamp");
 
   const note = page.getByTestId("peak-note");
@@ -144,7 +150,7 @@ test("the shell plate peaks at the hole on its symmetry line, with no singularit
   // symmetry support of its cut edge.
   const at = await peakAt(page);
   expect(Math.hypot(at[0], at[1])).toBeCloseTo(10, 1);
-  expect(await supportsOnPeak(page)).not.toEqual([]);
+  expect(await supportsAtPeak(page)).not.toEqual([]);
   await expect(page.getByTestId("peak-note")).toHaveCount(0);
 });
 
@@ -220,8 +226,9 @@ test("a coupled shell and solid model shows where its max sits @pipeline", async
   await showVonMises(page);
 
   await peakAt(page);
-  // The note names the clamp exactly when the max is on one of its nodes.
-  const clamps = await supportsOnPeak(page);
+  // The note names the clamp exactly when the max is on one of its nodes or
+  // beside it, within its elements.
+  const clamps = await supportsAtPeak(page);
   if (clamps.length > 0)
     await expect(page.getByTestId("peak-note")).toContainText(
       `support “${clamps[0]}”`,

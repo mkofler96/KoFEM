@@ -56,6 +56,28 @@ fn peak_with(
         points: &POINTS,
         values: &VALUES,
         shell_triangles,
+        element_nodes: &[],
+        element_offsets: &[0],
+        groups,
+        couplings,
+    })
+}
+
+/// The five nodes joined in a row by four two-node elements: 0–1, 1–2, 2–3,
+/// 3–4.
+const ROW_NODES: [u32; 8] = [0, 1, 1, 2, 2, 3, 3, 4];
+const ROW_OFFSETS: [u32; 5] = [0, 2, 4, 6, 8];
+
+fn peak_in_row(
+    groups: &[BoundaryGroup],
+    couplings: &[CouplingSurface],
+) -> Result<FieldPeak, FemError> {
+    field_peak(&PeakInput {
+        points: &POINTS,
+        values: &VALUES,
+        shell_triangles: &[],
+        element_nodes: &ROW_NODES,
+        element_offsets: &ROW_OFFSETS,
         groups,
         couplings,
     })
@@ -78,6 +100,8 @@ fn a_tie_takes_the_first_node_as_the_min_and_max_rows_do() {
         points: &POINTS,
         values: &[1.0, 4.0, 4.0, 2.0, 0.0],
         shell_triangles: &[],
+        element_nodes: &[],
+        element_offsets: &[0],
         groups: &[],
         couplings: &[],
     })
@@ -164,6 +188,43 @@ fn a_load_on_a_couplings_reference_point_is_spread_over_the_surface() {
     assert_eq!(peak.idealised, NONE);
 }
 
+// A recovered nodal field does not reach a singularity's value at the corner
+// itself: its largest value can land on the node beside the support
+// (Cook's membrane, KOF-532), still the support's singularity.
+#[test]
+fn a_clamp_one_element_from_the_peak_is_named() {
+    let groups = [
+        support(&CLAMP, vec![selection(PickGeometry::Face, &[0, 1])]),
+        load(vec![selection(PickGeometry::Point, &[3])]),
+    ];
+    assert_eq!(peak_in_row(&groups, &[]).unwrap().idealised, vec![0, 1]);
+}
+
+#[test]
+fn a_clamp_two_elements_from_the_peak_is_not_named() {
+    let groups = [support(&CLAMP, vec![selection(PickGeometry::Face, &[0])])];
+    assert_eq!(peak_in_row(&groups, &[]).unwrap().idealised, NONE);
+}
+
+#[test]
+fn a_symmetry_support_beside_the_peak_stays_a_real_stress() {
+    let groups = [support(
+        &[0, 4, 5],
+        vec![selection(PickGeometry::Face, &[1])],
+    )];
+    assert_eq!(peak_in_row(&groups, &[]).unwrap().idealised, NONE);
+}
+
+#[test]
+fn a_clamped_reference_point_coupled_beside_the_peak_is_named() {
+    let coupling = [CouplingSurface {
+        reference: 0,
+        nodes: vec![3],
+    }];
+    let groups = [support(&CLAMP, vec![selection(PickGeometry::Point, &[0])])];
+    assert_eq!(peak_in_row(&groups, &coupling).unwrap().idealised, vec![0]);
+}
+
 #[test]
 fn a_peak_off_every_group_names_none() {
     let groups = [
@@ -187,6 +248,8 @@ fn refuses_a_field_without_nodes() {
         points: &[],
         values: &[],
         shell_triangles: &[],
+        element_nodes: &[],
+        element_offsets: &[0],
         groups: &[],
         couplings: &[],
     }));
@@ -199,6 +262,8 @@ fn refuses_a_value_count_that_differs_from_the_node_count() {
         points: &POINTS,
         values: &[1.0, 2.0],
         shell_triangles: &[],
+        element_nodes: &[],
+        element_offsets: &[0],
         groups: &[],
         couplings: &[],
     }));
@@ -211,6 +276,8 @@ fn refuses_a_non_finite_value() {
         points: &POINTS,
         values: &[1.0, f64::NAN, 3.0, 2.0, 0.0],
         shell_triangles: &[],
+        element_nodes: &[],
+        element_offsets: &[0],
         groups: &[],
         couplings: &[],
     }));
@@ -237,6 +304,25 @@ fn refuses_ragged_or_unknown_shell_facets() {
     assert!(reason.contains("multiple of 3"), "{reason}");
     let reason = refusal(peak_with(&[], &[0, 1, 9], &[]));
     assert!(reason.contains("node 9"), "{reason}");
+}
+
+#[test]
+fn refuses_ragged_or_unknown_elements() {
+    let reason = |element_nodes: &[u32], element_offsets: &[u32]| {
+        refusal(field_peak(&PeakInput {
+            points: &POINTS,
+            values: &VALUES,
+            shell_triangles: &[],
+            element_nodes,
+            element_offsets,
+            groups: &[],
+            couplings: &[],
+        }))
+    };
+    assert!(reason(&[0, 1], &[]).contains("offset"));
+    assert!(reason(&[0, 1], &[0, 3]).contains("offset"));
+    assert!(reason(&[0, 1, 2], &[0, 2, 1]).contains("offset"));
+    assert!(reason(&[0, 9], &[0, 2]).contains("node 9"));
 }
 
 #[test]

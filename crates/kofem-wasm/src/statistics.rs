@@ -305,8 +305,10 @@ impl FieldPeak {
 }
 
 /// Where `values` (one per node at `points`, x, y, z each) is largest, and
-/// which of the idealised groups in `conditions` hold that node.
-/// `shell_triangles` holds three node indices per shell facet.
+/// which of the idealised groups in `conditions` hold that node or a node it
+/// shares an element with. `shell_triangles` holds three node indices per
+/// shell facet; `element_nodes` every element's node indices, element `e`
+/// from `element_offsets[e]` to `element_offsets[e + 1]`.
 ///
 /// # Errors
 /// The checks of [`kofem_fem::field_peak`].
@@ -315,12 +317,16 @@ pub fn field_peak(
     points: &[f64],
     values: &[f64],
     shell_triangles: &[u32],
+    element_nodes: &[u32],
+    element_offsets: &[u32],
     conditions: &PeakConditions,
 ) -> Result<FieldPeak, JsError> {
     kofem_fem::field_peak(&PeakInput {
         points,
         values,
         shell_triangles,
+        element_nodes,
+        element_offsets,
         groups: &conditions.groups,
         couplings: &conditions.couplings,
     })
