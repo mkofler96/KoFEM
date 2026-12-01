@@ -16,6 +16,7 @@ import { SiteMenu, confirmLeave } from "./SiteMenu";
 import { SettingsMenu } from "./SettingsMenu";
 import { tr, useT } from "../../i18n/useLocale";
 import { topbarMessages } from "../../i18n/messages/topbar";
+import { InstallButton } from "./InstallButton";
 import styles from "./TopBar.module.css";
 
 // A development deployment is marked at container start with
@@ -183,6 +184,7 @@ export function TopBar() {
             />
           </svg>
         </button>
+        <InstallButton />
         <SettingsMenu />
         <SiteMenu />
       </div>

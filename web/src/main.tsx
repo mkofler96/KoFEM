@@ -9,6 +9,8 @@ import { LanguageNotLoaded } from "./components/LanguageNotLoaded";
 import { loadLocale } from "./i18n/loadLocale";
 import { LOCALE_NAMES } from "./i18n/locale";
 import { useLocaleStore } from "./i18n/useLocale";
+import { listenForInstallPrompt, registerServiceWorker } from "./lib/offline";
+import { useEngineStatus } from "./store/engineStore";
 import {
   sendToWorker,
   resetWorker,
@@ -51,3 +53,19 @@ loadLocale(locale).then(
 // now overlaps its download with the visitor picking a file; on first request
 // the whole wait came after the pick (KOF-263).
 startEngine();
+
+// The browser may offer installation before the workspace mounts.
+listenForInstallPrompt();
+
+// Store the app for offline use (KOF-395) once the engine is ready: the
+// service worker's precache then finds the engine in the HTTP cache rather
+// than downloading it a second time alongside the page.
+const stopWaiting = useEngineStatus.subscribe(({ phase }) => {
+  if (phase !== "ready") return;
+  stopWaiting();
+  // The app works online without it; it just cannot be stored on the device
+  // (a private window, a browser policy).
+  registerServiceWorker().catch((error: unknown) => {
+    console.warn("[offline] KoFEM cannot be stored for offline use:", error);
+  });
+});

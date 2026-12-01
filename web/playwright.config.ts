@@ -63,6 +63,10 @@ export default defineConfig({
     // English text whatever the machine's language.
     locale: "en-US",
     trace: "on-first-retry",
+    // Requests a service worker answers bypass page.route, which many specs
+    // use to fake a failure or a host. The app's worker (KOF-395) is tested
+    // in offline.spec.ts, which allows it.
+    serviceWorkers: "block",
     screenshot: "only-on-failure",
     ...(executablePath ? { launchOptions: { executablePath } } : {}),
   },
