@@ -103,8 +103,14 @@ async function staticRow(id, recipe, was) {
     maxDisplacement: maxNorm(build.result.displacements),
     maxVonMises: maxOf(build.result.vonMises),
   };
+  // A stress read-out is taken from the stress at the nodes, which the app
+  // recovers by a patch fit (KOF-532); the record's read-out was taken from
+  // the corners' average. That is post-processing, not what the C++ solver
+  // computed: such a read-out is compared with its reference by run.mjs,
+  // and here the solve is compared on what both solvers return.
+  const nodeStress = recipe.readout.probe.kind === "stress";
   const differences = {
-    fe: relative(rust.fe, was.reference.fe),
+    ...(nodeStress ? {} : { fe: relative(rust.fe, was.reference.fe) }),
     maxDisplacement: relative(
       rust.maxDisplacement,
       was.reference.maxDisplacement,
@@ -115,6 +121,7 @@ async function staticRow(id, recipe, was) {
     ...row,
     path: was.path,
     oracle: was.oracle,
+    nodeStress,
     differences,
     pass: Object.values(differences).every((d) => d <= FIELD_TOLERANCE),
   };
@@ -221,16 +228,28 @@ const mesh = (r) =>
   r.nodes === undefined
     ? "—"
     : `${r.nodes} nodes, ${r.elements} el., order ${r.order}`;
-console.log("| Example | Mesh | Path | C++ reference | Δ probe / Δc | Pass |");
-console.log("|---|---|---|---|---|---|");
+console.log(
+  "| Example | Mesh | Path | C++ reference | Δ probe / Δc | Δ max displacement, max element σvm | Pass |",
+);
+console.log("|---|---|---|---|---|---|---|");
 for (const r of rows) {
   const d = r.differences ?? {};
+  const probe = r.nodeStress
+    ? "not compared: a node stress (KOF-532)"
+    : sci(d.fe ?? d.compliance);
+  const solve =
+    d.maxDisplacement === undefined
+      ? "—"
+      : `${sci(d.maxDisplacement)}, ${sci(d.maxVonMises)}`;
   console.log(
-    `| ${r.id} | ${mesh(r)} | ${r.path ?? "—"} | ${r.oracle} | ` +
-      `${sci(d.fe ?? d.compliance)} | ` +
+    `| ${r.id} | ${mesh(r)} | ${r.path ?? "—"} | ${r.oracle} | ${probe} | ${solve} | ` +
       `${r.pass === undefined ? "n/a" : r.pass ? "pass" : "FAIL"} |`,
   );
 }
+if (rows.some((r) => r.nodeStress))
+  console.log(
+    "\nA stress read-out is taken at the nodes, where the app recovers the stress by a patch fit (KOF-532) and the stored record averaged the corners; run.mjs checks it against its reference.",
+  );
 
 const failed = rows.filter((r) => r.pass === false);
 if (failed.length > 0) {
