@@ -186,12 +186,25 @@ describe("Lamé thick cylinder, plane strain", () => {
         displacementTolerance,
       );
       // The reactions of the two symmetry supports balance the pressure on
-      // the bore: p·a·t along each axis.
+      // the bore, p·a·t along each axis, and come back in the model's x, y,
+      // z as a 3D solve's do (KOF-534).
       const resultant = pressure * inner * 7;
-      expect(result.reactions.applied[0]).toBeCloseTo(resultant, 6);
-      expect(result.reactions.applied[1]).toBeCloseTo(resultant, 6);
-      expect(result.reactions.supports[0][1]).toBeCloseTo(-resultant, 6);
-      expect(result.reactions.supports[1][0]).toBeCloseTo(-resultant, 6);
+      const inModel = (alongU, alongV) =>
+        [0, 1, 2].map(
+          (axis) => alongU * FRAME.u[axis] + alongV * FRAME.v[axis],
+        );
+      const { reactions } = result;
+      const expectVector = (vector, expected) =>
+        vector.forEach((value, axis) =>
+          expect(value).toBeCloseTo(expected[axis], 6),
+        );
+      expectVector(reactions.applied, inModel(resultant, resultant));
+      expect(reactions.supports.map((s) => s.support)).toEqual([0, 1]);
+      expectVector(reactions.supports[0].force, inModel(0, -resultant));
+      expectVector(reactions.supports[1].force, inModel(-resultant, 0));
+      // Each support holds the radial edge's vertices, one per ring.
+      expect(reactions.supports[0].vertices).toBe(radial + 1);
+      expect(reactions.nodal.length).toBe(2 * (radial + 1));
     });
 });
 

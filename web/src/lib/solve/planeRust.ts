@@ -10,6 +10,7 @@ import type {
   SolveRun,
 } from "../../wasm/fem/kofem_wasm.js";
 import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
+import { parseReactions, type ReactionSummary } from "./reactions.js";
 import { release } from "./rustFailure.js";
 
 type Vec3 = [number, number, number];
@@ -75,8 +76,9 @@ export interface PlaneSolveResult {
   // In x, y, z per triangle corner, as the solid path lays them out.
   stressTensors: Float64Array;
   vonMises: Float64Array;
-  // Totals over the thickness.
-  reactions: { supports: [number, number][]; applied: [number, number] };
+  // In x, y, z, totals over the thickness, one support per entry of the
+  // input's supports, in order.
+  reactions: ReactionSummary;
   iterations: number;
 }
 
@@ -218,15 +220,10 @@ export async function solvePlaneInRust(
         const vonMises = new Float64Array(model.triangleCount);
         for (let t = 0; t < vonMises.length; t++)
           vonMises[t] = centreStress[PLANE_STRESS_STRIDE * t + VON_MISES];
-        const flatReactions = model.supportReactions(solution);
-        const supports: [number, number][] = input.supports.map((_, s) => [
-          flatReactions[2 * s],
-          flatReactions[2 * s + 1],
-        ]);
-        const applied: [number, number] = [
-          flatReactions[2 * input.supports.length],
-          flatReactions[2 * input.supports.length + 1],
-        ];
+        const reactions = parseReactions(
+          model.supportReactions(solution),
+          input.supports.length,
+        );
         const seconds = (performance.now() - started) / 1000;
         log(
           `[2d] converged: ${solution.iterations} iterations, relative residual ` +
@@ -240,7 +237,7 @@ export async function solvePlaneInRust(
           cornerStress: Float64Array.from(model.cornerStresses(dofs)),
           stressTensors: Float64Array.from(model.stressTensors(dofs)),
           vonMises,
-          reactions: { supports, applied },
+          reactions,
           iterations: solution.iterations,
         };
       } finally {

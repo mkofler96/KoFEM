@@ -663,7 +663,8 @@ function solveShell(
 // The result has the solid layout over the 2D model's own nodes and
 // triangles: the store's mesh, whose nodes are the vertices, so a quadratic
 // solve's midpoint displacements stay in the solve. Its reactions are in the
-// plane's (u, v) and have no moments to report; the log states them.
+// model's x, y, z, one per BC group: planeLoadCase refuses a model with a
+// group the plane cannot take, so the supports are the BC groups in order.
 async function handlePlaneSolve(id: number, payload: PlaneSolvePayload) {
   routePlane(payload);
   const requested = requestedSolver(payload);
@@ -682,14 +683,12 @@ async function handlePlaneSolve(id: number, payload: PlaneSolvePayload) {
     onCgLimit,
     log,
   );
-  const [fu, fv] = result.reactions.applied;
   log(
     `2D solve complete: ${result.translations.length / 3} node displacements, ` +
-      `${result.vonMises.length} triangle stresses; applied load (${fu.toPrecision(4)}, ` +
-      `${fv.toPrecision(4)}) N in the plane's (u, v)`,
+      `${result.vonMises.length} triangle stresses`,
   );
   const solved = planeSolveResult(plane, result);
-  postSolveResult(id, solved, null, null, solved.plane);
+  postSolveResult(id, solved, result.reactions, null, solved.plane);
 }
 
 // Solve a pure-shell (all-CTRIA3) model with the Kirchhoff shell solver. The

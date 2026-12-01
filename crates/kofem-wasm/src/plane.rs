@@ -15,7 +15,7 @@ use kofem_fem::{prepare_ic_static, ElementOrder, FemError};
 use wasm_bindgen::prelude::*;
 
 use crate::stiffness::Stiffness;
-use crate::{start_ic_run, to_js, ElasticSolution, SolveRun};
+use crate::{flatten_reactions, start_ic_run, to_js, ElasticSolution, SolveRun};
 
 /// Values per stress state in `stresses` and `cornerStresses`: σxx, σyy,
 /// τxy, σzz, εzz, von Mises, then the principal stresses σ1 ≥ σ2 ≥ σ3.
@@ -323,23 +323,19 @@ impl PlaneModel {
             .map_err(|error| to_js(&error))
     }
 
-    /// Each support's reaction (Fu, Fv), then the applied load (Fu, Fv),
-    /// totals over the thickness, for a solution of the load case.
+    /// The reaction summary of a solution of the load case, in the model's
+    /// x, y, z and totalled over the thickness, laid out as
+    /// `ElasticModel.supportReactions` returns a 3D solve's: one entry per
+    /// support, in the load case's order.
     ///
     /// # Errors
     /// No assembly, a refused load case, or a solution that does not fit.
     #[wasm_bindgen(js_name = supportReactions)]
     pub fn support_reactions(&self, solution: &ElasticSolution) -> Result<Vec<f64>, JsError> {
-        let reactions = self.stiffness.with("supportReactions", |stiffness| {
+        let summary = self.stiffness.with("supportReactions", |stiffness| {
             plane_reactions(&self.mesh, stiffness, &self.case, &solution.full_dofs)
                 .map_err(|error| to_js(&error))
         })?;
-        Ok(reactions
-            .supports
-            .iter()
-            .flatten()
-            .chain(&reactions.applied)
-            .copied()
-            .collect())
+        Ok(flatten_reactions(&summary))
     }
 }

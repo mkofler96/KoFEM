@@ -39,7 +39,8 @@
 //! at its corners give σxx, σyy, τxy and the out-of-plane component: σzz =
 //! ν(σxx + σyy) under plane strain, εzz = −ν/E·(σxx + σyy) under plane
 //! stress. [`PlaneStress::von_mises`] and [`PlaneStress::principal`] include
-//! the out-of-plane stress. [`plane_reactions`] gives each support's reaction.
+//! the out-of-plane stress. [`plane_reactions`] gives each support's reaction in the model's
+//! x, y, z, as a 3D solve's.
 
 pub mod element;
 pub mod frame;
@@ -52,6 +53,4 @@ pub use frame::PlaneFrame;
 pub use load_case::{AppliedCase, EdgeGroup, EdgeLoad, EdgeLoadKind, EdgeSupport, PlaneLoadCase};
 pub use mesh::{Idealisation, PlaneMaterial, PlaneMesh, PlaneSection};
 pub use solve::{assemble_plane_stiffness, solve_plane_static, PlaneSolution, PLANE_NODE_DOFS};
-pub use stress::{
-    plane_corner_stresses, plane_reactions, plane_stresses, PlaneReactions, PlaneStress,
-};
+pub use stress::{plane_corner_stresses, plane_reactions, plane_stresses, PlaneStress};
