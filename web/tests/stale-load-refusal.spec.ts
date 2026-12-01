@@ -68,7 +68,7 @@ test("a force on an edge of a solid is refused by name, not dropped", async ({
 
   await expect(page.getByTestId("check-fail")).toHaveCount(1);
   await expect(page.getByTestId("check-fail")).toContainText(
-    'Load "Load2": 1 of its selections matches no face of the current mesh, so it would apply no load at all.',
+    'Load "Load 2": 1 of its selections matches no face of the current mesh, so it would apply no load at all.',
   );
   await expect(
     page.getByRole("button", { name: /Run static solve/ }),
@@ -83,7 +83,7 @@ test("a load group with one selection on no face is refused, not concentrated on
   await openStaticStudy(page);
 
   await expect(page.getByTestId("check-fail")).toContainText(
-    'Load "Load2": 1 of its selections matches no face of the current mesh, so its total would act on the other selections alone.',
+    'Load "Load 2": 1 of its selections matches no face of the current mesh, so its total would act on the other selections alone.',
   );
   await expect(
     page.getByRole("button", { name: /Run static solve/ }),

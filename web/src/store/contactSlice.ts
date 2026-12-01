@@ -7,6 +7,8 @@
 // picked with the same two-sided pick session as a tie's (pickSlice).
 
 import type { SliceCreator } from "./modelStore";
+import { tr } from "../i18n/useLocale";
+import { namesMessages } from "../i18n/messages/names";
 import type { ContactDefinition } from "../lib/contact";
 import { faceEntry, type BcFaceEntry } from "./boundaryGroups";
 import type { TieSide } from "./tieSlice";
@@ -57,7 +59,7 @@ export const createContactSlice: SliceCreator<ContactSlice> = (set) => ({
         faces.map((face) => faceEntry(face, () => s.nextFaceEntryId++));
       s.contactGroups.push({
         id: s.nextContactGroupId,
-        name: `Contact${s.nextContactGroupId}`,
+        name: tr(namesMessages).contact(s.nextContactGroupId),
         facesA: entries(facesA),
         facesB: entries(facesB),
       });

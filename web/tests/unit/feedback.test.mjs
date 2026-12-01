@@ -74,7 +74,6 @@ function storeLike(overrides = {}) {
     ],
     tieGroups: [{ id: 1, name: "Flange weld 3" }],
     couplingGroups: [{ id: 1, name: "ACME_Secret_Project" }],
-    studies: [{ id: 1, kind: "static", name: "Burst case Q3" }],
     result: { displacement: [4.2e-7, 0, 0], vonMises: [98765] },
     treeSelection: { group: "mesh", target: { type: "item", kind: "mesh" } },
     ...overrides,
@@ -141,7 +140,6 @@ describe("diagnostics fields", () => {
       "Bolt hole",
       "Pump",
       "Flange",
-      "Burst",
       ...SECRET_NUMBERS,
     ].filter((secret) => everything.some((text_) => text_.includes(secret)));
     expect(leaks, `leaked: ${leaks.join(", ")}`).toHaveLength(0);
@@ -209,12 +207,12 @@ describe("the last error", () => {
     );
   });
 
-  test("unquoted material, group, tie and study names are redacted", () => {
+  test("unquoted material, group and tie names are redacted", () => {
     expect(
       shown(
-        "Shell body uses ACME alloy X; Bolt hole ACME, Pump pressure, Flange weld 3 and Burst case Q3 failed",
+        "Shell body uses ACME alloy X; Bolt hole ACME, Pump pressure and Flange weld 3 failed",
       ),
-    ).toBe("Shell body uses [name]; [name], [name], [name] and [name] failed");
+    ).toBe("Shell body uses [name]; [name], [name] and [name] failed");
   });
 
   test("a quoted name that is not in the store is redacted too", () => {
@@ -370,7 +368,7 @@ describe("the email link", () => {
     );
     const text = decodeURIComponent(reportMailtoUrl(leaky));
     expect(text).not.toContain(SECRET_NAME);
-    expect(text).not.toMatch(/ACME|Bolt hole|Pump pressure|Burst case/);
+    expect(text).not.toMatch(/ACME|Bolt hole|Pump pressure/);
     for (const n of SECRET_NUMBERS) expect(text).not.toContain(n);
   });
 

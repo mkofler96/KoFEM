@@ -30,6 +30,8 @@ import type { GeometryFormat } from "../store/geometrySlice";
 import type { TreeGroup } from "../store/viewSlice";
 import type { Diagnostics } from "./feedback";
 import { createZip, readZip, type ZipEntry } from "./zip";
+import { tr } from "../i18n/useLocale";
+import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
 
 export const REPORT_FORMAT = "kofem-report";
 export const REPORT_VERSION = 1;
@@ -173,15 +175,30 @@ const TREE_GROUPS: TreeGroup[] = [
   "results",
 ];
 
+// What a manifest field holds, each with the refusal of a field that does
+// not hold it.
+type FieldKind = "step" | "date" | "text" | "textOrNull" | "boolean";
+
+function fieldRefusal(kind: FieldKind, key: string): string {
+  const refuse = tr(fileRefusalMessages);
+  const message = {
+    step: refuse.manifestNotStep,
+    date: refuse.manifestNotDate,
+    text: refuse.manifestNotText,
+    textOrNull: refuse.manifestNotTextOrNull,
+    boolean: refuse.manifestNotBoolean,
+  }[kind];
+  return message(REPORT_MANIFEST, key);
+}
+
 function field<T>(
   obj: Record<string, unknown>,
   key: string,
   ok: (v: unknown) => v is T,
-  what: string,
+  kind: FieldKind,
 ): T {
   const value = obj[key];
-  if (!ok(value))
-    throw new Error(`${REPORT_MANIFEST}: "${key}" is missing or not ${what}`);
+  if (!ok(value)) throw new Error(fieldRefusal(kind, key));
   return value;
 }
 const isString = (v: unknown): v is string => typeof v === "string";
@@ -194,29 +211,38 @@ function parseManifest(text: string): ReportManifest {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new Error(`${REPORT_MANIFEST} is not valid JSON`);
+    throw new Error(tr(fileRefusalMessages).manifestNotJson(REPORT_MANIFEST));
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
-    throw new Error(`${REPORT_MANIFEST} is not a JSON object`);
+    throw new Error(tr(fileRefusalMessages).manifestNotObject(REPORT_MANIFEST));
   const obj = raw as Record<string, unknown>;
   if (obj.format !== REPORT_FORMAT)
-    throw new Error("not a KoFEM problem report (wrong format marker)");
+    throw new Error(tr(fileRefusalMessages).reportWrongFormat);
   if (obj.version !== REPORT_VERSION)
     throw new Error(
-      `report version ${String(obj.version)} is not supported (this KoFEM reads version ${REPORT_VERSION})`,
+      tr(fileRefusalMessages).reportVersion(
+        String(obj.version),
+        REPORT_VERSION,
+      ),
     );
   const step = field(
     obj,
     "step",
     (v): v is TreeGroup => TREE_GROUPS.includes(v as TreeGroup),
-    "a model step",
+    "step",
   );
   if (obj.analysis !== REPORT_ANALYSIS)
     throw new Error(
-      `${REPORT_MANIFEST}: "analysis" must be ${REPORT_ANALYSIS}`,
+      tr(fileRefusalMessages).manifestEntry(
+        REPORT_MANIFEST,
+        "analysis",
+        REPORT_ANALYSIS,
+      ),
     );
   if (obj.log !== REPORT_LOG)
-    throw new Error(`${REPORT_MANIFEST}: "log" must be ${REPORT_LOG}`);
+    throw new Error(
+      tr(fileRefusalMessages).manifestEntry(REPORT_MANIFEST, "log", REPORT_LOG),
+    );
   let cad: ReportManifest["cad"];
   if (obj.cad === null) cad = null;
   else {
@@ -228,22 +254,26 @@ function parseManifest(text: string): ReportManifest {
       entry.file !== CAD_FILES[format]
     )
       throw new Error(
-        `${REPORT_MANIFEST}: "cad" must be null or name ${CAD_FILES.step} or ${CAD_FILES.iges} with its format`,
+        tr(fileRefusalMessages).manifestCad(
+          REPORT_MANIFEST,
+          CAD_FILES.step,
+          CAD_FILES.iges,
+        ),
       );
     cad = { file: CAD_FILES[format], format };
   }
   return {
     format: REPORT_FORMAT,
     version: REPORT_VERSION,
-    created: field(obj, "created", isString, "a date"),
+    created: field(obj, "created", isString, "date"),
     appVersion: field(obj, "appVersion", isString, "text"),
-    engineId: field(obj, "engineId", isStringOrNull, "text or null"),
+    engineId: field(obj, "engineId", isStringOrNull, "textOrNull"),
     browser: field(obj, "browser", isString, "text"),
     os: field(obj, "os", isString, "text"),
-    webAssembly: field(obj, "webAssembly", isBoolean, "true or false"),
+    webAssembly: field(obj, "webAssembly", isBoolean, "boolean"),
     webGl: field(obj, "webGl", isString, "text"),
     step,
-    lastError: field(obj, "lastError", isStringOrNull, "text or null"),
+    lastError: field(obj, "lastError", isStringOrNull, "textOrNull"),
     analysis: REPORT_ANALYSIS,
     cad,
     log: REPORT_LOG,
@@ -256,26 +286,26 @@ export async function parseReport(bytes: Uint8Array): Promise<OpenedReport> {
   try {
     entries = await readZip(bytes);
   } catch (err) {
-    throw new Error(`not a KoFEM problem report: ${(err as Error).message}`, {
-      cause: err,
-    });
+    throw new Error(
+      tr(fileRefusalMessages).reportUnreadable((err as Error).message),
+      { cause: err },
+    );
   }
   const byName = new Map(entries.map((e) => [e.name, e.data]));
   const manifestBytes = byName.get(REPORT_MANIFEST);
   if (!manifestBytes)
-    throw new Error(`not a KoFEM problem report (no ${REPORT_MANIFEST})`);
+    throw new Error(tr(fileRefusalMessages).reportNoManifest(REPORT_MANIFEST));
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const manifest = parseManifest(decoder.decode(manifestBytes));
 
   const expected = [REPORT_MANIFEST, REPORT_ANALYSIS, REPORT_LOG];
   if (manifest.cad) expected.push(manifest.cad.file);
   for (const name of expected)
-    if (!byName.has(name)) throw new Error(`the report is missing ${name}`);
+    if (!byName.has(name))
+      throw new Error(tr(fileRefusalMessages).reportMissing(name));
   const extra = entries.map((e) => e.name).filter((n) => !expected.includes(n));
   if (extra.length > 0)
-    throw new Error(
-      `the report contains files KoFEM does not write: ${extra.join(", ")}`,
-    );
+    throw new Error(tr(fileRefusalMessages).reportExtraFiles(extra.join(", ")));
 
   const analysisBytes = byName.get(REPORT_ANALYSIS);
   const logBytes = byName.get(REPORT_LOG);
@@ -286,7 +316,10 @@ export async function parseReport(bytes: Uint8Array): Promise<OpenedReport> {
     analysis = parseAnalysisFile(decoder.decode(analysisBytes));
   } catch (err) {
     throw new Error(
-      `the report's ${REPORT_ANALYSIS} is not a valid analysis: ${(err as Error).message}`,
+      tr(fileRefusalMessages).reportAnalysisInvalid(
+        REPORT_ANALYSIS,
+        (err as Error).message,
+      ),
       { cause: err },
     );
   }
@@ -294,7 +327,9 @@ export async function parseReport(bytes: Uint8Array): Promise<OpenedReport> {
   if (manifest.cad) {
     const cadBytes = byName.get(manifest.cad.file);
     if (!cadBytes || cadBytes.length === 0)
-      throw new Error(`the report's ${manifest.cad.file} is empty`);
+      throw new Error(
+        tr(fileRefusalMessages).reportCadEmpty(manifest.cad.file),
+      );
     cad = { bytes: cadBytes, format: manifest.cad.format };
   }
   return { manifest, analysis, cad, log: decoder.decode(logBytes) };

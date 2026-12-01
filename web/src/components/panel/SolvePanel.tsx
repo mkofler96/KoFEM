@@ -14,6 +14,8 @@ import {
 } from "../../lib/solve/largeDeformation";
 import { useT } from "../../i18n/useLocale";
 import { solveMessages } from "../../i18n/messages/solve";
+import { studiesMessages } from "../../i18n/messages/studies";
+import { studyName } from "../../store/studySlice";
 import { FailureBanner } from "./FailureBanner";
 import styles from "./Panel.module.css";
 
@@ -51,6 +53,7 @@ export function SolvePanel({
   const incrementsValid = isLoadIncrementCount(Number(incrementsText));
   const engine = useEngineGate();
   const text = useT(solveMessages);
+  const studyText = useT(studiesMessages);
 
   return (
     <div className={styles.panel}>
@@ -70,7 +73,9 @@ export function SolvePanel({
         </div>
         <div className={styles.statRow}>
           <span className={styles.statKey}>{text.step}</span>
-          <span className={styles.statVal}>{text.staticStep(study.name)}</span>
+          <span className={styles.statVal}>
+            {text.staticStep(studyName(studyText, study))}
+          </span>
         </div>
         <div className={styles.formRow}>
           <span className={styles.formLabel}>{text.solver}</span>

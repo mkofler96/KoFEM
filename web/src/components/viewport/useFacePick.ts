@@ -11,7 +11,6 @@ import {
   nearestReferencePoint,
   toggleFaceSelection,
   snapToAxis,
-  SELECTION_NOUN,
 } from "../../lib/facePick";
 import { cadShellPick } from "../../lib/cadShell";
 import type { BoundaryMeshTopo, Vec3 } from "../../lib/facePick";
@@ -125,7 +124,7 @@ export function useFacePick(
         label: "",
         ...(cadFaceId !== undefined ? { cadFaceId } : {}),
       },
-      SELECTION_NOUN[pickGeometry],
+      pickGeometry,
       // A flood-fill face pick toggles off a selection containing the clicked
       // triangle, even when this seed grew a different region (KOF-211).
       pickGeometry === "face" && cadFaceId === undefined
@@ -175,7 +174,7 @@ export function useCadFacePick():
         label: "",
         cadFaceId,
       },
-      SELECTION_NOUN[pickGeometry],
+      pickGeometry,
     );
     setPendingFaces(next.slice(0, -1));
     setSelectedFace(next.length > 0 ? next[next.length - 1] : null);
@@ -212,7 +211,7 @@ export function useReferencePointPick():
     const next = toggleFaceSelection(
       current,
       { nodeIds: [nodeId], axis: "X", isMax: true, label: "" },
-      SELECTION_NOUN.point,
+      "point",
     );
     setPendingFaces(next.slice(0, -1));
     setSelectedFace(next.length > 0 ? next[next.length - 1] : null);

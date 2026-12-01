@@ -20,6 +20,7 @@ import {
 import {
   evaluateHandCheck,
   formatHandCheckValue,
+  handCheckQuantity,
   type HandCheck,
 } from "../../lib/handCheck";
 import { isStressField, type ShellSurface } from "../../lib/stressFields";
@@ -171,6 +172,7 @@ function HandCheckNote({
   const materials = useModelStore((s) => s.materials);
   const properties = useModelStore((s) => s.properties);
   const text = useT(resultsMessages);
+  const locale = useLocale();
   const { ready, error } = useFemModule();
   // A probe that cannot be read on this mesh is shown as such, with the reason,
   // rather than taking the whole panel down.
@@ -178,7 +180,7 @@ function HandCheckNote({
     if (error !== null) return { kind: "unreadable" as const, reason: error };
     if (!ready) return null;
     try {
-      return evaluateHandCheck(check, {
+      const evaluated = evaluateHandCheck(check, {
         nodes,
         elements,
         surfaceTriangles,
@@ -189,6 +191,9 @@ function HandCheckNote({
         properties,
         result,
       });
+      return evaluated.kind === "compare"
+        ? { ...evaluated, quantity: handCheckQuantity(check.quantity) }
+        : evaluated;
     } catch (err) {
       return {
         kind: "unreadable" as const,
@@ -208,6 +213,7 @@ function HandCheckNote({
     materials,
     properties,
     result,
+    locale,
   ]);
   if (outcome === null) return null;
   const shown = (value: number) => formatHandCheckValue(value, check.unit);
@@ -219,7 +225,7 @@ function HandCheckNote({
         text.handCheckUnreadable(outcome.reason)
       ) : (
         <>
-          {check.quantity}{" "}
+          {outcome.quantity}{" "}
           <span data-testid="hand-check-fe" data-value={String(outcome.fe)}>
             {shown(outcome.fe)}
           </span>

@@ -4,6 +4,9 @@
 // Pure face-picking algorithm — no React / Three.js dependency.
 // Used by MeshScene.tsx and by unit tests.
 
+import { tr } from "../i18n/useLocale";
+import { namesMessages } from "../i18n/messages/names";
+
 export const FLAT_ANGLE = (15 * Math.PI) / 180; // flat: all neighbors within 15° of seed
 export const CURVE_ANGLE = (89 * Math.PI) / 180; // curved: stop only at near-perpendicular feature edges
 export const COS_FLAT = Math.cos(FLAT_ANGLE);
@@ -74,9 +77,8 @@ export function sameFaceNodes(a: number[], b: number[]): boolean {
  * Re-selecting an item that is already in the selection removes it instead of
  * adding a duplicate (#264); otherwise it is appended. Items are identified by
  * their CAD face when they have one, else by their node-id set (see
- * `sameFaceNodes`). The result is relabeled
- * "<noun> 1..N" by position so labels stay contiguous after a toggle. `noun`
- * is "Face" for region picks and "Edge" for polyline picks.
+ * `sameFaceNodes`). The result is relabeled "Face 1..N" (or Edge, Node, by
+ * `geometry`) by position so labels stay contiguous after a toggle.
  *
  * `floodFillTri` is the clicked triangle of a face pick that had no CAD face
  * behind it. The flood fill's region depends on its seed (on a finely
@@ -90,7 +92,7 @@ export function sameFaceNodes(a: number[], b: number[]): boolean {
 export function toggleFaceSelection(
   current: PickedFace[],
   picked: PickedFace,
-  noun: SelectionNoun,
+  geometry: PickGeometry,
   floodFillTri?: Tri,
 ): PickedFace[] {
   // A whole CAD face is that face: a shell's upper and lower faces resolve
@@ -113,7 +115,7 @@ export function toggleFaceSelection(
       : [...current, picked];
   return next.map((f, i) => ({
     ...f,
-    label: selectionLabel(noun, i + 1, f.nodeIds.length),
+    label: selectionLabel(geometry, i + 1, f.nodeIds.length),
   }));
 }
 
@@ -136,23 +138,25 @@ export function snapToAxis(normal: { x: number; y: number; z: number }): {
 // facet.
 export type PickGeometry = "face" | "edge" | "point";
 
-export type SelectionNoun = "Face" | "Edge" | "Node";
+// The name a committed selection is saved under, "Face 1" / "Node 2", in the
+// language the app speaks when it is picked (KOF-470).
+export function pickName(geometry: PickGeometry, index: number): string {
+  const names = tr(namesMessages);
+  if (geometry === "face") return names.face(index);
+  if (geometry === "edge") return names.edge(index);
+  return names.node(index);
+}
 
-export const SELECTION_NOUN: Record<PickGeometry, SelectionNoun> = {
-  face: "Face",
-  edge: "Edge",
-  point: "Node",
-};
-
-// "Face 1 (37 nodes)" / "Node 2 (1 node)". Written in one place because both
-// the viewport's live labels and the panel's committed entries use it, and a
-// selection that reads differently in the two is the same selection twice.
+// "Face 1 (37 nodes)" / "Node 2 (1 node)", a selection while it is picked.
 export function selectionLabel(
-  noun: SelectionNoun,
+  geometry: PickGeometry,
   index: number,
   nNodes: number,
 ): string {
-  return `${noun} ${index} (${nNodes} node${nNodes === 1 ? "" : "s"})`;
+  const names = tr(namesMessages);
+  if (geometry === "face") return names.faceSelection(index, nNodes);
+  if (geometry === "edge") return names.edgeSelection(index, nNodes);
+  return names.nodeSelection(index, nNodes);
 }
 
 export function buildEdgeToTris(triangles: Tri[]): Map<string, number[]> {

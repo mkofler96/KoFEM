@@ -39,7 +39,7 @@ import {
 } from "./geometrySlice";
 import {
   createMaterialSlice,
-  DEFAULT_MATERIAL,
+  defaultMaterial,
   MATERIAL_PALETTE,
   type MaterialSlice,
 } from "./materialSlice";
@@ -258,13 +258,13 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       // result with its field plotted.
       s.studies =
         a.nodes.length > 0
-          ? [{ id: 1, kind: "static", name: "Static 1", staticId: null }]
+          ? [{ id: 1, kind: "static", number: 1, staticId: null }]
           : [];
       if (a.nodes.length > 0 && a.mode === "optimize")
         s.studies.push({
           id: 2,
           kind: "topopt",
-          name: "Optimization 1",
+          number: 1,
           staticId: 1,
         });
       s.nextStudyId = s.studies.length + 1;
@@ -299,7 +299,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
     set((s) => {
       s.nodes = [];
       s.elements = [];
-      s.materials = [DEFAULT_MATERIAL];
+      s.materials = [defaultMaterial()];
       s.properties = [{ id: 1, materialId: 1 }];
       s.meshSuppressedIds = [];
       s.meshSizes = null;

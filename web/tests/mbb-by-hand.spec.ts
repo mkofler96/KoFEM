@@ -154,7 +154,7 @@ test("the MBB beam example can be built by hand, and survives a finer re-mesh @p
   await page.getByRole("button", { name: "Apply Load" }).click();
   // Applying is saving: the new load opens as saved, with no editor waiting
   // for a second confirmation.
-  await expect(page.getByTestId("panel-title")).toHaveText("Load1");
+  await expect(page.getByTestId("panel-title")).toHaveText("Load 1");
   await expect(page.getByTestId("load-edit-form")).toBeHidden();
 
   const built = await readModel(page);
