@@ -163,7 +163,14 @@ function icon(size: number, scale: number, background: string | null): Buffer {
     .asPng();
 }
 
-/** The web app manifest and its icons, by their URL. */
+/**
+ * The web app manifest and its icons, by their URL. Members as in the Web
+ * App Manifest (W3C, https://www.w3.org/TR/appmanifest/); Chrome installs an
+ * app whose manifest has a name, a start URL, a standalone display and 192
+ * and 512 px icons (https://web.dev/articles/install-criteria). A maskable
+ * icon keeps its content in the safe zone of the spec's icon masks
+ * (https://www.w3.org/TR/appmanifest/#icon-masks).
+ */
 export function appIdentityFiles(): BuiltFile[] {
   const icons = [
     { src: "/app/icons/icon-192.png", sizes: "192x192", purpose: "any" },
@@ -194,7 +201,6 @@ export function appIdentityFiles(): BuiltFile[] {
     },
     { url: icons[0].src, bytes: icon(192, 0.84, null) },
     { url: icons[1].src, bytes: icon(512, 0.84, null) },
-    // A maskable icon keeps its content inside the central 80 % circle.
     { url: icons[2].src, bytes: icon(512, 0.6, BACKGROUND) },
   ];
 }

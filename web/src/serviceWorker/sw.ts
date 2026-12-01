@@ -5,7 +5,12 @@
 // vite-service-worker.ts with this build's precache manifest compiled in.
 // It is registered at the site root because the solver worker runs from
 // /assets/: a worker's own requests (the engine, the Rust module) are
-// controlled by the registration whose scope holds the worker's script.
+// controlled by the registration whose scope holds the worker's script
+// (Service Workers, W3C, "Handle Fetch": a worker's script is a
+// non-subresource request, https://www.w3.org/TR/service-workers/#handle-fetch).
+// Each file is fetched with its Subresource Integrity hash (W3C SRI,
+// https://www.w3.org/TR/SRI/), so the browser refuses bytes the build did
+// not produce.
 //
 // Lifecycle: the first install takes over at once, there being no older
 // build to mix with. A later release installs into its own cache and waits
