@@ -92,7 +92,7 @@ test("after one visit, the app imports, meshes and solves with the network off @
 
 // Chrome evaluates installability only outside incognito, so this test runs
 // in a persistent profile rather than Playwright's default context.
-test("the app passes Chrome's installability check and offers to install", async ({
+test("the app passes Chrome's installability check", async ({
   playwright,
   launchOptions,
   baseURL,
@@ -117,11 +117,42 @@ test("the app passes Chrome's installability check and offers to install", async
       "Page.getInstallabilityErrors",
     );
     expect(installabilityErrors).toEqual([]);
-    // Chrome offers installation, and the top bar shows the Install button.
-    await expect(page.getByTestId("install-app")).toBeVisible();
   } finally {
     await context.close();
   }
+});
+
+// Whether and when Chrome fires beforeinstallprompt is the browser's choice
+// (the headless shell never does), so the test fires it as Chrome would.
+test("when the browser offers installation, Install opens its dialog", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  const install = page.getByTestId("install-app");
+  await expect(install).toHaveCount(0);
+  await page.evaluate(() => {
+    const event = new Event("beforeinstallprompt", { cancelable: true });
+    Object.assign(event, {
+      prompt: async () => {
+        (window as unknown as { installPrompted: boolean }).installPrompted =
+          true;
+      },
+      userChoice: Promise.resolve({ outcome: "accepted" }),
+    });
+    window.dispatchEvent(event);
+  });
+  await expect(install).toHaveAttribute("title", "Install app");
+  await install.click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { installPrompted?: boolean }).installPrompted,
+      ),
+    )
+    .toBe(true);
+  // A prompt can be shown once: the button goes until the browser offers again.
+  await expect(install).toHaveCount(0);
 });
 
 // The build version and cache of the worker that controls the page.
