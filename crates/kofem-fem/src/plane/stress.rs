@@ -6,7 +6,6 @@
 //! its centre and at its corners, where a quadratic triangle's linear strain
 //! reaches the boundary.
 
-use crate::count::count_as_f64;
 use crate::error::FemError;
 use crate::mesh::ElementOrder;
 use crate::plane::element::strain_at;
@@ -15,7 +14,7 @@ use crate::plane::load_case::{AppliedCase, PlaneLoadCase};
 use crate::plane::mesh::TRIANGLE_EDGES;
 use crate::plane::mesh::{Idealisation, PlaneMesh};
 use crate::plane::solve::PLANE_NODE_DOFS;
-use crate::reactions::{nodal_residual, NodalReaction, ReactionSummary, SupportReaction};
+use crate::reactions::{nodal_residual, summarize_reactions, ReactionSummary};
 use crate::sparse::CsrMatrix;
 
 /// The stress state at one point of a 2D model, in the plane's frame, with
@@ -127,15 +126,16 @@ pub fn plane_corner_stresses(
         .collect())
 }
 
-/// The support reactions K·u − f of a solution of `case`, summarised as the
-/// app summarises a 3D solve's ([`crate::reactions`]): in the model's x, y,
-/// z, totalled over the thickness. Each support's force sums the reactions
-/// of the DOFs it holds, and its moment, along the plane's normal, is taken
-/// about the centroid of the vertices it holds. A quadratic edge's midpoint
-/// lies midway between its ends, so its reaction folded half onto each keeps
-/// both the sum and the moment; the nodal reactions are per vertex, as the
-/// app draws them. The load on held DOFs is summed before the fold, so half
-/// of a free midpoint's load never counts as on a support.
+/// The support reactions K·u − f of a solution of `case`, summarised by
+/// [`summarize_reactions`] as on the 3D paths: in the model's x, y, z,
+/// totalled over the thickness. A quadratic edge's midpoint lies midway
+/// between its ends, so its reaction and load folded half onto each keep
+/// both the sum and the moment. A support holds an in-plane component, which
+/// is no global axis of a tilted plane, so each vertex enters once per
+/// support that holds it, with that support's share of the reaction lifted
+/// to x, y, z and owning all three axes. The load on held DOFs is summed
+/// before the fold, so half of a free midpoint's load never counts as on a
+/// support.
 ///
 /// # Errors
 /// As [`PlaneLoadCase::apply`], or a stiffness or solution that does not
@@ -149,157 +149,113 @@ pub fn plane_reactions(
     mesh.check_length(displacements)?;
     let applied_case = case.apply(mesh)?;
     let residual = nodal_residual(stiffness, displacements, &applied_case.forces)?;
-    let owners = &applied_case.owners;
     let frame = mesh.frame();
     let nodes = mesh.node_coordinates();
-    let (applied, applied_on_supports) = applied_loads(&applied_case);
-    let totals = support_totals(nodes, owners, &residual, case.supports.len());
-    let (centres, counts) = held_centres(mesh, owners, case.supports.len());
-    let vertex_reaction = vertex_reactions(mesh, owners, &residual);
-    let nodal = (0..mesh.vertex_count())
-        .filter_map(|vertex| {
-            let support = (0..PLANE_NODE_DOFS)
-                .find_map(|component| owners[PLANE_NODE_DOFS * vertex + component])?;
-            Some(NodalReaction {
-                support,
-                position: frame.point(nodes[vertex]),
-                force: frame.vector(vertex_reaction[vertex]),
-            })
-        })
-        .collect();
-    let normal = frame.axes()[2];
-    let supports = totals
-        .iter()
-        .zip(centres.iter().zip(&counts))
-        .map(|(&(force, moment), (&centre, &count))| {
-            // M about the centre = M about the origin − centre × F.
-            let about_centre = moment - (centre[0] * force[1] - centre[1] * force[0]);
-            SupportReaction {
-                force: frame.vector(force),
-                moment: normal.map(|axis| about_centre * axis),
-                centroid: if count == 0 {
-                    [0.0; 3]
-                } else {
-                    frame.point(centre)
-                },
-                vertices: count,
-            }
-        })
-        .collect();
-    Ok(ReactionSummary {
-        supports,
-        nodal,
-        applied: frame.vector(applied),
-        applied_on_supports: frame.vector(applied_on_supports),
-    })
-}
+    let folded = fold_onto_vertices(mesh, &applied_case, &residual);
 
-/// Σ of every nodal load, and of the loads on held DOFs, in (u, v).
-fn applied_loads(case: &AppliedCase) -> ([f64; 2], [f64; 2]) {
-    let mut applied = [0.0; 2];
-    let mut on_supports = [0.0; 2];
-    for (dof, (&force, owner)) in case.forces.iter().zip(&case.owners).enumerate() {
-        applied[dof % PLANE_NODE_DOFS] += force;
-        if owner.is_some() {
-            on_supports[dof % PLANE_NODE_DOFS] += force;
-        }
-    }
-    (applied, on_supports)
-}
-
-/// Each support's reaction force (Fu, Fv) and its moment about the frame's
-/// origin, from every node it holds, a quadratic edge's midpoint included.
-fn support_totals(
-    nodes: &[[f64; 2]],
-    owners: &[Option<usize>],
-    residual: &[f64],
-    supports: usize,
-) -> Vec<([f64; 2], f64)> {
-    let mut totals = vec![([0.0; 2], 0.0); supports];
-    for (dof, owner) in owners.iter().enumerate() {
-        let Some(support) = *owner else { continue };
-        let point = nodes[dof / PLANE_NODE_DOFS];
-        let value = residual[dof];
-        let (force, moment) = &mut totals[support];
-        if dof % PLANE_NODE_DOFS == 0 {
-            force[0] += value;
-            *moment -= point[1] * value;
+    let mut positions = Vec::new();
+    let mut reactions = Vec::new();
+    let mut forces = Vec::new();
+    let mut owners = Vec::new();
+    for (vertex, FoldedVertex { load, held }) in folded.iter().enumerate() {
+        let point = frame.point(nodes[vertex]);
+        let entries: Vec<(i32, [f64; 2])> = if held.is_empty() {
+            vec![(-1, [0.0; 2])]
         } else {
-            force[1] += value;
-            *moment += point[0] * value;
-        }
-    }
-    totals
-}
-
-/// The mean (u, v) of the vertices each support holds in either component,
-/// the origin for a support that holds none, and how many it holds.
-fn held_centres(
-    mesh: &PlaneMesh,
-    owners: &[Option<usize>],
-    supports: usize,
-) -> (Vec<[f64; 2]>, Vec<usize>) {
-    let nodes = mesh.node_coordinates();
-    let mut sums = vec![[0.0; 2]; supports];
-    let mut counts = vec![0usize; supports];
-    for vertex in 0..mesh.vertex_count() {
-        let mut seen: Vec<usize> = (0..PLANE_NODE_DOFS)
-            .filter_map(|component| owners[PLANE_NODE_DOFS * vertex + component])
-            .collect();
-        seen.sort_unstable();
-        seen.dedup();
-        for support in seen {
-            counts[support] += 1;
-            sums[support][0] += nodes[vertex][0];
-            sums[support][1] += nodes[vertex][1];
-        }
-    }
-    let centres = sums
-        .iter()
-        .zip(&counts)
-        .map(|(sum, &count)| {
-            if count == 0 {
-                [0.0; 2]
+            held.iter()
+                .map(|&(support, reaction)| {
+                    i32::try_from(support)
+                        .map(|owner| (owner, reaction))
+                        .map_err(|_| FemError::ReactionInput {
+                            reason: format!("support {support} does not fit an owner index"),
+                        })
+                })
+                .collect::<Result<_, _>>()?
+        };
+        for (entry, (owner, reaction)) in entries.into_iter().enumerate() {
+            positions.push(point);
+            reactions.extend(frame.vector(reaction));
+            reactions.extend([0.0; 3]);
+            // The vertex's load enters once, with its first entry.
+            forces.extend(if entry == 0 {
+                frame.vector(*load)
             } else {
-                let share = 1.0 / count_as_f64(count);
-                sum.map(|value| value * share)
-            }
-        })
-        .collect();
-    (centres, counts)
+                [0.0; 3]
+            });
+            forces.extend([0.0; 3]);
+            owners.extend([owner; 3]);
+            owners.extend([-1; 3]);
+        }
+    }
+    let mut summary = summarize_reactions(
+        &positions,
+        &reactions,
+        &forces,
+        &owners,
+        case.supports.len(),
+    )?;
+    summary.applied_on_supports = frame.vector(load_on_held_dofs(&applied_case));
+    Ok(summary)
 }
 
-/// The held reaction (Fu, Fv) at each vertex, a quadratic edge midpoint's
+/// Σ of the nodal loads on held DOFs, in (u, v).
+fn load_on_held_dofs(case: &AppliedCase) -> [f64; 2] {
+    let mut total = [0.0; 2];
+    for (dof, (&force, owner)) in case.forces.iter().zip(&case.owners).enumerate() {
+        if owner.is_some() {
+            total[dof % PLANE_NODE_DOFS] += force;
+        }
+    }
+    total
+}
+
+/// A vertex's load (Fu, Fv), and the held reaction (Fu, Fv) of each support
+/// that holds it, in the order they first hold it.
+#[derive(Debug, Clone, Default)]
+struct FoldedVertex {
+    load: [f64; 2],
+    held: Vec<(usize, [f64; 2])>,
+}
+
+/// Every vertex's [`FoldedVertex`], with each quadratic edge midpoint's
 /// split half onto each end.
-fn vertex_reactions(mesh: &PlaneMesh, owners: &[Option<usize>], residual: &[f64]) -> Vec<[f64; 2]> {
-    let held = |node: usize| -> [f64; 2] {
-        std::array::from_fn(|component| {
+fn fold_onto_vertices(mesh: &PlaneMesh, case: &AppliedCase, residual: &[f64]) -> Vec<FoldedVertex> {
+    let mut folded = vec![FoldedVertex::default(); mesh.vertex_count()];
+    let mut add = |vertex: usize, node: usize, share: f64| {
+        let FoldedVertex { load, held } = &mut folded[vertex];
+        for component in 0..PLANE_NODE_DOFS {
             let dof = PLANE_NODE_DOFS * node + component;
-            if owners[dof].is_some() {
-                residual[dof]
-            } else {
-                0.0
-            }
-        })
+            load[component] += share * case.forces[dof];
+            let Some(support) = case.owners[dof] else {
+                continue;
+            };
+            let at = held
+                .iter()
+                .position(|&(owner, _)| owner == support)
+                .unwrap_or_else(|| {
+                    held.push((support, [0.0; 2]));
+                    held.len() - 1
+                });
+            held[at].1[component] += share * residual[dof];
+        }
     };
-    let mut reactions: Vec<[f64; 2]> = (0..mesh.vertex_count()).map(held).collect();
+    for vertex in 0..mesh.vertex_count() {
+        add(vertex, vertex, 1.0);
+    }
     if mesh.order() == ElementOrder::Quadratic {
-        let mut folded = vec![false; mesh.node_count()];
+        let mut seen = vec![false; mesh.node_count()];
         for triangle in 0..mesh.triangle_count() {
             let element = mesh.element_nodes(triangle);
             for (edge, [first, second]) in TRIANGLE_EDGES.iter().enumerate() {
                 let midpoint = element[3 + edge] as usize;
-                if std::mem::replace(&mut folded[midpoint], true) {
+                if std::mem::replace(&mut seen[midpoint], true) {
                     continue;
                 }
-                let share = held(midpoint).map(|value| 0.5 * value);
                 for end in [element[*first], element[*second]] {
-                    let reaction = &mut reactions[end as usize];
-                    reaction[0] += share[0];
-                    reaction[1] += share[1];
+                    add(end as usize, midpoint, 0.5);
                 }
             }
         }
     }
-    reactions
+    folded
 }

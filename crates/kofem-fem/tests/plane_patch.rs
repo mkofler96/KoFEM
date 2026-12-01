@@ -480,6 +480,56 @@ fn reactions_balance_the_loads_in_global_axes() {
     }
 }
 
+/// A corner held in u by one support and in v by another: on a tilted plane
+/// neither in-plane direction is a global axis, so each component's
+/// reaction still belongs to the support that holds it.
+#[test]
+fn shared_corner_splits_its_reaction_by_support() {
+    let (nx, ny) = (5, 4);
+    let grid = rectangle(nx, ny, WIDTH, HEIGHT, true);
+    let frame = plane_support::frame();
+    for (idealisation, order) in CASES {
+        let model = Model::new(&grid, idealisation, order);
+        let solved = model.solve(PlaneLoadCase {
+            groups: vec![
+                group(&grid.sides.left),
+                group(&grid.sides.bottom),
+                group(&grid.sides.right),
+                group(&grid.sides.top),
+            ],
+            supports: vec![support(0, Some(0.0), None), support(1, None, Some(0.0))],
+            loads: vec![force(2, [500.0, 0.0]), force(3, [0.0, -200.0])],
+        });
+        let stiffness = assemble_plane_stiffness(&solved.mesh);
+        let summary = plane_reactions(
+            &solved.mesh,
+            &stiffness,
+            &solved.case,
+            &solved.solution.displacements,
+        )
+        .unwrap();
+        let [left, bottom] = &summary.supports[..] else {
+            unreachable!("two supports")
+        };
+        assert_vector(left.force, frame.vector([-500.0, 0.0]), 500.0, "left");
+        assert_vector(bottom.force, frame.vector([0.0, 200.0]), 500.0, "bottom");
+        assert_eq!(left.vertices, ny + 1);
+        assert_eq!(bottom.vertices, nx + 1);
+        for (index, reaction) in [left, bottom].into_iter().enumerate() {
+            assert_vector(
+                sum(summary
+                    .nodal
+                    .iter()
+                    .filter(|nodal| nodal.support == index)
+                    .map(|nodal| nodal.force)),
+                reaction.force,
+                500.0,
+                "Σ nodal reactions of a support",
+            );
+        }
+    }
+}
+
 /// A load on a held edge goes straight into the support; the summary names
 /// it, a quadratic edge's midpoint share included.
 #[test]
