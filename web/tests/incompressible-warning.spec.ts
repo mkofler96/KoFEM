@@ -8,6 +8,7 @@
 // does not block the solve.
 
 import { test, expect } from "./coverage";
+import { waitForStore } from "./fixtures/app";
 import { openTree } from "./fixtures/tree";
 
 const WARNING = "Nearly incompressible material on body 1 (ν = 0.4999)";
@@ -36,6 +37,7 @@ test("linear elements on a nearly incompressible material get a warning that doe
   page,
 }) => {
   await page.goto("/app/?example=cooks-membrane-incompressible");
+  await waitForStore(page);
   await expect
     .poll(async () => (await storeState(page)).nodes)
     .toBeGreaterThan(0);

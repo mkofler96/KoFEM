@@ -20,7 +20,7 @@ import {
   wheelViewportAt,
   type Point,
 } from "./fixtures/viewport";
-import { startEmptyAnalysis } from "./fixtures/app";
+import { startEmptyAnalysis, waitForStore } from "./fixtures/app";
 
 // A 300 × 50 × 10 mm block.
 const BLOCK = prismStep(
@@ -187,6 +187,7 @@ test("results show and are probed in orthographic projection @pipeline", async (
   page,
 }) => {
   await page.goto("/app/?example=axial-bar");
+  await waitForStore(page);
   const run = page.getByRole("button", { name: /Run static solve/ });
   await expect(run).toBeEnabled();
   await run.click();
@@ -216,6 +217,7 @@ test("the projection button sits with the view buttons, on a phone too @pipeline
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app/?example=axial-bar");
+  await waitForStore(page);
   await page.waitForFunction(
     () =>
       (

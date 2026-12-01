@@ -218,6 +218,7 @@ test("a solid model with a coupling solves with AMG and matches Gauss–Seidel",
   const logs: string[] = [];
   page.on("console", (message) => logs.push(message.text()));
   await page.goto("/app/");
+  await waitForStore(page);
   await page.waitForFunction(() =>
     Boolean((window as unknown as WorkerWindow).__kofem),
   );
