@@ -3,7 +3,7 @@
 Adapted from the `pr` skill in [mattpocock/skills](https://github.com/mattpocock/skills/tree/main/skills/engineering/pr)
 at commit `a496f5513d4a4cf889bc48e189e579f4b0bdf6aa` (MIT, see `LICENSE`).
 
-Unlike `plain-writing`, this copy is **modified** for KoFEM:
+This copy is **modified** for KoFEM:
 
 - The upstream template (Summary visual, Evidence, Merge Danger) is merged
   with `.github/pull_request_template.md` (`Fixes KOF-nn`, Key Changes,
