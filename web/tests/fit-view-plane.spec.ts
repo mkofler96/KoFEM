@@ -8,34 +8,20 @@
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
+import { gotoExample } from "./fixtures/app";
 import { importStepText } from "./fixtures/split";
 import { openBody, openTree } from "./fixtures/tree";
 import {
   dragViewport,
   drawnSegments,
+  expectNear,
   viewCamera,
   type Point,
 } from "./fixtures/viewport";
 import { plateWithHoleStep } from "../../examples/gallery/step-prism.mjs";
 
-function expectNear(actual: Point, expected: Point, tolerance = 1e-6): void {
-  for (let k = 0; k < 3; k++)
-    expect(
-      Math.abs(actual[k] - expected[k]),
-      `[${actual.join(", ")}] against [${expected.join(", ")}]`,
-    ).toBeLessThan(tolerance);
-}
-
-function loadedNodes(page: Page): Promise<number> {
-  return page.evaluate(
-    () =>
-      (
-        window as unknown as {
-          __kofemStore: { getState(): { nodes: unknown[] } };
-        }
-      ).__kofemStore.getState().nodes.length,
-  );
-}
+// Camera directions are unit vectors.
+const TOLERANCE = 1e-6;
 
 function dot(a: Point, b: Point): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -56,8 +42,7 @@ async function turnView(page: Page, dx: number, dy: number): Promise<void> {
 // Open the example, then turn the view so it looks along neither the fit
 // direction nor its old one.
 async function openAndTurn(page: Page, example: string): Promise<void> {
-  await page.goto(`/app/?example=${example}`);
-  await expect.poll(() => loadedNodes(page)).toBeGreaterThan(0);
+  await gotoExample(page, example);
   await turnView(page, 150, 90);
 }
 
@@ -68,9 +53,8 @@ test("Fit view looks straight at a 2D plane stress model @pipeline", async ({
   await openAndTurn(page, "plate-with-hole-2d");
   await page.getByRole("button", { name: "Fit View" }).click();
   const camera = await viewCamera(page);
-  // The camera sits on the +z side and looks along −z; y is up on screen.
-  expectNear(camera.direction, [0, 0, -1]);
-  expectNear(camera.up, [0, 1, 0]);
+  expectNear(camera.direction, [0, 0, -1], TOLERANCE);
+  expectNear(camera.up, [0, 1, 0], TOLERANCE);
 });
 
 test("Fit view keeps the isometric view for a 3D model @pipeline", async ({
@@ -81,9 +65,8 @@ test("Fit view keeps the isometric view for a 3D model @pipeline", async ({
   const camera = await viewCamera(page);
   const s3 = 1 / Math.sqrt(3);
   const s6 = 1 / Math.sqrt(6);
-  expectNear(camera.direction, [-s3, -s3, -s3]);
-  // World y projected onto the screen: upright.
-  expectNear(camera.up, [-s6, 2 * s6, -s6]);
+  expectNear(camera.direction, [-s3, -s3, -s3], TOLERANCE);
+  expectNear(camera.up, [-s6, 2 * s6, -s6], TOLERANCE);
 });
 
 // A vertical plane: the cut x = 25 mm through a 100 × 100 × 5 mm plate, clear
@@ -116,13 +99,11 @@ test("Fit view looks straight at a vertical cut plane, and the view still turns 
   await turnView(page, 150, 90);
   await page.getByRole("button", { name: "Fit View" }).click();
   const fitted = await viewCamera(page);
-  expectNear(fitted.direction, [-1, 0, 0]);
-  expectNear(fitted.up, [0, 0, 1]);
+  expectNear(fitted.direction, [-1, 0, 0], TOLERANCE);
+  expectNear(fitted.up, [0, 0, 1], TOLERANCE);
 
-  // A sideways drag turns the view about z: it keeps looking level and z
-  // stays up on screen.
   await turnView(page, 120, 0);
   const turned = await viewCamera(page);
   expect(Math.abs(turned.direction[2])).toBeLessThan(1e-6);
-  expectNear(turned.up, [0, 0, 1]);
+  expectNear(turned.up, [0, 0, 1], TOLERANCE);
 });

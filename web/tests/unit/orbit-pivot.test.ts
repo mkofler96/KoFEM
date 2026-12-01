@@ -187,10 +187,7 @@ test("a drag across the full viewport height turns a full circle", () => {
   });
 });
 
-// KOF-535: Fit view on a 2D model sets camera.up to the plane's v axis, which
-// is horizontal for a vertical plane (normal x: v = z). The turn is about the
-// camera's own up axis, as OrbitControls turns, so a drag from that view
-// works and keeps v up.
+// KOF-535
 test("a sideways drag turns about the camera's up axis, also a horizontal one", () => {
   const target = new Vector3(0, 0, 0);
   const camera = new PerspectiveCamera(45, 1.5, 0.1, 1000);

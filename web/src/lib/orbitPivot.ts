@@ -33,10 +33,6 @@ const tilt = new Quaternion();
  * axis and signs OrbitControls uses for the same drag. Mutates `camera` and
  * `target`.
  *
- * The vertical is the up axis Fit view set: the world's up for a 3D model,
- * the plane's v axis for a 2D one (KOF-535), which is horizontal for a
- * vertical plane.
- *
  * The tilt has no limit: it carries the view over the top or bottom and on
  * round, and the view turns upside down (KOF-420). OrbitControls look at their
  * target along `camera.up`, so `camera.up` is reversed while the view is

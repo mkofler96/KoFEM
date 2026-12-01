@@ -122,8 +122,7 @@ test("a box without extent has no sphere to frame", () => {
   );
 });
 
-// KOF-535: a 2D model is looked at along its plane's normal, with the plane's
-// v axis up on screen; a 3D model from the isometric direction, upright.
+// KOF-535
 test("Fit view looks at a 3D model from the isometric direction, upright", () => {
   const s3 = 1 / Math.sqrt(3);
   expect(fitViewOrientation(null)).toEqual({
