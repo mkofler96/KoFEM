@@ -6,9 +6,7 @@ import type { Page } from "@playwright/test";
 import { gotoApp } from "./fixtures/app";
 
 // An example section on the start screen shows only its first row of tiles
-// (KOF-542). On a phone the hidden rows must take no height: when they kept a
-// row gap, each one showed as a thin strip under the first row and caught
-// taps meant for the tiles.
+// (KOF-542), so on a phone the hidden rows take no height and no taps.
 
 const EXAMPLE_SECTIONS = ["Showcases", "Validation", "NAFEMS"];
 
