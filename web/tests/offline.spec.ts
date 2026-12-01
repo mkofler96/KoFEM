@@ -196,6 +196,7 @@ release(
     const other = await context.newPage();
     await other.goto(`${server.origin}${APP_PATH}`);
     await waitUntilOfflineReady(other);
+    const previous = (await servedBuild(page)).version;
 
     server.deploy(NEXT_RELEASE);
     await checkForUpdate(page);
@@ -212,6 +213,16 @@ release(
     await expect(other.getByTestId("update-prompt")).toHaveText(
       /KoFEM was updated in another tab\. Reload to keep the app and its engine on the same version\./,
     );
+    // Until it does, the previous build's cache stays for its own chunks.
+    expect((await servedBuild(page)).caches.sort()).toEqual(
+      [`kofem-app-${previous}`, `kofem-app-${NEXT_RELEASE}`].sort(),
+    );
+    // Once that tab is gone, the next page load clears the previous build.
+    await other.close();
+    await page.reload();
+    await expect
+      .poll(async () => (await servedBuild(page)).caches)
+      .toEqual([`kofem-app-${NEXT_RELEASE}`]);
   },
 );
 

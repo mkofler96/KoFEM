@@ -60,6 +60,12 @@ const PUBLIC_FILES = [
 // Every font: the app's stylesheets and the analysis report's (lib/report).
 const PUBLIC_DIRS = ["fonts"];
 
+// The service worker's source, hashed into the build's version.
+const WORKER_SOURCES = [
+  "src/serviceWorker/sw.ts",
+  "src/serviceWorker/precache.ts",
+];
+
 /** A file the build stores for offline use, with its bytes. */
 export interface BuiltFile {
   url: string;
@@ -115,6 +121,7 @@ function entryScriptOf(files: BuiltFile[]): string {
 export function precacheManifest(
   files: BuiltFile[],
   stamps: { appVersion: string; engineId: string | null },
+  workerSources: BuiltFile[],
 ): PrecacheManifest {
   const urls = new Set<string>();
   for (const file of files) {
@@ -128,7 +135,17 @@ export function precacheManifest(
     bytes: file.bytes.byteLength,
   }));
   return {
-    version: precacheVersion(files),
+    // The worker and the stamps are part of the key: a release that changes
+    // only them gets a cache of its own, so a failed install of it never
+    // touches the cache the running worker serves from.
+    version: precacheVersion([
+      ...files,
+      ...workerSources.map((file) => ({
+        url: `worker:${file.url}`,
+        bytes: file.bytes,
+      })),
+      { url: "stamps:", bytes: Buffer.from(JSON.stringify(stamps)) },
+    ]),
     appVersion: stamps.appVersion,
     engineId: stamps.engineId,
     engineUrl: engineUrlOf(files),
@@ -292,10 +309,15 @@ export function serviceWorker(options: ServiceWorkerOptions): PluginOption {
         built.push(file);
       }
 
-      const manifest = precacheManifest(built, {
-        appVersion: options.appVersion,
-        engineId: engineId(),
-      });
+      const workerSources = WORKER_SOURCES.map((path) => ({
+        url: path,
+        bytes: readFileSync(here(`./${path}`)),
+      }));
+      const manifest = precacheManifest(
+        built,
+        { appVersion: options.appVersion, engineId: engineId() },
+        workerSources,
+      );
       const result = await build({
         configFile: false,
         logLevel: "warn",

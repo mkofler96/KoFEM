@@ -28,7 +28,10 @@ export interface PrecacheEntry {
 }
 
 export interface PrecacheManifest {
-  /** Hash over every entry's path and bytes: the cache key of this build. */
+  /**
+   * Hash over every entry's path and bytes, the worker's own source and the
+   * build stamps: the cache key of this build.
+   */
   version: string;
   /** VITE_GIT_VERSION of the build, "dev" without one. */
   appVersion: string;
@@ -56,8 +59,17 @@ export function isAppCache(name: string): boolean {
   return name.startsWith(CACHE_PREFIX);
 }
 
-/** The caches an activated build deletes: every other build's. */
-export function staleCaches(names: string[], version: string): string[] {
+/**
+ * The caches to delete: every other build's, but only once this build's
+ * worker controls at most one window. Another open window may still run the
+ * previous build and load its own hashed chunks from that build's cache.
+ */
+export function cachesToDelete(
+  names: string[],
+  version: string,
+  windows: number,
+): string[] {
+  if (windows > 1) return [];
   return names.filter(
     (name) => isAppCache(name) && name !== cacheName(version),
   );
@@ -89,6 +101,26 @@ export function precacheTarget(
   return manifest.files.some((file) => file.url === url.pathname)
     ? url.pathname
     : null;
+}
+
+/**
+ * Whether a request is for another build's hashed asset, which a tab still
+ * running that build loads (a language chunk, say). The worker answers it
+ * from a previous build's cache: the hash in the name fixes the bytes, so it
+ * is that build's own file, never this build's in disguise.
+ */
+export function previousBuildAsset(
+  manifest: PrecacheManifest,
+  origin: string,
+  request: RequestInfo,
+): boolean {
+  if (request.method !== "GET" || request.mode === "navigate") return false;
+  const url = new URL(request.url);
+  return (
+    url.origin === origin &&
+    url.pathname.startsWith("/assets/") &&
+    !manifest.files.some((file) => file.url === url.pathname)
+  );
 }
 
 /**

@@ -15,14 +15,17 @@
 // Lifecycle: the first install takes over at once, there being no older
 // build to mix with. A later release installs into its own cache and waits
 // until the user chooses to reload (lib/offline.ts asks with "activate");
-// only then does it take over and delete the previous build's cache.
+// only then does it take over. The previous build's cache goes once no
+// other window may still run that build.
 
 import {
   APP_PAGE,
   cacheName,
+  cachesToDelete,
   checkAppPage,
+  isAppCache,
   precacheTarget,
-  staleCaches,
+  previousBuildAsset,
   type PrecacheManifest,
   type WorkerRequest,
 } from "./precache";
@@ -35,8 +38,10 @@ const CACHE = cacheName(manifest.version);
 
 // Store every file of the build, or none: a failed fetch or an integrity
 // mismatch fails the install, the half-filled cache is deleted, and the
-// running build stays in charge.
+// running build stays in charge. A cache of this name that already exists
+// belongs to a worker of the same version and is never deleted here.
 async function precache(): Promise<void> {
+  const existed = await caches.has(CACHE);
   const cache = await caches.open(CACHE);
   try {
     await Promise.all(
@@ -56,7 +61,7 @@ async function precache(): Promise<void> {
       }),
     );
   } catch (error) {
-    await caches.delete(CACHE);
+    if (!existed) await caches.delete(CACHE);
     throw error;
   }
 }
@@ -70,19 +75,19 @@ self.addEventListener("install", (event) => {
   );
 });
 
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((names) =>
-        Promise.all(
-          staleCaches(names, manifest.version).map((name) =>
-            caches.delete(name),
-          ),
-        ),
-      )
-      .then(() => self.clients.claim()),
+// Delete the other builds' caches once no other window may still run them.
+async function deleteStaleCaches(): Promise<void> {
+  const windows = await self.clients.matchAll({ type: "window" });
+  const stale = cachesToDelete(
+    await caches.keys(),
+    manifest.version,
+    windows.length,
   );
+  await Promise.all(stale.map((name) => caches.delete(name)));
+}
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(deleteStaleCaches().then(() => self.clients.claim()));
 });
 
 // A stored file missing from this build's cache means the cache was cleared
@@ -98,10 +103,29 @@ async function answer(request: Request, target: string): Promise<Response> {
   return fetch(request);
 }
 
+// Another build's hashed asset, for a tab still running that build: from
+// the cache that holds it, else from the network as without a worker.
+async function answerPrevious(request: Request): Promise<Response> {
+  for (const name of await caches.keys()) {
+    if (!isAppCache(name) || name === CACHE) continue;
+    const stored = await (await caches.open(name)).match(request);
+    if (stored !== undefined) return stored;
+  }
+  return fetch(request);
+}
+
 self.addEventListener("fetch", (event) => {
-  const target = precacheTarget(manifest, self.location.origin, event.request);
-  if (target === null) return;
-  event.respondWith(answer(event.request, target));
+  const { request } = event;
+  const origin = self.location.origin;
+  const target = precacheTarget(manifest, origin, request);
+  if (target !== null) {
+    event.respondWith(answer(request, target));
+    // A page load is when the windows may have dropped to one.
+    if (request.mode === "navigate") event.waitUntil(deleteStaleCaches());
+    return;
+  }
+  if (previousBuildAsset(manifest, origin, request))
+    event.respondWith(answerPrevious(request));
 });
 
 self.addEventListener("message", (event) => {
