@@ -6,12 +6,16 @@
 //! its centre and at its corners, where a quadratic triangle's linear strain
 //! reaches the boundary.
 
+use crate::count::count_as_f64;
 use crate::error::FemError;
+use crate::mesh::ElementOrder;
 use crate::plane::element::strain_at;
 use crate::plane::frame::PlaneFrame;
-use crate::plane::load_case::PlaneLoadCase;
+use crate::plane::load_case::{AppliedCase, PlaneLoadCase};
+use crate::plane::mesh::TRIANGLE_EDGES;
 use crate::plane::mesh::{Idealisation, PlaneMesh};
-use crate::reactions::nodal_residual;
+use crate::plane::solve::PLANE_NODE_DOFS;
+use crate::reactions::{nodal_residual, NodalReaction, ReactionSummary, SupportReaction};
 use crate::sparse::CsrMatrix;
 
 /// The stress state at one point of a 2D model, in the plane's frame, with
@@ -123,17 +127,15 @@ pub fn plane_corner_stresses(
         .collect())
 }
 
-/// The reaction force of each support, and the applied load to check it
-/// against, both as totals (Fu, Fv) over the thickness.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PlaneReactions {
-    /// One per support of the load case: the force the support exerts on
-    /// the part. A DOF two supports hold counts for the first.
-    pub supports: Vec<[f64; 2]>,
-    pub applied: [f64; 2],
-}
-
-/// The support reactions K·u − f of a solution of `case`.
+/// The support reactions K·u − f of a solution of `case`, summarised as the
+/// app summarises a 3D solve's ([`crate::reactions`]): in the model's x, y,
+/// z, totalled over the thickness. Each support's force sums the reactions
+/// of the DOFs it holds, and its moment, along the plane's normal, is taken
+/// about the centroid of the vertices it holds. A quadratic edge's midpoint
+/// lies midway between its ends, so its reaction folded half onto each keeps
+/// both the sum and the moment; the nodal reactions are per vertex, as the
+/// app draws them. The load on held DOFs is summed before the fold, so half
+/// of a free midpoint's load never counts as on a support.
 ///
 /// # Errors
 /// As [`PlaneLoadCase::apply`], or a stiffness or solution that does not
@@ -143,19 +145,161 @@ pub fn plane_reactions(
     stiffness: &CsrMatrix,
     case: &PlaneLoadCase,
     displacements: &[f64],
-) -> Result<PlaneReactions, FemError> {
+) -> Result<ReactionSummary, FemError> {
     mesh.check_length(displacements)?;
     let applied_case = case.apply(mesh)?;
     let residual = nodal_residual(stiffness, displacements, &applied_case.forces)?;
-    let mut supports = vec![[0.0; 2]; case.supports.len()];
-    for (dof, owner) in applied_case.owners.iter().enumerate() {
-        if let Some(support) = owner {
-            supports[*support][dof % 2] += residual[dof];
+    let owners = &applied_case.owners;
+    let frame = mesh.frame();
+    let nodes = mesh.node_coordinates();
+    let (applied, applied_on_supports) = applied_loads(&applied_case);
+    let totals = support_totals(nodes, owners, &residual, case.supports.len());
+    let (centres, counts) = held_centres(mesh, owners, case.supports.len());
+    let vertex_reaction = vertex_reactions(mesh, owners, &residual);
+    let nodal = (0..mesh.vertex_count())
+        .filter_map(|vertex| {
+            let support = (0..PLANE_NODE_DOFS)
+                .find_map(|component| owners[PLANE_NODE_DOFS * vertex + component])?;
+            Some(NodalReaction {
+                support,
+                position: frame.point(nodes[vertex]),
+                force: frame.vector(vertex_reaction[vertex]),
+            })
+        })
+        .collect();
+    let normal = frame.axes()[2];
+    let supports = totals
+        .iter()
+        .zip(centres.iter().zip(&counts))
+        .map(|(&(force, moment), (&centre, &count))| {
+            // M about the centre = M about the origin − centre × F.
+            let about_centre = moment - (centre[0] * force[1] - centre[1] * force[0]);
+            SupportReaction {
+                force: frame.vector(force),
+                moment: normal.map(|axis| about_centre * axis),
+                centroid: if count == 0 {
+                    [0.0; 3]
+                } else {
+                    frame.point(centre)
+                },
+                vertices: count,
+            }
+        })
+        .collect();
+    Ok(ReactionSummary {
+        supports,
+        nodal,
+        applied: frame.vector(applied),
+        applied_on_supports: frame.vector(applied_on_supports),
+    })
+}
+
+/// Σ of every nodal load, and of the loads on held DOFs, in (u, v).
+fn applied_loads(case: &AppliedCase) -> ([f64; 2], [f64; 2]) {
+    let mut applied = [0.0; 2];
+    let mut on_supports = [0.0; 2];
+    for (dof, (&force, owner)) in case.forces.iter().zip(&case.owners).enumerate() {
+        applied[dof % PLANE_NODE_DOFS] += force;
+        if owner.is_some() {
+            on_supports[dof % PLANE_NODE_DOFS] += force;
         }
     }
-    let mut applied = [0.0; 2];
-    for (dof, force) in applied_case.forces.iter().enumerate() {
-        applied[dof % 2] += force;
+    (applied, on_supports)
+}
+
+/// Each support's reaction force (Fu, Fv) and its moment about the frame's
+/// origin, from every node it holds, a quadratic edge's midpoint included.
+fn support_totals(
+    nodes: &[[f64; 2]],
+    owners: &[Option<usize>],
+    residual: &[f64],
+    supports: usize,
+) -> Vec<([f64; 2], f64)> {
+    let mut totals = vec![([0.0; 2], 0.0); supports];
+    for (dof, owner) in owners.iter().enumerate() {
+        let Some(support) = *owner else { continue };
+        let point = nodes[dof / PLANE_NODE_DOFS];
+        let value = residual[dof];
+        let (force, moment) = &mut totals[support];
+        if dof % PLANE_NODE_DOFS == 0 {
+            force[0] += value;
+            *moment -= point[1] * value;
+        } else {
+            force[1] += value;
+            *moment += point[0] * value;
+        }
     }
-    Ok(PlaneReactions { supports, applied })
+    totals
+}
+
+/// The mean (u, v) of the vertices each support holds in either component,
+/// the origin for a support that holds none, and how many it holds.
+fn held_centres(
+    mesh: &PlaneMesh,
+    owners: &[Option<usize>],
+    supports: usize,
+) -> (Vec<[f64; 2]>, Vec<usize>) {
+    let nodes = mesh.node_coordinates();
+    let mut sums = vec![[0.0; 2]; supports];
+    let mut counts = vec![0usize; supports];
+    for vertex in 0..mesh.vertex_count() {
+        let mut seen: Vec<usize> = (0..PLANE_NODE_DOFS)
+            .filter_map(|component| owners[PLANE_NODE_DOFS * vertex + component])
+            .collect();
+        seen.sort_unstable();
+        seen.dedup();
+        for support in seen {
+            counts[support] += 1;
+            sums[support][0] += nodes[vertex][0];
+            sums[support][1] += nodes[vertex][1];
+        }
+    }
+    let centres = sums
+        .iter()
+        .zip(&counts)
+        .map(|(sum, &count)| {
+            if count == 0 {
+                [0.0; 2]
+            } else {
+                let share = 1.0 / count_as_f64(count);
+                sum.map(|value| value * share)
+            }
+        })
+        .collect();
+    (centres, counts)
+}
+
+/// The held reaction (Fu, Fv) at each vertex, a quadratic edge midpoint's
+/// split half onto each end.
+fn vertex_reactions(mesh: &PlaneMesh, owners: &[Option<usize>], residual: &[f64]) -> Vec<[f64; 2]> {
+    let held = |node: usize| -> [f64; 2] {
+        std::array::from_fn(|component| {
+            let dof = PLANE_NODE_DOFS * node + component;
+            if owners[dof].is_some() {
+                residual[dof]
+            } else {
+                0.0
+            }
+        })
+    };
+    let mut reactions: Vec<[f64; 2]> = (0..mesh.vertex_count()).map(held).collect();
+    if mesh.order() == ElementOrder::Quadratic {
+        let mut folded = vec![false; mesh.node_count()];
+        for triangle in 0..mesh.triangle_count() {
+            let element = mesh.element_nodes(triangle);
+            for (edge, [first, second]) in TRIANGLE_EDGES.iter().enumerate() {
+                let midpoint = element[3 + edge] as usize;
+                if std::mem::replace(&mut folded[midpoint], true) {
+                    continue;
+                }
+                let share = held(midpoint).map(|value| 0.5 * value);
+                for end in [element[*first], element[*second]] {
+                    let reaction = &mut reactions[end as usize];
+                    reaction[0] += share[0];
+                    reaction[1] += share[1];
+                }
+            }
+        }
+    }
+    reactions
 }
