@@ -52,8 +52,10 @@
 }
 
 /* An example section shows its first row; its "all" link leads to the rest.
-   The first row is the one template row, every further row collapses. */
-.oneRow {
+   The first row is the one template row, every further row collapses. Both
+   classes in the selector outrank any later .tiles rule, so a gap set for a
+   narrower screen cannot give the collapsed rows height again (KOF-542). */
+.tiles.oneRow {
   grid-template-rows: auto;
   grid-auto-rows: 0;
   row-gap: 0;
