@@ -13,6 +13,8 @@ export interface ViewCamera {
   type: "PerspectiveCamera" | "OrthographicCamera";
   // The unit vector the camera looks along.
   direction: [number, number, number];
+  // The unit vector pointing up on screen.
+  up: [number, number, number];
   // The orbit target.
   target: [number, number, number];
 }
@@ -95,9 +97,11 @@ export function ViewportTestHooks() {
         const view = camera.clone();
         view.updateMatrixWorld();
         const direction = view.getWorldDirection(new Vector3());
+        const up = new Vector3(0, 1, 0).applyQuaternion(view.quaternion);
         return {
           type: camera.type,
           direction: [direction.x, direction.y, direction.z],
+          up: [up.x, up.y, up.z],
           target: [orbit.target.x, orbit.target.y, orbit.target.z],
         };
       },

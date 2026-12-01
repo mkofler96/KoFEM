@@ -6,7 +6,29 @@
 // with, plus the undeformed overlay when it is visible. Otherwise, and at
 // scale 0, it is the undeformed mesh and the CAD tessellation.
 
+import type { PlaneFrame } from "./planeBasis";
+
 type Vec3 = [number, number, number];
+
+/** Where Fit view puts the camera: on `direction` from the centre of what it
+ *  frames, looking back at it, with `up` up on screen. Both are unit. */
+export interface FitViewOrientation {
+  direction: Vec3;
+  up: Vec3;
+}
+
+const ISO = 1 / Math.sqrt(3);
+
+/** The orientation of Fit view (KOF-535). A 2D model is drawn in its plane,
+ *  so it is looked at along the plane's normal with the frame's v axis up and
+ *  u to the right, as the 2D model's coordinates are drawn. A 3D model is
+ *  looked at from the isometric direction (1, 1, 1), upright. */
+export function fitViewOrientation(
+  plane: PlaneFrame | null,
+): FitViewOrientation {
+  if (plane === null) return { direction: [ISO, ISO, ISO], up: [0, 1, 0] };
+  return { direction: [...plane.normal], up: [...plane.v] };
+}
 
 export interface FitViewInput {
   nodes: readonly { x: number; y: number; z: number }[];

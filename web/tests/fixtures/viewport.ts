@@ -14,7 +14,7 @@
 // Specs do not call `page.mouse` on the canvas themselves (the lint rule
 // kofem/viewport-through-fixture), so no test can skip the wait.
 
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type {
   ViewCamera,
   ViewportHooks,
@@ -22,6 +22,21 @@ import type {
 
 /** A point in model space, in mm. */
 export type Point = [number, number, number];
+
+/** Each component of `actual` lies within `tolerance` of `expected`'s. */
+export function expectNear(
+  actual: readonly number[],
+  expected: readonly number[],
+  tolerance: number,
+): void {
+  expect(actual).toHaveLength(expected.length);
+  actual.forEach((v, k) =>
+    expect(
+      Math.abs(v - expected[k]),
+      `[${actual.join(", ")}] against [${expected.join(", ")}]`,
+    ).toBeLessThan(tolerance),
+  );
+}
 
 type ViewportWindow = { __kofemViewport: ViewportHooks };
 

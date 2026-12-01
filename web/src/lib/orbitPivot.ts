@@ -29,33 +29,30 @@ const tilt = new Quaternion();
 
 /**
  * Turn `camera` and `target` about `pivot`: by `-polar` about the camera's
- * right axis, then by `-azimuth` about the vertical, the signs OrbitControls
- * uses for the same drag. `up` is the world's up direction. Mutates `camera`
- * and `target`.
+ * right axis, then by `-azimuth` about the view's vertical, `camera.up`, the
+ * axis and signs OrbitControls uses for the same drag. Mutates `camera` and
+ * `target`.
  *
  * The tilt has no limit: it carries the view over the top or bottom and on
  * round, and the view turns upside down (KOF-420). OrbitControls look at their
- * target along `camera.up`, so `camera.up` is set to `up` while the view is
- * upright and to `-up` while it is upside down; otherwise their next update
- * would turn the view upright again. The sideways turn is about `camera.up`,
- * so a drag to the right turns the view the same way on screen either way.
+ * target along `camera.up`, so `camera.up` is reversed while the view is
+ * upside down; otherwise their next update would turn the view upright again.
+ * The sideways turn is about `camera.up`, so a drag to the right turns the
+ * view the same way on screen either way.
  */
 export function orbitAboutPivot(
   camera: Camera,
   target: Vector3,
   pivot: Vector3,
-  up: Vector3,
   azimuth: number,
   polar: number,
 ): void {
-  const side = Math.sign(camera.up.dot(up));
-  if (side === 0) throw new Error("orbitAboutPivot: camera.up is horizontal");
   if (camera.position.equals(target))
     throw new Error("orbitAboutPivot: the camera sits on its target");
 
+  axis.copy(camera.up).normalize();
   right.set(1, 0, 0).applyQuaternion(camera.quaternion);
   tilt.setFromAxisAngle(right, -polar);
-  axis.copy(up).multiplyScalar(side);
   turn.setFromAxisAngle(axis, -azimuth).multiply(tilt);
 
   offset.subVectors(camera.position, pivot).applyQuaternion(turn);
@@ -65,11 +62,11 @@ export function orbitAboutPivot(
   camera.quaternion.premultiply(turn);
   camera.updateMatrixWorld();
 
-  // Exactly at the top or bottom view the screen's up is horizontal: keep
-  // camera.up as it was.
+  // Upside down, the screen's up points against the axis; exactly at the top
+  // or bottom view it is perpendicular to it, and camera.up stays as it was.
   screenUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
-  const upright = screenUp.dot(up);
-  if (upright !== 0) camera.up.copy(up).multiplyScalar(Math.sign(upright));
+  const upright = screenUp.dot(axis);
+  if (upright < 0) camera.up.copy(axis).negate();
 }
 
 /**
