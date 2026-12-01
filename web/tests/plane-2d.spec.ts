@@ -162,6 +162,22 @@ test("a plate with a hole as 2D plane stress on its top face shows σyy @pipelin
   // The hole raises the 20 MPa far-field stress about threefold (Kirsch).
   expect(peak).toBeGreaterThan(2.4 * NOMINAL);
   expect(peak).toBeLessThan(3.6 * NOMINAL);
+
+  // KOF-534: Results → Reactions lists the fixed edge's reaction in the
+  // model's axes, and it balances the pull.
+  await page.getByTestId("tree-add-results").click();
+  await page.getByTestId("add-reactions").click();
+  await expect(page.getByTestId("support-reactions")).toBeVisible();
+  const force = await page.getByTestId("reaction-0").getAttribute("data-force");
+  if (force === null) throw new Error("the reaction row has no data-force");
+  const [fx, fy, fz] = force.split(",").map(Number);
+  expect(Math.abs(fy + PULL)).toBeLessThan(1e-3 * PULL);
+  expect(Math.abs(fx)).toBeLessThan(1e-3 * PULL);
+  expect(Math.abs(fz)).toBeLessThan(1e-3 * PULL);
+  await expect(page.getByTestId("reaction-balance")).toHaveAttribute(
+    "data-balanced",
+    "true",
+  );
 });
 
 test("the same plate on a cut plane through its middle @pipeline", async ({

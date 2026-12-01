@@ -352,11 +352,47 @@ fn per_body_materials_act_in_series() {
     }
 }
 
-/// The reaction of each support balances the applied edge forces, totalled
-/// over the thickness.
+fn assert_vector(measured: [f64; 3], expected: [f64; 3], scale: f64, what: &str) {
+    for axis in 0..3 {
+        assert_close(measured[axis], expected[axis], scale, what);
+    }
+}
+
+fn sum(vectors: impl Iterator<Item = [f64; 3]>) -> [f64; 3] {
+    vectors.fold([0.0; 3], |total, vector| {
+        [
+            total[0] + vector[0],
+            total[1] + vector[1],
+            total[2] + vector[2],
+        ]
+    })
+}
+
+fn moment_about(centre: [f64; 3], at: [f64; 3], force: [f64; 3]) -> [f64; 3] {
+    let arm = [at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]];
+    [
+        arm[1] * force[2] - arm[2] * force[1],
+        arm[2] * force[0] - arm[0] * force[2],
+        arm[0] * force[1] - arm[1] * force[0],
+    ]
+}
+
+/// The reactions as the app shows a 3D solve's (KOF-534): in the model's x,
+/// y, z, totalled over the thickness. The support's force and its moment
+/// about the centroid of the vertices it holds balance the applied edge
+/// forces, and the reaction at each held vertex (a quadratic edge's
+/// midpoint folded onto its ends) adds up to both.
 #[test]
-fn reactions_balance_the_loads() {
+fn reactions_balance_the_loads_in_global_axes() {
     let grid = rectangle(5, 4, WIDTH, HEIGHT, true);
+    let frame = plane_support::frame();
+    let bottom: Vec<[f64; 3]> = (0..=5)
+        .map(|i| frame.point([WIDTH * f64::from(i) / 5.0, 0.0]))
+        .collect();
+    let centroid = frame.point([WIDTH / 2.0, 0.0]);
+    // About the centroid: the top load acts at (W/2, H), the right one at
+    // (W, H/2); u × v is the normal.
+    let applied_moment = -300.0 * HEIGHT - 500.0 * HEIGHT / 2.0;
     for (idealisation, order) in CASES {
         let model = Model::new(&grid, idealisation, order);
         let solved = model.solve(PlaneLoadCase {
@@ -369,18 +405,170 @@ fn reactions_balance_the_loads() {
             loads: vec![force(1, [300.0, -1200.0]), force(2, [500.0, 0.0])],
         });
         let stiffness = assemble_plane_stiffness(&solved.mesh);
-        let reactions = plane_reactions(
+        let summary = plane_reactions(
             &solved.mesh,
             &stiffness,
             &solved.case,
             &solved.solution.displacements,
         )
         .unwrap();
-        assert_eq!(reactions.supports.len(), 1);
-        assert_close(reactions.applied[0], 800.0, 1200.0, "applied Fu");
-        assert_close(reactions.applied[1], -1200.0, 1200.0, "applied Fv");
-        assert_close(reactions.supports[0][0], -800.0, 1200.0, "reaction Fu");
-        assert_close(reactions.supports[0][1], 1200.0, 1200.0, "reaction Fv");
+        let scale = 1200.0 * WIDTH;
+        assert_vector(
+            summary.applied,
+            frame.vector([800.0, -1200.0]),
+            1200.0,
+            "applied",
+        );
+        // The right edge's bottom corner is held: its share of the 500 N on
+        // the right edge's four edges goes straight into the support.
+        let corner_share = match order {
+            ElementOrder::Linear => 0.5,
+            ElementOrder::Quadratic => 1.0 / 6.0,
+        };
+        assert_vector(
+            summary.applied_on_supports,
+            frame.vector([corner_share * 500.0 / 4.0, 0.0]),
+            1200.0,
+            "load on the support",
+        );
+        assert_eq!(summary.supports.len(), 1);
+        let [reaction] = &summary.supports[..] else {
+            unreachable!("one support")
+        };
+        assert_eq!(reaction.vertices, bottom.len());
+        assert_vector(reaction.centroid, centroid, WIDTH, "centroid");
+        assert_vector(
+            reaction.force,
+            frame.vector([-800.0, 1200.0]),
+            1200.0,
+            "reaction",
+        );
+        let normal = plane_support::NORMAL;
+        assert_vector(
+            reaction.moment,
+            normal.map(|n| -applied_moment * n),
+            scale,
+            "reaction moment",
+        );
+        assert_eq!(summary.nodal.len(), bottom.len());
+        for nodal in &summary.nodal {
+            assert_eq!(nodal.support, 0);
+            assert!(
+                bottom
+                    .iter()
+                    .any(|vertex| (0..3)
+                        .all(|axis| (vertex[axis] - nodal.position[axis]).abs() < 1e-9)),
+                "a nodal reaction at {:?}, off the held edge",
+                nodal.position
+            );
+        }
+        assert_vector(
+            sum(summary.nodal.iter().map(|nodal| nodal.force)),
+            reaction.force,
+            1200.0,
+            "Σ nodal reactions",
+        );
+        assert_vector(
+            sum(summary
+                .nodal
+                .iter()
+                .map(|nodal| moment_about(centroid, nodal.position, nodal.force))),
+            reaction.moment,
+            scale,
+            "moment of the nodal reactions",
+        );
+    }
+}
+
+/// A corner held in u by one support and in v by another: on a tilted plane
+/// neither in-plane direction is a global axis, so each component's
+/// reaction still belongs to the support that holds it.
+#[test]
+fn shared_corner_splits_its_reaction_by_support() {
+    let (nx, ny) = (5, 4);
+    let grid = rectangle(nx, ny, WIDTH, HEIGHT, true);
+    let frame = plane_support::frame();
+    for (idealisation, order) in CASES {
+        let model = Model::new(&grid, idealisation, order);
+        let solved = model.solve(PlaneLoadCase {
+            groups: vec![
+                group(&grid.sides.left),
+                group(&grid.sides.bottom),
+                group(&grid.sides.right),
+                group(&grid.sides.top),
+            ],
+            supports: vec![support(0, Some(0.0), None), support(1, None, Some(0.0))],
+            loads: vec![force(2, [500.0, 0.0]), force(3, [0.0, -200.0])],
+        });
+        let stiffness = assemble_plane_stiffness(&solved.mesh);
+        let summary = plane_reactions(
+            &solved.mesh,
+            &stiffness,
+            &solved.case,
+            &solved.solution.displacements,
+        )
+        .unwrap();
+        let [left, bottom] = &summary.supports[..] else {
+            unreachable!("two supports")
+        };
+        assert_vector(left.force, frame.vector([-500.0, 0.0]), 500.0, "left");
+        assert_vector(bottom.force, frame.vector([0.0, 200.0]), 500.0, "bottom");
+        assert_eq!(left.vertices, ny + 1);
+        assert_eq!(bottom.vertices, nx + 1);
+        for (index, reaction) in [left, bottom].into_iter().enumerate() {
+            assert_vector(
+                sum(summary
+                    .nodal
+                    .iter()
+                    .filter(|nodal| nodal.support == index)
+                    .map(|nodal| nodal.force)),
+                reaction.force,
+                500.0,
+                "Σ nodal reactions of a support",
+            );
+        }
+    }
+}
+
+/// A load on a held edge goes straight into the support; the summary names
+/// it, a quadratic edge's midpoint share included.
+#[test]
+fn load_on_a_held_edge_is_reported() {
+    let grid = rectangle(4, 3, WIDTH, HEIGHT, false);
+    let frame = plane_support::frame();
+    for (idealisation, order) in CASES {
+        let model = Model::new(&grid, idealisation, order);
+        let solved = model.solve(PlaneLoadCase {
+            groups: vec![group(&grid.sides.bottom), group(&grid.sides.top)],
+            supports: vec![support(0, Some(0.0), Some(0.0))],
+            loads: vec![force(0, [0.0, -100.0]), force(1, [0.0, 50.0])],
+        });
+        let stiffness = assemble_plane_stiffness(&solved.mesh);
+        let summary = plane_reactions(
+            &solved.mesh,
+            &stiffness,
+            &solved.case,
+            &solved.solution.displacements,
+        )
+        .unwrap();
+        assert_vector(
+            summary.applied,
+            frame.vector([0.0, -50.0]),
+            100.0,
+            "applied",
+        );
+        assert_vector(
+            summary.applied_on_supports,
+            frame.vector([0.0, -100.0]),
+            100.0,
+            "load on the support",
+        );
+        assert_vector(
+            summary.supports[0].force,
+            frame.vector([0.0, 50.0]),
+            100.0,
+            "reaction",
+        );
     }
 }
 
