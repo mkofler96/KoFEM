@@ -33,12 +33,6 @@ export interface PrecacheManifest {
    * build stamps: the cache key of this build.
    */
   version: string;
-  /** VITE_GIT_VERSION of the build, "dev" without one. */
-  appVersion: string;
-  /** The `.engine-id` stamp of the engine the build bundles, if any. */
-  engineId: string | null;
-  /** Path of the engine binary this build loads. */
-  engineUrl: string;
   /** Path of the app's entry script, which the app page must load. */
   entryScript: string;
   files: PrecacheEntry[];
@@ -137,15 +131,15 @@ export function checkAppPage(manifest: PrecacheManifest, html: string): void {
 }
 
 /**
- * Whether a page whose engine is `engineUrl` belongs to the build of
+ * Whether a page whose entry script is `entryScript` belongs to the build of
  * `manifest`. A page and the worker that controls it disagree when another
  * tab activated a newer release while this page was open.
  */
 export function sameBuild(
-  manifest: Pick<PrecacheManifest, "engineUrl">,
-  engineUrl: string,
+  manifest: Pick<PrecacheManifest, "entryScript">,
+  entryScript: string,
 ): boolean {
-  return manifest.engineUrl === engineUrl;
+  return manifest.entryScript === entryScript;
 }
 
 /** Messages the app sends its service worker. */

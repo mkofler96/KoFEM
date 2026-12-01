@@ -210,8 +210,8 @@ release(
 
     // The other tab still runs the previous build; its worker now serves the
     // next one. It asks for a reload rather than load the next build's files.
-    await expect(other.getByTestId("update-prompt")).toHaveText(
-      /KoFEM was updated in another tab\. Reload to keep the app and its engine on the same version\./,
+    await expect(other.getByTestId("update-prompt")).toContainText(
+      "KoFEM was updated in another tab.",
     );
     // Until it does, the previous build's cache stays for its own chunks.
     expect((await servedBuild(page)).caches.sort()).toEqual(
@@ -237,6 +237,6 @@ test("offline before the app is stored, the engine status says to connect once",
   });
   await gotoApp(page);
   await expect(page.getByTestId("engine-error")).toContainText(
-    "you are offline, and KoFEM is not stored on this device yet — open it once with a connection",
+    "offline — connect once to store KoFEM",
   );
 });

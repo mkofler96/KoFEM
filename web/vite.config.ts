@@ -282,8 +282,9 @@ export default defineConfig(({ mode }) => {
   // set at build time it is baked in; when unset the snippet ships a placeholder
   // for runtime substitution by the Docker entrypoint (or stays inert on other
   // static hosts). See vite-analytics.ts.
-  const env = loadEnv(mode, process.cwd(), "");
-  const gaSnippet = analyticsSnippet(env.VITE_GA_ID);
+  const gaSnippet = analyticsSnippet(
+    loadEnv(mode, process.cwd(), "").VITE_GA_ID,
+  );
 
   return {
     // Multi-page: "/" serves the static marketing landing (index.html); the
@@ -304,11 +305,7 @@ export default defineConfig(({ mode }) => {
       copyStaticPages(gaSnippet),
       serveGallery(),
       analyticsPlugin(gaSnippet),
-      serviceWorker({
-        // As lib/version.ts: only CI builds carry a version stamp.
-        appVersion: env.VITE_GIT_VERSION ?? "dev",
-        startScreenFiles: startScreenFigures,
-      }),
+      serviceWorker({ startScreenFiles: startScreenFigures }),
       ...coveragePlugins,
     ],
     worker: {

@@ -1,15 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The app's side of offline use and installation (KOF-395): registers the
-// service worker (src/serviceWorker/sw.ts), says when a new release is
-// stored and waits for a reload, says when this page and the worker that
-// controls it belong to different builds, and keeps the browser's install
-// prompt for the top bar's Install button.
-
 import { create } from "zustand";
-// The same hashed URL the engine adapter fetches (wasm/pkg/kofem_wasm.js).
-import engineUrl from "../wasm/pkg/kofem_wasm_emcc.wasm?url";
 import {
   sameBuild,
   type PrecacheManifest,
@@ -53,13 +45,24 @@ function controllerManifest(
   });
 }
 
+// The entry script this page loaded: what identifies its build.
+function pageEntryScript(): string {
+  const script = document.querySelector<HTMLScriptElement>(
+    'script[type="module"][src^="/assets/"]',
+  );
+  const src = script?.getAttribute("src");
+  if (!src) throw new Error("the app page loads no entry script from /assets/");
+  return src;
+}
+
 async function checkController(): Promise<void> {
   const { controller } = navigator.serviceWorker;
   if (controller === null) return;
   const manifest = await controllerManifest(controller);
-  if (!sameBuild(manifest, engineUrl)) {
+  const entryScript = pageEntryScript();
+  if (!sameBuild(manifest, entryScript)) {
     console.error(
-      `[offline] this page loads the engine ${engineUrl}, but the service worker serves KoFEM build ${manifest.version} with ${manifest.engineUrl}.`,
+      `[offline] this page runs ${entryScript}, but the service worker serves KoFEM build ${manifest.version}, which runs ${manifest.entryScript}.`,
     );
     useOffline.setState({ update: "mismatch" });
   }
@@ -91,7 +94,6 @@ function watchInstalling(registration: ServiceWorkerRegistration): void {
   });
 }
 
-// How often an open app asks the server for a new release.
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 
 /**
@@ -117,12 +119,7 @@ export async function registerServiceWorker(): Promise<void> {
     useOffline.setState({ update: "mismatch" });
   });
 
-  // Resolves without a registration where registration is blocked (an
-  // automated browser); a browser that refuses one rejects instead.
-  const registration: ServiceWorkerRegistration | undefined =
-    await container.register(url, { scope: "/" });
-  if (!registration)
-    throw new Error("the browser returned no service worker registration");
+  const registration = await container.register(url, { scope: "/" });
   if (registration.waiting && container.controller)
     useOffline.setState({ update: "ready" });
   watchInstalling(registration);

@@ -6,8 +6,6 @@ import { useT } from "../../i18n/useLocale";
 import { offlineMessages } from "../../i18n/messages/offline";
 import topBarStyles from "./TopBar.module.css";
 
-// Installs KoFEM as an app (KOF-395). Shown only while the browser offers
-// installation: Chromium-based browsers, and not once installed.
 export function InstallButton() {
   const offered = useOffline((s) => s.install !== null);
   const text = useT(offlineMessages);

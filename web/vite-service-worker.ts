@@ -1,25 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Offline use and installation of the solver app (KOF-395). The build writes
-//
-//   /sw.js                      the service worker (src/serviceWorker/sw.ts)
-//                               with this build's precache manifest compiled in;
-//   /app/manifest.webmanifest   the web app manifest, and its icons under
-//   /app/icons/                 /app/icons/, drawn from public/kofem_logo.svg.
-//
-// The precache is every file the app build emitted (dist/app/index.html and
-// dist/assets/, both WASM modules and every lazy chunk among them), the
-// public files the app page and the start screen load, and the manifest and
-// icons. Each file is stored with its SHA-256, so the worker stores exactly
-// what was built, and the build's version is a hash over all of them: the
-// engine and the app share one cache key (src/serviceWorker/precache.ts).
-//
-// Written by hand rather than with vite-plugin-pwa: the precache crosses the
-// app bundle, public/ and the example site folders, the page is rewritten at
-// container start, and the cache must be one atomic unit per build. Workbox
-// versions files one by one and would add a runtime and several packages for
-// a worker of a hundred lines.
+// Offline use and installation of the solver app (KOF-395): writes /sw.js
+// with this build's precache manifest, and the web app manifest and icons.
 
 import { createHash } from "node:crypto";
 import {
@@ -90,18 +73,6 @@ export function precacheVersion(files: BuiltFile[]): string {
   return hash.digest("hex").slice(0, 16);
 }
 
-/** The engine binary among the files: the one `kofem_wasm_emcc-<hash>.wasm`. */
-function engineUrlOf(files: BuiltFile[]): string {
-  const engines = files.filter((file) =>
-    /^\/assets\/kofem_wasm_emcc-[\w-]+\.wasm$/.test(file.url),
-  );
-  if (engines.length !== 1)
-    throw new Error(
-      `the app build has ${engines.length} engine binaries (assets/kofem_wasm_emcc-*.wasm), expected one`,
-    );
-  return engines[0].url;
-}
-
 /** The entry script the app page loads. */
 function entryScriptOf(files: BuiltFile[]): string {
   const page = files.find((file) => file.url === APP_PAGE);
@@ -120,7 +91,6 @@ function entryScriptOf(files: BuiltFile[]): string {
 /** The precache manifest of a build made of `files`. */
 export function precacheManifest(
   files: BuiltFile[],
-  stamps: { appVersion: string; engineId: string | null },
   workerSources: BuiltFile[],
 ): PrecacheManifest {
   const urls = new Set<string>();
@@ -135,20 +105,16 @@ export function precacheManifest(
     bytes: file.bytes.byteLength,
   }));
   return {
-    // The worker and the stamps are part of the key: a release that changes
-    // only them gets a cache of its own, so a failed install of it never
-    // touches the cache the running worker serves from.
+    // The worker is part of the key: a release that changes only the worker
+    // gets a cache of its own, so a failed install of it never touches the
+    // cache the running worker serves from.
     version: precacheVersion([
       ...files,
       ...workerSources.map((file) => ({
         url: `worker:${file.url}`,
         bytes: file.bytes,
       })),
-      { url: "stamps:", bytes: Buffer.from(JSON.stringify(stamps)) },
     ]),
-    appVersion: stamps.appVersion,
-    engineId: stamps.engineId,
-    engineUrl: engineUrlOf(files),
     entryScript: entryScriptOf(files),
     files: entries,
   };
@@ -174,7 +140,7 @@ function icon(size: number, scale: number, background: string | null): Buffer {
         .replace(/\swidth="[^"]*"/, ` x="${inner}" width="${scale}"`)
         .replace(/\sheight="[^"]*"/, ` y="${inner}" height="${scale}"`),
     ) +
-    `</svg>`;
+    "</svg>";
   return new Resvg(svg, { fitTo: { mode: "width", value: size } })
     .render()
     .asPng();
@@ -234,16 +200,8 @@ const toUrl = (root: string, file: string) =>
   `/${relative(root, file).split(sep).join("/")}`;
 
 export interface ServiceWorkerOptions {
-  /** VITE_GIT_VERSION of the build, "dev" without one. */
-  appVersion: string;
   /** The start screen's example figures: URL path → file on disk. */
   startScreenFiles: () => Map<string, string>;
-}
-
-// The `.engine-id` stamp next to the engine binary (lib/engineId.ts).
-function engineId(): string | null {
-  const stamp = here("./src/wasm/pkg/.engine-id");
-  return existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
 }
 
 export function serviceWorker(options: ServiceWorkerOptions): PluginOption {
@@ -268,7 +226,10 @@ export function serviceWorker(options: ServiceWorkerOptions): PluginOption {
       );
       server.middlewares.use((req, res, next) => {
         const bytes = files.get((req.url ?? "").split("?")[0]);
-        if (!bytes) return next();
+        if (!bytes) {
+          next();
+          return;
+        }
         res.setHeader(
           "Content-Type",
           req.url?.endsWith(".png") ? "image/png" : "application/manifest+json",
@@ -313,11 +274,7 @@ export function serviceWorker(options: ServiceWorkerOptions): PluginOption {
         url: path,
         bytes: readFileSync(here(`./${path}`)),
       }));
-      const manifest = precacheManifest(
-        built,
-        { appVersion: options.appVersion, engineId: engineId() },
-        workerSources,
-      );
+      const manifest = precacheManifest(built, workerSources);
       const result = await build({
         configFile: false,
         logLevel: "warn",

@@ -41,17 +41,15 @@ function build(overrides: Partial<Record<string, string>> = {}): BuiltFile[] {
   }));
 }
 
-const STAMPS = { appVersion: "v0.7.0-abc1234", engineId: "engine-49ffe0d4" };
 // The service worker's own source, part of the cache key.
 const WORKER = [{ url: "sw.ts", bytes: bytes("self.addEventListener(…)") }];
 
 describe("the cache key ties the engine and the app together", () => {
-  const base = precacheManifest(build(), STAMPS, WORKER);
+  const base = precacheManifest(build(), WORKER);
 
   test("a changed engine binary gives a new version and a new cache", () => {
     const engine = precacheManifest(
       build({ [ENGINE]: "next engine binary" }),
-      STAMPS,
       WORKER,
     );
     expect(engine.version).not.toBe(base.version);
@@ -59,41 +57,28 @@ describe("the cache key ties the engine and the app together", () => {
   });
 
   test("a changed line of the app gives a new version and a new cache", () => {
-    const app = precacheManifest(
-      build({ [ENTRY]: "app code 2" }),
-      STAMPS,
-      WORKER,
-    );
+    const app = precacheManifest(build({ [ENTRY]: "app code 2" }), WORKER);
     expect(app.version).not.toBe(base.version);
     expect(cacheName(app.version)).not.toBe(cacheName(base.version));
   });
 
   test("the same build gives the same version, whatever the file order", () => {
-    expect(
-      precacheManifest([...build()].reverse(), STAMPS, WORKER).version,
-    ).toBe(base.version);
+    expect(precacheManifest([...build()].reverse(), WORKER).version).toBe(
+      base.version,
+    );
   });
 
   // A release that changes only the worker must not install into, and on a
   // failed install delete, the cache the running worker serves from.
   test("a changed service worker alone gives a new version", () => {
-    const worker = precacheManifest(build(), STAMPS, [
+    const worker = precacheManifest(build(), [
       { url: "sw.ts", bytes: bytes("self.addEventListener(…) // fixed") },
     ]);
     expect(worker.version).not.toBe(base.version);
   });
 
-  test("a changed version stamp alone gives a new version", () => {
-    const stamped = precacheManifest(
-      build(),
-      { ...STAMPS, appVersion: "v0.7.1-def5678" },
-      WORKER,
-    );
-    expect(stamped.version).not.toBe(base.version);
-  });
-
   test("activating one build deletes every other build's cache when it is the only window", () => {
-    const next = precacheManifest(build({ [ENGINE]: "next" }), STAMPS, WORKER);
+    const next = precacheManifest(build({ [ENGINE]: "next" }), WORKER);
     const names = [
       cacheName(base.version),
       cacheName(next.version),
@@ -105,7 +90,7 @@ describe("the cache key ties the engine and the app together", () => {
   });
 
   test("a previous build's cache stays while another window may still run it", () => {
-    const next = precacheManifest(build({ [ENGINE]: "next" }), STAMPS, WORKER);
+    const next = precacheManifest(build({ [ENGINE]: "next" }), WORKER);
     expect(
       cachesToDelete(
         [cacheName(base.version), cacheName(next.version)],
@@ -115,22 +100,33 @@ describe("the cache key ties the engine and the app together", () => {
     ).toEqual([]);
   });
 
-  test("a page belongs to a build only with that build's engine", () => {
-    expect(sameBuild(base, ENGINE)).toBe(true);
-    expect(sameBuild(base, "/assets/kofem_wasm_emcc-Other123.wasm")).toBe(
-      false,
+  test("a page belongs to a build only with that build's entry script", () => {
+    expect(sameBuild(base, ENTRY)).toBe(true);
+    // A release that changes only JS keeps the engine, not the entry script.
+    const jsOnly = precacheManifest(
+      build({ [ENTRY]: "app code 2" }).map((file) =>
+        file.url === APP_PAGE
+          ? {
+              url: APP_PAGE,
+              bytes: bytes(
+                '<script type="module" src="/assets/app-Next1234.js"></script>',
+              ),
+            }
+          : file.url === ENTRY
+            ? { url: "/assets/app-Next1234.js", bytes: file.bytes }
+            : file,
+      ),
+      WORKER,
     );
+    expect(sameBuild(jsOnly, ENTRY)).toBe(false);
   });
 });
 
 describe("the precache manifest", () => {
-  const manifest = precacheManifest(build(), STAMPS, WORKER);
+  const manifest = precacheManifest(build(), WORKER);
 
-  test("names the engine, the entry script and the build stamps", () => {
-    expect(manifest.engineUrl).toBe(ENGINE);
+  test("names the entry script the app page loads", () => {
     expect(manifest.entryScript).toBe(ENTRY);
-    expect(manifest.appVersion).toBe(STAMPS.appVersion);
-    expect(manifest.engineId).toBe(STAMPS.engineId);
   });
 
   test("stores every file with its integrity, except the rewritten page", () => {
@@ -140,16 +136,9 @@ describe("the precache manifest", () => {
       );
   });
 
-  test("refuses a build without exactly one engine binary", () => {
-    const files = build().filter((file) => file.url !== ENGINE);
-    expect(() => precacheManifest(files, STAMPS, WORKER)).toThrow(
-      "the app build has 0 engine binaries",
-    );
-  });
-
   test("refuses a file listed twice", () => {
     expect(() =>
-      precacheManifest([...build(), ...build().slice(1, 2)], STAMPS, WORKER),
+      precacheManifest([...build(), ...build().slice(1, 2)], WORKER),
     ).toThrow(`${ENTRY} is in the precache twice`);
   });
 });
@@ -161,7 +150,7 @@ function fileText(url: string): string {
 }
 
 describe("the requests the service worker answers", () => {
-  const manifest: PrecacheManifest = precacheManifest(build(), STAMPS, WORKER);
+  const manifest: PrecacheManifest = precacheManifest(build(), WORKER);
   const origin = "https://kofem.org";
   const target = (url: string, mode = "cors", method = "GET") =>
     precacheTarget(manifest, origin, { url, mode, method });
@@ -220,7 +209,7 @@ describe("the requests the service worker answers", () => {
 });
 
 describe("the app page an update stores", () => {
-  const manifest = precacheManifest(build(), STAMPS, WORKER);
+  const manifest = precacheManifest(build(), WORKER);
 
   test("passes when it loads this build's entry script", () => {
     expect(() =>
@@ -235,7 +224,7 @@ describe("the app page an update stores", () => {
     expect(() =>
       checkAppPage(
         manifest,
-        `<script type="module" src="/assets/app-Newer123.js"></script>`,
+        '<script type="module" src="/assets/app-Newer123.js"></script>',
       ),
     ).toThrow(`does not load ${ENTRY}`);
   });

@@ -7,9 +7,6 @@ import { useT } from "../../i18n/useLocale";
 import { offlineMessages } from "../../i18n/messages/offline";
 import styles from "./UpdatePrompt.module.css";
 
-// A new release is stored and waits for a reload, or another tab already
-// switched to it (KOF-395). The page keeps running its own version until the
-// user reloads; the prompt stays until then.
 export function UpdatePrompt() {
   const update = useOffline((s) => s.update);
   const text = useT(offlineMessages);
