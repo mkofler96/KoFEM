@@ -41,7 +41,7 @@ test("the pivot stays where it is on screen", () => {
   const pivot = new Vector3(12, -4, 2);
   const before = inView(camera, pivot);
 
-  orbitAboutPivot(camera, target, pivot, UP, 0.7, 0.3);
+  orbitAboutPivot(camera, target, pivot, 0.7, 0.3);
 
   expectClose(inView(camera, pivot), before);
 });
@@ -51,7 +51,7 @@ test("the target turns with the camera, so the camera still looks at it", () => 
   const camera = isoCamera(target);
   const distance = camera.position.distanceTo(target);
 
-  orbitAboutPivot(camera, target, new Vector3(12, -4, 2), UP, -1.1, 0.4);
+  orbitAboutPivot(camera, target, new Vector3(12, -4, 2), -1.1, 0.4);
 
   expect(camera.position.distanceTo(target)).toBeCloseTo(distance, 9);
   const forward = camera.getWorldDirection(new Vector3());
@@ -71,7 +71,7 @@ test("about the target it turns as the orbit controls do", () => {
     camera.position.clone().sub(target),
   );
 
-  orbitAboutPivot(camera, target, target.clone(), UP, 0.5, 0.2);
+  orbitAboutPivot(camera, target, target.clone(), 0.5, 0.2);
 
   const after = new Spherical().setFromVector3(
     camera.position.clone().sub(target),
@@ -121,7 +121,7 @@ test("a tilt carries the view over the top", () => {
   const before = inView(camera, pivot);
 
   // Half a turn: from the front, over the top, to the back.
-  orbitAboutPivot(camera, target, pivot, UP, 0, Math.PI);
+  orbitAboutPivot(camera, target, pivot, 0, Math.PI);
 
   const toCamera = camera.position.clone().sub(target).normalize();
   expectClose(toCamera, new Vector3(0, 0, -1));
@@ -141,7 +141,6 @@ test("the orbit controls keep a view turned past the top", () => {
     camera,
     controls.target,
     new Vector3(4, 1, -2),
-    UP,
     0.3,
     0.75 * Math.PI,
   );
@@ -156,7 +155,7 @@ test("a full turn up or down comes back to the start", () => {
   const camera = isoCamera(target);
   const start = pose(camera);
 
-  orbitAboutPivot(camera, target, new Vector3(12, -4, 2), UP, 0, 2 * Math.PI);
+  orbitAboutPivot(camera, target, new Vector3(12, -4, 2), 0, 2 * Math.PI);
 
   expectSamePose(pose(camera), start);
   expectClose(camera.up, UP);
@@ -172,8 +171,8 @@ test("upside down, a sideways drag turns the view the same way on screen", () =>
   const uprightBefore = inView(upright, point);
   const upsideDownBefore = inView(upsideDown, point);
 
-  orbitAboutPivot(upright, target.clone(), target.clone(), UP, 0.2, 0);
-  orbitAboutPivot(upsideDown, target.clone(), target.clone(), UP, 0.2, 0);
+  orbitAboutPivot(upright, target.clone(), target.clone(), 0.2, 0);
+  orbitAboutPivot(upsideDown, target.clone(), target.clone(), 0.2, 0);
 
   const uprightMove = inView(upright, point).x - uprightBefore.x;
   const upsideDownMove = inView(upsideDown, point).x - upsideDownBefore.x;
@@ -186,4 +185,27 @@ test("a drag across the full viewport height turns a full circle", () => {
     azimuth: 2 * Math.PI,
     polar: -Math.PI,
   });
+});
+
+// KOF-535: Fit view on a 2D model sets camera.up to the plane's v axis, which
+// is horizontal for a vertical plane (normal x: v = z). The turn is about the
+// camera's own up axis, as OrbitControls turns, so a drag from that view
+// works and keeps v up.
+test("a sideways drag turns about the camera's up axis, also a horizontal one", () => {
+  const target = new Vector3(0, 0, 0);
+  const camera = new PerspectiveCamera(45, 1.5, 0.1, 1000);
+  camera.up.set(0, 0, 1);
+  camera.position.set(30, 0, 0);
+  camera.lookAt(target);
+  camera.updateMatrixWorld();
+
+  orbitAboutPivot(camera, target, target.clone(), 0.5, 0);
+
+  // About z: the camera stays in the plane z = 0, and z stays up on screen.
+  expect(camera.position.z).toBeCloseTo(0, 9);
+  expect(camera.position.length()).toBeCloseTo(30, 9);
+  expect(Math.atan2(camera.position.y, camera.position.x)).toBeCloseTo(-0.5, 9);
+  expectClose(camera.up, new Vector3(0, 0, 1));
+  const screenUp = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+  expectClose(screenUp, new Vector3(0, 0, 1));
 });

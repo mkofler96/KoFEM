@@ -10,6 +10,7 @@ import { expect, test } from "bun:test";
 import {
   boundingSphere,
   fitViewBox,
+  fitViewOrientation,
   nodeFrame,
   NODE_FRAME_SHARE,
 } from "../../src/lib/fitView";
@@ -119,4 +120,28 @@ test("a box without extent has no sphere to frame", () => {
   expect(() => boundingSphere({ min: [5, 5, 5], max: [5, 5, 5] })).toThrow(
     /nothing to frame/,
   );
+});
+
+// KOF-535: a 2D model is looked at along its plane's normal, with the plane's
+// v axis up on screen; a 3D model from the isometric direction, upright.
+test("Fit view looks at a 3D model from the isometric direction, upright", () => {
+  const s3 = 1 / Math.sqrt(3);
+  expect(fitViewOrientation(null)).toEqual({
+    direction: [s3, s3, s3],
+    up: [0, 1, 0],
+  });
+});
+
+test("Fit view looks at a 2D model along its plane's normal, v up", () => {
+  // A cut plane with normal x: the engine's frame has u = y, v = z.
+  const frame = {
+    origin: [5, 0, 0] as [number, number, number],
+    u: [0, 1, 0] as [number, number, number],
+    v: [0, 0, 1] as [number, number, number],
+    normal: [1, 0, 0] as [number, number, number],
+  };
+  expect(fitViewOrientation(frame)).toEqual({
+    direction: [1, 0, 0],
+    up: [0, 0, 1],
+  });
 });
