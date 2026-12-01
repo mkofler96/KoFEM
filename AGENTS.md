@@ -43,8 +43,7 @@ The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
 - Agents copy what they find, so a comment or lint exemption becomes a
   template. Comments say why the code does something it cannot say itself;
   they never narrate removed code. Keep `KOF-nn` tags. A repeated exemption
-  means the shape is wrong: fix the shape, or the rule. `/no-comments` reviews
-  a diff for this.
+  means the shape is wrong: fix the shape, or the rule.
 - Cite every source you use: a paper, book, standard or other implementation
   that code, a test or a page relies on is named where it is used (doc
   comment, page references), with a link to an openly accessible copy where
