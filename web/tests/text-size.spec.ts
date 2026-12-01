@@ -6,10 +6,7 @@ import { test, expect } from "./coverage";
 import { bootstrapCantilever } from "./fixtures/cantilever";
 import { openTree } from "./fixtures/tree";
 
-// 11px is the smallest text the solver sets (KOF-514): every label a user
-// reads, section labels and hints included, renders at 11px or larger, on a
-// desktop screen and on a phone. Icon glyphs (▶, ●, ✓) carry no letter or
-// digit and are not text a user reads, so they keep their own size.
+// Icon glyphs (▶, ●, ✓) have no letter or digit and keep their own size.
 
 const MIN_TEXT_PX = 11;
 
@@ -20,8 +17,6 @@ interface SmallText {
   className: string;
 }
 
-// Every visible text node with a letter or digit whose computed font size is
-// below the minimum.
 function textBelowMinimum(page: Page, view: string): Promise<SmallText[]> {
   return page.evaluate(
     ({ min, view }) => {
@@ -54,53 +49,43 @@ function textBelowMinimum(page: Page, view: string): Promise<SmallText[]> {
   );
 }
 
-// Walk the solver's panels on the cantilever: the import cards, a body, the
-// mesh controls, a static study solved to its log and results, and an
-// optimization study with its advanced settings open. Returns the text below
-// the minimum in every view, so one run names all of it.
-async function walkPanels(page: Page): Promise<SmallText[]> {
+// A phone opens with the panel closed; a tree selection keeps it open.
+async function walkPanels(
+  page: Page,
+  device: "desktop" | "phone",
+): Promise<SmallText[]> {
   const found: SmallText[] = [];
   const check = async (view: string) => {
+    await expect(page.getByTestId("panel-title")).toBeVisible();
     found.push(...(await textBelowMinimum(page, view)));
   };
   await bootstrapCantilever(page);
-  const showPanel = page.getByRole("button", { name: "Show panel" });
-  const reveal = async () => {
-    if (await showPanel.isVisible()) await showPanel.click();
-  };
-  await reveal();
-  await expect(page.getByTestId("panel-title")).toBeVisible();
+  if (device === "phone")
+    await page.getByRole("button", { name: "Show panel" }).click();
   await check("geometry");
 
   await page.getByTestId("tree-add-geometry").click();
-  await reveal();
   await expect(page.getByRole("button", { name: "Import STEP" })).toBeVisible();
   await check("import cards");
 
   await page.getByTestId("tree-body-1").click();
-  await reveal();
   await check("body");
 
   await openTree(page, "mesh");
-  await reveal();
   await check("mesh");
 
   await openTree(page, "static");
-  await reveal();
   const run = page.getByRole("button", { name: /Run static solve/ });
   await expect(run).toBeEnabled();
   await run.click();
   await expect(page.getByTestId("colorbar")).toBeVisible();
-  await reveal();
   await check("results");
 
   await openTree(page, "static");
-  await reveal();
   await expect(page.getByRole("button", { name: /logs/i })).toBeVisible();
   await check("solve log");
 
   await openTree(page, "topopt");
-  await reveal();
   await page.getByRole("button", { name: "Advanced" }).click();
   await expect(page.getByLabel("Max iters")).toBeVisible();
   await check("optimization");
@@ -110,7 +95,7 @@ async function walkPanels(page: Page): Promise<SmallText[]> {
 test("no text in the solver is smaller than 11px on a desktop screen", async ({
   page,
 }) => {
-  expect(await walkPanels(page)).toEqual([]);
+  expect(await walkPanels(page, "desktop")).toEqual([]);
 });
 
 test("the top-bar wordmark has no letter-spacing", async ({ page }) => {
@@ -127,6 +112,6 @@ test.describe("on a phone", () => {
   });
 
   test("no text in the solver is smaller than 11px", async ({ page }) => {
-    expect(await walkPanels(page)).toEqual([]);
+    expect(await walkPanels(page, "phone")).toEqual([]);
   });
 });
