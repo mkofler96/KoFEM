@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls, GizmoHelper, GizmoViewport } from "@react-three/drei";
+import { GizmoHelper, GizmoViewport } from "@react-three/drei";
 import { MeshScene } from "./MeshScene";
 import { OrbitPivot } from "./OrbitPivot";
 import { ReportCapture } from "./ReportCapture";
@@ -126,10 +126,9 @@ export function Viewport() {
         <directionalLight position={[8, 10, 8]} intensity={0.9} castShadow />
         <directionalLight position={[-5, 5, -5]} intensity={0.3} />
         <MeshScene />
-        {/* Rotation is OrbitPivot's: about the point under the cursor. */}
-        <OrbitControls makeDefault enableRotate={false} zoomToCursor />
-        <OrbitPivot />
+        {/* The orbit controls, with the camera in the chosen projection. */}
         <ProjectionSwitch />
+        <OrbitPivot />
         <ViewportTestHooks />
         <ReportCapture />
         <GizmoHelper alignment="bottom-right" margin={[72, 72]}>

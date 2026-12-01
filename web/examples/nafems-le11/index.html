@@ -975,7 +975,7 @@
           <img src="/examples/nafems-le11.png" width="1200" height="900" alt="NAFEMS LE11: solid cylinder/taper/sphere, temperature loading: von mises stress on the deformed shape, displacements drawn 200 times enlarged" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">30.4&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">146&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">27.8&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">145&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, deformed shape, displacements drawn 200 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -992,8 +992,8 @@
           <tbody>
             <tr>
               <td class="num">−105.00&nbsp;MPa</td>
-              <td class="num"><strong data-testid="fe-value">−103.77&nbsp;MPa</strong></td>
-              <td class="num">−1.17&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">−103.92&nbsp;MPa</strong></td>
+              <td class="num">−1.03&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1038,7 +1038,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 50 mm maximum element size: 39,446 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>60,315 nodes, 180,945 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-0e5fd36ae5bc); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-3f3ec52b9cbc); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
         </table>
       </div>
         <p>A 90° sector of the solid, with its cut faces held by symmetry,
@@ -1057,8 +1057,8 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>direct stress σzz at A</td></tr>
           <tr><th scope="row">Reference</th><td>NAFEMS LE11 target = −105.00&nbsp;MPa <span class="meta">(NAFEMS TNSB Rev. 3 (1990), test LE11)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>−103.77&nbsp;MPa</td></tr>
-          <tr><th scope="row">Difference</th><td>−1.17&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>−103.92&nbsp;MPa</td></tr>
+          <tr><th scope="row">Difference</th><td>−1.03&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="nafems-le11">
@@ -1088,22 +1088,22 @@
                   <td>P2 (quadratic)</td>
                   <td>100 mm</td>
                   <td class="num">21,846</td>
-                  <td class="num">−101.81&nbsp;MPa</td>
-                  <td class="num">−3.03&nbsp;%</td>
+                  <td class="num">−102.23&nbsp;MPa</td>
+                  <td class="num">−2.63&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>50 mm (this example)</td>
                   <td class="num">180,945</td>
-                  <td class="num">−103.77&nbsp;MPa</td>
-                  <td class="num">−1.17&nbsp;%</td>
+                  <td class="num">−103.92&nbsp;MPa</td>
+                  <td class="num">−1.03&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>35 mm</td>
                   <td class="num">379,089</td>
-                  <td class="num">−104.42&nbsp;MPa</td>
-                  <td class="num">−0.56&nbsp;%</td>
+                  <td class="num">−104.51&nbsp;MPa</td>
+                  <td class="num">−0.47&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1112,7 +1112,7 @@
       </section>
 
       <h2 id="discussion">Discussion</h2>
-        <p>KoFEM reads −1.17&nbsp;% from the NAFEMS target, and the
+        <p>KoFEM reads −1.03&nbsp;% from the NAFEMS target, and the
         convergence study shows the read-out approaching it from below as
         the mesh is refined.</p>
 

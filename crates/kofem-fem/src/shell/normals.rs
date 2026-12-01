@@ -22,7 +22,7 @@ use crate::shell::mesh::ShellMesh;
 /// their normals differ by less than this; a sharper angle is a fold. A
 /// facet mesh of a smooth surface stays far below it (h/R < 0.35), and a fold
 /// shallower than it is close enough to smooth that either axis serves.
-const FEATURE_ANGLE_DEG: f64 = 20.0;
+pub(crate) const FEATURE_ANGLE_DEG: f64 = 20.0;
 
 impl ShellMesh {
     /// One drilling axis per facet corner, in the facet's corner order: a

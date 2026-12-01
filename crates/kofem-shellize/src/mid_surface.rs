@@ -345,11 +345,15 @@ fn wall_nodes(
     let mut offset_of_node: HashMap<usize, Vec3> = HashMap::with_capacity(walls_of_node.len());
     let mut junction_offset: HashMap<usize, Vec3> = HashMap::new();
     for (&vertex, node_walls) in walls_of_node.iter() {
+        let joint = joint_normals(mesh, normals, keep, node_walls, vertex)?;
         let mut constraints = Vec::with_capacity(node_walls.len());
         for &face in node_walls {
             let kept = wall(face)?;
             let normal = if kept.curved {
-                normals.at(face, vertex)?
+                match joint.get(&face) {
+                    Some(&shared) => shared,
+                    None => normals.at(face, vertex)?,
+                }
             } else {
                 kept.normal
             };
@@ -405,6 +409,133 @@ fn mid_plane_constraint(
     })
 }
 
+/// The normal each curved wall takes at a node it shares with another curved
+/// wall: one normal for walls that meet tangentially, each wall's own where
+/// they fold. Empty for a node on fewer than two curved walls.
+///
+/// One-sided normals ([`NodeNormals::at`]) lean O(h) towards their own wall,
+/// so each wall's normal comes from a [`Jet`] (O(h²)).
+///
+/// Tangent or fold: the normal turns by `|H_i·p|` over a tangent step `p`
+/// (`H_i` the jet's Hessian), so wall i's one-sided normal, a mean over its
+/// fan, lies within `θ_i = max |H_i·p|` over the fan's nodes of the true one.
+/// Tangent walls' one-sided normals are thus at most `θ_a + θ_b` apart; a
+/// larger angle is a fold. Walls joined by tangent links share the mean of
+/// their jet normals.
+fn joint_normals(
+    mesh: &ShellizeMesh,
+    normals: &NodeNormals,
+    keep: &HashMap<i32, Wall>,
+    node_walls: &BTreeSet<i32>,
+    vertex: usize,
+) -> Result<HashMap<i32, Vec3>, ShellizeError> {
+    let curved: Vec<i32> = node_walls
+        .iter()
+        .copied()
+        .filter(|face| keep.get(face).is_some_and(|wall| wall.curved))
+        .collect();
+    if curved.len() < 2 {
+        return Ok(HashMap::new());
+    }
+    let jets = curved
+        .iter()
+        .map(|&face| normals.jet(mesh, face, vertex))
+        .collect::<Result<Vec<Jet>, ShellizeError>>()?;
+    let mut sheet: Vec<usize> = (0..curved.len()).collect();
+    for first in 0..curved.len() {
+        for second in first + 1..curved.len() {
+            let (left, right) = (&jets[first], &jets[second]);
+            let angle = dot(left.one_sided, right.one_sided).clamp(-1.0, 1.0).acos();
+            if angle <= left.fan_turn + right.fan_turn {
+                let root_a = find(&mut sheet, first);
+                let root_b = find(&mut sheet, second);
+                sheet[root_a.max(root_b)] = root_a.min(root_b);
+            }
+        }
+    }
+    let mut shared: Vec<Vec3> = vec![[0.0; 3]; curved.len()];
+    for (index, jet) in jets.iter().enumerate() {
+        let root = find(&mut sheet, index);
+        shared[root] = add(shared[root], jet.normal);
+    }
+    Ok(curved
+        .iter()
+        .enumerate()
+        .map(|(index, &face)| (face, unit(shared[find(&mut sheet, index)])))
+        .collect())
+}
+
+/// A second-order estimate of one curved kept face at one of its nodes: the
+/// least-squares quadratic z = a·x + b·y + ½c·x² + d·x·y + ½e·y² through the
+/// node, in a frame along the one-sided normal, fitted to the face's nodes
+/// within two rings of it (the osculating jet of degree 2 of Cazals and
+/// Pouget, "Estimating differential quantities using polynomial fitting of
+/// osculating jets", SGP 2003, <https://hal.science/hal-00103047>). The fit
+/// uses one face only, which is smooth up to its edge, so a node on the edge
+/// between two faces gets each face's own normal with error O(h²) and its
+/// curvature with error O(h), the paper's rates for a degree-2 fit.
+struct Jet {
+    /// The fitted unit normal, outward like the one-sided one.
+    normal: Vec3,
+    /// The one-sided normal ([`NodeNormals::at`]) the frame was built on.
+    one_sided: Vec3,
+    /// The most the fitted normal turns (rad) from the node to a node of its
+    /// one-ring on this face: the fan the one-sided normal averages over.
+    fan_turn: f64,
+}
+
+/// Unknowns of the quadratic jet.
+const JET_TERMS: usize = 5;
+
+/// Solve the symmetric positive definite `matrix · solution = rhs` by
+/// Cholesky; `None` when the matrix is singular to rounding.
+fn solve_spd(
+    matrix: &[[f64; JET_TERMS]; JET_TERMS],
+    rhs: [f64; JET_TERMS],
+) -> Option<[f64; JET_TERMS]> {
+    // A pivot below rounding of the trace: the samples do not determine every
+    // term.
+    let floor = f64::EPSILON * (0..JET_TERMS).map(|row| matrix[row][row]).sum::<f64>();
+    let mut lower = [[0.0; JET_TERMS]; JET_TERMS];
+    for column in 0..JET_TERMS {
+        let done: f64 = lower[column][..column]
+            .iter()
+            .map(|value| value * value)
+            .sum();
+        let pivot = matrix[column][column] - done;
+        if pivot.is_nan() || pivot <= floor {
+            return None;
+        }
+        let root = pivot.sqrt();
+        lower[column][column] = root;
+        let pivot_row = lower[column];
+        for (target, source) in lower.iter_mut().zip(matrix).skip(column + 1) {
+            let partial: f64 = target[..column]
+                .iter()
+                .zip(&pivot_row[..column])
+                .map(|(left, right)| left * right)
+                .sum();
+            target[column] = (source[column] - partial) / root;
+        }
+    }
+    let mut solution = [0.0; JET_TERMS];
+    for (row, values) in lower.iter().enumerate() {
+        let partial: f64 = values[..row]
+            .iter()
+            .zip(&solution[..row])
+            .map(|(left, right)| left * right)
+            .sum();
+        solution[row] = (rhs[row] - partial) / values[row];
+    }
+    for row in (0..JET_TERMS).rev() {
+        let partial: f64 = (row + 1..JET_TERMS)
+            .map(|later| lower[later][row] * solution[later])
+            .sum();
+        solution[row] = (solution[row] - partial) / lower[row][row];
+    }
+    Some(solution)
+}
+
 /// Each curved wall's kept-face nodes' own outward normals: the area-weighted
 /// mean of the normals of the face's surface triangles at the node, pointing
 /// out of the material (away from the tet each triangle bounds; the winding
@@ -412,6 +543,8 @@ fn mid_plane_constraint(
 #[derive(Default)]
 struct NodeNormals {
     node: HashMap<(i32, usize), Vec3>,
+    /// The nodes joined to a node by an edge of the same face's triangles.
+    neighbours: HashMap<(i32, usize), BTreeSet<usize>>,
     /// Per face, the mean outward normal (zero for a closed face).
     mean: HashMap<i32, Vec3>,
 }
@@ -450,6 +583,11 @@ impl NodeNormals {
         }
         let mut sums: HashMap<(i32, usize), Vec3> = HashMap::new();
         for (&tri, &face) in on_faces() {
+            for (corner, &vertex) in tri.iter().enumerate() {
+                let ring = normals.neighbours.entry((face, vertex)).or_default();
+                ring.insert(tri[(corner + 1) % 3]);
+                ring.insert(tri[(corner + 2) % 3]);
+            }
             let Some(&opposite) = fourth.get(&triangle_key(tri)) else {
                 continue;
             };
@@ -484,6 +622,93 @@ impl NodeNormals {
             .copied()
             .filter(|normal| norm(*normal) > 0.0)
             .ok_or(ShellizeError::UnknownWallFace { face })
+    }
+
+    /// The [`Jet`] of curved kept face `face` at `vertex`.
+    fn jet(&self, mesh: &ShellizeMesh, face: i32, vertex: usize) -> Result<Jet, ShellizeError> {
+        let one_sided = self.at(face, vertex)?;
+        let ring = self
+            .neighbours
+            .get(&(face, vertex))
+            .ok_or(ShellizeError::UnknownWallFace { face })?;
+        let mut sample = ring.clone();
+        for &near in ring {
+            sample.extend(self.neighbours.get(&(face, near)).into_iter().flatten());
+        }
+        sample.remove(&vertex);
+        // A tangent pair completing a right-handed frame with the normal, built
+        // on the axis least aligned with it.
+        let mut helper = [0.0; 3];
+        let least = [1, 2].into_iter().fold(0, |best, axis| {
+            if one_sided[axis].abs() < one_sided[best].abs() {
+                axis
+            } else {
+                best
+            }
+        });
+        helper[least] = 1.0;
+        let first = unit(cross(one_sided, helper));
+        let second = cross(one_sided, first);
+        let origin = mesh.vertices[vertex];
+        let local = |node: usize| {
+            let offset = sub(mesh.vertices[node], origin);
+            [
+                dot(offset, first),
+                dot(offset, second),
+                dot(offset, one_sided),
+            ]
+        };
+        let reach = largest(
+            0.0,
+            sample.iter().map(|&node| {
+                let [along_first, along_second, _] = local(node);
+                along_first.hypot(along_second)
+            }),
+        );
+        if reach <= 0.0 {
+            return Err(ShellizeError::CoarseCurvedJoint { face });
+        }
+        // Coordinates over the sample's reach keep the normal equations
+        // well conditioned at any mesh size.
+        let mut matrix = [[0.0; JET_TERMS]; JET_TERMS];
+        let mut rhs = [0.0; JET_TERMS];
+        for &node in &sample {
+            let [along_first, along_second, height] = local(node).map(|value| value / reach);
+            let terms = [
+                along_first,
+                along_second,
+                along_first * along_first / 2.0,
+                along_first * along_second,
+                along_second * along_second / 2.0,
+            ];
+            for ((matrix_row, rhs_entry), &term) in matrix.iter_mut().zip(&mut rhs).zip(&terms) {
+                *rhs_entry += term * height;
+                for (entry, &other) in matrix_row.iter_mut().zip(&terms) {
+                    *entry += term * other;
+                }
+            }
+        }
+        let [slope_x, slope_y, xx, xy, yy] =
+            solve_spd(&matrix, rhs).ok_or(ShellizeError::CoarseCurvedJoint { face })?;
+        let normal = unit(sub(
+            one_sided,
+            add(scale(first, slope_x), scale(second, slope_y)),
+        ));
+        // The Hessian is [[xx, xy], [xy, yy]] / reach; the step to a one-ring
+        // node is in mm, so |H·p| is the normal's turn in radians.
+        let fan_turn = largest(
+            0.0,
+            ring.iter().map(|&node| {
+                let [along_first, along_second, _] = local(node);
+                (xx * along_first + xy * along_second).hypot(xy * along_first + yy * along_second)
+                    / reach
+            }),
+        );
+        Ok(Jet {
+            normal,
+            one_sided,
+            fan_turn,
+        })
     }
 }
 

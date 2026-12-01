@@ -975,7 +975,7 @@
           <img src="/examples/lame-cylinder-2d.png" width="1200" height="900" alt="Thick-walled cylinder in 2D: von mises stress on the undeformed shape" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">6.01&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">22.5&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">5.91&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">23.1&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -992,7 +992,7 @@
           <tbody>
             <tr>
               <td class="num">16.667&nbsp;MPa</td>
-              <td class="num"><strong data-testid="fe-value">16.657&nbsp;MPa</strong></td>
+              <td class="num"><strong data-testid="fe-value">16.656&nbsp;MPa</strong></td>
               <td class="num">−0.06&nbsp;%<br /><span class="band pass">within ±0.5&nbsp;%</span></td>
             </tr>
           </tbody>
@@ -1052,7 +1052,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 2.5 mm maximum element size: 2,128 quadratic 6-node 2D triangles (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>4,391 nodes, 8,782 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build fem-0e5fd36ae5bc); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build fem-3f3ec52b9cbc); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
         </table>
       </div>
         <p>The section is symmetric about <math><mi>x</mi><mo>=</mo><mn>0</mn></math> and
@@ -1079,7 +1079,7 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>hoop stress σθ at the bore</td></tr>
           <tr><th scope="row">Reference</th><td>Lamé: p·(a² + b²)/(b² − a²) = 16.667&nbsp;MPa <span class="meta">(Lamé (1852); Timoshenko &amp; Goodier)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>16.657&nbsp;MPa</td></tr>
+          <tr><th scope="row">KoFEM</th><td>16.656&nbsp;MPa</td></tr>
           <tr><th scope="row">Difference</th><td>−0.06&nbsp;% <span class="band pass">within ±0.5&nbsp;%</span></td></tr>
         </table>
       </div>
@@ -1110,42 +1110,42 @@
                   <td>P1 (linear)</td>
                   <td>10 mm</td>
                   <td class="num">168</td>
-                  <td class="num">14.798&nbsp;MPa</td>
-                  <td class="num">−11.21&nbsp;%</td>
+                  <td class="num">16.623&nbsp;MPa</td>
+                  <td class="num">−0.26&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>5 mm</td>
                   <td class="num">594</td>
-                  <td class="num">15.597&nbsp;MPa</td>
-                  <td class="num">−6.42&nbsp;%</td>
+                  <td class="num">16.672&nbsp;MPa</td>
+                  <td class="num">+0.03&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>2.5 mm</td>
                   <td class="num">2,264</td>
-                  <td class="num">16.108&nbsp;MPa</td>
-                  <td class="num">−3.35&nbsp;%</td>
+                  <td class="num">16.683&nbsp;MPa</td>
+                  <td class="num">+0.10&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>10 mm</td>
                   <td class="num">598</td>
-                  <td class="num">16.523&nbsp;MPa</td>
-                  <td class="num">−0.86&nbsp;%</td>
+                  <td class="num">16.245&nbsp;MPa</td>
+                  <td class="num">−2.53&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>5 mm</td>
                   <td class="num">2,236</td>
-                  <td class="num">16.630&nbsp;MPa</td>
-                  <td class="num">−0.22&nbsp;%</td>
+                  <td class="num">16.590&nbsp;MPa</td>
+                  <td class="num">−0.46&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>2.5 mm (this example)</td>
                   <td class="num">8,782</td>
-                  <td class="num">16.657&nbsp;MPa</td>
+                  <td class="num">16.656&nbsp;MPa</td>
                   <td class="num">−0.06&nbsp;%</td>
                 </tr>
               </tbody>
@@ -1157,10 +1157,10 @@
       <h2 id="discussion">Discussion</h2>
         <p>KoFEM's hoop stress at the bore differs from Lamé's by
         −0.06&nbsp;%. In the convergence study quadratic triangles
-        approach it from below, from 0.86&nbsp;% on the
+        approach it from below, from 2.53&nbsp;% on the
         coarsest mesh to 0.06&nbsp;% on this one, a
         quarter of the error each time the elements halve. Linear triangles
-        read 3.4&nbsp;% low on the same mesh: the hoop
+        read 0.1&nbsp;% low on the same mesh: the hoop
         stress falls across the wall, and a constant stress per triangle
         cannot follow it to the bore. The band is ±0.5&nbsp;%.</p>
         <p>The <a href="/examples/tie-lame-cylinder/">tied cylinder</a> page

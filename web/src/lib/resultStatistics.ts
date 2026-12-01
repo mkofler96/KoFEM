@@ -149,14 +149,16 @@ export interface PeakLocation {
   // The node, undeformed (mm).
   at: [number, number, number];
   value: number;
-  // The idealised supports and loads on the node, supports first.
+  // The idealised supports and loads on the node or beside it, within its
+  // elements, supports first.
   on: { kind: "support" | "load"; name: string }[];
 }
 
 /**
  * Where `values` (one per node, in node order) is largest, and the idealised
- * supports and loads on that node (KOF-495). Rust decides which groups are
- * idealised (crates/kofem-fem/src/field_peak.rs, called as fieldPeak); this
+ * supports and loads on that node or on a node it shares an element with
+ * (KOF-495). Rust decides which groups are idealised
+ * (crates/kofem-fem/src/field_peak.rs, called as fieldPeak); this
  * maps node ids to indices and hands it the groups as they are.
  */
 export function fieldPeakLocation(
@@ -209,10 +211,20 @@ export function fieldPeakLocation(
         ),
       );
     }
+    const elementNodes: number[] = [];
+    const elementOffsets = [0];
+    for (const element of elements) {
+      elementNodes.push(
+        ...indices(text.peakElement(element.id), element.nodeIds),
+      );
+      elementOffsets.push(elementNodes.length);
+    }
     const peak = fieldPeak(
       points,
       values,
       Uint32Array.from(shellTriangles),
+      Uint32Array.from(elementNodes),
+      Uint32Array.from(elementOffsets),
       conditions,
     );
     try {

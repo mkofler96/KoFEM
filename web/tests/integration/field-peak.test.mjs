@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Where the plotted field peaks and which idealised supports and loads sit on
-// that node (KOF-495), as the Results panel asks the Rust module's fieldPeak:
+// that node or beside it, within its elements (KOF-495), as the Results panel asks the Rust module's fieldPeak:
 // node ids mapped to indices, the groups handed over as they are, and the
 // indices it returns mapped back to group names. Which groups count as
 // idealised is covered in crates/kofem-fem/tests/field_peak.rs; this checks
@@ -64,6 +64,20 @@ describe("fieldPeakLocation", () => {
     expect(fieldPeakLocation(values, nodes, shell, [line], [], []).on).toEqual(
       [],
     );
+  });
+
+  test("hands over the elements, so a clamp one element from the peak is named", () => {
+    const clamp = support("Clamp", [face([14], "face")]);
+    expect(fieldPeakLocation(values, nodes, solid, [clamp], [], []).on).toEqual(
+      [],
+    );
+    const reaching = [
+      ...solid,
+      { id: 3, type: "CTETRA", nodeIds: [11, 12, 13, 14] },
+    ];
+    expect(
+      fieldPeakLocation(values, nodes, reaching, [clamp], [], []).on,
+    ).toEqual([{ kind: "support", name: "Clamp" }]);
   });
 
   test("hands over a pick saved without its kind as unrecorded", () => {

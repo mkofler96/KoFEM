@@ -86,6 +86,11 @@ pub enum ShellizeError {
         point_y: f64,
         point_z: f64,
     },
+    #[error(
+        "The mesh is too coarse where curved walls meet (face {face}) to estimate the shell \
+         normal there. Refine the mesh at that joint."
+    )]
+    CoarseCurvedJoint { face: i32 },
     #[error("internal shell idealisation error: {reason}")]
     Internal { reason: &'static str },
     #[error("coupling set is malformed: {reason}")]

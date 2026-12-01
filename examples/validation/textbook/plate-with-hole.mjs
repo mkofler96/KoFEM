@@ -97,8 +97,9 @@ export default {
         of a millimetre, much finer than in the rest of the plate, where the
         stress hardly changes.</p>
         <p>The read-out is the one the Results panel shows. The solver gives
-        one von Mises stress per element, at its centre, and the app averages
-        these to the nodes. The hand check takes the largest nodal value on
+        one von Mises stress per element, at its centre, and the app recovers
+        the value at each node from those of the elements around it, with a
+        linear fit evaluated at the node. The hand check takes the largest nodal value on
         the hole face and divides it by ${tex("σ")}. At A the surface is free
         and the only stress is ${tex("σ_{θθ}")}, so there the von Mises
         stress equals ${tex("σ_{θθ}")}.</p>`,
@@ -106,18 +107,23 @@ export default {
     const errs = p2Errors(study);
     const lo = Math.min(...errs.map(Math.abs)),
       hi = Math.max(...errs.map(Math.abs));
+    const fromAbove = errs.every(
+      (err, k) => err > 0 && (k === 0 || err < errs[k - 1]),
+    );
+    if (!fromAbove)
+      throw new Error(
+        "plate-with-hole: the page says the quadratic study comes down to 3.14 from above on every finer mesh; it does not",
+      );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} differs from Howland's 3.14 by
-        ${pct(row.errPct)}. The nodal average explains why it reads low. The
-        elements around A have their centres a fraction of an element inside
-        the plate, where the stress has already started to fall, and with
-        the steep drop ${tex("7 σ / a")} even a small distance counts. Finer
-        elements at A would move the centres closer to the edge.</p>
+        ${pct(row.errPct)}. The value at A is fitted to the element-centre
+        stresses around it and evaluated on the edge, where the stress falls
+        steeply away from the hole, ${tex("7 σ / a")}: it reads high on a
+        coarse mesh and closes in as the elements at A shrink.</p>
         <p>The mesh convergence study above changes only the maximum element
-        size. With quadratic elements the result stays between
-        ${pctAbs(lo, 1)} and ${pctAbs(hi, 1)} below 3.14 on every mesh,
-        because the elements at A keep their size. That is why the band is
-        ±${row.tolPct}&nbsp;%. Linear elements read several percent high on
+        size. With quadratic elements the result comes down from
+        ${pctAbs(hi, 1)} to ${pctAbs(lo, 1)} above 3.14 as the mesh is
+        refined. That is why the band is ±${row.tolPct}&nbsp;%. Linear elements read several percent high on
         the same meshes: their constant stress per element is noisy where the
         stress changes fast. For a peak stress in a design, use quadratic
         elements and refine at the stress raiser until the peak stops

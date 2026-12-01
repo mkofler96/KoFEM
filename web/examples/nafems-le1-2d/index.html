@@ -976,7 +976,7 @@
           <img src="/examples/nafems-le1-2d.png" width="1200" height="900" alt="NAFEMS LE1 in 2D: elliptic membrane: von mises stress on the undeformed shape" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">0.187&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">90.6&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">0.00484&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">92.5&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1041,7 +1041,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 50 mm maximum element size: 6,372 quadratic 6-node 2D triangles (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>13,095 nodes, 26,190 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build fem-0e5fd36ae5bc); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build fem-3f3ec52b9cbc); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
         </table>
       </div>
         <p>The ring, 100&nbsp;mm thick, is made 2D (plane stress) on
@@ -1095,15 +1095,15 @@
                   <td>P1 (linear)</td>
                   <td>100 mm</td>
                   <td class="num">2,054</td>
-                  <td class="num">91.688&nbsp;MPa</td>
-                  <td class="num">−1.09&nbsp;%</td>
+                  <td class="num">91.650&nbsp;MPa</td>
+                  <td class="num">−1.13&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>50 mm</td>
                   <td class="num">6,724</td>
-                  <td class="num">92.518&nbsp;MPa</td>
-                  <td class="num">−0.20&nbsp;%</td>
+                  <td class="num">92.594&nbsp;MPa</td>
+                  <td class="num">−0.11&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
@@ -1137,7 +1137,7 @@
         triangles refined along the inner ellipse are within
         0.04&nbsp;% of it on every mesh of
         the convergence study, which refines the inner edge with the rest.
-        Linear triangles read 0.2&nbsp;% low on this
+        Linear triangles read 0.1&nbsp;% low on this
         mesh, as NAFEMS' own coarse meshes of linear triangles read low: a
         constant stress per triangle cannot follow the steep rise towards D.
         The band is ±0.5&nbsp;%.</p>

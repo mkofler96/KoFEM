@@ -53,66 +53,6 @@ pub fn nodal_percentiles(
     .map_err(|error| to_js(&error))
 }
 
-/// An element field averaged to the nodes, weighted by element volume, as the
-/// result is plotted: `values` holds one value per element (tetrahedra, then
-/// hexahedra, then shell facets). The mesh arrays are those of
-/// [`nodal_percentiles`].
-///
-/// # Errors
-/// The checks of [`kofem_fem::nodal_average`].
-#[wasm_bindgen(js_name = nodalAverage)]
-pub fn nodal_average(
-    points: &[f64],
-    tets: &[u32],
-    tet_nodes: u32,
-    hexes: &[u32],
-    shell_triangles: &[u32],
-    shell_thicknesses: &[f64],
-    values: &[f64],
-) -> Result<Vec<f64>, JsError> {
-    kofem_fem::nodal_average(
-        &ElementMesh {
-            points,
-            tets,
-            tet_nodes: tet_nodes as usize,
-            hexes,
-            shell_triangles,
-            shell_thicknesses,
-        },
-        values,
-    )
-    .map_err(|error| to_js(&error))
-}
-
-/// As [`nodal_average`], for one value per element node: each element's node
-/// values in its node order, the elements in family order.
-///
-/// # Errors
-/// The checks of [`kofem_fem::nodal_average_corners`].
-#[wasm_bindgen(js_name = nodalAverageCorners)]
-pub fn nodal_average_corners(
-    points: &[f64],
-    tets: &[u32],
-    tet_nodes: u32,
-    hexes: &[u32],
-    shell_triangles: &[u32],
-    shell_thicknesses: &[f64],
-    values: &[f64],
-) -> Result<Vec<f64>, JsError> {
-    kofem_fem::nodal_average_corners(
-        &ElementMesh {
-            points,
-            tets,
-            tet_nodes: tet_nodes as usize,
-            hexes,
-            shell_triangles,
-            shell_thicknesses,
-        },
-        values,
-    )
-    .map_err(|error| to_js(&error))
-}
-
 /// The safety factors of a result (`kofem_fem::safety_factor`), one row per
 /// factor: over the whole model, or per body.
 #[wasm_bindgen]
@@ -365,8 +305,10 @@ impl FieldPeak {
 }
 
 /// Where `values` (one per node at `points`, x, y, z each) is largest, and
-/// which of the idealised groups in `conditions` hold that node.
-/// `shell_triangles` holds three node indices per shell facet.
+/// which of the idealised groups in `conditions` hold that node or a node it
+/// shares an element with. `shell_triangles` holds three node indices per
+/// shell facet; `element_nodes` every element's node indices, element `e`
+/// from `element_offsets[e]` to `element_offsets[e + 1]`.
 ///
 /// # Errors
 /// The checks of [`kofem_fem::field_peak`].
@@ -375,15 +317,78 @@ pub fn field_peak(
     points: &[f64],
     values: &[f64],
     shell_triangles: &[u32],
+    element_nodes: &[u32],
+    element_offsets: &[u32],
     conditions: &PeakConditions,
 ) -> Result<FieldPeak, JsError> {
     kofem_fem::field_peak(&PeakInput {
         points,
         values,
         shell_triangles,
+        element_nodes,
+        element_offsets,
         groups: &conditions.groups,
         couplings: &conditions.couplings,
     })
     .map(|peak| FieldPeak { peak })
+    .map_err(|error| to_js(&error))
+}
+
+/// An element field recovered at the nodes, as the result is plotted: one
+/// value per element (tetrahedra, then hexahedra, then triangles), taken at
+/// its centroid. The mesh arrays are those of [`nodal_percentiles`].
+///
+/// # Errors
+/// The checks of [`kofem_fem::nodal_recovery`].
+#[wasm_bindgen(js_name = nodalRecovery)]
+pub fn nodal_recovery(
+    points: &[f64],
+    tets: &[u32],
+    tet_nodes: u32,
+    hexes: &[u32],
+    shell_triangles: &[u32],
+    shell_thicknesses: &[f64],
+    values: &[f64],
+) -> Result<Vec<f64>, JsError> {
+    kofem_fem::nodal_recovery(
+        &ElementMesh {
+            points,
+            tets,
+            tet_nodes: tet_nodes as usize,
+            hexes,
+            shell_triangles,
+            shell_thicknesses,
+        },
+        values,
+    )
+    .map_err(|error| to_js(&error))
+}
+
+/// As [`nodal_recovery`], for one value per element node: each element's node
+/// values in its node order, the elements in family order.
+///
+/// # Errors
+/// The checks of [`kofem_fem::nodal_recovery_corners`].
+#[wasm_bindgen(js_name = nodalRecoveryCorners)]
+pub fn nodal_recovery_corners(
+    points: &[f64],
+    tets: &[u32],
+    tet_nodes: u32,
+    hexes: &[u32],
+    shell_triangles: &[u32],
+    shell_thicknesses: &[f64],
+    values: &[f64],
+) -> Result<Vec<f64>, JsError> {
+    kofem_fem::nodal_recovery_corners(
+        &ElementMesh {
+            points,
+            tets,
+            tet_nodes: tet_nodes as usize,
+            hexes,
+            shell_triangles,
+            shell_thicknesses,
+        },
+        values,
+    )
     .map_err(|error| to_js(&error))
 }

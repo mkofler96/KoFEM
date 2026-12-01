@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Averaging of an element field to the nodes for the plotted result (KOF-506):
-//! each node takes the mean of the elements at it, each weighted by its
-//! volume — the corner tetrahedron of a 4- or 10-node tetrahedron, six
-//! tetrahedra for a hexahedron, area times thickness for a shell facet — the
-//! weights the field statistics and the safety factor use.
+//! The element volumes the plotted field weighs its elements by (KOF-506):
+//! the corner tetrahedron of a 4- or 10-node tetrahedron, six tetrahedra for
+//! a hexahedron, area times thickness for a shell facet — the weights the
+//! field statistics and the safety factor use. These meshes are too small for
+//! patch recovery to fit a field (KOF-532), so each node takes the
+//! volume-weighted mean of the elements at it.
 
 use kofem_fem::{
-    grouped_element_statistics, nodal_average, nodal_average_corners, ElementMesh, FemError,
+    grouped_element_statistics, nodal_recovery, nodal_recovery_corners, ElementMesh, FemError,
 };
 
 fn close(actual: f64, expected: f64) -> bool {
@@ -44,7 +45,7 @@ const TETS: [u32; 8] = [0, 1, 2, 3, 0, 2, 1, 4];
 
 #[test]
 fn linear_tetrahedra_weigh_by_volume() {
-    let averaged = nodal_average(&mesh(&TET_POINTS, &TETS, 4, &[]), &[100.0, 40.0]).unwrap();
+    let averaged = nodal_recovery(&mesh(&TET_POINTS, &TETS, 4, &[]), &[100.0, 40.0]).unwrap();
     let shared = (100.0 + 2.0 * 40.0) / 3.0;
     for (node, expected) in [shared, shared, shared, 100.0, 40.0]
         .into_iter()
@@ -83,7 +84,7 @@ fn quadratic_pair() -> (Vec<f64>, [u32; 20]) {
 #[test]
 fn quadratic_tetrahedra_weigh_by_their_corner_tetrahedron() {
     let (flat, tets) = quadratic_pair();
-    let averaged = nodal_average(&mesh(&flat, &tets, 10, &[]), &[100.0, 40.0]).unwrap();
+    let averaged = nodal_recovery(&mesh(&flat, &tets, 10, &[]), &[100.0, 40.0]).unwrap();
     let shared = (100.0 + 2.0 * 40.0) / 3.0;
     for (nodes, expected) in [
         (&[0, 1, 2, 5, 6, 7][..], shared),
@@ -107,7 +108,7 @@ fn hexahedra_weigh_by_volume() {
         }
     }
     let hexes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3];
-    let averaged = nodal_average(&mesh(&flat, &[], 4, &hexes), &[100.0, 40.0]).unwrap();
+    let averaged = nodal_recovery(&mesh(&flat, &[], 4, &hexes), &[100.0, 40.0]).unwrap();
     let shared = (100.0 + 3.0 * 40.0) / 4.0;
     for (layer, expected) in averaged
         .as_chunks::<4>()
@@ -132,7 +133,7 @@ fn a_sheared_hexahedron_weighs_by_its_six_tetrahedra() {
         }
     }
     let hexes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3];
-    let averaged = nodal_average(&mesh(&flat, &[], 4, &hexes), &[90.0, 30.0]).unwrap();
+    let averaged = nodal_recovery(&mesh(&flat, &[], 4, &hexes), &[90.0, 30.0]).unwrap();
     assert_close(averaged[0], (90.0 + 2.0 * 30.0) / 3.0);
 }
 
@@ -149,7 +150,7 @@ fn shell_facets_weigh_by_area_times_thickness() {
         shell_triangles: &[0, 1, 2, 1, 3, 2],
         shell_thicknesses: &[1.0, 3.0],
     };
-    let averaged = nodal_average(&elements, &[100.0, 10.0]).unwrap();
+    let averaged = nodal_recovery(&elements, &[100.0, 10.0]).unwrap();
     // Areas 1/2 and 3/2: volumes 1/2 and 9/2.
     assert_close(averaged[1], (100.0 + 9.0 * 10.0) / 10.0);
     assert_close(averaged[0], 100.0);
@@ -171,7 +172,7 @@ fn solids_and_shells_weigh_alike_at_a_shared_node() {
         shell_triangles: &[0, 4, 5],
         shell_thicknesses: &[1.0],
     };
-    let averaged = nodal_average(&elements, &[100.0, 20.0]).unwrap();
+    let averaged = nodal_recovery(&elements, &[100.0, 20.0]).unwrap();
     assert_close(averaged[0], (100.0 + 3.0 * 20.0) / 4.0);
 }
 
@@ -181,7 +182,7 @@ fn the_max_agrees_with_the_grouped_statistics() {
     let (flat, tets) = quadratic_pair();
     let elements = mesh(&flat, &tets, 10, &[]);
     let values = [30.0, 120.0];
-    let averaged = nodal_average(&elements, &values).unwrap();
+    let averaged = nodal_recovery(&elements, &values).unwrap();
     let plotted = averaged.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let stats = grouped_element_statistics(&elements, &values, &[0, 0], 1, 0.99).unwrap();
     assert_close(plotted, stats[0].max);
@@ -189,14 +190,14 @@ fn the_max_agrees_with_the_grouped_statistics() {
 
 #[test]
 fn corner_values_weigh_by_the_element_volume() {
-    // One value per element node, in each element's node order.
-    let corners = [1.0, 2.0, 3.0, 4.0, 10.0, 30.0, 20.0, 50.0];
-    let averaged = nodal_average_corners(&mesh(&TET_POINTS, &TETS, 4, &[]), &corners).unwrap();
-    assert_close(averaged[0], (1.0 + 2.0 * 10.0) / 3.0);
-    assert_close(averaged[1], (2.0 + 2.0 * 20.0) / 3.0);
-    assert_close(averaged[2], (3.0 + 2.0 * 30.0) / 3.0);
-    assert_close(averaged[3], 4.0);
-    assert_close(averaged[4], 50.0);
+    // One value per element node, in each element's node order: constant in
+    // each element, two samples, too few for a fit.
+    let corners = [3.0, 3.0, 3.0, 3.0, 30.0, 30.0, 30.0, 30.0];
+    let averaged = nodal_recovery_corners(&mesh(&TET_POINTS, &TETS, 4, &[]), &corners).unwrap();
+    let shared = (3.0 + 2.0 * 30.0) / 3.0;
+    for (node, expected) in [shared, shared, shared, 3.0, 30.0].into_iter().enumerate() {
+        assert_close(averaged[node], expected);
+    }
 }
 
 #[test]
@@ -205,7 +206,7 @@ fn a_node_no_element_uses_is_zero() {
     // draws it.
     let mut points = TET_POINTS.to_vec();
     points.extend([5.0, 5.0, 5.0]);
-    let averaged = nodal_average(&mesh(&points, &TETS, 4, &[]), &[100.0, 40.0]).unwrap();
+    let averaged = nodal_recovery(&mesh(&points, &TETS, 4, &[]), &[100.0, 40.0]).unwrap();
     assert_eq!(averaged[5], 0.0);
 }
 
@@ -223,19 +224,22 @@ fn refuses_an_element_without_volume() {
     // weight, and no unit weight stands in for it.
     let mut points = TET_POINTS;
     points[14] = 0.0;
-    let message =
-        refusal(nodal_average(&mesh(&points, &TETS, 4, &[]), &[100.0, 40.0])).expect("refused");
+    let message = refusal(nodal_recovery(
+        &mesh(&points, &TETS, 4, &[]),
+        &[100.0, 40.0],
+    ))
+    .expect("refused");
     assert!(message.contains("element 1"), "{message}");
 }
 
 #[test]
 fn refuses_a_value_count_other_than_the_element_count() {
-    assert!(refusal(nodal_average(&mesh(&TET_POINTS, &TETS, 4, &[]), &[100.0])).is_some());
+    assert!(refusal(nodal_recovery(&mesh(&TET_POINTS, &TETS, 4, &[]), &[100.0])).is_some());
 }
 
 #[test]
 fn refuses_a_corner_count_other_than_the_element_node_count() {
-    assert!(refusal(nodal_average_corners(
+    assert!(refusal(nodal_recovery_corners(
         &mesh(&TET_POINTS, &TETS, 4, &[]),
         &[1.0; 7],
     ))
@@ -244,7 +248,7 @@ fn refuses_a_corner_count_other_than_the_element_node_count() {
 
 #[test]
 fn refuses_a_non_finite_value() {
-    assert!(refusal(nodal_average(
+    assert!(refusal(nodal_recovery(
         &mesh(&TET_POINTS, &TETS, 4, &[]),
         &[100.0, f64::NAN],
     ))

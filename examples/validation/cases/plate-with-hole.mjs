@@ -32,11 +32,11 @@
 //   - Quadratic elements: on this mesh linear tetrahedra read 3.35 (+6.5 %),
 //     and they only come down slowly (convergence.mjs).
 //
-// Tolerance: 3 %. The app's stress is one value per element, at its centre,
-// averaged to the nodes, so the hole-edge value is a stress a fraction of an
-// element inside the plate, where the stress has started to fall. Over the
-// convergence study (4, 2 and 1 mm, P2) the read-out stays 0.4–1.6 % below
-// 3.14; 3 % covers that with margin, not a mesh picked for luck.
+// Tolerance: 3 %. The read-out is the largest nodal von Mises stress, which
+// the app recovers from one value per element, at its centre (patch
+// recovery, KOF-532). Over the convergence study (4, 2 and 1 mm, P2) it
+// comes down from 2.9 % to 0.9 % above 3.14; 3 % covers every level, not a
+// mesh picked for luck.
 //
 // References: Kirsch (1898); Howland, Phil. Trans. R. Soc. A 229 (1930) 49–86;
 // Pilkey & Pilkey, Peterson's Stress Concentration Factors, chart 4.1.
@@ -99,7 +99,7 @@ export default {
       "Symmetry: Ux on the x = 0 face, Uy on the y = 0 face, Uz on the mid-plane z = 0.",
     loads: "σ·b·t/2 in +x as a force on the x = L face.",
     measured:
-      "Largest von Mises stress on the hole face, averaged to the nodes as the app shows it, divided by σ.",
+      "Largest von Mises stress on the hole face, at the nodes as the app shows it, divided by σ.",
     source: "Kirsch (1898); Howland (1930); Peterson's",
   },
   recipe: {

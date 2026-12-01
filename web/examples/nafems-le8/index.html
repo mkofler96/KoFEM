@@ -976,7 +976,7 @@
           <img src="/examples/nafems-le8.png" width="1200" height="785" alt="NAFEMS LE8: axisymmetric shell under pressure: von mises stress on the deformed shape, displacements drawn 100 times enlarged" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">17.6&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">143&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">17.7&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">143&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, deformed shape, displacements drawn 100 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -993,8 +993,8 @@
           <tbody>
             <tr>
               <td class="num">87.894&nbsp;MPa</td>
-              <td class="num"><strong data-testid="fe-value">85.757&nbsp;MPa</strong></td>
-              <td class="num">−2.43&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">86.292&nbsp;MPa</strong></td>
+              <td class="num">−1.82&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1043,7 +1043,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 7.5 mm maximum element size: 10,950 3-node shell triangles (OPT drilling membrane, DKT bending)</td></tr>
           <tr><th scope="row">Unknowns</th><td>5,611 nodes, 33,666 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-0e5fd36ae5bc); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-3f3ec52b9cbc); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
         </table>
       </div>
         <p>NAFEMS gives the dimensions in a figure: the cylinder radius, the
@@ -1063,8 +1063,8 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>hoop stress at D, outer surface</td></tr>
           <tr><th scope="row">Reference</th><td>axisymmetric thin-shell solution = 87.894&nbsp;MPa <span class="meta">(NAFEMS TNSB Rev. 3 (1990), test LE8, solved as a Kirchhoff shell of revolution)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>85.757&nbsp;MPa</td></tr>
-          <tr><th scope="row">Difference</th><td>−2.43&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>86.292&nbsp;MPa</td></tr>
+          <tr><th scope="row">Difference</th><td>−1.82&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="nafems-le8">
@@ -1074,7 +1074,7 @@
           <picture class="figure-image theme-light conv"><source srcset="/examples/nafems-le8/nafems-le8-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/nafems-le8/nafems-le8-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE8, curved shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/nafems-le8/nafems-le8-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/nafems-le8/nafems-le8-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE8, curved shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
         </figure>
-        <p>Rising towards the thin-shell solution it is checked against, though not monotonically: D sits on a steep flank of the stress.</p>
+        <p>Below the thin-shell solution it is checked against at every level, by under 2 % from 7.5 mm on, and not monotonically.</p>
         <p>The read-out is a stress at a point on a shell of flat facets; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1094,29 +1094,29 @@
                   <td>Shell (linear)</td>
                   <td>10 mm</td>
                   <td class="num">19,278</td>
-                  <td class="num">82.809&nbsp;MPa</td>
-                  <td class="num">−5.79&nbsp;%</td>
+                  <td class="num">84.550&nbsp;MPa</td>
+                  <td class="num">−3.80&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>7.5 mm (this example)</td>
                   <td class="num">33,666</td>
-                  <td class="num">85.757&nbsp;MPa</td>
-                  <td class="num">−2.43&nbsp;%</td>
+                  <td class="num">86.292&nbsp;MPa</td>
+                  <td class="num">−1.82&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>6 mm</td>
                   <td class="num">51,984</td>
-                  <td class="num">85.389&nbsp;MPa</td>
-                  <td class="num">−2.85&nbsp;%</td>
+                  <td class="num">86.192&nbsp;MPa</td>
+                  <td class="num">−1.94&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>5 mm</td>
                   <td class="num">75,624</td>
-                  <td class="num">85.722&nbsp;MPa</td>
-                  <td class="num">−2.47&nbsp;%</td>
+                  <td class="num">86.439&nbsp;MPa</td>
+                  <td class="num">−1.66&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1134,7 +1134,7 @@
         thin-shell value is what they converge to; the difference from the
         target most likely lies in the geometry, which NAFEMS gives only as a
         figure.</p>
-        <p>KoFEM reads −2.43&nbsp;% from the thin-shell value. Its
+        <p>KoFEM reads −1.82&nbsp;% from the thin-shell value. Its
         facets track that solution to 0.7&nbsp;% along the knuckle; D sits on
         a steep flank of the stress, so the value there converges slowly and
         not monotonically.</p>

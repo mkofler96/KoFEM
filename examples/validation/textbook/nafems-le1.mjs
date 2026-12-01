@@ -36,9 +36,9 @@ export default {
         (the app's pressure pushes along the inward normal, so it is entered
         as negative).</p>
         <p>Netgen fills it with ${row.mesh.elements.toLocaleString("en-US")}
-        quadratic tetrahedra. Each element's stress is recovered at its
-        corners and averaged over the elements that meet at a node; a probe
-        placed at D by its coordinates reads <i>σyy</i> there.</p>`,
+        quadratic tetrahedra. The stress at each node is recovered from
+        the elements around it, with a linear fit evaluated at the node; a
+        probe placed at D by its coordinates reads <i>σyy</i> there.</p>`,
   discussion: ({ row, pct }) => `
         <p>KoFEM reads ${pct(row.errPct)} from the NAFEMS target. NAFEMS'
         own coarse meshes of linear triangles read as much as half the peak:

@@ -29,16 +29,14 @@
 //     Rx, Rz on y = 0). Uz is held on both cut edges too: the in-plane load
 //     never moves the plate out of its plane, so this only stops it floating.
 //   - The hole edge at h/8 = 0.125 mm (mesh.localSizes on the hole face,
-//     KOF-394). The peak is a stress at a point, read as the average of the
-//     one stress each triangle there reports at its centroid, so it is only
-//     as good as the triangles at the hole. Refining the hole edge alone
-//     takes the read-out from −8.9 % to −0.8 % for 7 % more elements;
-//     refining the whole plate to 0.25 mm reaches only −1.7 % with 15 times
-//     the elements (convergence.mjs).
+//     KOF-394). The peak is a stress at a point, recovered from the
+//     triangles around it (patch recovery, KOF-532), so it is only as good
+//     as the triangles at the hole: the hole edge is refined, not the
+//     whole plate.
 //
-// Tolerance: 8 %, as before the CAD mid-surface. Kt now converges from below
-// as the mesh is refined with the hole edge at h/8: −2.2 % at 4 mm, −2.1 % at
-// 2 mm, −0.8 % at 1 mm (the CI mesh), −0.03 % at 0.5 mm.
+// Tolerance: 8 %, as before the CAD mid-surface. Kt rises as the mesh is
+// refined with the hole edge at h/8: −0.4 % at 4 mm, −0.2 % at 2 mm, +0.2 %
+// at 1 mm (the CI mesh), +0.5 % at 0.5 mm.
 //
 // References: Kirsch (1898); Howland, Phil. Trans. R. Soc. A 229 (1930) 49–86;
 // Pilkey & Pilkey, Peterson's Stress Concentration Factors, chart 4.1.

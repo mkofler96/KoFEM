@@ -294,10 +294,10 @@ describe("stress fields averaged to the nodes", () => {
   });
 
   test("each node over the element corners at it", () => {
-    // Facet 1's corners at nodes 1, 2, 3 read 1, 2, 3; facet 2's at 2, 4, 3
-    // read 4, 5, 6 (σxx only).
+    // Facet 1's corners at nodes 1, 2, 3 read 1; facet 2's at 2, 4, 3 read 4
+    // (σxx only): two samples, too few for a fit (KOF-532).
     const tensors = Float64Array.from(
-      [1, 2, 3, 4, 5, 6].flatMap((v) => [v, 0, 0, 0, 0, 0]),
+      [1, 1, 1, 4, 4, 4].flatMap((v) => [v, 0, 0, 0, 0, 0]),
     );
     const cornered = {
       displacements: zero(4),
@@ -305,9 +305,9 @@ describe("stress fields averaged to the nodes", () => {
     };
     expectClose(field("Normal stress σxx", "middle", cornered), [
       1,
-      (2 + 4) / 2,
-      (3 + 6) / 2,
-      5,
+      (1 + 4) / 2,
+      (1 + 4) / 2,
+      4,
     ]);
   });
 

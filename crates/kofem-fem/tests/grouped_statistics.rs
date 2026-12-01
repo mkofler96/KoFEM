@@ -92,3 +92,63 @@ fn refuses_a_group_without_elements() {
         "{error}"
     );
 }
+
+/// A group's max is that of the field recovered at its nodes, as the plot
+/// draws it: a 3 × 3 flat grid whose facets carry a linear field at
+/// their centroids, its largest value at the corner (3, 3).
+#[test]
+fn a_shell_group_reads_the_recovered_field() {
+    let cells = 3_u32;
+    let mut points = Vec::new();
+    for row in 0..=cells {
+        for column in 0..=cells {
+            points.extend([f64::from(column), f64::from(row), 0.0]);
+        }
+    }
+    let id = |column: u32, row: u32| row * (cells + 1) + column;
+    let mut triangles = Vec::new();
+    for row in 0..cells {
+        for column in 0..cells {
+            triangles.extend([
+                id(column, row),
+                id(column + 1, row),
+                id(column + 1, row + 1),
+                id(column, row),
+                id(column + 1, row + 1),
+                id(column, row + 1),
+            ]);
+        }
+    }
+    let thicknesses = vec![1.0; triangles.len() / 3];
+    let field = |along_x: f64, along_y: f64| 10.0 + 3.0 * along_x + 2.0 * along_y;
+    let values: Vec<f64> = triangles
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|facet| {
+            let mean = |axis: usize| {
+                facet
+                    .iter()
+                    .map(|&node| points[3 * node as usize + axis])
+                    .sum::<f64>()
+                    / 3.0
+            };
+            field(mean(0), mean(1))
+        })
+        .collect();
+    let mesh = ElementMesh {
+        points: &points,
+        tets: &[],
+        tet_nodes: 4,
+        hexes: &[],
+        shell_triangles: &triangles,
+        shell_thicknesses: &thicknesses,
+    };
+    let groups = vec![0; values.len()];
+    let recovered = grouped_element_statistics(&mesh, &values, &groups, 1, 0.5).unwrap();
+    assert!(
+        close(recovered[0].max, field(3.0, 3.0)),
+        "{}",
+        recovered[0].max
+    );
+}

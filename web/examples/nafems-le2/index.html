@@ -974,7 +974,7 @@
           <img src="/examples/nafems-le2.png" width="1200" height="900" alt="NAFEMS LE2: cylindrical shell patch: von mises stress on the deformed shape, displacements drawn 5 times enlarged" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">47.5&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">65.4&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">42.0&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">66.6&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, deformed shape, displacements drawn 5 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -991,8 +991,8 @@
           <tbody>
             <tr>
               <td class="num">60.000&nbsp;MPa</td>
-              <td class="num"><strong data-testid="fe-value">60.902&nbsp;MPa</strong></td>
-              <td class="num">+1.50&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">60.850&nbsp;MPa</strong></td>
+              <td class="num">+1.42&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1039,7 +1039,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 25 mm maximum element size: 972 3-node shell triangles (OPT drilling membrane, DKT bending)</td></tr>
           <tr><th scope="row">Unknowns</th><td>528 nodes, 3,168 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-0e5fd36ae5bc); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-3f3ec52b9cbc); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
         </table>
       </div>
         <p>The panel is imported as a 10&nbsp;mm thick solid and
@@ -1057,8 +1057,8 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>tangential stress at E, outer surface</td></tr>
           <tr><th scope="row">Reference</th><td>NAFEMS LE2 target, 6·m / t² = 60.000&nbsp;MPa <span class="meta">(NAFEMS TNSB Rev. 3 (1990), test LE2)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>60.902&nbsp;MPa</td></tr>
-          <tr><th scope="row">Difference</th><td>+1.50&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>60.850&nbsp;MPa</td></tr>
+          <tr><th scope="row">Difference</th><td>+1.42&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="nafems-le2">
@@ -1068,7 +1068,7 @@
           <picture class="figure-image theme-light conv"><source srcset="/examples/nafems-le2/nafems-le2-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/nafems-le2/nafems-le2-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE2, curved shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/nafems-le2/nafems-le2-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/nafems-le2/nafems-le2-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE2, curved shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
         </figure>
-        <p>The difference stays near 1.7 % as the mesh is refined: it comes from flat facets standing in for the curved panel, not from the mesh size.</p>
+        <p>The difference settles near 1.6 % as the mesh is refined: it comes from flat facets standing in for the curved panel, not from the mesh size.</p>
         <p>The read-out is a stress at a point on a shell of flat facets; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1088,22 +1088,22 @@
                   <td>Shell (linear)</td>
                   <td>50 mm</td>
                   <td class="num">792</td>
-                  <td class="num">60.825&nbsp;MPa</td>
-                  <td class="num">+1.37&nbsp;%</td>
+                  <td class="num">60.373&nbsp;MPa</td>
+                  <td class="num">+0.62&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>25 mm (this example)</td>
                   <td class="num">3,168</td>
-                  <td class="num">60.902&nbsp;MPa</td>
-                  <td class="num">+1.50&nbsp;%</td>
+                  <td class="num">60.850&nbsp;MPa</td>
+                  <td class="num">+1.42&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>12.5 mm</td>
                   <td class="num">12,444</td>
-                  <td class="num">60.957&nbsp;MPa</td>
-                  <td class="num">+1.59&nbsp;%</td>
+                  <td class="num">60.939&nbsp;MPa</td>
+                  <td class="num">+1.57&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1112,7 +1112,7 @@
       </section>
 
       <h2 id="discussion">Discussion</h2>
-        <p>KoFEM reads +1.50&nbsp;% from the uniform bending stress,
+        <p>KoFEM reads +1.42&nbsp;% from the uniform bending stress,
         and the convergence study shows the difference staying put as the
         mesh is refined: what remains is the flat facets standing in for the
         curved surface, not the mesh size.</p>

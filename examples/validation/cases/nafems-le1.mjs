@@ -30,13 +30,11 @@
 //     the inward normal.
 //
 // Read-out: σyy at D on the mid-plane, z = 0, as a probe placed there by its
-// coordinates reads it: each element's stress at its corner D, averaged over
-// the elements that meet there.
+// coordinates reads it: the stress recovered at D from the elements around
+// it (patch recovery, KOF-532).
 //
-// Tolerance: 3 %. The corner stresses of the few elements at D scatter around
-// the peak, so the read-out lands 1–2 % high on meshes of 100 and 50 mm and
-// settles to a few tenths of a percent at 25 mm (the page's convergence
-// study).
+// Tolerance: 3 %. The read-out is 1.6 % high on meshes of 100 and 50 mm and
+// 0.7 % at 35 mm (the page's convergence study).
 
 import { ellipticMembraneStep } from "../../gallery/step-prism.mjs";
 import { APP_STEEL } from "../lib/recipe.mjs";
