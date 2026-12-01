@@ -9,6 +9,7 @@
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
+import { waitForStore } from "./fixtures/app";
 import type { VolumeModelData } from "../src/workers/solverTypes";
 
 interface StoreWindow {
@@ -28,6 +29,7 @@ interface StoreWindow {
 
 async function openCantilever(page: Page) {
   await page.goto("/app/?example=cantilever-beam");
+  await waitForStore(page);
   await page.waitForFunction(
     () =>
       (window as unknown as StoreWindow).__kofemStore.getState().stepBytes !==

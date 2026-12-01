@@ -1062,7 +1062,7 @@ async function addSupport(page: Page, support: Support): Promise<void> {
     .locator("input")
     .fill(String(support.value));
   await page.getByRole("button", { name: "Apply BC" }).click();
-  await expect(page.getByTestId("panel-title")).toHaveText(/^BC\d+$/);
+  await expect(page.getByTestId("panel-title")).toHaveText(/^Support \d+$/);
   await nameGroup(page, support.name);
 }
 
@@ -1110,7 +1110,7 @@ async function addLoad(page: Page, load: Load): Promise<void> {
       await input(VECTOR_LABELS[load.kind][k]).fill(String(vec[k]));
   }
   await page.getByRole("button", { name: "Apply Load" }).click();
-  await expect(page.getByTestId("panel-title")).toHaveText(/^Load\d+$/);
+  await expect(page.getByTestId("panel-title")).toHaveText(/^Load \d+$/);
   await nameGroup(page, load.name);
 }
 
@@ -1166,7 +1166,7 @@ async function addTie(page: Page, tie: Tie): Promise<void> {
     await page.getByTestId("tie-distance").fill(String(tie.searchDistance));
   }
   await page.getByTestId("apply-tie").click();
-  await expect(page.getByTestId("panel-title")).toHaveText(/^Tie\d+$/);
+  await expect(page.getByTestId("panel-title")).toHaveText(/^Tie \d+$/);
 }
 
 async function solve(page: Page): Promise<void> {

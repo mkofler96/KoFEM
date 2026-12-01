@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Supports and loads can be renamed from their panels (KOF-339): "Fixed end"
-// instead of BC1. The model tree and the panel title follow as the user types,
+// instead of Support 1. The model tree and the panel title follow as the user types,
 // a blank name is refused with a message, and the name is saved with the
 // analysis. (Re-meshing keeps it: example-remesh.spec.ts renames a group
 // before it re-meshes.)
@@ -45,13 +45,13 @@ test("a support and a load are renamed from their panels, and the tree follows",
 
   await bcEntry(page).click();
   const name = page.getByTestId("group-name");
-  await expect(name).toHaveValue("BC1");
+  await expect(name).toHaveValue("Support 1");
   await name.fill("Fixed end");
   await expect(bcEntry(page)).toHaveText("Fixed end");
   await expect(page.getByTestId("panel-title")).toHaveText("Fixed end");
 
   await loadEntry(page).click();
-  await expect(name).toHaveValue("Load1");
+  await expect(name).toHaveValue("Load 1");
   await name.fill("  Tip load ");
   await expect(loadEntry(page)).toHaveText("Tip load");
   await expect(page.getByTestId("panel-title")).toHaveText("Tip load");
@@ -72,11 +72,11 @@ test("a blank name is refused with a message, and the group keeps its name", asy
 
   await name.fill("   ");
   await expect(error).toHaveText(
-    "A name can't be blank. It stays “BC1” until you type one.",
+    "A name can't be blank. It stays “Support 1” until you type one.",
   );
   await expect(name).toHaveAttribute("aria-invalid", "true");
-  await expect(bcEntry(page)).toHaveText("BC1");
-  expect((await groupNames(page)).bc).toEqual(["BC1"]);
+  await expect(bcEntry(page)).toHaveText("Support 1");
+  expect((await groupNames(page)).bc).toEqual(["Support 1"]);
 
   await name.fill("Clamp");
   await expect(error).toHaveCount(0);
