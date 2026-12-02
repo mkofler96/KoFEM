@@ -145,6 +145,10 @@ write the minimal code that makes it pass, then clean up with the suite green.
   prose.
 - When you start work on a Linear issue, move it to **In Progress** before
   writing code. After that, let the GitHub integration manage its status.
+- Read an issue's comments before working on it; the Linear tools do not
+  return them with the issue. A comment starting **Decision recorded in the
+  KoFEM Operations Desk** is the maintainer's decision, the newest one wins,
+  and it overrides an `## Open decisions` section still in the description.
 - Record the evidence as one self-contained review HTML in the Linear
   issue's Resources, where the maintainer reviews it in the Operations Desk.
   Upload it before the PR is opened and reference it from the PR's
