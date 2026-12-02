@@ -6,6 +6,31 @@ import { defineMessages } from "../messages";
 // Studies: adding one, picking its static case, and the mesh refinement study
 // with its settings, progress, verdict and chart.
 export const studiesMessages = defineMessages({
+  // A study's name: its kind and its number among the studies of that kind.
+  staticName: {
+    en: (n: number) => `Static ${n}`,
+    de: (n: number) => `Statisch ${n}`,
+    fr: (n: number) => `Statique ${n}`,
+    it: (n: number) => `Statico ${n}`,
+    es: (n: number) => `Estático ${n}`,
+    pt: (n: number) => `Estático ${n}`,
+  },
+  topOptName: {
+    en: (n: number) => `Optimization ${n}`,
+    de: (n: number) => `Optimierung ${n}`,
+    fr: (n: number) => `Optimisation ${n}`,
+    it: (n: number) => `Ottimizzazione ${n}`,
+    es: (n: number) => `Optimización ${n}`,
+    pt: (n: number) => `Otimização ${n}`,
+  },
+  refinementName: {
+    en: (n: number) => `Mesh refinement ${n}`,
+    de: (n: number) => `Netzverfeinerung ${n}`,
+    fr: (n: number) => `Raffinement du maillage ${n}`,
+    it: (n: number) => `Raffinamento della mesh ${n}`,
+    es: (n: number) => `Refinamiento de malla ${n}`,
+    pt: (n: number) => `Refinamento de malha ${n}`,
+  },
   staticKind: {
     en: "Static",
     de: "Statisch",

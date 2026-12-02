@@ -48,6 +48,8 @@ import { tieMethod, type TieMethod } from "./tie";
 import { restoreInterfaces, type BodyInterface } from "./interfaces";
 import { downloadName } from "./downloadName";
 import type { ViewRepr } from "../store/viewSlice";
+import { tr } from "../i18n/useLocale";
+import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
 
 // ── KoFEM analysis file format (.vtu) ─────────────────────────────────────────
 //
@@ -280,13 +282,11 @@ function encodeVtkBinary(text: string): { b64: string; byteLength: number } {
 function decodeVtkBinary(b64: string): string {
   const bytes = base64ToBytes(b64);
   if (bytes.length < 4)
-    throw new Error(
-      "Invalid analysis file: KoFEM FieldData payload is too short",
-    );
+    throw new Error(tr(fileRefusalMessages).payloadTooShort);
   const len = new DataView(bytes.buffer).getUint32(0, true);
   if (4 + len > bytes.length)
     throw new Error(
-      `Invalid analysis file: KoFEM FieldData header declares ${len} bytes but only ${bytes.length - 4} are present`,
+      tr(fileRefusalMessages).payloadHeader(len, bytes.length - 4),
     );
   return new TextDecoder().decode(bytes.subarray(4, 4 + len));
 }
@@ -342,28 +342,27 @@ function restoredContactResult(
   saved: SavedContactResult,
   nodeIds: Set<number>,
 ): ContactResult {
-  const invalid = (why: string) =>
-    new Error(`Invalid analysis file: the contact result ${why}`);
+  const refuse = tr(fileRefusalMessages);
   if (typeof saved !== "object" || saved === null)
-    throw invalid("is not an object");
+    throw new Error(refuse.contactNotObject);
   const lists = ["nodeIds", "pressure", "gap", "closed", "area"] as const;
   for (const name of lists)
     if (
       !Array.isArray(saved[name]) ||
       !saved[name].every((value) => Number.isFinite(value))
     )
-      throw invalid(`has no list of numbers "${name}"`);
+      throw new Error(refuse.contactNoList(name));
   const count = saved.nodeIds.length;
   for (const name of lists)
     if (saved[name].length !== count)
-      throw invalid(`has ${saved[name].length} ${name} for ${count} nodes`);
+      throw new Error(refuse.contactLength(saved[name].length, name, count));
   const unknown = saved.nodeIds.find((id) => !nodeIds.has(id));
   if (unknown !== undefined)
-    throw invalid(`names node ${unknown}, which the mesh does not have`);
+    throw new Error(refuse.contactUnknownNode(unknown));
   if (saved.closed.some((closed) => closed !== 0 && closed !== 1))
-    throw invalid("marks a node touching with a value other than 0 or 1");
+    throw new Error(refuse.contactClosed);
   if (!Number.isFinite(saved.force) || !Number.isInteger(saved.iterations))
-    throw invalid("has no force or iteration count");
+    throw new Error(refuse.contactNoForce);
   return {
     nodeIds: saved.nodeIds,
     pressure: Float64Array.from(saved.pressure),
@@ -610,8 +609,7 @@ function dataArrayContent(xml: string, name: string): string {
   const match = xml.match(
     new RegExp(`<DataArray[^>]*Name="${name}"[^>]*>([\\s\\S]*?)</DataArray>`),
   );
-  if (!match)
-    throw new Error(`Invalid analysis file: missing DataArray "${name}"`);
+  if (!match) throw new Error(tr(fileRefusalMessages).missingDataArray(name));
   return match[1].trim();
 }
 
@@ -620,9 +618,7 @@ function parseNumbers(text: string, context: string): number[] {
   return text.split(/\s+/).map((token) => {
     const value = Number(token);
     if (Number.isNaN(value) && token !== "NaN")
-      throw new Error(
-        `Invalid analysis file: non-numeric value "${token}" in "${context}"`,
-      );
+      throw new Error(tr(fileRefusalMessages).nonNumeric(token, context));
     return value;
   });
 }
@@ -630,7 +626,7 @@ function parseNumbers(text: string, context: string): number[] {
 function expectLength(actual: number, expected: number, context: string): void {
   if (actual !== expected)
     throw new Error(
-      `Invalid analysis file: "${context}" has ${actual} values, expected ${expected}`,
+      tr(fileRefusalMessages).wrongLength(context, actual, expected),
     );
 }
 
@@ -663,10 +659,7 @@ function checkFaceSizes(value: unknown): void {
         (e as FaceSize).faceIds.every(isPositiveId) &&
         typeof (e as FaceSize).size === "string",
     );
-  if (!valid)
-    throw new Error(
-      'Invalid analysis file: "faceSizes" must list entries of face ids and a size',
-    );
+  if (!valid) throw new Error(tr(fileRefusalMessages).faceSizes);
 }
 
 function checkLargeDeformation(value: unknown): void {
@@ -676,7 +669,7 @@ function checkLargeDeformation(value: unknown): void {
       : undefined;
   if (typeof increments !== "number" || !isLoadIncrementCount(increments))
     throw new Error(
-      `Invalid analysis file: "largeDeformation" must give its load increments, a whole number from 1 to ${MAX_LOAD_INCREMENTS}`,
+      tr(fileRefusalMessages).largeDeformation(MAX_LOAD_INCREMENTS),
     );
 }
 
@@ -689,7 +682,10 @@ function checkYieldStrengths(materials: Record<string, unknown>[]): void {
       !isPositive(material.yieldStrength)
     )
       throw new Error(
-        `Invalid analysis file: material ${String(material.id)} has the yield strength ${JSON.stringify(material.yieldStrength)}, which is not a positive number`,
+        tr(fileRefusalMessages).yieldStrength(
+          String(material.id),
+          JSON.stringify(material.yieldStrength),
+        ),
       );
 }
 
@@ -720,7 +716,10 @@ function checkMaterialLaws(materials: Record<string, unknown>[]): void {
       (material.law === "linearElastic" || !isMaterialLaw(material.law))
     )
       throw new Error(
-        `Invalid analysis file: material ${String(material.id)} has the law ${JSON.stringify(material.law)}; expected "neoHookean", or no law for linear elastic`,
+        tr(fileRefusalMessages).materialLaw(
+          String(material.id),
+          JSON.stringify(material.law),
+        ),
       );
 }
 
@@ -734,10 +733,7 @@ function checkMeshSizes(value: unknown): void {
     sizes.min >= 0 &&
     isSizeTable(sizes.regions) &&
     isSizeTable(sizes.faces);
-  if (!valid)
-    throw new Error(
-      'Invalid analysis file: "meshSizes" must hold max, min, regions and faces sizes',
-    );
+  if (!valid) throw new Error(tr(fileRefusalMessages).meshSizes);
 }
 
 const isVec3 = (value: unknown): boolean =>
@@ -771,9 +767,7 @@ function checkPlaneMesh(value: unknown, properties: Property[]): void {
         Number.isInteger(e.face),
     )
   )
-    throw new Error(
-      'Invalid analysis file: "planeMesh" must be { bodyIds, bases, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }',
-    );
+    throw new Error(tr(fileRefusalMessages).planeMesh);
   for (const id of mesh.bodyIds) {
     const body = properties.find((p) => p.id === id);
     if (
@@ -781,9 +775,7 @@ function checkPlaneMesh(value: unknown, properties: Property[]): void {
       !isPlaneDiscretization(body.discretization) ||
       !body.planeBasis
     )
-      throw new Error(
-        `Invalid analysis file: the 2D mesh of body ${id} needs that body to be 2D, with a basis`,
-      );
+      throw new Error(tr(fileRefusalMessages).planeMeshBody(id));
   }
 }
 
@@ -792,7 +784,7 @@ function checkPlaneResult(value: unknown): void {
     ?.idealisation;
   if (idealisation !== "plane_stress" && idealisation !== "plane_strain")
     throw new Error(
-      `Invalid analysis file: "planeResult.idealisation" must be "plane_stress" or "plane_strain", got ${JSON.stringify(idealisation)}`,
+      tr(fileRefusalMessages).planeResult(JSON.stringify(idealisation)),
     );
 }
 
@@ -800,31 +792,30 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
   const match = xml.match(
     /<DataArray[^>]*Name="KoFEM"[^>]*>([\s\S]*?)<\/DataArray>/,
   );
-  if (!match)
-    throw new Error(
-      'Not a KoFEM analysis file: missing the "KoFEM" FieldData entry — only .vtu files saved by KoFEM can be loaded',
-    );
+  if (!match) throw new Error(tr(fileRefusalMessages).noKofemEntry);
   let raw: unknown;
   try {
     raw = JSON.parse(decodeVtkBinary(match[1].trim()));
   } catch (err) {
-    throw new Error(
-      `Invalid analysis file: KoFEM FieldData is not valid JSON: ${(err as Error).message}`,
-    );
+    throw new Error(tr(fileRefusalMessages).notJson((err as Error).message));
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
-    throw new Error(
-      "Invalid analysis file: KoFEM FieldData is not a JSON object",
-    );
+    throw new Error(tr(fileRefusalMessages).notObject);
   const meta = raw as Record<string, unknown>;
 
   if (meta.format !== ANALYSIS_FILE_FORMAT)
     throw new Error(
-      `Not a KoFEM analysis file: expected format "${ANALYSIS_FILE_FORMAT}", got "${meta.format}"`,
+      tr(fileRefusalMessages).wrongFormat(
+        ANALYSIS_FILE_FORMAT,
+        String(meta.format),
+      ),
     );
   if (meta.version !== ANALYSIS_FILE_VERSION)
     throw new Error(
-      `Unsupported analysis file version ${meta.version} — this build of KoFEM supports version ${ANALYSIS_FILE_VERSION}`,
+      tr(fileRefusalMessages).unsupportedVersion(
+        String(meta.version),
+        ANALYSIS_FILE_VERSION,
+      ),
     );
 
   for (const field of [
@@ -836,24 +827,21 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
   ])
     if (!Array.isArray(meta[field]))
       throw new Error(
-        `Invalid analysis file: "${field}" must be an array, got ${typeof meta[field]}`,
+        tr(fileRefusalMessages).notArray(field, typeof meta[field]),
       );
 
   // A support or load is told apart by its name alone (KOF-339): the Name
   // field refuses a blank one, and so does the file.
-  for (const [field, what] of [
-    ["bcGroups", "support"],
-    ["loadGroups", "load"],
+  const refuse = tr(fileRefusalMessages);
+  for (const [field, noName, blankName] of [
+    ["bcGroups", refuse.supportNoName, refuse.supportBlankName],
+    ["loadGroups", refuse.loadNoName, refuse.loadBlankName],
   ] as const)
     for (const group of meta[field] as Record<string, unknown>[]) {
       if (typeof group.name !== "string")
-        throw new Error(
-          `Invalid analysis file: ${what} ${String(group.id)} has no name`,
-        );
+        throw new Error(noName(String(group.id)));
       if (group.name.trim() === "")
-        throw new Error(
-          `Invalid analysis file: ${what} ${String(group.id)} has a blank name`,
-        );
+        throw new Error(blankName(String(group.id)));
     }
 
   checkYieldStrengths(meta.materials as Record<string, unknown>[]);
@@ -866,16 +854,14 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
   // Ties postdate the first analysis files, so absence is legitimate — but a
   // present entry of the wrong shape is not.
   if (meta.tieGroups !== undefined && !Array.isArray(meta.tieGroups))
-    throw new Error(
-      `Invalid analysis file: "tieGroups" must be an array, got ${typeof meta.tieGroups}`,
-    );
+    throw new Error(refuse.notArray("tieGroups", typeof meta.tieGroups));
   if (meta.contactGroups !== undefined && !Array.isArray(meta.contactGroups))
     throw new Error(
-      `Invalid analysis file: "contactGroups" must be an array, got ${typeof meta.contactGroups}`,
+      refuse.notArray("contactGroups", typeof meta.contactGroups),
     );
   if (meta.couplingGroups !== undefined && !Array.isArray(meta.couplingGroups))
     throw new Error(
-      `Invalid analysis file: "couplingGroups" must be an array, got ${typeof meta.couplingGroups}`,
+      refuse.notArray("couplingGroups", typeof meta.couplingGroups),
     );
   const temperature: unknown = meta.temperature;
   if (
@@ -887,9 +873,7 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
       (temperature as { formula: string }).formula.trim() !== ""
     )
   )
-    throw new Error(
-      `Invalid analysis file: "temperature" must be null or { formula: "…" }, got ${JSON.stringify(temperature)}`,
-    );
+    throw new Error(refuse.temperature(JSON.stringify(temperature)));
 
   // TO settings postdate the first analysis files, so absence is legitimate —
   // but a present block of the wrong shape is not. The numeric fields are the
@@ -902,45 +886,33 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
       topOptRaw === null ||
       Array.isArray(topOptRaw)
     )
-      throw new Error(
-        `Invalid analysis file: "topOpt" must be an object, got ${typeof topOptRaw}`,
-      );
+      throw new Error(refuse.topOptNotObject(typeof topOptRaw));
     const to = topOptRaw as Record<string, unknown>;
     // Legacy: files written before the level-set method carry no `method` — every
     // one of them was a SIMP setup.
     if (to.method === undefined) to.method = "simp";
     if (!TOPOPT_METHODS.includes(to.method as TopOptMethod))
-      throw new Error(
-        `Invalid analysis file: unknown topOpt method "${to.method}"`,
-      );
+      throw new Error(refuse.topOptMethod(String(to.method)));
     if (!TOPOPT_OBJECTIVES.includes(to.objective as TopOptObjective))
-      throw new Error(
-        `Invalid analysis file: unknown topOpt objective "${to.objective}"`,
-      );
+      throw new Error(refuse.topOptObjective(String(to.objective)));
     for (const field of TOPOPT_NUMERIC_FIELDS)
       if (typeof to[field] !== "string")
-        throw new Error(
-          `Invalid analysis file: topOpt.${field} must be a string, got ${typeof to[field]}`,
-        );
+        throw new Error(refuse.topOptString(field, typeof to[field]));
     if (TOPOPT_STRESS_FIELDS.every((field) => to[field] === undefined)) {
       for (const field of TOPOPT_STRESS_FIELDS)
         to[field] = DEFAULT_TOPOPT_SETTINGS[field];
     } else {
       if (typeof to.stressConstraint !== "boolean")
         throw new Error(
-          `Invalid analysis file: topOpt.stressConstraint must be a boolean, got ${typeof to.stressConstraint}`,
+          refuse.topOptStressConstraint(typeof to.stressConstraint),
         );
       for (const field of ["maxStress", "stressP"] as const)
         if (typeof to[field] !== "string")
-          throw new Error(
-            `Invalid analysis file: topOpt.${field} must be a string, got ${typeof to[field]}`,
-          );
+          throw new Error(refuse.topOptString(field, typeof to[field]));
       if (
         !STRESS_AGGREGATIONS.includes(to.stressAggregation as StressAggregation)
       )
-        throw new Error(
-          `Invalid analysis file: unknown topOpt.stressAggregation "${to.stressAggregation}"`,
-        );
+        throw new Error(refuse.topOptAggregation(String(to.stressAggregation)));
     }
   }
 
@@ -949,30 +921,23 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
     meta.elementOrder !== 1 &&
     meta.elementOrder !== 2
   )
-    throw new Error(
-      `Invalid analysis file: "elementOrder" must be 1 or 2, got ${JSON.stringify(meta.elementOrder)}`,
-    );
+    throw new Error(refuse.elementOrder(JSON.stringify(meta.elementOrder)));
   // Legacy: a block in the v0.5.0 / v0.6.0 shape is migrated by parseHandCheck.
   if (meta.handCheck !== undefined)
     meta.handCheck = parseHandCheck(meta.handCheck);
 
-  if (typeof meta.modelName !== "string")
-    throw new Error('Invalid analysis file: "modelName" must be a string');
+  if (typeof meta.modelName !== "string") throw new Error(refuse.modelName);
   // Legacy: the standalone "Mesh" mode was merged into "geometry".
   if (meta.mode === "mesh") meta.mode = "geometry";
   if (!APP_MODES.includes(meta.mode as AppMode))
-    throw new Error(`Invalid analysis file: unknown mode "${meta.mode}"`);
+    throw new Error(refuse.unknownMode(String(meta.mode)));
   if (!VIEW_REPRS.includes(meta.viewRepr as (typeof VIEW_REPRS)[number]))
-    throw new Error(
-      `Invalid analysis file: unknown viewRepr "${meta.viewRepr}"`,
-    );
+    throw new Error(refuse.unknownViewRepr(String(meta.viewRepr)));
   if (!RESULT_TYPES.includes(meta.resultType as ResultType))
-    throw new Error(
-      `Invalid analysis file: unknown resultType "${meta.resultType}"`,
-    );
+    throw new Error(refuse.unknownResultType(String(meta.resultType)));
   for (const t of meta.elementTypes as unknown[])
     if (!ELEMENT_TYPES.includes(t as ElementType))
-      throw new Error(`Invalid analysis file: unknown element type "${t}"`);
+      throw new Error(refuse.unknownElementType(String(t)));
   if (meta.planeMesh !== undefined)
     checkPlaneMesh(meta.planeMesh, meta.properties as Property[]);
   if (meta.planeResult !== undefined) checkPlaneResult(meta.planeResult);
@@ -982,19 +947,14 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
 
 export function parseAnalysisFile(text: string): AnalysisState {
   if (!/<VTKFile[^>]*type="UnstructuredGrid"/.test(text))
-    throw new Error(
-      "Not a KoFEM analysis file: expected a VTK XML UnstructuredGrid (.vtu) document",
-    );
+    throw new Error(tr(fileRefusalMessages).notVtu);
 
   const meta = parseMetadata(text);
 
   const piece = text.match(
     /<Piece[^>]*NumberOfPoints="(\d+)"[^>]*NumberOfCells="(\d+)"/,
   );
-  if (!piece)
-    throw new Error(
-      "Invalid analysis file: missing <Piece> with NumberOfPoints / NumberOfCells",
-    );
+  if (!piece) throw new Error(tr(fileRefusalMessages).noPiece);
   const nPoints = Number(piece[1]);
   const nCells = Number(piece[2]);
 
@@ -1036,15 +996,13 @@ export function parseAnalysisFile(text: string): AnalysisState {
     const end = offsets[c];
     if (end < start || end > connectivity.length)
       throw new Error(
-        `Invalid analysis file: cell ${c} has offset ${end} outside the connectivity array (length ${connectivity.length})`,
+        tr(fileRefusalMessages).cellOffset(c, end, connectivity.length),
       );
     const elNodeIds: number[] = [];
     for (let i = start; i < end; i++) {
       const idx = connectivity[i];
       if (idx < 0 || idx >= nPoints)
-        throw new Error(
-          `Invalid analysis file: cell ${c} references point index ${idx}, but the file has ${nPoints} points`,
-        );
+        throw new Error(tr(fileRefusalMessages).cellPoint(c, idx, nPoints));
       elNodeIds.push(nodeIds[idx]);
     }
     elements.push({

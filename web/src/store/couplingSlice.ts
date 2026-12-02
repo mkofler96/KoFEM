@@ -6,6 +6,8 @@
 
 import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { SliceCreator } from "./modelStore";
+import { tr } from "../i18n/useLocale";
+import { namesMessages } from "../i18n/messages/names";
 import type { Element, Node } from "./geometrySlice";
 import type { CouplingDefinition, CouplingKind } from "../lib/coupling";
 import { ALL_DOFS } from "../lib/coupling";
@@ -85,7 +87,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       s.nodes.push({ id: refNodeId, x: point[0], y: point[1], z: point[2] });
       s.couplingGroups.push({
         id: s.nextCouplingGroupId,
-        name: `Coupling${s.nextCouplingGroupId}`,
+        name: tr(namesMessages).coupling(s.nextCouplingGroupId),
         kind,
         dofs: kind === "kinematic" ? dofs : ALL_DOFS,
         refNodeId,

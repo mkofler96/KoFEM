@@ -12,7 +12,11 @@ import {
   type RefinementFieldErrors,
   type RefinementSettingsInput,
 } from "../../lib/refinementStudy";
-import type { RefinementStudyRun, Study } from "../../store/studySlice";
+import {
+  studyName,
+  type RefinementStudyRun,
+  type Study,
+} from "../../store/studySlice";
 import { useModelStore } from "../../store/modelStore";
 import { resultTypesOf } from "../../lib/resultField";
 import type { ResultType } from "../../store/resultsSlice";
@@ -110,7 +114,7 @@ export function RefinementStudyPanel({
     staticCase === null
       ? text.pickStaticToRefine
       : !allOk && notReady !== undefined
-        ? text.notReady(staticCase.name, notReady[1])
+        ? text.notReady(studyName(text, staticCase), notReady[1])
         : refusal;
   const settingsOk = Object.keys(settingsErrors).length === 0;
 

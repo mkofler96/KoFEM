@@ -9,7 +9,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { bootstrapCantilever } from "./fixtures/cantilever";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, waitForStore } from "./fixtures/app";
 import { fakeImport } from "./fixtures/mesh";
 import { openTree } from "./fixtures/tree";
 import { shellOrderRefusal } from "../src/lib/solve/refusals";
@@ -71,6 +71,7 @@ test("Solve panel refuses element order 2 on a body solved as a shell", async ({
   page,
 }) => {
   await page.goto("/app/?example=cantilever-beam");
+  await waitForStore(page);
   await page.waitForFunction(
     () =>
       (window as unknown as StoreWindow).__kofemStore.getState().stepBytes !==

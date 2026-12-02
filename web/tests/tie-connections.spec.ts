@@ -151,7 +151,7 @@ test("a tie connects two picked surfaces and reports the pairs it welds", async 
 
   const groups = await tieState(page);
   expect(groups).toHaveLength(1);
-  expect(groups[0].name).toBe("Tie1");
+  expect(groups[0].name).toBe("Tie 1");
   expect(groups[0].extent).toBe("region");
   expect(groups[0].searchDistance).toBe(0.6);
   // A new tie joins by constraint unless the user chooses the node-merge.
@@ -161,7 +161,7 @@ test("a tie connects two picked surfaces and reports the pairs it welds", async 
 
   // The card names the connection and the nodes it actually ties — the 3×3
   // interface of the two facing faces.
-  await expect(page.getByTestId("tree-tie-1")).toHaveText("Tie1");
+  await expect(page.getByTestId("tree-tie-1")).toHaveText("Tie 1");
   await expect(page.getByText("within 0.6 mm · 9 tied nodes")).toBeVisible();
 });
 

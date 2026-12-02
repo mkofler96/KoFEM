@@ -101,18 +101,18 @@ describe("a selection on a CAD face is that face", () => {
     const upper = toggleFaceSelection(
       [],
       { nodeIds, axis: "Z", isMax: true, label: "", cadFaceId: 7 },
-      "Face",
+      "face",
     );
     const both = toggleFaceSelection(
       upper,
       { nodeIds, axis: "Z", isMax: false, label: "", cadFaceId: 8 },
-      "Face",
+      "face",
     );
     expect(both.map((f) => f.cadFaceId)).toEqual([7, 8]);
     const again = toggleFaceSelection(
       both,
       { nodeIds, axis: "Z", isMax: true, label: "", cadFaceId: 7 },
-      "Face",
+      "face",
     );
     expect(again.map((f) => f.cadFaceId)).toEqual([8]);
   });

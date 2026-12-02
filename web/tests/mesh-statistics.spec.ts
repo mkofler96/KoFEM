@@ -6,11 +6,13 @@
 // steel bar: 1.00e7 mm³ (10,000 cm³), 78.5 kg.
 
 import { test, expect } from "./coverage";
+import { waitForStore } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 import { openTree } from "./fixtures/tree";
 
 async function openExample(page: Page): Promise<void> {
   await page.goto("/app/?example=axial-bar");
+  await waitForStore(page);
   await expect(
     page.getByRole("button", { name: /Run static solve/ }),
   ).toBeEnabled();

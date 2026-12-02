@@ -7,6 +7,8 @@
 // (useTiePairs).
 
 import type { SliceCreator } from "./modelStore";
+import { tr } from "../i18n/useLocale";
+import { namesMessages } from "../i18n/messages/names";
 import type { TieDefinition, TieExtent, TieMethod } from "../lib/tie";
 import { faceEntry, type BcFaceEntry } from "./boundaryGroups";
 
@@ -84,7 +86,7 @@ export const createTieSlice: SliceCreator<TieSlice> = (set) => ({
         faces.map((face) => faceEntry(face, () => s.nextFaceEntryId++));
       s.tieGroups.push({
         id: s.nextTieGroupId,
-        name: `Tie${s.nextTieGroupId}`,
+        name: tr(namesMessages).tie(s.nextTieGroupId),
         facesA: entries(facesA),
         facesB: entries(facesB),
         extent,

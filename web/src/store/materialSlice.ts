@@ -4,6 +4,8 @@
 // Material slice: material definitions and their CRUD actions.
 
 import type { SliceCreator } from "./modelStore";
+import { tr } from "../i18n/useLocale";
+import { namesMessages } from "../i18n/messages/names";
 import type { MaterialLaw } from "../lib/materialLaw";
 
 export interface Material {
@@ -53,15 +55,18 @@ export function pickMaterialColor(existing: Material[]): string {
 // Canonical unit system: N · mm · MPa · tonne. Steel: E = 210 GPa = 210000 MPa,
 // ρ = 7850 kg/m³ = 7.85e-9 t/mm³. STEP geometry imports in mm, so materials,
 // loads (N), and results (mm, MPa) must share this system to stay consistent.
-export const DEFAULT_MATERIAL: Material = {
-  id: 1,
-  name: "Steel",
-  young: 210000,
-  poisson: 0.3,
-  density: 7.85e-9,
-  law: "linearElastic",
-  color: MATERIAL_PALETTE[0],
-};
+// Named in the language the app speaks when a model starts (KOF-470).
+export function defaultMaterial(): Material {
+  return {
+    id: 1,
+    name: tr(namesMessages).steel,
+    young: 210000,
+    poisson: 0.3,
+    density: 7.85e-9,
+    law: "linearElastic",
+    color: MATERIAL_PALETTE[0],
+  };
+}
 
 export interface MaterialSlice {
   materials: Material[];
@@ -77,7 +82,7 @@ export interface MaterialSlice {
 }
 
 export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
-  materials: [DEFAULT_MATERIAL],
+  materials: [defaultMaterial()],
   nextMatId: 2,
 
   addMaterial: (mat) =>

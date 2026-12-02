@@ -24,6 +24,7 @@ import {
   REACTIONS_ITEM_ID,
 } from "./viewSlice";
 import { tr } from "../i18n/useLocale";
+import type { Locale } from "../i18n/locale";
 import { studiesMessages } from "../i18n/messages/studies";
 import { resultFieldMessages } from "../i18n/messages/results";
 
@@ -32,7 +33,9 @@ export type StudyKind = "static" | "topopt" | "refinement";
 export interface Study {
   id: number;
   kind: StudyKind;
-  name: string;
+  // Its number among the studies of its kind. Studies are not saved, so the
+  // name is built from it where it is shown, in the current language.
+  number: number;
   // Optimization and refinement study: the static study whose supports and
   // loads it works on. Null when that study was deleted — it cannot run then.
   staticId: number | null;
@@ -88,11 +91,19 @@ function drawSection(s: ModelState, section: ResultSection | null): void {
   s.section = section === null ? null : { ...section };
 }
 
-export const STUDY_KIND_LABEL: Record<StudyKind, string> = {
-  static: "Static",
-  topopt: "Optimization",
-  refinement: "Mesh refinement",
-};
+export function studyName(
+  text: (typeof studiesMessages)[Locale],
+  study: Pick<Study, "kind" | "number">,
+): string {
+  switch (study.kind) {
+    case "static":
+      return text.staticName(study.number);
+    case "topopt":
+      return text.topOptName(study.number);
+    case "refinement":
+      return text.refinementName(study.number);
+  }
+}
 
 export function plotLabel(plot: ResultPlot): string {
   if (plot.source === "density") return tr(studiesMessages).density;
@@ -270,16 +281,15 @@ export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
       );
       if (!base)
         throw new Error(
-          `${STUDY_KIND_LABEL[kind]} needs a static study to work on — got ${String(staticId)}`,
+          `A ${kind} study needs a static study to work on — got ${String(staticId)}`,
         );
     }
     const id = get().nextStudyId;
     set((s) => {
-      const n = s.studies.filter((st) => st.kind === kind).length + 1;
       s.studies.push({
         id,
         kind,
-        name: `${STUDY_KIND_LABEL[kind]} ${n}`,
+        number: s.studies.filter((st) => st.kind === kind).length + 1,
         staticId: isDerivedKind(kind) ? (staticId as number) : null,
       });
       s.nextStudyId = id + 1;

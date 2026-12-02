@@ -5,7 +5,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { test, expect } from "./coverage";
-import { gotoApp } from "./fixtures/app";
+import { gotoApp, waitForStore } from "./fixtures/app";
 import { clickViewportAt } from "./fixtures/viewport";
 
 // The first simulation a newcomer runs (KOF-261): the empty workspace offers
@@ -221,6 +221,7 @@ test("the hand check is withheld once the load no longer matches it @pipeline", 
   page,
 }) => {
   await page.goto("/app/?example=cantilever-beam");
+  await waitForStore(page);
   const run = page.getByRole("button", { name: /Run static solve/ });
   await expect(run).toBeEnabled();
   await run.click();
@@ -261,6 +262,7 @@ test("a saved cantilever keeps its element order and hand check", async ({
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kofem-cantilever-"));
 
   await page.goto("/app/?example=cantilever-beam");
+  await waitForStore(page);
   await expect(
     page.getByRole("button", { name: /Run static solve/ }),
   ).toBeEnabled();

@@ -8,7 +8,7 @@ import type {
   NamedLoadGroup,
 } from "../../store/modelStore";
 import { fmt } from "../../lib/modelDisplay";
-import { SELECTION_NOUN } from "../../lib/facePick";
+import { pickName } from "../../lib/facePick";
 import type { PickGeometry } from "../../lib/facePick";
 import { tr } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
@@ -48,7 +48,7 @@ export function toFaceEntries(
   geometry: PickGeometry,
 ) {
   return faces.map((face, i) => ({
-    label: `${SELECTION_NOUN[geometry]} ${existingCount + i + 1}`,
+    label: pickName(geometry, existingCount + i + 1),
     nodeIds: face.nodeIds,
     geometry,
     // A whole CAD face survives a re-mesh (see BcFaceEntry.cadFaceId).

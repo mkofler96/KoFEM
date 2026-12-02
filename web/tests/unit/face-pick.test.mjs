@@ -230,8 +230,8 @@ describe("toggleFaceSelection (#264)", () => {
 
   test("picks accumulate, toggle off and relabel by position", () => {
     // Picking two distinct faces accumulates both.
-    let selection = toggleFaceSelection([], faceA, "Face");
-    selection = toggleFaceSelection(selection, faceB, "Face");
+    let selection = toggleFaceSelection([], faceA, "face");
+    selection = toggleFaceSelection(selection, faceB, "face");
     expect(selection).toHaveLength(2);
     expect(selection[0].label).toBe("Face 1 (3 nodes)");
     expect(selection[1].label).toBe("Face 2 (3 nodes)");
@@ -243,13 +243,13 @@ describe("toggleFaceSelection (#264)", () => {
       isMax: true,
       label: "",
     };
-    selection = toggleFaceSelection(selection, faceAReordered, "Face");
+    selection = toggleFaceSelection(selection, faceAReordered, "face");
     expect(selection).toHaveLength(1);
     expect(new Set(selection[0].nodeIds)).toEqual(new Set(faceB.nodeIds));
     expect(selection[0].label).toBe("Face 1 (3 nodes)");
 
     // Toggling the last remaining face off empties the selection.
-    selection = toggleFaceSelection(selection, faceB, "Face");
+    selection = toggleFaceSelection(selection, faceB, "face");
     expect(selection).toHaveLength(0);
   });
 });
@@ -487,13 +487,13 @@ function clickTwice(mantle, first, second) {
   const selection = toggleFaceSelection(
     [],
     regionPick(mantle, first),
-    "Face",
+    "face",
     mantle.tris[first],
   );
   return toggleFaceSelection(
     selection,
     regionPick(mantle, second),
-    "Face",
+    "face",
     mantle.tris[second],
   );
 }
@@ -565,7 +565,7 @@ describe("deselect a flood-fill region by clicking inside it (KOF-211)", () => {
       toggleFaceSelection(
         [{ ...regionPick(fine, bandA), cadFaceId: 7 }],
         regionPick(fine, bandB),
-        "Face",
+        "face",
         fine.tris[bandB],
       ),
     ).toHaveLength(2);

@@ -11,6 +11,8 @@ import { NotConvergedNotice } from "./NotConvergedNotice";
 import { PreflightChecks } from "./PreflightChecks";
 import { useT } from "../../i18n/useLocale";
 import { optimizeMessages } from "../../i18n/messages/optimize";
+import { studiesMessages } from "../../i18n/messages/studies";
+import { studyName } from "../../store/studySlice";
 import { FailureBanner } from "./FailureBanner";
 import styles from "./Panel.module.css";
 
@@ -80,6 +82,7 @@ export function OptimizePanel({
   // level-set mode, and useTopOpt neither validates nor sends it there.
   const stressOn = !levelSet && stressConstraint;
   const text = useT(optimizeMessages);
+  const studyText = useT(studiesMessages);
   const {
     optimize,
     cancel,
@@ -96,7 +99,9 @@ export function OptimizePanel({
   const checks: [boolean, string][] = [
     [
       staticCase !== null,
-      staticCase ? text.staticCase(staticCase.name) : text.noStaticCase,
+      staticCase
+        ? text.staticCase(studyName(studyText, staticCase))
+        : text.noStaticCase,
     ],
     ...modelChecks,
   ];

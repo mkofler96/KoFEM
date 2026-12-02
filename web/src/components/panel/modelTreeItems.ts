@@ -8,7 +8,9 @@ import {
   meshSizesChanged,
   suppressionMismatch,
 } from "../../store/geometrySlice";
-import { plotLabel } from "../../store/studySlice";
+import { plotLabel, studyName } from "../../store/studySlice";
+import { studiesMessages } from "../../i18n/messages/studies";
+import { geometryMessages } from "../../i18n/messages/geometry";
 import {
   interfaceLabel,
   isInterfaceActive,
@@ -68,6 +70,8 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     s.nodes.length > 0 ? meshKind(s.elements) : null,
   );
   const text = useT(shellMessages);
+  const studyText = useT(studiesMessages);
+  const geometryText = useT(geometryMessages);
   const intl = useIntlTag();
   const meshOutOfDate = useMeshOutOfDate();
   const studies = useModelStore((s) => s.studies);
@@ -96,7 +100,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
                 {
                   kind: "body",
                   id: body,
-                  label: `Body ${body}`,
+                  label: geometryText.bodyName(body),
                   color: colorOf(regions[0].materialId),
                   detail: unconfirmed
                     ? chooseMaterial
@@ -110,7 +114,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
               {
                 kind: "body",
                 id: body,
-                label: `Body ${body}`,
+                label: geometryText.bodyName(body),
                 detail: unconfirmed
                   ? chooseMaterial
                   : floating
@@ -121,7 +125,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
               ...regions.map((r, k): TreeItem => ({
                 kind: "region",
                 id: r.id,
-                label: `Region ${k + 1}`,
+                label: geometryText.regionName(k + 1),
                 color: colorOf(r.materialId),
                 detail: r.materialUnconfirmed ? chooseMaterial : undefined,
                 solidIds: [r.id],
@@ -231,7 +235,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
       studies: studies.map((st) => ({
         kind: "study" as const,
         id: st.id,
-        label: st.name,
+        label: studyName(studyText, st),
       })),
       // A plot's section cut follows it, indented (a result output of it).
       // The reactions output follows the plots.
@@ -279,6 +283,8 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     resultPlots,
     showReactions,
     text,
+    studyText,
+    geometryText,
     intl,
   ]);
 }

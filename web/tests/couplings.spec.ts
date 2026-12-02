@@ -143,7 +143,7 @@ test("a coupling idealises a picked surface to a reference point", async ({
 
   const { couplingGroups, nodes } = await state(page);
   expect(couplingGroups).toHaveLength(1);
-  expect(couplingGroups[0].name).toBe("Coupling1");
+  expect(couplingGroups[0].name).toBe("Coupling 1");
   expect(couplingGroups[0].kind).toBe("kinematic");
   expect(couplingGroups[0].dofs).toEqual([0, 1, 2]);
   expect(couplingGroups[0].point).toEqual([10, 2, 2]);
@@ -155,7 +155,7 @@ test("a coupling idealises a picked surface to a reference point", async ({
   expect([refNode?.x, refNode?.y, refNode?.z]).toEqual([10, 2, 2]);
   expect(nodes).toHaveLength(model.nodes.length + 1);
 
-  await expect(page.getByTestId("tree-coupling-1")).toHaveText("Coupling1");
+  await expect(page.getByTestId("tree-coupling-1")).toHaveText("Coupling 1");
   await expect(
     page.getByText(/kinematic · Ux, Uy, Uz · 9 nodes/),
   ).toBeVisible();

@@ -250,7 +250,7 @@ test("a load out of the plane warns on its card and refuses the solve, until it 
   await supportAndPull(page, THICKNESS, ["0", "0", "500"]);
 
   const outOfPlane =
-    'Load "Load1": Fz = 500 N is out of the 2D plane. Set it to 0.';
+    'Load "Load 1": Fz = 500 N is out of the 2D plane. Set it to 0.';
   await page.locator('[data-testid^="tree-load-"]').click();
   const warning = page.getByTestId("group-plane-warning");
   await expect(warning).toHaveText(outOfPlane);

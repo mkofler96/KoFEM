@@ -52,12 +52,15 @@ test("hovering a support shows its delete button, which deletes only that suppor
   await expect(bcDelete(page)).toHaveCSS("opacity", "0");
   await bcEntry(page).hover();
   await expect(bcDelete(page)).toHaveCSS("opacity", "1");
-  await expect(bcDelete(page)).toHaveAttribute("aria-label", "Delete BC1");
+  await expect(bcDelete(page)).toHaveAttribute(
+    "aria-label",
+    "Delete Support 1",
+  );
 
   await bcDelete(page).click();
   await confirmDelete(page);
   await expect(bcEntry(page)).toHaveCount(0);
-  await expect(loadEntry(page)).toHaveText("Load1");
+  await expect(loadEntry(page)).toHaveText("Load 1");
   expect(await groupIds(page)).toEqual({ bc: [], load: [loadId] });
 });
 
@@ -88,7 +91,7 @@ test("deleting the open entry sends the panel back to Add", async ({
 }) => {
   await bootstrapCantilever(page);
   await loadEntry(page).click();
-  await expect(page.getByTestId("panel-title")).toHaveText("Load1");
+  await expect(page.getByTestId("panel-title")).toHaveText("Load 1");
 
   await loadEntry(page).hover();
   await page.locator('[data-testid^="tree-delete-load-"]').click();
@@ -106,17 +109,17 @@ test("a delete asks first, and Cancel keeps the support", async ({ page }) => {
   await bcDelete(page).click();
 
   const dialog = confirmDialog(page);
-  await expect(dialog).toHaveAccessibleName("Delete BC1?");
+  await expect(dialog).toHaveAccessibleName("Delete Support 1?");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(bcEntry(page)).toHaveText("BC1");
+  await expect(bcEntry(page)).toHaveText("Support 1");
 
   // Escape cancels too.
   await bcEntry(page).hover();
   await bcDelete(page).click();
   await page.keyboard.press("Escape");
   await expect(confirmDialog(page)).toHaveCount(0);
-  await expect(bcEntry(page)).toHaveText("BC1");
+  await expect(bcEntry(page)).toHaveText("Support 1");
 });
 
 test("ticking Don't ask again deletes without asking for the rest of the session", async ({
@@ -148,7 +151,7 @@ test("deleting from the panel asks too", async ({ page }) => {
   await bootstrapCantilever(page);
   await bcEntry(page).click();
   await page.getByTitle("Delete BC").click();
-  await expect(confirmDialog(page)).toHaveAccessibleName("Delete BC1?");
+  await expect(confirmDialog(page)).toHaveAccessibleName("Delete Support 1?");
   await confirmDelete(page);
   await expect(bcEntry(page)).toHaveCount(0);
 });

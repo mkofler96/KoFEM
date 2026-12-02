@@ -3,7 +3,6 @@
 
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
 import "./reducedMotion.css";
 import { LanguageNotLoaded } from "./components/LanguageNotLoaded";
 import { loadLocale } from "./i18n/loadLocale";
@@ -31,18 +30,22 @@ import {
 
 // The workspace renders once its language has arrived, so it never shows
 // English first. A language that cannot be fetched is reported as such; the
-// workspace does not open in English in its place (KOF-471).
+// workspace does not open in English in its place (KOF-471). The workspace's
+// modules load after it too: the model store names its default material
+// when it is created (KOF-470).
 const container = document.getElementById("root");
 if (!container) throw new Error("app/index.html has no #root element");
 const root = ReactDOM.createRoot(container);
 const { locale } = useLocaleStore.getState();
 loadLocale(locale).then(
-  () =>
+  async () => {
+    const { default: App } = await import("./App");
     root.render(
       <React.StrictMode>
         <App />
       </React.StrictMode>,
-    ),
+    );
+  },
   (err: unknown) => {
     console.error(err);
     root.render(<LanguageNotLoaded language={LOCALE_NAMES[locale]} />);

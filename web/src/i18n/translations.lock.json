@@ -1559,6 +1559,550 @@
     "es": "7d295bccfd64",
     "pt": "047b671e442d"
   },
+  "fileRefusals.ts:fileRefusalMessages.cellOffset": {
+    "en": "d220e13c5ccb",
+    "de": "2072978494f7",
+    "fr": "25dcabbbb8d8",
+    "it": "de26d6d77ded",
+    "es": "be58cb89e779",
+    "pt": "b9ad95cfda3f"
+  },
+  "fileRefusals.ts:fileRefusalMessages.cellPoint": {
+    "en": "4c3eb4d85493",
+    "de": "d187ad543005",
+    "fr": "610430b0e556",
+    "it": "a50ecce9873a",
+    "es": "f2e2575638c2",
+    "pt": "69027ff449be"
+  },
+  "fileRefusals.ts:fileRefusalMessages.contactClosed": {
+    "en": "cfc09b2eef8a",
+    "de": "1b42fc62a3bd",
+    "fr": "9194a7f69cab",
+    "it": "237019bb53bd",
+    "es": "fea2d7c1dc87",
+    "pt": "c76a37b8f195"
+  },
+  "fileRefusals.ts:fileRefusalMessages.contactLength": {
+    "en": "5ca3f2f75fb1",
+    "de": "b56fbe126460",
+    "fr": "57a159e651a3",
+    "it": "1f77f5abdb17",
+    "es": "b0c19129a9b8",
+    "pt": "a5f1a21f9877"
+  },
+  "fileRefusals.ts:fileRefusalMessages.contactNoForce": {
+    "en": "409d679782ec",
+    "de": "4620cc168ed4",
+    "fr": "a777fbdadd4c",
+    "it": "5b310810cd2a",
+    "es": "bcab3c8e5ee7",
+    "pt": "0057435be1f1"
+  },
+  "fileRefusals.ts:fileRefusalMessages.contactNoList": {
+    "en": "cf93defe57ee",
+    "de": "af56cb0a83ed",
+    "fr": "1b6ef2355257",
+    "it": "8ee9ea16e70a",
+    "es": "56ed0a5a4963",
+    "pt": "0a1999f9556c"
+  },
+  "fileRefusals.ts:fileRefusalMessages.contactNotObject": {
+    "en": "6d79d58f8b10",
+    "de": "bcd281772d2d",
+    "fr": "95c1f3266657",
+    "it": "e67057d5a6b7",
+    "es": "e8264578da23",
+    "pt": "3758e8f148c1"
+  },
+  "fileRefusals.ts:fileRefusalMessages.contactUnknownNode": {
+    "en": "b2324fb1a00a",
+    "de": "006d2ef08dd3",
+    "fr": "c04277e822dd",
+    "it": "d7128abb5bb1",
+    "es": "1d0df194b09c",
+    "pt": "9d52c160df28"
+  },
+  "fileRefusals.ts:fileRefusalMessages.elementOrder": {
+    "en": "d166cd425f02",
+    "de": "a9a2756d423a",
+    "fr": "40b4f0e820c5",
+    "it": "5c103b1775f9",
+    "es": "902a1da62d01",
+    "pt": "6464ab9527b4"
+  },
+  "fileRefusals.ts:fileRefusalMessages.faceSizes": {
+    "en": "c43e2070b310",
+    "de": "92cdb4fdd00a",
+    "fr": "9753f63220ce",
+    "it": "591bffeef8f7",
+    "es": "48d3118d030b",
+    "pt": "4580f029e012"
+  },
+  "fileRefusals.ts:fileRefusalMessages.interfaceCount": {
+    "en": "8b3831edd459",
+    "de": "b87f6e346401",
+    "fr": "a97551b1c728",
+    "it": "c4a0875284ab",
+    "es": "c8daba0252f5",
+    "pt": "ed63d4aade75"
+  },
+  "fileRefusals.ts:fileRefusalMessages.interfaceMismatch": {
+    "en": "bea3254fd15b",
+    "de": "910e8c3ddb07",
+    "fr": "a495573b726d",
+    "it": "1882f1570a32",
+    "es": "c5f04552ae5e",
+    "pt": "958ab3904bc1"
+  },
+  "fileRefusals.ts:fileRefusalMessages.interfaceNotObject": {
+    "en": "a53b930b0d13",
+    "de": "95422008f90a",
+    "fr": "5383b9c83a48",
+    "it": "e4ed614440cd",
+    "es": "4dba49dbe10f",
+    "pt": "0029fdfffb1d"
+  },
+  "fileRefusals.ts:fileRefusalMessages.interfaceType": {
+    "en": "303110d53bdf",
+    "de": "2bacb15e50db",
+    "fr": "128bfd8fb0b5",
+    "it": "8edf8b705df5",
+    "es": "52838bf55994",
+    "pt": "1fef613bf9e4"
+  },
+  "fileRefusals.ts:fileRefusalMessages.interfacesNoCadIds": {
+    "en": "8cb3f88bc9b4",
+    "de": "9517f7cd7df1",
+    "fr": "14036e4fb116",
+    "it": "f4690acb037f",
+    "es": "99b9f99e575c",
+    "pt": "dd469213f015"
+  },
+  "fileRefusals.ts:fileRefusalMessages.largeDeformation": {
+    "en": "a2b4b1dbcc40",
+    "de": "48029a1173cd",
+    "fr": "8f4a527643a8",
+    "it": "f76ea5645329",
+    "es": "3a89dabd7484",
+    "pt": "4fd6598573b1"
+  },
+  "fileRefusals.ts:fileRefusalMessages.loadBlankName": {
+    "en": "52d342a717dc",
+    "de": "7b48918d9080",
+    "fr": "46e05c3f7e80",
+    "it": "a8e5e1739255",
+    "es": "3c0241ee60f9",
+    "pt": "d9c993bad229"
+  },
+  "fileRefusals.ts:fileRefusalMessages.loadNoName": {
+    "en": "c494e1ca6e3b",
+    "de": "078db61b132d",
+    "fr": "746722d06eb1",
+    "it": "c05678595dae",
+    "es": "538b445752a1",
+    "pt": "f2af3addbeed"
+  },
+  "fileRefusals.ts:fileRefusalMessages.manifestCad": {
+    "en": "0f3cdb6b1e7e",
+    "de": "1df6c0220cb0",
+    "fr": "c2702f6e5ff9",
+    "it": "27a364b370e7",
+    "es": "436ea1cb15e4",
+    "pt": "b0214fe428da"
+  },
+  "fileRefusals.ts:fileRefusalMessages.manifestEntry": {
+    "en": "213e0bd5a7cf",
+    "de": "f4cb7feb6c0d",
+    "fr": "b9c33640c6a7",
+    "it": "0011a2c13254",
+    "es": "ac2fdf31b46c",
+    "pt": "146cdafaddd8"
+  },
+  "fileRefusals.ts:fileRefusalMessages.manifestNotBoolean": {
+    "en": "07f92cf5d09e",
+    "de": "46cd6449e22a",
+    "fr": "d0bc35be03a2",
+    "it": "b3a178fce846",
+    "es": "66212f238a19",
+    "pt": "ee7a57be50bb"
+  },
+  "fileRefusals.ts:fileRefusalMessages.manifestNotDate": {
+    "en": "1ef676c4e93c",
+    "de": "e2deda9c2996",
+    "fr": "845c1750561e",
+    "it": "b84a8d5f2fe2",
+    "es": "105f75305a1f",
+    "pt": "abe65ba3b159"
+  },
+  "fileRefusals.ts:fileRefusalMessages.manifestNotJson": {
+    "en": "444342615879",
+    "de": "2f316dff3e25",
+    "fr": "68de5e34fce5",
+    "it": "6fbb68ad973f",
+    "es": "03c9586bb80a",
+    "pt": "9d3cfb92143a"
+  },
+  "fileRefusals.ts:fileRefusalMessages.manifestNotObject": {
+    "en": "e0606760c2ff",
+    "de": "71ca01dbed98",
+    "fr": "cdcc4946b0c0",
+    "it": "b85d10fdea34",
+    "es": "8d41368d211d",
+    "pt": "b85f2a6c141f"
+  },
+  "fileRefusals.ts:fileRefusalMessages.manifestNotStep": {
+    "en": "7c08d2f06249",
+    "de": "229268bdd425",
+    "fr": "fb0e71df09a1",
+    "it": "615dc4a66d16",
+    "es": "c65e3b783961",
+    "pt": "dc97244a9df9"
+  },
+  "fileRefusals.ts:fileRefusalMessages.manifestNotText": {
+    "en": "b52ae1ad7515",
+    "de": "00e552d9c90c",
+    "fr": "2a1070fd0a9f",
+    "it": "adcfafd3047c",
+    "es": "69dace84924c",
+    "pt": "e391a85fc522"
+  },
+  "fileRefusals.ts:fileRefusalMessages.manifestNotTextOrNull": {
+    "en": "a78f62174c36",
+    "de": "b0b011defacc",
+    "fr": "4524725cd839",
+    "it": "ba7aee647a36",
+    "es": "9e5be76f2e1b",
+    "pt": "be3cd9577236"
+  },
+  "fileRefusals.ts:fileRefusalMessages.materialLaw": {
+    "en": "042e2a6270d1",
+    "de": "7ab17e9f6c74",
+    "fr": "c39ebe7e4cdc",
+    "it": "fafc736d5a93",
+    "es": "84fc85b06d4b",
+    "pt": "cf66b5eef66b"
+  },
+  "fileRefusals.ts:fileRefusalMessages.meshSizes": {
+    "en": "48ad04737c4c",
+    "de": "887d6fac1d06",
+    "fr": "17d444a82514",
+    "it": "c4beaafb272b",
+    "es": "747a50961119",
+    "pt": "ef7603eb3bcf"
+  },
+  "fileRefusals.ts:fileRefusalMessages.missingDataArray": {
+    "en": "74882ed2e304",
+    "de": "c3c8b01ed75d",
+    "fr": "50c0a87e83ff",
+    "it": "b08c463a4b66",
+    "es": "c572bb38440c",
+    "pt": "ddbddfe83a2a"
+  },
+  "fileRefusals.ts:fileRefusalMessages.modelName": {
+    "en": "9ec113c04f0d",
+    "de": "9d1d242bbeac",
+    "fr": "bbce0fcd5be3",
+    "it": "3cda80d0c9aa",
+    "es": "b82454ee3175",
+    "pt": "d3b0bf744127"
+  },
+  "fileRefusals.ts:fileRefusalMessages.noKofemEntry": {
+    "en": "2e95ed02afe6",
+    "de": "41f779ffd53f",
+    "fr": "7169f8800843",
+    "it": "7e51973d3595",
+    "es": "d3b1a79fe9a3",
+    "pt": "7813d4f5cb35"
+  },
+  "fileRefusals.ts:fileRefusalMessages.noPiece": {
+    "en": "ca7dd782530e",
+    "de": "ccd90729646e",
+    "fr": "c8cb44987119",
+    "it": "b00172d13b1a",
+    "es": "5cfdd24382ea",
+    "pt": "e324598e12b1"
+  },
+  "fileRefusals.ts:fileRefusalMessages.nonNumeric": {
+    "en": "2b038f342f2f",
+    "de": "0a9976b5abf2",
+    "fr": "c209741c34b5",
+    "it": "b1782350693f",
+    "es": "bdec7b05c10d",
+    "pt": "28fc5528fe27"
+  },
+  "fileRefusals.ts:fileRefusalMessages.notArray": {
+    "en": "0185c152b069",
+    "de": "5146deb7d746",
+    "fr": "dee45caf865d",
+    "it": "a6ef9378c139",
+    "es": "7116bc1a133b",
+    "pt": "677ec839d662"
+  },
+  "fileRefusals.ts:fileRefusalMessages.notJson": {
+    "en": "00d70c264513",
+    "de": "daf81db4ab94",
+    "fr": "b68fa4006309",
+    "it": "90a0b92e4d29",
+    "es": "c8932fd836e7",
+    "pt": "d5c368c090f7"
+  },
+  "fileRefusals.ts:fileRefusalMessages.notObject": {
+    "en": "d9c9bf89aa10",
+    "de": "89d51c6047f8",
+    "fr": "ff2e6aba80e6",
+    "it": "68768f8deb23",
+    "es": "e3f746aa44d3",
+    "pt": "78304d9416e0"
+  },
+  "fileRefusals.ts:fileRefusalMessages.notVtu": {
+    "en": "f4933f3e3b87",
+    "de": "9600d8ab0895",
+    "fr": "3be56e1738fd",
+    "it": "420c6672a7f5",
+    "es": "6890f331d644",
+    "pt": "4e51e33d97b9"
+  },
+  "fileRefusals.ts:fileRefusalMessages.payloadHeader": {
+    "en": "6308a54e0e61",
+    "de": "11ad916e9d0c",
+    "fr": "3397bfa47b54",
+    "it": "2afd2e0cc8c8",
+    "es": "944fd17c4df6",
+    "pt": "353d25ba762d"
+  },
+  "fileRefusals.ts:fileRefusalMessages.payloadTooShort": {
+    "en": "0c96578ee91f",
+    "de": "fba49b1ecf9b",
+    "fr": "9fe5aa195f6d",
+    "it": "1f9956c2f8f9",
+    "es": "a2d798a5401b",
+    "pt": "43fe15a50335"
+  },
+  "fileRefusals.ts:fileRefusalMessages.planeMesh": {
+    "en": "a4238f53dafd",
+    "de": "5eb75065a452",
+    "fr": "8d121f0c7ed7",
+    "it": "d88018067c04",
+    "es": "218aa1e66e61",
+    "pt": "4f397c53cfa4"
+  },
+  "fileRefusals.ts:fileRefusalMessages.planeMeshBody": {
+    "en": "b5a203339bd5",
+    "de": "3dbee0cd42c9",
+    "fr": "2be545fdd982",
+    "it": "642a9c0125e5",
+    "es": "1bf0ca80e1da",
+    "pt": "7544f948e3ab"
+  },
+  "fileRefusals.ts:fileRefusalMessages.planeResult": {
+    "en": "d956371585ac",
+    "de": "f50e4cd3a426",
+    "fr": "9205e194b8d1",
+    "it": "d4496bd601c4",
+    "es": "922c72fd6aa7",
+    "pt": "c8691e9a6bc4"
+  },
+  "fileRefusals.ts:fileRefusalMessages.reportAnalysisInvalid": {
+    "en": "61acd5da6aeb",
+    "de": "fac32ddf9d9c",
+    "fr": "1578d4d935ba",
+    "it": "b4b9ec62e009",
+    "es": "0c3bf07d568f",
+    "pt": "0801b7d5dd9f"
+  },
+  "fileRefusals.ts:fileRefusalMessages.reportCadEmpty": {
+    "en": "78778827899f",
+    "de": "5ff46177bc46",
+    "fr": "d7250cb2631d",
+    "it": "b368ceefc05a",
+    "es": "fcdc91d411ba",
+    "pt": "373cdf44df6e"
+  },
+  "fileRefusals.ts:fileRefusalMessages.reportExtraFiles": {
+    "en": "cc65ac6bddbe",
+    "de": "a90b23d23fa2",
+    "fr": "b816fa58bef8",
+    "it": "6efd68b1dd36",
+    "es": "a53fdfd88b40",
+    "pt": "3000bf7f5839"
+  },
+  "fileRefusals.ts:fileRefusalMessages.reportMissing": {
+    "en": "edeb8ce69958",
+    "de": "4bb728a5a1a3",
+    "fr": "f3193fbee321",
+    "it": "64a26c9664f4",
+    "es": "62a76fac8e68",
+    "pt": "2ef1842da1b3"
+  },
+  "fileRefusals.ts:fileRefusalMessages.reportNoManifest": {
+    "en": "9e6bd3927cfa",
+    "de": "8d71dde54bde",
+    "fr": "bf0ab38f00b0",
+    "it": "0219d05c809e",
+    "es": "58d58a135997",
+    "pt": "df88530ad509"
+  },
+  "fileRefusals.ts:fileRefusalMessages.reportUnreadable": {
+    "en": "53f37ef1c6d0",
+    "de": "bcdd43d27085",
+    "fr": "ded41b0b6df7",
+    "it": "66dda2e7d1af",
+    "es": "20eb5e034b0b",
+    "pt": "b8f707f1473c"
+  },
+  "fileRefusals.ts:fileRefusalMessages.reportVersion": {
+    "en": "9463980c5585",
+    "de": "71076024a43b",
+    "fr": "2a2abd809272",
+    "it": "a4823144b3f8",
+    "es": "d912bceea5ca",
+    "pt": "e543816adea5"
+  },
+  "fileRefusals.ts:fileRefusalMessages.reportWrongFormat": {
+    "en": "673b1b922787",
+    "de": "6890a3604cb9",
+    "fr": "f34284ff494c",
+    "it": "410c17ee2cbb",
+    "es": "6ce861c469fc",
+    "pt": "f85bc7cf13b4"
+  },
+  "fileRefusals.ts:fileRefusalMessages.supportBlankName": {
+    "en": "62ea4a88aff3",
+    "de": "436f4fdce8ff",
+    "fr": "7fabb3c75534",
+    "it": "310734ac6d01",
+    "es": "b3c9b8e17fa1",
+    "pt": "605b76a2c410"
+  },
+  "fileRefusals.ts:fileRefusalMessages.supportNoName": {
+    "en": "18464f284b03",
+    "de": "4bc2bb183a8c",
+    "fr": "9ac01a24ede5",
+    "it": "ffa0e4363267",
+    "es": "2d3f4fa55c94",
+    "pt": "b6fa5af70c1b"
+  },
+  "fileRefusals.ts:fileRefusalMessages.temperature": {
+    "en": "59a828c4aaa0",
+    "de": "44a2d12a8c5b",
+    "fr": "3fdc6a5541d7",
+    "it": "1d7c93075d05",
+    "es": "1090e149b3d0",
+    "pt": "a143d1523d94"
+  },
+  "fileRefusals.ts:fileRefusalMessages.topOptAggregation": {
+    "en": "72c0015cae02",
+    "de": "abb687bb03bb",
+    "fr": "29dbd80ba21e",
+    "it": "a8932c8973c7",
+    "es": "253ba5b07e72",
+    "pt": "5097a0248ae6"
+  },
+  "fileRefusals.ts:fileRefusalMessages.topOptMethod": {
+    "en": "26096cb0ea15",
+    "de": "9a744b32ea10",
+    "fr": "aecb75644673",
+    "it": "195ae35c1ed5",
+    "es": "8cf5ed7ed3fd",
+    "pt": "9589f7be834f"
+  },
+  "fileRefusals.ts:fileRefusalMessages.topOptNotObject": {
+    "en": "9976e309fe4b",
+    "de": "ac86b292737d",
+    "fr": "129f8e1ba161",
+    "it": "45755af5c48e",
+    "es": "6491bae3f892",
+    "pt": "cfeaf365c97d"
+  },
+  "fileRefusals.ts:fileRefusalMessages.topOptObjective": {
+    "en": "09a3021fe698",
+    "de": "c60873020794",
+    "fr": "eaa1028a8a98",
+    "it": "a04fdbe92abe",
+    "es": "6acdc445390a",
+    "pt": "77acc53f9d9a"
+  },
+  "fileRefusals.ts:fileRefusalMessages.topOptStressConstraint": {
+    "en": "3fbf3735a366",
+    "de": "acd2bf2c67fe",
+    "fr": "15a9a3aaa77e",
+    "it": "a74b0cfb4a93",
+    "es": "cf3f374debd9",
+    "pt": "00cffba38cb7"
+  },
+  "fileRefusals.ts:fileRefusalMessages.topOptString": {
+    "en": "fde0c8ae9836",
+    "de": "a45d56caabaa",
+    "fr": "5321b3dfe9ac",
+    "it": "6d565d932ac0",
+    "es": "5615b23a7529",
+    "pt": "50ce7c2bc2a8"
+  },
+  "fileRefusals.ts:fileRefusalMessages.unknownElementType": {
+    "en": "ff3a51972d9d",
+    "de": "e4ca0142d0b2",
+    "fr": "558d16206ec4",
+    "it": "0d42af59a303",
+    "es": "512f1012ce35",
+    "pt": "0cd3815cd762"
+  },
+  "fileRefusals.ts:fileRefusalMessages.unknownMode": {
+    "en": "6889a17c4255",
+    "de": "dd7838a88d6e",
+    "fr": "53811335f37c",
+    "it": "dc69c06f6734",
+    "es": "4d69df25eeb9",
+    "pt": "a8416f38c391"
+  },
+  "fileRefusals.ts:fileRefusalMessages.unknownResultType": {
+    "en": "2a87c7bc95a0",
+    "de": "4b2c32760e8d",
+    "fr": "7a213c25c1c1",
+    "it": "d263668aa830",
+    "es": "02de0e79397f",
+    "pt": "f4b1c7ec1b72"
+  },
+  "fileRefusals.ts:fileRefusalMessages.unknownViewRepr": {
+    "en": "27e21b872d89",
+    "de": "7e5252398241",
+    "fr": "aa26d75085d1",
+    "it": "3939f098f391",
+    "es": "34a4d1f87f1c",
+    "pt": "100eadbd2d08"
+  },
+  "fileRefusals.ts:fileRefusalMessages.unsupportedVersion": {
+    "en": "43ccf7a28759",
+    "de": "1b0d013b7bbd",
+    "fr": "0b21c18340e6",
+    "it": "5663aa0a70e4",
+    "es": "d8139609e875",
+    "pt": "b2b2db225e9b"
+  },
+  "fileRefusals.ts:fileRefusalMessages.wrongFormat": {
+    "en": "2aed5b0affbd",
+    "de": "cfe5dffd7113",
+    "fr": "ccaf3057a59d",
+    "it": "045c744f22ec",
+    "es": "ec525b2b3c9e",
+    "pt": "b28c27278cd1"
+  },
+  "fileRefusals.ts:fileRefusalMessages.wrongLength": {
+    "en": "dcb5406fb089",
+    "de": "e14265a2253b",
+    "fr": "fdd2ac380068",
+    "it": "14a6047b1090",
+    "es": "7202286c85db",
+    "pt": "0c42a91d3522"
+  },
+  "fileRefusals.ts:fileRefusalMessages.yieldStrength": {
+    "en": "2bcf8ecd0c37",
+    "de": "ceb843b886a7",
+    "fr": "91f4e776619f",
+    "it": "d5658302cffc",
+    "es": "54359952ba2c",
+    "pt": "10241c56d103"
+  },
   "geometry.ts:geometryMessages.addGeometry": {
     "en": "f0b01cdd9adb",
     "de": "3d25610402fc",
@@ -2542,6 +3086,198 @@
     "it": "af178ec39338",
     "es": "7a892574db9e",
     "pt": "326dde216520"
+  },
+  "handCheck.ts:handCheckMessages.angleOfTwist": {
+    "en": "735c3bdf23f6",
+    "de": "d02be46b5823",
+    "fr": "4b987d840c7c",
+    "it": "d5f3f7221838",
+    "es": "1e814c446cb6",
+    "pt": "50748a339f2e"
+  },
+  "handCheck.ts:handCheckMessages.axialStressA": {
+    "en": "34fa39587848",
+    "de": "4f61c252f8af",
+    "fr": "70944158c535",
+    "it": "a4ce0aca3fee",
+    "es": "4b9709aefd73",
+    "pt": "bd21df95e226"
+  },
+  "handCheck.ts:handCheckMessages.axialStressD": {
+    "en": "7b85e1923e15",
+    "de": "4347e84994a5",
+    "fr": "d67acf628ae4",
+    "it": "7c58e6e44a3a",
+    "es": "52fccaf7fa15",
+    "pt": "a5017ac8f6e0"
+  },
+  "handCheck.ts:handCheckMessages.boreRadialDisplacement": {
+    "en": "c660042205c9",
+    "de": "07b8d29ed766",
+    "fr": "2abda4e25094",
+    "it": "2447495236a8",
+    "es": "132ef2107052",
+    "pt": "e4b3683ba4a9"
+  },
+  "handCheck.ts:handCheckMessages.deflectionC": {
+    "en": "83f90f727839",
+    "de": "edcca626b945",
+    "fr": "3bd0cdafa9a2",
+    "it": "503217a8fac2",
+    "es": "56041a0c7e83",
+    "pt": "e32b85c66d81"
+  },
+  "handCheck.ts:handCheckMessages.deflectionM": {
+    "en": "79cd50736e8d",
+    "de": "a4a75c4027c7",
+    "fr": "051f10dea8c8",
+    "it": "e41746c14778",
+    "es": "3e4156b981e3",
+    "pt": "01b88e9d0ce7"
+  },
+  "handCheck.ts:handCheckMessages.directStressA": {
+    "en": "6bad93eb5fd5",
+    "de": "a76b48991fbd",
+    "fr": "11fcefdeae54",
+    "it": "872beb439c2a",
+    "es": "3cfc5cc8fe39",
+    "pt": "f3b998424c42"
+  },
+  "handCheck.ts:handCheckMessages.directStressD": {
+    "en": "661ea5ec9f2e",
+    "de": "9bffe5bccbc3",
+    "fr": "6aca778bbce5",
+    "it": "430a0bac5b76",
+    "es": "ce175912619b",
+    "pt": "3fa72af35271"
+  },
+  "handCheck.ts:handCheckMessages.hoopStressBore": {
+    "en": "043e5d853a8c",
+    "de": "afa4bdb2daec",
+    "fr": "012b5d4ef333",
+    "it": "30e2ddbb1478",
+    "es": "5b043894775f",
+    "pt": "33d840a76550"
+  },
+  "handCheck.ts:handCheckMessages.hoopStressD": {
+    "en": "917dc14d9f0e",
+    "de": "aad457cfed1b",
+    "fr": "ae0b61bd10bc",
+    "it": "7edfba3b9b30",
+    "es": "5bb3f24eab88",
+    "pt": "6b25a3ee12a3"
+  },
+  "handCheck.ts:handCheckMessages.hoopStressE": {
+    "en": "7c1b5971c2c0",
+    "de": "c30b39211123",
+    "fr": "63943e11f3bb",
+    "it": "2fde91c25b92",
+    "es": "b5c5a0724ccf",
+    "pt": "0eef424effb8"
+  },
+  "handCheck.ts:handCheckMessages.largestVonMises": {
+    "en": "508063dc5fa3",
+    "de": "0ecb994c7632",
+    "fr": "ca7ae24ef91d",
+    "it": "e3f049869ad1",
+    "es": "f54b0d57c2ec",
+    "pt": "78847636c92b"
+  },
+  "handCheck.ts:handCheckMessages.maxPrincipalStressE": {
+    "en": "9492000fc26f",
+    "de": "291a63296891",
+    "fr": "272e5f23a10e",
+    "it": "a31d68e205cc",
+    "es": "0c518bb363b2",
+    "pt": "a911c05934d0"
+  },
+  "handCheck.ts:handCheckMessages.meridionalStressK": {
+    "en": "d87dbf9d9703",
+    "de": "882c1f819875",
+    "fr": "52ebca62cecd",
+    "it": "9292ec07b783",
+    "es": "20bb4c923881",
+    "pt": "f6b9b20bf6dd"
+  },
+  "handCheck.ts:handCheckMessages.stressConcentrationFactor": {
+    "en": "38ac7aa12d40",
+    "de": "cbde102cfbf9",
+    "fr": "d021d003ef16",
+    "it": "a67ab04b7f6f",
+    "es": "9f1f54306b51",
+    "pt": "3b4b2b898e87"
+  },
+  "handCheck.ts:handCheckMessages.stressConcentrationRatio": {
+    "en": "db7178ed111b",
+    "de": "461dc9f2836b",
+    "fr": "cc2a18e20893",
+    "it": "d73a04b274bd",
+    "es": "20aad2abdcb4",
+    "pt": "de25141e124d"
+  },
+  "handCheck.ts:handCheckMessages.tangentialStressD": {
+    "en": "ce41704cf9de",
+    "de": "1a8ce844947d",
+    "fr": "1d652f4cbb7e",
+    "it": "c9a8e24c62dd",
+    "es": "028f1d279284",
+    "pt": "8e0d8c1178f0"
+  },
+  "handCheck.ts:handCheckMessages.tipDeflection": {
+    "en": "c8db434486a5",
+    "de": "6eadf8d9474b",
+    "fr": "061173b74998",
+    "it": "1fe94843cd83",
+    "es": "f08382b49d8f",
+    "pt": "02764358d541"
+  },
+  "handCheck.ts:handCheckMessages.tipDisplacement": {
+    "en": "3638d236a992",
+    "de": "38459299d598",
+    "fr": "4edd393ef9a7",
+    "it": "3072d8ef646c",
+    "es": "ad30bf8da576",
+    "pt": "ada5af71f1ed"
+  },
+  "handCheck.ts:handCheckMessages.tipExtension": {
+    "en": "f819132a24ed",
+    "de": "9c1701d8cbe5",
+    "fr": "579e95f90485",
+    "it": "45d2b3005257",
+    "es": "c9b9c8583cf8",
+    "pt": "87dad18262fc"
+  },
+  "handCheck.ts:handCheckMessages.topDisplacementAlongLoad": {
+    "en": "374237c50473",
+    "de": "0616bbb67129",
+    "fr": "e3b1309b3753",
+    "it": "313ed7d399e5",
+    "es": "bd012568d95b",
+    "pt": "8b8b65a777a2"
+  },
+  "handCheck.ts:handCheckMessages.uxA": {
+    "en": "ca38f0f92ddb",
+    "de": "58f58f6af354",
+    "fr": "6579e8dff971",
+    "it": "58f58f6af354",
+    "es": "6579e8dff971",
+    "pt": "5f0c8e40b12d"
+  },
+  "handCheck.ts:handCheckMessages.uxFreeEdgeMiddle": {
+    "en": "ef66df745080",
+    "de": "9175e1ebf6b6",
+    "fr": "134a271ed6d4",
+    "it": "8b8133854891",
+    "es": "093b8e7c4674",
+    "pt": "2aa5df6a3fea"
+  },
+  "handCheck.ts:handCheckMessages.uyUnderLoad": {
+    "en": "84d6bdaee3ba",
+    "de": "189db8d5874e",
+    "fr": "436792bdb921",
+    "it": "e099ded7cee8",
+    "es": "15a3483de1b9",
+    "pt": "bf48cfca76e0"
   },
   "materials.ts:materialsMessages.cancel": {
     "en": "d4fe38f56aca",
@@ -3574,6 +4310,110 @@
     "it": "f9b204699739",
     "es": "944c74bf0487",
     "pt": "536c30637a85"
+  },
+  "names.ts:namesMessages.contact": {
+    "en": "923f8bd9aea8",
+    "de": "8fe17b9f1c97",
+    "fr": "923f8bd9aea8",
+    "it": "7331d1136ad4",
+    "es": "ddfb7cb7d9a9",
+    "pt": "881ed5948a52"
+  },
+  "names.ts:namesMessages.coupling": {
+    "en": "d714bd0f8e64",
+    "de": "9cae27a5cd02",
+    "fr": "41149cbbea61",
+    "it": "00b4e6a57325",
+    "es": "f08d6b2e616c",
+    "pt": "4c34d3029ee9"
+  },
+  "names.ts:namesMessages.edge": {
+    "en": "0b9ebf40176e",
+    "de": "0034da7f48c6",
+    "fr": "321355b1ce7d",
+    "it": "921de533b547",
+    "es": "9d66173a5669",
+    "pt": "5b2671a86c7d"
+  },
+  "names.ts:namesMessages.edgeSelection": {
+    "en": "799cc04b6a4f",
+    "de": "83d92dcd9a42",
+    "fr": "a2daf1b23c5c",
+    "it": "174fe104fcb0",
+    "es": "655a7ff3394b",
+    "pt": "96a9281df16f"
+  },
+  "names.ts:namesMessages.face": {
+    "en": "32336de71dbc",
+    "de": "c3fce6395578",
+    "fr": "32336de71dbc",
+    "it": "41fb9d1b9451",
+    "es": "a516966c5c3f",
+    "pt": "32336de71dbc"
+  },
+  "names.ts:namesMessages.faceSelection": {
+    "en": "0f24179ce35b",
+    "de": "5e2765a07034",
+    "fr": "0e3feb194204",
+    "it": "3439826496ac",
+    "es": "bcef7fe16da1",
+    "pt": "02b1505adfc6"
+  },
+  "names.ts:namesMessages.load": {
+    "en": "4e5593b42c78",
+    "de": "c1ad58bd55e0",
+    "fr": "ace851d0c628",
+    "it": "4adc2343f8f9",
+    "es": "f10ca9cdde09",
+    "pt": "f10ca9cdde09"
+  },
+  "names.ts:namesMessages.material": {
+    "en": "86b1508182a8",
+    "de": "af9871bdd8a3",
+    "fr": "bdd703532c70",
+    "it": "a9fa309d8ce4",
+    "es": "86b1508182a8",
+    "pt": "86b1508182a8"
+  },
+  "names.ts:namesMessages.node": {
+    "en": "f2923e7eea0d",
+    "de": "024edf295735",
+    "fr": "6f781a4b8f6a",
+    "it": "a6bec27f839d",
+    "es": "a6bec27f839d",
+    "pt": "50885b20ff49"
+  },
+  "names.ts:namesMessages.nodeSelection": {
+    "en": "863f00ed2244",
+    "de": "80b0d5f1c3d3",
+    "fr": "2c7f4efa9891",
+    "it": "5066dbcd41f3",
+    "es": "84a22a206ce4",
+    "pt": "0d5fcfec9a9b"
+  },
+  "names.ts:namesMessages.steel": {
+    "en": "6221d713e31f",
+    "de": "784001e003ed",
+    "fr": "12660671c57d",
+    "it": "708a3664c4a8",
+    "es": "f463316280bb",
+    "pt": "7af96a25ae6b"
+  },
+  "names.ts:namesMessages.support": {
+    "en": "9f8705865776",
+    "de": "e9dd5db0d195",
+    "fr": "d2019c947246",
+    "it": "978fa71c4498",
+    "es": "cc556ab39c10",
+    "pt": "0344e5a7dbd7"
+  },
+  "names.ts:namesMessages.tie": {
+    "en": "3a3932f648f8",
+    "de": "edbed3f4ca61",
+    "fr": "8869064d773e",
+    "it": "37ed1ca1e3c4",
+    "es": "5c92d549fc8c",
+    "pt": "280406a468b4"
   },
   "offline.ts:offlineMessages.confirmReload": {
     "en": "6078bc1068a6",
@@ -9279,6 +10119,14 @@
     "es": "0665d49d017c",
     "pt": "1d5ab712b99d"
   },
+  "studies.ts:studiesMessages.refinementName": {
+    "en": "02a47a5b9767",
+    "de": "ccced22c67c6",
+    "fr": "bed60e33381e",
+    "it": "894aae53161c",
+    "es": "38e51db15b96",
+    "pt": "95438628bc22"
+  },
   "studies.ts:studiesMessages.refinementNeedsStatic": {
     "en": "d1fe35cf3183",
     "de": "a4e3e8ccd81e",
@@ -9359,6 +10207,14 @@
     "es": "81fe66f94074",
     "pt": "81fe66f94074"
   },
+  "studies.ts:studiesMessages.staticName": {
+    "en": "55eec17263f0",
+    "de": "4dad155e3cd0",
+    "fr": "b1a34904f5de",
+    "it": "00278742fc07",
+    "es": "8ca9eb8df62c",
+    "pt": "8ca9eb8df62c"
+  },
   "studies.ts:studiesMessages.stoppedAfter": {
     "en": "ff2d823cb129",
     "de": "d9c0bc18a513",
@@ -9438,6 +10294,14 @@
     "it": "63ca9ce9ef0e",
     "es": "3144bb401ecd",
     "pt": "bbf10396294b"
+  },
+  "studies.ts:studiesMessages.topOptName": {
+    "en": "bba03043b662",
+    "de": "5f51379faf82",
+    "fr": "4dec62193115",
+    "it": "f47acd3e9899",
+    "es": "4b312b1606c4",
+    "pt": "bba2128a5cbb"
   },
   "studies.ts:studiesMessages.topOptNeedsStatic": {
     "en": "e8e49e1185e9",

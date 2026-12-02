@@ -10,6 +10,8 @@
 import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { TemperatureLoad } from "../workers/solverTypes";
 import type { SliceCreator } from "./modelStore";
+import { tr } from "../i18n/useLocale";
+import { namesMessages } from "../i18n/messages/names";
 import type { Element, Node } from "./geometrySlice";
 import type { CouplingGroup } from "./couplingSlice";
 import {
@@ -143,7 +145,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       );
       s.bcGroups.push({
         id: s.nextBcGroupId,
-        name: `BC${s.nextBcGroupId}`,
+        name: tr(namesMessages).support(s.nextBcGroupId),
         dofs,
         value,
         faces: faceEntries,
@@ -226,7 +228,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
         : { dof: dofArg, totalForce: totalForceArg };
       s.loadGroups.push({
         id: s.nextLoadGroupId,
-        name: `Load${s.nextLoadGroupId}`,
+        name: tr(namesMessages).load(s.nextLoadGroupId),
         dof,
         totalForce,
         ...(components ? { components } : {}),

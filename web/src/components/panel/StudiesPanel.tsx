@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import type { TreeTarget } from "../../store/viewSlice";
-import type { DerivedStudyKind } from "../../store/studySlice";
+import { studyName, type DerivedStudyKind } from "../../store/studySlice";
 import { SolvePanel } from "./SolvePanel";
 import { OptimizePanel } from "./OptimizePanel";
 import { RefinementStudyPanel } from "./RefinementStudy";
@@ -72,7 +72,7 @@ function AddStudy() {
             >
               {statics.map((st) => (
                 <option key={st.id} value={st.id}>
-                  {st.name}
+                  {studyName(text, st)}
                 </option>
               ))}
             </select>
@@ -134,7 +134,7 @@ function StudyDetail({ id }: { id: number }) {
         {!staticCase && <option value="">{text.pickStaticStudy}</option>}
         {statics.map((st) => (
           <option key={st.id} value={st.id}>
-            {st.name}
+            {studyName(text, st)}
           </option>
         ))}
       </select>

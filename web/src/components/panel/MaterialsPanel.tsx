@@ -9,6 +9,7 @@ import { pickMaterialColor } from "../../store/materialSlice";
 import type { TreeTarget } from "../../store/viewSlice";
 import { useT } from "../../i18n/useLocale";
 import { materialsMessages } from "../../i18n/messages/materials";
+import { namesMessages } from "../../i18n/messages/names";
 import { MATERIAL_LAWS, type MaterialLaw } from "../../lib/materialLaw";
 import styles from "./Panel.module.css";
 
@@ -23,11 +24,12 @@ function MaterialForm({
   onSave(v: Omit<Material, "id">): void;
   onCancel(): void;
 }) {
+  const names = useT(namesMessages);
   // Form seeds for the "new material" dialog (`mat` undefined): structural
   // steel, shown in the editable fields and validated in handleSave before it
   // becomes a material. Nothing here reaches the solver unseen.
   /* eslint-disable kofem/no-silent-fallback -- prefilled form values the user sees and edits, not a substitute for missing solver data */
-  const [name, setName] = useState(mat?.name ?? "Material");
+  const [name, setName] = useState(mat?.name ?? names.material);
   const [young, setYoung] = useState(String(mat?.young ?? 210000));
   const [poisson, setPoisson] = useState(String(mat?.poisson ?? 0.3));
   const [density, setDensity] = useState(String(mat?.density ?? 7.85e-9));
@@ -84,8 +86,7 @@ function MaterialForm({
       return;
     }
     onSave({
-      // eslint-disable-next-line kofem/no-silent-fallback -- label for a material the user left unnamed; cosmetic, the physical constants above are all validated
-      name: name || "Material",
+      name: name || names.material,
       young: youngModulus,
       poisson: poissonRatio,
       density: densityValue,

@@ -15,6 +15,7 @@
 //      not on the old mesh's nodes.
 
 import { test, expect } from "./coverage";
+import { waitForStore } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 import { geometryCounts, importStepText, splitFaceAt } from "./fixtures/split";
 import { clickModelAt, lookFrom } from "./fixtures/viewport";
@@ -154,7 +155,7 @@ test("the MBB beam example can be built by hand, and survives a finer re-mesh @p
   await page.getByRole("button", { name: "Apply Load" }).click();
   // Applying is saving: the new load opens as saved, with no editor waiting
   // for a second confirmation.
-  await expect(page.getByTestId("panel-title")).toHaveText("Load1");
+  await expect(page.getByTestId("panel-title")).toHaveText("Load 1");
   await expect(page.getByTestId("load-edit-form")).toBeHidden();
 
   const built = await readModel(page);
@@ -192,6 +193,7 @@ test("the MBB beam example can be built by hand, and survives a finer re-mesh @p
   // load sit on exactly the faces picked here. At the example's 5 mm mesh the
   // pads carry the same nodes as the hand-built 5 mm mesh did.
   await page.goto("/app/?example=mbb-beam-topopt");
+  await waitForStore(page);
   await expect
     .poll(async () => (await readModel(page)).nodes)
     .toBeGreaterThan(0);

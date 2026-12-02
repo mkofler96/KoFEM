@@ -22,6 +22,7 @@ import { isCadBody } from "../store/geometrySlice";
 import { bodyOf, sameBody, solidName } from "./regions";
 import { tr } from "../i18n/useLocale";
 import { geometryMessages } from "../i18n/messages/geometry";
+import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
 
 export const INTERFACE_TYPES = ["bonded"] as const;
 export type InterfaceType = (typeof INTERFACE_TYPES)[number];
@@ -184,22 +185,18 @@ export function restoreInterfaces(
   if (saved === undefined) return detected;
   if (!Array.isArray(saved))
     throw new Error(
-      `Invalid analysis file: "interfaces" must be an array, got ${typeof saved}`,
+      tr(fileRefusalMessages).notArray("interfaces", typeof saved),
     );
   if (detected === null)
-    throw new Error(
-      "Invalid analysis file: it lists interfaces, but its geometry carries no CAD face ids to locate them",
-    );
+    throw new Error(tr(fileRefusalMessages).interfacesNoCadIds);
   if (saved.length !== detected.length)
     throw new Error(
-      `Invalid analysis file: it lists ${saved.length} interface(s), but its geometry has ${detected.length}`,
+      tr(fileRefusalMessages).interfaceCount(saved.length, detected.length),
     );
   return detected.map((d, k) => {
     const raw: unknown = saved[k];
     if (typeof raw !== "object" || raw === null)
-      throw new Error(
-        `Invalid analysis file: interface ${k + 1} is not an object`,
-      );
+      throw new Error(tr(fileRefusalMessages).interfaceNotObject(k + 1));
     const entry = raw as Record<string, unknown>;
     const faces = entry.faceIds;
     const sameFaces =
@@ -208,12 +205,16 @@ export function restoreInterfaces(
       faces.every((f, j) => f === d.faceIds[j]);
     if (entry.bodyA !== d.bodyA || entry.bodyB !== d.bodyB || !sameFaces)
       throw new Error(
-        `Invalid analysis file: interface ${k + 1} does not match the geometry ` +
-          `(expected solids ${d.bodyA} ↔ ${d.bodyB} on faces ${d.faceIds.join(", ")})`,
+        tr(fileRefusalMessages).interfaceMismatch(
+          k + 1,
+          d.bodyA,
+          d.bodyB,
+          d.faceIds.join(", "),
+        ),
       );
     if (!INTERFACE_TYPES.includes(entry.type as InterfaceType))
       throw new Error(
-        `Invalid analysis file: interface ${k + 1} has unknown type "${String(entry.type)}"`,
+        tr(fileRefusalMessages).interfaceType(k + 1, String(entry.type)),
       );
     return { ...d, type: entry.type as InterfaceType };
   });
