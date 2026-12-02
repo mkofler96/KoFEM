@@ -821,7 +821,7 @@ async function cadBodyIds(page: Page): Promise<number[]> {
 
 // The CAD body a face is on: what a user opens in the tree after seeing the
 // face in the view.
-function bodyOfFace(snap: Snapshot, at: Point): number {
+function cadBodyOfFace(snap: Snapshot, at: Point): number {
   const { cadFaceId } = resolveFace(snap, at);
   const triangle = snap.tess.faceIds.indexOf(cadFaceId);
   if (triangle < 0) throw new Error(`CAD face ${cadFaceId} has no triangle`);
@@ -836,7 +836,9 @@ async function chooseElementType(
     // Body by body: the body each entry names, opened in the tree.
     const snap = await snapshot(page);
     const ids = await cadBodyIds(page);
-    const named = discretization.bodies.map((b) => bodyOfFace(snap, b.body.at));
+    const named = discretization.bodies.map((b) =>
+      cadBodyOfFace(snap, b.body.at),
+    );
     for (const id of ids)
       if (!named.includes(id))
         throw new Error(`the recipe gives Body ${id} no element type`);
@@ -1013,7 +1015,7 @@ async function checkShellThickness(
   const thicknessOf = (sourceBodyId: number): number => {
     if (discretization.kind === "shell") return discretization.thickness;
     const entry = shellBodies.find(
-      (b) => bodyOfFace(snap, b.body.at) === sourceBodyId,
+      (b) => cadBodyOfFace(snap, b.body.at) === sourceBodyId,
     );
     if (entry === undefined || entry.kind !== "shell")
       throw new Error(
