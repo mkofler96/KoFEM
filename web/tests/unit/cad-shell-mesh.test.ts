@@ -14,28 +14,7 @@ import {
   describeShellRoute,
   type MidSurfaceLinks,
 } from "../../src/lib/cadShell";
-
-// The store reads the sidebar width from localStorage and the theme from
-// matchMedia when it is created; bun has neither.
-const memory = new Map<string, string>();
-Object.assign(globalThis, {
-  localStorage: {
-    getItem: (k: string) => memory.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      memory.set(k, v);
-    },
-    removeItem: (k: string) => {
-      memory.delete(k);
-    },
-  },
-  window: Object.assign(globalThis, {
-    matchMedia: () => ({
-      matches: false,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }),
-  }),
-});
+import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
 

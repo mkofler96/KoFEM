@@ -8,29 +8,7 @@
 // without a CAD import has nobody to ask, and keeps its default.
 
 import { beforeEach, describe, expect, test } from "bun:test";
-
-// The store reads the sidebar width from localStorage and the theme from
-// matchMedia when it is created; bun has neither.
-const memory = new Map<string, string>();
-Object.assign(globalThis, {
-  localStorage: {
-    getItem: (k: string) => memory.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      memory.set(k, v);
-    },
-    removeItem: (k: string) => {
-      memory.delete(k);
-    },
-  },
-  window: Object.assign(globalThis, {
-    matchMedia: () => ({
-      matches: false,
-      // The theme never changes in a test, so nobody needs to hear of it.
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }),
-  }),
-});
+import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
 const { unconfirmedMaterialBodies, unconfirmedMaterialMessage } =
