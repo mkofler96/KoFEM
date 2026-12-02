@@ -11,6 +11,7 @@ import {
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ModelTree } from "./ModelTree";
 import { PropertiesPanel } from "./PropertiesPanel";
+import { StartPanel } from "./StartPanel";
 import { useT } from "../../i18n/useLocale";
 import { shellMessages } from "../../i18n/messages/shell";
 import styles from "./Sidebar.module.css";
@@ -52,7 +53,8 @@ function SidebarFooter({ onCollapse }: { onCollapse: () => void }) {
 // (double-click resets); on small screens the sidebar starts collapsed and,
 // when opened, overlays the viewport with a tap-to-close backdrop instead of
 // squeezing it. There the drawer also carries the model tree, which on desktop
-// is its own column left of the viewport (see App).
+// is its own column left of the viewport (see App), and before a start is
+// picked it carries the start panel instead (KOF-538).
 export function Sidebar() {
   const open = useModelStore((s) => s.sidebarOpen);
   const width = useModelStore((s) => s.sidebarWidth);
@@ -86,8 +88,9 @@ export function Sidebar() {
     setDragging(false);
   }
 
-  // Nothing is open until the user picks a start, so there is no panel yet.
-  if (onStartScreen) return null;
+  // Nothing is open until the user picks a start, so there is no properties
+  // panel yet; on desktop the start panel is App's left column.
+  if (onStartScreen && !small) return null;
 
   if (!open) {
     // Expand: bar on the right (the collapsed panel), arrow pointing left.
@@ -124,8 +127,14 @@ export function Sidebar() {
         className={styles.sidebar}
         style={{ "--sidebar-width": `${width}px` } as CSSProperties}
       >
-        {small && <ModelTree />}
-        <PropertiesPanel />
+        {onStartScreen ? (
+          <StartPanel />
+        ) : (
+          <>
+            {small && <ModelTree />}
+            <PropertiesPanel />
+          </>
+        )}
         <SidebarFooter onCollapse={() => setOpen(false)} />
         <div
           className={`${styles.resizeHandle} ${dragging ? styles.resizeHandleActive : ""}`}

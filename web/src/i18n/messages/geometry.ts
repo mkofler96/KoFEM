@@ -873,6 +873,14 @@ export const geometryMessages = defineMessages({
     es: "Inactiva: uno de sus cuerpos está suprimido.",
     pt: "Inativa — um dos seus corpos está suprimido.",
   },
+  startCrumb: {
+    en: "Start",
+    de: "Start",
+    fr: "Démarrer",
+    it: "Inizia",
+    es: "Empezar",
+    pt: "Começar",
+  },
   startYourOwn: {
     en: "Start Your Own",
     de: "Eigenes Modell",

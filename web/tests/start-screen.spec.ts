@@ -5,12 +5,17 @@ import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { fixturePath, gotoApp } from "./fixtures/app";
 
-// The solver opens on a start screen (KOF-529): ways to start your own model,
-// the tutorial, and the examples from the generated start-panel list
-// (examples/validation/lib/start-panel.mjs), one section each.
+// The solver opens on a start screen (KOF-529): the tutorial and the examples
+// from the generated start-panel list (examples/validation/lib/start-panel.mjs),
+// one section each, beside the Start Your Own panel (KOF-538,
+// start-panel.spec.ts).
 
 function startScreen(page: Page) {
   return page.getByTestId("start-screen");
+}
+
+function startPanel(page: Page) {
+  return page.getByRole("complementary", { name: "Start Your Own" });
 }
 
 function section(page: Page, name: string) {
@@ -33,20 +38,19 @@ test("the solver opens on the start screen, without the tree or the import panel
 }) => {
   await gotoApp(page);
   await expect(startScreen(page).getByRole("heading")).toHaveText([
-    "Start Your Own",
     "Tutorials",
     "Showcases",
     "Validation",
     "NAFEMS",
   ]);
-  await expect(section(page, "Start Your Own").getByRole("button")).toHaveText([
+  await expect(startPanel(page).getByRole("button")).toHaveText([
     "New Empty Analysis",
     /From STEP/,
     /From IGES/,
     /Open KoFEM File/,
     /From STL/,
   ]);
-  const stl = section(page, "Start Your Own").getByRole("button", {
+  const stl = startPanel(page).getByRole("button", {
     name: /From STL/,
   });
   await expect(stl).toBeDisabled();
@@ -99,9 +103,7 @@ test("a start-panel list that fails to load is reported", async ({ page }) => {
     "The examples could not be loaded",
   );
   await expect(
-    section(page, "Start Your Own").getByRole("button", {
-      name: "New Empty Analysis",
-    }),
+    startPanel(page).getByRole("button", { name: "New Empty Analysis" }),
   ).toBeEnabled();
 });
 
@@ -109,7 +111,7 @@ test("New Empty Analysis opens the import panel and the tree", async ({
   page,
 }) => {
   await gotoApp(page);
-  await startScreen(page)
+  await startPanel(page)
     .getByRole("button", { name: "New Empty Analysis" })
     .click();
   await expect(startScreen(page)).toBeHidden();
@@ -125,7 +127,7 @@ test("New Empty Analysis opens the import panel and the tree", async ({
 test("From STEP imports the picked file @pipeline", async ({ page }) => {
   await gotoApp(page);
   const chooser = page.waitForEvent("filechooser");
-  await startScreen(page)
+  await startPanel(page)
     .getByRole("button", { name: /From STEP/ })
     .click();
   await (await chooser).setFiles(fixturePath("tube.stp"));
@@ -138,7 +140,7 @@ test("From STEP imports the picked file @pipeline", async ({ page }) => {
 test("Open KoFEM File picks a saved analysis", async ({ page }) => {
   await gotoApp(page);
   const chooser = page.waitForEvent("filechooser");
-  await startScreen(page)
+  await startPanel(page)
     .getByRole("button", { name: /Open KoFEM File/ })
     .click();
   expect(await (await chooser).element().getAttribute("accept")).toBe(
@@ -171,7 +173,8 @@ test.describe("on a phone", () => {
 
   test("New Empty Analysis opens the import panel", async ({ page }) => {
     await gotoApp(page);
-    await startScreen(page)
+    await page.getByRole("button", { name: "Show panel" }).click();
+    await startPanel(page)
       .getByRole("button", { name: "New Empty Analysis" })
       .click();
     await expect(

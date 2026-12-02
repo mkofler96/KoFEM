@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { TopBar } from "./components/topbar/TopBar";
 import { Sidebar } from "./components/panel/Sidebar";
 import { ModelTree } from "./components/panel/ModelTree";
+import { StartPanel } from "./components/panel/StartPanel";
 import { useTreeSelectionSync } from "./components/panel/modelTreeItems";
 import { Viewport } from "./components/viewport/Viewport";
 import { StatusBar } from "./components/statusbar/StatusBar";
@@ -66,8 +67,9 @@ function Workspace() {
   useExampleFromUrl();
   useTreeSelectionSync();
   // Model tree left, viewport centre, properties right. Small screens have no
-  // room for the tree column; the properties drawer carries it instead. The
-  // start screen takes the whole width until a start is picked (KOF-529).
+  // room for the tree column; the properties drawer carries it instead. Until
+  // a start is picked the start panel stands in the tree's place and the
+  // start screen fills the viewport (KOF-529, KOF-538).
   const small = useMediaQuery(SMALL_SCREEN_QUERY);
   const onStartScreen = useModelStore(showStartScreen);
   return (
@@ -77,6 +79,11 @@ function Workspace() {
         {!small && !onStartScreen && (
           <div className={styles.treeColumn}>
             <ModelTree />
+          </div>
+        )}
+        {!small && onStartScreen && (
+          <div className={styles.startColumn}>
+            <StartPanel />
           </div>
         )}
         <main className={styles.viewport}>

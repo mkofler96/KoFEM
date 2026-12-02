@@ -27,7 +27,7 @@ test.describe("German browser", () => {
     await expect(
       page.getByRole("button", { name: "Neue Analyse" }),
     ).toBeVisible();
-    await expect(page.getByTestId("start-screen")).toContainText(
+    await expect(page.getByTestId("start-panel")).toContainText(
       "Eigenes Modell",
     );
   });

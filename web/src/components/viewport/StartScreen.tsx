@@ -1,26 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
-import { addSelection, showStartScreen } from "../../store/viewSlice";
-import { useEngineGate } from "../../store/engineStore";
+import { showStartScreen } from "../../store/viewSlice";
 import { openExample, useExampleLoad } from "../../lib/examples";
 import { useGeometry } from "../../hooks/useGeometry";
 import { categorizeError, track } from "../../lib/analytics";
 import { SAMPLE, startSampleGuide } from "../../lib/sampleGuide";
-import {
-  ANALYSIS_FILE_ACCEPT,
-  loadAnalysisFile,
-} from "../../lib/loadAnalysisFile";
 import {
   fetchStartPanel,
   type StartPanelSection,
@@ -28,7 +15,6 @@ import {
 } from "../../lib/startPanel";
 import { tr, useT } from "../../i18n/useLocale";
 import { geometryMessages } from "../../i18n/messages/geometry";
-import { topbarMessages } from "../../i18n/messages/topbar";
 import styles from "./StartScreen.module.css";
 
 type SectionMessages = {
@@ -64,66 +50,23 @@ function sectionText(id: StartPanelSectionId, text: SectionMessages) {
   }
 }
 
-// Whether the engine keeps a tile from starting, and why (useEngineGate):
-// only an import needs the engine.
-type Gate = { readonly blocked: boolean; readonly hint: string | undefined };
-const UNGATED: Gate = { blocked: false, hint: undefined };
-
 type Panel =
   | { readonly state: "loading" }
   | { readonly state: "ready"; readonly sections: StartPanelSection[] }
   | { readonly state: "failed"; readonly reason: string };
 
-const FILE_ICON = (
-  <svg
-    className={styles.icon}
-    width="30"
-    height="30"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.4"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M14 3H6v18h12V7z" />
-    <path d="M14 3v4h4M12 11v6M9 14h6" />
-  </svg>
-);
-
-const PLUS_ICON = (
-  <svg
-    className={styles.icon}
-    width="30"
-    height="30"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.4"
-    strokeLinecap="round"
-    aria-hidden="true"
-  >
-    <path d="M12 5v14M5 12h14" />
-  </svg>
-);
-
 // What an empty workspace shows (KOF-529), in sections like a desktop app's
-// start page: the ways to start your own model, the guided sample (KOF-261),
-// and the examples the catalog lists, one row each with a link to all of them.
+// start page: the guided sample (KOF-261) and the examples the catalog lists,
+// one row each with a link to all of them. The ways to start your own model
+// are in the start panel beside it (StartPanel, KOF-538).
 export function StartScreen() {
   const visible = useModelStore(showStartScreen);
   const busy = useModelStore((s) => s.isRunning);
-  const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const loadingExample = useExampleLoad((s) => s.loading);
-  const { isImporting, stepImportError, importCadFile } = useGeometry();
-  const engine = useEngineGate();
+  const { isImporting, importCadFile } = useGeometry();
   const [panel, setPanel] = useState<Panel>({ state: "loading" });
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const stepRef = useRef<HTMLInputElement | null>(null);
-  const igesRef = useRef<HTMLInputElement | null>(null);
-  const analysisRef = useRef<HTMLInputElement | null>(null);
   const text = useT(geometryMessages);
 
   useEffect(() => {
@@ -176,64 +119,20 @@ export function StartScreen() {
     setOpening(null);
   }
 
-  async function handleCadFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
-    setError(null);
-    // A failed import keeps the start screen; its reason shows below.
-    await importCadFile(file);
-  }
-
-  async function handleAnalysisFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
-    setError(null);
-    try {
-      await loadAnalysisFile(file);
-    } catch (err) {
-      setError(tr(topbarMessages).loadFailed((err as Error).message));
-    }
-  }
-
-  const fileTile = (
-    key: string,
-    title: string,
-    ext: string,
-    input: RefObject<HTMLInputElement | null> | null,
-    cad: boolean,
-  ) =>
-    tile(
-      key,
-      title,
-      <span className={`${styles.frame} ${styles.iconFrame}`}>
-        {FILE_ICON}
-        <span className={styles.ext}>{ext}</span>
-        {input === null && (
-          <span className={styles.badge}>{text.comingSoon}</span>
-        )}
-      </span>,
-      input === null ? null : () => input.current?.click(),
-      cad ? { blocked: engine.blocked, hint: engine.reason } : UNGATED,
-    );
-
   function tile(
     key: string,
     title: string,
     picture: ReactNode,
-    onClick: (() => void) | null,
-    gate: Gate,
+    onClick: () => void,
   ) {
     return (
       <li key={key}>
         <button
           className={styles.tile}
           data-testid={`start-tile-${key}`}
-          disabled={onClick === null || disabled || gate.blocked}
-          title={gate.hint}
+          disabled={disabled}
           aria-busy={opening === key || loadingExample === key || undefined}
-          onClick={onClick ?? undefined}
+          onClick={onClick}
         >
           {picture}
           <span className={styles.label}>
@@ -252,55 +151,9 @@ export function StartScreen() {
 
   return (
     <div className={styles.screen} data-testid="start-screen">
-      <input
-        ref={stepRef}
-        type="file"
-        accept=".stp,.step"
-        hidden
-        onChange={handleCadFile}
-      />
-      <input
-        ref={igesRef}
-        type="file"
-        accept=".igs,.iges"
-        hidden
-        onChange={handleCadFile}
-      />
-      <input
-        ref={analysisRef}
-        type="file"
-        accept={ANALYSIS_FILE_ACCEPT}
-        hidden
-        onChange={handleAnalysisFile}
-      />
-
-      <Section title={text.startYourOwn}>
-        <ul className={styles.tiles}>
-          {tile(
-            "new",
-            text.newEmptyAnalysis,
-            <span className={`${styles.frame} ${styles.iconFrame}`}>
-              {PLUS_ICON}
-            </span>,
-            () => selectTreeNode(addSelection("geometry")),
-            UNGATED,
-          )}
-          {fileTile("step", text.fromStep, ".step / .stp", stepRef, true)}
-          {fileTile("iges", text.fromIges, ".igs / .iges", igesRef, true)}
-          {fileTile(
-            "analysis",
-            text.openKofemFile,
-            ".vtu / .zip",
-            analysisRef,
-            false,
-          )}
-          {fileTile("stl", text.fromStl, ".stl", null, false)}
-        </ul>
-      </Section>
-
-      {(error ?? stepImportError) !== null && (
+      {error !== null && (
         <p className={styles.error} role="alert">
-          {error ?? stepImportError}
+          {error}
         </p>
       )}
 
@@ -311,7 +164,6 @@ export function StartScreen() {
             text.interactiveTutorial,
             thumbnail(SAMPLE.thumbnail),
             () => void openSample(),
-            UNGATED,
           )}
         </ul>
       </Section>
@@ -335,7 +187,6 @@ export function StartScreen() {
                       ex.name,
                       thumbnail(`/examples/${ex.id}.png`),
                       () => void openExample(ex.id),
-                      UNGATED,
                     ),
                   )}
                 </ul>
