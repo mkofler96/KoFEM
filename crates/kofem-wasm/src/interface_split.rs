@@ -72,3 +72,19 @@ pub fn split_interfaces(
     .map(|split| MeshInterfaceSplit { split })
     .map_err(|error| JsError::new(&error.to_string()))
 }
+
+/// The bodies whose tetrahedra own each surface triangle, two per triangle,
+/// 0 where fewer own it: see `kofem_fem::surface_owners`.
+///
+/// # Errors
+/// Arrays that are not whole elements or do not match.
+#[wasm_bindgen(js_name = surfaceOwners)]
+pub fn surface_owners(
+    node_count: usize,
+    tets: &[u32],
+    tet_bodies: &[u32],
+    surface_triangles: &[u32],
+) -> Result<Vec<u32>, JsError> {
+    kofem_fem::surface_owners(node_count, tets, tet_bodies, surface_triangles)
+        .map_err(|error| JsError::new(&error.to_string()))
+}

@@ -262,30 +262,31 @@
   border-left-width: 1px;
 }
 
-/* Delete cross at a boundary object's row end (KOF-423), drawn inside the
-   row's highlight: the row reserves room for it at its right end and stays
-   highlighted while the cross is hovered. Hidden until the row is hovered or
-   the cross has keyboard focus; always shown where there is no hover (touch
+/* Action button at a boundary object's row end, drawn inside the row's
+   highlight: the delete cross (KOF-423), or the restore of a removed interface
+   (KOF-541). The row reserves room for it at its right end and stays
+   highlighted while the button is hovered. Hidden until the row is hovered or
+   the button has keyboard focus; always shown where there is no hover (touch
    screens). */
-.rowWithDelete {
+.rowWithAction {
   position: relative;
 }
 
-.rowWithDelete .node {
+.rowWithAction .node {
   padding-right: 30px;
 }
 
-.rowWithDelete:hover .node {
+.rowWithAction:hover .node {
   background: var(--hover);
   color: var(--ink);
 }
 
-.rowWithDelete:hover .nodeActive {
+.rowWithAction:hover .nodeActive {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
-.rowDelete {
+.rowAction {
   position: absolute;
   top: 50%;
   right: 3px;
@@ -303,27 +304,26 @@
   opacity: 0;
 }
 
-.rowWithDelete:hover .rowDelete,
-.rowDelete:focus-visible {
+.rowWithAction:hover .rowAction,
+.rowAction:focus-visible {
   opacity: 1;
 }
 
-.rowWithDelete:has(.nodeActive) .rowDelete {
+.rowWithAction:has(.nodeActive) .rowAction {
   color: var(--accent);
 }
 
-.rowDelete:hover,
-.rowWithDelete:has(.nodeActive) .rowDelete:hover {
+.rowAction:hover {
+  color: var(--accent);
+}
+
+.rowActionDanger:hover,
+.rowWithAction:has(.nodeActive) .rowActionDanger:hover {
   color: var(--warn);
 }
 
-.rowRestore:hover,
-.rowWithDelete:has(.nodeActive) .rowRestore:hover {
-  color: var(--accent);
-}
-
 @media (hover: none) {
-  .rowDelete {
+  .rowAction {
     opacity: 1;
   }
 }

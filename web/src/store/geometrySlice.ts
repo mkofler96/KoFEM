@@ -7,12 +7,7 @@
 import { current } from "immer";
 import type { ModelState, SliceCreator } from "./modelStore";
 import { addSelection } from "./viewSlice";
-import {
-  hasSideEntries,
-  nodesByCadFaceSide,
-  carryGroupsToMesh,
-  remeshNotice,
-} from "../lib/remeshGroups";
+import { carryGroupsToMesh, remeshNotice } from "../lib/remeshGroups";
 import { modelShellRim } from "../lib/shellRim";
 import {
   isPlaneDiscretization,
@@ -47,6 +42,8 @@ import type { CadFaceProperties } from "../lib/cadFaceProperties";
 import {
   detectInterfaces,
   INTERFACE_TYPES,
+  interfaceMeshMismatch,
+  interfaceMismatchMessage,
   isInternalInterface,
   type BodyInterface,
   type InterfaceType,
@@ -185,6 +182,31 @@ export function suppressionMismatchMessage(
     return text.suppressedStillMeshed(bodies(m.stillMeshed));
   if (m.missing.length > 0) return text.restoredNotMeshed(bodies(m.missing));
   return null;
+}
+
+// Why the current mesh is not the model, or null when it is (or there is
+// none): a body suppressed or restored after meshing, or an interface removed
+// or restored after meshing (KOF-541). Solving such a mesh would analyse
+// another assembly, so the solve, the optimization and the tree's mesh row
+// all ask here.
+export function meshStaleMessage(s: {
+  nodes: unknown[];
+  properties: Property[];
+  meshSuppressedIds: number[];
+  interfaces: BodyInterface[] | null;
+  meshRemovedInterfaceIds: number[];
+}): string | null {
+  const hasMesh = s.nodes.length > 0;
+  return (
+    suppressionMismatchMessage(
+      suppressionMismatch(s.properties, s.meshSuppressedIds, hasMesh),
+      s.properties,
+    ) ??
+    interfaceMismatchMessage(
+      interfaceMeshMismatch(s.interfaces, s.meshRemovedInterfaceIds, hasMesh),
+      s.properties,
+    )
+  );
 }
 
 // What a mesh is made of: tetrahedra (and hexahedra) only, shell triangles
@@ -1118,15 +1140,14 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
     },
     before.stepSurface,
   ).nodesByFace;
-  const groups = {
-    bcGroups: before.bcGroups,
-    loadGroups: before.loadGroups,
-    tieGroups: before.tieGroups,
-    couplingGroups: before.couplingGroups,
-    contactGroups: before.contactGroups,
-  };
   const carried = carryGroupsToMesh(
-    groups,
+    {
+      bcGroups: before.bcGroups,
+      loadGroups: before.loadGroups,
+      tieGroups: before.tieGroups,
+      couplingGroups: before.couplingGroups,
+      contactGroups: before.contactGroups,
+    },
     surfaceTriangles,
     surfaceFaceIds,
     new Set(nodes.map((n) => n.id)),
@@ -1138,10 +1159,7 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
         mesh.planeMesh
         ? rim
         : new Map(),
-    // A face picked on one side of an interface keeps to that side (KOF-541).
-    hasSideEntries(groups) && surfaceTriangles && surfaceFaceIds
-      ? nodesByCadFaceSide(surfaceTriangles, surfaceFaceIds, elements)
-      : new Map(),
+    elements,
   );
   // A carried coupling's reference point is a node of the new mesh too.
   const meshNodes = [...nodes, ...carried.referenceNodes];

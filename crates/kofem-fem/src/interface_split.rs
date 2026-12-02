@@ -435,3 +435,34 @@ pub fn split_interfaces(
         surface_faces: split_faces,
     })
 }
+
+/// The bodies whose tetrahedra own each surface triangle, two per triangle in
+/// the order the tetrahedra come, 0 where fewer own it (bodies are numbered
+/// from 1). A triangle on the outside has one owner, one between two bodies
+/// two. On a removed interface each side's triangle has its own body alone,
+/// which is how a face picked on one side, or carried to a new mesh, keeps to
+/// that side (KOF-541).
+///
+/// # Errors
+/// Arrays that are not whole elements or do not match, and node indices out
+/// of range.
+pub fn surface_owners(
+    node_count: usize,
+    tets: &[u32],
+    tet_bodies: &[u32],
+    surface_triangles: &[u32],
+) -> Result<Vec<u32>, InterfaceSplitError> {
+    let no_faces = vec![0; surface_triangles.len() / 3];
+    let mesh = Mesh::new(node_count, tets, tet_bodies, surface_triangles, &no_faces)?;
+    Ok(mesh
+        .owners()
+        .iter()
+        .flat_map(|tets| {
+            let mut bodies = [0, 0];
+            for (slot, &tet) in bodies.iter_mut().zip(tets) {
+                *slot = mesh.tet_bodies[tet];
+            }
+            bodies
+        })
+        .collect())
+}

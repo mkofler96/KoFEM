@@ -108,7 +108,7 @@ function DeleteButton({
   const text = useT(shellMessages);
   return (
     <button
-      className={styles.rowDelete}
+      className={`${styles.rowAction} ${styles.rowActionDanger}`}
       data-testid={testId}
       title={text.delete}
       aria-label={text.deleteItem(label)}
@@ -140,7 +140,7 @@ function RestoreButton({
   const text = useT(shellMessages);
   return (
     <button
-      className={`${styles.rowDelete} ${styles.rowRestore}`}
+      className={styles.rowAction}
       data-testid={testId}
       title={text.restore}
       aria-label={text.restoreItem(label)}
@@ -310,8 +310,6 @@ export function ModelTree() {
                   const isBody = solids.length > 0;
                   const isInterface = item.kind === "interface";
                   const inactive = item.inactive === true;
-                  // A boundary object is deleted from its row; an interface,
-                  // which stays listed once removed, is removed or restored.
                   const rowAction: "delete" | "restore" | null =
                     isDeletable(item.kind) || (isInterface && !item.removed)
                       ? "delete"
@@ -327,7 +325,7 @@ export function ModelTree() {
                   return entry({
                     key: `${item.kind}:${item.id}`,
                     rowClass:
-                      rowAction !== null ? styles.rowWithDelete : rowClass,
+                      rowAction !== null ? styles.rowWithAction : rowClass,
                     active: isItem(id, item.kind, item.id),
                     testId: `tree-${item.kind}-${item.id}`,
                     onClick: () =>

@@ -631,27 +631,19 @@ export function pickPointNodeId(
 }
 
 /**
- * The body (CAD solid) a picked surface triangle lies on: the one shown body
- * whose tetrahedron has it as a face. Undefined when no shown tetrahedron owns
- * it, or two shown bodies do — a face between two bodies, both on screen, is
- * inside the part and belongs to neither alone. Recorded on a pick of an
- * interface face so the entry keeps to its body's side once the interface is
- * removed (KOF-541, BcFaceEntry.solidId).
+ * The body (CAD solid) a picked surface triangle lies on, from the bodies
+ * whose tetrahedra own it (surfaceTriangleOwners, 0 for none): the one shown
+ * owner. Undefined when no shown body owns it, or two do — a face between two
+ * bodies, both on screen, is inside the part and belongs to neither alone.
+ * Recorded on a pick of an interface face so the entry keeps to its body's
+ * side once the interface is removed (KOF-541, BcFaceEntry.solidId).
  */
 export function pickedSolid(
-  triangle: Tri,
-  elements: readonly { type: string; nodeIds: number[]; propertyId: number }[],
+  owners: readonly number[],
   hiddenSolids: ReadonlySet<number>,
 ): number | undefined {
-  const corners = new Set(triangle);
-  const owners = new Set<number>();
-  for (const element of elements) {
-    if (element.type !== "CTETRA" || hiddenSolids.has(element.propertyId))
-      continue;
-    let shared = 0;
-    for (let corner = 0; corner < 4; corner++)
-      if (corners.has(element.nodeIds[corner])) shared++;
-    if (shared === 3) owners.add(element.propertyId);
-  }
-  return owners.size === 1 ? [...owners][0] : undefined;
+  const shown = new Set(
+    owners.filter((body) => body !== 0 && !hiddenSolids.has(body)),
+  );
+  return shown.size === 1 ? [...shown][0] : undefined;
 }

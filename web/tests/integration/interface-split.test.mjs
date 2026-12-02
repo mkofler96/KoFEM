@@ -8,6 +8,8 @@
 //   - a bonded interface leaves the mesh exactly as the engine made it;
 //   - a removed one gives each body its own nodes on the face, at the same
 //     positions, and lists the face's surface triangles once per side;
+//   - a tie picked on the two sides of the removed face (BcFaceEntry.solidId)
+//     re-resolves on the mesh to each body's own nodes of the face;
 //   - with the interface removed and a constraint tie across the face, the
 //     cantilever solves to the bonded result within solver precision: the tie
 //     restores what the removal took away, and nothing else changed.
@@ -17,6 +19,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { detectInterfaces } from "../../src/lib/interfaces.ts";
 import { splitRemovedInterfaces } from "../../src/lib/interfaceSplit.ts";
 import { storedMesh } from "../../src/lib/storedMesh.ts";
+import { carryGroupsToMesh } from "../../src/lib/remeshGroups.ts";
 import { solveSolidInRust } from "../../src/lib/solve/amg.ts";
 import { tieWeighting } from "../../src/lib/solve/tieMortar.ts";
 import {
@@ -137,6 +140,61 @@ describe("the mesh", () => {
     expect(count(removed)).toBe(2 * count(bonded));
     expect(removed.surfaceTriangles.length).toBe(
       bonded.surfaceTriangles.length + count(bonded),
+    );
+  });
+});
+
+describe("a tie picked on the two sides of the removed face", () => {
+  test("keeps each side to its own body's nodes on the new mesh", () => {
+    const face = interfaces[0].faceIds[0];
+    const side = (solidId) => ({
+      id: solidId,
+      label: `Face ${solidId}`,
+      nodeIds: [],
+      geometry: "face",
+      cadFaceId: face,
+      solidId,
+    });
+    const carried = carryGroupsToMesh(
+      {
+        bcGroups: [],
+        loadGroups: [],
+        couplingGroups: [],
+        contactGroups: [],
+        tieGroups: [
+          {
+            id: 1,
+            name: "Tie 1",
+            facesA: [side(1)],
+            facesB: [side(2)],
+            extent: "full",
+            searchDistance: 0,
+            method: "mpc",
+          },
+        ],
+      },
+      removed.surfaceTriangles,
+      removed.surfaceFaceIds,
+      new Set(removed.nodes.map((node) => node.id)),
+      new Map(),
+      new Map(),
+      removed.elements,
+    );
+    expect(carried.dropped).toEqual([]);
+    const [tie] = carried.tieGroups;
+    const onPlane = (body) =>
+      [...bodyNodes(removed, body)]
+        .filter(
+          (id) =>
+            Math.abs(
+              removed.nodes.find((node) => node.id === id).x - INTERFACE_X,
+            ) < 1e-9,
+        )
+        .sort((p, q) => p - q);
+    expect(tie.facesA[0].nodeIds).toEqual(onPlane(1));
+    expect(tie.facesB[0].nodeIds).toEqual(onPlane(2));
+    expect(tie.facesA[0].nodeIds.some((id) => onPlane(2).includes(id))).toBe(
+      false,
     );
   });
 });

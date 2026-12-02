@@ -93,7 +93,7 @@ pub use field_statistics::{
     grouped_element_statistics, nodal_percentiles, ElementMesh, GroupStatistics, StatisticsMesh,
 };
 pub use incomplete_cholesky::IncompleteCholesky;
-pub use interface_split::{split_interfaces, InterfaceSplit, InterfaceSplitError};
+pub use interface_split::{split_interfaces, surface_owners, InterfaceSplit, InterfaceSplitError};
 pub use material::{Isotropic, MaterialLaw};
 pub use mesh::{ElementOrder, ElementShape, Pieces, TetMesh};
 pub use mesh_outline::{outer_faces, unique_edges, OuterFaces};

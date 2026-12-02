@@ -4,7 +4,7 @@
 // Removing and restoring a bonded interface (KOF-541): the store's actions,
 // the check that the mesh reflects them, the analysis file round trip (a file
 // saved before interfaces could be removed opens with all of them bonded),
-// and a face picked on one side of an interface keeping its side on a new mesh.
+// and the body a face pick on an interface face lies on.
 
 import { beforeEach, describe, expect, test } from "bun:test";
 import "../support/browser-globals.mjs";
@@ -19,8 +19,6 @@ const {
   restoreMeshRemovedInterfaces,
   unconnectedBodies,
 } = await import("../../src/lib/interfaces");
-const { carryGroupsToMesh, nodesByCadFaceSide } =
-  await import("../../src/lib/remeshGroups");
 const { pickedSolid } = await import("../../src/lib/facePick");
 const { studyFingerprint } = await import("../../src/lib/refinementStudy");
 
@@ -163,78 +161,15 @@ describe("the analysis file", () => {
   });
 });
 
-// Two tetrahedra glued on the triangle 1-2-3 (CAD face 7), opened: body 1 on
-// nodes 1, 2, 3, body 2 on their copies 11, 12, 13.
-describe("a face picked on one side of a removed interface", () => {
-  const elements = [
-    { id: 1, type: "CTETRA" as const, nodeIds: [1, 2, 3, 4], propertyId: 1 },
-    {
-      id: 2,
-      type: "CTETRA" as const,
-      nodeIds: [11, 13, 12, 5],
-      propertyId: 2,
-    },
-  ];
-  const surfaceTriangles: [number, number, number][] = [
-    [1, 2, 3],
-    [11, 12, 13],
-  ];
-  const surfaceFaceIds = [7, 7];
-  const nodeIds = new Set([1, 2, 3, 4, 5, 11, 12, 13]);
-  const side = (solidId: number) => ({
-    id: solidId,
-    label: `Face ${solidId}`,
-    nodeIds: [],
-    geometry: "face" as const,
-    cadFaceId: 7,
-    solidId,
-  });
-
-  test("keeps its own body's nodes on the new mesh", () => {
-    const carried = carryGroupsToMesh(
-      {
-        bcGroups: [],
-        loadGroups: [],
-        couplingGroups: [],
-        contactGroups: [],
-        tieGroups: [
-          {
-            id: 1,
-            name: "Tie 1",
-            facesA: [side(1)],
-            facesB: [side(2)],
-            extent: "full",
-            searchDistance: 0,
-            method: "mpc",
-          },
-        ],
-      },
-      surfaceTriangles,
-      surfaceFaceIds,
-      nodeIds,
-      new Map(),
-      new Map(),
-      nodesByCadFaceSide(surfaceTriangles, surfaceFaceIds, elements),
-    );
-    expect(carried.tieGroups[0].facesA[0].nodeIds).toEqual([1, 2, 3]);
-    expect(carried.tieGroups[0].facesB[0].nodeIds).toEqual([11, 12, 13]);
-  });
-});
-
 describe("the body a face pick lies on", () => {
-  // Body 1's tetrahedron and body 2's, sharing the triangle 1-2-3.
-  const tets = [
-    { type: "CTETRA" as const, nodeIds: [1, 2, 3, 4], propertyId: 1 },
-    { type: "CTETRA" as const, nodeIds: [1, 3, 2, 5], propertyId: 2 },
-  ];
-
-  test("is the shown body that owns the clicked triangle", () => {
-    expect(pickedSolid([3, 1, 2], tets, new Set([2]))).toBe(1);
-    expect(pickedSolid([3, 1, 2], tets, new Set([1]))).toBe(2);
-    expect(pickedSolid([1, 2, 4], tets, new Set())).toBe(1);
+  test("is the one shown body that owns the clicked triangle", () => {
+    expect(pickedSolid([1, 2], new Set([2]))).toBe(1);
+    expect(pickedSolid([1, 2], new Set([1]))).toBe(2);
+    expect(pickedSolid([1, 0], new Set())).toBe(1);
   });
 
-  test("is unknown when both bodies own it and both are shown", () => {
-    expect(pickedSolid([1, 2, 3], tets, new Set())).toBeUndefined();
+  test("is unknown when both bodies own it and both are shown, or none does", () => {
+    expect(pickedSolid([1, 2], new Set())).toBeUndefined();
+    expect(pickedSolid([0, 0], new Set())).toBeUndefined();
   });
 });

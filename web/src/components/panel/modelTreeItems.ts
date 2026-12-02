@@ -6,14 +6,13 @@ import { useModelStore } from "../../store/modelStore";
 import {
   meshKind,
   meshSizesChanged,
-  suppressionMismatch,
+  meshStaleMessage,
 } from "../../store/geometrySlice";
 import { plotLabel, studyName } from "../../store/studySlice";
 import { studiesMessages } from "../../i18n/messages/studies";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import {
   interfaceLabel,
-  interfaceMeshMismatch,
   isInterfaceActive,
   isInternalInterface,
   unconnectedBodies,
@@ -306,24 +305,15 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
 export function useMeshOutOfDate(): boolean {
   return useModelStore((s) => {
     if (s.nodes.length === 0) return false;
-    const bodies = suppressionMismatch(s.properties, s.meshSuppressedIds, true);
-    const joins = interfaceMeshMismatch(
-      s.interfaces,
-      s.meshRemovedInterfaceIds,
-      true,
-    );
     return (
-      joins.removedAfterMesh.length > 0 ||
-      joins.restoredAfterMesh.length > 0 ||
+      meshStaleMessage(s) !== null ||
       meshSizesChanged(
         s.meshSizes,
         s.maxElementSize,
         s.minElementSize,
         s.properties,
         s.faceSizes,
-      ) ||
-      bodies.stillMeshed.length > 0 ||
-      bodies.missing.length > 0
+      )
     );
   });
 }

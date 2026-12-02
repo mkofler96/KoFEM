@@ -890,12 +890,12 @@ export const geometryMessages = defineMessages({
     pt: "Restaurar a união",
   },
   interfaceRemovedNote: {
-    en: "Removed — the bodies are not joined on these faces. The next mesh gives each body its own nodes here; add a tie or contact to connect them.",
-    de: "Entfernt – die Körper sind auf diesen Flächen nicht verbunden. Das nächste Netz gibt jedem Körper hier eigene Knoten; fügen Sie eine Verbindung oder einen Kontakt hinzu, um sie zu koppeln.",
-    fr: "Supprimée — les corps ne sont pas liés sur ces faces. Le prochain maillage donne ici à chaque corps ses propres nœuds ; ajoutez une liaison ou un contact pour les relier.",
-    it: "Rimossa — i corpi non sono collegati su queste facce. La prossima mesh dà qui a ogni corpo i propri nodi; aggiungi un tie o un contatto per collegarli.",
-    es: "Eliminada: los cuerpos no están unidos en estas caras. La próxima malla da aquí a cada cuerpo sus propios nodos; añada una unión o un contacto para conectarlos.",
-    pt: "Removida — os corpos não estão unidos nestas faces. A próxima malha dá aqui a cada corpo seus próprios nós; adicione uma ligação ou um contato para conectá-los.",
+    en: "Not bonded. Connect the bodies with a tie or contact.",
+    de: "Nicht verbunden. Koppeln Sie die Körper mit einer Verbindung oder einem Kontakt.",
+    fr: "Non liée. Reliez les corps par une liaison ou un contact.",
+    it: "Non collegata. Collega i corpi con un tie o un contatto.",
+    es: "Sin unión. Conecte los cuerpos con una unión o un contacto.",
+    pt: "Sem união. Conecte os corpos com uma ligação ou um contato.",
   },
   interfaceInactive: {
     en: "Inactive — one of its bodies is suppressed.",

@@ -4,7 +4,7 @@
 //! Opening a removed interface in a conforming mesh (KOF-541): the nodes on
 //! the removed faces get one copy per side, bonded faces keep theirs.
 
-use kofem_fem::{split_interfaces, InterfaceSplitError};
+use kofem_fem::{split_interfaces, surface_owners, InterfaceSplitError};
 
 // Two unit tetrahedra glued on the triangle 0-1-2 (CAD face 7): body 1 above
 // it with apex 3, body 2 below with apex 4. Outer faces carry CAD faces 1 and 2.
@@ -191,4 +191,17 @@ fn removing_one_face_of_the_ring_keeps_the_edge_joined_round_the_other_way() {
     )
     .unwrap();
     assert_eq!(split.copied_from, vec![3]);
+}
+
+#[test]
+fn each_surface_triangle_names_the_bodies_whose_tetrahedra_own_it() {
+    // The shared face between both bodies, body 1's outside, body 2's outside.
+    let owners = surface_owners(5, &TETS, &BODIES, &SURFACE).unwrap();
+    assert_eq!(owners, vec![1, 2, 1, 0, 1, 0, 1, 0, 2, 0, 2, 0, 2, 0]);
+}
+
+#[test]
+fn a_surface_triangle_no_tetrahedron_owns_names_no_body() {
+    let owners = surface_owners(5, &TETS, &BODIES, &[0, 3, 4]).unwrap();
+    assert_eq!(owners, vec![0, 0]);
 }

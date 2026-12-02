@@ -4,12 +4,12 @@
 import { useModelStore } from "../../store/modelStore";
 import {
   INTERFACE_TYPES,
+  interfaceLabel,
   interfaceTypeLabel,
   isInterfaceActive,
   type InterfaceType,
 } from "../../lib/interfaces";
 import { requestDelete } from "../../store/confirmDelete";
-import { interfaceLabel } from "../../lib/interfaces";
 import { useT } from "../../i18n/useLocale";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import styles from "./Panel.module.css";
@@ -34,7 +34,10 @@ export function InterfaceSection({ id }: { id: number }) {
   if (iface.removed)
     return (
       <>
-        <p className={styles.panelNote} data-testid="interface-removed-note">
+        <p
+          className={`${styles.formNote} ${styles.formNoteFull}`}
+          data-testid="interface-removed-note"
+        >
           {text.interfaceRemovedNote}
         </p>
         <button

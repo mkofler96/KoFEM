@@ -34,6 +34,7 @@ import type { TieGroup } from "../store/tieSlice";
 import type { ContactGroup } from "../store/contactSlice";
 import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
+import { surfaceTriangleOwners } from "./interfaceSplit";
 
 export interface CarriedGroups {
   bcGroups: NamedBcGroup[];
@@ -79,41 +80,27 @@ function nodesByCadFace(
 
 // Node ids of each side of every CAD face on the new mesh's surface, keyed
 // `face:solid`: the nodes of the face's triangles a tetrahedron of that body
-// owns. A face between two bonded bodies has one set of nodes on both sides;
-// on a removed interface each side has its own (KOF-541).
+// owns (`owners`, two bodies per triangle, 0 for none: surfaceTriangleOwners).
+// A face between two bonded bodies has one set of nodes on both sides; on a
+// removed interface each side has its own (KOF-541).
 export function nodesByCadFaceSide(
   surfaceTriangles: [number, number, number][],
   surfaceFaceIds: number[],
-  elements: Pick<Element, "type" | "nodeIds" | "propertyId">[],
+  owners: Uint32Array,
 ): Map<string, number[]> {
-  const key = (corners: number[]) =>
-    [...corners].sort((p, q) => p - q).join(",");
-  const triangleAt = new Map<string, number[]>();
-  surfaceTriangles.forEach((corners, at) => {
-    const list = triangleAt.get(key(corners));
-    if (list) list.push(at);
-    else triangleAt.set(key(corners), [at]);
-  });
   const sets = new Map<string, Set<number>>();
-  for (const element of elements) {
-    if (element.type !== "CTETRA") continue;
-    const [n0, n1, n2, n3] = element.nodeIds;
-    for (const face of [
-      [n0, n1, n2],
-      [n0, n1, n3],
-      [n0, n2, n3],
-      [n1, n2, n3],
-    ])
-      for (const at of triangleAt.get(key(face)) ?? []) {
-        const side = `${surfaceFaceIds[at]}:${element.propertyId}`;
-        let set = sets.get(side);
-        if (!set) {
-          set = new Set();
-          sets.set(side, set);
-        }
-        for (const node of face) set.add(node);
+  surfaceTriangles.forEach((corners, at) => {
+    for (const body of [owners[2 * at], owners[2 * at + 1]]) {
+      if (body === 0) continue;
+      const side = `${surfaceFaceIds[at]}:${body}`;
+      let set = sets.get(side);
+      if (!set) {
+        set = new Set();
+        sets.set(side, set);
       }
-  }
+      for (const node of corners) set.add(node);
+    }
+  });
   return new Map(
     [...sets].map(([side, set]) => [side, [...set].sort((p, q) => p - q)]),
   );
@@ -122,7 +109,7 @@ export function nodesByCadFaceSide(
 // Whether any entry was picked on one side of an interface face: only then
 // does a re-mesh need the faces' sides (nodesByCadFaceSide), a pass over every
 // tetrahedron.
-export function hasSideEntries(groups: {
+function hasSideEntries(groups: {
   bcGroups: NamedBcGroup[];
   loadGroups: NamedLoadGroup[];
   tieGroups: TieGroup[];
@@ -137,6 +124,27 @@ export function hasSideEntries(groups: {
     ...groups.contactGroups.flatMap((g) => [...g.facesA, ...g.facesB]),
   ];
   return entries.some((entry) => entry.solidId !== undefined);
+}
+
+function sidesOf(
+  surfaceTriangles: [number, number, number][] | null,
+  surfaceFaceIds: number[] | null,
+  nodeIds: Set<number>,
+  elements: readonly Pick<Element, "id" | "type" | "nodeIds" | "propertyId">[],
+): Map<string, number[]> {
+  if (!surfaceTriangles || !surfaceFaceIds)
+    throw new Error(
+      "Cannot carry a pick on one side of an interface face: the new mesh has no surface triangles with CAD faces",
+    );
+  if (elements.length === 0)
+    throw new Error(
+      "Cannot carry a pick on one side of an interface face: no elements were given to tell the sides apart",
+    );
+  return nodesByCadFaceSide(
+    surfaceTriangles,
+    surfaceFaceIds,
+    surfaceTriangleOwners(nodeIds, elements, surfaceTriangles),
+  );
 }
 
 function whyNotCarried(entry: BcFaceEntry): string {
@@ -167,15 +175,22 @@ export function carryGroupsToMesh(
   // new mesh (lib/cadShell shellFaceNodes). A bottom face has no surface
   // triangles of its own: its facets are the top face's.
   shellFaceNodesByFace: Map<number, number[]> = new Map(),
-  // The nodes of each side of the new mesh's CAD faces (nodesByCadFaceSide),
-  // for the entries picked on one side of an interface face.
-  sideNodesByFace: Map<string, number[]> = new Map(),
+  // The new mesh's elements: an entry picked on one side of an interface face
+  // re-resolves to that body's side of the face (nodesByCadFaceSide). Needed
+  // only when such an entry exists.
+  elements: readonly Pick<
+    Element,
+    "id" | "type" | "nodeIds" | "propertyId"
+  >[] = [],
 ): CarriedGroups {
   const faceNodes =
     surfaceTriangles && surfaceFaceIds
       ? nodesByCadFace(surfaceTriangles, surfaceFaceIds, nodeIds)
       : new Map<number, number[]>();
   for (const [face, nodes] of shellFaceNodesByFace) faceNodes.set(face, nodes);
+  const sideNodesByFace = hasSideEntries(groups)
+    ? sidesOf(surfaceTriangles, surfaceFaceIds, nodeIds, elements)
+    : new Map<string, number[]>();
   const text = tr(meshMessages);
   const dropped: string[] = [];
   let kept = 0;

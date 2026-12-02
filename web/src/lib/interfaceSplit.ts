@@ -15,7 +15,7 @@
 // a mid-surface, and a 2D body a section, with nothing to open on the faces.
 // The Rust module must be loaded first (loadFemModule).
 
-import { splitInterfaces } from "../wasm/fem/kofem_wasm.js";
+import { splitInterfaces, surfaceOwners } from "../wasm/fem/kofem_wasm.js";
 import type { Element, Node, Property } from "../store/geometrySlice";
 import { isInterfaceActive, type BodyInterface } from "./interfaces";
 import { solidName } from "./regions";
@@ -30,6 +30,43 @@ export interface SplittableMesh {
   elements: Element[];
   surfaceTriangles: Triangle[] | null;
   surfaceFaceIds: number[] | null;
+}
+
+// The bodies whose tetrahedra own each surface triangle, two per triangle, 0
+// where fewer do (Rust surface_owners). On a removed interface each side's
+// triangles have their own body alone: what keeps a pick on an interface face,
+// and its re-resolution on a new mesh, to the side it was made on.
+export function surfaceTriangleOwners(
+  nodeIds: Iterable<number>,
+  elements: readonly Pick<Element, "id" | "type" | "nodeIds" | "propertyId">[],
+  surfaceTriangles: readonly Triangle[],
+): Uint32Array {
+  const ids = [...nodeIds];
+  const indexOf = new Map(ids.map((id, at) => [id, at]));
+  const index = (id: number, what: string): number => {
+    const at = indexOf.get(id);
+    if (at === undefined)
+      throw new Error(`${what} names node ${id}, which the mesh does not have`);
+    return at;
+  };
+  const tets = elements.filter((e) => e.type === "CTETRA");
+  const corners = new Uint32Array(4 * tets.length);
+  tets.forEach((e, k) => {
+    for (let c = 0; c < 4; c++)
+      corners[4 * k + c] = index(e.nodeIds[c], `Tetrahedron ${e.id}`);
+  });
+  const triangles = new Uint32Array(3 * surfaceTriangles.length);
+  surfaceTriangles.forEach((t, k) =>
+    t.forEach((id, c) => {
+      triangles[3 * k + c] = index(id, `Surface triangle ${k}`);
+    }),
+  );
+  return surfaceOwners(
+    ids.length,
+    corners,
+    Uint32Array.from(tets, (e) => e.propertyId),
+    triangles,
+  );
 }
 
 // Why the removed interfaces cannot be opened on a mesh of these bodies, or

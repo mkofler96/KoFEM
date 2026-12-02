@@ -32,15 +32,10 @@ import {
 } from "../lib/analytics";
 import {
   isCadBody,
-  suppressionMismatch,
-  suppressionMismatchMessage,
+  meshStaleMessage,
   unconfirmedMaterialBodies,
   unconfirmedMaterialMessage,
 } from "../store/geometrySlice";
-import {
-  interfaceMeshMismatch,
-  interfaceMismatchMessage,
-} from "../lib/interfaces";
 import { passiveElements, roleOf } from "../lib/regions";
 import {
   topOptContactRefusal,
@@ -233,28 +228,9 @@ export function useTopOpt() {
   const setError = useModelStore((s) => s.setTopOptError);
   const { logs, clearLogs } = useWorkerLogs("optimize");
 
-  // A body suppressed or restored after meshing makes the mesh a different
-  // assembly from the model — solving it would analyse the wrong one.
-  const meshSuppressedIds = useModelStore((s) => s.meshSuppressedIds);
-  const suppressionStale = suppressionMismatchMessage(
-    suppressionMismatch(properties, meshSuppressedIds, nodes.length > 0),
-    properties,
-  );
-  // So does an interface removed or restored after meshing (KOF-541): the
-  // mesh joins, or keeps apart, bodies the model does not.
-  const interfaces = useModelStore((s) => s.interfaces);
-  const meshRemovedInterfaceIds = useModelStore(
-    (s) => s.meshRemovedInterfaceIds,
-  );
-  const interfaceStale = interfaceMismatchMessage(
-    interfaceMeshMismatch(
-      interfaces,
-      meshRemovedInterfaceIds,
-      nodes.length > 0,
-    ),
-    properties,
-  );
-  const meshStale = suppressionStale ?? interfaceStale;
+  // A mesh made before a body was suppressed or restored, or an interface
+  // removed or restored, is another assembly than the model.
+  const meshStale = useModelStore(meshStaleMessage);
   const meshOk = nodes.length > 0 && meshStale === null;
   // Every body must resolve to an existing material — same rule as the solve.
   const materialsExist =
