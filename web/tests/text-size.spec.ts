@@ -82,7 +82,7 @@ async function walkPanels(
   await check("results");
 
   await openTree(page, "static");
-  await expect(page.getByRole("button", { name: /logs/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^▶\s*LOGS/ })).toBeVisible();
   await check("solve log");
 
   await openTree(page, "topopt");
