@@ -24,6 +24,14 @@
         "maxElementSize": 25,
         "minElementSize": 2.5
       },
+      "picks": {
+        "supports": [
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
       "inputs": [
         {
           "symbol": "L",
@@ -86,6 +94,14 @@
         "dofs": 2733,
         "maxElementSize": 25,
         "minElementSize": 2.5
+      },
+      "picks": {
+        "supports": [
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
       },
       "inputs": [
         {
@@ -150,6 +166,14 @@
         "maxElementSize": 25,
         "minElementSize": 2.5
       },
+      "picks": {
+        "supports": [
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
       "inputs": [
         {
           "symbol": "L",
@@ -213,6 +237,14 @@
         "maxElementSize": 12.5,
         "minElementSize": 1.25
       },
+      "picks": {
+        "supports": [
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
       "inputs": [
         {
           "symbol": "L",
@@ -270,6 +302,16 @@
         "dofs": 83115,
         "maxElementSize": 2,
         "minElementSize": 0.2
+      },
+      "picks": {
+        "supports": [
+          "face",
+          "face",
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
       },
       "inputs": [
         {
@@ -344,6 +386,15 @@
         "maxElementSize": 1,
         "minElementSize": 0.1
       },
+      "picks": {
+        "supports": [
+          "edge",
+          "edge"
+        ],
+        "loads": [
+          "edge"
+        ]
+      },
       "inputs": [
         {
           "symbol": "a",
@@ -411,6 +462,14 @@
         "dofs": 56694,
         "maxElementSize": 10,
         "minElementSize": 1
+      },
+      "picks": {
+        "supports": [
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
       },
       "inputs": [
         {
@@ -480,6 +539,14 @@
         "maxElementSize": 2,
         "minElementSize": 0.2
       },
+      "picks": {
+        "supports": [
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
       "inputs": [
         {
           "symbol": "t",
@@ -537,6 +604,15 @@
         "dofs": 16584,
         "maxElementSize": 2,
         "minElementSize": 0.2
+      },
+      "picks": {
+        "supports": [
+          "face",
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
       },
       "inputs": [
         {
@@ -614,6 +690,16 @@
         "maxElementSize": 10,
         "minElementSize": 1
       },
+      "picks": {
+        "supports": [
+          "face",
+          "face",
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
       "inputs": [
         {
           "symbol": "L₁, L₂",
@@ -681,6 +767,16 @@
         "dofs": 3264,
         "maxElementSize": 4,
         "minElementSize": 0.4
+      },
+      "picks": {
+        "supports": [
+          "face",
+          "face",
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
       },
       "inputs": [
         {
@@ -760,6 +856,14 @@
         "maxElementSize": 25,
         "minElementSize": 2.5
       },
+      "picks": {
+        "supports": [
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
       "inputs": [
         {
           "symbol": "L",
@@ -830,6 +934,14 @@
         "maxElementSize": 1,
         "minElementSize": 0.1
       },
+      "picks": {
+        "supports": [
+          "face"
+        ],
+        "loads": [
+          "edge"
+        ]
+      },
       "inputs": [
         {
           "symbol": "L",
@@ -893,6 +1005,16 @@
         "maxElementSize": 50,
         "minElementSize": 5
       },
+      "picks": {
+        "supports": [
+          "face",
+          "face",
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
       "inputs": [
         {
           "symbol": "t",
@@ -945,6 +1067,15 @@
         "dofs": 3168,
         "maxElementSize": 25,
         "minElementSize": 2.5
+      },
+      "picks": {
+        "supports": [
+          "edge",
+          "edge"
+        ],
+        "loads": [
+          "edge"
+        ]
       },
       "inputs": [
         {
@@ -1009,6 +1140,17 @@
         "maxElementSize": 250,
         "minElementSize": 25
       },
+      "picks": {
+        "supports": [
+          "edge",
+          "edge",
+          "edge"
+        ],
+        "loads": [
+          "edge",
+          "edge"
+        ]
+      },
       "inputs": [
         {
           "symbol": "R",
@@ -1066,6 +1208,16 @@
         "dofs": 6516,
         "maxElementSize": 50,
         "minElementSize": 5
+      },
+      "picks": {
+        "supports": [
+          "edge",
+          "edge",
+          "edge"
+        ],
+        "loads": [
+          "face"
+        ]
       },
       "inputs": [
         {
@@ -1129,6 +1281,15 @@
         "dofs": 59028,
         "maxElementSize": 70,
         "minElementSize": 7
+      },
+      "picks": {
+        "supports": [
+          "edge"
+        ],
+        "loads": [
+          "edge",
+          "edge"
+        ]
       },
       "inputs": [
         {
@@ -1198,6 +1359,14 @@
         "maxElementSize": 12.5,
         "minElementSize": 1.25
       },
+      "picks": {
+        "supports": [
+          "edge"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
       "inputs": [
         {
           "symbol": "a",
@@ -1261,6 +1430,16 @@
         "maxElementSize": 25,
         "minElementSize": 2.5
       },
+      "picks": {
+        "supports": [
+          "edge",
+          "edge",
+          "edge"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
       "inputs": [
         {
           "symbol": "R",
@@ -1323,6 +1502,16 @@
         "dofs": 33666,
         "maxElementSize": 7.5,
         "minElementSize": 0.75
+      },
+      "picks": {
+        "supports": [
+          "edge",
+          "edge",
+          "edge"
+        ],
+        "loads": [
+          "face"
+        ]
       },
       "inputs": [
         {
@@ -1392,6 +1581,17 @@
         "maxElementSize": 150,
         "minElementSize": 15
       },
+      "picks": {
+        "supports": [
+          "face",
+          "face",
+          "face",
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
       "inputs": [
         {
           "symbol": "t",
@@ -1445,6 +1645,15 @@
         "maxElementSize": 50,
         "minElementSize": 5
       },
+      "picks": {
+        "supports": [
+          "face",
+          "face",
+          "face",
+          "face"
+        ],
+        "loads": []
+      },
       "inputs": [
         {
           "symbol": "E",
@@ -1492,6 +1701,16 @@
         "dofs": 3306,
         "maxElementSize": 1000,
         "minElementSize": 100
+      },
+      "picks": {
+        "supports": [
+          "edge",
+          "edge",
+          "edge"
+        ],
+        "loads": [
+          "face"
+        ]
       },
       "inputs": [
         {
@@ -1561,6 +1780,17 @@
         "maxElementSize": 10,
         "minElementSize": 1
       },
+      "picks": {
+        "supports": [
+          "edge",
+          "edge",
+          "edge",
+          "edge"
+        ],
+        "loads": [
+          "edge"
+        ]
+      },
       "inputs": [
         {
           "symbol": "R",
@@ -1623,6 +1853,15 @@
         "dofs": 5470,
         "maxElementSize": 4,
         "minElementSize": 0.4
+      },
+      "picks": {
+        "supports": [
+          "edge",
+          "edge"
+        ],
+        "loads": [
+          "edge"
+        ]
       },
       "inputs": [
         {
@@ -1692,6 +1931,15 @@
         "maxElementSize": 2.5,
         "minElementSize": 0.25
       },
+      "picks": {
+        "supports": [
+          "edge",
+          "edge"
+        ],
+        "loads": [
+          "edge"
+        ]
+      },
       "inputs": [
         {
           "symbol": "a",
@@ -1754,6 +2002,15 @@
         "dofs": 26190,
         "maxElementSize": 50,
         "minElementSize": 5
+      },
+      "picks": {
+        "supports": [
+          "edge",
+          "edge"
+        ],
+        "loads": [
+          "edge"
+        ]
       },
       "inputs": [
         {

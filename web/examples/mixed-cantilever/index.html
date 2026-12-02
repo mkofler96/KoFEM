@@ -1175,10 +1175,12 @@
       <p>Or build it yourself, as this page's number was built:</p>
       <ol class="steps">
         <li>Import <a href="/examples/mixed-cantilever.step" download>mixed-cantilever.step</a>.</li>
+        <li>Set the body through (150, 10, 10) to Shell. Meshing measures the 10 mm wall and replaces it by its mid-surface; the faces through the wall become the shell's edges, which you pick as Edges.</li>
+        <li>The body through (50, 10, 10) stays Solid.</li>
         <li>Mesh with a 1 mm maximum element size, linear elements.</li>
         <li>Material Steel: E = 210000 MPa, ν = 0.3.</li>
         <li>Support “Clamp”: Ux, Uy, Uz = 0 on the face through (0, 5, 10).</li>
-        <li>Load “Tip load”: force (0, −100, 0) N on the face through (200, 5, 10).</li>
+        <li>Load “Tip load”: force (0, −100, 0) N on the edge through (200, 5, 10).</li>
         <li>Run the static study. The Results panel compares tip deflection with −P·L³ / (3·E·I).</li>
       </ol>
 
