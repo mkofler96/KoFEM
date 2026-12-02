@@ -7,27 +7,8 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import "../support/browser-globals.mjs";
 
-globalThis.localStorage ??= {
-  getItem: () => null,
-  setItem() {
-    // Nothing is persisted in this test.
-  },
-  removeItem() {
-    // Nothing is persisted in this test.
-  },
-};
-globalThis.window ??= {
-  matchMedia: () => ({
-    matches: false,
-    addEventListener() {
-      // The screen size never changes in this test.
-    },
-    removeEventListener() {
-      // The screen size never changes in this test.
-    },
-  }),
-};
 const { parseAnalysisFile, serializeAnalysis } =
   await import("../../src/lib/analysisFile.ts");
 

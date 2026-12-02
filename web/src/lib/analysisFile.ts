@@ -46,6 +46,7 @@ import type { FaceSize, MeshSizes } from "../store/geometrySlice";
 import { parseHandCheck, type HandCheck } from "./handCheck";
 import { tieMethod, type TieMethod } from "./tie";
 import { restoreInterfaces, type BodyInterface } from "./interfaces";
+import { downloadName } from "./downloadName";
 import type { ViewRepr } from "../store/viewSlice";
 import { tr } from "../i18n/useLocale";
 import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
@@ -561,9 +562,7 @@ export function serializeAnalysis(state: AnalysisState): string {
 }
 
 export function analysisFileName(modelName: string): string {
-  // eslint-disable-next-line kofem/no-silent-fallback -- download filename for an unnamed model; cosmetic, never fed back into the analysis
-  const base = (modelName || "analysis").replace(/[^\w-]+/g, "_");
-  return `${base}.vtu`;
+  return downloadName(modelName, "", "vtu");
 }
 
 // ── Parsing ───────────────────────────────────────────────────────────────────

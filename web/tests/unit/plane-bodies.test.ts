@@ -8,28 +8,7 @@
 
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { PlaneBasisMesh, PlaneFrame } from "../../src/lib/planeBasis";
-
-// The store reads the sidebar width from localStorage and the theme from
-// matchMedia when it is created; bun has neither.
-const memory = new Map<string, string>();
-Object.assign(globalThis, {
-  localStorage: {
-    getItem: (k: string) => memory.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      memory.set(k, v);
-    },
-    removeItem: (k: string) => {
-      memory.delete(k);
-    },
-  },
-  window: Object.assign(globalThis, {
-    matchMedia: () => ({
-      matches: false,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }),
-  }),
-});
+import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
 
@@ -215,6 +194,7 @@ describe("the 2D mesh", () => {
   });
 
   test("replaces the volume mesh with the body's triangles in the plane", () => {
+    useModelStore.getState().setModelName("Plate");
     useModelStore.getState().applyPlaneMesh(RECTANGLE, sizes);
     const state = useModelStore.getState();
     expect(state.nodes).toEqual([
@@ -240,7 +220,8 @@ describe("the 2D mesh", () => {
         { a: 3, b: 0, face: 4 },
       ],
     });
-    expect(state.modelName).toBe("2D mesh");
+    // The model keeps its own name (KOF-543).
+    expect(state.modelName).toBe("Plate");
   });
 
   test("each triangle takes its body, and a face basis's triangles their body's face", () => {
@@ -294,7 +275,6 @@ describe("the 2D mesh", () => {
         { id: 4, x: 0, y: 0, z: 1 },
       ],
       [{ id: 1, type: "CTETRA", nodeIds: [1, 2, 3, 4], propertyId: 1 }],
-      "Volume mesh",
       sizes,
     );
     expect(useModelStore.getState().planeMesh).toBeNull();

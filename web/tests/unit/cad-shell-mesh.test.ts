@@ -14,28 +14,7 @@ import {
   describeShellRoute,
   type MidSurfaceLinks,
 } from "../../src/lib/cadShell";
-
-// The store reads the sidebar width from localStorage and the theme from
-// matchMedia when it is created; bun has neither.
-const memory = new Map<string, string>();
-Object.assign(globalThis, {
-  localStorage: {
-    getItem: (k: string) => memory.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      memory.set(k, v);
-    },
-    removeItem: (k: string) => {
-      memory.delete(k);
-    },
-  },
-  window: Object.assign(globalThis, {
-    matchMedia: () => ({
-      matches: false,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }),
-  }),
-});
+import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
 
@@ -138,7 +117,6 @@ describe("the store keeps the links and routes with the mesh", () => {
     store.applyMeshResult(
       nodes,
       elements,
-      "STEP Shell Mesh",
       sizes,
       surfaceTriangles,
       [7, 7],
@@ -149,7 +127,7 @@ describe("the store keeps the links and routes with the mesh", () => {
     expect(useModelStore.getState().midSurfaceLinks).toEqual(links);
     expect(useModelStore.getState().shellRoutes).toEqual(routes);
 
-    store.applyMeshResult(nodes, elements, "STEP Shell Mesh", sizes);
+    store.applyMeshResult(nodes, elements, sizes);
     expect(useModelStore.getState().midSurfaceLinks).toBeNull();
     expect(useModelStore.getState().shellRoutes).toEqual([]);
   });
@@ -159,7 +137,6 @@ describe("the store keeps the links and routes with the mesh", () => {
     store.applyMeshResult(
       nodes,
       elements,
-      "STEP Shell Mesh",
       sizes,
       surfaceTriangles,
       [7, 7],
@@ -189,7 +166,6 @@ describe("the store keeps the links and routes with the mesh", () => {
     store.applyMeshResult(
       nodes,
       elements,
-      "STEP Shell Mesh",
       sizes,
       surfaceTriangles,
       [7, 7],

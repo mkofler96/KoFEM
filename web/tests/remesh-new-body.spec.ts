@@ -27,7 +27,6 @@ async function fakeSplitMesh(page: Page): Promise<void> {
                 nodeIds: number[];
                 propertyId: number;
               }[],
-              modelName: string,
               meshSizes: {
                 max: number;
                 min: number;
@@ -52,7 +51,6 @@ async function fakeSplitMesh(page: Page): Promise<void> {
           { id: 1, type: "CTETRA", nodeIds: [1, 2, 3, 4], propertyId: 1 },
           { id: 2, type: "CTETRA", nodeIds: [2, 3, 4, 5], propertyId: 2 },
         ],
-        "STEP Volume Mesh",
         { max: 1, min: 0.1, regions: {}, faces: {} },
       );
   });

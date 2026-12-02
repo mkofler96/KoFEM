@@ -9,6 +9,8 @@
 import { create } from "zustand";
 import { tr } from "../i18n/useLocale";
 import { solveMessages } from "../i18n/messages/solve";
+import { offlineMessages } from "../i18n/messages/offline";
+import { offlineCapable } from "../lib/offlineCapable";
 
 export type EnginePhase =
   "idle" | "downloading" | "compiling" | "starting" | "ready" | "failed";
@@ -52,7 +54,12 @@ export const useEngineStatus = create<EngineStatus>(() => ({
 export function failureHint({ stage, detail, online }: EngineFailure): string {
   const text = tr(solveMessages);
   if (stage === "download") {
-    if (!online) return text.hintOffline;
+    // Once stored, the engine loads from the service worker's cache with no
+    // connection (KOF-395); offline, a download fails only before that.
+    if (!online)
+      return offlineCapable()
+        ? tr(offlineMessages).hintOfflineNotStored
+        : text.hintOffline;
     const status = /HTTP (\d{3})/.exec(detail);
     if (status && (status[1] === "404" || status[1] === "410"))
       return text.hintEngineMissing;

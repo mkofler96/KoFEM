@@ -186,13 +186,6 @@ export function suppressionMismatchMessage(
 // A 2D model's mesh is its CPLANE3 triangles alone ("plane").
 export type MeshKind = "volume" | "shell" | "mixed" | "plane";
 
-export const MESH_KIND_LABEL: Record<MeshKind, string> = {
-  volume: "Volume mesh",
-  shell: "Shell mesh",
-  mixed: "Mixed mesh",
-  plane: "2D mesh",
-};
-
 export function meshKind(elements: { type: ElementType }[]): MeshKind {
   if (elements.length > 0 && elements[0].type === "CPLANE3") return "plane";
   let shell = false;
@@ -350,6 +343,8 @@ export interface GeometrySlice {
   nodes: Node[];
   elements: Element[];
   properties: Property[];
+  // The name the user knows the model by: the imported CAD file's, an
+  // example's title or a saved analysis's. Downloads start with it.
   modelName: string;
   stepSurface: StepTessellation | null;
   // Raw bytes of the imported STEP file, retained so the geometry can be
@@ -454,6 +449,7 @@ export interface GeometrySlice {
   setInterfaceType(interfaceId: number, type: InterfaceType): void;
   setStepSurface(tessellation: StepTessellation | null): void;
   setStepBytes(bytes: Uint8Array, cadFaces: CadFaceProperties[]): void;
+  setModelName(name: string): void;
   setGeometryFormat(format: GeometryFormat): void;
   setVolMesh(mesh: VolMesh | null): void;
   setSurfaceFaceIds(ids: number[] | null): void;
@@ -501,7 +497,6 @@ export interface GeometrySlice {
   applyMeshResult(
     nodes: Node[],
     elements: Element[],
-    modelName: string,
     // The element sizes the mesh request used.
     meshSizes: MeshSizes,
     surfaceTriangles?: [number, number, number][] | null,
@@ -783,6 +778,10 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         );
       delete prop.materialUnconfirmed;
     }),
+  setModelName: (name) =>
+    set((s) => {
+      s.modelName = name;
+    }),
   setStepBytes: (bytes, cadFaces) =>
     set((s) => {
       s.stepBytes = bytes;
@@ -983,7 +982,6 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   applyMeshResult: (
     nodes,
     elements,
-    name,
     meshSizes,
     surfaceTriangles,
     surfaceFaceIds,
@@ -995,7 +993,6 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       applyMesh(s, {
         nodes,
         elements,
-        name,
         meshSizes,
         surfaceTriangles: surfaceTriangles ?? null,
         surfaceFaceIds: surfaceFaceIds ?? null,
@@ -1011,7 +1008,6 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       const model = planeMeshModel(mesh, s.properties);
       applyMesh(s, {
         ...model,
-        name: MESH_KIND_LABEL.plane,
         meshSizes,
         properties: null,
         meshSuppressedIds: s.properties
@@ -1026,7 +1022,6 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
 interface MeshToApply {
   nodes: Node[];
   elements: Element[];
-  name: string;
   meshSizes: MeshSizes;
   surfaceTriangles: [number, number, number][] | null;
   surfaceFaceIds: number[] | null;
@@ -1120,7 +1115,6 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
   s.pickTieSide = "a";
   s.tieDraft = { a: [], b: [] };
   s.couplingDraft = null;
-  s.modelName = mesh.name;
   s.viewRepr = "surface";
   s.fitViewTrigger++;
   // Every body present in the mesh needs a material assignment. The bodies

@@ -15,3 +15,7 @@ declare module "*.module.css" {
   const classes: Record<string, string>;
   export default classes;
 }
+
+// Where the service worker is served (vite-service-worker.ts): "/sw.js" in a
+// build, null on the dev server, which has none.
+declare const __KOFEM_SERVICE_WORKER__: string | null;

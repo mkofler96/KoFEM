@@ -52,8 +52,9 @@
 }
 
 /* An example section shows its first row; its "all" link leads to the rest.
-   The first row is the one template row, every further row collapses. */
-.oneRow {
+   The first row is the one template row, every further row collapses. Two
+   classes so the phone .tiles gap cannot override row-gap. */
+.tiles.oneRow {
   grid-template-rows: auto;
   grid-auto-rows: 0;
   row-gap: 0;

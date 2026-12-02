@@ -30,6 +30,7 @@ import type { GeometryFormat } from "../store/geometrySlice";
 import type { TreeGroup } from "../store/viewSlice";
 import type { Diagnostics } from "./feedback";
 import { createZip, readZip, type ZipEntry } from "./zip";
+import { modelFileStem } from "./downloadName";
 import { tr } from "../i18n/useLocale";
 import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
 
@@ -150,11 +151,11 @@ function pad(n: number): string {
 
 /** e.g. kofem-report-bracket-20261110-2114.zip, in local time. */
 export function reportFileName(modelName: string, created: Date): string {
-  const base = modelName.trim().replace(/[^\w-]+/gu, "_");
+  const base = modelFileStem(modelName);
   const stamp =
     `${created.getFullYear()}${pad(created.getMonth() + 1)}${pad(created.getDate())}` +
     `-${pad(created.getHours())}${pad(created.getMinutes())}`;
-  return base === ""
+  return base === null
     ? `kofem-report-${stamp}.zip`
     : `kofem-report-${base}-${stamp}.zip`;
 }

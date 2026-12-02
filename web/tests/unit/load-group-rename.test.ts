@@ -6,28 +6,7 @@
 // physics, so the rename keeps the result.
 
 import { beforeEach, describe, expect, test } from "bun:test";
-
-// The store reads the sidebar width from localStorage and the theme from
-// matchMedia when it is created; bun has neither.
-const memory = new Map<string, string>();
-Object.assign(globalThis, {
-  localStorage: {
-    getItem: (k: string) => memory.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      memory.set(k, v);
-    },
-    removeItem: (k: string) => {
-      memory.delete(k);
-    },
-  },
-  window: Object.assign(globalThis, {
-    matchMedia: () => ({
-      matches: false,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }),
-  }),
-});
+import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
 
@@ -47,7 +26,7 @@ describe("renaming a load group (KOF-462)", () => {
     const state = useModelStore.getState();
     state.reset();
     state.setBodies(1);
-    state.applyMeshResult(nodes, elements, "STEP Volume Mesh", sizes);
+    state.applyMeshResult(nodes, elements, sizes);
     state.createLoadGroup(
       [{ label: "Face 1", nodeIds: [1, 2, 3], geometry: "face" }],
       0,

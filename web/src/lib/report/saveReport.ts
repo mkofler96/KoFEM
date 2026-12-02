@@ -28,6 +28,7 @@ import { renderReport } from "./renderReport";
 import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { resultFieldMessages } from "../../i18n/messages/results";
+import { downloadName } from "../downloadName";
 
 // The report's numbers from the nodal fields the app draws.
 function stats(
@@ -42,7 +43,7 @@ function stats(
 }
 
 export const reportFileName = (modelName: string): string =>
-  `${modelName.replace(/[^\w-]+/g, "_")}-report.html`;
+  downloadName(modelName, "-report", "html");
 
 // The density figure, when there is an optimized layout: the current view
 // switched to the density for the capture and back, so the static figures

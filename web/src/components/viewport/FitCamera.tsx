@@ -6,16 +6,17 @@ import { useThree, type RootState } from "@react-three/fiber";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useModelStore } from "../../store/modelStore";
-import { boundingSphere, fitViewBox, nodeFrame } from "../../lib/fitView";
-import { WORLD_UP } from "../../lib/orbitPivot";
+import {
+  boundingSphere,
+  fitViewBox,
+  fitViewOrientation,
+  nodeFrame,
+} from "../../lib/fitView";
 import {
   fitDistance,
   placeCamera,
   type ProjectionCamera,
 } from "../../lib/projection";
-
-// [1,1,1] normalized — standard isometric direction
-const ISO_DIR = new THREE.Vector3(1, 1, 1).normalize();
 
 export interface DrawnResult {
   displacements: ArrayLike<number>;
@@ -72,7 +73,7 @@ export function FitCamera({ result }: { result: DrawnResult | null }) {
     // for the effect to re-fire once OrbitControls registers via makeDefault.
     if (!orbit || fitted.current === fitViewTrigger) return;
 
-    const { nodes, stepSurface, showUndeformedOverlay } =
+    const { nodes, stepSurface, showUndeformedOverlay, planeMesh } =
       useModelStore.getState();
     const drawn = resultRef.current;
     const box = fitViewBox({
@@ -83,9 +84,17 @@ export function FitCamera({ result }: { result: DrawnResult | null }) {
     if (box === null) return;
     const { center, radius } = boundingSphere(box);
     const state = get();
-    // Upright, also after a drag turned the view upside down.
-    state.camera.up.copy(WORLD_UP);
-    frameSphere(orbit, state, new THREE.Vector3(...center), ISO_DIR, radius);
+    const { direction, up } = fitViewOrientation(planeMesh?.frame ?? null);
+    // Upright, also after a drag turned the view upside down. The orbit
+    // controls and OrbitPivot turn the view about this axis.
+    state.camera.up.set(...up);
+    frameSphere(
+      orbit,
+      state,
+      new THREE.Vector3(...center),
+      new THREE.Vector3(...direction),
+      radius,
+    );
     fitted.current = fitViewTrigger;
   }, [fitViewTrigger, orbit, get]); // deps intentionally omit scene state — refit only on trigger
 

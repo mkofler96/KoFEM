@@ -53,7 +53,7 @@
 }
 
 .panelCrumb {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -180,7 +180,7 @@
 }
 
 .cardSub {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   font-family: "IBM Plex Mono", ui-monospace, monospace;
 }
@@ -188,7 +188,7 @@
 /* ── Tolerances ─────────────────────────────────────────────── */
 
 .sectionLabel {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -204,7 +204,7 @@
 }
 
 .hint {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   margin: -2px 0 8px;
@@ -332,7 +332,7 @@
 /* Inline validation message under a form field, aligned with the input (past
    the 80px label + 8px gap). Used by the Optimize panel's setting fields. */
 .fieldError {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--warn);
   margin: -4px 0 8px 88px;
   line-height: 1.4;
@@ -386,7 +386,7 @@
   padding: 0;
   margin: 12px 0 8px;
   cursor: pointer;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -1211,7 +1211,7 @@ label.sectionHeadAction {
   border-bottom: 1px solid #30363d;
   cursor: pointer;
   user-select: none;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -1259,7 +1259,7 @@ label.sectionHeadAction {
   color: #8b949e;
   border-radius: 10px;
   padding: 1px 6px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 

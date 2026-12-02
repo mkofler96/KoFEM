@@ -288,6 +288,8 @@ pub enum FemError {
     NonlinearInput { reason: String },
     #[error("2D model: {reason}")]
     Plane { reason: String },
+    #[error("beam cross-section: {reason}")]
+    CrossSection { reason: String },
     #[error("contact: {reason}")]
     Contact { reason: String },
     #[error(

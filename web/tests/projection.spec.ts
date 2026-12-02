@@ -14,6 +14,7 @@ import { openTree } from "./fixtures/tree";
 import {
   clickModelAt,
   dragViewport,
+  expectNear,
   lookFrom,
   projectPoints,
   viewCamera,
@@ -52,10 +53,6 @@ async function cornersOnScreen(page: Page) {
     return p;
   });
   return { points, box };
-}
-
-function expectNear(a: number[], b: number[], tolerance: number) {
-  a.forEach((v, i) => expect(Math.abs(v - b[i])).toBeLessThan(tolerance));
 }
 
 // Every corner inside the canvas, and the block spans a good part of it.
