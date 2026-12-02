@@ -3,7 +3,7 @@
 
 //! Linear-elastic finite elements for KoFEM: linear and quadratic tetrahedra
 //! and hexahedra, Kirchhoff shell facets, plane stress and plane strain
-//! triangles, sparse assembly, Dirichlet elimination,
+//! triangles, beam cross-section properties, sparse assembly, Dirichlet elimination,
 //! surface-to-point couplings, constraint ties with dual mortar weights, a
 //! preconditioned conjugate-gradient solve, a Newton driver for nonlinear
 //! solves (frictionless contact, and a compressible Neo-Hookean solid for
@@ -20,6 +20,7 @@
 pub mod amg;
 pub mod assembly;
 pub mod axisymmetric_shell;
+pub mod beam;
 pub mod boundary_summary;
 pub mod cg;
 pub mod constraints;
