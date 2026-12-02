@@ -158,7 +158,7 @@ const rows = runs.map((r) => r.row);
 const seconds = (performance.now() - started) / 1000;
 
 // The published row of a case, from its FE value, solved mesh and result.
-function caseRow(c, fe, mesh, result) {
+function caseRow(c, fe, mesh, result, picks) {
   const errPct = relErrPct(fe, c.reference);
   return {
     id: c.id,
@@ -172,6 +172,7 @@ function caseRow(c, fe, mesh, result) {
     errPct,
     pass: Math.abs(errPct) <= c.tolPct,
     mesh,
+    picks,
     inputs: c.page.inputs.map(([symbol, value, unit]) => ({
       symbol,
       value,
@@ -192,9 +193,33 @@ function caseRow(c, fe, mesh, result) {
 
 async function runCase(c) {
   const build = await buildFromRecipe(c.id, c.recipe);
-  const row = caseRow(c, build.fe, buildMeshStats(build), build.result);
+  const row = caseRow(
+    c,
+    build.fe,
+    buildMeshStats(build),
+    build.result,
+    buildPicks(build),
+  );
   if (c.expectedFailure) row.expectedFailure = await expectedFailureRow(c);
   return { c, build, row };
+}
+
+// How the build picked each support's and load's faces, as the page's steps
+// tell a user to pick them: "face" on the mesh surface, "edge" where a shell
+// collapsed the face to its rim or a 2D section meets it in an edge.
+function buildPicks(build) {
+  const kind = (group, what) => {
+    const kinds = [...new Set(group.faces.map((f) => f.geometry))];
+    if (kinds.length !== 1 || (kinds[0] !== "face" && kinds[0] !== "edge"))
+      throw new Error(
+        `${build.id}: ${what} "${group.name}" picks ${JSON.stringify(kinds)}, not all faces or all edges`,
+      );
+    return kinds[0];
+  };
+  return {
+    supports: build.bcGroups.map((g) => kind(g, "support")),
+    loads: build.loadGroups.map((g) => kind(g, "load")),
+  };
 }
 
 // A published limitation (cases/index.mjs): the recipe at the other element
