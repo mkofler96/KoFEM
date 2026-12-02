@@ -21,9 +21,9 @@
 //!   independent, so it can be fixed, loaded or tied onward; the coupled
 //!   surface becomes rigid.
 //! * Relaxed MPC: the shell-to-solid seam variant of the distributing
-//!   coupling (Lu, Zhang & Yang 2023) — a shell node follows the
-//!   distance-weighted centroid of its solid patch and a relaxed
-//!   least-squares rotation of it, so the tie stays local.
+//!   coupling (Lu, Zhang & Yang 2023) — a shell node follows the rigid
+//!   motion of its distance-weighted solid patch, carried to it, and a
+//!   relaxed least-squares rotation of it, so the tie stays local.
 //! * Shell footprint: a solid node on the footprint of a shell edge follows
 //!   that edge with Kirchhoff section kinematics, `u = Σ Nᵢ (uᵢ + θᵢ × r)`.
 //! * Tie: a solid node follows the surface it is tied to,
@@ -66,8 +66,9 @@ pub enum CouplingKind {
     /// for Non-rigid Shell to Solid Coupling", J. Phys.: Conf. Ser. 2528
     /// 012064, 2023), generalised to a non-conforming seam: the reference
     /// (shell) node's translations follow the 1/(d² + ε²)-weighted centroid
-    /// of its coupled solid nodes, and its rotations `relaxation` times their
-    /// weighted least-squares rotation about it. Anchoring on the centroid
+    /// of its coupled solid nodes, carried to the node by their weighted
+    /// least-squares rotation about it, and its rotations `relaxation` times
+    /// that rotation. Anchoring on the centroid
     /// rather than the nearest node keeps an equidistant pair of wall-face
     /// nodes from welding the mid-surface to one face (KOF-212).
     RelaxedMpc { relaxation: f64 },
@@ -414,20 +415,43 @@ impl CouplingConstraints {
                     .into(),
             )
         })?;
+        // The shell node sits off the anchor (on the mid-surface, the solid
+        // patch on a face beside it), so its translation is the patch's motion
+        // carried to it, U_c + Θ × (R − c), as add_distributing carries it
+        // (KOF-410). The plain weighted mean would let the patch turn under
+        // the shell node without moving it, and the seam would pass a moment
+        // no load applied (KOF-396). Only the rotation is relaxed: a rigid
+        // motion of the patch still moves the shell node rigidly.
+        let lever = skew(sub(origin, anchor));
         let mut rows = <[Vec<(usize, f64)>; DOFS_PER_NODE]>::default();
         for ((&node, offset), &weight) in coupling.nodes.iter().zip(&offsets).zip(&weights) {
-            // U_R = Σ (wᵢ/W) uᵢ.
-            for (component, row) in rows.iter_mut().take(3).enumerate() {
-                row.push((DOFS_PER_NODE * node + component, weight / total));
+            // Θ = H⁻¹ · Σ wᵢ [rᵢ]× uᵢ.
+            let mut inner = skew(*offset);
+            for line in &mut inner {
+                for value in line.iter_mut() {
+                    *value *= weight;
+                }
             }
-            // Θ_R = ψ · H⁻¹ · Σ wᵢ [rᵢ]× uᵢ.
-            let map = multiply(&inverse, &skew(*offset));
+            let spin = multiply(&inverse, &inner);
+            // U_R = Σ (wᵢ/W) uᵢ − [R − c]× Θ.
+            let carried = multiply(&lever, &spin);
+            for (component, row) in rows.iter_mut().take(3).enumerate() {
+                for (target, &coefficient) in carried[component].iter().enumerate() {
+                    let identity = if target == component {
+                        weight / total
+                    } else {
+                        0.0
+                    };
+                    let value = identity - coefficient;
+                    if target == component || value != 0.0 {
+                        row.push((DOFS_PER_NODE * node + target, value));
+                    }
+                }
+            }
+            // Θ_R = ψ · Θ.
             for (axis, row) in rows.iter_mut().skip(3).enumerate() {
-                for (component, &coefficient) in map[axis].iter().enumerate() {
-                    row.push((
-                        DOFS_PER_NODE * node + component,
-                        relaxation * weight * coefficient,
-                    ));
+                for (component, &coefficient) in spin[axis].iter().enumerate() {
+                    row.push((DOFS_PER_NODE * node + component, relaxation * coefficient));
                 }
             }
         }
