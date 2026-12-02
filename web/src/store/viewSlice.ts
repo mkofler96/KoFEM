@@ -260,8 +260,7 @@ export interface ViewSlice {
   // The start screen (KOF-529) stands in for the panel until the user picks a
   // start or a tree entry; a model of any kind ends it (showStartScreen).
   startScreen: boolean;
-  // A start still on its way (the tutorial's CAD download), so the start
-  // screen and the start panel (KOF-538) both wait for it. Transient.
+  // A start still downloading (the tutorial), which every start waits for.
   startOpening: string | null;
 
   // Body (CAD solid) presentation in the geometry view (issue #353). Both are

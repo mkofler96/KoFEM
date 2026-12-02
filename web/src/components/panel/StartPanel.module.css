@@ -1,17 +1,15 @@
-/* The start panel (KOF-538): the ways to start your own model, as cards in
-   the panel's style. On desktop it is the left column the model tree takes
-   once a start is picked, so it borders the viewport on its right; in the
-   small-screen drawer it keeps the panel's left border. The breakpoint must
-   match SMALL_SCREEN_QUERY in store/viewSlice.ts. */
-
-@media (min-width: 769px) {
-  .panel {
-    border-left: none;
-    border-right: 1px solid var(--border);
-  }
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  font-family: "IBM Plex Sans", "Helvetica Neue", sans-serif;
+  font-size: 13px;
+  color: var(--ink);
 }
 
-/* The title is the panel's heading; it keeps the panel title's spacing. */
 .panel .h {
   margin: 3px 0 0;
 }

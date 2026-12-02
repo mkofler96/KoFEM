@@ -4,6 +4,7 @@
 import fs from "fs";
 import path from "path";
 import { expect, type Page } from "@playwright/test";
+import { SMALL_SCREEN_QUERY } from "../../src/store/viewSlice";
 
 // The solver app is served at /app/ (the marketing landing lives at "/").
 export const APP_PATH = "/app/";
@@ -57,14 +58,14 @@ export async function gotoExample(page: Page, id: string): Promise<void> {
 }
 
 // Leave the start screen for an empty analysis: the Geometry panel opens on
-// its import cards. On a small screen the start panel is in the drawer, which
-// starts closed (KOF-538).
+// its import cards. Small screens keep the start panel in the closed drawer.
 export async function startEmptyAnalysis(page: Page): Promise<void> {
-  const tile = page.getByTestId("start-tile-new");
-  const openDrawer = page.getByRole("button", { name: "Show panel" });
-  await expect(tile.or(openDrawer).first()).toBeVisible();
-  if (await openDrawer.isVisible()) await openDrawer.click();
-  await tile.click();
+  const small = await page.evaluate(
+    (query) => window.matchMedia(query).matches,
+    SMALL_SCREEN_QUERY,
+  );
+  if (small) await page.getByRole("button", { name: "Show panel" }).click();
+  await page.getByTestId("start-tile-new").click();
   await expect(page.getByTestId("panel-title")).toBeVisible();
 }
 

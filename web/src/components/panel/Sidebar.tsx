@@ -53,8 +53,7 @@ function SidebarFooter({ onCollapse }: { onCollapse: () => void }) {
 // (double-click resets); on small screens the sidebar starts collapsed and,
 // when opened, overlays the viewport with a tap-to-close backdrop instead of
 // squeezing it. There the drawer also carries the model tree, which on desktop
-// is its own column left of the viewport (see App), and before a start is
-// picked it carries the start panel instead (KOF-538).
+// is its own column left of the viewport (see App).
 export function Sidebar() {
   const open = useModelStore((s) => s.sidebarOpen);
   const width = useModelStore((s) => s.sidebarWidth);
@@ -88,8 +87,7 @@ export function Sidebar() {
     setDragging(false);
   }
 
-  // Nothing is open until the user picks a start, so there is no properties
-  // panel yet; on desktop the start panel is App's left column.
+  // Before a start the desktop has no panel here; App shows the start panel.
   if (onStartScreen && !small) return null;
 
   if (!open) {

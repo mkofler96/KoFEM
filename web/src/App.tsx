@@ -67,9 +67,7 @@ function Workspace() {
   useExampleFromUrl();
   useTreeSelectionSync();
   // Model tree left, viewport centre, properties right. Small screens have no
-  // room for the tree column; the properties drawer carries it instead. Until
-  // a start is picked the start panel stands in the tree's place and the
-  // start screen fills the viewport (KOF-529, KOF-538).
+  // room for the tree column; the properties drawer carries it instead.
   const small = useMediaQuery(SMALL_SCREEN_QUERY);
   const onStartScreen = useModelStore(showStartScreen);
   return (

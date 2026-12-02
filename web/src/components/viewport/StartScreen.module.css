@@ -1,6 +1,4 @@
-/* The start screen (KOF-529) covers the viewport until the user picks a start,
-   between the top bar and the status bar, and scrolls. The start panel
-   (KOF-538) stands left of it on desktop; the properties panel is hidden. */
+/* The start screen (KOF-529) covers the viewport until a start is picked. */
 
 .screen {
   position: absolute;

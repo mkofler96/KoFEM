@@ -55,10 +55,8 @@ type Panel =
   | { readonly state: "ready"; readonly sections: StartPanelSection[] }
   | { readonly state: "failed"; readonly reason: string };
 
-// What an empty workspace shows (KOF-529), in sections like a desktop app's
-// start page: the guided sample (KOF-261) and the examples the catalog lists,
-// one row each with a link to all of them. The ways to start your own model
-// are in the start panel beside it (StartPanel, KOF-538).
+// What an empty workspace shows (KOF-529): the guided sample (KOF-261) and the
+// examples the catalog lists, one row each with a link to all of them.
 export function StartScreen() {
   const visible = useModelStore(showStartScreen);
   const busy = useModelStore((s) => s.isRunning);
@@ -107,8 +105,7 @@ export function StartScreen() {
     }
     const file = new File([bytes], SAMPLE.fileName);
     const imported = await importCadFile(file, SAMPLE.exampleId);
-    // The pending start is shared with the start panel and outlives this
-    // screen, so it ends here whatever the import did.
+    // Shared with the start panel and outlives this screen.
     setOpening(null);
     if (imported) {
       const geometry = useModelStore.getState().stepSurface;

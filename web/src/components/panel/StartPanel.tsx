@@ -58,19 +58,33 @@ const FILE_ICON = (
   </svg>
 );
 
-// The ways to start your own model, in the panel's card style (KOF-538). It
-// stands where the model tree goes until a start is picked: the left column on
-// desktop, the drawer on small screens (see App and Sidebar). The tutorial and
-// the examples stay on the start screen in the viewport.
+// Whether the engine keeps a card from starting, and why (useEngineGate):
+// only an import needs the engine.
+type Gate = { readonly blocked: boolean; readonly hint: string | undefined };
+const UNGATED: Gate = { blocked: false, hint: undefined };
+
+type Card = {
+  readonly key: string;
+  readonly title: string;
+  readonly icon: ReactNode;
+  readonly ext?: string;
+  // Missing while the start is not available yet ("coming soon").
+  readonly onClick?: () => void;
+  readonly gate?: Gate;
+};
+
+// Shown before a start is picked: App's left column, or the drawer on phones.
 export function StartPanel() {
   const busy = useModelStore((s) => s.isRunning);
-  // The tutorial's download, started from the start screen beside it.
   const opening = useModelStore((s) => s.startOpening);
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const loadingExample = useExampleLoad((s) => s.loading);
-  const { isImporting, importCadFile } = useGeometry();
+  const { isImporting, stepImportError, importCadFile } = useGeometry();
   const engine = useEngineGate();
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Only an import started here reports its failure here; the tutorial's
+  // failure is reported on the start screen.
+  const [importedHere, setImportedHere] = useState(false);
   const stepRef = useRef<HTMLInputElement | null>(null);
   const igesRef = useRef<HTMLInputElement | null>(null);
   const analysisRef = useRef<HTMLInputElement | null>(null);
@@ -79,50 +93,48 @@ export function StartPanel() {
 
   const disabled =
     busy || isImporting || opening !== null || loadingExample !== null;
+  const error = loadError ?? (importedHere ? stepImportError : null);
 
   async function handleCadFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
-    setError(null);
-    // A failed import keeps the start page; useGeometry holds the reason.
-    if (!(await importCadFile(file)))
-      setError(useModelStore.getState().stepImportError);
+    setLoadError(null);
+    setImportedHere(true);
+    await importCadFile(file);
   }
 
   async function handleAnalysisFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
-    setError(null);
+    setLoadError(null);
+    setImportedHere(false);
     try {
       await loadAnalysisFile(file);
     } catch (err) {
-      setError(tr(topbarMessages).loadFailed((err as Error).message));
+      setLoadError(tr(topbarMessages).loadFailed((err as Error).message));
     }
   }
 
-  function card(
-    key: string,
-    title: string,
-    icon: ReactNode,
-    sub: string | null,
-    onClick: (() => void) | null,
-    gate: { blocked: boolean; hint: string | undefined },
-  ) {
+  const pick = (input: RefObject<HTMLInputElement | null>) => () =>
+    input.current?.click();
+  const cadGate: Gate = { blocked: engine.blocked, hint: engine.reason };
+
+  function card({ key, title, icon, ext, onClick, gate = UNGATED }: Card) {
     return (
       <li key={key}>
         <button
           className={styles.card}
           data-testid={`start-tile-${key}`}
-          disabled={onClick === null || disabled || gate.blocked}
+          disabled={onClick === undefined || disabled || gate.blocked}
           title={gate.hint}
-          onClick={onClick ?? undefined}
+          onClick={onClick}
         >
           {icon}
           <span className={styles.title}>{title}</span>
-          {sub !== null && <span className={styles.sub}>{sub}</span>}
-          {onClick === null && (
+          {ext !== undefined && <span className={styles.sub}>{ext}</span>}
+          {onClick === undefined && (
             <span className={styles.badge}>{text.comingSoon}</span>
           )}
         </button>
@@ -130,14 +142,9 @@ export function StartPanel() {
     );
   }
 
-  const pick = (input: RefObject<HTMLInputElement | null>) => () =>
-    input.current?.click();
-  const cadGate = { blocked: engine.blocked, hint: engine.reason };
-  const open = { blocked: false, hint: undefined };
-
   return (
     <aside
-      className={`${panelStyles.aside} ${styles.panel}`}
+      className={styles.panel}
       aria-labelledby={titleId}
       data-testid="start-panel"
     >
@@ -169,39 +176,41 @@ export function StartPanel() {
         </h2>
       </header>
       <ul className={styles.cards}>
-        {card(
-          "new",
-          text.newEmptyAnalysis,
-          PLUS_ICON,
-          null,
-          () => selectTreeNode(addSelection("geometry")),
-          open,
-        )}
-        {card(
-          "step",
-          text.fromStep,
-          FILE_ICON,
-          ".step / .stp",
-          pick(stepRef),
-          cadGate,
-        )}
-        {card(
-          "iges",
-          text.fromIges,
-          FILE_ICON,
-          ".igs / .iges",
-          pick(igesRef),
-          cadGate,
-        )}
-        {card(
-          "analysis",
-          text.openKofemFile,
-          FILE_ICON,
-          ".vtu / .zip",
-          pick(analysisRef),
-          open,
-        )}
-        {card("stl", text.fromStl, FILE_ICON, ".stl", null, open)}
+        {card({
+          key: "new",
+          title: text.newEmptyAnalysis,
+          icon: PLUS_ICON,
+          onClick: () => selectTreeNode(addSelection("geometry")),
+        })}
+        {card({
+          key: "step",
+          title: text.fromStep,
+          icon: FILE_ICON,
+          ext: ".step / .stp",
+          onClick: pick(stepRef),
+          gate: cadGate,
+        })}
+        {card({
+          key: "iges",
+          title: text.fromIges,
+          icon: FILE_ICON,
+          ext: ".igs / .iges",
+          onClick: pick(igesRef),
+          gate: cadGate,
+        })}
+        {card({
+          key: "analysis",
+          title: text.openKofemFile,
+          icon: FILE_ICON,
+          ext: ".vtu / .zip",
+          onClick: pick(analysisRef),
+        })}
+        {card({
+          key: "stl",
+          title: text.fromStl,
+          icon: FILE_ICON,
+          ext: ".stl",
+        })}
       </ul>
       {error !== null && (
         <p className={styles.error} role="alert">

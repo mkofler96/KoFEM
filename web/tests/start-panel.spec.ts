@@ -3,6 +3,9 @@
 
 import { test, expect } from "./coverage";
 import type { Locator, Page } from "@playwright/test";
+import fs from "fs";
+import os from "os";
+import path from "path";
 import { fixturePath, gotoApp } from "./fixtures/app";
 
 // KOF-538: the ways to start your own model sit in a "Start Your Own" panel
@@ -150,6 +153,22 @@ test.describe("at desktop width", () => {
         ),
       )
       .toBeNull();
+  });
+
+  test("a failed import from the panel says why in the panel @pipeline", async ({
+    page,
+  }) => {
+    const file = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), "kofem-broken-")),
+      "broken.step",
+    );
+    fs.writeFileSync(file, "not a STEP file");
+    await gotoApp(page);
+    await startPanel(page)
+      .locator('input[type="file"][accept=".stp,.step"]')
+      .setInputFiles(file);
+    await expect(startPanel(page).getByRole("alert")).not.toBeEmpty();
+    await expect(startScreen(page).getByRole("alert")).toHaveCount(0);
   });
 
   test("Open KoFEM File picks a saved analysis", async ({ page }) => {
