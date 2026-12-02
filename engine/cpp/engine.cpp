@@ -23,6 +23,8 @@
 //   face_properties.cpp — per-face CAD properties: type, area, normal or axis
 //   plane_basis.cpp   — the 2D domain of a body (planar face or cut plane)
 //                       and its Netgen triangle mesh
+//   beam_region.cpp   — whether a body is a straight prism: its axis, end
+//                       faces and cross-section, or why not
 //   json_util.cpp     — manual JSON in/out helpers
 //   wasm_util.cpp     — WASM memory diagnostics + typed-array returns
 //
@@ -31,6 +33,7 @@
 
 #include <emscripten/bind.h>
 
+#include "beam_region.h"
 #include "face_properties.h"
 #include "geometry_cache.h"
 #include "geometry_edit.h"
@@ -53,4 +56,5 @@ EMSCRIPTEN_BINDINGS(kofem) {
     emscripten::function("remove_faces",           &remove_faces);
     emscripten::function("cad_face_properties",    &cad_face_properties);
     emscripten::function("plane_basis",            &plane_basis);
+    emscripten::function("beam_region",            &beam_region);
 }
