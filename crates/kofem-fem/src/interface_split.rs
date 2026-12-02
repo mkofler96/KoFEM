@@ -12,13 +12,14 @@
 //! coincident but separate nodes and interact only through a tie or contact
 //! the user adds.
 //!
-//! Which bodies stay joined at a node is decided by the bodies around it, not
-//! by the face alone: two bodies around a node are joined there unless their
-//! pair is one whose interface was removed, and joined bodies group
-//! transitively. So a node where a removed pair also meets a third body that
-//! is still bonded to both (the rim of the removed face running along that
-//! body) keeps one copy for all three, and a node with no removed pair around
-//! it is never touched.
+//! Which bodies stay joined at a node on a removed face is decided by the
+//! bonds that remain there: two bodies around the node are joined when a face
+//! between them through the node is not removed, and joined bodies group
+//! transitively. So a node where a removed pair also meets a third body still
+//! bonded to both (the rim of the removed face running along that body) keeps
+//! one copy for all three, while bodies that touched only along an edge or at
+//! a point, through no face, part there. A node on no removed face is never
+//! touched.
 //!
 //! The surface triangles the mesher reports on a removed face (it reports a
 //! face between two bodies once) come back once per side, each on its own
@@ -283,19 +284,51 @@ fn root(parent: &mut [usize], mut at: usize) -> usize {
     at
 }
 
-/// For each of `bodies` (ascending), the group of bodies joined to it at one
-/// node: the index of the group's smallest body.
-fn joined_groups(bodies: &[u32], cut: &HashSet<BodyPair>) -> Vec<usize> {
-    let mut parent: Vec<usize> = (0..bodies.len()).collect();
-    for (first, &body) in bodies.iter().enumerate() {
-        for (second, &other) in bodies.iter().enumerate().skip(first + 1) {
-            if !cut.contains(&pair(body, other)) {
-                let (one, two) = (root(&mut parent, first), root(&mut parent, second));
-                parent[one.max(two)] = one.min(two);
+/// The body pairs still bonded at each candidate node: the pairs of the
+/// surface triangles through the node that lie between two bodies on a face
+/// that is not removed.
+fn bonded_at(
+    mesh: &Mesh,
+    owners: &[Vec<usize>],
+    candidates: &BTreeSet<u32>,
+    removed_faces: &[u32],
+) -> HashMap<u32, Vec<BodyPair>> {
+    let removed: HashSet<u32> = removed_faces.iter().copied().collect();
+    let mut bonded: HashMap<u32, Vec<BodyPair>> = HashMap::new();
+    for (triangle, (corners, face)) in mesh.triangles.iter().zip(mesh.faces).enumerate() {
+        if removed.contains(face) {
+            continue;
+        }
+        let [above, below] = owners[triangle][..] else {
+            continue;
+        };
+        let (first, second) = (mesh.tet_bodies[above], mesh.tet_bodies[below]);
+        if first == second {
+            continue;
+        }
+        for node in corners {
+            if candidates.contains(node) {
+                bonded.entry(*node).or_default().push(pair(first, second));
             }
         }
     }
-    (0..bodies.len()).map(|at| root(&mut parent, at)).collect()
+    bonded
+}
+
+/// For each of `bodies` (ascending), the group of bodies joined to it at one
+/// node through the `bonded` pairs: the index of the group's smallest body.
+fn joined_groups(bodies: &[u32], bonded: &[BodyPair]) -> Vec<usize> {
+    let mut parent: Vec<usize> = (0..bodies.len()).collect();
+    let at = |body: u32| bodies.binary_search(&body).ok();
+    for &(first, second) in bonded {
+        if let (Some(one), Some(two)) = (at(first), at(second)) {
+            let (one, two) = (root(&mut parent, one), root(&mut parent, two));
+            parent[one.max(two)] = one.min(two);
+        }
+    }
+    (0..bodies.len())
+        .map(|index| root(&mut parent, index))
+        .collect()
 }
 
 /// The copies of the candidate nodes: which node each copies, and the copy a
@@ -303,13 +336,14 @@ fn joined_groups(bodies: &[u32], cut: &HashSet<BodyPair>) -> Vec<usize> {
 fn copies(
     node_count: usize,
     around: &BTreeMap<u32, Vec<u32>>,
-    cut: &HashSet<BodyPair>,
+    bonded: &HashMap<u32, Vec<BodyPair>>,
 ) -> Result<(Vec<u32>, Moved), InterfaceSplitError> {
     let mut copied_from = Vec::new();
     let mut moved = HashMap::new();
     for (&node, bodies) in around {
         let mut copy_of_group: BTreeMap<usize, u32> = BTreeMap::new();
-        for (&body, group) in bodies.iter().zip(joined_groups(bodies, cut)) {
+        let pairs = bonded.get(&node).map_or(&[][..], Vec::as_slice);
+        for (&body, group) in bodies.iter().zip(joined_groups(bodies, pairs)) {
             if group == 0 {
                 continue;
             }
@@ -361,7 +395,8 @@ pub fn split_interfaces(
     let owners = mesh.owners();
     let candidates = candidate_nodes(&mesh, &owners, &cut, removed_faces)?;
     let around = bodies_around(&mesh, &candidates);
-    let (copied_from, moved) = copies(mesh.node_count, &around, &cut)?;
+    let bonded = bonded_at(&mesh, &owners, &candidates, removed_faces);
+    let (copied_from, moved) = copies(mesh.node_count, &around, &bonded)?;
     let on_side = |node: u32, body: u32| moved.get(&(node, body)).copied().unwrap_or(node);
 
     let split_tets = mesh

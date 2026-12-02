@@ -141,3 +141,54 @@ fn mismatched_arrays_are_refused() {
         })
     );
 }
+
+// Four tetrahedra around the edge 0-1, one per body, each sharing a face with
+// its two neighbours: 1|2 on 0-1-3, 2|3 on 0-1-4, 3|4 on 0-1-5, 4|1 on 0-1-2.
+// Bodies 1 and 3 (and 2 and 4) touch only along the edge, through no face.
+const RING_TETS: [u32; 16] = [0, 1, 2, 3, 0, 1, 3, 4, 0, 1, 4, 5, 0, 1, 5, 2];
+const RING_BODIES: [u32; 4] = [1, 2, 3, 4];
+const RING_SURFACE: [u32; 12] = [0, 1, 3, 0, 1, 4, 0, 1, 5, 0, 1, 2];
+const RING_FACES: [u32; 4] = [20, 21, 22, 23];
+
+#[test]
+fn bodies_touching_only_along_an_edge_are_not_joined_once_every_face_is_removed() {
+    let split = split_interfaces(
+        6,
+        &RING_TETS,
+        &RING_BODIES,
+        &RING_SURFACE,
+        &RING_FACES,
+        &[1, 2, 2, 3, 3, 4, 4, 1],
+        &[20, 21, 22, 23],
+    )
+    .unwrap();
+    let body = |index: usize| &split.tets[4 * index..4 * index + 4];
+    for first in 0..4 {
+        for second in first + 1..4 {
+            for node in body(first) {
+                assert!(
+                    !body(second).contains(node),
+                    "bodies {} and {} share node {node}",
+                    first + 1,
+                    second + 1
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn removing_one_face_of_the_ring_keeps_the_edge_joined_round_the_other_way() {
+    // 1|2 removed: 1 and 2 still meet through 4 and 3 along the edge.
+    let split = split_interfaces(
+        6,
+        &RING_TETS,
+        &RING_BODIES,
+        &RING_SURFACE,
+        &RING_FACES,
+        &[1, 2],
+        &[20],
+    )
+    .unwrap();
+    assert_eq!(split.copied_from, vec![3]);
+}

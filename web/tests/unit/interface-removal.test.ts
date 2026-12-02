@@ -22,6 +22,7 @@ const {
 const { carryGroupsToMesh, nodesByCadFaceSide } =
   await import("../../src/lib/remeshGroups");
 const { pickedSolid } = await import("../../src/lib/facePick");
+const { studyFingerprint } = await import("../../src/lib/refinementStudy");
 
 // Two bodies sharing CAD face 7; face 3 is body 1's own, face 5 body 2's.
 const surface = {
@@ -112,6 +113,16 @@ describe("the store", () => {
     expect(mismatch()).toEqual({ removedAfterMesh: [], restoredAfterMesh: [] });
     state().restoreInterface(1);
     expect(mismatch().restoredAfterMesh.map((i) => i.id)).toEqual([1]);
+  });
+});
+
+describe("a refinement study", () => {
+  test("sees a removal or restore as a change to the model it solves", () => {
+    const bonded = studyFingerprint(state());
+    state().removeInterface(1);
+    expect(studyFingerprint(state())).not.toBe(bonded);
+    state().restoreInterface(1);
+    expect(studyFingerprint(state())).toBe(bonded);
   });
 });
 
