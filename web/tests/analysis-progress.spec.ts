@@ -216,9 +216,26 @@ test("Show logs opens the log over the viewport and closing it returns to the pa
     ),
   }).toEqual(before);
 
-  // Escape closes it too.
+  // Keyboard focus stays in the overlay: the app beneath it is out of reach.
   await showLogs.click();
   await expect(overlay).toBeVisible();
+  for (let tab = 0; tab < 4; tab++) {
+    await page.keyboard.press("Tab");
+    expect(
+      await page.evaluate(() => {
+        const active = document.activeElement;
+        return (
+          active === null ||
+          active === document.body ||
+          document
+            .querySelector("[data-testid=log-overlay]")
+            ?.contains(active) === true
+        );
+      }),
+    ).toBe(true);
+  }
+
+  // Escape closes it too.
   await page.keyboard.press("Escape");
   await expect(overlay).toHaveCount(0);
   expect(await scroller.evaluate((el) => el.scrollTop)).toBe(before.scrollTop);

@@ -9,9 +9,10 @@ import { progressMessages } from "../../i18n/messages/progress";
 import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "./Panel.module.css";
 
-// A run's log over the whole viewport (KOF-540). It is drawn on top of the
-// app, which stays mounted beneath it untouched, so closing it (the button or
-// Escape) returns the user to the same panel, scroll position and view.
+// A run's log over the whole viewport (KOF-540). It is a modal <dialog>: the
+// app beneath stays mounted and untouched but inert, so keyboard focus cannot
+// reach it, and closing (the button or Escape) returns the user to the same
+// panel, scroll position and view.
 export function LogOverlay({
   logs,
   onClose,
@@ -23,17 +24,29 @@ export function LogOverlay({
   const meshText = useT(meshMessages);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
 
+  // The dialog closes first, so the app beneath is no longer inert when the
+  // card hands focus back to its "Show logs" link.
   const close = useRef(onClose);
-  close.current = onClose;
+  close.current = () => {
+    dialogRef.current?.close();
+    onClose();
+  };
 
   useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog === null)
+      throw new Error("The log overlay's dialog is not mounted");
+    dialog.showModal();
     closeRef.current?.focus();
     // Captured, so the Escape that closes the overlay does not also reach
-    // the viewport's own Escape (clearing a pick) beneath it.
+    // the viewport's own Escape (clearing a pick) beneath it. Prevented, so
+    // the dialog closes through the panel's state, not on its own.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
+      e.preventDefault();
       close.current();
     };
     window.addEventListener("keydown", onKey, true);
@@ -48,10 +61,9 @@ export function LogOverlay({
   }, [logs]);
 
   return createPortal(
-    <div
+    <dialog
+      ref={dialogRef}
       className={styles.logOverlay}
-      role="dialog"
-      aria-modal="true"
       aria-label={text.logsTitle}
       data-testid="log-overlay"
     >
@@ -63,12 +75,12 @@ export function LogOverlay({
           className={styles.logOverlayClose}
           aria-label={text.closeLogs}
           title={text.closeLogs}
-          onClick={onClose}
+          onClick={() => close.current()}
         >
           ✕
         </button>
       </div>
-      <div ref={bodyRef} className={styles.logOverlayBody}>
+      <div ref={bodyRef} className={styles.logOverlayBody} tabIndex={0}>
         {logs.length === 0 ? (
           <div className={styles.logEmpty}>{meshText.waiting}</div>
         ) : (
@@ -79,7 +91,7 @@ export function LogOverlay({
           ))
         )}
       </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 }
