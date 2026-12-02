@@ -33,8 +33,9 @@
 //! same rule), exact for every integrand here on straight-sided quadratic
 //! triangles.
 
+use crate::amg::SymmetricGaussSeidel;
 use crate::beam::section_mesh::CrossSectionMesh;
-use crate::cg::{solve_pcg, CgSettings};
+use crate::cg::{solve_pcg_with, CgSettings};
 use crate::constraints::{apply_dirichlet, Dirichlet};
 use crate::count::index_as_u32;
 use crate::error::FemError;
@@ -308,7 +309,7 @@ fn point(
 /// on it). `settings` steer the three conjugate-gradient solves.
 ///
 /// # Errors
-/// [`FemError::PoissonRatio`] for ν outside (−1, 0.5); a breakdown or
+/// [`FemError::CrossSection`] for ν outside (−1, 0.5); a breakdown or
 /// non-convergence of the warping and shear-function solves.
 pub fn cross_section_properties(
     mesh: &CrossSectionMesh,
@@ -316,9 +317,8 @@ pub fn cross_section_properties(
     settings: CgSettings,
 ) -> Result<CrossSectionProperties, FemError> {
     if !(poisson.is_finite() && poisson > -1.0 && poisson < 0.5) {
-        return Err(FemError::PoissonRatio {
-            index: 0,
-            value: poisson,
+        return Err(FemError::CrossSection {
+            reason: format!("Poisson's ratio must lie in (-1, 0.5), got {poisson}"),
         });
     }
     let mut points = Points::new(mesh);
@@ -344,7 +344,6 @@ pub fn cross_section_properties(
     let torsion_constant = moments.iy + moments.iz - dot(&warping, &torsion_load);
 
     let pilkey = Pilkey::new(moments, poisson);
-    // Ψ for shear along y, Φ for shear along z.
     let load_y = points.load(|point, node| {
         let [along_y, along_z] = point.position;
         let gradient = point.gradient[node];
@@ -548,12 +547,15 @@ fn extreme_fibres(
     }
 }
 
+/// The node whose value the Neumann solves hold at zero.
+const HELD: u32 = 0;
+
 /// The section's Laplacian K = ∫∇Nᵀ∇N dA with node 0 held, which makes the
 /// Neumann problems of the warping and shear functions definite: the mesh
 /// is one connected region, so K's only null vector is the constant.
 struct Laplacian {
-    matrix: CsrMatrix,
-    held: Dirichlet,
+    /// K with node 0 eliminated, inside its Gauss–Seidel preconditioner.
+    system: SymmetricGaussSeidel,
     settings: CgSettings,
 }
 
@@ -588,20 +590,24 @@ impl Laplacian {
                 }
             }
         }
-        let held = Dirichlet::new(mesh.node_count(), &[0], &[0.0])
+        let held = Dirichlet::new(mesh.node_count(), &[HELD], &[0.0])
             .unwrap_or_else(|_| unreachable!("a mesh has at least three nodes"));
+        // The held value is zero, so the elimination moves nothing to a
+        // right-hand side: `solve` only has to zero the held entry.
+        let mut zero_rhs = vec![0.0; mesh.node_count()];
+        apply_dirichlet(&mut matrix, &mut zero_rhs, &held);
         Self {
-            matrix,
-            held,
+            system: SymmetricGaussSeidel::new(matrix),
             settings,
         }
     }
 
     /// K·x = load with x₀ = 0. `load` sums to zero (every load here is
-    /// compatible), so the equation of node 0 holds as well.
+    /// compatible), so the equation of node 0 holds as well. Mutable only
+    /// because a preconditioner's `apply` is.
     fn solve(&mut self, load: &[f64]) -> Result<Vec<f64>, FemError> {
         let mut rhs = load.to_vec();
-        apply_dirichlet(&mut self.matrix, &mut rhs, &self.held);
-        Ok(solve_pcg(&self.matrix, &rhs, self.settings)?.0)
+        rhs[HELD as usize] = 0.0;
+        Ok(solve_pcg_with(&mut self.system, &rhs, self.settings)?.0)
     }
 }

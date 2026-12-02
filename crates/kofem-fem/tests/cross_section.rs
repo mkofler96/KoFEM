@@ -356,7 +356,7 @@ fn a_poisson_ratio_outside_its_range_is_refused() {
     for poisson in [-1.0, 0.5, f64::NAN] {
         assert!(matches!(
             cross_section_properties(&mesh, poisson, SETTINGS),
-            Err(FemError::PoissonRatio { .. })
+            Err(FemError::CrossSection { .. })
         ));
     }
 }
