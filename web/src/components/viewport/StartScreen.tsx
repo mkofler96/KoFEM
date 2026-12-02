@@ -65,7 +65,8 @@ export function StartScreen() {
   const loadingExample = useExampleLoad((s) => s.loading);
   const { isImporting, importCadFile } = useGeometry();
   const [panel, setPanel] = useState<Panel>({ state: "loading" });
-  const [opening, setOpening] = useState<string | null>(null);
+  const opening = useModelStore((s) => s.startOpening);
+  const setOpening = useModelStore((s) => s.setStartOpening);
   const [error, setError] = useState<string | null>(null);
   const text = useT(geometryMessages);
 
@@ -105,7 +106,11 @@ export function StartScreen() {
       return;
     }
     const file = new File([bytes], SAMPLE.fileName);
-    if (await importCadFile(file, SAMPLE.exampleId)) {
+    const imported = await importCadFile(file, SAMPLE.exampleId);
+    // The pending start is shared with the start panel and outlives this
+    // screen, so it ends here whatever the import did.
+    setOpening(null);
+    if (imported) {
       const geometry = useModelStore.getState().stepSurface;
       if (geometry) startSampleGuide(geometry);
       return;
@@ -116,7 +121,6 @@ export function StartScreen() {
     setError(
       reason ? failed.sampleFailed(reason) : failed.sampleFailedNoReason,
     );
-    setOpening(null);
   }
 
   function tile(

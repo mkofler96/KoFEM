@@ -113,6 +113,45 @@ test.describe("at desktop width", () => {
     await expect(startPanel(page)).toHaveCount(0);
   });
 
+  test("the panel waits while the tutorial downloads", async ({ page }) => {
+    let release: () => void = () => {
+      throw new Error("the tutorial download was never requested");
+    };
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/samples/wall-bracket.step", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await gotoApp(page);
+    const requested = page.waitForRequest("**/samples/wall-bracket.step");
+    await startScreen(page)
+      .getByRole("button", { name: "Interactive Tutorial" })
+      .click();
+    await requested;
+    for (const entry of ENTRIES)
+      await expect(
+        startPanel(page).getByRole("button", { name: entry }),
+      ).toBeDisabled();
+    release();
+    await expect(page.getByTestId("sample-guide")).toBeVisible();
+    // The tutorial is open, so nothing is on its way any more: a later
+    // return to the start page finds the starts enabled.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as {
+                __kofemStore: {
+                  getState(): { startOpening: string | null };
+                };
+              }
+            ).__kofemStore.getState().startOpening,
+        ),
+      )
+      .toBeNull();
+  });
+
   test("Open KoFEM File picks a saved analysis", async ({ page }) => {
     await gotoApp(page);
     expect(await chooserAccept(page, /Open KoFEM File/)).toBe(".vtu,.zip");

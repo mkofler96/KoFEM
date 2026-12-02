@@ -64,6 +64,8 @@ const FILE_ICON = (
 // the examples stay on the start screen in the viewport.
 export function StartPanel() {
   const busy = useModelStore((s) => s.isRunning);
+  // The tutorial's download, started from the start screen beside it.
+  const opening = useModelStore((s) => s.startOpening);
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const loadingExample = useExampleLoad((s) => s.loading);
   const { isImporting, importCadFile } = useGeometry();
@@ -75,7 +77,8 @@ export function StartPanel() {
   const titleId = useId();
   const text = useT(geometryMessages);
 
-  const disabled = busy || isImporting || loadingExample !== null;
+  const disabled =
+    busy || isImporting || opening !== null || loadingExample !== null;
 
   async function handleCadFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
