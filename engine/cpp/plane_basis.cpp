@@ -10,6 +10,7 @@
 #include "cad_io.h"
 #include "geometry_cache.h"
 #include "geometry_edit.h"
+#include "geometry_tolerance.h"
 #include "json_util.h"
 #include "mesh_netgen.h"
 #include "netgen_glue.h"
@@ -23,8 +24,6 @@
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepGProp.hxx>
-#include <BRepGProp_Face.hxx>
-#include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
@@ -68,15 +67,6 @@ namespace {
 
 constexpr const char* kCaller = "plane_basis";
 constexpr double kNoLimit = std::numeric_limits<double>::infinity();
-// Two directions closer than this (in |cos|, or |sin| for perpendicular) are
-// parallel: a CAD file's planes and axes are exact to far better.
-constexpr double kParallel = 1e-9;
-// Lengths closer than this share of the body's diagonal are equal.
-constexpr double kRelativeTolerance = 1e-6;
-
-std::string body_name(int body) { return "body " + std::to_string(body); }
-
-std::string face_name(int face) { return "face " + std::to_string(face); }
 
 // A required 1-based id.
 int id_of(const val& opts, const char* key) {
@@ -127,32 +117,6 @@ std::string surface_kind(const TopoDS_Face& face) {
     }
 }
 
-// The face's normal pointing out of the material, at the middle of its
-// parameter range (BRepGProp_Face turns it round for a reversed face).
-gp_Dir outward_normal(const TopoDS_Face& face) {
-    double u0 = 0.0;
-    double u1 = 0.0;
-    double v0 = 0.0;
-    double v1 = 0.0;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepGProp_Face props(face);
-    gp_Pnt point;
-    gp_Vec normal;
-    props.Normal(0.5 * (u0 + u1), 0.5 * (v0 + v1), point, normal);
-    if (normal.Magnitude() < gp::Resolution())
-        throw std::runtime_error(std::string(kCaller) + ": " +
-                                 "the face has a degenerate parametrisation, so no normal");
-    return {normal};
-}
-
-bool parallel(const gp_Dir& a, const gp_Dir& b) { return std::abs(std::abs(a.Dot(b)) - 1.0) < kParallel; }
-
-bool perpendicular(const gp_Dir& a, const gp_Dir& b) { return std::abs(a.Dot(b)) < kParallel; }
-
-double length_tolerance(const TopoDS_Shape& solid) {
-    return kRelativeTolerance * shape_bbox_diagonal(solid);
-}
-
 // ── Face basis ────────────────────────────────────────────────────────────────
 
 // Add body `body`'s face `face_id` to `domain`: the first face sets the plane,
@@ -192,7 +156,7 @@ void add_face_domain(Domain& domain, const TopoDS_Shape& shape,
     const gp_Pln face_plane = planar.Plan();
     if (domain.faces.IsEmpty()) {
         domain.point = face_plane.Location();
-        domain.normal = outward_normal(face);
+        domain.normal = outward_normal(face, kCaller, "the face");
     } else if (!parallel(face_plane.Axis().Direction(), domain.normal) ||
                gp_Pln(domain.point, domain.normal).Distance(face_plane.Location()) >=
                    length_tolerance(solid))
@@ -440,13 +404,8 @@ struct Frame {
 
 Frame frame_of(const gp_Pnt& point, const gp_Dir& normal) {
     const gp_Pnt origin(normal.XYZ() * point.XYZ().Dot(normal.XYZ()));
-    int least = 1;
-    for (int k = 2; k <= 3; ++k)
-        if (std::abs(normal.Coord(k)) < std::abs(normal.Coord(least)))
-            least = k;
-    const gp_XYZ axis(least == 1 ? 1.0 : 0.0, least == 2 ? 1.0 : 0.0, least == 3 ? 1.0 : 0.0);
-    const gp_Dir u(axis - normal.XYZ() * axis.Dot(normal.XYZ()));
-    return {origin, u, normal.Crossed(u), normal};
+    const auto [u, v] = plane_axes(normal);
+    return {origin, u, v, normal};
 }
 
 // [x, y, z] with −0 written as 0.
@@ -483,7 +442,7 @@ std::optional<double> prism_depth(const TopoDS_Shape& solid, const gp_Dir& norma
                 GProp_GProps props;
                 BRepGProp::SurfaceProperties(face, props);
                 caps.push_back({plane.Location().XYZ().Dot(normal.XYZ()),
-                                outward_normal(face).Dot(normal), props.Mass()});
+                                outward_normal(face, kCaller, "the face").Dot(normal), props.Mass()});
                 break;
             }
             case GeomAbs_Cylinder:

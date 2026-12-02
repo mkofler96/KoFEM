@@ -136,6 +136,31 @@ describe("a 10 × 10 × 100 mm box", () => {
     expect(region.length).toBeCloseTo(100, 9);
   });
 
+  test("is refused when an end is split into two faces", async () => {
+    // A cut at y = 5 across the end x = 100 alone leaves that end as two
+    // faces in one plane.
+    const { engine } = await engineWith(BOX);
+    const { bytes } = engine.split_geometry(
+      JSON.stringify({
+        mode: "faces",
+        origin: [100, 5, 5],
+        normal: [0, 1, 0],
+        faceIds: [2],
+      }),
+    );
+    const tessellation = engine.tessellate_step(bytes, TESSELLATION_OPTIONS);
+    const near = (a, b) => Math.abs(a - b) < 1e-6;
+    const halves = [
+      faceWhere(tessellation, (x, y) => near(x, 100) && y < 5 + 1e-6),
+      faceWhere(tessellation, (x, y) => near(x, 100) && y > 5 - 1e-6),
+    ];
+    const region = engine.beam_region(1);
+    expect(region.recognised).toBe(false);
+    expect(region.reason).toBe("end_split");
+    expect(halves).toContain(region.face);
+    expect(region.message).toMatch(/end is split into several faces/);
+  });
+
   test("the section face is a planar face the 2D mesher takes", async () => {
     const { engine } = await engineWith(BOX);
     const region = engine.beam_region(1);
@@ -445,6 +470,25 @@ describe("regions that are no straight bar", () => {
     expect(region.endFaces).toEqual([1, 5]);
     expect(region.face).toBe(3);
     expect(region.message).toMatch(/side face is curved along the length/);
+  });
+
+  test("a disc is refused: shorter along its axis than across its section", async () => {
+    // Ø50 × 5 mm. Faces: 1 rim, 2 z = 0, 3 z = 5.
+    const { engine } = await engineWith(
+      extrudedProfileStep(
+        { outer: circleLoop([0, 0], 25, true), holes: [] },
+        5,
+        "disc",
+      ),
+    );
+    const region = engine.beam_region(1);
+    expect(region.recognised).toBe(false);
+    expect(region.reason).toBe("not_slender");
+    expect(region.endFaces).toEqual([2, 3]);
+    expect(region.face).toBeNull();
+    expect(region.message).toMatch(
+      /shorter along its axis \(5 mm between face 2 and face 3\) than across its section \(50 mm\)/,
+    );
   });
 
   test("a region whose planar faces all meet is refused: no pair of planar end faces", async () => {

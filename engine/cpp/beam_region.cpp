@@ -6,15 +6,13 @@
 
 #include "beam_region.h"
 
-#include "cad_io.h"
 #include "geometry_cache.h"
+#include "geometry_tolerance.h"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepGProp.hxx>
-#include <BRepGProp_Face.hxx>
-#include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
 #include <GCPnts_QuasiUniformDeflection.hxx>
 #include <GProp_GProps.hxx>
@@ -31,7 +29,6 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
-#include <gp.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
@@ -54,12 +51,6 @@ using emscripten::val;
 namespace {
 
 constexpr const char* kCaller = "beam_region";
-// Lengths and areas agree within this fraction of the body's size, as in
-// plane_basis.
-constexpr double kRelativeTolerance = 1e-6;
-// Unit directions are parallel when |a·b| is within this of 1, perpendicular
-// when |a·b| is below it, as in plane_basis.
-constexpr double kParallel = 1e-9;
 constexpr double kDegreesPerRadian = 180.0 / M_PI;
 
 enum class Refusal {
@@ -113,21 +104,11 @@ struct Verdict {
     double section_size = 0.0;
 };
 
-std::string body_name(int body) { return "body " + std::to_string(body); }
-
-std::string face_name(int face) { return "face " + std::to_string(face); }
-
 std::string mm(double value) {
     std::array<char, 32> text{};
     std::snprintf(text.data(), text.size(), "%.4g", value);
     return text.data();
 }
-
-bool parallel(const gp_Dir& a, const gp_Dir& b) {
-    return std::abs(std::abs(a.Dot(b)) - 1.0) < kParallel;
-}
-
-bool perpendicular(const gp_Dir& a, const gp_Dir& b) { return std::abs(a.Dot(b)) < kParallel; }
 
 std::string surface_description(GeomAbs_SurfaceType type) {
     switch (type) {
@@ -139,24 +120,6 @@ std::string surface_description(GeomAbs_SurfaceType type) {
         case GeomAbs_OffsetSurface: return "an offset surface";
         default: return "a curved surface";
     }
-}
-
-// The face's normal pointing out of the material, at the middle of its
-// parameter range (BRepGProp_Face turns it round for a reversed face).
-gp_Dir outward_normal(const TopoDS_Face& face, int id) {
-    double u0 = 0.0;
-    double u1 = 0.0;
-    double v0 = 0.0;
-    double v1 = 0.0;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepGProp_Face props(face);
-    gp_Pnt point;
-    gp_Vec normal;
-    props.Normal(0.5 * (u0 + u1), 0.5 * (v0 + v1), point, normal);
-    if (normal.Magnitude() < gp::Resolution())
-        throw std::runtime_error(std::string(kCaller) + ": " + face_name(id) +
-                                 " has a degenerate parametrisation, so no normal");
-    return {normal};
 }
 
 BodyFace describe(const TopoDS_Face& face, int id, double tolerance) {
@@ -190,7 +153,7 @@ BodyFace describe(const TopoDS_Face& face, int id, double tolerance) {
     const GeomLib_IsPlanarSurface planar(BRep_Tool::Surface(face), tolerance);
     if (planar.IsPlanar()) {
         described.kind = SurfaceKind::Plane;
-        described.direction = outward_normal(face, id);
+        described.direction = outward_normal(face, kCaller, face_name(id));
         return described;
     }
     described.kind = SurfaceKind::Other;
@@ -236,19 +199,6 @@ std::vector<EndPair> end_pairs(const std::vector<BodyFace>& faces,
         }
     }
     return pairs;
-}
-
-// A frame (u, v) of the plane normal to `d`: u the coordinate axis least
-// aligned with d, made perpendicular to it; v = d × u.
-std::pair<gp_Dir, gp_Dir> section_frame(const gp_Dir& d) {
-    const std::array<gp_Dir, 3> axes{gp::DX(), gp::DY(), gp::DZ()};
-    gp_Dir least = axes[0];
-    for (const gp_Dir& axis : axes)
-        if (std::abs(axis.Dot(d)) < std::abs(least.Dot(d)))
-            least = axis;
-    const gp_Vec u = gp_Vec(least) - gp_Vec(d) * least.Dot(d);
-    const gp_Dir u_dir(u);
-    return {u_dir, d.Crossed(u_dir)};
 }
 
 using Point2 = std::array<double, 2>;
@@ -356,7 +306,7 @@ Extent extent_at(const std::vector<Point2>& hull, double theta) {
 // evaluated, so the minimum is exact for the sampled outline; curved edges
 // are sampled within `deflection`, which bounds the error of the result.
 double section_size(const TopoDS_Face& face, const gp_Dir& d, double deflection, int id) {
-    const auto [u, v] = section_frame(d);
+    const auto [u, v] = plane_axes(d);
     std::vector<Point2> points;
     for (const gp_Pnt& p : outline_points(face, deflection, id))
         points.push_back({p.XYZ().Dot(u.XYZ()), p.XYZ().Dot(v.XYZ())});
@@ -558,7 +508,7 @@ val beam_region(int body) {
             (solids.Extent() == 1 ? "body 1"
                                   : "bodies 1 to " + std::to_string(solids.Extent())));
     const TopoDS_Shape& solid = solids(body);
-    const double tolerance = kRelativeTolerance * shape_bbox_diagonal(solid);
+    const double tolerance = length_tolerance(solid);
 
     // Faces in CAD id order, each with the orientation it has in this body,
     // so a face two regions share points out of this one.
