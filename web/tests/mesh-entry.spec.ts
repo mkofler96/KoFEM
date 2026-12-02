@@ -26,7 +26,6 @@ async function fakeMesh(page: Page, max: number, min: number): Promise<void> {
                   nodeIds: number[];
                   propertyId: number;
                 }[],
-                modelName: string,
                 meshSizes: {
                   max: number;
                   min: number;
@@ -47,7 +46,6 @@ async function fakeMesh(page: Page, max: number, min: number): Promise<void> {
             { id: 4, x: 0, y: 0, z: 1 },
           ],
           [{ id: 1, type: "CTETRA", nodeIds: [1, 2, 3, 4], propertyId: 1 }],
-          "STEP Volume Mesh",
           { max, min, regions: {}, faces: {} },
         );
     },

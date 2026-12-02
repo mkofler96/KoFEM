@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import type { Element, Node } from "../store/modelStore";
 import { orderedDesignElements } from "./designElements";
+import { downloadName } from "./downloadName";
 
 // Grayscale density ramp: low density → light, full density (1) → near-black.
 // A neutral gray map (rather than the blue→red result ramp) keeps the reading
@@ -275,9 +276,7 @@ export function densityStlFileName(
   modelName: string,
   threshold: number,
 ): string {
-  // eslint-disable-next-line kofem/no-silent-fallback -- download filename for an unnamed model; cosmetic, never fed back into the analysis
-  const base = (modelName || "model").replace(/[^\w-]+/g, "_");
-  return `${base}_topopt_t${threshold.toFixed(2)}.stl`;
+  return downloadName(modelName, `_topopt_t${threshold.toFixed(2)}`, "stl");
 }
 
 // ── Smooth boundary (isosurface) ──────────────────────────────────────────────

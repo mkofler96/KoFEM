@@ -47,7 +47,7 @@ describe("renaming a load group (KOF-462)", () => {
     const state = useModelStore.getState();
     state.reset();
     state.setBodies(1);
-    state.applyMeshResult(nodes, elements, "STEP Volume Mesh", sizes);
+    state.applyMeshResult(nodes, elements, sizes);
     state.createLoadGroup(
       [{ label: "Face 1", nodeIds: [1, 2, 3], geometry: "face" }],
       0,

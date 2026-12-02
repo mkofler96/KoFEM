@@ -53,9 +53,7 @@ const elements = [
 const sizes = { max: 1, min: 0.1, regions: {}, faces: {} };
 
 function mesh() {
-  useModelStore
-    .getState()
-    .applyMeshResult(nodes, elements, "STEP Volume Mesh", sizes);
+  useModelStore.getState().applyMeshResult(nodes, elements, sizes);
 }
 
 const aluminium = {

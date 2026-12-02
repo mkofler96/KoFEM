@@ -215,6 +215,7 @@ describe("the 2D mesh", () => {
   });
 
   test("replaces the volume mesh with the body's triangles in the plane", () => {
+    useModelStore.getState().setModelName("Plate");
     useModelStore.getState().applyPlaneMesh(RECTANGLE, sizes);
     const state = useModelStore.getState();
     expect(state.nodes).toEqual([
@@ -240,7 +241,8 @@ describe("the 2D mesh", () => {
         { a: 3, b: 0, face: 4 },
       ],
     });
-    expect(state.modelName).toBe("2D mesh");
+    // The model keeps its own name (KOF-543).
+    expect(state.modelName).toBe("Plate");
   });
 
   test("each triangle takes its body, and a face basis's triangles their body's face", () => {
@@ -294,7 +296,6 @@ describe("the 2D mesh", () => {
         { id: 4, x: 0, y: 0, z: 1 },
       ],
       [{ id: 1, type: "CTETRA", nodeIds: [1, 2, 3, 4], propertyId: 1 }],
-      "Volume mesh",
       sizes,
     );
     expect(useModelStore.getState().planeMesh).toBeNull();
