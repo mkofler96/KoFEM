@@ -57,9 +57,14 @@ export async function gotoExample(page: Page, id: string): Promise<void> {
 }
 
 // Leave the start screen for an empty analysis: the Geometry panel opens on
-// its import cards.
+// its import cards. On a small screen the start panel is in the drawer, which
+// starts closed (KOF-538).
 export async function startEmptyAnalysis(page: Page): Promise<void> {
-  await page.getByTestId("start-tile-new").click();
+  const tile = page.getByTestId("start-tile-new");
+  const openDrawer = page.getByRole("button", { name: "Show panel" });
+  await expect(tile.or(openDrawer).first()).toBeVisible();
+  if (await openDrawer.isVisible()) await openDrawer.click();
+  await tile.click();
   await expect(page.getByTestId("panel-title")).toBeVisible();
 }
 
