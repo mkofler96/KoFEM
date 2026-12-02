@@ -49,6 +49,25 @@ export function useFacePick(
   const hiddenBodyIds = useModelStore((s) => s.hiddenBodyIds);
   const properties = useModelStore((s) => s.properties);
 
+  // A whole face between two bodies (an interface face) remembers the body it
+  // was picked on, so it keeps to that body's side of the face once the
+  // interface is removed (KOF-541). Undefined for any other face.
+  function interfaceFaceSolid(
+    cadFaceId: number,
+    triangle: [number, number, number],
+  ): number | undefined {
+    if (!(interfaces ?? []).some((i) => i.faceIds.includes(cadFaceId)))
+      return undefined;
+    return pickedSolid(
+      triangle,
+      elements,
+      new Set([
+        ...hiddenBodyIds,
+        ...properties.filter((p) => p.suppressed).map((p) => p.id),
+      ]),
+    );
+  }
+
   function handleFacePick(e: ThreeEvent<MouseEvent>) {
     if (!pickMode || e.faceIndex == null || !boundaryMeshTopo) return;
     e.stopPropagation();
@@ -120,23 +139,10 @@ export function useFacePick(
         : pickGeometry === "edge" && rimNodes
           ? rimFace
           : undefined;
-    // A whole face between two bodies (an interface face) remembers the body
-    // it was picked on, so it keeps to that body's side of the face once the
-    // interface is removed (KOF-541).
-    const onInterface =
-      pickGeometry === "face" &&
-      cadFaceId !== undefined &&
-      (interfaces ?? []).some((i) => i.faceIds.includes(cadFaceId));
-    const solidId = onInterface
-      ? pickedSolid(
-          boundaryMeshTopo.triangles[startIdx],
-          elements,
-          new Set([
-            ...hiddenBodyIds,
-            ...properties.filter((p) => p.suppressed).map((p) => p.id),
-          ]),
-        )
-      : undefined;
+    const solidId =
+      pickGeometry === "face" && cadFaceId !== undefined
+        ? interfaceFaceSolid(cadFaceId, boundaryMeshTopo.triangles[startIdx])
+        : undefined;
     const next = toggleFaceSelection(
       current,
       {
