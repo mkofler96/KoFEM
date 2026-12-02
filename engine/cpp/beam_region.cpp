@@ -38,6 +38,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <set>
@@ -347,10 +348,13 @@ double section_size(const TopoDS_Face& face, const gp_Dir& d, double deflection,
                        hull[middle.extremes[3]][1] - hull[middle.extremes[2]][1]};
         const double k_cos = 0.5 * (a[0] * b[1] + a[1] * b[0]);
         const double k_sin = 0.5 * (a[1] * b[1] - a[0] * b[0]);
-        // The minima of k·cos(2θ − γ) (k ≥ 0): 2θ = γ + π, repeating every π in θ.
+        // The minima of k·cos(2θ − γ) (k ≥ 0): 2θ = γ + π, repeating every π
+        // in θ. With γ in (−π, π] the first lies in (0, π]; the intervals lie
+        // in [0, π), so it and the one a period before are the only ones that
+        // can fall inside.
         const double lowest = 0.5 * (std::atan2(k_sin, k_cos) + M_PI);
-        for (double theta = lowest - 2.0 * M_PI; theta < to; theta += M_PI)
-            if (theta > from)
+        for (const double theta : {lowest - M_PI, lowest})
+            if (theta > from && theta < to)
                 consider(theta);
     }
     return best_size;
