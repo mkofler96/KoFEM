@@ -66,9 +66,15 @@ export interface MeshStep {
 export type PlaneBasisStep =
   | { kind: "face"; at: Point }
   | { kind: "plane"; normal: Point; offset: number };
+// One body's element type in a mixed recipe, the body named by a point on
+// one of its faces (recipe.mjs BodyType).
+export type BodyType =
+  | { body: FaceRef; kind: "solid" }
+  | { body: FaceRef; kind: "shell"; thickness: number };
 export type Discretization =
   | { kind: "solid" }
   | { kind: "shell"; thickness: number }
+  | { kind: "mixed"; bodies: BodyType[] }
   | {
       kind: "planeStress" | "planeStrain";
       basis: PlaneBasisStep;
@@ -219,7 +225,12 @@ interface StoreFace {
   nodeIds: number[];
 }
 export interface Snapshot {
-  tess: { points: Point[]; triangles: Point[]; faceIds: number[] };
+  tess: {
+    points: Point[];
+    triangles: Point[];
+    faceIds: number[];
+    bodyIds: number[];
+  };
   nodes: StoreNode[];
   elements: { type: string; nodeIds: number[]; propertyId: number }[];
   surfaceTriangles: Point[];
@@ -275,9 +286,12 @@ export function snapshot(page: Page): Promise<Snapshot> {
       points: Point[];
       triangles: Point[];
       faceIds?: number[];
+      bodyIds?: number[];
     } | null;
-    if (!surface || !surface.faceIds)
-      throw new Error("snapshot: no CAD geometry with face ids is loaded");
+    if (!surface || !surface.faceIds || !surface.bodyIds)
+      throw new Error(
+        "snapshot: no CAD geometry with face and body ids is loaded",
+      );
     const result = st.result as {
       displacements: Float64Array;
       vonMises?: Float64Array;
@@ -303,6 +317,7 @@ export function snapshot(page: Page): Promise<Snapshot> {
         points: surface.points,
         triangles: surface.triangles,
         faceIds: surface.faceIds,
+        bodyIds: surface.bodyIds,
       },
       nodes: st.nodes as StoreNode[],
       elements: st.elements as Snapshot["elements"],
@@ -804,10 +819,33 @@ async function cadBodyIds(page: Page): Promise<number[]> {
     .map((p) => p.id);
 }
 
+// The CAD body a face is on: what a user opens in the tree after seeing the
+// face in the view.
+function bodyOfFace(snap: Snapshot, at: Point): number {
+  const { cadFaceId } = resolveFace(snap, at);
+  const triangle = snap.tess.faceIds.indexOf(cadFaceId);
+  if (triangle < 0) throw new Error(`CAD face ${cadFaceId} has no triangle`);
+  return snap.tess.bodyIds[triangle];
+}
+
 async function chooseElementType(
   page: Page,
   discretization: Discretization,
 ): Promise<void> {
+  if (discretization.kind === "mixed") {
+    // Body by body: the body each entry names, opened in the tree.
+    const snap = await snapshot(page);
+    const ids = await cadBodyIds(page);
+    const named = discretization.bodies.map((b) => bodyOfFace(snap, b.body.at));
+    for (const id of ids)
+      if (!named.includes(id))
+        throw new Error(`the recipe gives Body ${id} no element type`);
+    for (const [k, entry] of discretization.bodies.entries()) {
+      await openBody(page, named[k]);
+      await page.getByTestId(`body-type-${named[k]}`).selectOption(entry.kind);
+    }
+    return;
+  }
   for (const id of await cadBodyIds(page)) {
     await openBody(page, id);
     await page.getByTestId(`body-type-${id}`).selectOption(discretization.kind);
@@ -963,26 +1001,45 @@ async function checkShellThickness(
   page: Page,
   discretization: Discretization,
 ): Promise<void> {
-  if (discretization.kind !== "shell") return;
-  const sections = (await snapshot(page)).properties.filter(
-    (p) => p.sourceBodyId !== undefined,
-  );
+  if (discretization.kind !== "shell" && discretization.kind !== "mixed")
+    return;
+  const shellBodies =
+    discretization.kind === "mixed"
+      ? discretization.bodies.filter((b) => b.kind === "shell")
+      : [];
+  if (discretization.kind === "mixed" && shellBodies.length === 0) return;
+  const snap = await snapshot(page);
+  // The thickness the recipe gives the body a shell section came from.
+  const thicknessOf = (sourceBodyId: number): number => {
+    if (discretization.kind === "shell") return discretization.thickness;
+    const entry = shellBodies.find(
+      (b) => bodyOfFace(snap, b.body.at) === sourceBodyId,
+    );
+    if (entry === undefined || entry.kind !== "shell")
+      throw new Error(
+        `the mesh made a shell section of Body ${sourceBodyId}, which the recipe does not mark Shell`,
+      );
+    return entry.thickness;
+  };
+  const sections = snap.properties.filter((p) => p.sourceBodyId !== undefined);
   if (sections.length === 0)
     throw new Error(
       "the body is marked Shell but the mesh made no shell section",
     );
-  for (const s of sections)
+  for (const s of sections) {
+    if (s.sourceBodyId === undefined) continue;
+    const thickness = thicknessOf(s.sourceBodyId);
     if (
       s.thickness === undefined ||
       // A curved wall is measured on its faceted surface, to 5e-4 of t (as
       // examples/validation/lib/pipeline.mjs checks it).
-      Math.abs(s.thickness - discretization.thickness) >
-        5e-4 * discretization.thickness
+      Math.abs(s.thickness - thickness) > 5e-4 * thickness
     )
       throw new MissingUiCapability(
-        `give the shell a thickness of ${discretization.thickness} mm`,
+        `give the shell a thickness of ${thickness} mm`,
         `the app measures the wall instead (got ${s.thickness} mm) and has no thickness input`,
       );
+  }
 }
 
 async function setMaterial(page: Page, material: Material): Promise<void> {

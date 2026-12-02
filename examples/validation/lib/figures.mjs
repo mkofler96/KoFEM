@@ -922,6 +922,52 @@ export function tieCantileverFigure() {
   );
 }
 
+/**
+ * The cantilever of examples/validation/cases/mixed-cantilever.mjs, side
+ * view: the clamped half a solid, the free half a shell, drawn as the wall the
+ * STEP file holds and the mid-surface the app meshes it to. The tip load acts
+ * on the free end's edge, which this view shows end-on.
+ */
+export function mixedCantileverFigure() {
+  const x0 = 90,
+    xm = 288,
+    x1 = 486,
+    yc = 96,
+    hh = 16;
+  const top = yc - hh,
+    bot = yc + hh;
+  const parts = [
+    `<rect class="body" x="${x0}" y="${top}" width="${xm - x0}" height="${2 * hh}"/>`,
+    `<rect class="hole" x="${xm}" y="${top}" width="${x1 - xm}" height="${2 * hh}"/>`,
+    line(xm, yc, x1, yc, "wall"),
+    clamp(x0, top, bot),
+    label((x0 + xm) / 2, yc + 5, "solid"),
+    label((xm + x1) / 2, yc - 6, "shell mid-surface"),
+    arrow(x1, top - 52, x1, yc - 2),
+    sym(x1 + 10, top - 34, "P", "start"),
+    // t: the wall, beside the free end.
+    line(x1 + 6, top, x1 + 40, top, "ext"),
+    line(x1 + 6, bot, x1 + 40, bot, "ext"),
+    dim(x1 + 32, top, x1 + 32, bot),
+    sym(x1 + 40, yc + 5, "t", "start"),
+    // L/2 and L below.
+    line(xm, bot + 4, xm, bot + 30, "ext"),
+    line(x1, bot + 4, x1, bot + 58, "ext"),
+    line(x0, bot + 20, x0, bot + 58, "ext"),
+    dim(x0, bot + 24, xm, bot + 24),
+    sym((x0 + xm) / 2, bot + 18, "L/2"),
+    dim(x0, bot + 52, x1, bot + 52),
+    sym((x0 + x1) / 2, bot + 46, "L"),
+    triad(30, 204),
+  ];
+  return svg(
+    560,
+    222,
+    "Cantilever strip clamped at the left end with a downward tip load: the clamped half is a solid, the free half a shell meshed on its mid-surface",
+    parts.join("\n    "),
+  );
+}
+
 // ── NAFEMS linear-elastic benchmarks (KOF-446) ───────────────────────────────
 
 /**

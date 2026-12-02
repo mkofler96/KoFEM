@@ -953,7 +953,9 @@ const ELEMENTS = {
 function meshRows(e) {
   const m = e.mesh;
   let elements = esc(m.elements);
-  if (e.kind === "case") {
+  if (e.kind === "case" && m.elementType === "CTETRA+CTRIA3")
+    elements = `${int(m.tetrahedra)} ${ELEMENTS.CTETRA[1]} joined to ${int(m.shellFacets)} ${ELEMENTS.CTRIA3[1]}`;
+  else if (e.kind === "case") {
     const name = ELEMENTS[m.elementType]?.[m.order];
     if (!name)
       throw new Error(
@@ -984,6 +986,8 @@ function solverText(e, data) {
     return `The app's topology optimizer (SIMP with MMA, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
   if (e.mesh.elementType === "CPLANE3")
     return `The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
+  if (e.mesh.elementType === "CTETRA+CTRIA3")
+    return `The app's coupled shell–solid solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
   if (e.mesh.elementType === "CTRIA3")
     return `The app's shell solver (conjugate gradients, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
   return `The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;

@@ -53,7 +53,21 @@
 //                                       a region's row in the Mesh step sets
 //                                       them; a region is named by a face on it
 //
-// @typedef {{ kind: "solid" } | { kind: "shell", thickness: number } | PlaneDiscretization} Discretization
+// @typedef {{ kind: "solid" } | { kind: "shell", thickness: number } | PlaneDiscretization | MixedDiscretization} Discretization
+//   "solid", "shell" and the 2D kinds give every body that element type;
+//   "mixed" gives each body its own.
+//
+// @typedef {object} MixedDiscretization  Geometry → Body → Element type, set
+//                                       body by body (KOF-396)
+// @property {"mixed"} kind
+// @property {BodyType[]} bodies         every CAD body once, after the splits
+//
+// @typedef {object} BodyType            one body's element type
+// @property {FaceRef} body              a point on one of the body's faces:
+//                                       the body that face belongs to
+// @property {"solid" | "shell"} kind
+// @property {number} [thickness]        mm, kind "shell": the wall the app
+//                                       measures (it has no thickness input)
 //
 // @typedef {object} PlaneDiscretization  Geometry / Body → Element type 2D
 //                                       (KOF-522): the body's section in a
@@ -317,7 +331,43 @@ export function resolveFaceAt(tess, at) {
 }
 
 /** The element types a recipe may give its bodies. */
-const DISCRETIZATIONS = ["solid", "shell", "planeStress", "planeStrain"];
+const DISCRETIZATIONS = [
+  "solid",
+  "shell",
+  "planeStress",
+  "planeStrain",
+  "mixed",
+];
+
+/** Whether any body of the recipe is a Shell. */
+export const hasShellBodies = (r) =>
+  r.discretization.kind === "shell" ||
+  (r.discretization.kind === "mixed" &&
+    r.discretization.bodies.some((b) => b.kind === "shell"));
+
+// A mixed recipe's bodies: each named by a point on one of its faces, Solid or
+// Shell (the element types a mixed 3D model solves; a 2D body is never mixed
+// with a 3D one), a shell with the thickness the app will measure. Whether
+// they name every body of the geometry once is checked when it is built.
+function validateMixedDiscretization(at, d) {
+  if (!Array.isArray(d.bodies) || d.bodies.length === 0)
+    throw new Error(
+      `${at}: a mixed discretization lists its bodies, each { body: { at }, kind }`,
+    );
+  d.bodies.forEach((b, i) => {
+    const w = `${at}.discretization.bodies[${i}]`;
+    if (!b || !isPoint(b.body?.at))
+      throw new Error(
+        `${w}: names its body by a point on one of its faces, body: { at: [x, y, z] }`,
+      );
+    if (b.kind !== "solid" && b.kind !== "shell")
+      throw new Error(`${w}: kind must be "solid" or "shell"`);
+    if (b.kind === "shell" && !(b.thickness > 0))
+      throw new Error(`${w}: a shell needs a positive thickness`);
+    if (b.kind === "solid" && b.thickness !== undefined)
+      throw new Error(`${w}: a solid body takes no thickness`);
+  });
+}
 
 /** Whether a discretization makes the bodies 2D (plane stress or plane strain). */
 export const isPlaneDiscretization = (d) =>
@@ -399,6 +449,7 @@ export function validateRecipe(id, r) {
   if (d.kind === "shell" && !(d.thickness > 0))
     throw new Error(`${at}: a shell needs a positive thickness`);
   if (isPlaneRecipe(r)) validatePlaneDiscretization(at, d);
+  if (d.kind === "mixed") validateMixedDiscretization(at, d);
   if (!(r.mesh?.maxElementSize > 0))
     throw new Error(`${at}: mesh.maxElementSize must be positive`);
   if (
@@ -531,7 +582,7 @@ export function validateRecipe(id, r) {
         `${at}: a stress probe at a point needs field one of ${STRESS_FIELDS.join(", ")}`,
       );
     if (!isPoint(p.at)) throw new Error(`${at}: probe.at must be a point`);
-    const shell = r.discretization.kind === "shell";
+    const shell = hasShellBodies(r);
     if (shell && !SHELL_SURFACES.includes(p.surface))
       throw new Error(
         `${at}: a stress probe on a shell needs surface "top", "middle" or "bottom"`,

@@ -64,6 +64,11 @@ export const GROUPS = [
     ids: ["tie-patch-test", "tie-lame-cylinder", "tie-cantilever"],
   },
   {
+    id: "mixed",
+    name: "Shells joined to solids",
+    ids: ["mixed-cantilever"],
+  },
+  {
     id: "nafems",
     name: "NAFEMS benchmarks",
     namePrefix: "NAFEMS ",

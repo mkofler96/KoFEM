@@ -42,6 +42,7 @@ import surfacePressure from "./surface-pressure.mjs";
 import tiePatchTest from "./tie-patch-test.mjs";
 import tieLameCylinder from "./tie-lame-cylinder.mjs";
 import tieCantilever from "./tie-cantilever.mjs";
+import mixedCantilever from "./mixed-cantilever.mjs";
 import nafemsLe1 from "./nafems-le1.mjs";
 import nafemsLe10 from "./nafems-le10.mjs";
 import nafemsLe11 from "./nafems-le11.mjs";
@@ -133,6 +134,7 @@ export default [
   tiePatchTest,
   tieLameCylinder,
   tieCantilever,
+  mixedCantilever,
   nafemsLe1,
   nafemsLe2,
   nafemsLe3,
