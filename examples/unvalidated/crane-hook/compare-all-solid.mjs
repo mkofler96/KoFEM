@@ -88,13 +88,23 @@ async function solve(h, kind) {
   });
   const pool = model.pool;
   const point = (pi) => [pool[3 * pi], pool[3 * pi + 1], pool[3 * pi + 2]];
-  const facesOf = (face) => {
+  // The pool nodes of a CAD face's surface triangles. On the shell model the
+  // clamp face's wall triangles lost their tetrahedra to the shells, so only
+  // triangles whose vertices all stayed solid are kept; any other face must
+  // be solid throughout.
+  const facesOf = (face, { solidOnly = false } = {}) => {
     const facets = [];
-    for (let t = 0; t < mesh.surfFace.length; t++)
-      if (mesh.surfFace[t] === face)
-        facets.push(
-          [0, 1, 2].map((k) => model.solidPool.get(mesh.surfTri[3 * t + k])),
+    for (let t = 0; t < mesh.surfFace.length; t++) {
+      if (mesh.surfFace[t] !== face) continue;
+      const facet = [0, 1, 2].map((k) =>
+        model.solidPool.get(mesh.surfTri[3 * t + k]),
+      );
+      if (facet.every((pi) => pi !== undefined)) facets.push(facet);
+      else if (!solidOnly)
+        throw new Error(
+          `${kind} at ${h} mm: a triangle of CAD face ${face} has a vertex outside the solid`,
         );
+    }
     return facets;
   };
 
@@ -107,7 +117,7 @@ async function solve(h, kind) {
       for (let k = 0; k < 3; k++) shellClamped.add(shells.shellTris[3 * t + k]);
   for (const s of shellClamped)
     for (let c = 0; c < 6; c++) fixed.push(6 * model.shellPool[s] + c);
-  for (const pi of new Set(facesOf(CLAMP_FACE).flat()))
+  for (const pi of new Set(facesOf(CLAMP_FACE, { solidOnly: true }).flat()))
     for (let c = 0; c < 3; c++) fixed.push(6 * pi + c);
 
   // The load: one uniform traction over both end faces, as the app applies

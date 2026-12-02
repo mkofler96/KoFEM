@@ -65,6 +65,10 @@
           "name": "Tied Cantilever Beam"
         },
         {
+          "id": "mixed-cantilever",
+          "name": "Cantilever, Half Solid and Half Shell"
+        },
+        {
           "id": "scordelis-lo-roof",
           "name": "Scordelis–Lo Roof"
         },
