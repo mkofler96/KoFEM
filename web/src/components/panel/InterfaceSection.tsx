@@ -8,6 +8,8 @@ import {
   isInterfaceActive,
   type InterfaceType,
 } from "../../lib/interfaces";
+import { requestDelete } from "../../store/confirmDelete";
+import { interfaceLabel } from "../../lib/interfaces";
 import { useT } from "../../i18n/useLocale";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import styles from "./Panel.module.css";
@@ -15,17 +17,34 @@ import styles from "./Panel.module.css";
 // One body-to-body interface, opened from Boundary conditions in the model
 // tree: its shared faces (highlighted in the viewport while it is open) and its
 // type. Interfaces are detected from the geometry, not created, so they exist
-// before any mesh and have no "+ Add" form.
+// before any mesh and have no "+ Add" form. Deleting one removes the bond and
+// keeps it listed, so it is restored here or from its tree row (KOF-541).
 export function InterfaceSection({ id }: { id: number }) {
   const iface = useModelStore((s) => s.interfaces?.find((i) => i.id === id));
   const properties = useModelStore((s) => s.properties);
   const setInterfaceType = useModelStore((s) => s.setInterfaceType);
+  const removeInterface = useModelStore((s) => s.removeInterface);
+  const restoreInterface = useModelStore((s) => s.restoreInterface);
   const text = useT(geometryMessages);
   if (!iface) return null;
   const typeNotes: Record<InterfaceType, string> = {
     bonded: text.bondedNote,
   };
   const active = isInterfaceActive(iface, properties);
+  if (iface.removed)
+    return (
+      <>
+        <p className={styles.panelNote} data-testid="interface-removed-note">
+          {text.interfaceRemovedNote}
+        </p>
+        <button
+          className={styles.outlineBtn}
+          onClick={() => restoreInterface(iface.id)}
+        >
+          {text.restoreBond}
+        </button>
+      </>
+    );
   return (
     <>
       <div className={styles.formRow}>
@@ -57,6 +76,19 @@ export function InterfaceSection({ id }: { id: number }) {
           {text.interfaceInactive}
         </p>
       )}
+      <button
+        className={styles.dangerLink}
+        title={text.deleteInterface}
+        onClick={() =>
+          requestDelete(
+            interfaceLabel(iface, properties),
+            () => removeInterface(iface.id),
+            text.removeInterfaceConsequence,
+          )
+        }
+      >
+        {text.deleteInterface}
+      </button>
     </>
   );
 }

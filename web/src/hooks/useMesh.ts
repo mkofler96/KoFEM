@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useMemo, useState } from "react";
+import { interfaceSplitRefusal } from "../lib/interfaceSplit";
 import { useModelStore } from "../store/modelStore";
 import { isCadBody, type MeshSizes } from "../store/geometrySlice";
 import {
@@ -39,6 +40,7 @@ export function useMesh() {
   const setMeshOverlaps = useModelStore((s) => s.setMeshOverlaps);
   const applyMeshResult = useModelStore((s) => s.applyMeshResult);
   const properties = useModelStore((s) => s.properties);
+  const interfaces = useModelStore((s) => s.interfaces);
   const faceSizes = useModelStore((s) => s.faceSizes);
   const elementOrder = useModelStore((s) => s.elementOrder);
   const setElementOrder = useModelStore((s) => s.setElementOrder);
@@ -128,6 +130,12 @@ export function useMesh() {
       rejectInput(target.message);
       return;
     }
+    // A removed interface opens only between solid bodies (lib/interfaceSplit).
+    const splitRefusal = interfaceSplitRefusal(interfaces, properties);
+    if (splitRefusal !== null) {
+      rejectInput(splitRefusal);
+      return;
+    }
 
     setMeshError(null);
     setMeshOverlaps([]);
@@ -159,6 +167,7 @@ export function useMesh() {
         stepBytes,
         geometryFormat,
         properties,
+        interfaces,
         sizes,
       });
       if (reply.kind === "overlaps") {

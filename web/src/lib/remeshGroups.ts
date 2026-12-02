@@ -29,7 +29,7 @@ import type {
   NamedLoadGroup,
 } from "../store/boundaryGroups";
 import type { CouplingGroup } from "../store/couplingSlice";
-import type { Node } from "../store/geometrySlice";
+import type { Element, Node } from "../store/geometrySlice";
 import type { TieGroup } from "../store/tieSlice";
 import type { ContactGroup } from "../store/contactSlice";
 import { tr } from "../i18n/useLocale";
@@ -77,6 +77,68 @@ function nodesByCadFace(
   return out;
 }
 
+// Node ids of each side of every CAD face on the new mesh's surface, keyed
+// `face:solid`: the nodes of the face's triangles a tetrahedron of that body
+// owns. A face between two bonded bodies has one set of nodes on both sides;
+// on a removed interface each side has its own (KOF-541).
+export function nodesByCadFaceSide(
+  surfaceTriangles: [number, number, number][],
+  surfaceFaceIds: number[],
+  elements: Pick<Element, "type" | "nodeIds" | "propertyId">[],
+): Map<string, number[]> {
+  const key = (corners: number[]) =>
+    [...corners].sort((p, q) => p - q).join(",");
+  const triangleAt = new Map<string, number[]>();
+  surfaceTriangles.forEach((corners, at) => {
+    const list = triangleAt.get(key(corners));
+    if (list) list.push(at);
+    else triangleAt.set(key(corners), [at]);
+  });
+  const sets = new Map<string, Set<number>>();
+  for (const element of elements) {
+    if (element.type !== "CTETRA") continue;
+    const [n0, n1, n2, n3] = element.nodeIds;
+    for (const face of [
+      [n0, n1, n2],
+      [n0, n1, n3],
+      [n0, n2, n3],
+      [n1, n2, n3],
+    ])
+      for (const at of triangleAt.get(key(face)) ?? []) {
+        const side = `${surfaceFaceIds[at]}:${element.propertyId}`;
+        let set = sets.get(side);
+        if (!set) {
+          set = new Set();
+          sets.set(side, set);
+        }
+        for (const node of face) set.add(node);
+      }
+  }
+  return new Map(
+    [...sets].map(([side, set]) => [side, [...set].sort((p, q) => p - q)]),
+  );
+}
+
+// Whether any entry was picked on one side of an interface face: only then
+// does a re-mesh need the faces' sides (nodesByCadFaceSide), a pass over every
+// tetrahedron.
+export function hasSideEntries(groups: {
+  bcGroups: NamedBcGroup[];
+  loadGroups: NamedLoadGroup[];
+  tieGroups: TieGroup[];
+  couplingGroups: CouplingGroup[];
+  contactGroups: ContactGroup[];
+}): boolean {
+  const entries = [
+    ...groups.bcGroups.flatMap((g) => g.faces),
+    ...groups.loadGroups.flatMap((g) => g.faces),
+    ...groups.couplingGroups.flatMap((g) => g.faces),
+    ...groups.tieGroups.flatMap((g) => [...g.facesA, ...g.facesB]),
+    ...groups.contactGroups.flatMap((g) => [...g.facesA, ...g.facesB]),
+  ];
+  return entries.some((entry) => entry.solidId !== undefined);
+}
+
 function whyNotCarried(entry: BcFaceEntry): string {
   const text = tr(meshMessages);
   if (entry.cadFaceId !== undefined && entry.geometry === "edge")
@@ -105,6 +167,9 @@ export function carryGroupsToMesh(
   // new mesh (lib/cadShell shellFaceNodes). A bottom face has no surface
   // triangles of its own: its facets are the top face's.
   shellFaceNodesByFace: Map<number, number[]> = new Map(),
+  // The nodes of each side of the new mesh's CAD faces (nodesByCadFaceSide),
+  // for the entries picked on one side of an interface face.
+  sideNodesByFace: Map<string, number[]> = new Map(),
 ): CarriedGroups {
   const faceNodes =
     surfaceTriangles && surfaceFaceIds
@@ -145,7 +210,9 @@ export function carryGroupsToMesh(
           ? undefined
           : entry.geometry === "edge"
             ? rimNodesByFace.get(entry.cadFaceId)
-            : faceNodes.get(entry.cadFaceId);
+            : entry.solidId !== undefined
+              ? sideNodesByFace.get(`${entry.cadFaceId}:${entry.solidId}`)
+              : faceNodes.get(entry.cadFaceId);
       if (!nodes) {
         dropped.push(
           text.droppedEntry(owner, entry.label, whyNotCarried(entry)),

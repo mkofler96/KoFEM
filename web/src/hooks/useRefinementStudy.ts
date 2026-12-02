@@ -36,7 +36,11 @@ import {
   runVolumeMesh,
 } from "../lib/volumeMesh";
 import { solvePayload } from "../lib/solve/payload";
-import { carryGroupsToMesh } from "../lib/remeshGroups";
+import {
+  carryGroupsToMesh,
+  hasSideEntries,
+  nodesByCadFaceSide,
+} from "../lib/remeshGroups";
 import { modelShellRim } from "../lib/shellRim";
 import { shellFaceNodes } from "../lib/cadShell";
 import { computeResultRange } from "../lib/resultField";
@@ -94,14 +98,15 @@ export function refinementRefusal(s: StudySource): string | null {
     return tr(planeMessages).studyRefusal;
   // Carry the groups onto the mesh they are on: what does not come across
   // here cannot come across to a finer mesh either.
+  const groups = {
+    bcGroups: s.bcGroups,
+    loadGroups: s.loadGroups,
+    tieGroups: s.tieGroups,
+    couplingGroups: s.couplingGroups,
+    contactGroups: s.contactGroups,
+  };
   const carried = carryGroupsToMesh(
-    {
-      bcGroups: s.bcGroups,
-      loadGroups: s.loadGroups,
-      tieGroups: s.tieGroups,
-      couplingGroups: s.couplingGroups,
-      contactGroups: s.contactGroups,
-    },
+    groups,
     s.surfaceTriangles,
     s.surfaceFaceIds,
     new Set(s.nodes.map((n) => n.id)),
@@ -117,6 +122,9 @@ export function refinementRefusal(s: StudySource): string | null {
     ).nodesByFace,
     s.midSurfaceLinks
       ? shellFaceNodes(s.midSurfaceLinks, s.elements)
+      : new Map(),
+    hasSideEntries(groups) && s.surfaceTriangles && s.surfaceFaceIds
+      ? nodesByCadFaceSide(s.surfaceTriangles, s.surfaceFaceIds, s.elements)
       : new Map(),
   );
   if (carried.dropped.length > 0)
@@ -170,6 +178,7 @@ function levelSnapshot(s: ModelState): RefinementLevelSnapshot {
     shellRoutes: s.shellRoutes,
     meshSizes: s.meshSizes,
     meshSuppressedIds: s.meshSuppressedIds,
+    meshRemovedInterfaceIds: s.meshRemovedInterfaceIds,
     bcGroups: s.bcGroups,
     loadGroups: s.loadGroups,
     tieGroups: s.tieGroups,
@@ -372,6 +381,7 @@ export function useRefinementStudy() {
               stepBytes,
               geometryFormat: get().geometryFormat,
               properties: get().properties,
+              interfaces: get().interfaces,
               sizes,
             });
           } finally {

@@ -37,6 +37,10 @@ import {
   unconfirmedMaterialBodies,
   unconfirmedMaterialMessage,
 } from "../store/geometrySlice";
+import {
+  interfaceMeshMismatch,
+  interfaceMismatchMessage,
+} from "../lib/interfaces";
 import { passiveElements, roleOf } from "../lib/regions";
 import {
   topOptContactRefusal,
@@ -236,7 +240,22 @@ export function useTopOpt() {
     suppressionMismatch(properties, meshSuppressedIds, nodes.length > 0),
     properties,
   );
-  const meshOk = nodes.length > 0 && suppressionStale === null;
+  // So does an interface removed or restored after meshing (KOF-541): the
+  // mesh joins, or keeps apart, bodies the model does not.
+  const interfaces = useModelStore((s) => s.interfaces);
+  const meshRemovedInterfaceIds = useModelStore(
+    (s) => s.meshRemovedInterfaceIds,
+  );
+  const interfaceStale = interfaceMismatchMessage(
+    interfaceMeshMismatch(
+      interfaces,
+      meshRemovedInterfaceIds,
+      nodes.length > 0,
+    ),
+    properties,
+  );
+  const meshStale = suppressionStale ?? interfaceStale;
+  const meshOk = nodes.length > 0 && meshStale === null;
   // Every body must resolve to an existing material — same rule as the solve.
   const materialsExist =
     materials.length > 0 &&
@@ -466,7 +485,7 @@ export function useTopOpt() {
         : `${text.solidElements(nSolid)} + ${text.shellFacets(nShell)}${couplingNote}`;
 
   const checks: [boolean, string][] = [
-    [meshOk, meshCheckLabel(nodes.length, elements.length, suppressionStale)],
+    [meshOk, meshCheckLabel(nodes.length, elements.length, meshStale)],
     [
       matOk,
       materials.length === 0

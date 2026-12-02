@@ -53,6 +53,7 @@ export function toFaceEntries(
     geometry,
     // A whole CAD face survives a re-mesh (see BcFaceEntry.cadFaceId).
     ...(face.cadFaceId !== undefined ? { cadFaceId: face.cadFaceId } : {}),
+    ...(face.solidId !== undefined ? { solidId: face.solidId } : {}),
   }));
 }
 

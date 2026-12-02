@@ -329,6 +329,14 @@
   line-height: 1.4;
 }
 
+/* A note that stands for the whole panel rather than one field: full width. */
+.panelNote {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin: 0 0 4px;
+  line-height: 1.45;
+}
+
 /* Inline validation message under a form field, aligned with the input (past
    the 80px label + 8px gap). Used by the Optimize panel's setting fields. */
 .fieldError {

@@ -1,0 +1,143 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Opening a removed interface in a conforming mesh (KOF-541): the nodes on
+//! the removed faces get one copy per side, bonded faces keep theirs.
+
+use kofem_fem::{split_interfaces, InterfaceSplitError};
+
+// Two unit tetrahedra glued on the triangle 0-1-2 (CAD face 7): body 1 above
+// it with apex 3, body 2 below with apex 4. Outer faces carry CAD faces 1 and 2.
+const TETS: [u32; 8] = [0, 1, 2, 3, 0, 2, 1, 4];
+const BODIES: [u32; 2] = [1, 2];
+const SURFACE: [u32; 21] = [
+    0, 1, 2, // the shared face
+    0, 1, 3, 0, 2, 3, 1, 2, 3, // body 1's outside
+    0, 1, 4, 0, 2, 4, 1, 2, 4, // body 2's outside
+];
+const FACES: [u32; 7] = [7, 1, 1, 1, 2, 2, 2];
+
+#[test]
+fn a_removed_face_gives_the_second_body_its_own_nodes() {
+    let split = split_interfaces(5, &TETS, &BODIES, &SURFACE, &FACES, &[1, 2], &[7]).unwrap();
+    assert_eq!(split.copied_from, vec![0, 1, 2]);
+    // Body 1 keeps 0, 1, 2; body 2 is on the copies 5, 6, 7.
+    assert_eq!(split.tets, vec![0, 1, 2, 3, 5, 7, 6, 4]);
+    // The shared face comes back once per side, on CAD face 7 both times.
+    assert_eq!(&split.surface_triangles[..6], &[0, 1, 2, 5, 6, 7]);
+    assert_eq!(split.surface_faces, vec![7, 7, 1, 1, 1, 2, 2, 2]);
+    // Body 2's outside follows it onto the copies.
+    assert_eq!(&split.surface_triangles[15..], &[5, 6, 4, 5, 7, 4, 6, 7, 4]);
+}
+
+#[test]
+fn nothing_removed_leaves_the_mesh_as_it_is() {
+    let split = split_interfaces(5, &TETS, &BODIES, &SURFACE, &FACES, &[], &[]).unwrap();
+    assert_eq!(split.copied_from, Vec::<u32>::new());
+    assert_eq!(split.tets, TETS);
+    assert_eq!(split.surface_triangles, SURFACE);
+    assert_eq!(split.surface_faces, FACES);
+}
+
+// Three tetrahedra around the edge 0-1, one per body: body 1 (apex 2..3),
+// body 2 and body 3 share the edge. Body 1 and 2 meet on face 0-1-3 (CAD 10),
+// body 2 and 3 on 0-1-4 (CAD 11), body 3 and 1 on 0-1-2 (CAD 12).
+const FAN_TETS: [u32; 12] = [0, 1, 2, 3, 0, 1, 3, 4, 0, 1, 4, 2];
+const FAN_BODIES: [u32; 3] = [1, 2, 3];
+const FAN_SURFACE: [u32; 9] = [0, 1, 3, 0, 1, 4, 0, 1, 2];
+const FAN_FACES: [u32; 3] = [10, 11, 12];
+
+#[test]
+fn a_node_still_bonded_through_a_third_body_keeps_one_copy() {
+    // Removing 1 ↔ 2 alone: both still bond to body 3 along the edge 0-1, so
+    // the edge stays one; only node 3, on the removed face alone, splits.
+    let split = split_interfaces(
+        5,
+        &FAN_TETS,
+        &FAN_BODIES,
+        &FAN_SURFACE,
+        &FAN_FACES,
+        &[1, 2],
+        &[10],
+    )
+    .unwrap();
+    assert_eq!(split.copied_from, vec![3]);
+    assert_eq!(split.tets, vec![0, 1, 2, 3, 0, 1, 5, 4, 0, 1, 4, 2]);
+}
+
+#[test]
+fn removing_every_pair_around_a_node_gives_each_body_a_copy() {
+    let split = split_interfaces(
+        5,
+        &FAN_TETS,
+        &FAN_BODIES,
+        &FAN_SURFACE,
+        &FAN_FACES,
+        &[1, 2, 2, 3, 3, 1],
+        &[10, 11, 12],
+    )
+    .unwrap();
+    // Nodes 0 and 1 get a copy each for bodies 2 and 3, nodes 2, 3, 4 one
+    // for the second body around them.
+    assert_eq!(split.copied_from, vec![0, 0, 1, 1, 2, 3, 4]);
+    let body = |index: usize| &split.tets[4 * index..4 * index + 4];
+    for (corner, node) in body(0).iter().enumerate() {
+        assert!(
+            !body(1).contains(node) && !body(2).contains(node),
+            "body 1 corner {corner} is shared"
+        );
+    }
+    for node in body(1) {
+        assert!(!body(2).contains(node));
+    }
+    assert_eq!(split.surface_triangles.len(), 2 * FAN_SURFACE.len());
+}
+
+#[test]
+fn a_removed_face_between_bodies_of_a_kept_pair_is_refused() {
+    assert_eq!(
+        split_interfaces(5, &TETS, &BODIES, &SURFACE, &FACES, &[1, 3], &[7]),
+        Err(InterfaceSplitError::PairNotRemoved {
+            triangle: 0,
+            face: 7,
+            first: 1,
+            second: 2
+        })
+    );
+}
+
+#[test]
+fn a_removed_face_on_the_outside_is_refused() {
+    assert_eq!(
+        split_interfaces(5, &TETS, &BODIES, &SURFACE, &FACES, &[1, 2], &[1]),
+        Err(InterfaceSplitError::NotBetweenTwo {
+            triangle: 1,
+            face: 1,
+            owners: 1
+        })
+    );
+}
+
+#[test]
+fn a_removed_face_the_mesh_lacks_is_refused() {
+    assert_eq!(
+        split_interfaces(5, &TETS, &BODIES, &SURFACE, &FACES, &[1, 2], &[7, 9]),
+        Err(InterfaceSplitError::FaceNotMeshed { face: 9 })
+    );
+}
+
+#[test]
+fn mismatched_arrays_are_refused() {
+    assert_eq!(
+        split_interfaces(5, &TETS, &[1], &SURFACE, &FACES, &[1, 2], &[7]),
+        Err(InterfaceSplitError::BodyCount { tets: 2, bodies: 1 })
+    );
+    assert_eq!(
+        split_interfaces(4, &TETS, &BODIES, &SURFACE, &FACES, &[1, 2], &[7]),
+        Err(InterfaceSplitError::NodeOutOfRange {
+            what: "a tetrahedron",
+            node: 4,
+            count: 4
+        })
+    );
+}

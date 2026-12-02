@@ -28,6 +28,9 @@ import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
 import type { ModelState } from "../store/modelStore";
 import type { PlaneBasis, PlaneBasisMesh } from "./planeBasis";
+import { removedInterfaceIds, type BodyInterface } from "./interfaces";
+import { splitRemovedInterfaces } from "./interfaceSplit";
+import { loadFemModule } from "./femModule";
 
 // The Mesh settings as typed (the global max and min, each region's own max
 // and the face sizes), validated into sizes a mesh request takes. Throws with
@@ -69,6 +72,8 @@ export interface VolumeMeshInput {
   stepBytes: Uint8Array;
   geometryFormat: GeometryFormat;
   properties: Property[];
+  // The body-to-body interfaces: the removed ones are opened in the mesh.
+  interfaces: BodyInterface[] | null;
   // Validated sizes: max > 0, 0 ≤ min ≤ every max, region sizes keyed by CAD
   // solid id, face sizes by CAD face id.
   sizes: MeshSizes;
@@ -83,6 +88,8 @@ export interface VolumeMesh {
   surfaceFaceIds: number[] | null;
   // The bodies the request left out as suppressed.
   suppressedBodyIds: number[];
+  // The interfaces that were removed at request time, opened in the mesh.
+  removedInterfaceIds: number[];
   // One route per body marked Shell, and the links of the CAD mid-surface
   // when a Shell body took that path (KOF-498).
   shellRoutes: ShellRoute[];
@@ -103,7 +110,7 @@ export type VolumeMeshReply =
 export async function runVolumeMesh(
   input: VolumeMeshInput,
 ): Promise<VolumeMeshReply> {
-  const { stepBytes, geometryFormat, properties, sizes } = input;
+  const { stepBytes, geometryFormat, properties, interfaces, sizes } = input;
   const solidSizes = solidMaxSizes(
     properties.filter(isCadBody).map((p) => p.id),
     sizes.regions,
@@ -114,6 +121,7 @@ export async function runVolumeMesh(
   const suppressedBodyIds = properties
     .filter((p) => isCadBody(p) && p.suppressed)
     .map((p) => p.id);
+  const removed = removedInterfaceIds(interfaces);
   const request = sendToWorker<
     | {
         nodes: Node[];
@@ -157,7 +165,17 @@ export async function runVolumeMesh(
   resetWorker();
   if ("overlaps" in reply)
     return { kind: "overlaps", overlaps: reply.overlaps };
-  return { kind: "mesh", mesh: { ...reply, suppressedBodyIds } };
+  // The removed interfaces are opened here, on the app's side of the worker:
+  // the engine imprints and meshes as always (lib/interfaceSplit).
+  if (removed.length > 0) await loadFemModule();
+  return {
+    kind: "mesh",
+    mesh: {
+      ...splitRemovedInterfaces(reply, interfaces, properties),
+      suppressedBodyIds,
+      removedInterfaceIds: removed,
+    },
+  };
 }
 
 export interface PlaneMeshInput {
@@ -215,5 +233,6 @@ export function applyVolumeMesh(
     mesh.properties,
     mesh.suppressedBodyIds,
     { midSurfaceLinks: mesh.midSurfaceLinks, shellRoutes: mesh.shellRoutes },
+    mesh.removedInterfaceIds,
   );
 }

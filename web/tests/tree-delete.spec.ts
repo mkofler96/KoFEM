@@ -3,10 +3,11 @@
 
 // Supports, loads, ties and couplings are deleted straight from the model tree
 // (KOF-423): hovering an entry shows a delete button at the row's end, so the
-// user need not open the object first. Interfaces come from the geometry and
-// cannot be deleted. Deleting the entry the panel shows sends the panel back
-// to "Boundary conditions / Add". Every delete asks first, until the user
-// ticks "Don't ask again" for the rest of the session.
+// user need not open the object first. Interfaces come from the geometry:
+// their row removes and restores the bond (interface-delete.spec.ts).
+// Deleting the entry the panel shows sends the panel back to "Boundary
+// conditions / Add". Every delete asks first, until the user ticks "Don't ask
+// again" for the rest of the session.
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";

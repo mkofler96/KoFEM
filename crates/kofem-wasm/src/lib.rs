@@ -16,6 +16,7 @@ mod contact;
 mod convergence;
 mod failure;
 mod field;
+mod interface_split;
 mod large_deformation;
 mod mesh_statistics;
 mod mixed;

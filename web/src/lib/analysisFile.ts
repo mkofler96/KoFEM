@@ -45,7 +45,11 @@ import { DEFAULT_TOPOPT_SETTINGS, RESULT_TYPES } from "../store/modelStore";
 import type { FaceSize, MeshSizes } from "../store/geometrySlice";
 import { parseHandCheck, type HandCheck } from "./handCheck";
 import { tieMethod, type TieMethod } from "./tie";
-import { restoreInterfaces, type BodyInterface } from "./interfaces";
+import {
+  restoreInterfaces,
+  restoreMeshRemovedInterfaces,
+  type BodyInterface,
+} from "./interfaces";
 import { downloadName } from "./downloadName";
 import type { ViewRepr } from "../store/viewSlice";
 import { tr } from "../i18n/useLocale";
@@ -123,6 +127,9 @@ export interface AnalysisState {
   // Body-to-body interfaces of stepSurface (lib/interfaces); null when the
   // tessellation carries no face ids to find them by.
   interfaces: BodyInterface[] | null;
+  // The interfaces the saved mesh has open (KOF-541): each body on its own
+  // nodes on their faces.
+  meshRemovedInterfaceIds: number[];
   volMesh: VolMesh | null;
   surfaceTriangles: [number, number, number][] | null;
   surfaceFaceIds: number[] | null;
@@ -202,6 +209,10 @@ interface KofemFieldDataV1 {
   // written before interfaces existed (all bonded, as re-detection yields).
   // Validated against the interfaces re-detected from stepSurface on load.
   interfaces?: BodyInterface[];
+  // The interfaces the saved mesh has open (KOF-541). Written only when there
+  // are some; absent in files written before interfaces could be removed,
+  // whose meshes join every interface.
+  meshRemovedInterfaceIds?: number[];
   volMesh: VolMesh | null;
   surfaceTriangles: [number, number, number][] | null;
   surfaceFaceIds: number[] | null;
@@ -441,6 +452,9 @@ export function serializeAnalysis(state: AnalysisState): string {
     stepSurface: state.stepSurface,
     ...(state.interfaces && state.interfaces.length > 0
       ? { interfaces: state.interfaces }
+      : {}),
+    ...(state.meshRemovedInterfaceIds.length > 0
+      ? { meshRemovedInterfaceIds: state.meshRemovedInterfaceIds }
       : {}),
     volMesh: state.volMesh,
     surfaceTriangles: state.surfaceTriangles,
@@ -1080,6 +1094,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
     meta.nextCouplingGroupId ??
     couplingGroups.reduce((highest, c) => Math.max(highest, c.id), 0) + 1;
 
+  const interfaces = restoreInterfaces(meta.stepSurface, meta.interfaces);
   return {
     modelName: meta.modelName,
     mode: meta.mode,
@@ -1103,7 +1118,11 @@ export function parseAnalysisFile(text: string): AnalysisState {
     nextFaceEntryId: meta.nextFaceEntryId,
     nextMatId: meta.nextMatId,
     stepSurface: meta.stepSurface,
-    interfaces: restoreInterfaces(meta.stepSurface, meta.interfaces),
+    interfaces,
+    meshRemovedInterfaceIds: restoreMeshRemovedInterfaces(
+      interfaces,
+      meta.meshRemovedInterfaceIds,
+    ),
     volMesh: meta.volMesh,
     surfaceTriangles: meta.surfaceTriangles,
     surfaceFaceIds: meta.surfaceFaceIds,

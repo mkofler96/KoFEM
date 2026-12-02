@@ -619,6 +619,34 @@ export const fileRefusalMessages = defineMessages({
     pt: (n: number, solidA: number, solidB: number, faces: string) =>
       `Arquivo de análise inválido: a interface ${n} não corresponde à geometria (esperados os sólidos ${solidA} ↔ ${solidB} nas faces ${faces})`,
   },
+  meshRemovedInterfaceUnknown: {
+    en: (id: string) =>
+      `Invalid analysis file: the mesh is opened at interface ${id}, which the file does not have`,
+    de: (id: string) =>
+      `Ungültige Analysedatei: Das Netz ist an Kontaktfläche ${id} getrennt, die die Datei nicht enthält`,
+    fr: (id: string) =>
+      `Fichier d'analyse invalide : le maillage est ouvert à l'interface ${id}, que le fichier ne contient pas`,
+    it: (id: string) =>
+      `File di analisi non valido: la mesh è aperta all'interfaccia ${id}, che il file non contiene`,
+    es: (id: string) =>
+      `Archivo de análisis no válido: la malla está abierta en la interfaz ${id}, que el archivo no contiene`,
+    pt: (id: string) =>
+      `Arquivo de análise inválido: a malha está aberta na interface ${id}, que o arquivo não contém`,
+  },
+  interfaceRemoved: {
+    en: (n: number, value: string) =>
+      `Invalid analysis file: interface ${n} has removed = ${value}; it is true or absent`,
+    de: (n: number, value: string) =>
+      `Ungültige Analysedatei: Kontaktfläche ${n} hat removed = ${value}; erlaubt ist true oder kein Eintrag`,
+    fr: (n: number, value: string) =>
+      `Fichier d'analyse invalide : l'interface ${n} a removed = ${value} ; la valeur est true ou absente`,
+    it: (n: number, value: string) =>
+      `File di analisi non valido: l'interfaccia ${n} ha removed = ${value}; il valore è true o assente`,
+    es: (n: number, value: string) =>
+      `Archivo de análisis no válido: la interfaz ${n} tiene removed = ${value}; el valor es true o falta`,
+    pt: (n: number, value: string) =>
+      `Arquivo de análise inválido: a interface ${n} tem removed = ${value}; o valor é true ou ausente`,
+  },
   interfaceType: {
     en: (n: number, type: string) =>
       `Invalid analysis file: interface ${n} has unknown type "${type}"`,

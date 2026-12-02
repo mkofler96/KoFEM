@@ -44,6 +44,10 @@ import {
   unconfirmedMaterialBodies,
   unconfirmedMaterialMessage,
 } from "../store/geometrySlice";
+import {
+  interfaceMeshMismatch,
+  interfaceMismatchMessage,
+} from "../lib/interfaces";
 import { prescribedValueOf } from "../lib/solve/messageDefaults";
 import { failureNotice, type FailureNotice } from "../lib/solve/failureAdvice";
 import { tr, useT } from "../i18n/useLocale";
@@ -100,7 +104,22 @@ export function useSolver() {
     suppressionMismatch(properties, meshSuppressedIds, nodes.length > 0),
     properties,
   );
-  const meshOk = nodes.length > 0 && suppressionStale === null;
+  // So does an interface removed or restored after meshing (KOF-541): the
+  // mesh joins, or keeps apart, bodies the model does not.
+  const interfaces = useModelStore((s) => s.interfaces);
+  const meshRemovedInterfaceIds = useModelStore(
+    (s) => s.meshRemovedInterfaceIds,
+  );
+  const interfaceStale = interfaceMismatchMessage(
+    interfaceMeshMismatch(
+      interfaces,
+      meshRemovedInterfaceIds,
+      nodes.length > 0,
+    ),
+    properties,
+  );
+  const meshStale = suppressionStale ?? interfaceStale;
+  const meshOk = nodes.length > 0 && meshStale === null;
   // Every body must resolve to an existing material — a body left pointing at
   // a deleted material would fail in the solver with the same message.
   const materialsExist =
@@ -446,7 +465,7 @@ export function useSolver() {
   });
 
   const checks: [boolean, string][] = [
-    [meshOk, meshCheckLabel(nodes.length, elements.length, suppressionStale)],
+    [meshOk, meshCheckLabel(nodes.length, elements.length, meshStale)],
     [
       matOk,
       materials.length === 0

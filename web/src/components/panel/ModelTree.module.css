@@ -317,6 +317,11 @@
   color: var(--warn);
 }
 
+.rowRestore:hover,
+.rowWithDelete:has(.nodeActive) .rowRestore:hover {
+  color: var(--accent);
+}
+
 @media (hover: none) {
   .rowDelete {
     opacity: 1;

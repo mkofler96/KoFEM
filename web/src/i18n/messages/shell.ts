@@ -94,6 +94,22 @@ export const shellMessages = defineMessages({
     es: (name: string) => `Eliminar ${name}`,
     pt: (name: string) => `Excluir ${name}`,
   },
+  restore: {
+    en: "Restore",
+    de: "Wiederherstellen",
+    fr: "Rétablir",
+    it: "Ripristina",
+    es: "Restaurar",
+    pt: "Restaurar",
+  },
+  restoreItem: {
+    en: (name: string) => `Restore ${name}`,
+    de: (name: string) => `${name} wiederherstellen`,
+    fr: (name: string) => `Rétablir ${name}`,
+    it: (name: string) => `Ripristina ${name}`,
+    es: (name: string) => `Restaurar ${name}`,
+    pt: (name: string) => `Restaurar ${name}`,
+  },
   show: {
     en: "Show",
     de: "Einblenden",
@@ -189,6 +205,14 @@ export const shellMessages = defineMessages({
     it: "inattiva",
     es: "inactiva",
     pt: "inativa",
+  },
+  removed: {
+    en: "removed",
+    de: "entfernt",
+    fr: "supprimée",
+    it: "rimossa",
+    es: "eliminada",
+    pt: "removida",
   },
   bonded: {
     en: "bonded",

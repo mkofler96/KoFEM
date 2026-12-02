@@ -9,6 +9,7 @@ import {
   pickEdgeSeed,
   pickPointNodeId,
   nearestReferencePoint,
+  pickedSolid,
   toggleFaceSelection,
   snapToAxis,
 } from "../../lib/facePick";
@@ -43,6 +44,10 @@ export function useFacePick(
   const setSelectedFace = useModelStore((s) => s.setSelectedFace);
   const setPendingFaces = useModelStore((s) => s.setPendingFaces);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
+  const interfaces = useModelStore((s) => s.interfaces);
+  const elements = useModelStore((s) => s.elements);
+  const hiddenBodyIds = useModelStore((s) => s.hiddenBodyIds);
+  const properties = useModelStore((s) => s.properties);
 
   function handleFacePick(e: ThreeEvent<MouseEvent>) {
     if (!pickMode || e.faceIndex == null || !boundaryMeshTopo) return;
@@ -115,6 +120,23 @@ export function useFacePick(
         : pickGeometry === "edge" && rimNodes
           ? rimFace
           : undefined;
+    // A whole face between two bodies (an interface face) remembers the body
+    // it was picked on, so it keeps to that body's side of the face once the
+    // interface is removed (KOF-541).
+    const onInterface =
+      pickGeometry === "face" &&
+      cadFaceId !== undefined &&
+      (interfaces ?? []).some((i) => i.faceIds.includes(cadFaceId));
+    const solidId = onInterface
+      ? pickedSolid(
+          boundaryMeshTopo.triangles[startIdx],
+          elements,
+          new Set([
+            ...hiddenBodyIds,
+            ...properties.filter((p) => p.suppressed).map((p) => p.id),
+          ]),
+        )
+      : undefined;
     const next = toggleFaceSelection(
       current,
       {
@@ -123,6 +145,7 @@ export function useFacePick(
         isMax,
         label: "",
         ...(cadFaceId !== undefined ? { cadFaceId } : {}),
+        ...(solidId !== undefined ? { solidId } : {}),
       },
       pickGeometry,
       // A flood-fill face pick toggles off a selection containing the clicked

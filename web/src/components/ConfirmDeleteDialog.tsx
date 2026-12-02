@@ -38,7 +38,7 @@ function DeletePrompt({ request }: { request: DeleteRequest }) {
       }}
     >
       <h2 id="confirm-delete-title">{text.deleteTitle(request.name)}</h2>
-      <p>{text.cannotUndo}</p>
+      <p>{request.consequence ?? text.cannotUndo}</p>
       <label className={styles.checkbox}>
         <input
           type="checkbox"

@@ -161,6 +161,7 @@ export type RefinementLevelSnapshot = Pick<
   | "shellRoutes"
   | "meshSizes"
   | "meshSuppressedIds"
+  | "meshRemovedInterfaceIds"
   | "bcGroups"
   | "loadGroups"
   | "tieGroups"

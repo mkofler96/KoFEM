@@ -14,6 +14,7 @@ import { useTreeItems } from "./modelTreeItems";
 import { EYE_ICON, EYE_OFF_ICON } from "./bodyIcons";
 import { requestDelete } from "../../store/confirmDelete";
 import { useT } from "../../i18n/useLocale";
+import { geometryMessages } from "../../i18n/messages/geometry";
 import { shellMessages } from "../../i18n/messages/shell";
 import styles from "./ModelTree.module.css";
 
@@ -125,6 +126,40 @@ function DeleteButton({
   );
 }
 
+// A removed interface's row brings it back (KOF-541), in the place a deletable
+// row has its cross. Restoring loses nothing, so it does not ask.
+function RestoreButton({
+  testId,
+  label,
+  onClick,
+}: {
+  testId: string;
+  label: string;
+  onClick: () => void;
+}) {
+  const text = useT(shellMessages);
+  return (
+    <button
+      className={`${styles.rowDelete} ${styles.rowRestore}`}
+      data-testid={testId}
+      title={text.restore}
+      aria-label={text.restoreItem(label)}
+      onClick={onClick}
+    >
+      <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+        <path
+          d="M2.2 4.2a3 3 0 1 1 .6 2.6M2.2 1.8v2.4h2.4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
 // Vertical model tree: collapsible dividers (Geometry, Materials, …), each
 // listing the objects it holds and a "+ Add" entry. Picking
 // an entry opens its editor in the properties panel on the right.
@@ -147,9 +182,12 @@ export function ModelTree() {
   const deleteTieGroup = useModelStore((s) => s.deleteTieGroup);
   const deleteContactGroup = useModelStore((s) => s.deleteContactGroup);
   const deleteCouplingGroup = useModelStore((s) => s.deleteCouplingGroup);
+  const removeInterface = useModelStore((s) => s.removeInterface);
+  const restoreInterface = useModelStore((s) => s.restoreInterface);
   const items = useTreeItems();
   const hasGeometry = useModelStore((s) => s.stepSurface !== null);
   const text = useT(shellMessages);
+  const geometryText = useT(geometryMessages);
   const [collapsed, setCollapsed] = useState<TreeGroup[]>([]);
 
   function toggle(id: TreeGroup) {
@@ -272,6 +310,14 @@ export function ModelTree() {
                   const isBody = solids.length > 0;
                   const isInterface = item.kind === "interface";
                   const inactive = item.inactive === true;
+                  // A boundary object is deleted from its row; an interface,
+                  // which stays listed once removed, is removed or restored.
+                  const rowAction: "delete" | "restore" | null =
+                    isDeletable(item.kind) || (isInterface && !item.removed)
+                      ? "delete"
+                      : isInterface
+                        ? "restore"
+                        : null;
                   const hidden =
                     isBody && solids.every((s) => hiddenBodyIds.includes(s));
                   // Suppressed: as good as deleted, so no eye — it is brought
@@ -280,9 +326,8 @@ export function ModelTree() {
                     isBody && solids.every((s) => suppressedIds.has(s));
                   return entry({
                     key: `${item.kind}:${item.id}`,
-                    rowClass: isDeletable(item.kind)
-                      ? styles.rowWithDelete
-                      : rowClass,
+                    rowClass:
+                      rowAction !== null ? styles.rowWithDelete : rowClass,
                     active: isItem(id, item.kind, item.id),
                     testId: `tree-${item.kind}-${item.id}`,
                     onClick: () =>
@@ -314,41 +359,54 @@ export function ModelTree() {
                     detail: suppressed ? text.suppressed : item.detail,
                     dimmed: hidden || suppressed || inactive,
                     nested: item.nested,
-                    trailing: isDeletable(item.kind) ? (
-                      <DeleteButton
-                        testId={`tree-delete-${item.kind}-${item.id}`}
-                        label={item.label}
-                        onClick={() => {
-                          const kind = item.kind;
-                          if (isDeletable(kind))
-                            requestDelete(item.label, () =>
-                              deleteItem(kind, item.id),
-                            );
-                        }}
-                      />
-                    ) : (
-                      isBody &&
-                      !suppressed && (
-                        <button
-                          className={`${styles.eye} ${hidden ? styles.eyeOff : ""}`}
-                          data-testid={`tree-eye-${item.kind}-${item.id}`}
-                          title={hidden ? text.show : text.hide}
-                          aria-label={
-                            hidden
-                              ? text.showItem(item.label)
-                              : text.hideItem(item.label)
-                          }
-                          aria-pressed={hidden}
-                          onClick={() =>
-                            solids.length === 1
-                              ? toggleBodyVisibility(solids[0])
-                              : setBodiesHidden(solids, !hidden)
-                          }
-                        >
-                          {hidden ? EYE_OFF_ICON : EYE_ICON}
-                        </button>
-                      )
-                    ),
+                    trailing:
+                      rowAction === "delete" ? (
+                        <DeleteButton
+                          testId={`tree-delete-${item.kind}-${item.id}`}
+                          label={item.label}
+                          onClick={() => {
+                            const kind = item.kind;
+                            if (isDeletable(kind))
+                              requestDelete(item.label, () =>
+                                deleteItem(kind, item.id),
+                              );
+                            else
+                              requestDelete(
+                                item.label,
+                                () => removeInterface(item.id),
+                                geometryText.removeInterfaceConsequence,
+                              );
+                          }}
+                        />
+                      ) : rowAction === "restore" ? (
+                        <RestoreButton
+                          testId={`tree-restore-${item.kind}-${item.id}`}
+                          label={item.label}
+                          onClick={() => restoreInterface(item.id)}
+                        />
+                      ) : (
+                        isBody &&
+                        !suppressed && (
+                          <button
+                            className={`${styles.eye} ${hidden ? styles.eyeOff : ""}`}
+                            data-testid={`tree-eye-${item.kind}-${item.id}`}
+                            title={hidden ? text.show : text.hide}
+                            aria-label={
+                              hidden
+                                ? text.showItem(item.label)
+                                : text.hideItem(item.label)
+                            }
+                            aria-pressed={hidden}
+                            onClick={() =>
+                              solids.length === 1
+                                ? toggleBodyVisibility(solids[0])
+                                : setBodiesHidden(solids, !hidden)
+                            }
+                          >
+                            {hidden ? EYE_OFF_ICON : EYE_ICON}
+                          </button>
+                        )
+                      ),
                   });
                 })}
                 {/* A model has one mesh: once it exists it is regenerated from
