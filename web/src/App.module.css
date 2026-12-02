@@ -36,3 +36,13 @@
   border-right: 1px solid #e2e5ea;
   background: #ffffff;
 }
+
+/* Two columns of cards; at 1280 px the viewport still fits four example tiles. */
+.startColumn {
+  width: 320px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid #e2e5ea;
+}

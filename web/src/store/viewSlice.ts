@@ -260,6 +260,8 @@ export interface ViewSlice {
   // The start screen (KOF-529) stands in for the panel until the user picks a
   // start or a tree entry; a model of any kind ends it (showStartScreen).
   startScreen: boolean;
+  // A start still downloading (the tutorial), which every start waits for.
+  startOpening: string | null;
 
   // Body (CAD solid) presentation in the geometry view (issue #353). Both are
   // transient — not persisted. highlightBodyId is the body whose material is
@@ -290,6 +292,7 @@ export interface ViewSlice {
   setSidebarOpen(v: boolean): void;
   setSidebarWidth(v: number): void;
   selectTreeNode(selection: TreeSelection): void;
+  setStartOpening(key: string | null): void;
   setHighlightBodyId(id: number | null): void;
   setHighlightInterfaceId(id: number | null): void;
   toggleBodyVisibility(id: number): void;
@@ -321,6 +324,7 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   sidebarWidth: initialSidebarWidth(),
   treeSelection: addSelection("geometry"),
   startScreen: true,
+  startOpening: null,
   highlightBodyId: null,
   hiddenBodyIds: [],
   highlightInterfaceId: null,
@@ -388,6 +392,10 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
       applyTreeSelection(s, selection);
       s.sidebarOpen = true;
       s.startScreen = false;
+    }),
+  setStartOpening: (key) =>
+    set((s) => {
+      s.startOpening = key;
     }),
   setHighlightBodyId: (id) =>
     set((s) => {

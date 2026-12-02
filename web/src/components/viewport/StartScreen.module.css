@@ -1,6 +1,4 @@
-/* The start screen (KOF-529) covers the viewport until the user picks a start.
-   The tree and the properties panel are hidden meanwhile, so it spans the
-   width between the top bar and the status bar, and scrolls. */
+/* The start screen (KOF-529) covers the viewport until a start is picked. */
 
 .screen {
   position: absolute;
@@ -95,14 +93,6 @@
     box-shadow 120ms;
 }
 
-.iconFrame {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
 .tile:disabled .frame {
   opacity: 0.55;
 }
@@ -122,32 +112,6 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-}
-
-.icon {
-  color: var(--ink-2);
-}
-
-.tile:hover:not(:disabled) .icon {
-  color: var(--accent);
-}
-
-.ext {
-  font-family: "IBM Plex Mono", monospace;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.badge {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--surface-3);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--ink-2);
 }
 
 .label {

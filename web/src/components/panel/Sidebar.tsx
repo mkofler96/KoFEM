@@ -11,6 +11,7 @@ import {
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ModelTree } from "./ModelTree";
 import { PropertiesPanel } from "./PropertiesPanel";
+import { StartPanel } from "./StartPanel";
 import { useT } from "../../i18n/useLocale";
 import { shellMessages } from "../../i18n/messages/shell";
 import styles from "./Sidebar.module.css";
@@ -86,8 +87,8 @@ export function Sidebar() {
     setDragging(false);
   }
 
-  // Nothing is open until the user picks a start, so there is no panel yet.
-  if (onStartScreen) return null;
+  // Before a start the desktop has no panel here; App shows the start panel.
+  if (onStartScreen && !small) return null;
 
   if (!open) {
     // Expand: bar on the right (the collapsed panel), arrow pointing left.
@@ -124,8 +125,14 @@ export function Sidebar() {
         className={styles.sidebar}
         style={{ "--sidebar-width": `${width}px` } as CSSProperties}
       >
-        {small && <ModelTree />}
-        <PropertiesPanel />
+        {onStartScreen ? (
+          <StartPanel />
+        ) : (
+          <>
+            {small && <ModelTree />}
+            <PropertiesPanel />
+          </>
+        )}
         <SidebarFooter onCollapse={() => setOpen(false)} />
         <div
           className={`${styles.resizeHandle} ${dragging ? styles.resizeHandleActive : ""}`}

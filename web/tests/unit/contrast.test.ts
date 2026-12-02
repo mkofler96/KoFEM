@@ -20,6 +20,7 @@ const sheets = {
   study: "panel/RefinementStudy.module.css",
   chart: "viewport/StudyChart.module.css",
   start: "viewport/StartScreen.module.css",
+  startPanel: "panel/StartPanel.module.css",
   status: "statusbar/StatusBar.module.css",
   top: "topbar/TopBar.module.css",
 } as const;
@@ -281,15 +282,21 @@ const pairs: Pair[] = [
     min: 4.5,
   },
   {
-    name: "Start screen file extension",
-    fg: ["start", ".ext", "color"],
-    bg: ["start", ".frame", "background"],
+    name: "Start panel file extension",
+    fg: ["startPanel", ".sub", "color"],
+    bg: ["startPanel", ".card", "background"],
     min: 4.5,
   },
   {
-    name: "Start screen coming-soon badge",
-    fg: ["start", ".badge", "color"],
-    bg: ["start", ".badge", "background"],
+    name: "Start panel card title",
+    fg: ["startPanel", ".title", "color"],
+    bg: ["startPanel", ".card", "background"],
+    min: 4.5,
+  },
+  {
+    name: "Start panel coming-soon badge",
+    fg: ["startPanel", ".badge", "color"],
+    bg: ["startPanel", ".badge", "background"],
     min: 4.5,
   },
 ];

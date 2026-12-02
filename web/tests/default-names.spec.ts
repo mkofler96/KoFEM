@@ -92,12 +92,10 @@ test.describe("German browser", () => {
     );
     await gotoApp(page);
     await page
-      .getByTestId("start-screen")
+      .getByTestId("start-panel")
       .locator(`input[type="file"][accept=".vtu,.zip"]`)
       .setInputFiles(file);
-    await expect(
-      page.getByTestId("start-screen").getByRole("alert"),
-    ).toHaveText(
+    await expect(page.getByTestId("start-panel").getByRole("alert")).toHaveText(
       "Analyse konnte nicht geladen werden: Keine KoFEM-Analysedatei: der FieldData-Eintrag „KoFEM“ fehlt – nur von KoFEM gespeicherte .vtu-Dateien können geladen werden",
     );
   });
