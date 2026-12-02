@@ -833,7 +833,6 @@ async function chooseElementType(
   discretization: Discretization,
 ): Promise<void> {
   if (discretization.kind === "mixed") {
-    // Body by body: the body each entry names, opened in the tree.
     const snap = await snapshot(page);
     const ids = await cadBodyIds(page);
     const named = discretization.bodies.map((b) =>
@@ -997,6 +996,17 @@ async function meshIt(
     throw new Error(`meshing failed: ${await meshError.textContent()}`);
 }
 
+type ShellBodyType = Extract<BodyType, { kind: "shell" }>;
+const isShellBody = (body: BodyType): body is ShellBodyType =>
+  body.kind === "shell";
+
+type StoreProperty = Snapshot["properties"][number];
+// A shell section a mesh derived from a CAD body.
+const isShellSection = (
+  p: StoreProperty,
+): p is StoreProperty & { sourceBodyId: number } =>
+  p.sourceBodyId !== undefined;
+
 // The app derives a shell's thickness from the wall it idealises; there is no
 // thickness to type. The recipe's thickness is checked against what it measured.
 async function checkShellThickness(
@@ -1007,7 +1017,7 @@ async function checkShellThickness(
     return;
   const shellBodies =
     discretization.kind === "mixed"
-      ? discretization.bodies.filter((b) => b.kind === "shell")
+      ? discretization.bodies.filter(isShellBody)
       : [];
   if (discretization.kind === "mixed" && shellBodies.length === 0) return;
   const snap = await snapshot(page);
@@ -1017,19 +1027,18 @@ async function checkShellThickness(
     const entry = shellBodies.find(
       (b) => cadBodyOfFace(snap, b.body.at) === sourceBodyId,
     );
-    if (entry === undefined || entry.kind !== "shell")
+    if (entry === undefined)
       throw new Error(
         `the mesh made a shell section of Body ${sourceBodyId}, which the recipe does not mark Shell`,
       );
     return entry.thickness;
   };
-  const sections = snap.properties.filter((p) => p.sourceBodyId !== undefined);
+  const sections = snap.properties.filter(isShellSection);
   if (sections.length === 0)
     throw new Error(
       "the body is marked Shell but the mesh made no shell section",
     );
   for (const s of sections) {
-    if (s.sourceBodyId === undefined) continue;
     const thickness = thicknessOf(s.sourceBodyId);
     if (
       s.thickness === undefined ||

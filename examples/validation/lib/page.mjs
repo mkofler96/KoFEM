@@ -710,7 +710,9 @@ export function byHand(e) {
         ? [
             ...d.bodies
               .filter((b) => b.kind === "shell")
-              .map((b) => shellStep(` through ${point(b.body.at)}`, b.thickness)),
+              .map((b) =>
+                shellStep(` through ${point(b.body.at)}`, b.thickness),
+              ),
             ...d.bodies
               .filter((b) => b.kind === "solid")
               .map((b) => `The body through ${point(b.body.at)} stays Solid.`),

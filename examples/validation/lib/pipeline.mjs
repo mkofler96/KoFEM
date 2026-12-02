@@ -71,6 +71,7 @@ import {
   amgUnavailableReason,
   DEFAULT_SOLVER_METHOD,
   modelAmgReason,
+  solvePreconditioner,
   solveSolidInRust,
 } from "../../../web/src/lib/solve/amg.ts";
 import {
@@ -660,7 +661,7 @@ export async function buildFromRecipe(
     route.path === "shell"
       ? await solveShell(payload, where)
       : route.path === "coupled"
-        ? await solveMixed(payload, where)
+        ? await solveMixed(payload, route, where)
         : route.path === "solid"
           ? await solveSolid(payload, where)
           : route.path === "plane"
@@ -772,7 +773,6 @@ async function meshVolumeLikeTheApp({
   solidSizes,
   localSizes,
 }) {
-  // The mesher takes the CAD solids of the Shell bodies.
   const shellBodyIds = new Set(
     cadProperties
       .filter((p) => bodyTypes.get(bodyOf(p)).kind === "shell")
@@ -1101,14 +1101,19 @@ async function solveShell(payload, where) {
 
 // The worker's handleMixedSolve for shells mixed with tetrahedra: the coupled
 // inputs (buildCoupledEngineInputs, which joins the shell edges to the solid
-// faces they meet) solved by the Rust mixed solve, with AMG as the app's
-// default solver chooses it when it covers the model (solveMixed).
-async function solveMixed(payload, where) {
+// faces they meet) solved by the Rust mixed solve, with the preconditioner
+// the Solve panel and the worker choose for it (solvePreconditioner).
+async function solveMixed(payload, route, where) {
   if (payload.solverMethod !== "amg")
     throw new Error(
       `${where}: the app's default solver is "${payload.solverMethod}"; this build mirrors only the AMG path`,
     );
-  const reason = modelAmgReason(payload);
+  const preconditioner = solvePreconditioner(
+    payload.solverMethod,
+    route,
+    modelAmgReason(payload),
+    payload.elements,
+  );
   const fem = await rustFem();
   const inputs = buildCoupledEngineInputs(payload, () => {});
   if (inputs.shellElements.length === 0)
@@ -1121,7 +1126,7 @@ async function solveMixed(payload, where) {
   const solved = await solveCoupledInRust(
     { MixedModel: fem.MixedModel, Couplings: fem.Couplings },
     inputs,
-    reason === null ? "amg" : "incomplete-cholesky",
+    preconditioner,
     undefined, // the app sends no cgIterationLimit unless the user set one
     neverAsk,
     () => {},
