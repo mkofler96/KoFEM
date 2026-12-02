@@ -10,8 +10,6 @@ import type { MeshOverlap, ShellRoute } from "../wasm/pkg/kofem_wasm";
 import type { MidSurfaceLinks } from "./cadShell";
 import {
   isCadBody,
-  MESH_KIND_LABEL,
-  meshKind,
   type Element,
   type GeometryFormat,
   type FaceSize,
@@ -211,7 +209,6 @@ export function applyVolumeMesh(
   applyMeshResult(
     mesh.nodes,
     mesh.elements,
-    MESH_KIND_LABEL[meshKind(mesh.elements)],
     sizes,
     mesh.surfaceTriangles,
     mesh.surfaceFaceIds,

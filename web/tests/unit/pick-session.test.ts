@@ -8,24 +8,7 @@
 // the step therefore ends the session, however the step is left.
 
 import { beforeEach, describe, expect, test } from "bun:test";
-
-// The store reads the sidebar width from localStorage and the theme from
-// matchMedia when it is created; bun has neither.
-const memory = new Map<string, string>();
-Object.assign(globalThis, {
-  localStorage: {
-    getItem: (k: string) => memory.get(k) ?? null,
-    setItem: (k: string, v: string) => void memory.set(k, v),
-    removeItem: (k: string) => void memory.delete(k),
-  },
-  window: Object.assign(globalThis, {
-    matchMedia: () => ({
-      matches: false,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }),
-  }),
-});
+import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
 const { addSelection } = await import("../../src/store/viewSlice");

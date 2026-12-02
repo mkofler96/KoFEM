@@ -11,30 +11,8 @@
 
 import { beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import "../support/browser-globals.mjs";
 
-// lib/analysisFile reaches the model store, which reads the screen size and
-// the saved sidebar width when it is created; give it a desktop-sized window
-// and an empty storage.
-globalThis.localStorage ??= {
-  getItem: () => null,
-  setItem() {
-    // Nothing is persisted in this test.
-  },
-  removeItem() {
-    // Nothing is persisted in this test.
-  },
-};
-globalThis.window ??= {
-  matchMedia: () => ({
-    matches: false,
-    addEventListener() {
-      // The screen size never changes in this test.
-    },
-    removeEventListener() {
-      // The screen size never changes in this test.
-    },
-  }),
-};
 const { parseAnalysisFile, serializeAnalysis } =
   await import("../../src/lib/analysisFile.ts");
 

@@ -6,6 +6,7 @@ import { useModelStore } from "../store/modelStore";
 import { sendToWorker } from "../workers/sharedWorker";
 import type { CadFaceProperties } from "../lib/cadFaceProperties";
 import { clearWorkerLogs } from "./useWorkerLogs";
+import { modelNameFromFile } from "../lib/downloadName";
 import {
   cadFormatFromName,
   importFailureMessage,
@@ -33,6 +34,7 @@ export function useGeometry() {
   const setStepBytes = useModelStore((s) => s.setStepBytes);
   const setGeometryFormat = useModelStore((s) => s.setGeometryFormat);
   const setBodies = useModelStore((s) => s.setBodies);
+  const setModelName = useModelStore((s) => s.setModelName);
 
   const [isImporting, setIsImporting] = useState(false);
 
@@ -95,6 +97,7 @@ export function useGeometry() {
       setStepBytes(bytes, cadFaces);
       setGeometryFormat(format);
       setStepSurface({ points, triangles, bodyIds, faceIds });
+      setModelName(modelNameFromFile(file.name));
       // A new part is a new model: the previous one's logs no longer apply.
       clearWorkerLogs();
       // One property per body (#353), all solid until the user says otherwise.

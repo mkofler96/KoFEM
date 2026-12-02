@@ -9,29 +9,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-
-// lib/analysisFile reaches the model store, which reads the screen size and
-// the saved sidebar width when it is created.
-globalThis.localStorage ??= {
-  getItem: () => null,
-  setItem() {
-    // Nothing is persisted in this test.
-  },
-  removeItem() {
-    // Nothing is persisted in this test.
-  },
-};
-globalThis.window ??= {
-  matchMedia: () => ({
-    matches: false,
-    addEventListener() {
-      // The screen size never changes in this test.
-    },
-    removeEventListener() {
-      // The screen size never changes in this test.
-    },
-  }),
-};
+import "../support/browser-globals.mjs";
 
 const { carryGroupsToMesh } = await import("../../src/lib/remeshGroups.ts");
 const { parseAnalysisFile, serializeAnalysis } =
