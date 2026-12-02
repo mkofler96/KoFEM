@@ -111,6 +111,31 @@ describe("a 10 × 10 × 100 mm box", () => {
     expect(region.slenderness).toBeCloseTo(10, 6);
   });
 
+  test("is recognised when one end's outline has more vertices than the other's", async () => {
+    // A cut across the side y = 0 from (50, 0, 0) to (100, 0, 5) splits that
+    // face in two and puts a vertex on the end x = 100 alone: both ends are
+    // still the same 10 × 10 square.
+    const { engine } = await engineWith(BOX);
+    const { bytes } = engine.split_geometry(
+      JSON.stringify({
+        mode: "faces",
+        origin: [50, 0, 0],
+        normal: [-1, 0, 10],
+        faceIds: [1],
+      }),
+    );
+    const tessellation = engine.tessellate_step(bytes, TESSELLATION_OPTIONS);
+    const near = (a, b) => Math.abs(a - b) < 1e-6;
+    const far = faceWhere(tessellation, (x) => near(x, 100));
+    const origin = faceWhere(tessellation, (x) => near(x, 0));
+    const region = engine.beam_region(1);
+    expectRecognised(region);
+    expect(new Set([region.startFace, region.endFace])).toEqual(
+      new Set([far, origin]),
+    );
+    expect(region.length).toBeCloseTo(100, 9);
+  });
+
   test("the section face is a planar face the 2D mesher takes", async () => {
     const { engine } = await engineWith(BOX);
     const region = engine.beam_region(1);
@@ -168,6 +193,26 @@ describe("standard sections", () => {
     // diameter to well under a micrometre.
     expect(Math.abs(region.sectionSize - 12)).toBeLessThan(1e-3);
     expect(Math.abs(region.slenderness - 10)).toBeLessThan(1e-3);
+  });
+
+  test("a square bar turned 45° is 10 mm across, not its 14.1 mm diagonal", async () => {
+    const corner = 5 * Math.SQRT2;
+    const { engine } = await engineWith(
+      prismStep(
+        [
+          [corner, 0],
+          [0, corner],
+          [-corner, 0],
+          [0, -corner],
+        ],
+        100,
+        "turned square bar",
+      ),
+    );
+    const region = engine.beam_region(1);
+    expectRecognised(region);
+    expect(region.sectionSize).toBeCloseTo(10, 6);
+    expect(region.slenderness).toBeCloseTo(10, 6);
   });
 
   test("an I-section is recognised, its section as deep as the I", async () => {

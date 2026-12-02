@@ -11,6 +11,7 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepClass_FaceClassifier.hxx>
 #include <BRepGProp.hxx>
 #include <BRepGProp_Face.hxx>
 #include <BRepTools.hxx>
@@ -21,6 +22,7 @@
 #include <GeomAbs_SurfaceType.hxx>
 #include <GeomLib_IsPlanarSurface.hxx>
 #include <TopAbs_ShapeEnum.hxx>
+#include <TopAbs_State.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
@@ -29,7 +31,6 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
-#include <TopoDS_Vertex.hxx>
 #include <gp.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
@@ -252,13 +253,43 @@ std::pair<gp_Dir, gp_Dir> section_frame(const gp_Dir& d) {
 
 using Point2 = std::array<double, 2>;
 
+// Points along the face's outline: both ends and the middle of a straight
+// edge, a curved edge sampled within `deflection`.
+std::vector<gp_Pnt> outline_points(const TopoDS_Face& face, double deflection, int id) {
+    std::vector<gp_Pnt> points;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+        if (BRep_Tool::Degenerated(edge))
+            continue;
+        const BRepAdaptor_Curve curve(edge);
+        if (curve.GetType() == GeomAbs_Line) {
+            const double first = curve.FirstParameter();
+            const double last = curve.LastParameter();
+            points.push_back(curve.Value(first));
+            points.push_back(curve.Value(0.5 * (first + last)));
+            points.push_back(curve.Value(last));
+            continue;
+        }
+        const GCPnts_QuasiUniformDeflection sampler(curve, deflection);
+        if (!sampler.IsDone())
+            throw std::runtime_error(std::string(kCaller) + ": an edge of " + face_name(id) +
+                                     " could not be sampled along its outline");
+        for (int k = 1; k <= sampler.NbPoints(); ++k)
+            points.push_back(sampler.Value(k));
+    }
+    return points;
+}
+
 double cross(const Point2& o, const Point2& a, const Point2& b) {
     return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
 }
 
-// The convex hull of `points`, counter-clockwise: Andrew's monotone chain
-// (A. M. Andrew, "Another efficient algorithm for convex hulls in two
-// dimensions", Information Processing Letters 9(5), 1979, 216–219; closed).
+// The convex hull of `points`, counter-clockwise, by the monotone chain of
+// A. M. Andrew (Information Processing Letters 9(5), 1979; closed), which the
+// code carries its own argument for: sorted by x (then y), the lower hull is
+// the chain that only turns left, so a point that makes a right turn or runs
+// straight on with the last two is not on it and is dropped; the upper hull
+// is the same run backwards. Together they close the hull.
 std::vector<Point2> convex_hull(std::vector<Point2> points) {
     std::sort(points.begin(), points.end());
     points.erase(std::unique(points.begin(), points.end()), points.end());
@@ -282,88 +313,118 @@ std::vector<Point2> convex_hull(std::vector<Point2> points) {
     return hull;
 }
 
-// The longer side of the smallest rectangle around the face's outline. The
-// smallest rectangle has a side on an edge of the outline's convex hull
-// (H. Freeman and R. Shapira, "Determining the minimum-area encasing rectangle
-// for an arbitrary closed curve", Comm. ACM 18(7), 1975, 409–413; closed, no
-// open copy found), so each hull edge is tried as that side. Curved edges are
-// sampled within `deflection`, which bounds the error of the result.
+struct Extent {
+    double width = 0.0;   // along e(θ) = (cos θ, sin θ)
+    double height = 0.0;  // along n(θ) = (−sin θ, cos θ)
+    std::array<std::size_t, 4> extremes{};  // hull indices of min e, max e, min n, max n
+};
+
+Extent extent_at(const std::vector<Point2>& hull, double theta) {
+    const double c = std::cos(theta);
+    const double s = std::sin(theta);
+    Extent extent;
+    std::array<double, 4> best{std::numeric_limits<double>::infinity(),
+                               -std::numeric_limits<double>::infinity(),
+                               std::numeric_limits<double>::infinity(),
+                               -std::numeric_limits<double>::infinity()};
+    for (std::size_t i = 0; i < hull.size(); ++i) {
+        const double along = hull[i][0] * c + hull[i][1] * s;
+        const double across = -hull[i][0] * s + hull[i][1] * c;
+        const std::array<bool, 4> beats{along < best[0], along > best[1], across < best[2],
+                                        across > best[3]};
+        const std::array<double, 4> value{along, along, across, across};
+        for (std::size_t k = 0; k < 4; ++k)
+            if (beats[k]) {
+                best[k] = value[k];
+                extent.extremes[k] = i;
+            }
+    }
+    extent.width = best[1] - best[0];
+    extent.height = best[3] - best[2];
+    return extent;
+}
+
+// The longer side of the smallest rectangle around the face's outline, the
+// rectangle's sides along e(θ) and n(θ). Derived here: the extreme points of
+// the hull along e and n only change where e or n turns perpendicular to a
+// hull edge, so between consecutive hull edge directions (taken mod π/2, the
+// period of the rectangle) they stay fixed. With a = p_max e − p_min e and
+// b = p_max n − p_min n fixed there, the area is
+//   (a·e)(b·n) = (aₓb_y − a_ybₓ)/2 + (aₓb_y + a_ybₓ)/2·cos 2θ + (a_yb_y − aₓbₓ)/2·sin 2θ,
+// a constant plus k·cos(2θ − γ), so its minimum on the interval is at an end
+// or where 2θ = γ + π (mod 2π). Each interval's ends and that point are
+// evaluated, so the minimum is exact for the sampled outline; curved edges
+// are sampled within `deflection`, which bounds the error of the result.
 double section_size(const TopoDS_Face& face, const gp_Dir& d, double deflection, int id) {
     const auto [u, v] = section_frame(d);
     std::vector<Point2> points;
-    const auto add = [&](const gp_Pnt& p) {
+    for (const gp_Pnt& p : outline_points(face, deflection, id))
         points.push_back({p.XYZ().Dot(u.XYZ()), p.XYZ().Dot(v.XYZ())});
-    };
-    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
-        const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
-        if (BRep_Tool::Degenerated(edge))
-            continue;
-        const BRepAdaptor_Curve curve(edge);
-        if (curve.GetType() == GeomAbs_Line) {
-            add(curve.Value(curve.FirstParameter()));
-            add(curve.Value(curve.LastParameter()));
-            continue;
-        }
-        const GCPnts_QuasiUniformDeflection sampler(curve, deflection);
-        if (!sampler.IsDone())
-            throw std::runtime_error(std::string(kCaller) + ": an edge of " + face_name(id) +
-                                     " could not be sampled to measure the section");
-        for (int k = 1; k <= sampler.NbPoints(); ++k)
-            add(sampler.Value(k));
-    }
     const std::vector<Point2> hull = convex_hull(points);
     if (hull.size() < 3)
         throw std::runtime_error(std::string(kCaller) + ": the outline of " + face_name(id) +
                                  " encloses no area, so the section has no size");
-    double best_area = std::numeric_limits<double>::infinity();
-    double best_size = 0.0;
+
+    const double quarter = 0.5 * M_PI;
+    std::vector<double> breaks;
     for (std::size_t i = 0; i < hull.size(); ++i) {
         const Point2& a = hull[i];
         const Point2& b = hull[(i + 1) % hull.size()];
-        const double length = std::hypot(b[0] - a[0], b[1] - a[1]);
-        const Point2 along{(b[0] - a[0]) / length, (b[1] - a[1]) / length};
-        double low = std::numeric_limits<double>::infinity();
-        double high = -low;
-        double depth = 0.0;
-        for (const Point2& p : hull) {
-            const Point2 r{p[0] - a[0], p[1] - a[1]};
-            const double s = r[0] * along[0] + r[1] * along[1];
-            low = std::min(low, s);
-            high = std::max(high, s);
-            depth = std::max(depth, std::abs(r[0] * along[1] - r[1] * along[0]));
+        breaks.push_back(std::fmod(std::atan2(b[1] - a[1], b[0] - a[0]) + 2.0 * M_PI, quarter));
+    }
+    std::sort(breaks.begin(), breaks.end());
+    breaks.push_back(breaks.front() + quarter);
+
+    double best_area = std::numeric_limits<double>::infinity();
+    double best_size = 0.0;
+    const auto consider = [&](double theta) {
+        const Extent extent = extent_at(hull, theta);
+        if (extent.width * extent.height < best_area) {
+            best_area = extent.width * extent.height;
+            best_size = std::max(extent.width, extent.height);
         }
-        const double width = high - low;
-        if (width * depth < best_area) {
-            best_area = width * depth;
-            best_size = std::max(width, depth);
-        }
+    };
+    for (std::size_t i = 0; i + 1 < breaks.size(); ++i) {
+        const double from = breaks[i];
+        const double to = breaks[i + 1];
+        consider(from);
+        if (to <= from)
+            continue;
+        const Extent middle = extent_at(hull, 0.5 * (from + to));
+        const Point2 a{hull[middle.extremes[1]][0] - hull[middle.extremes[0]][0],
+                       hull[middle.extremes[1]][1] - hull[middle.extremes[0]][1]};
+        const Point2 b{hull[middle.extremes[3]][0] - hull[middle.extremes[2]][0],
+                       hull[middle.extremes[3]][1] - hull[middle.extremes[2]][1]};
+        const double k_cos = 0.5 * (a[0] * b[1] + a[1] * b[0]);
+        const double k_sin = 0.5 * (a[1] * b[1] - a[0] * b[0]);
+        // The minima of k·cos(2θ − γ) (k ≥ 0): 2θ = γ + π, repeating every π in θ.
+        const double lowest = 0.5 * (std::atan2(k_sin, k_cos) + M_PI);
+        for (double theta = lowest - 2.0 * M_PI; theta < to; theta += M_PI)
+            if (theta > from)
+                consider(theta);
     }
     return best_size;
 }
 
-std::vector<gp_Pnt> vertices_of(const TopoDS_Face& face) {
-    TopTools_IndexedMapOfShape vertices;
-    TopExp::MapShapes(face, TopAbs_VERTEX, vertices);
-    std::vector<gp_Pnt> points;
-    points.reserve(static_cast<std::size_t>(vertices.Extent()));
-    for (int i = 1; i <= vertices.Extent(); ++i)
-        points.push_back(BRep_Tool::Pnt(TopoDS::Vertex(vertices(i))));
-    return points;
-}
-
-// Whether `end` is `start` moved by `offset`: every vertex of one, moved,
-// lands on a vertex of the other.
-bool translates_onto(const TopoDS_Face& start, const TopoDS_Face& end, const gp_Vec& offset,
-                     double tolerance) {
-    const std::vector<gp_Pnt> from = vertices_of(start);
-    const std::vector<gp_Pnt> to = vertices_of(end);
-    if (from.size() != to.size())
-        return false;
-    return std::all_of(from.begin(), from.end(), [&](const gp_Pnt& p) {
-        const gp_Pnt moved = p.Translated(offset);
-        return std::any_of(to.begin(), to.end(),
-                           [&](const gp_Pnt& q) { return moved.Distance(q) <= tolerance; });
-    });
+// Whether `end` is `start` moved by `offset`: every outline point of each,
+// moved onto the other's plane, lies on the other face. Vertices and edge
+// splits need not match, so ends of one section with differently split
+// outlines are the same section.
+bool same_section(const TopoDS_Face& start, const TopoDS_Face& end, const gp_Vec& offset,
+                  double tolerance, int start_id, int end_id) {
+    const auto covers = [&](const TopoDS_Face& from, int from_id, const TopoDS_Face& onto,
+                            const gp_Vec& move) {
+        const gp_Pln plane = BRepAdaptor_Surface(onto).Plane();
+        const std::vector<gp_Pnt> points = outline_points(from, tolerance, from_id);
+        return std::all_of(points.begin(), points.end(), [&](const gp_Pnt& p) {
+            const gp_Pnt moved = p.Translated(move);
+            if (plane.Distance(moved) > tolerance)
+                return false;
+            const BRepClass_FaceClassifier classifier(onto, moved, tolerance);
+            return classifier.State() == TopAbs_IN || classifier.State() == TopAbs_ON;
+        });
+    };
+    return covers(start, start_id, end, offset) && covers(end, end_id, start, offset.Reversed());
 }
 
 Verdict refuse(Refusal reason, std::string message, int face = 0) {
@@ -457,8 +518,8 @@ Verdict judge(const std::vector<BodyFace>& faces, const EndPair& pair, double to
                           " differ in area (" + mm(start.area) + " and " + mm(end.area) +
                           " mm²).");
     const gp_Vec offset = gp_Vec(d) * length;
-    if ((gap - offset).Magnitude() > tolerance || !translates_onto(start.face, end.face, offset,
-                                                                    tolerance))
+    if ((gap - offset).Magnitude() > tolerance || !same_section(start.face, end.face, offset,
+                                                                 tolerance, start.id, end.id))
         return refuse(Refusal::SectionChanges,
                       "The section changes along the length: the end faces " + ends +
                           " are not one section moved along the axis.");
