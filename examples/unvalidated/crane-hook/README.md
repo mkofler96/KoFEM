@@ -126,9 +126,50 @@ Ruled out as causes of the residual gap:
   toward the narrow end, which is what axial tension of a tapering section
   looks like.
 
-Still open: **max |u| diverges between the two models even where compliance
-agrees** — 0.3806 vs 0.4620 at 1.5 mm, a 21 % spread on a 0.7 % compliance
-match. The maximum sits at the cylinder's outboard end, and the two models
-derive different cylinder↔bore ties (809 couplings vs 185 at 1.5 mm, because
-the coupled model's median tet edge excludes the wall tets). A local tie
-difference is the obvious suspect; it does not affect the energy.
+The "max |u| diverges" puzzle this section ended on is solved below: the
+seam between the walls and the bottom plate broke equilibrium.
+
+## Shell + solid against all-solid (KOF-396)
+
+`compare-all-solid.mjs` solves the hook twice on one Netgen mesh: as shell +
+solid (this setup) and all-solid, every holder tetrahedron kept. Mesh,
+materials, clamp, load and the pin-to-hook tie (distributing couplings) are
+the same in both, so the difference is the shell idealisation and its seam.
+It also checks equilibrium: the clamp's reaction moment plus the applied
+load's moment about the clamp, which must be zero.
+
+```bash
+cd web && bun ../examples/unvalidated/crane-hook/compare-all-solid.mjs 4 3 2 1.5
+```
+
+At 1.5 mm, before and after the fix below (tip: mean |u| of the pin's
+outboard end face 66; peaks: von Mises away from the joints, the holder walls
+for y from −150 to 200 mm and the hook below its plate joint, 8 mm or more
+off the pin):
+
+| model                       | tip \|u\| [mm] | wall peak [MPa] | hook peak [MPa] | moment imbalance [N·mm] |
+| --------------------------- | -------------- | --------------- | --------------- | ----------------------- |
+| all-solid (reference)       | 0.4856         | 65.93           | 82.87           | 0                       |
+| shell + solid, before       | 0.3564 (−27 %) | 77.80 (+18 %)   | 82.71 (−0.2 %)  | −3127 about z           |
+| shell + solid, after the fix | 0.4801 (−1.1 %) | 65.56 (−0.6 %)  | 82.69 (−0.2 %)  | 0                       |
+
+Max |u| is now 0.517 mm (shell + solid) and 0.524 mm (all-solid), against
+OptiStruct's 0.5482 mm.
+
+**The cause** was the relaxed shell-to-solid MPC that joins the walls'
+mid-surface edges to the bottom plate (`add_relaxed_mpc`,
+`crates/kofem-fem/src/coupling.rs`). It set a shell node's translation to
+the weighted mean of its solid patch, without carrying it to the node by the
+patch's rotation: the defect KOF-410 fixed in the distributing coupling, left
+in this one. The shell node sits off its patch's centroid, so a rigid
+rotation of the plate did not move the walls with it, and the seam passed a
+moment no load applied. The holder is a channel loaded off its centroid; that
+moment bent it the other way, so its sideways sway at mid-height was 0.041 mm
+instead of the all-solid 0.077 mm, and the pin end moved too little.
+Compliance hid it: the load is in −y and the missing motion is in x.
+`crates/kofem-fem/tests/coupling_relaxed_mpc_offset.rs` pins the fix.
+
+The hook still is not back in the gallery: an example is built from a recipe
+through the GUI, and this setup is not one yet (per-body materials, and the
+holder's bottom plate made a Solid body of its own so the walls can be
+Shell).
