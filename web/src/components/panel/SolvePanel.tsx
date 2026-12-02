@@ -6,6 +6,7 @@ import type { Study } from "../../store/modelStore";
 import { useSolver } from "../../hooks/useSolver";
 import { useEngineGate } from "../../store/engineStore";
 import { LogSection } from "./LogSection";
+import { ProgressCard } from "./ProgressCard";
 import { PreflightChecks } from "./PreflightChecks";
 import { isSolverMethod, SOLVER_METHODS } from "../../lib/solve/amg";
 import {
@@ -57,7 +58,7 @@ export function SolvePanel({
 
   return (
     <div className={styles.panel}>
-      <div className={styles.tabContent}>
+      <div className={styles.tabContent} data-testid="panel-scroll">
         {header}
         {error && (
           <FailureBanner
@@ -167,6 +168,7 @@ export function SolvePanel({
           {isRunning ? text.solving : text.runStaticSolve}
         </button>
 
+        <ProgressCard channel="solve" logs={logs} />
         <LogSection logs={logs} busy={isRunning} />
         {footer}
       </div>

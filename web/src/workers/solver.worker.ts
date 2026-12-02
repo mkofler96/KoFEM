@@ -43,6 +43,7 @@ import {
   type PlaneSolvePayload,
   type SolveModel,
   type SolvePayload,
+  type StageProgress,
   type TopOptPayload,
   type VolumeSolvePayload,
   unknownSolveModelKind,
@@ -52,6 +53,11 @@ import {
   type ThinWallCheckInput,
 } from "../lib/solve/thinWall.js";
 import { describeShellRoute } from "../lib/cadShell.js";
+import {
+  netgenStep,
+  withStageReport,
+  type StageLog,
+} from "../lib/analysisProgress.js";
 import { shellMeshOptions, storedMesh } from "../lib/storedMesh.js";
 import { NETGEN_OPTIONS, TESSELLATION_OPTIONS } from "../lib/engineOptions.js";
 import {
@@ -230,6 +236,8 @@ async function initEngine() {
         print: (text: string) => {
           if (!isOverlapPairLine(text))
             self.postMessage({ id: 0, log: `[wasm] ${text}` });
+          const step = netgenStep(text);
+          if (step !== null) postStage(0, step);
         },
         printErr: (text: string) =>
           self.postMessage({ id: 0, log: `[wasm:err] ${text}` }),
@@ -637,8 +645,16 @@ function postSolveResult(
   );
 }
 
-function logTo(id: number): SolveLog {
-  return (line) => self.postMessage({ id, log: line });
+function logTo(id: number): StageLog {
+  return withStageReport(
+    (line) => self.postMessage({ id, log: line }),
+    (stage) => postStage(id, stage),
+  );
+}
+
+// The progress card's stage (KOF-540): { id, stageProgress }.
+function postStage(id: number, stageProgress: StageProgress) {
+  self.postMessage({ id, stageProgress });
 }
 
 // The Kirchhoff shell solve of a { mesh, mat_json, bcs_json } payload, through
@@ -950,6 +966,7 @@ function rigidBodyCheck(model: SolveModel): string | null {
 }
 
 async function handleSolve(id: number, payload: SolvePayload) {
+  postStage(id, { stage: "assembling" });
   switch (payload.kind) {
     case "plane":
       await handlePlaneSolve(id, payload);

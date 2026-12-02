@@ -154,7 +154,10 @@ test("solver log panel streams CG residuals and survives tab switches", async ({
 
   // Back on the Solve tab, the full solve log is still there.
   await goToSolvePanel(page);
-  await Promise.race([expect(page.getByText("LOGS")).toBeVisible(), fatal]);
+  await Promise.race([
+    expect(page.getByText("LOGS", { exact: true })).toBeVisible(),
+    fatal,
+  ]);
   await Promise.race([
     expect(
       page.getByText(/CG iteration\s+\d+: relative residual/).first(),

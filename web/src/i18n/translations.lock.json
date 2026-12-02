@@ -3753,7 +3753,7 @@
   },
   "mesh.ts:meshMessages.meshing": {
     "en": "fafe884becc1",
-    "de": "ebe3d554f5e7",
+    "de": "4170df16b7bd",
     "fr": "0e0f06c2f762",
     "it": "cb13f29ac3c2",
     "es": "16f8cafe4a17",
@@ -5726,6 +5726,126 @@
     "it": "d58b653f6a6a",
     "es": "9400ed23b8e5",
     "pt": "a2db6b8c2202"
+  },
+  "progress.ts:progressMessages.closeLogs": {
+    "en": "f1933e5e0515",
+    "de": "9d3a5bb766bb",
+    "fr": "dedc0788f052",
+    "it": "33e41a0384be",
+    "es": "2c8b48ce4fd6",
+    "pt": "29d6bcc94bef"
+  },
+  "progress.ts:progressMessages.done": {
+    "en": "29ea9ba65893",
+    "de": "c0516b000b30",
+    "fr": "d3028ac87cdc",
+    "it": "fc2e8ba8b58e",
+    "es": "142ab2330ac9",
+    "pt": "28901ed2ff03"
+  },
+  "progress.ts:progressMessages.engineRestarting": {
+    "en": "4f844b14d62c",
+    "de": "dfefe960b66e",
+    "fr": "1b96fa4ff80c",
+    "it": "dcb7164f4bb4",
+    "es": "e82f3a8e17f9",
+    "pt": "4818892912b4"
+  },
+  "progress.ts:progressMessages.logsTitle": {
+    "en": "d3dbbee74b2c",
+    "de": "23580a194ebe",
+    "fr": "55cf1eaff174",
+    "it": "d39303cb9dd8",
+    "es": "016ee97f7a4f",
+    "pt": "016ee97f7a4f"
+  },
+  "progress.ts:progressMessages.meshingStep": {
+    "en": "f48c73df292c",
+    "de": "6f803d670d01",
+    "fr": "bd31968607eb",
+    "it": "b5f5ac285acd",
+    "es": "a7b6b651af88",
+    "pt": "920ffa9e90f7"
+  },
+  "progress.ts:progressMessages.residual": {
+    "en": "b1d300146e1f",
+    "de": "95c864f89dca",
+    "fr": "a8d68e335ec2",
+    "it": "97aadbddff69",
+    "es": "97aadbddff69",
+    "pt": "3c25db39fea5"
+  },
+  "progress.ts:progressMessages.showLogs": {
+    "en": "0caa37ce32bf",
+    "de": "5ee05c998147",
+    "fr": "93531762aa93",
+    "it": "82950a6903ad",
+    "es": "9234b22792c8",
+    "pt": "9234b22792c8"
+  },
+  "progress.ts:progressMessages.solvingAssembling": {
+    "en": "7085f2fec684",
+    "de": "3338b3e10d96",
+    "fr": "2e4210109881",
+    "it": "72afa9de6e39",
+    "es": "20c2ddf63ebf",
+    "pt": "9eb6fa203b13"
+  },
+  "progress.ts:progressMessages.solvingIteration": {
+    "en": "ba7a4fdc8b94",
+    "de": "172c4440829d",
+    "fr": "0f2620ac99e0",
+    "it": "9dbcd1ce3c37",
+    "es": "43235bf531f4",
+    "pt": "59bf32358f1f"
+  },
+  "progress.ts:progressMessages.solvingPercent": {
+    "en": "f54c975de09f",
+    "de": "883a40229252",
+    "fr": "48bfc44b38f6",
+    "it": "72be59064d96",
+    "es": "5b74a0441b7d",
+    "pt": "81275f76252d"
+  },
+  "progress.ts:progressMessages.solvingPreconditioner": {
+    "en": "47e68079c131",
+    "de": "ad7b266498b4",
+    "fr": "c8429909ba64",
+    "it": "c99a7c6bd1dc",
+    "es": "883069080f66",
+    "pt": "047922356c35"
+  },
+  "progress.ts:progressMessages.stepEdges": {
+    "en": "50f369bd700d",
+    "de": "f6ed9ab87089",
+    "fr": "715c212a4ec9",
+    "it": "e0f93fa9b510",
+    "es": "e8e663050cbe",
+    "pt": "907ca9f737bc"
+  },
+  "progress.ts:progressMessages.stepSize": {
+    "en": "ad093d8d2e3c",
+    "de": "a7f3f3748418",
+    "fr": "35700f70ccc0",
+    "it": "15ff843e3a26",
+    "es": "2e2eb6ae2636",
+    "pt": "7ddf301159ec"
+  },
+  "progress.ts:progressMessages.stepSurfaces": {
+    "en": "cf3061b4ff10",
+    "de": "294639c6a63c",
+    "fr": "e6e98e4143c6",
+    "it": "4312ab747bd7",
+    "es": "660c16d90e44",
+    "pt": "e6e98e4143c6"
+  },
+  "progress.ts:progressMessages.stepVolume": {
+    "en": "5adf50f072e9",
+    "de": "be908f7bef13",
+    "fr": "5adf50f072e9",
+    "it": "5adf50f072e9",
+    "es": "2a94beee3d33",
+    "pt": "5adf50f072e9"
   },
   "refusals.ts:refusalMessages.bodiesCanStill": {
     "en": "5df315107e4a",

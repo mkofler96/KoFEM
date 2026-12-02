@@ -12,6 +12,7 @@ import type { CgLimitProgress } from "./contracts.js";
 import { tr } from "../../i18n/useLocale.js";
 import { solveMessages } from "../../i18n/messages/solve.js";
 import { ClassifiedError } from "../workerError.js";
+import { reportStage, type StageLog } from "../analysisProgress.js";
 
 // Asked when the iteration budget runs out while the residual is still
 // falling: resolves to the number of extra iterations, or 0 to stop. The
@@ -46,7 +47,7 @@ export async function iterateToConvergence(
   run: CgRun,
   { initialBudget, logEvery, tag, started }: CgRunOptions,
   askToContinue: ContinuationPrompt,
-  log: (line: string) => void,
+  log: StageLog,
 ): Promise<void> {
   if (!Number.isSafeInteger(initialBudget) || initialBudget <= 0)
     throw new Error(
@@ -67,10 +68,17 @@ export async function iterateToConvergence(
     );
     const converged = run.advance(steps);
     if (converged) return;
-    if (run.iterations % logEvery === 0)
+    if (run.iterations % logEvery === 0) {
       log(
         `${tag} CG iteration ${String(run.iterations).padStart(4)}: relative residual ${run.relativeResidual.toExponential(3)}`,
       );
+      reportStage(log, {
+        stage: "iterating",
+        iteration: run.iterations,
+        relativeResidual: run.relativeResidual,
+        tolerance: run.tolerance,
+      });
+    }
     if (run.iterations >= limit) {
       if (!run.stillDescending(window))
         throw new ClassifiedError(

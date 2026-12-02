@@ -100,7 +100,7 @@ export function PropertiesPanel() {
       {group === "materials" && <MaterialsPanel key={key} target={target} />}
       {group === "mesh" && (
         <div className={styles.panel}>
-          <div className={styles.tabContent}>
+          <div className={styles.tabContent} data-testid="panel-scroll">
             {isRefinement(target) ? (
               <RefinementPanel key={key} target={target} />
             ) : (

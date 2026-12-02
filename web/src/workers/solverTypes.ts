@@ -284,3 +284,21 @@ export interface TopOptPayload {
   largeDeformation?: LargeDeformation | null;
   settings: TopOptSettings;
 }
+
+// How far a mesh or solve has got (KOF-540), streamed by the worker as
+// { id, stageProgress } while the request runs, for the panel's progress
+// card. Meshing: Netgen's step k of n. Assembling: the solve has started and
+// builds its model. Preconditioner: the AMG hierarchy is being built, in one
+// call. Iterating: CG's relative residual after `iteration` iterations,
+// against the `tolerance` it stops at. The engine restart is the worker's
+// engineStatus message.
+export type StageProgress =
+  | { stage: "meshing"; step: number; steps: number }
+  | { stage: "assembling" }
+  | { stage: "preconditioner" }
+  | {
+      stage: "iterating";
+      iteration: number;
+      relativeResidual: number;
+      tolerance: number;
+    };

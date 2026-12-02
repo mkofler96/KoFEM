@@ -57,6 +57,7 @@ import { shellMarkedBodies } from "./autoShell.js";
 import { elementOrderOf } from "./messageDefaults.js";
 import type { EngineCoupledBcs, EngineCoupling } from "./coupled.js";
 import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
+import { reportStage, type StageLog } from "../analysisProgress.js";
 import { uniformStress, type ElementStress } from "../stressFields.js";
 import { thermalInputs, type EvaluateField } from "./thermal.js";
 import {
@@ -940,7 +941,7 @@ async function runRustSolve<T>(
   start: (options: SolveOptions) => SolveRun,
   started: number,
   askToContinue: ContinuationPrompt,
-  log: (line: string) => void,
+  log: StageLog,
   read: (solution: ElasticSolution) => T,
 ): Promise<T> {
   const options = new fem.SolveOptions(
@@ -951,7 +952,10 @@ async function runRustSolve<T>(
   );
   // The hierarchy is built in one call; on large models that takes seconds,
   // so say what is happening before it starts.
-  if (method === "amg") log("Building the AMG preconditioner…");
+  if (method === "amg") {
+    log("Building the AMG preconditioner…");
+    reportStage(log, { stage: "preconditioner" });
+  }
   let run: SolveRun;
   try {
     run = start(options);

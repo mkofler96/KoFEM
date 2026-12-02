@@ -14,6 +14,7 @@ import {
 } from "../lib/workerError";
 import { askCgContinuation, dismissCgContinuation } from "./cgContinuation";
 import type { CgLimitProgress } from "../lib/solve/contracts.js";
+import type { StageProgress } from "./solverTypes";
 import { useEngineStatus, type EngineFailureStage } from "../store/engineStore";
 import { useLocaleStore } from "../i18n/useLocale";
 
@@ -28,6 +29,14 @@ let _logCallback: ((message: string) => void) | null = null;
 
 export function setLogCallback(cb: ((message: string) => void) | null) {
   _logCallback = cb;
+}
+
+// The stage a mesh or solve is in (KOF-540), for the progress card of the
+// panel that owns the log callback.
+let _stageCallback: ((stage: StageProgress) => void) | null = null;
+
+export function setStageCallback(cb: ((stage: StageProgress) => void) | null) {
+  _stageCallback = cb;
 }
 
 // Intermediate results a long-running call streams before it resolves — today
@@ -107,16 +116,25 @@ function createWorker(): Worker {
       scope.__workerCoverage__.push(workerCov);
       return;
     }
-    const { id, ok, log, progress, engineStatus, cgLimit, ...rest } =
-      e.data as {
-        id: number;
-        ok?: boolean;
-        log?: string;
-        progress?: WorkerProgress;
-        engineStatus?: EngineStatusMessage;
-        cgLimit?: { requestId: number; progress: CgLimitProgress };
-        [k: string]: unknown;
-      };
+    const {
+      id,
+      ok,
+      log,
+      progress,
+      stageProgress,
+      engineStatus,
+      cgLimit,
+      ...rest
+    } = e.data as {
+      id: number;
+      ok?: boolean;
+      log?: string;
+      progress?: WorkerProgress;
+      stageProgress?: StageProgress;
+      engineStatus?: EngineStatusMessage;
+      cgLimit?: { requestId: number; progress: CgLimitProgress };
+      [k: string]: unknown;
+    };
     if (cgLimit !== undefined) {
       if (!_pending.has(id) || _worker !== worker) return;
       _cgTaskId = id;
@@ -140,6 +158,14 @@ function createWorker(): Worker {
     }
     if (engineStatus !== undefined) {
       applyEngineStatus(engineStatus);
+      return;
+    }
+    if (stageProgress !== undefined) {
+      // Netgen's steps come from the engine's own output, which has no
+      // request id (0). A stage of a request no longer pending (resetWorker
+      // ended it) is dropped.
+      if (_worker === worker && (id === 0 || _pending.has(id)))
+        _stageCallback?.(stageProgress);
       return;
     }
     if (log !== undefined) {
