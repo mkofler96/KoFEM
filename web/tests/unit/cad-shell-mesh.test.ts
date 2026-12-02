@@ -8,7 +8,7 @@
 // the display tessellation (lib/shellRim's geometric match is for the
 // mesh-based path). A mesh without a CAD shell clears them.
 
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { modelShellRim, rimEdgeKey } from "../../src/lib/shellRim";
 import {
   describeShellRoute,
@@ -17,6 +17,7 @@ import {
 import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
+const { addSelection } = await import("../../src/store/viewSlice");
 
 // A 2 × 1 strip of two facets: top face 7, bottom face 8, side faces 3 (y = 0)
 // and 4 (x = 2).
@@ -112,6 +113,11 @@ describe("a shell route reads as one log line", () => {
 });
 
 describe("the store keeps the links and routes with the mesh", () => {
+  // A model starts as the New empty analysis tile starts it.
+  beforeEach(() =>
+    useModelStore.getState().selectTreeNode(addSelection("geometry")),
+  );
+
   test("a CAD shell mesh brings them, a plain mesh clears them", () => {
     const store = useModelStore.getState();
     store.applyMeshResult(

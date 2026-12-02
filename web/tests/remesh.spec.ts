@@ -6,7 +6,7 @@
 // worker directly, so without this their coverage (describeError, the reload
 // guard) is never collected.
 import { test, expect } from "./coverage";
-import { gotoApp, waitForStore } from "./fixtures/app";
+import { gotoApp } from "./fixtures/app";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { openTree } from "./fixtures/tree";
@@ -30,7 +30,6 @@ test("re-mesh succeeds after the worker is reset (issue #250)", async ({
   page,
 }) => {
   await page.goto("/app/", { waitUntil: "domcontentloaded" });
-  await waitForStore(page);
   await page.waitForFunction(
     () => !!(window as Window & { __kofem?: unknown }).__kofem,
   );
@@ -81,7 +80,6 @@ test("volume_mesh without STEP bytes fails with an actionable message", async ({
   page,
 }) => {
   await page.goto("/app/", { waitUntil: "domcontentloaded" });
-  await waitForStore(page);
   await page.waitForFunction(
     () => !!(window as Window & { __kofem?: unknown }).__kofem,
   );
@@ -118,7 +116,6 @@ test("a C++ engine error surfaces as readable text, not a bare pointer (issue #2
   page,
 }) => {
   await page.goto("/app/", { waitUntil: "domcontentloaded" });
-  await waitForStore(page);
   await page.waitForFunction(
     () => !!(window as Window & { __kofem?: unknown }).__kofem,
   );
@@ -188,7 +185,6 @@ test("volume_mesh without a max element size or a format names what is missing",
   page,
 }) => {
   await page.goto("/app/", { waitUntil: "domcontentloaded" });
-  await waitForStore(page);
   await page.waitForFunction(
     () => !!(window as Window & { __kofem?: unknown }).__kofem,
   );

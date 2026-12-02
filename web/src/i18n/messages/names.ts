@@ -87,45 +87,19 @@ export const namesMessages = defineMessages({
     es: (n: number) => `Nodo ${n}`,
     pt: (n: number) => `Nó ${n}`,
   },
-  // A selection while it is being picked: its name and how many mesh nodes
-  // it holds, "Face 1 (37 nodes)".
-  faceSelection: {
-    en: (n: number, nodes: number) =>
-      `Face ${n} (${nodes} ${nodes === 1 ? "node" : "nodes"})`,
-    de: (n: number, nodes: number) => `Fläche ${n} (${nodes} Knoten)`,
-    fr: (n: number, nodes: number) =>
-      `Face ${n} (${nodes} ${nodes === 1 ? "nœud" : "nœuds"})`,
-    it: (n: number, nodes: number) =>
-      `Faccia ${n} (${nodes} ${nodes === 1 ? "nodo" : "nodi"})`,
-    es: (n: number, nodes: number) =>
-      `Cara ${n} (${nodes} ${nodes === 1 ? "nodo" : "nodos"})`,
-    pt: (n: number, nodes: number) =>
-      `Face ${n} (${nodes} ${nodes === 1 ? "nó" : "nós"})`,
-  },
-  edgeSelection: {
-    en: (n: number, nodes: number) =>
-      `Edge ${n} (${nodes} ${nodes === 1 ? "node" : "nodes"})`,
-    de: (n: number, nodes: number) => `Kante ${n} (${nodes} Knoten)`,
-    fr: (n: number, nodes: number) =>
-      `Arête ${n} (${nodes} ${nodes === 1 ? "nœud" : "nœuds"})`,
-    it: (n: number, nodes: number) =>
-      `Spigolo ${n} (${nodes} ${nodes === 1 ? "nodo" : "nodi"})`,
-    es: (n: number, nodes: number) =>
-      `Arista ${n} (${nodes} ${nodes === 1 ? "nodo" : "nodos"})`,
-    pt: (n: number, nodes: number) =>
-      `Aresta ${n} (${nodes} ${nodes === 1 ? "nó" : "nós"})`,
-  },
-  nodeSelection: {
-    en: (n: number, nodes: number) =>
-      `Node ${n} (${nodes} ${nodes === 1 ? "node" : "nodes"})`,
-    de: (n: number, nodes: number) => `Knoten ${n} (${nodes} Knoten)`,
-    fr: (n: number, nodes: number) =>
-      `Nœud ${n} (${nodes} ${nodes === 1 ? "nœud" : "nœuds"})`,
-    it: (n: number, nodes: number) =>
-      `Nodo ${n} (${nodes} ${nodes === 1 ? "nodo" : "nodi"})`,
-    es: (n: number, nodes: number) =>
-      `Nodo ${n} (${nodes} ${nodes === 1 ? "nodo" : "nodos"})`,
-    pt: (n: number, nodes: number) =>
-      `Nó ${n} (${nodes} ${nodes === 1 ? "nó" : "nós"})`,
+  // A selection while it is being picked: its name (face, edge or node
+  // above) and how many mesh nodes it holds, "Face 1 (37 nodes)".
+  selection: {
+    en: (name: string, nodes: number) =>
+      `${name} (${nodes} ${nodes === 1 ? "node" : "nodes"})`,
+    de: (name: string, nodes: number) => `${name} (${nodes} Knoten)`,
+    fr: (name: string, nodes: number) =>
+      `${name} (${nodes} ${nodes === 1 ? "nœud" : "nœuds"})`,
+    it: (name: string, nodes: number) =>
+      `${name} (${nodes} ${nodes === 1 ? "nodo" : "nodi"})`,
+    es: (name: string, nodes: number) =>
+      `${name} (${nodes} ${nodes === 1 ? "nodo" : "nodos"})`,
+    pt: (name: string, nodes: number) =>
+      `${name} (${nodes} ${nodes === 1 ? "nó" : "nós"})`,
   },
 });

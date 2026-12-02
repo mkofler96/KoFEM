@@ -5,6 +5,14 @@ import { defineMessages } from "../messages";
 
 // The Materials entries: the material form and what uses a material.
 export const materialsMessages = defineMessages({
+  nameBlank: {
+    en: "A material needs a name.",
+    de: "Ein Werkstoff braucht einen Namen.",
+    fr: "Un matériau a besoin d'un nom.",
+    it: "Un materiale ha bisogno di un nome.",
+    es: "Un material necesita un nombre.",
+    pt: "Um material precisa de um nome.",
+  },
   youngInvalid: {
     en: "Young's modulus must be a positive number",
     de: "Der E-Modul muss eine positive Zahl sein",

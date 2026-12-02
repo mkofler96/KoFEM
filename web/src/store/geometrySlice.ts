@@ -7,6 +7,7 @@
 import { current } from "immer";
 import type { ModelState, SliceCreator } from "./modelStore";
 import { addSelection } from "./viewSlice";
+import { startWithDefaultMaterial } from "./materialSlice";
 import { carryGroupsToMesh, remeshNotice } from "../lib/remeshGroups";
 import { modelShellRim } from "../lib/shellRim";
 import {
@@ -811,6 +812,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       if (tessellation) {
         // A new part is a new model: an example's hand check no longer applies.
         s.handCheck = null;
+        startWithDefaultMaterial(s);
         s.fitViewTrigger++;
         s.hasStarted = true;
         s.mode = "geometry";

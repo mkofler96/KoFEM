@@ -314,3 +314,20 @@ test("adding a material auto-assigns a distinct colour", async ({ page }) => {
     after.materials[1].id,
   );
 });
+
+// A material is told apart by its name, as a support or a load is (KOF-339):
+// a blank one is refused, not replaced by a default.
+test("a material with a blank name is refused", async ({ page }) => {
+  await importStep(page, TWO_BOXES);
+  await addMaterial(page);
+  const form = page
+    .getByTestId("material-color")
+    .locator("xpath=ancestor::div[contains(@class,'inlineForm')]");
+  await form.getByRole("textbox").first().fill("  ");
+  await form.getByRole("button", { name: "Save" }).click();
+
+  await expect(page.getByTestId("material-error")).toHaveText(
+    "A material needs a name.×",
+  );
+  expect((await store(page)).materials).toHaveLength(1);
+});

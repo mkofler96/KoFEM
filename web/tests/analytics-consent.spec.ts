@@ -4,7 +4,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { GA_ID, withAnalytics } from "./fixtures/analytics";
-import { importStep, startEmptyAnalysis, waitForStore } from "./fixtures/app";
+import { importStep, startEmptyAnalysis } from "./fixtures/app";
 import {
   bootstrapCantilever,
   hingeBlockOnCantilever,
@@ -93,7 +93,6 @@ test.describe("consent", () => {
   test("declined: no request to Google on any page", async ({ page }) => {
     const googleRequests = await withAnalytics(page);
     await page.goto("/app/");
-    await waitForStore(page);
     await banner(page).getByRole("button", { name: "Decline" }).click();
     await expect(banner(page)).toBeHidden();
     expect(
@@ -156,7 +155,6 @@ test.describe("consent", () => {
     await withAnalytics(page);
     await setConsent(page, "granted");
     await page.goto("/app/");
-    await waitForStore(page);
     await expect.poll(() => eventNames(page)).toContain("solver_opened");
     await startEmptyAnalysis(page);
     await page.evaluate(() => {
@@ -209,7 +207,6 @@ test.describe("workflow events", () => {
     await withAnalytics(page);
     await setConsent(page, "granted");
     await page.goto("/app/?example=axial-bar");
-    await waitForStore(page);
 
     // The example opens ready to run (KOF-322), so loading it reports no
     // results yet; the first solve does.
@@ -254,7 +251,6 @@ test.describe("workflow events", () => {
     await withAnalytics(page);
     await setConsent(page, "granted");
     await page.goto("/app/?example=axial-bar");
-    await waitForStore(page);
     const count = async (name: string) =>
       (await eventNames(page)).filter((n) => n === name).length;
     const ready = () =>
@@ -287,7 +283,6 @@ test.describe("workflow events", () => {
     await withAnalytics(page);
     await setConsent(page, "granted");
     await page.goto("/app/");
-    await waitForStore(page);
     await page
       .getByTestId("start-screen")
       .getByRole("button", { name: "Tutorial" })
@@ -305,7 +300,6 @@ test.describe("workflow events", () => {
     await withAnalytics(page);
     await setConsent(page, "granted");
     await page.goto("/app/");
-    await waitForStore(page);
     await page
       .getByTestId("start-screen")
       .getByRole("button", { name: "Tutorial" })
@@ -333,7 +327,6 @@ test.describe("workflow events", () => {
     await setConsent(page, "granted");
 
     await page.goto("/app/");
-    await waitForStore(page);
     await startEmptyAnalysis(page);
     await page
       .locator('input[type="file"][accept=".stp,.step"]')

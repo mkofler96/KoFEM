@@ -7,6 +7,7 @@
 import type { AppMode, ModelState, SliceCreator } from "./modelStore";
 import { showPlot, studyOf, type Study, type StudyKind } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
+import { startWithDefaultMaterial } from "./materialSlice";
 import type { Projection } from "../lib/projection";
 import {
   AUTO_DEFORM_SCALE,
@@ -387,6 +388,7 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
       endPickSessionOutside(s, s.mode);
       applyTreeSelection(s, selection);
       s.sidebarOpen = true;
+      if (s.startScreen) startWithDefaultMaterial(s);
       s.startScreen = false;
     }),
   setHighlightBodyId: (id) =>

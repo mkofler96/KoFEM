@@ -27,22 +27,72 @@ const { tr } = await import("../../src/i18n/useLocale");
 const { studiesMessages } = await import("../../src/i18n/messages/studies");
 const { parseAnalysisFile, serializeAnalysis } =
   await import("../../src/lib/analysisFile");
+const { addSelection } = await import("../../src/store/viewSlice");
 
 const picked = [
   { nodeIds: [1, 2, 3], axis: "X" as const, isMax: true, label: "" },
 ];
 const face = { label: "Face 1", nodeIds: [1, 2, 3], geometry: "face" as const };
 
+// One triangle of one CAD body: an imported part, as far as the store sees.
+const PART = {
+  points: [
+    [0, 0, 0],
+    [1, 0, 0],
+    [0, 1, 0],
+  ] as [number, number, number][],
+  triangles: [[0, 1, 2]] as [number, number, number][],
+  bodyIds: [1],
+  faceIds: [1],
+};
+
+const materialNames = () =>
+  useModelStore.getState().materials.map((m) => m.name);
+
+// The store is created before the app knows its language, and the language
+// can change on the start screen: the default material is named when a model
+// starts, not when the store is made.
+describe("the default material", () => {
+  beforeEach(() => {
+    useLocaleStore.setState({ locale: "en" });
+    useModelStore.getState().reset();
+  });
+  afterAll(() => useLocaleStore.setState({ locale: "en" }));
+
+  test("a model that has not started has none", () => {
+    expect(materialNames()).toEqual([]);
+  });
+
+  test("is Stahl when German is picked on the start screen and a part imported", () => {
+    useLocaleStore.setState({ locale: "de" });
+    useModelStore.getState().setStepSurface(PART);
+    expect(materialNames()).toEqual(["Stahl"]);
+  });
+
+  test("is Stahl when German is picked and a new empty analysis started", () => {
+    useLocaleStore.setState({ locale: "de" });
+    useModelStore.getState().selectTreeNode(addSelection("geometry"));
+    expect(materialNames()).toEqual(["Stahl"]);
+  });
+
+  test("is not added to a model whose file brought its materials", () => {
+    useModelStore.getState().createMaterial({
+      name: "ACME alloy",
+      young: 70000,
+      poisson: 0.33,
+      density: 2.7e-9,
+      law: "linearElastic",
+    });
+    useLocaleStore.setState({ locale: "de" });
+    useModelStore.getState().selectTreeNode(addSelection("geometry"));
+    expect(materialNames()).toEqual(["ACME alloy"]);
+  });
+});
+
 describe("in German", () => {
   beforeAll(() => useLocaleStore.setState({ locale: "de" }));
   afterAll(() => useLocaleStore.setState({ locale: "en" }));
   beforeEach(() => useModelStore.getState().reset());
-
-  test("the default material is Stahl", () => {
-    expect(useModelStore.getState().materials.map((m) => m.name)).toEqual([
-      "Stahl",
-    ]);
-  });
 
   test("a new support, load, tie, contact and coupling get German names", () => {
     const store = useModelStore.getState();

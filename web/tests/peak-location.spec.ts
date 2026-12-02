@@ -20,7 +20,7 @@ import {
   settleViewport,
   type Point,
 } from "./fixtures/viewport";
-import { startEmptyAnalysis, waitForStore } from "./fixtures/app";
+import { startEmptyAnalysis } from "./fixtures/app";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIN_STEP = join(here, "../../test_files/fin_two_parts.step");
@@ -241,7 +241,6 @@ test("on a phone, Show closes the panel so the framed max is in view @pipeline",
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app/?example=cooks-membrane");
-  await waitForStore(page);
   const showPanel = page.getByRole("button", { name: "Show panel" });
   await showPanel.click();
   await runSolve(page);

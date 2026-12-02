@@ -15,7 +15,6 @@
 //      not on the old mesh's nodes.
 
 import { test, expect } from "./coverage";
-import { waitForStore } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 import { geometryCounts, importStepText, splitFaceAt } from "./fixtures/split";
 import { clickModelAt, lookFrom } from "./fixtures/viewport";
@@ -193,7 +192,6 @@ test("the MBB beam example can be built by hand, and survives a finer re-mesh @p
   // load sit on exactly the faces picked here. At the example's 5 mm mesh the
   // pads carry the same nodes as the hand-built 5 mm mesh did.
   await page.goto("/app/?example=mbb-beam-topopt");
-  await waitForStore(page);
   await expect
     .poll(async () => (await readModel(page)).nodes)
     .toBeGreaterThan(0);

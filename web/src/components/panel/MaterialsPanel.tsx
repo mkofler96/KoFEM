@@ -52,6 +52,12 @@ function MaterialForm({
   };
 
   function handleSave() {
+    // A material is told apart by its name, as a support or load is
+    // (KOF-339): a blank one is refused.
+    if (name.trim() === "") {
+      setError(text.nameBlank);
+      return;
+    }
     const youngModulus = parseFloat(young);
     const poissonRatio = parseFloat(poisson);
     const densityValue = parseFloat(density);
@@ -86,7 +92,7 @@ function MaterialForm({
       return;
     }
     onSave({
-      name: name || names.material,
+      name,
       young: youngModulus,
       poisson: poissonRatio,
       density: densityValue,

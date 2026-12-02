@@ -39,7 +39,6 @@ import {
 } from "./geometrySlice";
 import {
   createMaterialSlice,
-  defaultMaterial,
   MATERIAL_PALETTE,
   type MaterialSlice,
 } from "./materialSlice";
@@ -299,7 +298,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
     set((s) => {
       s.nodes = [];
       s.elements = [];
-      s.materials = [defaultMaterial()];
+      s.materials = [];
       s.properties = [{ id: 1, materialId: 1 }];
       s.meshSuppressedIds = [];
       s.meshSizes = null;
@@ -373,7 +372,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.refinementStudy = null;
       s.refinementLevelShown = null;
       s.refinementInput = { ...DEFAULT_REFINEMENT_INPUT };
-      s.nextMatId = 2;
+      s.nextMatId = 1;
       s.selectedFace = null;
       s.pendingFaces = [];
       s.pickMode = null;

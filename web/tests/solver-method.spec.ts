@@ -9,7 +9,6 @@
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
-import { waitForStore } from "./fixtures/app";
 import type { VolumeModelData } from "../src/workers/solverTypes";
 
 interface StoreWindow {
@@ -29,7 +28,6 @@ interface StoreWindow {
 
 async function openCantilever(page: Page) {
   await page.goto("/app/?example=cantilever-beam");
-  await waitForStore(page);
   await page.waitForFunction(
     () =>
       (window as unknown as StoreWindow).__kofemStore.getState().stepBytes !==
@@ -218,7 +216,6 @@ test("a solid model with a coupling solves with AMG and matches Gauss–Seidel",
   const logs: string[] = [];
   page.on("console", (message) => logs.push(message.text()));
   await page.goto("/app/");
-  await waitForStore(page);
   await page.waitForFunction(() =>
     Boolean((window as unknown as WorkerWindow).__kofem),
   );

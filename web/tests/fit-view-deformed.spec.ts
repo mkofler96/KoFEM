@@ -9,7 +9,6 @@
 // a phone held upright, where the view is narrower than it is tall.
 
 import { test, expect } from "./coverage";
-import { waitForStore } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 import { drawnPositions, projectPoints, type Point } from "./fixtures/viewport";
 
@@ -77,7 +76,6 @@ test("Fit view frames the deformed shape at a large deformation scale @pipeline"
   page,
 }) => {
   await page.goto("/app/?example=cantilever-beam");
-  await waitForStore(page);
   await solveAtLargeScale(page);
   await page.getByRole("button", { name: "Fit View" }).click();
   await expectDeformedShapeFramed(page);
@@ -90,7 +88,6 @@ test.describe("on a phone", () => {
     page,
   }) => {
     await page.goto("/app/?example=cantilever-beam");
-    await waitForStore(page);
     await page.getByRole("button", { name: "Show panel" }).click();
     await solveAtLargeScale(page);
     await page.getByRole("button", { name: "Hide panel" }).click();

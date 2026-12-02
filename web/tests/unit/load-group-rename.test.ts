@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
+const { addSelection } = await import("../../src/store/viewSlice");
 
 const nodes = [
   { id: 1, x: 0, y: 0, z: 0 },
@@ -25,6 +26,8 @@ describe("renaming a load group (KOF-462)", () => {
   beforeEach(() => {
     const state = useModelStore.getState();
     state.reset();
+    // A model starts as the New empty analysis tile starts it.
+    state.selectTreeNode(addSelection("geometry"));
     state.setBodies(1);
     state.applyMeshResult(nodes, elements, sizes);
     state.createLoadGroup(

@@ -13,6 +13,10 @@ import "../support/browser-globals.mjs";
 const { useLocaleStore } = await import("../../src/i18n/useLocale");
 const { parseAnalysisFile } = await import("../../src/lib/analysisFile");
 const { handCheckQuantity } = await import("../../src/lib/handCheck");
+const { tr } = await import("../../src/i18n/useLocale");
+const { handCheckMessages } = await import("../../src/i18n/messages/handCheck");
+const quantityIn = (quantity: string) =>
+  handCheckQuantity(tr(handCheckMessages), quantity);
 
 // The published example files: the gallery's in git, and the large ones from
 // the pinned Hugging Face dataset (examples/README.md) once fetched.
@@ -45,20 +49,18 @@ describe("in German", () => {
   afterAll(() => useLocaleStore.setState({ locale: "en" }));
 
   test("the cantilever's tip deflection reads Durchbiegung am Ende", () => {
-    expect(handCheckQuantity("Tip deflection")).toBe("Durchbiegung am Ende");
+    expect(quantityIn("Tip deflection")).toBe("Durchbiegung am Ende");
   });
 
   test.each([...quantities])("“%s” is translated", (quantity) => {
-    expect(handCheckQuantity(quantity)).not.toBe(quantity);
+    expect(quantityIn(quantity)).not.toBe(quantity);
   });
 });
 
 test("an English quantity reads as written", () => {
-  expect(handCheckQuantity("Tip deflection")).toBe("Tip deflection");
+  expect(quantityIn("Tip deflection")).toBe("Tip deflection");
 });
 
 test("a quantity no catalog holds is an error, not English in its place", () => {
-  expect(() => handCheckQuantity("Mystery quantity")).toThrow(
-    "Mystery quantity",
-  );
+  expect(() => quantityIn("Mystery quantity")).toThrow("Mystery quantity");
 });

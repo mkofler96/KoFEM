@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { test, expect } from "./coverage";
-import { gotoApp, waitForStore } from "./fixtures/app";
+import { gotoApp } from "./fixtures/app";
 import { openTree } from "./fixtures/tree";
 import { readdir, readFile } from "node:fs/promises";
 import { settleViewport } from "./fixtures/viewport";
@@ -291,7 +291,6 @@ test("an example without its model STEP file is refused", async ({ page }) => {
     route.fulfill({ status: 404, body: "" }),
   );
   await page.goto("/app/?example=axial-bar");
-  await waitForStore(page);
   await expect
     .poll(() => dialogMessage)
     .toContain('example "axial-bar" ships no geometry');
@@ -314,7 +313,6 @@ test("an example whose file carries no geometry is refused", async ({
     });
   });
   await page.goto("/app/?example=axial-bar");
-  await waitForStore(page);
   await expect
     .poll(() => dialogMessage)
     .toContain('example "axial-bar" carries no geometry to mesh on');
@@ -488,7 +486,6 @@ test("capture screenshots of all examples @capture", async ({ page }) => {
   // Every example, each fetched, parsed and its STEP file restored.
   for (const analysis of EXAMPLE_ANALYSES) {
     await page.goto(`/app/?example=${analysis.id}`);
-    await waitForStore(page);
 
     await expect
       .poll(async () => (await readStore(page)).nodes)

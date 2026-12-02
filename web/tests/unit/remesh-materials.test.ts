@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
+const { addSelection } = await import("../../src/store/viewSlice");
 const { unconfirmedMaterialBodies, unconfirmedMaterialMessage } =
   await import("../../src/store/geometrySlice");
 
@@ -46,6 +47,8 @@ describe("bodies a mesh adds to an imported part (KOF-413)", () => {
   beforeEach(() => {
     const state = useModelStore.getState();
     state.reset();
+    // A model starts as the New empty analysis tile starts it.
+    state.selectTreeNode(addSelection("geometry"));
     state.setStepBytes(new Uint8Array([1, 2, 3]), []);
     state.setBodies(1);
     state.addMaterial(aluminium);
@@ -114,6 +117,8 @@ describe("bodies a mesh adds to an imported part (KOF-413)", () => {
 describe("a model built without a CAD import (KOF-413)", () => {
   beforeEach(() => {
     useModelStore.getState().reset();
+    // A model starts as the New empty analysis tile starts it.
+    useModelStore.getState().selectTreeNode(addSelection("geometry"));
   });
 
   test("its unknown bodies get the first material, with nothing to confirm", () => {

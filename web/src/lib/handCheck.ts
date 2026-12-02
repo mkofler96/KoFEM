@@ -14,8 +14,8 @@ import type {
 import { loadComponents, loadKind } from "../store/boundaryGroups";
 import { nodeVonMisesField } from "./resultField";
 import { anchorAtPoint, readProbes } from "./resultProbe";
-import { tr } from "../i18n/useLocale";
 import { inLocale } from "../i18n/messages";
+import type { Locale } from "../i18n/locale";
 import { handCheckMessages } from "../i18n/messages/handCheck";
 import {
   isStressField,
@@ -102,10 +102,13 @@ export interface HandCheck {
   migratedFrom?: typeof LEGACY_SHAPE;
 }
 
-// What the hand check compares, in the app's language. The file holds it in
-// English as the example's generator wrote it; a quantity without a catalog
-// entry is an error, never English in a translated note.
-export function handCheckQuantity(quantity: string): string {
+// What the hand check compares, in the language of `text`. The file holds it
+// in English as the example's generator wrote it; a quantity without a
+// catalog entry is an error, never English in a translated note.
+export function handCheckQuantity(
+  text: (typeof handCheckMessages)[Locale],
+  quantity: string,
+): string {
   const english = inLocale(handCheckMessages, "en");
   const key = (Object.keys(english) as (keyof typeof english)[]).find(
     (k) => english[k] === quantity,
@@ -114,7 +117,7 @@ export function handCheckQuantity(quantity: string): string {
     throw new Error(
       `The hand check quantity "${quantity}" has no entry in i18n/messages/handCheck.ts`,
     );
-  return tr(handCheckMessages)[key];
+  return text[key];
 }
 
 // The `migratedFrom` value of a block migrated from the v0.5.0 / v0.6.0 shape.

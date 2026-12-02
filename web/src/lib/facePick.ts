@@ -153,10 +153,7 @@ export function selectionLabel(
   index: number,
   nNodes: number,
 ): string {
-  const names = tr(namesMessages);
-  if (geometry === "face") return names.faceSelection(index, nNodes);
-  if (geometry === "edge") return names.edgeSelection(index, nNodes);
-  return names.nodeSelection(index, nNodes);
+  return tr(namesMessages).selection(pickName(geometry, index), nNodes);
 }
 
 export function buildEdgeToTris(triangles: Tri[]): Map<string, number[]> {

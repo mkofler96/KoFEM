@@ -27,21 +27,11 @@ export async function gotoApp(page: Page): Promise<void> {
   await expect(page.getByRole("banner")).toBeVisible();
 }
 
-// The model store is created with the workspace, which loads once the app's
-// language has arrived (main.tsx); a test that reads the store right after
-// opening the page waits for it first.
-export async function waitForStore(page: Page): Promise<void> {
-  await page.waitForFunction(() =>
-    Boolean((window as unknown as { __kofemStore?: unknown }).__kofemStore),
-  );
-}
-
 // Open a gallery example and wait until its model is loaded. The tree shows
 // before the example lands, and an entry chosen from it meanwhile (a study to
 // add, say) is gone when the example's own selection replaces it.
 export async function gotoExample(page: Page, id: string): Promise<void> {
   await page.goto(`${APP_PATH}?example=${id}`);
-  await waitForStore(page);
   await expect
     .poll(() =>
       page.evaluate(

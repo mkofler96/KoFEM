@@ -55,8 +55,7 @@ export function pickMaterialColor(existing: Material[]): string {
 // Canonical unit system: N · mm · MPa · tonne. Steel: E = 210 GPa = 210000 MPa,
 // ρ = 7850 kg/m³ = 7.85e-9 t/mm³. STEP geometry imports in mm, so materials,
 // loads (N), and results (mm, MPa) must share this system to stay consistent.
-// Named in the language the app speaks when a model starts (KOF-470).
-export function defaultMaterial(): Material {
+function defaultMaterial(): Material {
   return {
     id: 1,
     name: tr(namesMessages).steel,
@@ -66,6 +65,20 @@ export function defaultMaterial(): Material {
     law: "linearElastic",
     color: MATERIAL_PALETTE[0],
   };
+}
+
+// A model starts with steel, named in the language the app speaks when the
+// model starts (KOF-470), not when the store is created: the store exists
+// before the language is known, and the language can change on the start
+// screen. A model that already has materials (a file's, or the user's) keeps
+// them.
+export function startWithDefaultMaterial(s: {
+  materials: Material[];
+  nextMatId: number;
+}): void {
+  if (s.materials.length > 0) return;
+  s.materials = [defaultMaterial()];
+  s.nextMatId = 2;
 }
 
 export interface MaterialSlice {
@@ -82,8 +95,8 @@ export interface MaterialSlice {
 }
 
 export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
-  materials: [defaultMaterial()],
-  nextMatId: 2,
+  materials: [],
+  nextMatId: 1,
 
   addMaterial: (mat) =>
     set((s) => {

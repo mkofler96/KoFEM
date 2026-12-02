@@ -95,14 +95,12 @@ export function studyName(
   text: (typeof studiesMessages)[Locale],
   study: Pick<Study, "kind" | "number">,
 ): string {
-  switch (study.kind) {
-    case "static":
-      return text.staticName(study.number);
-    case "topopt":
-      return text.topOptName(study.number);
-    case "refinement":
-      return text.refinementName(study.number);
-  }
+  const name: Record<StudyKind, (n: number) => string> = {
+    static: text.staticName,
+    topopt: text.topOptName,
+    refinement: text.refinementName,
+  };
+  return name[study.kind](study.number);
 }
 
 export function plotLabel(plot: ResultPlot): string {

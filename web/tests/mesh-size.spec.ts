@@ -8,7 +8,7 @@
 // geometry.
 
 import { test, expect } from "./coverage";
-import { gotoApp, importStep, waitForStore } from "./fixtures/app";
+import { gotoApp, importStep } from "./fixtures/app";
 import { fakeImport } from "./fixtures/mesh";
 import { fileURLToPath } from "url";
 
@@ -82,7 +82,6 @@ test("the worker rejects a non-positive element size (KOF-222)", async ({
   page,
 }) => {
   await page.goto("/app/", { waitUntil: "domcontentloaded" });
-  await waitForStore(page);
   await page.waitForFunction(() =>
     Boolean((window as Window & { __kofem?: unknown }).__kofem),
   );
