@@ -90,7 +90,8 @@ export function useSolver() {
   const surfaceFaceIds = useModelStore((s) => s.surfaceFaceIds);
   const [error, setError] = useState<FailureNotice | null>(null);
   const text = useT(solveMessages);
-  const { logs, startRun, finishRun, dropRun } = useWorkerLogs("solve");
+  const { logs, startRun, finishRun, failRun, dropRun } =
+    useWorkerLogs("solve");
   const [thinWalls, setThinWalls] = useState<ThinWallFinding[]>([]);
 
   // A body suppressed or restored after meshing makes the mesh a different
@@ -425,7 +426,7 @@ export function useSolver() {
       )
       .catch((err) => {
         console.error("[solve] solver failed:", err.message);
-        dropRun();
+        failRun();
         const failure = classifyFailure(err);
         setError(
           failureNotice(failure, tr(solveMessages).solverError(err.message)),

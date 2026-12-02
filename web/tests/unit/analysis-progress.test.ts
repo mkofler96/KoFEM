@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test";
 import {
   advanceProgress,
   cgPercent,
+  failProgress,
   finishProgress,
   netgenStep,
   progressView,
@@ -85,7 +86,9 @@ describe("netgenStep: the engine's step lines", () => {
 // The card's views, in order, for a run fed `events`; a view is recorded
 // only when it changes.
 function viewsOf(
-  events: (StageProgress | "engine-restart" | "engine-up" | "done")[],
+  events: (
+    StageProgress | "engine-restart" | "engine-up" | "done" | "failed"
+  )[],
 ): ProgressView[] {
   let state: AnalysisProgress | null = startProgress(0);
   let engine: EngineState = "ready";
@@ -100,6 +103,7 @@ function viewsOf(
     if (event === "engine-restart") engine = "restarting";
     else if (event === "engine-up") engine = "ready";
     else if (event === "done") state = finishProgress(state, 12_340);
+    else if (event === "failed") state = failProgress(state);
     else state = advanceProgress(state, event);
     record();
   }
@@ -192,6 +196,25 @@ describe("the stage sequence", () => {
       { kind: "meshing", step: 4, steps: 4 },
       { kind: "done", seconds: 12.34 },
     ]);
+  });
+
+  test("a failed run keeps the line, as failed, so its log stays in reach", () => {
+    expect(
+      viewsOf([{ stage: "assembling" }, "failed", { stage: "preconditioner" }]),
+    ).toEqual([
+      { kind: "starting" },
+      { kind: "assembling" },
+      { kind: "failed" },
+    ]);
+    expect(failProgress(null)).toBeNull();
+  });
+
+  test("a run whose engine failed reads as failed", () => {
+    const running = advanceProgress(startProgress(0), { stage: "assembling" });
+    expect(progressView(running, "failed")).toEqual({ kind: "failed" });
+    expect(progressView(startProgress(0), "failed")).toEqual({
+      kind: "failed",
+    });
   });
 
   test("the bar does not go back while the residual rises", () => {

@@ -34,7 +34,7 @@ test.describe("with reduced motion", () => {
   // Playwright Test passes reducedMotion to the browser only in contextOptions.
   test.use({ contextOptions: { reducedMotion: "reduce" } });
 
-  test("the engine and log pulses hold still @pipeline", async ({
+  test("the engine and progress pulses hold still @pipeline", async ({
     page,
     context,
   }) => {
@@ -59,19 +59,19 @@ test.describe("with reduced motion", () => {
     await expect.poll(() => held.length).toBeGreaterThan(0);
 
     await meshButton.click();
-    const logDot = page.getByTestId("log-busy");
+    const progressSweep = page.getByTestId("progress-moving");
     const engineFill = page.getByTestId("engine-fill");
-    await expect(logDot).toBeVisible();
+    await expect(progressSweep).toBeVisible();
     await expect(engineFill).toBeVisible();
 
     expect.soft(await animationName(engineFill)).toBe("none");
     expect.soft(await opacity(engineFill)).toBe("1");
-    expect.soft(await animationName(logDot)).toBe("none");
-    expect.soft(await opacity(logDot)).toBe("1");
+    expect.soft(await animationName(progressSweep)).toBe("none");
+    expect.soft(await opacity(progressSweep)).toBe("1");
 
     hold = false;
     for (const route of held) await route.continue();
-    await expect(logDot).toBeHidden();
+    await expect(progressSweep).toBeHidden();
   });
 
   test("nothing on the start screen transitions or animates", async ({

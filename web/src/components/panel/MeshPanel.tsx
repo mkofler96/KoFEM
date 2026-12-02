@@ -19,7 +19,6 @@ import { listRefinements, type Refinement } from "../../lib/refinements";
 import { solidName } from "../../lib/regions";
 import { ADD_REFINEMENT, itemSelection } from "../../store/viewSlice";
 import type { GeometryMeasure } from "../../lib/meshSizing";
-import { LogSection } from "./LogSection";
 import { ProgressCard } from "./ProgressCard";
 import { MeshOverlapCard } from "./MeshOverlapCard";
 import { useIntlTag, useT } from "../../i18n/useLocale";
@@ -115,7 +114,6 @@ export function MeshPanel() {
       )}
 
       <ProgressCard channel="mesh" logs={logs} />
-      <LogSection logs={logs} busy={isMeshing} />
     </>
   );
 }

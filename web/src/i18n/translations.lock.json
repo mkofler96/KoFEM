@@ -5727,14 +5727,6 @@
     "es": "9400ed23b8e5",
     "pt": "a2db6b8c2202"
   },
-  "progress.ts:progressMessages.closeLogs": {
-    "en": "f1933e5e0515",
-    "de": "9d3a5bb766bb",
-    "fr": "dedc0788f052",
-    "it": "33e41a0384be",
-    "es": "2c8b48ce4fd6",
-    "pt": "29d6bcc94bef"
-  },
   "progress.ts:progressMessages.done": {
     "en": "29ea9ba65893",
     "de": "c0516b000b30",
@@ -5751,13 +5743,21 @@
     "es": "e82f3a8e17f9",
     "pt": "4818892912b4"
   },
-  "progress.ts:progressMessages.logsTitle": {
-    "en": "d3dbbee74b2c",
-    "de": "23580a194ebe",
-    "fr": "55cf1eaff174",
-    "it": "d39303cb9dd8",
-    "es": "016ee97f7a4f",
-    "pt": "016ee97f7a4f"
+  "progress.ts:progressMessages.failed": {
+    "en": "694a8d95d87f",
+    "de": "f1a69213d45c",
+    "fr": "9b1b4495b9b1",
+    "it": "c3349cbda9cc",
+    "es": "3a2929194ce4",
+    "pt": "b7418db941bc"
+  },
+  "progress.ts:progressMessages.hideLog": {
+    "en": "04774624f545",
+    "de": "0e14cd14d656",
+    "fr": "66abd5358f76",
+    "it": "889543a93547",
+    "es": "9942f4f0a354",
+    "pt": "9942f4f0a354"
   },
   "progress.ts:progressMessages.meshingStep": {
     "en": "f48c73df292c",
@@ -5767,8 +5767,8 @@
     "es": "a7b6b651af88",
     "pt": "920ffa9e90f7"
   },
-  "progress.ts:progressMessages.showLogs": {
-    "en": "0caa37ce32bf",
+  "progress.ts:progressMessages.showLog": {
+    "en": "42f95a5b2a2f",
     "de": "5ee05c998147",
     "fr": "93531762aa93",
     "it": "82950a6903ad",

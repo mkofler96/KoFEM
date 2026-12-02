@@ -43,7 +43,8 @@ export type AnalysisProgress =
       stage: StageProgress | null;
       percent: number;
     }
-  | { kind: "done"; seconds: number };
+  | { kind: "done"; seconds: number }
+  | { kind: "failed" };
 
 export function startProgress(now: number): AnalysisProgress {
   return { kind: "running", startedAt: now, stage: null, percent: 0 };
@@ -79,9 +80,18 @@ export function finishProgress(
   return { kind: "done", seconds: (now - state.startedAt) / 1000 };
 }
 
+// A failed run keeps its line, so its log stays one click away; the panel's
+// error says what went wrong.
+export function failProgress(
+  state: AnalysisProgress | null,
+): AnalysisProgress | null {
+  if (state === null || state.kind !== "running") return state;
+  return { kind: "failed" };
+}
+
 // The engine as the card sees it: ready, loading for the first time on this
-// page, or loading again after a mesh (sharedWorker.resetWorker).
-export type EngineState = "ready" | "starting" | "restarting";
+// page, loading again after a mesh (sharedWorker.resetWorker), or failed.
+export type EngineState = "ready" | "starting" | "restarting" | "failed";
 
 // What the card shows. "starting": running, before the worker named a stage.
 // `percent` is null at the start residual, where there is nothing to count.
@@ -98,14 +108,17 @@ export type ProgressView =
       relativeResidual: number;
       tolerance: number;
     }
-  | { kind: "done"; seconds: number };
+  | { kind: "done"; seconds: number }
+  | { kind: "failed" };
 
 export function progressView(
   state: AnalysisProgress | null,
   engine: EngineState,
 ): ProgressView | null {
   if (state === null) return null;
-  if (state.kind === "done") return state;
+  if (state.kind !== "running") return state;
+  // A failed engine fails the run it holds.
+  if (engine === "failed") return { kind: "failed" };
   const { stage } = state;
   if (stage === null)
     // While the engine loads, the request waits in the worker's queue. Once

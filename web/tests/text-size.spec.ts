@@ -3,6 +3,7 @@
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
+import { showRunLog } from "./fixtures/runLog";
 import { bootstrapCantilever } from "./fixtures/cantilever";
 import { openTree } from "./fixtures/tree";
 
@@ -82,7 +83,7 @@ async function walkPanels(
   await check("results");
 
   await openTree(page, "static");
-  await expect(page.getByRole("button", { name: /^▶\s*LOGS/u })).toBeVisible();
+  await showRunLog(page);
   await check("solve log");
 
   await openTree(page, "topopt");

@@ -7,6 +7,7 @@ import { setLogCallback, setStageCallback } from "../workers/sharedWorker";
 import type { StageProgress } from "../workers/solverTypes";
 import {
   advanceProgress,
+  failProgress,
   finishProgress,
   startProgress,
   type AnalysisProgress,
@@ -24,11 +25,14 @@ export interface WorkerLogEntry {
 // switches to Results, and switching back to the Solve tab must still show
 // the solve log. Each channel keeps its own history — the mesh log and the
 // solve log don't overwrite each other.
-// Beside its lines, a channel holds the progress of the run it logs (KOF-540),
-// for the panel's progress card; it too survives the panel unmounting.
+// Beside its lines, a channel holds the progress of the run it logs and
+// whether the user unfolded its log (KOF-540); both survive the panel
+// unmounting.
 interface WorkerLogState {
   channels: Record<string, WorkerLogEntry[]>;
   progress: Record<string, AnalysisProgress | null>;
+  logOpen: Record<string, boolean>;
+  setLogOpen: (channel: string, open: boolean) => void;
   nextId: number;
   append: (channel: string, text: string) => void;
   clear: (channel: string) => void;
@@ -41,6 +45,9 @@ interface WorkerLogState {
 const useWorkerLogStore = create<WorkerLogState>((set) => ({
   channels: {},
   progress: {},
+  logOpen: {},
+  setLogOpen: (channel, open) =>
+    set((s) => ({ logOpen: { ...s.logOpen, [channel]: open } })),
   nextId: 0,
   append: (channel, text) =>
     set((s) => ({
@@ -113,7 +120,7 @@ export function useWorkerLogs(channel: "mesh" | "solve" | "optimize") {
 
   const clearLogs = useCallback(() => clear(channel), [channel, clear]);
   // A run starts with an empty log and a card at its first stage; it ends
-  // done, or, when it failed (the panel says why), without a card.
+  // done or failed. One refused before it reached the worker has no card.
   const startRun = useCallback(() => {
     clear(channel);
     setProgress(channel, () => startProgress(performance.now()));
@@ -125,12 +132,16 @@ export function useWorkerLogs(channel: "mesh" | "solve" | "optimize") {
       ),
     [channel, setProgress],
   );
+  const failRun = useCallback(
+    () => setProgress(channel, failProgress),
+    [channel, setProgress],
+  );
   const dropRun = useCallback(
     () => setProgress(channel, () => null),
     [channel, setProgress],
   );
 
-  return { logs, clearLogs, startRun, finishRun, dropRun };
+  return { logs, clearLogs, startRun, finishRun, failRun, dropRun };
 }
 
 // A channel's run progress, read only, for its progress card.
@@ -138,6 +149,19 @@ export function useRunProgress(
   channel: "mesh" | "solve",
 ): AnalysisProgress | null {
   return useWorkerLogStore((s) => s.progress[channel] ?? null);
+}
+
+// Whether the user unfolded a channel's log under its progress line.
+export function useRunLogOpen(
+  channel: "mesh" | "solve",
+): [boolean, (open: boolean) => void] {
+  const open = useWorkerLogStore((s) => s.logOpen[channel] === true);
+  const setLogOpen = useWorkerLogStore((s) => s.setLogOpen);
+  const set = useCallback(
+    (next: boolean) => setLogOpen(channel, next),
+    [channel, setLogOpen],
+  );
+  return [open, set];
 }
 
 // A channel's lines, read only: for a view that draws from a log (the

@@ -1,8 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useRef, useState } from "react";
-import { useRunProgress, type WorkerLogEntry } from "../../hooks/useWorkerLogs";
+import { useEffect, useRef } from "react";
+import {
+  useRunLogOpen,
+  useRunProgress,
+  type WorkerLogEntry,
+} from "../../hooks/useWorkerLogs";
 import {
   progressView,
   type EngineState,
@@ -14,16 +18,10 @@ import { progressMessages } from "../../i18n/messages/progress";
 import { meshMessages } from "../../i18n/messages/mesh";
 import { solveMessages } from "../../i18n/messages/solve";
 import { statusMessages } from "../../i18n/messages/shell";
-import { LogOverlay } from "./LogOverlay";
 import styles from "./Panel.module.css";
 
-// Null for a failed engine: the run fails with it, and the panel says why.
-function engineState(
-  phase: EnginePhase,
-  wasReady: boolean,
-): EngineState | null {
-  if (phase === "failed") return null;
-  if (phase === "ready") return "ready";
+function engineState(phase: EnginePhase, wasReady: boolean): EngineState {
+  if (phase === "ready" || phase === "failed") return phase;
   return wasReady ? "restarting" : "starting";
 }
 
@@ -38,10 +36,8 @@ export function ProgressCard({
   const progress = useRunProgress(channel);
   const phase = useEngineStatus((s) => s.phase);
   const wasReady = useEngineStatus((s) => s.wasReady);
-  const engine = engineState(phase, wasReady);
-  const view = engine === null ? null : progressView(progress, engine);
-  const [logsOpen, setLogsOpen] = useState(false);
-  const opener = useRef<HTMLButtonElement | null>(null);
+  const view = progressView(progress, engineState(phase, wasReady));
+  const [logOpen, setLogOpen] = useRunLogOpen(channel);
   const text = useT(progressMessages);
   const meshText = useT(meshMessages);
   const solveText = useT(solveMessages);
@@ -73,12 +69,15 @@ export function ProgressCard({
             maximumFractionDigits: 1,
           }),
         );
+      case "failed":
+        return text.failed;
       default: {
         const unknown: never = v;
         throw new Error(`Unknown progress view ${JSON.stringify(unknown)}`);
       }
     }
   };
+  const ended = view.kind === "done" || view.kind === "failed";
 
   return (
     <div
@@ -91,32 +90,43 @@ export function ProgressCard({
           : undefined
       }
     >
-      <div
-        className={`${styles.progressTitle} ${view.kind === "done" ? styles.progressTitleDone : ""}`}
-        data-testid="progress-title"
-        role="status"
-      >
-        {title(view)}
-      </div>
-      {view.kind !== "done" && <ProgressBar view={view} />}
-      <div className={styles.progressFooter}>
-        <button
-          ref={opener}
-          type="button"
-          className={styles.progressLogsLink}
-          onClick={() => setLogsOpen(true)}
+      <div className={styles.progressLine}>
+        <span
+          className={`${styles.progressTitle} ${view.kind === "done" ? styles.progressTitleDone : ""}`}
+          data-testid="progress-title"
+          role="status"
         >
-          {text.showLogs}
+          {title(view)}
+        </span>
+        <button
+          type="button"
+          className={styles.progressLogToggle}
+          aria-expanded={logOpen}
+          onClick={() => setLogOpen(!logOpen)}
+        >
+          {logOpen ? text.hideLog : text.showLog}
         </button>
       </div>
-      {logsOpen && (
-        <LogOverlay
-          logs={logs}
-          onClose={() => {
-            setLogsOpen(false);
-            opener.current?.focus();
-          }}
-        />
+      {!ended && <ProgressBar view={view} />}
+      {logOpen && <RunLog logs={logs} />}
+    </div>
+  );
+}
+
+function RunLog({ logs }: { logs: WorkerLogEntry[] }) {
+  const text = useT(meshMessages);
+  const ref = useRef<HTMLDivElement | null>(null);
+  // Its own scroll only: the panel around it must not move.
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [logs]);
+  return (
+    <div ref={ref} className={styles.progressLog} data-testid="progress-log">
+      {logs.length === 0 ? (
+        <div className={styles.logEmpty}>{text.waiting}</div>
+      ) : (
+        logs.map((entry) => <div key={entry.id}>{entry.text}</div>)
       )}
     </div>
   );
@@ -134,7 +144,6 @@ function ProgressBar({ view }: { view: ProgressView }) {
     );
   if (view.kind === "meshing") {
     const done = (view.step - 1) / view.steps;
-    const share = 1 / view.steps;
     return (
       <div className={styles.progressTrack}>
         <div
@@ -142,8 +151,9 @@ function ProgressBar({ view }: { view: ProgressView }) {
           style={{ width: `${100 * done}%` }}
         />
         <div
-          className={`${styles.progressFill} ${styles.progressMoving}`}
-          style={{ left: `${100 * done}%`, width: `${100 * share}%` }}
+          className={styles.progressMoving}
+          data-testid="progress-moving"
+          style={{ left: `${100 * done}%`, width: `${100 / view.steps}%` }}
         />
       </div>
     );
@@ -151,7 +161,8 @@ function ProgressBar({ view }: { view: ProgressView }) {
   return (
     <div className={styles.progressTrack}>
       <div
-        className={`${styles.progressFill} ${styles.progressMoving}`}
+        className={styles.progressMoving}
+        data-testid="progress-moving"
         style={{ width: "100%" }}
       />
     </div>

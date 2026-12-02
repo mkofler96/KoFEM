@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { test, expect } from "./coverage";
+import { showRunLog } from "./fixtures/runLog";
 import { bootstrapCantilever } from "./fixtures/cantilever";
 import {
   fixturePath,
@@ -154,10 +155,7 @@ test("solver log panel streams CG residuals and survives tab switches", async ({
 
   // Back on the Solve tab, the full solve log is still there.
   await goToSolvePanel(page);
-  await Promise.race([
-    expect(page.getByText("LOGS", { exact: true })).toBeVisible(),
-    fatal,
-  ]);
+  await Promise.race([showRunLog(page), fatal]);
   await Promise.race([
     expect(
       page.getByText(/CG iteration\s+\d+: relative residual/).first(),

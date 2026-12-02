@@ -3,14 +3,14 @@
 
 // KOF-540: while a mesh or a solve runs, a card in the panel names the stage
 // it is in — Netgen's step k of 4, the engine restart, the preconditioner
-// build — and shows a percentage only while CG iterates. Its "Show logs" link
-// opens the log over the whole viewport; closing it returns the user to where
-// they were. The stage names and the percentage mapping are unit-tested in
+// build — and shows a percentage only while CG iterates. The log stays hidden
+// until "Show log" unfolds it beneath the bar. The stage names and the percentage mapping are unit-tested in
 // tests/unit/analysis-progress.test.ts.
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
-import { gotoExample } from "./fixtures/app";
+import { gotoApp, gotoExample } from "./fixtures/app";
+import { fakeImport } from "./fixtures/mesh";
 import { openTree } from "./fixtures/tree";
 import {
   holdAfter,
@@ -164,7 +164,7 @@ test("the card names each stage of a mesh and a solve in order @pipeline", async
   await expect(card(page)).toHaveAttribute("data-stage", "done");
 });
 
-test("Show logs opens the log over the viewport and closing it returns to the panel as it was @pipeline", async ({
+test("the log stays hidden until Show log unfolds it beneath the bar @pipeline", async ({
   page,
 }) => {
   await gotoExample(page, "axial-bar");
@@ -172,79 +172,47 @@ test("Show logs opens the log over the viewport and closing it returns to the pa
   await page.getByRole("button", { name: "⟳ Regenerate mesh" }).click();
   await expect(card(page)).toHaveAttribute("data-stage", "done");
 
-  // Scroll the panel to the card, so the position is not simply the top.
-  const scroller = page.getByTestId("panel-scroll");
-  await scroller.evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
-  });
-  const before = {
-    title: await page.getByTestId("panel-title").textContent(),
-    scrollTop: await scroller.evaluate((el) => el.scrollTop),
-    camera: await page.evaluate(() =>
-      (
-        window as unknown as { __kofemViewport: { camera(): unknown } }
-      ).__kofemViewport.camera(),
-    ),
-  };
-  expect(before.scrollTop).toBeGreaterThan(0);
+  // No log on screen: no log section, no lines.
+  await expect(page.getByText("LOGS", { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("progress-log")).toHaveCount(0);
+  await expect(page.getByText(/\[netgen\] step 4\/4/)).toHaveCount(0);
 
-  const showLogs = card(page).getByRole("button", { name: "Show logs" });
-  await showLogs.click();
-  const overlay = page.getByRole("dialog", { name: "Logs" });
-  await expect(overlay).toBeVisible();
-  await expect(overlay).toContainText("[netgen] step 4/4");
-  // It covers the whole viewport.
-  const box = await overlay.boundingBox();
-  const size = page.viewportSize();
-  expect(box).not.toBeNull();
-  expect(size).not.toBeNull();
-  if (box !== null && size !== null) {
-    expect(box.width).toBeCloseTo(size.width, 0);
-    expect(box.height).toBeCloseTo(size.height, 0);
-  }
+  await card(page).getByRole("button", { name: "Show log" }).click();
+  const log = card(page).getByTestId("progress-log");
+  await expect(log).toBeVisible();
+  await expect(log).toContainText("[netgen] step 4/4");
+  // Beneath the bar, inside the card.
+  const title = await card(page).getByTestId("progress-title").boundingBox();
+  const logBox = await log.boundingBox();
+  expect(title).not.toBeNull();
+  expect(logBox).not.toBeNull();
+  if (title !== null && logBox !== null)
+    expect(logBox.y).toBeGreaterThan(title.y + title.height);
 
-  await overlay.getByRole("button", { name: "Close logs" }).click();
-  await expect(overlay).toHaveCount(0);
-  await expect(showLogs).toBeFocused();
-  expect({
-    title: await page.getByTestId("panel-title").textContent(),
-    scrollTop: await scroller.evaluate((el) => el.scrollTop),
-    camera: await page.evaluate(() =>
-      (
-        window as unknown as { __kofemViewport: { camera(): unknown } }
-      ).__kofemViewport.camera(),
-    ),
-  }).toEqual(before);
+  await card(page).getByRole("button", { name: "Hide log" }).click();
+  await expect(page.getByTestId("progress-log")).toHaveCount(0);
+});
 
-  // Keyboard focus stays in the overlay: the app beneath it is out of reach.
-  await showLogs.click();
-  await expect(overlay).toBeVisible();
-  for (let tab = 0; tab < 4; tab++) {
-    await page.keyboard.press("Tab");
-    expect(
-      await page.evaluate(() => {
-        const active = document.activeElement;
-        return (
-          active === null ||
-          active === document.body ||
-          document
-            .querySelector("[data-testid=log-overlay]")
-            ?.contains(active) === true
-        );
-      }),
-    ).toBe(true);
-  }
-
-  // Escape closes it too.
-  await page.keyboard.press("Escape");
-  await expect(overlay).toHaveCount(0);
-  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(before.scrollTop);
+test("a failed mesh keeps the line, says Failed, and its log opens", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  // The injected geometry bytes are not a STEP file: the mesh fails when the
+  // worker reloads them.
+  await fakeImport(page);
+  await page.getByTestId("mesh-generate").click();
+  await expect(card(page)).toHaveAttribute("data-stage", "failed");
+  await expect(card(page).getByTestId("progress-title")).toHaveText("Failed");
+  await card(page).getByRole("button", { name: "Show log" }).click();
+  await expect(card(page).getByTestId("progress-log")).toContainText(
+    "Reloading STEP geometry",
+  );
 });
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("closing the log overlay leaves the drawer open on the same panel @pipeline", async ({
+  test("Show log unfolds the log inside the open drawer @pipeline", async ({
     page,
   }) => {
     await gotoExample(page, "axial-bar");
@@ -252,14 +220,11 @@ test.describe("on a phone", () => {
     await openTree(page, "mesh");
     await page.getByRole("button", { name: "⟳ Regenerate mesh" }).click();
     await expect(card(page)).toHaveAttribute("data-stage", "done");
-    const title = await page.getByTestId("panel-title").textContent();
-
-    await card(page).getByRole("button", { name: "Show logs" }).click();
-    const overlay = page.getByRole("dialog", { name: "Logs" });
-    await expect(overlay).toBeVisible();
-    await overlay.getByRole("button", { name: "Close logs" }).click();
-    await expect(overlay).toHaveCount(0);
-    await expect(page.getByTestId("panel-title")).toHaveText(title ?? "");
-    await expect(card(page)).toBeVisible();
+    await card(page).getByRole("button", { name: "Show log" }).click();
+    const log = card(page).getByTestId("progress-log");
+    await expect(log).toBeVisible();
+    const box = await log.boundingBox();
+    expect(box).not.toBeNull();
+    if (box !== null) expect(box.x + box.width).toBeLessThanOrEqual(390);
   });
 });

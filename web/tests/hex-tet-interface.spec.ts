@@ -7,6 +7,7 @@
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
+import { showRunLog } from "./fixtures/runLog";
 import { openTree } from "./fixtures/tree";
 
 const KUHN = [
@@ -145,6 +146,7 @@ test("a hex/tet cantilever solves with its interface hexes as transition element
   await expect(page.getByTestId("colorbar")).toBeVisible();
   // The solve log is on the study's panel; the solve opened the result.
   await openTree(page, "static");
+  await showRunLog(page);
   await expect(
     page.getByText("4 hexahedra joined to tetrahedra by transition elements"),
   ).toBeVisible();
