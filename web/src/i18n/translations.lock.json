@@ -3575,6 +3575,54 @@
     "es": "944c74bf0487",
     "pt": "536c30637a85"
   },
+  "offline.ts:offlineMessages.confirmReload": {
+    "en": "6078bc1068a6",
+    "de": "120e84062da5",
+    "fr": "58a3d2dd4b68",
+    "it": "df933c9260d5",
+    "es": "413db7b4d8d1",
+    "pt": "8bcbedb039ff"
+  },
+  "offline.ts:offlineMessages.hintOfflineNotStored": {
+    "en": "4871929baa3e",
+    "de": "aab0eea8a4fd",
+    "fr": "ac6fbefa62e7",
+    "it": "9b73100a8673",
+    "es": "04d72dfc7021",
+    "pt": "bc8184c6be16"
+  },
+  "offline.ts:offlineMessages.install": {
+    "en": "25c0eb904d90",
+    "de": "3e8b0042acdf",
+    "fr": "4534255e3cdc",
+    "it": "73dfe84ec287",
+    "es": "9b22cca539ea",
+    "pt": "ce5a2a8e77b6"
+  },
+  "offline.ts:offlineMessages.reload": {
+    "en": "8fbebff0c7eb",
+    "de": "baf0d3c09028",
+    "fr": "285359f9dc98",
+    "it": "ee75fe050563",
+    "es": "832c42eb44cf",
+    "pt": "f8d6a62f8c63"
+  },
+  "offline.ts:offlineMessages.updateMismatch": {
+    "en": "2fb2f1d32542",
+    "de": "93cb1990181a",
+    "fr": "e6ed9dc6be52",
+    "it": "5bc6ab68125c",
+    "es": "87f4003d895d",
+    "pt": "8258c5cd4fab"
+  },
+  "offline.ts:offlineMessages.updateReady": {
+    "en": "ce5ca1700741",
+    "de": "e50f3ce44636",
+    "fr": "a6af6cc2ad82",
+    "it": "ff13a5cd7a7b",
+    "es": "750df60750ea",
+    "pt": "18243c4518f1"
+  },
   "optimize.ts:optimizeMessages.advanced": {
     "en": "231deab115a5",
     "de": "f7bb02aafce2",

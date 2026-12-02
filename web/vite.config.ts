@@ -22,6 +22,7 @@ import {
   injectAnalytics,
 } from "./vite-analytics";
 import { localeChunks } from "./vite-locales";
+import { serviceWorker } from "./vite-service-worker";
 
 const htmlEntry = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -100,6 +101,26 @@ const THREE_VENDOR: Record<string, string> = {
     "./node_modules/three/examples/jsm/controls/OrbitControls.js",
   ),
 };
+
+// The figure of every example the app's start screen lists, which the
+// service worker stores so the start screen shows offline (KOF-395).
+function startScreenFigures(): Map<string, string> {
+  const panel = JSON.parse(
+    readFileSync(htmlEntry("./public/examples/start-panel.json"), "utf8"),
+  ) as { sections: { examples: { id: string }[] }[] };
+  const files = siteFiles();
+  const figures = new Map<string, string>();
+  for (const { examples } of panel.sections)
+    for (const { id } of examples) {
+      const file = files.get(`${id}.png`);
+      if (!file)
+        throw new Error(
+          `the start screen lists example "${id}", which has no ${id}.png in the site folders`,
+        );
+      figures.set(`/examples/${id}.png`, file);
+    }
+  return figures;
+}
 
 const copyStaticPages = (snippet: string): PluginOption => ({
   name: "copy-static-pages",
@@ -284,6 +305,7 @@ export default defineConfig(({ mode }) => {
       copyStaticPages(gaSnippet),
       serveGallery(),
       analyticsPlugin(gaSnippet),
+      serviceWorker({ startScreenFiles: startScreenFigures }),
       ...coveragePlugins,
     ],
     worker: {
