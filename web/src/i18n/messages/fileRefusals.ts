@@ -621,17 +621,17 @@ export const fileRefusalMessages = defineMessages({
   },
   meshRemovedInterfaceUnknown: {
     en: (id: string) =>
-      `Invalid analysis file: the mesh is opened at interface ${id}, which the file does not have`,
+      `Invalid analysis file: the mesh is opened at interface ${id}, which the file does not list as removed`,
     de: (id: string) =>
-      `Ungültige Analysedatei: Das Netz ist an Kontaktfläche ${id} getrennt, die die Datei nicht enthält`,
+      `Ungültige Analysedatei: Das Netz ist an Kontaktfläche ${id} getrennt, die die Datei nicht als entfernt führt`,
     fr: (id: string) =>
-      `Fichier d'analyse invalide : le maillage est ouvert à l'interface ${id}, que le fichier ne contient pas`,
+      `Fichier d'analyse invalide : le maillage est ouvert à l'interface ${id}, que le fichier n'indique pas comme supprimée`,
     it: (id: string) =>
-      `File di analisi non valido: la mesh è aperta all'interfaccia ${id}, che il file non contiene`,
+      `File di analisi non valido: la mesh è aperta all'interfaccia ${id}, che il file non indica come rimossa`,
     es: (id: string) =>
-      `Archivo de análisis no válido: la malla está abierta en la interfaz ${id}, que el archivo no contiene`,
+      `Archivo de análisis no válido: la malla está abierta en la interfaz ${id}, que el archivo no indica como eliminada`,
     pt: (id: string) =>
-      `Arquivo de análise inválido: a malha está aberta na interface ${id}, que o arquivo não contém`,
+      `Arquivo de análise inválido: a malha está aberta na interface ${id}, que o arquivo não indica como removida`,
   },
   interfaceRemoved: {
     en: (n: number, value: string) =>

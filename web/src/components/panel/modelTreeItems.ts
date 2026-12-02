@@ -39,12 +39,9 @@ export interface TreeItem {
   // Muted text at the row's end (the mesh's node count, or that it is out of
   // date).
   detail?: string;
-  // Out of the analysis (an interface of a suppressed body, or one the user
-  // removed): drawn dimmed and not highlighted on hover.
+  // Out of the analysis (an interface of a suppressed body): drawn dimmed and
+  // not highlighted on hover.
   inactive?: boolean;
-  // An interface the user removed (KOF-541): its row restores it instead of
-  // deleting it.
-  removed?: boolean;
   // Bodies and regions: the CAD solids the entry stands for — what hovering
   // highlights, the eye hides and suppression takes out.
   solidIds?: number[];
@@ -219,26 +216,19 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
             ]
           : []),
         // The interface conditions between bodies, detected from the geometry
-        // and marked with their type. A removed one stays listed, dimmed, so
-        // it can be restored.
+        // and marked with their type. One the user deleted is gone (KOF-541).
         // The cut between two regions of one body is not an interface the user
         // sets up — the regions are connected there by construction.
         ...(interfaces ?? [])
-          .filter((i) => !isInternalInterface(i, properties))
+          .filter((i) => !i.removed && !isInternalInterface(i, properties))
           .map((i) => {
             const active = isInterfaceActive(i, properties);
-            const removed = i.removed === true;
             return {
               kind: "interface" as const,
               id: i.id,
               label: interfaceLabel(i, properties),
-              detail: removed
-                ? text.removed
-                : active
-                  ? { bonded: text.bonded }[i.type]
-                  : text.inactive,
-              inactive: removed || !active,
-              removed,
+              detail: active ? { bonded: text.bonded }[i.type] : text.inactive,
+              inactive: !active,
             };
           }),
       ],

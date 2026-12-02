@@ -18,9 +18,10 @@
 // (frictional, adhesive) extend INTERFACE_TYPES without a redesign.
 //
 // The user can remove an interface (KOF-541): the bodies then stop being
-// joined across its faces. It stays listed so it can be restored, and the
-// next mesh gives each body its own nodes on those faces (lib/interfaceSplit),
-// so the bodies interact only through a tie or contact the user adds.
+// joined across its faces, for good (undo comes with KOF-558). It leaves the
+// tree but stays in the list, marked removed, so the next mesh gives each body
+// its own nodes on those faces (lib/interfaceSplit) and the bodies interact
+// only through a tie or contact the user adds.
 
 import type { Property, StepTessellation } from "../store/geometrySlice";
 import { isCadBody } from "../store/geometrySlice";
@@ -158,37 +159,27 @@ export function removedInterfaceIds(
   return (interfaces ?? []).filter((i) => i.removed).map((i) => i.id);
 }
 
-// The interfaces whose removal or restore the mesh does not reflect: the
-// mesh still joins the bodies of a removed one (removedAfterMesh), or keeps
-// apart those of a restored one (restoredAfterMesh). Either way the mesh is not
-// the model and must be made again before a solve.
-export function interfaceMeshMismatch(
+// The interfaces removed after the mesh was made: the mesh still joins their
+// bodies, so it is not the model and must be made again before a solve.
+export function removedAfterMesh(
   interfaces: BodyInterface[] | null,
   meshRemovedInterfaceIds: number[],
   hasMesh: boolean,
-): { removedAfterMesh: BodyInterface[]; restoredAfterMesh: BodyInterface[] } {
-  if (!hasMesh || !interfaces)
-    return { removedAfterMesh: [], restoredAfterMesh: [] };
+): BodyInterface[] {
+  if (!hasMesh || !interfaces) return [];
   const atMesh = new Set(meshRemovedInterfaceIds);
-  return {
-    removedAfterMesh: interfaces.filter((i) => i.removed && !atMesh.has(i.id)),
-    restoredAfterMesh: interfaces.filter((i) => !i.removed && atMesh.has(i.id)),
-  };
+  return interfaces.filter((i) => i.removed && !atMesh.has(i.id));
 }
 
-// The pre-flight line for a mesh that disagrees with the interfaces, or null.
+// The pre-flight line for a mesh that still joins removed interfaces, or null.
 export function interfaceMismatchMessage(
-  m: { removedAfterMesh: BodyInterface[]; restoredAfterMesh: BodyInterface[] },
+  removed: BodyInterface[],
   properties: Property[],
 ): string | null {
-  const names = (list: BodyInterface[]) =>
-    list.map((i) => interfaceLabel(i, properties)).join(", ");
-  const text = tr(meshMessages);
-  if (m.removedAfterMesh.length > 0)
-    return text.removedAfterMesh(names(m.removedAfterMesh));
-  if (m.restoredAfterMesh.length > 0)
-    return text.restoredAfterMesh(names(m.restoredAfterMesh));
-  return null;
+  if (removed.length === 0) return null;
+  return tr(meshMessages).removedAfterMesh(
+    removed.map((i) => interfaceLabel(i, properties)).join(", "),
+  );
 }
 
 // The regions of the bodies that share no active, unremoved interface with any
@@ -278,8 +269,9 @@ export function restoreInterfaces(
 }
 
 // Restore which interfaces a saved mesh has open. Every id must name one of
-// the file's interfaces; a file written before interfaces could be removed
-// (undefined) has a mesh that joins them all.
+// the file's removed interfaces: a removal is for good, so a mesh open where
+// the file joins the bodies means the file was edited. A file written before
+// interfaces could be removed (undefined) has a mesh that joins them all.
 export function restoreMeshRemovedInterfaces(
   interfaces: BodyInterface[] | null,
   saved: unknown,
@@ -289,7 +281,7 @@ export function restoreMeshRemovedInterfaces(
     throw new Error(
       tr(fileRefusalMessages).notArray("meshRemovedInterfaceIds", typeof saved),
     );
-  const ids = new Set((interfaces ?? []).map((i) => i.id));
+  const ids = new Set(removedInterfaceIds(interfaces));
   return saved.map((id: unknown) => {
     if (typeof id !== "number" || !ids.has(id))
       throw new Error(

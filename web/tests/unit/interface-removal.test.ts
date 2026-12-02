@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Removing and restoring a bonded interface (KOF-541): the store's actions,
+// Removing a bonded interface (KOF-541): the store's action,
 // the check that the mesh reflects them, the analysis file round trip (a file
 // saved before interfaces could be removed opens with all of them bonded),
 // and the body a face pick on an interface face lies on.
@@ -14,7 +14,7 @@ const { useModelStore } = await import("../../src/store/modelStore");
 const { parseAnalysisFile, serializeAnalysis } =
   await import("../../src/lib/analysisFile");
 const {
-  interfaceMeshMismatch,
+  removedAfterMesh,
   restoreInterfaces,
   restoreMeshRemovedInterfaces,
   unconnectedBodies,
@@ -53,7 +53,7 @@ beforeEach(() => {
 });
 
 describe("the store", () => {
-  test("removing an interface leaves it listed, removed, and both bodies unbonded", () => {
+  test("removing an interface marks it removed and leaves both bodies unbonded", () => {
     state().removeInterface(1);
     expect(state().interfaces).toEqual([
       {
@@ -70,18 +70,7 @@ describe("the store", () => {
     ]);
   });
 
-  test("restoring brings back the interface as it was", () => {
-    const before = structuredClone(state().interfaces);
-    state().removeInterface(1);
-    state().restoreInterface(1);
-    expect(state().interfaces).toEqual(before);
-    expect(unconnectedBodies(state().interfaces, state().properties)).toEqual(
-      [],
-    );
-  });
-
-  test("removing twice, restoring a bonded one or an unknown id is refused", () => {
-    expect(() => state().restoreInterface(1)).toThrow("is not removed");
+  test("removing twice or an unknown id is refused", () => {
     state().removeInterface(1);
     expect(() => state().removeInterface(1)).toThrow("is removed already");
     expect(() => state().removeInterface(9)).toThrow("does not exist");
@@ -97,30 +86,26 @@ describe("the store", () => {
     expect(() => state().removeInterface(1)).toThrow("two regions of one body");
   });
 
-  test("a removal or restore after meshing makes the mesh stale until the next mesh", () => {
-    const mismatch = () =>
-      interfaceMeshMismatch(
+  test("a removal after meshing makes the mesh stale until the next mesh", () => {
+    const stale = () =>
+      removedAfterMesh(
         state().interfaces,
         state().meshRemovedInterfaceIds,
         true,
-      );
-    expect(mismatch()).toEqual({ removedAfterMesh: [], restoredAfterMesh: [] });
+      ).map((i) => i.id);
+    expect(stale()).toEqual([]);
     state().removeInterface(1);
-    expect(mismatch().removedAfterMesh.map((i) => i.id)).toEqual([1]);
+    expect(stale()).toEqual([1]);
     useModelStore.setState({ meshRemovedInterfaceIds: [1] });
-    expect(mismatch()).toEqual({ removedAfterMesh: [], restoredAfterMesh: [] });
-    state().restoreInterface(1);
-    expect(mismatch().restoredAfterMesh.map((i) => i.id)).toEqual([1]);
+    expect(stale()).toEqual([]);
   });
 });
 
 describe("a refinement study", () => {
-  test("sees a removal or restore as a change to the model it solves", () => {
+  test("sees a removal as a change to the model it solves", () => {
     const bonded = studyFingerprint(state());
     state().removeInterface(1);
     expect(studyFingerprint(state())).not.toBe(bonded);
-    state().restoreInterface(1);
-    expect(studyFingerprint(state())).toBe(bonded);
   });
 });
 
@@ -150,14 +135,14 @@ describe("the analysis file", () => {
     expect(restoreMeshRemovedInterfaces(old, undefined)).toEqual([]);
   });
 
-  test("a removed flag other than true, or an unknown open interface, is refused", () => {
+  test("a removed flag other than true, or a mesh open at an interface the file joins, is refused", () => {
     const entry = { id: 1, bodyA: 1, bodyB: 2, faceIds: [7], type: "bonded" };
     expect(() =>
       restoreInterfaces(surface, [{ ...entry, removed: false }]),
     ).toThrow("removed = false");
     expect(() =>
-      restoreMeshRemovedInterfaces(restoreInterfaces(surface, [entry]), [4]),
-    ).toThrow("interface 4");
+      restoreMeshRemovedInterfaces(restoreInterfaces(surface, [entry]), [1]),
+    ).toThrow("interface 1");
   });
 });
 

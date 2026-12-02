@@ -42,8 +42,8 @@ import type { CadFaceProperties } from "../lib/cadFaceProperties";
 import {
   detectInterfaces,
   INTERFACE_TYPES,
-  interfaceMeshMismatch,
   interfaceMismatchMessage,
+  removedAfterMesh,
   isInternalInterface,
   type BodyInterface,
   type InterfaceType,
@@ -186,7 +186,7 @@ export function suppressionMismatchMessage(
 
 // Why the current mesh is not the model, or null when it is (or there is
 // none): a body suppressed or restored after meshing, or an interface removed
-// or restored after meshing (KOF-541). Solving such a mesh would analyse
+// after meshing (KOF-541). Solving such a mesh would analyse
 // another assembly, so the solve, the optimization and the tree's mesh row
 // all ask here.
 export function meshStaleMessage(s: {
@@ -203,7 +203,7 @@ export function meshStaleMessage(s: {
       s.properties,
     ) ??
     interfaceMismatchMessage(
-      interfaceMeshMismatch(s.interfaces, s.meshRemovedInterfaceIds, hasMesh),
+      removedAfterMesh(s.interfaces, s.meshRemovedInterfaceIds, hasMesh),
       s.properties,
     )
   );
@@ -480,10 +480,9 @@ export interface GeometrySlice {
   // then becomes an interface between two bodies.
   promoteRegion(propertyId: number): void;
   setInterfaceType(interfaceId: number, type: InterfaceType): void;
-  // Stop joining the interface's bodies across its faces, and join them again
-  // (KOF-541). Takes effect in the mesh at the next mesh.
+  // Stop joining the interface's bodies across its faces, for good (KOF-541).
+  // Takes effect in the mesh at the next mesh.
   removeInterface(interfaceId: number): void;
-  restoreInterface(interfaceId: number): void;
   setStepSurface(tessellation: StepTessellation | null): void;
   setStepBytes(bytes: Uint8Array, cadFaces: CadFaceProperties[]): void;
   setModelName(name: string): void;
@@ -808,19 +807,6 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         );
       iface.removed = true;
       s.highlightInterfaceId = null;
-    }),
-  restoreInterface: (interfaceId) =>
-    set((s) => {
-      const iface = s.interfaces?.find((i) => i.id === interfaceId);
-      if (!iface)
-        throw new Error(
-          `Cannot restore interface: interface ${interfaceId} does not exist`,
-        );
-      if (!iface.removed)
-        throw new Error(
-          `Cannot restore interface: interface ${interfaceId} is not removed`,
-        );
-      delete iface.removed;
     }),
   assignBodyMaterial: (propertyId, materialId) =>
     set((s) => {

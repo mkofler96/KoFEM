@@ -229,7 +229,7 @@ export function useTopOpt() {
   const { logs, clearLogs } = useWorkerLogs("optimize");
 
   // A mesh made before a body was suppressed or restored, or an interface
-  // removed or restored, is another assembly than the model.
+  // removed, is another assembly than the model.
   const meshStale = useModelStore(meshStaleMessage);
   const meshOk = nodes.length > 0 && meshStale === null;
   // Every body must resolve to an existing material — same rule as the solve.

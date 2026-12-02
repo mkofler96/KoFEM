@@ -4,9 +4,9 @@
 // Removing a bonded interface (KOF-541). The engine imprints touching bodies,
 // so the face they share exists once and the mesh joins them across it. The
 // interface is deleted like a support or a load: from the tree row's cross or
-// the panel's Delete, after the same question. A removed interface stays
-// listed, dimmed, and is restored from its row. Once meshed, each body keeps
-// its own nodes on the faces, and the removal survives save and load.
+// the panel's Delete, after the same question. It is then gone (undo comes
+// with KOF-558). Once meshed, each body keeps its own nodes on the faces, and
+// the deletion survives save and load.
 
 import fs from "fs";
 import os from "os";
@@ -64,7 +64,7 @@ async function mesh(page: Page, entry: "add-mesh" | "mesh"): Promise<void> {
     .toBeGreaterThan(before);
 }
 
-test("an interface is deleted from its tree row after the question, and restored from it", async ({
+test("an interface deleted from its tree row after the question is gone, and its bodies are unbonded", async ({
   page,
 }) => {
   await importStep(page, TWO_BOXES);
@@ -75,41 +75,30 @@ test("an interface is deleted from its tree row after the question, and restored
   await expect(confirmDialog(page)).toHaveAccessibleName(
     "Delete Body 1 ↔ Body 2?",
   );
-  // Unlike a support or a load, a removed interface comes back.
-  await expect(confirmDialog(page)).toContainText(
-    "You can restore the bond later.",
-  );
+  await expect(confirmDialog(page)).toContainText("This cannot be undone.");
   await confirmDialog(page).getByRole("button", { name: "Delete" }).click();
 
-  // Still listed, dimmed and marked removed; nothing joins the bodies now.
-  await expect(row(page)).toContainText("removed");
+  await expect(row(page)).toHaveCount(0);
   expect((await snapshot(page)).removed).toEqual([true]);
   await expect(page.getByTestId("tree-body-1")).toContainText("unbonded");
   await expect(page.getByTestId("tree-body-2")).toContainText("unbonded");
-
-  await row(page).hover();
-  await page.getByTestId("tree-restore-interface-1").click();
-  await expect(row(page)).toContainText("bonded");
-  expect((await snapshot(page)).removed).toEqual([false]);
-  await expect(page.getByTestId("tree-body-1")).not.toContainText("unbonded");
 });
 
-test("an interface is deleted from its panel and restored there", async ({
+test("an interface deleted from its panel is gone, and the panel goes back to Add", async ({
   page,
 }) => {
   await importStep(page, TWO_BOXES);
   await row(page).click();
   await page.getByTitle("Delete interface").click();
   await confirmDialog(page).getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByTestId("interface-removed-note")).toBeVisible();
+  await expect(row(page)).toHaveCount(0);
+  await expect(page.getByTestId("panel-title")).toHaveText(
+    "Add boundary condition",
+  );
   expect((await snapshot(page)).removed).toEqual([true]);
-
-  await page.getByRole("button", { name: "Restore bond" }).click();
-  await expect(page.getByTestId("interface-removed-note")).toHaveCount(0);
-  expect((await snapshot(page)).removed).toEqual([false]);
 });
 
-test("a removed interface gives each body its own nodes, survives save and load, and a restore asks for a new mesh @pipeline", async ({
+test("a deleted interface gives each body its own nodes and stays deleted through save and load @pipeline", async ({
   page,
 }) => {
   await importStep(page, TWO_BOXES);
@@ -146,7 +135,8 @@ test("a removed interface gives each body its own nodes, survives save and load,
 
   await gotoApp(page);
   await page.getByTestId("load-analysis-input").setInputFiles(file);
-  await expect(row(page)).toContainText("removed");
+  await expect(page.getByTestId("tree-body-1")).toContainText("unbonded");
+  await expect(row(page)).toHaveCount(0);
   const loaded = await snapshot(page);
   expect(loaded.removed).toEqual([true]);
   expect(loaded.shared).toBe(0);
@@ -154,8 +144,4 @@ test("a removed interface gives each body its own nodes, survives save and load,
   await expect(page.getByTestId("tree-mesh-1")).not.toContainText(
     "out of date",
   );
-
-  await row(page).hover();
-  await page.getByTestId("tree-restore-interface-1").click();
-  await expect(page.getByTestId("tree-mesh-1")).toContainText("out of date");
 });

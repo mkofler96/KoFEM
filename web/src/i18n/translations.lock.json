@@ -1792,12 +1792,12 @@
     "pt": "cf66b5eef66b"
   },
   "fileRefusals.ts:fileRefusalMessages.meshRemovedInterfaceUnknown": {
-    "en": "9d128d6c1439",
-    "de": "73863b824de5",
-    "fr": "1013c1084977",
-    "it": "4f5356d530d1",
-    "es": "524389643a1c",
-    "pt": "71eb28c1d416"
+    "en": "5bb0f59e79bc",
+    "de": "52a1a05139ad",
+    "fr": "ded2d540751a",
+    "it": "69e8282f37cf",
+    "es": "3fbf11564f65",
+    "pt": "0f38832297e7"
   },
   "fileRefusals.ts:fileRefusalMessages.meshSizes": {
     "en": "48ad04737c4c",
@@ -2439,14 +2439,6 @@
     "es": "04c6bd126999",
     "pt": "1757ff038def"
   },
-  "geometry.ts:geometryMessages.interfaceRemovedNote": {
-    "en": "70aa44c77eee",
-    "de": "72340cf6a3fd",
-    "fr": "fb298b7b3449",
-    "it": "d3a2606bf9e4",
-    "es": "05d1f7a7560a",
-    "pt": "bfe295f7aa95"
-  },
   "geometry.ts:geometryMessages.interfaceType": {
     "en": "2e76c2e945b2",
     "de": "10501e3bce02",
@@ -2727,14 +2719,6 @@
     "es": "46ff707b4098",
     "pt": "0cdf34508592"
   },
-  "geometry.ts:geometryMessages.removeInterfaceConsequence": {
-    "en": "a2e0c6b36bf3",
-    "de": "188074fc0fce",
-    "fr": "ffcb969b044c",
-    "it": "9e4814cbeb31",
-    "es": "1acc4af22a0d",
-    "pt": "5dab5f2ac623"
-  },
   "geometry.ts:geometryMessages.repairWidthNotPositive": {
     "en": "1d02db562556",
     "de": "1089771f2ca6",
@@ -2742,14 +2726,6 @@
     "it": "cadfc1f3574d",
     "es": "68d32fac60bf",
     "pt": "ac09668a4960"
-  },
-  "geometry.ts:geometryMessages.restoreBond": {
-    "en": "6cbc339da90c",
-    "de": "0c81f2a95259",
-    "fr": "260f2431008e",
-    "it": "454aa20f72da",
-    "es": "4839e11e2689",
-    "pt": "db542b9528d0"
   },
   "geometry.ts:geometryMessages.restoredNotMeshed": {
     "en": "b291e5389f63",
@@ -4160,12 +4136,12 @@
     "pt": "1276fa87bbb1"
   },
   "mesh.ts:meshMessages.removedInterfaceNotSolid": {
-    "en": "981c15fe8cea",
-    "de": "fa8cec040165",
-    "fr": "d7328ea265b5",
-    "it": "4c817ac476de",
-    "es": "83528980afcd",
-    "pt": "3f4e3eec0718"
+    "en": "e895670240dd",
+    "de": "fec77b742c8c",
+    "fr": "4a0eaa4f87b5",
+    "it": "feca5a971928",
+    "es": "7e11adc45b99",
+    "pt": "54c9eec8d0e3"
   },
   "mesh.ts:meshMessages.repairWidth": {
     "en": "d0eaf83af60e",
@@ -4182,14 +4158,6 @@
     "it": "4d1564bc44ea",
     "es": "22b7879b2d40",
     "pt": "d97aac107369"
-  },
-  "mesh.ts:meshMessages.restoredAfterMesh": {
-    "en": "74960159b1ec",
-    "de": "0504f565ca67",
-    "fr": "65268e67e56d",
-    "it": "4b5fdff551b5",
-    "es": "8b1ad4fd0e5c",
-    "pt": "91a514cb60bb"
   },
   "mesh.ts:meshMessages.restoredNotMeshed": {
     "en": "109712b05238",
@@ -8927,14 +8895,6 @@
     "es": "8ed23c33e657",
     "pt": "1b3c9034fa8a"
   },
-  "shell.ts:shellMessages.removed": {
-    "en": "6b64fc47ff8f",
-    "de": "039f896ae987",
-    "fr": "7e82df23e222",
-    "it": "a72cc345730d",
-    "es": "c70b41e3b716",
-    "pt": "5df15517a489"
-  },
   "shell.ts:shellMessages.resizeHint": {
     "en": "00db3bd78d76",
     "de": "8f75e847848b",
@@ -8950,22 +8910,6 @@
     "it": "c2f11122d7f0",
     "es": "aa325583b8bf",
     "pt": "0a0c45ac1655"
-  },
-  "shell.ts:shellMessages.restore": {
-    "en": "018282d9180f",
-    "de": "28346cf3be80",
-    "fr": "54a9e63d5f4d",
-    "it": "86016d816c1d",
-    "es": "2ac2f3d759e9",
-    "pt": "2ac2f3d759e9"
-  },
-  "shell.ts:shellMessages.restoreItem": {
-    "en": "41e72e3cf2c6",
-    "de": "9ee69e7d61bf",
-    "fr": "cba179f61bc5",
-    "it": "483f816af0de",
-    "es": "586a889dba5c",
-    "pt": "586a889dba5c"
   },
   "shell.ts:shellMessages.section": {
     "en": "61835961adea",

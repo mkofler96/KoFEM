@@ -246,7 +246,7 @@ const pairs: Pair[] = [
   },
   {
     name: "Model tree delete button",
-    fg: ["tree", ".rowAction", "color"],
+    fg: ["tree", ".rowDelete", "color"],
     bg: "var(--hover)",
     min: 3,
   },
