@@ -114,6 +114,7 @@ impl FemError {
             | Self::Thickness { .. }
             | Self::Contact { .. }
             | Self::Plane { .. }
+            | Self::CrossSection { .. }
             | Self::ContactUnheld { .. }
             | Self::PartialHexTetInterface { .. }
             | Self::AxisymmetricNonPositive { .. }
