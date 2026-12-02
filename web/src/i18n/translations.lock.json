@@ -5767,14 +5767,6 @@
     "es": "a7b6b651af88",
     "pt": "920ffa9e90f7"
   },
-  "progress.ts:progressMessages.residual": {
-    "en": "b1d300146e1f",
-    "de": "95c864f89dca",
-    "fr": "a8d68e335ec2",
-    "it": "97aadbddff69",
-    "es": "97aadbddff69",
-    "pt": "3c25db39fea5"
-  },
   "progress.ts:progressMessages.showLogs": {
     "en": "0caa37ce32bf",
     "de": "5ee05c998147",
@@ -5814,38 +5806,6 @@
     "it": "c99a7c6bd1dc",
     "es": "883069080f66",
     "pt": "047922356c35"
-  },
-  "progress.ts:progressMessages.stepEdges": {
-    "en": "50f369bd700d",
-    "de": "f6ed9ab87089",
-    "fr": "715c212a4ec9",
-    "it": "e0f93fa9b510",
-    "es": "e8e663050cbe",
-    "pt": "907ca9f737bc"
-  },
-  "progress.ts:progressMessages.stepSize": {
-    "en": "ad093d8d2e3c",
-    "de": "a7f3f3748418",
-    "fr": "35700f70ccc0",
-    "it": "15ff843e3a26",
-    "es": "2e2eb6ae2636",
-    "pt": "7ddf301159ec"
-  },
-  "progress.ts:progressMessages.stepSurfaces": {
-    "en": "cf3061b4ff10",
-    "de": "294639c6a63c",
-    "fr": "e6e98e4143c6",
-    "it": "4312ab747bd7",
-    "es": "660c16d90e44",
-    "pt": "e6e98e4143c6"
-  },
-  "progress.ts:progressMessages.stepVolume": {
-    "en": "5adf50f072e9",
-    "de": "be908f7bef13",
-    "fr": "5adf50f072e9",
-    "it": "5adf50f072e9",
-    "es": "2a94beee3d33",
-    "pt": "5adf50f072e9"
   },
   "refusals.ts:refusalMessages.bodiesCanStill": {
     "en": "5df315107e4a",

@@ -9,10 +9,7 @@ import { progressMessages } from "../../i18n/messages/progress";
 import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "./Panel.module.css";
 
-// A run's log over the whole viewport (KOF-540). It is a modal <dialog>: the
-// app beneath stays mounted and untouched but inert, so keyboard focus cannot
-// reach it, and closing (the button or Escape) returns the user to the same
-// panel, scroll position and view.
+// KOF-540.
 export function LogOverlay({
   logs,
   onClose,
@@ -53,8 +50,6 @@ export function LogOverlay({
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
-  // Follow a log that is still growing. Its own scroll only: nothing beneath
-  // may move.
   useEffect(() => {
     const body = bodyRef.current;
     if (body) body.scrollTop = body.scrollHeight;

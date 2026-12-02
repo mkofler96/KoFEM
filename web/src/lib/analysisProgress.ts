@@ -1,17 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// How far a mesh or a solve has got, for the panel's progress card (KOF-540).
-// The worker streams a StageProgress for each stage it enters: Netgen's step
-// k of n, the start of a solve, the AMG preconditioner build, and CG's
-// residual every few iterations. Only the CG iterations give a percentage:
-// Netgen's steps and the preconditioner build are single calls that report
-// nothing until they end, so the card names them and animates without a
-// number. The engine restart after a mesh is the worker's engine status.
-//
-// Pure TypeScript, not Rust: it is the card's presentation of events the
-// worker already has, run on the main thread for the UI only.
-
 import type { StageProgress } from "../workers/solverTypes";
 
 // The CG percentage: the relative residual on a log scale, from the start
@@ -140,6 +129,10 @@ export function progressView(
         relativeResidual: stage.relativeResidual,
         tolerance: stage.tolerance,
       };
+    default: {
+      const unknown: never = stage;
+      throw new Error(`Unknown progress stage ${JSON.stringify(unknown)}`);
+    }
   }
 }
 

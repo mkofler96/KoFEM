@@ -163,7 +163,6 @@ export function useMesh() {
         sizes,
       });
       if (reply.kind === "overlaps") {
-        // The overlap card says what went wrong.
         dropRun();
         setMeshOverlaps(reply.overlaps);
         trackMeshFailed("geometry_defect", elapsed());

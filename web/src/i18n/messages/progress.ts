@@ -3,9 +3,6 @@
 
 import { defineMessages } from "../messages";
 
-// The progress card of a mesh or a solve (KOF-540) and its log overlay. A
-// percentage appears only while CG iterates; German and French write a space
-// before the per cent sign, as do Spanish typographic rules.
 export const progressMessages = defineMessages({
   meshingStep: {
     en: (step: number, steps: number) => `Meshing · step ${step} of ${steps}`,
@@ -18,39 +15,6 @@ export const progressMessages = defineMessages({
     es: (step: number, steps: number) => `Mallado · paso ${step} de ${steps}`,
     pt: (step: number, steps: number) =>
       `Gerando a malha · etapa ${step} de ${steps}`,
-  },
-  // What Netgen does in each step of its OCC pipeline.
-  stepSize: {
-    en: "mesh size from the CAD curvature",
-    de: "Netzgröße aus der CAD-Krümmung",
-    fr: "taille de maille d'après la courbure CAO",
-    it: "dimensione della mesh dalla curvatura CAD",
-    es: "tamaño de malla según la curvatura CAD",
-    pt: "tamanho da malha pela curvatura do CAD",
-  },
-  stepEdges: {
-    en: "edges",
-    de: "Kanten",
-    fr: "arêtes",
-    it: "spigoli",
-    es: "aristas",
-    pt: "arestas",
-  },
-  stepSurfaces: {
-    en: "surfaces",
-    de: "Flächen",
-    fr: "faces",
-    it: "facce",
-    es: "caras",
-    pt: "faces",
-  },
-  stepVolume: {
-    en: "volume",
-    de: "Volumen",
-    fr: "volume",
-    it: "volume",
-    es: "volumen",
-    pt: "volume",
   },
   engineRestarting: {
     en: "Restarting engine…",
@@ -97,17 +61,6 @@ export const progressMessages = defineMessages({
       `Resolviendo ${percent} % · iteración ${iteration}`,
     pt: (percent: number, iteration: number) =>
       `Resolvendo ${percent}% · iteração ${iteration}`,
-  },
-  // The relative residual against the target it stops at, both formatted.
-  residual: {
-    en: (residual: string, target: string) =>
-      `residual ${residual} → ${target}`,
-    de: (residual: string, target: string) =>
-      `Residuum ${residual} → ${target}`,
-    fr: (residual: string, target: string) => `résidu ${residual} → ${target}`,
-    it: (residual: string, target: string) => `residuo ${residual} → ${target}`,
-    es: (residual: string, target: string) => `residuo ${residual} → ${target}`,
-    pt: (residual: string, target: string) => `resíduo ${residual} → ${target}`,
   },
   done: {
     en: (seconds: string) => `Done in ${seconds} s`,

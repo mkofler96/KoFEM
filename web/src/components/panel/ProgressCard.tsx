@@ -17,17 +17,17 @@ import { statusMessages } from "../../i18n/messages/shell";
 import { LogOverlay } from "./LogOverlay";
 import styles from "./Panel.module.css";
 
-// The engine as the card sees it. A failed engine fails the run, which then
-// has no card.
-function engineState(phase: EnginePhase, wasReady: boolean): EngineState {
-  if (phase === "ready" || phase === "failed") return "ready";
+// Null for a failed engine: the run fails with it, and the panel says why.
+function engineState(
+  phase: EnginePhase,
+  wasReady: boolean,
+): EngineState | null {
+  if (phase === "failed") return null;
+  if (phase === "ready") return "ready";
   return wasReady ? "restarting" : "starting";
 }
 
-// How far the panel's mesh or solve has got (KOF-540): a bar per stage, named,
-// with a percentage only while CG iterates. Shown from the start of a run to
-// its end, where it says how long it took; a failed run leaves it to the
-// panel's error. "Show logs" opens the run's log over the whole viewport.
+// KOF-540.
 export function ProgressCard({
   channel,
   logs,
@@ -38,7 +38,8 @@ export function ProgressCard({
   const progress = useRunProgress(channel);
   const phase = useEngineStatus((s) => s.phase);
   const wasReady = useEngineStatus((s) => s.wasReady);
-  const view = progressView(progress, engineState(phase, wasReady));
+  const engine = engineState(phase, wasReady);
+  const view = engine === null ? null : progressView(progress, engine);
   const [logsOpen, setLogsOpen] = useState(false);
   const opener = useRef<HTMLButtonElement | null>(null);
   const text = useT(progressMessages);
@@ -49,12 +50,6 @@ export function ProgressCard({
 
   if (view === null) return null;
 
-  const stepNames = [
-    text.stepSize,
-    text.stepEdges,
-    text.stepSurfaces,
-    text.stepVolume,
-  ];
   const title = (v: ProgressView): string => {
     switch (v.kind) {
       case "starting":
@@ -78,19 +73,12 @@ export function ProgressCard({
             maximumFractionDigits: 1,
           }),
         );
+      default: {
+        const unknown: never = v;
+        throw new Error(`Unknown progress view ${JSON.stringify(unknown)}`);
+      }
     }
   };
-  // Netgen's step names belong to its four-step volume pipeline; the 2D
-  // mesh runs the first three.
-  const detail =
-    view.kind === "meshing"
-      ? (stepNames[view.step - 1] ?? null)
-      : view.kind === "iterating"
-        ? text.residual(
-            view.relativeResidual.toExponential(1),
-            view.tolerance.toExponential(0),
-          )
-        : null;
 
   return (
     <div
@@ -112,7 +100,6 @@ export function ProgressCard({
       </div>
       {view.kind !== "done" && <ProgressBar view={view} />}
       <div className={styles.progressFooter}>
-        <span className={styles.progressDetail}>{detail}</span>
         <button
           ref={opener}
           type="button"
@@ -135,8 +122,6 @@ export function ProgressCard({
   );
 }
 
-// Determinate only while CG counts; Netgen's step fills its quarter with
-// motion; every other stage moves without a number.
 function ProgressBar({ view }: { view: ProgressView }) {
   if (view.kind === "iterating" && view.percent !== null)
     return (
