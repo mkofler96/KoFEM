@@ -6,6 +6,7 @@ import { useModelStore } from "../../store/modelStore";
 import {
   ADD_REFINEMENT,
   addSelection,
+  isDrawnBoundaryKind,
   type AddKind,
   type TreeGroup,
   type TreeItemKind,
@@ -127,6 +128,34 @@ function DeleteButton({
   );
 }
 
+// The eye at a row's end: hides the body, or the support, load, tie, contact
+// or coupling, in the viewport and nowhere else.
+function EyeButton({
+  testId,
+  label,
+  hidden,
+  onClick,
+}: {
+  testId: string;
+  label: string;
+  hidden: boolean;
+  onClick: () => void;
+}) {
+  const text = useT(shellMessages);
+  return (
+    <button
+      className={`${styles.eye} ${hidden ? styles.eyeOff : ""}`}
+      data-testid={testId}
+      title={hidden ? text.show : text.hide}
+      aria-label={hidden ? text.showItem(label) : text.hideItem(label)}
+      aria-pressed={hidden}
+      onClick={onClick}
+    >
+      {hidden ? EYE_OFF_ICON : EYE_ICON}
+    </button>
+  );
+}
+
 // Vertical model tree: collapsible dividers (Geometry, Materials, …), each
 // listing the objects it holds and a "+ Add" entry. Picking
 // an entry opens its editor in the properties panel on the right.
@@ -138,6 +167,10 @@ export function ModelTree() {
     (s) => s.setHighlightInterfaceId,
   );
   const hiddenBodyIds = useModelStore((s) => s.hiddenBodyIds);
+  const hiddenBoundary = useModelStore((s) => s.hiddenBoundary);
+  const toggleBoundaryVisibility = useModelStore(
+    (s) => s.toggleBoundaryVisibility,
+  );
   const properties = useModelStore((s) => s.properties);
   const suppressedIds = new Set(
     properties.filter((p) => p.suppressed).map((p) => p.id),
@@ -211,8 +244,8 @@ export function ModelTree() {
     detail?: string;
     onHover?: (on: boolean) => void;
     dimmed?: boolean;
-    // A control at the row's end (the body eye) — a sibling of the entry
-    // button, since a button may not contain another.
+    // Controls at the row's end (an eye, a delete cross) — siblings of the
+    // entry button, since a button may not contain another.
     trailing?: ReactNode;
     // A region under its body: indented.
     nested?: boolean;
@@ -276,16 +309,28 @@ export function ModelTree() {
                   const isBody = solids.length > 0;
                   const isInterface = item.kind === "interface";
                   const inactive = item.inactive === true;
-                  const hidden =
-                    isBody && solids.every((s) => hiddenBodyIds.includes(s));
+                  const kind = item.kind;
+                  const drawnBoundary = isDrawnBoundaryKind(kind);
+                  const hidden = drawnBoundary
+                    ? hiddenBoundary[kind].includes(item.id)
+                    : isBody && solids.every((s) => hiddenBodyIds.includes(s));
                   // Suppressed: as good as deleted, so no eye — it is brought
                   // back from its panel (Suppressed), not shown.
                   const suppressed =
                     isBody && solids.every((s) => suppressedIds.has(s));
+                  // What the row's eye toggles; null: the row has no eye.
+                  const onToggleVisibility = drawnBoundary
+                    ? () => toggleBoundaryVisibility(kind, item.id)
+                    : isBody && !suppressed
+                      ? () =>
+                          solids.length === 1
+                            ? toggleBodyVisibility(solids[0])
+                            : setBodiesHidden(solids, !hidden)
+                      : null;
                   return entry({
                     key: `${item.kind}:${item.id}`,
                     rowClass: isDeletable(item.kind)
-                      ? styles.rowWithDelete
+                      ? `${styles.rowWithDelete} ${drawnBoundary ? styles.rowWithEye : ""}`
                       : rowClass,
                     active: isItem(id, item.kind, item.id),
                     testId: `tree-${item.kind}-${item.id}`,
@@ -318,40 +363,28 @@ export function ModelTree() {
                     detail: suppressed ? text.suppressed : item.detail,
                     dimmed: hidden || suppressed || inactive,
                     nested: item.nested,
-                    trailing: isDeletable(item.kind) ? (
-                      <DeleteButton
-                        testId={`tree-delete-${item.kind}-${item.id}`}
-                        label={item.label}
-                        onClick={() => {
-                          const kind = item.kind;
-                          if (isDeletable(kind))
-                            requestDelete(item.label, () =>
-                              deleteItem(kind, item.id),
-                            );
-                        }}
-                      />
-                    ) : (
-                      isBody &&
-                      !suppressed && (
-                        <button
-                          className={`${styles.eye} ${hidden ? styles.eyeOff : ""}`}
-                          data-testid={`tree-eye-${item.kind}-${item.id}`}
-                          title={hidden ? text.show : text.hide}
-                          aria-label={
-                            hidden
-                              ? text.showItem(item.label)
-                              : text.hideItem(item.label)
-                          }
-                          aria-pressed={hidden}
-                          onClick={() =>
-                            solids.length === 1
-                              ? toggleBodyVisibility(solids[0])
-                              : setBodiesHidden(solids, !hidden)
-                          }
-                        >
-                          {hidden ? EYE_OFF_ICON : EYE_ICON}
-                        </button>
-                      )
+                    trailing: (
+                      <>
+                        {isDeletable(kind) && (
+                          <DeleteButton
+                            testId={`tree-delete-${kind}-${item.id}`}
+                            label={item.label}
+                            onClick={() =>
+                              requestDelete(item.label, () =>
+                                deleteItem(kind, item.id),
+                              )
+                            }
+                          />
+                        )}
+                        {onToggleVisibility && (
+                          <EyeButton
+                            testId={`tree-eye-${kind}-${item.id}`}
+                            label={item.label}
+                            hidden={hidden}
+                            onClick={onToggleVisibility}
+                          />
+                        )}
+                      </>
                     ),
                   });
                 })}

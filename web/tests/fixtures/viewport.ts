@@ -158,6 +158,21 @@ export async function drawnPositions(
 }
 
 /**
+ * How many visible objects named `name` the viewport draws, once it has
+ * settled: a support's cones, a load's arrows, a tie's links.
+ */
+export async function drawnObjects(page: Page, name: string): Promise<number> {
+  await settleViewport(page);
+  return page.evaluate(
+    (target) =>
+      (window as unknown as ViewportWindow).__kofemViewport.drawnObjects(
+        target,
+      ),
+    name,
+  );
+}
+
+/**
  * How many line segments the viewport draws in its visible objects named
  * `name`, once it has settled — what an edge highlight shows on screen.
  */

@@ -9,6 +9,7 @@
 
 import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { useShownGroups } from "../../hooks/useShownGroups";
 import type { BcFaceEntry } from "../../store/modelStore";
 import type { BoundaryMeshTopo, Vec3 } from "../../lib/facePick";
 import { buildEdgePositions, buildFacePositions } from "./useMeshTopology";
@@ -83,8 +84,8 @@ export function BcFaceHighlights({
   showResult,
 }: BcFaceHighlightsProps) {
   const pickTargetGroupId = useModelStore((s) => s.pickTargetGroupId);
-  const bcGroups = useModelStore((s) => s.bcGroups);
-  const loadGroups = useModelStore((s) => s.loadGroups);
+  const bcGroups = useShownGroups("bc");
+  const loadGroups = useShownGroups("load");
   const treeTarget = useModelStore((s) => s.treeSelection.target);
   const openBcId =
     treeTarget.type === "item" && treeTarget.kind === "bc"
@@ -126,6 +127,7 @@ export function BcFaceHighlights({
       {bcFaceHighlights?.map((h) => (
         <FaceOverlay
           key={`bc-face-${h.groupId}-${h.faceId}`}
+          name="bc-face"
           positions={h.positions}
           color="#dc2626"
           opacity={pickTargetGroupId === h.groupId ? 0.45 : 0.25}
@@ -137,6 +139,7 @@ export function BcFaceHighlights({
       {loadFaceHighlights?.map((h) => (
         <FaceOverlay
           key={`load-face-${h.groupId}-${h.faceId}`}
+          name="load-face"
           positions={h.positions}
           color="#d97706"
           opacity={pickTargetGroupId === h.groupId ? 0.45 : 0.25}

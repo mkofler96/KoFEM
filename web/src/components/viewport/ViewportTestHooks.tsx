@@ -35,6 +35,9 @@ export interface ViewportHooks {
   // frame. The test fixtures await it before they project a point or click, so
   // no test depends on how long the viewport takes to catch up.
   settled(): Promise<void>;
+  // How many visible objects are named `name`: one per support cone, load
+  // arrow or overlay a boundary condition draws (BoundaryConditionLayer).
+  drawnObjects(name: string): number;
   // How many line segments the visible objects named `name` draw, read from
   // their `userData.segments` — an edge highlight's polyline (EdgeOverlay).
   drawnSegments(name: string): number;
@@ -109,6 +112,13 @@ export function ViewportTestHooks() {
         // settled() draws nothing itself: a test may call it hundreds of
         // times.
         return viewSettled(get);
+      },
+      drawnObjects(name) {
+        let count = 0;
+        scene.traverseVisible((object) => {
+          if (object.name === name) count++;
+        });
+        return count;
       },
       drawnSegments(name) {
         let total = 0;

@@ -9,6 +9,7 @@
 
 import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { useShownGroups } from "../../hooks/useShownGroups";
 import { useReferencePointPick } from "./useFacePick";
 import { buildFacePositions } from "./useMeshTopology";
 import type { MeshTopology } from "./useMeshTopology";
@@ -34,7 +35,7 @@ export function CouplingOverlay({
 }: CouplingOverlayProps) {
   const selectedFace = useModelStore((s) => s.selectedFace);
   const pendingFaces = useModelStore((s) => s.pendingFaces);
-  const couplingGroups = useModelStore((s) => s.couplingGroups);
+  const couplingGroups = useShownGroups("coupling");
   const couplingDraft = useModelStore((s) => s.couplingDraft);
   // Set only while a BC or load is being picked in point mode — see
   // useReferencePointPick. When it is, the markers are click targets and are
@@ -132,6 +133,7 @@ export function CouplingOverlay({
       {couplingFaceHighlights?.map((highlight) => (
         <FaceOverlay
           key={highlight.key}
+          name="coupling-surface"
           positions={highlight.positions}
           color={COUPLING_COLOR}
           opacity={0.3}
@@ -142,7 +144,7 @@ export function CouplingOverlay({
       {/* Coupling spiders — a line from the reference point to every node it
           couples, and a sphere at the point itself */}
       {couplingSpiders.map((spider) => (
-        <group key={`coupling-spider-${spider.id}`}>
+        <group key={`coupling-spider-${spider.id}`} name="coupling-spider">
           {spider.positions.length > 0 && (
             <lineSegments
               // skipcq: JS-0455 -- typed React Three Fiber property

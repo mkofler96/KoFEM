@@ -10,6 +10,7 @@
 
 import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { useShownGroups } from "../../hooks/useShownGroups";
 import { useTiePairs } from "../../hooks/useTiePairs";
 import { buildFacePositions } from "./useMeshTopology";
 import type { MeshTopology } from "./useMeshTopology";
@@ -26,10 +27,18 @@ interface TieOverlayProps {
 }
 
 export function TieOverlay({ topology, showResult }: TieOverlayProps) {
-  const tieGroups = useModelStore((s) => s.tieGroups);
+  const tieGroups = useShownGroups("tie");
   const pickMode = useModelStore((s) => s.pickMode);
   const tieDraft = useModelStore((s) => s.tieDraft);
-  const { pairs: tiePairs, constraints: tieConstraints } = useTiePairs();
+  const { links } = useTiePairs();
+  const { tiePairs, tieConstraints } = useMemo(() => {
+    const shownIds = new Set(tieGroups.map((group) => group.id));
+    const shown = links.filter((link) => shownIds.has(link.tieId));
+    return {
+      tiePairs: shown.flatMap((link) => link.pairs),
+      tieConstraints: shown.flatMap((link) => link.constraints),
+    };
+  }, [links, tieGroups]);
   const { nodeMap, modelSize, boundaryMeshTopo } = topology;
 
   // Tie face highlights — the two surfaces of every committed connection, side
@@ -119,6 +128,7 @@ export function TieOverlay({ topology, showResult }: TieOverlayProps) {
       {tieFaceHighlights?.map((highlight) => (
         <FaceOverlay
           key={highlight.key}
+          name="tie-surface"
           positions={highlight.positions}
           color={highlight.side === "a" ? TIE_COLOR_A : TIE_COLOR_B}
           opacity={0.3}
@@ -130,7 +140,7 @@ export function TieOverlay({ topology, showResult }: TieOverlayProps) {
           at each tied node, so the contact patch a connection produced is
           visible */}
       {tieLinks && (
-        <group>
+        <group name="tie-links">
           <lineSegments
             // skipcq: JS-0455 -- typed React Three Fiber property
             renderOrder={4}
