@@ -120,6 +120,16 @@
   color: var(--accent);
 }
 
+/* Every row's marker sits in a 14 px box, the size of the boundary
+   symbols, so the labels line up across the tree. */
+.marker {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
 .swatch,
 .kindDot,
 .viewMark {
@@ -141,31 +151,6 @@
 
 .nodeActive .viewMark {
   border-color: var(--accent);
-}
-
-/* Same hues as the BC / load / tie / coupling dots in the panel. */
-.kindBc {
-  background: #ef4444;
-}
-
-.kindLoad {
-  background: #f59e0b;
-}
-
-.kindTie {
-  background: #7c3aed;
-}
-
-.kindContact {
-  background: #ea580c;
-}
-
-.kindCoupling {
-  background: #059669;
-}
-
-.kindInterface {
-  background: #0891b2;
 }
 
 .addIcon {
@@ -218,8 +203,7 @@
 /* A hidden body, support or load stays listed, greyed out, so it can be
    shown again. */
 .nodeDimmed .label,
-.nodeDimmed .swatch,
-.nodeDimmed .kindDot {
+.nodeDimmed .marker {
   opacity: 0.45;
 }
 
@@ -229,7 +213,7 @@
 }
 
 /* A body's regions hang off a line from under the body's marker, branching
-   to each region (├ └). The body marker's centre sits 25px into the row. */
+   to each region (├ └). The body marker's centre sits 28px into the row. */
 .regionRow,
 .bodyWithRegions {
   position: relative;
@@ -240,7 +224,7 @@
 .bodyWithRegions::after {
   content: "";
   position: absolute;
-  left: 25px;
+  left: 28px;
   pointer-events: none;
   border-color: var(--border-2);
   border-style: solid;

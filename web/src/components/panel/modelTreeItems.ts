@@ -19,6 +19,8 @@ import {
 } from "../../lib/interfaces";
 import { bodyGroups, solidName } from "../../lib/regions";
 import { listRefinements } from "../../lib/refinements";
+import { boundarySymbol, type BoundarySymbol } from "../../lib/boundarySymbols";
+import { loadKind } from "../../store/boundaryGroups";
 import {
   addSelection,
   MESH_ITEM_ID,
@@ -36,6 +38,8 @@ export interface TreeItem {
   label: string;
   // Swatch colour (bodies and materials carry their material's colour).
   color?: string;
+  // Boundary conditions rows: the symbol of their kind (KOF-537).
+  symbol?: BoundarySymbol;
   // Muted text at the row's end (the mesh's node count, or that it is out of
   // date).
   detail?: string;
@@ -183,26 +187,31 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
           kind: "bc" as const,
           id: g.id,
           label: g.name,
+          symbol: boundarySymbol({ kind: "bc" }),
         })),
         ...loadGroups.map((g) => ({
           kind: "load" as const,
           id: g.id,
           label: g.name,
+          symbol: boundarySymbol({ kind: "load", load: loadKind(g) }),
         })),
         ...tieGroups.map((g) => ({
           kind: "tie" as const,
           id: g.id,
           label: g.name,
+          symbol: boundarySymbol({ kind: "tie" }),
         })),
         ...contactGroups.map((g) => ({
           kind: "contact" as const,
           id: g.id,
           label: g.name,
+          symbol: boundarySymbol({ kind: "contact" }),
         })),
         ...couplingGroups.map((g) => ({
           kind: "coupling" as const,
           id: g.id,
           label: g.name,
+          symbol: boundarySymbol({ kind: "coupling" }),
         })),
         // The one temperature change of the model, when it has one.
         ...(temperature
@@ -211,6 +220,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
                 kind: "temperature" as const,
                 id: TEMPERATURE_ITEM_ID,
                 label: text.temperatureChange,
+                symbol: boundarySymbol({ kind: "temperature" }),
                 detail: `ΔT = ${temperature.formula}`,
               },
             ]
@@ -227,6 +237,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
               kind: "interface" as const,
               id: i.id,
               label: interfaceLabel(i, properties),
+              symbol: boundarySymbol({ kind: "interface" }),
               detail: active ? { bonded: text.bonded }[i.type] : text.inactive,
               inactive: !active,
             };

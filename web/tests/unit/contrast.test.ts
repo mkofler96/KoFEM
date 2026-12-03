@@ -18,6 +18,7 @@ const sheets = {
   tokens: "src/styles/solver-tokens.css",
   panel: "src/components/panel/Panel.module.css",
   tree: "src/components/panel/ModelTree.module.css",
+  symbols: "src/components/panel/BoundarySymbol.module.css",
   study: "src/components/panel/RefinementStudy.module.css",
   chart: "src/components/viewport/StudyChart.module.css",
   start: "src/components/viewport/StartScreen.module.css",
@@ -309,6 +310,34 @@ describe("solver contrast (WCAG AA)", () => {
       const bg = typeof pair.bg === "string" ? pair.bg : declared(...pair.bg);
       expect(contrast(fg, bg)).toBeGreaterThanOrEqual(pair.min);
     });
+  }
+
+  // KOF-537: the kind symbols in the model tree and on the panel's card
+  // headers are graphics people need to tell a kind by (1.4.11, 3:1). The
+  // load colour is #d97706, not the #f59e0b of the old dot (2.2:1).
+  const symbolSurfaces: [string, Ref][] = [
+    ["the model tree", treeSurface],
+    ["a panel card header", ["panel", ".bcGroupHeader", "background"]],
+  ];
+  for (const hue of [
+    "support",
+    "load",
+    "tie",
+    "contact",
+    "coupling",
+    "temperature",
+    "interface",
+  ]) {
+    for (const [where, surface] of symbolSurfaces) {
+      test(`the ${hue} symbol reaches 3:1 on ${where}`, () => {
+        expect(
+          contrast(
+            declared("symbols", `.${hue}`, "color"),
+            declared(...surface),
+          ),
+        ).toBeGreaterThanOrEqual(3);
+      });
+    }
   }
 
   // Every surface a panel row or field sits on, plain, hovered or selected.

@@ -13,6 +13,7 @@ import {
 } from "../../store/viewSlice";
 import { useTreeItems } from "./modelTreeItems";
 import { EYE_ICON, EYE_OFF_ICON } from "./bodyIcons";
+import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
 import { requestDelete } from "../../store/confirmDelete";
 import { useT } from "../../i18n/useLocale";
 import { shellMessages } from "../../i18n/messages/shell";
@@ -42,15 +43,6 @@ export function treeGroupLabel(text: ShellText, group: TreeGroup): string {
     results: text.groupResults,
   }[group];
 }
-
-const KIND_DOT: Partial<Record<TreeItemKind, string>> = {
-  bc: styles.kindBc,
-  load: styles.kindLoad,
-  tie: styles.kindTie,
-  contact: styles.kindContact,
-  coupling: styles.kindCoupling,
-  interface: styles.kindInterface,
-};
 
 // Boundary objects the user made, so the tree offers to delete them on hover
 // (KOF-423). Interfaces come from the geometry and stay.
@@ -266,7 +258,7 @@ export function ModelTree() {
           data-testid={testId}
           onClick={onClick}
         >
-          {marker}
+          <span className={styles.marker}>{marker}</span>
           <span className={styles.label}>{label}</span>
           {detail && <span className={styles.detail}>{detail}</span>}
         </button>
@@ -344,12 +336,12 @@ export function ModelTree() {
                         className={styles.swatch}
                         style={{ background: item.color }}
                       />
+                    ) : item.symbol ? (
+                      <BoundarySymbolIcon symbol={item.symbol} />
                     ) : SQUARE_KINDS.includes(item.kind) ? (
                       <span className={styles.viewMark} />
                     ) : (
-                      <span
-                        className={`${styles.kindDot} ${KIND_DOT[item.kind] ?? ""}`}
-                      />
+                      <span className={styles.kindDot} />
                     ),
                     label: item.label,
                     // Hovering a single-solid body or a region highlights it in

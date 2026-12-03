@@ -1,0 +1,38 @@
+/* Kind symbols of the Boundary conditions rows (KOF-537), drawn in
+   currentColor: the colour of each kind, the same as the viewport's. */
+
+.symbol {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: block;
+  overflow: visible;
+}
+
+.support {
+  color: #ef4444;
+}
+
+.load {
+  color: #d97706;
+}
+
+.tie {
+  color: #7c3aed;
+}
+
+.contact {
+  color: #ea580c;
+}
+
+.coupling {
+  color: #059669;
+}
+
+.temperature {
+  color: var(--muted-2);
+}
+
+.interface {
+  color: #0891b2;
+}
