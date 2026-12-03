@@ -2,16 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { ReactNode } from "react";
-import {
-  SYMBOL_HUE,
-  type BoundarySymbol,
-  type SymbolHue,
-} from "../../lib/boundarySymbols";
 import styles from "./BoundarySymbol.module.css";
 
-// 16 × 16 line symbols in currentColor, drawn at 14 px (KOF-537). Shapes from
-// the decision prototype on KOF-537: support triangle over a hatched ground,
-// load arrows onto a surface, a curved moment arrow, and so on.
+export type BoundarySymbol =
+  | "support"
+  | "force"
+  | "moment"
+  | "pressure"
+  | "tie"
+  | "contact"
+  | "coupling"
+  | "temperature"
+  | "interface";
+
 const PATHS: Record<BoundarySymbol, ReactNode> = {
   support: (
     <>
@@ -124,9 +127,11 @@ const PATHS: Record<BoundarySymbol, ReactNode> = {
   ),
 };
 
-const HUE_CLASS: Record<SymbolHue, string> = {
+const SYMBOL_CLASS: Record<BoundarySymbol, string> = {
   support: styles.support,
-  load: styles.load,
+  force: styles.load,
+  moment: styles.load,
+  pressure: styles.load,
   tie: styles.tie,
   contact: styles.contact,
   coupling: styles.coupling,
@@ -134,13 +139,11 @@ const HUE_CLASS: Record<SymbolHue, string> = {
   interface: styles.interface,
 };
 
-// Hidden from assistive technology: it always stands next to the row's or
-// card's name.
 export function BoundarySymbolIcon({ symbol }: { symbol: BoundarySymbol }) {
   return (
     <svg
       viewBox="0 0 16 16"
-      className={`${styles.symbol} ${HUE_CLASS[SYMBOL_HUE[symbol]]}`}
+      className={`${styles.symbol} ${SYMBOL_CLASS[symbol]}`}
       fill="none"
       stroke="currentColor"
       strokeLinecap="round"

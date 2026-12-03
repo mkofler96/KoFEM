@@ -1,6 +1,3 @@
-/* Kind symbols of the Boundary conditions rows (KOF-537), drawn in
-   currentColor: the colour of each kind, the same as the viewport's. */
-
 .symbol {
   width: 14px;
   height: 14px;
@@ -14,7 +11,7 @@
 }
 
 .load {
-  color: #d97706;
+  color: #b45309;
 }
 
 .tie {

@@ -7,8 +7,7 @@ import type { SummaryText } from "../../lib/groupSummary";
 import { requestDelete } from "../../store/confirmDelete";
 import { useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
-import type { BoundarySymbol } from "../../lib/boundarySymbols";
-import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
+import { BoundarySymbolIcon, type BoundarySymbol } from "./BoundarySymbolIcon";
 import styles from "./Panel.module.css";
 
 // One entry in the BC / load group list: name + summary header with the

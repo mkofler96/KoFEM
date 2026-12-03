@@ -312,34 +312,6 @@ describe("solver contrast (WCAG AA)", () => {
     });
   }
 
-  // KOF-537: the kind symbols in the model tree and on the panel's card
-  // headers are graphics people need to tell a kind by (1.4.11, 3:1). The
-  // load colour is #d97706, not the #f59e0b of the old dot (2.2:1).
-  const symbolSurfaces: [string, Ref][] = [
-    ["the model tree", treeSurface],
-    ["a panel card header", ["panel", ".bcGroupHeader", "background"]],
-  ];
-  for (const hue of [
-    "support",
-    "load",
-    "tie",
-    "contact",
-    "coupling",
-    "temperature",
-    "interface",
-  ]) {
-    for (const [where, surface] of symbolSurfaces) {
-      test(`the ${hue} symbol reaches 3:1 on ${where}`, () => {
-        expect(
-          contrast(
-            declared("symbols", `.${hue}`, "color"),
-            declared(...surface),
-          ),
-        ).toBeGreaterThanOrEqual(3);
-      });
-    }
-  }
-
   // Every surface a panel row or field sits on, plain, hovered or selected.
   const surfaces = [
     "--surface",
@@ -360,5 +332,21 @@ describe("solver contrast (WCAG AA)", () => {
         contrast("var(--muted-2)", `var(${surface})`),
       ).toBeGreaterThanOrEqual(3);
     });
+    // KOF-537: the symbol tells the kind of a boundary row (1.4.11).
+    for (const kind of [
+      "support",
+      "load",
+      "tie",
+      "contact",
+      "coupling",
+      "temperature",
+      "interface",
+    ]) {
+      test(`the ${kind} symbol reaches 3:1 on ${surface}`, () => {
+        expect(
+          contrast(declared("symbols", `.${kind}`, "color"), `var(${surface})`),
+        ).toBeGreaterThanOrEqual(3);
+      });
+    }
   }
 });
