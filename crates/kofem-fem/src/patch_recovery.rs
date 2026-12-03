@@ -64,7 +64,7 @@ use crate::shell::normals::FEATURE_ANGLE_DEG;
 
 /// An element field at the nodes. `values` holds one value per element, taken
 /// at its centroid, tetrahedra first, then hexahedra, then triangles. A node
-/// no element uses has no value: NaN (see the module documentation).
+/// no element uses is NaN (see the module documentation).
 ///
 /// # Errors
 /// [`FemError::StatisticsInput`] for the element checks of

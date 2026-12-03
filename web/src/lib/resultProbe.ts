@@ -213,7 +213,7 @@ export interface ExtremeReading {
 // The min/max probes: the nodes where the plotted field is lowest and highest
 // (the first such node on a tie). Over every node with a value, like the
 // legend range and the panel's Min and max rows, so the probes show the same
-// numbers; a node no element uses has no stress (hasNodalValue).
+// numbers.
 export function fieldExtremes(
   model: ProbeModel,
   field: ResultType,
@@ -299,13 +299,6 @@ export function readProbes(
       if (!best) throw new Error(tr(resultsMessages).probeFaceGone);
       const { at, weights, corners } = best;
       const [i, j, k] = corners;
-      // A surface triangle's corners belong to an element, so each has a
-      // value; one without is a broken field, not a 0 to blend in.
-      for (const corner of corners)
-        if (!hasNodalValue(nodal(corner)))
-          throw new Error(
-            tr(resultsMessages).probeNodeNoValue(nodes[corner].id),
-          );
       return {
         kind: "value",
         at,

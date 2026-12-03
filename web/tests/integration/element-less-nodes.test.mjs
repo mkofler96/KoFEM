@@ -250,4 +250,21 @@ describe("a coupling's reference point in the plotted field", () => {
     expect(outcome.kind).toBe("compare");
     expect(outcome.fe).toBeCloseTo(31, 9);
   });
+
+  test("is the only node a plotted field may leave without a value", () => {
+    // A NaN at a node an element uses is a broken result, not a node without
+    // a value: the field is refused where it is built, so no reader skips it.
+    const broken = Float64Array.from(result.displacements);
+    broken[0] = NaN;
+    expect(() =>
+      nodalResultValues(
+        { ...result, displacements: broken },
+        "Displacement (magnitude)",
+        nodes,
+        elements,
+        properties,
+        "middle",
+      ),
+    ).toThrow(/node 1/);
+  });
 });

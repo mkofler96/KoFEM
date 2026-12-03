@@ -219,8 +219,7 @@ pub(crate) fn check_elements(elements: &ElementMesh<'_>) -> Result<usize, FemErr
     Ok(node_count)
 }
 
-/// Whether an element uses each node: only such a node has a value in a field
-/// recovered from the elements ([`nodal_recovery`]).
+/// Whether an element uses each node.
 ///
 /// # Errors
 /// The element checks of [`nodal_percentiles`].
@@ -284,8 +283,7 @@ fn check_quantiles(quantiles: &[f64]) -> Result<(), FemError> {
 /// The `quantiles` (each in [0, 1]) of `values` weighted by `weights` (one
 /// per value, each a share of volume), in the order asked: the q-quantile is
 /// the lowest value with at least the share q of the total weight at or
-/// below it. A value of weight zero is left out, and only there may a value
-/// be NaN: a node no element uses has no recovered value
+/// below it. A value of weight zero is left out and may be NaN
 /// ([`crate::nodal_recovery`]).
 ///
 /// # Errors

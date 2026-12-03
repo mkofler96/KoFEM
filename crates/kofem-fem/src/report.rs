@@ -71,9 +71,9 @@ pub fn percentile(values: &[f64], percent: f64) -> Result<f64, FemError> {
 }
 
 /// The report's numbers from the nodal displacements (x, y, z per node) and
-/// the nodal von Mises stress, over the model's `elements`. A node no element
-/// uses has no recovered stress (NaN, [`crate::nodal_recovery`]): the stress
-/// numbers leave it out. A node an element uses must have one.
+/// the nodal von Mises stress, over the model's `elements`. The stress numbers
+/// leave out a node no element uses, which may be NaN
+/// ([`crate::nodal_recovery`]).
 ///
 /// # Errors
 /// [`FemError::StatisticsInput`] for the element checks of

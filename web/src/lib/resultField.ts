@@ -190,10 +190,6 @@ export function resultFraction(
   return Math.min(1, Math.max(0, (value - min) / span));
 }
 
-// Whether a node has a value in a plotted field. A node no element uses (a
-// coupling's reference point) has no recovered stress: the Rust module gives
-// it NaN (kofem_fem::nodal_recovery, KOF-565), and every fold over a nodal
-// field skips it through this test rather than read it as a number.
 export function hasNodalValue(value: number): boolean {
   return !Number.isNaN(value);
 }
@@ -215,10 +211,45 @@ export function nodalRange(values: Float64Array): ResultRange {
 // The plotted field per node, in node order: a displacement component or
 // magnitude, or the recovered von Mises stress. The result surface's
 // colours, the legend's range and the section cut all read it, so they cannot
-// disagree. A stress field has no value (NaN, hasNodalValue) at a node no
-// element uses. Null when von Mises is requested and the result carries none.
-// The Rust module must be loaded first (loadFemModule) for the stress fields.
+// disagree. A stress field has no value (NaN) at a node no element uses
+// (kofem_fem::nodal_recovery); a NaN at any other node is refused here, so a
+// reader that skips one (hasNodalValue) skips only such a node. Null when von
+// Mises is requested and the result carries none. The Rust module must be
+// loaded first (loadFemModule) for the stress fields.
 export function nodalResultValues(
+  result: SolverResult,
+  resultType: ResultType,
+  nodes: Node[],
+  elements: Element[],
+  properties: Property[],
+  surface: ShellSurface,
+): Float64Array | null {
+  const values = plottedValues(
+    result,
+    resultType,
+    nodes,
+    elements,
+    properties,
+    surface,
+  );
+  if (values === null) return null;
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  for (const element of elements)
+    for (const id of element.nodeIds) {
+      const i = index.get(id);
+      if (i === undefined)
+        throw new Error(
+          `element ${element.id} uses node ${id}, which the mesh does not have`,
+        );
+      if (!hasNodalValue(values[i]))
+        throw new Error(
+          `the plotted field has no value at node ${id}, which element ${element.id} uses — the result is broken`,
+        );
+    }
+  return values;
+}
+
+function plottedValues(
   result: SolverResult,
   resultType: ResultType,
   nodes: Node[],

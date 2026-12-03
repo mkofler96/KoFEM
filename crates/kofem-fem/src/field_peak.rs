@@ -164,8 +164,7 @@ fn check_input(input: &PeakInput<'_>) -> Result<(), FemError> {
     Ok(())
 }
 
-/// Whether an element or a shell facet uses each node. Only a node no element
-/// uses may have no value (NaN, [`crate::nodal_recovery`]).
+/// Whether an element or a shell facet uses each node.
 fn used_nodes(input: &PeakInput<'_>, node_count: usize) -> Vec<bool> {
     let mut used = vec![false; node_count];
     for &node in input.element_nodes.iter().chain(input.shell_triangles) {
@@ -250,7 +249,7 @@ fn neighbourhood(node: u32, element_nodes: &[u32], element_offsets: &[u32]) -> H
 
 /// The node where `input.values` is largest, its coordinates, and the
 /// idealised groups that hold it or a node it shares an element with. A node
-/// no element uses may have no value (NaN): it is left out.
+/// no element uses may be NaN ([`crate::nodal_recovery`]) and is left out.
 ///
 /// # Errors
 /// [`FemError::StatisticsInput`] for a field without nodes, coordinates not in

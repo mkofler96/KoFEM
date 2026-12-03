@@ -12,8 +12,7 @@ use crate::to_js;
 /// The report's numbers from the nodal displacements (x, y, z per node) and
 /// the nodal von Mises stress the app draws, over the model's elements (the
 /// mesh arrays of `nodalPercentiles`): `[max |u|, its node index, max von
-/// Mises, 99th-percentile von Mises]`. A node no element uses has no stress
-/// (NaN) and is left out.
+/// Mises, 99th-percentile von Mises]`.
 ///
 /// # Errors
 /// The checks of [`kofem_fem::report_stats`].

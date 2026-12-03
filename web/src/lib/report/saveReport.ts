@@ -31,8 +31,7 @@ import { reportMessages } from "../../i18n/messages/report";
 import { resultFieldMessages } from "../../i18n/messages/results";
 import { downloadName } from "../downloadName";
 
-// The report's numbers from the nodal fields the app draws, over the nodes the
-// elements use: a node without one has no stress (KOF-565).
+// The report's numbers from the nodal fields the app draws.
 function stats(
   displacements: Float64Array,
   vonMises: Float64Array,
