@@ -131,8 +131,11 @@ pub(crate) fn find_corners(
             touching: [HashSet::new(), HashSet::new()],
         })
         .collect();
+    // Two planar walls cross along one line, so a pair the kept faces already
+    // share an edge on is that corner; touching as well happens only where
+    // the two walls' slabs overlap whole (a block read as two walls).
     for (&(first, second), edge) in touching.iter() {
-        if first > second {
+        if first > second || shared.contains_key(&(first, second)) {
             continue;
         }
         let Some(back) = touching.get(&(second, first)) else {
@@ -429,4 +432,83 @@ pub(crate) fn split_triangle(
         );
     }
     done
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeSet, HashMap};
+
+    use super::{find_corners, NodeWalls};
+    use crate::geometry::{OrderedMap, Vec3};
+    use crate::walls::{FaceProp, Wall};
+
+    fn wall(keep: i32, partner: i32, normal: Vec3) -> Wall {
+        Wall {
+            keep,
+            normal,
+            thickness: 20.0,
+            body: 1,
+            curved: false,
+            partner,
+        }
+    }
+
+    fn face(id: i32, normal: Vec3, centroid: Vec3) -> FaceProp {
+        FaceProp {
+            id,
+            area: 800.0,
+            body: Some(1),
+            flat: 1.0,
+            normal,
+            centroid,
+            min: [0.0; 3],
+            max: [40.0, 20.0, 20.0],
+        }
+    }
+
+    /// A 40 × 20 × 20 block read as two 20 mm walls: the y-slab keeps face 2
+    /// (y = 0, partner 3) and the z-slab keeps face 4 (z = 0, partner 5). The
+    /// kept faces share the edge y = z = 0, and each also meets the other's
+    /// inner face, along y = 0, z = 20 and along y = 20, z = 0. Both the shared
+    /// and the touching search find the pair; it is one corner (KOF-559).
+    #[test]
+    fn one_corner_per_wall_pair() {
+        let vertices: Vec<Vec3> = vec![
+            [0.0, 0.0, 0.0],
+            [40.0, 0.0, 0.0],
+            [0.0, 0.0, 20.0],
+            [40.0, 0.0, 20.0],
+            [0.0, 20.0, 0.0],
+            [40.0, 20.0, 0.0],
+        ];
+        let mut walls_of_node: OrderedMap<usize, BTreeSet<i32>> = OrderedMap::new();
+        let mut inner_walls_of_node: HashMap<usize, BTreeSet<i32>> = HashMap::new();
+        for node in [0, 1] {
+            walls_of_node.insert(node, BTreeSet::from([2, 4]));
+        }
+        for (node, kept, inner) in [(2, 2, 4), (3, 2, 4), (4, 4, 2), (5, 4, 2)] {
+            walls_of_node.insert(node, BTreeSet::from([kept]));
+            inner_walls_of_node.insert(node, BTreeSet::from([inner]));
+        }
+        let keep = HashMap::from([
+            (2, wall(2, 3, [0.0, -1.0, 0.0])),
+            (4, wall(4, 5, [0.0, 0.0, -1.0])),
+        ]);
+        let faces = [
+            face(2, [0.0, -1.0, 0.0], [20.0, 0.0, 10.0]),
+            face(4, [0.0, 0.0, -1.0], [20.0, 10.0, 0.0]),
+        ];
+        let face_of: HashMap<i32, &FaceProp> = faces.iter().map(|face| (face.id, face)).collect();
+        let corners = find_corners(
+            &vertices,
+            &NodeWalls {
+                walls_of_node: &walls_of_node,
+                inner_walls_of_node: &inner_walls_of_node,
+            },
+            &keep,
+            &face_of,
+        );
+        let pairs: Vec<[i32; 2]> = corners.iter().map(|corner| corner.walls).collect();
+        assert_eq!(pairs, vec![[2, 4]]);
+    }
 }
