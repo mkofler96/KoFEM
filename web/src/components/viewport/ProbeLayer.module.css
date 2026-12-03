@@ -8,7 +8,7 @@
     500 11px "IBM Plex Mono",
     ui-monospace,
     monospace;
-  color: #0d1117;
+  color: var(--ink);
   white-space: nowrap;
   transform: translate(6px, -50%);
   cursor: default;

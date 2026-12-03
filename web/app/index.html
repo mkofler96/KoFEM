@@ -13,6 +13,7 @@
     <meta name="theme-color" content="#ffffff" />
     <!-- Self-hosted fonts (SIL OFL) — see public/fonts/README.md -->
     <link href="/fonts/ibm-plex.css" rel="stylesheet" />
+    <link href="/src/styles/solver-tokens.css" rel="stylesheet" />
     <style>
       *,
       *::before,
@@ -28,13 +29,11 @@
         height: 100%;
         overflow: hidden;
       }
-      /* Shown until the app mounts, before any module CSS loads: copies of
-         the shell's colours and font stack in App.module.css .layout. */
+      /* Shown until the app mounts, before any module CSS loads. */
       body {
-        font-family: "IBM Plex Sans", "Helvetica Neue", Helvetica, Arial,
-          sans-serif;
-        background: #f4f5f7;
-        color: #0d1117;
+        font-family: var(--font-sans);
+        background: var(--bg);
+        color: var(--ink);
       }
     </style>
   </head>
