@@ -413,7 +413,12 @@ export function parseHandCheck(raw: unknown): HandCheck {
     fail(
       `unit must be "mm", "rad", "MPa" or "" (dimensionless), got ${JSON.stringify(check.unit)}`,
     );
+  // The key first, where the generators write it, so a file saved again
+  // round-trips byte for byte.
   const parsed: HandCheck = {
+    ...(check.quantityKey !== undefined
+      ? { quantityKey: expectString(check.quantityKey, "quantityKey") }
+      : {}),
     quantity: expectString(check.quantity, "quantity"),
     formula: expectString(check.formula, "formula"),
     reference: expectFinite(check.reference, "reference"),
@@ -427,8 +432,6 @@ export function parseHandCheck(raw: unknown): HandCheck {
       young: expectFinite(assumes.young, "assumes.young"),
     },
   };
-  if (check.quantityKey !== undefined)
-    parsed.quantityKey = expectString(check.quantityKey, "quantityKey");
   if (migrated) parsed.migratedFrom = LEGACY_SHAPE;
   else
     parsed.assumes.poisson = expectFinite(assumes.poisson, "assumes.poisson");
