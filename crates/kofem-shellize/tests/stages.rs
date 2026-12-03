@@ -32,6 +32,31 @@ fn extract(mesh: &ShellizeMesh, max_wall: f64, ids: Option<Vec<i32>>) -> ShellEx
     .expect("extraction")
 }
 
+/// The CSR invariants the coupled solve relies on: one offset more than the
+/// references, offsets from 0 to the partner count without decreasing, one
+/// kind and one DOF mask per reference, one weight per partner.
+fn assert_well_formed(set: &CouplingSet) {
+    let count = set.reference.len();
+    assert_eq!(set.offsets.len(), count + 1, "offsets per reference");
+    assert_eq!(set.offsets.first(), Some(&0), "offsets start at 0");
+    assert_eq!(
+        set.offsets.last(),
+        Some(&set.partner.len()),
+        "offsets end at the partner count"
+    );
+    assert!(
+        set.offsets.windows(2).all(|pair| pair[0] <= pair[1]),
+        "offsets do not decrease"
+    );
+    assert_eq!(set.kind.len(), count, "one kind per reference");
+    assert_eq!(set.dof_mask.len(), count, "one DOF mask per reference");
+    assert_eq!(
+        set.weights.len(),
+        set.partner.len(),
+        "one weight per partner"
+    );
+}
+
 fn plate(thickness: f64, body: i32, face_base: i32, origin: [f64; 3]) -> BoxSpec {
     BoxSpec {
         min: origin,
@@ -431,7 +456,7 @@ fn plate_on_block_couples_through_its_footprint() {
         .iter()
         .all(|vertex| vertex[2] >= cut - 1e-9));
     let coupling = &transition.model.coupling;
-    coupling.validate().expect("well-formed coupling set");
+    assert_well_formed(coupling);
     let footprints: Vec<usize> = (0..coupling.len())
         .filter(|&k| coupling.kind[k] == CouplingKind::Footprint)
         .collect();
@@ -509,7 +534,7 @@ fn seam_and_tie_couplings() {
         ..CouplingOptions::default()
     };
     let model = build_coupled_model(&mesh, &shells, &wall_tets, &options).expect("model");
-    model.coupling.validate().expect("well-formed");
+    assert_well_formed(&model.coupling);
     let count = |kind| {
         model
             .coupling
@@ -640,31 +665,25 @@ fn explicit_model_rebuilds_shell_solid_couplings(model: &kofem_shellize::Coupled
     assert_eq!(explicit.coupling.kind, shell_solid);
 }
 #[test]
-fn coupling_set_concat_and_fixed_nodes() {
+fn coupling_set_concat() {
     let mut first = CouplingSet::default();
     first.push_unweighted(10, &[1, 2, 3], CouplingKind::Distributing);
     first.push_unweighted(11, &[4, 5, 6], CouplingKind::Kinematic);
     let mut second = CouplingSet::default();
     second.push(12, &[7, 8], &[0.25, 0.75], CouplingKind::Footprint);
     let all = first.concat(&second);
-    all.validate().expect("well-formed");
+    assert_well_formed(&all);
     assert_eq!(all.offsets, vec![0, 3, 6, 8]);
     assert_eq!(all.partners(2), &[7, 8]);
     assert_eq!(all.weights[6..], [0.25, 0.75]);
     assert!(all.dof_mask.iter().all(|&mask| mask == ALL_DOF_MASK));
-
-    // Fixing node 10 drops its distributing coupling; fixing kinematic
-    // reference 11 keeps it (an independent reference may be clamped).
-    let kept = all
-        .drop_on_fixed_nodes(&[60, 66])
-        .expect("no footprint fixed");
-    assert_eq!(kept.reference, vec![11, 12]);
-    assert_eq!(kept.offsets, vec![0, 3, 5]);
-    kept.validate().expect("well-formed");
-    // Fixing a footprint node would cut the transition.
     assert_eq!(
-        all.drop_on_fixed_nodes(&[6 * 12 + 2]),
-        Err(ShellizeError::PrescribedTransitionNode)
+        all.kind,
+        vec![
+            CouplingKind::Distributing,
+            CouplingKind::Kinematic,
+            CouplingKind::Footprint
+        ]
     );
 }
 

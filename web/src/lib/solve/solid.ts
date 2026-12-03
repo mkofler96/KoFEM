@@ -1,22 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// All-solid (CTETRA/CHEXA) payload builder for the engine's linear-elastic
-// solve (solve_linear_elastic) and its solid topology optimizer, plus the ties
-// that join solid bodies for the static solve — welded (node-merge) or
-// constrained (MPC), per connection. Constraint ties are solved by the Rust
+// The ties that join solid bodies for the static solve — welded (node-merge)
+// or constrained (MPC), per connection. Constraint ties are solved by the Rust
 // module only (lib/solve/amg.ts, crates/kofem-fem/src/tie.rs).
 
-import type {
-  Constraint,
-  Element,
-  Load,
-  Material,
-  Node,
-  Property,
-  SurfaceLoad,
-} from "../../workers/solverTypes.js";
-import type { SolveMesh } from "./contracts.js";
+import type { Element, Node } from "../../workers/solverTypes.js";
 import {
   buildTie,
   remapElement,
@@ -32,64 +21,7 @@ import {
   type TieConstraint,
   type TieWeighting,
 } from "../tieConstraints.js";
-import {
-  buildVertexIndexer,
-  packSolveMesh,
-  resolveMaterials,
-  groupDirichlet,
-  groupPointLoads,
-  type VertexIndexer,
-} from "../solveMeshPacking.js";
-import { surfaceLoadsToVertices } from "./bcs.js";
-
-export interface SolidEngineInputs {
-  mesh: SolveMesh;
-  matJson: string;
-  bcsJson: string;
-  // Design elements in the order they cross the WASM boundary: tets, then hexes.
-  elementCount: number;
-}
-
-// The solid model the solid engine entries take. `vid` indexes element
-// connectivity; `refVid` resolves every stored node reference (constraints,
-// loads, surface-load faces), which a tie remaps to its representative first.
-export function buildSolidEngineInputs(
-  model: {
-    nodes: Node[];
-    elements: Element[];
-    materials: Material[];
-    properties: Property[];
-    constraints: Constraint[];
-    loads: Load[];
-    surfaceLoads?: SurfaceLoad[];
-  },
-  vid: VertexIndexer,
-  refVid: VertexIndexer = vid,
-): SolidEngineInputs {
-  // Tets and hexs cross the WASM boundary as separate arrays (tets first) —
-  // the per-element material attributes must follow the same order.
-  const tetElements = model.elements.filter((e) => e.type === "CTETRA");
-  const hexElements = model.elements.filter((e) => e.type === "CHEXA");
-  const mesh = packSolveMesh(model.nodes, tetElements, hexElements, vid);
-  const { materials: engineMaterials, attributes } = resolveMaterials(
-    [...tetElements, ...hexElements],
-    model.materials,
-    model.properties,
-  );
-  mesh.attributes = attributes;
-
-  const bcs = {
-    ...groupDirichlet(model.constraints, refVid),
-    point_loads: groupPointLoads(model.loads, refVid),
-    surface_loads: surfaceLoadsToVertices(model.surfaceLoads, refVid),
-  };
-  return {
-    mesh,
-    matJson: JSON.stringify(engineMaterials),
-    bcsJson: JSON.stringify(bcs),
-    elementCount: tetElements.length + hexElements.length,
-  };
-}
+import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
 
 // Constraint ties as the Rust solver's CSR tables (kofem-wasm `Ties`): vertex
 // slaves[k] follows masters[offsets[k]..offsets[k+1]) with the matching

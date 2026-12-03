@@ -29,11 +29,8 @@ import {
   buildNearestVertexLocator,
 } from "../../src/lib/solve/shellMapping";
 import { buildShellEngineInputs } from "../../src/lib/solve/shell";
-import {
-  buildSolidEngineInputs,
-  expandTiedDisplacements,
-  weldTies,
-} from "../../src/lib/solve/solid";
+import { expandTiedDisplacements, weldTies } from "../../src/lib/solve/solid";
+import { buildSolidEngineInputs } from "../support/solid-engine-inputs";
 import {
   buildCoupledEngineInputs,
   mapMixedResult,

@@ -43,10 +43,10 @@ lockfile; their license texts are installed under `web/node_modules/<pkg>/`.
 
 ## Rust crates
 
-The Rust crates (`kofem-core`, `kofem-geom`, `kofem-mesh`, `kofem-fem`, and
-`kofem-wasm`) are part of KoFEM. KoFEM's additions are licensed under
-AGPL-3.0-or-later. Their Cargo dependencies, including `serde`, `thiserror`,
-`log`, and `wasm-bindgen`, retain their own MIT/Apache-2.0 licenses.
+The Rust crates (`kofem-fem`, `kofem-shellize` and `kofem-wasm`) are part of
+KoFEM. KoFEM's additions are licensed under AGPL-3.0-or-later. Their Cargo
+dependencies, including `thiserror` and `wasm-bindgen`, retain their own
+MIT/Apache-2.0 licenses.
 
 ### MFEM attribution in the Rust finite-element module
 

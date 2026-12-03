@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { buildVertexIndexer } from "../../src/lib/solveMeshPacking.ts";
-import { buildSolidEngineInputs } from "../../src/lib/solve/solid.ts";
+import { buildSolidEngineInputs } from "../support/solid-engine-inputs.ts";
 import { routeVolume } from "../../src/lib/solve/route.ts";
 import {
   amgUnavailableReason,

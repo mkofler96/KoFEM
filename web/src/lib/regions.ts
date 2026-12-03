@@ -102,14 +102,6 @@ export function elementBodyName(
   );
 }
 
-// The label of a region under its body in the model tree.
-export function regionLabel(properties: Property[], solidId: number): string {
-  const group = groupOf(properties, solidId);
-  return tr(geometryMessages).regionName(
-    group.regions.findIndex((r) => r.id === solidId) + 1,
-  );
-}
-
 export function sameBody(
   properties: Property[],
   solidA: number,

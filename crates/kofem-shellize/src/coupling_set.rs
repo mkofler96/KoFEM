@@ -4,10 +4,6 @@
 //! The CSR coupling set handed to the coupled solve, and the operations on it
 //! that do not depend on how its couplings were found.
 
-use std::collections::HashSet;
-
-use crate::error::ShellizeError;
-
 /// How a coupling joins its reference node to its partners (the engine's
 /// `mpc` code per reference).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,20 +24,6 @@ impl CouplingKind {
     #[must_use]
     pub fn code(self) -> i32 {
         self as i32
-    }
-
-    /// # Errors
-    /// A code the engine does not define.
-    pub fn from_code(code: i32) -> Result<Self, ShellizeError> {
-        match code {
-            0 => Ok(Self::Distributing),
-            1 => Ok(Self::RelaxedMpc),
-            2 => Ok(Self::Kinematic),
-            3 => Ok(Self::Footprint),
-            _ => Err(ShellizeError::MalformedCoupling {
-                reason: "unknown coupling kind code",
-            }),
-        }
     }
 }
 
@@ -119,40 +101,6 @@ impl CouplingSet {
         &self.partner[self.offsets[k]..self.offsets[k + 1]]
     }
 
-    /// Check the CSR invariants.
-    ///
-    /// # Errors
-    /// The first broken invariant.
-    pub fn validate(&self) -> Result<(), ShellizeError> {
-        let count = self.reference.len();
-        if self.offsets.len() != count + 1 {
-            return Err(ShellizeError::MalformedCoupling {
-                reason: "offsets must have one entry more than the references",
-            });
-        }
-        if self.offsets.first() != Some(&0) || self.offsets.last() != Some(&self.partner.len()) {
-            return Err(ShellizeError::MalformedCoupling {
-                reason: "offsets must start at 0 and end at the partner count",
-            });
-        }
-        if self.offsets.windows(2).any(|pair| pair[0] > pair[1]) {
-            return Err(ShellizeError::MalformedCoupling {
-                reason: "offsets must not decrease",
-            });
-        }
-        if self.kind.len() != count || self.dof_mask.len() != count {
-            return Err(ShellizeError::MalformedCoupling {
-                reason: "one kind and one DOF mask per reference",
-            });
-        }
-        if self.weights.len() != self.partner.len() {
-            return Err(ShellizeError::MalformedCoupling {
-                reason: "one weight per partner",
-            });
-        }
-        Ok(())
-    }
-
     /// Concatenate `other` after `self`, keeping each set's kinds, masks and
     /// weights.
     #[must_use]
@@ -166,36 +114,5 @@ impl CouplingSet {
         self.weights.extend_from_slice(&other.weights);
         self.dof_mask.extend_from_slice(&other.dof_mask);
         self
-    }
-
-    /// Drop the dependent couplings whose reference node carries an essential
-    /// BC (`fixed_dofs` numbered 6·node + component). A fixed node's motion is
-    /// prescribed, so it cannot also be the dependent of a coupling — the
-    /// engine refuses that conflict (#377). A KINEMATIC coupling's reference is
-    /// independent, so fixing it is no conflict and it stays.
-    ///
-    /// # Errors
-    /// [`ShellizeError::PrescribedTransitionNode`] when a footprint coupling's
-    /// solid node is fixed: dropping it would cut the shell/solid transition.
-    pub fn drop_on_fixed_nodes(&self, fixed_dofs: &[u32]) -> Result<Self, ShellizeError> {
-        let fixed_nodes: HashSet<usize> = fixed_dofs.iter().map(|&dof| dof as usize / 6).collect();
-        let mut kept = CouplingSet::default();
-        for k in 0..self.len() {
-            let fixed = fixed_nodes.contains(&self.reference[k]);
-            if fixed && self.kind[k] == CouplingKind::Footprint {
-                return Err(ShellizeError::PrescribedTransitionNode);
-            }
-            if fixed && self.kind[k] != CouplingKind::Kinematic {
-                continue;
-            }
-            let range = self.offsets[k]..self.offsets[k + 1];
-            kept.reference.push(self.reference[k]);
-            kept.partner.extend_from_slice(&self.partner[range.clone()]);
-            kept.weights.extend_from_slice(&self.weights[range]);
-            kept.offsets.push(kept.partner.len());
-            kept.kind.push(self.kind[k]);
-            kept.dof_mask.push(self.dof_mask[k]);
-        }
-        Ok(kept)
     }
 }
