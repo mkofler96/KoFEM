@@ -3,7 +3,7 @@
 
 //! Linear-elastic finite elements for KoFEM: linear and quadratic tetrahedra
 //! and hexahedra, Kirchhoff shell facets, plane stress and plane strain
-//! triangles, beam cross-section properties, sparse assembly, Dirichlet elimination,
+//! triangles, two-node Timoshenko beams and their cross-section properties, sparse assembly, Dirichlet elimination,
 //! surface-to-point couplings, constraint ties with dual mortar weights, a
 //! preconditioned conjugate-gradient solve, a Newton driver for nonlinear
 //! solves (frictionless contact, and a compressible Neo-Hookean solid for
@@ -72,7 +72,9 @@ pub use boundary_summary::{
     ForceSummary, MomentSummary, PressureSummary, SelectedArea,
 };
 pub use cg::{solve_pcg, solve_pcg_with, CgOutcome, CgSettings, PcgRun, PcgStatus, StoppingRule};
-pub use constraints::{apply_dirichlet, eliminate_dirichlet, Dirichlet, EliminatedEntries};
+pub use constraints::{
+    apply_dirichlet, eliminate_dirichlet, holding_unused_nodes, Dirichlet, EliminatedEntries,
+};
 pub use count::{count_as_f64, index_as_u32};
 pub use coupled_static::{
     constrained_reduction, prepare_constrained_static, prepare_coupled_static,
@@ -99,8 +101,8 @@ pub use mesh_statistics::{body_statistics, BodyMesh, BodyStatistics};
 pub use mortar::{mortar_integrals, mortar_weights, MortarFace, MortarRow, SlaveIntegrals};
 pub use patch_recovery::{nodal_recovery, nodal_recovery_corners};
 pub use reactions::{
-    fold_onto_vertices, fold_onto_vertices_at, load_on_held_nodes, nodal_residual,
-    summarize_reactions, summarize_reactions_at, widen_translations, NodalReaction,
+    fold_onto_vertices, fold_onto_vertices_at, load_on_held_nodes, narrow_to_translations,
+    nodal_residual, summarize_reactions, summarize_reactions_at, widen_translations, NodalReaction,
     ReactionSummary, SupportReaction,
 };
 pub use report::{percentile, report_stats, ReportStats};

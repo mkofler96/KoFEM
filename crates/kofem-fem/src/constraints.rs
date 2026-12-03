@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use crate::count::index_as_u32;
 use crate::error::FemError;
 use crate::sparse::CsrMatrix;
 
@@ -8,6 +9,67 @@ use crate::sparse::CsrMatrix;
 #[derive(Debug, Clone)]
 pub struct Dirichlet {
     value_of_dof: Vec<Option<f64>>,
+}
+
+/// The prescribed DOFs of one load case on nodes with `node_dofs` DOFs each
+/// (DOF `node_dofs`·node + component), with every node `used` marks false
+/// held at zero: no element stiffens it. `forces` holds `node_dofs` values
+/// per node.
+///
+/// # Errors
+/// Malformed forces or constraints, a DOF constrained to two values, or a
+/// support or load on a node no element uses (it has no stiffness: a load
+/// there would vanish).
+pub fn holding_unused_nodes(
+    node_dofs: usize,
+    used: &[bool],
+    fixed_dofs: &[u32],
+    fixed_values: &[f64],
+    forces: &[f64],
+) -> Result<Dirichlet, FemError> {
+    let dof_count = node_dofs * used.len();
+    if forces.len() != dof_count {
+        return Err(FemError::ForceLength {
+            len: forces.len(),
+            count: dof_count,
+        });
+    }
+    if let Some(&value) = forces.iter().find(|value| !value.is_finite()) {
+        return Err(FemError::NonFinite {
+            what: "a force or moment component",
+            value,
+        });
+    }
+    if fixed_dofs.len() != fixed_values.len() {
+        return Err(FemError::ConstraintValueCount {
+            dofs: fixed_dofs.len(),
+            values: fixed_values.len(),
+        });
+    }
+    for &dof in fixed_dofs {
+        let vertex = dof as usize / node_dofs;
+        if used.get(vertex) == Some(&false) {
+            return Err(FemError::ConstraintOnUnusedVertex { vertex });
+        }
+    }
+
+    // Hold every unused node at zero, after checking nothing loads it.
+    let mut dofs = fixed_dofs.to_vec();
+    let mut values = fixed_values.to_vec();
+    for vertex in (0..used.len()).filter(|&vertex| !used[vertex]) {
+        let first = node_dofs * vertex;
+        if forces[first..first + node_dofs]
+            .iter()
+            .any(|&force| force != 0.0)
+        {
+            return Err(FemError::LoadOnUnusedVertex { vertex });
+        }
+        for dof in first..first + node_dofs {
+            dofs.push(index_as_u32(dof));
+            values.push(0.0);
+        }
+    }
+    Dirichlet::new(dof_count, &dofs, &values)
 }
 
 impl Dirichlet {

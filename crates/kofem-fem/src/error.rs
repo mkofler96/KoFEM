@@ -290,6 +290,8 @@ pub enum FemError {
     Plane { reason: String },
     #[error("beam cross-section: {reason}")]
     CrossSection { reason: String },
+    #[error("beam model: {reason}")]
+    Beam { reason: String },
     #[error("contact: {reason}")]
     Contact { reason: String },
     #[error(

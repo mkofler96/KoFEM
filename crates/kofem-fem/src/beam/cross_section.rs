@@ -405,7 +405,8 @@ fn dot(lhs: &[f64], rhs: &[f64]) -> f64 {
     lhs.iter().zip(rhs).map(|(left, right)| left * right).sum()
 }
 
-fn principal_axes(moments: SecondMoments) -> PrincipalAxes {
+/// The principal axes of second moments about the centroid.
+pub(crate) fn principal_axes(moments: SecondMoments) -> PrincipalAxes {
     let SecondMoments { iy, iz, iyz } = moments;
     let mean = f64::midpoint(iy, iz);
     let radius = (0.5 * (iy - iz)).hypot(iyz);

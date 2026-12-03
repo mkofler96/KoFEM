@@ -11,6 +11,7 @@
 //! `../kofem-fem/LICENSE-MFEM`, also shipped beside the generated WASM module.
 
 mod axisymmetric_shell;
+mod beam;
 mod boundary_summary;
 mod contact;
 mod convergence;
@@ -32,6 +33,7 @@ mod stiffness;
 mod tie;
 mod topology;
 
+pub use beam::BeamModel;
 pub use boundary_summary::{
     force_summary, moment_summary, pressure_summary, section_edge_length, selected_area,
     ForceSummary, MomentSummary, PressureSummary, SelectedArea,
