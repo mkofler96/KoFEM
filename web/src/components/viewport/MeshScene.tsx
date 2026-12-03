@@ -194,8 +194,6 @@ export function MeshScene() {
   // comes back the instant the highlight clears. A body the tessellation cannot
   // draw resolves to null and overrides nothing (issue: hovering a derived
   // PSHELL row dimmed every body and hid the mesh with it).
-  // While a body refinement picks its body, the picked body is the one that
-  // stands out.
   const highlightBody = resolveHighlightedBody(
     bodySizePicking ? bodySizePickId : highlightBodyId,
     properties,

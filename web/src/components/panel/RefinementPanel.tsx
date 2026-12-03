@@ -61,20 +61,17 @@ export function RefinementPanel({ target }: { target: TreeTarget }) {
   const [size, setSize] = useState(
     faceEntry?.size ?? bodyEntry?.maxElementSize ?? "",
   );
-  // An edited body refinement stays on its body; a new one takes the body
-  // clicked in the view.
   const solidId = bodyEntry ? bodyEntry.id : pickedBodyId;
   const editedFaces = faceEntry?.faceIds;
 
-  // Faces are picked in the view while the Faces card is open.
+  // Faces, or a new refinement's body, are picked in the view while their
+  // card is open.
   useEffect(() => {
     if (kind !== "face") return;
     startPicking(editedFaces ?? []);
     return stopPicking;
   }, [kind, editedFaces, startPicking, stopPicking]);
 
-  // A new body refinement's body is picked in the view while the Body card
-  // is open.
   useEffect(() => {
     if (kind !== "body" || !isNew) return;
     startBodyPicking();

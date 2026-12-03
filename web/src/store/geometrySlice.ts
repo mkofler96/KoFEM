@@ -503,10 +503,7 @@ export interface GeometrySlice {
   // End the picking and drop the faces picked so far.
   stopFaceSizePicking(): void;
   toggleFaceSizePick(faceId: number): void;
-  // Pick the body of a new body refinement in the view; nothing is picked
-  // until the user clicks one.
   startBodySizePicking(): void;
-  // End the picking and drop the body picked so far.
   stopBodySizePicking(): void;
   pickBodySize(bodyId: number): void;
   // Give the picked faces the element size `size`, as a new refinement (`key`
