@@ -337,8 +337,7 @@ fn an_edge_two_elements_or_bodies_share_counts_once() {
 #[test]
 fn a_whole_mesh_counts_only_corners_of_quadratic_elements() {
     let (points, tets, hexes, tet_nodes, hex_nodes) = solver_mesh(ElementOrder::Quadratic).unwrap();
-    let (linear_points, linear_tets, linear_hexes, _, _) =
-        solver_mesh(ElementOrder::Linear).unwrap();
+    let (linear_points, linear_tets, linear_hexes, ..) = solver_mesh(ElementOrder::Linear).unwrap();
     let quadratic = EdgeMesh {
         points: &points,
         tets: &tets,
