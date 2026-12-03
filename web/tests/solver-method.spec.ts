@@ -120,7 +120,7 @@ async function setBody(page: Page, discretization: "solid" | "shell") {
   }, discretization);
 }
 
-test("a shell model preselects incomplete Cholesky and refuses a method it cannot run", async ({
+test("a shell model preselects incomplete Cholesky and refuses a method it cannot run @pipeline", async ({
   page,
 }) => {
   await openCantilever(page);
@@ -201,7 +201,7 @@ test("a shell model preselects incomplete Cholesky and refuses a method it canno
   ).toBe("incomplete-cholesky");
 });
 
-test("the shell model solves with the preselected incomplete Cholesky", async ({
+test("the shell model solves with the preselected incomplete Cholesky @pipeline", async ({
   page,
 }) => {
   await openCantilever(page);
