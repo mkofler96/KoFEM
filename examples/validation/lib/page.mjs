@@ -676,7 +676,7 @@ function optimizeStep(o) {
 }
 
 /** The GUI steps that rebuild a recipe example from its STEP file (lib/recipe.mjs). */
-function byHand(e) {
+export function byHand(e) {
   const r = e.recipe;
   if (!r)
     throw new Error(
@@ -685,14 +685,39 @@ function byHand(e) {
   const point = (p) => `(${p.map(trim).join(", ")})`;
   // On a shell the faces through the wall collapse to the shell's edges, and
   // the user picks those edges (Edge mode); a 2D section meets the part's
-  // faces in its edges, picked the same way.
+  // faces in its edges, picked the same way. A case's row records how its
+  // build picked each support and load (run.mjs buildPicks); a showcase,
+  // whose record a generator writes, has one element type for every body.
   const d = r.discretization;
   const plane2d = isPlaneDiscretization(d);
-  const what = d.kind === "shell" || plane2d ? "edge" : "face";
-  const faces = (refs) =>
+  if (e.kind === "case" && !e.picks)
+    throw new Error(
+      `${e.id}: the published row has no picks (how its supports and loads were picked); regenerate with bun run validate:report`,
+    );
+  const showcasePick = d.kind === "shell" || plane2d ? "edge" : "face";
+  const pickOf = (group, i) =>
+    e.kind === "case" ? e.picks[group][i] : showcasePick;
+  const faces = (refs, what) =>
     refs.length === 1
       ? `the ${what} through ${point(refs[0].at)}`
       : `the ${what}s through ${refs.map((f) => point(f.at)).join(", ")}`;
+  const shellStep = (where, thickness) =>
+    `Set the body${where} to Shell. Meshing measures the ${trim(thickness)} mm wall and replaces it by its mid-surface; the faces through the wall become the shell's edges, which you pick as Edges.`;
+  const bodySteps =
+    d.kind === "shell"
+      ? [shellStep("", d.thickness)]
+      : d.kind === "mixed"
+        ? [
+            ...d.bodies
+              .filter((b) => b.kind === "shell")
+              .map((b) =>
+                shellStep(` through ${point(b.body.at)}`, b.thickness),
+              ),
+            ...d.bodies
+              .filter((b) => b.kind === "solid")
+              .map((b) => `The body through ${point(b.body.at)} stays Solid.`),
+          ]
+        : [];
   const plane = (s) => {
     const axis = s.normal.findIndex((v) => v === 1);
     return `the plane ${AXES[axis]} = ${trim(s.origin[axis])} mm`;
@@ -708,27 +733,24 @@ function byHand(e) {
     `Import <a href="/examples/${encodeURIComponent(e.id)}.step" download>${esc(e.id)}.step</a>.`,
     ...r.splits.map((s) =>
       s.mode === "faces"
-        ? `Split ${faces(s.faces)} with ${plane(s)}.`
+        ? `Split ${faces(s.faces, "face")} with ${plane(s)}.`
         : `Split the bodies with ${plane(s)}.`,
     ),
-    ...(d.kind === "shell"
-      ? [
-          `Set the body to Shell. Meshing measures the ${trim(d.thickness)} mm wall and replaces it by its mid-surface; the faces through the wall become the shell's edges, which you pick as Edges.`,
-        ]
-      : []),
+    ...bodySteps,
     ...(plane2d ? [planeStep(d, point)] : []),
     ...(r.mesh.localSizes ?? []).map(
       (local) =>
-        `Under Face sizes in the mesh settings, give ${plane2d ? `the face through ${local.faces.map((f) => point(f.at)).join(", ")}` : faces(local.faces)} a ${trim(local.size)} mm element size.`,
+        `Under Face sizes in the mesh settings, give ${plane2d ? `the face through ${local.faces.map((f) => point(f.at)).join(", ")}` : faces(local.faces, showcasePick)} a ${trim(local.size)} mm element size.`,
     ),
     `Mesh with a ${trim(r.mesh.maxElementSize)} mm maximum element size${r.mesh.minElementSize === undefined ? "" : ` and a ${trim(r.mesh.minElementSize)} mm minimum`}, ${r.mesh.order === 2 ? "quadratic" : "linear"} elements.`,
     `Material ${esc(m.name)}: E = ${trim(m.young)} MPa, ν = ${trim(m.poisson)}.`,
     ...r.supports.map(
-      (s) =>
-        `Support “${esc(s.name)}”: ${s.dofs.map((d) => DOF_NAMES[d]).join(", ")} = ${trim(s.value)}${s.value === 0 ? "" : " mm"} on ${faces(s.faces)}.`,
+      (s, i) =>
+        `Support “${esc(s.name)}”: ${s.dofs.map((d) => DOF_NAMES[d]).join(", ")} = ${trim(s.value)}${s.value === 0 ? "" : " mm"} on ${faces(s.faces, pickOf("supports", i))}.`,
     ),
     ...r.loads.map(
-      (l) => `Load “${esc(l.name)}”: ${load(l)} on ${faces(l.faces)}.`,
+      (l, i) =>
+        `Load “${esc(l.name)}”: ${load(l)} on ${faces(l.faces, pickOf("loads", i))}.`,
     ),
     r.optimize
       ? `${optimizeStep(r.optimize)} The Results panel's run summary shows the ${esc(r.readout.quantity.toLowerCase())}.`
@@ -953,7 +975,9 @@ const ELEMENTS = {
 function meshRows(e) {
   const m = e.mesh;
   let elements = esc(m.elements);
-  if (e.kind === "case") {
+  if (e.kind === "case" && m.elementType === "CTETRA+CTRIA3")
+    elements = `${int(m.tetrahedra)} ${ELEMENTS.CTETRA[1]} joined to ${int(m.shellFacets)} ${ELEMENTS.CTRIA3[1]}`;
+  else if (e.kind === "case") {
     const name = ELEMENTS[m.elementType]?.[m.order];
     if (!name)
       throw new Error(
@@ -984,6 +1008,8 @@ function solverText(e, data) {
     return `The app's topology optimizer (SIMP with MMA, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
   if (e.mesh.elementType === "CPLANE3")
     return `The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
+  if (e.mesh.elementType === "CTETRA+CTRIA3")
+    return `The app's coupled shell–solid solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
   if (e.mesh.elementType === "CTRIA3")
     return `The app's shell solver (conjugate gradients, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
   return `The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;

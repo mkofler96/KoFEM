@@ -53,6 +53,7 @@ import {
   axisOfNormal,
   DEFLECTION_RELATIVE,
   faceDistances,
+  hasShellBodies,
   isPlaneRecipe,
   modelSize,
   resolveFaceAt,
@@ -69,6 +70,8 @@ import { routeSolve, routeTopOpt } from "../../../web/src/lib/solve/route.ts";
 import {
   amgUnavailableReason,
   DEFAULT_SOLVER_METHOD,
+  modelAmgReason,
+  solvePreconditioner,
   solveSolidInRust,
 } from "../../../web/src/lib/solve/amg.ts";
 import {
@@ -88,9 +91,16 @@ import { solveShellInRust } from "../../../web/src/lib/solve/shellRust.ts";
 import { optimizeSolidInRust } from "../../../web/src/lib/solve/topOptRust.ts";
 import { modelShellRim } from "../../../web/src/lib/shellRim.ts";
 import {
+  bodyOf,
   propertiesAfterEdit,
   solidMaxSizes,
 } from "../../../web/src/lib/regions.ts";
+import {
+  buildCoupledEngineInputs,
+  mapMixedResult,
+  mapMixedStress,
+} from "../../../web/src/lib/solve/coupled.ts";
+import { solveCoupledInRust } from "../../../web/src/lib/solve/coupledRust.ts";
 import { NETGEN_OPTIONS } from "../../../web/src/lib/engineOptions.ts";
 import {
   basisSectionSizes,
@@ -239,10 +249,10 @@ export async function buildFromRecipe(
 ) {
   validateRecipe(id, recipe);
   const where = `recipe "${id}"`;
-  const shell = recipe.discretization.kind === "shell";
+  const shell = hasShellBodies(recipe);
   if (shell && recipe.mesh.order !== 1)
     throw new Error(
-      `${where}: a shell facet is linear whatever element order the mesh panel shows — give a shell recipe mesh.order 1`,
+      `${where}: a shell facet, and a tetrahedron coupled to one, is linear whatever element order the mesh panel shows — give a recipe with a Shell body mesh.order 1`,
     );
 
   // ── Import ──────────────────────────────────────────────────────────────────
@@ -260,7 +270,11 @@ export async function buildFromRecipe(
     (_, i) => ({
       id: i + 1,
       materialId: 1,
-      discretization: recipe.discretization.kind,
+      // A new body is Solid until the user picks its element type (bodyTypes).
+      discretization:
+        recipe.discretization.kind === "mixed"
+          ? "solid"
+          : recipe.discretization.kind,
     }),
   );
 
@@ -301,6 +315,13 @@ export async function buildFromRecipe(
       );
     cadProperties = propertiesAfterEdit(cadProperties, sources, "regions");
   });
+
+  // ── Element types, body by body (Geometry → Body → Element type) ──────────
+  const bodyTypes = bodyTypesOf(recipe, tess, cadProperties, where);
+  cadProperties = cadProperties.map((p) => ({
+    ...p,
+    discretization: bodyTypes.get(bodyOf(p)).kind,
+  }));
 
   // ── Mesh (the worker's handleVolumeMesh) ───────────────────────────────────
   const maxElementSize = recipe.mesh.maxElementSize;
@@ -369,8 +390,8 @@ export async function buildFromRecipe(
         where,
         recipe,
         mesher,
-        tess,
         cadProperties,
+        bodyTypes,
         maxElementSize,
         minElementSize,
         solidSizes,
@@ -639,11 +660,13 @@ export async function buildFromRecipe(
   const result =
     route.path === "shell"
       ? await solveShell(payload, where)
-      : route.path === "solid"
-        ? await solveSolid(payload, where)
-        : route.path === "plane"
-          ? await solvePlane(solved.plane, solved, where)
-          : unsupportedRoute(route.path, where);
+      : route.path === "coupled"
+        ? await solveMixed(payload, route, where)
+        : route.path === "solid"
+          ? await solveSolid(payload, where)
+          : route.path === "plane"
+            ? await solvePlane(solved.plane, solved, where)
+            : unsupportedRoute(route.path, where);
   if (result.displacements.length !== 3 * nNodes)
     throw new Error(
       `${where}: the solve returned ${result.displacements.length / 3} displacements for ${nNodes} nodes`,
@@ -694,27 +717,68 @@ export async function buildFromRecipe(
   return { ...model(), handCheck, result, solvePayload: solved, probe, fe };
 }
 
+// The element type of every body (bodyOf: a body's regions share it), as the
+// user sets it in Geometry → Body → Element type: the recipe's one type for
+// all, or, for a mixed recipe, the type of the body each entry names by a
+// point on one of its faces. Every body must be named exactly once.
+function bodyTypesOf(recipe, tess, cadProperties, where) {
+  const d = recipe.discretization;
+  const bodies = [...new Set(cadProperties.map(bodyOf))];
+  if (d.kind !== "mixed")
+    return new Map(
+      bodies.map((b) => [
+        b,
+        d.kind === "shell" ? { kind: d.kind, thickness: d.thickness } : d,
+      ]),
+    );
+  const types = new Map();
+  d.bodies.forEach((entry, i) => {
+    const at = `${where}.discretization.bodies[${i}]`;
+    const face = resolveOnTessellation(entry.body.at, tess, `${at}.body`);
+    const solid = tess.bodyIds[tess.faceIds.indexOf(face)];
+    const property = cadProperties.find((p) => p.id === solid);
+    if (!property)
+      throw new Error(
+        `${at}: CAD face ${face} is on solid ${solid}, which has no body`,
+      );
+    const body = bodyOf(property);
+    if (types.has(body))
+      throw new Error(`${at}: Body ${body} already has an element type`);
+    types.set(
+      body,
+      entry.kind === "shell"
+        ? { kind: "shell", thickness: entry.thickness }
+        : { kind: "solid" },
+    );
+  });
+  for (const body of bodies)
+    if (!types.has(body))
+      throw new Error(
+        `${where}: Body ${body} has no element type — a mixed recipe names every body (discretization.bodies)`,
+      );
+  return types;
+}
+
 // The worker's handleVolumeMesh: Netgen in the import's engine instance, then
-// storedMesh. The recipe's element type applies to every CAD body: with
-// Shell, the engine builds the mid-surface from the CAD faces where they pair
+// storedMesh. Each body has the element type the user gave it: on a Shell
+// body the engine builds the mid-surface from the CAD faces where they pair
 // (KOF-498), and storedMesh idealises the rest, as the worker does.
 async function meshVolumeLikeTheApp({
   where,
-  recipe,
   mesher,
-  tess,
   cadProperties,
+  bodyTypes,
   maxElementSize,
   minElementSize,
   solidSizes,
   localSizes,
 }) {
-  const shell = recipe.discretization.kind === "shell";
-  const bodyIds = Array.from(
-    { length: Math.max(1, tess.bodyCount) },
-    (_, i) => i + 1,
+  const shellBodyIds = new Set(
+    cadProperties
+      .filter((p) => bodyTypes.get(bodyOf(p)).kind === "shell")
+      .map((p) => p.id),
   );
-  const shellBodyIds = new Set(shell ? bodyIds : []);
+  const shell = shellBodyIds.size > 0;
   if (shell) await rustFem(); // the thin-wall rule and idealisation run in Rust
   const dto = engineCall(
     mesher,
@@ -752,8 +816,7 @@ async function meshVolumeLikeTheApp({
       `${where}: the body is marked Shell, but meshing did not idealise it`,
     );
   const properties = stored.properties ?? cadProperties;
-  if (shell)
-    checkShellThickness(properties, recipe.discretization.thickness, where);
+  if (shell) checkShellThickness(properties, cadProperties, bodyTypes, where);
   return {
     nodes: stored.nodes,
     elements: stored.elements,
@@ -1036,26 +1099,70 @@ async function solveShell(payload, where) {
   };
 }
 
+// The worker's handleMixedSolve for shells mixed with tetrahedra: the coupled
+// inputs (buildCoupledEngineInputs, which joins the shell edges to the solid
+// faces they meet) solved by the Rust mixed solve, with the preconditioner
+// the Solve panel and the worker choose for it (solvePreconditioner).
+async function solveMixed(payload, route, where) {
+  if (payload.solverMethod !== "amg")
+    throw new Error(
+      `${where}: the app's default solver is "${payload.solverMethod}"; this build mirrors only the AMG path`,
+    );
+  const preconditioner = solvePreconditioner(
+    payload.solverMethod,
+    route,
+    modelAmgReason(payload),
+    payload.elements,
+  );
+  const fem = await rustFem();
+  const inputs = buildCoupledEngineInputs(payload, () => {});
+  if (inputs.shellElements.length === 0)
+    throw new Error(
+      `${where}: the coupled path without shells (an all-solid model with a coupling) is not built here`,
+    );
+  const neverAsk = () => {
+    throw new Error(`${where}: the mixed solve reached its iteration limit`);
+  };
+  const solved = await solveCoupledInRust(
+    { MixedModel: fem.MixedModel, Couplings: fem.Couplings },
+    inputs,
+    preconditioner,
+    undefined, // the app sends no cgIterationLimit unless the user set one
+    neverAsk,
+    () => {},
+  );
+  const fields = mapMixedResult(payload, inputs.model, solved);
+  return { ...fields, stress: mapMixedStress(payload, solved) };
+}
+
 function unsupportedRoute(path, where) {
   throw new Error(
-    `${where}: the app would solve this model on the "${path}" path; only all-solid and all-shell recipes are built here`,
+    `${where}: the app would solve this model on the "${path}" path; only all-solid, all-shell and shell-with-solid recipes are built here`,
   );
 }
 
 // The app measures a shell's thickness from the wall it idealises and offers no
-// thickness input: every shell section the mesh made must have the recipe's.
+// thickness input: every shell section the mesh made must have the thickness
+// the recipe gives its body.
 // A flat wall measures exactly; a curved one is measured on its faceted
 // surface, where the chords of its two faces sag by slightly different amounts,
 // so it may differ by up to 5e-4 of the thickness (a 1e-3 change in a bending
 // stress): a tight torus, tube radius 6 t (NAFEMS LE8's knuckle), measures
 // 3e-4 of t thick at 10 mm elements.
-function checkShellThickness(properties, thickness, where) {
+function checkShellThickness(properties, cadProperties, bodyTypes, where) {
   const sections = properties.filter((p) => p.sourceBodyId !== undefined);
   if (sections.length === 0)
     throw new Error(
       `${where}: the body is marked Shell but the mesh made no shell section`,
     );
-  for (const s of sections)
+  for (const s of sections) {
+    const source = cadProperties.find((p) => p.id === s.sourceBodyId);
+    const type = source && bodyTypes.get(bodyOf(source));
+    if (type?.kind !== "shell")
+      throw new Error(
+        `${where}: the mesh made a shell section of solid ${s.sourceBodyId}, which is not marked Shell`,
+      );
+    const { thickness } = type;
     if (
       !(typeof s.thickness === "number") ||
       Math.abs(s.thickness - thickness) > 5e-4 * thickness
@@ -1063,6 +1170,7 @@ function checkShellThickness(properties, thickness, where) {
       throw new Error(
         `${where}: the app measured a ${s.thickness} mm wall, the recipe says ${thickness} mm — the GUI has no thickness input to change it`,
       );
+  }
 }
 
 // The worker's loadGeometry: tessellate the bytes and keep what the store keeps

@@ -354,13 +354,38 @@ function edgeCount(elements, corners) {
 export function buildMeshStats(build) {
   const { order, maxElementSize, minElementSize } = build.meshSettings;
   const types = new Set(build.elements.map((e) => e.type));
+  const mixed = types.size === 2 && types.has("CTETRA") && types.has("CTRIA3");
   if (
-    types.size !== 1 ||
-    !(types.has("CTETRA") || types.has("CTRIA3") || types.has("CPLANE3"))
+    !mixed &&
+    (types.size !== 1 ||
+      !(types.has("CTETRA") || types.has("CTRIA3") || types.has("CPLANE3")))
   )
     throw new Error(
-      `mesh stats: a recipe build is all tetrahedra, all shell facets or all 2D triangles, got ${[...types].join(", ")}`,
+      `mesh stats: a recipe build is all tetrahedra, all shell facets, shell facets with tetrahedra or all 2D triangles, got ${[...types].join(", ")}`,
     );
+  if (mixed) {
+    // Shells joined to linear tetrahedra (the coupled solve is linear): a
+    // node of a shell facet carries six DOFs, any other three.
+    const shellNodes = new Set(
+      build.elements
+        .filter((e) => e.type === "CTRIA3")
+        .flatMap((e) => e.nodeIds),
+    );
+    const count = (type) =>
+      build.elements.filter((e) => e.type === type).length;
+    return {
+      order: 1,
+      elementType: "CTETRA+CTRIA3",
+      elements: build.elements.length,
+      tetrahedra: count("CTETRA"),
+      shellFacets: count("CTRIA3"),
+      vertices: build.nodes.length,
+      nodes: build.nodes.length,
+      dofs: 3 * build.nodes.length + 3 * shellNodes.size,
+      maxElementSize,
+      minElementSize,
+    };
+  }
   if (types.has("CPLANE3")) {
     const nodes =
       build.nodes.length + (order === 2 ? edgeCount(build.elements, 3) : 0);

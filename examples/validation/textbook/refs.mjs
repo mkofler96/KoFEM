@@ -47,6 +47,8 @@ export const REF = {
     "T. J. R. Hughes, <cite>The Finite Element Method: Linear Static and Dynamic Finite Element Analysis</cite>, Dover, 2000.",
   irons:
     "B. M. Irons and A. Razzaque, “Experience with the patch test for convergence of finite elements”, in A. K. Aziz (ed.), <cite>The Mathematical Foundations of the Finite Element Method with Applications to Partial Differential Equations</cite>, Academic Press, 1972, 557–587.",
+  luRelaxedMpc:
+    "Lu, Zhang and Yang, “A Relaxed MPC Method for Non-rigid Shell to Solid Coupling”, <cite>Journal of Physics: Conference Series</cite> 2528 (2023) 012064.",
   puso2004:
     "M. A. Puso, “A 3D mortar method for solid mechanics”, <cite>International Journal for Numerical Methods in Engineering</cite> 59 (2004) 315–336.",
   pusoLaursen:

@@ -70,6 +70,11 @@
     <image:image><image:loc>https://kofem.org/examples/tie-cantilever.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/tie-cantilever/tie-cantilever-diagram.png</image:loc></image:image>
   </url>
   <url>
+    <loc>https://kofem.org/examples/mixed-cantilever/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/mixed-cantilever.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mixed-cantilever/mixed-cantilever-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mixed-cantilever/mixed-cantilever-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
     <loc>https://kofem.org/examples/nafems-le1/</loc>
     <priority>0.6</priority>
     <image:image><image:loc>https://kofem.org/examples/nafems-le1.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le1/nafems-le1-elliptic-membrane-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le1/nafems-le1-mesh-convergence.png</image:loc></image:image>

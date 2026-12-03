@@ -538,4 +538,21 @@ export default [
       },
     ],
   }),
+  recipeStudy({
+    id: "mixed-cantilever",
+    caseId: "mixed-cantilever",
+    title: "Cantilever, half solid and half shell, refined together",
+    note: "Linear elements throughout, as a model with shells has them. The error is the solid half's bending lock: it falls as more tetrahedra span the thickness, and the result approaches the reference from below on every mesh.",
+    expect: null,
+    noRate:
+      "The model joins linear tetrahedra to flat shell facets; the rate check has theory for solid meshes only.",
+    series: [
+      {
+        label: "P1 (linear) solid + shell",
+        caseId: "mixed-cantilever",
+        order: 1,
+        levels: [5, 2.5, 1.25, 1],
+      },
+    ],
+  }),
 ];
