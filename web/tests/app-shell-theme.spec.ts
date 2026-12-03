@@ -10,7 +10,7 @@ import { gotoApp } from "./fixtures/app";
 // so only index.html and the stylesheets it links apply (KOF-512).
 
 /** The token's value on :root, resolved to the rgb() form computed styles use. */
-async function resolvedToken(page: Page, name: string): Promise<string> {
+function resolvedToken(page: Page, name: string): Promise<string> {
   return page.evaluate((token) => {
     const value = getComputedStyle(document.documentElement)
       .getPropertyValue(token)
