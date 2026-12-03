@@ -12,7 +12,7 @@ import type {
   SolverResult,
 } from "../store/modelStore";
 import { loadComponents, loadKind } from "../store/boundaryGroups";
-import { nodeVonMisesField } from "./resultField";
+import { hasNodalValue, nodeVonMisesField } from "./resultField";
 import { anchorAtPoint, readProbes } from "./resultProbe";
 import { tr } from "../i18n/useLocale";
 import { inLocale } from "../i18n/messages";
@@ -639,7 +639,13 @@ function readProbe(probe: HandCheckProbe, model: HandCheckModel): number {
       const picked = probe.cadFaceIds
         ? cadFaceNodes(probe.cadFaceIds, model, index)
         : nodes.map((_, i) => i);
-      return picked.reduce((max, i) => Math.max(max, vm[i]), -Infinity);
+      // A node no element uses (a coupling's reference point) has no stress.
+      const withValue = picked.filter((i) => hasNodalValue(vm[i]));
+      if (withValue.length === 0)
+        throw new Error(
+          "Hand check: no node the stress probe reads has a von Mises stress",
+        );
+      return withValue.reduce((max, i) => Math.max(max, vm[i]), -Infinity);
     }
   }
 }

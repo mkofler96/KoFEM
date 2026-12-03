@@ -70,11 +70,13 @@ pub fn percentile(values: &[f64], percent: f64) -> Result<f64, FemError> {
 }
 
 /// The report's numbers from the nodal displacements (x, y, z per node) and
-/// the nodal von Mises stress.
+/// the nodal von Mises stress. A node no element uses has no recovered
+/// stress (NaN, [`crate::nodal_recovery`]): the stress numbers leave it out.
 ///
 /// # Errors
 /// [`FemError::ReportField`] for an empty field, a displacement array that is
-/// not three values per node, or a value that is not finite.
+/// not three values per node, an infinite stress, no node with a stress, or a
+/// displacement that is not finite.
 pub fn report_stats(displacements: &[f64], von_mises: &[f64]) -> Result<ReportStats, FemError> {
     check_finite(displacements, "displacement field")?;
     if !displacements.len().is_multiple_of(3) {
@@ -83,7 +85,12 @@ pub fn report_stats(displacements: &[f64], von_mises: &[f64]) -> Result<ReportSt
             displacements.len()
         )));
     }
-    check_finite(von_mises, "von Mises field")?;
+    let von_mises: Vec<f64> = von_mises
+        .iter()
+        .copied()
+        .filter(|value| !value.is_nan())
+        .collect();
+    check_finite(&von_mises, "von Mises field")?;
     let (nodal, _) = displacements.as_chunks::<3>();
     let (max_displacement_node, max_displacement) = nodal
         .iter()
@@ -101,6 +108,6 @@ pub fn report_stats(displacements: &[f64], von_mises: &[f64]) -> Result<ReportSt
         max_displacement,
         max_displacement_node,
         max_von_mises,
-        p99_von_mises: percentile(von_mises, 99.0)?,
+        p99_von_mises: percentile(&von_mises, 99.0)?,
     })
 }

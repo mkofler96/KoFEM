@@ -266,12 +266,14 @@ fn check_quantiles(quantiles: &[f64]) -> Result<(), FemError> {
 /// The `quantiles` (each in [0, 1]) of `values` weighted by `weights` (one
 /// per value, each a share of volume), in the order asked: the q-quantile is
 /// the lowest value with at least the share q of the total weight at or
-/// below it. A value of weight zero is left out.
+/// below it. A value of weight zero is left out, and only there may a value
+/// be NaN: a node no element uses has no recovered value
+/// ([`crate::nodal_recovery`]).
 ///
 /// # Errors
 /// [`FemError::StatisticsInput`] for a quantile outside [0, 1], a weight
-/// count that differs from the value count, a non-finite value, a negative
-/// or non-finite weight, or no weight at all.
+/// count that differs from the value count, an infinite value, a NaN of
+/// positive weight, a negative or non-finite weight, or no weight at all.
 pub fn weighted_percentiles(
     values: &[f64],
     weights: &[f64],
@@ -285,12 +287,6 @@ pub fn weighted_percentiles(
             weights.len()
         )));
     }
-    if let Some(node) = values.iter().position(|value| !value.is_finite()) {
-        return Err(invalid(format!(
-            "node {node} has the non-finite value {}",
-            values[node]
-        )));
-    }
     if let Some(node) = weights
         .iter()
         .position(|weight| !(weight.is_finite() && *weight >= 0.0))
@@ -298,6 +294,15 @@ pub fn weighted_percentiles(
         return Err(invalid(format!(
             "node {node} has the weight {}, which is not a share of volume",
             weights[node]
+        )));
+    }
+    let without_value = |node: usize| values[node].is_nan() && weights[node] == 0.0;
+    if let Some(node) =
+        (0..values.len()).find(|&node| !values[node].is_finite() && !without_value(node))
+    {
+        return Err(invalid(format!(
+            "node {node} has the non-finite value {}",
+            values[node]
         )));
     }
     let mut order: Vec<usize> = (0..values.len()).filter(|&n| weights[n] > 0.0).collect();

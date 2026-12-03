@@ -1005,6 +1005,28 @@ export const resultsMessages = defineMessages({
     es: "La malla no tiene nodos.",
     pt: "A malha não tem nós.",
   },
+  noNodalValue: {
+    en: "No node of the plotted field has a value.",
+    de: "Kein Knoten des dargestellten Felds hat einen Wert.",
+    fr: "Aucun nœud du champ affiché n'a de valeur.",
+    it: "Nessun nodo del campo visualizzato ha un valore.",
+    es: "Ningún nodo del campo representado tiene un valor.",
+    pt: "Nenhum nó do campo exibido tem um valor.",
+  },
+  probeNodeNoValue: {
+    en: (node: number) =>
+      `Its triangle's node ${node} has no value in the plotted field`,
+    de: (node: number) =>
+      `Der Knoten ${node} ihres Dreiecks hat im dargestellten Feld keinen Wert`,
+    fr: (node: number) =>
+      `Le nœud ${node} de son triangle n'a pas de valeur dans le champ affiché`,
+    it: (node: number) =>
+      `Il nodo ${node} del suo triangolo non ha un valore nel campo visualizzato`,
+    es: (node: number) =>
+      `El nodo ${node} de su triángulo no tiene valor en el campo representado`,
+    pt: (node: number) =>
+      `O nó ${node} do seu triângulo não tem valor no campo exibido`,
+  },
   probeNodeGone: {
     en: (node: number) =>
       `Its triangle refers to node ${node}, which is not in the mesh`,

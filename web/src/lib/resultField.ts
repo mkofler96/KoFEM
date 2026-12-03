@@ -188,10 +188,33 @@ export function resultFraction(
   return Math.min(1, Math.max(0, (value - min) / span));
 }
 
+// Whether a node has a value in a plotted field. A node no element uses (a
+// coupling's reference point) has no recovered stress: the Rust module gives
+// it NaN (kofem_fem::nodal_recovery, KOF-565), and every fold over a nodal
+// field skips it through this test rather than read it as a number.
+export function hasNodalValue(value: number): boolean {
+  return !Number.isNaN(value);
+}
+
+// Min/max over the nodes that have a value. Throws when none has one: a field
+// of only element-less nodes is not a field.
+export function nodalRange(values: Float64Array): ResultRange {
+  let min = Infinity,
+    max = -Infinity;
+  for (const value of values) {
+    if (!hasNodalValue(value)) continue;
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  if (min > max) throw new Error("no node of the plotted field has a value");
+  return { min, max };
+}
+
 // The plotted field per node, in node order: a displacement component or
 // magnitude, or the recovered von Mises stress. The result surface's
 // colours, the legend's range and the section cut all read it, so they cannot
-// disagree. Null when von Mises is requested and the result carries none.
+// disagree. A stress field has no value (NaN, hasNodalValue) at a node no
+// element uses. Null when von Mises is requested and the result carries none.
 // The Rust module must be loaded first (loadFemModule) for the stress fields.
 export function nodalResultValues(
   result: SolverResult,
@@ -291,8 +314,9 @@ export function resultTypesOf(
   );
 }
 
-// Min/max of the selected scalar field over all nodes.  Returns null when the
-// field cannot be computed (e.g. Von Mises requested but unavailable).
+// Min/max of the selected scalar field over the nodes that have a value.
+// Returns null when the field cannot be computed (e.g. Von Mises requested but
+// unavailable).
 export function computeResultRange(
   result: SolverResult,
   resultType: ResultType,
@@ -311,13 +335,7 @@ export function computeResultRange(
     surface,
   );
   if (!values) return null;
-  let min = Infinity,
-    max = -Infinity;
-  for (const value of values) {
-    if (value < min) min = value;
-    if (value > max) max = value;
-  }
-  return { min, max };
+  return nodalRange(values);
 }
 
 export function resultFieldSymbol(resultType: ResultType): string {
