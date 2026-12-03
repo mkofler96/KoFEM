@@ -284,3 +284,15 @@ export interface TopOptPayload {
   largeDeformation?: LargeDeformation | null;
   settings: TopOptSettings;
 }
+
+// The worker's { id, stageProgress } message for the progress card (KOF-540).
+export type StageProgress =
+  | { stage: "meshing"; step: number; steps: number }
+  | { stage: "assembling" }
+  | { stage: "preconditioner" }
+  | {
+      stage: "iterating";
+      iteration: number;
+      relativeResidual: number;
+      tolerance: number;
+    };

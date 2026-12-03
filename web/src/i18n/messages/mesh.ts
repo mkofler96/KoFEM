@@ -150,7 +150,7 @@ export const meshMessages = defineMessages({
   },
   meshing: {
     en: "Meshing…",
-    de: "Vernetze…",
+    de: "Vernetzen…",
     fr: "Maillage…",
     it: "Generazione mesh…",
     es: "Mallando…",

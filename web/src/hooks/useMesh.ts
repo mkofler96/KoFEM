@@ -53,7 +53,7 @@ export function useMesh() {
   const minElementSize = useModelStore((s) => s.minElementSize);
   const setMinElementSize = useModelStore((s) => s.setMinElementSize);
   const [meshError, setMeshError] = useState<string | null>(null);
-  const { logs, clearLogs } = useWorkerLogs("mesh");
+  const { logs, startRun, finishRun, failRun } = useWorkerLogs("mesh");
 
   // Size of the imported geometry, for the extent and element-count estimate.
   // stepSurface is replaced wholesale when the geometry changes.
@@ -132,7 +132,7 @@ export function useMesh() {
     setMeshError(null);
     setMeshOverlaps([]);
     setMeshing(true);
-    clearLogs();
+    startRun();
     const elapsed = startTimer();
     try {
       if (target.kind === "plane") {
@@ -148,6 +148,7 @@ export function useMesh() {
           sizes,
         });
         applyPlaneMesh(mesh, sizes);
+        finishRun();
         track("mesh_completed", {
           ...workflowParams(),
           model_type: "plane",
@@ -162,12 +163,14 @@ export function useMesh() {
         sizes,
       });
       if (reply.kind === "overlaps") {
+        failRun();
         setMeshOverlaps(reply.overlaps);
         trackMeshFailed("geometry_defect", elapsed());
         return;
       }
       const { mesh } = reply;
       applyVolumeMesh(applyMeshResult, mesh, sizes);
+      finishRun();
       track("mesh_completed", {
         ...workflowParams(),
         model_type: modelType(mesh.elements),
@@ -175,6 +178,7 @@ export function useMesh() {
       });
     } catch (err) {
       console.error("[meshing] volume mesh failed:", err);
+      failRun();
       const detail = err instanceof Error ? err.message : String(err);
       setMeshError(tr(meshMessages).volumeMeshFailed(detail));
       trackMeshFailed(categorizeError(err), elapsed());

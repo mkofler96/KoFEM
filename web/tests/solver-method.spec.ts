@@ -9,6 +9,7 @@
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
+import { showRunLog } from "./fixtures/runLog";
 import { waitForStore } from "./fixtures/app";
 import type { VolumeModelData } from "../src/workers/solverTypes";
 
@@ -113,6 +114,7 @@ test("AMG is the recommended default and matches Gauss–Seidel", async ({
   const multigrid = await solveAndRead(page);
   // The solve log survives the switch to Results; go back and read it.
   await backToSolve(page);
+  await showRunLog(page);
   await expect(page.getByText(/tetrahedra \(order 2\)/)).toBeVisible();
   await expect(page.getByText(/AMG CG converged/)).toBeVisible();
 
@@ -120,6 +122,7 @@ test("AMG is the recommended default and matches Gauss–Seidel", async ({
   await page.getByTestId("solver-method").selectOption("gauss-seidel");
   const gaussSeidel = await solveAndRead(page);
   await backToSolve(page);
+  await showRunLog(page);
   await expect(page.getByText(/Gauss–Seidel CG converged/)).toBeVisible();
   await expect(page.getByText(/AMG CG converged/)).toHaveCount(0);
   await expect(page.getByText(/\[mfem\]/)).toHaveCount(0);

@@ -90,7 +90,8 @@ export function useSolver() {
   const surfaceFaceIds = useModelStore((s) => s.surfaceFaceIds);
   const [error, setError] = useState<FailureNotice | null>(null);
   const text = useT(solveMessages);
-  const { logs, clearLogs } = useWorkerLogs("solve");
+  const { logs, startRun, finishRun, failRun, dropRun } =
+    useWorkerLogs("solve");
   const [thinWalls, setThinWalls] = useState<ThinWallFinding[]>([]);
 
   // A body suppressed or restored after meshing makes the mesh a different
@@ -356,7 +357,7 @@ export function useSolver() {
             properties,
           };
     setRunning(true);
-    clearLogs();
+    startRun();
     const workflow = workflowParams();
     const elapsed = startTimer();
     track("solve_started", { ...workflow, analysis_type: "static" });
@@ -389,6 +390,7 @@ export function useSolver() {
       // panel names it before the solve, so this is the same refusal.
       if (!(err instanceof Error)) throw err;
       setRunning(false);
+      dropRun();
       setError(failureNotice(classifyFailure(err), err.message));
       return;
     }
@@ -413,6 +415,7 @@ export function useSolver() {
             plane,
             run,
           });
+          finishRun();
           trackSolveCompleted({
             ...workflow,
             analysis_type: "static",
@@ -423,6 +426,7 @@ export function useSolver() {
       )
       .catch((err) => {
         console.error("[solve] solver failed:", err.message);
+        failRun();
         const failure = classifyFailure(err);
         setError(
           failureNotice(failure, tr(solveMessages).solverError(err.message)),
