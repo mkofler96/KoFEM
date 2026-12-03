@@ -208,6 +208,8 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.faceSizes = a.faceSizes;
       s.faceSizePicking = false;
       s.faceSizePickIds = [];
+      s.bodySizePicking = false;
+      s.bodySizePickId = null;
       s.interfaces = a.interfaces;
       s.highlightInterfaceId = null;
       s.hiddenBoundary = noHiddenBoundary();
@@ -310,6 +312,8 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.faceSizes = [];
       s.faceSizePicking = false;
       s.faceSizePickIds = [];
+      s.bodySizePicking = false;
+      s.bodySizePickId = null;
       s.maxElementSize = String(DEFAULT_MAX_ELEMENT_SIZE);
       s.minElementSize = String(DEFAULT_MIN_ELEMENT_SIZE);
       s.bcGroups = [];

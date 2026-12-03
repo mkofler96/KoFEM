@@ -54,6 +54,7 @@ export function Viewport() {
   const pickMode = useModelStore((s) => s.pickMode);
   const splitPicking = useModelStore((s) => s.splitPicking);
   const faceSizePicking = useModelStore((s) => s.faceSizePicking);
+  const bodySizePicking = useModelStore((s) => s.bodySizePicking);
   const triggerFitView = useModelStore((s) => s.triggerFitView);
   const onStartScreen = useModelStore(showStartScreen);
   const text = useT(viewportMessages);
@@ -117,7 +118,7 @@ export function Viewport() {
         style={{
           background: "#f0f2f5",
           cursor:
-            pickMode || splitPicking || faceSizePicking
+            pickMode || splitPicking || faceSizePicking || bodySizePicking
               ? "crosshair"
               : "default",
         }}

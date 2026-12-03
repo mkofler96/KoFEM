@@ -453,6 +453,11 @@ export interface GeometrySlice {
   // view toggles a CAD face in `faceSizePickIds`. Transient.
   faceSizePicking: boolean;
   faceSizePickIds: number[];
+  // Body picking for a new body refinement (KOF-560): while on, a click on
+  // the geometry view picks the clicked body as `bodySizePickId`, replacing
+  // the one picked before. Transient.
+  bodySizePicking: boolean;
+  bodySizePickId: number | null;
   // Set while the mesh is a 2D model's (applyPlaneMesh); null otherwise.
   planeMesh: PlaneMesh | null;
 
@@ -498,6 +503,9 @@ export interface GeometrySlice {
   // End the picking and drop the faces picked so far.
   stopFaceSizePicking(): void;
   toggleFaceSizePick(faceId: number): void;
+  startBodySizePicking(): void;
+  stopBodySizePicking(): void;
+  pickBodySize(bodyId: number): void;
   // Give the picked faces the element size `size`, as a new refinement (`key`
   // null) or in place of the refinement `key` names, and end the picking.
   saveFaceRefinement(key: number | null, size: string): void;
@@ -643,6 +651,9 @@ function dropAnalysis(s: ModelState): void {
   s.faceSizes = [];
   s.faceSizePicking = false;
   s.faceSizePickIds = [];
+  // The bodies are renumbered with the geometry.
+  s.bodySizePicking = false;
+  s.bodySizePickId = null;
   s.remeshNotice = null;
   s.meshOverlaps = [];
   // A pick session picks on the mesh that is now gone — and an edit can land
@@ -689,6 +700,8 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   faceSizes: [],
   faceSizePicking: false,
   faceSizePickIds: [],
+  bodySizePicking: false,
+  bodySizePickId: null,
   planeMesh: null,
 
   addNode: (node) =>
@@ -903,6 +916,8 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
     set((s) => {
       s.faceSizePicking = true;
       s.faceSizePickIds = [...faceIds];
+      s.bodySizePicking = false;
+      s.bodySizePickId = null;
       s.splitPicking = false;
     }),
   stopFaceSizePicking: () =>
@@ -915,6 +930,25 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       s.faceSizePickIds = s.faceSizePickIds.includes(faceId)
         ? s.faceSizePickIds.filter((id) => id !== faceId)
         : [...s.faceSizePickIds, faceId];
+    }),
+  startBodySizePicking: () =>
+    set((s) => {
+      s.bodySizePicking = true;
+      s.bodySizePickId = null;
+      s.faceSizePicking = false;
+      s.faceSizePickIds = [];
+      s.splitPicking = false;
+    }),
+  stopBodySizePicking: () =>
+    set((s) => {
+      s.bodySizePicking = false;
+      s.bodySizePickId = null;
+    }),
+  pickBodySize: (bodyId) =>
+    set((s) => {
+      if (!s.bodySizePicking)
+        throw new Error(`Body ${bodyId} picked while no body is being picked`);
+      s.bodySizePickId = bodyId;
     }),
   saveFaceRefinement: (key, size) =>
     set((s) => {
@@ -1011,7 +1045,11 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   setSplitPicking: (on) =>
     set((s) => {
       s.splitPicking = on;
-      if (on) s.faceSizePicking = false;
+      if (on) {
+        s.faceSizePicking = false;
+        s.bodySizePicking = false;
+        s.bodySizePickId = null;
+      }
     }),
   toggleSplitFace: (faceId) =>
     set((s) => {

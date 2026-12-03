@@ -474,6 +474,14 @@ export const meshMessages = defineMessages({
     es: "Haz clic en caras de la vista.",
     pt: "Clique em faces na vista.",
   },
+  clickBodyToPick: {
+    en: "Click a body in the view.",
+    de: "Einen Körper in der Ansicht anklicken.",
+    fr: "Cliquez sur un corps dans la vue.",
+    it: "Fai clic su un corpo nella vista.",
+    es: "Haz clic en un cuerpo de la vista.",
+    pt: "Clique em um corpo na vista.",
+  },
   faceList: {
     en: (n: number, ids: string) => (n === 1 ? `Face ${ids}` : `Faces ${ids}`),
     de: (n: number, ids: string) =>

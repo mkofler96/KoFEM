@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // KOF-517: mesh refinements are added, edited and deleted like loads. "+ Add
-// refinement" opens a panel of its own: pick faces in the view, or a body,
+// refinement" opens a panel of its own: pick faces or a body in the view,
 // give a size, Save, and the Mesh panel is back. Each refinement is an entry
 // under Mesh in the model tree that opens it for editing. The Mesh panel
 // counts them from the start, before there is a mesh.
@@ -32,6 +32,10 @@ const ON_HOLE: [number, number, number] = [
 ];
 const INTO_HOLE: [number, number, number] = [-1, -1, 0.8];
 const TWO_BOXES = path.resolve("..", "test_files", "two_boxes.stp");
+// two_boxes.stp: two 20 × 10 × 10 mm boxes side by side along x, body 1 from
+// x = 0 to 20 and body 2 from 20 to 40; these are the centres of their tops.
+const ON_BOX_1: [number, number, number] = [10, 5, 10];
+const ON_BOX_2: [number, number, number] = [30, 5, 10];
 
 interface Sizes {
   faceSizes: { faceIds: number[]; size: string }[];
@@ -131,8 +135,22 @@ test("a body refinement replaces the body's own size field (KOF-517) @pipeline",
   await page.getByTestId("tree-add-refinement").click();
   await expect(page.getByTestId("panel-title")).toHaveText("New refinement");
   await page.getByTestId("refinement-kind-body").click();
-  await page.getByTestId("refinement-body").selectOption("2");
   await page.getByTestId("refinement-size").fill("4");
+
+  // The body is picked with the mouse in the view, not from a list (KOF-560):
+  // nothing is picked until a body is clicked, and a click on another body
+  // replaces it.
+  await expect(page.getByTestId("refinement-body")).toHaveCount(0);
+  await expect(page.getByTestId("refinement-save")).toBeDisabled();
+  await clickModelAt(page, ON_BOX_1);
+  await expect(page.getByTestId("refinement-body-pick-1")).toContainText(
+    "Body 1",
+  );
+  await clickModelAt(page, ON_BOX_2);
+  await expect(page.getByTestId("refinement-body-pick-1")).toHaveCount(0);
+  await expect(page.getByTestId("refinement-body-pick-2")).toContainText(
+    "Body 2",
+  );
   await page.getByTestId("refinement-save").click();
   await expect(page.getByTestId("panel-title")).toHaveText("New mesh");
   await expect(page.getByTestId("mesh-refinement-count")).toHaveText("1");
@@ -152,6 +170,9 @@ test("a body refinement replaces the body's own size field (KOF-517) @pipeline",
   // Deleting it clears the body's size; the mesh is then out of date.
   await page.getByTestId("tree-bodyRefinement-2").click();
   await expect(page.getByTestId("refinement-size")).toHaveValue("4");
+  await expect(page.getByTestId("refinement-body-pick-2")).toContainText(
+    "Body 2",
+  );
   await page.getByTestId("refinement-delete").click();
   await expect(page.getByTestId("panel-title")).toHaveText("Volume mesh");
   await expect(page.getByTestId("mesh-refinement-count")).toHaveText("0");

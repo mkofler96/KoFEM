@@ -211,11 +211,13 @@ export function applyTreeSelection(
   selection: TreeSelection,
 ): void {
   s.treeSelection = selection;
-  // Faces are picked in a refinement's panel, which starts the picking;
-  // opening anything else ends it. Hiding the panel (on a phone, to see the
-  // view) does not.
+  // Faces or a body are picked in a refinement's panel, which starts the
+  // picking; opening anything else ends it. Hiding the panel (on a phone, to
+  // see the view) does not.
   s.faceSizePicking = false;
   s.faceSizePickIds = [];
+  s.bodySizePicking = false;
+  s.bodySizePickId = null;
   const { target } = selection;
   s.reactionsShown = target.type === "item" && target.kind === "reactions";
   // The reactions come from the static solve: show it, even when an
