@@ -10,6 +10,8 @@
 import { DoubleSide } from "three";
 
 interface FaceOverlayProps {
+  // What the overlay shows, for the viewport's test hooks (drawnObjects).
+  name?: string;
   positions: Float32Array;
   color: string;
   opacity: number;
@@ -19,6 +21,7 @@ interface FaceOverlayProps {
 // A translucent, always-on-top overlay of boundary triangles (positions from
 // buildFacePositions), drawn double-sided so it reads from either side.
 export function FaceOverlay({
+  name,
   positions,
   color,
   opacity,
@@ -26,6 +29,7 @@ export function FaceOverlay({
 }: FaceOverlayProps) {
   return (
     <mesh
+      name={name}
       // skipcq: JS-0455 -- typed React Three Fiber property
       renderOrder={renderOrder}
     >

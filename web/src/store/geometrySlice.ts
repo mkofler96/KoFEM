@@ -6,7 +6,7 @@
 
 import { current } from "immer";
 import type { ModelState, SliceCreator } from "./modelStore";
-import { addSelection } from "./viewSlice";
+import { addSelection, noHiddenBoundary } from "./viewSlice";
 import { carryGroupsToMesh, remeshNotice } from "../lib/remeshGroups";
 import { modelShellRim } from "../lib/shellRim";
 import {
@@ -597,6 +597,7 @@ function dropAnalysis(s: ModelState): void {
   s.highlightBodyId = null;
   s.highlightInterfaceId = null;
   s.hiddenBodyIds = [];
+  s.hiddenBoundary = noHiddenBoundary();
   s.nodes = [];
   s.elements = [];
   s.meshSuppressedIds = [];

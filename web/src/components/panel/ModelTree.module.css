@@ -175,8 +175,7 @@
   font-weight: 600;
 }
 
-/* Entry row: the entry button, optionally followed by a control (the body
-   eye). */
+/* Entry row: the entry button, optionally followed by a control (an eye). */
 .entryRow {
   display: flex;
   align-items: center;
@@ -201,18 +200,23 @@
   cursor: pointer;
 }
 
-.eye:hover {
-  background: var(--hover);
-  color: var(--ink);
+/* Only where a pointer hovers: a tap would leave the last eye lit. */
+@media (hover: hover) {
+  .eye:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
 }
 
 .eyeOff {
   color: var(--muted);
 }
 
-/* A hidden body stays listed, greyed out, so it can be shown again. */
+/* A hidden body, support or load stays listed, greyed out, so it can be
+   shown again. */
 .nodeDimmed .label,
-.nodeDimmed .swatch {
+.nodeDimmed .swatch,
+.nodeDimmed .kindDot {
   opacity: 0.45;
 }
 
@@ -317,8 +321,23 @@
   color: var(--warn);
 }
 
+/* A boundary row ends in its eye; the cross sits just before it. */
+.rowWithEye .rowDelete {
+  right: 29px;
+}
+
 @media (hover: none) {
   .rowDelete {
     opacity: 1;
+  }
+
+  /* A finger-sized eye on a touch screen. */
+  .eye {
+    width: 32px;
+    height: 32px;
+  }
+
+  .rowWithEye .rowDelete {
+    right: 37px;
   }
 }

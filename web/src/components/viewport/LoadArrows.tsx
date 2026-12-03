@@ -18,6 +18,7 @@ import {
 import type { MeshTopology } from "./useMeshTopology";
 import { modelCentroid } from "./bcOverlayShared";
 import { nodalLoadVectors } from "../../lib/nodalLoadGlyphs";
+import { shownGroups } from "../../store/viewSlice";
 
 const LOAD_COLOR = "#d97706";
 
@@ -28,7 +29,14 @@ interface LoadArrowsProps {
 
 export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
   const nodes = useModelStore((s) => s.nodes);
-  const loadGroups = useModelStore((s) => s.loadGroups);
+  const allLoadGroups = useModelStore((s) => s.loadGroups);
+  const hiddenIds = useModelStore((s) => s.hiddenBoundary.load);
+  // Only the loads on screen; the nodal arrows are then scaled to the
+  // largest of those.
+  const loadGroups = useMemo(
+    () => shownGroups(allLoadGroups, hiddenIds),
+    [allLoadGroups, hiddenIds],
+  );
   const loadDisplay = useModelStore((s) => s.loadDisplay);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
   const midSurfaceLinks = useModelStore((s) => s.midSurfaceLinks);
@@ -169,6 +177,7 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
           return (
             <group
               key={`arrow-${arrow.groupId}`}
+              name="load-arrow"
               // skipcq: JS-0455 -- typed React Three Fiber property
               position={arrow.pos}
               // skipcq: JS-0455 -- typed React Three Fiber property
@@ -224,6 +233,7 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
           return (
             <group
               key={`nodal-arrow-${arrow.nodeId}`}
+              name="nodal-load-arrow"
               // skipcq: JS-0455 -- typed React Three Fiber property
               position={arrow.pos}
               // skipcq: JS-0455 -- typed React Three Fiber property

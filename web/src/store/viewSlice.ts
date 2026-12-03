@@ -69,6 +69,49 @@ export type TreeItemKind =
   // The support reactions of the static solve (one per model).
   | "reactions";
 
+// The Boundary conditions rows the viewport draws, each with an eye in the
+// model tree (KOF-539). A temperature draws nothing, and an interface only
+// while its row is hovered.
+export const DRAWN_BOUNDARY_KINDS = [
+  "bc",
+  "load",
+  "tie",
+  "contact",
+  "coupling",
+] as const satisfies readonly TreeItemKind[];
+export type DrawnBoundaryKind = (typeof DRAWN_BOUNDARY_KINDS)[number];
+
+export function isDrawnBoundaryKind(
+  kind: TreeItemKind,
+): kind is DrawnBoundaryKind {
+  return (DRAWN_BOUNDARY_KINDS as readonly TreeItemKind[]).includes(kind);
+}
+
+// The group ids of each kind the user has hidden from the viewport.
+export type HiddenBoundary = Record<DrawnBoundaryKind, number[]>;
+
+export function noHiddenBoundary(): HiddenBoundary {
+  return { bc: [], load: [], tie: [], contact: [], coupling: [] };
+}
+
+export function boundaryHidden(
+  s: { hiddenBoundary: HiddenBoundary },
+  kind: DrawnBoundaryKind,
+  id: number,
+): boolean {
+  return s.hiddenBoundary[kind].includes(id);
+}
+
+// The groups of one kind the viewport draws: those not hidden.
+export function shownGroups<G extends { id: number }>(
+  groups: readonly G[],
+  hiddenIds: readonly number[],
+): G[] {
+  return hiddenIds.length === 0
+    ? [...groups]
+    : groups.filter((g) => !hiddenIds.includes(g.id));
+}
+
 // The id of the one reactions output a model has.
 export const REACTIONS_ITEM_ID = 1;
 
@@ -270,6 +313,11 @@ export interface ViewSlice {
   // control and not drawn at all.
   highlightBodyId: number | null;
   hiddenBodyIds: number[];
+  // Supports, loads, ties, contacts and couplings toggled off via their eye
+  // (KOF-539): not drawn in the viewport, and solved all the same. Transient
+  // like hiddenBodyIds; a new model starts with every one shown. Group ids
+  // only grow within a model, so a deleted group's id is never taken over.
+  hiddenBoundary: HiddenBoundary;
   // The body-to-body interface whose row the pointer rests on (transient): its
   // shared faces are drawn on top of the geometry view, like a hovered body.
   highlightInterfaceId: number | null;
@@ -299,6 +347,7 @@ export interface ViewSlice {
   // Hide or show several CAD solids at once — the regions of one body.
   setBodiesHidden(ids: number[], hidden: boolean): void;
   setAllBodiesVisible(): void;
+  toggleBoundaryVisibility(kind: DrawnBoundaryKind, id: number): void;
   setDensityThreshold(v: number): void;
   setDensitySmooth(v: boolean): void;
 }
@@ -327,6 +376,7 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   startOpening: null,
   highlightBodyId: null,
   hiddenBodyIds: [],
+  hiddenBoundary: noHiddenBoundary(),
   highlightInterfaceId: null,
   densityThreshold: DEFAULT_DENSITY_THRESHOLD,
   densitySmooth: true,
@@ -419,6 +469,13 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   setAllBodiesVisible: () =>
     set((s) => {
       s.hiddenBodyIds = [];
+    }),
+  toggleBoundaryVisibility: (kind, id) =>
+    set((s) => {
+      const ids = s.hiddenBoundary[kind];
+      s.hiddenBoundary[kind] = ids.includes(id)
+        ? ids.filter((g) => g !== id)
+        : [...ids, id];
     }),
   setDensityThreshold: (v) =>
     set((s) => {
