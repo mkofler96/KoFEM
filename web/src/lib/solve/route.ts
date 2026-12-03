@@ -39,9 +39,10 @@ import {
 export type VolumeRoute =
   // All CTRIA3 → the Kirchhoff shell solve (shellRust.ts).
   | { path: "shell" }
-  // CTRIA3 mixed with solids, or any surface-to-point coupling → the coupled
-  // solve: the Rust mixed solve (coupledRust.ts) for shells with solids, the
-  // Rust solid solve with couplings for an all-solid model (tets only).
+  // CTRIA3 or CBEAM mixed with solids, or any surface-to-point coupling → the
+  // coupled solve: the Rust mixed solve (coupledRust.ts) for shells or beams
+  // with solids, the Rust solid solve with couplings for an all-solid model
+  // (tets only).
   | { path: "coupled" }
   // All solid with a body marked Shell → idealised at solve time, coupled to the
   // solid bodies or as a pure shell.
@@ -131,6 +132,8 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
   const nShells = payload.elements.filter((e) => e.type === "CTRIA3").length;
   const nCouplings = (payload.couplings ?? []).length;
   const elementOrder = elementOrderOf(payload);
+  if (payload.elements.some((e) => e.type === "CBEAM"))
+    return routeBeams(payload, nShells, elementOrder);
   // Shell facets and the tets coupled to them are linear: a shell or mixed
   // model refuses order 2 rather than solve linear behind the user's back.
   const orderRefusal = shellOrderRefusal(elementOrder);
@@ -183,6 +186,24 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
   return { path: "solid" };
 }
 
+// Beams join solids in the Rust mixed solve (KOF-550), which takes linear
+// tets and either shells or beams. A beam joined to a shell is v0.9.0, and a
+// beam-only model has its own solve (BeamModel) that the app does not run
+// yet; both are refused rather than solved as something else.
+function routeBeams(
+  payload: VolumeSolveModel,
+  nShells: number,
+  elementOrder: number,
+): VolumeRoute {
+  const text = tr(refusalMessages);
+  if (nShells > 0 || shellMarkedBodies(payload.properties).length > 0)
+    throw new Error(text.beamShell);
+  if (payload.elements.every((e) => e.type === "CBEAM"))
+    throw new Error(text.beamOnly);
+  if (elementOrder !== 1) throw new Error(text.beamOrder(elementOrder));
+  return { path: "coupled" };
+}
+
 export type TopOptDomain = "shell" | "coupled" | "solid";
 
 // The topology optimizer's design domain follows the element mix, exactly as
@@ -203,6 +224,9 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   // No optimizer takes a 2D model's triangles (KOF-522); they are no solid.
   if (elements.some((e) => e.type === "CPLANE3"))
     throw new Error(tr(planeMessages).topOptRefusal);
+  // Nor a beam (KOF-550).
+  if (elements.some((e) => e.type === "CBEAM"))
+    throw new Error(tr(refusalMessages).topOptBeams);
 
   // A load no path can apply in full is refused here as by the solve (KOF-411).
   const loadRefusal = surfaceLoadRefusal(elements, payload.surfaceLoads);

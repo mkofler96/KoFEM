@@ -1,0 +1,333 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// A beam joined to a solid in the coupled solve (KOF-550), through the path
+// the solver worker takes: a store payload with CBEAM elements and a beam
+// joint, built by buildCoupledEngineInputs and solved by solveCoupledInRust
+// in the Rust module's MixedModel. The physics is checked in Rust
+// (crates/kofem-fem/tests/beam_solid.rs); here, that the payload reaches it
+// whole: the joint, a load and a clamp on a beam end face, the reactions,
+// the rigid-body check, and the refusals.
+//
+// The model is the 10 × 10 × 100 mm cantilever of the Rust test on linear
+// tetrahedra, as the app meshes it: 15 mm of solid and 85 mm of beam.
+
+import { beforeAll, describe, expect, test } from "bun:test";
+import {
+  buildCoupledEngineInputs,
+  coupledSupportOwners,
+  mapMixedResult,
+} from "../../src/lib/solve/coupled.ts";
+import { solveCoupledInRust } from "../../src/lib/solve/coupledRust.ts";
+import { routeSolve } from "../../src/lib/solve/route.ts";
+import {
+  coupledRigidBodyInput,
+  unheldBodiesMessage,
+} from "../../src/lib/solve/rigidBody.ts";
+import { loadFem } from "../support/wasm.mjs";
+
+let fem = null;
+beforeAll(async () => {
+  fem = await loadFem();
+});
+
+const silent = () => undefined;
+const neverAsk = () => {
+  throw new Error("the CG budget ran out — no continuation in this test");
+};
+
+const KUHN = [
+  [0, 1, 3, 7],
+  [0, 3, 2, 7],
+  [0, 2, 6, 7],
+  [0, 6, 4, 7],
+  [0, 4, 5, 7],
+  [0, 5, 1, 7],
+];
+const SIDE = 10;
+const CELL = 2.5;
+const SOLID = 15;
+const LENGTH = 100;
+const BEAM_ELEMENTS = 17;
+const near = (a, b) => Math.abs(a - b) < 1e-9;
+
+// The 10 × 10 section: A, I = a⁴/12, J = 0.1406·a⁴ (Timoshenko & Goodier,
+// Theory of Elasticity, §109), shear areas 5/6·A.
+const SECTION = {
+  area: 100,
+  iy: 10_000 / 12,
+  iz: 10_000 / 12,
+  iyz: 0,
+  torsionConstant: 0.140_577 * 10_000,
+  shearAreas: [500 / 6, 500 / 6],
+  sectionY: [0, 1, 0],
+};
+
+// A solid of `SOLID` mm from x = `solidAt` and a beam over [from, to] on the
+// line y = z = 5 + offset, the end that meets the solid joined to its face.
+function beamSolid({ solidAt, beam, offset = 0 }) {
+  const nodes = [];
+  const elements = [];
+  const index = new Map();
+  const node = (x, y, z) => {
+    const key = `${x},${y},${z}`;
+    let id = index.get(key);
+    if (id === undefined) {
+      id = nodes.length + 1;
+      index.set(key, id);
+      nodes.push({ id, x, y, z });
+    }
+    return id;
+  };
+  const cells = SOLID / CELL;
+  const across = SIDE / CELL;
+  for (let i = 0; i < cells; i++)
+    for (let j = 0; j < across; j++)
+      for (let k = 0; k < across; k++) {
+        const corner = [0, 1, 2, 3, 4, 5, 6, 7].map((bits) =>
+          node(
+            solidAt + CELL * (i + (bits & 1)),
+            CELL * (j + ((bits >> 1) & 1)),
+            CELL * (k + ((bits >> 2) & 1)),
+          ),
+        );
+        for (const tet of KUHN)
+          elements.push({
+            id: elements.length + 1,
+            type: "CTETRA",
+            nodeIds: tet.map((c) => corner[c]),
+            propertyId: 1,
+          });
+      }
+  const beamNodes = [];
+  for (let step = 0; step <= BEAM_ELEMENTS; step++) {
+    const id = nodes.length + 1;
+    nodes.push({
+      id,
+      x: beam[0] + ((beam[1] - beam[0]) * step) / BEAM_ELEMENTS,
+      y: SIDE / 2 + offset,
+      z: SIDE / 2,
+    });
+    beamNodes.push(id);
+  }
+  for (let step = 0; step < BEAM_ELEMENTS; step++)
+    elements.push({
+      id: elements.length + 1,
+      type: "CBEAM",
+      nodeIds: [beamNodes[step], beamNodes[step + 1]],
+      propertyId: 2,
+    });
+  const solidOn = (x) =>
+    nodes
+      .filter((n) => !beamNodes.includes(n.id) && near(n.x, x))
+      .map((n) => n.id);
+  const beamAtSolidEnd = near(beam[0], solidAt + SOLID);
+  const joint = beamAtSolidEnd
+    ? { endNodeId: beamNodes[0], faceNodeIds: solidOn(solidAt + SOLID) }
+    : { endNodeId: beamNodes.at(-1), faceNodeIds: solidOn(solidAt) };
+  return {
+    model: {
+      kind: "volume",
+      nodes,
+      elements,
+      materials: [
+        {
+          id: 1,
+          name: "Steel",
+          young: 210_000,
+          poisson: 0.3,
+          density: 7.85e-9,
+          law: "linearElastic",
+        },
+      ],
+      properties: [
+        { id: 1, materialId: 1, discretization: "solid" },
+        { id: 2, materialId: 1, discretization: "beam", beam: SECTION },
+      ],
+      constraints: [],
+      loads: [],
+      surfaceLoads: [],
+      beamJoints: [joint],
+    },
+    beamNodes,
+    solidOn,
+  };
+}
+
+// Solid 0..15 mm clamped at x = 0, beam 15..100 mm.
+function cantilever(offset = 0) {
+  const built = beamSolid({ solidAt: 0, beam: [SOLID, LENGTH], offset });
+  built.model.constraints = built
+    .solidOn(0)
+    .flatMap((nodeId) => [0, 1, 2].map((dof) => ({ nodeId, dof, group: 0 })));
+  return built;
+}
+
+async function solve(model) {
+  const inputs = buildCoupledEngineInputs(model, silent);
+  const result = await solveCoupledInRust(
+    fem,
+    inputs,
+    "amg",
+    undefined,
+    neverAsk,
+    silent,
+    coupledSupportOwners(model, inputs.model),
+  );
+  return {
+    inputs,
+    result,
+    mapped: mapMixedResult(model, inputs.model, result),
+  };
+}
+
+const TIP_FORCE = [20, 100, -50];
+const TIP_MOMENT = [10_000, 0, 0];
+
+// Σ R + F = 0 and the moments about the support's centroid c:
+// M_R + (x − c) × F + M = 0, x where the load acts.
+function expectBalanced(reaction, at, force, moment) {
+  const scale = Math.hypot(...force);
+  for (let axis = 0; axis < 3; axis++)
+    expect(Math.abs(reaction.force[axis] + force[axis])).toBeLessThan(
+      1e-6 * scale,
+    );
+  const arm = at.map((value, axis) => value - reaction.centroid[axis]);
+  const lever = [
+    arm[1] * force[2] - arm[2] * force[1],
+    arm[2] * force[0] - arm[0] * force[2],
+    arm[0] * force[1] - arm[1] * force[0],
+  ];
+  for (let axis = 0; axis < 3; axis++)
+    expect(
+      Math.abs(reaction.moment[axis] + lever[axis] + moment[axis]),
+    ).toBeLessThan(1e-6 * (LENGTH * scale + Math.hypot(...moment)));
+}
+
+describe("A beam joined to a solid, loaded on its end face", () => {
+  const { model, beamNodes } = cantilever();
+  const tip = beamNodes.at(-1);
+  model.surfaceLoads = [{ type: "force", faces: [[tip]], force: TIP_FORCE }];
+  model.loads = TIP_MOMENT.map((value, axis) => ({
+    nodeId: tip,
+    dof: 3 + axis,
+    value,
+  })).filter((load) => load.value !== 0);
+  let solved = null;
+  beforeAll(async () => {
+    solved = await solve(model);
+  });
+
+  test("routes to the coupled solve and is held by its clamp", () => {
+    expect(routeSolve(model)).toEqual({ path: "coupled" });
+    const inputs = buildCoupledEngineInputs(model, silent);
+    expect(
+      unheldBodiesMessage(
+        fem,
+        coupledRigidBodyInput(model, inputs),
+        model.properties,
+      ),
+    ).toBeNull();
+  });
+
+  test("the end face's force is the force at the end node", () => {
+    const { inputs } = solved;
+    const pool = inputs.model.poolOfVertex.get(tip - 1);
+    const at = new Map();
+    inputs.bcs.load_dofs.forEach((dof, k) =>
+      at.set(dof, (at.get(dof) ?? 0) + inputs.bcs.load_vals[k]),
+    );
+    for (let axis = 0; axis < 3; axis++)
+      expect(at.get(6 * pool + axis)).toBe(TIP_FORCE[axis]);
+    expect(at.get(6 * pool + 3)).toBe(TIP_MOMENT[0]);
+  });
+
+  test("the clamp's reaction balances the tip load in force and moment", () => {
+    const [clamp] = solved.result.reactions.supports;
+    const tipNode = model.nodes[tip - 1];
+    expectBalanced(
+      clamp,
+      [tipNode.x, tipNode.y, tipNode.z],
+      TIP_FORCE,
+      TIP_MOMENT,
+    );
+  });
+
+  test("the beam moves with the solid and bends the right way", () => {
+    const { displacements, vonMises } = solved.mapped;
+    const deflection = displacements[3 * (tip - 1) + 1];
+    // F L³/(3EI) of the beam alone, as a lower bound.
+    const bending = (100 * LENGTH ** 3) / (3 * 210_000 * SECTION.iy);
+    expect(deflection).toBeGreaterThan(0.9 * bending);
+    expect(deflection).toBeLessThan(1.2 * bending);
+    model.elements.forEach((element, index) =>
+      expect(Number.isNaN(vonMises[index])).toBe(element.type === "CBEAM"),
+    );
+  });
+});
+
+test("a clamp on a beam end face holds all six DOFs of its end node", async () => {
+  // The beam at the clamp, 0..85 mm, and the solid at the tip.
+  const built = beamSolid({
+    solidAt: LENGTH - SOLID,
+    beam: [0, LENGTH - SOLID],
+  });
+  const { model, beamNodes, solidOn } = built;
+  const end = beamNodes[0];
+  model.constraints = [0, 1, 2].map((dof) => ({ nodeId: end, dof, group: 0 }));
+  const tipFace = solidOn(LENGTH);
+  model.loads = tipFace.flatMap((nodeId) =>
+    [0, 1, 2].map((dof) => ({
+      nodeId,
+      dof,
+      value: TIP_FORCE[dof] / tipFace.length,
+    })),
+  );
+  const { inputs, result } = await solve(model);
+  const pool = inputs.model.poolOfVertex.get(end - 1);
+  const fixed = new Set(inputs.bcs.fixed_dofs);
+  for (let dof = 0; dof < 6; dof++)
+    expect(fixed.has(6 * pool + dof)).toBe(true);
+  for (let axis = 0; axis < 3; axis++)
+    expect(result.displacements[3 * pool + axis]).toBe(0);
+  const [clamp] = result.reactions.supports;
+  expectBalanced(clamp, [LENGTH, SIDE / 2, SIDE / 2], TIP_FORCE, [0, 0, 0]);
+  // The clamp takes the bending moment F·L at the beam's end node.
+  expect(Math.abs(clamp.moment[2])).toBeGreaterThan(0.9 * 100 * LENGTH);
+});
+
+test("a beam end off the centroid of the solid face is refused", async () => {
+  const { model, beamNodes } = cantilever(0.5);
+  model.loads = [{ nodeId: beamNodes.at(-1), dof: 1, value: 100 }];
+  await expect(solve(model)).rejects.toThrow(/off the beam axis/);
+});
+
+test("the Rust mixed model refuses beams beside shell facets", () => {
+  const vertices = Float64Array.from([
+    0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0,
+  ]);
+  const model = new fem.MixedModel(
+    vertices,
+    Uint32Array.from([0, 1, 2, 3]),
+    Uint32Array.from([0]),
+    Float64Array.from([210_000, 0.3]),
+    Uint32Array.from([0, 1, 2]),
+    Float64Array.from([1]),
+    Uint32Array.from([0]),
+    Float64Array.from([210_000, 0.3]),
+  );
+  try {
+    expect(() =>
+      model.addBeams(
+        Uint32Array.from([1, 4]),
+        Float64Array.from([0, 1, 0]),
+        Float64Array.from([100, 833, 833, 0, 1406, 83, 83]),
+        Uint32Array.from([0]),
+        Uint32Array.from([0]),
+        Float64Array.from([210_000, 0.3]),
+      ),
+    ).toThrow(/beam joined to a shell is not modelled/);
+  } finally {
+    model.free();
+  }
+});

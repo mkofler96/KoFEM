@@ -10,6 +10,7 @@ import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { Element, Node } from "./geometrySlice";
 import type { PickGeometry } from "../lib/facePick";
 import { referencePointIds } from "../lib/coupling";
+import { beamEndNodes } from "../lib/solve/beams";
 import {
   loadComponents,
   loadKind,
@@ -107,8 +108,9 @@ export const faceKey = (ids: readonly number[]): string =>
 
 // The keys of every face a surface load can act on: a solid face owned by one
 // solid element (a face shared by two is inside the body, and the solid
-// solve's boundary integrator would not find it), every shell facet, and
-// every edge of a shell facet (a line load). The one definition the load
+// solve's boundary integrator would not find it), every shell facet, every
+// edge of a shell facet (a line load), and every beam end face, keyed by its
+// end node alone (the solve puts its load on that node, KOF-550). The one definition the load
 // builder (rebuildSurfaceLoads) and the solve's check (surfaceLoadRefusal)
 // both use, so they cannot disagree on what is loadable.
 //
@@ -128,6 +130,7 @@ export function loadableFaceKeys(elements: FaceElements): ReadonlySet<string> {
     for (const edge of TRIA_EDGE_INDICES)
       loadable.add(faceKey(edge.map((i) => el.nodeIds[i])));
   }
+  for (const end of beamEndNodes(elements).keys()) loadable.add(faceKey([end]));
   loadableCache.set(elements, loadable);
   return loadable;
 }

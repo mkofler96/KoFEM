@@ -367,6 +367,7 @@ fn assert_balanced(
         moment[1] += along_z * reaction[0] - along_x * reaction[2];
         moment[2] += along_x * reaction[1] - along_y * reaction[0];
     }
+    println!("out of balance: force {force:?} N, moment {moment:?} N·mm");
     let force_scale = load[..3].iter().map(|value| value.abs()).sum::<f64>();
     let moment_scale =
         LENGTH * force_scale + load[3..].iter().map(|value| value.abs()).sum::<f64>();

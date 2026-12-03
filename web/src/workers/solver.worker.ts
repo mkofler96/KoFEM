@@ -779,14 +779,16 @@ async function handleMixedSolve(id: number, payload: VolumeSolvePayload) {
 
   self.postMessage({
     id,
-    log: `[mixed] ${inp.solidElements.length} solid tets (${inp.solidMaterialNames.join(", ")}), ${inp.shellElements.length} shell facets${inp.shellMaterialNames.length > 0 ? ` (${inp.shellMaterialNames.join(", ")})` : ""} → ${inp.model.pool.length / 3} pool nodes, ${inp.couplingCount} couplings (${inp.declaredCouplings} declared)…`,
+    log: `[mixed] ${inp.solidElements.length} solid tets (${inp.solidMaterialNames.join(", ")}), ${inp.shellElements.length} shell facets${inp.shellMaterialNames.length > 0 ? ` (${inp.shellMaterialNames.join(", ")})` : ""}${inp.beamElements.length > 0 ? `, ${inp.beamElements.length} beam elements` : ""} → ${inp.model.pool.length / 3} pool nodes, ${inp.couplingCount} couplings (${inp.declaredCouplings} declared)…`,
   });
   const order = elementOrderOf(payload);
-  const hasShells = inp.shellElements.length > 0;
+  // Shells and beams solve in the Rust mixed model, an all-solid model with
+  // couplings in the Rust solid solve.
+  const mixed = inp.shellElements.length > 0 || inp.beamElements.length > 0;
   const reason = modelAmgReason(payload);
-  if (!hasShells && reason !== null) throw new Error(solidModelRefusal(reason));
+  if (!mixed && reason !== null) throw new Error(solidModelRefusal(reason));
   const supports = coupledSupportOwners(payload, inp.model);
-  const result = hasShells
+  const result = mixed
     ? await solveMixed(inp, payload, logTo(id), supports)
     : await solveCoupledSolidInRust(
         { ElasticModel, SolveOptions, Couplings },

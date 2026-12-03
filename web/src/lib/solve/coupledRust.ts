@@ -13,9 +13,11 @@
 //
 // Arguments, as engine/cpp/solve_coupled.cpp reads them:
 //   mesh      { vertices, tets, triangles, thicknesses?, attributes?,
-//               shell_attributes? } — 0-based pool indices; thicknesses one
-//               per triangle; attributes / shell_attributes 1-based material
-//               indices per tet / per triangle
+//               shell_attributes?, beams? } — 0-based pool indices; thicknesses
+//               one per triangle; attributes / shell_attributes 1-based
+//               material indices per tet / per triangle; beams the beam
+//               elements in place of shell facets (KOF-550, Rust only: the C++
+//               engine had no beams), as MixedModel.addBeams takes them
 //   coupling  { ref, offsets, solid, mpc, dof_mask, weights?, relaxation }
 //   bcs       { fixed_dofs, prescribed_dofs, prescribed_vals, load_dofs,
 //               load_vals } — DOF = 6·pool node + component (u, v, w, θx, θy, θz)
@@ -23,6 +25,7 @@
 //             or an ARRAY of them selected by the matching attributes
 
 import type { ElementStress } from "../stressFields.js";
+import type { BeamArrays } from "./beams.js";
 import type { Couplings, MixedModel } from "../../wasm/fem/kofem_wasm.js";
 import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
 import type { EngineCoupledBcs, EngineCoupling } from "./coupled.js";
@@ -60,6 +63,7 @@ export interface CoupledEngineArgs {
     thicknesses?: Float64Array;
     attributes?: Int32Array;
     shell_attributes?: Int32Array;
+    beams?: BeamArrays;
   };
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
@@ -275,6 +279,20 @@ export function createMixedModel(
     shell.pairs,
   );
   try {
+    const { beams } = mesh;
+    if (beams !== undefined)
+      model.addBeams(
+        requireIndices(
+          Int32Array.from(beams.elements),
+          "mesh.beams.elements",
+          nodeCount,
+        ),
+        beams.sectionY,
+        beams.sections,
+        beams.sectionOf,
+        beams.materialOf,
+        beams.materials,
+      );
     const { fixedDofs, fixedValues, forces } = readBcs(bcs, model.dofCount);
     const couplings = new fem.Couplings(
       requireIndices(coupling.ref, "coupling.ref", nodeCount),
@@ -322,12 +340,15 @@ export async function solveCoupledInRust(
   const nodeCount = model.vertexCount;
   const tetCount = mesh.tets.length / 4;
   const triangleCount = mesh.triangles.length / 3;
+  // eslint-disable-next-line kofem/no-silent-fallback -- a model without beams has none to count
+  const beamCount = (mesh.beams?.elements.length ?? 0) / 2;
   try {
     const started = performance.now();
     const nonzeros = model.assemble();
     log(
       `[coupled] Rust solve: ${nodeCount} nodes, ${tetCount} tets ` +
         `(${solid.count} material${solid.count === 1 ? "" : "s"}), ${triangleCount} shell facets, ` +
+        (beamCount > 0 ? `${beamCount} beam elements, ` : "") +
         `${coupling.ref.length} couplings, ${fixedDofs.length} constrained DOFs, ` +
         `${bcs.load_dofs.length} loads; ${nonzeros} stiffness entries assembled`,
     );

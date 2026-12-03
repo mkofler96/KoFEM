@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Load, SurfaceLoad } from "../store/boundaryRebuild.js";
+import type { BeamEndFace } from "./solve/beams.js";
 import { tr } from "../i18n/useLocale.js";
 import { boundaryChecksMessages } from "../i18n/messages/boundaryChecks.js";
 
@@ -22,6 +23,9 @@ type ShellNodalLoad = {
 //   force on edges  — uniform line load q = F/ΣL along the loaded edge
 //   pressure        — -p·n̂·A/3 per facet node, n̂ the facet winding normal
 //                     (a shell has no outward side; + pushes against n̂)
+// A one-node face is a beam's end face (KOF-550): its whole share goes to the
+// end node, over the section's area A and along the beam's outward axis, so
+// the end node carries the force the load card reports for the face.
 // The area each face of a surface load stands for, per unit of its own
 // (SurfaceLoad.areaScales), one entry per face. Without scales every face
 // stands for its own area; only a curved CAD shell face's load has them.
@@ -38,20 +42,40 @@ export function distributeSurfaceLoad(
   sl: SurfaceLoad,
   posOf: (nodeId: number) => [number, number, number],
   at: (nodeId: number) => ShellNodalLoad,
+  // The end face of the beam ending at a node; undefined where none does.
+  // Omitted: the model has no beams.
+  beamEndOf: (nodeId: number) => BeamEndFace | undefined = () => undefined,
 ): void {
   if (sl.faces.length === 0)
     throw new Error("surface load: selection contains no faces or edges");
   const scales = faceAreaScales(sl);
   const scaleOf = new Map(sl.faces.map((f, i) => [f, scales[i]]));
-  const facets = sl.faces.filter((f) => f.length === 3);
+  const ends = sl.faces.filter((f) => f.length === 1);
+  for (const [nodeId] of ends)
+    if (beamEndOf(nodeId) === undefined)
+      throw new Error(
+        `surface load: a one-node face must be a beam end face, but node ${nodeId} is no beam end`,
+      );
+  // Faces with an area: facets, and beam end faces.
+  const facets = sl.faces.filter((f) => f.length === 3 || f.length === 1);
   const edges = sl.faces.filter((f) => f.length === 2);
   if (facets.length + edges.length !== sl.faces.length)
     throw new Error(
-      "surface load: a surface load carries a face that is neither a facet (3 nodes) nor an edge (2 nodes)",
+      "surface load: a surface load carries a face that is neither a facet (3 nodes), an edge (2 nodes) nor a beam end (1 node)",
     );
 
-  // Area-weighted winding normal: |areaNormal| = A, direction from winding.
+  // Area-weighted winding normal: |areaNormal| = A, direction from winding;
+  // on a beam end face, out of the beam.
   const areaNormal = (f: number[]): [number, number, number] => {
+    const end = f.length === 1 ? beamEndOf(f[0]) : undefined;
+    if (end !== undefined) {
+      const scale = (scaleOf.get(f) as number) * end.area;
+      return [
+        end.outward[0] * scale,
+        end.outward[1] * scale,
+        end.outward[2] * scale,
+      ];
+    }
     const [a, b, c] = [posOf(f[0]), posOf(f[1]), posOf(f[2])];
     const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -76,7 +100,7 @@ export function distributeSurfaceLoad(
         throw new Error("surface load: pressure facet has zero area");
       for (const nodeId of f) {
         const acc = at(nodeId).force;
-        for (let d = 0; d < 3; d++) acc[d] += (-sl.pressure * n[d]) / 3;
+        for (let d = 0; d < 3; d++) acc[d] += (-sl.pressure * n[d]) / f.length;
       }
     }
     return;
@@ -108,9 +132,13 @@ export function distributeSurfaceLoad(
     if (totalArea <= 0)
       throw new Error("surface load: loaded facets have zero total area");
     for (let i = 0; i < facets.length; i++) {
-      // force: share of the TOTAL vector ∝ area; traction: t·A/3 directly.
+      // force: share of the TOTAL vector ∝ area; traction: t·A/3 directly
+      // (all of it on a beam end's one node).
+      const corners = facets[i].length;
       const scale =
-        sl.type === "force" ? areas[i] / (3 * totalArea) : areas[i] / 3;
+        sl.type === "force"
+          ? areas[i] / (corners * totalArea)
+          : areas[i] / corners;
       for (const nodeId of facets[i]) {
         const acc = at(nodeId).force;
         for (let d = 0; d < 3; d++) acc[d] += sl.force[d] * scale;
@@ -188,6 +216,8 @@ export function coupledLoads(
   poolOf: (nodeId: number) => number,
   hasRotations: (poolIndex: number) => boolean,
   posOf: (nodeId: number) => [number, number, number],
+  // The end face of the beam ending at a node (see distributeSurfaceLoad).
+  beamEndOf?: (nodeId: number) => BeamEndFace | undefined,
 ): { load_dofs: number[]; load_vals: number[] } {
   const load_dofs: number[] = [];
   const load_vals: number[] = [];
@@ -217,7 +247,8 @@ export function coupledLoads(
     }
     return entry;
   };
-  for (const sl of surfaceLoads ?? []) distributeSurfaceLoad(sl, posOf, atNode);
+  for (const sl of surfaceLoads ?? [])
+    distributeSurfaceLoad(sl, posOf, atNode, beamEndOf);
   for (const [pi, { force }] of surfaceForces) {
     for (let d = 0; d < 3; d++) {
       if (force[d] !== 0) {
