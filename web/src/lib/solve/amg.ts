@@ -658,10 +658,9 @@ function bodyLaws(
   });
 }
 
-// The solid model of tetrahedra and hexahedra (tets first, then hexes, as
-// buildSolidEngineInputs packs them) as a Rust ElasticModel with
-// elements of `elementOrder`. `vid` indexes element connectivity. The caller
-// frees the model.
+// The solid model of tetrahedra and hexahedra (tets first, then hexes) as a
+// Rust ElasticModel with elements of `elementOrder`. `vid` indexes element
+// connectivity. The caller frees the model.
 export function createRustSolidModel(
   fem: Pick<FemModule, "ElasticModel">,
   model: Pick<AmgSolidModel, "nodes" | "elements" | "materials" | "properties">,

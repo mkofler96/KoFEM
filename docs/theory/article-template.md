@@ -60,8 +60,6 @@ Explain, with source links pinned to the reviewed revision:
 3. which result is returned and how the web app presents it; and
 4. any meaningful differences among solid, shell, and coupled paths.
 
-Do not use the deferred Rust stubs as evidence for production behavior.
-
 ## Limitations and practical consequences
 
 - What does the formulation or evidence not establish?

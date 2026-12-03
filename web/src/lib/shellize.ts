@@ -18,6 +18,7 @@ import {
   buildShellTransitionModel as rustShellTransition,
   CouplingInput,
   detectCurvedWalls as rustCurvedWalls,
+  dropCouplingsOnFixedNodes as rustDropCouplingsOnFixedNodes,
   detectPlanarWalls as rustPlanarWalls,
   extractThinWallShells as rustExtractShells,
   shellBodyTets as rustShellBodyTets,
@@ -82,6 +83,9 @@ export interface CouplingSet {
   dofMask?: number[]; // per ref; length matches ref when present
 }
 
+// A coupling set as the Rust module hands it out: every array present.
+export type CompleteCouplingSet = Required<CouplingSet>;
+
 // One tie connection, as the coupled builders need it: the two surfaces the
 // user picked, as STORE VERTEX INDICES (the builder maps them to pool nodes),
 // and how far the tie reaches (`Infinity` couples the full surface).
@@ -119,7 +123,7 @@ export interface CoupledModel {
   tetBody: number[]; // body id per solid tet (for per-body PSOLID labelling)
   triangles: number[]; // 3·nShellTris over pool
   thicknesses: number[];
-  coupling: CouplingSet;
+  coupling: CompleteCouplingSet;
   solidPool: Map<number, number>; // original vertex index → pool index (solid)
   shellPool: number[]; // local shell index → pool index
   refPool: Map<number, number>; // reference-point vertex index → pool index
@@ -134,7 +138,7 @@ export interface ExplicitCoupledModel {
   tets: number[]; // 4·nSolidTets over pool
   triangles: number[]; // 3·nShellTris over pool
   thicknesses: number[]; // per shell triangle
-  coupling: CouplingSet;
+  coupling: CompleteCouplingSet;
   poolOfVertex: Map<number, number>; // store vertex index → pool index
   shellPoolIndex: Set<number>; // pool indices carrying shell stiffness
   tieReports: TieCouplingReport[]; // what each tie connection contributed
@@ -244,14 +248,18 @@ function couplingInput({
   );
 }
 
-// The coupling and tie-report getters both Rust model results share.
-interface RustCoupledResult {
+// The coupling getters of every Rust result that carries a coupling set.
+interface RustCouplingArrays {
   readonly couplingRef: Uint32Array;
   readonly couplingOffsets: Uint32Array;
   readonly couplingSolid: Uint32Array;
   readonly couplingMpc: Int32Array;
   readonly couplingWeights: Float64Array;
   readonly couplingDofMask: Uint32Array;
+}
+
+// The coupling and tie-report getters both Rust model results share.
+interface RustCoupledResult extends RustCouplingArrays {
   readonly tieNames: string[];
   readonly tieCoupled: Uint32Array;
   readonly tiePartners: Uint32Array;
@@ -264,7 +272,7 @@ interface RustCoupledResult {
   readonly tieProblems: string[];
 }
 
-function couplingFrom(result: RustCoupledResult): CouplingSet {
+function couplingFrom(result: RustCouplingArrays): CompleteCouplingSet {
   return {
     ref: Array.from(result.couplingRef),
     offsets: Array.from(result.couplingOffsets),
@@ -625,6 +633,28 @@ export function tieCouplingProblem(
   return report.problem;
 }
 
+// The coupled model's couplings without those a fixed DOF (numbered
+// 6·node + component) conflicts with; the rule is
+// CouplingSet::drop_on_fixed_nodes in crates/kofem-shellize. It refuses a
+// fixed footprint node, which would cut the shell/solid transition.
+export function dropCouplingsOnFixedNodes(
+  coupling: CompleteCouplingSet,
+  fixedDofs: Iterable<number>,
+): CompleteCouplingSet {
+  return using(
+    rustDropCouplingsOnFixedNodes(
+      Uint32Array.from(coupling.ref),
+      Uint32Array.from(coupling.offsets),
+      Uint32Array.from(coupling.solid),
+      Int32Array.from(coupling.mpc),
+      Float64Array.from(coupling.weights),
+      Uint32Array.from(coupling.dofMask),
+      Uint32Array.from(fixedDofs),
+    ),
+    couplingFrom,
+  );
+}
+
 // ── Coupling-set plumbing ─────────────────────────────────────────────────────
 // These operate on the wire form only, and also on the couplings the user
 // declares (coupling.ts), so they stay on this side of the boundary.
@@ -661,42 +691,4 @@ export function concatCouplings(a: CouplingSet, b: CouplingSet): CouplingSet {
       ...(b.weights ?? b.solid.map(() => 1)),
     ],
   };
-}
-
-// Drop the dependent couplings whose reference node carries an essential BC.
-// A fixed node's motion is prescribed, so it cannot ALSO be the dependent of a
-// coupling — the engine refuses that conflict (#377). A KINEMATIC coupling's
-// reference is independent, so fixing it is no conflict; a fixed FOOTPRINT
-// node would cut the shell/solid transition and is refused.
-export function dropCouplingsOnFixedNodes(
-  coupling: CouplingSet,
-  fixedDofs: Iterable<number>,
-): CouplingSet {
-  const fixedNodes = new Set<number>();
-  for (const d of fixedDofs) fixedNodes.add(Math.floor(d / 6));
-  const kinds = couplingMpcCodes(coupling);
-  const masks = couplingDofMasks(coupling);
-  const weights: number[] = [];
-  const ref: number[] = [],
-    offsets = [0],
-    solid: number[] = [],
-    mpc: number[] = [],
-    dofMask: number[] = [];
-  for (let k = 0; k < coupling.ref.length; k++) {
-    if (kinds[k] === 3 && fixedNodes.has(coupling.ref[k]))
-      throw new Error(
-        "A shell/solid transition node is prescribed. Move the support away from the transition or keep the body Solid.",
-      );
-    if (kinds[k] !== 2 && fixedNodes.has(coupling.ref[k])) continue;
-    ref.push(coupling.ref[k]);
-    for (let i = coupling.offsets[k]; i < coupling.offsets[k + 1]; i++) {
-      solid.push(coupling.solid[i]);
-      // eslint-disable-next-line kofem/no-silent-fallback -- a coupling set without weights weighs every partner 1 (CouplingSet.weights)
-      weights.push(coupling.weights ? coupling.weights[i] : 1);
-    }
-    offsets.push(solid.length);
-    mpc.push(kinds[k]);
-    dofMask.push(masks[k]);
-  }
-  return { ref, offsets, solid, mpc, dofMask, weights };
 }

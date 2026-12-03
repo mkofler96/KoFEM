@@ -4,8 +4,8 @@ Browser FEA: STEP → OCCT → Netgen → finite-element solve. Geometry and mes
 are C++/WASM in `engine/cpp/` (OCCT and Netgen only). The whole solver side is
 Rust: `crates/kofem-fem` (elements, assembly, solvers, shells, topology),
 `crates/kofem-shellize` (shell idealisation) and `crates/kofem-wasm` (browser
-bindings, a separate WASM module joined to the engine in TS). The other crates
-are stubs. Finite-element code goes in Rust only.
+bindings, a separate WASM module joined to the engine in TS). Finite-element
+code goes in Rust only.
 The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
 
 ## Implementation

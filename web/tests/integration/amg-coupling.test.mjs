@@ -29,7 +29,7 @@ import {
   amgUnavailableReason,
   solveCoupledSolidInRust,
 } from "../../src/lib/solve/amg.ts";
-import { buildSolidEngineInputs } from "../../src/lib/solve/solid.ts";
+import { buildSolidEngineInputs } from "../support/solid-engine-inputs.ts";
 import { buildVertexIndexer } from "../../src/lib/solveMeshPacking.ts";
 import { loadEngine, loadFem } from "../support/wasm.mjs";
 

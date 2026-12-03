@@ -15,7 +15,7 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { buildVertexIndexer } from "../../src/lib/solveMeshPacking.ts";
-import { buildSolidEngineInputs } from "../../src/lib/solve/solid.ts";
+import { buildSolidEngineInputs } from "../support/solid-engine-inputs.ts";
 import { optimizeSolidInRust } from "../../src/lib/solve/topOptRust.ts";
 import { parseTopOptLogLine } from "../../src/lib/topOptProgress.ts";
 import { buildCantilever } from "../../../examples/validation/topopt/cases/cantilever-3d.mjs";
