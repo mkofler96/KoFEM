@@ -209,6 +209,8 @@ export interface SolverOption {
   method: Preconditioner;
   // Why the model cannot solve with it, or null when it can.
   unavailable: string | null;
+  // AMG where the model runs it: far fewer iterations on large, thin models.
+  recommended: boolean;
 }
 
 // The Solve panel's methods for a routed model, each with why the model
@@ -224,10 +226,19 @@ export function solverChoice(
       method !== "incomplete-cholesky" ||
       chosen === method ||
       icRoute(route, elements),
-  ).map((method): SolverOption => ({
-    method,
-    unavailable: methodUnavailableReason(method, route, amgReason, elements),
-  }));
+  ).map((method): SolverOption => {
+    const unavailable = methodUnavailableReason(
+      method,
+      route,
+      amgReason,
+      elements,
+    );
+    return {
+      method,
+      unavailable,
+      recommended: method === "amg" && unavailable === null,
+    };
+  });
   const selected =
     chosen === null
       ? options.find((option) => option.unavailable === null)

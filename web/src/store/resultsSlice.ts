@@ -117,10 +117,7 @@ export interface ResultsSlice {
   // Quadratic elements resolve bending and stress gradients far better at the
   // cost of more DOFs and a slower solve (issue #215).
   elementOrder: number;
-  // CG preconditioner the user chose for static solves (Solve panel), or null
-  // until they choose: the solve then takes the first method the model runs
-  // (solverChoice), AMG on every model it covers. A chosen method the model
-  // cannot run stays chosen; the panel says so and does not run.
+  // CG preconditioner; null = first the model runs (solverChoice).
   solverMethod: Preconditioner | null;
   // Large deformation (KOF-486): solve the solids as Neo-Hookean over
   // `loadIncrements` load increments instead of the linear solve. The count is

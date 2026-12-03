@@ -248,9 +248,7 @@ export function unknownSolveModelKind(what: string, model: never): never {
 }
 
 interface SolverChoice {
-  // Which CG preconditioner to use, or null for the first the model runs, as
-  // the Solve panel preselects it (solverChoice). A method the model cannot
-  // run is refused (solvePreconditioner).
+  // CG preconditioner; null = first the model runs (solverChoice).
   solverMethod: Preconditioner | null;
 }
 

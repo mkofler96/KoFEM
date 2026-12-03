@@ -7,7 +7,11 @@ import { useSolver } from "../../hooks/useSolver";
 import { useEngineGate } from "../../store/engineStore";
 import { ProgressCard } from "./ProgressCard";
 import { PreflightChecks } from "./PreflightChecks";
-import { isPreconditioner, preconditionerName } from "../../lib/solve/amg";
+import {
+  isPreconditioner,
+  preconditionerName,
+  type SolverOption,
+} from "../../lib/solve/amg";
 import {
   isLoadIncrementCount,
   MAX_LOAD_INCREMENTS,
@@ -54,6 +58,11 @@ export function SolvePanel({
   const engine = useEngineGate();
   const text = useT(solveMessages);
   const studyText = useT(studiesMessages);
+  const methodLabel = ({ method, unavailable, recommended }: SolverOption) => {
+    const name = preconditionerName(method);
+    if (unavailable !== null) return text.methodNotAvailableOption(name);
+    return recommended ? text.methodRecommended(name) : name;
+  };
 
   return (
     <div className={styles.panel}>
@@ -91,13 +100,9 @@ export function SolvePanel({
               }}
               title={text.solverHint}
             >
-              {solverChoice.options.map(({ method, unavailable }) => (
-                <option key={method} value={method}>
-                  {unavailable !== null
-                    ? text.methodNotAvailableOption(preconditionerName(method))
-                    : method === "amg"
-                      ? text.methodRecommended(preconditionerName(method))
-                      : preconditionerName(method)}
+              {solverChoice.options.map((option) => (
+                <option key={option.method} value={option.method}>
+                  {methodLabel(option)}
                 </option>
               ))}
             </select>

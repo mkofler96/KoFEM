@@ -96,6 +96,7 @@ describe("solverChoice", () => {
     expect(choice.options[0]).toEqual({
       method: "amg",
       unavailable: shellsWithHexesReason,
+      recommended: false,
     });
     expect(choice.selected.method).toBe("incomplete-cholesky");
   });
@@ -115,11 +116,13 @@ describe("solverChoice", () => {
     expect(amg.selected).toEqual({
       method: "amg",
       unavailable: shellOnlyReason,
+      recommended: false,
     });
     const gaussSeidel = solverChoice("gauss-seidel", plane, planeReason, []);
     expect(gaussSeidel.selected).toEqual({
       method: "gauss-seidel",
       unavailable: planeReason,
+      recommended: false,
     });
   });
 
@@ -136,10 +139,27 @@ describe("solverChoice", () => {
     );
   });
 
+  test("AMG is marked recommended only where the model runs it", () => {
+    const recommended = (choice: ReturnType<typeof solverChoice>) =>
+      choice.options
+        .filter((option) => option.recommended)
+        .map((option) => option.method);
+    expect(recommended(solverChoice(null, solid, null, [tet]))).toEqual([
+      "amg",
+    ]);
+    expect(
+      recommended(solverChoice(null, coupled, null, [tet, facet])),
+    ).toEqual(["amg"]);
+    expect(
+      recommended(solverChoice(null, shell, shellOnlyReason, [facet])),
+    ).toEqual([]);
+  });
+
   test("a chosen method the model runs is kept", () => {
     expect(solverChoice("gauss-seidel", solid, null, [tet]).selected).toEqual({
       method: "gauss-seidel",
       unavailable: null,
+      recommended: false,
     });
   });
 });
