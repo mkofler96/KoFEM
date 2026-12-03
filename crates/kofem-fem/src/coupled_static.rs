@@ -766,12 +766,6 @@ fn check_beam_part(mesh: &TetMesh, part: BeamPart<'_>) -> Result<(), FemError> {
 /// of the coupled nodes within [`JOINT_TOLERANCE`].
 fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemError> {
     let used = beam.used_vertices();
-    let mut elements_at = vec![Vec::new(); beam.vertex_count()];
-    for (element, ends) in beam.elements().iter().enumerate() {
-        for &end in ends {
-            elements_at[end as usize].push(element);
-        }
-    }
     let points = beam.vertices();
     for (index, coupling) in couplings.iter().enumerate() {
         let node = coupling.reference;
@@ -785,11 +779,10 @@ fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemE
                 reason,
             })
         };
-        let [element] = elements_at[node][..] else {
+        let Some(end) = beam.beam_ends().iter().find(|end| end.vertex == node) else {
             return fail(format!(
-                "it joins beam node {node} to a solid face, but {} beam elements meet there — \
-                 a beam joins a solid at an end node only",
-                elements_at[node].len()
+                "it joins beam node {node} to a solid face, but the node lies inside a beam — \
+                 a beam joins a solid at an end node only"
             ));
         };
         // CouplingConstraints::build checks these too, but only after this
@@ -811,9 +804,7 @@ fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemE
                 coupling.nodes.len()
             ));
         }
-        let [first, second] = beam.ends(element);
-        let axis = sub(second, first);
-        let axis = axis.map(|component| component / dot(axis, axis).sqrt());
+        let axis = end.outward;
         let equal = coupling.weights.is_empty();
         let weight = |position: usize| {
             if equal {

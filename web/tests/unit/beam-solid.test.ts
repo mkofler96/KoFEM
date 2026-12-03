@@ -17,7 +17,7 @@ import type {
   VolumeSolveModel,
 } from "../../src/workers/solverTypes";
 import { routeSolve, routeTopOpt } from "../../src/lib/solve/route";
-import { beamEndFaces, withBeamEndClamps } from "../../src/lib/solve/beams";
+import { withBeamEndClamps, type BeamEndFace } from "../../src/lib/solve/beams";
 import { distributeSurfaceLoad } from "../../src/lib/solveLoads";
 import { faceKey, loadableFaceKeys } from "../../src/store/boundaryRebuild";
 
@@ -133,15 +133,16 @@ test("the topology optimizer refuses a model with beams", () => {
   expect(() => routeTopOpt(payload)).toThrow(/beam/i);
 });
 
-test("a beam's free end and its joined end are its end faces, with the section's area and the outward axis", () => {
-  const ends = beamEndFaces(base.elements, base.properties, positionOf);
-  expect([...ends.keys()].sort()).toEqual([5, 7]);
-  expect(ends.get(7)).toEqual({ area: AREA, outward: [1, 0, 0] });
-  expect(ends.get(5)).toEqual({ area: AREA, outward: [-1, 0, 0] });
-});
+// The beam's end faces, as the Rust module finds them (checked in
+// tests/integration/beam-solid-rust.test.mjs): the free end at node 7, the
+// joined end at node 5.
+const ENDS = new Map<number, BeamEndFace>([
+  [5, { area: AREA, outward: [-1, 0, 0] }],
+  [7, { area: AREA, outward: [1, 0, 0] }],
+]);
 
 test("a clamp on a beam end face holds all six DOFs of its end node", () => {
-  const ends = beamEndFaces(base.elements, base.properties, positionOf);
+  const ends = ENDS;
   const clamp: Constraint[] = [0, 1, 2].map((dof) => ({
     nodeId: 7,
     dof,
@@ -172,7 +173,7 @@ test("a clamp on a beam end face holds all six DOFs of its end node", () => {
 
 // The nodal forces of one surface load, per node id.
 function nodalForces(load: SurfaceLoad): Map<number, number[]> {
-  const ends = beamEndFaces(base.elements, base.properties, positionOf);
+  const ends = ENDS;
   const out = new Map<number, number[]>();
   distributeSurfaceLoad(
     load,

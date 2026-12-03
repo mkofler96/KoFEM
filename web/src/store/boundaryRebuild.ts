@@ -10,7 +10,6 @@ import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { Element, Node } from "./geometrySlice";
 import type { PickGeometry } from "../lib/facePick";
 import { referencePointIds } from "../lib/coupling";
-import { beamEndNodes } from "../lib/solve/beams";
 import {
   loadComponents,
   loadKind,
@@ -130,9 +129,21 @@ export function loadableFaceKeys(elements: FaceElements): ReadonlySet<string> {
     for (const edge of TRIA_EDGE_INDICES)
       loadable.add(faceKey(edge.map((i) => el.nodeIds[i])));
   }
-  for (const end of beamEndNodes(elements).keys()) loadable.add(faceKey([end]));
+  for (const end of beamEndNodeIds(elements)) loadable.add(faceKey([end]));
   loadableCache.set(elements, loadable);
   return loadable;
+}
+
+// The nodes at which exactly one beam (CBEAM) element ends. TypeScript, as
+// solidSurfaceFaceKeys, because the store builds loads without the Rust
+// module; the solve takes a beam's ends from it (kofem_fem::beam::beam_ends).
+function beamEndNodeIds(elements: FaceElements): number[] {
+  const count = new Map<number, number>();
+  for (const el of elements)
+    if (el.type === "CBEAM")
+      for (const node of el.nodeIds)
+        count.set(node, (count.get(node) ?? 0) + 1);
+  return [...count].filter(([, used]) => used === 1).map(([node]) => node);
 }
 
 // TypeScript because the store builds loads without the Rust module.

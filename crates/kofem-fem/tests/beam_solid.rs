@@ -28,7 +28,7 @@ mod cross_section_support;
 )]
 mod support;
 
-use kofem_fem::beam::{assemble_beam_stiffness, BeamMesh, BeamSection};
+use kofem_fem::beam::{assemble_beam_stiffness, beam_ends, BeamEnd, BeamMesh, BeamSection};
 use kofem_fem::{
     assemble_stiffness, prepare_beam_solid_static, solve_beam_solid_static, solve_coupled_static,
     AmgSettings, BeamPart, CgSettings, Coupling, CouplingKind, CsrMatrix, ElementOrder, FemError,
@@ -556,4 +556,32 @@ fn a_malformed_beam_joint_is_refused_not_a_panic() {
     model.couplings[0].kind = CouplingKind::Distributing;
     model.couplings[0].weights = vec![1.0];
     assert!(refusal(&model).contains("weights"));
+}
+
+#[test]
+fn a_beams_ends_are_the_nodes_one_element_uses_with_the_outward_axis() {
+    let vertices = [
+        [0.0, 0.0, 0.0],
+        [10.0, 0.0, 0.0],
+        [20.0, 0.0, 0.0],
+        [5.0, 5.0, 5.0],
+    ];
+    let ends = beam_ends(&vertices, &[[0, 1], [1, 2]]).expect("valid beams");
+    assert_eq!(
+        ends,
+        vec![
+            BeamEnd {
+                vertex: 0,
+                element: 0,
+                outward: [-1.0, 0.0, 0.0]
+            },
+            BeamEnd {
+                vertex: 2,
+                element: 1,
+                outward: [1.0, 0.0, 0.0]
+            },
+        ]
+    );
+    assert!(beam_ends(&vertices, &[[0, 4]]).is_err());
+    assert!(beam_ends(&vertices, &[[1, 1]]).is_err());
 }

@@ -17,40 +17,13 @@ import type {
 } from "../../workers/solverTypes.js";
 import { prescribedValueOf } from "./messageDefaults.js";
 import { couplingDofMask, couplingMpcCode } from "../coupling.js";
+import { beamEnds as rustBeamEnds } from "../../wasm/fem/kofem_wasm.js";
 
 // A beam's end face as the solve sees it: the section's area and the unit
 // normal pointing out of the beam, along its axis.
 export interface BeamEndFace {
   area: number;
   outward: [number, number, number];
-}
-
-// The nodes at which exactly one beam element ends — a beam's ends — with
-// the other node of that element.
-export function beamEndNodes(
-  elements: readonly Pick<Element, "type" | "nodeIds">[],
-): Map<number, number> {
-  const count = new Map<number, number>();
-  const other = new Map<number, number>();
-  for (const element of elements) {
-    if (element.type !== "CBEAM") continue;
-    if (element.nodeIds.length !== 2)
-      throw new Error(
-        `a beam (CBEAM) element has ${element.nodeIds.length} nodes — expected 2`,
-      );
-    const [first, second] = element.nodeIds;
-    for (const [node, far] of [
-      [first, second],
-      [second, first],
-    ]) {
-      count.set(node, (count.get(node) ?? 0) + 1);
-      other.set(node, far);
-    }
-  }
-  const ends = new Map<number, number>();
-  for (const [node, elementsAtNode] of count)
-    if (elementsAtNode === 1) ends.set(node, other.get(node) as number);
-  return ends;
 }
 
 // The beam section of a CBEAM element's property; a beam without one has
@@ -69,28 +42,34 @@ export function beamSectionOf(
 }
 
 // Every beam end face, by its end node: the section's area and the outward
-// axis.
+// axis. Which nodes are ends, and their axes, come from the Rust module
+// (kofem_fem::beam::beam_ends), the definition the joint check uses too.
 export function beamEndFaces(
   elements: readonly Element[],
   properties: readonly Property[],
   positionOf: (nodeId: number) => [number, number, number],
 ): Map<number, BeamEndFace> {
+  const beams = elements.filter((element) => element.type === "CBEAM");
+  if (beams.length === 0) return new Map();
+  const nodeIds = [...new Set(beams.flatMap((element) => element.nodeIds))];
+  const local = new Map(nodeIds.map((nodeId, index) => [nodeId, index]));
   const elementAt = new Map<number, Element>();
-  for (const element of elements)
-    if (element.type === "CBEAM")
-      for (const node of element.nodeIds) elementAt.set(node, element);
+  for (const element of beams)
+    for (const nodeId of element.nodeIds) elementAt.set(nodeId, element);
+  const ends = rustBeamEnds(
+    Float64Array.from(nodeIds.flatMap(positionOf)),
+    Uint32Array.from(
+      beams.flatMap((element) =>
+        element.nodeIds.map((nodeId) => local.get(nodeId) as number),
+      ),
+    ),
+  );
   const faces = new Map<number, BeamEndFace>();
-  for (const [end, other] of beamEndNodes(elements)) {
-    const [ex, ey, ez] = positionOf(end);
-    const [ox, oy, oz] = positionOf(other);
-    const axis: [number, number, number] = [ex - ox, ey - oy, ez - oz];
-    const length = Math.hypot(...axis);
-    if (!(length > 0))
-      throw new Error(`beam end node ${end}: its element has no length`);
-    const element = elementAt.get(end) as Element;
-    faces.set(end, {
-      area: beamSectionOf(element, properties).area,
-      outward: [axis[0] / length, axis[1] / length, axis[2] / length],
+  for (let at = 0; at < ends.length; at += 4) {
+    const nodeId = nodeIds[ends[at]];
+    faces.set(nodeId, {
+      area: beamSectionOf(elementAt.get(nodeId) as Element, properties).area,
+      outward: [ends[at + 1], ends[at + 2], ends[at + 3]],
     });
   }
   return faces;

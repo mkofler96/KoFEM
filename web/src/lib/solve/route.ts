@@ -187,9 +187,9 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
 }
 
 // Beams join solids in the Rust mixed solve (KOF-550), which takes linear
-// tets and either shells or beams. A beam joined to a shell is v0.9.0, and a
-// beam-only model has its own solve (BeamModel) that the app does not run
-// yet; both are refused rather than solved as something else.
+// tets and either shells or beams. A beam joined to a shell is not modelled,
+// and a beam-only model has its own solve (BeamModel) that the app does not
+// run yet; both are refused rather than solved as something else.
 function routeBeams(
   payload: VolumeSolveModel,
   nShells: number,

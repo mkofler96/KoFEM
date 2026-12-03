@@ -340,15 +340,15 @@ export async function solveCoupledInRust(
   const nodeCount = model.vertexCount;
   const tetCount = mesh.tets.length / 4;
   const triangleCount = mesh.triangles.length / 3;
-  // eslint-disable-next-line kofem/no-silent-fallback -- a model without beams has none to count
-  const beamCount = (mesh.beams?.elements.length ?? 0) / 2;
   try {
     const started = performance.now();
     const nonzeros = model.assemble();
     log(
       `[coupled] Rust solve: ${nodeCount} nodes, ${tetCount} tets ` +
         `(${solid.count} material${solid.count === 1 ? "" : "s"}), ${triangleCount} shell facets, ` +
-        (beamCount > 0 ? `${beamCount} beam elements, ` : "") +
+        (mesh.beams === undefined
+          ? ""
+          : `${mesh.beams.elements.length / 2} beam elements, `) +
         `${coupling.ref.length} couplings, ${fixedDofs.length} constrained DOFs, ` +
         `${bcs.load_dofs.length} loads; ${nonzeros} stiffness entries assembled`,
     );

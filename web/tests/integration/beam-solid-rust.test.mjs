@@ -13,6 +13,7 @@
 // tetrahedra, as the app meshes it: 15 mm of solid and 85 mm of beam.
 
 import { beforeAll, describe, expect, test } from "bun:test";
+import { beamEndFaces } from "../../src/lib/solve/beams.ts";
 import {
   buildCoupledEngineInputs,
   coupledSupportOwners,
@@ -263,6 +264,27 @@ describe("A beam joined to a solid, loaded on its end face", () => {
     model.elements.forEach((element, index) =>
       expect(Number.isNaN(vonMises[index])).toBe(element.type === "CBEAM"),
     );
+  });
+});
+
+test("a beam's two ends are its end faces, with the section's area and the outward axis", () => {
+  const { model, beamNodes } = cantilever();
+  const positionOf = (nodeId) => {
+    const node = model.nodes[nodeId - 1];
+    return [node.x, node.y, node.z];
+  };
+  const ends = beamEndFaces(model.elements, model.properties, positionOf);
+  expect([...ends.keys()].sort((a, b) => a - b)).toEqual([
+    beamNodes[0],
+    beamNodes.at(-1),
+  ]);
+  expect(ends.get(beamNodes.at(-1))).toEqual({
+    area: SECTION.area,
+    outward: [1, 0, 0],
+  });
+  expect(ends.get(beamNodes[0])).toEqual({
+    area: SECTION.area,
+    outward: [-1, 0, 0],
   });
 });
 

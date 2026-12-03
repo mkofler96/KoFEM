@@ -249,6 +249,11 @@ impl TopologyRun {
         preconditioner: &str,
     ) -> Result<TopologyRun, JsError> {
         check_homogeneous(fixed_dofs, fixed_values)?;
+        if model.has_beams() {
+            return Err(JsError::new(
+                "topology optimization does not take beam elements: optimize a model without them",
+            ));
+        }
         let preconditioner = match preconditioner {
             "incomplete-cholesky" => MixedPreconditioner::IncompleteCholesky,
             "amg" => MixedPreconditioner::Choice(PreconditionerChoice::SmoothedAggregation(
@@ -266,7 +271,7 @@ impl TopologyRun {
         };
         let simp = MixedSimpModel::new(
             Some(model.solid.clone()),
-            model.shell.clone(),
+            model.shell().cloned(),
             couplings.couplings.clone(),
             fixed_dofs,
             forces,

@@ -31,11 +31,33 @@ use crate::{
 #[wasm_bindgen]
 pub struct MixedModel {
     pub(crate) solid: TetMesh,
-    pub(crate) shell: Option<ShellMesh>,
-    beam: Option<BeamMesh>,
+    rotating: Rotating,
     solid_stiffness: Option<CsrMatrix>,
     /// The shell or beam stiffness (6 per vertex).
     rotating_stiffness: Option<CsrMatrix>,
+}
+
+/// The six-DOF elements beside the tets: none, shell facets or beams — a
+/// beam joined to a shell is not modelled.
+enum Rotating {
+    None,
+    Shell(ShellMesh),
+    Beam(BeamMesh),
+}
+
+impl MixedModel {
+    /// The shell facets, if the model has any.
+    pub(crate) fn shell(&self) -> Option<&ShellMesh> {
+        match &self.rotating {
+            Rotating::Shell(mesh) => Some(mesh),
+            Rotating::None | Rotating::Beam(_) => None,
+        }
+    }
+
+    /// Whether the model has beams.
+    pub(crate) fn has_beams(&self) -> bool {
+        matches!(self.rotating, Rotating::Beam(_))
+    }
 }
 
 #[wasm_bindgen]
@@ -78,9 +100,9 @@ impl MixedModel {
                     material_of_triangle.len()
                 )));
             }
-            None
+            Rotating::None
         } else {
-            Some(
+            Rotating::Shell(
                 ShellMesh::new(
                     vertices,
                     triangles,
@@ -93,8 +115,7 @@ impl MixedModel {
         };
         Ok(MixedModel {
             solid,
-            shell,
-            beam: None,
+            rotating: shell,
             solid_stiffness: None,
             rotating_stiffness: None,
         })
@@ -123,14 +144,17 @@ impl MixedModel {
         material_of_element: &[u32],
         materials: &[f64],
     ) -> Result<(), JsError> {
-        if self.shell.is_some() {
-            return Err(JsError::new(
-                "beams cannot join a model with shell facets: a beam joined to a shell is not \
-                 modelled",
-            ));
-        }
-        if self.beam.is_some() {
-            return Err(JsError::new("the model's beams were added already"));
+        match self.rotating {
+            Rotating::Shell(_) => {
+                return Err(JsError::new(
+                    "beams cannot join a model with shell facets: a beam joined to a shell is \
+                     not modelled",
+                ))
+            }
+            Rotating::Beam(_) => {
+                return Err(JsError::new("the model's beams were added already"));
+            }
+            Rotating::None => {}
         }
         let vertices = self.solid.node_coordinates().as_flattened().to_vec();
         let mesh = BeamMesh::new(
@@ -143,7 +167,7 @@ impl MixedModel {
             parse_materials(materials)?,
         )
         .map_err(|error| to_js(&error))?;
-        self.beam = Some(mesh);
+        self.rotating = Rotating::Beam(mesh);
         self.solid_stiffness = None;
         self.rotating_stiffness = None;
         Ok(())
@@ -166,10 +190,10 @@ impl MixedModel {
     /// their total non-zero count.
     pub fn assemble(&mut self) -> usize {
         let solid = assemble_stiffness(&self.solid);
-        let rotating = match (&self.shell, &self.beam) {
-            (Some(mesh), _) => Some(assemble_shell_stiffness(mesh)),
-            (None, Some(mesh)) => Some(assemble_beam_stiffness(mesh)),
-            (None, None) => None,
+        let rotating = match &self.rotating {
+            Rotating::Shell(mesh) => Some(assemble_shell_stiffness(mesh)),
+            Rotating::Beam(mesh) => Some(assemble_beam_stiffness(mesh)),
+            Rotating::None => None,
         };
         let nnz = solid.nnz() + rotating.as_ref().map_or(0, CsrMatrix::nnz);
         self.solid_stiffness = Some(solid);
@@ -219,40 +243,42 @@ impl MixedModel {
                 )))
             }
         };
-        let rotating = if self.shell.is_some() || self.beam.is_some() {
-            Some(
-                self.rotating_stiffness
-                    .as_ref()
-                    .ok_or_else(|| JsError::new("assemble() must be called before startSolve()"))?,
-            )
-        } else {
-            None
+        let assembled = || {
+            self.rotating_stiffness
+                .as_ref()
+                .ok_or_else(|| JsError::new("assemble() must be called before startSolve()"))
         };
-        let prepared = match (&self.shell, &self.beam, rotating) {
-            (Some(mesh), _, Some(stiffness)) => prepare_mixed_static(
-                &self.solid,
-                solid_stiffness,
-                Some(ShellPart { mesh, stiffness }),
-                &couplings.couplings,
-                fixed_dofs,
-                fixed_values,
-                forces,
-                choice,
-            ),
-            (None, Some(mesh), Some(stiffness)) => prepare_beam_solid_static(
-                &self.solid,
-                solid_stiffness,
-                BeamPart { mesh, stiffness },
-                &couplings.couplings,
-                fixed_dofs,
-                fixed_values,
-                forces,
-                choice,
-            ),
-            _ => prepare_mixed_static(
+        let prepared = match &self.rotating {
+            Rotating::None => prepare_mixed_static(
                 &self.solid,
                 solid_stiffness,
                 None,
+                &couplings.couplings,
+                fixed_dofs,
+                fixed_values,
+                forces,
+                choice,
+            ),
+            Rotating::Shell(mesh) => prepare_mixed_static(
+                &self.solid,
+                solid_stiffness,
+                Some(ShellPart {
+                    mesh,
+                    stiffness: assembled()?,
+                }),
+                &couplings.couplings,
+                fixed_dofs,
+                fixed_values,
+                forces,
+                choice,
+            ),
+            Rotating::Beam(mesh) => prepare_beam_solid_static(
+                &self.solid,
+                solid_stiffness,
+                BeamPart {
+                    mesh,
+                    stiffness: assembled()?,
+                },
                 &couplings.couplings,
                 fixed_dofs,
                 fixed_values,
@@ -364,7 +390,7 @@ impl MixedModel {
     #[wasm_bindgen(js_name = vonMisesTris)]
     pub fn von_mises_tris(&self, dofs: &[f64]) -> Result<Vec<f64>, JsError> {
         self.check_dofs(dofs)?;
-        match &self.shell {
+        match self.shell() {
             None => Ok(Vec::new()),
             Some(mesh) => shell_von_mises(mesh, dofs).map_err(|error| to_js(&error)),
         }
@@ -393,7 +419,7 @@ impl MixedModel {
     pub fn stress_tensors_tris(&self, dofs: &[f64], surface: &str) -> Result<Vec<f64>, JsError> {
         self.check_dofs(dofs)?;
         let surface = shell_surface(surface)?;
-        match &self.shell {
+        match self.shell() {
             None => Ok(Vec::new()),
             Some(mesh) => shell_corner_stress_tensors(mesh, dofs, surface)
                 .map(|tensors| tensors.into_iter().flatten().collect())
