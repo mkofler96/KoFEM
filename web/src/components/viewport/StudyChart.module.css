@@ -1,6 +1,6 @@
 /* The study charts drawn in place of the 3D view: the mesh refinement study's
    (KOF-401) and the topology optimization's convergence chart. Colours come
-   from the solver's tokens (public/solver-tokens.css, on :root). */
+   from the solver's tokens (styles/solver-tokens.css, on :root). */
 
 .overlay {
   position: absolute;

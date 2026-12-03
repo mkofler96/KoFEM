@@ -15,7 +15,7 @@ import { join } from "node:path";
 const web = join(import.meta.dir, "../..");
 
 const sheets = {
-  tokens: "public/solver-tokens.css",
+  tokens: "src/styles/solver-tokens.css",
   panel: "src/components/panel/Panel.module.css",
   tree: "src/components/panel/ModelTree.module.css",
   study: "src/components/panel/RefinementStudy.module.css",

@@ -18,9 +18,9 @@
   display: flex;
   justify-content: flex-end;
   padding: 4px 8px;
-  background: #ffffff;
-  border-top: 1px solid #e2e5ea;
-  border-left: 1px solid #e2e5ea;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
 }
 
 .collapseBtn {
@@ -41,7 +41,7 @@
 
 .collapseBtn:hover {
   color: var(--ink);
-  background: #f0f2f5;
+  background: var(--surface-3);
 }
 
 /* Drag strip straddling the panel/viewport border. The visible feedback is a
@@ -70,7 +70,7 @@
 
 .resizeHandle:hover::after,
 .resizeHandleActive::after {
-  background: #1f5fd0;
+  background: var(--accent);
 }
 
 /* Floating button over the viewport when the sidebar is collapsed — styled
@@ -94,7 +94,7 @@
 }
 
 .expandBtn:hover {
-  background: #ffffff;
+  background: var(--surface);
   color: var(--ink);
 }
 
@@ -122,8 +122,8 @@
   .sidebar > nav {
     flex-shrink: 0;
     max-height: 34vh;
-    border-left: 1px solid #e2e5ea;
-    border-bottom: 1px solid #e2e5ea;
+    border-left: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
   }
 
   .resizeHandle {

@@ -3,8 +3,8 @@
   flex-shrink: 0;
   display: flex;
   align-items: stretch;
-  background: #ffffff;
-  border-bottom: 1px solid #e2e5ea;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
   padding: 0 18px;
   font-family: "IBM Plex Sans", "Helvetica Neue", sans-serif;
   position: relative;
@@ -57,7 +57,7 @@
   color: var(--muted);
 }
 .crumbPage {
-  color: #3a4150;
+  color: var(--ink-2);
   font-weight: 500;
 }
 
@@ -88,7 +88,7 @@
 }
 
 .iconBtn:hover {
-  background: #f0f2f5;
+  background: var(--surface-3);
   color: var(--ink);
 }
 
@@ -96,8 +96,8 @@
 .devBadge {
   padding: 1px 6px;
   border-radius: 4px;
-  background: #fde7d5;
-  color: #c2410c;
+  background: var(--warn-soft);
+  color: var(--warn);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;

@@ -1,6 +1,6 @@
 /* Mesh refinement study (KOF-401): the result's verdict and its list — the
    convergence chart and each level. Colours come from the solver's tokens
-   (public/solver-tokens.css). */
+   (styles/solver-tokens.css). */
 
 .result {
   display: flex;

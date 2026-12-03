@@ -1,8 +1,6 @@
-/* The solver app's design tokens (KOF-531): the one copy of its colours,
-   read by web/app/index.html's body before the app mounts and by the app's
-   module CSS afterwards. index.html links this file ahead of the app bundle,
-   so the first paint already has the solver's background and ink. */
+/* Solver design tokens (KOF-531). */
 :root {
+  --font-sans: "IBM Plex Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --ink: #0d1117;
   --text: var(--ink); /* the public site's name, read by the cookie banner */
   --ink-2: #3a4150;

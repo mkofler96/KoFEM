@@ -2,10 +2,10 @@
   width: min(420px, calc(100vw - 48px));
   max-height: calc(100dvh - 48px);
   overflow: auto;
-  border: 1px solid #e2e5ea;
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 24px;
-  background: #ffffff;
+  background: var(--surface);
   color: var(--ink);
   box-shadow: 0 16px 48px rgba(13, 17, 23, 0.2);
   font-family: "IBM Plex Sans", "Helvetica Neue", sans-serif;
@@ -41,9 +41,9 @@
 .input input {
   width: 120px;
   padding: 8px;
-  border: 1px solid #cdd2d9;
+  border: 1px solid var(--border-2);
   border-radius: 5px;
-  background: #fafbfc;
+  background: var(--surface-2);
   color: inherit;
   font: inherit;
 }
@@ -57,7 +57,7 @@
 
 .actions button {
   padding: 8px 18px;
-  border: 1px solid #cdd2d9;
+  border: 1px solid var(--border-2);
   border-radius: 5px;
   background: transparent;
   color: inherit;
@@ -66,8 +66,8 @@
 }
 
 .actions .continue {
-  background: #1f5fd0;
-  border-color: #1f5fd0;
+  background: var(--accent);
+  border-color: var(--accent);
   color: #ffffff;
 }
 

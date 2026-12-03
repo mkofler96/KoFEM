@@ -36,7 +36,6 @@ const PUBLIC_FILES = [
   "favicon-32x32.png",
   "apple-touch-icon.png",
   "kofem_logo.svg",
-  "solver-tokens.css",
   "samples/wall-bracket.step",
   "samples/wall-bracket.png",
   "examples/start-panel.json",

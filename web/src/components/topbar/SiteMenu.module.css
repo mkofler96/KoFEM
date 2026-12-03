@@ -13,7 +13,7 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: linear-gradient(135deg, #1f5fd0, #1750b3);
+  background: linear-gradient(135deg, var(--accent), #1750b3);
   color: #fff;
   display: grid;
   place-items: center;
@@ -40,8 +40,8 @@
   width: 220px;
   max-width: calc(100vw - 24px);
   padding: 6px;
-  background: #ffffff;
-  border: 1px solid #e2e5ea;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(13, 17, 23, 0.12);
   z-index: 30;
@@ -59,7 +59,7 @@
 
 .item:hover,
 .item:focus-visible {
-  background: #f0f2f5;
+  background: var(--surface-3);
   outline: none;
 }
 
@@ -68,7 +68,7 @@
   margin-bottom: 4px;
   border-bottom: 1px solid #eef0f4;
   border-radius: 6px 6px 0 0;
-  color: #1f5fd0;
+  color: var(--accent);
 }
 
 /* A labelled control in a popover: the Settings menu's language picker. */
@@ -94,7 +94,7 @@
   padding: 6px 8px;
   border: 1px solid #d0d7de;
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   font-size: 13px;

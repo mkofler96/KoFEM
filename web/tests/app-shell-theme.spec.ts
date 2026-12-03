@@ -5,27 +5,34 @@ import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { gotoApp } from "./fixtures/app";
 
-// The solver's colour tokens live in one stylesheet that index.html links
+// The solver's design tokens live in one stylesheet that index.html links
 // before the app bundle (KOF-531). Aborting scripts keeps the app unmounted,
 // so only index.html and the stylesheets it links apply (KOF-512).
 
-/** The token's value on :root, resolved to the rgb() form computed styles use. */
-function resolvedToken(page: Page, name: string): Promise<string> {
-  return page.evaluate((token) => {
-    const value = getComputedStyle(document.documentElement)
-      .getPropertyValue(token)
-      .trim();
-    if (value === "") throw new Error(`${token} is not defined on :root`);
-    const probe = document.createElement("span");
-    probe.style.color = value;
-    document.documentElement.append(probe);
-    const rgb = getComputedStyle(probe).color;
-    probe.remove();
-    return rgb;
-  }, name);
+/** The token's value on :root, resolved to the form computed styles use. */
+function resolvedToken(
+  page: Page,
+  name: string,
+  property: "color" | "fontFamily" = "color",
+): Promise<string> {
+  return page.evaluate(
+    ([token, prop]) => {
+      const value = getComputedStyle(document.documentElement)
+        .getPropertyValue(token)
+        .trim();
+      if (value === "") throw new Error(`${token} is not defined on :root`);
+      const probe = document.createElement("span");
+      probe.style[prop] = value;
+      document.documentElement.append(probe);
+      const resolved = getComputedStyle(probe)[prop];
+      probe.remove();
+      return resolved;
+    },
+    [name, property] as const,
+  );
 }
 
-test("the solver page body takes the colour tokens before the app mounts", async ({
+test("the solver page body takes the tokens before the app mounts", async ({
   page,
 }) => {
   await page.route("**/*", (route) =>
@@ -47,11 +54,11 @@ test("the solver page body takes the colour tokens before the app mounts", async
   expect(body.background).toBe(await resolvedToken(page, "--bg"));
   expect(body.color).toBe(await resolvedToken(page, "--ink"));
   expect(body.fontFamily).toBe(
-    '"IBM Plex Sans", "Helvetica Neue", Helvetica, Arial, sans-serif',
+    await resolvedToken(page, "--font-sans", "fontFamily"),
   );
 });
 
-test("the mounted shell takes the same colour tokens as the body", async ({
+test("the mounted shell takes the same tokens as the body", async ({
   page,
 }) => {
   await gotoApp(page);
@@ -59,10 +66,17 @@ test("the mounted shell takes the same colour tokens as the body", async ({
     const root = document.getElementById("root")?.firstElementChild;
     if (!root) throw new Error("the app has not mounted a shell in #root");
     const style = getComputedStyle(root);
-    return { background: style.backgroundColor, color: style.color };
+    return {
+      background: style.backgroundColor,
+      color: style.color,
+      fontFamily: style.fontFamily,
+    };
   });
   expect(shell.background).toBe(await resolvedToken(page, "--bg"));
   expect(shell.color).toBe(await resolvedToken(page, "--ink"));
+  expect(shell.fontFamily).toBe(
+    await resolvedToken(page, "--font-sans", "fontFamily"),
+  );
   // The cookie banner (vite-analytics.ts) reads the public site's name.
   expect(await resolvedToken(page, "--text")).toBe(
     await resolvedToken(page, "--ink"),
