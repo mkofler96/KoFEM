@@ -62,6 +62,11 @@ pub enum ShellizeError {
          surfaces or keep the body Solid."
     )]
     TieOverlapsTransition,
+    #[error(
+        "A shell/solid transition node is prescribed. Move the support away from the transition \
+         or keep the body Solid."
+    )]
+    PrescribedTransitionNode,
     #[error("Shell body is too short to retain its solid joint sections. Keep this body Solid.")]
     ShellTooShort,
     #[error(
@@ -88,4 +93,6 @@ pub enum ShellizeError {
     CoarseCurvedJoint { face: i32 },
     #[error("internal shell idealisation error: {reason}")]
     Internal { reason: &'static str },
+    #[error("coupling set is malformed: {reason}")]
+    MalformedCoupling { reason: &'static str },
 }

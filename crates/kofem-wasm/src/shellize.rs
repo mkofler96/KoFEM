@@ -18,8 +18,8 @@ use kofem_shellize::walls::MAX_WALL_SLACK;
 use kofem_shellize::{
     build_coupled_model, build_explicit_coupled_model, build_shell_transition_model,
     detect_curved_walls, detect_wall_pairs, extract_thin_wall_shells, face_props, shell_body_tets,
-    shell_wall_tets, CouplingOptions, CouplingSet, ExtractOptions, ShellExtraction, ShellizeError,
-    ShellizeMesh, TieCouplingDrop, TieCouplingReport, TieSide, TieSurfaces, Wall,
+    shell_wall_tets, CouplingKind, CouplingOptions, CouplingSet, ExtractOptions, ShellExtraction,
+    ShellizeError, ShellizeMesh, TieCouplingDrop, TieCouplingReport, TieSide, TieSurfaces, Wall,
 };
 use wasm_bindgen::prelude::*;
 
@@ -517,6 +517,86 @@ impl From<&CouplingSet> for CouplingArrays {
             dof_mask: set.dof_mask.clone(),
         }
     }
+}
+
+/// A coupling set on its own, as `dropCouplingsOnFixedNodes` returns it.
+#[wasm_bindgen]
+pub struct CouplingSetResult {
+    coupling: CouplingArrays,
+}
+
+#[wasm_bindgen]
+impl CouplingSetResult {
+    #[wasm_bindgen(getter, js_name = couplingRef)]
+    #[must_use]
+    pub fn coupling_ref(&self) -> Vec<u32> {
+        self.coupling.reference.clone()
+    }
+    #[wasm_bindgen(getter, js_name = couplingOffsets)]
+    #[must_use]
+    pub fn coupling_offsets(&self) -> Vec<u32> {
+        self.coupling.offsets.clone()
+    }
+    #[wasm_bindgen(getter, js_name = couplingSolid)]
+    #[must_use]
+    pub fn coupling_solid(&self) -> Vec<u32> {
+        self.coupling.partner.clone()
+    }
+    #[wasm_bindgen(getter, js_name = couplingMpc)]
+    #[must_use]
+    pub fn coupling_mpc(&self) -> Vec<i32> {
+        self.coupling.kind.clone()
+    }
+    #[wasm_bindgen(getter, js_name = couplingWeights)]
+    #[must_use]
+    pub fn coupling_weights(&self) -> Vec<f64> {
+        self.coupling.weights.clone()
+    }
+    #[wasm_bindgen(getter, js_name = couplingDofMask)]
+    #[must_use]
+    pub fn coupling_dof_mask(&self) -> Vec<u32> {
+        self.coupling.dof_mask.clone()
+    }
+}
+
+/// The coupling set `reference`/`offsets`/`partner` with per-reference `kind`
+/// codes and `dof_mask`s and per-partner `weights`, without the couplings that
+/// a fixed DOF (numbered 6·node + component) conflicts with
+/// ([`CouplingSet::drop_on_fixed_nodes`]).
+///
+/// # Errors
+/// An unknown kind code, arrays that break the CSR layout, or a fixed
+/// footprint node.
+#[wasm_bindgen(js_name = dropCouplingsOnFixedNodes)]
+pub fn drop_couplings_on_fixed_nodes(
+    reference: &[u32],
+    offsets: &[u32],
+    partner: &[u32],
+    kind: &[i32],
+    weights: &[f64],
+    dof_mask: &[u32],
+    fixed_dofs: &[u32],
+) -> Result<CouplingSetResult, JsError> {
+    let as_indices = |values: &[u32]| values.iter().map(|&value| value as usize).collect();
+    let set = CouplingSet {
+        reference: as_indices(reference),
+        offsets: as_indices(offsets),
+        partner: as_indices(partner),
+        kind: kind
+            .iter()
+            .map(|&code| CouplingKind::from_code(code))
+            .collect::<Result<_, _>>()
+            .map_err(|error| to_js(&error))?,
+        weights: weights.to_vec(),
+        dof_mask: dof_mask.to_vec(),
+    };
+    set.validate().map_err(|error| to_js(&error))?;
+    let kept = set
+        .drop_on_fixed_nodes(fixed_dofs)
+        .map_err(|error| to_js(&error))?;
+    Ok(CouplingSetResult {
+        coupling: CouplingArrays::from(&kept),
+    })
 }
 
 /// What each tie connection contributed, one entry per connection, with the
