@@ -331,7 +331,7 @@ test("a solid model with a coupling solves with AMG and matches Gauss–Seidel",
   const multigrid = await solve("amg");
   // A method the model cannot run is refused, not swapped for another.
   const refusal = await page.evaluate(
-    async (model) =>
+    (model) =>
       (window as unknown as WorkerWindow).__kofem
         .sendToWorker("solve", {
           kind: "volume",
