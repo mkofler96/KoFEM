@@ -78,6 +78,7 @@ import {
 } from "../lib/solve/coupled.js";
 import {
   routePlane,
+  routeSolve,
   routeTopOpt,
   routeVolume,
   topOptStartLog,
@@ -93,6 +94,7 @@ import {
   type MixedPreconditionerName,
 } from "../lib/solve/coupledRust.js";
 import {
+  isPreconditioner,
   isSolverMethod,
   modelAmgReason,
   PLANE_PRECONDITIONER,
@@ -100,6 +102,7 @@ import {
   solveCoupledSolidInRust,
   solvePreconditioner,
   solveSolidInRust,
+  solverChoice,
   type Preconditioner,
   type SolverMethod,
 } from "../lib/solve/amg.js";
@@ -792,7 +795,7 @@ async function handleMixedSolve(id: number, payload: VolumeSolvePayload) {
         { ElasticModel, SolveOptions, Couplings },
         inp,
         order,
-        requestedSolver(payload),
+        solidSolverMethod(payload),
         payload.cgIterationLimit,
         onCgLimit,
         logTo(id),
@@ -857,14 +860,33 @@ async function handleAutoShellSolve(
   postSolveResult(id, fields, reactions);
 }
 
-// The solver the request asks for. The app always names one; a request without
-// it is refused rather than guessed, since the two differ in method and speed.
-function requestedSolver(payload: SolvePayload): SolverMethod {
-  if (!isSolverMethod(payload.solverMethod))
+// The solver the request asks for. The app always names one or null, for the
+// first the model runs, which the Solve panel preselects (solverChoice); a
+// request without it is refused rather than guessed, since they differ in
+// method and speed.
+function requestedSolver(payload: SolvePayload): Preconditioner {
+  const method: unknown = payload.solverMethod;
+  if (method === null)
+    return solverChoice(
+      null,
+      routeSolve(payload),
+      modelAmgReason(payload),
+      payload.kind === "volume" ? payload.elements : [],
+    ).selected.method;
+  if (!isPreconditioner(method))
     throw new Error(
-      `solve: solverMethod must be "amg" or "gauss-seidel", got ${JSON.stringify(payload.solverMethod)}`,
+      `solve: solverMethod must be "amg", "gauss-seidel", "incomplete-cholesky" or null, got ${JSON.stringify(method)}`,
     );
-  return payload.solverMethod;
+  return method;
+}
+
+// The requested method of an all-solid solve, which has AMG and Gauss–Seidel;
+// handleVolumeSolve has refused any other (solvePreconditioner).
+function solidSolverMethod(payload: VolumeSolvePayload): SolverMethod {
+  const method = requestedSolver(payload);
+  if (!isSolverMethod(method))
+    throw new Error(`solve: the all-solid solve has no ${method} method`);
+  return method;
 }
 
 // All-solid static solve in Rust with the chosen preconditioner, with tie
@@ -907,7 +929,7 @@ async function handleSolidSolve(id: number, payload: VolumeSolvePayload) {
       constraintTies: tied.constraints,
     },
     order,
-    requestedSolver(payload),
+    solidSolverMethod(payload),
     tied.vid,
     tied.vidTied,
     payload.cgIterationLimit,
@@ -982,7 +1004,7 @@ async function handleSolve(id: number, payload: SolvePayload) {
 // The solve log's line when the chosen method is not the one the solve uses.
 function postPreconditionerNotice(
   id: number,
-  requested: SolverMethod,
+  requested: Preconditioner,
   used: Preconditioner,
   amgReason: string | null,
 ) {

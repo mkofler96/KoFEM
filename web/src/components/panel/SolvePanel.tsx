@@ -7,7 +7,7 @@ import { useSolver } from "../../hooks/useSolver";
 import { useEngineGate } from "../../store/engineStore";
 import { ProgressCard } from "./ProgressCard";
 import { PreflightChecks } from "./PreflightChecks";
-import { isSolverMethod, SOLVER_METHODS } from "../../lib/solve/amg";
+import { isPreconditioner, preconditionerName } from "../../lib/solve/amg";
 import {
   isLoadIncrementCount,
   MAX_LOAD_INCREMENTS,
@@ -38,7 +38,8 @@ export function SolvePanel({
     allOk,
     checks,
     elementOrder,
-    solverMethod,
+    solverOptions,
+    selectedMethod,
     setSolverMethod,
     largeDeformation,
     setLargeDeformation,
@@ -82,17 +83,21 @@ export function SolvePanel({
           <select
             className={styles.formSelect}
             data-testid="solver-method"
-            value={solverMethod}
+            value={selectedMethod}
             disabled={isRunning}
             onChange={(e) => {
-              if (isSolverMethod(e.target.value))
+              if (isPreconditioner(e.target.value))
                 setSolverMethod(e.target.value);
             }}
             title={text.solverHint}
           >
-            {SOLVER_METHODS.map((method) => (
+            {solverOptions.map(({ method, unavailable }) => (
               <option key={method} value={method}>
-                {method === "amg" ? text.methodAmg : text.methodGaussSeidel}
+                {unavailable !== null
+                  ? text.methodNotAvailableOption(preconditionerName(method))
+                  : method === "amg"
+                    ? text.methodRecommended(preconditionerName(method))
+                    : preconditionerName(method)}
               </option>
             ))}
           </select>

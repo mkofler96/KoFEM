@@ -280,7 +280,7 @@ export interface StudyModel {
   // A temperature change is a load like the groups (KOF-449).
   temperature: { formula: string } | null;
   elementOrder: number;
-  solverMethod: string;
+  solverMethod: string | null;
   // A removed interface parts the bodies the levels mesh (KOF-541).
   interfaces: BodyInterface[] | null;
 }

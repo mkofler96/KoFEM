@@ -78,6 +78,19 @@ describe("solvePreconditioner", () => {
   });
 });
 
+test("incomplete Cholesky requested of an all-solid model is refused, not swapped", () => {
+  expect(() =>
+    solvePreconditioner("incomplete-cholesky", solid, null, [tet]),
+  ).toThrow(
+    "Incomplete Cholesky is not available for this model (it is used only for shells and 2D models).",
+  );
+  expect(
+    solvePreconditioner("incomplete-cholesky", shellsOnly, "shell-only", [
+      facet,
+    ]),
+  ).toBe("incomplete-cholesky");
+});
+
 describe("preconditionerNotice", () => {
   test("says nothing when the chosen method is used", () => {
     expect(preconditionerNotice("gauss-seidel", "gauss-seidel", null)).toBe(

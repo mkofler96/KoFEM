@@ -3,9 +3,10 @@
 
 // The Solve panel's solver choice: AMG multigrid is preselected and marked
 // recommended, it solves linear- and quadratic-tet models through the Rust
-// module, it says so when a model is outside its reach, and Gauss–Seidel
-// solves the same models in Rust too (not in the MFEM engine) to the same
-// field.
+// module, and Gauss–Seidel solves the same models in Rust too (not in the
+// MFEM engine) to the same field. On a model with shells the method the solve
+// runs, incomplete Cholesky, is preselected; the others are listed as not
+// available, and choosing one says why and stops the solve (KOF-561).
 
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
@@ -21,6 +22,7 @@ interface StoreWindow {
       isRunning: boolean;
       elementOrder: number;
       properties: { id: number }[];
+      solverMethod: string | null;
       setBodyDiscretization(propertyId: number, disc: "solid" | "shell"): void;
       setElementOrder(order: number): void;
       setMode(mode: "solve"): void;
@@ -69,38 +71,10 @@ test("AMG is the recommended default and matches Gauss–Seidel", async ({
   await expect(select.locator("option:checked")).toHaveText(
     "AMG multigrid (recommended)",
   );
-
-  // A body solved as a shell is outside AMG's reach: the panel says so before
-  // the solve, and names the shell solver's incomplete Cholesky preconditioner.
-  // Shells are linear (a Shell body at order 2 is refused), so the check runs
-  // at order 1 and returns to the example's order 2 after.
-  const setDiscretization = (disc: "solid" | "shell") =>
-    page.evaluate((value) => {
-      const state = (window as unknown as StoreWindow).__kofemStore.getState();
-      state.setBodyDiscretization(state.properties[0].id, value);
-    }, disc);
-  const setOrder = (order: number) =>
-    page.evaluate((value) => {
-      (window as unknown as StoreWindow).__kofemStore
-        .getState()
-        .setElementOrder(value);
-    }, order);
-  await setOrder(1);
-  await setDiscretization("shell");
-  await expect(page.getByTestId("solver-method-note")).toContainText(
-    "does not support bodies solved as shells",
-  );
-  await expect(page.getByTestId("solver-method-note")).toContainText(
-    "incomplete Cholesky preconditioner",
-  );
-  // Gauss–Seidel does not solve shells either, and says so too (KOF-461).
-  await select.selectOption("gauss-seidel");
-  await expect(page.getByTestId("solver-method-note")).toHaveText(
-    "Gauss–Seidel is not available for this model (it does not support shells). It will solve with an incomplete Cholesky preconditioner.",
-  );
-  await select.selectOption("amg");
-  await setDiscretization("solid");
-  await setOrder(2);
+  await expect(select.locator("option")).toHaveText([
+    "AMG multigrid (recommended)",
+    "Gauss–Seidel",
+  ]);
 
   // The example opens with quadratic elements, which AMG covers: no note, and
   // the solve runs through it.
@@ -134,6 +108,115 @@ test("AMG is the recommended default and matches Gauss–Seidel", async ({
   );
   expect(peak).toBeGreaterThan(0);
   expect(difference / peak).toBeLessThan(1e-5);
+});
+
+// The example's one body set to Shell (or Solid) at linear order: shells are
+// linear, so a Shell body at order 2 is refused.
+async function setBody(page: Page, discretization: "solid" | "shell") {
+  await page.evaluate((value) => {
+    const state = (window as unknown as StoreWindow).__kofemStore.getState();
+    state.setElementOrder(1);
+    state.setBodyDiscretization(state.properties[0].id, value);
+  }, discretization);
+}
+
+test("a shell model preselects incomplete Cholesky and refuses a method it cannot run", async ({
+  page,
+}) => {
+  await openCantilever(page);
+  const select = page.getByTestId("solver-method");
+  const note = page.getByTestId("solver-method-note");
+  const run = page.getByRole("button", { name: /Run static solve/ });
+
+  // The solid model: AMG preselected, both methods available, no note.
+  await setBody(page, "solid");
+  await expect(select).toHaveValue("amg");
+  await expect(select.locator("option")).toHaveText([
+    "AMG multigrid (recommended)",
+    "Gauss–Seidel",
+  ]);
+  await expect(note).toHaveCount(0);
+  await expect(run).toBeEnabled();
+
+  // The body solved as a shell: the method the solve runs is preselected and
+  // named, the others are listed as not available, and nothing says why yet.
+  await setBody(page, "shell");
+  await expect(select).toHaveValue("incomplete-cholesky");
+  await expect(select.locator("option")).toHaveText([
+    "AMG multigrid (not available)",
+    "Gauss–Seidel (not available)",
+    "Incomplete Cholesky",
+  ]);
+  await expect(note).toHaveCount(0);
+  await expect(run).toBeEnabled();
+
+  // Choosing AMG says why it is not available and stops the solve.
+  await select.selectOption("amg");
+  await expect(note).toHaveText(
+    "AMG multigrid is not available for this model (it does not support bodies solved as shells). Choose another solver.",
+  );
+  await expect(run).toBeDisabled();
+  // Gauss–Seidel too: it does not run shells either (KOF-415).
+  await select.selectOption("gauss-seidel");
+  await expect(note).toHaveText(
+    "Gauss–Seidel is not available for this model (it does not support shells). Choose another solver.",
+  );
+  await expect(run).toBeDisabled();
+
+  // The choice is kept when the model changes: back on the solid model
+  // Gauss–Seidel runs, and on the shell model it is shown as not available
+  // again rather than swapped for another method.
+  await setBody(page, "solid");
+  await expect(select).toHaveValue("gauss-seidel");
+  await expect(note).toHaveCount(0);
+  await expect(run).toBeEnabled();
+  await setBody(page, "shell");
+  await expect(select).toHaveValue("gauss-seidel");
+  await expect(select.locator("option:checked")).toHaveText(
+    "Gauss–Seidel (not available)",
+  );
+  await expect(run).toBeDisabled();
+
+  // Incomplete Cholesky chosen and the body made solid again: the solid solve
+  // has no incomplete Cholesky, so it stays listed as not available.
+  await select.selectOption("incomplete-cholesky");
+  await expect(note).toHaveCount(0);
+  await expect(run).toBeEnabled();
+  await setBody(page, "solid");
+  await expect(select).toHaveValue("incomplete-cholesky");
+  await expect(select.locator("option")).toHaveText([
+    "AMG multigrid (recommended)",
+    "Gauss–Seidel",
+    "Incomplete Cholesky (not available)",
+  ]);
+  await expect(note).toHaveText(
+    "Incomplete Cholesky is not available for this model (it is used only for shells and 2D models). Choose another solver.",
+  );
+  await expect(run).toBeDisabled();
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as StoreWindow).__kofemStore.getState().solverMethod,
+    ),
+  ).toBe("incomplete-cholesky");
+});
+
+test("the shell model solves with the preselected incomplete Cholesky", async ({
+  page,
+}) => {
+  await openCantilever(page);
+  await setBody(page, "shell");
+  await expect(page.getByTestId("solver-method")).toHaveValue(
+    "incomplete-cholesky",
+  );
+  const displacements = await solveAndRead(page);
+  expect(Math.max(...displacements.map(Math.abs))).toBeGreaterThan(0);
+  await backToSolve(page);
+  await showRunLog(page);
+  // The solve ran what the panel named, so the log has no fallback notice.
+  await expect(page.getByText(/is not available for this model/)).toHaveCount(
+    0,
+  );
 });
 
 interface WorkerWindow {
@@ -226,7 +309,7 @@ test("a solid model with a coupling solves with AMG and matches Gauss–Seidel",
     Boolean((window as unknown as WorkerWindow).__kofem),
   );
   const model = coupledTetBeam();
-  const solve = (solverMethod: "amg" | "gauss-seidel") =>
+  const solve = (solverMethod: "amg" | "gauss-seidel" | null) =>
     page.evaluate(
       async ({ model, solverMethod }) =>
         Array.from(
@@ -240,7 +323,13 @@ test("a solid model with a coupling solves with AMG and matches Gauss–Seidel",
       { model, solverMethod },
     );
 
+  // An unchosen method (null, as the store holds it until the user picks)
+  // solves with the first the model runs: AMG.
+  const unchosen = await solve(null);
+  expect(logs.some((line) => line.includes("AMG CG converged"))).toBe(true);
+  logs.length = 0;
   const multigrid = await solve("amg");
+  expect(unchosen).toEqual(multigrid);
   expect(logs.some((line) => line.includes("1 couplings"))).toBe(true);
   expect(logs.some((line) => line.includes("AMG CG converged"))).toBe(true);
   expect(logs.some((line) => line.includes("AMG is not available"))).toBe(

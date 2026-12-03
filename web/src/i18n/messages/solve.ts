@@ -64,20 +64,20 @@ export const solveMessages = defineMessages({
     pt: "Solucionador",
   },
   solverHint: {
-    en: "Both solve the same equations to the same accuracy. AMG multigrid needs far fewer iterations on large and thin-walled models.",
-    de: "Beide lösen dieselben Gleichungen mit derselben Genauigkeit. AMG-Mehrgitter braucht bei großen und dünnwandigen Modellen weit weniger Iterationen.",
-    fr: "Les deux résolvent les mêmes équations avec la même précision. Le multigrille AMG demande beaucoup moins d'itérations sur les modèles grands et à parois minces.",
-    it: "Entrambi risolvono le stesse equazioni con la stessa precisione. Il multigrid AMG richiede molte meno iterazioni su modelli grandi e a parete sottile.",
-    es: "Ambos resuelven las mismas ecuaciones con la misma precisión. El multimalla AMG necesita muchas menos iteraciones en modelos grandes y de pared delgada.",
-    pt: "Ambos resolvem as mesmas equações com a mesma precisão. O multigrid AMG precisa de muito menos iterações em modelos grandes e de parede fina.",
+    en: "Every solver solves the same equations to the same accuracy. AMG multigrid needs far fewer iterations on large and thin-walled models.",
+    de: "Alle Löser lösen dieselben Gleichungen mit derselben Genauigkeit. AMG-Mehrgitter braucht bei großen und dünnwandigen Modellen weit weniger Iterationen.",
+    fr: "Tous les solveurs résolvent les mêmes équations avec la même précision. Le multigrille AMG demande beaucoup moins d'itérations sur les modèles grands et à parois minces.",
+    it: "Tutti i solutori risolvono le stesse equazioni con la stessa precisione. Il multigrid AMG richiede molte meno iterazioni su modelli grandi e a parete sottile.",
+    es: "Todos los solucionadores resuelven las mismas ecuaciones con la misma precisión. El multimalla AMG necesita muchas menos iteraciones en modelos grandes y de pared delgada.",
+    pt: "Todos os solucionadores resolvem as mesmas equações com a mesma precisão. O multigrid AMG precisa de muito menos iterações em modelos grandes e de parede fina.",
   },
   methodAmg: {
-    en: "AMG multigrid (recommended)",
-    de: "AMG-Mehrgitter (empfohlen)",
-    fr: "Multigrille AMG (recommandé)",
-    it: "Multigrid AMG (consigliato)",
-    es: "Multimalla AMG (recomendado)",
-    pt: "Multigrid AMG (recomendado)",
+    en: "AMG multigrid",
+    de: "AMG-Mehrgitter",
+    fr: "Multigrille AMG",
+    it: "Multigrid AMG",
+    es: "Multimalla AMG",
+    pt: "Multigrid AMG",
   },
   methodGaussSeidel: {
     en: "Gauss–Seidel",
@@ -86,6 +86,52 @@ export const solveMessages = defineMessages({
     it: "Gauss–Seidel",
     es: "Gauss–Seidel",
     pt: "Gauss–Seidel",
+  },
+  methodIncompleteCholesky: {
+    en: "Incomplete Cholesky",
+    de: "Unvollständiger Cholesky",
+    fr: "Cholesky incomplet",
+    it: "Cholesky incompleto",
+    es: "Cholesky incompleto",
+    pt: "Cholesky incompleto",
+  },
+  methodRecommended: {
+    en: (method: string) => `${method} (recommended)`,
+    de: (method: string) => `${method} (empfohlen)`,
+    fr: (method: string) => `${method} (recommandé)`,
+    it: (method: string) => `${method} (consigliato)`,
+    es: (method: string) => `${method} (recomendado)`,
+    pt: (method: string) => `${method} (recomendado)`,
+  },
+  methodNotAvailableOption: {
+    en: (method: string) => `${method} (not available)`,
+    de: (method: string) => `${method} (nicht verfügbar)`,
+    fr: (method: string) => `${method} (non disponible)`,
+    it: (method: string) => `${method} (non disponibile)`,
+    es: (method: string) => `${method} (no disponible)`,
+    pt: (method: string) => `${method} (não disponível)`,
+  },
+  methodNotAvailable: {
+    en: (method: string, reason: string) =>
+      `${method} is not available for this model (${reason}). Choose another solver.`,
+    de: (method: string, reason: string) =>
+      `${method} ist für dieses Modell nicht verfügbar (${reason}). Wählen Sie einen anderen Löser.`,
+    fr: (method: string, reason: string) =>
+      `${method} n'est pas disponible pour ce modèle (${reason}). Choisissez un autre solveur.`,
+    it: (method: string, reason: string) =>
+      `${method} non è disponibile per questo modello (${reason}). Scegli un altro solutore.`,
+    es: (method: string, reason: string) =>
+      `${method} no está disponible para este modelo (${reason}). Elige otro solucionador.`,
+    pt: (method: string, reason: string) =>
+      `${method} não está disponível para este modelo (${reason}). Escolha outro solucionador.`,
+  },
+  incompleteCholeskySolids: {
+    en: "it is used only for shells and 2D models",
+    de: "er wird nur für Schalen und 2D-Modelle verwendet",
+    fr: "il ne sert qu'aux coques et aux modèles 2D",
+    it: "è usato solo per gusci e modelli 2D",
+    es: "solo se usa para láminas y modelos 2D",
+    pt: "ele é usado apenas para cascas e modelos 2D",
   },
   largeDeformation: {
     en: "Large deformation",

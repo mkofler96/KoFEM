@@ -19,8 +19,9 @@ import type { PlaneResult } from "../lib/planeResult";
 import { largeDeformationSetting } from "../lib/solve/largeDeformation";
 import {
   modelAmgReason,
-  preconditionerNotice,
-  solvePreconditioner,
+  preconditionerName,
+  solverChoice,
+  type SolverOption,
 } from "../lib/solve/amg";
 import type { ReactionSummary } from "../lib/solve/reactions";
 import type { ContactResult } from "../lib/contact";
@@ -313,19 +314,29 @@ export function useSolver() {
     [elements, properties, materials, elementOrder],
   );
 
-  // Why the chosen solver will not take this model and what the solve uses
-  // instead (shown under the solver choice), or null. Only computed with a
-  // mesh: before one there is no model.
+  // The solver methods the model runs, the one selected (the user's choice,
+  // else the first the model runs) and, when the model cannot run the
+  // selected one, why: shown under the solver choice, and the solve does not
+  // run (KOF-561). Without a route (no mesh yet, or a model no path takes)
+  // there is no model to run: the list is the solid solve's, and the note
+  // waits for one, as the pre-flight checks already hold the solve.
   const amgReason =
     route !== null && panelModel !== null ? modelAmgReason(panelModel) : null;
+  const choice =
+    route !== null
+      ? solverChoice(solverMethod, route, amgReason, elements)
+      : solverChoice(solverMethod, { path: "solid" }, null, []);
+  const solverOptions: SolverOption[] = choice.options;
+  const selectedMethod = choice.selected.method;
+  const methodUnavailable = route !== null ? choice.selected.unavailable : null;
   const solverNote =
-    route === null
+    methodUnavailable === null
       ? null
-      : preconditionerNotice(
-          solverMethod,
-          solvePreconditioner(solverMethod, route, amgReason, elements),
-          amgReason,
+      : text.methodNotAvailable(
+          preconditionerName(selectedMethod),
+          methodUnavailable,
         );
+  const readyToSolve = allOk && methodUnavailable === null;
 
   function solve() {
     // What the Solve panel shows now goes with the result into the report. A
@@ -335,16 +346,10 @@ export function useSolver() {
         ? undefined
         : {
             path: route.path,
-            preconditioner: solvePreconditioner(
-              solverMethod,
-              route,
-              amgReason,
-              elements,
-            ),
+            preconditioner: selectedMethod,
             elementOrder,
             largeDeformation: largeDeformationRun,
             warnings: [
-              ...(solverNote === null ? [] : [solverNote]),
               ...thinWalls.map((f) => thinWallMessage(f, hasContact)),
               ...incompressible.map(incompressibleMessage),
             ],
@@ -368,7 +373,7 @@ export function useSolver() {
         surfaceLoads,
         temperature,
         elementOrder,
-        solverMethod,
+        solverMethod: selectedMethod,
         tieGroups,
         couplingGroups,
         contactGroups,
@@ -492,10 +497,11 @@ export function useSolver() {
     error,
     setError,
     isRunning,
-    allOk,
+    allOk: readyToSolve,
     checks,
     elementOrder,
-    solverMethod,
+    solverOptions,
+    selectedMethod,
     setSolverMethod,
     largeDeformation,
     setLargeDeformation,

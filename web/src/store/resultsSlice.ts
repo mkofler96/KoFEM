@@ -13,11 +13,7 @@ import type { ReactionSummary } from "../lib/solve/reactions";
 import { modeSelection, applyTreeSelection } from "./viewSlice";
 import { ensurePlot } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
-import {
-  DEFAULT_SOLVER_METHOD,
-  type Preconditioner,
-  type SolverMethod,
-} from "../lib/solve/amg";
+import type { Preconditioner } from "../lib/solve/amg";
 import type { SolveRoute } from "../lib/solve/route";
 import type { LargeDeformation } from "../workers/solverTypes";
 import {
@@ -121,10 +117,11 @@ export interface ResultsSlice {
   // Quadratic elements resolve bending and stress gradients far better at the
   // cost of more DOFs and a slower solve (issue #215).
   elementOrder: number;
-  // CG preconditioner for static solves (Solve panel). AMG is the default; it
-  // covers all-solid tet and hex models of order 1 or 2, as Gauss–Seidel in
-  // Rust does. A model with shells may solve with another (solvePreconditioner).
-  solverMethod: SolverMethod;
+  // CG preconditioner the user chose for static solves (Solve panel), or null
+  // until they choose: the solve then takes the first method the model runs
+  // (solverChoice), AMG on every model it covers. A chosen method the model
+  // cannot run stays chosen; the panel says so and does not run.
+  solverMethod: Preconditioner | null;
   // Large deformation (KOF-486): solve the solids as Neo-Hookean over
   // `loadIncrements` load increments instead of the linear solve. The count is
   // kept while the option is off.
@@ -168,7 +165,7 @@ export interface ResultsSlice {
   setResultType(t: ResultType): void;
   setRunning(v: boolean): void;
   setElementOrder(order: number): void;
-  setSolverMethod(method: SolverMethod): void;
+  setSolverMethod(method: Preconditioner): void;
   setLargeDeformation(on: boolean): void;
   // Throws unless `count` is a whole number from 1 to MAX_LOAD_INCREMENTS.
   setLoadIncrements(count: number): void;
@@ -200,7 +197,7 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   // Default to linear: it's fast and reliable for every mesh size. Quadratic is
   // an opt-in upgrade (Solver settings) — far more accurate but ~8× the DOFs.
   elementOrder: 1,
-  solverMethod: DEFAULT_SOLVER_METHOD,
+  solverMethod: null,
   largeDeformation: false,
   loadIncrements: DEFAULT_LOAD_INCREMENTS,
   legendRange: null,
