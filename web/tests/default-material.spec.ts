@@ -3,8 +3,8 @@
 
 // A fresh model's default steel (KOF-562) carries α and a yield strength: a
 // temperature change on it solves without the user typing either, and Results
-// give the safety factor against 235 MPa. The Materials panel marks both as
-// defaults to check.
+// give the safety factor against 235 MPa. The Materials panel tags the steel
+// values as defaults to check.
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
@@ -110,7 +110,7 @@ test("a fresh model's steel takes a temperature change and gives a safety factor
   expect(onP99).toBeCloseTo(235 / p99, 6);
 });
 
-test("the Materials panel marks α and σy as steel defaults to check", async ({
+test("the Materials panel tags the steel defaults to check", async ({
   page,
 }) => {
   await gotoApp(page);
@@ -118,8 +118,8 @@ test("the Materials panel marks α and σy as steel defaults to check", async ({
   await page.getByTestId("tree-material-1").click();
   await expect(page.getByTestId("material-expansion")).toHaveValue("0.000012");
   await expect(page.getByTestId("material-yield")).toHaveValue("235");
-  await expect(page.getByTestId("material-defaults-note")).toBeVisible();
+  await expect(page.getByTestId("material-defaults-tag")).toBeVisible();
   // A value of the user's own is no longer a default.
   await page.getByTestId("material-yield").fill("355");
-  await expect(page.getByTestId("material-defaults-note")).toHaveCount(0);
+  await expect(page.getByTestId("material-defaults-tag")).toHaveCount(0);
 });

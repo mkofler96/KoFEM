@@ -85,12 +85,16 @@ export function defaultMaterial(): Material {
   };
 }
 
-// Whether α and σy are still the structural-steel defaults, so the material
-// form can say they are defaults to check.
 export function hasSteelDefaults(
-  m: Pick<Material, "expansion" | "yieldStrength">,
+  m: Pick<
+    Material,
+    "young" | "poisson" | "density" | "expansion" | "yieldStrength"
+  >,
 ): boolean {
   return (
+    m.young === STRUCTURAL_STEEL.young &&
+    m.poisson === STRUCTURAL_STEEL.poisson &&
+    m.density === STRUCTURAL_STEEL.density &&
     m.expansion === STRUCTURAL_STEEL.expansion &&
     m.yieldStrength === STRUCTURAL_STEEL.yieldStrength
   );

@@ -29,19 +29,18 @@ function MaterialForm({
   onCancel(): void;
 }) {
   const names = useT(namesMessages);
-  // Form seeds: the material being edited, or, for the "new material" dialog
-  // (`mat` undefined), structural steel, shown in the editable fields and
-  // validated in handleSave before it becomes a material. Nothing here
-  // reaches the solver unseen.
-  const seed = mat ?? STRUCTURAL_STEEL;
+  // Form seeds for the "new material" dialog (`mat` undefined): structural
+  // steel, shown in the editable fields and validated in handleSave before it
+  // becomes a material. Nothing here reaches the solver unseen.
   /* eslint-disable kofem/no-silent-fallback -- prefilled form values the user sees and edits, not a substitute for missing solver data */
+  const seed = mat ?? STRUCTURAL_STEEL;
   const [name, setName] = useState(mat?.name ?? names.material);
-  const [color, setColor] = useState(mat?.color ?? defaultColor ?? "#4e79a7");
-  const [law, setLaw] = useState<MaterialLaw>(mat?.law ?? "linearElastic");
-  /* eslint-enable kofem/no-silent-fallback */
   const [young, setYoung] = useState(String(seed.young));
   const [poisson, setPoisson] = useState(String(seed.poisson));
   const [density, setDensity] = useState(String(seed.density));
+  const [color, setColor] = useState(mat?.color ?? defaultColor ?? "#4e79a7");
+  const [law, setLaw] = useState<MaterialLaw>(mat?.law ?? "linearElastic");
+  /* eslint-enable kofem/no-silent-fallback */
   // α: blank for a material without one; a temperature change on it is then
   // refused at the solve.
   const [expansion, setExpansion] = useState(
@@ -50,8 +49,10 @@ function MaterialForm({
   const [yieldStrength, setYieldStrength] = useState(
     seed.yieldStrength === undefined ? "" : String(seed.yieldStrength),
   );
-  // α and σy as typed are still the steel defaults: worth a check.
   const showsSteelDefaults = hasSteelDefaults({
+    young: Number(young),
+    poisson: Number(poisson),
+    density: Number(density),
     expansion: expansion.trim() === "" ? undefined : Number(expansion),
     yieldStrength:
       yieldStrength.trim() === "" ? undefined : Number(yieldStrength),
@@ -137,6 +138,19 @@ function MaterialForm({
           title={text.colourTitle}
         />
       </div>
+      {showsSteelDefaults && (
+        <div className={styles.formRow}>
+          <span className={styles.formLabel} />
+          <span
+            className={styles.defaultsTag}
+            title={text.steelDefaultsTitle}
+            aria-label={text.steelDefaultsTitle}
+            data-testid="material-defaults-tag"
+          >
+            {text.steelDefaultsTag}
+          </span>
+        </div>
+      )}
       <div className={styles.formRow}>
         <span className={styles.formLabel}>E (MPa)</span>
         <input
@@ -212,11 +226,6 @@ function MaterialForm({
           onChange={(e) => setYieldStrength(e.target.value)}
         />
       </div>
-      {showsSteelDefaults && (
-        <p className={styles.formNote} data-testid="material-defaults-note">
-          {text.steelDefaultsNote}
-        </p>
-      )}
       <div className={styles.formBtns}>
         <button className={styles.cancelBtn} onClick={onCancel}>
           {text.cancel}
