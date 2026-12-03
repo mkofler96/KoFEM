@@ -129,35 +129,26 @@ describe("meshBodyStatistics", () => {
 // The one element size of a whole mesh, which the refinement study fits its
 // levels against (KOF-564): every distinct edge once, whichever bodies share it.
 describe("meshMeanEdgeLength", () => {
-  const properties = [
-    { id: 1, materialId: 1 },
-    { id: 2, materialId: 1, thickness: 2 },
-  ];
-
   test("is a single body's mean edge", () => {
-    expect(meshMeanEdgeLength(nodes, [tet(1)], properties)).toBeCloseTo(
-      tetEdge,
-      12,
-    );
+    expect(meshMeanEdgeLength(nodes, [tet(1)])).toBeCloseTo(tetEdge, 12);
   });
 
   test("counts the edges of every body, a shared edge once", () => {
     // The facet lies on the tetrahedron's face 10-11-12: its three edges are
     // edges of the tetrahedron, so the mesh still has the tetrahedron's six.
     const onFace = { ...facet(2), nodeIds: [10, 11, 12] };
-    expect(meshMeanEdgeLength(nodes, [tet(1), onFace], properties)).toBeCloseTo(
+    expect(meshMeanEdgeLength(nodes, [tet(1), onFace])).toBeCloseTo(
       tetEdge,
       12,
     );
     // Apart, the facet adds edges of 1, 1 and √2.
-    expect(
-      meshMeanEdgeLength(nodes, [tet(1), facet(2)], properties),
-    ).toBeCloseTo((3 + 3 * Math.SQRT2 + 2 + Math.SQRT2) / 9, 12);
+    expect(meshMeanEdgeLength(nodes, [tet(1), facet(2)])).toBeCloseTo(
+      (3 + 3 * Math.SQRT2 + 2 + Math.SQRT2) / 9,
+      12,
+    );
   });
 
   test("refuses a mesh without elements", () => {
-    expect(() => meshMeanEdgeLength(nodes, [], properties)).toThrow(
-      /no elements/,
-    );
+    expect(() => meshMeanEdgeLength(nodes, [])).toThrow(/no elements/);
   });
 });

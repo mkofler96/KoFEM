@@ -4239,14 +4239,6 @@
     "es": "32e6eb71a2bf",
     "pt": "2961883588af"
   },
-  "mesh.ts:meshMessages.statisticsNoElements": {
-    "en": "c85c14641be8",
-    "de": "2eb63f62eb16",
-    "fr": "1b803ede4d3f",
-    "it": "706d86df9ff1",
-    "es": "67cb971656fa",
-    "pt": "2afff2cac221"
-  },
   "mesh.ts:meshMessages.statisticsNoThickness": {
     "en": "0e6c6d25775e",
     "de": "297f4fea86e8",
@@ -10152,12 +10144,12 @@
     "pt": "0468e3e0774b"
   },
   "studies.ts:studiesMessages.notAsymptotic": {
-    "en": "c81fbd8066f3",
-    "de": "c58644297849",
-    "fr": "48d2e68e7db8",
-    "it": "481f436a66eb",
-    "es": "db23a8cd37fe",
-    "pt": "4bec0fa3c5e5"
+    "en": "f0c56ab0292e",
+    "de": "128b16652e00",
+    "fr": "551d7b7110f7",
+    "it": "af4a8196012a",
+    "es": "7598c25bc655",
+    "pt": "7efd9a342e26"
   },
   "studies.ts:studiesMessages.notConverged": {
     "en": "2f248449f40c",

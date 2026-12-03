@@ -19,7 +19,6 @@ import {
   verdictLine,
   type Extrapolator,
   type StudyLevel,
-  type ZeroSizeFit,
 } from "../../src/lib/refinementStudy";
 
 const settings = DEFAULT_REFINEMENT_SETTINGS;
@@ -91,20 +90,20 @@ describe("nextLevelNodes", () => {
 // recording stand-in takes its place, so the test pins the wiring: which
 // sizes and values reach the fit, and what the verdict makes of its answer.
 // web/tests/integration/refinement-extrapolation.test.mjs runs the real one.
-function recordingFit(fit: ZeroSizeFit) {
+function recordingFit(fit: { limit: number; order: number }) {
   const calls: { sizes: number[]; values: number[] }[] = [];
   const extrapolate: Extrapolator = (sizes, values) => {
     calls.push({ sizes: Array.from(sizes), values: Array.from(values) });
-    return fit;
+    return { kind: "fit", ...fit };
   };
   return { calls, extrapolate };
 }
 
-const refusing: Extrapolator = () => {
-  throw new Error(
-    "convergence: the results do not change monotonically as the mesh is refined",
-  );
-};
+const refusing: Extrapolator = () => ({
+  kind: "refused",
+  reason:
+    "the results do not change monotonically as the mesh is refined, so they are not in the asymptotic range",
+});
 
 describe("assessConvergence", () => {
   const unused: Extrapolator = () => {
@@ -179,6 +178,20 @@ describe("assessConvergence", () => {
     expect(assessment.estimatedError).toBeNull();
     expect(assessment.refusal).toMatch(/monotonically/);
     expect(assessment.converged).toBe(false);
+  });
+
+  // Only the fit's refusal is a verdict: a broken fit (an unloaded module,
+  // bad input) is an error the study shows, not "not converged".
+  test("an error from the fit is thrown, not turned into a verdict", () => {
+    const broken: Extrapolator = () => {
+      throw new Error("the Rust module is not loaded");
+    };
+    expect(() =>
+      assess(
+        [level(0, 1.0, 50), level(1, 1.005, 50), level(2, 1.0151, 50)],
+        broken,
+      ),
+    ).toThrow(/not loaded/);
   });
 
   test("two levels judge on their change", () => {
@@ -262,8 +275,10 @@ describe("verdictLine", () => {
       ),
       settings.tolerance,
     );
-    expect(line.converged).toBe(false);
-    expect(line.text).toMatch(/asymptotic range/);
+    expect(line).toEqual({
+      converged: false,
+      text: "Not converged: no error estimate yet",
+    });
   });
 });
 

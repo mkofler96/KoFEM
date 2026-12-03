@@ -183,12 +183,11 @@ export function nextLevelNodes(
 }
 
 // φ(h) = φ∞ + C·hᵖ fitted to a mesh sequence: in the app the Rust fit,
-// extrapolateToZeroSize (lib/zeroSizeExtrapolation.ts). It throws when the
-// results are not in the asymptotic range.
-export interface ZeroSizeFit {
-  limit: number;
-  order: number;
-}
+// extrapolateToZeroSize (lib/zeroSizeExtrapolation.ts). Results not in the
+// asymptotic range come back refused; bad input throws.
+export type ZeroSizeFit =
+  | { kind: "fit"; limit: number; order: number }
+  | { kind: "refused"; reason: string };
 export type Extrapolator = (
   sizes: Float64Array,
   values: Float64Array,
@@ -275,20 +274,17 @@ export function assessConvergence(
       converged: estimatedError < tolerance,
     };
   }
-  let fit: ZeroSizeFit;
-  try {
-    fit = extrapolate(Float64Array.from(sizes), Float64Array.from(disp));
-  } catch (err) {
+  const fit = extrapolate(Float64Array.from(sizes), Float64Array.from(disp));
+  if (fit.kind === "refused")
     return {
       ...changes,
       method: "not-asymptotic",
       observedOrder: null,
       extrapolated: null,
       estimatedError: null,
-      refusal: err instanceof Error ? err.message : String(err),
+      refusal: fit.reason,
       converged: false,
     };
-  }
   const estimatedError = Math.abs((fit.limit - finest) / fit.limit);
   return {
     ...changes,

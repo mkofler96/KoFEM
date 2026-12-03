@@ -67,6 +67,21 @@ describe("refinement study through extrapolateToZeroSize", () => {
     expect(assessment.method).toBe("not-asymptotic");
     expect(assessment.extrapolated).toBeNull();
     expect(assessment.converged).toBe(false);
-    expect(verdictLine(assessment, tolerance).text).toMatch(/asymptotic range/);
+    expect(assessment.refusal).toMatch(/monoton/);
+    expect(verdictLine(assessment, tolerance).text).toBe(
+      "Not converged: no error estimate yet",
+    );
+  });
+
+  // Bad input is an error, never a "not in the asymptotic range" verdict.
+  test("a displacement that is not a number throws", () => {
+    const levels = [
+      level(0, 6, 1.0),
+      level(1, 4, Number.NaN),
+      level(2, 3, 1.2),
+    ];
+    expect(() =>
+      assessConvergence(levels, tolerance, extrapolateZeroSize),
+    ).toThrow(/not finite/);
   });
 });

@@ -43,7 +43,7 @@ function level(
 
 // The fit's answer stands in for the Rust one: f∞ = 2 for the levels below
 // that extrapolate.
-const toTwo: Extrapolator = () => ({ limit: 2, order: 2 });
+const toTwo: Extrapolator = () => ({ kind: "fit", limit: 2, order: 2 });
 const notUsed: Extrapolator = () => {
   throw new Error("two levels are not extrapolated");
 };

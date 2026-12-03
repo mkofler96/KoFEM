@@ -10,11 +10,16 @@
 import { extrapolateToZeroSize } from "../wasm/fem/kofem_wasm.js";
 import type { Extrapolator } from "./refinementStudy";
 
-// Throws the fit's reason when the results are not in the asymptotic range.
+// Bad input throws; results not in the asymptotic range come back refused.
 export const extrapolateZeroSize: Extrapolator = (sizes, values) => {
   const fit = extrapolateToZeroSize(sizes, values);
   try {
-    return { limit: fit.limit, order: fit.order };
+    const { limit, order, refusal } = fit;
+    if (limit !== undefined && order !== undefined)
+      return { kind: "fit", limit, order };
+    if (refusal === undefined)
+      throw new Error("The zero-size fit returned neither a fit nor a refusal");
+    return { kind: "refused", reason: refusal };
   } finally {
     fit.free();
   }

@@ -309,7 +309,6 @@ export function RefinementResult({ run }: { run: RefinementStudyRun }) {
           className={line.converged ? own.converged : own.notConverged}
           data-testid="refinement-study-verdict"
           data-method={assessment?.method}
-          title={assessment?.refusal ?? undefined}
         >
           {line.text}
         </div>

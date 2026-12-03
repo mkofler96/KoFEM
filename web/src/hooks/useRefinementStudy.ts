@@ -211,7 +211,7 @@ function levelMetrics(s: ModelState, sizes: MeshSizes): StudyLevel {
   );
   return {
     sizes,
-    meanEdgeLength: meshMeanEdgeLength(s.nodes, s.elements, s.properties),
+    meanEdgeLength: meshMeanEdgeLength(s.nodes, s.elements),
     nodes: s.nodes.length,
     elements: s.elements.length,
     maxDisplacement: disp.max,
@@ -342,7 +342,6 @@ export function useRefinementStudy() {
     get().showRefinementResult();
     s0.setRunning(true);
     try {
-      // Each level's mean edge length and the verdict's fit are Rust.
       await loadFemModule();
       for (let k = 0; k < settings.levels; k++) {
         const sizes = levelSizes(base, k, settings.ratio);

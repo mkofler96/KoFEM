@@ -192,7 +192,7 @@ test("one click solves three ever finer meshes and judges convergence @pipeline"
   // Linear tets are too stiff and soften as they refine.
   expect(levels[1].maxDisplacement).toBeGreaterThan(levels[0].maxDisplacement);
   expect(levels[2].maxDisplacement).toBeGreaterThan(levels[1].maxDisplacement);
-  await expect(verdict).toHaveText(/^(Converged|Not converged): max \|U\|/);
+  await expect(verdict).toHaveText(/^(Converged: max \|U\||Not converged: )/);
   // KOF-564: the verdict fits the element sizes each mesh has, measured as
   // its mean edge length; three levels are enough to extrapolate or to say
   // the levels are not in the asymptotic range.

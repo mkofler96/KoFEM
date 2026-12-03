@@ -581,7 +581,11 @@ describe("the printed report", () => {
   }
 
   test("a refinement study adds its charts, verdict and levels", () => {
-    const study = refinementRun(() => ({ limit: 1.9121, order: 2.04 }));
+    const study = refinementRun(() => ({
+      kind: "fit",
+      limit: 1.9121,
+      order: 2.04,
+    }));
     const html = renderReport(buildReport({ ...base(), refinement: study }));
     expect(html).toContain('data-testid="report-refinement"');
     expect((html.match(/<svg class="chart/g) ?? []).length).toBe(2);
@@ -592,7 +596,11 @@ describe("the printed report", () => {
 
   // KOF-564: the levels' sizes as measured, next to the sizes they asked for.
   test("the refinement levels list each level's measured mean edge", () => {
-    const study = refinementRun(() => ({ limit: 1.9121, order: 2.04 }));
+    const study = refinementRun(() => ({
+      kind: "fit",
+      limit: 1.9121,
+      order: 2.04,
+    }));
     const html = renderReport(buildReport({ ...base(), refinement: study }));
     expect(html).toContain("Mean edge");
     for (const h of [6.42, 4.71, 3.95])
@@ -600,11 +608,12 @@ describe("the printed report", () => {
   });
 
   test("levels outside the asymptotic range are reported so, never converged", () => {
-    const study = refinementRun(() => {
-      throw new Error("not monotonic");
-    });
+    const study = refinementRun(() => ({
+      kind: "refused",
+      reason: "not monotonic",
+    }));
     const html = renderReport(buildReport({ ...base(), refinement: study }));
-    expect(html).toContain("not yet in the asymptotic range");
+    expect(html).toContain("Not converged: no error estimate yet");
     expect(html).not.toContain("Converged");
     expect(html).not.toContain("Observed order");
   });

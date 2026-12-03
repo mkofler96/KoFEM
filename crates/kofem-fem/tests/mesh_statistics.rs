@@ -4,7 +4,10 @@
 //! What the Mesh step lists per body (KOF-497): the mean element edge length,
 //! the volume, and the mass from the body's density.
 
-use kofem_fem::{body_statistics, BodyMesh, ElementOrder, FemError, Isotropic, TetMesh};
+use kofem_fem::{
+    body_statistics, mesh_mean_edge_length, BodyMesh, EdgeMesh, ElementOrder, FemError, Isotropic,
+    TetMesh,
+};
 
 /// A unit cube's corners in CHEXA order: the bottom face, then the top face.
 const CUBE: [f64; 24] = [
@@ -282,4 +285,85 @@ fn malformed_input_is_rejected() {
         ..mesh(&CUBE, &[1])
     };
     assert!(rejected(&shell, &[], "thickness"));
+}
+
+/// The elements of `points`, none of them yet.
+fn elements(points: &[f64]) -> EdgeMesh<'_> {
+    EdgeMesh {
+        points,
+        tets: &[],
+        tet_nodes: 4,
+        hexes: &[],
+        hex_nodes: 8,
+        shell_triangles: &[],
+    }
+}
+
+// The one element size of a whole mesh, which the refinement study fits its
+// levels against (KOF-564).
+#[test]
+fn a_whole_mesh_has_the_mean_of_its_distinct_edges() {
+    let input = EdgeMesh {
+        tets: &CUBE_TETS,
+        ..elements(&CUBE)
+    };
+    close(mesh_mean_edge_length(&input).unwrap(), cube_edge_mean());
+}
+
+#[test]
+fn an_edge_two_elements_or_bodies_share_counts_once() {
+    // A facet on the face 0-1-2 of the first tetrahedron adds no edge: the
+    // per-body statistics would give it its own three.
+    let on_face = EdgeMesh {
+        tets: &CUBE_TETS,
+        shell_triangles: &[0, 1, 2],
+        ..elements(&CUBE)
+    };
+    close(mesh_mean_edge_length(&on_face).unwrap(), cube_edge_mean());
+    // A facet across the cube's top adds its edge 4-6 (a face diagonal the
+    // tetrahedra already have) and nothing else; one from a corner to a new
+    // point adds two edges of length 1 and one of √2.
+    let mut points = CUBE.to_vec();
+    points.extend_from_slice(&[2.0, 0.0, 0.0, 2.0, 1.0, 0.0]);
+    let apart = EdgeMesh {
+        tets: &CUBE_TETS,
+        shell_triangles: &[1, 8, 9],
+        ..elements(&points)
+    };
+    let total = 19.0 * cube_edge_mean() + 1.0 + 1.0 + 2.0_f64.sqrt();
+    close(mesh_mean_edge_length(&apart).unwrap(), total / 22.0);
+}
+
+#[test]
+fn a_whole_mesh_counts_only_corners_of_quadratic_elements() {
+    let (points, tets, hexes, tet_nodes, hex_nodes) = solver_mesh(ElementOrder::Quadratic).unwrap();
+    let (linear_points, linear_tets, linear_hexes, _, _) =
+        solver_mesh(ElementOrder::Linear).unwrap();
+    let quadratic = EdgeMesh {
+        points: &points,
+        tets: &tets,
+        tet_nodes,
+        hexes: &hexes,
+        hex_nodes,
+        shell_triangles: &[],
+    };
+    let linear = EdgeMesh {
+        points: &linear_points,
+        tets: &linear_tets,
+        hexes: &linear_hexes,
+        ..elements(&linear_points)
+    };
+    close(
+        mesh_mean_edge_length(&quadratic).unwrap(),
+        mesh_mean_edge_length(&linear).unwrap(),
+    );
+}
+
+#[test]
+fn a_mesh_without_elements_has_no_edge_length() {
+    let result = mesh_mean_edge_length(&elements(&CUBE));
+    assert!(
+        matches!(&result, Err(FemError::MeshStatisticsInput { reason }) if reason.contains("no elements")),
+        "{result:?}"
+    );
 }
