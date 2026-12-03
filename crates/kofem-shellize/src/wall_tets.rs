@@ -158,9 +158,9 @@ impl VertexBlock {
     }
 }
 
-/// Every vertex where facets of three walls meet, their normals pairwise
-/// non-parallel and the third out of the plane of the first two by at least
-/// the angle that makes two walls non-parallel.
+/// Every vertex where facets of three walls meet, the first two normals
+/// non-parallel and the third out of their plane by at least the angle that
+/// makes two walls non-parallel (so non-parallel to either of them too).
 fn vertex_blocks(shells: &ShellExtraction) -> Vec<VertexBlock> {
     // Node → (wall source → its facet there: unit normal, half thickness).
     let mut walls_at: HashMap<usize, BTreeMap<i32, (Vec3, f64)>> = HashMap::new();
@@ -182,10 +182,9 @@ fn vertex_blocks(shells: &ShellExtraction) -> Vec<VertexBlock> {
             for (second, &two) in walls.iter().enumerate().skip(first + 1) {
                 for &three in &walls[second + 1..] {
                     let across = cross(one.0, two.0);
-                    let apart = [(one, two), (one, three), (two, three)]
-                        .iter()
-                        .all(|(left, right)| dot(left.0, right.0).abs() <= PARALLEL);
-                    if apart && dot(across, three.0).abs() >= out_of_plane * norm(across) {
+                    if dot(one.0, two.0).abs() <= PARALLEL
+                        && dot(across, three.0).abs() >= out_of_plane * norm(across)
+                    {
                         blocks.push(VertexBlock {
                             vertex: shells.vertices[node],
                             walls: [one, two, three],

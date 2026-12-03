@@ -993,7 +993,7 @@ fn c_section_corner_tets_are_covered() {
     assert_eq!(tets.len(), mesh.tets().len());
 }
 
-/// A small tet of the shelled body centred at `centre`, `size` along each axis.
+/// A small tet of the shelled body centred at `centre`, 0.05 along each axis.
 fn small_tet(centre: [f64; 3]) -> ShellizeMesh {
     let size = 0.05;
     let vertices: Vec<f64> = [
