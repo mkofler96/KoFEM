@@ -25,15 +25,18 @@ const BLOCK = prismStep(
   "block",
 );
 
-// A body refinement (KOF-517) giving CAD solid `solid` its own max size.
+// A body refinement (KOF-517) giving CAD solid `solid` its own max size,
+// picked by clicking the solid at `on` in the view (KOF-560).
 async function refineSolid(
   page: Page,
   solid: number,
+  on: [number, number, number],
   size: string,
 ): Promise<void> {
   await page.getByTestId("tree-add-refinement").click();
   await page.getByTestId("refinement-kind-body").click();
-  await page.getByTestId("refinement-body").selectOption(String(solid));
+  await clickModelAt(page, on);
+  await expect(page.getByTestId(`refinement-body-pick-${solid}`)).toBeVisible();
   await page.getByTestId("refinement-size").fill(size);
   await page.getByTestId("refinement-save").click();
 }
@@ -150,9 +153,9 @@ test("split a body into regions: one body, connected, each meshed at its own siz
   // The body's panel now lists its regions.
   await expect(page.getByTestId("body-region-2")).toBeVisible();
 
-  // Region 1 meshes finer than the rest; Region 2 is kept solid by the
-  // optimizer.
-  await refineSolid(page, 1, "6");
+  // Region 1 (x from 0 to 150) meshes finer than the rest; Region 2 is kept
+  // solid by the optimizer.
+  await refineSolid(page, 1, [75, 25, 10], "6");
   await page.getByTestId("tree-region-2").click();
   await page.getByTestId("region-role-2").selectOption("solid");
 

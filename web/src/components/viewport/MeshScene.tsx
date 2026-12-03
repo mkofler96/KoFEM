@@ -46,6 +46,8 @@ export function MeshScene() {
   const viewRepr = useModelStore((s) => s.viewRepr);
   const highlightBodyId = useModelStore((s) => s.highlightBodyId);
   const faceSizePicking = useModelStore((s) => s.faceSizePicking);
+  const bodySizePicking = useModelStore((s) => s.bodySizePicking);
+  const bodySizePickId = useModelStore((s) => s.bodySizePickId);
   const properties = useModelStore((s) => s.properties);
   const probing = useModelStore((s) => s.probing);
   const shellRoutes = useModelStore((s) => s.shellRoutes);
@@ -192,16 +194,20 @@ export function MeshScene() {
   // comes back the instant the highlight clears. A body the tessellation cannot
   // draw resolves to null and overrides nothing (issue: hovering a derived
   // PSHELL row dimmed every body and hid the mesh with it).
+  // While a body refinement picks its body, the picked body is the one that
+  // stands out.
   const highlightBody = resolveHighlightedBody(
-    highlightBodyId,
+    bodySizePicking ? bodySizePickId : highlightBodyId,
     properties,
     stepSurface,
   );
-  // Face sizes are picked on CAD faces, which only the tessellation shows.
+  // Face sizes are picked on CAD faces, and a refinement's body on the
+  // bodies, which only the tessellation shows.
   const repr =
     (highlightBody !== null ||
       highlightInterface !== null ||
-      faceSizePicking) &&
+      faceSizePicking ||
+      bodySizePicking) &&
     !showResult
       ? "geometry"
       : viewRepr;

@@ -3527,6 +3527,14 @@
     "es": "acc19211be62",
     "pt": "14969bd222ea"
   },
+  "mesh.ts:meshMessages.clickBodyToPick": {
+    "en": "3d96d3f8ba8d",
+    "de": "1f414b8ce512",
+    "fr": "6236c61905f6",
+    "it": "81944d504544",
+    "es": "44b49214efd1",
+    "pt": "09cf34eea27c"
+  },
   "mesh.ts:meshMessages.clickFacesToPick": {
     "en": "34c02d54ed28",
     "de": "8ac557acd63e",
