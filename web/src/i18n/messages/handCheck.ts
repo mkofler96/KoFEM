@@ -3,12 +3,9 @@
 
 import { defineMessages } from "../messages";
 
-// What an example's hand check compares (KOF-470). The example file names the
-// entry by its key, `quantityKey` (KOF-555), which the example's recipe gives
-// (examples/validation/cases, examples/gallery, examples/simulations); a key is
-// an ID and is never renamed. The English is also the page's wording and the
-// file's legacy `quantity`, by which a file written before the key, or a
-// release before it, finds the entry.
+// What an example's hand check compares (KOF-470), named by the example's
+// recipe and analysis file by key (`quantityKey`, KOF-555). A key is an ID:
+// never rename one. The English is also the example page's wording.
 export const handCheckMessages = defineMessages({
   hoopStressBore: {
     en: "Hoop stress at the bore",

@@ -678,11 +678,11 @@ function optimizeStep(o) {
 /** The GUI steps that rebuild a recipe example from its STEP file (lib/recipe.mjs). */
 export function byHand(e) {
   const r = e.recipe;
-  const quantity = readoutQuantity(r.readout);
   if (!r)
     throw new Error(
       `${e.id}: no recipe; every example is built from its STEP file in the GUI's steps`,
     );
+  const quantity = readoutQuantity(r.readout);
   const point = (p) => `(${p.map(trim).join(", ")})`;
   // On a shell the faces through the wall collapse to the shell's edges, and
   // the user picks those edges (Edge mode); a 2D section meets the part's

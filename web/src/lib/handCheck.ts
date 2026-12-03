@@ -73,12 +73,9 @@ export interface AssumedSupport {
 }
 
 export interface HandCheck {
-  // What is compared: the key of its entry in i18n/messages/handCheck.ts, e.g.
-  // "tipDeflection" (KOF-555). Absent only in a file written before the key.
+  // Catalog key (KOF-555); absent in older files.
   quantityKey?: string;
-  // The same in English, e.g. "Tip deflection". The app names the quantity by
-  // `quantityKey`; this text is kept so a release before the key, which finds
-  // the entry by its English, still opens the file.
+  // English text, kept for older readers.
   quantity: string;
   // The hand formula and its value in `unit`, both signed like the probe.
   formula: string;
@@ -109,29 +106,31 @@ export interface HandCheck {
 
 type HandCheckQuantityKey = keyof (typeof handCheckMessages)["en"];
 
-const isQuantityKey = (key: string): key is HandCheckQuantityKey =>
-  Object.hasOwn(inLocale(handCheckMessages, "en"), key);
-
-// What the hand check compares, in the app's language, looked up by its
-// `quantityKey`. A key without a catalog entry is an error, never English in a
-// translated note.
+// What the hand check compares, in the app's language. A quantity without a
+// catalog entry is an error, never English in a translated note.
 export function handCheckQuantity(
   check: Pick<HandCheck, "quantity" | "quantityKey">,
 ): string {
   const key =
     check.quantityKey === undefined
       ? legacyQuantityKey(check.quantity)
-      : check.quantityKey;
-  if (!isQuantityKey(key))
-    throw new Error(
-      `The hand check quantity key "${key}" has no entry in i18n/messages/handCheck.ts`,
-    );
+      : checkedQuantityKey(check.quantityKey);
   return tr(handCheckMessages)[key];
 }
 
-// The legacy path, for a file written before `quantityKey` (KOF-555): those
-// name the quantity only by the English text their generator wrote, which is
-// the catalog's English entry, so the entry is found by it.
+function checkedQuantityKey(key: string): HandCheckQuantityKey {
+  if (!Object.hasOwn(inLocale(handCheckMessages, "en"), key))
+    throw new Error(
+      `The hand check quantity key "${key}" has no entry in i18n/messages/handCheck.ts`,
+    );
+  return key as HandCheckQuantityKey;
+}
+
+// The legacy path, for a file written before `quantityKey` (KOF-555). Such a
+// file names its quantity only by the English its generator wrote, the
+// catalog's English entry, so the entry is found by that text. Files with the
+// key keep this English as `quantity`, so a release before the key, which
+// reads only `quantity`, still opens them.
 function legacyQuantityKey(quantity: string): HandCheckQuantityKey {
   const english = inLocale(handCheckMessages, "en");
   const key = (Object.keys(english) as HandCheckQuantityKey[]).find(
@@ -413,8 +412,7 @@ export function parseHandCheck(raw: unknown): HandCheck {
     fail(
       `unit must be "mm", "rad", "MPa" or "" (dimensionless), got ${JSON.stringify(check.unit)}`,
     );
-  // The key first, where the generators write it, so a file saved again
-  // round-trips byte for byte.
+  // Key first, as the generators write it, so a re-saved file is unchanged.
   const parsed: HandCheck = {
     ...(check.quantityKey !== undefined
       ? { quantityKey: expectString(check.quantityKey, "quantityKey") }

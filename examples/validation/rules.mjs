@@ -26,11 +26,12 @@
 //              Results panel reads ({ quantityKey, quantity, formula,
 //              reference, unit, probe: { kind, … }, assumes }), whose
 //              assumptions name the material's E and ν (assumes.young,
-//              assumes.poisson), so editing either withholds the check. A topology optimisation (a
-//              recipe with `optimize`) has no closed form: its read-out is the
-//              final compliance the Results panel shows after the run, so its
-//              analysis file instead opens on the Optimize step with the
-//              recipe's settings, and its record publishes that value (fe).
+//              assumes.poisson), so editing either withholds the check. A
+//              topology optimisation (a recipe with `optimize`) has no closed
+//              form: its read-out is the final compliance the Results panel
+//              shows after the run, so its analysis file instead opens on the
+//              Optimize step with the recipe's settings, and its record
+//              publishes that value (fe).
 //
 //   bun examples/validation/rules.mjs
 //

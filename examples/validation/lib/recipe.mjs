@@ -152,13 +152,8 @@
 //       and no reference; the page publishes the app's own value.
 //
 // @typedef {object} Readout             the hand check on the example's page
-// @property {string} [quantityKey]      what it compares, by its entry in
-//                                       web/src/i18n/messages/handCheck.ts,
-//                                       e.g. "tipDeflection" (KOF-555); the
-//                                       analysis file carries it, and the
-//                                       entry's English is the page's wording
-//                                       (readoutQuantity). Every read-out but
-//                                       compliance has one.
+// @property {string} [quantityKey]      key in web/src/i18n/messages/handCheck.ts,
+//                                       e.g. "tipDeflection"; every read-out but compliance
 // @property {string} [quantity]         compliance only: "Final compliance",
 //                                       a run summary, not a hand check
 // @property {Probe} probe
