@@ -290,7 +290,10 @@ your environment (e.g. no WASM build), say so in Evidence.
 ### Review HTML
 
 One page per revision, holding the evidence a reviewer needs and nothing the
-Desk already shows. It is the only evidence record on the issue.
+Desk already shows. It is the only evidence record on the issue. Write its
+content with the `kofem-operations:review-page` skill (template, worked
+example, check script); if it is not installed, ask the user to run
+`/plugin install kofem-operations@kofem-private`.
 
 1. **Write it.** One UTF-8 `.html` file under 5 MB, saved in the scratchpad,
    never committed. Inline all CSS and JavaScript and embed images as `data:`
