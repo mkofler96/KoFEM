@@ -93,6 +93,14 @@ export const materialsMessages = defineMessages({
     es: "No la usa el solucionador estático actual: reservada para futuras cargas de gravedad / inercia.",
     pt: "Não usada pelo solucionador estático atual — reservada para futuras cargas de gravidade / inércia.",
   },
+  steelDefaultsNote: {
+    en: "α and σy are defaults for structural steel S235. Check them for your material.",
+    de: "α und σy sind Vorgabewerte für Baustahl S235. Prüfen Sie sie für Ihren Werkstoff.",
+    fr: "α et σy sont les valeurs par défaut de l'acier de construction S235. Vérifiez-les pour votre matériau.",
+    it: "α e σy sono valori predefiniti per l'acciaio da costruzione S235. Verificali per il tuo materiale.",
+    es: "α y σy son valores por defecto del acero estructural S235. Compruébalos para tu material.",
+    pt: "α e σy são valores padrão do aço estrutural S235. Verifique-os para o seu material.",
+  },
   nonePlaceholder: {
     en: "none",
     de: "keiner",

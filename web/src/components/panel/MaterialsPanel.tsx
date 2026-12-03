@@ -5,7 +5,11 @@ import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import type { Material } from "../../store/modelStore";
 import { isCadBody } from "../../store/geometrySlice";
-import { pickMaterialColor } from "../../store/materialSlice";
+import {
+  hasSteelDefaults,
+  pickMaterialColor,
+  STRUCTURAL_STEEL,
+} from "../../store/materialSlice";
 import type { TreeTarget } from "../../store/viewSlice";
 import { useT } from "../../i18n/useLocale";
 import { materialsMessages } from "../../i18n/messages/materials";
@@ -25,25 +29,33 @@ function MaterialForm({
   onCancel(): void;
 }) {
   const names = useT(namesMessages);
-  // Form seeds for the "new material" dialog (`mat` undefined): structural
-  // steel, shown in the editable fields and validated in handleSave before it
-  // becomes a material. Nothing here reaches the solver unseen.
+  // Form seeds: the material being edited, or, for the "new material" dialog
+  // (`mat` undefined), structural steel, shown in the editable fields and
+  // validated in handleSave before it becomes a material. Nothing here
+  // reaches the solver unseen.
+  const seed = mat ?? STRUCTURAL_STEEL;
   /* eslint-disable kofem/no-silent-fallback -- prefilled form values the user sees and edits, not a substitute for missing solver data */
   const [name, setName] = useState(mat?.name ?? names.material);
-  const [young, setYoung] = useState(String(mat?.young ?? 210000));
-  const [poisson, setPoisson] = useState(String(mat?.poisson ?? 0.3));
-  const [density, setDensity] = useState(String(mat?.density ?? 7.85e-9));
   const [color, setColor] = useState(mat?.color ?? defaultColor ?? "#4e79a7");
   const [law, setLaw] = useState<MaterialLaw>(mat?.law ?? "linearElastic");
   /* eslint-enable kofem/no-silent-fallback */
+  const [young, setYoung] = useState(String(seed.young));
+  const [poisson, setPoisson] = useState(String(seed.poisson));
+  const [density, setDensity] = useState(String(seed.density));
   // α: blank for a material without one; a temperature change on it is then
   // refused at the solve.
   const [expansion, setExpansion] = useState(
-    mat?.expansion === undefined ? "" : String(mat.expansion),
+    seed.expansion === undefined ? "" : String(seed.expansion),
   );
   const [yieldStrength, setYieldStrength] = useState(
-    mat?.yieldStrength === undefined ? "" : String(mat.yieldStrength),
+    seed.yieldStrength === undefined ? "" : String(seed.yieldStrength),
   );
+  // α and σy as typed are still the steel defaults: worth a check.
+  const showsSteelDefaults = hasSteelDefaults({
+    expansion: expansion.trim() === "" ? undefined : Number(expansion),
+    yieldStrength:
+      yieldStrength.trim() === "" ? undefined : Number(yieldStrength),
+  });
   const [error, setError] = useState<string | null>(null);
   const text = useT(materialsMessages);
   const lawName: Record<MaterialLaw, string> = {
@@ -200,6 +212,11 @@ function MaterialForm({
           onChange={(e) => setYieldStrength(e.target.value)}
         />
       </div>
+      {showsSteelDefaults && (
+        <p className={styles.formNote} data-testid="material-defaults-note">
+          {text.steelDefaultsNote}
+        </p>
+      )}
       <div className={styles.formBtns}>
         <button className={styles.cancelBtn} onClick={onCancel}>
           {text.cancel}

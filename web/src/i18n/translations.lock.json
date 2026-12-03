@@ -3455,6 +3455,14 @@
     "es": "676b6990d3cb",
     "pt": "2706c2abba7d"
   },
+  "materials.ts:materialsMessages.steelDefaultsNote": {
+    "en": "41735e05f51e",
+    "de": "a51e35d8010e",
+    "fr": "c352669a2869",
+    "it": "ac54cfd51dca",
+    "es": "2131e2f54ffe",
+    "pt": "60c8287d3a50"
+  },
   "materials.ts:materialsMessages.usedBy": {
     "en": "d71bb32d8871",
     "de": "e07b8750a178",
