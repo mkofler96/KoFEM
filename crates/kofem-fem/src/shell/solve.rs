@@ -4,9 +4,9 @@
 //! One load case on an assembled shell stiffness matrix.
 
 use crate::cg::{solve_pcg_with, CgSettings};
-use crate::constraints::Dirichlet;
-use crate::count::index_as_u32;
+use crate::constraints::{holding_unused_nodes, Dirichlet};
 use crate::error::FemError;
+use crate::reactions::narrow_to_translations;
 use crate::shell::assembly::SHELL_NODE_DOFS;
 use crate::shell::mesh::ShellMesh;
 use crate::sparse::CsrMatrix;
@@ -89,49 +89,13 @@ pub fn shell_constraints(
     fixed_values: &[f64],
     forces: &[f64],
 ) -> Result<Dirichlet, FemError> {
-    let dof_count = SHELL_NODE_DOFS * mesh.vertex_count();
-    if forces.len() != dof_count {
-        return Err(FemError::ForceLength {
-            len: forces.len(),
-            count: dof_count,
-        });
-    }
-    if let Some(&value) = forces.iter().find(|value| !value.is_finite()) {
-        return Err(FemError::NonFinite {
-            what: "a force or moment component",
-            value,
-        });
-    }
-    if fixed_dofs.len() != fixed_values.len() {
-        return Err(FemError::ConstraintValueCount {
-            dofs: fixed_dofs.len(),
-            values: fixed_values.len(),
-        });
-    }
-    for &dof in fixed_dofs {
-        let vertex = dof as usize / SHELL_NODE_DOFS;
-        if vertex < mesh.vertex_count() && !mesh.is_used(vertex) {
-            return Err(FemError::ConstraintOnUnusedVertex { vertex });
-        }
-    }
-
-    // Hold every unused vertex at zero, after checking nothing loads it.
-    let mut dofs = fixed_dofs.to_vec();
-    let mut values = fixed_values.to_vec();
-    for vertex in (0..mesh.vertex_count()).filter(|&vertex| !mesh.is_used(vertex)) {
-        let first = SHELL_NODE_DOFS * vertex;
-        if forces[first..first + SHELL_NODE_DOFS]
-            .iter()
-            .any(|&force| force != 0.0)
-        {
-            return Err(FemError::LoadOnUnusedVertex { vertex });
-        }
-        for dof in first..first + SHELL_NODE_DOFS {
-            dofs.push(index_as_u32(dof));
-            values.push(0.0);
-        }
-    }
-    Dirichlet::new(dof_count, &dofs, &values)
+    holding_unused_nodes(
+        SHELL_NODE_DOFS,
+        mesh.used_vertices(),
+        fixed_dofs,
+        fixed_values,
+        forces,
+    )
 }
 
 /// The three translations of every vertex from a shell solution (six DOFs per
@@ -140,18 +104,5 @@ pub fn shell_constraints(
 /// # Errors
 /// [`FemError::DisplacementLength`] when `dofs` is not 6 per vertex.
 pub fn shell_translations(mesh: &ShellMesh, dofs: &[f64]) -> Result<Vec<f64>, FemError> {
-    let count = SHELL_NODE_DOFS * mesh.vertex_count();
-    if dofs.len() != count {
-        return Err(FemError::DisplacementLength {
-            len: dofs.len(),
-            count,
-        });
-    }
-    // The length check above leaves no remainder.
-    Ok(dofs
-        .as_chunks::<SHELL_NODE_DOFS>()
-        .0
-        .iter()
-        .flat_map(|node| [node[0], node[1], node[2]])
-        .collect())
+    narrow_to_translations(mesh.vertex_count(), dofs)
 }

@@ -115,6 +115,7 @@ impl FemError {
             | Self::Contact { .. }
             | Self::Plane { .. }
             | Self::CrossSection { .. }
+            | Self::Beam { .. }
             | Self::ContactUnheld { .. }
             | Self::PartialHexTetInterface { .. }
             | Self::AxisymmetricNonPositive { .. }

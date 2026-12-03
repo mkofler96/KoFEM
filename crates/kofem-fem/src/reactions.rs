@@ -110,6 +110,28 @@ pub fn widen_translations(values: &[f64]) -> Vec<f64> {
     wide
 }
 
+/// The three translations of each of `node_count` nodes from six DOFs per
+/// node (u, v, w, θx, θy, θz), the layout the solid solve returns.
+///
+/// # Errors
+/// [`FemError::DisplacementLength`] when `dofs` is not 6 per node.
+pub fn narrow_to_translations(node_count: usize, dofs: &[f64]) -> Result<Vec<f64>, FemError> {
+    let count = DOFS_PER_NODE * node_count;
+    if dofs.len() != count {
+        return Err(FemError::DisplacementLength {
+            len: dofs.len(),
+            count,
+        });
+    }
+    // The length check above leaves no remainder.
+    Ok(dofs
+        .as_chunks::<DOFS_PER_NODE>()
+        .0
+        .iter()
+        .flat_map(|node| [node[0], node[1], node[2]])
+        .collect())
+}
+
 /// Six values per node of `mesh` (vertices first, then any added nodes)
 /// folded onto its vertices, six per vertex: each edge node's values split
 /// equally between its two ends, each hex face node's among the face's four

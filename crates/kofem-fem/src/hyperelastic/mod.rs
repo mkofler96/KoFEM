@@ -100,6 +100,7 @@ impl NonlinearProblem for TotalLagrangian {
                     element,
                     piece.nodes,
                     &piece_tangent,
+                    3,
                 );
                 for (&node, local) in piece.nodes.iter().zip(piece_force.as_chunks::<3>().0) {
                     for axis in 0..3 {

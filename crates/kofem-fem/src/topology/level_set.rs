@@ -620,7 +620,7 @@ fn check_settings(settings: &LevelSetSettings) -> Result<(), FemError> {
 /// gets an identity row in both, so it keeps its value.
 fn scalar_operators(mesh: &TetMesh, diffusion: f64) -> (CsrMatrix, CsrMatrix) {
     // The level set lives on the vertices, on each element's corners.
-    let neighbours = neighbours_of(mesh, mesh.vertex_count(), |element| {
+    let neighbours = neighbours_of(mesh.vertex_count(), mesh.element_count(), |element| {
         mesh.element_corners(element)
     });
     let mut mass = CsrMatrix::from_node_blocks(&neighbours, 1);

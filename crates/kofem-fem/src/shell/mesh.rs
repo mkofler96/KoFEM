@@ -143,6 +143,12 @@ impl ShellMesh {
         self.used[vertex]
     }
 
+    /// Per vertex, whether any facet uses it.
+    #[must_use]
+    pub fn used_vertices(&self) -> &[bool] {
+        &self.used
+    }
+
     /// Vertices that no facet uses.
     #[must_use]
     pub fn unused_vertex_count(&self) -> usize {
