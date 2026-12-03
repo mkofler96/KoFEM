@@ -129,7 +129,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Stress concentration σmax/σ",
+      quantityKey: "stressConcentrationRatio",
       probe: {
         kind: "stress",
         field: "vonMises",

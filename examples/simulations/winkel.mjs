@@ -59,7 +59,7 @@ const loadCase = {
   // the bottom arm, under the constant moment F·ARM, turns the corner by
   // F·ARM·ARM / (E·I), which swings the top by that angle times ARM.
   readout: {
-    quantity: "Displacement of the top along the load",
+    quantityKey: "topDisplacementAlongLoad",
     probe: {
       kind: "displacement",
       component: 0,

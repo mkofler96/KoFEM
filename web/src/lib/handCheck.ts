@@ -73,7 +73,12 @@ export interface AssumedSupport {
 }
 
 export interface HandCheck {
-  // What is compared, e.g. "Tip deflection".
+  // What is compared: the key of its entry in i18n/messages/handCheck.ts, e.g.
+  // "tipDeflection" (KOF-555). Absent only in a file written before the key.
+  quantityKey?: string;
+  // The same in English, e.g. "Tip deflection". The app names the quantity by
+  // `quantityKey`; this text is kept so a release before the key, which finds
+  // the entry by its English, still opens the file.
   quantity: string;
   // The hand formula and its value in `unit`, both signed like the probe.
   formula: string;
@@ -102,19 +107,41 @@ export interface HandCheck {
   migratedFrom?: typeof LEGACY_SHAPE;
 }
 
-// What the hand check compares, in the app's language. The file holds it in
-// English as the example's generator wrote it; a quantity without a catalog
-// entry is an error, never English in a translated note.
-export function handCheckQuantity(quantity: string): string {
+type HandCheckQuantityKey = keyof (typeof handCheckMessages)["en"];
+
+const isQuantityKey = (key: string): key is HandCheckQuantityKey =>
+  Object.hasOwn(inLocale(handCheckMessages, "en"), key);
+
+// What the hand check compares, in the app's language, looked up by its
+// `quantityKey`. A key without a catalog entry is an error, never English in a
+// translated note.
+export function handCheckQuantity(
+  check: Pick<HandCheck, "quantity" | "quantityKey">,
+): string {
+  const key =
+    check.quantityKey === undefined
+      ? legacyQuantityKey(check.quantity)
+      : check.quantityKey;
+  if (!isQuantityKey(key))
+    throw new Error(
+      `The hand check quantity key "${key}" has no entry in i18n/messages/handCheck.ts`,
+    );
+  return tr(handCheckMessages)[key];
+}
+
+// The legacy path, for a file written before `quantityKey` (KOF-555): those
+// name the quantity only by the English text their generator wrote, which is
+// the catalog's English entry, so the entry is found by it.
+function legacyQuantityKey(quantity: string): HandCheckQuantityKey {
   const english = inLocale(handCheckMessages, "en");
-  const key = (Object.keys(english) as (keyof typeof english)[]).find(
+  const key = (Object.keys(english) as HandCheckQuantityKey[]).find(
     (k) => english[k] === quantity,
   );
   if (key === undefined)
     throw new Error(
       `The hand check quantity "${quantity}" has no entry in i18n/messages/handCheck.ts`,
     );
-  return tr(handCheckMessages)[key];
+  return key;
 }
 
 // The `migratedFrom` value of a block migrated from the v0.5.0 / v0.6.0 shape.
@@ -400,6 +427,8 @@ export function parseHandCheck(raw: unknown): HandCheck {
       young: expectFinite(assumes.young, "assumes.young"),
     },
   };
+  if (check.quantityKey !== undefined)
+    parsed.quantityKey = expectString(check.quantityKey, "quantityKey");
   if (migrated) parsed.migratedFrom = LEGACY_SHAPE;
   else
     parsed.assumes.poisson = expectFinite(assumes.poisson, "assumes.poisson");

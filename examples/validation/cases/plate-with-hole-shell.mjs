@@ -134,7 +134,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Stress-concentration factor",
+      quantityKey: "stressConcentrationFactor",
       probe: {
         kind: "stress",
         field: "vonMises",

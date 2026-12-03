@@ -69,7 +69,7 @@ const barForce: DriverRecipe = {
       },
     ],
     readout: {
-      quantity: "Tip extension",
+      quantityKey: "tipExtension",
       probe: {
         kind: "displacement",
         component: 0,
@@ -123,7 +123,7 @@ const barPressure: DriverRecipe = {
       },
     ],
     readout: {
-      quantity: "Tip displacement",
+      quantityKey: "tipDisplacement",
       probe: {
         kind: "displacement",
         component: 0,
@@ -169,7 +169,7 @@ const boxMoment: DriverRecipe = {
       },
     ],
     readout: {
-      quantity: "Angle of twist",
+      quantityKey: "angleOfTwist",
       probe: {
         kind: "twist",
         axis: 0,

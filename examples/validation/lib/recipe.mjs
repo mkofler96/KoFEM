@@ -152,7 +152,15 @@
 //       and no reference; the page publishes the app's own value.
 //
 // @typedef {object} Readout             the hand check on the example's page
-// @property {string} quantity           e.g. "Tip deflection"
+// @property {string} [quantityKey]      what it compares, by its entry in
+//                                       web/src/i18n/messages/handCheck.ts,
+//                                       e.g. "tipDeflection" (KOF-555); the
+//                                       analysis file carries it, and the
+//                                       entry's English is the page's wording
+//                                       (readoutQuantity). Every read-out but
+//                                       compliance has one.
+// @property {string} [quantity]         compliance only: "Final compliance",
+//                                       a run summary, not a hand check
 // @property {Probe} probe
 // @property {string} [formula]          e.g. "−P·L³ / (3·E·I)"; none for compliance
 // @property {number} [reference]        signed like the probe, in its unit;
@@ -195,6 +203,24 @@ import {
   SHELL_SURFACES,
   STRESS_FIELDS,
 } from "../../../web/src/lib/stressFields.ts";
+import { inLocale } from "../../../web/src/i18n/messages.ts";
+import { handCheckMessages } from "../../../web/src/i18n/messages/handCheck.ts";
+
+const HAND_CHECK_QUANTITIES = inLocale(handCheckMessages, "en");
+
+/**
+ * What a read-out compares, in English: the page's wording and the analysis
+ * file's legacy `quantity`. A hand check's is the English of its catalog entry
+ * (`quantityKey`), so the page, the file and the app name it alike.
+ */
+export function readoutQuantity(readout) {
+  if (readout.quantityKey === undefined) return readout.quantity;
+  if (!Object.hasOwn(HAND_CHECK_QUANTITIES, readout.quantityKey))
+    throw new Error(
+      `readout.quantityKey "${readout.quantityKey}" has no entry in web/src/i18n/messages/handCheck.ts`,
+    );
+  return HAND_CHECK_QUANTITIES[readout.quantityKey];
+}
 
 /** Steel as the app seeds it (web/src/store/materialSlice.ts DEFAULT_MATERIAL). */
 export const APP_STEEL = Object.freeze({
@@ -554,8 +580,17 @@ export function validateRecipe(id, r) {
   const ro = r.readout;
   if (r.optimize !== undefined || ro?.probe?.kind === "compliance")
     return validateOptimization(at, r);
-  if (!ro || typeof ro.quantity !== "string" || typeof ro.formula !== "string")
-    throw new Error(`${at}: readout needs quantity and formula`);
+  if (
+    !ro ||
+    typeof ro.quantityKey !== "string" ||
+    typeof ro.formula !== "string"
+  )
+    throw new Error(`${at}: readout needs quantityKey and formula`);
+  if (ro.quantity !== undefined)
+    throw new Error(
+      `${at}: a hand check names its quantity by quantityKey; its English is the catalog's (web/src/i18n/messages/handCheck.ts), so readout.quantity is not set`,
+    );
+  readoutQuantity(ro);
   if (!Number.isFinite(ro.reference))
     throw new Error(`${at}: readout.reference must be a number`);
   const p = ro.probe;
@@ -637,6 +672,10 @@ function validateOptimization(at, r) {
   const ro = r.readout;
   if (!ro || typeof ro.quantity !== "string")
     throw new Error(`${at}: readout needs a quantity`);
+  if (ro.quantityKey !== undefined)
+    throw new Error(
+      `${at}: a compliance read-out is no hand check and takes no quantityKey`,
+    );
   if (ro.probe?.kind !== "compliance" || ro.probe.unit !== "N·mm")
     throw new Error(
       `${at}: an optimisation is read out by its final compliance, probe { kind: "compliance", unit: "N·mm" }`,

@@ -3,9 +3,12 @@
 
 import { defineMessages } from "../messages";
 
-// What an example's hand check compares (KOF-470). The example file holds it
-// in English, as its generator wrote it (examples/validation); the note on the
-// results shows it in the app's language, looked up by that English.
+// What an example's hand check compares (KOF-470). The example file names the
+// entry by its key, `quantityKey` (KOF-555), which the example's recipe gives
+// (examples/validation/cases, examples/gallery, examples/simulations); a key is
+// an ID and is never renamed. The English is also the page's wording and the
+// file's legacy `quantity`, by which a file written before the key, or a
+// release before it, finds the entry.
 export const handCheckMessages = defineMessages({
   hoopStressBore: {
     en: "Hoop stress at the bore",

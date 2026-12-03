@@ -121,7 +121,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Largest von Mises stress",
+      quantityKey: "largestVonMises",
       probe: { kind: "stress", field: "vonMises", stat: "max", unit: "MPa" },
       formula: "σ (uniform)",
       reference: sigma,

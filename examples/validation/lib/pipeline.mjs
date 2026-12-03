@@ -56,6 +56,7 @@ import {
   hasShellBodies,
   isPlaneRecipe,
   modelSize,
+  readoutQuantity,
   resolveFaceAt,
   validateRecipe,
 } from "./recipe.mjs";
@@ -688,7 +689,8 @@ export async function buildFromRecipe(
   });
 
   const handCheck = {
-    quantity: ro.quantity,
+    quantityKey: ro.quantityKey,
+    quantity: readoutQuantity(ro),
     formula: ro.formula,
     reference: ro.reference,
     unit: ro.probe.unit,
