@@ -9639,6 +9639,14 @@
     "es": "0ade88d649ef",
     "pt": "3f789a03c6d7"
   },
+  "solve.ts:solveMessages.incompleteCholeskySolids": {
+    "en": "e5fbb2b3a6bb",
+    "de": "a3a4f5274e46",
+    "fr": "63596444c33d",
+    "it": "040880199b01",
+    "es": "9230a42a0b3c",
+    "pt": "22bf26b4a200"
+  },
   "solve.ts:solveMessages.largeDeformation": {
     "en": "0d11c38c17e9",
     "de": "4ed023e42aae",
@@ -9688,12 +9696,12 @@
     "pt": "92aea8a45441"
   },
   "solve.ts:solveMessages.methodAmg": {
-    "en": "43ca960ea349",
-    "de": "b72dd7cb30b2",
-    "fr": "c95ac498e67c",
-    "it": "8897594ff70d",
-    "es": "633172affaf5",
-    "pt": "e982bfccff7d"
+    "en": "95d26040f7f7",
+    "de": "bcf27de9703b",
+    "fr": "accddc1232a5",
+    "it": "8a69a9e17ad4",
+    "es": "c33b943542ae",
+    "pt": "8a69a9e17ad4"
   },
   "solve.ts:solveMessages.methodGaussSeidel": {
     "en": "e6b76d5a0134",
@@ -9702,6 +9710,38 @@
     "it": "e6b76d5a0134",
     "es": "e6b76d5a0134",
     "pt": "e6b76d5a0134"
+  },
+  "solve.ts:solveMessages.methodIncompleteCholesky": {
+    "en": "1940ff4865bf",
+    "de": "31ec2e149ba0",
+    "fr": "2d153e1b0d9f",
+    "it": "aa9f031288d4",
+    "es": "aa9f031288d4",
+    "pt": "aa9f031288d4"
+  },
+  "solve.ts:solveMessages.methodNotAvailable": {
+    "en": "8b498ec178ff",
+    "de": "601f4ebd7b31",
+    "fr": "59e65d1d8e74",
+    "it": "57dd3473f1d5",
+    "es": "1e86f10ef44b",
+    "pt": "454bd9f68d82"
+  },
+  "solve.ts:solveMessages.methodNotAvailableOption": {
+    "en": "cdfca2290053",
+    "de": "e75aeaad3651",
+    "fr": "a016e5b04932",
+    "it": "ab67ba0f57df",
+    "es": "681247d6e4d0",
+    "pt": "bb88f2edd029"
+  },
+  "solve.ts:solveMessages.methodRecommended": {
+    "en": "b48cd3a7298a",
+    "de": "062b9aea43c5",
+    "fr": "3dc53206f7f1",
+    "it": "294d4664fb6a",
+    "es": "b82aa2cb1937",
+    "pt": "b82aa2cb1937"
   },
   "solve.ts:solveMessages.methodUnavailable": {
     "en": "047308ac9d34",
@@ -9808,12 +9848,12 @@
     "pt": "c4f8b6eb72d2"
   },
   "solve.ts:solveMessages.solverHint": {
-    "en": "2257e20fb659",
-    "de": "803574585247",
-    "fr": "69fd9ac4333a",
-    "it": "e1bf379a0c47",
-    "es": "f0424a556135",
-    "pt": "e225647e462f"
+    "en": "5a3ccae8569b",
+    "de": "8558b1eff1dd",
+    "fr": "1cccad18a2af",
+    "it": "da3caa370809",
+    "es": "11cbe42d378f",
+    "pt": "3428c0463833"
   },
   "solve.ts:solveMessages.solverSettings": {
     "en": "889908bad766",
