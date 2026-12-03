@@ -993,10 +993,8 @@ fn c_section_corner_tets_are_covered() {
     assert_eq!(tets.len(), mesh.tets().len());
 }
 
-/// Two unit-thick walls meeting at an L along the y axis — mid-planes z = 0
-/// (running to +x) and x = 0 (running to +z) — as shell facets, with one small
-/// tet of the shelled body centred at `centre`.
-fn corner_with_tet(centre: [f64; 3]) -> (ShellizeMesh, ShellExtraction) {
+/// A small tet of the shelled body centred at `centre`, 0.05 along each axis.
+fn small_tet(centre: [f64; 3]) -> ShellizeMesh {
     let size = 0.05;
     let vertices: Vec<f64> = [
         [0.0, 0.0, 0.0],
@@ -1007,7 +1005,13 @@ fn corner_with_tet(centre: [f64; 3]) -> (ShellizeMesh, ShellExtraction) {
     .iter()
     .flat_map(|offset| (0..3).map(move |axis| centre[axis] + offset[axis] - size / 4.0))
     .collect();
-    let mesh = ShellizeMesh::new(&vertices, &[0, 1, 2, 3], &[1], &[], &[]).expect("one tet");
+    ShellizeMesh::new(&vertices, &[0, 1, 2, 3], &[1], &[], &[]).expect("one tet")
+}
+
+/// Two unit-thick walls meeting at an L along the y axis — mid-planes z = 0
+/// (running to +x) and x = 0 (running to +z) — as shell facets, with one small
+/// tet of the shelled body centred at `centre`.
+fn corner_with_tet(centre: [f64; 3]) -> (ShellizeMesh, ShellExtraction) {
     // Facets: wall 1 in z = 0 over x ∈ [0, 2], wall 2 in x = 0 over z ∈ [0, 2],
     // sharing the edge (0,0,0)–(0,1,0).
     let shells = ShellExtraction::from_parts(
@@ -1023,7 +1027,7 @@ fn corner_with_tet(centre: [f64; 3]) -> (ShellizeMesh, ShellExtraction) {
         &[1, 1, 2, 2],
     )
     .expect("facets");
-    (mesh, shells)
+    (small_tet(centre), shells)
 }
 
 /// The outer corner block of an L — within half a thickness of both walls'
@@ -1045,4 +1049,205 @@ fn material_beside_the_corner_block_is_refused() {
         error,
         ShellizeError::UncoveredShellBody { lost: 1, .. }
     ));
+}
+
+// ── Three-wall corner (KOF-559) ───────────────────────────────────────────────
+//
+// An open box corner: a base plate and two perpendicular side walls, all one
+// Shell body. A node on the edge between two kept faces, inside the corner
+// block of the third wall, reaches two L-corners with different walls: it
+// must take both other walls' mid-planes and join both corner lines' welds.
+
+/// Wall thickness, base plate side length and side wall height. Three cells
+/// through the thickness, so no grid plane lies on a mid-plane: the nodes in
+/// the corner block reach it only through the corner weld, as on a Netgen mesh.
+const BOX_THICK: f64 = 3.0;
+const BOX: f64 = 30.0;
+const BOX_HEIGHT: f64 = 30.0;
+
+/// Base plate z ∈ [0, t] over x, y ∈ [0, BOX]; wall X at x ∈ [0, t], wall Y
+/// at y ∈ [0, t] (from x = t on), both up to `BOX_HEIGHT`. One 1 mm grid, so the
+/// pieces share their interface nodes.
+fn open_box_corner() -> ShellizeMesh {
+    let faces: [FaceTest; 9] = [
+        (2, 0.0, anywhere),        // 1 base outer
+        (2, BOX_THICK, anywhere),  // 2 base inner
+        (0, 0.0, anywhere),        // 3 wall X outer
+        (0, BOX_THICK, anywhere),  // 4 wall X inner
+        (1, 0.0, anywhere),        // 5 wall Y outer
+        (1, BOX_THICK, anywhere),  // 6 wall Y inner
+        (0, BOX, anywhere),        // 7 end of base and wall Y
+        (1, BOX, anywhere),        // 8 end of base and wall X
+        (2, BOX_HEIGHT, anywhere), // 9 top of both side walls
+    ];
+    boxes_labelled(
+        &[
+            section_piece([0.0, 0.0, 0.0], [BOX, BOX, BOX_THICK], [30, 30, 3]),
+            section_piece(
+                [0.0, 0.0, BOX_THICK],
+                [BOX_THICK, BOX, BOX_HEIGHT],
+                [3, 30, 27],
+            ),
+            section_piece(
+                [BOX_THICK, 0.0, BOX_THICK],
+                [BOX, BOX_THICK, BOX_HEIGHT],
+                [27, 3, 27],
+            ),
+        ],
+        |corners| label_by(&faces, corners),
+    )
+}
+
+/// The three mid-planes: base z = t/2, wall X x = t/2, wall Y y = t/2.
+const BOX_MID_PLANES: [(usize, f64); 3] = [
+    (2, BOX_THICK / 2.0),
+    (0, BOX_THICK / 2.0),
+    (1, BOX_THICK / 2.0),
+];
+
+/// Which mid-plane a facet lies on: 0 base, 1 wall X, 2 wall Y.
+fn box_wall_of_facet(shells: &ShellExtraction, facet: usize) -> Option<usize> {
+    let corners = shells.triangles[facet].map(|node| shells.vertices[node]);
+    BOX_MID_PLANES
+        .iter()
+        .position(|&(axis, at)| corners.iter().all(|point| close(point[axis], at)))
+}
+
+/// The shared vertex lands where all three mid-planes meet and is a node of
+/// all three corner lines; every facet lies on its wall's mid-plane, no wall
+/// stops short of or overhangs another's mid-plane, and each corner line is
+/// conforming (each edge on it used by facets of exactly its two walls).
+#[test]
+fn open_box_corner_welds_at_the_three_wall_vertex() {
+    let mesh = open_box_corner();
+    let shells = extract_section(&mesh);
+    assert_eq!(
+        shells.walls.len(),
+        3,
+        "base and both side walls: {:?}",
+        shells.walls
+    );
+    let mut nodes_of: [HashSet<usize>; 3] = [HashSet::new(), HashSet::new(), HashSet::new()];
+    let mut walls_of_edge: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+    for (facet, tri) in shells.triangles.iter().enumerate() {
+        let corners = tri.map(|node| shells.vertices[node]);
+        let wall = box_wall_of_facet(&shells, facet)
+            .unwrap_or_else(|| panic!("facet {corners:?} on no wall mid-plane"));
+        nodes_of[wall].extend(tri);
+        for corner in 0..3 {
+            let (first, second) = (tri[corner], tri[(corner + 1) % 3]);
+            walls_of_edge
+                .entry((first.min(second), first.max(second)))
+                .or_default()
+                .push(wall);
+        }
+    }
+    for (wall, nodes) in nodes_of.iter().enumerate() {
+        for (other, &(axis, at)) in BOX_MID_PLANES.iter().enumerate() {
+            if other == wall {
+                continue;
+            }
+            let low = nodes
+                .iter()
+                .map(|&node| shells.vertices[node][axis])
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                close(low, at),
+                "wall {wall} ends at {low} along axis {axis}, not on wall {other}'s mid-plane {at}"
+            );
+        }
+    }
+    let at_vertex: Vec<usize> = (0..shells.vertices.len())
+        .filter(|&node| (0..3).all(|axis| close(shells.vertices[node][axis], BOX_THICK / 2.0)))
+        .collect();
+    assert_eq!(
+        at_vertex.len(),
+        1,
+        "one node where the three mid-planes meet, found {at_vertex:?}"
+    );
+    let shared = at_vertex[0];
+    for (first, second) in [(0, 1), (0, 2), (1, 2)] {
+        let line: Vec<usize> = nodes_of[first]
+            .intersection(&nodes_of[second])
+            .copied()
+            .collect();
+        assert!(
+            line.contains(&shared),
+            "corner line of walls {first} and {second} misses the shared vertex"
+        );
+        let [(axis_a, at_a), (axis_b, at_b)] = [BOX_MID_PLANES[first], BOX_MID_PLANES[second]];
+        for &node in &line {
+            let point = shells.vertices[node];
+            assert!(
+                close(point[axis_a], at_a) && close(point[axis_b], at_b),
+                "corner node {point:?} of walls {first} and {second} off their mid-plane crossing"
+            );
+        }
+    }
+    for (&(first, second), walls) in &walls_of_edge {
+        let [start, end] = [first, second].map(|node| shells.vertices[node]);
+        let on_walls: Vec<usize> = (0..3)
+            .filter(|&wall| {
+                let (axis, at) = BOX_MID_PLANES[wall];
+                close(start[axis], at) && close(end[axis], at)
+            })
+            .collect();
+        if on_walls.len() == 2 {
+            let mut used = walls.clone();
+            used.sort_unstable();
+            assert_eq!(
+                used, on_walls,
+                "corner edge {start:?}–{end:?} used by facets of walls {walls:?}"
+            );
+        }
+    }
+}
+
+/// Three unit-thick walls meeting at the origin — mid-planes z = 0, x = 0 and
+/// y = 0, each one facet in the positive octant — with one small tet of the
+/// shelled body centred at `centre`.
+fn vertex_with_tet(centre: [f64; 3]) -> (ShellizeMesh, ShellExtraction) {
+    let shells = ShellExtraction::from_parts(
+        Some(1),
+        Vec::new(),
+        &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        &[0, 2, 1, 0, 3, 2, 0, 1, 3],
+        &[1.0; 3],
+        &[1, 1, 2, 3],
+        &[1, 2, 3],
+    )
+    .expect("facets");
+    (small_tet(centre), shells)
+}
+
+/// The outer corner cube of a three-wall vertex — within half a thickness of
+/// all three mid-planes, beyond the end of every corner line — is wall
+/// material, though up to √3·t/2 from the mid-surfaces.
+#[test]
+fn outer_vertex_block_is_covered() {
+    let (mesh, shells) = vertex_with_tet([-0.4, -0.4, -0.4]);
+    assert_eq!(shell_wall_tets(&mesh, &shells, 1.0).expect("grid").len(), 0);
+    shell_body_tets(&mesh, &shells).expect("the vertex block is covered");
+}
+
+/// Material past one wall's mid-plane by more than half its thickness, though
+/// beside the vertex block, is no wall's: the body is refused.
+#[test]
+fn material_beside_the_vertex_block_is_refused() {
+    let (mesh, shells) = vertex_with_tet([-0.6, -0.4, -0.4]);
+    let error = shell_body_tets(&mesh, &shells).expect_err("outside the vertex block");
+    assert!(matches!(
+        error,
+        ShellizeError::UncoveredShellBody { lost: 1, .. }
+    ));
+}
+
+/// The corner blocks, including the cube where all three walls overlap, are
+/// covered by the walls: no tet is lost.
+#[test]
+fn open_box_corner_tets_are_covered() {
+    let mesh = open_box_corner();
+    let shells = extract_section(&mesh);
+    let tets = shell_body_tets(&mesh, &shells).expect("fully covered");
+    assert_eq!(tets.len(), mesh.tets().len());
 }
