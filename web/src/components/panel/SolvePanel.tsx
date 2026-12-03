@@ -38,8 +38,7 @@ export function SolvePanel({
     allOk,
     checks,
     elementOrder,
-    solverOptions,
-    selectedMethod,
+    solverChoice,
     setSolverMethod,
     largeDeformation,
     setLargeDeformation,
@@ -78,30 +77,32 @@ export function SolvePanel({
             {text.staticStep(studyName(studyText, study))}
           </span>
         </div>
-        <div className={styles.formRow}>
-          <span className={styles.formLabel}>{text.solver}</span>
-          <select
-            className={styles.formSelect}
-            data-testid="solver-method"
-            value={selectedMethod}
-            disabled={isRunning}
-            onChange={(e) => {
-              if (isPreconditioner(e.target.value))
-                setSolverMethod(e.target.value);
-            }}
-            title={text.solverHint}
-          >
-            {solverOptions.map(({ method, unavailable }) => (
-              <option key={method} value={method}>
-                {unavailable !== null
-                  ? text.methodNotAvailableOption(preconditionerName(method))
-                  : method === "amg"
-                    ? text.methodRecommended(preconditionerName(method))
-                    : preconditionerName(method)}
-              </option>
-            ))}
-          </select>
-        </div>
+        {solverChoice !== null && (
+          <div className={styles.formRow}>
+            <span className={styles.formLabel}>{text.solver}</span>
+            <select
+              className={styles.formSelect}
+              data-testid="solver-method"
+              value={solverChoice.selected.method}
+              disabled={isRunning}
+              onChange={(e) => {
+                if (isPreconditioner(e.target.value))
+                  setSolverMethod(e.target.value);
+              }}
+              title={text.solverHint}
+            >
+              {solverChoice.options.map(({ method, unavailable }) => (
+                <option key={method} value={method}>
+                  {unavailable !== null
+                    ? text.methodNotAvailableOption(preconditionerName(method))
+                    : method === "amg"
+                      ? text.methodRecommended(preconditionerName(method))
+                      : preconditionerName(method)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {solverNote !== null && (
           <div className={styles.formNote} data-testid="solver-method-note">
             {solverNote}
@@ -165,7 +166,9 @@ export function SolvePanel({
 
         <button
           className={styles.solveBtn}
-          disabled={!allOk || isRunning || engine.blocked}
+          disabled={
+            !allOk || solverNote !== null || isRunning || engine.blocked
+          }
           title={engine.reason}
           onClick={solve}
         >

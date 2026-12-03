@@ -9463,14 +9463,6 @@
     "es": "36507dba6144",
     "pt": "3b31fd4b1994"
   },
-  "solve.ts:solveMessages.amgPlane": {
-    "en": "e3ff46f9b15f",
-    "de": "d38a242657b9",
-    "fr": "29b4dae3ed2a",
-    "it": "b696b800786d",
-    "es": "e4fd98c7079f",
-    "pt": "93b453a76a87"
-  },
   "solve.ts:solveMessages.amgShellBodies": {
     "en": "365b68824011",
     "de": "5d5946370435",
@@ -9743,14 +9735,6 @@
     "es": "b82aa2cb1937",
     "pt": "b82aa2cb1937"
   },
-  "solve.ts:solveMessages.methodUnavailable": {
-    "en": "047308ac9d34",
-    "de": "600a0a596a2b",
-    "fr": "107c648a4146",
-    "it": "3b16648c31c0",
-    "es": "438a6a0f365c",
-    "pt": "619304f33e6e"
-  },
   "solve.ts:solveMessages.noBoundaryConditions": {
     "en": "c5e058c92737",
     "de": "913df9a6b588",
@@ -9790,6 +9774,14 @@
     "it": "11953f5875be",
     "es": "81e9c788ef1f",
     "pt": "a572fa2d2e2f"
+  },
+  "solve.ts:solveMessages.plane2dUnsupported": {
+    "en": "e3ff46f9b15f",
+    "de": "d38a242657b9",
+    "fr": "29b4dae3ed2a",
+    "it": "b696b800786d",
+    "es": "e4fd98c7079f",
+    "pt": "93b453a76a87"
   },
   "solve.ts:solveMessages.preflight": {
     "en": "70b1e86879f9",

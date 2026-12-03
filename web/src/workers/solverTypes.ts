@@ -248,13 +248,9 @@ export function unknownSolveModelKind(what: string, model: never): never {
 }
 
 interface SolverChoice {
-  // Which CG preconditioner to use: smoothed-aggregation multigrid, symmetric
-  // Gauss–Seidel or incomplete Cholesky, or null for the first the model runs
-  // (solverChoice), as the Solve panel preselects it. AMG and Gauss–Seidel
-  // solve the all-solid tet and hex models of order 1 or 2 the Rust module
-  // covers (amgUnavailableReason); a model with shells or a 2D model solves
-  // with the preconditioner solvePreconditioner names, and the solve says so
-  // when that is not the requested one (preconditionerNotice).
+  // Which CG preconditioner to use, or null for the first the model runs, as
+  // the Solve panel preselects it (solverChoice). A method the model cannot
+  // run is refused (solvePreconditioner).
   solverMethod: Preconditioner | null;
 }
 

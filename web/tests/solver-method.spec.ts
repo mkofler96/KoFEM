@@ -329,6 +329,24 @@ test("a solid model with a coupling solves with AMG and matches Gauss–Seidel",
   expect(logs.some((line) => line.includes("AMG CG converged"))).toBe(true);
   logs.length = 0;
   const multigrid = await solve("amg");
+  // A method the model cannot run is refused, not swapped for another.
+  const refusal = await page.evaluate(
+    async (model) =>
+      (window as unknown as WorkerWindow).__kofem
+        .sendToWorker("solve", {
+          kind: "volume",
+          ...model,
+          solverMethod: "incomplete-cholesky",
+        })
+        .then(
+          () => "solved",
+          (error: Error) => error.message,
+        ),
+    model,
+  );
+  expect(refusal).toContain(
+    "Incomplete Cholesky is not available for this model (it is used only for shells and 2D models).",
+  );
   expect(unchosen).toEqual(multigrid);
   expect(logs.some((line) => line.includes("1 couplings"))).toBe(true);
   expect(logs.some((line) => line.includes("AMG CG converged"))).toBe(true);

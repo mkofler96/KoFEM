@@ -21,7 +21,6 @@ import {
   modelAmgReason,
   preconditionerName,
   solverChoice,
-  type SolverOption,
 } from "../lib/solve/amg";
 import type { ReactionSummary } from "../lib/solve/reactions";
 import type { ContactResult } from "../lib/contact";
@@ -314,39 +313,30 @@ export function useSolver() {
     [elements, properties, materials, elementOrder],
   );
 
-  // The solver methods the model runs, the one selected (the user's choice,
-  // else the first the model runs) and, when the model cannot run the
-  // selected one, why: shown under the solver choice, and the solve does not
-  // run (KOF-561). Without a route (no mesh yet, or a model no path takes)
-  // there is no model to run: the list is the solid solve's, and the note
-  // waits for one, as the pre-flight checks already hold the solve.
+  // The solver choice for the routed model (KOF-561); none without a route.
   const amgReason =
     route !== null && panelModel !== null ? modelAmgReason(panelModel) : null;
   const choice =
-    route !== null
-      ? solverChoice(solverMethod, route, amgReason, elements)
-      : solverChoice(solverMethod, { path: "solid" }, null, []);
-  const solverOptions: SolverOption[] = choice.options;
-  const selectedMethod = choice.selected.method;
-  const methodUnavailable = route !== null ? choice.selected.unavailable : null;
+    route === null
+      ? null
+      : solverChoice(solverMethod, route, amgReason, elements);
   const solverNote =
-    methodUnavailable === null
+    choice === null || choice.selected.unavailable === null
       ? null
       : text.methodNotAvailable(
-          preconditionerName(selectedMethod),
-          methodUnavailable,
+          preconditionerName(choice.selected.method),
+          choice.selected.unavailable,
         );
-  const readyToSolve = allOk && methodUnavailable === null;
 
   function solve() {
     // What the Solve panel shows now goes with the result into the report. A
     // model no route takes is refused by the worker, so it has no run to keep.
     const run: SolveRun | undefined =
-      route === null
+      route === null || choice === null
         ? undefined
         : {
             path: route.path,
-            preconditioner: selectedMethod,
+            preconditioner: choice.selected.method,
             elementOrder,
             largeDeformation: largeDeformationRun,
             warnings: [
@@ -373,7 +363,7 @@ export function useSolver() {
         surfaceLoads,
         temperature,
         elementOrder,
-        solverMethod: selectedMethod,
+        solverMethod,
         tieGroups,
         couplingGroups,
         contactGroups,
@@ -497,11 +487,10 @@ export function useSolver() {
     error,
     setError,
     isRunning,
-    allOk: readyToSolve,
+    allOk,
     checks,
     elementOrder,
-    solverOptions,
-    selectedMethod,
+    solverChoice: choice,
     setSolverMethod,
     largeDeformation,
     setLargeDeformation,

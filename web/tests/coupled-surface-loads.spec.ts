@@ -62,9 +62,8 @@ test("mixed worker applies total force, traction and pressure like equivalent no
     ];
     const results = [];
     for (const { surface, nodal } of cases) {
-      // AMG on one side, incomplete Cholesky (what a Gauss–Seidel request
-      // gives a mixed model) on the other: the two preconditioners of the
-      // Rust mixed solve must agree too.
+      // AMG on one side, incomplete Cholesky on the other: the two
+      // preconditioners of the Rust mixed solve must agree too.
       const viaSurface = await worker.sendToWorker("solve", {
         kind: "volume",
         ...model,
@@ -75,7 +74,7 @@ test("mixed worker applies total force, traction and pressure like equivalent no
       const viaNodes = await worker.sendToWorker("solve", {
         kind: "volume",
         ...model,
-        solverMethod: "gauss-seidel",
+        solverMethod: "incomplete-cholesky",
         loads: faces[0].flatMap((nodeId) =>
           nodal.map((value, dof) => ({ nodeId, dof, value })),
         ),

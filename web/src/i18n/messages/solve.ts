@@ -365,20 +365,6 @@ export const solveMessages = defineMessages({
     es: "un precondicionador de Cholesky incompleto",
     pt: "um precondicionador de Cholesky incompleto",
   },
-  methodUnavailable: {
-    en: (method: string, reason: string, used: string) =>
-      `${method} is not available for this model (${reason}). It will solve with ${used}.`,
-    de: (method: string, reason: string, used: string) =>
-      `${method} ist für dieses Modell nicht verfügbar (${reason}). Gelöst wird mit ${used}.`,
-    fr: (method: string, reason: string, used: string) =>
-      `${method} n'est pas disponible pour ce modèle (${reason}). Le calcul utilisera ${used}.`,
-    it: (method: string, reason: string, used: string) =>
-      `${method} non è disponibile per questo modello (${reason}). Verrà usato ${used}.`,
-    es: (method: string, reason: string, used: string) =>
-      `${method} no está disponible para este modelo (${reason}). Se resolverá con ${used}.`,
-    pt: (method: string, reason: string, used: string) =>
-      `${method} não está disponível para este modelo (${reason}). A análise usará ${used}.`,
-  },
   outOfMemory: {
     en: "The solver ran out of memory. Use a coarser mesh, or linear elements instead of quadratic ones, and solve again.",
     de: "Dem Löser ist der Speicher ausgegangen. Verwenden Sie ein gröberes Netz oder lineare statt quadratischer Elemente und lösen Sie erneut.",
@@ -560,7 +546,7 @@ export const solveMessages = defineMessages({
     es: "el worker no se inició, recarga la página",
     pt: "o worker não iniciou, recarregue a página",
   },
-  amgPlane: {
+  plane2dUnsupported: {
     en: "it does not support 2D models",
     de: "er unterstützt keine 2D-Modelle",
     fr: "il ne prend pas en charge les modèles 2D",

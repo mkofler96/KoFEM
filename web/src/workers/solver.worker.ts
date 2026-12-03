@@ -97,8 +97,6 @@ import {
   isPreconditioner,
   isSolverMethod,
   modelAmgReason,
-  PLANE_PRECONDITIONER,
-  preconditionerNotice,
   solveCoupledSolidInRust,
   solvePreconditioner,
   solveSolidInRust,
@@ -685,13 +683,12 @@ function solveShell(
 // model's x, y, z, one per BC group: planeLoadCase refuses a model with a
 // group the plane cannot take, so the supports are the BC groups in order.
 async function handlePlaneSolve(id: number, payload: PlaneSolvePayload) {
-  routePlane(payload);
-  const requested = requestedSolver(payload);
-  postPreconditionerNotice(
-    id,
-    requested,
-    PLANE_PRECONDITIONER,
+  const route = routePlane(payload);
+  solvePreconditioner(
+    requestedSolver(payload),
+    route,
     modelAmgReason(payload),
+    [],
   );
   const { plane } = payload;
   const log = logTo(id);
@@ -1001,31 +998,18 @@ async function handleSolve(id: number, payload: SolvePayload) {
   }
 }
 
-// The solve log's line when the chosen method is not the one the solve uses.
-function postPreconditionerNotice(
-  id: number,
-  requested: Preconditioner,
-  used: Preconditioner,
-  amgReason: string | null,
-) {
-  const notice = preconditionerNotice(requested, used, amgReason);
-  if (notice !== null) self.postMessage({ id, log: notice });
-}
-
 async function handleVolumeSolve(id: number, payload: VolumeSolvePayload) {
-  const reason = modelAmgReason(payload);
   const route = routeVolume(payload);
+  solvePreconditioner(
+    requestedSolver(payload),
+    route,
+    modelAmgReason(payload),
+    payload.elements,
+  );
   // The coupled and auto-shell routes check the model they build, where the
   // shells are joined to the solids (handleMixedSolve, handleAutoShellSolve).
   if (route.path === "solid" || route.path === "shell")
     refuseUnheldBodies(modelRigidBodyInput(payload), payload);
-  const requested = requestedSolver(payload);
-  postPreconditionerNotice(
-    id,
-    requested,
-    solvePreconditioner(requested, route, reason, payload.elements),
-    reason,
-  );
   switch (route.path) {
     case "shell":
       await handleShellSolve(id, payload);

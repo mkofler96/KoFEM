@@ -160,7 +160,7 @@ export function amgUnavailableReason(model: {
 // amgUnavailableReason on a solve model of either kind. A 2D model's
 // multigrid would need 2D rigid modes.
 export function modelAmgReason(model: SolveModel): string | null {
-  if (model.kind === "plane") return tr(solveMessages).amgPlane;
+  if (model.kind === "plane") return tr(solveMessages).plane2dUnsupported;
   return amgUnavailableReason({
     elements: model.elements,
     properties: model.properties,
@@ -168,9 +168,6 @@ export function modelAmgReason(model: SolveModel): string | null {
     couplingCount: (model.couplings ?? []).length,
   });
 }
-
-// The plane solve has IC(0) only.
-export const PLANE_PRECONDITIONER: Preconditioner = "incomplete-cholesky";
 
 // Whether the route solves shell facets or a 2D model: the solves that
 // precondition with incomplete Cholesky, and have no Gauss–Seidel.
@@ -197,7 +194,7 @@ function methodUnavailableReason(
     case "amg":
       return amgReason;
     case "gauss-seidel":
-      if (route.path === "plane") return text.amgPlane;
+      if (route.path === "plane") return text.plane2dUnsupported;
       return icRoute(route, elements) ? text.gaussSeidelShells : null;
     case "incomplete-cholesky":
       return icRoute(route, elements) ? null : text.incompleteCholeskySolids;
@@ -214,12 +211,8 @@ export interface SolverOption {
   unavailable: string | null;
 }
 
-// The Solve panel's solver choice on a routed model: the methods it lists,
-// each with why the model cannot run it, and the one selected. Unchosen
-// (null), the first method the model runs is selected; a chosen method stays
-// selected even when the model cannot run it, so the panel says so rather than
-// swap it. Incomplete Cholesky is listed only where a solve runs it, or when
-// it was chosen. The worker resolves an unchosen method the same way.
+// The Solve panel's methods for a routed model, each with why the model
+// cannot run it, and the selected one: the choice, else the first it runs.
 export function solverChoice(
   chosen: Preconditioner | null,
   route: SolveRoute,
@@ -246,12 +239,7 @@ export function solverChoice(
   return { options, selected };
 }
 
-// The preconditioner a solve uses for the requested method, decided by the
-// route the model takes (routeSolve), so the Solve panel and the worker agree.
-// The panel requests only a method the model runs. A direct request (a test,
-// a script) for AMG or Gauss–Seidel on a path with shell facets or a 2D model
-// solves with incomplete Cholesky IC(0), and the solve log says so
-// (preconditionerNotice); incomplete Cholesky on an all-solid model is refused.
+// The requested method, or the panel's refusal when the route cannot run it.
 export function solvePreconditioner(
   requested: Preconditioner,
   route: SolveRoute,
@@ -260,7 +248,6 @@ export function solvePreconditioner(
 ): Preconditioner {
   const reason = methodUnavailableReason(requested, route, amgReason, elements);
   if (reason === null) return requested;
-  if (icRoute(route, elements)) return "incomplete-cholesky";
   throw new Error(
     tr(solveMessages).methodNotAvailable(preconditionerName(requested), reason),
   );
@@ -287,33 +274,6 @@ export function preconditionerLabel(preconditioner: Preconditioner): string {
   return preconditioner === "incomplete-cholesky"
     ? tr(solveMessages).incompleteCholesky
     : METHOD_LABEL[preconditioner];
-}
-
-// Why the chosen method is not the one the solve uses, and which it uses, for
-// the Solve panel and the solve log; null when the chosen method is used.
-export function preconditionerNotice(
-  requested: Preconditioner,
-  used: Preconditioner,
-  amgReason: string | null,
-): string | null {
-  if (used === requested) return null;
-  if (requested === "incomplete-cholesky")
-    throw new Error(
-      `preconditionerNotice: incomplete Cholesky gave way to ${used}`,
-    );
-  const reason =
-    requested === "gauss-seidel"
-      ? tr(solveMessages).gaussSeidelShells
-      : amgReason;
-  if (reason === null)
-    throw new Error(
-      `preconditionerNotice: AMG gave way to ${used} with no reason`,
-    );
-  return tr(solveMessages).methodUnavailable(
-    METHOD_LABEL[requested],
-    reason,
-    preconditionerLabel(used),
-  );
 }
 
 // The classes of the Rust module the solve needs, passed in so the worker and
