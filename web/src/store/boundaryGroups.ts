@@ -26,6 +26,12 @@ export interface BcFaceEntry {
   // Absent on other edge picks, node and flood-fill picks, whose node sets
   // mean nothing on another mesh.
   cadFaceId?: number;
+  // The body (CAD solid) a whole CAD face was picked on, when that face lies
+  // between two bodies (an interface, lib/interfaces). Once the interface is
+  // removed each body has its own nodes on the face (KOF-541), so a re-mesh
+  // re-resolves the entry to its body's side of the face only. Absent on
+  // every other pick.
+  solidId?: number;
 }
 
 export interface NamedBcGroup {

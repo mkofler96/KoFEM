@@ -616,6 +616,33 @@ export const meshMessages = defineMessages({
         ? `Escolha o material do corpo ${bodies}: a malha o adicionou`
         : `Escolha os materiais dos corpos ${bodies}: a malha os adicionou`,
   },
+  removedInterfaceNotSolid: {
+    en: (a: string, b: string, body: string) =>
+      `The interface ${a} ↔ ${b} is removed, but ${body} is not meshed as a solid. Mesh both bodies as solids to part them there.`,
+    de: (a: string, b: string, body: string) =>
+      `Die Kontaktfläche ${a} ↔ ${b} ist entfernt, aber ${body} wird nicht als Volumen vernetzt. Vernetzen Sie beide Körper als Volumen, um sie dort zu trennen.`,
+    fr: (a: string, b: string, body: string) =>
+      `L'interface ${a} ↔ ${b} est supprimée, mais ${body} n'est pas maillé en volume. Maillez les deux corps en volume pour les séparer à cet endroit.`,
+    it: (a: string, b: string, body: string) =>
+      `L'interfaccia ${a} ↔ ${b} è rimossa, ma ${body} non è meshato come solido. Mesha entrambi i corpi come solidi per separarli lì.`,
+    es: (a: string, b: string, body: string) =>
+      `La interfaz ${a} ↔ ${b} está eliminada, pero ${body} no se malla como sólido. Malle ambos cuerpos como sólidos para separarlos ahí.`,
+    pt: (a: string, b: string, body: string) =>
+      `A interface ${a} ↔ ${b} foi removida, mas ${body} não é malhado como sólido. Gere malha sólida para os dois corpos para separá-los ali.`,
+  },
+  removedAfterMesh: {
+    en: (name: string) => `Re-mesh: ${name} was removed after meshing`,
+    de: (name: string) =>
+      `Neu vernetzen: ${name} wurde nach dem Vernetzen entfernt`,
+    fr: (name: string) =>
+      `Remailler : ${name} a été supprimée après le maillage`,
+    it: (name: string) =>
+      `Rigenera la mesh: ${name} è stata rimossa dopo la mesh`,
+    es: (name: string) =>
+      `Volver a mallar: ${name} se eliminó después de mallar`,
+    pt: (name: string) =>
+      `Gerar malha de novo: ${name} foi removida depois da malha`,
+  },
   suppressedStillMeshed: {
     en: (solids: string) => `Re-mesh: suppressed ${solids} still in the mesh`,
     de: (solids: string) =>

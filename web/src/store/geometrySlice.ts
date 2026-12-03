@@ -42,6 +42,9 @@ import type { CadFaceProperties } from "../lib/cadFaceProperties";
 import {
   detectInterfaces,
   INTERFACE_TYPES,
+  interfaceMismatchMessage,
+  removedAfterMesh,
+  isInternalInterface,
   type BodyInterface,
   type InterfaceType,
 } from "../lib/interfaces";
@@ -179,6 +182,31 @@ export function suppressionMismatchMessage(
     return text.suppressedStillMeshed(bodies(m.stillMeshed));
   if (m.missing.length > 0) return text.restoredNotMeshed(bodies(m.missing));
   return null;
+}
+
+// Why the current mesh is not the model, or null when it is (or there is
+// none): a body suppressed or restored after meshing, or an interface removed
+// after meshing (KOF-541). Solving such a mesh would analyse
+// another assembly, so the solve, the optimization and the tree's mesh row
+// all ask here.
+export function meshStaleMessage(s: {
+  nodes: unknown[];
+  properties: Property[];
+  meshSuppressedIds: number[];
+  interfaces: BodyInterface[] | null;
+  meshRemovedInterfaceIds: number[];
+}): string | null {
+  const hasMesh = s.nodes.length > 0;
+  return (
+    suppressionMismatchMessage(
+      suppressionMismatch(s.properties, s.meshSuppressedIds, hasMesh),
+      s.properties,
+    ) ??
+    interfaceMismatchMessage(
+      removedAfterMesh(s.interfaces, s.meshRemovedInterfaceIds, hasMesh),
+      s.properties,
+    )
+  );
 }
 
 // What a mesh is made of: tetrahedra (and hexahedra) only, shell triangles
@@ -403,6 +431,11 @@ export interface GeometrySlice {
   // so are missing from it. Compared with the bodies' suppression now to tell
   // whether the mesh still matches the model (suppressionMismatch).
   meshSuppressedIds: number[];
+  // The interfaces that were removed when the current mesh was made — and so
+  // are open in it, each body on its own nodes there (KOF-541). Compared with
+  // the interfaces now to tell whether the mesh still matches the model
+  // (lib/interfaces interfaceMeshMismatch).
+  meshRemovedInterfaceIds: number[];
   // The element sizes in the mesh settings, held as typed text: a 1 mm part
   // needs 0.1 mm elements and a 2 m weldment 80 mm ones, so there is no range
   // to clamp typing to (KOF-222). Validated when meshing starts. A new geometry
@@ -447,6 +480,9 @@ export interface GeometrySlice {
   // then becomes an interface between two bodies.
   promoteRegion(propertyId: number): void;
   setInterfaceType(interfaceId: number, type: InterfaceType): void;
+  // Stop joining the interface's bodies across its faces, for good (KOF-541).
+  // Takes effect in the mesh at the next mesh.
+  removeInterface(interfaceId: number): void;
   setStepSurface(tessellation: StepTessellation | null): void;
   setStepBytes(bytes: Uint8Array, cadFaces: CadFaceProperties[]): void;
   setModelName(name: string): void;
@@ -513,6 +549,8 @@ export interface GeometrySlice {
       midSurfaceLinks: MidSurfaceLinks | null;
       shellRoutes: ShellRoute[];
     },
+    // The interfaces the mesh opened (lib/interfaceSplit).
+    meshRemovedInterfaceIds?: number[],
   ): void;
   // Make the 2D mesh of the 2D bodies (lib/planeBasis) the model's mesh, each
   // triangle on its body, carrying the groups on CAD faces over to the
@@ -562,6 +600,7 @@ function dropAnalysis(s: ModelState): void {
   s.nodes = [];
   s.elements = [];
   s.meshSuppressedIds = [];
+  s.meshRemovedInterfaceIds = [];
   s.meshSizes = null;
   s.surfaceTriangles = null;
   s.surfaceFaceIds = null;
@@ -642,6 +681,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   remeshNotice: null,
   meshOverlaps: [],
   meshSuppressedIds: [],
+  meshRemovedInterfaceIds: [],
   maxElementSize: String(DEFAULT_MAX_ELEMENT_SIZE),
   minElementSize: String(DEFAULT_MIN_ELEMENT_SIZE),
   meshSizes: null,
@@ -748,6 +788,25 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       if (!INTERFACE_TYPES.includes(type))
         throw new Error(`Cannot set interface type: unknown type "${type}"`);
       iface.type = type;
+    }),
+  removeInterface: (interfaceId) =>
+    set((s) => {
+      const iface = s.interfaces?.find((i) => i.id === interfaceId);
+      if (!iface)
+        throw new Error(
+          `Cannot remove interface: interface ${interfaceId} does not exist`,
+        );
+      if (iface.removed)
+        throw new Error(
+          `Cannot remove interface: interface ${interfaceId} is removed already`,
+        );
+      // The cut between two regions of one body joins them by construction.
+      if (isInternalInterface(iface, s.properties))
+        throw new Error(
+          `Cannot remove interface: interface ${interfaceId} is the cut between two regions of one body`,
+        );
+      iface.removed = true;
+      s.highlightInterfaceId = null;
     }),
   assignBodyMaterial: (propertyId, materialId) =>
     set((s) => {
@@ -903,8 +962,9 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       // The engine writes every edit as STEP, whatever the source format was.
       s.geometryFormat = "step";
       s.stepSurface = tessellation;
-      // The edit changed the faces, so the interfaces are detected afresh. Only
-      // one interface type exists, so no choice is lost.
+      // The edit changed the faces, so the interfaces are detected afresh and
+      // start bonded: like the supports and loads, which go with the analysis
+      // below, a removal named faces and bodies the edit renumbers.
       s.interfaces = detectInterfaces(tessellation);
       // An edit that maps its bodies (a Boolean, a hinge repair) carries each
       // body's settings to its new id. A face split keeps the bodies, so their
@@ -988,6 +1048,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
     properties,
     meshSuppressedIds,
     shell,
+    meshRemovedInterfaceIds,
   ) =>
     set((s) => {
       applyMesh(s, {
@@ -998,6 +1059,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         surfaceFaceIds: surfaceFaceIds ?? null,
         properties: properties ?? null,
         meshSuppressedIds: meshSuppressedIds ?? [],
+        meshRemovedInterfaceIds: meshRemovedInterfaceIds ?? [],
         midSurfaceLinks: shell?.midSurfaceLinks ?? null,
         shellRoutes: shell?.shellRoutes ?? [],
         planeMesh: null,
@@ -1013,6 +1075,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         meshSuppressedIds: s.properties
           .filter((p) => isCadBody(p) && p.suppressed)
           .map((p) => p.id),
+        meshRemovedInterfaceIds: [],
         midSurfaceLinks: null,
         shellRoutes: [],
       });
@@ -1027,6 +1090,7 @@ interface MeshToApply {
   surfaceFaceIds: number[] | null;
   properties: Property[] | null;
   meshSuppressedIds: number[];
+  meshRemovedInterfaceIds: number[];
   midSurfaceLinks: MidSurfaceLinks | null;
   shellRoutes: ShellRoute[];
   planeMesh: PlaneMesh | null;
@@ -1039,6 +1103,7 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
   s.nodes = nodes;
   s.meshSizes = mesh.meshSizes;
   s.meshSuppressedIds = mesh.meshSuppressedIds;
+  s.meshRemovedInterfaceIds = mesh.meshRemovedInterfaceIds;
   s.elements = elements;
   if (mesh.properties) s.properties = mesh.properties;
   s.surfaceTriangles = surfaceTriangles;
@@ -1080,6 +1145,7 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
         mesh.planeMesh
         ? rim
         : new Map(),
+    elements,
   );
   // A carried coupling's reference point is a node of the new mesh too.
   const meshNodes = [...nodes, ...carried.referenceNodes];

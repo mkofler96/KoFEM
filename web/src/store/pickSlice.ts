@@ -40,6 +40,9 @@ export interface FaceSelection {
   isMax: boolean;
   // The CAD face the pick selected whole — see BcFaceEntry.cadFaceId.
   cadFaceId?: number;
+  // The body it was picked on, for a face between two bodies — see
+  // BcFaceEntry.solidId.
+  solidId?: number;
 }
 
 // What a pick session is being used to define. A coupling picks one surface,

@@ -53,13 +53,15 @@ const KIND_DOT: Partial<Record<TreeItemKind, string>> = {
 
 // Boundary objects the user made, so the tree offers to delete them on hover
 // (KOF-423). Interfaces come from the geometry and stay.
-type DeletableKind = "bc" | "load" | "tie" | "contact" | "coupling";
+type DeletableKind =
+  "bc" | "load" | "tie" | "contact" | "coupling" | "interface";
 const DELETABLE_KINDS: TreeItemKind[] = [
   "bc",
   "load",
   "tie",
   "contact",
   "coupling",
+  "interface",
 ];
 const isDeletable = (kind: TreeItemKind): kind is DeletableKind =>
   DELETABLE_KINDS.includes(kind);
@@ -147,6 +149,7 @@ export function ModelTree() {
   const deleteTieGroup = useModelStore((s) => s.deleteTieGroup);
   const deleteContactGroup = useModelStore((s) => s.deleteContactGroup);
   const deleteCouplingGroup = useModelStore((s) => s.deleteCouplingGroup);
+  const removeInterface = useModelStore((s) => s.removeInterface);
   const items = useTreeItems();
   const hasGeometry = useModelStore((s) => s.stepSurface !== null);
   const text = useT(shellMessages);
@@ -175,6 +178,7 @@ export function ModelTree() {
       tie: deleteTieGroup,
       contact: deleteContactGroup,
       coupling: deleteCouplingGroup,
+      interface: removeInterface,
     }[kind];
     remove(itemId);
   }

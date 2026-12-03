@@ -32,8 +32,7 @@ import {
 } from "../lib/analytics";
 import {
   isCadBody,
-  suppressionMismatch,
-  suppressionMismatchMessage,
+  meshStaleMessage,
   unconfirmedMaterialBodies,
   unconfirmedMaterialMessage,
 } from "../store/geometrySlice";
@@ -229,14 +228,10 @@ export function useTopOpt() {
   const setError = useModelStore((s) => s.setTopOptError);
   const { logs, clearLogs } = useWorkerLogs("optimize");
 
-  // A body suppressed or restored after meshing makes the mesh a different
-  // assembly from the model — solving it would analyse the wrong one.
-  const meshSuppressedIds = useModelStore((s) => s.meshSuppressedIds);
-  const suppressionStale = suppressionMismatchMessage(
-    suppressionMismatch(properties, meshSuppressedIds, nodes.length > 0),
-    properties,
-  );
-  const meshOk = nodes.length > 0 && suppressionStale === null;
+  // A mesh made before a body was suppressed or restored, or an interface
+  // removed, is another assembly than the model.
+  const meshStale = useModelStore(meshStaleMessage);
+  const meshOk = nodes.length > 0 && meshStale === null;
   // Every body must resolve to an existing material — same rule as the solve.
   const materialsExist =
     materials.length > 0 &&
@@ -466,7 +461,7 @@ export function useTopOpt() {
         : `${text.solidElements(nSolid)} + ${text.shellFacets(nShell)}${couplingNote}`;
 
   const checks: [boolean, string][] = [
-    [meshOk, meshCheckLabel(nodes.length, elements.length, suppressionStale)],
+    [meshOk, meshCheckLabel(nodes.length, elements.length, meshStale)],
     [
       matOk,
       materials.length === 0

@@ -865,6 +865,14 @@ export const geometryMessages = defineMessages({
     es: "Los cuerpos comparten nodos de malla en estas caras y se mueven juntos: el modelo lineal estándar para uniones soldadas, pegadas y atornilladas.",
     pt: "Os corpos compartilham nós da malha nestas faces e se movem juntos — o modelo linear padrão para juntas soldadas, coladas e parafusadas.",
   },
+  deleteInterface: {
+    en: "Delete interface",
+    de: "Kontaktfläche löschen",
+    fr: "Supprimer l'interface",
+    it: "Elimina interfaccia",
+    es: "Eliminar interfaz",
+    pt: "Excluir interface",
+  },
   interfaceInactive: {
     en: "Inactive — one of its bodies is suppressed.",
     de: "Inaktiv – einer ihrer Körper ist unterdrückt.",

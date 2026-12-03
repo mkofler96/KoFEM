@@ -12,6 +12,7 @@
 // first (a solid) instead of 64× for plain halving. The user sets the number
 // of levels, the ratio and the error the verdict accepts (KOF-424).
 
+import { removedInterfaceIds, type BodyInterface } from "./interfaces";
 import {
   unconfirmedMaterialBodies,
   type MeshSizes,
@@ -280,6 +281,8 @@ export interface StudyModel {
   temperature: { formula: string } | null;
   elementOrder: number;
   solverMethod: string;
+  // A removed interface parts the bodies the levels mesh (KOF-541).
+  interfaces: BodyInterface[] | null;
 }
 
 export function studyFingerprint(model: StudyModel): string {
@@ -296,6 +299,11 @@ export function studyFingerprint(model: StudyModel): string {
       temperature: model.temperature,
       elementOrder: model.elementOrder,
       solverMethod: model.solverMethod,
+      // Only when one is removed, so a bonded model's fingerprint, and a study
+      // saved before interfaces could be removed, stay as they were.
+      ...(removedInterfaceIds(model.interfaces).length > 0
+        ? { removedInterfaces: removedInterfaceIds(model.interfaces) }
+        : {}),
     },
     (key, value: unknown) =>
       key === "nodeIds" || key === "refNodeId" ? undefined : value,

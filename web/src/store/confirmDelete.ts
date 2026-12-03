@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Deleting a support, load, tie or coupling asks first. "Don't ask again"
-// lasts until the page reloads, so it is kept here and not in the model or a
-// saved file.
+// Deleting a support, load, tie, contact, coupling or interface asks first.
+// "Don't ask again" lasts until the page reloads, so it is kept here and not
+// in the model or a saved file.
 
 import { create } from "zustand";
 

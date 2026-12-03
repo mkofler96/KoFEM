@@ -118,6 +118,7 @@ export function refinementRefusal(s: StudySource): string | null {
     s.midSurfaceLinks
       ? shellFaceNodes(s.midSurfaceLinks, s.elements)
       : new Map(),
+    s.elements,
   );
   if (carried.dropped.length > 0)
     return tr(studiesMessages).notFaces(carried.dropped.join("; "));
@@ -170,6 +171,7 @@ function levelSnapshot(s: ModelState): RefinementLevelSnapshot {
     shellRoutes: s.shellRoutes,
     meshSizes: s.meshSizes,
     meshSuppressedIds: s.meshSuppressedIds,
+    meshRemovedInterfaceIds: s.meshRemovedInterfaceIds,
     bcGroups: s.bcGroups,
     loadGroups: s.loadGroups,
     tieGroups: s.tieGroups,
@@ -372,6 +374,7 @@ export function useRefinementStudy() {
               stepBytes,
               geometryFormat: get().geometryFormat,
               properties: get().properties,
+              interfaces: get().interfaces,
               sizes,
             });
           } finally {

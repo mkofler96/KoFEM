@@ -38,6 +38,7 @@ pub mod field_peak;
 pub mod field_statistics;
 pub mod hyperelastic;
 pub mod incomplete_cholesky;
+pub mod interface_split;
 pub mod material;
 pub mod mesh;
 pub mod mesh_outline;
@@ -92,6 +93,7 @@ pub use field_statistics::{
     grouped_element_statistics, nodal_percentiles, ElementMesh, GroupStatistics, StatisticsMesh,
 };
 pub use incomplete_cholesky::IncompleteCholesky;
+pub use interface_split::{split_interfaces, surface_owners, InterfaceSplit, InterfaceSplitError};
 pub use material::{Isotropic, MaterialLaw};
 pub use mesh::{ElementOrder, ElementShape, Pieces, TetMesh};
 pub use mesh_outline::{outer_faces, unique_edges, OuterFaces};

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useMemo } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useModelStore } from "../../store/modelStore";
 import {
@@ -9,10 +10,13 @@ import {
   pickEdgeSeed,
   pickPointNodeId,
   nearestReferencePoint,
+  pickedSolid,
   toggleFaceSelection,
   snapToAxis,
 } from "../../lib/facePick";
 import { cadShellPick } from "../../lib/cadShell";
+import { surfaceTriangleOwners } from "../../lib/interfaceSplit";
+import { useFemModule } from "../../hooks/useFemModule";
 import type { BoundaryMeshTopo, Vec3 } from "../../lib/facePick";
 import { rimEdgeKey, type ShellRim } from "../../lib/shellRim";
 
@@ -43,6 +47,64 @@ export function useFacePick(
   const setSelectedFace = useModelStore((s) => s.setSelectedFace);
   const setPendingFaces = useModelStore((s) => s.setPendingFaces);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
+  const interfaces = useModelStore((s) => s.interfaces);
+  const nodes = useModelStore((s) => s.nodes);
+  const elements = useModelStore((s) => s.elements);
+  const surfaceTriangles = useModelStore((s) => s.surfaceTriangles);
+  const hiddenBodyIds = useModelStore((s) => s.hiddenBodyIds);
+  const properties = useModelStore((s) => s.properties);
+  const { ready: femReady } = useFemModule();
+
+  // The faces between two bodies, and which bodies own each surface triangle
+  // (Rust surface_owners), once per mesh: only a model with interfaces needs
+  // them.
+  const interfaceFaces = useMemo(
+    () => new Set((interfaces ?? []).flatMap((i) => i.faceIds)),
+    [interfaces],
+  );
+  const sides = useMemo(() => {
+    if (interfaceFaces.size === 0 || !surfaceTriangles || !femReady)
+      return null;
+    const key = (t: readonly number[]) =>
+      [...t].sort((p, q) => p - q).join(",");
+    return {
+      triangleAt: new Map(surfaceTriangles.map((t, at) => [key(t), at])),
+      owners: surfaceTriangleOwners(
+        nodes.map((n) => n.id),
+        elements,
+        surfaceTriangles,
+      ),
+      key,
+    };
+  }, [interfaceFaces, surfaceTriangles, femReady, nodes, elements]);
+  const hiddenSolids = useMemo(
+    () =>
+      new Set([
+        ...hiddenBodyIds,
+        ...properties.filter((p) => p.suppressed).map((p) => p.id),
+      ]),
+    [hiddenBodyIds, properties],
+  );
+
+  // A whole face between two bodies (an interface face) remembers the body it
+  // was picked on, so it keeps to that body's side of the face once the
+  // interface is removed (KOF-541). Undefined for any other face.
+  function interfaceFaceSolid(
+    cadFaceId: number,
+    triangle: [number, number, number],
+  ): number | undefined {
+    if (!interfaceFaces.has(cadFaceId)) return undefined;
+    if (!sides)
+      throw new Error(
+        "Picked an interface face before the Rust module could tell its side",
+      );
+    const at = sides.triangleAt.get(sides.key(triangle));
+    if (at === undefined) return undefined;
+    return pickedSolid(
+      [sides.owners[2 * at], sides.owners[2 * at + 1]],
+      hiddenSolids,
+    );
+  }
 
   function handleFacePick(e: ThreeEvent<MouseEvent>) {
     if (!pickMode || e.faceIndex == null || !boundaryMeshTopo) return;
@@ -115,6 +177,10 @@ export function useFacePick(
         : pickGeometry === "edge" && rimNodes
           ? rimFace
           : undefined;
+    const solidId =
+      pickGeometry === "face" && cadFaceId !== undefined
+        ? interfaceFaceSolid(cadFaceId, boundaryMeshTopo.triangles[startIdx])
+        : undefined;
     const next = toggleFaceSelection(
       current,
       {
@@ -123,6 +189,7 @@ export function useFacePick(
         isMax,
         label: "",
         ...(cadFaceId !== undefined ? { cadFaceId } : {}),
+        ...(solidId !== undefined ? { solidId } : {}),
       },
       pickGeometry,
       // A flood-fill face pick toggles off a selection containing the clicked

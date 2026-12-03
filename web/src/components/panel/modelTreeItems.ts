@@ -6,7 +6,7 @@ import { useModelStore } from "../../store/modelStore";
 import {
   meshKind,
   meshSizesChanged,
-  suppressionMismatch,
+  meshStaleMessage,
 } from "../../store/geometrySlice";
 import { plotLabel, studyName } from "../../store/studySlice";
 import { studiesMessages } from "../../i18n/messages/studies";
@@ -216,11 +216,11 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
             ]
           : []),
         // The interface conditions between bodies, detected from the geometry
-        // and marked with their type.
+        // and marked with their type. One the user deleted is gone (KOF-541).
         // The cut between two regions of one body is not an interface the user
         // sets up — the regions are connected there by construction.
         ...(interfaces ?? [])
-          .filter((i) => !isInternalInterface(i, properties))
+          .filter((i) => !i.removed && !isInternalInterface(i, properties))
           .map((i) => {
             const active = isInterfaceActive(i, properties);
             return {
@@ -295,17 +295,15 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
 export function useMeshOutOfDate(): boolean {
   return useModelStore((s) => {
     if (s.nodes.length === 0) return false;
-    const bodies = suppressionMismatch(s.properties, s.meshSuppressedIds, true);
     return (
+      meshStaleMessage(s) !== null ||
       meshSizesChanged(
         s.meshSizes,
         s.maxElementSize,
         s.minElementSize,
         s.properties,
         s.faceSizes,
-      ) ||
-      bodies.stillMeshed.length > 0 ||
-      bodies.missing.length > 0
+      )
     );
   });
 }

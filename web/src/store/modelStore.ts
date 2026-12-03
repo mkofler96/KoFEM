@@ -174,6 +174,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       // re-meshing must still block the solve until it is re-meshed.
       s.meshSuppressedIds =
         a.nodes.length > 0 ? bodiesLeftOutOfMesh(a.properties, a.elements) : [];
+      s.meshRemovedInterfaceIds = a.meshRemovedInterfaceIds;
       s.bcGroups = a.bcGroups;
       s.loadGroups = a.loadGroups;
       s.tieGroups = a.tieGroups;
@@ -302,6 +303,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.materials = [defaultMaterial()];
       s.properties = [{ id: 1, materialId: 1 }];
       s.meshSuppressedIds = [];
+      s.meshRemovedInterfaceIds = [];
       s.meshSizes = null;
       s.faceSizes = [];
       s.faceSizePicking = false;

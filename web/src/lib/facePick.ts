@@ -60,6 +60,8 @@ export interface PickedFace {
   label: string;
   // Set when the pick selected a whole CAD face (CAD face ID mode).
   cadFaceId?: number;
+  // The body it was picked on, for a face between two bodies (pickedSolid).
+  solidId?: number;
 }
 
 // Two picked faces are the same when they reference the same set of nodes.
@@ -96,10 +98,11 @@ export function toggleFaceSelection(
   floodFillTri?: Tri,
 ): PickedFace[] {
   // A whole CAD face is that face: a shell's upper and lower faces resolve
-  // to the same facets, so the same nodes (KOF-498).
+  // to the same facets, so the same nodes (KOF-498). A face between two
+  // bodies is that face on the body it was picked on (KOF-541).
   let existingIdx = current.findIndex((f) =>
     picked.cadFaceId !== undefined
-      ? f.cadFaceId === picked.cadFaceId
+      ? f.cadFaceId === picked.cadFaceId && f.solidId === picked.solidId
       : sameFaceNodes(f.nodeIds, picked.nodeIds),
   );
   if (existingIdx < 0 && floodFillTri !== undefined) {
@@ -625,4 +628,22 @@ export function pickPointNodeId(
     }
   }
   return new Set([nearest]);
+}
+
+/**
+ * The body (CAD solid) a picked surface triangle lies on, from the bodies
+ * whose tetrahedra own it (surfaceTriangleOwners, 0 for none): the one shown
+ * owner. Undefined when no shown body owns it, or two do — a face between two
+ * bodies, both on screen, is inside the part and belongs to neither alone.
+ * Recorded on a pick of an interface face so the entry keeps to its body's
+ * side once the interface is removed (KOF-541, BcFaceEntry.solidId).
+ */
+export function pickedSolid(
+  owners: readonly number[],
+  hiddenSolids: ReadonlySet<number>,
+): number | undefined {
+  const shown = new Set(
+    owners.filter((body) => body !== 0 && !hiddenSolids.has(body)),
+  );
+  return shown.size === 1 ? [...shown][0] : undefined;
 }
