@@ -170,7 +170,8 @@ fn the_report_numbers_leave_out_a_node_without_a_value() {
     let element_values: Vec<f64> = (1..=12).map(|element| 10.0 * f64::from(element)).collect();
     let von_mises = nodal_recovery(&elements(&column), &element_values).expect("recovery");
     let displacements = vec![0.0; column.points.len()];
-    let stats = report_stats(&displacements, &von_mises).expect("report numbers");
+    let stats =
+        report_stats(&displacements, &von_mises, &elements(&column)).expect("report numbers");
     let used = used_values(&column, &von_mises);
     let expected_max = used.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     assert!((stats.max_von_mises - expected_max).abs() < 1e-12);
@@ -201,6 +202,8 @@ fn a_missing_value_at_a_node_an_element_uses_is_refused() {
         couplings: &[],
     })
     .is_err());
+    let displacements = vec![0.0; column.points.len()];
+    assert!(report_stats(&displacements, &sigma3, &elements(&column)).is_err());
     assert!(nodal_percentiles(
         &StatisticsMesh {
             points: &column.points,

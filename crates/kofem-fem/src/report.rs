@@ -6,7 +6,8 @@
 //! 99th-percentile von Mises stress. The percentile says how high the stress
 //! runs away from the one node a singularity can put the peak on.
 
-use crate::FemError;
+use crate::field_statistics::nodes_in_use;
+use crate::{ElementMesh, FemError};
 
 /// The report's result numbers.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,25 +71,47 @@ pub fn percentile(values: &[f64], percent: f64) -> Result<f64, FemError> {
 }
 
 /// The report's numbers from the nodal displacements (x, y, z per node) and
-/// the nodal von Mises stress. A node no element uses has no recovered
-/// stress (NaN, [`crate::nodal_recovery`]): the stress numbers leave it out.
+/// the nodal von Mises stress, over the model's `elements`. A node no element
+/// uses has no recovered stress (NaN, [`crate::nodal_recovery`]): the stress
+/// numbers leave it out. A node an element uses must have one.
 ///
 /// # Errors
-/// [`FemError::ReportField`] for an empty field, a displacement array that is
-/// not three values per node, an infinite stress, no node with a stress, or a
-/// displacement that is not finite.
-pub fn report_stats(displacements: &[f64], von_mises: &[f64]) -> Result<ReportStats, FemError> {
+/// [`FemError::StatisticsInput`] for the element checks of
+/// [`crate::nodal_percentiles`]; [`FemError::ReportField`] for a field that is
+/// not one stress and three displacements per node, a displacement that is
+/// not finite, an infinite stress, a NaN stress at a node an element uses, or
+/// no node with a stress.
+pub fn report_stats(
+    displacements: &[f64],
+    von_mises: &[f64],
+    elements: &ElementMesh<'_>,
+) -> Result<ReportStats, FemError> {
+    let used = nodes_in_use(elements)?;
     check_finite(displacements, "displacement field")?;
-    if !displacements.len().is_multiple_of(3) {
+    if displacements.len() != 3 * used.len() {
         return Err(refuse(format!(
-            "the displacement field has {} values, which is not three per node",
-            displacements.len()
+            "the displacement field has {} values, which is not three per node for {} nodes",
+            displacements.len(),
+            used.len()
+        )));
+    }
+    if von_mises.len() != used.len() {
+        return Err(refuse(format!(
+            "the von Mises field has {} values for {} nodes",
+            von_mises.len(),
+            used.len()
+        )));
+    }
+    if let Some(node) = (0..used.len()).find(|&node| used[node] && von_mises[node].is_nan()) {
+        return Err(refuse(format!(
+            "the von Mises field has no value at node {node}, which an element uses"
         )));
     }
     let von_mises: Vec<f64> = von_mises
         .iter()
-        .copied()
-        .filter(|value| !value.is_nan())
+        .zip(&used)
+        .filter(|(_, &used)| used)
+        .map(|(&value, _)| value)
         .collect();
     check_finite(&von_mises, "von Mises field")?;
     let (nodal, _) = displacements.as_chunks::<3>();

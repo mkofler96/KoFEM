@@ -22,6 +22,8 @@ import { isPlaneField, planeFieldOf } from "./planeResult";
 import { RESULT_TYPES } from "../store/resultsSlice";
 import { packElements } from "./resultStatistics";
 import { nodalRecovery, nodalRecoveryCorners } from "../wasm/fem/kofem_wasm.js";
+import { tr } from "../i18n/useLocale";
+import { resultsMessages } from "../i18n/messages/results";
 
 // Maps a normalized scalar t ∈ [0,1] to the viewport result color: blue (low)
 // → red (high).  Must stay identical to MeshScene's vertex coloring so the
@@ -206,7 +208,7 @@ export function nodalRange(values: Float64Array): ResultRange {
     if (value < min) min = value;
     if (value > max) max = value;
   }
-  if (min > max) throw new Error("no node of the plotted field has a value");
+  if (min > max) throw new Error(tr(resultsMessages).noNodalValue);
   return { min, max };
 }
 

@@ -18,6 +18,7 @@ import { fieldExtremes } from "../../src/lib/resultProbe.ts";
 import {
   fieldPeakLocation,
   fieldPercentiles,
+  packElements,
 } from "../../src/lib/resultStatistics.ts";
 import { safetyFactors } from "../../src/lib/safetyFactor.ts";
 import { evaluateHandCheck } from "../../src/lib/handCheck.ts";
@@ -205,9 +206,16 @@ describe("a coupling's reference point in the plotted field", () => {
     const usedMax = Math.max(...used);
     const [p100] = fieldPercentiles(vm, nodes, elements, properties, [1]);
     expect(p100).toBeCloseTo(usedMax, 12);
+    const packed = packElements(nodes, elements, properties);
     const [maxDisplacement, , maxVonMises, p99VonMises] = reportStats(
       result.displacements,
       vm,
+      packed.points,
+      packed.tets,
+      packed.tetNodes,
+      packed.hexes,
+      packed.shells,
+      packed.thicknesses,
     );
     expect(maxDisplacement).toBe(0);
     expect(maxVonMises).toBeCloseTo(usedMax, 12);

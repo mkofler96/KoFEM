@@ -11,6 +11,7 @@ import { useModelStore } from "../../store/modelStore";
 import { reportStats } from "../../wasm/fem/kofem_wasm.js";
 import { loadFemModule } from "../femModule";
 import { nodalResultValues } from "../resultField";
+import { packElements, type PackedElements } from "../resultStatistics";
 import { fieldLegend, reactionLegend } from "../legend";
 import { APP_VERSION } from "../version";
 import { track, workflowParams } from "../analytics";
@@ -30,14 +31,22 @@ import { reportMessages } from "../../i18n/messages/report";
 import { resultFieldMessages } from "../../i18n/messages/results";
 import { downloadName } from "../downloadName";
 
-// The report's numbers from the nodal fields the app draws.
+// The report's numbers from the nodal fields the app draws, over the nodes the
+// elements use: a node without one has no stress (KOF-565).
 function stats(
   displacements: Float64Array,
   vonMises: Float64Array,
+  mesh: PackedElements,
 ): ReportStats {
   const [maxDisplacement, , maxVonMises, p99VonMises] = reportStats(
     displacements,
     vonMises,
+    mesh.points,
+    mesh.tets,
+    mesh.tetNodes,
+    mesh.hexes,
+    mesh.shells,
+    mesh.thicknesses,
   );
   return { maxDisplacement, maxVonMises, p99VonMises };
 }
@@ -167,7 +176,11 @@ export async function saveReport(): Promise<void> {
     temperature: state.temperature,
     meshSizes: state.meshSizes,
     result,
-    stats: stats(result.displacements, vonMises),
+    stats: stats(
+      result.displacements,
+      vonMises,
+      packElements(nodes, elements, state.properties),
+    ),
     safety: safetyFactors(
       result.vonMises,
       nodes,

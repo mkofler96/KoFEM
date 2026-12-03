@@ -639,7 +639,6 @@ function readProbe(probe: HandCheckProbe, model: HandCheckModel): number {
       const picked = probe.cadFaceIds
         ? cadFaceNodes(probe.cadFaceIds, model, index)
         : nodes.map((_, i) => i);
-      // A node no element uses (a coupling's reference point) has no stress.
       const withValue = picked.filter((i) => hasNodalValue(vm[i]));
       if (withValue.length === 0)
         throw new Error(

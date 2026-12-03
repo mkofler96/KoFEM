@@ -219,6 +219,24 @@ pub(crate) fn check_elements(elements: &ElementMesh<'_>) -> Result<usize, FemErr
     Ok(node_count)
 }
 
+/// Whether an element uses each node: only such a node has a value in a field
+/// recovered from the elements ([`nodal_recovery`]).
+///
+/// # Errors
+/// The element checks of [`nodal_percentiles`].
+pub(crate) fn nodes_in_use(elements: &ElementMesh<'_>) -> Result<Vec<bool>, FemError> {
+    let mut used = vec![false; check_elements(elements)?];
+    for &node in elements
+        .tets
+        .iter()
+        .chain(elements.hexes)
+        .chain(elements.shell_triangles)
+    {
+        used[node as usize] = true;
+    }
+    Ok(used)
+}
+
 /// The volume-weighted `quantiles` (each in [0, 1]) of the nodal field, in
 /// the order asked. Nodes no element uses carry no volume and are left out.
 ///
