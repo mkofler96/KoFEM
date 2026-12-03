@@ -233,30 +233,75 @@ pub fn nodal_percentiles(
     mesh: &StatisticsMesh<'_>,
     quantiles: &[f64],
 ) -> Result<Vec<f64>, FemError> {
-    if let Some(quantile) = quantiles
+    let weights = nodal_volume_shares(&mesh.elements())?;
+    weighted_percentiles(mesh.values, &weights, quantiles)
+}
+
+/// Each node's share of the model's volume, an element's volume shared
+/// equally among its nodes; zero at a node no element uses. With
+/// [`weighted_percentiles`] these join the shares of a field sampled
+/// elsewhere, such as a beam's display tessellation
+/// ([`crate::beam::display_volume_shares`]).
+///
+/// # Errors
+/// [`FemError::StatisticsInput`] for the element checks of
+/// [`nodal_percentiles`].
+pub fn nodal_volume_shares(elements: &ElementMesh<'_>) -> Result<Vec<f64>, FemError> {
+    let node_count = check_elements(elements)?;
+    Ok(nodal_volumes(elements, node_count))
+}
+
+fn check_quantiles(quantiles: &[f64]) -> Result<(), FemError> {
+    match quantiles
         .iter()
         .find(|quantile| !(0.0..=1.0).contains(*quantile))
     {
-        return Err(invalid(format!(
+        Some(quantile) => Err(invalid(format!(
             "a quantile must lie in [0, 1], got {quantile}"
-        )));
+        ))),
+        None => Ok(()),
     }
-    let node_count = check_elements(&mesh.elements())?;
-    if mesh.values.len() != node_count {
+}
+
+/// The `quantiles` (each in [0, 1]) of `values` weighted by `weights` (one
+/// per value, each a share of volume), in the order asked: the q-quantile is
+/// the lowest value with at least the share q of the total weight at or
+/// below it. A value of weight zero is left out.
+///
+/// # Errors
+/// [`FemError::StatisticsInput`] for a quantile outside [0, 1], a weight
+/// count that differs from the value count, a non-finite value, a negative
+/// or non-finite weight, or no weight at all.
+pub fn weighted_percentiles(
+    values: &[f64],
+    weights: &[f64],
+    quantiles: &[f64],
+) -> Result<Vec<f64>, FemError> {
+    check_quantiles(quantiles)?;
+    if values.len() != weights.len() {
         return Err(invalid(format!(
-            "{} values for {node_count} nodes",
-            mesh.values.len()
+            "{} values for {} nodes",
+            values.len(),
+            weights.len()
         )));
     }
-    if let Some(node) = mesh.values.iter().position(|value| !value.is_finite()) {
+    if let Some(node) = values.iter().position(|value| !value.is_finite()) {
         return Err(invalid(format!(
             "node {node} has the non-finite value {}",
-            mesh.values[node]
+            values[node]
         )));
     }
-    let weights = nodal_volumes(&mesh.elements(), node_count);
-    let mut order: Vec<usize> = (0..node_count).filter(|&n| weights[n] > 0.0).collect();
-    order.sort_by(|&lhs, &rhs| mesh.values[lhs].total_cmp(&mesh.values[rhs]));
+    if let Some(node) = weights
+        .iter()
+        .position(|weight| !(weight.is_finite() && *weight >= 0.0))
+    {
+        return Err(invalid(format!(
+            "node {node} has the weight {}, which is not a share of volume",
+            weights[node]
+        )));
+    }
+    let mut order: Vec<usize> = (0..values.len()).filter(|&n| weights[n] > 0.0).collect();
+    order.sort_by(|&lhs, &rhs| values[lhs].total_cmp(&values[rhs]));
     let total: f64 = order.iter().map(|&n| weights[n]).sum();
     if total <= 0.0 {
         return Err(invalid("the model has no volume".to_owned()));
@@ -272,7 +317,7 @@ pub fn nodal_percentiles(
         .map(|&quantile| {
             let target = (quantile - SHARE_TOLERANCE) * total;
             let at = cumulative.partition_point(|&share| share < target);
-            mesh.values[order[at.min(order.len() - 1)]]
+            values[order[at.min(order.len() - 1)]]
         })
         .collect())
 }
