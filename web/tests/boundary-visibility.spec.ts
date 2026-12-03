@@ -34,13 +34,12 @@ function groupIds(
   page: Page,
   kind: "bcGroups" | "loadGroups" | "tieGroups",
 ): Promise<number[]> {
-  return page.evaluate(
-    (k) =>
-      (window as unknown as { __kofemStore: Store }).__kofemStore
-        .getState()
-        [k].map((g) => g.id),
-    kind,
-  );
+  return page.evaluate((k) => {
+    const state = (
+      window as unknown as { __kofemStore: Store }
+    ).__kofemStore.getState();
+    return state[k].map((g) => g.id);
+  }, kind);
 }
 
 // The largest nodal displacement magnitude of the solved model.
