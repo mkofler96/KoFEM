@@ -40,7 +40,7 @@
 }
 
 .collapseBtn:hover {
-  color: #0d1117;
+  color: var(--ink);
   background: #f0f2f5;
 }
 
@@ -95,7 +95,7 @@
 
 .expandBtn:hover {
   background: #ffffff;
-  color: #0d1117;
+  color: var(--ink);
 }
 
 .backdrop {

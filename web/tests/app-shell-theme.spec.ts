@@ -2,10 +2,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { test, expect } from "./coverage";
+import type { Page } from "@playwright/test";
+import { gotoApp } from "./fixtures/app";
 
-// Aborting scripts keeps the app unmounted, so only index.html's inline styles apply (KOF-512).
+// The solver's colour tokens live in one stylesheet that index.html links
+// before the app bundle (KOF-531). Aborting scripts keeps the app unmounted,
+// so only index.html and the stylesheets it links apply (KOF-512).
 
-test("the solver page body is light before the app mounts", async ({
+/** The token's value on :root, resolved to the rgb() form computed styles use. */
+async function resolvedToken(page: Page, name: string): Promise<string> {
+  return page.evaluate((token) => {
+    const value = getComputedStyle(document.documentElement)
+      .getPropertyValue(token)
+      .trim();
+    if (value === "") throw new Error(`${token} is not defined on :root`);
+    const probe = document.createElement("span");
+    probe.style.color = value;
+    document.documentElement.append(probe);
+    const rgb = getComputedStyle(probe).color;
+    probe.remove();
+    return rgb;
+  }, name);
+}
+
+test("the solver page body takes the colour tokens before the app mounts", async ({
   page,
 }) => {
   await page.route("**/*", (route) =>
@@ -24,9 +44,27 @@ test("the solver page body is light before the app mounts", async ({
       fontFamily: style.fontFamily,
     };
   });
-  expect(body.background).toBe("rgb(244, 245, 247)");
-  expect(body.color).toBe("rgb(13, 17, 23)");
+  expect(body.background).toBe(await resolvedToken(page, "--bg"));
+  expect(body.color).toBe(await resolvedToken(page, "--ink"));
   expect(body.fontFamily).toBe(
     '"IBM Plex Sans", "Helvetica Neue", Helvetica, Arial, sans-serif',
+  );
+});
+
+test("the mounted shell takes the same colour tokens as the body", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  const shell = await page.evaluate(() => {
+    const root = document.getElementById("root")?.firstElementChild;
+    if (!root) throw new Error("the app has not mounted a shell in #root");
+    const style = getComputedStyle(root);
+    return { background: style.backgroundColor, color: style.color };
+  });
+  expect(shell.background).toBe(await resolvedToken(page, "--bg"));
+  expect(shell.color).toBe(await resolvedToken(page, "--ink"));
+  // The cookie banner (vite-analytics.ts) reads the public site's name.
+  expect(await resolvedToken(page, "--text")).toBe(
+    await resolvedToken(page, "--ink"),
   );
 });

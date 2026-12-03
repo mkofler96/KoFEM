@@ -40,7 +40,7 @@
 .name {
   font-weight: 600;
   font-size: 14px;
-  color: #0d1117;
+  color: var(--ink);
 }
 
 .crumb {
@@ -89,7 +89,7 @@
 
 .iconBtn:hover {
   background: #f0f2f5;
-  color: #0d1117;
+  color: var(--ink);
 }
 
 /* Dev deployment marker (KOFEM_CHANNEL=dev). */

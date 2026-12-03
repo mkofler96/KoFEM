@@ -51,7 +51,7 @@
   display: block;
   padding: 8px 10px;
   border-radius: 6px;
-  color: #0d1117;
+  color: var(--ink);
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
@@ -95,7 +95,7 @@
   border: 1px solid #d0d7de;
   border-radius: 6px;
   background: #ffffff;
-  color: #0d1117;
+  color: var(--ink);
   font: inherit;
   font-size: 13px;
 }

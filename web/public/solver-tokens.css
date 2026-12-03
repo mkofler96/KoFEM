@@ -1,0 +1,25 @@
+/* The solver app's design tokens (KOF-531): the one copy of its colours,
+   read by web/app/index.html's body before the app mounts and by the app's
+   module CSS afterwards. index.html links this file ahead of the app bundle,
+   so the first paint already has the solver's background and ink. */
+:root {
+  --ink: #0d1117;
+  --text: var(--ink); /* the public site's name, read by the cookie banner */
+  --ink-2: #3a4150;
+  --muted: #646b77;
+  --muted-2: #808792;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #fafbfc;
+  --surface-3: #f0f2f5;
+  --border: #e2e5ea;
+  --border-2: #cdd2d9;
+  --hover: #eef0f4;
+  --accent: #1f5fd0;
+  --accent-soft: #e6edfb;
+  --ok: #15803d;
+  --ok-soft: #d6efdd;
+  --warn: #c2410c;
+  --warn-soft: #fde7d5;
+  --r-md: 6px;
+}

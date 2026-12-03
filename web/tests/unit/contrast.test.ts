@@ -12,17 +12,18 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const components = join(import.meta.dir, "../../src/components");
+const web = join(import.meta.dir, "../..");
 
 const sheets = {
-  panel: "panel/Panel.module.css",
-  tree: "panel/ModelTree.module.css",
-  study: "panel/RefinementStudy.module.css",
-  chart: "viewport/StudyChart.module.css",
-  start: "viewport/StartScreen.module.css",
-  startPanel: "panel/StartPanel.module.css",
-  status: "statusbar/StatusBar.module.css",
-  top: "topbar/TopBar.module.css",
+  tokens: "public/solver-tokens.css",
+  panel: "src/components/panel/Panel.module.css",
+  tree: "src/components/panel/ModelTree.module.css",
+  study: "src/components/panel/RefinementStudy.module.css",
+  chart: "src/components/viewport/StudyChart.module.css",
+  start: "src/components/viewport/StartScreen.module.css",
+  startPanel: "src/components/panel/StartPanel.module.css",
+  status: "src/components/statusbar/StatusBar.module.css",
+  top: "src/components/topbar/TopBar.module.css",
 } as const;
 type Sheet = keyof typeof sheets;
 
@@ -32,7 +33,7 @@ interface Rule {
 }
 
 function parseRules(sheet: Sheet): Rule[] {
-  const css = readFileSync(join(components, sheets[sheet]), "utf8").replace(
+  const css = readFileSync(join(web, sheets[sheet]), "utf8").replace(
     /\/\*[\s\S]*?\*\//g,
     "",
   );
@@ -93,13 +94,13 @@ function declared(sheet: Sheet, selector: string, property: string): string {
 
 const tokens = (() => {
   const values = new Map<string, string>();
-  for (const [name, value] of parseRules("panel")
+  for (const [name, value] of parseRules("tokens")
     .find((rule) => rule.selectors.includes(":root"))
     ?.declarations.entries() ?? []) {
     if (name.startsWith("--")) values.set(name, value);
   }
   if (values.size === 0)
-    throw new Error("Panel.module.css has no :root tokens");
+    throw new Error(`${sheets.tokens} has no :root tokens`);
   return values;
 })();
 

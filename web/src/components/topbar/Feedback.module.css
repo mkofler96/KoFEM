@@ -26,7 +26,7 @@
 
 .trigger:hover {
   background: #f0f2f5;
-  color: #0d1117;
+  color: var(--ink);
 }
 
 .text a {
@@ -42,7 +42,7 @@
   border: 1px solid #e2e5ea;
   border-radius: 10px;
   background: #ffffff;
-  color: #0d1117;
+  color: var(--ink);
   box-shadow: 0 16px 48px rgba(13, 17, 23, 0.2);
   font-family: "IBM Plex Sans", "Helvetica Neue", sans-serif;
 }
@@ -104,7 +104,7 @@
 .previewOn {
   border: 1px solid #1f5fd0;
   background: #f5f8fe;
-  color: #0d1117;
+  color: var(--ink);
 }
 
 .actions {
@@ -177,7 +177,7 @@
 
 .text strong {
   font-weight: 600;
-  color: #0d1117;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
@@ -196,7 +196,7 @@
   border: 1px solid #e2e5ea;
   border-radius: 8px;
   background: #ffffff;
-  color: #0d1117;
+  color: var(--ink);
   font-family: inherit;
   text-align: left;
   cursor: pointer;

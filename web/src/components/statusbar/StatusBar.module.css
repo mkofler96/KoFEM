@@ -79,7 +79,7 @@
 
 .reprBtn:hover:not(:disabled) {
   background: #f0f2f5;
-  color: #0d1117;
+  color: var(--ink);
 }
 
 .reprBtn:disabled {
