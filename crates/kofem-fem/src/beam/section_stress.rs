@@ -16,13 +16,18 @@
 //! * Shear stress from the shear forces, with Pilkey's shear functions Ψ and
 //!   Φ: τ = Vy/Δs·(∇Ψ − ν/2·d) + Vz/Δs·(∇Φ − ν/2·h), Δs = 2(1 + ν)·D.
 //!
+//! The shear-force stresses are those of a force through the shear centre,
+//! while the section forces act about the centroid (the beam axis), so the
+//! torsion term takes the torque about the shear centre:
+//! Ts = T + (yc − ys)·Vz − (zc − zs)·Vy, and the stresses integrate back to
+//! the section forces about the centroid.
+//!
 //! Both shear formulas are those of R. van Leeuwen's *sectionproperties*
 //! (MIT licence), theory pages
 //! <https://sectionproperties.readthedocs.io/en/stable/user_guide/theory.html>
 //! ("Cross-Section Stresses") and `analysis/fea.py` of version 3.10.2,
 //! <https://github.com/robbievanleeuwen/section-properties>, with its x, y
-//! as this module's y, z. As in the beam element, the shear forces act
-//! through the centroid, which is taken as the shear centre.
+//! as this module's y, z.
 //! * von Mises: σv = √(σx² + 3(τxy² + τxz²)), the uniaxial stress plus pure
 //!   shear case of the solid's von Mises stress, so beams and solids share
 //!   one scale.
@@ -200,7 +205,13 @@ impl SectionStress {
         let slope_z = (forces.moment_y * iz + forces.moment_z * iyz) / determinant;
         let normal = forces.axial / properties.area + slope_y * along_y + slope_z * along_z;
 
-        let twist = forces.torque / properties.torsion_constant;
+        // The shear functions carry a shear force through the shear centre,
+        // but the section forces act about the centroid: the shear force's
+        // moment about the shear centre adds to the torque that twists it.
+        let [shear_centre_y, shear_centre_z] = properties.shear_centre;
+        let torque_about_shear_centre = forces.torque + (y0 - shear_centre_y) * forces.shear_z
+            - (z0 - shear_centre_z) * forces.shear_y;
+        let twist = torque_about_shear_centre / properties.torsion_constant;
         let warping = gradient(&properties.warping);
         let mut shear = [
             twist * (warping[0] - along_z),

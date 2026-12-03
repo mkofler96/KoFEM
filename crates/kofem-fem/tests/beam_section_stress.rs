@@ -321,3 +321,113 @@ fn a_point_outside_the_section_is_refused() {
         );
     }
 }
+
+/// Every resultant of the recovered stress over the section, about its
+/// centroid: N, Vy, Vz, T, My, Mz, by the degree-2 triangle rule with interior
+/// points (area coordinates (2/3, 1/6, 1/6) and permutations, weight 1/3),
+/// exact for the quadratic integrands of a straight-sided triangle.
+fn resultants(
+    section: &cross_section_support::Section,
+    stress: &kofem_fem::beam::SectionStress,
+    forces: &SectionForces,
+) -> [f64; 6] {
+    let [y0, z0] = stress.properties().centroid;
+    let mut total = [0.0; 6];
+    for triangle in section.triangles.as_chunks::<3>().0 {
+        let corners = triangle.map(|vertex| {
+            [
+                section.points[2 * vertex as usize],
+                section.points[2 * vertex as usize + 1],
+            ]
+        });
+        let area = 0.5
+            * ((corners[1][0] - corners[0][0]) * (corners[2][1] - corners[0][1])
+                - (corners[2][0] - corners[0][0]) * (corners[1][1] - corners[0][1]))
+                .abs();
+        for heavy in 0..3 {
+            let weights: [f64; 3] = std::array::from_fn(|corner| {
+                if corner == heavy {
+                    2.0 / 3.0
+                } else {
+                    1.0 / 6.0
+                }
+            });
+            let at: [f64; 2] = std::array::from_fn(|axis| {
+                (0..3)
+                    .map(|corner| weights[corner] * corners[corner][axis])
+                    .sum::<f64>()
+                    - [y0, z0][axis]
+            });
+            let point = stress.stress_at(forces, at, 1e-9).expect("inside");
+            let [along_y, along_z] = at;
+            let weight = area / 3.0;
+            total[0] += weight * point.normal;
+            total[1] += weight * point.shear[0];
+            total[2] += weight * point.shear[1];
+            total[3] += weight * (along_y * point.shear[1] - along_z * point.shear[0]);
+            total[4] += weight * along_z * point.normal;
+            total[5] -= weight * along_y * point.normal;
+        }
+    }
+    total
+}
+
+#[test]
+fn the_stress_of_an_unsymmetric_section_integrates_back_to_its_section_forces() {
+    // An equal-leg angle, 12 × 12 with 2 mm legs: its shear centre sits at
+    // the legs' corner, away from the centroid, so a shear force through the
+    // centroid also twists the section about the shear centre.
+    let angle = cross_section_support::cells([0.0, 0.0], 0.5, 24, 24, |along_y, along_z| {
+        along_y < 2.0 || along_z < 2.0
+    });
+    let stress = section_stress(&angle.points, &angle.triangles, POISSON);
+    let cases = [
+        SectionForces {
+            shear_y: 1_000.0,
+            ..NONE
+        },
+        SectionForces {
+            shear_z: -700.0,
+            ..NONE
+        },
+        SectionForces {
+            torque: 5_000.0,
+            ..NONE
+        },
+        SectionForces {
+            axial: 2_000.0,
+            shear_y: 300.0,
+            shear_z: 400.0,
+            torque: -1_500.0,
+            moment_y: 8_000.0,
+            moment_z: -6_000.0,
+        },
+    ];
+    for forces in cases {
+        let expected = [
+            forces.axial,
+            forces.shear_y,
+            forces.shear_z,
+            forces.torque,
+            forces.moment_y,
+            forces.moment_z,
+        ];
+        let measured = resultants(&angle, &stress, &forces);
+        let force_scale = 1_000.0_f64;
+        for (component, name) in ["N", "Vy", "Vz", "T", "My", "Mz"].iter().enumerate() {
+            // Forces against 1000 N, moments against 1000 N times the 12 mm leg.
+            let scale = if (1..3).contains(&component) || component == 0 {
+                force_scale
+            } else {
+                force_scale * 12.0
+            };
+            assert_close(
+                measured[component],
+                expected[component],
+                0.01,
+                scale,
+                &format!("{name} for {forces:?}"),
+            );
+        }
+    }
+}
