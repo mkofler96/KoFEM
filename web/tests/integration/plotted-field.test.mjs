@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The plotted stress fields, averaged to the nodes by the Rust module
-// (nodalAverage, KOF-506): each node takes the mean of the elements at it,
-// weighted by element volume (the corner tetrahedron of a 4- or 10-node
-// tetrahedron, six tetrahedra for a hexahedron, area times thickness for a
-// shell facet), as the safety factor and the percentiles weigh them. The
-// colours, the legend, the probes and the hand check read this one field.
+// The plotted stress fields, recovered at the nodes by the Rust module
+// (KOF-506, KOF-532): each element weighs by its volume (the corner
+// tetrahedron of a 4- or 10-node tetrahedron, six tetrahedra for a
+// hexahedron, area times thickness for a shell facet), as the safety factor
+// and the percentiles weigh them. Von Mises is taken of the recovered stress
+// tensors (KOF-555); a result saved before it carried tensors recovers its
+// element von Mises values instead. The colours, the legend, the probes and
+// the hand check read this one field.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
@@ -90,6 +92,8 @@ const hexes = [
   { id: 2, type: "CHEXA", nodeIds: [9, 10, 11, 12, 1, 2, 3, 4], propertyId: 1 },
 ];
 
+// These results carry von Mises values but no stress tensors, as a file saved
+// before KOF-447 does.
 describe("element volume weights", () => {
   test("10-node tetrahedra weigh by their corner tetrahedron", () => {
     const values = plotted(
@@ -229,7 +233,7 @@ describe("a quadratic-tetrahedron example", () => {
       "top",
     );
     const [row] = safetyFactors(
-      build.result.vonMises,
+      build.result,
       build.nodes,
       build.elements,
       build.properties,
@@ -239,6 +243,7 @@ describe("a quadratic-tetrahedron example", () => {
       `plate-with-hole: plotted max ${range.max} MPa, safety factor max ${row.maxVonMises} MPa`,
     );
     expect(range.max).toBeCloseTo(row.maxVonMises, 9);
+    expect(range.min).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -311,9 +316,32 @@ describe("stress fields averaged to the nodes", () => {
     ]);
   });
 
-  test("von Mises is independent of the surface", () => {
+  test("von Mises is the worse surface's, whichever surface is chosen", () => {
+    // Taken of the tensors recovered at each node (two facets are too few
+    // for a fit, so the nodes they share take their mean), not of the
+    // result's per-facet von Mises values.
+    const vonMises = ([xx, yy, zz, xy, yz, zx]) =>
+      Math.sqrt(
+        0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) +
+          3 * (xy ** 2 + yz ** 2 + zx ** 2),
+      );
+    const top = [
+      [11, 0, -1, 0, 0, 0],
+      [21, 0, -1.5, 0, 0, 0],
+      [21, 0, -1.5, 0, 0, 0],
+      [31, 0, -2, 0, 0, 0],
+    ];
+    const bottom = [
+      [0, -1, 0, -2, 0, 0],
+      [0, -2, 0, -3, 0, 0],
+      [0, -2, 0, -3, 0, 0],
+      [0, -3, 0, -4, 0, 0],
+    ];
+    const expected = top.map((t, i) =>
+      Math.max(vonMises(t), vonMises(bottom[i])),
+    );
     for (const surface of ["top", "middle", "bottom"])
-      expectClose(field("Von Mises stress", surface), [1, 1.5, 1.5, 2]);
+      expectClose(field("Von Mises stress", surface), expected);
   });
 
   test("a probe reads the component at its point", () => {

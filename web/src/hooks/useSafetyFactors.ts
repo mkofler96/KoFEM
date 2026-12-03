@@ -34,6 +34,7 @@ export function useSafetyFactors(): SafetyReadings | null {
   const properties = useModelStore((s) => s.properties);
   const materials = useModelStore((s) => s.materials);
   const vonMises = useModelStore((s) => s.result?.vonMises);
+  const stress = useModelStore((s) => s.result?.stress);
   const run = useModelStore((s) => s.result?.run);
   const locale = useLocale();
   return useMemo((): SafetyReadings | null => {
@@ -43,7 +44,7 @@ export function useSafetyFactors(): SafetyReadings | null {
     try {
       const solved = safetyModel(run, properties, materials);
       const rows = safetyFactors(
-        vonMises,
+        { vonMises, stress },
         nodes,
         elements,
         solved.properties,
@@ -70,6 +71,7 @@ export function useSafetyFactors(): SafetyReadings | null {
     properties,
     materials,
     vonMises,
+    stress,
     run,
     locale,
   ]);

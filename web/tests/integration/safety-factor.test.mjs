@@ -41,6 +41,10 @@ const tet = (id, nodeIds, propertyId) => ({
   propertyId,
 });
 
+// A result saved before it carried stress tensors (KOF-447): one von Mises
+// value per element.
+const saved = (values) => ({ vonMises: Float64Array.from(values) });
+
 describe("safetyFactors", () => {
   test("averages each body's stress over its own elements", () => {
     const elements = [tet(1, [1, 2, 3, 4], 1), tet(2, [1, 3, 2, 5], 2)];
@@ -48,13 +52,10 @@ describe("safetyFactors", () => {
       { id: 1, materialId: 1 },
       { id: 2, materialId: 2 },
     ];
-    const rows = safetyFactors(
-      Float64Array.from([100, 50]),
-      nodes,
-      elements,
-      properties,
-      [material(1, 250), material(2, 500)],
-    );
+    const rows = safetyFactors(saved([100, 50]), nodes, elements, properties, [
+      material(1, 250),
+      material(2, 500),
+    ]);
     const expected = [
       { propertyId: 1, materialId: 1, yieldStrength: 250, stress: 100 },
       { propertyId: 2, materialId: 2, yieldStrength: 500, stress: 50 },
@@ -77,7 +78,7 @@ describe("safetyFactors", () => {
       { id: 2, materialId: 1 },
     ];
     const [row, ...rest] = safetyFactors(
-      Float64Array.from([100, 50]),
+      saved([100, 50]),
       nodes,
       elements,
       properties,
@@ -91,11 +92,36 @@ describe("safetyFactors", () => {
     expect(row.p99Factor).toBe(300 / row.p99VonMises);
   });
 
+  test("a result with stress tensors reads their recovered von Mises stress", () => {
+    // σxx 100 at every corner of the first tetrahedron, a compression of 50
+    // in the second: von Mises 100 and 50, as the plot takes them (KOF-555).
+    const elements = [tet(1, [1, 2, 3, 4], 1), tet(2, [1, 3, 2, 5], 2)];
+    const tensors = Float64Array.from(
+      [100, -50].flatMap((sxx) =>
+        Array.from({ length: 4 }, () => [sxx, 0, 0, 0, 0, 0]).flat(),
+      ),
+    );
+    const rows = safetyFactors(
+      { stress: { top: tensors, middle: tensors, bottom: tensors } },
+      nodes,
+      elements,
+      [
+        { id: 1, materialId: 1 },
+        { id: 2, materialId: 2 },
+      ],
+      [material(1, 250), material(2, 500)],
+    );
+    expect(rows.map((row) => row.maxVonMises)).toEqual([
+      expect.closeTo(100, 9),
+      expect.closeTo(50, 9),
+    ]);
+  });
+
   test("refuses a von Mises field of another mesh", () => {
     const elements = [tet(1, [1, 2, 3, 4], 1)];
     expect(() =>
       safetyFactors(
-        Float64Array.from([100, 50]),
+        saved([100, 50]),
         nodes,
         elements,
         [{ id: 1, materialId: 1 }],
