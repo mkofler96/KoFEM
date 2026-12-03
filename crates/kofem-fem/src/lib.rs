@@ -93,7 +93,8 @@ pub use field_peak::{
     Selection,
 };
 pub use field_statistics::{
-    grouped_element_statistics, nodal_percentiles, ElementMesh, GroupStatistics, StatisticsMesh,
+    grouped_element_statistics, nodal_percentiles, nodal_volume_shares, weighted_percentiles,
+    ElementMesh, GroupStatistics, StatisticsMesh,
 };
 pub use incomplete_cholesky::IncompleteCholesky;
 pub use interface_split::{split_interfaces, surface_owners, InterfaceSplit, InterfaceSplitError};

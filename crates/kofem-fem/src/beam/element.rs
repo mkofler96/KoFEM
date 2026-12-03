@@ -201,7 +201,7 @@ pub fn beam_axes(
 }
 
 /// [`beam_axes`] of an element [`check_axis`] has passed.
-fn checked_axes(
+pub(crate) fn checked_axes(
     ends: [[f64; 3]; 2],
     section_y: [f64; 3],
     principal: PrincipalAxes,
