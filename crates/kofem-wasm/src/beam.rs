@@ -112,7 +112,7 @@ impl BeamModel {
     }
 }
 
-fn parse_sections(sections: &[f64]) -> Result<Vec<BeamSection>, JsError> {
+pub(crate) fn parse_sections(sections: &[f64]) -> Result<Vec<BeamSection>, JsError> {
     if !sections.len().is_multiple_of(SECTION_STRIDE) {
         return Err(JsError::new(&format!(
             "sections has {} values; expected {SECTION_STRIDE} per section (A, Iy, Iz, Iyz, J, \

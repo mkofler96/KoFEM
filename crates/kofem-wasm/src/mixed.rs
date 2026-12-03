@@ -4,16 +4,21 @@
 //! Browser bindings for the mixed solid + shell solve
 //! (`kofem_fem::prepare_mixed_static`): linear tets and Kirchhoff shell facets
 //! over one node pool, joined by couplings — the engine's `solve_coupled`.
+//! The same model takes beam elements instead of shell facets
+//! (`kofem_fem::prepare_beam_solid_static`), each beam end joined to a solid
+//! face by a distributing coupling from its end node.
 
+use kofem_fem::beam::{assemble_beam_stiffness, BeamMesh};
 use kofem_fem::shell::SHELL_NODE_DOFS;
 use kofem_fem::{
-    assemble_shell_stiffness, assemble_stiffness, corner_stress_tensors, prepare_mixed_static,
-    shell_corner_stress_tensors, shell_von_mises, summarize_reactions, von_mises, AmgSettings,
-    AppliedPreconditioner, CsrMatrix, MixedPreconditioner, PcgRun, PreconditionerChoice,
-    PreparedMixed, ShellMesh, ShellPart, StoppingRule, TetMesh,
+    assemble_shell_stiffness, assemble_stiffness, corner_stress_tensors, prepare_beam_solid_static,
+    prepare_mixed_static, shell_corner_stress_tensors, shell_von_mises, summarize_reactions,
+    von_mises, AmgSettings, AppliedPreconditioner, BeamPart, CsrMatrix, MixedPreconditioner,
+    PcgRun, PreconditionerChoice, PreparedMixed, ShellMesh, ShellPart, StoppingRule, TetMesh,
 };
 use wasm_bindgen::prelude::*;
 
+use crate::beam::parse_sections;
 use crate::stiffness::Loan;
 use crate::{
     flatten_reactions, parse_materials, shell_surface, to_js, Couplings, ElasticSolution,
@@ -21,13 +26,16 @@ use crate::{
 };
 
 /// A validated mixed model: linear tets and, when there are any, Kirchhoff
-/// shell facets (OPT drilling membrane + DKT bending) over the same vertices.
+/// shell facets (OPT drilling membrane + DKT bending) or two-node Timoshenko
+/// beams over the same vertices.
 #[wasm_bindgen]
 pub struct MixedModel {
     pub(crate) solid: TetMesh,
     pub(crate) shell: Option<ShellMesh>,
+    beam: Option<BeamMesh>,
     solid_stiffness: Option<CsrMatrix>,
-    shell_stiffness: Option<CsrMatrix>,
+    /// The shell or beam stiffness (6 per vertex).
+    rotating_stiffness: Option<CsrMatrix>,
 }
 
 #[wasm_bindgen]
@@ -86,9 +94,59 @@ impl MixedModel {
         Ok(MixedModel {
             solid,
             shell,
+            beam: None,
             solid_stiffness: None,
-            shell_stiffness: None,
+            rotating_stiffness: None,
         })
+    }
+
+    /// Add two-node Timoshenko beam elements over the model's vertices, as
+    /// `BeamModel` takes them: `elements` two vertex indices each,
+    /// `section_y` x,y,z per element (its section's y axis), `sections` seven
+    /// values per section (A, Iy, Iz, Iyz, J, shear area along principal axes
+    /// 1 and 2), `section_of_element` and `material_of_element` indices into
+    /// `sections` and `materials` ((E, ν) pairs). A beam end joins a solid
+    /// face through a distributing coupling over the face whose reference
+    /// node is the end node. Call before `assemble`.
+    ///
+    /// # Errors
+    /// A model with shell facets (a beam joined to a shell is not modelled),
+    /// beams added twice, or the first malformed array, index, element,
+    /// section or material.
+    #[wasm_bindgen(js_name = addBeams)]
+    pub fn add_beams(
+        &mut self,
+        elements: &[u32],
+        section_y: &[f64],
+        sections: &[f64],
+        section_of_element: &[u32],
+        material_of_element: &[u32],
+        materials: &[f64],
+    ) -> Result<(), JsError> {
+        if self.shell.is_some() {
+            return Err(JsError::new(
+                "beams cannot join a model with shell facets: a beam joined to a shell is not \
+                 modelled",
+            ));
+        }
+        if self.beam.is_some() {
+            return Err(JsError::new("the model's beams were added already"));
+        }
+        let vertices = self.solid.node_coordinates().as_flattened().to_vec();
+        let mesh = BeamMesh::new(
+            &vertices,
+            elements,
+            section_y,
+            section_of_element,
+            parse_sections(sections)?,
+            material_of_element,
+            parse_materials(materials)?,
+        )
+        .map_err(|error| to_js(&error))?;
+        self.beam = Some(mesh);
+        self.solid_stiffness = None;
+        self.rotating_stiffness = None;
+        Ok(())
     }
 
     /// Six DOFs per vertex: u, v, w, θx, θy, θz.
@@ -104,21 +162,25 @@ impl MixedModel {
         self.solid.vertex_count()
     }
 
-    /// Assemble the solid and shell stiffness matrices; returns their total
-    /// non-zero count.
+    /// Assemble the solid and the shell or beam stiffness matrices; returns
+    /// their total non-zero count.
     pub fn assemble(&mut self) -> usize {
         let solid = assemble_stiffness(&self.solid);
-        let shell = self.shell.as_ref().map(assemble_shell_stiffness);
-        let nnz = solid.nnz() + shell.as_ref().map_or(0, CsrMatrix::nnz);
+        let rotating = match (&self.shell, &self.beam) {
+            (Some(mesh), _) => Some(assemble_shell_stiffness(mesh)),
+            (None, Some(mesh)) => Some(assemble_beam_stiffness(mesh)),
+            (None, None) => None,
+        };
+        let nnz = solid.nnz() + rotating.as_ref().map_or(0, CsrMatrix::nnz);
         self.solid_stiffness = Some(solid);
-        self.shell_stiffness = shell;
+        self.rotating_stiffness = rotating;
         nnz
     }
 
     /// Set up one load case as a run the caller advances in steps. DOFs are
     /// 6·vertex + component; `forces` holds forces and moments, 6 per
-    /// vertex. A rotation is fixed, prescribed or loaded on a shell node or
-    /// coupling reference point only. `preconditioner`: `"amg"`
+    /// vertex. A rotation is fixed, prescribed or loaded on a shell or beam
+    /// node or a coupling reference point only. `preconditioner`: `"amg"`
     /// (smoothed-aggregation multigrid), `"incomplete-cholesky"` (IC(0), the
     /// engine's choice, with symmetric Gauss–Seidel if it cannot factor) or
     /// `"gauss-seidel"`. The run stops on ‖f − K·u‖/‖f‖ ≤
@@ -157,30 +219,52 @@ impl MixedModel {
                 )))
             }
         };
-        let shell = match (&self.shell, &self.shell_stiffness) {
-            (Some(mesh), Some(stiffness)) => Some(ShellPart { mesh, stiffness }),
-            (None, _) => None,
-            (Some(_), None) => {
-                return Err(JsError::new(
-                    "assemble() must be called before startSolve()",
-                ))
-            }
+        let rotating = if self.shell.is_some() || self.beam.is_some() {
+            Some(
+                self.rotating_stiffness
+                    .as_ref()
+                    .ok_or_else(|| JsError::new("assemble() must be called before startSolve()"))?,
+            )
+        } else {
+            None
+        };
+        let prepared = match (&self.shell, &self.beam, rotating) {
+            (Some(mesh), _, Some(stiffness)) => prepare_mixed_static(
+                &self.solid,
+                solid_stiffness,
+                Some(ShellPart { mesh, stiffness }),
+                &couplings.couplings,
+                fixed_dofs,
+                fixed_values,
+                forces,
+                choice,
+            ),
+            (None, Some(mesh), Some(stiffness)) => prepare_beam_solid_static(
+                &self.solid,
+                solid_stiffness,
+                BeamPart { mesh, stiffness },
+                &couplings.couplings,
+                fixed_dofs,
+                fixed_values,
+                forces,
+                choice,
+            ),
+            _ => prepare_mixed_static(
+                &self.solid,
+                solid_stiffness,
+                None,
+                &couplings.couplings,
+                fixed_dofs,
+                fixed_values,
+                forces,
+                choice,
+            ),
         };
         let PreparedMixed {
             mut prepared,
             reduction,
             preconditioner: applied,
-        } = prepare_mixed_static(
-            &self.solid,
-            solid_stiffness,
-            shell,
-            &couplings.couplings,
-            fixed_dofs,
-            fixed_values,
-            forces,
-            choice,
-        )
-        .map_err(|error| to_js(&error))?;
+        } = prepared.map_err(|error| to_js(&error))?;
         let run = PcgRun::start(
             prepared.system.as_mut(),
             &prepared.rhs,
@@ -236,7 +320,7 @@ impl MixedModel {
         let reactions = reduction
             .mixed_reactions(
                 solid,
-                self.shell_stiffness.as_ref(),
+                self.rotating_stiffness.as_ref(),
                 &solution.full_dofs,
                 forces,
             )
