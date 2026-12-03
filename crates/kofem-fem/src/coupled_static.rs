@@ -792,6 +792,25 @@ fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemE
                 elements_at[node].len()
             ));
         };
+        // CouplingConstraints::build checks these too, but only after this
+        // check reads the coupling.
+        if let Some(&coupled) = coupling
+            .nodes
+            .iter()
+            .find(|&&coupled| coupled >= points.len())
+        {
+            return fail(format!(
+                "coupled node {coupled} is out of range (the model has {} nodes)",
+                points.len()
+            ));
+        }
+        if !coupling.weights.is_empty() && coupling.weights.len() != coupling.nodes.len() {
+            return fail(format!(
+                "{} weights for {} coupled nodes",
+                coupling.weights.len(),
+                coupling.nodes.len()
+            ));
+        }
         let [first, second] = beam.ends(element);
         let axis = sub(second, first);
         let axis = axis.map(|component| component / dot(axis, axis).sqrt());

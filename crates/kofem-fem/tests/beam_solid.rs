@@ -544,3 +544,16 @@ fn a_joint_at_a_node_inside_the_beam_is_refused() {
     let reason = refusal(&model);
     assert!(reason.contains("end"), "{reason}");
 }
+
+#[test]
+fn a_malformed_beam_joint_is_refused_not_a_panic() {
+    let mut model = BeamSolid::cantilever(ElementOrder::Linear);
+    let nodes = model.mesh.node_count();
+    // A coupled node out of range, then weights that do not match the nodes.
+    model.couplings[0].nodes.push(nodes);
+    assert!(refusal(&model).contains("out of range"));
+    model.couplings[0].nodes.pop();
+    model.couplings[0].kind = CouplingKind::Distributing;
+    model.couplings[0].weights = vec![1.0];
+    assert!(refusal(&model).contains("weights"));
+}
