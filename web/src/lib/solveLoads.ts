@@ -44,7 +44,7 @@ export function distributeSurfaceLoad(
   at: (nodeId: number) => ShellNodalLoad,
   // The end face of the beam ending at a node; undefined where none does.
   // Omitted: the model has no beams.
-  beamEndOf: (nodeId: number) => BeamEndFace | undefined = () => undefined,
+  beamEndOf?: (nodeId: number) => BeamEndFace | undefined,
 ): void {
   if (sl.faces.length === 0)
     throw new Error("surface load: selection contains no faces or edges");
@@ -52,7 +52,7 @@ export function distributeSurfaceLoad(
   const scaleOf = new Map(sl.faces.map((f, i) => [f, scales[i]]));
   const ends = sl.faces.filter((f) => f.length === 1);
   for (const [nodeId] of ends)
-    if (beamEndOf(nodeId) === undefined)
+    if (beamEndOf?.(nodeId) === undefined)
       throw new Error(
         `surface load: a one-node face must be a beam end face, but node ${nodeId} is no beam end`,
       );
@@ -67,7 +67,7 @@ export function distributeSurfaceLoad(
   // Area-weighted winding normal: |areaNormal| = A, direction from winding;
   // on a beam end face, out of the beam.
   const areaNormal = (f: number[]): [number, number, number] => {
-    const end = f.length === 1 ? beamEndOf(f[0]) : undefined;
+    const end = f.length === 1 ? beamEndOf?.(f[0]) : undefined;
     if (end !== undefined) {
       const scale = (scaleOf.get(f) as number) * end.area;
       return [

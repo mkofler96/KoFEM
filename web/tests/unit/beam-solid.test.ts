@@ -220,7 +220,11 @@ test("a force over a beam end face and a solid face is shared by area", () => {
     force: [0, 0, 150],
   });
   expect(forces.get(7)?.[2]).toBeCloseTo(100, 10);
-  const solid = [1, 2, 3].reduce((sum, id) => sum + forces.get(id)![2], 0);
+  const solid = [1, 2, 3].reduce((sum, id) => {
+    const force = forces.get(id);
+    if (force === undefined) throw new Error(`node ${id} got no force`);
+    return sum + force[2];
+  }, 0);
   expect(solid).toBeCloseTo(50, 10);
 });
 
