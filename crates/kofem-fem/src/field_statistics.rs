@@ -233,7 +233,6 @@ pub fn nodal_percentiles(
     mesh: &StatisticsMesh<'_>,
     quantiles: &[f64],
 ) -> Result<Vec<f64>, FemError> {
-    check_quantiles(quantiles)?;
     let weights = nodal_volume_shares(&mesh.elements())?;
     weighted_percentiles(mesh.values, &weights, quantiles)
 }

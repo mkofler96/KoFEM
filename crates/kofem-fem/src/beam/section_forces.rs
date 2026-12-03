@@ -15,11 +15,9 @@
 //! the element is exact and its section forces vary linearly between its
 //! ends (N, V and T constant, M linear).
 
-use crate::beam::element::checked_axes;
-use crate::beam::element::checked_stiffness;
+use crate::beam::element::{checked_stiffness, section_frame};
 use crate::beam::mesh::BeamMesh;
 use crate::beam::solve::{assemble_beam_stiffness, BEAM_NODE_DOFS};
-use crate::beam::PrincipalAxes;
 use crate::error::FemError;
 use crate::reactions::{nodal_residual, summarize_reactions, ReactionSummary};
 
@@ -77,13 +75,7 @@ impl SectionForces {
 
 /// The axes of `element` as rows: the beam axis x, the section's y and z.
 pub(crate) fn section_axes(mesh: &BeamMesh, element: usize) -> [[f64; 3]; 3] {
-    // The section's own axes are its principal axes turned back by their
-    // angle, so a zero angle gives (x, y, z).
-    let unturned = PrincipalAxes {
-        angle: 0.0,
-        ..mesh.section(element).principal()
-    };
-    checked_axes(mesh.ends(element), mesh.section_y(element), unturned)
+    section_frame(mesh.ends(element), mesh.section_y(element))
 }
 
 /// The section forces at end 0 and end 1 of every element of `mesh` from

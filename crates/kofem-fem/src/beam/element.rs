@@ -200,15 +200,23 @@ pub fn beam_axes(
     Ok(checked_axes(ends, section_y, principal))
 }
 
-/// [`beam_axes`] of an element [`check_axis`] has passed.
-pub(crate) fn checked_axes(
+/// The element's beam axis x and its section's y and z axes as rows, in
+/// model coordinates, for an element [`check_axis`] has passed: y is
+/// `section_y` without its part along x, and z = x × y.
+pub(crate) fn section_frame(ends: [[f64; 3]; 2], section_y: [f64; 3]) -> [[f64; 3]; 3] {
+    let axis = normalized(sub(ends[1], ends[0]));
+    let along_y = normalized(sub(section_y, scaled(axis, dot(section_y, axis))));
+    [axis, along_y, cross(axis, along_y)]
+}
+
+/// [`beam_axes`] of an element [`check_axis`] has passed: its
+/// [`section_frame`] turned about x by the principal angle.
+fn checked_axes(
     ends: [[f64; 3]; 2],
     section_y: [f64; 3],
     principal: PrincipalAxes,
 ) -> [[f64; 3]; 3] {
-    let axis = normalized(sub(ends[1], ends[0]));
-    let along_y = normalized(sub(section_y, scaled(axis, dot(section_y, axis))));
-    let along_z = cross(axis, along_y);
+    let [axis, along_y, along_z] = section_frame(ends, section_y);
     let (sin, cos) = principal.angle.sin_cos();
     let first: [f64; 3] = std::array::from_fn(|index| cos * along_y[index] + sin * along_z[index]);
     let second = cross(axis, first);

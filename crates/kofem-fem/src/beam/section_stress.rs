@@ -40,7 +40,7 @@ use crate::beam::section_forces::SectionForces;
 use crate::beam::section_mesh::CrossSectionMesh;
 use crate::beam::SecondMoments;
 use crate::cg::CgSettings;
-use crate::count::{count_as_f64, index_as_u32};
+use crate::count::{count_as_f64, floor_index, index_as_u32};
 use crate::error::FemError;
 
 /// The stress at a point of a beam: σx along the beam axis and the shear
@@ -382,16 +382,7 @@ impl Grid {
     /// The bucket along `axis` that holds `value`, the nearest edge bucket
     /// for a value off the grid.
     fn index(&self, value: f64, axis: usize) -> usize {
-        let cells = ((value - self.origin[axis]) / self.cell[axis])
-            .floor()
-            .clamp(0.0, count_as_f64(self.side - 1));
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped to 0..side − 1 above, a whole number that fits usize"
-        )]
-        let bucket = cells as usize;
-        bucket
+        floor_index((value - self.origin[axis]) / self.cell[axis], self.side - 1)
     }
 
     /// The buckets that the box from `lower` to `upper` overlaps, limited to

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The one place a count of things becomes a float, and an index a `u32`.
+//! The one place a count of things becomes a float, an index a `u32`, and a
+//! float a bounded index.
 
 /// `count` as an `f64`, for averaging divisors, shares and ratios of counts,
 /// and for counts and indices carried in a float array.
@@ -33,4 +34,24 @@ pub fn count_as_f64(count: usize) -> f64 {
 pub fn index_as_u32(index: usize) -> u32 {
     u32::try_from(index)
         .unwrap_or_else(|_| unreachable!("index {index} is past the mesh caps, which fit in u32"))
+}
+
+/// The index `floor(value)`, limited to `0..=max`: the cell of a uniform grid
+/// that holds `value` measured in cells, the nearest end cell for a value
+/// off the grid.
+///
+/// # Panics
+/// For a `value` that is not finite: a coordinate of a validated mesh always
+/// is, so such a value is a bug upstream, not a cell.
+#[must_use]
+pub fn floor_index(value: f64, max: usize) -> usize {
+    assert!(value.is_finite(), "the grid position {value} is not finite");
+    let bounded = value.floor().clamp(0.0, count_as_f64(max));
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a whole number clamped to 0..=max above, so it fits usize exactly"
+    )]
+    let index = bounded as usize;
+    index
 }

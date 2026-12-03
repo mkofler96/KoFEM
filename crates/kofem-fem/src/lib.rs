@@ -77,7 +77,7 @@ pub use cg::{solve_pcg, solve_pcg_with, CgOutcome, CgSettings, PcgRun, PcgStatus
 pub use constraints::{
     apply_dirichlet, eliminate_dirichlet, holding_unused_nodes, Dirichlet, EliminatedEntries,
 };
-pub use count::{count_as_f64, index_as_u32};
+pub use count::{count_as_f64, floor_index, index_as_u32};
 pub use coupled_static::{
     constrained_reduction, prepare_constrained_static, prepare_coupled_static,
     prepare_mixed_static, solve_coupled_static, solve_mixed_static, AppliedPreconditioner,
