@@ -9,7 +9,10 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
-import { meshBodyStatistics } from "../../src/lib/meshStatistics.ts";
+import {
+  meshBodyStatistics,
+  meshMeanEdgeLength,
+} from "../../src/lib/meshStatistics.ts";
 
 beforeAll(async () => {
   await loadFem();
@@ -120,5 +123,41 @@ describe("meshBodyStatistics", () => {
         [STEEL],
       ),
     ).toThrow(/thickness/);
+  });
+});
+
+// The one element size of a whole mesh, which the refinement study fits its
+// levels against (KOF-564): every distinct edge once, whichever bodies share it.
+describe("meshMeanEdgeLength", () => {
+  const properties = [
+    { id: 1, materialId: 1 },
+    { id: 2, materialId: 1, thickness: 2 },
+  ];
+
+  test("is a single body's mean edge", () => {
+    expect(meshMeanEdgeLength(nodes, [tet(1)], properties)).toBeCloseTo(
+      tetEdge,
+      12,
+    );
+  });
+
+  test("counts the edges of every body, a shared edge once", () => {
+    // The facet lies on the tetrahedron's face 10-11-12: its three edges are
+    // edges of the tetrahedron, so the mesh still has the tetrahedron's six.
+    const onFace = { ...facet(2), nodeIds: [10, 11, 12] };
+    expect(meshMeanEdgeLength(nodes, [tet(1), onFace], properties)).toBeCloseTo(
+      tetEdge,
+      12,
+    );
+    // Apart, the facet adds edges of 1, 1 and √2.
+    expect(
+      meshMeanEdgeLength(nodes, [tet(1), facet(2)], properties),
+    ).toBeCloseTo((3 + 3 * Math.SQRT2 + 2 + Math.SQRT2) / 9, 12);
+  });
+
+  test("refuses a mesh without elements", () => {
+    expect(() => meshMeanEdgeLength(nodes, [], properties)).toThrow(
+      /no elements/,
+    );
   });
 });

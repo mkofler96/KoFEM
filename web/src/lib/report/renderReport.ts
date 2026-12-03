@@ -700,7 +700,11 @@ function refinementSection(
         });
   const charts = block(
     `${heading(text.refinement)}<figure><div class="pair">${displacement}${stress}</div>${numbering.figure(
-      `${tex(text.refinementCaption)} <span class="${study.converged ? "ok" : "bad"}">${escapeHtml(study.verdict)}</span>`,
+      `${tex(text.refinementCaption)} <span class="${study.converged ? "ok" : "bad"}">${escapeHtml(study.verdict)}</span>${
+        study.observedOrder === null || study.extrapolated === null
+          ? ""
+          : `. ${tex(text.refinementFit(texNumber(study.observedOrder, 3), sig5(study.extrapolated)))}`
+      }`,
     )}</figure>`,
   );
   const rows = levels.map((level, k) => {
@@ -718,19 +722,21 @@ function refinementSection(
     const cells = [
       math(String(k + 1)),
       math(texNumber(level.sizes.max, 3)),
+      math(texNumber(level.meanEdgeLength, 3)),
       math(count(level.elements)),
       math(count(level.nodes)),
       math(sig5(level.maxDisplacement)),
       change,
       level.maxVonMises === null ? "–" : math(sig4(level.maxVonMises)),
     ];
-    return `<tr data-testid="report-refinement-level" data-elements="${level.elements}" data-max-displacement="${level.maxDisplacement}">${cells
+    return `<tr data-testid="report-refinement-level" data-elements="${level.elements}" data-mean-edge="${level.meanEdgeLength}" data-max-displacement="${level.maxDisplacement}">${cells
       .map((c) => `<td class="n">${c}</td>`)
       .join("")}</tr>`;
   });
   const heads = [
     text.level,
     `${text.maxSize} (mm)`,
+    `${text.meanEdge} (mm)`,
     text.elements,
     text.nodes,
     "Max $|U|$ (mm)",

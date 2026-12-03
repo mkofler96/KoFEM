@@ -19,6 +19,7 @@ import type {
   RefinementStudyRun,
 } from "../store/studySlice";
 import {
+  assessConvergence,
   levelSizes,
   checkLevelDisplacement,
   checkLevelMaterials,
@@ -45,6 +46,9 @@ import { intlTag, tr, useLocale } from "../i18n/useLocale";
 import { studiesMessages } from "../i18n/messages/studies";
 import { planeMessages } from "../i18n/messages/plane";
 import { planeBodies } from "../lib/planeModel";
+import { meshMeanEdgeLength } from "../lib/meshStatistics";
+import { extrapolateZeroSize } from "../lib/zeroSizeExtrapolation";
+import { loadFemModule } from "../lib/femModule";
 
 type StudySource = Pick<
   ModelState,
@@ -207,6 +211,7 @@ function levelMetrics(s: ModelState, sizes: MeshSizes): StudyLevel {
   );
   return {
     sizes,
+    meanEdgeLength: meshMeanEdgeLength(s.nodes, s.elements, s.properties),
     nodes: s.nodes.length,
     elements: s.elements.length,
     maxDisplacement: disp.max,
@@ -321,6 +326,7 @@ export function useRefinementStudy() {
       phase: null,
       plannedSizes: plannedMaxSizes(base, settings),
       levels: [],
+      assessment: null,
       snapshots: [],
       fingerprint,
       stopNote: null,
@@ -336,6 +342,8 @@ export function useRefinementStudy() {
     get().showRefinementResult();
     s0.setRunning(true);
     try {
+      // Each level's mean edge length and the verdict's fit are Rust.
+      await loadFemModule();
       for (let k = 0; k < settings.levels; k++) {
         const sizes = levelSizes(base, k, settings.ratio);
         const text = tr(studiesMessages);
@@ -409,8 +417,17 @@ export function useRefinementStudy() {
         assertUnchanged();
         const level = levelMetrics(get(), sizes);
         checkLevelDisplacement(level.maxDisplacement, sizes.max);
+        const levels = [...current.levels, level];
         publish({
-          levels: [...current.levels, level],
+          levels,
+          assessment:
+            levels.length < 2
+              ? null
+              : assessConvergence(
+                  levels,
+                  settings.tolerance,
+                  extrapolateZeroSize,
+                ),
           snapshots: [...current.snapshots, levelSnapshot(get())],
         });
       }

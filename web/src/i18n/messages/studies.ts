@@ -307,6 +307,14 @@ export const studiesMessages = defineMessages({
     es: (count: string) => `${count} elementos`,
     pt: (count: string) => `${count} elementos`,
   },
+  meanEdge: {
+    en: (size: string) => `mean edge ${size} mm`,
+    de: (size: string) => `mittl. Kante ${size} mm`,
+    fr: (size: string) => `arête moyenne ${size} mm`,
+    it: (size: string) => `lato medio ${size} mm`,
+    es: (size: string) => `arista media ${size} mm`,
+    pt: (size: string) => `aresta média ${size} mm`,
+  },
   currentMesh: {
     en: " · current mesh",
     de: " · aktuelles Netz",
@@ -457,6 +465,14 @@ export const studiesMessages = defineMessages({
       `No convergió: max |U| aún a ${error} (objetivo ${target} %)`,
     pt: (error: string, target: string) =>
       `Não convergiu: max |U| ainda a ${error} (meta ${target} %)`,
+  },
+  notAsymptotic: {
+    en: "Not converged: max |U| is not yet in the asymptotic range, so its error cannot be estimated",
+    de: "Nicht konvergiert: max |U| ist noch nicht im asymptotischen Bereich, sein Fehler lässt sich nicht schätzen",
+    fr: "Non convergé : max |U| n'est pas encore dans le domaine asymptotique, son erreur ne peut être estimée",
+    it: "Non a convergenza: max |U| non è ancora nel campo asintotico, il suo errore non è stimabile",
+    es: "No convergió: max |U| aún no está en el rango asintótico, su error no se puede estimar",
+    pt: "Não convergiu: max |U| ainda não está na faixa assintótica, seu erro não pode ser estimado",
   },
   noGeometry: {
     en: "The study re-meshes the geometry, and this model has none (an opened analysis keeps only its mesh). Re-import the STEP file to run it.",

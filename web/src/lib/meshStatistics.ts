@@ -44,16 +44,22 @@ function densityOf(
 // The mesh stores corners only; the solver adds the quadratic nodes.
 const CORNERS = { CTETRA: 4, CHEXA: 8, CTRIA3: 3, CPLANE3: 3 } as const;
 
-/**
- * The mean element edge length, volume and mass of every body with elements,
- * in body id order.
- */
-export function meshBodyStatistics(
+// The elements packed for the Rust module, tetrahedra, hexahedra, then
+// facets, with the CAD solid of each element in that order.
+interface PackedMesh {
+  points: Float64Array;
+  tets: Uint32Array;
+  hexes: Uint32Array;
+  facets: Uint32Array;
+  thicknesses: Float64Array;
+  bodies: number[];
+}
+
+function packMesh(
   nodes: readonly Node[],
   elements: readonly Element[],
   properties: readonly Property[],
-  materials: readonly Material[],
-): BodyMeshStatistics[] {
+): PackedMesh {
   const text = tr(meshMessages);
   const index = new Map<number, number>();
   const points = new Float64Array(nodes.length * 3);
@@ -109,6 +115,47 @@ export function meshBodyStatistics(
       thicknesses.push(thickness);
     }
   }
+  return {
+    points,
+    tets: Uint32Array.from(tets),
+    hexes: Uint32Array.from(hexes),
+    facets: Uint32Array.from(facets),
+    thicknesses: Float64Array.from(thicknesses),
+    bodies: [...tetBodies, ...hexBodies, ...facetBodies],
+  };
+}
+
+function rustStatistics(
+  mesh: PackedMesh,
+  bodies: Uint32Array,
+  densityBodies: number[],
+  densities: number[],
+) {
+  return rustBodyStatistics(
+    mesh.points,
+    mesh.tets,
+    CORNERS.CTETRA,
+    mesh.hexes,
+    CORNERS.CHEXA,
+    mesh.facets,
+    mesh.thicknesses,
+    bodies,
+    Uint32Array.from(densityBodies),
+    Float64Array.from(densities),
+  );
+}
+
+/**
+ * The mean element edge length, volume and mass of every body with elements,
+ * in body id order.
+ */
+export function meshBodyStatistics(
+  nodes: readonly Node[],
+  elements: readonly Element[],
+  properties: readonly Property[],
+  materials: readonly Material[],
+): BodyMeshStatistics[] {
+  const mesh = packMesh(nodes, elements, properties);
   const densityBodies: number[] = [];
   const densities: number[] = [];
   for (const property of properties) {
@@ -118,17 +165,11 @@ export function meshBodyStatistics(
     densityBodies.push(property.id);
     densities.push(density);
   }
-  const stats = rustBodyStatistics(
-    points,
-    Uint32Array.from(tets),
-    CORNERS.CTETRA,
-    Uint32Array.from(hexes),
-    CORNERS.CHEXA,
-    Uint32Array.from(facets),
-    Float64Array.from(thicknesses),
-    Uint32Array.from([...tetBodies, ...hexBodies, ...facetBodies]),
-    Uint32Array.from(densityBodies),
-    Float64Array.from(densities),
+  const stats = rustStatistics(
+    mesh,
+    Uint32Array.from(mesh.bodies),
+    densityBodies,
+    densities,
   );
   try {
     return Array.from({ length: stats.count }, (_, i) => ({
@@ -137,6 +178,33 @@ export function meshBodyStatistics(
       volume: stats.volume(i),
       mass: stats.mass(i) ?? null,
     }));
+  } finally {
+    stats.free();
+  }
+}
+
+/**
+ * The mean length of the whole mesh's distinct element edges (mm): the one
+ * element size of a mesh, as the refinement study measures its levels
+ * (KOF-564). The statistics of the mesh taken as one group, so an edge two
+ * bodies share counts once.
+ */
+export function meshMeanEdgeLength(
+  nodes: readonly Node[],
+  elements: readonly Element[],
+  properties: readonly Property[],
+): number {
+  if (elements.length === 0)
+    throw new Error(tr(meshMessages).statisticsNoElements);
+  const mesh = packMesh(nodes, elements, properties);
+  const stats = rustStatistics(
+    mesh,
+    new Uint32Array(mesh.bodies.length),
+    [],
+    [],
+  );
+  try {
+    return stats.meanEdgeLength(0);
   } finally {
     stats.free();
   }

@@ -1164,6 +1164,14 @@ export const meshMessages = defineMessages({
     pt: (element: number, type: string, count: number, corners: number) =>
       `o elemento ${type} ${element} tem ${count} nós; a malha guarda seus ${corners} vértices`,
   },
+  statisticsNoElements: {
+    en: "the mesh has no elements, so it has no element size",
+    de: "das Netz hat keine Elemente und daher keine Elementgröße",
+    fr: "le maillage n'a pas d'éléments, donc pas de taille d'élément",
+    it: "la mesh non ha elementi, quindi nessuna dimensione degli elementi",
+    es: "la malla no tiene elementos, así que no tiene tamaño de elemento",
+    pt: "a malha não tem elementos, logo não tem tamanho de elemento",
+  },
   statisticsNoThickness: {
     en: (element: number) =>
       `shell element ${element} has no thickness, so its volume is unknown`,

@@ -20,6 +20,10 @@ import type {
   SolveRun,
 } from "../../src/store/modelStore";
 import type { RefinementStudyRun } from "../../src/store/studySlice";
+import {
+  assessConvergence,
+  type Extrapolator,
+} from "../../src/lib/refinementStudy";
 import type { DensityResult } from "../../src/store/topOptSlice";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -544,38 +548,65 @@ describe("the printed report", () => {
     expect(html).toContain("Body 1 · Steel, 250 MPa");
   });
 
-  test("a refinement study adds its charts, verdict and levels", () => {
-    const study: RefinementStudyRun = {
+  // The levels as a study stores them, with its verdict from a stand-in for
+  // the Rust fit (web/tests/integration/refinement-extrapolation.test.mjs runs
+  // the real one).
+  function refinementRun(extrapolate: Extrapolator): RefinementStudyRun {
+    const levels = [
+      [11.2, 6.42, 38899, 1.9013, 59.01],
+      [7.92, 4.71, 125483, 1.9113, 66.3],
+      [5.6, 3.95, 302114, 1.9118, 68.1],
+    ].map(([max, meanEdgeLength, elements, maxDisplacement, maxVonMises]) => ({
+      sizes: { max, min: max / 10, regions: {}, faces: {} },
+      meanEdgeLength,
+      nodes: Math.round(elements / 5),
+      elements,
+      maxDisplacement,
+      maxVonMises,
+    }));
+    const settings = { levels: 3, ratio: Math.SQRT2, tolerance: 0.02 };
+    return {
       status: "done",
-      settings: { levels: 2, ratio: Math.SQRT2, tolerance: 0.02 },
+      settings,
       step: null,
       phase: null,
-      plannedSizes: [11.2, 7.92],
-      levels: [
-        {
-          sizes: { max: 11.2, min: 1.12, regions: {} },
-          nodes: 8494,
-          elements: 38899,
-          maxDisplacement: 1.9113,
-          maxVonMises: 59.01,
-        },
-        {
-          sizes: { max: 7.92, min: 0.79, regions: {} },
-          nodes: 24923,
-          elements: 125483,
-          maxDisplacement: 1.9118,
-          maxVonMises: 66.3,
-        },
-      ],
+      plannedSizes: levels.map((l) => l.sizes.max),
+      levels,
+      assessment: assessConvergence(levels, settings.tolerance, extrapolate),
       snapshots: [],
       fingerprint: "",
+      stopNote: null,
       error: null,
-    } as unknown as RefinementStudyRun;
+    };
+  }
+
+  test("a refinement study adds its charts, verdict and levels", () => {
+    const study = refinementRun(() => ({ limit: 1.9121, order: 2.04 }));
     const html = renderReport(buildReport({ ...base(), refinement: study }));
     expect(html).toContain('data-testid="report-refinement"');
     expect((html.match(/<svg class="chart/g) ?? []).length).toBe(2);
     expect(html).toContain('data-elements="125483"');
     expect(html).toContain("Converged");
+    expect(html).toContain("Observed order");
+  });
+
+  // KOF-564: the levels' sizes as measured, next to the sizes they asked for.
+  test("the refinement levels list each level's measured mean edge", () => {
+    const study = refinementRun(() => ({ limit: 1.9121, order: 2.04 }));
+    const html = renderReport(buildReport({ ...base(), refinement: study }));
+    expect(html).toContain("Mean edge");
+    for (const h of [6.42, 4.71, 3.95])
+      expect(html).toContain(`data-mean-edge="${h}"`);
+  });
+
+  test("levels outside the asymptotic range are reported so, never converged", () => {
+    const study = refinementRun(() => {
+      throw new Error("not monotonic");
+    });
+    const html = renderReport(buildReport({ ...base(), refinement: study }));
+    expect(html).toContain("not yet in the asymptotic range");
+    expect(html).not.toContain("Converged");
+    expect(html).not.toContain("Observed order");
   });
 
   test("a topology optimization adds its charts, density figure and settings", () => {

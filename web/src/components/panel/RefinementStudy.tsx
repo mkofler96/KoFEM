@@ -3,7 +3,6 @@
 
 import type { ReactNode } from "react";
 import {
-  assessConvergence,
   REFINEMENT_RATIOS,
   ratioLabel,
   sizeLabel,
@@ -250,6 +249,7 @@ function LevelRow({
       data-elements={level.elements}
       data-nodes={level.nodes}
       data-max-displacement={level.maxDisplacement}
+      data-mean-edge={level.meanEdgeLength}
       aria-current={shown}
       disabled={locked}
       title={locked ? undefined : text.openLevel}
@@ -258,7 +258,8 @@ function LevelRow({
       <span className={own.rowMain}>
         {size}
         <span className={own.rowSub}>
-          {text.elements(level.elements.toLocaleString(intl))}
+          {text.elements(level.elements.toLocaleString(intl))} ·{" "}
+          {text.meanEdge(sizeLabel(level.meanEdgeLength))}
           {current && !shown && text.currentMesh}
         </span>
       </span>
@@ -287,9 +288,11 @@ export function RefinementResult({ run }: { run: RefinementStudyRun }) {
   const stale = useModelStore(
     (s) => run.status !== "running" && studyFingerprint(s) !== run.fingerprint,
   );
-  const done = run.status === "done" && run.levels.length >= 2;
-  const assessment = done ? assessConvergence(run.levels, run.settings) : null;
-  const line = done ? verdictLine(run.levels, run.settings) : null;
+  const assessment = run.status === "done" ? run.assessment : null;
+  const line =
+    assessment === null
+      ? null
+      : verdictLine(assessment, run.settings.tolerance);
 
   return (
     <div className={own.result}>
@@ -305,6 +308,8 @@ export function RefinementResult({ run }: { run: RefinementStudyRun }) {
         <div
           className={line.converged ? own.converged : own.notConverged}
           data-testid="refinement-study-verdict"
+          data-method={assessment?.method}
+          title={assessment?.refusal ?? undefined}
         >
           {line.text}
         </div>
