@@ -94,24 +94,6 @@ export function noHiddenBoundary(): HiddenBoundary {
   return { bc: [], load: [], tie: [], contact: [], coupling: [] };
 }
 
-export function boundaryHidden(
-  s: { hiddenBoundary: HiddenBoundary },
-  kind: DrawnBoundaryKind,
-  id: number,
-): boolean {
-  return s.hiddenBoundary[kind].includes(id);
-}
-
-// The groups of one kind the viewport draws: those not hidden.
-export function shownGroups<G extends { id: number }>(
-  groups: readonly G[],
-  hiddenIds: readonly number[],
-): G[] {
-  return hiddenIds.length === 0
-    ? [...groups]
-    : groups.filter((g) => !hiddenIds.includes(g.id));
-}
-
 // The id of the one reactions output a model has.
 export const REACTIONS_ITEM_ID = 1;
 
@@ -313,10 +295,8 @@ export interface ViewSlice {
   // control and not drawn at all.
   highlightBodyId: number | null;
   hiddenBodyIds: number[];
-  // Supports, loads, ties, contacts and couplings toggled off via their eye
-  // (KOF-539): not drawn in the viewport, and solved all the same. Transient
-  // like hiddenBodyIds; a new model starts with every one shown. Group ids
-  // only grow within a model, so a deleted group's id is never taken over.
+  // Display only (KOF-539). A deleted group's id needs no cleanup: group ids
+  // only grow within a model, so no new group takes it over.
   hiddenBoundary: HiddenBoundary;
   // The body-to-body interface whose row the pointer rests on (transient): its
   // shared faces are drawn on top of the geometry view, like a hovered body.

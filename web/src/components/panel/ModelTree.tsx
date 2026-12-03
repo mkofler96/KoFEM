@@ -6,7 +6,6 @@ import { useModelStore } from "../../store/modelStore";
 import {
   ADD_REFINEMENT,
   addSelection,
-  boundaryHidden,
   isDrawnBoundaryKind,
   type AddKind,
   type TreeGroup,
@@ -313,12 +312,21 @@ export function ModelTree() {
                   const kind = item.kind;
                   const drawnBoundary = isDrawnBoundaryKind(kind);
                   const hidden = drawnBoundary
-                    ? boundaryHidden({ hiddenBoundary }, kind, item.id)
+                    ? hiddenBoundary[kind].includes(item.id)
                     : isBody && solids.every((s) => hiddenBodyIds.includes(s));
                   // Suppressed: as good as deleted, so no eye — it is brought
                   // back from its panel (Suppressed), not shown.
                   const suppressed =
                     isBody && solids.every((s) => suppressedIds.has(s));
+                  // What the row's eye toggles; null: the row has no eye.
+                  const onToggleVisibility = drawnBoundary
+                    ? () => toggleBoundaryVisibility(kind, item.id)
+                    : isBody && !suppressed
+                      ? () =>
+                          solids.length === 1
+                            ? toggleBodyVisibility(solids[0])
+                            : setBodiesHidden(solids, !hidden)
+                      : null;
                   return entry({
                     key: `${item.kind}:${item.id}`,
                     rowClass: isDeletable(item.kind)
@@ -368,26 +376,12 @@ export function ModelTree() {
                             }
                           />
                         )}
-                        {drawnBoundary && (
+                        {onToggleVisibility && (
                           <EyeButton
                             testId={`tree-eye-${kind}-${item.id}`}
                             label={item.label}
                             hidden={hidden}
-                            onClick={() =>
-                              toggleBoundaryVisibility(kind, item.id)
-                            }
-                          />
-                        )}
-                        {isBody && !suppressed && (
-                          <EyeButton
-                            testId={`tree-eye-${kind}-${item.id}`}
-                            label={item.label}
-                            hidden={hidden}
-                            onClick={() =>
-                              solids.length === 1
-                                ? toggleBodyVisibility(solids[0])
-                                : setBodiesHidden(solids, !hidden)
-                            }
+                            onClick={onToggleVisibility}
                           />
                         )}
                       </>

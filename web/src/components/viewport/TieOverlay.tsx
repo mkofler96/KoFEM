@@ -10,7 +10,7 @@
 
 import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
-import { shownGroups } from "../../store/viewSlice";
+import { useShownGroups } from "../../hooks/useShownGroups";
 import { useTiePairs } from "../../hooks/useTiePairs";
 import { buildFacePositions } from "./useMeshTopology";
 import type { MeshTopology } from "./useMeshTopology";
@@ -27,25 +27,18 @@ interface TieOverlayProps {
 }
 
 export function TieOverlay({ topology, showResult }: TieOverlayProps) {
-  const allTieGroups = useModelStore((s) => s.tieGroups);
-  const hiddenIds = useModelStore((s) => s.hiddenBoundary.tie);
+  const tieGroups = useShownGroups("tie");
   const pickMode = useModelStore((s) => s.pickMode);
   const tieDraft = useModelStore((s) => s.tieDraft);
   const { links } = useTiePairs();
-  const tieGroups = useMemo(
-    () => shownGroups(allTieGroups, hiddenIds),
-    [allTieGroups, hiddenIds],
-  );
-  // The links of the ties on screen; links is in tie-group order.
   const { tiePairs, tieConstraints } = useMemo(() => {
-    const shown = links.filter(
-      (_, index) => !hiddenIds.includes(allTieGroups[index].id),
-    );
+    const shownIds = new Set(tieGroups.map((group) => group.id));
+    const shown = links.filter((link) => shownIds.has(link.tieId));
     return {
-      tiePairs: shown.flatMap((l) => l.pairs),
-      tieConstraints: shown.flatMap((l) => l.constraints),
+      tiePairs: shown.flatMap((link) => link.pairs),
+      tieConstraints: shown.flatMap((link) => link.constraints),
     };
-  }, [links, allTieGroups, hiddenIds]);
+  }, [links, tieGroups]);
   const { nodeMap, modelSize, boundaryMeshTopo } = topology;
 
   // Tie face highlights — the two surfaces of every committed connection, side

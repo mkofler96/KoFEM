@@ -9,6 +9,14 @@ import { tieConstraints } from "../lib/tieConstraints";
 import type { TieConstraint } from "../lib/tieConstraints";
 import { useLocale } from "../i18n/useLocale";
 
+// `links[i]` is what tie group i joins; both functions list theirs group by
+// group, `nPaired` of each report counting them.
+export interface TieLinks {
+  tieId: number;
+  pairs: TiePair[];
+  constraints: TieConstraint[];
+}
+
 // What the model's tie connections join: the node pairs the node-merge ties
 // weld, the nodes the constraint ties tie to the opposite surface, and what
 // each connection found (`reports`, one per tie group, in order). Derived
@@ -20,20 +28,7 @@ import { useLocale } from "../i18n/useLocale";
 // them by dual mortar integrals in the Rust module, which the main thread
 // does not load, and may leave out a node at the ragged edge of a partial
 // contact (the solve log says how many it tied).
-//
-// `links` holds what each connection joins, in tie-group order, so the
-// viewport can leave out a hidden tie's links (KOF-539) while every link is
-// still found with all connections present, as the solve finds it. Both
-// functions list their pairs and constraints connection by connection, and
-// each report counts its connection's (nPaired).
-export interface TieLinks {
-  pairs: TiePair[];
-  constraints: TieConstraint[];
-}
-
 export function useTiePairs(): {
-  pairs: TiePair[];
-  constraints: TieConstraint[];
   reports: TieReport[];
   links: TieLinks[];
 } {
@@ -64,12 +59,14 @@ export function useTiePairs(): {
     let constraintStart = 0;
     const reports: TieReport[] = [];
     const links: TieLinks[] = [];
-    for (const merge of isMerge) {
+    isMerge.forEach((merge, index) => {
+      const tieId = tieGroups[index].id;
       if (merge) {
         const report = merged.reports[nextMerged++];
         reports.push(report);
         const end = pairStart + report.nPaired;
         links.push({
+          tieId,
           pairs: merged.pairs.slice(pairStart, end),
           constraints: [],
         });
@@ -79,12 +76,13 @@ export function useTiePairs(): {
         reports.push(report);
         const end = constraintStart + report.nPaired;
         links.push({
+          tieId,
           pairs: [],
           constraints: constrained.constraints.slice(constraintStart, end),
         });
         constraintStart = end;
       }
-    }
+    });
     if (
       pairStart !== merged.pairs.length ||
       constraintStart !== constrained.constraints.length
@@ -92,11 +90,6 @@ export function useTiePairs(): {
       throw new Error(
         "useTiePairs: the tie reports do not count every tied node",
       );
-    return {
-      pairs: merged.pairs,
-      constraints: constrained.constraints,
-      reports,
-      links,
-    };
+    return { reports, links };
   }, [nodes, elements, tieGroups, locale]);
 }

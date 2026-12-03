@@ -9,7 +9,7 @@
 
 import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
-import { shownGroups } from "../../store/viewSlice";
+import { useShownGroups } from "../../hooks/useShownGroups";
 import type { BcFaceEntry } from "../../store/modelStore";
 import type { BoundaryMeshTopo, Vec3 } from "../../lib/facePick";
 import { buildEdgePositions, buildFacePositions } from "./useMeshTopology";
@@ -84,17 +84,8 @@ export function BcFaceHighlights({
   showResult,
 }: BcFaceHighlightsProps) {
   const pickTargetGroupId = useModelStore((s) => s.pickTargetGroupId);
-  const allBcGroups = useModelStore((s) => s.bcGroups);
-  const allLoadGroups = useModelStore((s) => s.loadGroups);
-  const hidden = useModelStore((s) => s.hiddenBoundary);
-  const bcGroups = useMemo(
-    () => shownGroups(allBcGroups, hidden.bc),
-    [allBcGroups, hidden.bc],
-  );
-  const loadGroups = useMemo(
-    () => shownGroups(allLoadGroups, hidden.load),
-    [allLoadGroups, hidden.load],
-  );
+  const bcGroups = useShownGroups("bc");
+  const loadGroups = useShownGroups("load");
   const treeTarget = useModelStore((s) => s.treeSelection.target);
   const openBcId =
     treeTarget.type === "item" && treeTarget.kind === "bc"

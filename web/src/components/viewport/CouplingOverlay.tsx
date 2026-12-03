@@ -9,7 +9,7 @@
 
 import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
-import { shownGroups } from "../../store/viewSlice";
+import { useShownGroups } from "../../hooks/useShownGroups";
 import { useReferencePointPick } from "./useFacePick";
 import { buildFacePositions } from "./useMeshTopology";
 import type { MeshTopology } from "./useMeshTopology";
@@ -35,12 +35,7 @@ export function CouplingOverlay({
 }: CouplingOverlayProps) {
   const selectedFace = useModelStore((s) => s.selectedFace);
   const pendingFaces = useModelStore((s) => s.pendingFaces);
-  const allCouplingGroups = useModelStore((s) => s.couplingGroups);
-  const hiddenIds = useModelStore((s) => s.hiddenBoundary.coupling);
-  const couplingGroups = useMemo(
-    () => shownGroups(allCouplingGroups, hiddenIds),
-    [allCouplingGroups, hiddenIds],
-  );
+  const couplingGroups = useShownGroups("coupling");
   const couplingDraft = useModelStore((s) => s.couplingDraft);
   // Set only while a BC or load is being picked in point mode — see
   // useReferencePointPick. When it is, the markers are click targets and are

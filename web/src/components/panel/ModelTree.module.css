@@ -177,6 +177,9 @@
 
 /* Entry row: the entry button, optionally followed by a control (an eye). */
 .entryRow {
+  --eye-size: 24px;
+  --eye-gap: 2px;
+  --cross-inset: 3px;
   display: flex;
   align-items: center;
 }
@@ -187,11 +190,11 @@
 
 .eye {
   flex-shrink: 0;
-  width: 24px;
-  height: 24px;
+  width: var(--eye-size);
+  height: var(--eye-size);
   display: grid;
   place-items: center;
-  margin-left: 2px;
+  margin-left: var(--eye-gap);
   padding: 0;
   border: none;
   border-radius: 5px;
@@ -292,7 +295,7 @@
 .rowDelete {
   position: absolute;
   top: 50%;
-  right: 3px;
+  right: var(--cross-inset);
   transform: translateY(-50%);
   width: 20px;
   height: 20px;
@@ -321,9 +324,8 @@
   color: var(--warn);
 }
 
-/* A boundary row ends in its eye; the cross sits just before it. */
 .rowWithEye .rowDelete {
-  right: 29px;
+  right: calc(var(--eye-size) + var(--eye-gap) + var(--cross-inset));
 }
 
 @media (hover: none) {
@@ -331,13 +333,7 @@
     opacity: 1;
   }
 
-  /* A finger-sized eye on a touch screen. */
-  .eye {
-    width: 32px;
-    height: 32px;
-  }
-
-  .rowWithEye .rowDelete {
-    right: 37px;
+  .entryRow {
+    --eye-size: 32px;
   }
 }

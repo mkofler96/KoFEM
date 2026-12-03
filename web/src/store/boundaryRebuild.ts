@@ -61,7 +61,9 @@ export interface SurfaceLoad {
   areaScales?: number[];
 }
 
-export function rebuildConstraints(bcGroups: NamedBcGroup[]): Constraint[] {
+export function rebuildConstraints(
+  bcGroups: readonly NamedBcGroup[],
+): Constraint[] {
   const result: Constraint[] = [];
   bcGroups.forEach((g, group) => {
     for (const f of g.faces)

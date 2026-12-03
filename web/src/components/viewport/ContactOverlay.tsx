@@ -7,7 +7,7 @@
 
 import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
-import { shownGroups } from "../../store/viewSlice";
+import { useShownGroups } from "../../hooks/useShownGroups";
 import { buildFacePositions } from "./useMeshTopology";
 import type { MeshTopology } from "./useMeshTopology";
 import { FaceOverlay } from "./FaceOverlay";
@@ -23,12 +23,7 @@ interface ContactOverlayProps {
 }
 
 export function ContactOverlay({ topology, showResult }: ContactOverlayProps) {
-  const allContactGroups = useModelStore((s) => s.contactGroups);
-  const hiddenIds = useModelStore((s) => s.hiddenBoundary.contact);
-  const contactGroups = useMemo(
-    () => shownGroups(allContactGroups, hiddenIds),
-    [allContactGroups, hiddenIds],
-  );
+  const contactGroups = useShownGroups("contact");
   const pickMode = useModelStore((s) => s.pickMode);
   const tieDraft = useModelStore((s) => s.tieDraft);
   const { nodeMap, boundaryMeshTopo } = topology;

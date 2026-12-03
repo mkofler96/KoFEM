@@ -9,28 +9,10 @@
 import { useMemo } from "react";
 import { Quaternion, Vector3 } from "three";
 import { useModelStore } from "../../store/modelStore";
-import type { Constraint } from "../../store/boundaryRebuild";
-import type { NamedBcGroup } from "../../store/boundaryGroups";
+import { rebuildConstraints } from "../../store/boundaryRebuild";
+import { useShownGroups } from "../../hooks/useShownGroups";
 import type { MeshTopology } from "./useMeshTopology";
 import { modelCentroid, nodePosition } from "./bcOverlayShared";
-
-// The constraints of the supports on screen. A constraint names its support
-// by index (Constraint.group); a node of a shown support keeps its cone even
-// when a hidden one holds it too.
-function shownConstraints(
-  constraints: readonly Constraint[],
-  bcGroups: readonly NamedBcGroup[],
-  hiddenIds: readonly number[],
-): readonly Constraint[] {
-  if (hiddenIds.length === 0) return constraints;
-  return constraints.filter((c) => {
-    if (c.group === undefined)
-      throw new Error(
-        `support marker: the constraint on node ${c.nodeId} names no support`,
-      );
-    return !hiddenIds.includes(bcGroups[c.group].id);
-  });
-}
 
 interface BcNodeMarkersProps {
   topology: MeshTopology;
@@ -39,13 +21,11 @@ interface BcNodeMarkersProps {
 
 export function BcNodeMarkers({ topology, showResult }: BcNodeMarkersProps) {
   const nodes = useModelStore((s) => s.nodes);
-  const allConstraints = useModelStore((s) => s.constraints);
-  const bcGroups = useModelStore((s) => s.bcGroups);
-  const hiddenIds = useModelStore((s) => s.hiddenBoundary.bc);
-  const constraints = useMemo(
-    () => shownConstraints(allConstraints, bcGroups, hiddenIds),
-    [allConstraints, bcGroups, hiddenIds],
-  );
+  // The constraints of the supports on screen, built the way the store
+  // builds the solve's, so a node of a shown support keeps its cone even when
+  // a hidden one holds it too.
+  const bcGroups = useShownGroups("bc");
+  const constraints = useMemo(() => rebuildConstraints(bcGroups), [bcGroups]);
   const { nodeMap, modelSize, boundaryQuadFaceIds, boundaryTriFaceIds } =
     topology;
 

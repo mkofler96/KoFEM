@@ -11,8 +11,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
-const { DRAWN_BOUNDARY_KINDS, boundaryHidden } =
-  await import("../../src/store/viewSlice");
+const { DRAWN_BOUNDARY_KINDS } = await import("../../src/store/viewSlice");
 const { solvePayload } = await import("../../src/lib/solve/payload");
 const { serializeAnalysis, parseAnalysisFile } =
   await import("../../src/lib/analysisFile");
@@ -50,16 +49,16 @@ describe("hiding a boundary condition row (KOF-539)", () => {
 
   test("a model starts with every row shown", () => {
     for (const kind of DRAWN_BOUNDARY_KINDS)
-      expect(boundaryHidden(state(), kind, 1)).toBe(false);
+      expect(state().hiddenBoundary[kind].includes(1)).toBe(false);
   });
 
   test("the eye hides only its own row, and a second click shows it", () => {
     state().toggleBoundaryVisibility("load", 1);
-    expect(boundaryHidden(state(), "load", 1)).toBe(true);
+    expect(state().hiddenBoundary["load"].includes(1)).toBe(true);
     // Support 1 shares the id, not the row.
-    expect(boundaryHidden(state(), "bc", 1)).toBe(false);
+    expect(state().hiddenBoundary["bc"].includes(1)).toBe(false);
     state().toggleBoundaryVisibility("load", 1);
-    expect(boundaryHidden(state(), "load", 1)).toBe(false);
+    expect(state().hiddenBoundary["load"].includes(1)).toBe(false);
   });
 
   test("the solve receives every support and load, hidden or not", () => {
@@ -89,13 +88,13 @@ describe("hiding a boundary condition row (KOF-539)", () => {
     state().toggleBoundaryVisibility("bc", 1);
     state().toggleBoundaryVisibility("load", 1);
     state().loadAnalysis(file);
-    expect(boundaryHidden(state(), "bc", 1)).toBe(false);
-    expect(boundaryHidden(state(), "load", 1)).toBe(false);
+    expect(state().hiddenBoundary["bc"].includes(1)).toBe(false);
+    expect(state().hiddenBoundary["load"].includes(1)).toBe(false);
   });
 
   test("a new analysis starts with every row shown", () => {
     state().toggleBoundaryVisibility("tie", 3);
     state().reset();
-    expect(boundaryHidden(state(), "tie", 3)).toBe(false);
+    expect(state().hiddenBoundary["tie"].includes(3)).toBe(false);
   });
 });
