@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use crate::beam::element::{length, BeamSection};
+use crate::beam::element::{beam_error, check_axis, BeamSection};
 use crate::error::FemError;
 use crate::material::Isotropic;
-use crate::mesh::{cross, dot, sub};
 
 /// Largest vertex count whose beam DOF numbers (6·vertex + component) fit in
 /// `u32`, the index type of the sparse matrix columns and of the JS interface.
@@ -24,29 +23,6 @@ pub struct BeamMesh {
     material_of_element: Vec<u32>,
     materials: Vec<Isotropic>,
     used: Vec<bool>,
-}
-
-fn beam_error(reason: String) -> FemError {
-    FemError::Beam { reason }
-}
-
-/// Whether `element` has length and its section's y `direction` leaves its
-/// axis by a relative margin, so the section's orientation does not hang on
-/// rounding.
-fn check_axis(element: usize, ends: [[f64; 3]; 2], direction: [f64; 3]) -> Result<(), FemError> {
-    let span = length(ends);
-    // The coordinates are finite, so the length is a number.
-    if span <= 0.0 {
-        return Err(beam_error(format!("element {element} has zero length")));
-    }
-    let across = cross(sub(ends[1], ends[0]), direction);
-    if dot(across, across).sqrt() <= 1e-6 * span * dot(direction, direction).sqrt() {
-        return Err(beam_error(format!(
-            "element {element}: the section's y direction {direction:?} lies along the beam \
-             axis, so it does not orient the section"
-        )));
-    }
-    Ok(())
 }
 
 impl BeamMesh {
@@ -125,7 +101,7 @@ impl BeamMesh {
                 }
             }
             check_axis(
-                element,
+                &format!("element {element}"),
                 ids.map(|vertex| points[vertex as usize]),
                 directions[element],
             )?;

@@ -144,11 +144,64 @@ impl BeamSection {
 /// DOFs of one element: six per node, u, v, w, θx, θy, θz.
 pub const BEAM_ELEMENT_DOFS: usize = 12;
 
+pub(crate) fn beam_error(reason: String) -> FemError {
+    FemError::Beam { reason }
+}
+
+/// Whether the element `name` has length and its section's y `direction`
+/// leaves its axis by a relative margin, so the section's orientation does
+/// not hang on rounding.
+///
+/// # Errors
+/// [`FemError::Beam`] for an element of zero length or a `direction` along
+/// its axis.
+pub(crate) fn check_axis(
+    name: &str,
+    ends: [[f64; 3]; 2],
+    direction: [f64; 3],
+) -> Result<(), FemError> {
+    if let Some(&value) = ends
+        .iter()
+        .flatten()
+        .chain(&direction)
+        .find(|value| !value.is_finite())
+    {
+        return Err(FemError::NonFinite {
+            what: "a beam end coordinate or section direction",
+            value,
+        });
+    }
+    let span = length(ends);
+    if span <= 0.0 {
+        return Err(beam_error(format!("{name} has zero length")));
+    }
+    let across = cross(sub(ends[1], ends[0]), direction);
+    if dot(across, across).sqrt() <= 1e-6 * span * dot(direction, direction).sqrt() {
+        return Err(beam_error(format!(
+            "{name}: the section's y direction {direction:?} lies along the beam axis, so it \
+             does not orient the section"
+        )));
+    }
+    Ok(())
+}
+
 /// The element's axes as rows: the beam axis x and the principal axes 1 and
-/// 2 of its section, in model coordinates. `section_y` must not be parallel
-/// to the axis ([`crate::beam::BeamMesh`] checks it).
-#[must_use]
+/// 2 of its section, in model coordinates.
+///
+/// # Errors
+/// As [`check_axis`]: an element of zero length or a `section_y` along its
+/// axis.
 pub fn beam_axes(
+    ends: [[f64; 3]; 2],
+    section_y: [f64; 3],
+    principal: PrincipalAxes,
+) -> Result<[[f64; 3]; 3], FemError> {
+    check_axis("the beam element", ends, section_y)?;
+    Ok(checked_axes(ends, section_y, principal))
+}
+
+/// [`beam_axes`] of an element [`check_axis`] has passed.
+fn checked_axes(
     ends: [[f64; 3]; 2],
     section_y: [f64; 3],
     principal: PrincipalAxes,
@@ -157,21 +210,35 @@ pub fn beam_axes(
     let along_y = normalized(sub(section_y, scaled(axis, dot(section_y, axis))));
     let along_z = cross(axis, along_y);
     let (sin, cos) = principal.angle.sin_cos();
-    let first = std::array::from_fn(|index| cos * along_y[index] + sin * along_z[index]);
+    let first: [f64; 3] = std::array::from_fn(|index| cos * along_y[index] + sin * along_z[index]);
     let second = cross(axis, first);
     [axis, first, second]
 }
 
 /// The 12 × 12 stiffness matrix of a beam element in model coordinates, DOF
 /// order u, v, w, θx, θy, θz of end 0, then of end 1.
-#[must_use]
+///
+/// # Errors
+/// As [`beam_axes`].
 pub fn beam_stiffness(
     ends: [[f64; 3]; 2],
     section_y: [f64; 3],
     section: &BeamSection,
     material: &Isotropic,
+) -> Result<[[f64; BEAM_ELEMENT_DOFS]; BEAM_ELEMENT_DOFS], FemError> {
+    check_axis("the beam element", ends, section_y)?;
+    Ok(checked_stiffness(ends, section_y, section, material))
+}
+
+/// [`beam_stiffness`] of an element [`check_axis`] has passed, as every
+/// element of a [`crate::beam::BeamMesh`] has.
+pub(crate) fn checked_stiffness(
+    ends: [[f64; 3]; 2],
+    section_y: [f64; 3],
+    section: &BeamSection,
+    material: &Isotropic,
 ) -> [[f64; BEAM_ELEMENT_DOFS]; BEAM_ELEMENT_DOFS] {
-    let axes = beam_axes(ends, section_y, section.principal);
+    let axes = checked_axes(ends, section_y, section.principal);
     let local = local_stiffness(length(ends), section, material);
     // K = Tᵀ·k·T with T = diag(R, R, R, R), R the axes as rows: every 3 × 3
     // block is Rᵀ·k_block·R.
@@ -204,7 +271,7 @@ fn local_stiffness(
     material: &Isotropic,
 ) -> [[f64; BEAM_ELEMENT_DOFS]; BEAM_ELEMENT_DOFS] {
     let young = material.young();
-    let shear_modulus = young / (2.0 * (1.0 + material.poisson()));
+    let (_, shear_modulus) = material.lame();
     let mut stiffness = [[0.0; BEAM_ELEMENT_DOFS]; BEAM_ELEMENT_DOFS];
     let mut add_pair = |first: usize, value: f64| {
         let second = first + 6;
@@ -258,7 +325,7 @@ fn bending_plane(flexural: f64, phi: f64, length: f64) -> [[f64; 4]; 4] {
     .map(|row| row.map(|value| scale * value))
 }
 
-pub(crate) fn length(ends: [[f64; 3]; 2]) -> f64 {
+fn length(ends: [[f64; 3]; 2]) -> f64 {
     let span = sub(ends[1], ends[0]);
     dot(span, span).sqrt()
 }

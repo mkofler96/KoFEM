@@ -3,11 +3,12 @@
 
 //! Linear-elastic finite elements for KoFEM: linear and quadratic tetrahedra
 //! and hexahedra, Kirchhoff shell facets, plane stress and plane strain
-//! triangles, two-node Timoshenko beams and their cross-section properties, sparse assembly, Dirichlet elimination,
-//! surface-to-point couplings, constraint ties with dual mortar weights, a
-//! preconditioned conjugate-gradient solve, a Newton driver for nonlinear
-//! solves (frictionless contact, and a compressible Neo-Hookean solid for
-//! large deformation) and SIMP topology optimization.
+//! triangles, two-node Timoshenko beams and their cross-section properties,
+//! sparse assembly, Dirichlet elimination, surface-to-point couplings,
+//! constraint ties with dual mortar weights, a preconditioned
+//! conjugate-gradient solve, a Newton driver for nonlinear solves
+//! (frictionless contact, and a compressible Neo-Hookean solid for large
+//! deformation) and SIMP topology optimization.
 //! Pure Rust with no I/O or clock, so the same code runs natively under
 //! `cargo test` and in the browser through `kofem-wasm`.
 //!

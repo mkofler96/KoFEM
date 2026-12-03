@@ -8,7 +8,7 @@
 //! refusal.
 
 use crate::assembly::{neighbours_of, scatter};
-use crate::beam::element::{beam_stiffness, BEAM_ELEMENT_DOFS};
+use crate::beam::element::checked_stiffness;
 use crate::beam::mesh::BeamMesh;
 use crate::cg::{solve_pcg_with, CgSettings};
 use crate::constraints::{holding_unused_nodes, Dirichlet};
@@ -29,20 +29,18 @@ pub fn assemble_beam_stiffness(mesh: &BeamMesh) -> CsrMatrix {
     });
     let mut matrix = CsrMatrix::from_node_blocks(&neighbours, BEAM_NODE_DOFS);
     for (element, nodes) in elements.iter().enumerate() {
-        let stiffness = beam_stiffness(
+        let stiffness = checked_stiffness(
             mesh.ends(element),
             mesh.section_y(element),
             mesh.section(element),
             mesh.material(element),
         );
-        let flat: Vec<f64> = stiffness.iter().flatten().copied().collect();
-        debug_assert_eq!(flat.len(), BEAM_ELEMENT_DOFS * BEAM_ELEMENT_DOFS);
         scatter(
             &mut matrix,
             &neighbours,
             element,
             nodes,
-            &flat,
+            stiffness.as_flattened(),
             BEAM_NODE_DOFS,
         );
     }

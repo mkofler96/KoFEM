@@ -554,7 +554,8 @@ fn a_free_element_has_exactly_six_rigid_body_modes() {
     )
     .expect("valid section");
     let ends = [[10.0, -20.0, 5.0], [60.0, 10.0, 45.0]];
-    let stiffness = beam_stiffness(ends, [0.3, 1.0, -0.2], &section, &steel());
+    let stiffness =
+        beam_stiffness(ends, [0.3, 1.0, -0.2], &section, &steel()).expect("a valid element");
     for row in 0..12 {
         for column in 0..12 {
             let (upper, lower) = (stiffness[row][column], stiffness[column][row]);
@@ -602,6 +603,20 @@ fn a_beam_model_free_to_move_is_refused_as_not_constrained() {
         "got {error}"
     );
     let _ = end;
+}
+
+#[test]
+fn an_element_without_length_or_orientation_is_refused_directly() {
+    // Called without a BeamMesh, the element checks its own geometry rather
+    // than returning a matrix of NaN.
+    let section = rectangle(10.0, 10.0, None);
+    for (ends, section_y) in [
+        ([[1.0, 2.0, 3.0], [1.0, 2.0, 3.0]], [0.0, 1.0, 0.0]),
+        ([[0.0; 3], [100.0, 0.0, 0.0]], [-3.0, 0.0, 0.0]),
+    ] {
+        let error = beam_stiffness(ends, section_y, &section, &steel()).expect_err("refused");
+        assert_eq!(error.class(), FailureClass::InvalidInput, "got {error}");
+    }
 }
 
 #[test]
