@@ -108,13 +108,16 @@ pub fn nodal_recovery_corners(
     Ok(model.recover_corners(&offsets, values))
 }
 
-/// The von Mises stress at the nodes, as the result is plotted: each stress
-/// component recovered as [`nodal_recovery_corners`] recovers a field, and
-/// the von Mises stress taken of the recovered tensor. Von Mises is a
-/// non-negative, non-linear function of the components, so a fit to its own
-/// values undershoots where the stress passes through zero and returns
+/// The von Mises stress at the nodes, as the result is plotted: each
+/// element's stress tensor at its centroid, the mean of its vertex tensors,
+/// fitted component by component as [`nodal_recovery`] fits one value per
+/// element, and the von Mises stress taken of the recovered tensor. Von Mises
+/// is a non-negative, non-linear function of the components, so a fit to its
+/// own values undershoots where the stress passes through zero and returns
 /// stresses no state has; the components are what patch recovery fits
-/// (Zienkiewicz and Zhu, 1992, as in the module notes).
+/// (Zienkiewicz and Zhu, 1992, as in the module notes). The centroid is
+/// where an element's stress is most accurate: a linear shell triangle's
+/// corner stresses are extrapolated and scatter about it.
 ///
 /// `surfaces` holds one or more sets of corner tensors, six values each
 /// (σxx, σyy, σzz, τxy, τyz, τzx) per element node, in the order of
@@ -136,7 +139,6 @@ pub fn nodal_von_mises(
     let offsets = model.corner_offsets();
     let corners = model.corner_count();
     let mut worst = vec![0.0_f64; model.at_node.len()];
-    let mut component = vec![0.0; corners];
     for tensors in surfaces {
         if tensors.len() != 6 * corners {
             return Err(invalid(format!(
@@ -147,10 +149,26 @@ pub fn nodal_von_mises(
         check_finite("stress tensor", tensors)?;
         let recovered: Vec<Vec<f64>> = (0..6)
             .map(|index| {
-                for (corner, value) in component.iter_mut().enumerate() {
-                    *value = tensors[6 * corner + index];
-                }
-                model.recover_corners(&offsets, &component)
+                let samples: Vec<Vec<([f64; 3], f64)>> = model
+                    .elements
+                    .iter()
+                    .zip(&offsets)
+                    .map(|(element, &offset)| {
+                        // The vertices, as the centroid is taken: a
+                        // quadratic tetrahedron's first four nodes.
+                        let vertices = if element.nodes.len() == 10 {
+                            4
+                        } else {
+                            element.nodes.len()
+                        };
+                        let mean = (offset..offset + vertices)
+                            .map(|corner| tensors[6 * corner + index])
+                            .sum::<f64>()
+                            / crate::count::count_as_f64(vertices);
+                        vec![(element.centroid, mean)]
+                    })
+                    .collect();
+                model.recover(&samples, |element, _| samples[element][0].1)
             })
             .collect();
         for (node, worst) in worst.iter_mut().enumerate() {

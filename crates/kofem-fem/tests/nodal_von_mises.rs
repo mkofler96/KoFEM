@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Von Mises stress at the nodes, as the result is plotted: the stress
-//! components are recovered at each node (patch recovery, KOF-532) and the
-//! von Mises stress is taken of the recovered tensor. A fit to the von Mises
+//! Von Mises stress at the nodes, as the result is plotted: each element's
+//! stress tensor at its centroid, the stress it is most accurate in, is
+//! fitted component by component at each node (patch recovery, KOF-532), and
+//! the von Mises stress is taken of the recovered tensor. A fit to the von Mises
 //! values themselves, a non-negative, non-linear function of the components,
 //! undershoots where the stress passes through zero and returns negative
 //! values (KOF-555).
@@ -156,6 +157,39 @@ fn never_negative_where_a_fit_to_von_mises_values_is() {
     let tensors = corner_tensors(&points, &tets, bending);
     let recovered = nodal_von_mises(&mesh, &[&tensors]).expect("recovered");
     assert!(recovered.iter().all(|&value| value >= 0.0), "{recovered:?}");
+}
+
+/// Each element's corner tensors scatter about its centroid tensor, the way
+/// a linear shell triangle's extrapolated corner stresses do: the scatter
+/// sums to zero over the element, so its centroid tensor, the sample the fit
+/// takes, is the field's there, and every node still recovers the field.
+#[test]
+fn corner_scatter_about_the_centroid_does_not_move_a_node() {
+    const SCATTER: [f64; 4] = [30.0, -10.0, -10.0, -10.0];
+    let (points, tets) = tet_block(3);
+    let tensors: Vec<f64> = tets
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|tet| {
+            let corners = tet.iter().map(|&node| point(&points, node));
+            let centroid = corners.fold([0.0; 3], |sum, corner| {
+                [0, 1, 2].map(|axis| sum[axis] + corner[axis] / 4.0)
+            });
+            let at_centroid = bending(centroid);
+            SCATTER.into_iter().flat_map(move |scatter| {
+                let mut tensor = at_centroid;
+                tensor[0] += scatter;
+                tensor
+            })
+        })
+        .collect();
+    let recovered = nodal_von_mises(&solids(&points, &tets), &[&tensors]).expect("recovered");
+    for (node, &value) in recovered.iter().enumerate() {
+        let node = u32::try_from(node).expect("small block");
+        let expected = von_mises(bending(point(&points, node)));
+        assert_close(value, expected, &format!("node {node}"));
+    }
 }
 
 /// A flat n × n grid of unit squares in z = 0, each split into two triangles.
