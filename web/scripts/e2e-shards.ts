@@ -189,7 +189,7 @@ const UNIT_SECONDS = { ms: 0.001, s: 1, m: 60, h: 3600 } as const;
 export function durationsFromLog(log: string): Durations {
   const durations: Durations = {};
   for (const line of log.split("\n")) {
-    const match = FINISHED.exec(line.replace(/\u001b\[[0-9;]*m/gu, ""));
+    const match = FINISHED.exec(line);
     if (!match) continue;
     const [, project, file, titles, value, unit] = match;
     durations[`[${project}] ${SEPARATOR} ${file} ${SEPARATOR} ${titles}`] =
