@@ -13,18 +13,18 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <title>Nodal and element results | KoFEM Theory Guide</title>
-    <meta name="description" content="Why displacement is read at the nodes and stress in the elements, where element stress is most accurate, and how KoFEM averages element stresses to the nodes it plots." />
+    <meta name="description" content="Why displacement is read at the nodes and stress in the elements, where element stress is most accurate, and how KoFEM recovers element stresses at the nodes it plots." />
     <link rel="canonical" href="https://kofem.org/theory/results/nodal-and-element-results/" />
     <meta name="robots" content="index, follow" />
 
     <meta property="og:type" content="article" />
     <meta property="og:title" content="Nodal and element results | KoFEM Theory Guide" />
-    <meta property="og:description" content="Why displacement is read at the nodes and stress in the elements, where element stress is most accurate, and how KoFEM averages element stresses to the nodes it plots." />
+    <meta property="og:description" content="Why displacement is read at the nodes and stress in the elements, where element stress is most accurate, and how KoFEM recovers element stresses at the nodes it plots." />
     <meta property="og:url" content="https://kofem.org/theory/results/nodal-and-element-results/" />
     <meta property="og:image" content="https://kofem.org/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Nodal and element results | KoFEM Theory Guide" />
-    <meta name="twitter:description" content="Why displacement is read at the nodes and stress in the elements, where element stress is most accurate, and how KoFEM averages element stresses to the nodes it plots." />
+    <meta name="twitter:description" content="Why displacement is read at the nodes and stress in the elements, where element stress is most accurate, and how KoFEM recovers element stresses at the nodes it plots." />
     <meta name="twitter:image" content="https://kofem.org/og-image.png" />
 
     <!-- Self-hosted fonts (SIL OFL) — see public/fonts/README.md -->
@@ -37,7 +37,7 @@
         "@context": "https://schema.org",
         "@type": "TechArticle",
         "headline": "Nodal and element results",
-        "description": "Why displacement is read at the nodes and stress in the elements, where element stress is most accurate, and how KoFEM averages element stresses to the nodes it plots.",
+        "description": "Why displacement is read at the nodes and stress in the elements, where element stress is most accurate, and how KoFEM recovers element stresses at the nodes it plots.",
         "url": "https://kofem.org/theory/results/nodal-and-element-results/",
         "isPartOf": {
           "@type": "CollectionPage",
@@ -866,7 +866,8 @@
     <p>For a linear tetrahedron no point is better than another, since its
       strain is constant, and on general unstructured meshes of tetrahedra no
       such points are guaranteed. Averaging element values at the nodes is
-      least accurate on a boundary, where the peak usually is.</p>
+      least accurate on a boundary, where the peak usually is; patch recovery,
+      below, fits the element values around a node instead.</p>
 
     <h2 id="kofem">What KoFEM computes and plots</h2>
     <p>After the solve, KoFEM recovers two things in each element from that
@@ -880,7 +881,7 @@
     </ul>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Where KoFEM reads element stress, by element type; scroll horizontally if needed">
       <table>
-        <caption>Where each element type is sampled, and its averaging weight</caption>
+        <caption>Where each element type is sampled, and its weight in the fit</caption>
         <thead><tr><th scope="col">Element</th><th scope="col">Von Mises</th><th scope="col">Components and principal stresses</th><th scope="col">Weight at a node</th></tr></thead>
         <tbody>
           <tr><th scope="row">Linear tetrahedron</th><td>centre; strain is constant, so this is the whole element</td><td>4 corners, all equal to the centre</td><td>volume</td></tr>
@@ -892,61 +893,78 @@
         </tbody>
       </table>
     </div>
-    <p>To plot a field, each node takes the volume-weighted mean of the
-      values of all elements that use it: the element’s von Mises value, or
-      the element’s corner value at that node for a component or principal
-      stress. An element without a positive volume is refused rather than
-      given another weight.</p>
-    <div class="equation" tabindex="0" role="region" aria-label="The plotted value at node a is the sum over elements containing a of volume times that element's value, divided by the sum of their volumes; scroll horizontally if needed"><math display="block"><msub><mi>σ</mi><mi>a</mi></msub><mo>=</mo><mfrac><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>V</mi><mi>e</mi></msub><mspace width="0.17em"/><msub><mi>σ</mi><mrow><mi>e</mi><mo>,</mo><mi>a</mi></mrow></msub></mrow><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>V</mi><mi>e</mi></msub></mrow></mfrac></math></div>
-    <p>Here <math><mi>e</mi><mo>∋</mo><mi>a</mi></math> runs over the elements containing node
-      <span class="math-nowrap"><math><mi>a</mi></math>,</span> <math><msub><mi>V</mi><mi>e</mi></msub></math> is the element’s weight from the table and
-      <math><msub><mi>σ</mi><mrow><mi>e</mi><mo>,</mo><mi>a</mi></mrow></msub></math> its value for node <span class="math-nowrap"><math><mi>a</mi></math>.</span> Some consequences:</p>
+    <p>To plot a field, each node takes a least-squares fit, linear in
+      position, to the samples of a patch of elements around it, each sample
+      weighted by its element’s weight from the table, and evaluates the fit
+      at the node (patch recovery). A node on a free surface takes the union
+      of the patches of its interior neighbours, so a surface value is not
+      just an average of values read inside its elements. An element without
+      a positive volume is refused rather than given another weight.</p>
+    <div class="equation" tabindex="0" role="region" aria-label="The plotted value at node a is the fit p_a evaluated at the node; p_a is the linear polynomial that minimises the volume-weighted squared misfit to the samples of the elements in the node's patch; scroll horizontally if needed"><math display="block"><msub><mi>σ</mi><mi>a</mi></msub><mo>=</mo><msub><mi>p</mi><mi>a</mi></msub><mo stretchy="false" lspace="0" rspace="0">(</mo><msub><mi>x</mi><mi>a</mi></msub><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>,</mo><mspace width="1em"/><msub><mi>p</mi><mi>a</mi></msub><mtext> the linear </mtext><mi>p</mi><mtext> that minimises </mtext><msub><mo largeop="true">∑</mo><mrow><mi>e</mi></mrow></msub><msub><mo largeop="true">∑</mo><mrow><mi>k</mi></mrow></msub><msub><mi>V</mi><mi>e</mi></msub><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>p</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><msub><mi>x</mi><mrow><mi>e</mi><mo>,</mo><mi>k</mi></mrow></msub><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>−</mo><msub><mi>σ</mi><mrow><mi>e</mi><mo>,</mo><mi>k</mi></mrow></msub><msup><mo stretchy="false" lspace="0" rspace="0">)</mo><mn>2</mn></msup></math></div>
+    <p>Here <math><mi>e</mi></math> runs over the patch of node <span class="math-nowrap"><math><mi>a</mi></math>,</span> <math><msub><mi>V</mi><mi>e</mi></msub></math> the
+      element’s weight from the table and <math><msub><mi>σ</mi><mrow><mi>e</mi><mo>,</mo><mi>k</mi></mrow></msub></math> its samples at
+      the points <span class="math-nowrap"><math><msub><mi>x</mi><mrow><mi>e</mi><mo>,</mo><mi>k</mi></mrow></msub></math>.</span> Some consequences:</p>
     <ul>
-      <li>Von Mises is averaged as a scalar, not computed from an averaged
-        tensor; principal stresses are found at each corner, then averaged.</li>
-      <li>In quadratic tetrahedra and hexahedra, von Mises is read at the
-        centre and the components at the corners. The two plots of one result
-        come from different points of the same element.</li>
-      <li>Averaging follows shared node numbers only. It does not stop at a
-        body or material boundary, so where two materials share nodes, two real
-        and different stresses are blended. Nodes that merely coincide, such as
-        the two sides of a tie, are not averaged together.</li>
+      <li>Von Mises is taken of a recovered tensor: each element enters with
+        its stress tensor at its centroid, each of the six components is
+        fitted, and the von Mises stress follows from the fitted tensor at
+        the node. It is never below zero. A fit to the von Mises values
+        themselves, which are not linear in the components, undershoots where
+        the stress passes through zero and can return negative stresses.</li>
+      <li>The components and principal stresses are fitted to samples along
+        each element’s corner field; principal stresses are found at each
+        corner, then fitted. In quadratic tetrahedra and hexahedra, von Mises
+        and the components so come from different samples of the same
+        element.</li>
+      <li>A patch follows shared node numbers. It does not stop at a body or
+        material boundary, so where two materials share nodes, two real and
+        different stresses are blended. Nodes that merely coincide, such as
+        the two sides of a tie, are not fitted together.</li>
       <li>The contour colours, the legend range, the result summary, probes,
         percentiles and the safety factor all read this one nodal field.</li>
     </ul>
-    <p>What the averaged plot can hide:</p>
+    <p>What the recovered plot can hide:</p>
     <ul>
       <li>The jumps between elements disappear, and with them the sign of a
         mesh that is too coarse.</li>
-      <li>A peak at a free surface, a fillet or a support is read low: a node
-        on the boundary only averages values read inside its elements.</li>
-      <li>Volume weighting keeps a sliver element from dominating a node, but
-        where neighbouring elements differ in size it pulls the node towards
-        the larger element, whose sampling point lies farther away.</li>
+      <li>A peak at a fillet or a notch is still read from elements around
+        it: on a mesh too coarse to resolve it, the fit reads it low.</li>
+      <li>Volume weighting keeps a sliver element from dominating a fit, but
+        where neighbouring elements differ in size it pulls the fit towards
+        the larger element.</li>
     </ul>
 
     <h2 id="not-yet-available">Not yet available in KoFEM</h2>
     <p>Unaveraged element plots, extrapolation from Gauss points, an averaging
-      threshold, averaging limited to bodies and patch recovery are not yet
-      available. Until they are, judge a stress peak by refining the mesh
+      threshold and a fit limited to each body are not yet available. Until they are, judge a stress peak by refining the mesh
       around it and watching whether it settles, as the
       <a href="/theory/results/interpretation-and-convergence/">interpretation and convergence</a>
       page describes.</p>
 
     <h2 id="sources">Implementation and references</h2>
     <ul class="refs">
-      <li>Element recovery: <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/stress.rs#L76">von Mises at the centre</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/stress.rs#L121">corner stress tensors</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/piece.rs#L290">the centre and corner samples of transition elements</a>;
-        shells: <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/shell/stress.rs#L25">von Mises at the worse surface</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/shell/stress.rs#L86">corner tensors per surface</a>;
-        2D: <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/plane/stress.rs#L98">centre</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/plane/stress.rs#L113">corner</a> stresses.</li>
-      <li>Nodal averaging: <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/field_statistics.rs#L449">the volume-weighted nodal average</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/field_statistics.rs#L74">element volumes</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/field_statistics.rs#L384">the refusal of elements without volume</a>;
-        the app calls it in <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/web/src/lib/resultField.ts#L45">the von Mises</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/web/src/lib/resultField.ts#L76">the component and principal-stress fields</a>.</li>
+      <li>Element recovery: <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/stress.rs#L76">von Mises at the centre</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/stress.rs#L121">corner stress tensors</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/piece.rs#L290">the centre and corner samples of transition elements</a>;
+        shells: <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/shell/stress.rs#L25">von Mises at the worse surface</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/shell/stress.rs#L86">corner tensors per surface</a>;
+        2D: <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/plane/stress.rs#L98">centre</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/plane/stress.rs#L113">corner</a> stresses.</li>
+      <li>Patch recovery: <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/patch_recovery.rs#L34">the patches</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/patch_recovery.rs#L94">the fit to corner samples</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/patch_recovery.rs#L131">von Mises of the recovered tensor</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/field_statistics.rs#L470">element volumes and the refusal of elements without volume</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/field_statistics.rs#L328">the safety factor’s fit per body</a>;
+        the app calls it in <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/web/src/lib/resultField.ts#L51">the von Mises</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/web/src/lib/resultField.ts#L117">the component and principal-stress fields</a>.</li>
+      <li>Zienkiewicz and Zhu, “The superconvergent patch recovery and a
+        posteriori error estimates”, <cite>International Journal for
+        Numerical Methods in Engineering</cite> 33 (1992), patch recovery of
+        the stress components; not openly available. Guo and Zhang,
+        “Recovery techniques for finite element methods” (2024),
+        <a href="https://arxiv.org/abs/2412.03787">arXiv:2412.03787</a>,
+        Section 1 and Eqs. 3.1–3.3, an open description of the patch and its
+        fit at boundary nodes.</li>
       <li>Bathe, <cite>Finite Element Procedures</cite>, second edition (2014),
         displacement interpolation, stress calculation and its accuracy;
         <a href="https://web.mit.edu/kjb/www/Books/FEP_2nd_Edition_4th_Printing.pdf">open copy from the author</a>.
