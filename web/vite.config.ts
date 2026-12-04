@@ -16,6 +16,7 @@ import { dirname, extname, join, sep } from "node:path";
 import react from "@vitejs/plugin-react";
 import istanbul from "vite-plugin-istanbul";
 import { injectSiteLayout } from "./site-layout.mjs";
+import { llmsTxt } from "./src/lib/siteCapabilities";
 import {
   analyticsPlugin,
   analyticsSnippet,
@@ -134,6 +135,7 @@ const copyStaticPages = (snippet: string): PluginOption => ({
     mkdirSync(htmlEntry("./dist/vendor/three/"), { recursive: true });
     for (const [name, file] of Object.entries(THREE_VENDOR))
       cpSync(file, htmlEntry(`./dist/vendor/three/${name}`));
+    writeFileSync(htmlEntry("./dist/llms.txt"), llmsTxt());
     for (const page of STATIC_PAGES) {
       const html = injectAnalytics(
         injectSiteLayout(
@@ -227,6 +229,10 @@ const serveGallery = (): PluginOption => ({
   name: "serve-gallery",
   configureServer(server) {
     server.middlewares.use(redirects);
+    server.middlewares.use("/llms.txt", (_req, res) => {
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.end(llmsTxt());
+    });
     server.middlewares.use("/vendor/three", (req, res, next) => {
       const name = (req.url ?? "/").split("?")[0].slice(1);
       const file = THREE_VENDOR[name];
