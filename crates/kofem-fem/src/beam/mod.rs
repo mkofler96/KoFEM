@@ -14,12 +14,20 @@
 //! with a [`BeamSection`], a material and the direction of its section's y
 //! axis, and [`solve_beam_static`] solves a beam-only model with six DOFs per
 //! node (u, v, w, θx, θy, θz), as the pure-shell path does.
+//!
+//! [`beam_section_forces`] gives N, Vy, Vz, T, My, Mz at both ends of every
+//! element, [`SectionStress`] the stress at a point of the section, and
+//! [`BeamRegion`] the stress at each vertex of the region's display
+//! tessellation, so a beam is drawn as its own shape.
 
 pub mod cross_section;
 pub mod element;
 pub mod mesh;
+pub mod section_forces;
 pub mod section_mesh;
+pub mod section_stress;
 pub mod solve;
+pub mod surface_stress;
 
 pub use cross_section::{
     cross_section_properties, CrossSectionProperties, ExtremeFibres, Fibre, PrincipalAxes,
@@ -27,8 +35,11 @@ pub use cross_section::{
 };
 pub use element::{beam_axes, beam_stiffness, BeamSection, BEAM_ELEMENT_DOFS};
 pub use mesh::{BeamMesh, MAX_BEAM_VERTICES};
+pub use section_forces::{beam_reactions, beam_section_forces, SectionForces};
 pub use section_mesh::CrossSectionMesh;
+pub use section_stress::{PointStress, SectionStress};
 pub use solve::{
     assemble_beam_stiffness, beam_constraints, prepare_beam_static, solve_beam_static,
     BeamSolution, BEAM_NODE_DOFS,
 };
+pub use surface_stress::{display_volume_shares, BeamRegion, SurfacePoint};

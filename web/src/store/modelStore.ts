@@ -67,6 +67,7 @@ import {
   addSelection,
   applyTreeSelection,
   modeSelection,
+  noHiddenBoundary,
   type ViewSlice,
 } from "./viewSlice";
 
@@ -207,8 +208,11 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.faceSizes = a.faceSizes;
       s.faceSizePicking = false;
       s.faceSizePickIds = [];
+      s.bodySizePicking = false;
+      s.bodySizePickId = null;
       s.interfaces = a.interfaces;
       s.highlightInterfaceId = null;
+      s.hiddenBoundary = noHiddenBoundary();
       // Saved analyses carry the tessellated surface but not the original STEP
       // file, so re-meshing a loaded analysis requires re-importing the STEP.
       s.stepBytes = null;
@@ -308,6 +312,8 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.faceSizes = [];
       s.faceSizePicking = false;
       s.faceSizePickIds = [];
+      s.bodySizePicking = false;
+      s.bodySizePickId = null;
       s.maxElementSize = String(DEFAULT_MAX_ELEMENT_SIZE);
       s.minElementSize = String(DEFAULT_MIN_ELEMENT_SIZE);
       s.bcGroups = [];
@@ -393,6 +399,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.highlightBodyId = null;
       s.highlightInterfaceId = null;
       s.hiddenBodyIds = [];
+      s.hiddenBoundary = noHiddenBoundary();
     }),
 });
 

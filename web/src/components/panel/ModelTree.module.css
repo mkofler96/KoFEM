@@ -175,9 +175,11 @@
   font-weight: 600;
 }
 
-/* Entry row: the entry button, optionally followed by a control (the body
-   eye). */
+/* Entry row: the entry button, optionally followed by a control (an eye). */
 .entryRow {
+  --eye-size: 24px;
+  --eye-gap: 2px;
+  --cross-inset: 3px;
   display: flex;
   align-items: center;
 }
@@ -188,11 +190,11 @@
 
 .eye {
   flex-shrink: 0;
-  width: 24px;
-  height: 24px;
+  width: var(--eye-size);
+  height: var(--eye-size);
   display: grid;
   place-items: center;
-  margin-left: 2px;
+  margin-left: var(--eye-gap);
   padding: 0;
   border: none;
   border-radius: 5px;
@@ -201,18 +203,23 @@
   cursor: pointer;
 }
 
-.eye:hover {
-  background: var(--hover);
-  color: var(--ink);
+/* Only where a pointer hovers: a tap would leave the last eye lit. */
+@media (hover: hover) {
+  .eye:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
 }
 
 .eyeOff {
   color: var(--muted);
 }
 
-/* A hidden body stays listed, greyed out, so it can be shown again. */
+/* A hidden body, support or load stays listed, greyed out, so it can be
+   shown again. */
 .nodeDimmed .label,
-.nodeDimmed .swatch {
+.nodeDimmed .swatch,
+.nodeDimmed .kindDot {
   opacity: 0.45;
 }
 
@@ -288,7 +295,7 @@
 .rowDelete {
   position: absolute;
   top: 50%;
-  right: 3px;
+  right: var(--cross-inset);
   transform: translateY(-50%);
   width: 20px;
   height: 20px;
@@ -317,8 +324,16 @@
   color: var(--warn);
 }
 
+.rowWithEye .rowDelete {
+  right: calc(var(--eye-size) + var(--eye-gap) + var(--cross-inset));
+}
+
 @media (hover: none) {
   .rowDelete {
     opacity: 1;
+  }
+
+  .entryRow {
+    --eye-size: 32px;
   }
 }

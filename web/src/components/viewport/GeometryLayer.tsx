@@ -173,6 +173,8 @@ export function GeometryLayer({
   const faceSizePickIds = useModelStore((s) => s.faceSizePickIds);
   const toggleFaceSizePick = useModelStore((s) => s.toggleFaceSizePick);
   const faceSizes = useModelStore((s) => s.faceSizes);
+  const bodySizePicking = useModelStore((s) => s.bodySizePicking);
+  const pickBodySize = useModelStore((s) => s.pickBodySize);
   const planeBasisPicking = useModelStore((s) => s.planeBasisPick !== null);
   const choosePlaneBasisFace = useModelStore((s) => s.choosePlaneBasisFace);
   const planeCutDraft = useModelStore((s) => s.planeCutDraft);
@@ -249,6 +251,12 @@ export function GeometryLayer({
   const picking = ghost
     ? ghost.onFacePick !== undefined
     : faceSizePicking || splitPicking || planeBasisPicking;
+  // A body refinement picks the clicked body whole; it needs no CAD faces.
+  const bodyPicking = !ghost && bodySizePicking;
+  const pickBody = (bodyId: number) => (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    pickBodySize(bodyId);
+  };
   const pickFace = (triIndices: number[]) => (e: ThreeEvent<MouseEvent>) => {
     if (e.faceIndex == null || !faced) return;
     const tri = triIndices[e.faceIndex];
@@ -299,7 +307,13 @@ export function GeometryLayer({
             <group key={bodyId}>
               <mesh
                 name={ghost ? "cad-shell-ghost" : undefined}
-                onClick={picking && faced ? pickFace(triIndices) : undefined}
+                onClick={
+                  bodyPicking
+                    ? pickBody(bodyId)
+                    : picking && faced
+                      ? pickFace(triIndices)
+                      : undefined
+                }
               >
                 <bufferGeometry>
                   <bufferAttribute

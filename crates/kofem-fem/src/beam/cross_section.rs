@@ -128,7 +128,7 @@ pub struct CrossSectionProperties {
 }
 
 /// Most nodes a triangle has.
-const MAX_NODES: usize = 6;
+pub(crate) const MAX_NODES: usize = 6;
 
 /// Dunavant's degree-4 rule: area coordinates and weights (summing to 1).
 const RULE: [([f64; 3], f64); 6] = {
@@ -150,14 +150,14 @@ const RULE: [([f64; 3], f64); 6] = {
 
 /// One integration point of one triangle.
 #[derive(Debug, Clone, Copy)]
-struct Point {
+pub(crate) struct Point {
     /// Weight times area: ∫f dA ≈ Σ weight·f.
-    weight: f64,
+    pub(crate) weight: f64,
     /// (y, z), in the mesh's coordinates until [`Points::centre`].
-    position: [f64; 2],
-    shape: [f64; MAX_NODES],
+    pub(crate) position: [f64; 2],
+    pub(crate) shape: [f64; MAX_NODES],
     /// ∂N/∂y, ∂N/∂z of every node.
-    gradient: [[f64; 2]; MAX_NODES],
+    pub(crate) gradient: [[f64; 2]; MAX_NODES],
 }
 
 /// Every integration point, triangle by triangle.
@@ -271,7 +271,7 @@ fn shape(order: ElementOrder, [l1, l2, l3]: [f64; 3]) -> (usize, [f64; 6], [[f64
 
 /// The integration point at `area_coordinates` of the triangle with nodes
 /// at `coordinates` (isoparametric).
-fn point(
+pub(crate) fn point(
     order: ElementOrder,
     coordinates: &[[f64; 2]; MAX_NODES],
     area_coordinates: [f64; 3],
@@ -428,14 +428,14 @@ fn zero_mean(mut values: Vec<f64>, mean: &[f64], area: f64) -> Vec<f64> {
 
 /// Pilkey's shear parameters (the `_shear_parameter` of *sectionproperties*
 /// with its x, y as y, z).
-struct Pilkey {
+pub(crate) struct Pilkey {
     moments: SecondMoments,
-    half_nu: f64,
-    two_one_plus_nu: f64,
+    pub(crate) half_nu: f64,
+    pub(crate) two_one_plus_nu: f64,
 }
 
 impl Pilkey {
-    fn new(moments: SecondMoments, poisson: f64) -> Self {
+    pub(crate) fn new(moments: SecondMoments, poisson: f64) -> Self {
         Self {
             moments,
             half_nu: 0.5 * poisson,
@@ -449,7 +449,7 @@ impl Pilkey {
     }
 
     /// (d₁, d₂), which enter Ψ.
-    fn psi_term(&self, position: [f64; 2]) -> [f64; 2] {
+    pub(crate) fn psi_term(&self, position: [f64; 2]) -> [f64; 2] {
         let (difference, product) = Self::squares(position);
         let SecondMoments { iy, iyz, .. } = self.moments;
         [
@@ -459,7 +459,7 @@ impl Pilkey {
     }
 
     /// (h₁, h₂), which enter Φ.
-    fn phi_term(&self, position: [f64; 2]) -> [f64; 2] {
+    pub(crate) fn phi_term(&self, position: [f64; 2]) -> [f64; 2] {
         let (difference, product) = Self::squares(position);
         let SecondMoments { iz, iyz, .. } = self.moments;
         [

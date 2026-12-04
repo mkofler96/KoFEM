@@ -3,7 +3,6 @@
 
 import { useEffect, useState } from "react";
 import { useModelStore } from "../../store/modelStore";
-import { isCadBody } from "../../store/geometrySlice";
 import { meshSelection, type TreeTarget } from "../../store/viewSlice";
 import { faceRefinementKey } from "../../lib/faceSizes";
 import { solidName } from "../../lib/regions";
@@ -22,7 +21,7 @@ export function isRefinement(target: TreeTarget): boolean {
 }
 
 // A mesh refinement (KOF-517), new or opened from the tree or the Mesh panel,
-// set up the way a load is: pick faces in the view, or choose a body, give a
+// set up the way a load is: pick faces or a body (KOF-560) in the view, give a
 // size, Save. Save, Cancel and Delete return to the Mesh panel.
 export function RefinementPanel({ target }: { target: TreeTarget }) {
   const faceSizes = useModelStore((s) => s.faceSizes);
@@ -36,6 +35,9 @@ export function RefinementPanel({ target }: { target: TreeTarget }) {
   const startPicking = useModelStore((s) => s.startFaceSizePicking);
   const stopPicking = useModelStore((s) => s.stopFaceSizePicking);
   const toggleFaceSizePick = useModelStore((s) => s.toggleFaceSizePick);
+  const pickedBodyId = useModelStore((s) => s.bodySizePickId);
+  const startBodyPicking = useModelStore((s) => s.startBodySizePicking);
+  const stopBodyPicking = useModelStore((s) => s.stopBodySizePicking);
   const saveFaceRefinement = useModelStore((s) => s.saveFaceRefinement);
   const deleteFaceRefinement = useModelStore((s) => s.deleteFaceRefinement);
   const setRegionMaxElementSize = useModelStore(
@@ -54,34 +56,37 @@ export function RefinementPanel({ target }: { target: TreeTarget }) {
       ? properties.find((p) => p.id === target.id)
       : undefined;
   const isNew = target.type === "add";
-  const solids = properties.filter((p) => isCadBody(p) && !p.suppressed);
-  const firstUnsized = solids.find((p) => p.maxElementSize === undefined);
 
   const [kind, setKind] = useState<RefinementKind>(bodyEntry ? "body" : "face");
   const [size, setSize] = useState(
     faceEntry?.size ?? bodyEntry?.maxElementSize ?? "",
   );
-  const [solidId, setSolidId] = useState<number | undefined>(
-    (bodyEntry ?? firstUnsized ?? solids.at(0))?.id,
-  );
+  const solidId = bodyEntry ? bodyEntry.id : pickedBodyId;
   const editedFaces = faceEntry?.faceIds;
 
-  // Faces are picked in the view while the Faces card is open.
+  // Faces, or a new refinement's body, are picked in the view while their
+  // card is open.
   useEffect(() => {
     if (kind !== "face") return;
     startPicking(editedFaces ?? []);
     return stopPicking;
   }, [kind, editedFaces, startPicking, stopPicking]);
 
+  useEffect(() => {
+    if (kind !== "body" || !isNew) return;
+    startBodyPicking();
+    return stopBodyPicking;
+  }, [kind, isNew, startBodyPicking, stopBodyPicking]);
+
   const back = () => selectTreeNode(meshSelection(hasMesh));
   const typed = size.trim() !== "";
   const canSave =
-    typed && (kind === "face" ? pickedIds.length > 0 : solidId !== undefined);
+    typed && (kind === "face" ? pickedIds.length > 0 : solidId !== null);
 
   function save() {
     if (kind === "face")
       saveFaceRefinement(faceEntry ? faceRefinementKey(faceEntry) : null, size);
-    else if (solidId !== undefined) setRegionMaxElementSize(solidId, size);
+    else if (solidId !== null) setRegionMaxElementSize(solidId, size);
     back();
   }
 
@@ -141,21 +146,20 @@ export function RefinementPanel({ target }: { target: TreeTarget }) {
           ))}
         </div>
       ) : (
-        <div className={styles.formRow}>
-          <span className={styles.formLabel}>{text.refineBody}</span>
-          <select
-            className={styles.formSelect}
-            data-testid="refinement-body"
-            value={solidId ?? ""}
-            disabled={!isNew}
-            onChange={(e) => setSolidId(Number(e.target.value))}
-          >
-            {solids.map((p) => (
-              <option key={p.id} value={p.id}>
-                {solidName(properties, p.id)}
-              </option>
-            ))}
-          </select>
+        <div>
+          {isNew && (
+            <div className={styles.pickHint}>{text.clickBodyToPick}</div>
+          )}
+          {solidId !== null && (
+            <div
+              className={styles.bcFaceRow}
+              data-testid={`refinement-body-pick-${solidId}`}
+            >
+              <span className={styles.bcFaceName}>
+                {solidName(properties, solidId)}
+              </span>
+            </div>
+          )}
         </div>
       )}
 

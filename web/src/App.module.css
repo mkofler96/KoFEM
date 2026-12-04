@@ -4,9 +4,9 @@
   width: 100%;
   height: 100vh;
   height: 100dvh;
-  background: #f4f5f7;
-  color: #0d1117;
-  font-family: "IBM Plex Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -33,8 +33,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid #e2e5ea;
-  background: #ffffff;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
 }
 
 /* Two columns of cards; at 1280 px the viewport still fits four example tiles. */
@@ -44,5 +44,5 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid #e2e5ea;
+  border-right: 1px solid var(--border);
 }

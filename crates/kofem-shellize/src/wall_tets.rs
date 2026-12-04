@@ -3,7 +3,7 @@
 
 //! Which solid tets the shell mid-surface replaces.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use kofem_fem::count_as_f64;
 
@@ -97,6 +97,12 @@ impl CornerBlock {
     }
 }
 
+fn facet_normal(shells: &ShellExtraction, facet: usize) -> Vec3 {
+    let [first, second, third] = shells.triangles[facet].map(|node| shells.vertices[node]);
+    let raw = cross(sub(second, first), sub(third, first));
+    scale(raw, 1.0 / norm(raw).max(f64::MIN_POSITIVE))
+}
+
 fn corner_blocks(shells: &ShellExtraction) -> Vec<CornerBlock> {
     let mut facets_of_edge: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
     for (facet, tri) in shells.triangles.iter().enumerate() {
@@ -108,11 +114,7 @@ fn corner_blocks(shells: &ShellExtraction) -> Vec<CornerBlock> {
                 .push(facet);
         }
     }
-    let normal = |facet: usize| {
-        let [first, second, third] = shells.triangles[facet].map(|node| shells.vertices[node]);
-        let raw = cross(sub(second, first), sub(third, first));
-        scale(raw, 1.0 / norm(raw).max(f64::MIN_POSITIVE))
-    };
+    let normal = |facet: usize| facet_normal(shells, facet);
     let mut blocks = Vec::new();
     for (&(first, second), facets) in &facets_of_edge {
         if first == second {
@@ -129,6 +131,65 @@ fn corner_blocks(shells: &ShellExtraction) -> Vec<CornerBlock> {
                         ends: [shells.vertices[first], shells.vertices[second]],
                         walls,
                     });
+                }
+            }
+        }
+    }
+    blocks
+}
+
+/// The block where three walls meeting at a vertex cross (the corner of an
+/// open box): within half of each wall's thickness of its mid-plane. Its outer
+/// corner lies up to √3·t/2 from the vertex, beyond the reach of any wall and
+/// past the end of every corner line's [`CornerBlock`] (KOF-559). Three
+/// independent normals bound it; walls sharing one line meet in corner blocks.
+struct VertexBlock {
+    vertex: Vec3,
+    /// Each wall's unit normal and half thickness.
+    walls: [(Vec3, f64); 3],
+}
+
+impl VertexBlock {
+    fn contains(&self, point: Vec3) -> bool {
+        let offset = sub(point, self.vertex);
+        self.walls
+            .iter()
+            .all(|&(normal, half)| dot(offset, normal).abs() <= half)
+    }
+}
+
+/// Every vertex where facets of three walls meet, the first two normals
+/// non-parallel and the third out of their plane by at least the angle that
+/// makes two walls non-parallel (so non-parallel to either of them too).
+fn vertex_blocks(shells: &ShellExtraction) -> Vec<VertexBlock> {
+    // Node → (wall source → its facet there: unit normal, half thickness).
+    let mut walls_at: HashMap<usize, BTreeMap<i32, (Vec3, f64)>> = HashMap::new();
+    for (facet, tri) in shells.triangles.iter().enumerate() {
+        let normal = facet_normal(shells, facet);
+        for &node in tri {
+            walls_at
+                .entry(node)
+                .or_default()
+                .entry(shells.triangle_source[facet])
+                .or_insert((normal, 0.5 * shells.thicknesses[facet]));
+        }
+    }
+    let out_of_plane = (1.0 - PARALLEL * PARALLEL).sqrt();
+    let mut blocks = Vec::new();
+    for (&node, walls) in &walls_at {
+        let walls: Vec<(Vec3, f64)> = walls.values().copied().collect();
+        for (first, &one) in walls.iter().enumerate() {
+            for (second, &two) in walls.iter().enumerate().skip(first + 1) {
+                for &three in &walls[second + 1..] {
+                    let across = cross(one.0, two.0);
+                    if dot(one.0, two.0).abs() <= PARALLEL
+                        && dot(across, three.0).abs() >= out_of_plane * norm(across)
+                    {
+                        blocks.push(VertexBlock {
+                            vertex: shells.vertices[node],
+                            walls: [one, two, three],
+                        });
+                    }
                 }
             }
         }
@@ -156,6 +217,7 @@ pub fn shell_body_tets(
         .collect();
     let covered = shell_wall_tets(mesh, shells, 1.0)?;
     let corners = corner_blocks(shells);
+    let vertices = vertex_blocks(shells);
     let mut lost_volume = 0.0;
     let mut body_volume = 0.0;
     let mut lost = 0;
@@ -171,7 +233,9 @@ pub fn shell_body_tets(
                 .fold([0.0; 3], |sum, &vertex| add(sum, mesh.vertices[vertex])),
             0.25,
         );
-        if corners.iter().any(|block| block.contains(centroid)) {
+        if corners.iter().any(|block| block.contains(centroid))
+            || vertices.iter().any(|block| block.contains(centroid))
+        {
             continue;
         }
         lost += 1;
