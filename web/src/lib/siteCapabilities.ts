@@ -1,12 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// What the public site says KoFEM can do (KOF-572). Search engines and AI
-// answers repeated the old homepage, which named only STEP import and a
-// linear static solve. The homepage's meta descriptions, its capabilities
-// section and its schema.org JSON-LD (web/site-layout.mjs), and /llms.txt
-// (web/vite.config.ts) are all rendered from this list, so they state the
-// same features. Name only what the app ships.
+// The single source for what the public site says KoFEM can do: the
+// homepage head, intro and capabilities (web/site-layout.mjs) and /llms.txt
+// (web/vite.config.ts). Name only what the app ships.
 
 export const SITE_ORIGIN = "https://kofem.org";
 
@@ -20,58 +17,61 @@ export const SITE_INTRO =
 // Search Console shows visitors typing the name this way.
 export const SITE_ALSO_SEARCHED_AS = ["CoFEM"] as const;
 
+export type DetailPart =
+  string | { readonly text: string; readonly href: string };
+
 export type Capability = {
   readonly title: string;
-  readonly detail: string;
-  // Part of `detail` that links to the page showing the capability.
-  readonly link?: { readonly text: string; readonly href: string };
+  readonly detail: readonly DetailPart[];
 };
 
 export const CAPABILITIES: readonly Capability[] = [
   {
     title: "Import STEP and IGES",
-    detail:
-      "Mesh a CAD part with linear or quadratic tetrahedra and put supports and loads on its faces.",
+    detail: ["Mesh CAD parts with linear or quadratic tetrahedra."],
   },
   {
     title: "Shells and mixed models",
-    detail:
-      "Model thin walls as shells, on their own or joined to solid bodies.",
+    detail: ["Thin walls as shells, alone or joined to solids."],
   },
   {
     title: "2D plane stress and plane strain",
-    detail: "Solve a planar face or a section cut through a part in 2D.",
+    detail: ["Solve a planar face or a section in 2D."],
   },
   {
     title: "Loads and connections",
-    detail:
-      "Forces, moments, pressure and temperature change; ties, couplings and frictionless contact between bodies.",
+    detail: ["Pressure, moments, temperature, ties and contact."],
   },
   {
     title: "Large deformation",
-    detail:
-      "Solve geometrically nonlinear solids with linear elastic or Neo-Hookean material.",
+    detail: ["Nonlinear solids, linear elastic or Neo-Hookean."],
   },
   {
     title: "Topology optimization",
-    detail:
-      "SIMP on solid, shell and mixed models, or the level-set method on solids.",
+    detail: ["SIMP on solids and shells, or level sets."],
   },
   {
     title: "Validated against known answers",
-    detail:
-      "Checked on NAFEMS benchmarks and analytical solutions; a mesh refinement study checks your own part.",
-    link: {
-      text: "NAFEMS benchmarks and analytical solutions",
-      href: "/examples/",
-    },
+    detail: [
+      "Checked on ",
+      {
+        text: "NAFEMS benchmarks and analytical solutions",
+        href: "/examples/",
+      },
+      ".",
+    ],
   },
   {
     title: "Solve on your device",
-    detail:
-      "Meshing and solving run in your browser, offline once loaded. Your model is not uploaded.",
+    detail: ["Runs in your browser, offline too. Nothing is uploaded."],
   },
 ];
+
+/** A capability's detail as plain text. */
+export const capabilityText = (capability: Capability): string =>
+  capability.detail
+    .map((part) => (typeof part === "string" ? part : part.text))
+    .join("");
 
 const escapeHtml = (text: string): string =>
   text
@@ -80,24 +80,20 @@ const escapeHtml = (text: string): string =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-function detailHtml(capability: Capability): string {
-  const detail = escapeHtml(capability.detail);
-  const link = capability.link;
-  if (!link) return detail;
-  const text = escapeHtml(link.text);
-  if (!detail.includes(text))
-    throw new Error(
-      `Capability "${capability.title}": link text "${link.text}" is not part of its detail`,
-    );
-  return detail.replace(text, `<a href="${link.href}">${text}</a>`);
-}
+const partHtml = (part: DetailPart): string =>
+  typeof part === "string"
+    ? escapeHtml(part)
+    : `<a href="${escapeHtml(part.href)}">${escapeHtml(part.text)}</a>`;
+
+/** The homepage's intro paragraph text. */
+export const siteIntroHtml = (): string => escapeHtml(SITE_INTRO);
 
 /** The homepage's capabilities as plain HTML, readable without JavaScript. */
 export function capabilitiesHtml(): string {
   return CAPABILITIES.map(
     (capability) => `<div>
           <h3>${escapeHtml(capability.title)}</h3>
-          <p>${detailHtml(capability)}</p>
+          <p>${capability.detail.map(partHtml).join("")}</p>
         </div>`,
   ).join("\n        ");
 }
@@ -134,7 +130,7 @@ export function softwareApplicationJsonLd(): SoftwareApplicationJsonLd {
     applicationCategory: "EngineeringApplication",
     operatingSystem: "Any (web browser)",
     description: SITE_SUMMARY,
-    featureList: CAPABILITIES.map((c) => `${c.title}: ${c.detail}`),
+    featureList: CAPABILITIES.map((c) => `${c.title}: ${capabilityText(c)}`),
     isAccessibleForFree: true,
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
   };
@@ -200,7 +196,7 @@ export function llmsTxt(): string {
     "",
     "## Capabilities",
     "",
-    ...CAPABILITIES.map((c) => `- ${c.title}: ${c.detail}`),
+    ...CAPABILITIES.map((c) => `- ${c.title}: ${capabilityText(c)}`),
     "",
     "## Pages",
     "",

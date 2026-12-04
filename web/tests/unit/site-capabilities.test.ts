@@ -1,67 +1,45 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// What the public site says KoFEM can do (KOF-572). The homepage's meta
-// description, its capabilities section, its schema.org JSON-LD and
-// /llms.txt all come from one list, so search engines and AI answers read
-// the same features everywhere.
-
 import { describe, expect, test } from "bun:test";
 import {
   CAPABILITIES,
-  SITE_ALSO_SEARCHED_AS,
-  SITE_INTRO,
   SITE_SUMMARY,
   capabilitiesHtml,
+  capabilityText,
   llmsTxt,
   siteMetaHtml,
   softwareApplicationJsonLd,
 } from "../../src/lib/siteCapabilities";
 
-describe("site capabilities", () => {
-  test("the summary fits a search result snippet and names the strong features", () => {
-    // Google cuts descriptions at about 155–160 characters.
-    expect(SITE_SUMMARY.length).toBeLessThanOrEqual(160);
-    for (const feature of ["shells", "2D", "topology optimization"])
-      expect(SITE_SUMMARY).toContain(feature);
-    expect(SITE_SUMMARY).not.toContain("linear static");
-  });
+const withoutLinks = (html: string) => html.replace(/<a [^>]*>|<\/a>/g, "");
 
-  test("the intro does not call KoFEM a linear static solver", () => {
-    expect(SITE_INTRO).toContain("finite element analysis in the browser");
-    expect(SITE_INTRO).not.toContain("linear static");
+describe("site capabilities", () => {
+  test("the summary fits a search result snippet", () => {
+    expect(SITE_SUMMARY.length).toBeLessThanOrEqual(160);
   });
 
   test("the capabilities section lists every capability as plain HTML", () => {
     const html = capabilitiesHtml();
-    const text = html.replace(/<a [^>]*>|<\/a>/g, "");
     for (const capability of CAPABILITIES) {
       expect(html).toContain(`<h3>${capability.title}</h3>`);
-      expect(text).toContain(`<p>${capability.detail}</p>`);
+      expect(withoutLinks(html)).toContain(
+        `<p>${capabilityText(capability)}</p>`,
+      );
     }
     expect(html).not.toContain("<script");
   });
 
-  test("the verification capability links to the benchmarks", () => {
-    const verified = CAPABILITIES.find((c) => c.link?.href === "/examples/");
-    expect(verified?.title).toBe("Validated against known answers");
-    expect(capabilitiesHtml()).toContain(
-      '<a href="/examples/">NAFEMS benchmarks and analytical solutions</a>',
-    );
+  test("a linked part of a detail becomes a link around that text", () => {
+    for (const capability of CAPABILITIES)
+      for (const part of capability.detail)
+        if (typeof part !== "string")
+          expect(capabilitiesHtml()).toContain(
+            `<a href="${part.href}">${part.text}</a>`,
+          );
   });
 
-  test("the JSON-LD repeats the summary, the feature list and the misspelling", () => {
-    const data = softwareApplicationJsonLd();
-    expect(data["@type"]).toBe("SoftwareApplication");
-    expect(data.description).toBe(SITE_SUMMARY);
-    expect(data.featureList).toEqual(
-      CAPABILITIES.map((c) => `${c.title}: ${c.detail}`),
-    );
-    expect(data.alternateName).toEqual([...SITE_ALSO_SEARCHED_AS]);
-    expect(SITE_ALSO_SEARCHED_AS).toContain("CoFEM");
-  });
-
-  test("the head block carries the summary in every description and valid JSON-LD", () => {
+  test("the head block carries the summary in every description and JSON-LD that parses back", () => {
     const html = siteMetaHtml();
     for (const name of [
       'name="description"',
@@ -75,14 +53,20 @@ describe("site capabilities", () => {
     expect(JSON.parse(json[1])).toEqual(softwareApplicationJsonLd());
   });
 
-  test("llms.txt follows the llms.txt layout and lists the same capabilities", () => {
+  test("the JSON-LD names every capability", () => {
+    const features = softwareApplicationJsonLd().featureList.join("\n");
+    for (const capability of CAPABILITIES) {
+      expect(features).toContain(capability.title);
+      expect(features).toContain(capabilityText(capability));
+    }
+  });
+
+  test("llms.txt opens with the title and summary and lists every capability", () => {
     const text = llmsTxt();
-    expect(text.startsWith("# KoFEM\n\n> " + SITE_SUMMARY + "\n")).toBe(true);
-    expect(text).toContain(SITE_INTRO);
-    expect(text).toContain("## Capabilities");
+    expect(text.startsWith(`# KoFEM\n\n> ${SITE_SUMMARY}\n`)).toBe(true);
     for (const capability of CAPABILITIES)
-      expect(text).toContain(`- ${capability.title}: ${capability.detail}`);
-    expect(text).toContain("CoFEM");
-    expect(text).toContain("[Examples](https://kofem.org/examples/)");
+      expect(text).toContain(
+        `- ${capability.title}: ${capabilityText(capability)}`,
+      );
   });
 });

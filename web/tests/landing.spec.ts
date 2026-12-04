@@ -5,6 +5,7 @@ import { test, expect } from "./coverage";
 import {
   CAPABILITIES,
   SITE_SUMMARY,
+  capabilityText,
   softwareApplicationJsonLd,
 } from "../src/lib/siteCapabilities";
 
@@ -197,7 +198,9 @@ test("/llms.txt lists the homepage's capabilities as plain text", async ({
   expect(response.headers()["content-type"]).toContain("text/plain");
   const text = await response.text();
   for (const capability of CAPABILITIES)
-    expect(text).toContain(`- ${capability.title}: ${capability.detail}`);
+    expect(text).toContain(
+      `- ${capability.title}: ${capabilityText(capability)}`,
+    );
 });
 
 test("scrolling past the animation lifts the bracket away and shows the overview", async ({

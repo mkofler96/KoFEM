@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
-  SITE_INTRO,
   capabilitiesHtml,
+  siteIntroHtml,
   siteMetaHtml,
 } from "./src/lib/siteCapabilities.ts";
 import { SITE_PAGES } from "./src/lib/siteLinks.ts";
@@ -61,6 +61,6 @@ export function injectSiteLayout(html, path = "/") {
     .replace("<!-- site-header -->", siteHeader(current))
     .replace("<!-- site-footer -->", siteFooter())
     .replace("<!-- site-meta -->", siteMetaHtml())
-    .replace("<!-- site-intro -->", SITE_INTRO)
+    .replace("<!-- site-intro -->", siteIntroHtml())
     .replace("<!-- site-capabilities -->", capabilitiesHtml());
 }
