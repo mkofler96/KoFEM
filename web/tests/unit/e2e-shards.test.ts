@@ -9,7 +9,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   DURATIONS_FILE,
-  durationsFromReport,
+  averageDurations,
+  durationsFromLog,
   listedTests,
   planShards,
   testKey,
@@ -93,33 +94,18 @@ describe("testListFile", () => {
   });
 });
 
-describe("Playwright JSON reports", () => {
+describe("Playwright --list reports", () => {
   const report = {
     suites: [
       {
         title: "a.spec.ts",
         file: "a.spec.ts",
-        specs: [
-          {
-            title: "top",
-            tests: [
-              {
-                projectName: "pipeline",
-                results: [{ duration: 12_400 }, { duration: 8_000 }],
-              },
-            ],
-          },
-        ],
+        specs: [{ title: "top", tests: [{ projectName: "pipeline" }] }],
         suites: [
           {
             title: "on a phone",
             file: "a.spec.ts",
-            specs: [
-              {
-                title: "opens",
-                tests: [{ projectName: "ui", results: [{ duration: 300 }] }],
-              },
-            ],
+            specs: [{ title: "opens", tests: [{ projectName: "ui" }] }],
             suites: [],
           },
         ],
@@ -127,18 +113,44 @@ describe("Playwright JSON reports", () => {
     ],
   };
 
-  test("lists the tests of a --list report", () => {
+  test("lists the tests in order", () => {
     expect(listedTests(report)).toEqual([
       t("a.spec.ts", "top"),
       { project: "ui", file: "a.spec.ts", titlePath: ["on a phone", "opens"] },
     ]);
   });
+});
 
-  test("records the last attempt of each test, in whole seconds of at least 1", () => {
-    expect(durationsFromReport(report)).toEqual({
-      "[pipeline] › a.spec.ts › top": 8,
-      "[ui] › a.spec.ts › on a phone › opens": 1,
+describe("CI job logs", () => {
+  // Lines as the list reporter writes them into a GitHub Actions job log.
+  const log = [
+    "2026-12-03T22:22:34.7Z   ✓    2 [pipeline] › tests/a.spec.ts:167:1 › top @pipeline (7.3s)",
+    "2026-12-03T22:22:35.1Z   ✘    3 [ui] › tests/a.spec.ts:20:3 › on a phone › opens (1.2m)",
+    "2026-12-03T22:22:36.0Z   ✓    4 [ui] › tests/a.spec.ts:20:3 › on a phone › opens (retry #1) (241ms)",
+    "2026-12-03T22:22:37.0Z   -    5 [ui] › tests/a.spec.ts:30:1 › skipped",
+    "2026-12-03T22:31:17.4Z   114 passed (9.2m)",
+  ].join("\n");
+
+  test("records each test's last attempt in seconds", () => {
+    expect(durationsFromLog(log)).toEqual({
+      "[pipeline] › a.spec.ts › top @pipeline": 7.3,
+      "[ui] › a.spec.ts › on a phone › opens": 0.241,
     });
+  });
+
+  test("averages a test over the logs that ran it, in whole seconds of at least 1", () => {
+    expect(
+      averageDurations([
+        { "[ui] › a.spec.ts › x": 10.4, "[ui] › a.spec.ts › y": 0.2 },
+        { "[ui] › a.spec.ts › x": 13.6 },
+      ]),
+    ).toEqual({ "[ui] › a.spec.ts › x": 12, "[ui] › a.spec.ts › y": 1 });
+  });
+
+  test("refuses logs with no test lines", () => {
+    expect(() => averageDurations([durationsFromLog("no tests here")])).toThrow(
+      /no test durations/,
+    );
   });
 });
 

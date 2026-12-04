@@ -38,9 +38,7 @@ export default defineConfig({
   // bun owns *.test.*; Playwright runs the specs only.
   testMatch: "**/*.spec.ts",
   outputDir: "./playwright-results",
-  // Schedule tests one by one, not file by file, so a shard's two workers
-  // share its tests evenly. CI cuts the shards themselves by recorded cost
-  // (`just test-e2e-shard`, scripts/e2e-shards.ts), not with --shard.
+  // Schedule tests one by one, not file by file, so CI shards cut evenly.
   fullyParallel: true,
   forbidOnly: CI,
   // On CI a failing test gets two more attempts. One that then passes is
@@ -55,16 +53,8 @@ export default defineConfig({
   workers: CI ? 2 : undefined,
   // A broken build fails fast instead of timing out one test after another.
   maxFailures: CI ? 15 : undefined,
-  // CI also writes a JSON report, uploaded with the job's artifacts: the
-  // durations that cut the next shards are recorded from it
-  // (scripts/e2e-shards.ts record).
   reporter: CI
-    ? [
-        ["github"],
-        ["list"],
-        ["html", { open: "never" }],
-        ["json", { outputFile: "playwright-results/report.json" }],
-      ]
+    ? [["github"], ["list"], ["html", { open: "never" }]]
     : [["list"], ["html", { open: "never" }]],
   use: {
     baseURL: "http://localhost:4173",

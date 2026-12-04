@@ -1,32 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// CI shards of the browser suite, cut by what the tests cost (KOF-566).
+// Cuts a browser project into CI shards of equal recorded cost: each test,
+// longest first, goes to the shard with the least work so far (the LPT rule of
+// R. L. Graham, "Bounds on multiprocessing timing anomalies", SIAM J. Appl.
+// Math. 17 (1969) 416-429; closed, publisher only). A test with no recorded
+// duration is estimated at the median of its file's recorded tests.
 //
-// Playwright's --shard cuts the ordered test list into runs of equal count.
-// Tests of one file are listed together, so the slow ones of a parameterised
-// spec (every examples-by-hand case solves a real model) all land in one
-// shard, and each new example makes that shard longer. This script instead
-// assigns each test to the shard with the least work so far, longest test
-// first (Graham's LPT rule: R. L. Graham, "Bounds on multiprocessing timing
-// anomalies", SIAM J. Appl. Math. 17 (1969) 416-429), using the durations
-// recorded in tests/e2e-durations.json. A test with no recorded duration is
-// estimated at the median of its file's recorded tests (else the project's),
-// so a new example is counted as the slow test it is. The shard is handed to
-// Playwright as a --test-list.
-//
-//   just test-e2e-shard pipeline 1 2
 //   bun scripts/e2e-shards.ts plan --project pipeline --shard 1/2 --out list.txt
+//   bun scripts/e2e-shards.ts record <browser job log>...
 //
-// Refresh the recorded durations from the JSON reports of a CI run's browser
-// jobs (artifacts playwright-<project>-<shard>, file playwright-results/report.json),
-// all four of them, so no test is left out:
-//
-//   gh run download <run-id> -p 'playwright-*' -D /tmp/e2e
-//   bun scripts/e2e-shards.ts record /tmp/e2e/*/playwright-results/report.json
-//
-// TypeScript, not Rust: this runs before the browser suite, beside
-// Playwright, and loads neither WebAssembly module.
+// A job log is the text of one "Browser tests" job of a CI run:
+// `gh api repos/mkofler96/KoFEM/actions/jobs/<job id>/logs`.
 
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -43,7 +28,6 @@ export type ListedTest = {
   project: string;
   // Relative to the Playwright test directory (web/tests).
   file: string;
-  // Describe titles, then the test's own title.
   titlePath: string[];
 };
 
@@ -51,9 +35,7 @@ export type Durations = Record<string, number>;
 
 export type Shard = {
   tests: ListedTest[];
-  // Recorded plus estimated seconds of the shard's tests.
   seconds: number;
-  // Keys of the tests whose cost was estimated, not recorded.
   estimated: string[];
 };
 
@@ -160,9 +142,8 @@ export function testListFile(tests: ListedTest[]): string {
   return tests.map((test) => `${testKey(test)}\n`).join("");
 }
 
-// The parts of a Playwright JSON report this script reads.
-type ReportTest = { projectName: string; results?: { duration: number }[] };
-type ReportSpec = { title: string; tests: ReportTest[] };
+// The parts of a `playwright test --list --reporter=json` report read here.
+type ReportSpec = { title: string; tests: { projectName: string }[] };
 type ReportSuite = {
   title: string;
   file?: string;
@@ -171,53 +152,71 @@ type ReportSuite = {
 };
 export type Report = { suites: ReportSuite[] };
 
-function* reportTests(
-  report: Report,
-): Generator<{ test: ListedTest; results: { duration: number }[] }> {
-  function* walk(
-    suite: ReportSuite,
-    file: string,
-    titles: string[],
-  ): Generator<{ test: ListedTest; results: { duration: number }[] }> {
+// The tests of a --list report, in order.
+export function listedTests(report: Report): ListedTest[] {
+  const tests: ListedTest[] = [];
+  const walk = (suite: ReportSuite, file: string, titles: string[]) => {
     for (const spec of suite.specs ?? []) {
       for (const run of spec.tests) {
-        yield {
-          test: {
-            project: run.projectName,
-            file,
-            titlePath: [...titles, spec.title],
-          },
-          results: run.results ?? [],
-        };
+        tests.push({
+          project: run.projectName,
+          file,
+          titlePath: [...titles, spec.title],
+        });
       }
     }
     for (const child of suite.suites ?? []) {
-      yield* walk(child, file, [...titles, child.title]);
+      walk(child, file, [...titles, child.title]);
     }
-  }
+  };
   for (const fileSuite of report.suites) {
     if (!fileSuite.file) {
       throw new Error(`Report suite "${fileSuite.title}" names no file.`);
     }
-    yield* walk(fileSuite, fileSuite.file, []);
+    walk(fileSuite, fileSuite.file, []);
   }
+  return tests;
 }
 
-// The tests of a `playwright test --list --reporter=json` report, in order.
-export function listedTests(report: Report): ListedTest[] {
-  return [...reportTests(report)].map(({ test }) => test);
-}
+// A finished test as the list reporter writes it, e.g.
+// `  ✓   26 [pipeline] › tests/a.spec.ts:134:1 › title (retry #1) (4.5s)`.
+const FINISHED =
+  /[✓✘]\s+\d+ \[([^\]]+)\] › tests\/([^:]+):\d+:\d+ › (.*?)(?: \(retry #\d+\))? \((\d+(?:\.\d+)?)(ms|s|m|h)\)\s*$/u;
+const UNIT_SECONDS = { ms: 0.001, s: 1, m: 60, h: 3600 } as const;
 
-// Seconds of each test's last attempt, the one that decided it: a retried
-// test's first attempt may have hung until its budget ran out.
-export function durationsFromReport(report: Report): Durations {
+// Seconds of each test's last attempt in one job log: the attempt that
+// decided it, where a failed first attempt may have run to its budget.
+export function durationsFromLog(log: string): Durations {
   const durations: Durations = {};
-  for (const { test, results } of reportTests(report)) {
-    const last = results.at(-1);
-    if (!last) continue;
-    durations[testKey(test)] = Math.max(1, Math.round(last.duration / 1000));
+  for (const line of log.split("\n")) {
+    const match = FINISHED.exec(line.replace(/\u001b\[[0-9;]*m/gu, ""));
+    if (!match) continue;
+    const [, project, file, titles, value, unit] = match;
+    durations[`[${project}] ${SEPARATOR} ${file} ${SEPARATOR} ${titles}`] =
+      Number(value) * UNIT_SECONDS[unit as keyof typeof UNIT_SECONDS];
   }
   return durations;
+}
+
+// The mean over the logs that ran each test, in whole seconds of at least 1.
+export function averageDurations(logs: Durations[]): Durations {
+  const runs = new Map<string, number[]>();
+  for (const log of logs) {
+    for (const [key, seconds] of Object.entries(log)) {
+      runs.set(key, [...(runs.get(key) ?? []), seconds]);
+    }
+  }
+  if (runs.size === 0) {
+    throw new Error("The logs hold no test durations.");
+  }
+  return Object.fromEntries(
+    [...runs.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, values]) => {
+        const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
+        return [key, Math.max(1, Math.round(mean))];
+      }),
+  );
 }
 
 function readDurations(): Durations {
@@ -279,20 +278,13 @@ function plan(args: string[]): void {
 }
 
 function record(files: string[]): void {
-  if (files.length === 0) throw new Error("Name the JSON reports to record.");
-  const durations: Durations = {};
-  for (const file of files) {
-    Object.assign(
-      durations,
-      durationsFromReport(JSON.parse(readFileSync(file, "utf8")) as Report),
-    );
-  }
-  const sorted = Object.fromEntries(
-    Object.entries(durations).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  if (files.length === 0) throw new Error("Name the job logs to record.");
+  const durations = averageDurations(
+    files.map((file) => durationsFromLog(readFileSync(file, "utf8"))),
   );
-  writeFileSync(DURATIONS_FILE, `${JSON.stringify(sorted, null, 2)}\n`);
+  writeFileSync(DURATIONS_FILE, `${JSON.stringify(durations, null, 2)}\n`);
   console.log(
-    `Recorded ${Object.keys(sorted).length} tests in ${DURATIONS_FILE}.`,
+    `Recorded ${Object.keys(durations).length} tests from ${files.length} logs in ${DURATIONS_FILE}.`,
   );
 }
 
@@ -302,7 +294,7 @@ if (import.meta.main) {
   else if (command === "record") record(args);
   else {
     throw new Error(
-      "Usage: e2e-shards.ts plan --project <p> --shard <i>/<n> --out <file> | record <report.json>...",
+      "Usage: e2e-shards.ts plan --project <p> --shard <i>/<n> --out <file> | record <job log>...",
     );
   }
 }
