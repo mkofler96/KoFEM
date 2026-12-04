@@ -89,7 +89,7 @@ describe("testListFile", () => {
   });
 
   test("refuses a title that Playwright would split", () => {
-    expect(() => testListFile([t("a.spec.ts", "x › y")])).toThrow(/›/);
+    expect(() => testListFile([t("a.spec.ts", "x › y")])).toThrow(/›/u);
   });
 });
 
