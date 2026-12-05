@@ -12,7 +12,8 @@ import type {
   Property,
   SolveRun,
 } from "../store/modelStore";
-import { packElements } from "./resultStatistics";
+import { packElements, toFamilyOrder } from "./resultStatistics";
+import { elementOffsets } from "./resultField";
 import { elementBodyName } from "./regions";
 
 export const SAFETY_PERCENTILE = 0.99;
@@ -40,10 +41,12 @@ function materialIdOf(propertyId: number, properties: Property[]): number {
 }
 
 /**
- * The safety factors of a result, from its von Mises stress per element (in
- * element order): one over the whole model of one material, else one per
- * body whose material has a yield strength. Empty when no material in use
- * has one.
+ * The safety factors of a result, from its von Mises stress at each element
+ * node (elementNodeVonMises: the elements in model order, each element's
+ * nodes in its node order), recovered at the nodes within each factor's
+ * bodies as the default plot recovers it: one over the whole model of one
+ * material, else one per body whose material has a yield strength. Empty
+ * when no material in use has one.
  */
 export function safetyFactors(
   vonMises: Float64Array,
@@ -52,9 +55,10 @@ export function safetyFactors(
   properties: Property[],
   materials: Material[],
 ): SafetyFactorRow[] {
-  if (vonMises.length !== elements.length)
+  const offsets = elementOffsets(elements);
+  if (vonMises.length !== offsets[elements.length])
     throw new Error(
-      `The von Mises result carries ${vonMises.length} values for ${elements.length} elements: it belongs to a different mesh`,
+      `The von Mises result carries ${vonMises.length} values for ${offsets[elements.length]} element nodes: it belongs to a different mesh`,
     );
   const bodies = [...new Set(elements.map((e) => e.propertyId))].sort(
     (a, b) => a - b,
@@ -72,7 +76,7 @@ export function safetyFactors(
     packed.hexes,
     packed.shells,
     packed.thicknesses,
-    Float64Array.from(order, (e) => vonMises[e]),
+    toFamilyOrder(vonMises, offsets, order),
     Uint32Array.from(order, (e) => {
       const index = bodyIndex.get(elements[e].propertyId);
       if (index === undefined)

@@ -24,12 +24,12 @@ const ELEMENTS: ElementMesh<'static> = ElementMesh {
     shell_thicknesses: &[],
 };
 
-/// The two tetrahedra at 100 and 50 megapascal, as bodies 0 and 1 of materials
+/// The two tetrahedra at 100 and 50 megapascal at each of their nodes, as bodies 0 and 1 of materials
 /// `body_materials`, with the yield strengths `yields` by material id.
 fn input<'a>(body_materials: &'a [u32], yields: &'a [(u32, f64)]) -> SafetyInput<'a> {
     SafetyInput {
         elements: ELEMENTS,
-        von_mises: &[100.0, 50.0],
+        von_mises: &[100.0, 100.0, 100.0, 100.0, 50.0, 50.0, 50.0, 50.0],
         element_bodies: &[0, 1],
         body_materials,
         yield_strengths: yields,
@@ -86,7 +86,7 @@ fn no_yield_strength_gives_no_factor() {
 fn nothing_stressed_is_an_infinite_factor() {
     let rows = safety_factors(
         &SafetyInput {
-            von_mises: &[0.0, 0.0],
+            von_mises: &[0.0; 8],
             ..input(&[1, 1], &[(1, 250.0)])
         },
         0.99,
@@ -110,7 +110,7 @@ fn refuses_a_yield_strength_that_is_not_positive() {
 fn refuses_a_negative_stress() {
     let error = safety_factors(
         &SafetyInput {
-            von_mises: &[-1.0, 50.0],
+            von_mises: &[-1.0, 50.0, 50.0, 50.0, 50.0, 50.0, 50.0, 50.0],
             ..input(&[1, 1], &[(1, 250.0)])
         },
         0.99,

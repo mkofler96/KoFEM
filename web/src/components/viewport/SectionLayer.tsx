@@ -14,10 +14,13 @@ import { useModelStore } from "../../store/modelStore";
 import { loadFemModule } from "../../lib/femModule";
 import { cutSection } from "../../lib/sectionCut";
 import {
-  nodalResultValues,
+  fieldRange,
+  plottedField,
   resultColor,
   resultFraction,
+  valueAtElementNode,
 } from "../../lib/resultField";
+import type { Element } from "../../store/modelStore";
 import type { MeshTopology } from "./useMeshTopology";
 import type { DrawnSection } from "./useResultSection";
 import { useLocale } from "../../i18n/useLocale";
@@ -46,6 +49,7 @@ export function SectionLayer({ topology, section }: SectionLayerProps) {
   const result = useModelStore((s) => s.result);
   const resultType = useModelStore((s) => s.resultType);
   const shellSurface = useModelStore((s) => s.shellSurface);
+  const averaging = useModelStore((s) => s.resultAveraging);
   const legendRange = useModelStore((s) => s.legendRange);
   const setSectionRange = useModelStore((s) => s.setSectionRange);
   const setSectionError = useModelStore((s) => s.setSectionError);
@@ -68,21 +72,37 @@ export function SectionLayer({ topology, section }: SectionLayerProps) {
   const locale = useLocale();
   const cut = useMemo(() => {
     if (!ready || !result) return null;
-    const values = nodalResultValues(
+    const field = plottedField(
       result,
       resultType,
       nodes,
       elements,
       properties,
       shellSurface,
+      averaging,
     );
-    if (!values) return null;
-    let min = Infinity;
-    let max = -Infinity;
-    for (const value of values) {
-      min = Math.min(min, value);
-      max = Math.max(max, value);
-    }
+    const range = field && fieldRange(field);
+    if (!field || !range) return null;
+    // Each cut element's own values at its corners: the tetrahedra's, the
+    // hexahedra's, then the facets', so a jump the plot keeps stays in the
+    // cap (KOF-428).
+    const elementIndex = new Map(elements.map((element, e) => [element, e]));
+    const cornerValues = (list: Element[], count: number) =>
+      list.flatMap((element) => {
+        const owner = elementIndex.get(element);
+        if (owner === undefined)
+          throw new Error(
+            `the section cuts element ${element.id}, which the model does not have`,
+          );
+        return element.nodeIds
+          .slice(0, count)
+          .map((id) => valueAtElementNode(field, owner, element, id));
+      });
+    const values = Float64Array.from([
+      ...cornerValues(tetElements, 4),
+      ...cornerValues(hexElements, 8),
+      ...cornerValues(triElements, 3),
+    ]);
     const index = (id: number) => {
       const entry = nodeMap.get(id);
       if (!entry)
@@ -100,8 +120,7 @@ export function SectionLayer({ topology, section }: SectionLayerProps) {
         section,
       );
       // The legend's scale: manual limits if set, else the whole model's range.
-      // eslint-disable-next-line kofem/no-silent-fallback -- a null legend range is the Auto setting: the scale spans the model's results
-      const scale = legendRange !== null ? legendRange : { min, max };
+      const scale = legendRange !== null ? legendRange : range;
       return {
         ...geometry,
         capColours: colours(geometry.capValues, scale.min, scale.max),
@@ -116,6 +135,7 @@ export function SectionLayer({ topology, section }: SectionLayerProps) {
     result,
     resultType,
     shellSurface,
+    averaging,
     nodes,
     elements,
     properties,

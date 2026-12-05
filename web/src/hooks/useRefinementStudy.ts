@@ -194,6 +194,7 @@ function levelMetrics(s: ModelState, sizes: MeshSizes): StudyLevel {
     s.elements,
     s.properties,
     s.shellSurface,
+    s.resultAveraging,
   );
   if (disp === null)
     throw new Error("The level's solve returned no displacement to measure");
@@ -204,6 +205,7 @@ function levelMetrics(s: ModelState, sizes: MeshSizes): StudyLevel {
     s.elements,
     s.properties,
     s.shellSurface,
+    s.resultAveraging,
   );
   return {
     sizes,

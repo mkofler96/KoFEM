@@ -93,8 +93,8 @@ pub use field_peak::{
     Selection,
 };
 pub use field_statistics::{
-    grouped_element_statistics, nodal_percentiles, nodal_volume_shares, weighted_percentiles,
-    ElementMesh, GroupStatistics, StatisticsMesh,
+    element_node_percentiles, grouped_element_statistics, nodal_percentiles, nodal_volume_shares,
+    weighted_percentiles, ElementMesh, GroupStatistics, StatisticsMesh,
 };
 pub use incomplete_cholesky::IncompleteCholesky;
 pub use interface_split::{split_interfaces, surface_owners, InterfaceSplit, InterfaceSplitError};
@@ -103,7 +103,9 @@ pub use mesh::{ElementOrder, ElementShape, Pieces, TetMesh};
 pub use mesh_outline::{outer_faces, unique_edges, OuterFaces};
 pub use mesh_statistics::{body_statistics, BodyMesh, BodyStatistics};
 pub use mortar::{mortar_integrals, mortar_weights, MortarFace, MortarRow, SlaveIntegrals};
-pub use patch_recovery::{nodal_recovery, nodal_recovery_corners};
+pub use patch_recovery::{
+    element_nodal_field, nodal_recovery, nodal_recovery_corners, AveragingOptions, NodalAveraging,
+};
 pub use reactions::{
     fold_onto_vertices, fold_onto_vertices_at, load_on_held_nodes, narrow_to_translations,
     nodal_residual, summarize_reactions, summarize_reactions_at, widen_translations, NodalReaction,
@@ -123,7 +125,7 @@ pub use static_solve::{
     prepare_ic_static, prepare_static, solve_static, IcPreconditioner, PreconditionerChoice,
     PreparedIc, PreparedStatic, StaticSolution,
 };
-pub use stress::{corner_stress_tensors, stress_tensors, von_mises};
+pub use stress::{corner_stress_tensors, stress_tensors, tensor_von_mises, von_mises};
 pub use surface::{BoundaryFaces, SurfaceLoadKind, SurfaceLoadReport};
 pub use tet_quality::{tet_quality, TetQuality};
 pub use thermal::{

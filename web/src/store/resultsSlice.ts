@@ -19,6 +19,11 @@ import {
   type SolverMethod,
 } from "../lib/solve/amg";
 import type { SolveRoute } from "../lib/solve/route";
+import {
+  AVERAGING_METHODS,
+  DEFAULT_AVERAGING,
+  type ResultAveraging,
+} from "../lib/resultAveraging";
 import type { LargeDeformation } from "../workers/solverTypes";
 import {
   DEFAULT_LOAD_INCREMENTS,
@@ -138,6 +143,10 @@ export interface ResultsSlice {
   // The shell surface the stress components are read on. Von Mises is always
   // the worse of the two surfaces; a solid element ignores the choice.
   shellSurface: ShellSurface;
+  // How a stress field is taken from the elements to the nodes it is plotted
+  // at (KOF-428): patch recovery, the mean or none, the averaging threshold
+  // and whether bodies are averaged together.
+  resultAveraging: ResultAveraging;
   mode: AppMode;
   hasStarted: boolean;
   // The closed-form check the loaded example carries (KOF-261), shown beside
@@ -174,6 +183,8 @@ export interface ResultsSlice {
   setLoadIncrements(count: number): void;
   setLegendRange(range: LegendRange | null): void;
   setShellSurface(surface: ShellSurface): void;
+  // Throws for an unknown method or a threshold outside 0 to 1.
+  setResultAveraging(averaging: ResultAveraging): void;
   setProbing(on: boolean): void;
   setShowExtremeProbes(on: boolean): void;
   setShowSectionRange(on: boolean): void;
@@ -205,6 +216,7 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   loadIncrements: DEFAULT_LOAD_INCREMENTS,
   legendRange: null,
   shellSurface: "top",
+  resultAveraging: DEFAULT_AVERAGING,
   mode: "geometry",
   hasStarted: false,
   handCheck: null,
@@ -263,6 +275,21 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
       if (!SHELL_SURFACES.includes(surface))
         throw new Error(`unknown shell surface ${JSON.stringify(surface)}`);
       s.shellSurface = surface;
+      s.legendRange = null;
+    }),
+  // The field's values change with the averaging, so manual limits picked
+  // for the old ones go back to auto, as for a new surface.
+  setResultAveraging: (averaging) =>
+    set((s) => {
+      if (!AVERAGING_METHODS.includes(averaging.method))
+        throw new Error(
+          `unknown nodal averaging ${JSON.stringify(averaging.method)}`,
+        );
+      if (!(averaging.threshold >= 0 && averaging.threshold <= 1))
+        throw new Error(
+          `an averaging threshold is a share from 0 to 1, got ${averaging.threshold}`,
+        );
+      s.resultAveraging = { ...averaging };
       s.legendRange = null;
     }),
   setLegendRange: (range) =>

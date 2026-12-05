@@ -31,6 +31,9 @@ export interface MeshTopology {
   triElements: Element[];
   boundaryQuadFaceIds: [number, number, number, number][];
   boundaryTriFaceIds: [number, number, number][];
+  // The element each boundary face belongs to, in the same order.
+  boundaryQuadFaceElements: Element[];
+  boundaryTriFaceElements: Element[];
   boundaryMeshTopo: BoundaryMeshTopo | null;
   // Whether the Rust module that finds the outer faces and edges is loaded;
   // until it is, the mesh has none to draw.
@@ -145,14 +148,24 @@ export function useMeshTopology(): MeshTopology {
   // Only the outer faces are drawn (a face exactly one solid element uses),
   // found in Rust; the elements inside never reach the GPU.
   const { ready: femReady } = useFemModule();
-  const outerFaces = useMemo<OuterFaces>(
+  const outerFaces = useMemo<OuterFaces<Element>>(
     () =>
       femReady
         ? meshOuterFaces(tetElements, hexElements)
-        : { triangles: [], quadrilaterals: [] },
+        : {
+            triangles: [],
+            quadrilaterals: [],
+            triangleElements: [],
+            quadrilateralElements: [],
+          },
     [femReady, tetElements, hexElements],
   );
   const boundaryQuadFaceIds = outerFaces.quadrilaterals;
+  const boundaryQuadFaceElements = outerFaces.quadrilateralElements;
+  const boundaryTriFaceElements = useMemo(
+    () => [...outerFaces.triangleElements, ...triElements],
+    [outerFaces, triElements],
+  );
   // Solid boundary faces plus every shell facet — a shell element IS surface,
   // so its facet always renders and picks.
   const boundaryTriFaceIds = useMemo(
@@ -249,6 +262,8 @@ export function useMeshTopology(): MeshTopology {
       triElements,
       boundaryQuadFaceIds,
       boundaryTriFaceIds,
+      boundaryQuadFaceElements,
+      boundaryTriFaceElements,
       boundaryMeshTopo,
       femReady,
       shellRim,
@@ -261,6 +276,8 @@ export function useMeshTopology(): MeshTopology {
       triElements,
       boundaryQuadFaceIds,
       boundaryTriFaceIds,
+      boundaryQuadFaceElements,
+      boundaryTriFaceElements,
       boundaryMeshTopo,
       femReady,
       shellRim,

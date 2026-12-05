@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The safety factors Results lists (KOF-496): per body, the von Mises field is
-// averaged to the nodes over that body's elements only, so a stiff body's
-// stress does not leak into a soft neighbour at their shared nodes, and the
-// max and the 99th percentile by volume (the Rust module's nodalPercentiles)
-// are taken over that body.
+// The safety factors Results lists (KOF-496): per body, the von Mises field at
+// each element node is recovered at the nodes over that body's elements only
+// (KOF-428), so a stiff body's stress does not leak into a soft neighbour at
+// their shared nodes, and the max and the 99th percentile by volume are taken
+// over that body.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
@@ -34,6 +34,11 @@ const nodes = [
   node(4, 0, 0, 1),
   node(5, 0, 0, -1),
 ];
+// Each tetrahedron's von Mises stress at each of its four nodes.
+const atNodes = (...stresses) =>
+  Float64Array.from(
+    stresses.flatMap((stress) => [stress, stress, stress, stress]),
+  );
 const tet = (id, nodeIds, propertyId) => ({
   id,
   type: "CTETRA",
@@ -48,13 +53,10 @@ describe("safetyFactors", () => {
       { id: 1, materialId: 1 },
       { id: 2, materialId: 2 },
     ];
-    const rows = safetyFactors(
-      Float64Array.from([100, 50]),
-      nodes,
-      elements,
-      properties,
-      [material(1, 250), material(2, 500)],
-    );
+    const rows = safetyFactors(atNodes(100, 50), nodes, elements, properties, [
+      material(1, 250),
+      material(2, 500),
+    ]);
     const expected = [
       { propertyId: 1, materialId: 1, yieldStrength: 250, stress: 100 },
       { propertyId: 2, materialId: 2, yieldStrength: 500, stress: 50 },
@@ -77,7 +79,7 @@ describe("safetyFactors", () => {
       { id: 2, materialId: 1 },
     ];
     const [row, ...rest] = safetyFactors(
-      Float64Array.from([100, 50]),
+      atNodes(100, 50),
       nodes,
       elements,
       properties,
@@ -95,12 +97,12 @@ describe("safetyFactors", () => {
     const elements = [tet(1, [1, 2, 3, 4], 1)];
     expect(() =>
       safetyFactors(
-        Float64Array.from([100, 50]),
+        atNodes(100, 50),
         nodes,
         elements,
         [{ id: 1, materialId: 1 }],
         [material(1, 250)],
       ),
-    ).toThrow(/2 values for 1 element/);
+    ).toThrow(/8 values for 4 element nodes/);
   });
 });

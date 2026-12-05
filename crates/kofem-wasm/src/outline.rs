@@ -29,6 +29,20 @@ impl MeshOuterFaces {
     pub fn quadrilaterals(&self) -> Vec<u32> {
         self.faces.quadrilaterals.clone()
     }
+
+    /// The tetrahedron each triangle belongs to, by its index in `tets`.
+    #[wasm_bindgen(getter, js_name = triangleElements)]
+    #[must_use]
+    pub fn triangle_elements(&self) -> Vec<u32> {
+        self.faces.triangle_elements.clone()
+    }
+
+    /// The hexahedron each quadrilateral belongs to, by its index in `hexes`.
+    #[wasm_bindgen(getter, js_name = quadrilateralElements)]
+    #[must_use]
+    pub fn quadrilateral_elements(&self) -> Vec<u32> {
+        self.faces.quadrilateral_elements.clone()
+    }
 }
 
 /// The outer faces of a mesh of tetrahedra (`tets`, 4 corners each) and

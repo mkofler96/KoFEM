@@ -49,16 +49,21 @@ function groups<T extends number[]>(flat: Uint32Array, per: number): T[] {
   return out;
 }
 
-export interface OuterFaces {
+export interface OuterFaces<E extends Corners = Corners> {
   triangles: [number, number, number][];
   quadrilaterals: [number, number, number, number][];
+  // The element each face belongs to, face by face: a plot that leaves the
+  // elements unaveraged colours a face with its own element's values.
+  triangleElements: E[];
+  quadrilateralElements: E[];
 }
 
-/** The faces exactly one tetrahedron or hexahedron uses, as node ids. */
-export function meshOuterFaces(
-  tets: readonly Corners[],
-  hexes: readonly Corners[],
-): OuterFaces {
+/** The faces exactly one tetrahedron or hexahedron uses, as node ids, and the
+ *  element of each. */
+export function meshOuterFaces<E extends Corners>(
+  tets: readonly E[],
+  hexes: readonly E[],
+): OuterFaces<E> {
   const faces = outerFaces(cornerIds(tets, 4), cornerIds(hexes, 8));
   try {
     return {
@@ -66,6 +71,11 @@ export function meshOuterFaces(
       quadrilaterals: groups<[number, number, number, number]>(
         faces.quadrilaterals,
         4,
+      ),
+      triangleElements: Array.from(faces.triangleElements, (at) => tets[at]),
+      quadrilateralElements: Array.from(
+        faces.quadrilateralElements,
+        (at) => hexes[at],
       ),
     };
   } finally {

@@ -12,7 +12,11 @@ import type {
   SolverResult,
 } from "../store/modelStore";
 import { loadComponents, loadKind } from "../store/boundaryGroups";
-import { nodeVonMisesField } from "./resultField";
+import {
+  nodeExtremes,
+  plottedField,
+  type ResultAveraging,
+} from "./resultField";
 import { anchorAtPoint, readProbes } from "./resultProbe";
 import { tr } from "../i18n/useLocale";
 import { inLocale } from "../i18n/messages";
@@ -462,6 +466,9 @@ export interface HandCheckModel extends CadFacedMesh {
   materials: Material[];
   properties: Property[];
   result: SolverResult;
+  // How the plot averages a stress at the nodes (KOF-428): the check reads
+  // the stress the plot shows.
+  averaging: ResultAveraging;
 }
 
 // The current mesh's surface triangles (node ids) and the CAD face of each.
@@ -621,21 +628,26 @@ function readProbe(probe: HandCheckProbe, model: HandCheckModel): number {
           model,
           probe.field,
           probe.surface,
+          model.averaging,
         );
         if (reading.kind === "unreadable")
           throw new Error(`Hand check: ${reading.reason}`);
         return reading.value;
       }
-      const vm = nodeVonMisesField(
+      const field = plottedField(
         result,
+        "Von Mises stress",
         nodes,
         model.elements,
         model.properties,
+        "top",
+        model.averaging,
       );
-      if (!vm)
+      if (!field)
         throw new Error(
           "Hand check: the result has no von Mises stress to read",
         );
+      const vm = nodeExtremes(field, nodes, model.elements, "max");
       const picked = probe.cadFaceIds
         ? cadFaceNodes(probe.cadFaceIds, model, index)
         : nodes.map((_, i) => i);

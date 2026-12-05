@@ -10,6 +10,7 @@ import {
   type SafetyFactorRow,
 } from "../lib/safetyFactor";
 import { useFemModule } from "./useFemModule";
+import { elementNodeVonMises } from "../lib/resultField";
 import { useLocale } from "../i18n/useLocale";
 
 export interface LabelledSafetyRow {
@@ -33,15 +34,16 @@ export function useSafetyFactors(): SafetyReadings | null {
   const elements = useModelStore((s) => s.elements);
   const properties = useModelStore((s) => s.properties);
   const materials = useModelStore((s) => s.materials);
-  const vonMises = useModelStore((s) => s.result?.vonMises);
-  const run = useModelStore((s) => s.result?.run);
+  const result = useModelStore((s) => s.result);
   const locale = useLocale();
   return useMemo((): SafetyReadings | null => {
-    if (vonMises === undefined) return null;
+    if (!result?.vonMises) return null;
     if (error !== null) return { kind: "unreadable", reason: error };
     if (!ready) return null;
     try {
-      const solved = safetyModel(run, properties, materials);
+      const vonMises = elementNodeVonMises(result, elements);
+      if (vonMises === null) return null;
+      const solved = safetyModel(result.run, properties, materials);
       const rows = safetyFactors(
         vonMises,
         nodes,
@@ -62,15 +64,5 @@ export function useSafetyFactors(): SafetyReadings | null {
         reason: err instanceof Error ? err.message : String(err),
       };
     }
-  }, [
-    ready,
-    error,
-    nodes,
-    elements,
-    properties,
-    materials,
-    vonMises,
-    run,
-    locale,
-  ]);
+  }, [ready, error, nodes, elements, properties, materials, result, locale]);
 }

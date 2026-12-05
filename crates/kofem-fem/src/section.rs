@@ -9,6 +9,10 @@
 //!   nodal field interpolated linearly along each cut edge, as it varies over
 //!   a linear tetrahedron. Every cap triangle faces the removed part, so the
 //!   cap shades evenly.
+//! * The field is given at each element's corners, so a plot that leaves the
+//!   elements unaveraged keeps its jumps in the cap (KOF-428): elements share
+//!   a cap point where they agree on the field at both ends of the cut edge,
+//!   and each has its own point, at the same place, where they do not.
 //! * Shell facets have no inside; each crossing facet is cut into a **line**
 //!   segment carrying the field the same way.
 //!
@@ -20,10 +24,13 @@ use std::collections::HashMap;
 use crate::error::FemError;
 
 /// The model to cut: node coordinates (x, y, z per node, deformed as drawn),
-/// one field value per node, and the element connectivities by node index.
+/// the field at each element's corners, and the element connectivities by
+/// node index.
 #[derive(Debug, Clone, Copy)]
 pub struct SectionMesh<'a> {
     pub points: &'a [f64],
+    /// One value per element corner, in connectivity order: the tetrahedra's,
+    /// then the hexahedra's, then the shell facets'.
     pub values: &'a [f64],
     /// Four nodes per tetrahedron (its corners).
     pub tets: &'a [u32],
@@ -92,7 +99,8 @@ fn check_connectivity(
 /// # Errors
 /// [`FemError::SectionInput`] for an axis other than 0, 1 or 2, a non-finite
 /// level, coordinates not in triples, a value count that differs from the
-/// node count, or a connectivity with a ragged length or an unknown node.
+/// element corner count, or a connectivity with a ragged length or an
+/// unknown node.
 pub fn section_cut(mesh: &SectionMesh<'_>, plane: SectionPlane) -> Result<SectionCut, FemError> {
     let SectionPlane { axis, level, .. } = plane;
     if axis > 2 {
@@ -112,29 +120,60 @@ pub fn section_cut(mesh: &SectionMesh<'_>, plane: SectionPlane) -> Result<Sectio
         )));
     }
     let node_count = mesh.points.len() / 3;
-    if mesh.values.len() != node_count {
-        return Err(invalid(format!(
-            "{} values for {node_count} nodes",
-            mesh.values.len()
-        )));
-    }
     check_connectivity("tetrahedron", mesh.tets, 4, node_count)?;
     check_connectivity("hexahedron", mesh.hexes, 8, node_count)?;
     check_connectivity("shell facet", mesh.shell_triangles, 3, node_count)?;
+    let corner_count = mesh.tets.len() + mesh.hexes.len() + mesh.shell_triangles.len();
+    if mesh.values.len() != corner_count {
+        return Err(invalid(format!(
+            "{} values for {corner_count} element corners",
+            mesh.values.len()
+        )));
+    }
+    let (tet_values, rest) = mesh.values.split_at(mesh.tets.len());
+    let (hex_values, shell_values) = rest.split_at(mesh.hexes.len());
 
     let mut cutter = Cutter::new(mesh, plane);
-    for tet in mesh.tets.as_chunks::<4>().0 {
-        cutter.cut_tet(*tet)?;
+    for (tet, values) in mesh
+        .tets
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(tet_values.as_chunks::<4>().0)
+    {
+        cutter.cut_tet([0, 1, 2, 3].map(|corner| (tet[corner], values[corner])))?;
     }
-    for hex in mesh.hexes.as_chunks::<8>().0 {
+    for (hex, values) in mesh
+        .hexes
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .zip(hex_values.as_chunks::<8>().0)
+    {
         for corners in HEX_TETS {
-            cutter.cut_tet(corners.map(|corner| hex[corner]))?;
+            cutter.cut_tet(corners.map(|corner| (hex[corner], values[corner])))?;
         }
     }
-    for facet in mesh.shell_triangles.as_chunks::<3>().0 {
-        cutter.cut_facet(*facet);
+    for (facet, values) in mesh
+        .shell_triangles
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(shell_values.as_chunks::<3>().0)
+    {
+        cutter.cut_facet([0, 1, 2].map(|corner| (facet[corner], values[corner])));
     }
     Ok(cutter.out)
+}
+
+/// An element corner: its node and the element's field there.
+type Corner = (u32, f64);
+
+/// A corner as a hash key: the field by its bits, so equal values match.
+type CornerKey = (u32, u64);
+
+fn corner_key((node, value): Corner) -> CornerKey {
+    (node, value.to_bits())
 }
 
 struct Cutter<'a> {
@@ -143,8 +182,9 @@ struct Cutter<'a> {
     level: f64,
     /// +1 when the part below is kept (the cap faces +axis), −1 when flipped.
     side: f64,
-    /// The cap point of each cut edge, shared by the triangles that use it.
-    crossings: HashMap<(u32, u32), u32>,
+    /// The cap point of each cut edge and the field at its two ends, shared
+    /// by the triangles that use it with the same field there.
+    crossings: HashMap<(CornerKey, CornerKey), u32>,
     out: SectionCut,
 }
 
@@ -170,24 +210,27 @@ impl<'a> Cutter<'a> {
     }
 
     /// Where the edge `from`–`to` crosses the plane: its point and value.
-    fn crossing(&self, from: u32, to: u32) -> ([f64; 3], f64) {
+    fn crossing(&self, (from, start): Corner, (to, end): Corner) -> ([f64; 3], f64) {
         let (near, far) = (self.distance(from), self.distance(to));
         let fraction = near / (near - far);
         let point = [0, 1, 2].map(|component| {
-            let start = self.coordinate(from, component);
-            start + fraction * (self.coordinate(to, component) - start)
+            let begin = self.coordinate(from, component);
+            begin + fraction * (self.coordinate(to, component) - begin)
         });
-        let start = self.mesh.values[from as usize];
-        let end = self.mesh.values[to as usize];
         (point, start + fraction * (end - start))
     }
 
-    fn cap_point(&mut self, from: u32, to: u32) -> Result<u32, FemError> {
-        let key = if from < to { (from, to) } else { (to, from) };
+    fn cap_point(&mut self, from: Corner, to: Corner) -> Result<u32, FemError> {
+        let (first, second) = if from.0 < to.0 {
+            (from, to)
+        } else {
+            (to, from)
+        };
+        let key = (corner_key(first), corner_key(second));
         if let Some(&id) = self.crossings.get(&key) {
             return Ok(id);
         }
-        let (point, value) = self.crossing(key.0, key.1);
+        let (point, value) = self.crossing(first, second);
         let id = u32::try_from(self.out.cap_values.len()).map_err(|_| {
             invalid("the cap has more points than a 32-bit index can number".into())
         })?;
@@ -213,9 +256,10 @@ impl<'a> Cutter<'a> {
         }
     }
 
-    fn cut_tet(&mut self, corners: [u32; 4]) -> Result<(), FemError> {
-        let (kept, removed): (Vec<u32>, Vec<u32>) =
-            corners.iter().partition(|&&node| self.distance(node) < 0.0);
+    fn cut_tet(&mut self, corners: [Corner; 4]) -> Result<(), FemError> {
+        let (kept, removed): (Vec<Corner>, Vec<Corner>) = corners
+            .iter()
+            .partition(|&&(node, _)| self.distance(node) < 0.0);
         match (kept.len(), removed.len()) {
             (1, 3) | (3, 1) => {
                 let (lone, others) = if kept.len() == 1 {
@@ -245,11 +289,11 @@ impl<'a> Cutter<'a> {
         Ok(())
     }
 
-    fn cut_facet(&mut self, corners: [u32; 3]) {
+    fn cut_facet(&mut self, corners: [Corner; 3]) {
         let mut ends = Vec::with_capacity(2);
         for edge in 0..3 {
             let (from, to) = (corners[edge], corners[(edge + 1) % 3]);
-            if (self.distance(from) < 0.0) != (self.distance(to) < 0.0) {
+            if (self.distance(from.0) < 0.0) != (self.distance(to.0) < 0.0) {
                 ends.push(self.crossing(from, to));
             }
         }

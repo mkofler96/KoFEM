@@ -139,6 +139,7 @@ impl FemError {
             | Self::ConstraintValueCount { .. }
             | Self::ForceLength { .. }
             | Self::DisplacementLength { .. }
+            | Self::StressTensorLength { .. }
             | Self::AmgInput { .. }
             | Self::SectionInput { .. }
             | Self::StatisticsInput { .. }

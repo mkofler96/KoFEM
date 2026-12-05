@@ -20,7 +20,13 @@ import type {
   SolverResult,
 } from "../store/modelStore";
 import { meshCadFaceTriangles, type CadFacedMesh } from "./handCheck";
-import { nodalResultValues } from "./resultField";
+import {
+  nodeExtremes,
+  plottedField,
+  valueAtElementNode,
+  type PlottedField,
+  type ResultAveraging,
+} from "./resultField";
 import type { ShellSurface } from "./stressFields";
 import { tr } from "../i18n/useLocale";
 import { resultFieldMessages, resultsMessages } from "../i18n/messages/results";
@@ -52,8 +58,8 @@ export type ProbeReading =
       at: Vec3;
       // The displacement vector there (mm).
       displacement: Vec3;
-      // The plotted field there, interpolated from the nodal values the colour
-      // map draws, in the field's unit (resultUnit).
+      // The plotted field there, interpolated from the values the colour map
+      // draws on that face, in the field's unit (resultUnit).
       value: number;
     }
   | { kind: "unreadable"; reason: string };
@@ -125,26 +131,28 @@ const sentence = (message: string) => {
   return text.endsWith(".") ? text : `${text}.`;
 };
 
-// The nodal values the colour map draws for `field`, by node index. Throws when
-// the result does not belong to this mesh or lacks the field.
-function nodalField(
+// The field the colour map draws for `field`. Throws when the result does not
+// belong to this mesh or lacks the field.
+function drawnField(
   model: ProbeModel,
   field: ResultType,
   surface: ShellSurface,
-): (i: number) => number {
+  averaging: ResultAveraging,
+): PlottedField {
   const { nodes, elements, properties, result } = model;
   const disp = result.displacements;
   if (disp.length !== 3 * nodes.length)
     throw new Error(
       tr(resultsMessages).resultOfOtherMesh(disp.length, nodes.length),
     );
-  const values = nodalResultValues(
+  const values = plottedField(
     result,
     field,
     nodes,
     elements,
     properties,
     surface,
+    averaging,
   );
   if (!values)
     throw new Error(
@@ -152,7 +160,26 @@ function nodalField(
         ? tr(resultsMessages).noVonMises
         : tr(resultsMessages).noField(tr(resultFieldMessages)[field]),
     );
-  return (i) => values[i];
+  return values;
+}
+
+// The element a surface triangle lies on: the first, in model order, that has
+// all three of its nodes. An outer face has one; a face between elements, where
+// a plot that leaves them unaveraged has a value on either side, reads the
+// first.
+function elementOfTriangle(
+  elements: readonly Element[],
+  byNode: ReadonlyMap<number, readonly number[]>,
+  [a, b, c]: Tri,
+): number {
+  const candidates = byNode.get(a) ?? [];
+  const found = candidates.find((e) => {
+    const ids = elements[e].nodeIds;
+    return ids.includes(b) && ids.includes(c);
+  });
+  if (found === undefined)
+    throw new Error(tr(resultsMessages).probeNoElement(a, b, c));
+  return found;
 }
 
 // A probe anchor for a point given by its coordinates (KOF-447): the CAD face
@@ -211,31 +238,34 @@ export interface ExtremeReading {
 }
 
 // The min/max probes: the nodes where the plotted field is lowest and highest
-// (the first such node on a tie). Over every node, like the legend range and
-// the panel's Min and max rows, so the probes show the same numbers.
+// (the first such node on a tie), over every value the plot draws there, like
+// the legend range and the panel's Min and max rows, so the probes show the
+// same numbers.
 export function fieldExtremes(
   model: ProbeModel,
   field: ResultType,
   surface: ShellSurface,
+  averaging: ResultAveraging,
 ): { min: ExtremeReading; max: ExtremeReading } {
-  const { nodes, result } = model;
+  const { nodes, elements, result } = model;
   if (nodes.length === 0) throw new Error(tr(resultsMessages).noNodes);
-  const nodal = nodalField(model, field, surface);
+  const drawn = drawnField(model, field, surface, averaging);
+  const lows = nodeExtremes(drawn, nodes, elements, "min");
+  const highs = nodeExtremes(drawn, nodes, elements, "max");
   let lo = 0;
   let hi = 0;
   for (let i = 1; i < nodes.length; i++) {
-    const value = nodal(i);
-    if (value < nodal(lo)) lo = i;
-    if (value > nodal(hi)) hi = i;
+    if (lows[i] < lows[lo]) lo = i;
+    if (highs[i] > highs[hi]) hi = i;
   }
   const disp = result.displacements;
-  const reading = (i: number): ExtremeReading => ({
+  const reading = (i: number, value: number): ExtremeReading => ({
     nodeId: nodes[i].id,
     at: [nodes[i].x, nodes[i].y, nodes[i].z],
     displacement: [disp[3 * i], disp[3 * i + 1], disp[3 * i + 2]],
-    value: nodal(i),
+    value,
   });
-  return { min: reading(lo), max: reading(hi) };
+  return { min: reading(lo, lows[lo]), max: reading(hi, highs[hi]) };
 }
 
 // Reads every probe on the current mesh and result. A probe that cannot be
@@ -246,17 +276,44 @@ export function readProbes(
   model: ProbeModel,
   field: ResultType,
   surface: ShellSurface,
+  averaging: ResultAveraging,
 ): ProbeReading[] {
-  const { nodes } = model;
+  const { nodes, elements } = model;
   const disp = model.result.displacements;
-  let nodal: (i: number) => number;
+  let drawn: PlottedField;
   try {
-    nodal = nodalField(model, field, surface);
+    drawn = drawnField(model, field, surface, averaging);
   } catch (err) {
     const reason = sentence(err instanceof Error ? err.message : String(err));
     return probes.map(() => ({ kind: "unreadable", reason }));
   }
   const index = new Map(nodes.map((node, i) => [node.id, i]));
+  const byNode = new Map<number, number[]>();
+  elements.forEach((element, e) => {
+    for (const id of element.nodeIds) {
+      const list = byNode.get(id);
+      if (list) list.push(e);
+      else byNode.set(id, [e]);
+    }
+  });
+  // The drawn value at the corners of a surface triangle: the node's own for
+  // a node field, its element's for an element field.
+  const cornerValues = (tri: Tri, corners: Vec3): Vec3 => {
+    const nodeValues = drawn.nodeValues;
+    if (nodeValues)
+      return [
+        nodeValues[corners[0]],
+        nodeValues[corners[1]],
+        nodeValues[corners[2]],
+      ];
+    const owner = elementOfTriangle(elements, byNode, tri);
+    const element = elements[owner];
+    return [
+      valueAtElementNode(drawn, owner, element, tri[0]),
+      valueAtElementNode(drawn, owner, element, tri[1]),
+      valueAtElementNode(drawn, owner, element, tri[2]),
+    ];
+  };
 
   const nodeAt = (nodeId: number): number => {
     const i = index.get(nodeId);
@@ -277,7 +334,12 @@ export function readProbes(
         probe.cadFaceId !== undefined
           ? meshCadFaceTriangles([probe.cadFaceId], model)
           : [probe.triangle];
-      let best: { at: Vec3; weights: Vec3; corners: Vec3 } | null = null;
+      let best: {
+        at: Vec3;
+        weights: Vec3;
+        corners: Vec3;
+        tri: Tri;
+      } | null = null;
       let bestDist = Infinity;
       for (const tri of candidates) {
         const corners: Vec3 = [nodeAt(tri[0]), nodeAt(tri[1]), nodeAt(tri[2])];
@@ -290,12 +352,13 @@ export function readProbes(
           (at[2] - probe.point[2]) ** 2;
         if (dist < bestDist) {
           bestDist = dist;
-          best = { at, weights, corners };
+          best = { at, weights, corners, tri };
         }
       }
       if (!best) throw new Error(tr(resultsMessages).probeFaceGone);
-      const { at, weights, corners } = best;
+      const { at, weights, corners, tri } = best;
       const [i, j, k] = corners;
+      const values = cornerValues(tri, corners);
       return {
         kind: "value",
         at,
@@ -306,7 +369,9 @@ export function readProbes(
           displacement(k),
         ),
         value:
-          weights[0] * nodal(i) + weights[1] * nodal(j) + weights[2] * nodal(k),
+          weights[0] * values[0] +
+          weights[1] * values[1] +
+          weights[2] * values[2],
       };
     } catch (err) {
       return {

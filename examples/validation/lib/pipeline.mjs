@@ -80,7 +80,11 @@ import {
 } from "../../../web/src/lib/solve/solid.ts";
 import { constraintTieCount } from "../../../web/src/lib/tie.ts";
 import { tieWeighting } from "../../../web/src/lib/solve/tieMortar.ts";
-import { nodeVonMisesField } from "../../../web/src/lib/resultField.ts";
+import {
+  DEFAULT_AVERAGING,
+  nodeExtremes,
+  plottedField,
+} from "../../../web/src/lib/resultField.ts";
 import { anchorAtPoint, readProbes } from "../../../web/src/lib/resultProbe.ts";
 import {
   shellMeshOptions,
@@ -1294,11 +1298,11 @@ function resolvedProbe(p, cadFaceIds) {
  *   twist                   mean over the faces' nodes off the axis — |r⊥|
  *                           above 1e-6 of the largest |r⊥| — of
  *                           (r × u)_axis / |r⊥|², r from the nodes' centroid
- *   stress                  largest volume-weighted nodal von Mises
- *                           (the app's nodeVonMisesField) over the faces'
- *                           nodes, or all nodes
+ *   stress                  largest von Mises the app's default plot
+ *                           shows (plottedField, patch recovery) over the
+ *                           faces' nodes, or all nodes
  *   stress at point         the app's probe at those coordinates
- *                           (anchorAtPoint, readProbes): the nodal field
+ *                           (anchorAtPoint, readProbes): the plotted field
  *                           interpolated at the nearest surface point
  *
  * then divided by `divideBy` when the probe has one.
@@ -1384,19 +1388,13 @@ export function evaluateProbe(probe, model) {
       model,
       spec.field,
       spec.surface,
+      DEFAULT_AVERAGING,
     );
     if (reading.kind === "unreadable")
       throw new Error(`probe: ${reading.reason}`);
     value = reading.value;
   } else if (spec.kind === "stress") {
-    const nodal = nodeVonMisesField(
-      { displacements: result.displacements, vonMises: result.vonMises },
-      nodes,
-      model.elements,
-      model.properties,
-    );
-    if (!nodal)
-      throw new Error("probe: the solve returned no von Mises stress");
+    const nodal = defaultVonMises(model);
     const ids = spec.cadFaceIds
       ? faceNodes(spec.cadFaceIds)
       : nodes.map((_, i) => i);
@@ -1405,20 +1403,28 @@ export function evaluateProbe(probe, model) {
   return probe.divideBy !== undefined ? value / probe.divideBy : value;
 }
 
-/** The nodal von Mises field of a build, averaged as the app averages it. */
-export function nodalVonMises(build) {
-  const nodal = nodeVonMisesField(
-    {
-      displacements: build.result.displacements,
-      vonMises: build.result.vonMises,
-    },
-    build.nodes,
-    build.elements,
-    build.properties,
+// The largest von Mises stress the app's default plot shows at each node.
+function defaultVonMises({ result, nodes, elements, properties }) {
+  const field = plottedField(
+    result,
+    "Von Mises stress",
+    nodes,
+    elements,
+    properties,
+    "top",
+    DEFAULT_AVERAGING,
   );
-  if (!nodal)
-    throw new Error(`${build.id}: the solve returned no von Mises stress`);
-  return nodal;
+  if (!field) throw new Error("the solve returned no von Mises stress");
+  return nodeExtremes(field, nodes, elements, "max");
+}
+
+/** The nodal von Mises field of a build, as the app's default plot shows it. */
+export function nodalVonMises(build) {
+  try {
+    return defaultVonMises(build);
+  } catch (error) {
+    throw new Error(`${build.id}: ${error.message}`);
+  }
 }
 
 /**

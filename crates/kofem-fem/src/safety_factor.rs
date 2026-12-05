@@ -3,8 +3,9 @@
 
 //! The safety factor against yield (KOF-496): a material's yield strength
 //! over the von Mises stress, against the max and a volume-weighted
-//! percentile. Per body, the stress is averaged over the body's own elements,
-//! so a stiff body's stress does not leak into a soft neighbour.
+//! percentile. Per body, the stress is recovered at the nodes over the body's
+//! own elements, so a stiff body's stress does not leak into a soft
+//! neighbour.
 
 use std::collections::BTreeSet;
 
@@ -15,9 +16,10 @@ use crate::field_statistics::{grouped_element_statistics, ElementMesh};
 #[derive(Debug, Clone, Copy)]
 pub struct SafetyInput<'a> {
     pub elements: ElementMesh<'a>,
-    /// One per element: tetrahedra, then hexahedra, then shell facets.
+    /// At each element's nodes, in its node order (KOF-428), the elements
+    /// tetrahedra first, then hexahedra, then shell facets.
     pub von_mises: &'a [f64],
-    /// Each element's body, an index into `body_materials`; same order.
+    /// Each element's body, an index into `body_materials`; element order.
     pub element_bodies: &'a [u32],
     /// Each body's material id.
     pub body_materials: &'a [u32],
@@ -59,11 +61,11 @@ fn factor(yield_strength: f64, stress: f64) -> f64 {
 }
 
 fn check(input: &SafetyInput<'_>) -> Result<(), FemError> {
-    if input.element_bodies.len() != input.von_mises.len() {
+    let element_count = input.elements.element_count();
+    if input.element_bodies.len() != element_count {
         return Err(invalid(format!(
-            "{} bodies for {} von Mises values",
-            input.element_bodies.len(),
-            input.von_mises.len()
+            "{} bodies for {element_count} elements",
+            input.element_bodies.len()
         )));
     }
     if let Some(&body) = input
@@ -103,7 +105,7 @@ fn check(input: &SafetyInput<'_>) -> Result<(), FemError> {
 ///
 /// # Errors
 /// [`FemError::SafetyFactorInput`] for a body count that differs from the
-/// value count, an element of an unknown body, a negative stress, or a yield
+/// element count, an element of an unknown body, a negative stress, or a yield
 /// strength that is not positive or given twice;
 /// [`FemError::StatisticsInput`] for the element checks of
 /// [`grouped_element_statistics`].

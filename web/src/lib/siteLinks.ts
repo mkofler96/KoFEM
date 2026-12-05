@@ -21,3 +21,8 @@ export const SITE_PAGES: readonly SitePage[] = [
 // the 2D element types link to for their assumptions.
 export const PLANE_THEORY_HREF =
   "/theory/solid-mechanics/plane-stress-and-plane-strain/";
+
+// The Theory Guide article on how element stresses become the plotted field
+// (KOF-428), which the Results panel's averaging options link to.
+export const NODAL_RESULTS_THEORY_HREF =
+  "/theory/results/nodal-and-element-results/";

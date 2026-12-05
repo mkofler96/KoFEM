@@ -9,7 +9,8 @@
 //! volume-weighted mean of the elements at it.
 
 use kofem_fem::{
-    grouped_element_statistics, nodal_recovery, nodal_recovery_corners, ElementMesh, FemError,
+    element_nodal_field, grouped_element_statistics, nodal_recovery, nodal_recovery_corners,
+    AveragingOptions, ElementMesh, FemError, NodalAveraging,
 };
 
 fn close(actual: f64, expected: f64) -> bool {
@@ -178,12 +179,23 @@ fn solids_and_shells_weigh_alike_at_a_shared_node() {
 
 #[test]
 fn the_max_agrees_with_the_grouped_statistics() {
-    // The safety factor's max over one group is the max of this average.
+    // The safety factor's max over one body is the max of the plotted field,
+    // recovered within that body (KOF-428).
     let (flat, tets) = quadratic_pair();
     let elements = mesh(&flat, &tets, 10, &[]);
-    let values = [30.0, 120.0];
-    let averaged = nodal_recovery(&elements, &values).unwrap();
-    let plotted = averaged.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let values: Vec<f64> = [30.0, 120.0]
+        .iter()
+        .flat_map(|&value| [value; 10])
+        .collect();
+    let options = AveragingOptions {
+        method: NodalAveraging::PatchRecovery,
+        threshold: 1.0,
+        across_bodies: false,
+    };
+    let plotted = element_nodal_field(&elements, &[0, 0], &values, options)
+        .unwrap()
+        .into_iter()
+        .fold(f64::NEG_INFINITY, f64::max);
     let stats = grouped_element_statistics(&elements, &values, &[0, 0], 1, 0.99).unwrap();
     assert_close(plotted, stats[0].max);
 }
