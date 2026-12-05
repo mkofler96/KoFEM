@@ -13,6 +13,7 @@ import type {
 } from "../store/modelStore";
 import { loadComponents, loadKind } from "../store/boundaryGroups";
 import {
+  extremeNode,
   nodeExtremes,
   plottedField,
   type ResultAveraging,
@@ -648,10 +649,11 @@ function readProbe(probe: HandCheckProbe, model: HandCheckModel): number {
           "Hand check: the result has no von Mises stress to read",
         );
       const vm = nodeExtremes(field, nodes, model.elements, "max");
-      const picked = probe.cadFaceIds
-        ? cadFaceNodes(probe.cadFaceIds, model, index)
-        : nodes.map((_, i) => i);
-      return picked.reduce((max, i) => Math.max(max, vm[i]), -Infinity);
+      if (!probe.cadFaceIds) return vm[extremeNode(vm, "max")];
+      return cadFaceNodes(probe.cadFaceIds, model, index).reduce(
+        (max, i) => Math.max(max, vm[i]),
+        -Infinity,
+      );
     }
   }
 }

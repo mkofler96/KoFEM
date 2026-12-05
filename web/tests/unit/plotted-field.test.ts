@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_AVERAGING,
   elementOffsets,
+  extremeNode,
   fieldRange,
   nodeExtremes,
   plottedField,
@@ -103,11 +104,36 @@ describe("nodeExtremes", () => {
   };
 
   test("takes the largest or smallest value the elements give a node", () => {
-    expect([...nodeExtremes(jump, flat, facets, "max")]).toEqual([
-      1, 4, 4, 4, 1,
+    expect([...nodeExtremes(jump, flat, facets, "max")].slice(0, 4)).toEqual([
+      1, 4, 4, 4,
     ]);
-    expect([...nodeExtremes(jump, flat, facets, "min")]).toEqual([
-      1, 1, 1, 4, 4,
+    expect([...nodeExtremes(jump, flat, facets, "min")].slice(0, 4)).toEqual([
+      1, 1, 1, 4,
     ]);
+  });
+
+  test("a node no element uses has no value", () => {
+    expect(nodeExtremes(jump, flat, facets, "max")[4]).toBeNaN();
+    expect(nodeExtremes(jump, flat, facets, "min")[4]).toBeNaN();
+  });
+});
+
+describe("extremeNode", () => {
+  test("is the first node of the largest or smallest value", () => {
+    const values = Float64Array.from([2, 5, 1, 5, 1]);
+    expect(extremeNode(values, "max")).toBe(1);
+    expect(extremeNode(values, "min")).toBe(2);
+  });
+
+  test("skips the nodes without a value", () => {
+    const values = Float64Array.from([NaN, 3, NaN, 7, NaN]);
+    expect(extremeNode(values, "max")).toBe(3);
+    expect(extremeNode(values, "min")).toBe(1);
+  });
+
+  test("refuses a field where no node has a value", () => {
+    expect(() => extremeNode(Float64Array.from([NaN, NaN]), "max")).toThrow(
+      "no node has a value",
+    );
   });
 });

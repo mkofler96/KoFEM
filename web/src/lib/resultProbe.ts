@@ -21,6 +21,7 @@ import type {
 } from "../store/modelStore";
 import { meshCadFaceTriangles, type CadFacedMesh } from "./handCheck";
 import {
+  extremeNode,
   nodeExtremes,
   plottedField,
   valueAtElementNode,
@@ -252,12 +253,8 @@ export function fieldExtremes(
   const drawn = drawnField(model, field, surface, averaging);
   const lows = nodeExtremes(drawn, nodes, elements, "min");
   const highs = nodeExtremes(drawn, nodes, elements, "max");
-  let lo = 0;
-  let hi = 0;
-  for (let i = 1; i < nodes.length; i++) {
-    if (lows[i] < lows[lo]) lo = i;
-    if (highs[i] > highs[hi]) hi = i;
-  }
+  const lo = extremeNode(lows, "min");
+  const hi = extremeNode(highs, "max");
   const disp = result.displacements;
   const reading = (i: number, value: number): ExtremeReading => ({
     nodeId: nodes[i].id,

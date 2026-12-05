@@ -311,8 +311,8 @@ export function plottedField(
 /**
  * The plotted field's largest (`"max"`) or smallest (`"min"`) value at each
  * node, over the elements there: the value a node shows where the elements
- * leave a jump. A node field reads its own value; a node no element uses is
- * never an extreme of an element field and reads the field's opposite bound.
+ * leave a jump. A node field reads its own value. A node no element uses has
+ * no value in an element field and reads NaN, which a caller skips.
  */
 export function nodeExtremes(
   field: PlottedField,
@@ -322,12 +322,7 @@ export function nodeExtremes(
 ): Float64Array {
   if (field.nodeValues) return field.nodeValues;
   const pick = which === "max" ? Math.max : Math.min;
-  const range = fieldRange(field);
-  if (range === null)
-    throw new Error("the plotted field has no value at any element node");
-  const values = new Float64Array(nodes.length).fill(
-    which === "max" ? range.min : range.max,
-  );
+  const values = new Float64Array(nodes.length).fill(NaN);
   const seen = new Uint8Array(nodes.length);
   const index = new Map(nodes.map((node, i) => [node.id, i]));
   elements.forEach((element, e) =>
@@ -343,6 +338,28 @@ export function nodeExtremes(
     }),
   );
   return values;
+}
+
+/**
+ * The index of the node with the largest (`"max"`) or smallest (`"min"`)
+ * value, the first one on a tie, skipping the nodes without a value (NaN, see
+ * nodeExtremes).
+ */
+export function extremeNode(
+  values: Float64Array,
+  which: "max" | "min",
+): number {
+  let best = -1;
+  values.forEach((value, i) => {
+    if (Number.isNaN(value)) return;
+    if (
+      best < 0 ||
+      (which === "max" ? value > values[best] : value < values[best])
+    )
+      best = i;
+  });
+  if (best < 0) throw new Error("the plotted field: no node has a value");
+  return best;
 }
 
 /** The plotted field in element `e` (model order) at its node `nodeId`. */
