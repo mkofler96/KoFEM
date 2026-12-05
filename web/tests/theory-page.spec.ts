@@ -771,20 +771,30 @@ test("nodal and element results explain what KoFEM samples and averages", async 
     "Displacement lives at the nodes",
     "Stress belongs to the element",
     "Where element stress is most accurate",
-    "What KoFEM computes and plots",
-    "Not yet available in KoFEM",
+    "Each element’s values at its corners",
+    "Settling the values at a node",
+    "Averaging threshold and bodies",
+    "What reads the plotted field",
+    "Reading the jumps",
+    "How other programs do it",
     "Implementation and references",
   ]);
   await expect(
-    page.getByRole("region", { name: /Where KoFEM reads element stress/ }),
+    page.getByRole("region", {
+      name: /How KoFEM finds each element.s stress at its corners/,
+    }),
   ).toContainText("area × thickness");
-  await expect(page.locator("main")).not.toContainText(/Abaqus|OptiStruct/);
   await expect(
     page
       .locator('main a[href*="crates/kofem-fem/src/field_statistics.rs"]')
       .first(),
   ).toHaveAttribute("href", /blob\/[a-f0-9]{40}\//);
-  await expect(page.locator("main")).toContainText("not yet available");
+  await expect(page.locator("main")).not.toContainText("not yet available");
+  await expect(
+    page.getByRole("region", {
+      name: /How Abaqus\/CAE, code_aster and CalculiX/,
+    }),
+  ).toContainText("Abaqus");
   await expect(page.locator('.pager a[rel="prev"]')).toHaveAttribute(
     "href",
     stress,
