@@ -3455,6 +3455,22 @@
     "es": "676b6990d3cb",
     "pt": "2706c2abba7d"
   },
+  "materials.ts:materialsMessages.steelDefaultsTag": {
+    "en": "85cfad100c0d",
+    "de": "46d1263d0000",
+    "fr": "12ee2124534f",
+    "it": "bf014e8fa457",
+    "es": "b7b60992e014",
+    "pt": "b7b60992e014"
+  },
+  "materials.ts:materialsMessages.steelDefaultsTitle": {
+    "en": "b64fcedb0b28",
+    "de": "94bd2a865fac",
+    "fr": "977505f0d755",
+    "it": "41bd71e991a7",
+    "es": "c4c541e3378a",
+    "pt": "2f09bc062778"
+  },
   "materials.ts:materialsMessages.usedBy": {
     "en": "d71bb32d8871",
     "de": "e07b8750a178",
