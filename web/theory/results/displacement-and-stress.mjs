@@ -11,7 +11,7 @@ import { resultViewer } from "../viewers/index.mjs";
 export default {
   slug: "results/displacement-and-stress",
   description:
-    "Follow displacement through strain and stress to von Mises, then distinguish KoFEM's element-centre results from nodal averaging, contour colours and deformation scale.",
+    "Follow displacement through strain and stress to von Mises, then distinguish KoFEM's element corner stresses from the recovered or averaged contour, its colours and the deformation scale.",
   sections: [
     ["recovery", "From displacement to stress"],
     ["von-mises", "What von Mises measures"],
@@ -98,57 +98,68 @@ export default {
 
     <h2 id="sampling">What the solid solver returns</h2>
     <p>The ordinary solid solve exports three translations per mesh vertex
-      in vertex order, and one von Mises scalar per element in element order,
-      tetrahedra first, then hexahedra. It evaluates the full solved
-      displacement gradient at the reference-element centre of each
-      tetrahedron and hexahedron, the point of a one-point rule, and then
-      applies that element’s material law.
-      This is a point sample, not a volume average or a search for the element’s
-      maximum stress.</p>
+      in vertex order and, for every element, the stress tensor at each of its
+      corners, computed from the full solved displacement gradient there and
+      that element’s material law. It also keeps one von Mises value per
+      element at the reference-element centre, the point of a one-point rule.
+      A hexahedron’s corner stress is extrapolated from its 2 × 2 × 2 Gauss
+      points, where its stress is most accurate;
+      <a href="/theory/results/nodal-and-element-results/#kofem">nodal and element results</a>
+      lists how every element type finds its corners.</p>
     <p>On a straight-sided linear tetrahedron the displacement gradient is
-      constant. In a trilinear hexahedron or a quadratic element, stress can
-      vary within the element; the one centre sample cannot reveal that
-      variation. The quadratic solve uses its higher-order displacement field
-      for recovery, but the returned displacement array contains only vertex
-      values. The viewer does not reconstruct the complete quadratic field.</p>
+      constant, so its corners equal its centre. In a trilinear hexahedron or a
+      quadratic element, stress varies within the element, and the corners
+      carry that variation to the element’s surface. The quadratic solve uses
+      its higher-order displacement field for recovery, but the returned
+      displacement array contains only vertex values. The viewer does not
+      reconstruct the complete quadratic field.</p>
     <p>The static result selector provides displacement magnitude,
       ${tex("U_x")}, ${tex("U_y")}, ${tex("U_z")}, von Mises stress, the six
       stress components and the principal stresses ${tex("σ_1")} and
-      ${tex("σ_3")}. The components and principal stresses come from each
-      element’s stress tensor at its corners rather than its centre;
-      <a href="/theory/results/nodal-and-element-results/#kofem">nodal and element results</a>
-      lists the sampling point of every element type. Strain and reaction
-      forces are not contour fields, apart from the out-of-plane strain of a
-      2D plane-stress model.</p>
+      ${tex("σ_3")}. Every stress field is computed at each element corner
+      from that corner’s tensor: von Mises and the principal stresses too.
+      The centre value is read only from an analysis file saved before corner
+      tensors existed, where each element then shows it at every corner.
+      Strain and reaction forces are not contour fields, apart from the
+      out-of-plane strain of a 2D plane-stress model.</p>
 
     <h2 id="averaging">From element samples to a contour</h2>
-    <p>The plotted von Mises field averages the <em>scalar samples</em>
-      of elements touching each node ${tex("a")}:</p>
-    ${equation("σ_{\\mathrm{vm},a}^{\\mathrm{avg}} = \\frac{\\sum_{e∋a} w_e σ_{\\mathrm{vm},e}}{\\sum_{e∋a} w_e}.", "A displayed node takes the weighted mean of the von Mises samples of elements sharing that node")}
-    <p>${tex("e")} indexes adjacent elements and ${tex("w_e")} is their
-      averaging weight: the volume of every solid element, and area times
-      thickness for shell facets and 2D triangles.
-      <a href="/theory/results/nodal-and-element-results/">Nodal and element results</a>
-      explains why stress needs this step at all, and what averaging can hide
-      at a peak.</p>
+    <p>Elements that share a node each give their own corner value there.
+      The Results panel’s <strong>Nodal averaging</strong> setting decides
+      what the contour shows: by default <strong>patch recovery</strong>,
+      a least-squares fit at each node to accurate samples of the elements
+      around it; or <strong>Average</strong>, the weighted mean of the corner
+      values; or <strong>Unaveraged</strong>, every element’s own values,
+      with the jumps between them. The average at node ${tex("a")} is</p>
+    ${equation("σ_a^{\\mathrm{avg}} = \\frac{\\sum_{e∋a} w_e σ_{e,a}}{\\sum_{e∋a} w_e}.", "A displayed node takes the weighted mean of the corner values of the elements sharing that node")}
+    <p>${tex("e")} indexes adjacent elements, ${tex("σ_{e,a}")} is element
+      ${tex("e")}’s value at node ${tex("a")} and ${tex("w_e")} its averaging
+      weight: the volume of every solid element, and area times thickness for
+      shell facets and 2D triangles.
+      <a href="/theory/results/nodal-and-element-results/#averaging">Nodal and element results</a>
+      explains patch recovery, the averaging threshold and averaging within
+      bodies, and what averaging can hide at a peak.</p>
     ${figure("stress-averaging", "Four elements share a node: one at 100 MPa and three at 150 MPa. Equal weights give the same 137.5 MPa as the volume-weighted example below. The contour interpolates the averaged nodal values and hides the jump between elements.")}
-    <p>For two tetrahedra of volumes 1 and 3 mm³ with samples 100 and
-      150 MPa, a shared node receives ${tex("(1 × 100 + 3 × 150)/4")}, or
+    <p>For two tetrahedra of volumes 1 and 3 mm³ with values 100 and
+      150 MPa, the average at a shared node is ${tex("(1 × 100 + 3 × 150)/4")}, or
       <strong>137.5 MPa</strong>. This is an average of equivalent stresses,
       not von Mises computed from an averaged tensor. Equal-volume uniaxial
       tensors of +100 and −100 MPa would average to zero stress, but their
-      scalar von Mises values average to 100 MPa.</p>
-    <p>The averaging traverses shared node IDs without a material/body filter;
-      it can smooth a real jump across a material interface when those nodes
-      are shared. Coincident but distinct nodes do not average together.
-      Smoothing can hide element jumps and reduce a local peak. It provides
-      no error estimate.</p>
-    <p>The result summary and automatic legend range use extrema of this
-      nodal field over all model nodes, including interior nodes. The viewport
-      draws boundary faces, splits quads into triangles and assigns each
-      vertex a colour from its nodal value. The renderer interpolates vertex
-      colours over each triangle. A smooth-looking surface is a display of
-      recovered values, not additional stress samples or proof of accuracy.</p>
+      von Mises values average to 100 MPa.</p>
+    <p>By default averaging reaches across bodies at the nodes they share;
+      where two materials meet, turn <strong>Average across bodies</strong>
+      off to keep the real jump. Coincident but distinct nodes, such as the
+      two sides of a tie, never average together. Smoothing can hide element
+      jumps and reduce or raise a local peak. It provides no error
+      estimate: the unaveraged plot shows where the elements still
+      disagree.</p>
+    <p>The automatic legend range spans the field over all element corners.
+      The result summary reads the largest value at each node over all model
+      nodes, including interior nodes. The viewport draws boundary faces,
+      splits quads into triangles and colours each face corner from its own
+      element’s value there. The renderer interpolates vertex colours over
+      each triangle. A smooth-looking surface is a display of recovered
+      values, not additional stress samples or proof of accuracy.</p>
 
     <h2 id="display">Fields, units and deformation scale</h2>
     <p>Displacement components keep their global-axis signs; magnitude is
@@ -175,14 +186,14 @@ export default {
       (Kirsch’s infinite plate gives 3). At the free edge’s peak the remaining
       tangential stress is uniaxial, so its magnitude equals von Mises.</p>
     ${figure("plate-hole-concentration", "Kirsch’s solution for a circular hole in an infinite plate under remote tension. The stress along the line above the hole is three times the remote stress at the hole edge and falls quickly with distance.")}
-    <p>Averaging centre samples to the nodes reads the boundary peak slightly
-      low. The public case explains this and its discretization error; its
-      tolerance applies to that benchmark. Its measured peak is the app’s
-      nodal average, the value the Results panel’s hand check shows, so you
-      compare like with like when you open the case in the app.</p>
+    <p>The public case explains its discretization error; its tolerance
+      applies to that benchmark. Its measured peak is the app’s default
+      plotted field, recovered at the nodes by patch recovery: the value the
+      Results panel’s hand check shows, so you compare like with like when
+      you open the case in the app.</p>
     ${resultViewer("plate-with-hole", {
       caption:
-        "Von Mises stress of the plate-with-hole case, averaged at the nodes as the app displays it. The peak sits at the hole edge, on the line across the plate perpendicular to the load.",
+        "Von Mises stress of the plate-with-hole case, recovered at the nodes as the app displays it by default. The peak sits at the hole edge, on the line across the plate perpendicular to the load.",
     })}
     <p>Continue with <a href="/theory/results/interpretation-and-convergence/">interpretation and convergence</a>
       before using a peak for a design decision.</p>
@@ -190,11 +201,12 @@ export default {
     <h2 id="sources">Implementation and references</h2>
     <p>KoFEM’s solid solve runs in its Rust finite-element module.</p>
     <ul class="refs">
-      <li>${codeSource("crates/kofem-fem/src/stress.rs", 59, "Element-centre recovery")}
+      <li>${recoverySource("crates/kofem-fem/src/stress.rs", 144, "Element corner stresses")},
+        ${codeSource("crates/kofem-fem/src/stress.rs", 59, "element-centre recovery")}
         and ${codeSource("web/src/lib/solve/amg.ts", 283, "vertex displacements and result arrays after the linear solve")}.</li>
-      <li>${recoverySource("crates/kofem-fem/src/field_statistics.rs", 449, "Volume-weighted nodal average")},
-        ${recoverySource("web/src/lib/resultField.ts", 45, "nodal field")},
-        ${source("web/src/components/viewport/ResultsColormap.tsx", 90, "legend mapping and boundary colours")},
+      <li>${recoverySource("crates/kofem-fem/src/patch_recovery.rs", 142, "Nodal averaging and patch recovery")},
+        ${recoverySource("web/src/lib/resultField.ts", 256, "plotted field")},
+        ${recoverySource("web/src/components/viewport/ResultsColormap.tsx", 110, "legend mapping and boundary colours per element")},
         ${source("web/src/components/viewport/MeshScene.tsx", 59, "automatic deformation scaling")},
         ${source("web/src/components/viewport/useMeshTopology.ts", 170, "model span")},
         ${source("web/src/components/panel/ResultsPanel.tsx", 372, "summary and display controls")}

@@ -11,6 +11,7 @@
 //! with a fictitious drilling spring locked curved shells.
 
 pub mod assembly;
+pub mod edge_load;
 pub mod element;
 pub mod membrane;
 pub mod mesh;
@@ -19,6 +20,7 @@ pub mod solve;
 pub mod stress;
 
 pub use assembly::{assemble_shell_stiffness, SHELL_NODE_DOFS};
+pub use edge_load::shell_edge_drilling_moments;
 pub use element::facet_stiffness;
 pub use mesh::{ShellMesh, MAX_SHELL_VERTICES};
 pub use solve::{

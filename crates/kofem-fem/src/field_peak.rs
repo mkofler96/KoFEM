@@ -68,6 +68,8 @@ pub struct CouplingSurface {
 #[derive(Debug, Clone, Copy)]
 pub struct PeakInput<'a> {
     pub points: &'a [f64],
+    /// NaN at a node no element uses, which has no value and is never the
+    /// peak.
     pub values: &'a [f64],
     pub shell_triangles: &'a [u32],
     /// Every element's node indices, element `e` from `element_offsets[e]`
@@ -126,11 +128,14 @@ fn check_input(input: &PeakInput<'_>) -> Result<(), FemError> {
             input.values.len()
         )));
     }
-    if let Some(node) = input.values.iter().position(|value| !value.is_finite()) {
+    if let Some(node) = input.values.iter().position(|value| value.is_infinite()) {
         return Err(invalid(format!(
             "node {node} has the non-finite value {}",
             input.values[node]
         )));
+    }
+    if input.values.iter().all(|value| value.is_nan()) {
+        return Err(invalid("no node has a value".to_owned()));
     }
     if !input.shell_triangles.len().is_multiple_of(3) {
         return Err(invalid(format!(
@@ -141,6 +146,15 @@ fn check_input(input: &PeakInput<'_>) -> Result<(), FemError> {
     check_nodes("a shell facet", input.shell_triangles, node_count)?;
     check_elements(input.element_nodes, input.element_offsets)?;
     check_nodes("an element", input.element_nodes, node_count)?;
+    if let Some(&node) = input
+        .element_nodes
+        .iter()
+        .find(|&&node| input.values[node as usize].is_nan())
+    {
+        return Err(invalid(format!(
+            "node {node} belongs to an element but has no value"
+        )));
+    }
     for group in input.groups {
         if let Condition::Support { dofs } = &group.condition {
             if let Some(dof) = dofs.iter().find(|&&dof| dof >= DOFS_PER_NODE) {
@@ -239,13 +253,18 @@ fn neighbourhood(node: u32, element_nodes: &[u32], element_offsets: &[u32]) -> H
 ///
 /// # Errors
 /// [`FemError::StatisticsInput`] for a field without nodes, coordinates not in
-/// triples, a value count that differs from the node count, a non-finite
-/// value, shell facets not in triples, element offsets that do not run from 0
+/// triples, a value count that differs from the node count, an infinite
+/// value, no node with a value, an element node without one, shell facets
+/// not in triples, element offsets that do not run from 0
 /// up to the element node count, a support dof above 5, or a shell facet,
 /// element, selection or coupling on a node the model does not have.
 pub fn field_peak(input: &PeakInput<'_>) -> Result<FieldPeak, FemError> {
     check_input(input)?;
-    let mut node = 0;
+    let mut node = input
+        .values
+        .iter()
+        .position(|value| !value.is_nan())
+        .unwrap_or_else(|| unreachable!("check_input refuses a field without a value"));
     for (candidate, &value) in input.values.iter().enumerate() {
         if value > input.values[node] {
             node = candidate;

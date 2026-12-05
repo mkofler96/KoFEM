@@ -1,14 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The plotted stress is recovered at the nodes by a patch fit to the element
-// centroid values (kofem_fem::nodal_recovery_corners, KOF-532), so a node
-// where few elements meet does not inherit their corner scatter: a shell's
-// facets and a 2D model's plane triangles alike.
+// The plotted stress is recovered at the nodes by a patch fit to the values
+// at the element corners (kofem_fem::element_nodal_field, KOF-532, KOF-428),
+// so a node where few elements meet does not inherit their corner scatter: a
+// shell's facets and a 2D model's plane triangles alike.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
-import { nodalResultValues } from "../../src/lib/resultField.ts";
+import {
+  DEFAULT_AVERAGING,
+  elementNodeVonMises,
+  nodeExtremes,
+  plottedField,
+} from "../../src/lib/resultField.ts";
 import { safetyFactors } from "../../src/lib/safetyFactor.ts";
 
 beforeAll(async () => {
@@ -55,22 +60,33 @@ const result = {
   displacements: new Float64Array(3 * nodes.length),
   stress: { top: cornerTensors, middle: cornerTensors, bottom: cornerTensors },
 };
-const plotted = (type, properties) =>
+const facets = (type) =>
+  triangles.map((nodeIds, index) => ({
+    id: index + 1,
+    type,
+    nodeIds,
+    propertyId: 1,
+  }));
+// The default plot at each node.
+const atNodes = (from, field, elements, properties) =>
   Array.from(
-    nodalResultValues(
-      result,
-      "Normal stress σxx",
+    nodeExtremes(
+      plottedField(
+        from,
+        field,
+        nodes,
+        elements,
+        properties,
+        "top",
+        DEFAULT_AVERAGING,
+      ),
       nodes,
-      triangles.map((nodeIds, index) => ({
-        id: index + 1,
-        type,
-        nodeIds,
-        propertyId: 1,
-      })),
-      properties,
-      "top",
+      elements,
+      "max",
     ),
   );
+const plotted = (type, properties) =>
+  atNodes(result, "Normal stress σxx", facets(type), properties);
 
 describe("plotted stress of triangles at their nodes", () => {
   test("a shell recovers a linear field at every node, its corner included", () => {
@@ -92,33 +108,29 @@ describe("plotted stress of triangles at their nodes", () => {
   });
 
   test("a shell's safety factor reads the plotted (recovered) von Mises", () => {
-    const elements = triangles.map((nodeIds, index) => ({
-      id: index + 1,
-      type: "CTRIA3",
-      nodeIds,
-      propertyId: 1,
-    }));
+    const elements = facets("CTRIA3");
     const properties = [{ id: 1, name: "P1", materialId: 1, thickness: 2 }];
-    // One von Mises value per facet, linear over the grid at the centroids.
-    const vonMises = Float64Array.from(triangles, (facet) =>
-      linear({
-        x: facet.reduce((sum, id) => sum + nodes[id - 1].x, 0) / 3,
-        y: facet.reduce((sum, id) => sum + nodes[id - 1].y, 0) / 3,
-      }),
-    );
+    // Uniaxial σxx > 0: von Mises is σxx at each facet corner.
     const plottedMax = Math.max(
-      ...nodalResultValues(
-        { ...result, vonMises },
-        "Von Mises stress",
-        nodes,
-        elements,
-        properties,
-        "top",
-      ),
+      ...atNodes(result, "Von Mises stress", elements, properties),
     );
-    const [row] = safetyFactors(vonMises, nodes, elements, properties, [
-      { id: 1, name: "Steel", young: 210000, poisson: 0.3, yieldStrength: 355 },
-    ]);
+    const [row] = safetyFactors(
+      elementNodeVonMises(result, elements),
+      nodes,
+      elements,
+      properties,
+      [
+        {
+          id: 1,
+          name: "Steel",
+          young: 210000,
+          poisson: 0.3,
+          yieldStrength: 355,
+        },
+      ],
+      DEFAULT_AVERAGING,
+    );
+    expect(plottedMax).toBeCloseTo(linear({ x: 4, y: 0 }), 9);
     expect(row.maxVonMises).toBeCloseTo(plottedMax, 9);
   });
 });

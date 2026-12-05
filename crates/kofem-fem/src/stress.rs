@@ -97,6 +97,29 @@ pub fn von_mises(mesh: &TetMesh, displacements: &[f64]) -> Result<Vec<f64>, FemE
     Ok(stresses)
 }
 
+/// The von Mises stress of each tensor in `tensors`, six values each
+/// (`[σxx, σyy, σzz, τxy, τyz, τzx]`): √(½((σxx−σyy)² + (σyy−σzz)² +
+/// (σzz−σxx)²) + 3(τxy² + τyz² + τzx²)). Taken at each element node from its
+/// own tensor, before any averaging, as a post-processor computes an invariant
+/// from extrapolated components (KOF-428).
+///
+/// # Errors
+/// [`FemError::StressTensorLength`] when `tensors` is not whole tensors.
+pub fn tensor_von_mises(tensors: &[f64]) -> Result<Vec<f64>, FemError> {
+    let (whole, rest) = tensors.as_chunks::<6>();
+    if !rest.is_empty() {
+        return Err(FemError::StressTensorLength { len: tensors.len() });
+    }
+    Ok(whole
+        .iter()
+        .map(|&[xx, yy, zz, xy, yz, zx]| {
+            (0.5 * ((xx - yy).powi(2) + (yy - zz).powi(2) + (zz - xx).powi(2))
+                + 3.0 * (xy * xy + yz * yz + zx * zx))
+                .sqrt()
+        })
+        .collect())
+}
+
 /// The stress tensor σ = λ·tr(ε)·I + 2μ·ε of every element (tets first, then
 /// hexes) at its centre, the point von Mises is recovered at, in global axes
 /// as `[σxx, σyy, σzz, τxy, τyz, τzx]`.

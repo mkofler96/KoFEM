@@ -15,7 +15,10 @@ import type {
   SurfaceLoad,
 } from "../../workers/solverTypes.js";
 import type { VertexIndexer } from "../solveMeshPacking.js";
-import { coupledLoads as packCoupledLoads } from "../solveLoads.js";
+import {
+  coupledLoads as packCoupledLoads,
+  type ShellFacets,
+} from "../solveLoads.js";
 import { prescribedValueOf } from "./messageDefaults.js";
 
 // solve_shell's essential BCs. `fixed_*` always mean u = 0; a driven DOF is a
@@ -196,6 +199,8 @@ export function coupledFixedDofs(
 // Point + surface loads as 6·pool+dof nodal forces, with surface-load faces
 // positioned from the store nodes. `hasRotations` marks the pool nodes that
 // take a nodal moment: shell nodes and coupling reference points.
+// `shellFacets` are the store's shell facets, which an edge load acts
+// through.
 export function coupledLoads(
   loads: Load[],
   surfaceLoads: SurfaceLoad[] | undefined,
@@ -203,6 +208,7 @@ export function coupledLoads(
   hasRotations: (poolIndex: number) => boolean,
   nodes: Node[],
   vid: VertexIndexer,
+  shellFacets: ShellFacets,
 ): { load_dofs: number[]; load_vals: number[] } {
   return packCoupledLoads(
     loads,
@@ -213,6 +219,7 @@ export function coupledLoads(
       const node = nodes[vid(nodeId, "surface load face")];
       return [node.x, node.y, node.z];
     },
+    shellFacets,
   );
 }
 

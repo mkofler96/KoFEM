@@ -18,10 +18,10 @@
 //! the six ([`PieceRef::fold_rows`], [`PieceRef::fold_matrix`]).
 
 use crate::element::{
-    cube_rule, hex27_reference_gradients, hex27_shape, hex27_stiffness, hex8_reference_gradients,
-    hex8_shape, hex8_stiffness, hex_gradients, tet10_gradients, tet10_shape, tet10_stiffness,
-    tet4_gradients, tet4_stiffness, CENTROID, HEX27_RULE_POINTS, HEX8_RULE_POINTS, HEX_CENTRE,
-    HEX_CORNERS,
+    cube_rule, gauss_legendre, hex27_reference_gradients, hex27_shape, hex27_stiffness,
+    hex8_reference_gradients, hex8_shape, hex8_stiffness, hex_gradients, tet10_gradients,
+    tet10_shape, tet10_stiffness, tet4_gradients, tet4_stiffness, CENTROID, HEX27_RULE_POINTS,
+    HEX8_RULE_POINTS, HEX_CENTRE, HEX_CORNERS,
 };
 use crate::material::Isotropic;
 use crate::mesh::{signed_volume, ElementOrder, TetMesh};
@@ -303,12 +303,29 @@ pub(crate) fn centre_samples(
 }
 
 /// Where an element's value at its corner `corner` (in its node order) is
-/// read: that corner of every piece it is a corner of, weighted alike.
+/// read. A hexahedron that is one piece extrapolates it from its 2 × 2 × 2
+/// Gauss points, Barlow's optimal stress points (KOF-428): the weights are the
+/// trilinear functions on those points, evaluated at the corner, so a field
+/// trilinear over the element comes back unchanged and only what the points
+/// cannot see (a quadratic hexahedron's curvature, a distorted hexahedron's
+/// rational terms) is smoothed. A tetrahedron's stress is a polynomial its
+/// own Gauss points determine, so its corner is read directly, which is the
+/// same. A transition element reads that corner of every piece it is a
+/// corner of, weighted alike.
 pub(crate) fn corner_samples(
     mesh: &TetMesh,
     element: usize,
     corner: usize,
 ) -> Vec<(PieceRef<'_>, PiecePoint, f64)> {
+    let mut pieces = mesh.pieces(element);
+    if let (Some(piece), None) = (pieces.next(), pieces.next()) {
+        if matches!(piece.geometry, PieceGeometry::Hexahedron(_)) {
+            return gauss_extrapolation(HEX_CORNERS[corner].map(f64::from))
+                .into_iter()
+                .map(|(point, weight)| (piece, PiecePoint::Hexahedron(point), weight))
+                .collect();
+        }
+    }
     let node = mesh.element_corners(element)[corner];
     let mut samples: Vec<(PieceRef<'_>, PiecePoint, f64)> = mesh
         .pieces(element)
@@ -326,6 +343,31 @@ pub(crate) fn corner_samples(
     let share = 1.0 / crate::count::count_as_f64(samples.len());
     for sample in &mut samples {
         sample.2 = share;
+    }
+    samples
+}
+
+/// The 2 × 2 × 2 Gauss points of the unit cube and the weight each takes in
+/// the trilinear extrapolation to `target`: per axis, the line through the two
+/// points evaluated at the target's coordinate.
+fn gauss_extrapolation(target: [f64; 3]) -> Vec<([f64; 3], f64)> {
+    let line: Vec<f64> = gauss_legendre(2).into_iter().map(|(at, _)| at).collect();
+    let [low, high] = [line[0], line[1]];
+    let along = |coordinate: f64| {
+        [
+            (high - coordinate) / (high - low),
+            (coordinate - low) / (high - low),
+        ]
+    };
+    let weights = target.map(along);
+    let mut samples = Vec::with_capacity(8);
+    for (at_z, &height) in line.iter().enumerate() {
+        for (at_y, &depth) in line.iter().enumerate() {
+            for (at_x, &width) in line.iter().enumerate() {
+                let weight = weights[0][at_x] * weights[1][at_y] * weights[2][at_z];
+                samples.push(([width, depth, height], weight));
+            }
+        }
     }
     samples
 }

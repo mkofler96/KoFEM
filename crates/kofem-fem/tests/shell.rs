@@ -16,8 +16,9 @@
 
 use kofem_fem::shell::facet_stiffness;
 use kofem_fem::{
-    assemble_shell_stiffness, shell_translations, shell_von_mises, solve_shell_static, CgSettings,
-    FemError, IcPreconditioner, Isotropic, ShellMesh, ShellSolution, StoppingRule,
+    assemble_shell_stiffness, shell_corner_stress_tensors, shell_edge_drilling_moments,
+    shell_translations, shell_von_mises, solve_shell_static, CgSettings, FemError,
+    IcPreconditioner, Isotropic, ShellMesh, ShellSolution, ShellSurface, StoppingRule,
 };
 
 /// The C++ shell solve's stopping rule: ‖r‖/‖f‖ < 1e-10.
@@ -1149,4 +1150,127 @@ fn a_non_finite_facet_stress_fails_stress_recovery() {
         shell_von_mises(&mesh, &ramp),
         Err(FemError::NonFiniteStress { .. })
     ));
+}
+
+// ── Uniform line loads on edges (OPT's boundary field) ───────────────────────
+
+/// A strip [0, 4] × [0, 1] pulled by a uniform line load on x = 4, its edges
+/// y = 0 and y = 1 free. Lumped on OPT's boundary field, the load is q·ℓ/2 at
+/// each end of each edge plus the drilling moments of its corner-rotation
+/// part; the root x = 0 holds ux and the drilling rotation, the exact values
+/// of the uniform state. Then the uniform stress is exact at every facet
+/// corner, the free loaded corners included.
+#[test]
+fn a_uniform_edge_load_with_its_drilling_moments_stresses_every_corner_alike() {
+    let (young, thickness, stress) = (1000.0, 0.1, 2.0);
+    let [nx, ny] = [8, 2];
+    let mut model = Model::grid([4.0, 1.0], [nx, ny], thickness, material(young, 0.3));
+    let id = |i: usize, j: usize| i * (ny + 1) + j;
+    for node in 0..model.vertices.len() {
+        model.fix(node, &[2, 3, 4]);
+    }
+    for j in 0..=ny {
+        model.fix(id(0, j), &[0, 5]);
+    }
+    model.fix(id(0, 0), &[1]);
+    let line_load = stress * thickness;
+    let length = 1.0 / ny as f64;
+    let mut edges = Vec::new();
+    let mut line_loads = Vec::new();
+    for j in 0..ny {
+        edges.extend([id(nx, j) as u32, id(nx, j + 1) as u32]);
+        line_loads.extend([line_load, 0.0, 0.0]);
+        model.load(id(nx, j), 0, 0.5 * line_load * length);
+        model.load(id(nx, j + 1), 0, 0.5 * line_load * length);
+    }
+    let points: Vec<f64> = model.vertices.iter().flatten().copied().collect();
+    let moments = shell_edge_drilling_moments(&points, &model.triangles, &edges, &line_loads)
+        .expect("moments");
+    for node in 0..model.vertices.len() {
+        for axis in 0..3 {
+            model.load(node, 3 + axis, moments[3 * node + axis]);
+        }
+    }
+    let (mesh, solution) = model.solve().expect("strip solves");
+    let corners = shell_corner_stress_tensors(&mesh, &solution.dofs, ShellSurface::Top)
+        .expect("corner stresses");
+    for (corner, tensor) in corners.iter().enumerate() {
+        let expected = [stress, 0.0, 0.0, 0.0, 0.0, 0.0];
+        for (component, (&got, want)) in tensor.iter().zip(expected).enumerate() {
+            assert!(
+                (got - want).abs() <= 1e-6 * stress,
+                "corner {corner}, component {component}: {got}, expected {want}"
+            );
+        }
+    }
+}
+
+/// One facet, its edge from corner 0 to corner 1 along +x, the outward
+/// normal −y: a line load q pulling outward gives the corners of that edge
+/// `∓ α_b·ℓ²·q/12` about the facet normal, `α_b = 3/2`, whichever way the edge is
+/// given; a load along the edge gives none.
+#[test]
+fn an_edge_load_gives_its_corners_opposite_drilling_moments() {
+    let points = [0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 2.0, 0.0];
+    let triangles = [0, 1, 2];
+    let (length, pull) = (2.0, 3.0);
+    let moment = 1.5 * length * length * pull / 12.0;
+    let mut expected = vec![0.0; 9];
+    expected[2] = -moment;
+    expected[5] = moment;
+    for edge in [[0, 1], [1, 0]] {
+        let moments = shell_edge_drilling_moments(&points, &triangles, &edge, &[0.0, -pull, 0.0])
+            .expect("moments");
+        for (got, want) in moments.iter().zip(&expected) {
+            assert!(
+                (got - want).abs() <= 1e-12,
+                "{moments:?}, expected {expected:?}"
+            );
+        }
+    }
+    let along = shell_edge_drilling_moments(&points, &triangles, &[0, 1], &[5.0, 0.0, 0.0])
+        .expect("moments");
+    assert!(along.iter().all(|&value| value.abs() <= 1e-12), "{along:?}");
+}
+
+/// An edge two coplanar facets share takes half the load on each. Both bend
+/// it alike: reversed in the second facet's corner order, the edge's outward
+/// normal is reversed too, so its moments are those of either facet alone.
+#[test]
+fn a_load_on_an_edge_two_flat_facets_share_gives_one_facets_moments() {
+    let points = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0];
+    let load = [1.0, -4.0, 0.0];
+    let shared =
+        shell_edge_drilling_moments(&points, &[0, 1, 2, 0, 2, 3], &[0, 2], &load).expect("moments");
+    let alone = shell_edge_drilling_moments(&points, &[0, 1, 2], &[0, 2], &load).expect("moments");
+    assert!(alone.iter().any(|&value| value.abs() > 0.1), "{alone:?}");
+    for (got, want) in shared.iter().zip(&alone) {
+        assert!(
+            (got - want).abs() <= 1e-12,
+            "{shared:?}, expected {alone:?}"
+        );
+    }
+}
+
+#[test]
+fn an_edge_load_off_the_facets_or_malformed_is_refused() {
+    let points = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 5.0, 5.0, 0.0];
+    let triangles = [0, 1, 2];
+    let refused = |edges: &[u32], loads: &[f64]| {
+        matches!(
+            shell_edge_drilling_moments(&points, &triangles, edges, loads),
+            Err(FemError::ShellEdgeLoad { .. })
+        )
+    };
+    assert!(refused(&[0, 3], &[1.0, 0.0, 0.0]), "an edge no facet holds");
+    assert!(
+        refused(&[0, 1], &[1.0, 0.0]),
+        "a line load of two components"
+    );
+    assert!(refused(&[0], &[]), "an edge of one node");
+    assert!(
+        refused(&[0, 9], &[1.0, 0.0, 0.0]),
+        "a node the mesh does not have"
+    );
+    assert!(refused(&[0, 1], &[f64::NAN, 0.0, 0.0]), "a non-finite load");
 }

@@ -11,13 +11,14 @@
 //! volume is shared equally among its nodes, and the q-percentile is the lowest
 //! nodal value with at least the share q of the volume at or below it.
 //!
-//! The plotted result recovers an element field at the nodes with the same
-//! element volumes as weights ([`nodal_recovery`], KOF-506, KOF-532), so the
-//! plot, its legend and the safety factor read one field.
+//! The plotted result is a field at each element's nodes, averaged at the
+//! nodes with the same element volumes as weights
+//! ([`crate::element_nodal_field`], KOF-506, KOF-532, KOF-428), so the plot,
+//! its legend and the safety factor read one field.
 
 use crate::error::FemError;
 use crate::mesh::{cross, dot, sub};
-use crate::patch_recovery::nodal_recovery;
+use crate::patch_recovery::{element_nodal_field, AveragingOptions};
 
 /// The model: node coordinates (x, y, z per node), one field value per node,
 /// and the element connectivities by node index.
@@ -66,7 +67,7 @@ impl<'a> StatisticsMesh<'a> {
 }
 
 impl ElementMesh<'_> {
-    fn element_count(&self) -> usize {
+    pub(crate) fn element_count(&self) -> usize {
         self.tets.len() / self.tet_nodes + self.hexes.len() / 8 + self.shell_triangles.len() / 3
     }
 
@@ -330,102 +331,104 @@ pub struct GroupStatistics {
     pub quantile: f64,
 }
 
-/// Per group, the max and the volume-weighted `quantile` (in [0, 1]) of an
-/// element field recovered at the nodes over that group's elements only, as
-/// it is plotted ([`nodal_recovery`]). `values` and `groups` hold one entry per
-/// element, tetrahedra first, then hexahedra, then shell facets; groups are
-/// numbered from 0 to `group_count` − 1. A stiff group's stress so does not
-/// leak into a soft neighbour at the nodes they share.
+/// The `quantiles` (each in [0, 1]) of a field given at each element's nodes
+/// (`values` in each element's node order, the elements in family order), each
+/// element node weighted by its element's volume over its node count: the
+/// shares [`nodal_percentiles`] gives a node, split among the elements there,
+/// so a field averaged at every node has the percentiles of its nodal values.
 ///
 /// # Errors
 /// [`FemError::StatisticsInput`] for the element checks of
-/// [`nodal_percentiles`], a value or group count that differs from the
-/// element count, a non-finite value, a group outside `group_count`, or a
-/// group without elements.
+/// [`nodal_percentiles`], an element without volume, a value count other
+/// than the element node count, or a non-finite value.
+pub fn element_node_percentiles(
+    elements: &ElementMesh<'_>,
+    values: &[f64],
+    quantiles: &[f64],
+) -> Result<Vec<f64>, FemError> {
+    check_elements(elements)?;
+    let weights = element_node_weights(&weighted_elements(elements)?);
+    if values.len() != weights.len() {
+        return Err(invalid(format!(
+            "{} values for {} element nodes",
+            values.len(),
+            weights.len()
+        )));
+    }
+    weighted_percentiles(values, &weights, quantiles)
+}
+
+/// Each element node's share of the volume: its element's volume over the
+/// element's node count.
+fn element_node_weights(weighted: &[(&[u32], f64)]) -> Vec<f64> {
+    weighted
+        .iter()
+        .flat_map(|&(nodes, volume)| {
+            let share = volume / crate::count::count_as_f64(nodes.len());
+            std::iter::repeat_n(share, nodes.len())
+        })
+        .collect()
+}
+
+/// Per group, the max and the volume-weighted `quantile` (in [0, 1]) of a
+/// field given at each element's nodes, recovered as the plot recovers it
+/// ([`element_nodal_field`] with `bodies` and `averaging`), each element node
+/// weighted as in [`element_node_percentiles`]. `values` holds each element's
+/// values at its nodes in its node order, `bodies` and `groups` one body and
+/// one group per element, the elements tetrahedra first, then hexahedra, then
+/// shell facets; groups are numbered from 0 to `group_count` − 1.
+///
+/// # Errors
+/// [`FemError::StatisticsInput`] for the checks of [`element_nodal_field`] and
+/// [`element_node_percentiles`], a group count that differs from the element
+/// count, a group outside `group_count`, or a group without elements.
 pub fn grouped_element_statistics(
     elements: &ElementMesh<'_>,
     values: &[f64],
+    bodies: &[u32],
+    averaging: AveragingOptions,
     groups: &[u32],
     group_count: usize,
     quantile: f64,
 ) -> Result<Vec<GroupStatistics>, FemError> {
-    let node_count = check_elements(elements)?;
+    check_elements(elements)?;
     let element_count = elements.element_count();
-    if values.len() != element_count || groups.len() != element_count {
+    if groups.len() != element_count {
         return Err(invalid(format!(
-            "{} values and {} groups for {element_count} elements",
-            values.len(),
+            "{} groups for {element_count} elements",
             groups.len()
         )));
     }
-    check_finite("element", values)?;
     if let Some(group) = groups.iter().find(|&&group| group as usize >= group_count) {
         return Err(invalid(format!(
             "an element is in group {group}, but there are {group_count} groups"
         )));
     }
-    (0..group_count)
-        .map(|group| {
-            let members: Vec<usize> = (0..element_count)
-                .filter(|&element| groups[element] as usize == group)
-                .collect();
-            if members.is_empty() {
-                return Err(invalid(format!("group {group} has no elements")));
-            }
-            let own = |family: &[u32], per: usize, offset: usize| -> Vec<u32> {
-                family
-                    .chunks_exact(per)
-                    .enumerate()
-                    .filter(|(index, _)| groups[offset + index] as usize == group)
-                    .flat_map(|(_, nodes)| nodes.iter().copied())
-                    .collect()
-            };
-            let tet_count = elements.tets.len() / elements.tet_nodes;
-            let hex_count = elements.hexes.len() / 8;
-            let tets = own(elements.tets, elements.tet_nodes, 0);
-            let hexes = own(elements.hexes, 8, tet_count);
-            let shell_triangles = own(elements.shell_triangles, 3, tet_count + hex_count);
-            let shell_thicknesses: Vec<f64> = elements
-                .shell_thicknesses
+    if let Some(group) =
+        (0..group_count).find(|&group| !groups.iter().any(|&of| of as usize == group))
+    {
+        return Err(invalid(format!("group {group} has no elements")));
+    }
+    let weighted = weighted_elements(elements)?;
+    let field = element_nodal_field(elements, bodies, values, averaging)?;
+    let weights = element_node_weights(&weighted);
+    let mut slots: Vec<Vec<usize>> = vec![Vec::new(); group_count];
+    let mut slot = 0;
+    for (&(nodes, _), &group) in weighted.iter().zip(groups) {
+        slots[group as usize].extend(slot..slot + nodes.len());
+        slot += nodes.len();
+    }
+    slots
+        .iter()
+        .map(|own| {
+            let max = own
                 .iter()
-                .enumerate()
-                .filter(|(index, _)| groups[tet_count + hex_count + index] as usize == group)
-                .map(|(_, &thickness)| thickness)
-                .collect();
-            let own_values: Vec<f64> = members.iter().map(|&element| values[element]).collect();
-            let recovered = nodal_recovery(
-                &ElementMesh {
-                    points: elements.points,
-                    tets: &tets,
-                    tet_nodes: elements.tet_nodes,
-                    hexes: &hexes,
-                    shell_triangles: &shell_triangles,
-                    shell_thicknesses: &shell_thicknesses,
-                },
-                &own_values,
-            )?;
-            let mut used = vec![false; node_count];
-            for &node in tets.iter().chain(&hexes).chain(&shell_triangles) {
-                used[node as usize] = true;
-            }
-            let max = recovered
-                .iter()
-                .zip(&used)
-                .filter(|(_, &used)| used)
-                .map(|(&value, _)| value)
+                .map(|&at| field[at])
                 .fold(f64::NEG_INFINITY, f64::max);
-            let [quantile] = nodal_percentiles(
-                &StatisticsMesh {
-                    points: elements.points,
-                    values: &recovered,
-                    tets: &tets,
-                    tet_nodes: elements.tet_nodes,
-                    hexes: &hexes,
-                    shell_triangles: &shell_triangles,
-                    shell_thicknesses: &shell_thicknesses,
-                },
-                &[quantile],
-            )?[..] else {
+            let own_values: Vec<f64> = own.iter().map(|&at| field[at]).collect();
+            let own_weights: Vec<f64> = own.iter().map(|&at| weights[at]).collect();
+            let [quantile] = weighted_percentiles(&own_values, &own_weights, &[quantile])?[..]
+            else {
                 unreachable!("one quantile asked, one returned")
             };
             Ok(GroupStatistics { max, quantile })

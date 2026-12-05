@@ -344,6 +344,7 @@ export function buildCoupledEngineInputs(
     hasRotations,
     nodes,
     vid,
+    shellElements.map((element) => element.nodeIds),
   );
   const pointLoads = coupledLoads(
     loads,
@@ -352,6 +353,7 @@ export function buildCoupledEngineInputs(
     hasRotations,
     nodes,
     vid,
+    [],
   );
   const poolSurfaceLoads = (surfaceLoads ?? []).map((surfaceLoad) => ({
     ...surfaceLoad,

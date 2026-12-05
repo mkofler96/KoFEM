@@ -271,10 +271,55 @@ fn refuses_a_value_count_that_differs_from_the_node_count() {
 }
 
 #[test]
-fn refuses_a_non_finite_value() {
+fn a_node_no_element_uses_has_no_value_and_is_never_the_peak() {
+    // Node 4, the coupling's reference point, is in no element.
+    let peak = field_peak(&PeakInput {
+        points: &POINTS,
+        values: &[1.0, 2.0, 9.0, 3.0, f64::NAN],
+        shell_triangles: &[],
+        element_nodes: &ROW_NODES[..6],
+        element_offsets: &ROW_OFFSETS[..4],
+        groups: &[],
+        couplings: &[],
+    })
+    .unwrap();
+    assert_eq!(peak.node, 2);
+    assert_eq!(peak.value, 9.0);
+}
+
+#[test]
+fn refuses_a_node_an_element_uses_without_a_value() {
     let reason = refusal(field_peak(&PeakInput {
         points: &POINTS,
-        values: &[1.0, f64::NAN, 3.0, 2.0, 0.0],
+        values: &[1.0, f64::NAN, 9.0, 3.0, 0.0],
+        shell_triangles: &[],
+        element_nodes: &ROW_NODES,
+        element_offsets: &ROW_OFFSETS,
+        groups: &[],
+        couplings: &[],
+    }));
+    assert!(reason.contains("node 1"), "{reason}");
+}
+
+#[test]
+fn refuses_a_field_where_no_node_has_a_value() {
+    let reason = refusal(field_peak(&PeakInput {
+        points: &POINTS,
+        values: &[f64::NAN; 5],
+        shell_triangles: &[],
+        element_nodes: &[],
+        element_offsets: &[0],
+        groups: &[],
+        couplings: &[],
+    }));
+    assert!(reason.contains("no node has a value"), "{reason}");
+}
+
+#[test]
+fn refuses_an_infinite_value() {
+    let reason = refusal(field_peak(&PeakInput {
+        points: &POINTS,
+        values: &[1.0, f64::INFINITY, 3.0, 2.0, 0.0],
         shell_triangles: &[],
         element_nodes: &[],
         element_offsets: &[0],

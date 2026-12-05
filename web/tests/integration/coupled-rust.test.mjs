@@ -195,8 +195,13 @@ const near = (lhs, rhs) => Math.abs(lhs - rhs) < 1e-6;
 // `twoShellMaterials` the wall's x ≥ 20 half is its own aluminium body 4.
 // `nodalMoment` adds a moment on a node: "shell" on a wall node, "solid" on a
 // block node. Neither is in the stored C++ results — the builder dropped
-// both when they were recorded (KOF-411).
-function handMixedModel({ twoShellMaterials = false, nodalMoment } = {}) {
+// both when they were recorded (KOF-411). `edgePull` adds a total force of
+// 300 in +z on the wall's top edge, checked in Rust alone.
+function handMixedModel({
+  twoShellMaterials = false,
+  nodalMoment,
+  edgePull = false,
+} = {}) {
   const nodes = [];
   const elements = [];
   const index = new Map();
@@ -307,6 +312,7 @@ function handMixedModel({ twoShellMaterials = false, nodalMoment } = {}) {
     }
   }
   const endFace = ids((n) => near(n.x, 40));
+  const topEdge = [...wallTop].sort((a, b) => nodes[a - 1].x - nodes[b - 1].x);
   return {
     nodes,
     elements,
@@ -321,7 +327,18 @@ function handMixedModel({ twoShellMaterials = false, nodalMoment } = {}) {
     ],
     constraints,
     loads,
-    surfaceLoads: [{ type: "pressure", faces: pressureFaces, pressure: 1.5 }],
+    surfaceLoads: [
+      { type: "pressure", faces: pressureFaces, pressure: 1.5 },
+      ...(edgePull
+        ? [
+            {
+              type: "force",
+              force: [0, 0, 300],
+              faces: topEdge.slice(1).map((nodeId, k) => [topEdge[k], nodeId]),
+            },
+          ]
+        : []),
+    ],
     couplings: [
       {
         name: "End",
@@ -389,6 +406,33 @@ describe("Hand-mixed block + wall: two solid materials, clamp, drive, forces, mo
     expect(
       maxDifference(turned.displacements, both.rust.displacements).relative,
     ).toBeGreaterThan(1e-6);
+  });
+
+  // A pull on the wall's top edge, in its plane and normal to the edge,
+  // gives the edge's free ends OPT's drilling moments ∓α_b·ℓ²·q/12 about the
+  // wall's normal (y): q = 300 / 40, ℓ = 5, α_b = 3/2.
+  test("an edge pull on the wall gives its free ends drilling moments", async () => {
+    const pulled = buildCoupledEngineInputs(
+      handMixedModel({ edgePull: true }),
+      silent,
+    );
+    const moments = Array.from(pulled.bcs.load_dofs)
+      .map((dof, index) => ({ dof, value: pulled.bcs.load_vals[index] }))
+      .filter(
+        ({ dof }) =>
+          dof % 6 > 2 && !Array.from(inputs.bcs.load_dofs).includes(dof),
+      );
+    const moment = (1.5 * 5 ** 2 * (300 / 40)) / 12;
+    expect(moments).toHaveLength(2);
+    expect(moments.every(({ dof }) => dof % 6 === 4)).toBe(true);
+    expect(moments.map(({ value }) => Math.abs(value))).toEqual([
+      expect.closeTo(moment, 9),
+      expect.closeTo(moment, 9),
+    ]);
+    expect(moments[0].value + moments[1].value).toBeCloseTo(0, 9);
+    expect(
+      (await solveInRust(pulled)).displacements.every(Number.isFinite),
+    ).toBe(true);
   });
 
   test("a moment on a solid node is refused", () => {
