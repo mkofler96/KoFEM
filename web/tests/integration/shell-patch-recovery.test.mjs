@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The plotted stress is recovered at the nodes by a patch fit to the values
-// at the element corners (kofem_fem::element_nodal_field, KOF-532, KOF-428),
-// so a node where few elements meet does not inherit their corner scatter: a
-// shell's facets and a 2D model's plane triangles alike.
+// Patch recovery fits the values at the element corners at each node
+// (kofem_fem::element_nodal_field, KOF-532, KOF-428), so a node where few
+// elements meet does not inherit their corner scatter: a shell's facets and a
+// 2D model's plane triangles alike.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
@@ -60,6 +60,7 @@ const result = {
   displacements: new Float64Array(3 * nodes.length),
   stress: { top: cornerTensors, middle: cornerTensors, bottom: cornerTensors },
 };
+const PATCH = { ...DEFAULT_AVERAGING, method: "patch" };
 const facets = (type) =>
   triangles.map((nodeIds, index) => ({
     id: index + 1,
@@ -67,19 +68,11 @@ const facets = (type) =>
     nodeIds,
     propertyId: 1,
   }));
-// The default plot at each node.
+// The field patch recovery plots at each node.
 const atNodes = (from, field, elements, properties) =>
   Array.from(
     nodeExtremes(
-      plottedField(
-        from,
-        field,
-        nodes,
-        elements,
-        properties,
-        "top",
-        DEFAULT_AVERAGING,
-      ),
+      plottedField(from, field, nodes, elements, properties, "top", PATCH),
       nodes,
       elements,
       "max",
@@ -128,7 +121,7 @@ describe("plotted stress of triangles at their nodes", () => {
           yieldStrength: 355,
         },
       ],
-      DEFAULT_AVERAGING,
+      PATCH,
     );
     expect(plottedMax).toBeCloseTo(linear({ x: 4, y: 0 }), 9);
     expect(row.maxVonMises).toBeCloseTo(plottedMax, 9);

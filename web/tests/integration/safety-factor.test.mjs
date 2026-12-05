@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The safety factors Results lists (KOF-496): per body, the von Mises field at
-// each element node is recovered at the nodes over that body's elements only
+// each element node is averaged at the nodes over that body's elements only
 // (KOF-428), so a stiff body's stress does not leak into a soft neighbour at
 // their shared nodes, and the max and the 99th percentile by volume are taken
 // over that body.

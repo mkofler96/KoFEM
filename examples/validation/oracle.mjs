@@ -104,10 +104,11 @@ async function staticRow(id, recipe, was) {
     maxVonMises: maxOf(build.result.vonMises),
   };
   // A stress read-out is taken from the stress at the nodes, which the app
-  // recovers by a patch fit (KOF-532); the record's read-out was taken from
-  // the corners' average. That is post-processing, not what the C++ solver
-  // computed: such a read-out is compared with its reference by run.mjs,
-  // and here the solve is compared on what both solvers return.
+  // averages from each element's corner values (KOF-532, KOF-428); the
+  // record's read-out was taken from the corners' average. That is
+  // post-processing, not what the C++ solver computed: such a read-out is
+  // compared with its reference by run.mjs, and here the solve is compared on
+  // what both solvers return.
   const nodeStress = recipe.readout.probe.kind === "stress";
   const differences = {
     ...(nodeStress ? {} : { fe: relative(rust.fe, was.reference.fe) }),
@@ -248,7 +249,7 @@ for (const r of rows) {
 }
 if (rows.some((r) => r.nodeStress))
   console.log(
-    "\nA stress read-out is taken at the nodes, where the app recovers the stress by a patch fit (KOF-532) and the stored record averaged the corners; run.mjs checks it against its reference.",
+    "\nA stress read-out is taken at the nodes, where the app averages its own corner stresses (KOF-532, KOF-428) and the stored record averaged the corners; run.mjs checks it against its reference.",
   );
 
 const failed = rows.filter((r) => r.pass === false);

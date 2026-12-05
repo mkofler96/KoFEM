@@ -1299,7 +1299,7 @@ function resolvedProbe(p, cadFaceIds) {
  *                           above 1e-6 of the largest |r⊥| — of
  *                           (r × u)_axis / |r⊥|², r from the nodes' centroid
  *   stress                  largest von Mises the app's default plot
- *                           shows (plottedField, patch recovery) over the
+ *                           shows (plottedField, the mean) over the
  *                           faces' nodes, or all nodes
  *   stress at point         the app's probe at those coordinates
  *                           (anchorAtPoint, readProbes): the plotted field

@@ -17,9 +17,9 @@ describe("setResultAveraging", () => {
     useModelStore.getState().setResultAveraging(DEFAULT_AVERAGING);
   });
 
-  test("starts at patch recovery everywhere, across bodies", () => {
+  test("starts at the mean everywhere, across bodies", () => {
     expect(useModelStore.getState().resultAveraging).toEqual({
-      method: "patch",
+      method: "mean",
       threshold: 1,
       acrossBodies: true,
     });

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! An element field at the nodes, as the result is plotted (KOF-532):
+//! An element field at the nodes, as the result is plotted (KOF-532,
+//! KOF-428): the volume-weighted mean, each element's own values, or
 //! superconvergent patch recovery (Zienkiewicz and Zhu, "The superconvergent
 //! patch recovery and a posteriori error estimates", IJNME 33, 1992, not
 //! openly available; described openly in Guo and Zhang, "Recovery techniques

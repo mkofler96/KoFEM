@@ -44,9 +44,9 @@ function materialIdOf(propertyId: number, properties: Property[]): number {
 /**
  * The safety factors of a result, from its von Mises stress at each element
  * node (elementNodeVonMises: the elements in model order, each element's
- * nodes in its node order), recovered at the nodes with the plot's
+ * nodes in its node order), averaged at the nodes with the plot's
  * `averaging`: one over the whole model of one material, else one per body
- * whose material has a yield strength, recovered within that body. Empty
+ * whose material has a yield strength, averaged within that body. Empty
  * when no material in use has one.
  */
 export function safetyFactors(

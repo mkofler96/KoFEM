@@ -4,7 +4,7 @@
 import { test, expect } from "./coverage";
 
 // How a stress is averaged at the nodes (KOF-428): the Results panel offers
-// patch recovery, the mean or each element's own values, an averaging
+// the mean, patch recovery or each element’s own values, an averaging
 // threshold and, with several bodies, averaging across them; the colour map,
 // the legend and the min and max all read the choice.
 
@@ -30,7 +30,7 @@ async function legendMax(page: import("@playwright/test").Page) {
   return Number(text.replace(/^[≥≤]\s*/u, ""));
 }
 
-test("a stress plot is averaged by patch recovery, the mean or not at all", async ({
+test("a stress plot is averaged by the mean, patch recovery or not at all", async ({
   page,
 }) => {
   await page.goto("/app/?example=axial-bar");
@@ -46,9 +46,9 @@ test("a stress plot is averaged by patch recovery, the mean or not at all", asyn
 
   await page.getByTestId("plot-field").selectOption("Von Mises stress");
   const method = page.getByTestId("nodal-averaging");
-  await expect(method).toHaveValue("patch");
+  await expect(method).toHaveValue("mean");
   expect(await readAveraging(page)).toEqual({
-    method: "patch",
+    method: "mean",
     threshold: 1,
     acrossBodies: true,
   });
@@ -60,6 +60,12 @@ test("a stress plot is averaged by patch recovery, the mean or not at all", asyn
   expect((await readAveraging(page)).method).toBe("none");
   await expect(page.getByTestId("colorbar")).toBeVisible();
   expect(await legendMax(page)).toBeGreaterThan(0);
+
+  // Patch recovery, with the threshold back.
+  await method.selectOption("patch");
+  await expect(page.getByTestId("averaging-threshold")).toHaveValue("100");
+  expect((await readAveraging(page)).method).toBe("patch");
+  await expect(page.getByTestId("colorbar")).toBeVisible();
 
   // The mean, up to half the range.
   await method.selectOption("mean");

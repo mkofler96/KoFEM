@@ -97,9 +97,9 @@ export default {
         of a millimetre, much finer than in the rest of the plate, where the
         stress hardly changes.</p>
         <p>The read-out is the one the Results panel shows. The solver gives
-        the stress at each element corner, and the app recovers the von Mises
-        value at each node from the corner values of the elements around it,
-        with a linear fit evaluated at the node. The hand check takes the largest nodal value on
+        the stress at each element corner, and the app averages the von Mises
+        value at each node over the corner values of the elements around it,
+        weighted by their volumes. The hand check takes the largest nodal value on
         the hole face and divides it by ${tex("σ")}. At A the surface is free
         and the only stress is ${tex("σ_{θθ}")}, so there the von Mises
         stress equals ${tex("σ_{θθ}")}.</p>`,

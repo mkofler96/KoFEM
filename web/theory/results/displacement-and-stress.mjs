@@ -126,10 +126,10 @@ export default {
     <h2 id="averaging">From element samples to a contour</h2>
     <p>Elements that share a node each give their own corner value there.
       The Results panel’s <strong>Nodal averaging</strong> setting decides
-      what the contour shows: by default <strong>patch recovery</strong>,
+      what the contour shows: by default <strong>Average</strong>, the
+      weighted mean of the corner values; or <strong>Patch recovery</strong>,
       a least-squares fit at each node to accurate samples of the elements
-      around it; or <strong>Average</strong>, the weighted mean of the corner
-      values; or <strong>Unaveraged</strong>, every element’s own values,
+      around it; or <strong>Unaveraged</strong>, every element’s own values,
       with the jumps between them. The average at node ${tex("a")} is</p>
     ${equation("σ_a^{\\mathrm{avg}} = \\frac{\\sum_{e∋a} w_e σ_{e,a}}{\\sum_{e∋a} w_e}.", "A displayed node takes the weighted mean of the corner values of the elements sharing that node")}
     <p>${tex("e")} indexes adjacent elements, ${tex("σ_{e,a}")} is element
@@ -158,7 +158,7 @@ export default {
       nodes, including interior nodes. The viewport draws boundary faces,
       splits quads into triangles and colours each face corner from its own
       element’s value there. The renderer interpolates vertex colours over
-      each triangle. A smooth-looking surface is a display of recovered
+      each triangle. A smooth-looking surface is a display of averaged
       values, not additional stress samples or proof of accuracy.</p>
 
     <h2 id="display">Fields, units and deformation scale</h2>
@@ -188,12 +188,12 @@ export default {
     ${figure("plate-hole-concentration", "Kirsch’s solution for a circular hole in an infinite plate under remote tension. The stress along the line above the hole is three times the remote stress at the hole edge and falls quickly with distance.")}
     <p>The public case explains its discretization error; its tolerance
       applies to that benchmark. Its measured peak is the app’s default
-      plotted field, recovered at the nodes by patch recovery: the value the
+      plotted field, averaged at the nodes: the value the
       Results panel’s hand check shows, so you compare like with like when
       you open the case in the app.</p>
     ${resultViewer("plate-with-hole", {
       caption:
-        "Von Mises stress of the plate-with-hole case, recovered at the nodes as the app displays it by default. The peak sits at the hole edge, on the line across the plate perpendicular to the load.",
+        "Von Mises stress of the plate-with-hole case, averaged at the nodes as the app displays it by default. The peak sits at the hole edge, on the line across the plate perpendicular to the load.",
     })}
     <p>Continue with <a href="/theory/results/interpretation-and-convergence/">interpretation and convergence</a>
       before using a peak for a design decision.</p>

@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The plotted stress fields at each element node, averaged at the nodes by
-// the Rust module (elementNodalField, KOF-506, KOF-532, KOF-428): by patch
-// recovery, or where the samples are too few for a fit by the mean of the
-// elements at a node, weighted by element volume (the corner tetrahedron of a
-// 4- or 10-node tetrahedron, six tetrahedra for a hexahedron, area times
-// thickness for a shell facet), as the safety factor and the percentiles weigh
-// them; by the mean only, or not at all, with a threshold and within bodies
-// when asked. The colours, the legend, the probes and the hand check read this
+// the Rust module (elementNodalField, KOF-506, KOF-532, KOF-428): by default
+// the mean of the elements at a node, weighted by element volume (the corner
+// tetrahedron of a 4- or 10-node tetrahedron, six tetrahedra for a
+// hexahedron, area times thickness for a shell facet), as the safety factor
+// and the percentiles weigh them; by patch recovery, which takes that mean
+// where the samples are too few for a fit; or not at all, with a threshold
+// and within bodies when asked. The colours, the legend, the probes and the hand check read this
 // one field.
 
 import { beforeAll, describe, expect, test } from "bun:test";

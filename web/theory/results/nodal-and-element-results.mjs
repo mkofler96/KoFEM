@@ -13,7 +13,7 @@ const abaqus = (page, label, guide = "SIMACAECAERefMap") =>
 export default {
   slug: "results/nodal-and-element-results",
   description:
-    "Why displacement is read at the nodes and stress in the elements, where element stress is most accurate, and how KoFEM turns element stresses into the plotted field: patch recovery, a plain average or unaveraged element values, with a threshold and body boundaries.",
+    "Why displacement is read at the nodes and stress in the elements, where element stress is most accurate, and how KoFEM turns element stresses into the plotted field: a plain average, patch recovery or unaveraged element values, with a threshold and body boundaries.",
   sections: [
     ["displacement-at-nodes", "Displacement lives at the nodes"],
     ["stress-in-elements", "Stress belongs to the element"],
@@ -126,14 +126,19 @@ export default {
       they differ. The Results panel’s <strong>Nodal averaging</strong>
       setting decides what the plot shows, for every stress field:</p>
     <ul>
-      <li><strong>Patch recovery</strong> (the default): each node takes a
-        least-squares fit to accurate samples of the elements around it,
-        evaluated at the node.</li>
-      <li><strong>Average</strong>: each node takes the volume-weighted mean
-        of the elements’ corner values.</li>
-      <li><strong>Unaveraged (element values)</strong>: every element keeps
-        its own corner values, and the plot jumps between elements.</li>
+      <li><strong>Average</strong> (the default): each node takes the
+        volume-weighted mean of the elements’ corner values.</li>
+      <li><strong>Patch recovery</strong>: each node takes a least-squares
+        fit to accurate samples of the elements around it, evaluated at the
+        node.</li>
+      <li><strong>Unaveraged</strong>: every element keeps its own corner
+        values, and the plot jumps between elements.</li>
     </ul>
+    <p>The average is the default because it never reaches beyond the values
+      the elements give. Patch recovery extrapolates a fit to the node, which
+      can come closer to a peak on a free surface, but can also overshoot it:
+      on the plate with a hole in 2 mm linear tetrahedra it reads the peak
+      16.5 % high, where the average reads it 6.5 % high.</p>
     <p>The average weighs each element by the weight in the table above:</p>
     ${equation("σ_a = \\frac{\\sum_{e∋a} V_e\\,σ_{e,a}}{\\sum_{e∋a} V_e}", "The averaged value at node a is the sum over elements containing a of weight times that element's corner value, divided by the sum of their weights")}
     <p>Here ${tex("e ∋ a")} runs over the elements containing node
