@@ -59,11 +59,12 @@ export default {
         floating: an in-plane load never moves it out of its plane.</p>`,
   discussion: ({ row, rowOf, pct, pctAbs, tex, url, study }) => {
     const errs = shellErrors(study);
-    const rises = errs.every((err, k) => k === 0 || err > errs[k - 1]);
-    const close = errs.every((err) => Math.abs(err) <= 1);
-    if (!rises || !close)
+    const fromAbove = errs.every(
+      (err, k) => err > 0 && (k === 0 || err < errs[k - 1]),
+    );
+    if (!fromAbove)
       throw new Error(
-        "plate-with-hole-shell: the page says the study rises on every finer mesh and stays within 1 % of 3.14; it does not",
+        "plate-with-hole-shell: the page says the study comes down to 3.14 from above on every finer mesh; it does not",
       );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} is ${pct(row.errPct)} from
@@ -72,14 +73,13 @@ export default {
         quadratic tetrahedra, comes out
         ${pct(rowOf("plate-with-hole").errPct)}.</p>
         <p>A triangle's stress is most accurate inside it, and the triangles
-        that meet at A differ there. The plotted value at a node is a linear
-        fit to the stresses of the triangles around it, evaluated at the node
-        (patch recovery), so it is not held down to the stress a fraction of
-        an element inside the plate. In the mesh study above the plate and
-        its hole edge are refined together, the hole edge always at an eighth
-        of the plate's size, and ${tex("K_{\\mathrm{t}}")} rises on every
-        finer mesh, from ${pctAbs(errs[0], 2)} below 3.14 to
-        ${pctAbs(errs.at(-1), 2)} above it, every level within a percent.</p>
+        that meet at A differ there. The plotted value at a node is the
+        average of the corner values of the triangles around it, weighted by
+        their areas. In the mesh study above the plate and its hole edge are
+        refined together, the hole edge always at an eighth of the plate's
+        size, and ${tex("K_{\\mathrm{t}}")} comes
+        down on every finer mesh, from ${pctAbs(errs[0], 1)} to
+        ${pctAbs(errs.at(-1), 1)} above 3.14.</p>
         <p>For a peak stress, refine where the stress peaks: an element size
         on the face that carries the peak moves the reading far more than a
         finer mesh everywhere. Shells pay off when a thin wall bends: one

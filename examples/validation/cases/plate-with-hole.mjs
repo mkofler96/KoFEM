@@ -33,10 +33,9 @@
 //     and they only come down slowly (convergence.mjs).
 //
 // Tolerance: 3 %. The read-out is the largest nodal von Mises stress, which
-// the app recovers from each element's corner values (patch recovery,
-// KOF-532, KOF-428). Over the convergence study (4, 2 and 1 mm, P2) it
-// comes down from 1.6 % to 1.2 % above 3.14; 3 % covers every level, not a
-// mesh picked for luck.
+// the app averages from each element's corner values (KOF-532, KOF-428).
+// Over the convergence study (4, 2 and 1 mm, P2) it comes down from 2.5 % to
+// 1.6 % above 3.14; 3 % covers every level, not a mesh picked for luck.
 //
 // References: Kirsch (1898); Howland, Phil. Trans. R. Soc. A 229 (1930) 49–86;
 // Pilkey & Pilkey, Peterson's Stress Concentration Factors, chart 4.1.

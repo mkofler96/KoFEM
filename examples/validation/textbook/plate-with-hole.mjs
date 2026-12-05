@@ -116,10 +116,10 @@ export default {
       );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} differs from Howland's 3.14 by
-        ${pct(row.errPct)}. The value at A is fitted to the corner
-        stresses of the elements around it and evaluated on the edge, where the stress falls
-        steeply away from the hole, ${tex("7 σ / a")}: it reads high on a
-        coarse mesh and closes in as the elements at A shrink.</p>
+        ${pct(row.errPct)}. The value at A is the average of the corner
+        stresses of the elements around it, on the edge, where the stress
+        falls steeply away from the hole, ${tex("7 σ / a")}: it reads high on
+        a coarse mesh and closes in as the elements at A shrink.</p>
         <p>The mesh convergence study above changes only the maximum element
         size. With quadratic elements the result comes down from
         ${pctAbs(hi, 1)} to ${pctAbs(lo, 1)} above 3.14 as the mesh is

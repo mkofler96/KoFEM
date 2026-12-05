@@ -136,10 +136,10 @@ export default [
     id: "plate-with-hole",
     caseId: "plate-with-hole",
     title: "Plate with a hole, P1 vs. P2",
-    note: "Quadratic elements approach Howland's 3.14 from above, within 2 % on every mesh. Linear elements overshoot by more than 15 % on the coarser meshes and come down only slowly.",
+    note: "Quadratic elements approach Howland's 3.14 from above, from 2.5 % at 4 mm to 1.6 % at 1 mm. Linear elements read about 7 % high on the coarser meshes and 2.7 % at 1 mm.",
     expect: null,
     noRate:
-      "There is no rate to fit here. Neither series has reached the range where its slope settles. The quadratic one comes down only from 1.6 % to 1.2 % above 3.14 over the three meshes; the linear one falls unevenly, from 18 % to 17 % and then to 5 %.",
+      "There is no rate to fit here. Neither series has reached the range where its slope settles. The quadratic one comes down only from 2.5 % to 1.6 % above 3.14 over the three meshes; the linear one falls unevenly, from 7.3 % to 6.5 % and then to 2.7 %.",
     series: [
       {
         label: "P1 (linear)",
@@ -262,7 +262,7 @@ export default [
     id: "plate-with-hole-shell",
     caseId: "plate-with-hole-shell",
     title: "Plate with a hole, shell triangles",
-    note: "Kt rises on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 1.0 % below Howland's 3.14 at 4 mm to 0.4 % above it at 0.5 mm.",
+    note: "Kt comes down on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 5.6 % above Howland's 3.14 at 4 mm to 1.4 % above it at 0.5 mm.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [
@@ -408,7 +408,7 @@ export default [
     id: "nafems-le7",
     caseId: "nafems-le7",
     title: "NAFEMS LE7, curved shell triangles",
-    note: "The bending stress near the junction approaches the target from below, within half a percent from 25 mm on.",
+    note: "The bending stress near the junction is within half a percent of the target on every mesh, a few tenths above it.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [
@@ -424,7 +424,7 @@ export default [
     id: "nafems-le8",
     caseId: "nafems-le8",
     title: "NAFEMS LE8, curved shell triangles",
-    note: "Below the thin-shell solution it is checked against at every level, by under 2 % from 7.5 mm on, and not monotonically.",
+    note: "Below the thin-shell solution it is checked against at every level, by 2.4–3.4 % from 7.5 mm on, and not monotonically.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [
