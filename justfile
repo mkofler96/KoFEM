@@ -73,6 +73,13 @@ test-web *args: _wasm fetch-dataset
 test-e2e *args: fetch-dataset
     cd web && bunx playwright test "$@"
 
+# One of `total` shards of a browser project, cut by the recorded cost of its
+# tests rather than their count (web/scripts/e2e-shards.ts).
+
+# `just test-e2e-shard pipeline 1 2`; CI runs the browser suite this way.
+test-e2e-shard project shard total *args: fetch-dataset
+    cd web && project="$1" && list="$(mktemp)" && bun scripts/e2e-shards.ts plan --project "$project" --shard "$2/$3" --out "$list" && shift 3 && bunx playwright test --project="$project" --test-list="$list" "$@"
+
 # A failing test does not stop the report: coverage is not a gate.
 
 # Line coverage of the browser suite, from an instrumented build.
