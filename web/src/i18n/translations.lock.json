@@ -6743,6 +6743,14 @@
     "es": "896600b40c91",
     "pt": "4f83286cd19e"
   },
+  "report.ts:reportMessages.meanEdge": {
+    "en": "51ef8a36af5e",
+    "de": "ceb9ae645d00",
+    "fr": "9fd0a75d6d00",
+    "it": "95e976e2eb6e",
+    "es": "eca4940c1fe3",
+    "pt": "2c00be14fdda"
+  },
   "report.ts:reportMessages.meshAndSolver": {
     "en": "daac01706f09",
     "de": "0fedc40adad5",
@@ -7118,6 +7126,14 @@
     "it": "d903104ad322",
     "es": "dab8fcec4b8c",
     "pt": "92fd24144d87"
+  },
+  "report.ts:reportMessages.refinementFit": {
+    "en": "b39f55d36280",
+    "de": "3d78cfe379c1",
+    "fr": "b6aca40177f8",
+    "it": "31527e034f47",
+    "es": "d6cb935a31a3",
+    "pt": "a835c591fa63"
   },
   "report.ts:reportMessages.refinementLevels": {
     "en": "58fefe054e68",
@@ -10119,6 +10135,14 @@
     "es": "89d1dc204ddb",
     "pt": "a0b71d166c9c"
   },
+  "studies.ts:studiesMessages.meanEdge": {
+    "en": "25021e3098fb",
+    "de": "acf4e1823c20",
+    "fr": "9ea294c81db4",
+    "it": "5f4a0b0ec48a",
+    "es": "2542f0dbeff2",
+    "pt": "04fda2c12b48"
+  },
   "studies.ts:studiesMessages.meshing": {
     "en": "fafe884becc1",
     "de": "4170df16b7bd",
@@ -10166,6 +10190,14 @@
     "it": "337311a4c5aa",
     "es": "679b63e5b644",
     "pt": "0468e3e0774b"
+  },
+  "studies.ts:studiesMessages.notAsymptotic": {
+    "en": "f0c56ab0292e",
+    "de": "128b16652e00",
+    "fr": "551d7b7110f7",
+    "it": "af4a8196012a",
+    "es": "7598c25bc655",
+    "pt": "7efd9a342e26"
   },
   "studies.ts:studiesMessages.notConverged": {
     "en": "2f248449f40c",

@@ -6,7 +6,10 @@
 // The Rust module must be loaded first (loadFemModule).
 
 import { triangleThickness } from "./planeModel";
-import { meshBodyStatistics as rustBodyStatistics } from "../wasm/fem/kofem_wasm.js";
+import {
+  meshBodyStatistics as rustBodyStatistics,
+  meshMeanEdgeLength as rustMeanEdgeLength,
+} from "../wasm/fem/kofem_wasm.js";
 import type { Element, Node, Property } from "../store/modelStore";
 import type { Material } from "../store/materialSlice";
 import { tr } from "../i18n/useLocale";
@@ -140,4 +143,52 @@ export function meshBodyStatistics(
   } finally {
     stats.free();
   }
+}
+
+/**
+ * The mean length of the whole mesh's distinct element edges (mm), an edge
+ * that bodies share counted once: the size the refinement study measures
+ * each level by (KOF-564).
+ */
+export function meshMeanEdgeLength(
+  nodes: readonly Node[],
+  elements: readonly Element[],
+): number {
+  const text = tr(meshMessages);
+  const index = new Map<number, number>();
+  const points = new Float64Array(nodes.length * 3);
+  nodes.forEach((node, i) => {
+    index.set(node.id, i);
+    points[3 * i] = node.x;
+    points[3 * i + 1] = node.y;
+    points[3 * i + 2] = node.z;
+  });
+  const corners = {
+    tets: [] as number[],
+    hexes: [] as number[],
+    facets: [] as number[],
+  };
+  for (const element of elements) {
+    const at = element.nodeIds.map((id) => {
+      const i = index.get(id);
+      if (i === undefined)
+        throw new Error(text.statisticsUnknownNode(element.id, id));
+      return i;
+    });
+    const list =
+      element.type === "CTETRA"
+        ? corners.tets
+        : element.type === "CHEXA"
+          ? corners.hexes
+          : corners.facets;
+    list.push(...at);
+  }
+  return rustMeanEdgeLength(
+    points,
+    Uint32Array.from(corners.tets),
+    CORNERS.CTETRA,
+    Uint32Array.from(corners.hexes),
+    CORNERS.CHEXA,
+    Uint32Array.from(corners.facets),
+  );
 }

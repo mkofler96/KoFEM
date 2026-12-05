@@ -105,7 +105,7 @@ fn extrapolate_refuses_oscillating_values() {
     // Up, down, up: no single power law of h fits, so there is no limit.
     let result = extrapolate(&[1.0, 0.5, 0.25, 0.125], &[1.0, 1.3, 1.1, 1.25]);
     assert!(
-        matches!(result, Err(FemError::Convergence { .. })),
+        matches!(result, Err(FemError::NotAsymptotic { .. })),
         "{result:?}"
     );
 }
@@ -116,7 +116,7 @@ fn extrapolate_refuses_values_that_reverse_even_when_an_interior_order_fits_best
     // least-squares residual has its minimum inside the order range here.
     let result = extrapolate(&[1.0, 0.5, 0.25, 0.125], &[1.0, 1.6, 1.55, 1.7]);
     assert!(
-        matches!(&result, Err(FemError::Convergence { reason }) if reason.contains("monoton")),
+        matches!(&result, Err(FemError::NotAsymptotic { reason }) if reason.contains("monoton")),
         "{result:?}"
     );
     // The same reversal with the levels listed out of order.
@@ -128,9 +128,27 @@ fn extrapolate_refuses_values_that_reverse_even_when_an_interior_order_fits_best
 fn extrapolate_refuses_values_that_do_not_change() {
     let result = extrapolate(&[1.0, 0.5, 0.25], &[2.0, 2.0, 2.0]);
     assert!(
-        matches!(result, Err(FemError::Convergence { .. })),
+        matches!(result, Err(FemError::NotAsymptotic { .. })),
         "{result:?}"
     );
+}
+
+// The refinement study reports a refusal of the data as "not in the
+// asymptotic range" and must not mistake bad input for one (KOF-564).
+#[test]
+fn extrapolate_tells_bad_input_from_data_outside_the_asymptotic_range() {
+    for (sizes, values) in [
+        (vec![1.0, 0.5], vec![2.0, 2.1]),
+        (vec![1.0, 0.5, 0.25], vec![2.0, 2.1]),
+        (vec![1.0, 0.0, 0.25], vec![2.0, 2.1, 2.2]),
+        (vec![1.0, 0.5, 0.25], vec![2.0, f64::NAN, 2.2]),
+    ] {
+        let result = extrapolate(&sizes, &values);
+        assert!(
+            matches!(result, Err(FemError::Convergence { .. })),
+            "{sizes:?} {values:?}: {result:?}"
+        );
+    }
 }
 
 #[test]

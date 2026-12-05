@@ -307,6 +307,14 @@ export const studiesMessages = defineMessages({
     es: (count: string) => `${count} elementos`,
     pt: (count: string) => `${count} elementos`,
   },
+  meanEdge: {
+    en: (size: string) => `mean edge ${size} mm`,
+    de: (size: string) => `mittl. Kante ${size} mm`,
+    fr: (size: string) => `arête moyenne ${size} mm`,
+    it: (size: string) => `lato medio ${size} mm`,
+    es: (size: string) => `arista media ${size} mm`,
+    pt: (size: string) => `aresta média ${size} mm`,
+  },
   currentMesh: {
     en: " · current mesh",
     de: " · aktuelles Netz",
@@ -457,6 +465,14 @@ export const studiesMessages = defineMessages({
       `No convergió: max |U| aún a ${error} (objetivo ${target} %)`,
     pt: (error: string, target: string) =>
       `Não convergiu: max |U| ainda a ${error} (meta ${target} %)`,
+  },
+  notAsymptotic: {
+    en: "Not converged: no error estimate yet",
+    de: "Nicht konvergiert: noch keine Fehlerschätzung",
+    fr: "Non convergé : pas encore d'estimation de l'erreur",
+    it: "Non a convergenza: ancora nessuna stima dell'errore",
+    es: "No convergió: aún sin estimación del error",
+    pt: "Não convergiu: ainda sem estimativa do erro",
   },
   noGeometry: {
     en: "The study re-meshes the geometry, and this model has none (an opened analysis keeps only its mesh). Re-import the STEP file to run it.",

@@ -887,6 +887,28 @@ export const reportMessages = defineMessages({
     es: "Desplazamiento máximo $|U|$ (izquierda) y tensión de von Mises máxima $σ_{\\u{vm}}$ (derecha) frente al número de elementos.",
     pt: "Deslocamento máximo $|U|$ (à esquerda) e tensão de von Mises máxima $σ_{\\u{vm}}$ (à direita) em função do número de elementos.",
   },
+  refinementFit: {
+    en: (order: string, value: string) =>
+      `Observed order $p = ${order}$; max $|U|$ extrapolated to zero element size: $${value}$ mm.`,
+    de: (order: string, value: string) =>
+      `Beobachtete Ordnung $p = ${order}$; max $|U|$ extrapoliert auf Elementgröße null: $${value}$ mm.`,
+    fr: (order: string, value: string) =>
+      `Ordre observé $p = ${order}$ ; max $|U|$ extrapolé à une taille d'élément nulle : $${value}$ mm.`,
+    it: (order: string, value: string) =>
+      `Ordine osservato $p = ${order}$; max $|U|$ estrapolato a dimensione degli elementi nulla: $${value}$ mm.`,
+    es: (order: string, value: string) =>
+      `Orden observado $p = ${order}$; max $|U|$ extrapolado a tamaño de elemento nulo: $${value}$ mm.`,
+    pt: (order: string, value: string) =>
+      `Ordem observada $p = ${order}$; max $|U|$ extrapolado para tamanho de elemento nulo: $${value}$ mm.`,
+  },
+  meanEdge: {
+    en: "Mean edge",
+    de: "Mittl. Kante",
+    fr: "Arête moyenne",
+    it: "Lato medio",
+    es: "Arista media",
+    pt: "Aresta média",
+  },
   refinementLevels: {
     en: "Refinement levels.",
     de: "Verfeinerungsstufen.",
