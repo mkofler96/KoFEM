@@ -30,23 +30,27 @@ describe("hoveredBoundary", () => {
     expect(hoveredBoundary(shown, null)).toBeNull();
   });
 
+  // The key, nodes and geometry of each lit entry, for comparison.
+  const lit = (item: Parameters<typeof hoveredBoundary>[1]) =>
+    hoveredBoundary(shown, item)?.entries.map((e) => [
+      e.key,
+      e.nodeIds,
+      e.geometry,
+    ]);
+
   test("a support lights up its faces", () => {
-    expect(hoveredBoundary(shown, { kind: "bc", id: 1 })).toEqual({
-      entries: [face(1, [1, 2, 3])],
-      refNodeId: null,
-    });
+    expect(lit({ kind: "bc", id: 1 })).toEqual([["1", [1, 2, 3], "face"]]);
+    expect(hoveredBoundary(shown, { kind: "bc", id: 1 })?.refNodeId).toBe(null);
   });
 
   test("a load lights up its faces", () => {
-    expect(hoveredBoundary(shown, { kind: "load", id: 2 })?.entries).toEqual([
-      face(2, [4, 5, 6]),
-    ]);
+    expect(lit({ kind: "load", id: 2 })).toEqual([["2", [4, 5, 6], "face"]]);
   });
 
-  test("a tie lights up both its surfaces", () => {
-    expect(hoveredBoundary(shown, { kind: "tie", id: 3 })?.entries).toEqual([
-      face(3, [7, 8, 9]),
-      face(4, [10, 11]),
+  test("a tie lights up both its surfaces, each entry with its own key", () => {
+    expect(lit({ kind: "tie", id: 3 })).toEqual([
+      ["a3", [7, 8, 9], "face"],
+      ["b4", [10, 11], "face"],
     ]);
   });
 
@@ -57,10 +61,12 @@ describe("hoveredBoundary", () => {
   });
 
   test("a coupling lights up its surface and its reference point", () => {
-    expect(hoveredBoundary(shown, { kind: "coupling", id: 5 })).toEqual({
-      entries: [face(7, [14, 15, 16])],
-      refNodeId: 99,
-    });
+    expect(lit({ kind: "coupling", id: 5 })).toEqual([
+      ["7", [14, 15, 16], "face"],
+    ]);
+    expect(hoveredBoundary(shown, { kind: "coupling", id: 5 })?.refNodeId).toBe(
+      99,
+    );
   });
 
   test("a group the view does not show lights up nothing", () => {

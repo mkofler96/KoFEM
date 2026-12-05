@@ -12,9 +12,25 @@ export type HighlightTreeItem = {
 };
 
 interface Entry {
+  id: number;
   nodeIds: number[];
   geometry?: PickGeometry;
 }
+
+// An entry to draw, keyed by its id in its group (a tie or contact prefixes
+// its side, whose ids are counted separately).
+export interface HoveredEntry {
+  key: string;
+  nodeIds: number[];
+  geometry?: PickGeometry;
+}
+
+const keyed = (entries: readonly Entry[], prefix = ""): HoveredEntry[] =>
+  entries.map((e) => ({
+    key: `${prefix}${e.id}`,
+    nodeIds: e.nodeIds,
+    ...(e.geometry === undefined ? {} : { geometry: e.geometry }),
+  }));
 
 interface ShownBoundary {
   bc: readonly { id: number; faces: readonly Entry[] }[];
@@ -37,7 +53,7 @@ interface ShownBoundary {
 }
 
 export interface HoveredBoundary {
-  entries: readonly Entry[];
+  entries: readonly HoveredEntry[];
   refNodeId: number | null;
 }
 
@@ -54,13 +70,18 @@ export function hoveredBoundary(
   if (kind === "tie" || kind === "contact") {
     const group = shown[kind].find((g) => g.id === id);
     return group
-      ? { entries: [...group.facesA, ...group.facesB], refNodeId: null }
+      ? {
+          entries: [...keyed(group.facesA, "a"), ...keyed(group.facesB, "b")],
+          refNodeId: null,
+        }
       : null;
   }
   if (kind === "coupling") {
     const group = shown.coupling.find((g) => g.id === id);
-    return group ? { entries: group.faces, refNodeId: group.refNodeId } : null;
+    return group
+      ? { entries: keyed(group.faces), refNodeId: group.refNodeId }
+      : null;
   }
   const group = shown[kind].find((g) => g.id === id);
-  return group ? { entries: group.faces, refNodeId: null } : null;
+  return group ? { entries: keyed(group.faces), refNodeId: null } : null;
 }

@@ -49,10 +49,18 @@ export function TreeHoverHighlight({
     const isPoint = (e: { geometry?: string }) => e.geometry === "point";
     const faces = hovered.entries
       .filter((e) => !isEdge(e) && !isPoint(e))
-      .map((e) =>
-        buildFacePositions(e.nodeIds, boundaryMeshTopo.triangles, nodeMap),
-      )
-      .filter((p) => p !== null);
+      .map((e) => ({
+        key: e.key,
+        positions: buildFacePositions(
+          e.nodeIds,
+          boundaryMeshTopo.triangles,
+          nodeMap,
+        ),
+      }))
+      .filter(
+        (f): f is { key: string; positions: Float32Array } =>
+          f.positions !== null,
+      );
     const edges = hovered.entries
       .filter(isEdge)
       .flatMap(
@@ -92,9 +100,9 @@ export function TreeHoverHighlight({
   const radius = modelSize * 0.02;
   return (
     <>
-      {drawn.faces.map((positions, i) => (
+      {drawn.faces.map(({ key, positions }) => (
         <FaceOverlay
-          key={i}
+          key={key}
           name="tree-hover-face"
           positions={positions}
           color={HOVER_COLOR}
