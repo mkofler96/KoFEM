@@ -107,8 +107,9 @@ export const faceKey = (ids: readonly number[]): string =>
 
 // The keys of every face a surface load can act on: a solid face owned by one
 // solid element (a face shared by two is inside the body, and the solid
-// solve's boundary integrator would not find it), every shell facet, and
-// every edge of a shell facet (a line load). The one definition the load
+// solve's boundary integrator would not find it), every shell facet, every
+// edge of a shell facet (a line load), and every beam end face, keyed by its
+// end node alone (the solve puts its load on that node, KOF-550). The one definition the load
 // builder (rebuildSurfaceLoads) and the solve's check (surfaceLoadRefusal)
 // both use, so they cannot disagree on what is loadable.
 //
@@ -128,8 +129,21 @@ export function loadableFaceKeys(elements: FaceElements): ReadonlySet<string> {
     for (const edge of TRIA_EDGE_INDICES)
       loadable.add(faceKey(edge.map((i) => el.nodeIds[i])));
   }
+  for (const end of beamEndNodeIds(elements)) loadable.add(faceKey([end]));
   loadableCache.set(elements, loadable);
   return loadable;
+}
+
+// The nodes at which exactly one beam (CBEAM) element ends. TypeScript, as
+// solidSurfaceFaceKeys, because the store builds loads without the Rust
+// module; the solve takes a beam's ends from it (kofem_fem::beam::beam_ends).
+function beamEndNodeIds(elements: FaceElements): number[] {
+  const count = new Map<number, number>();
+  for (const el of elements)
+    if (el.type === "CBEAM")
+      for (const node of el.nodeIds)
+        count.set(node, (count.get(node) ?? 0) + 1);
+  return [...count].filter(([, used]) => used === 1).map(([node]) => node);
 }
 
 // TypeScript because the store builds loads without the Rust module.

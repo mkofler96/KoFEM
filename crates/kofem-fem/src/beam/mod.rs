@@ -34,7 +34,7 @@ pub use cross_section::{
     SecondMoments, ShearAreas,
 };
 pub use element::{beam_axes, beam_stiffness, BeamSection, BEAM_ELEMENT_DOFS};
-pub use mesh::{BeamMesh, MAX_BEAM_VERTICES};
+pub use mesh::{beam_ends, BeamEnd, BeamMesh, MAX_BEAM_VERTICES};
 pub use section_forces::{beam_reactions, beam_section_forces, SectionForces};
 pub use section_mesh::CrossSectionMesh;
 pub use section_stress::{PointStress, SectionStress};
