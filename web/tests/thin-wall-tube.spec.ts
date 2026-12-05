@@ -45,7 +45,8 @@ test("a thin tube with linear elements gets the thin-wall warning, with the Shel
 
 // KOF-567: a thin-wall check that fails is a warning that says so, not an
 // empty list that reads as "no thin walls". Surface data whose triangles and
-// CAD face ids do not pair up makes the check refuse the mesh.
+// CAD face ids do not pair up makes the check refuse the mesh; that cause is
+// KoFEM's defect, so the warning says what the user can do instead.
 test("a thin-wall check that fails says so in the pre-flight @pipeline", async ({
   page,
 }) => {
@@ -81,8 +82,9 @@ test("a thin-wall check that fails says so in the pre-flight @pipeline", async (
 
   const failure = page
     .getByTestId("check-fail")
-    .filter({ hasText: "The thin-wall check failed" });
+    .filter({ hasText: "Wall thickness could not be checked" });
   await expect(failure).toHaveCount(1);
-  await expect(failure).toContainText("CAD face ids");
+  await expect(failure).toContainText("use quadratic elements");
+  await expect(failure).not.toContainText("CAD face ids");
   await expect(page.getByText(/Thin wall on body/)).toHaveCount(0);
 });

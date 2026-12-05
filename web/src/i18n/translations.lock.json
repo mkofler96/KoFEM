@@ -6232,12 +6232,20 @@
     "pt": "28570a213d66"
   },
   "refusals.ts:refusalMessages.thinWallCheckFailed": {
-    "en": "0c84bb400335",
-    "de": "609655f7a097",
-    "fr": "895092584e85",
-    "it": "11b990318415",
-    "es": "2135d7e8daa5",
-    "pt": "b0e43c094a40"
+    "en": "9f9ff84e6f62",
+    "de": "bff4755756e4",
+    "fr": "d121e780b1a5",
+    "it": "447c1f52db8e",
+    "es": "ea3dc73319a7",
+    "pt": "e64134fd16f4"
+  },
+  "refusals.ts:refusalMessages.thinWallCheckFailedContact": {
+    "en": "e312f23b0f60",
+    "de": "ee5d87580605",
+    "fr": "b912e6a89dc4",
+    "it": "ceca3873e3e8",
+    "es": "7ed45fb585ec",
+    "pt": "5bc71b7fa52f"
   },
   "refusals.ts:refusalMessages.thinWallContact": {
     "en": "dce68d105010",

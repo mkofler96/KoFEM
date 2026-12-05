@@ -29,8 +29,7 @@ export interface ThinWallFinding {
 
 // KOF-567
 export type ThinWallCheck =
-  | { status: "done"; findings: ThinWallFinding[] }
-  | { status: "failed"; reason: string };
+  { status: "done"; findings: ThinWallFinding[] } | { status: "failed" };
 
 export interface ThinWallCheckInput {
   nodes: Node[];
@@ -150,12 +149,16 @@ export function thinWallMessage(
 }
 
 // The pre-flight warnings of a thin-wall check: one per finding, or one that
-// says the check failed and why.
+// says the walls went unchecked and how to stay safe without the check.
 export function thinWallWarnings(
   check: ThinWallCheck,
   hasContact: boolean,
 ): string[] {
-  if (check.status === "failed")
-    return [tr(refusalMessages).thinWallCheckFailed(check.reason)];
+  if (check.status === "failed") {
+    const text = tr(refusalMessages);
+    return [
+      hasContact ? text.thinWallCheckFailedContact : text.thinWallCheckFailed,
+    ];
+  }
   return check.findings.map((finding) => thinWallMessage(finding, hasContact));
 }

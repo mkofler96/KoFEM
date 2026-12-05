@@ -294,7 +294,8 @@ export function useSolver() {
         if (current) setThinWalls({ status: "done", findings });
       })
       .catch((err: Error) => {
-        if (current) setThinWalls({ status: "failed", reason: err.message });
+        console.error("[thin-wall check] failed:", err.message);
+        if (current) setThinWalls({ status: "failed" });
       });
     return () => {
       current = false;

@@ -39,14 +39,18 @@ describe("the thin-wall warning", () => {
 // A check that failed must not read as "no thin walls" (KOF-567): the user
 // would lose the warning exactly when the walls give too-stiff results.
 describe("the thin-wall check result", () => {
-  test("a failed check is a warning that names the failure", () => {
-    const warnings = thinWallWarnings(
-      { status: "failed", reason: "the Rust module is not loaded" },
-      false,
-    );
-    expect(warnings).toEqual([
-      "The thin-wall check failed, so walls too thin for linear elements are not flagged: the Rust module is not loaded",
+  // The cause is a defect in KoFEM, which the user cannot fix; what they can
+  // act on is that the walls went unchecked and how to stay safe without it.
+  test("a failed check says the walls went unchecked and what to do", () => {
+    expect(thinWallWarnings({ status: "failed" }, false)).toEqual([
+      "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. To be safe, use quadratic elements (Mesh panel), and please report this problem.",
     ]);
+  });
+
+  test("with contact it advises a finer mesh, which contact allows", () => {
+    const [warning] = thinWallWarnings({ status: "failed" }, true);
+    expect(warning).not.toMatch(/use quadratic elements/);
+    expect(warning).toContain("refine the mesh across thin walls");
   });
 
   test("a finished check warns once per finding", () => {
