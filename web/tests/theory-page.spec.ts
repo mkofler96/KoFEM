@@ -786,7 +786,7 @@ test("nodal and element results explain what KoFEM samples and averages", async 
   ).toContainText("area × thickness");
   await expect(
     page
-      .locator('main a[href*="crates/kofem-fem/src/field_statistics.rs"]')
+      .locator('main a[href*="crates/kofem-fem/src/safety_factor.rs"]')
       .first(),
   ).toHaveAttribute("href", /blob\/[a-f0-9]{40}\//);
   await expect(page.locator("main")).not.toContainText("not yet available");
