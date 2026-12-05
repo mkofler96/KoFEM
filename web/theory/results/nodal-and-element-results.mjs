@@ -257,7 +257,7 @@ export default {
         ${recoverySource(recovery, 98, "patch recovery from corner values")};
         the app calls them in ${recoverySource(plotted, 122, "the von Mises field")}
         and ${recoverySource(plotted, 256, "the plotted field")}.
-        Safety factor: ${recoverySource("crates/kofem-fem/src/field_statistics.rs", 387, "recovery per body")}.</li>
+        Safety factor: ${recoverySource("crates/kofem-fem/src/safety_factor.rs", 180, "the averaging it reads")}.</li>
       <li>Dassault Systèmes, Abaqus/CAE User’s Guide (2026):
         ${abaqus("simacae-c-resconceptcompute", "Understanding how results are computed")},
         ${abaqus("simacae-c-resconceptaverage", "Understanding result value averaging")},

@@ -9,6 +9,6 @@ export const source = (path, line, label) =>
 // The nodal and element results article reviews the corner stresses and the
 // plotted field's averaging at this revision, and the shell formulation
 // article the drilling moments of shell edge loads.
-export const recoveryRevision = "72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d";
+export const recoveryRevision = "78b8d58cbd3cf3c45ad060fa507531fc842508ec";
 export const recoverySource = (path, line, label) =>
   `<a href="https://github.com/mkofler96/KoFEM/blob/${recoveryRevision}/${path}#L${line}">${label}</a>`;

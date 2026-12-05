@@ -993,9 +993,9 @@
         worst of them.</li>
       <li>Percentiles weigh each element’s corner values by its share of the
         volume.</li>
-      <li>The safety factor does not follow the panel’s setting: it always
-        uses patch recovery inside each body, so a stiff body’s stress does
-        not leak into a soft neighbour.</li>
+      <li>The safety factor reads the same field. A factor per body averages
+        within that body even where the plot averages across bodies, so a
+        stiff body’s stress does not leak into a soft neighbour.</li>
     </ul>
 
     <h2 id="jumps">Reading the jumps</h2>
@@ -1036,16 +1036,16 @@
 
     <h2 id="sources">Implementation and references</h2>
     <ul class="refs">
-      <li>Corner stress: <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/stress.rs#L144">corner stress tensors</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/piece.rs#L315">the Gauss-point extrapolation of hexahedra and the corners of transition elements</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/shell/stress.rs#L86">shell corner tensors per surface</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/plane/stress.rs#L116">2D corner stresses</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/stress.rs#L108">von Mises from each corner tensor</a>.</li>
-      <li>Plotted field: <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/patch_recovery.rs#L142">the averaging methods, threshold and bodies</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/patch_recovery.rs#L98">patch recovery from corner values</a>;
-        the app calls them in <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/web/src/lib/resultField.ts#L122">the von Mises field</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/web/src/lib/resultField.ts#L256">the plotted field</a>.
-        Safety factor: <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/field_statistics.rs#L387">recovery per body</a>.</li>
+      <li>Corner stress: <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/stress.rs#L144">corner stress tensors</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/piece.rs#L315">the Gauss-point extrapolation of hexahedra and the corners of transition elements</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/shell/stress.rs#L86">shell corner tensors per surface</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/plane/stress.rs#L116">2D corner stresses</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/stress.rs#L108">von Mises from each corner tensor</a>.</li>
+      <li>Plotted field: <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/patch_recovery.rs#L142">the averaging methods, threshold and bodies</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/patch_recovery.rs#L98">patch recovery from corner values</a>;
+        the app calls them in <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/web/src/lib/resultField.ts#L122">the von Mises field</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/web/src/lib/resultField.ts#L256">the plotted field</a>.
+        Safety factor: <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/safety_factor.rs#L180">the averaging it reads</a>.</li>
       <li>Dassault Systèmes, Abaqus/CAE User’s Guide (2026):
         <a href="https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-resconceptcompute.htm">Understanding how results are computed</a>,
         <a href="https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-resconceptaverage.htm">Understanding result value averaging</a>,
