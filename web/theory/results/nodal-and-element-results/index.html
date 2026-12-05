@@ -813,7 +813,7 @@
         </div></details>
         <nav class="crumbs" aria-label="Breadcrumb"><a href="/">KoFEM</a> / <a href="/theory/">Theory</a> / Results / Nodal and element results</nav>
         <h1>Nodal and element results</h1>
-        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#displacement-at-nodes">Displacement lives at the nodes</a></li><li><a href="#stress-in-elements">Stress belongs to the element</a></li><li><a href="#sampling-points">Where element stress is most accurate</a></li><li><a href="#kofem">Each element's values at its corners</a></li><li><a href="#averaging">Settling the values at a node</a></li><li><a href="#threshold">Averaging threshold and bodies</a></li><li><a href="#readers">What reads the plotted field</a></li><li><a href="#jumps">Reading the jumps</a></li><li><a href="#other-programs">How other programs do it</a></li><li><a href="#sources">Implementation and references</a></li></ul></details>
+        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#displacement-at-nodes">Displacement lives at the nodes</a></li><li><a href="#stress-in-elements">Stress belongs to the element</a></li><li><a href="#sampling-points">Where element stress is most accurate</a></li><li><a href="#kofem">Each element’s values at its corners</a></li><li><a href="#averaging">Settling the values at a node</a></li><li><a href="#threshold">Averaging threshold and bodies</a></li><li><a href="#readers">What reads the plotted field</a></li><li><a href="#jumps">Reading the jumps</a></li><li><a href="#other-programs">How other programs do it</a></li><li><a href="#sources">Implementation and references</a></li></ul></details>
 
     <p class="lede">Why is displacement read at the nodes, stress in the elements, and what does the stress contour show?</p>
     <p>A finite element solve returns one displacement per node. Stress is
@@ -869,7 +869,7 @@
       accurate on a boundary, where the peak usually is: a node there has
       elements on one side only (Guo and Zhang, Remark 3.4).</p>
 
-    <h2 id="kofem">Each element's values at its corners</h2>
+    <h2 id="kofem">Each element’s values at its corners</h2>
     <p>After the solve, KoFEM computes the full stress tensor of every element
       at each of its corners, from that element’s own displacement field.
       Every plotted stress field starts from these corner tensors: the six
@@ -1033,16 +1033,16 @@
 
     <h2 id="sources">Implementation and references</h2>
     <ul class="refs">
-      <li>Corner stress: <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/stress.rs#L144">corner stress tensors</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/piece.rs#L315">the Gauss-point extrapolation of hexahedra and the corners of transition elements</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/shell/stress.rs#L86">shell corner tensors per surface</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/plane/stress.rs#L116">2D corner stresses</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/stress.rs#L108">von Mises from each corner tensor</a>.</li>
-      <li>Plotted field: <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/patch_recovery.rs#L138">the averaging methods, threshold and bodies</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/patch_recovery.rs#L94">patch recovery from corner values</a>;
-        the app calls them in <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/web/src/lib/resultField.ts#L122">the von Mises field</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/web/src/lib/resultField.ts#L256">the plotted field</a>.
-        Safety factor: <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/field_statistics.rs#L387">recovery per body</a>.</li>
+      <li>Corner stress: <a href="https://github.com/mkofler96/KoFEM/blob/af2dc1c1ff664ca345cb715bec5140e4ca5db57d/crates/kofem-fem/src/stress.rs#L144">corner stress tensors</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/af2dc1c1ff664ca345cb715bec5140e4ca5db57d/crates/kofem-fem/src/piece.rs#L315">the Gauss-point extrapolation of hexahedra and the corners of transition elements</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/af2dc1c1ff664ca345cb715bec5140e4ca5db57d/crates/kofem-fem/src/shell/stress.rs#L86">shell corner tensors per surface</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/af2dc1c1ff664ca345cb715bec5140e4ca5db57d/crates/kofem-fem/src/plane/stress.rs#L116">2D corner stresses</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/af2dc1c1ff664ca345cb715bec5140e4ca5db57d/crates/kofem-fem/src/stress.rs#L108">von Mises from each corner tensor</a>.</li>
+      <li>Plotted field: <a href="https://github.com/mkofler96/KoFEM/blob/af2dc1c1ff664ca345cb715bec5140e4ca5db57d/crates/kofem-fem/src/patch_recovery.rs#L138">the averaging methods, threshold and bodies</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/af2dc1c1ff664ca345cb715bec5140e4ca5db57d/crates/kofem-fem/src/patch_recovery.rs#L94">patch recovery from corner values</a>;
+        the app calls them in <a href="https://github.com/mkofler96/KoFEM/blob/af2dc1c1ff664ca345cb715bec5140e4ca5db57d/web/src/lib/resultField.ts#L122">the von Mises field</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/af2dc1c1ff664ca345cb715bec5140e4ca5db57d/web/src/lib/resultField.ts#L256">the plotted field</a>.
+        Safety factor: <a href="https://github.com/mkofler96/KoFEM/blob/af2dc1c1ff664ca345cb715bec5140e4ca5db57d/crates/kofem-fem/src/field_statistics.rs#L387">recovery per body</a>.</li>
       <li>Dassault Systèmes, Abaqus/CAE User’s Guide (2026):
         <a href="https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-resconceptcompute.htm">Understanding how results are computed</a>,
         <a href="https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-resconceptaverage.htm">Understanding result value averaging</a>,
@@ -1098,7 +1098,7 @@
       <a class="prev" rel="prev" href="/theory/results/displacement-and-stress/"><small>Previous</small>← Displacement and stress</a>
       <a class="next" rel="next" href="/theory/results/interpretation-and-convergence/"><small>Next</small>Interpretation and convergence →</a></nav>
       </main>
-      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#displacement-at-nodes">Displacement lives at the nodes</a></li><li><a href="#stress-in-elements">Stress belongs to the element</a></li><li><a href="#sampling-points">Where element stress is most accurate</a></li><li><a href="#kofem">Each element's values at its corners</a></li><li><a href="#averaging">Settling the values at a node</a></li><li><a href="#threshold">Averaging threshold and bodies</a></li><li><a href="#readers">What reads the plotted field</a></li><li><a href="#jumps">Reading the jumps</a></li><li><a href="#other-programs">How other programs do it</a></li><li><a href="#sources">Implementation and references</a></li></ul></nav>
+      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#displacement-at-nodes">Displacement lives at the nodes</a></li><li><a href="#stress-in-elements">Stress belongs to the element</a></li><li><a href="#sampling-points">Where element stress is most accurate</a></li><li><a href="#kofem">Each element’s values at its corners</a></li><li><a href="#averaging">Settling the values at a node</a></li><li><a href="#threshold">Averaging threshold and bodies</a></li><li><a href="#readers">What reads the plotted field</a></li><li><a href="#jumps">Reading the jumps</a></li><li><a href="#other-programs">How other programs do it</a></li><li><a href="#sources">Implementation and references</a></li></ul></nav>
     </div><footer class="site-footer">
       <span>KoFEM — finite element analysis in your browser</span>
       <nav aria-label="Footer">
