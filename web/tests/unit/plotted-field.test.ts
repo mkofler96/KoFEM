@@ -133,7 +133,7 @@ describe("extremeNode", () => {
 
   test("refuses a field where no node has a value", () => {
     expect(() => extremeNode(Float64Array.from([NaN, NaN]), "max")).toThrow(
-      "no node has a value",
+      "No node of the plotted field has a value",
     );
   });
 });

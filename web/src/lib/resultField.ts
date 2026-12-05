@@ -33,6 +33,8 @@ export {
   type ResultAveraging,
 } from "./resultAveraging";
 import { elementNodalField, tensorVonMises } from "../wasm/fem/kofem_wasm.js";
+import { tr } from "../i18n/useLocale";
+import { resultsMessages } from "../i18n/messages/results";
 
 // Maps a normalized scalar t ∈ [0,1] to the viewport result color: blue (low)
 // → red (high).  Must stay identical to MeshScene's vertex coloring so the
@@ -394,7 +396,7 @@ export function extremeNode(
     )
       best = i;
   });
-  if (best < 0) throw new Error("the plotted field: no node has a value");
+  if (best < 0) throw new Error(tr(resultsMessages).noNodalValue);
   return best;
 }
 
