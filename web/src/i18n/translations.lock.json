@@ -5879,6 +5879,30 @@
     "es": "883069080f66",
     "pt": "047922356c35"
   },
+  "refusals.ts:refusalMessages.beamOnly": {
+    "en": "1ffe5cf7ebb7",
+    "de": "2aa7852cfb8d",
+    "fr": "95741976a951",
+    "it": "dec77496d070",
+    "es": "a9faf9190cd1",
+    "pt": "e097bea0d611"
+  },
+  "refusals.ts:refusalMessages.beamOrder": {
+    "en": "e051d7613801",
+    "de": "b2d394e72f60",
+    "fr": "51e970526002",
+    "it": "a02b4c46fc0a",
+    "es": "37a21267b91e",
+    "pt": "dc6663e22255"
+  },
+  "refusals.ts:refusalMessages.beamShell": {
+    "en": "845f8d171f10",
+    "de": "386fd94de17f",
+    "fr": "4fb610ca0894",
+    "it": "4fd93cd9c823",
+    "es": "407fb9f70a0b",
+    "pt": "25d7a1a61168"
+  },
   "refusals.ts:refusalMessages.bodiesCanStill": {
     "en": "5df315107e4a",
     "de": "3ecb8d794167",
@@ -6238,6 +6262,14 @@
     "it": "859238bae92e",
     "es": "2f3dcc3bef57",
     "pt": "049e07291e05"
+  },
+  "refusals.ts:refusalMessages.topOptBeams": {
+    "en": "94d955b929c6",
+    "de": "aa091a0bbbad",
+    "fr": "1c90058ccbbd",
+    "it": "7213a62f3be8",
+    "es": "c721657c83e5",
+    "pt": "6012e70f94b2"
   },
   "refusals.ts:refusalMessages.topOptContacts": {
     "en": "26ba97332787",

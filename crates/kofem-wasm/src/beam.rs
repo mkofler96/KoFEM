@@ -112,7 +112,7 @@ impl BeamModel {
     }
 }
 
-fn parse_sections(sections: &[f64]) -> Result<Vec<BeamSection>, JsError> {
+pub(crate) fn parse_sections(sections: &[f64]) -> Result<Vec<BeamSection>, JsError> {
     if !sections.len().is_multiple_of(SECTION_STRIDE) {
         return Err(JsError::new(&format!(
             "sections has {} values; expected {SECTION_STRIDE} per section (A, Iy, Iz, Iyz, J, \
@@ -136,4 +136,35 @@ fn parse_sections(sections: &[f64]) -> Result<Vec<BeamSection>, JsError> {
             .map_err(|error| to_js(&error))
         })
         .collect()
+}
+
+/// The ends of the beams made of `elements` (two vertex indices each) over
+/// `vertices` (x,y,z each): four values per end, the vertex and the unit
+/// direction out of the beam along its axis, in vertex order.
+///
+/// # Errors
+/// Malformed arrays, an index out of range or an element of no length.
+#[wasm_bindgen(js_name = beamEnds)]
+pub fn beam_ends(vertices: &[f64], elements: &[u32]) -> Result<Vec<f64>, JsError> {
+    if !vertices.len().is_multiple_of(3) || !elements.len().is_multiple_of(2) {
+        return Err(JsError::new(&format!(
+            "beamEnds: {} coordinates and {} element indices; expected 3 per vertex and 2 per \
+             element",
+            vertices.len(),
+            elements.len()
+        )));
+    }
+    let ends = kofem_fem::beam::beam_ends(vertices.as_chunks::<3>().0, elements.as_chunks::<2>().0)
+        .map_err(|error| to_js(&error))?;
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "a vertex index fits a JS number, the type the caller reads it as"
+    )]
+    Ok(ends
+        .iter()
+        .flat_map(|end| {
+            let [along_x, along_y, along_z] = end.outward;
+            [end.vertex as f64, along_x, along_y, along_z]
+        })
+        .collect())
 }

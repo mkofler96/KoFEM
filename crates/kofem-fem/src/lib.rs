@@ -79,10 +79,10 @@ pub use constraints::{
 };
 pub use count::{count_as_f64, floor_index, index_as_u32};
 pub use coupled_static::{
-    constrained_reduction, prepare_constrained_static, prepare_coupled_static,
-    prepare_mixed_static, solve_coupled_static, solve_mixed_static, AppliedPreconditioner,
-    CoupledReduction, CoupledSolution, MixedPreconditioner, NormalConstraint, PreparedCoupled,
-    PreparedMixed, ShellPart,
+    constrained_reduction, prepare_beam_solid_static, prepare_constrained_static,
+    prepare_coupled_static, prepare_mixed_static, solve_beam_solid_static, solve_coupled_static,
+    solve_mixed_static, AppliedPreconditioner, BeamPart, CoupledReduction, CoupledSolution,
+    MixedPreconditioner, NormalConstraint, PreparedCoupled, PreparedMixed, ShellPart,
 };
 pub use coupling::{Coupling, CouplingConstraints, CouplingKind, ALL_DOFS, DOFS_PER_NODE};
 pub use error::FemError;

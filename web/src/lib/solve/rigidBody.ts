@@ -281,6 +281,9 @@ interface PooledModel {
   triangles: Int32Array;
   tetBodies: number[];
   triangleBodies: number[];
+  // Beam elements, two pool nodes each, and their bodies; absent without
+  // beams.
+  beams?: { elements: Uint32Array; bodies: number[] };
   rotationalPool: Iterable<number>;
   coupling: Pick<EngineCoupling, "ref" | "offsets" | "solid" | "dof_mask">;
   bcs: Pick<EngineCoupledBcs, "fixed_dofs" | "prescribed_dofs">;
@@ -297,6 +300,14 @@ function pooledRigidBodyInput(model: PooledModel): RigidBodyInput {
     model.triangleBodies,
     "shell facets",
   );
+  if (model.beams !== undefined)
+    addPooledElements(
+      input,
+      Int32Array.from(model.beams.elements),
+      2,
+      model.beams.bodies,
+      "beam elements",
+    );
   for (let k = 0; k < coupling.ref.length; k++)
     input.link(
       [coupling.ref[k]],
@@ -330,17 +341,26 @@ function addPooledElements(
   );
 }
 
-// The rigid-body input of the coupled solve's inputs. Its tets and facets are
-// the store's solid and shell elements, in order.
+// The rigid-body input of the coupled solve's inputs. Its tets, facets and
+// beams are the store's solid, shell and beam elements, in order.
 export function coupledRigidBodyInput(
   model: Pick<VolumeSolveModel, "nodes" | "couplings">,
   inputs: Pick<
     CoupledEngineInputs,
-    "mesh" | "coupling" | "bcs" | "model" | "solidElements" | "shellElements"
+    | "mesh"
+    | "coupling"
+    | "bcs"
+    | "model"
+    | "solidElements"
+    | "shellElements"
+    | "beamElements"
   >,
 ): RigidBodyInput {
   const vid = buildVertexIndexer(model.nodes);
   const rotationalPool = new Set(inputs.model.shellPoolIndex);
+  const beams = inputs.mesh.beams;
+  if (beams !== undefined)
+    for (const pool of beams.elements) rotationalPool.add(pool);
   for (const nodeId of referencePointIds(model.couplings ?? [])) {
     const pool = inputs.model.poolOfVertex.get(
       vid(nodeId, "Coupling reference point"),
@@ -357,6 +377,14 @@ export function coupledRigidBodyInput(
     triangles: inputs.mesh.triangles,
     tetBodies: inputs.solidElements.map((element) => element.propertyId),
     triangleBodies: inputs.shellElements.map((element) => element.propertyId),
+    ...(beams !== undefined
+      ? {
+          beams: {
+            elements: beams.elements,
+            bodies: inputs.beamElements.map((element) => element.propertyId),
+          },
+        }
+      : {}),
     rotationalPool,
     coupling: inputs.coupling,
     bcs: inputs.bcs,

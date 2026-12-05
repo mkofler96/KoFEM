@@ -180,6 +180,44 @@ export const refusalMessages = defineMessages({
     pt: (order: number) =>
       `Modelos de cascas e mistos casca/sólido são resolvidos apenas com elementos lineares, mas a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear no painel Malha.`,
   },
+  beamShell: {
+    en: "This model has beam elements and shell elements. A beam joined to a shell is not modelled yet: make the shell bodies solid, or the beam regions solid.",
+    de: "Dieses Modell hat Balken- und Schalenelemente. Ein Balken, der an eine Schale anschließt, wird noch nicht modelliert: Machen Sie die Schalenkörper oder die Balkenbereiche zu Volumen.",
+    fr: "Ce modèle contient des éléments poutre et des éléments coque. Une poutre reliée à une coque n'est pas encore modélisée : rendez volumiques les corps coque, ou les régions poutre.",
+    it: "Questo modello ha elementi trave ed elementi guscio. Una trave collegata a un guscio non è ancora modellata: rendi solidi i corpi a guscio, oppure le regioni trave.",
+    es: "Este modelo tiene elementos viga y elementos lámina. Una viga unida a una lámina aún no se modela: haz sólidos los cuerpos lámina, o las regiones viga.",
+    pt: "Este modelo tem elementos de viga e de casca. Uma viga ligada a uma casca ainda não é modelada: torne sólidos os corpos de casca, ou as regiões de viga.",
+  },
+  beamOnly: {
+    en: "This model is beam elements only. Beams solve joined to a solid region for now: keep at least one region solid.",
+    de: "Dieses Modell besteht nur aus Balkenelementen. Balken werden vorerst nur mit einem Volumenbereich verbunden gelöst: Lassen Sie mindestens einen Bereich als Volumen.",
+    fr: "Ce modèle ne contient que des éléments poutre. Pour l'instant, les poutres se résolvent reliées à une région volumique : gardez au moins une région volumique.",
+    it: "Questo modello è composto solo da elementi trave. Per ora le travi si risolvono collegate a una regione solida: mantieni almeno una regione solida.",
+    es: "Este modelo es solo de elementos viga. Por ahora las vigas se resuelven unidas a una región sólida: mantén al menos una región sólida.",
+    pt: "Este modelo é só de elementos de viga. Por enquanto as vigas são resolvidas ligadas a uma região sólida: mantenha pelo menos uma região sólida.",
+  },
+  beamOrder: {
+    en: (order: number) =>
+      `Models with beams solve with linear solid elements only, but element order ${order} is selected. Set Element order to Linear in the Mesh panel.`,
+    de: (order: number) =>
+      `Modelle mit Balken werden nur mit linearen Volumenelementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear.`,
+    fr: (order: number) =>
+      `Les modèles avec poutres se résolvent uniquement avec des éléments volumiques linéaires, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage.`,
+    it: (order: number) =>
+      `I modelli con travi si risolvono solo con elementi solidi lineari, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare nel pannello Mesh.`,
+    es: (order: number) =>
+      `Los modelos con vigas se resuelven solo con elementos sólidos lineales, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de los elementos a Lineal en el panel Malla.`,
+    pt: (order: number) =>
+      `Modelos com vigas são resolvidos apenas com elementos sólidos lineares, mas a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear no painel Malha.`,
+  },
+  topOptBeams: {
+    en: "Topology optimization does not support beam elements yet. Make the beam regions solid to optimize.",
+    de: "Die Topologieoptimierung unterstützt noch keine Balkenelemente. Machen Sie die Balkenbereiche zu Volumen, um zu optimieren.",
+    fr: "L'optimisation topologique ne prend pas encore en charge les éléments poutre. Rendez volumiques les régions poutre pour optimiser.",
+    it: "L'ottimizzazione topologica non supporta ancora gli elementi trave. Rendi solide le regioni trave per ottimizzare.",
+    es: "La optimización topológica aún no admite elementos viga. Haz sólidas las regiones viga para optimizar.",
+    pt: "A otimização topológica ainda não aceita elementos de viga. Torne sólidas as regiões de viga para otimizar.",
+  },
   shellCoupling: {
     en: (count: number) =>
       `This model is all shell elements and declares ${count} surface-to-point coupling(s), which the shell solver cannot apply — a coupling needs the coupled solid-shell assembler, and that needs at least one solid body. Delete the coupling, or keep one body solid.`,
