@@ -126,9 +126,9 @@ impl SafetyFactorRows {
 }
 
 /// The safety factors against yield of a von Mises field given at each
-/// element's nodes, laid out as in [`element_nodal_field`] and recovered per
-/// body as the plot draws it by default, against its max
-/// and its volume-weighted `quantile`. `element_bodies` gives each element's
+/// element's nodes, laid out as in [`element_nodal_field`] and recovered with
+/// the plot's averaging (`method`, `threshold`, `across_bodies`, as there),
+/// against its max and its volume-weighted `quantile`. `element_bodies` gives each element's
 /// body as an index into `body_materials`, which holds each body's material
 /// id; `yield_materials` and `yield_strengths` list the materials that have a
 /// yield strength. The mesh arrays are those of [`nodal_percentiles`].
@@ -154,6 +154,9 @@ pub fn safety_factors(
     yield_materials: &[u32],
     yield_strengths: &[f64],
     quantile: f64,
+    method: &str,
+    threshold: f64,
+    across_bodies: bool,
 ) -> Result<SafetyFactorRows, JsError> {
     if yield_materials.len() != yield_strengths.len() {
         return Err(JsError::new(&format!(
@@ -181,11 +184,36 @@ pub fn safety_factors(
             element_bodies,
             body_materials,
             yield_strengths: &yields,
+            averaging: averaging(method, threshold, across_bodies)?,
         },
         quantile,
     )
     .map_err(|error| to_js(&error))?;
     Ok(SafetyFactorRows { rows })
+}
+
+/// The plot's averaging from its `method` name (`"none"`, `"mean"` or
+/// `"patch"`), `threshold` and `across_bodies`.
+fn averaging(
+    method: &str,
+    threshold: f64,
+    across_bodies: bool,
+) -> Result<AveragingOptions, JsError> {
+    let method = match method {
+        "none" => NodalAveraging::None,
+        "mean" => NodalAveraging::Mean,
+        "patch" => NodalAveraging::PatchRecovery,
+        other => {
+            return Err(JsError::new(&format!(
+                "nodal averaging is \"none\", \"mean\" or \"patch\", got \"{other}\""
+            )))
+        }
+    };
+    Ok(AveragingOptions {
+        method,
+        threshold,
+        across_bodies,
+    })
 }
 
 /// The support, load and coupling groups for `fieldPeak`, added one group at
@@ -364,16 +392,6 @@ pub fn element_nodal_field(
     threshold: f64,
     across_bodies: bool,
 ) -> Result<Vec<f64>, JsError> {
-    let method = match method {
-        "none" => NodalAveraging::None,
-        "mean" => NodalAveraging::Mean,
-        "patch" => NodalAveraging::PatchRecovery,
-        other => {
-            return Err(JsError::new(&format!(
-                "nodal averaging is \"none\", \"mean\" or \"patch\", got \"{other}\""
-            )))
-        }
-    };
     kofem_fem::element_nodal_field(
         &ElementMesh {
             points,
@@ -385,11 +403,7 @@ pub fn element_nodal_field(
         },
         bodies,
         values,
-        AveragingOptions {
-            method,
-            threshold,
-            across_bodies,
-        },
+        averaging(method, threshold, across_bodies)?,
     )
     .map_err(|error| to_js(&error))
 }

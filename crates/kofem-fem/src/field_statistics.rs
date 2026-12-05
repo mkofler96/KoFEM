@@ -18,7 +18,7 @@
 
 use crate::error::FemError;
 use crate::mesh::{cross, dot, sub};
-use crate::patch_recovery::{element_nodal_field, AveragingOptions, NodalAveraging};
+use crate::patch_recovery::{element_nodal_field, AveragingOptions};
 
 /// The model: node coordinates (x, y, z per node), one field value per node,
 /// and the element connectivities by node index.
@@ -371,14 +371,12 @@ fn element_node_weights(weighted: &[(&[u32], f64)]) -> Vec<f64> {
 }
 
 /// Per group, the max and the volume-weighted `quantile` (in [0, 1]) of a
-/// field given at each element's nodes, as the plot draws it by default
-/// (KOF-428): recovered by patch recovery at the nodes over that group's
-/// elements only ([`element_nodal_field`] within bodies), each element node
+/// field given at each element's nodes, recovered as the plot recovers it
+/// ([`element_nodal_field`] with `bodies` and `averaging`), each element node
 /// weighted as in [`element_node_percentiles`]. `values` holds each element's
-/// values at its nodes in its node order, `groups` one group per element, the
-/// elements tetrahedra first, then hexahedra, then shell facets; groups are
-/// numbered from 0 to `group_count` − 1. A stiff group's stress so does not
-/// leak into a soft neighbour at the nodes they share.
+/// values at its nodes in its node order, `bodies` and `groups` one body and
+/// one group per element, the elements tetrahedra first, then hexahedra, then
+/// shell facets; groups are numbered from 0 to `group_count` − 1.
 ///
 /// # Errors
 /// [`FemError::StatisticsInput`] for the checks of [`element_nodal_field`] and
@@ -387,6 +385,8 @@ fn element_node_weights(weighted: &[(&[u32], f64)]) -> Vec<f64> {
 pub fn grouped_element_statistics(
     elements: &ElementMesh<'_>,
     values: &[f64],
+    bodies: &[u32],
+    averaging: AveragingOptions,
     groups: &[u32],
     group_count: usize,
     quantile: f64,
@@ -410,16 +410,7 @@ pub fn grouped_element_statistics(
         return Err(invalid(format!("group {group} has no elements")));
     }
     let weighted = weighted_elements(elements)?;
-    let field = element_nodal_field(
-        elements,
-        groups,
-        values,
-        AveragingOptions {
-            method: NodalAveraging::PatchRecovery,
-            threshold: 1.0,
-            across_bodies: false,
-        },
-    )?;
+    let field = element_nodal_field(elements, bodies, values, averaging)?;
     let weights = element_node_weights(&weighted);
     let mut slots: Vec<Vec<usize>> = vec![Vec::new(); group_count];
     let mut slot = 0;

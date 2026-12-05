@@ -7,7 +7,10 @@
 //! one per body whose material has a yield strength. Without a yield strength
 //! there is no factor, never one against a default.
 
-use kofem_fem::{safety_factors, ElementMesh, FemError, SafetyInput, SafetyScope};
+use kofem_fem::{
+    safety_factors, AveragingOptions, ElementMesh, FemError, NodalAveraging, SafetyInput,
+    SafetyScope,
+};
 
 /// Two tetrahedra on either side of the shared face 0-1-2.
 const POINTS: [f64; 15] = [
@@ -33,8 +36,20 @@ fn input<'a>(body_materials: &'a [u32], yields: &'a [(u32, f64)]) -> SafetyInput
         element_bodies: &[0, 1],
         body_materials,
         yield_strengths: yields,
+        averaging: PATCH,
     }
 }
+
+const PATCH: AveragingOptions = AveragingOptions {
+    method: NodalAveraging::PatchRecovery,
+    threshold: 1.0,
+    across_bodies: true,
+};
+
+/// The first tetrahedron at 100 on the shared face and 0 at its own node, the
+/// second at 50: the averaged shared face is lower than either element's own
+/// 100 there.
+const PEAK_ON_THE_SHARED_FACE: [f64; 8] = [100.0, 100.0, 100.0, 0.0, 50.0, 50.0, 50.0, 50.0];
 
 fn close(actual: f64, expected: f64) -> bool {
     (actual - expected).abs() <= 1e-12 * expected.abs().max(1.0)
@@ -130,4 +145,57 @@ fn refuses_an_element_of_a_body_the_model_does_not_have() {
     )
     .unwrap_err();
     assert!(error.to_string().contains("body 2"), "{error}");
+}
+
+#[test]
+fn the_factor_reads_the_stress_as_the_plot_averages_it() {
+    // One material: the factor's max is the plot's max under each averaging.
+    for (method, max) in [(NodalAveraging::None, 100.0), (NodalAveraging::Mean, 75.0)] {
+        let rows = safety_factors(
+            &SafetyInput {
+                von_mises: &PEAK_ON_THE_SHARED_FACE,
+                averaging: AveragingOptions { method, ..PATCH },
+                ..input(&[1, 1], &[(1, 300.0)])
+            },
+            0.99,
+        )
+        .unwrap();
+        assert!(close(rows[0].max, max), "{method:?}: max {}", rows[0].max);
+    }
+}
+
+#[test]
+fn the_factor_of_a_model_of_one_material_keeps_its_bodies_apart_when_the_plot_does() {
+    let rows = safety_factors(
+        &SafetyInput {
+            von_mises: &PEAK_ON_THE_SHARED_FACE,
+            averaging: AveragingOptions {
+                method: NodalAveraging::Mean,
+                across_bodies: false,
+                ..PATCH
+            },
+            ..input(&[1, 1], &[(1, 300.0)])
+        },
+        0.99,
+    )
+    .unwrap();
+    assert!(close(rows[0].max, 100.0), "max {}", rows[0].max);
+}
+
+#[test]
+fn a_factor_per_body_averages_within_its_body_even_when_the_plot_reaches_across() {
+    let rows = safety_factors(
+        &SafetyInput {
+            von_mises: &PEAK_ON_THE_SHARED_FACE,
+            averaging: AveragingOptions {
+                method: NodalAveraging::Mean,
+                ..PATCH
+            },
+            ..input(&[1, 2], &[(1, 250.0), (2, 500.0)])
+        },
+        0.99,
+    )
+    .unwrap();
+    assert!(close(rows[0].max, 100.0), "body 0 max {}", rows[0].max);
+    assert!(close(rows[1].max, 50.0), "body 1 max {}", rows[1].max);
 }

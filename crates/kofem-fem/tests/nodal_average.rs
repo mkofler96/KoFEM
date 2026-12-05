@@ -196,7 +196,20 @@ fn the_max_agrees_with_the_grouped_statistics() {
         .unwrap()
         .into_iter()
         .fold(f64::NEG_INFINITY, f64::max);
-    let stats = grouped_element_statistics(&elements, &values, &[0, 0], 1, 0.99).unwrap();
+    let stats = grouped_element_statistics(
+        &elements,
+        &values,
+        &[0, 0],
+        AveragingOptions {
+            method: NodalAveraging::PatchRecovery,
+            threshold: 1.0,
+            across_bodies: true,
+        },
+        &[0, 0],
+        1,
+        0.99,
+    )
+    .unwrap();
     assert_close(plotted, stats[0].max);
 }
 

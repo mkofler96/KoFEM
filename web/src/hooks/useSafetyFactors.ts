@@ -35,6 +35,7 @@ export function useSafetyFactors(): SafetyReadings | null {
   const properties = useModelStore((s) => s.properties);
   const materials = useModelStore((s) => s.materials);
   const result = useModelStore((s) => s.result);
+  const averaging = useModelStore((s) => s.resultAveraging);
   const locale = useLocale();
   return useMemo((): SafetyReadings | null => {
     if (!result?.vonMises) return null;
@@ -50,6 +51,7 @@ export function useSafetyFactors(): SafetyReadings | null {
         elements,
         solved.properties,
         solved.materials,
+        averaging,
       );
       return {
         kind: "value",
@@ -64,5 +66,15 @@ export function useSafetyFactors(): SafetyReadings | null {
         reason: err instanceof Error ? err.message : String(err),
       };
     }
-  }, [ready, error, nodes, elements, properties, materials, result, locale]);
+  }, [
+    ready,
+    error,
+    nodes,
+    elements,
+    properties,
+    materials,
+    result,
+    averaging,
+    locale,
+  ]);
 }

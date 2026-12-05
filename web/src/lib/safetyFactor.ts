@@ -15,6 +15,7 @@ import type {
 import { packElements, toFamilyOrder } from "./resultStatistics";
 import { elementOffsets } from "./resultField";
 import { elementBodyName } from "./regions";
+import type { ResultAveraging } from "./resultAveraging";
 
 export const SAFETY_PERCENTILE = 0.99;
 
@@ -43,9 +44,9 @@ function materialIdOf(propertyId: number, properties: Property[]): number {
 /**
  * The safety factors of a result, from its von Mises stress at each element
  * node (elementNodeVonMises: the elements in model order, each element's
- * nodes in its node order), recovered at the nodes within each factor's
- * bodies as the default plot recovers it: one over the whole model of one
- * material, else one per body whose material has a yield strength. Empty
+ * nodes in its node order), recovered at the nodes with the plot's
+ * `averaging`: one over the whole model of one material, else one per body
+ * whose material has a yield strength, recovered within that body. Empty
  * when no material in use has one.
  */
 export function safetyFactors(
@@ -54,6 +55,7 @@ export function safetyFactors(
   elements: Element[],
   properties: Property[],
   materials: Material[],
+  averaging: ResultAveraging,
 ): SafetyFactorRow[] {
   const offsets = elementOffsets(elements);
   if (vonMises.length !== offsets[elements.length])
@@ -87,6 +89,9 @@ export function safetyFactors(
     Uint32Array.from(withYield, (m) => m.id),
     Float64Array.from(withYield, (m) => m.yield),
     SAFETY_PERCENTILE,
+    averaging.method,
+    averaging.threshold,
+    averaging.acrossBodies,
   );
   try {
     const bodyOfRow = rows.bodies;

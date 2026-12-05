@@ -175,10 +175,12 @@ export async function saveReport(): Promise<void> {
     temperature: state.temperature,
     meshSizes: state.meshSizes,
     result,
-    // The largest value the plot shows at each node.
+    // The largest value the plot shows at each node that has one.
     stats: stats(
       result.displacements,
-      nodeExtremes(vonMises, nodes, elements, "max"),
+      nodeExtremes(vonMises, nodes, elements, "max").filter(
+        (value) => !Number.isNaN(value),
+      ),
     ),
     safety: safetyFactors(
       elementNodeStress,
@@ -186,6 +188,7 @@ export async function saveReport(): Promise<void> {
       elements,
       solved.properties,
       solved.materials,
+      state.resultAveraging,
     ),
     figures,
     assets,

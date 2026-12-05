@@ -3,14 +3,16 @@
 
 //! The safety factor against yield (KOF-496): a material's yield strength
 //! over the von Mises stress, against the max and a volume-weighted
-//! percentile. Per body, the stress is recovered at the nodes over the body's
-//! own elements, so a stiff body's stress does not leak into a soft
+//! percentile, read from the stress the plot shows. A factor per body
+//! recovers it over the body's own elements, even where the plot averages
+//! across bodies, so a stiff body's stress does not leak into a soft
 //! neighbour.
 
 use std::collections::BTreeSet;
 
 use crate::error::FemError;
 use crate::field_statistics::{grouped_element_statistics, ElementMesh};
+use crate::patch_recovery::AveragingOptions;
 
 /// A result's von Mises stress and what each element is made of.
 #[derive(Debug, Clone, Copy)]
@@ -25,6 +27,8 @@ pub struct SafetyInput<'a> {
     pub body_materials: &'a [u32],
     /// `(material id, yield strength in MPa)` of each material that has one.
     pub yield_strengths: &'a [(u32, f64)],
+    /// The plot's averaging.
+    pub averaging: AveragingOptions,
 }
 
 /// What one safety factor is taken over.
@@ -173,9 +177,18 @@ pub fn safety_factors(
     // Elements of bodies without a yield strength form one more group, whose
     // statistics are not read.
     let ungrouped = groups.iter().any(|&group| group as usize == scopes.len());
+    let averaging = match scopes[..] {
+        [(SafetyScope::Model, ..)] => input.averaging,
+        _ => AveragingOptions {
+            across_bodies: false,
+            ..input.averaging
+        },
+    };
     let statistics = grouped_element_statistics(
         &input.elements,
         input.von_mises,
+        input.element_bodies,
+        averaging,
         &groups,
         scopes.len() + usize::from(ungrouped),
         quantile,

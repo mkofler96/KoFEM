@@ -20,6 +20,7 @@ import {
   nodeExtremes,
   plottedField,
 } from "../../src/lib/resultField.ts";
+import { AVERAGING_METHODS } from "../../src/lib/resultAveraging.ts";
 import { readProbes } from "../../src/lib/resultProbe.ts";
 import { safetyFactors } from "../../src/lib/safetyFactor.ts";
 import { buildFromRecipe } from "../../../examples/validation/lib/pipeline.mjs";
@@ -230,7 +231,7 @@ describe("element volume weights", () => {
 });
 
 describe("a quadratic-tetrahedron example", () => {
-  test("the plotted max of von Mises is the safety factor's max @pipeline", async () => {
+  test("the plotted max of von Mises is the safety factor's max under every averaging @pipeline", async () => {
     const build = await buildFromRecipe(
       "plate-with-hole",
       plateWithHole.recipe,
@@ -242,26 +243,27 @@ describe("a quadratic-tetrahedron example", () => {
       ...m,
       yieldStrength: 250,
     }));
-    const range = computeResultRange(
-      build.result,
-      "Von Mises stress",
-      build.nodes,
-      build.elements,
-      build.properties,
-      "top",
-      DEFAULT_AVERAGING,
-    );
-    const [row] = safetyFactors(
-      elementNodeVonMises(build.result, build.elements),
-      build.nodes,
-      build.elements,
-      build.properties,
-      materials,
-    );
-    console.log(
-      `plate-with-hole: plotted max ${range.max} MPa, safety factor max ${row.maxVonMises} MPa`,
-    );
-    expect(range.max).toBeCloseTo(row.maxVonMises, 9);
+    for (const method of AVERAGING_METHODS) {
+      const averaging = { ...DEFAULT_AVERAGING, method };
+      const range = computeResultRange(
+        build.result,
+        "Von Mises stress",
+        build.nodes,
+        build.elements,
+        build.properties,
+        "top",
+        averaging,
+      );
+      const [row] = safetyFactors(
+        elementNodeVonMises(build.result, build.elements),
+        build.nodes,
+        build.elements,
+        build.properties,
+        materials,
+        averaging,
+      );
+      expect(range.max).toBeCloseTo(row.maxVonMises, 9);
+    }
   });
 });
 

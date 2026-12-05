@@ -10,6 +10,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
 import { safetyFactors } from "../../src/lib/safetyFactor.ts";
+import { DEFAULT_AVERAGING } from "../../src/lib/resultAveraging.ts";
 
 beforeAll(async () => {
   await loadFem();
@@ -53,10 +54,14 @@ describe("safetyFactors", () => {
       { id: 1, materialId: 1 },
       { id: 2, materialId: 2 },
     ];
-    const rows = safetyFactors(atNodes(100, 50), nodes, elements, properties, [
-      material(1, 250),
-      material(2, 500),
-    ]);
+    const rows = safetyFactors(
+      atNodes(100, 50),
+      nodes,
+      elements,
+      properties,
+      [material(1, 250), material(2, 500)],
+      DEFAULT_AVERAGING,
+    );
     const expected = [
       { propertyId: 1, materialId: 1, yieldStrength: 250, stress: 100 },
       { propertyId: 2, materialId: 2, yieldStrength: 500, stress: 50 },
@@ -84,6 +89,7 @@ describe("safetyFactors", () => {
       elements,
       properties,
       [material(1, 300)],
+      DEFAULT_AVERAGING,
     );
     expect(rest).toEqual([]);
     expect(row.propertyId).toBeNull();
@@ -91,6 +97,28 @@ describe("safetyFactors", () => {
     expect(row.maxVonMises).toBeCloseTo(100, 9);
     expect(row.maxFactor).toBeCloseTo(3, 9);
     expect(row.p99Factor).toBe(300 / row.p99VonMises);
+  });
+
+  test("reads the stress as the plot averages it", () => {
+    const elements = [tet(1, [1, 2, 3, 4], 1), tet(2, [1, 3, 2, 5], 2)];
+    const properties = [
+      { id: 1, materialId: 1 },
+      { id: 2, materialId: 1 },
+    ];
+    // The first tetrahedron at 100 on the shared face and 0 at node 4, the
+    // second at 50: averaging the shared face lowers its peak.
+    const stress = Float64Array.from([100, 100, 100, 0, 50, 50, 50, 50]);
+    const maxWith = (averaging) =>
+      safetyFactors(stress, nodes, elements, properties, [material(1, 300)], {
+        ...DEFAULT_AVERAGING,
+        ...averaging,
+      })[0].maxVonMises;
+    expect(maxWith({ method: "none" })).toBeCloseTo(100, 9);
+    expect(maxWith({ method: "mean" })).toBeCloseTo(75, 9);
+    expect(maxWith({ method: "mean", acrossBodies: false })).toBeCloseTo(
+      100,
+      9,
+    );
   });
 
   test("refuses a von Mises field of another mesh", () => {
@@ -102,6 +130,7 @@ describe("safetyFactors", () => {
         elements,
         [{ id: 1, materialId: 1 }],
         [material(1, 250)],
+        DEFAULT_AVERAGING,
       ),
     ).toThrow(/8 values for 4 element nodes/);
   });

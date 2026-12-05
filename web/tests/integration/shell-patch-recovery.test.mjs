@@ -128,6 +128,7 @@ describe("plotted stress of triangles at their nodes", () => {
           yieldStrength: 355,
         },
       ],
+      DEFAULT_AVERAGING,
     );
     expect(plottedMax).toBeCloseTo(linear({ x: 4, y: 0 }), 9);
     expect(row.maxVonMises).toBeCloseTo(plottedMax, 9);

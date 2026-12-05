@@ -205,9 +205,9 @@ export default {
         worst of them.</li>
       <li>Percentiles weigh each element’s corner values by its share of the
         volume.</li>
-      <li>The safety factor does not follow the panel’s setting: it always
-        uses patch recovery inside each body, so a stiff body’s stress does
-        not leak into a soft neighbour.</li>
+      <li>The safety factor reads the same field. A factor per body averages
+        within that body even where the plot averages across bodies, so a
+        stiff body’s stress does not leak into a soft neighbour.</li>
     </ul>
 
     <h2 id="jumps">Reading the jumps</h2>

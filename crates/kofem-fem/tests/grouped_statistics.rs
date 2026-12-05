@@ -7,7 +7,34 @@
 //! weighted by element volume, and its max and volume-weighted percentile are
 //! taken over that group. A safety factor per body reads them.
 
-use kofem_fem::{grouped_element_statistics, ElementMesh, FemError, GroupStatistics};
+use kofem_fem::{
+    grouped_element_statistics, AveragingOptions, ElementMesh, FemError, GroupStatistics,
+    NodalAveraging,
+};
+
+/// The statistics with each group recovered by patch recovery over its own
+/// elements: the groups are the bodies, and averaging stays inside them.
+fn within_groups(
+    elements: &ElementMesh<'_>,
+    values: &[f64],
+    groups: &[u32],
+    group_count: usize,
+    quantile: f64,
+) -> Result<Vec<GroupStatistics>, FemError> {
+    grouped_element_statistics(
+        elements,
+        values,
+        groups,
+        AveragingOptions {
+            method: NodalAveraging::PatchRecovery,
+            threshold: 1.0,
+            across_bodies: false,
+        },
+        groups,
+        group_count,
+        quantile,
+    )
+}
 
 /// Two tetrahedra on either side of the shared face 0-1-2.
 const POINTS: [f64; 15] = [
@@ -32,7 +59,7 @@ fn close(actual: f64, expected: f64) -> bool {
 
 #[test]
 fn each_group_is_averaged_over_its_own_elements() {
-    let stats = grouped_element_statistics(
+    let stats = within_groups(
         &tets(&TETS),
         &[100.0, 100.0, 100.0, 100.0, 50.0, 50.0, 50.0, 50.0],
         &[0, 1],
@@ -54,7 +81,7 @@ fn each_group_is_averaged_over_its_own_elements() {
 fn one_group_averages_across_the_shared_nodes() {
     // The shared face's nodes take the mean of the two equal-volume elements,
     // and hold the median of the volume.
-    let stats = grouped_element_statistics(
+    let stats = within_groups(
         &tets(&TETS),
         &[100.0, 100.0, 100.0, 100.0, 50.0, 50.0, 50.0, 50.0],
         &[0, 0],
@@ -80,7 +107,7 @@ fn shells_weigh_by_area_times_thickness() {
         shell_triangles: &[0, 1, 2, 1, 3, 2],
         shell_thicknesses: &[1.0, 10.0],
     };
-    let stats = grouped_element_statistics(
+    let stats = within_groups(
         &mesh,
         &[100.0, 100.0, 100.0, 10.0, 10.0, 10.0],
         &[0, 0],
@@ -94,13 +121,13 @@ fn shells_weigh_by_area_times_thickness() {
 
 #[test]
 fn refuses_a_value_count_other_than_the_element_node_count() {
-    let error = grouped_element_statistics(&tets(&TETS), &[100.0], &[0, 1], 2, 0.99).unwrap_err();
+    let error = within_groups(&tets(&TETS), &[100.0], &[0, 1], 2, 0.99).unwrap_err();
     assert!(matches!(error, FemError::StatisticsInput { .. }), "{error}");
 }
 
 #[test]
 fn refuses_a_group_outside_the_group_count() {
-    let error = grouped_element_statistics(
+    let error = within_groups(
         &tets(&TETS),
         &[100.0, 100.0, 100.0, 100.0, 50.0, 50.0, 50.0, 50.0],
         &[0, 2],
@@ -113,7 +140,7 @@ fn refuses_a_group_outside_the_group_count() {
 
 #[test]
 fn refuses_a_group_without_elements() {
-    let error = grouped_element_statistics(
+    let error = within_groups(
         &tets(&TETS),
         &[100.0, 100.0, 100.0, 100.0, 50.0, 50.0, 50.0, 50.0],
         &[0, 0],
@@ -181,7 +208,7 @@ fn a_shell_group_reads_the_recovered_field() {
         shell_thicknesses: &thicknesses,
     };
     let groups = vec![0; values.len() / 3];
-    let recovered = grouped_element_statistics(&mesh, &values, &groups, 1, 0.5).unwrap();
+    let recovered = within_groups(&mesh, &values, &groups, 1, 0.5).unwrap();
     assert!(
         close(recovered[0].max, field(3.0, 3.0)),
         "{}",
