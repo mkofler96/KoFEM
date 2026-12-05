@@ -34,7 +34,11 @@
 //! - A group's patch is its elements, grown ring by ring until the fit is
 //!   unique (Guo and Zhang, Eqs. 3.1–3.2). At a node on the group's boundary
 //!   (a free surface of the solids, the edge of a sheet) it is the union of
-//!   the patches of its interior neighbours (Eq. 3.3).
+//!   the patches of its interior neighbours (Eq. 3.3). A boundary node with
+//!   no interior neighbour (a corner on one element whose other nodes lie on
+//!   the boundary too) reaches ring by ring to the nearest interior nodes and
+//!   takes their patches (Remark 3.4): a fit to one element's own samples
+//!   would only return that element's corner value.
 //! - Each sample counts with its element's volume, as in the field
 //!   statistics (KOF-506): a sliver at a sharp feature does not weigh as much
 //!   as the large elements around it.
@@ -604,30 +608,52 @@ impl<'a> Model<'a> {
     }
 
     /// The node's first patch in `group` (Guo and Zhang, Eqs. 3.1 and 3.3):
-    /// the group itself at an interior node; at a boundary node, the groups
-    /// of the same kind of its interior neighbours that share an element
-    /// with it.
+    /// the group itself at an interior node. At a boundary node it is the
+    /// group joined with the groups of the same kind of its interior
+    /// neighbours that share an element with it. A node without interior
+    /// neighbours, such as a corner on one element whose other nodes all lie
+    /// on the boundary, reaches ring by ring to the nearest interior nodes and
+    /// takes in their groups and the rings between (Remark 3.4), so no single
+    /// element decides its value.
     fn first_patch(&self, node: u32, kind: Kind, group: &[usize]) -> BTreeSet<usize> {
-        let mut patch: BTreeSet<usize> = group.iter().copied().collect();
+        let mut reach: BTreeSet<usize> = group.iter().copied().collect();
         if !self.on_boundary(node, kind, group) {
-            return patch;
+            return reach;
         }
-        let neighbours: BTreeSet<u32> = group
+        loop {
+            let interior = self.interior_groups(node, kind, &reach);
+            if !interior.is_empty() {
+                reach.extend(interior);
+                return reach;
+            }
+            let grown = self.grow(kind, &reach);
+            if grown.len() == reach.len() {
+                return reach;
+            }
+            reach = grown;
+        }
+    }
+
+    /// The elements of the groups of kind `kind` at the interior nodes of
+    /// `reach` other than `node`, each group sharing an element with `reach`.
+    fn interior_groups(&self, node: u32, kind: Kind, reach: &BTreeSet<usize>) -> BTreeSet<usize> {
+        let nodes: BTreeSet<u32> = reach
             .iter()
             .flat_map(|&element| self.elements[element].nodes.iter().copied())
             .filter(|&other| other != node)
             .collect();
-        for neighbour in neighbours {
-            for (other_kind, other_group) in self.groups_at(neighbour) {
+        let mut found = BTreeSet::new();
+        for other in nodes {
+            for (other_kind, other_group) in self.groups_at(other) {
                 if other_kind == kind
-                    && other_group.iter().any(|element| group.contains(element))
-                    && !self.on_boundary(neighbour, kind, &other_group)
+                    && other_group.iter().any(|element| reach.contains(element))
+                    && !self.on_boundary(other, kind, &other_group)
                 {
-                    patch.extend(other_group);
+                    found.extend(other_group);
                 }
             }
         }
-        patch
+        found
     }
 
     /// The patch grown by one ring: the elements of its kind that share a node

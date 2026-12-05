@@ -204,7 +204,7 @@ export default {
       <li>${recoverySource("crates/kofem-fem/src/stress.rs", 144, "Element corner stresses")},
         ${codeSource("crates/kofem-fem/src/stress.rs", 59, "element-centre recovery")}
         and ${codeSource("web/src/lib/solve/amg.ts", 283, "vertex displacements and result arrays after the linear solve")}.</li>
-      <li>${recoverySource("crates/kofem-fem/src/patch_recovery.rs", 138, "Nodal averaging and patch recovery")},
+      <li>${recoverySource("crates/kofem-fem/src/patch_recovery.rs", 142, "Nodal averaging and patch recovery")},
         ${recoverySource("web/src/lib/resultField.ts", 256, "plotted field")},
         ${recoverySource("web/src/components/viewport/ResultsColormap.tsx", 110, "legend mapping and boundary colours per element")},
         ${source("web/src/components/viewport/MeshScene.tsx", 59, "automatic deformation scaling")},

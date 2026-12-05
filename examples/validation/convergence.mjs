@@ -262,7 +262,7 @@ export default [
     id: "plate-with-hole-shell",
     caseId: "plate-with-hole-shell",
     title: "Plate with a hole, shell triangles",
-    note: "Kt rises on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 0.4 % below Howland's 3.14 at 4 mm to 0.5 % above it at 0.5 mm.",
+    note: "Kt rises on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 1.0 % below Howland's 3.14 at 4 mm to 0.4 % above it at 0.5 mm.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [

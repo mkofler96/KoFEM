@@ -156,7 +156,11 @@ export default {
         fit is unique. At a node on a free surface it is the union of the
         patches of its interior neighbours, so the surface value is a fit to
         interior samples, not an average of the extrapolations nearest the
-        surface (Guo and Zhang, Eqs. 3.1–3.3).</li>
+        surface (Guo and Zhang, Eqs. 3.1–3.3). A corner whose neighbours all
+        lie on the surface too, such as where a hole meets a symmetry cut,
+        reaches on to the nearest interior nodes (Remark 3.4): a fit to the
+        one element there would only return that element’s own corner
+        value.</li>
       <li>Solids are fitted in ${tex("x, y, z")}; shell facets and 2D
         triangles in the tangent plane of their sheet. A sheet ends at a fold,
         so a fit never reaches across one.</li>
@@ -250,8 +254,8 @@ export default {
         ${recoverySource("crates/kofem-fem/src/shell/stress.rs", 86, "shell corner tensors per surface")},
         ${recoverySource("crates/kofem-fem/src/plane/stress.rs", 116, "2D corner stresses")}
         and ${recoverySource(stress, 108, "von Mises from each corner tensor")}.</li>
-      <li>Plotted field: ${recoverySource(recovery, 138, "the averaging methods, threshold and bodies")},
-        ${recoverySource(recovery, 94, "patch recovery from corner values")};
+      <li>Plotted field: ${recoverySource(recovery, 142, "the averaging methods, threshold and bodies")},
+        ${recoverySource(recovery, 98, "patch recovery from corner values")};
         the app calls them in ${recoverySource(plotted, 122, "the von Mises field")}
         and ${recoverySource(plotted, 256, "the plotted field")}.
         Safety factor: ${recoverySource("crates/kofem-fem/src/field_statistics.rs", 387, "recovery per body")}.</li>
