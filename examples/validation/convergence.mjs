@@ -136,10 +136,10 @@ export default [
     id: "plate-with-hole",
     caseId: "plate-with-hole",
     title: "Plate with a hole, P1 vs. P2",
-    note: "Quadratic elements approach Howland's 3.14 from above, within 3 % on every mesh and under 1 % at 1 mm. Linear elements overshoot by several percent and come down only slowly.",
+    note: "Quadratic elements approach Howland's 3.14 from above, within 2 % on every mesh. Linear elements overshoot by more than 15 % on the coarser meshes and come down only slowly.",
     expect: null,
     noRate:
-      "There is no rate to fit here. The quadratic series does not converge monotonically: the peak of element-centre stresses averaged to the nodes moves between nodes from one mesh to the next. The linear one falls steadily but has not yet reached the range where its slope settles. Recovering the stress at the integration points would give both a rate.",
+      "There is no rate to fit here. Neither series has reached the range where its slope settles. The quadratic one comes down only from 1.6 % to 1.2 % above 3.14 over the three meshes; the linear one falls unevenly, from 18 % to 17 % and then to 5 %.",
     series: [
       {
         label: "P1 (linear)",

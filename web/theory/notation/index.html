@@ -999,7 +999,7 @@
       component as <span class="math-nowrap"><math><msub><mi>σ</mi><mrow><mi>x</mi><mi>y</mi></mrow></msub></math>.</span> Local shell axes follow the facet, not global <span class="math-nowrap"><math><mi>x</mi><mo>,</mo><mi>y</mi><mo>,</mo><mi>z</mi></math>.</span></p>
     <p>Von Mises stress uses the deviatoric tensor <math><msub><mi>s</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><msub><mi>σ</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>−</mo><mi mathvariant="normal">tr</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>σ</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><msub><mi>δ</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo lspace="0" rspace="0">/</mo><mn>3</mn></math>:</span></p>
     <div class="equation" tabindex="0" role="region" aria-label="Von Mises stress is the square root of three halves times the double contraction of deviatoric stress; scroll horizontally if needed"><math display="block"><msub><mi>σ</mi><mrow><mi mathvariant="normal">vm</mi></mrow></msub><mo>=</mo><msqrt><mrow><mfrac><mrow><mn>3</mn></mrow><mrow><mn>2</mn></mrow></mfrac><msub><mi>s</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><msub><mi>s</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow></msqrt><mo lspace="0" rspace="0">.</mo></math></div>
-    <p>The solid output samples it at each element centre. Shell output takes
+    <p>The solid output takes it at each element corner, from that corner’s tensor. Shell output takes
       the greater value at the two surfaces, including membrane and bending.
       Coupled output keeps separate solid and shell element values. Smoothed
       viewport colours are derived values, not additional solved unknowns.</p>

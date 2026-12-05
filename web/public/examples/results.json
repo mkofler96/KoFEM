@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-02",
-  "engine": "engine-49ffe0d4e458",
-  "fem": "fem-cb353ea34d58",
+  "generated": "2026-12-05",
+  "engine": "engine-5793b47e7466",
+  "fem": "fem-04e7494e5246",
   "cases": [
     {
       "id": "axial-bar",
@@ -290,8 +290,8 @@
       "reference": 3.14,
       "referenceLabel": "Howland's Kt for 2a/W = 0.2",
       "tolPct": 3,
-      "fe": 3.1871073910396843,
-      "errPct": 1.500235383429433,
+      "fe": 3.1862108095153743,
+      "errPct": 1.4716818316998137,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -358,8 +358,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 26.438081408679466,
-        "max": 318.7107391039684,
+        "min": 25.927397922505122,
+        "max": 318.6210809515374,
         "deform": 0,
         "width": 1200,
         "height": 720
@@ -373,8 +373,8 @@
       "reference": 3.14,
       "referenceLabel": "Howland's Kt for 2a/W = 0.2",
       "tolPct": 8,
-      "fe": 3.1472757432794056,
-      "errPct": 0.23171156940781845,
+      "fe": 3.133685222412858,
+      "errPct": -0.20110756646948852,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -435,8 +435,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 1.436918644497631,
-        "max": 314.72757432794054,
+        "min": 2.6753935308629924,
+        "max": 313.3685222412858,
         "deform": 0,
         "width": 1200,
         "height": 720
@@ -992,8 +992,8 @@
       "reference": 92.7,
       "referenceLabel": "NAFEMS LE1 target",
       "tolPct": 3,
-      "fe": 94.22591126087283,
-      "errPct": 1.6460747150731732,
+      "fe": 93.13575477228402,
+      "errPct": 0.47006987301403863,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -1040,8 +1040,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 0.2504482895547804,
-        "max": 788.4598630604312,
+        "min": 0.46324798053331473,
+        "max": 93.20906701108207,
         "deform": 0,
         "width": 1200,
         "height": 900
@@ -1112,8 +1112,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 41.9933689696615,
-        "max": 66.64657634492961,
+        "min": 50.60164133653918,
+        "max": 71.64268311671995,
         "deform": 5,
         "width": 1200,
         "height": 900
@@ -1127,8 +1127,8 @@
       "reference": 185,
       "referenceLabel": "NAFEMS LE3 target",
       "tolPct": 2,
-      "fe": 186.71826271227377,
-      "errPct": 0.9287906552831189,
+      "fe": 186.71826240103832,
+      "errPct": 0.9287904870477386,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -1181,8 +1181,8 @@
       "figure": {
         "field": "displacement",
         "unit": "mm",
-        "min": 1.8535915950158757,
-        "max": 211.0305940770381,
+        "min": 1.8535915913123537,
+        "max": 211.03059372109243,
         "deform": 5,
         "width": 1200,
         "height": 900
@@ -1196,8 +1196,8 @@
       "reference": -50,
       "referenceLabel": "NAFEMS LE4 target",
       "tolPct": 3,
-      "fe": -50.29486705043642,
-      "errPct": 0.5897341008728461,
+      "fe": -50.395285722529536,
+      "errPct": 0.7905714450590722,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -1254,8 +1254,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 88.54171304028323,
-        "max": 179.1283161499036,
+        "min": 88.57952345795762,
+        "max": 179.1431883545786,
         "deform": 100,
         "width": 1200,
         "height": 900
@@ -1331,8 +1331,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 8.693018146059854,
-        "max": 182.93539951908798,
+        "min": 14.80663161999673,
+        "max": 235.041010575,
         "deform": 20,
         "width": 1200,
         "height": 488
@@ -1402,8 +1402,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": -0.00014561448796000893,
-        "max": 2.728499197133812,
+        "min": -0.00018705203115543015,
+        "max": 3.2715253543451235,
         "deform": 10000,
         "width": 1200,
         "height": 470
@@ -1475,8 +1475,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 19.794933412325634,
-        "max": 36.42889648247207,
+        "min": 19.819965926593344,
+        "max": 36.535068210575815,
         "deform": 1000,
         "width": 1200,
         "height": 762
@@ -1553,8 +1553,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 17.682781433153693,
-        "max": 143.38193910338083,
+        "min": 18.431454254193998,
+        "max": 143.5890983746428,
         "deform": 100,
         "width": 1200,
         "height": 785
@@ -1617,8 +1617,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 0.7753873460240912,
-        "max": 36.448336516461794,
+        "min": 0.8922932272789003,
+        "max": 49.34773315822314,
         "deform": 1000,
         "width": 1200,
         "height": 900
@@ -1674,8 +1674,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 27.81298572227264,
-        "max": 144.72144677000023,
+        "min": 28.79968970909424,
+        "max": 157.77335456311974,
         "deform": 200,
         "width": 1200,
         "height": 900
@@ -1767,8 +1767,8 @@
       "reference": -0.000018248,
       "referenceLabel": "Belytschko et al. (1985)",
       "tolPct": 2,
-      "fe": -0.000018309290626507855,
-      "errPct": 0.335875857671288,
+      "fe": -0.000018309290731070857,
+      "errPct": 0.33587643068203993,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -1826,8 +1826,8 @@
       "figure": {
         "field": "displacement",
         "unit": "mm",
-        "min": 4.654960832013703e-9,
-        "max": 0.000018309290626507855,
+        "min": 4.6549608589797926e-9,
+        "max": 0.000018309290731070857,
         "deform": 1000000,
         "width": 1200,
         "height": 900
@@ -1903,8 +1903,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 9.341853994807813,
-        "max": 313.15706929613265,
+        "min": 13.574403838134407,
+        "max": 312.966871620785,
         "deform": 0,
         "width": 1200,
         "height": 720
@@ -1975,8 +1975,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 5.907832665941801,
-        "max": 23.06169184318954,
+        "min": 5.90996752362524,
+        "max": 23.086962666095847,
         "deform": 0,
         "width": 1200,
         "height": 900
@@ -1990,8 +1990,8 @@
       "reference": 92.7,
       "referenceLabel": "NAFEMS LE1 target",
       "tolPct": 0.5,
-      "fe": 92.66972520476064,
-      "errPct": -0.03265889454084627,
+      "fe": 92.49198025872377,
+      "errPct": -0.22440101540046564,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -2037,8 +2037,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 0.00484494469334488,
-        "max": 92.50869932242674,
+        "min": 0.11029930210378021,
+        "max": 92.39988802978077,
         "deform": 0,
         "width": 1200,
         "height": 900
@@ -2448,8 +2448,8 @@
               "dofs": 14199,
               "maxElementSize": 2,
               "minElementSize": 0.2,
-              "fe": 3.6590911147603618,
-              "errPct": 16.531564164342726,
+              "fe": 3.65909111476035,
+              "errPct": 16.531564164342356,
               "ci": false
             },
             {
@@ -2462,8 +2462,8 @@
               "dofs": 52803,
               "maxElementSize": 1,
               "minElementSize": 0.1,
-              "fe": 3.304942275792686,
-              "errPct": 5.252938719512291,
+              "fe": 3.30494227579269,
+              "errPct": 5.252938719512419,
               "ci": false
             }
           ]
@@ -2483,8 +2483,8 @@
               "dofs": 22179,
               "maxElementSize": 4,
               "minElementSize": 0.4,
-              "fe": 3.2295078534038164,
-              "errPct": 2.850568579739372,
+              "fe": 3.1910023340800056,
+              "errPct": 1.6242781554141854,
               "ci": false
             },
             {
@@ -2497,8 +2497,8 @@
               "dofs": 83115,
               "maxElementSize": 2,
               "minElementSize": 0.2,
-              "fe": 3.1871073910396843,
-              "errPct": 1.500235383429433,
+              "fe": 3.1862108095153743,
+              "errPct": 1.4716818316998137,
               "ci": true
             },
             {
@@ -2511,8 +2511,8 @@
               "dofs": 313041,
               "maxElementSize": 1,
               "minElementSize": 0.1,
-              "fe": 3.1680659415393997,
-              "errPct": 0.8938197942483936,
+              "fe": 3.179037570627898,
+              "errPct": 1.2432347333725418,
               "ci": false
             }
           ]
@@ -2521,7 +2521,7 @@
       "rates": {
         "reference": null,
         "series": [],
-        "noRate": "There is no rate to fit here. The quadratic series does not converge monotonically: the peak of element-centre stresses averaged to the nodes moves between nodes from one mesh to the next. The linear one falls steadily but has not yet reached the range where its slope settles. Recovering the stress at the integration points would give both a rate."
+        "noRate": "There is no rate to fit here. Neither series has reached the range where its slope settles. The quadratic one comes down only from 1.6 % to 1.2 % above 3.14 over the three meshes; the linear one falls unevenly, from 18 % to 17 % and then to 5 %."
       }
     },
     {
@@ -3289,8 +3289,8 @@
               "dofs": 4308,
               "maxElementSize": 4,
               "minElementSize": 0.4,
-              "fe": 3.126458547825968,
-              "errPct": -0.4312564386634401,
+              "fe": 3.109158507233239,
+              "errPct": -0.9822131454382577,
               "ci": false
             },
             {
@@ -3303,8 +3303,8 @@
               "dofs": 15072,
               "maxElementSize": 2,
               "minElementSize": 0.2,
-              "fe": 3.1352206086398944,
-              "errPct": -0.15220991592693453,
+              "fe": 3.1325223459014437,
+              "errPct": -0.23814185027249635,
               "ci": false
             },
             {
@@ -3317,8 +3317,8 @@
               "dofs": 56322,
               "maxElementSize": 1,
               "minElementSize": 0.1,
-              "fe": 3.1472757432794056,
-              "errPct": 0.23171156940781845,
+              "fe": 3.133685222412858,
+              "errPct": -0.20110756646948852,
               "ci": true
             },
             {
@@ -3331,8 +3331,8 @@
               "dofs": 214962,
               "maxElementSize": 0.5,
               "minElementSize": 0.05,
-              "fe": 3.1545366294585095,
-              "errPct": 0.46294998275507704,
+              "fe": 3.1517382942574637,
+              "errPct": 0.3738310273077558,
               "ci": false
             }
           ]
@@ -3378,8 +3378,8 @@
               "dofs": 88533,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 94.22591126087283,
-              "errPct": 1.6460747150731732,
+              "fe": 93.13575477228402,
+              "errPct": 0.47006987301403863,
               "ci": true
             },
             {
@@ -3758,8 +3758,8 @@
               "dofs": 4554,
               "maxElementSize": 500,
               "minElementSize": 50,
-              "fe": 183.57846704370704,
-              "errPct": -0.7683961925907913,
+              "fe": 183.5784635774659,
+              "errPct": -0.7683980662346505,
               "ci": false
             },
             {
@@ -3772,8 +3772,8 @@
               "dofs": 17160,
               "maxElementSize": 250,
               "minElementSize": 25,
-              "fe": 186.71826271227377,
-              "errPct": 0.9287906552831189,
+              "fe": 186.71826240103832,
+              "errPct": 0.9287904870477386,
               "ci": true
             },
             {
@@ -3786,8 +3786,8 @@
               "dofs": 65706,
               "maxElementSize": 125,
               "minElementSize": 12.5,
-              "fe": 186.9826400755722,
-              "errPct": 1.0716973381471309,
+              "fe": 186.98263986775393,
+              "errPct": 1.071697225812936,
               "ci": false
             },
             {
@@ -3800,8 +3800,8 @@
               "dofs": 250932,
               "maxElementSize": 62.5,
               "minElementSize": 6.25,
-              "fe": 187.02137193257997,
-              "errPct": 1.0926334770702526,
+              "fe": 187.0213717271791,
+              "errPct": 1.0926333660427496,
               "ci": false
             }
           ]
@@ -3833,8 +3833,8 @@
               "dofs": 6516,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": -50.29486705043642,
-              "errPct": 0.5897341008728461,
+              "fe": -50.395285722529536,
+              "errPct": 0.7905714450590722,
               "ci": true
             },
             {
@@ -3847,8 +3847,8 @@
               "dofs": 23904,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": -50.066475886811695,
-              "errPct": 0.1329517736233896,
+              "fe": -50.061511472605744,
+              "errPct": 0.12302294521148838,
               "ci": false
             },
             {
@@ -3861,8 +3861,8 @@
               "dofs": 87510,
               "maxElementSize": 12.5,
               "minElementSize": 1.25,
-              "fe": -50.033327523470014,
-              "errPct": 0.06665504694002777,
+              "fe": -50.05203875682575,
+              "errPct": 0.10407751365150374,
               "ci": false
             }
           ]
@@ -4133,8 +4133,8 @@
               "dofs": 834,
               "maxElementSize": 40,
               "minElementSize": 4,
-              "fe": -0.000018050128415374253,
-              "errPct": -1.084346693477346,
+              "fe": -0.000018050127799884873,
+              "errPct": -1.0843500663915253,
               "ci": false
             },
             {
@@ -4147,8 +4147,8 @@
               "dofs": 2838,
               "maxElementSize": 20,
               "minElementSize": 2,
-              "fe": -0.000018262324673536878,
-              "errPct": 0.07849996458175787,
+              "fe": -0.00001826232429460268,
+              "errPct": 0.07849788800241286,
               "ci": false
             },
             {
@@ -4161,8 +4161,8 @@
               "dofs": 10242,
               "maxElementSize": 10,
               "minElementSize": 1,
-              "fe": -0.000018309290626507855,
-              "errPct": 0.335875857671288,
+              "fe": -0.000018309290731070857,
+              "errPct": 0.33587643068203993,
               "ci": true
             },
             {
@@ -4175,8 +4175,8 @@
               "dofs": 40482,
               "maxElementSize": 5,
               "minElementSize": 0.5,
-              "fe": -0.00001828694586506281,
-              "errPct": 0.21342538942793515,
+              "fe": -0.000018286945904341332,
+              "errPct": 0.21342560467631166,
               "ci": false
             },
             {
@@ -4189,8 +4189,8 @@
               "dofs": 156072,
               "maxElementSize": 2.5,
               "minElementSize": 0.25,
-              "fe": -0.00001827733552449126,
-              "errPct": 0.16076021751019312,
+              "fe": -0.00001827733554907249,
+              "errPct": 0.1607603522166352,
               "ci": false
             }
           ]
@@ -4222,8 +4222,8 @@
               "dofs": 468,
               "maxElementSize": 8,
               "minElementSize": 0.8,
-              "fe": 3.0098912195752856,
-              "errPct": -4.143591733271164,
+              "fe": 2.9236193783181688,
+              "errPct": -6.891102601332209,
               "ci": false
             },
             {
@@ -4250,8 +4250,8 @@
               "dofs": 5024,
               "maxElementSize": 2,
               "minElementSize": 0.2,
-              "fe": 3.085346132465939,
-              "errPct": -1.7405690297471683,
+              "fe": 3.1536301595656995,
+              "errPct": 0.4340815148311895,
               "ci": false
             }
           ]
@@ -4271,8 +4271,8 @@
               "dofs": 1726,
               "maxElementSize": 8,
               "minElementSize": 0.8,
-              "fe": 3.1546776188779826,
-              "errPct": 0.4674400916554926,
+              "fe": 2.9597712519555746,
+              "errPct": -5.739769046000815,
               "ci": false
             },
             {
@@ -4299,8 +4299,8 @@
               "dofs": 19574,
               "maxElementSize": 2,
               "minElementSize": 0.2,
-              "fe": 3.1525800768599375,
-              "errPct": 0.40063939044386426,
+              "fe": 3.145341461500745,
+              "errPct": 0.170110238877222,
               "ci": false
             }
           ]
@@ -4442,8 +4442,8 @@
               "dofs": 2054,
               "maxElementSize": 100,
               "minElementSize": 10,
-              "fe": 91.64974332841022,
-              "errPct": -1.1329629682737632,
+              "fe": 91.29241435249372,
+              "errPct": -1.5184311192085012,
               "ci": false
             },
             {
@@ -4456,8 +4456,8 @@
               "dofs": 6724,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 92.59374516823826,
-              "errPct": -0.11462225648516239,
+              "fe": 93.0897863395226,
+              "errPct": 0.42048148815814573,
               "ci": false
             }
           ]
@@ -4477,8 +4477,8 @@
               "dofs": 7858,
               "maxElementSize": 100,
               "minElementSize": 10,
-              "fe": 92.68761226779817,
-              "errPct": -0.013363249408662571,
+              "fe": 91.14115678161203,
+              "errPct": -1.681600019836006,
               "ci": false
             },
             {
@@ -4491,8 +4491,8 @@
               "dofs": 26190,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 92.66972520476064,
-              "errPct": -0.03265889454084627,
+              "fe": 92.49198025872377,
+              "errPct": -0.22440101540046564,
               "ci": true
             },
             {
@@ -4505,8 +4505,8 @@
               "dofs": 91462,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 92.66073682817658,
-              "errPct": -0.042355093660648664,
+              "fe": 92.60626918727691,
+              "errPct": -0.10111198783505383,
               "ci": false
             }
           ]
