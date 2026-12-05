@@ -592,12 +592,24 @@ describe("workflow parameters", () => {
     });
   });
 
-  test("a later CAD import drops the example id", () => {
+  test("a later CAD import replaces the example id with none", () => {
     fresh("granted");
     setWorkflow("example", "wall-bracket");
     setWorkflow("cad_import");
-    expect(workflowParams()).toEqual({ workflow: "cad_import" });
+    expect(workflowParams()).toEqual({
+      workflow: "cad_import",
+      example_id: "none",
+    });
   });
+
+  test.each(["none", "cad_import", "saved_file"])(
+    "a %s model names no example as none",
+    (workflow) => {
+      fresh("granted");
+      setWorkflow(workflow);
+      expect(workflowParams()).toEqual({ workflow, example_id: "none" });
+    },
+  );
 
   test("a mesh failure on an example reaches gtag with the example id", () => {
     fresh("granted");

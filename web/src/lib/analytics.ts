@@ -89,10 +89,12 @@ export type ModelType = "solid" | "shell" | "mixed" | "plane";
 export type AnalysisType = "static" | "topology";
 // "other": a file refused for not being STEP or IGES.
 type ImportFormat = CadFormat | "other";
-// How the model got here, and which example it is when it is one (KOF-418).
+// How the model got here, and which example it is (KOF-418). "none" for a
+// model that is not an example, so GA4's "(not set)" means only an event from
+// a build that did not send the parameter (KOF-570).
 export interface WorkflowParams {
   workflow: Workflow;
-  example_id?: string;
+  example_id: string;
 }
 
 export interface AnalyticsEvents {
@@ -182,6 +184,7 @@ let listening = false;
 let lastHitAt: number | null = null;
 let workflow: Workflow = "none";
 let exampleId: string | null = null;
+const NO_EXAMPLE = "none";
 const sentOnce = new Set<AnalyticsEventName>();
 
 function consent(): ConsentState | undefined {
@@ -299,9 +302,7 @@ export function setWorkflow(w: Workflow, id?: string): void {
 }
 /** The workflow parameters of a mesh, solve or results event. */
 export function workflowParams(): WorkflowParams {
-  return exampleId === null
-    ? { workflow }
-    : { workflow, example_id: exampleId };
+  return { workflow, example_id: exampleId ?? NO_EXAMPLE };
 }
 
 export function durationBucket(ms: number): DurationBucket {
