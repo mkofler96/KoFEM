@@ -22,6 +22,8 @@ import { isPlaneField, planeFieldOf } from "./planeResult";
 import { RESULT_TYPES } from "../store/resultsSlice";
 import { packElements } from "./resultStatistics";
 import { nodalRecovery, nodalRecoveryCorners } from "../wasm/fem/kofem_wasm.js";
+import { tr } from "../i18n/useLocale";
+import { resultsMessages } from "../i18n/messages/results";
 
 // Maps a normalized scalar t ∈ [0,1] to the viewport result color: blue (low)
 // → red (high).  Must stay identical to MeshScene's vertex coloring so the
@@ -188,12 +190,66 @@ export function resultFraction(
   return Math.min(1, Math.max(0, (value - min) / span));
 }
 
+export function hasNodalValue(value: number): boolean {
+  return !Number.isNaN(value);
+}
+
+// Min/max over the nodes that have a value. Throws when none has one: a field
+// of only element-less nodes is not a field.
+export function nodalRange(values: Float64Array): ResultRange {
+  let min = Infinity,
+    max = -Infinity;
+  for (const value of values) {
+    if (!hasNodalValue(value)) continue;
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  if (min > max) throw new Error(tr(resultsMessages).noNodalValue);
+  return { min, max };
+}
+
 // The plotted field per node, in node order: a displacement component or
 // magnitude, or the recovered von Mises stress. The result surface's
 // colours, the legend's range and the section cut all read it, so they cannot
-// disagree. Null when von Mises is requested and the result carries none.
-// The Rust module must be loaded first (loadFemModule) for the stress fields.
+// disagree. A stress field has no value (NaN) at a node no element uses
+// (kofem_fem::nodal_recovery); a NaN at any other node is refused here, so a
+// reader that skips one (hasNodalValue) skips only such a node. Null when von
+// Mises is requested and the result carries none. The Rust module must be
+// loaded first (loadFemModule) for the stress fields.
 export function nodalResultValues(
+  result: SolverResult,
+  resultType: ResultType,
+  nodes: Node[],
+  elements: Element[],
+  properties: Property[],
+  surface: ShellSurface,
+): Float64Array | null {
+  const values = plottedValues(
+    result,
+    resultType,
+    nodes,
+    elements,
+    properties,
+    surface,
+  );
+  if (values === null) return null;
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  for (const element of elements)
+    for (const id of element.nodeIds) {
+      const i = index.get(id);
+      if (i === undefined)
+        throw new Error(
+          `element ${element.id} uses node ${id}, which the mesh does not have`,
+        );
+      if (!hasNodalValue(values[i]))
+        throw new Error(
+          `the plotted field has no value at node ${id}, which element ${element.id} uses — the result is broken`,
+        );
+    }
+  return values;
+}
+
+function plottedValues(
   result: SolverResult,
   resultType: ResultType,
   nodes: Node[],
@@ -291,8 +347,9 @@ export function resultTypesOf(
   );
 }
 
-// Min/max of the selected scalar field over all nodes.  Returns null when the
-// field cannot be computed (e.g. Von Mises requested but unavailable).
+// Min/max of the selected scalar field over the nodes that have a value.
+// Returns null when the field cannot be computed (e.g. Von Mises requested but
+// unavailable).
 export function computeResultRange(
   result: SolverResult,
   resultType: ResultType,
@@ -311,13 +368,7 @@ export function computeResultRange(
     surface,
   );
   if (!values) return null;
-  let min = Infinity,
-    max = -Infinity;
-  for (const value of values) {
-    if (value < min) min = value;
-    if (value > max) max = value;
-  }
-  return { min, max };
+  return nodalRange(values);
 }
 
 export function resultFieldSymbol(resultType: ResultType): string {

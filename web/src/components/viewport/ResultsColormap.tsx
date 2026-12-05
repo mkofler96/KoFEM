@@ -9,7 +9,11 @@ import { useMemo } from "react";
 import * as THREE from "three";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useModelStore } from "../../store/modelStore";
-import { nodalResultValues, resultFraction } from "../../lib/resultField";
+import {
+  nodalRange,
+  nodalResultValues,
+  resultFraction,
+} from "../../lib/resultField";
 import type { MeshTopology } from "./useMeshTopology";
 import { useFemModule } from "../../hooks/useFemModule";
 
@@ -66,16 +70,11 @@ export function ResultsColormap({
     );
     if (!values) return null;
 
-    let minVal = Infinity,
-      maxVal = -Infinity;
-    for (const val of values) {
-      if (val < minVal) minVal = val;
-      if (val > maxVal) maxVal = val;
-    }
     // Manual legend limits colour the mesh too, otherwise the colorbar would
     // read against a different scale than the surface it annotates.
-    const colorMin = legendRange ? legendRange.min : minVal;
-    const colorMax = legendRange ? legendRange.max : maxVal;
+    const { min: colorMin, max: colorMax } = legendRange
+      ? legendRange
+      : nodalRange(values);
 
     const positions: number[] = [];
     const colors: number[] = [];
