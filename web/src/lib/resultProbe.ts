@@ -20,7 +20,7 @@ import type {
   SolverResult,
 } from "../store/modelStore";
 import { meshCadFaceTriangles, type CadFacedMesh } from "./handCheck";
-import { nodalResultValues } from "./resultField";
+import { hasNodalValue, nodalResultValues } from "./resultField";
 import type { ShellSurface } from "./stressFields";
 import { tr } from "../i18n/useLocale";
 import { resultFieldMessages, resultsMessages } from "../i18n/messages/results";
@@ -211,8 +211,9 @@ export interface ExtremeReading {
 }
 
 // The min/max probes: the nodes where the plotted field is lowest and highest
-// (the first such node on a tie). Over every node, like the legend range and
-// the panel's Min and max rows, so the probes show the same numbers.
+// (the first such node on a tie). Over every node with a value, like the
+// legend range and the panel's Min and max rows, so the probes show the same
+// numbers.
 export function fieldExtremes(
   model: ProbeModel,
   field: ResultType,
@@ -221,13 +222,15 @@ export function fieldExtremes(
   const { nodes, result } = model;
   if (nodes.length === 0) throw new Error(tr(resultsMessages).noNodes);
   const nodal = nodalField(model, field, surface);
-  let lo = 0;
-  let hi = 0;
-  for (let i = 1; i < nodes.length; i++) {
+  let lo = -1;
+  let hi = -1;
+  for (let i = 0; i < nodes.length; i++) {
     const value = nodal(i);
-    if (value < nodal(lo)) lo = i;
-    if (value > nodal(hi)) hi = i;
+    if (!hasNodalValue(value)) continue;
+    if (lo < 0 || value < nodal(lo)) lo = i;
+    if (hi < 0 || value > nodal(hi)) hi = i;
   }
+  if (lo < 0) throw new Error(tr(resultsMessages).noNodalValue);
   const disp = result.displacements;
   const reading = (i: number): ExtremeReading => ({
     nodeId: nodes[i].id,

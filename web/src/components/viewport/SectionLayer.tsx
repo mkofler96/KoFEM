@@ -14,6 +14,7 @@ import { useModelStore } from "../../store/modelStore";
 import { loadFemModule } from "../../lib/femModule";
 import { cutSection } from "../../lib/sectionCut";
 import {
+  nodalRange,
   nodalResultValues,
   resultColor,
   resultFraction,
@@ -77,12 +78,6 @@ export function SectionLayer({ topology, section }: SectionLayerProps) {
       shellSurface,
     );
     if (!values) return null;
-    let min = Infinity;
-    let max = -Infinity;
-    for (const value of values) {
-      min = Math.min(min, value);
-      max = Math.max(max, value);
-    }
     const index = (id: number) => {
       const entry = nodeMap.get(id);
       if (!entry)
@@ -100,8 +95,7 @@ export function SectionLayer({ topology, section }: SectionLayerProps) {
         section,
       );
       // The legend's scale: manual limits if set, else the whole model's range.
-      // eslint-disable-next-line kofem/no-silent-fallback -- a null legend range is the Auto setting: the scale spans the model's results
-      const scale = legendRange !== null ? legendRange : { min, max };
+      const scale = legendRange !== null ? legendRange : nodalRange(values);
       return {
         ...geometry,
         capColours: colours(geometry.capValues, scale.min, scale.max),
