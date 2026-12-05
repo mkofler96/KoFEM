@@ -1,0 +1,35 @@
+.symbol {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: block;
+  overflow: visible;
+}
+
+.support {
+  color: #ef4444;
+}
+
+.load {
+  color: #b45309;
+}
+
+.tie {
+  color: #7c3aed;
+}
+
+.contact {
+  color: #ea580c;
+}
+
+.coupling {
+  color: #059669;
+}
+
+.temperature {
+  color: var(--muted-2);
+}
+
+.interface {
+  color: #0891b2;
+}

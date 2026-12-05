@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
-import type { LoadKind } from "../../store/modelStore";
+import { loadKind, type LoadKind } from "../../store/modelStore";
 import { usePickedFaces } from "../../hooks/usePickedFaces";
 import { useFemModule } from "../../hooks/useFemModule";
 import { loadFigures, loadSummaryText } from "../../lib/groupSummary";
@@ -294,7 +294,7 @@ export function LoadSection({
                 ? planeLoadProblem(group, plane.context.section)
                 : null
             }
-            dotClassName={styles.loadDot}
+            symbol={loadKind(group)}
             editTitle={text.editLoad}
             deleteTitle={text.deleteLoad}
             faces={group.faces}

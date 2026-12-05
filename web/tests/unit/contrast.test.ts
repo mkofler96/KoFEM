@@ -18,6 +18,7 @@ const sheets = {
   tokens: "src/styles/solver-tokens.css",
   panel: "src/components/panel/Panel.module.css",
   tree: "src/components/panel/ModelTree.module.css",
+  symbols: "src/components/panel/BoundarySymbol.module.css",
   study: "src/components/panel/RefinementStudy.module.css",
   chart: "src/components/viewport/StudyChart.module.css",
   start: "src/components/viewport/StartScreen.module.css",
@@ -241,15 +242,15 @@ const pairs: Pair[] = [
     min: 4.5,
   },
   {
-    name: "Model tree eye button",
-    fg: ["tree", ".eye", "color"],
+    name: "Model tree eye and delete buttons",
+    fg: ["tree", ".action", "color"],
     bg: "var(--hover)",
     min: 3,
   },
   {
-    name: "Model tree delete button",
-    fg: ["tree", ".rowDelete", "color"],
-    bg: "var(--hover)",
+    name: "Model tree crossed eye of a hidden row",
+    fg: ["tree", ".eyeOff", "color"],
+    bg: treeSurface,
     min: 3,
   },
   {
@@ -331,5 +332,21 @@ describe("solver contrast (WCAG AA)", () => {
         contrast("var(--muted-2)", `var(${surface})`),
       ).toBeGreaterThanOrEqual(3);
     });
+    // KOF-537: the symbol tells the kind of a boundary row (1.4.11).
+    for (const kind of [
+      "support",
+      "load",
+      "tie",
+      "contact",
+      "coupling",
+      "temperature",
+      "interface",
+    ]) {
+      test(`the ${kind} symbol reaches 3:1 on ${surface}`, () => {
+        expect(
+          contrast(declared("symbols", `.${kind}`, "color"), `var(${surface})`),
+        ).toBeGreaterThanOrEqual(3);
+      });
+    }
   }
 });
