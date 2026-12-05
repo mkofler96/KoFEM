@@ -242,15 +242,15 @@ const pairs: Pair[] = [
     min: 4.5,
   },
   {
-    name: "Model tree eye button",
-    fg: ["tree", ".eye", "color"],
+    name: "Model tree eye and delete buttons",
+    fg: ["tree", ".action", "color"],
     bg: "var(--hover)",
     min: 3,
   },
   {
-    name: "Model tree delete button",
-    fg: ["tree", ".rowDelete", "color"],
-    bg: "var(--hover)",
+    name: "Model tree crossed eye of a hidden row",
+    fg: ["tree", ".eyeOff", "color"],
+    bg: treeSurface,
     min: 3,
   },
   {

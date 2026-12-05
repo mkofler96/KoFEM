@@ -81,6 +81,16 @@ export interface MaterialSlice {
   deleteMaterial(id: number): void;
 }
 
+// A material can go once no body uses it and another one remains.
+export function canDeleteMaterial(
+  s: { materials: Material[]; properties: { materialId: number }[] },
+  id: number,
+): boolean {
+  return (
+    s.materials.length > 1 && !s.properties.some((p) => p.materialId === id)
+  );
+}
+
 export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
   materials: [defaultMaterial()],
   nextMatId: 2,
@@ -107,6 +117,10 @@ export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
 
   deleteMaterial: (id) =>
     set((s) => {
+      if (s.materials.length <= 1)
+        throw new Error("The last material cannot be deleted");
+      if (s.properties.some((p) => p.materialId === id))
+        throw new Error(`Material ${id} is used by a body`);
       s.materials = s.materials.filter((m) => m.id !== id);
     }),
 });

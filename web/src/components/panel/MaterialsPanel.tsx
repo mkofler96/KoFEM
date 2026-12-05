@@ -5,7 +5,10 @@ import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import type { Material } from "../../store/modelStore";
 import { isCadBody } from "../../store/geometrySlice";
-import { pickMaterialColor } from "../../store/materialSlice";
+import {
+  canDeleteMaterial,
+  pickMaterialColor,
+} from "../../store/materialSlice";
 import type { TreeTarget } from "../../store/viewSlice";
 import { useT } from "../../i18n/useLocale";
 import { materialsMessages } from "../../i18n/messages/materials";
@@ -216,7 +219,7 @@ function MaterialForm({
 // and removal once nothing uses it.
 function MaterialDetail({ id }: { id: number }) {
   const mat = useModelStore((s) => s.materials.find((m) => m.id === id));
-  const materialCount = useModelStore((s) => s.materials.length);
+  const deletable = useModelStore((s) => canDeleteMaterial(s, id));
   const properties = useModelStore((s) => s.properties);
   const updateMaterial = useModelStore((s) => s.updateMaterial);
   const deleteMaterial = useModelStore((s) => s.deleteMaterial);
@@ -228,7 +231,6 @@ function MaterialDetail({ id }: { id: number }) {
   const bodies = properties.filter(
     (p) => isCadBody(p) && p.materialId === mat.id,
   );
-  const assigned = properties.some((p) => p.materialId === mat.id);
   return (
     <>
       <MaterialForm
@@ -250,7 +252,7 @@ function MaterialDetail({ id }: { id: number }) {
           </div>
         ))
       )}
-      {materialCount > 1 && !assigned && (
+      {deletable && (
         <button
           className={styles.outlineBtn}
           onClick={() => deleteMaterial(mat.id)}
