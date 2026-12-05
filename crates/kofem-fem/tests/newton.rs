@@ -583,3 +583,83 @@ fn a_prescribed_rigid_motion_converges() {
         }
     }
 }
+
+/// Linear elasticity with a fixed internal force already in place:
+/// `f_int` = K·u + p. A test-only problem whose undeformed state can balance a
+/// load to within the tolerance without being exactly in equilibrium.
+struct Preloaded {
+    stiffness: CsrMatrix,
+    preload: Vec<f64>,
+}
+
+impl NonlinearProblem for Preloaded {
+    fn tangent_pattern(&self) -> CsrMatrix {
+        let mut pattern = self.stiffness.clone();
+        pattern.values_mut().fill(0.0);
+        pattern
+    }
+
+    fn tangent_varies(&self) -> bool {
+        false
+    }
+
+    fn internal_force_and_tangent(
+        &mut self,
+        displacements: &[f64],
+        tangent: &mut CsrMatrix,
+    ) -> Result<Vec<f64>, FemError> {
+        tangent
+            .values_mut()
+            .copy_from_slice(self.stiffness.values());
+        let mut force = self.preload.clone();
+        let mut elastic = vec![0.0; displacements.len()];
+        self.stiffness.mul_vec(displacements, &mut elastic);
+        for (force, elastic) in force.iter_mut().zip(elastic) {
+            *force += elastic;
+        }
+        Ok(force)
+    }
+}
+
+/// An increment that is in balance before its first correction converges in
+/// no iterations, so it has no per-iteration residual; the solution still
+/// reports the out-of-balance force it converged at, not a perfect 0.
+#[test]
+fn an_increment_converged_without_iterating_reports_its_residual() {
+    const OFF_BALANCE: f64 = 1e-11;
+    let mesh = tet_mesh(ElementOrder::Linear);
+    let mut fixed_dofs = Vec::new();
+    let mut forces = vec![0.0; mesh.dof_count()];
+    for (vertex, point) in mesh.vertices().iter().enumerate() {
+        if point[0] == 0.0 {
+            let dof = 3 * vertex as u32;
+            fixed_dofs.extend([dof, dof + 1, dof + 2]);
+        } else if point[0] == SIZE[0] {
+            forces[3 * vertex + 2] = -500.0;
+        }
+    }
+    let preload: Vec<f64> = forces
+        .iter()
+        .map(|force| force * (1.0 - OFF_BALANCE))
+        .collect();
+    let solution = solve_newton(
+        Preloaded {
+            stiffness: assemble_stiffness(&mesh),
+            preload,
+        },
+        DirichletCg::new(&mesh, CG, GS),
+        &mesh,
+        &fixed_dofs,
+        &vec![0.0; fixed_dofs.len()],
+        &forces,
+        settings(1),
+    )
+    .expect("converges");
+    assert_eq!(solution.increments[0].iterations, 0);
+    assert_eq!(solution.increments[0].residuals, Vec::<f64>::new());
+    assert!(
+        (solution.relative_residual / OFF_BALANCE - 1.0).abs() < 1e-3,
+        "relative residual {:e}, expected {OFF_BALANCE:e}",
+        solution.relative_residual
+    );
+}

@@ -604,6 +604,20 @@ export const refusalMessages = defineMessages({
     pt: (body: number, across: string, thickness: string) =>
       `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. O contato não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`,
   },
+  thinWallCheckFailed: {
+    en: (reason: string) =>
+      `The thin-wall check failed, so walls too thin for linear elements are not flagged: ${reason}`,
+    de: (reason: string) =>
+      `Die Prüfung auf dünne Wände ist fehlgeschlagen, daher werden Wände, die für lineare Elemente zu dünn sind, nicht gemeldet: ${reason}`,
+    fr: (reason: string) =>
+      `La vérification des parois minces a échoué : les parois trop minces pour des éléments linéaires ne sont pas signalées : ${reason}`,
+    it: (reason: string) =>
+      `Il controllo delle pareti sottili non è riuscito, quindi le pareti troppo sottili per elementi lineari non vengono segnalate: ${reason}`,
+    es: (reason: string) =>
+      `La comprobación de paredes delgadas ha fallado, así que no se señalan las paredes demasiado delgadas para elementos lineales: ${reason}`,
+    pt: (reason: string) =>
+      `A verificação de paredes finas falhou, por isso as paredes demasiado finas para elementos lineares não são assinaladas: ${reason}`,
+  },
   planeConflict: {
     en: (feature: PlaneConflict) =>
       `A 2D model is solved in its plane alone, so it cannot also have ${{ couplings: "couplings", ties: "ties", contacts: "contacts", temperature: "a temperature change", largeDeformation: "large deformation" }[feature]}. Remove them to solve it in 2D.`,
