@@ -54,13 +54,11 @@
 // shell of the same meridian (kofem_fem::axisymmetric_shell, run on thinShell
 // below by web/tests/integration/nafems-le8-thin-shell.test.mjs).
 //
-// Tolerance: 4 %, set against the refined read-out: −2.4 % at 7.5 mm,
-// −3.4 % at 6 mm and −3.2 % at 5 mm (the page's convergence study). Two
-// effects add up. The facet shell's bending differs from this axisymmetric
-// Love shell by about +2 % on the knuckle and −0.6 % on the end, roughly as
-// t/R (KOF-532). And the plot averages the facets' corner values at D, on a
-// steep flank of the stress, which reads about 1.5 % below a fit through
-// them (patch recovery reads −1.9 % and −1.7 % at 6 and 5 mm; KOF-428).
+// Tolerance: 3 %, set against the converged read-out: refined meshes settle
+// about 1.3 % below the reference (−1.26 % at 3 mm, −1.25 % at 2.5 mm), and
+// every level from 7.5 mm on is within 2 %. What remains is the facet
+// shell's bending, which differs from this axisymmetric Love shell by about
+// +2 % on the knuckle and −0.6 % on the end, roughly as t/R (KOF-532).
 // Coarser meshes measure the knuckle's thickness more than 5e-4 of t off,
 // which the GUI cannot correct.
 
@@ -163,7 +161,7 @@ export default {
   name: "NAFEMS LE8: axisymmetric shell under pressure",
   quantity: "hoop stress at D, outer surface",
   unit: "MPa",
-  tolPct: 4,
+  tolPct: 3,
   figure: { field: "vonMises", view: [-1, -0.6, -0.4], deform: true },
   page: {
     summary:

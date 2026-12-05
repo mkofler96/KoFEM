@@ -192,8 +192,8 @@ pub fn safety_factors(
     Ok(SafetyFactorRows { rows })
 }
 
-/// The plot's averaging from its `method` name (`"none"`, `"mean"` or
-/// `"patch"`), `threshold` and `across_bodies`.
+/// The plot's averaging from its `method` name (`"none"`, `"mean"`,
+/// `"patch"` or `"element"`), `threshold` and `across_bodies`.
 fn averaging(
     method: &str,
     threshold: f64,
@@ -203,9 +203,10 @@ fn averaging(
         "none" => NodalAveraging::None,
         "mean" => NodalAveraging::Mean,
         "patch" => NodalAveraging::PatchRecovery,
+        "element" => NodalAveraging::ByElementType,
         other => {
             return Err(JsError::new(&format!(
-                "nodal averaging is \"none\", \"mean\" or \"patch\", got \"{other}\""
+                "nodal averaging is \"none\", \"mean\", \"patch\" or \"element\", got \"{other}\""
             )))
         }
     };
@@ -367,8 +368,9 @@ pub fn field_peak(
 /// KOF-428). `values` holds each element's own values at its nodes in its node
 /// order, the elements in family order (tetrahedra, then hexahedra, then
 /// triangles); `bodies` each element's body. `method` is "none" (every element
-/// keeps its values), "mean" (the volume-weighted mean) or "patch" (patch
-/// recovery); a node is averaged where its elements differ by no more than
+/// keeps its values), "mean" (the volume-weighted mean), "patch" (patch
+/// recovery) or "element" (the mean for solid elements, patch recovery for
+/// triangles); a node is averaged where its elements differ by no more than
 /// `threshold` (0 to 1) of the field's range, across bodies only when
 /// `across_bodies`. The mesh arrays are those of [`nodal_percentiles`].
 ///

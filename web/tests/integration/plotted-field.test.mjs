@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The plotted stress fields at each element node, averaged at the nodes by
-// the Rust module (elementNodalField, KOF-506, KOF-532, KOF-428): by default
-// the mean of the elements at a node, weighted by element volume (the corner
+// the Rust module (elementNodalField, KOF-506, KOF-532, KOF-428): by the
+// mean of the elements at a node, weighted by element volume (the corner
 // tetrahedron of a 4- or 10-node tetrahedron, six tetrahedra for a
 // hexahedron, area times thickness for a shell facet), as the safety factor
 // and the percentiles weigh them; by patch recovery, which takes that mean
-// where the samples are too few for a fit; or not at all, with a threshold
-// and within bodies when asked. The colours, the legend, the probes and the hand check read this
-// one field.
+// where the samples are too few for a fit; by element type, the default, the
+// mean for solid elements and patch recovery for triangles; or not at all,
+// with a threshold and within bodies when asked. The colours, the legend, the
+// probes and the hand check read this one field.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
@@ -17,6 +18,7 @@ import {
   computeResultRange,
   DEFAULT_AVERAGING,
   elementNodeVonMises,
+  extremeNode,
   nodeExtremes,
   plottedField,
 } from "../../src/lib/resultField.ts";
@@ -25,6 +27,7 @@ import { readProbes } from "../../src/lib/resultProbe.ts";
 import { safetyFactors } from "../../src/lib/safetyFactor.ts";
 import { buildFromRecipe } from "../../../examples/validation/lib/pipeline.mjs";
 import plateWithHole from "../../../examples/validation/cases/plate-with-hole.mjs";
+import plateWithHoleShell from "../../../examples/validation/cases/plate-with-hole-shell.mjs";
 
 beforeAll(async () => {
   await loadFem();
@@ -264,6 +267,53 @@ describe("a quadratic-tetrahedron example", () => {
       );
       expect(range.max).toBeCloseTo(row.maxVonMises, 9);
     }
+  });
+});
+
+describe("the default averaging, by element type", () => {
+  const vonMisesBy = (build, method) =>
+    plottedField(
+      build.result,
+      "Von Mises stress",
+      build.nodes,
+      build.elements,
+      build.properties,
+      "top",
+      { ...DEFAULT_AVERAGING, method },
+    ).elementValues;
+
+  test("reads solid elements by the mean @pipeline", async () => {
+    const build = await buildFromRecipe(
+      "plate-with-hole",
+      plateWithHole.recipe,
+    );
+    expect(vonMisesBy(build, "element")).toEqual(vonMisesBy(build, "mean"));
+  });
+
+  test("reads shell triangles by patch recovery, so the hole's peak stays on the symmetry line @pipeline", async () => {
+    const build = await buildFromRecipe(
+      "plate-with-hole-shell",
+      plateWithHoleShell.recipe,
+    );
+    const element = vonMisesBy(build, "element");
+    expect(element).toEqual(vonMisesBy(build, "patch"));
+    // The mean of the triangles' corner values alternates along the hole's
+    // free edge with the number of triangles at each node, and its max lands
+    // one node off the line x = 0 where Kirsch's peak is.
+    const field = plottedField(
+      build.result,
+      "Von Mises stress",
+      build.nodes,
+      build.elements,
+      build.properties,
+      "top",
+      DEFAULT_AVERAGING,
+    );
+    const peak = extremeNode(
+      nodeExtremes(field, build.nodes, build.elements, "max"),
+      "max",
+    );
+    expect(build.nodes[peak].x).toBeCloseTo(0, 9);
   });
 });
 

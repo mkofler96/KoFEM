@@ -3,7 +3,9 @@
 
 // How Results takes an element field to its nodes (KOF-428); the threshold
 // is a share of the range from 0 to 1 (kofem_fem::AveragingOptions).
-export const AVERAGING_METHODS = ["mean", "patch", "none"] as const;
+// "element" takes the mean for solid elements and patch recovery for
+// triangles (kofem_fem::NodalAveraging::ByElementType).
+export const AVERAGING_METHODS = ["element", "mean", "patch", "none"] as const;
 export type AveragingMethod = (typeof AVERAGING_METHODS)[number];
 export interface ResultAveraging {
   method: AveragingMethod;
@@ -11,7 +13,7 @@ export interface ResultAveraging {
   acrossBodies: boolean;
 }
 export const DEFAULT_AVERAGING: ResultAveraging = {
-  method: "mean",
+  method: "element",
   threshold: 1,
   acrossBodies: true,
 };

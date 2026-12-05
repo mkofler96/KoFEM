@@ -67,8 +67,6 @@ export default {
         <p>KoFEM reads ${pct(row.errPct)} from the thin-shell value. Its
         facets track that solution to 0.7&nbsp;% along the knuckle; D sits on
         a steep flank of the stress, so the value there converges slowly and
-        not monotonically. The plot averages the corner values of the facets
-        that meet at D, which on that flank reads about 1.5&nbsp;% lower than
-        a fit through them would.</p>`,
+        not monotonically.</p>`,
   references: [REF.nafems, REF.timoshenkoGoodier, REF.felippa2003],
 };

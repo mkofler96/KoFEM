@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! An element field at the nodes, as the result is plotted (KOF-532,
-//! KOF-428): the volume-weighted mean, each element's own values, or
-//! superconvergent patch recovery (Zienkiewicz and Zhu, "The superconvergent
+//! KOF-428): the volume-weighted mean, each element's own values,
+//! superconvergent patch recovery, or each kind of element by the one of the
+//! two that reads it best ([`NodalAveraging::ByElementType`]). Patch recovery
+//! follows Zienkiewicz and Zhu ("The superconvergent
 //! patch recovery and a posteriori error estimates", IJNME 33, 1992, not
 //! openly available; described openly in Guo and Zhang, "Recovery techniques
 //! for finite element methods", 2024, <https://arxiv.org/abs/2412.03787>,
@@ -124,6 +126,28 @@ pub enum NodalAveraging {
     Mean,
     /// Superconvergent patch recovery, as [`nodal_recovery_corners`].
     PatchRecovery,
+    /// Each group of elements at a node by the method that reads its kind
+    /// best: solid elements by the mean, triangles (shell facets, a 2D
+    /// model's plane triangles) by patch recovery. A triangle's corner value
+    /// on a free edge is an extrapolation of its linear stress that differs
+    /// from its neighbours' by the element's own error, and a free edge's
+    /// nodes alternate between one or two triangles and three or four, so a
+    /// mean there alternates with them; a fit through the triangles' samples
+    /// does not. A linear tetrahedron's stress is constant, and a fit through
+    /// those constants, extrapolated to a free surface, overshoots a peak
+    /// that their mean does not.
+    ByElementType,
+}
+
+impl NodalAveraging {
+    /// Whether a group of elements of `kind` takes patch recovery.
+    fn patches(self, kind: Kind) -> bool {
+        match self {
+            Self::None | Self::Mean => false,
+            Self::PatchRecovery => true,
+            Self::ByElementType => kind == Kind::Triangle,
+        }
+    }
 }
 
 /// The averaging of [`element_nodal_field`].
@@ -176,7 +200,9 @@ pub fn element_nodal_field(
     }
     let ranges = body_ranges(&model, &offsets, values);
     let samples = match options.method {
-        NodalAveraging::PatchRecovery => corner_samples(&model, &offsets, values),
+        NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => {
+            corner_samples(&model, &offsets, values)
+        }
         NodalAveraging::None | NodalAveraging::Mean => Vec::new(),
     };
     for node in 0..model.at_node.len() {
@@ -207,7 +233,9 @@ pub fn element_nodal_field(
             }
             let value = match options.method {
                 NodalAveraging::Mean => model.group_mean(id, &members, &at),
-                NodalAveraging::PatchRecovery => model.recovered(id, &region, &samples, &at),
+                NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => {
+                    model.recovered(id, &region, &samples, &at, options.method)
+                }
                 NodalAveraging::None => unreachable!("an unaveraged field returned above"),
             };
             for &element in &members {
@@ -793,7 +821,13 @@ impl<'a> Model<'a> {
                     return f64::NAN;
                 }
                 let id = node_id(node);
-                self.recovered(id, &self.groups_at(id), samples, &at)
+                self.recovered(
+                    id,
+                    &self.groups_at(id),
+                    samples,
+                    &at,
+                    NodalAveraging::PatchRecovery,
+                )
             })
             .collect()
     }
@@ -806,11 +840,18 @@ impl<'a> Model<'a> {
         groups: &[(Kind, Vec<usize>)],
         samples: &[Vec<([f64; 3], f64)>],
         at: &impl Fn(usize, usize) -> f64,
+        method: NodalAveraging,
     ) -> f64 {
         let origin = self.point(node);
         let mut sum = 0.0;
         let mut weight = 0.0;
         for (kind, group) in groups {
+            if !method.patches(*kind) {
+                let share = self.volume_of(group);
+                sum += share * self.group_mean(node, group, at);
+                weight += share;
+                continue;
+            }
             let axes = self.axes(*kind, group);
             let mut patch = self.first_patch(node, *kind, group);
             let value = loop {

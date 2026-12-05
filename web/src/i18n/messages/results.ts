@@ -492,6 +492,14 @@ export const resultsMessages = defineMessages({
     es: "Promedio en nodos",
     pt: "Média nos nós",
   },
+  averagingByElement: {
+    en: "By element type",
+    de: "Nach Elementtyp",
+    fr: "Selon le type d'élément",
+    it: "Per tipo di elemento",
+    es: "Según el tipo de elemento",
+    pt: "Por tipo de elemento",
+  },
   averagingPatch: {
     en: "Patch recovery",
     de: "Patch-Recovery",

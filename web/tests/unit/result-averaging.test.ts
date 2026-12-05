@@ -17,9 +17,9 @@ describe("setResultAveraging", () => {
     useModelStore.getState().setResultAveraging(DEFAULT_AVERAGING);
   });
 
-  test("starts at the mean everywhere, across bodies", () => {
+  test("starts by element type (the mean for solids, patch recovery for triangles), across bodies", () => {
     expect(useModelStore.getState().resultAveraging).toEqual({
-      method: "mean",
+      method: "element",
       threshold: 1,
       acrossBodies: true,
     });

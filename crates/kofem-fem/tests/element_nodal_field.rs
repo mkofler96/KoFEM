@@ -170,6 +170,160 @@ fn patch_recovery_across_bodies_without_a_threshold_is_the_recovered_nodal_field
     assert_all_close(&field, &expected);
 }
 
+/// The tetrahedra of [`mesh`] and, in the plane z = 0 on the side x, y ≤ 0, a
+/// 2 × 2 grid of unit shell squares, each split into two triangles: points 5
+/// to 12 with node 0 as the grid's corner (0, 0), the one node the shells
+/// share with the tetrahedra.
+const MIXED_POINTS: [f64; 39] = [
+    0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -2.0, //
+    -1.0, 0.0, 0.0, -2.0, 0.0, 0.0, 0.0, -1.0, 0.0, -1.0, -1.0, 0.0, -2.0, -1.0, 0.0, //
+    0.0, -2.0, 0.0, -1.0, -2.0, 0.0, -2.0, -2.0, 0.0,
+];
+/// The grid's nodes by row (y = 0, −1, −2) and column (x = 0, −1, −2).
+const GRID: [[u32; 3]; 3] = [[0, 5, 6], [7, 8, 9], [10, 11, 12]];
+const SHELL_THICKNESS: f64 = 0.1;
+
+fn grid_triangles() -> Vec<u32> {
+    let mut triangles = Vec::new();
+    for row in 0..2 {
+        for column in 0..2 {
+            let [near, far] = [GRID[row][column], GRID[row][column + 1]];
+            let [below, diagonal] = [GRID[row + 1][column], GRID[row + 1][column + 1]];
+            triangles.extend([near, far, diagonal, near, diagonal, below]);
+        }
+    }
+    triangles
+}
+
+/// Each triangle's own values at its corners: a field that varies over the
+/// grid, offset per triangle so that the elements at a node disagree.
+fn grid_values(triangles: &[u32]) -> Vec<f64> {
+    triangles
+        .iter()
+        .enumerate()
+        .map(|(at, &node)| {
+            let [across, along] = [
+                MIXED_POINTS[3 * node as usize],
+                MIXED_POINTS[3 * node as usize + 1],
+            ];
+            #[expect(clippy::cast_precision_loss, reason = "eight triangles")]
+            let offset = 0.3 * (at / 3) as f64;
+            5.0 + 2.0 * across - 3.0 * along + across * along + offset
+        })
+        .collect()
+}
+
+fn mixed_mesh<'a>(
+    tets: &'a [u32],
+    triangles: &'a [u32],
+    thicknesses: &'a [f64],
+) -> ElementMesh<'a> {
+    ElementMesh {
+        points: &MIXED_POINTS,
+        tets,
+        tet_nodes: 4,
+        hexes: &[],
+        shell_triangles: triangles,
+        shell_thicknesses: thicknesses,
+    }
+}
+
+#[test]
+fn by_element_type_averages_solid_elements_by_the_mean() {
+    let mean = element_nodal_field(
+        &mesh(),
+        &[0, 0],
+        &VALUES,
+        options(NodalAveraging::Mean, 1.0, true),
+    )
+    .unwrap();
+    let by_type = element_nodal_field(
+        &mesh(),
+        &[0, 0],
+        &VALUES,
+        options(NodalAveraging::ByElementType, 1.0, true),
+    )
+    .unwrap();
+    assert_all_close(&by_type, &mean);
+}
+
+#[test]
+fn by_element_type_recovers_triangles_by_patch_recovery() {
+    let triangles = grid_triangles();
+    let thicknesses = [SHELL_THICKNESS; 8];
+    let shells = mixed_mesh(&[], &triangles, &thicknesses);
+    let values = grid_values(&triangles);
+    let field = |method| {
+        element_nodal_field(&shells, &[0; 8], &values, options(method, 1.0, true)).unwrap()
+    };
+    let patch = field(NodalAveraging::PatchRecovery);
+    let mean = field(NodalAveraging::Mean);
+    assert!(
+        patch
+            .iter()
+            .zip(&mean)
+            .any(|(recovered, averaged)| (recovered - averaged).abs() > 1e-6),
+        "the grid's field must tell patch recovery from the mean"
+    );
+    assert_all_close(&field(NodalAveraging::ByElementType), &patch);
+}
+
+#[test]
+fn by_element_type_weighs_the_solid_mean_and_the_shell_patch_by_volume_where_they_meet() {
+    let triangles = grid_triangles();
+    let thicknesses = [SHELL_THICKNESS; 8];
+    let shell_values = grid_values(&triangles);
+    let shell_patch = element_nodal_field(
+        &mixed_mesh(&[], &triangles, &thicknesses),
+        &[0; 8],
+        &shell_values,
+        options(NodalAveraging::PatchRecovery, 1.0, true),
+    )
+    .unwrap();
+    let values: Vec<f64> = VALUES.iter().chain(&shell_values).copied().collect();
+    let field = element_nodal_field(
+        &mixed_mesh(&TETS, &triangles, &thicknesses),
+        &[0; 10],
+        &values,
+        options(NodalAveraging::ByElementType, 1.0, true),
+    )
+    .unwrap();
+    // Away from node 0 each kind keeps its own method: the tetrahedra's mean
+    // of the tetrahedra-only test, the triangles' patch recovery.
+    let solid_mean = element_nodal_field(
+        &mesh(),
+        &[0, 0],
+        &VALUES,
+        options(NodalAveraging::Mean, 1.0, true),
+    )
+    .unwrap();
+    for (at, &node) in TETS.iter().enumerate() {
+        if node != 0 {
+            assert_close(field[at], solid_mean[at]);
+        }
+    }
+    for (at, &node) in triangles.iter().enumerate() {
+        if node != 0 {
+            assert_close(field[TETS.len() + at], shell_patch[at]);
+        }
+    }
+    // At node 0 both tetrahedra read 10 (volumes 1/6 and 2/6); the shell
+    // triangles there weigh their area, 1/2 each, times the thickness.
+    let facets_at_node_0 = triangles
+        .chunks(3)
+        .filter(|facet| facet.contains(&0))
+        .count();
+    #[expect(clippy::cast_precision_loss, reason = "two triangles")]
+    let shell_volume = facets_at_node_0 as f64 * 0.5 * SHELL_THICKNESS;
+    let recovered_at_node_0 = shell_patch[triangles.iter().position(|&node| node == 0).unwrap()];
+    let expected = (0.5 * 10.0 + shell_volume * recovered_at_node_0) / (0.5 + shell_volume);
+    for (at, &node) in TETS.iter().chain(&triangles).enumerate() {
+        if node == 0 {
+            assert_close(field[at], expected);
+        }
+    }
+}
+
 /// The message of a statistics input error; none for any other outcome.
 fn refusal(result: Result<Vec<f64>, FemError>) -> Option<String> {
     match result {

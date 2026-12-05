@@ -20,6 +20,7 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
   const [draft, setDraft] = useState<string | null>(null);
   const typed = draft ?? String(Math.round(averaging.threshold * 1000) / 10);
   const label: Record<AveragingMethod, string> = {
+    element: text.averagingByElement,
     patch: text.averagingPatch,
     mean: text.averagingMean,
     none: text.averagingNone,
