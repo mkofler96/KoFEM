@@ -122,27 +122,34 @@ export default {
       2D plane-stress model.</p>
 
     <h2 id="averaging">From element samples to a contour</h2>
-    <p>The plotted von Mises field averages the <em>scalar samples</em>
-      of elements touching each node ${tex("a")}:</p>
-    ${equation("σ_{\\mathrm{vm},a}^{\\mathrm{avg}} = \\frac{\\sum_{e∋a} w_e σ_{\\mathrm{vm},e}}{\\sum_{e∋a} w_e}.", "A displayed node takes the weighted mean of the von Mises samples of elements sharing that node")}
-    <p>${tex("e")} indexes adjacent elements and ${tex("w_e")} is their
-      averaging weight: the volume of every solid element, and area times
-      thickness for shell facets and 2D triangles.
-      <a href="/theory/results/nodal-and-element-results/">Nodal and element results</a>
-      explains why stress needs this step at all, and what averaging can hide
-      at a peak.</p>
-    ${figure("stress-averaging", "Four elements share a node: one at 100 MPa and three at 150 MPa. Equal weights give the same 137.5 MPa as the volume-weighted example below. The contour interpolates the averaged nodal values and hides the jump between elements.")}
-    <p>For two tetrahedra of volumes 1 and 3 mm³ with samples 100 and
-      150 MPa, a shared node receives ${tex("(1 × 100 + 3 × 150)/4")}, or
-      <strong>137.5 MPa</strong>. This is an average of equivalent stresses,
-      not von Mises computed from an averaged tensor. Equal-volume uniaxial
-      tensors of +100 and −100 MPa would average to zero stress, but their
-      scalar von Mises values average to 100 MPa.</p>
-    <p>The averaging traverses shared node IDs without a material/body filter;
-      it can smooth a real jump across a material interface when those nodes
-      are shared. Coincident but distinct nodes do not average together.
-      Smoothing can hide element jumps and reduce a local peak. It provides
-      no error estimate.</p>
+    <p>Neighbouring elements disagree at the node they share. The simplest
+      way to settle that is a weighted average of their samples:</p>
+    ${figure("stress-averaging", "Four elements share a node: one at 100 MPa and three at 150 MPa. An average with equal weights gives the node 137.5 MPa, and the contour interpolates the nodal values, hiding the jump between elements.")}
+    <p>KoFEM fits instead of averaging: each node takes a least-squares fit,
+      linear in position, to the samples of the elements around it, weighted
+      by their volume (area times thickness for shell facets and 2D
+      triangles), and evaluates it at the node.
+      <a href="/theory/results/nodal-and-element-results/#kofem">Nodal and element results</a>
+      describes this patch recovery, explains why stress needs this step at
+      all, and what it can hide at a peak.</p>
+    <p>The von Mises field is fitted through the stress tensor, not through
+      the per-element von Mises values. Each element enters with its stress
+      tensor at its centroid, each component is fitted, and the von Mises
+      stress is taken of the fitted tensor at the node:</p>
+    ${equation("σ_{\\mathrm{vm},a} = σ_{\\mathrm{vm}}(σ_{a}^{\\mathrm{fit}}).", "The plotted von Mises stress at node a is the von Mises stress of the tensor fitted at that node")}
+    <p>The difference matters where the stress changes sign. Two equal
+      elements carrying uniaxial tensors of +100 and −100 MPa have von Mises
+      values of 100 MPa each; any combination of those values gives their
+      shared node 100 MPa, while the fitted tensor there is zero, and so is
+      its von Mises stress. A fit to von Mises values, which follow
+      ${tex("|σ|")} rather than ${tex("σ")}, can also be extrapolated below
+      zero at a surface next to a neutral plane; a von Mises stress of the
+      fitted tensor cannot.</p>
+    <p>A patch follows shared node IDs without a material/body filter; it
+      can smooth a real jump across a material interface when those nodes are
+      shared. Coincident but distinct nodes are not fitted together. Smoothing
+      can hide element jumps and reduce a local peak. It provides no error
+      estimate.</p>
     <p>The result summary and automatic legend range use extrema of this
       nodal field over all model nodes, including interior nodes. The viewport
       draws boundary faces, splits quads into triangles and assigns each

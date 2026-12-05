@@ -17,8 +17,8 @@ cd web && bun run validate:report
 | Bar under end pressure | tip displacement u | -4.7380e-3 mm | u = −p·L / E | -0.50% | 2% | ✅ |
 | Cantilever beam under tip load | tip deflection δ | -1.9040 mm | −P·L³ / (3·E·I) | -0.04% | 1% | ✅ |
 | Square beam under torsion | angle of twist θ | 8.8561e-4 rad | θ = T·L / (G·K) | +0.74% | 5% | ✅ |
-| Plate with a hole | stress-concentration factor Kt | 3.1871 | Howland's Kt for 2a/W = 0.2 | +1.50% | 3% | ✅ |
-| Plate with a hole (shells) | stress-concentration factor Kt | 3.1473 | Howland's Kt for 2a/W = 0.2 | +0.23% | 8% | ✅ |
+| Plate with a hole | stress-concentration factor Kt | 3.1878 | Howland's Kt for 2a/W = 0.2 | +1.52% | 3% | ✅ |
+| Plate with a hole (shells) | stress-concentration factor Kt | 3.1486 | Howland's Kt for 2a/W = 0.2 | +0.27% | 8% | ✅ |
 | Hollow shaft under torsion | angle of twist θ | 1.4774e-3 rad | θ = T·L / (G·J) | +1.97% | 5% | ✅ |
 | Cook's membrane | loaded-edge deflection | 23.936 mm | converged plane-stress value | -0.10% | 1% | ✅ |
 | Cook's membrane, nearly incompressible | top-corner deflection | 8.0474 mm | converged plane-strain value | -0.34% | 1% | ✅ |

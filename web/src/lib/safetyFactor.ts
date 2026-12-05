@@ -4,7 +4,10 @@
 // The safety factor against yield (KOF-496), computed by the Rust module
 // (crates/kofem-fem/src/safety_factor.rs), which must be loaded first.
 
-import { safetyFactors as rustSafetyFactors } from "../wasm/fem/kofem_wasm.js";
+import {
+  safetyFactors as rustSafetyFactors,
+  safetyFactorsFromStress,
+} from "../wasm/fem/kofem_wasm.js";
 import type {
   Element,
   Material,
@@ -12,7 +15,8 @@ import type {
   Property,
   SolveRun,
 } from "../store/modelStore";
-import { packElements } from "./resultStatistics";
+import type { SolverResult } from "../store/resultsSlice";
+import { packElements, packStressTensors } from "./resultStatistics";
 import { elementBodyName } from "./regions";
 
 export const SAFETY_PERCENTILE = 0.99;
@@ -40,22 +44,18 @@ function materialIdOf(propertyId: number, properties: Property[]): number {
 }
 
 /**
- * The safety factors of a result, from its von Mises stress per element (in
- * element order): one over the whole model of one material, else one per
- * body whose material has a yield strength. Empty when no material in use
- * has one.
+ * The safety factors of a result, from its von Mises stress as it is plotted
+ * (nodeVonMisesField): one over the whole model of one material, else one
+ * per body whose material has a yield strength. Empty when no material in
+ * use has one.
  */
 export function safetyFactors(
-  vonMises: Float64Array,
+  result: Pick<SolverResult, "stress" | "vonMises">,
   nodes: Node[],
   elements: Element[],
   properties: Property[],
   materials: Material[],
 ): SafetyFactorRow[] {
-  if (vonMises.length !== elements.length)
-    throw new Error(
-      `The von Mises result carries ${vonMises.length} values for ${elements.length} elements: it belongs to a different mesh`,
-    );
   const bodies = [...new Set(elements.map((e) => e.propertyId))].sort(
     (a, b) => a - b,
   );
@@ -65,25 +65,52 @@ export function safetyFactors(
   );
   const packed = packElements(nodes, elements, properties);
   const order = packed.familyOrder;
-  const rows = rustSafetyFactors(
+  const elementBodies = Uint32Array.from(order, (e) => {
+    const index = bodyIndex.get(elements[e].propertyId);
+    if (index === undefined)
+      throw new Error(`Element ${elements[e].id} has no body`);
+    return index;
+  });
+  const bodyMaterials = Uint32Array.from(bodies, (id) =>
+    materialIdOf(id, properties),
+  );
+  const yieldMaterials = Uint32Array.from(withYield, (m) => m.id);
+  const yieldStrengths = Float64Array.from(withYield, (m) => m.yield);
+  const mesh = [
     packed.points,
     packed.tets,
     packed.tetNodes,
     packed.hexes,
     packed.shells,
     packed.thicknesses,
-    Float64Array.from(order, (e) => vonMises[e]),
-    Uint32Array.from(order, (e) => {
-      const index = bodyIndex.get(elements[e].propertyId);
-      if (index === undefined)
-        throw new Error(`Element ${elements[e].id} has no body`);
-      return index;
-    }),
-    Uint32Array.from(bodies, (id) => materialIdOf(id, properties)),
-    Uint32Array.from(withYield, (m) => m.id),
-    Float64Array.from(withYield, (m) => m.yield),
-    SAFETY_PERCENTILE,
-  );
+  ] as const;
+  const rows = result.stress
+    ? (() => {
+        const { tensors, surfaces } = packStressTensors(
+          result.stress,
+          elements,
+          order,
+        );
+        return safetyFactorsFromStress(
+          ...mesh,
+          tensors,
+          surfaces,
+          elementBodies,
+          bodyMaterials,
+          yieldMaterials,
+          yieldStrengths,
+          SAFETY_PERCENTILE,
+        );
+      })()
+    : rustSafetyFactors(
+        ...mesh,
+        savedVonMises(result.vonMises, elements, order),
+        elementBodies,
+        bodyMaterials,
+        yieldMaterials,
+        yieldStrengths,
+        SAFETY_PERCENTILE,
+      );
   try {
     const bodyOfRow = rows.bodies;
     const materialIds = rows.materials;
@@ -105,6 +132,22 @@ export function safetyFactors(
   } finally {
     rows.free();
   }
+}
+
+// A result saved before it carried stress tensors (KOF-447): its von Mises
+// stress per element, in family order, as nodeVonMisesField recovers it.
+function savedVonMises(
+  vonMises: Float64Array | undefined,
+  elements: Element[],
+  order: readonly number[],
+): Float64Array {
+  if (vonMises === undefined)
+    throw new Error("The result carries no stress to take a safety factor of");
+  if (vonMises.length !== elements.length)
+    throw new Error(
+      `The von Mises result carries ${vonMises.length} values for ${elements.length} elements: it belongs to a different mesh`,
+    );
+  return Float64Array.from(order, (e) => vonMises[e]);
 }
 
 /**

@@ -56,6 +56,7 @@ import {
   hasShellBodies,
   isPlaneRecipe,
   modelSize,
+  readoutQuantity,
   resolveFaceAt,
   validateRecipe,
 } from "./recipe.mjs";
@@ -689,7 +690,8 @@ export async function buildFromRecipe(
   });
 
   const handCheck = {
-    quantity: ro.quantity,
+    quantityKey: ro.quantityKey,
+    quantity: readoutQuantity(ro),
     formula: ro.formula,
     reference: ro.reference,
     unit: ro.probe.unit,
@@ -1390,8 +1392,10 @@ export function evaluateProbe(probe, model) {
       throw new Error(`probe: ${reading.reason}`);
     value = reading.value;
   } else if (spec.kind === "stress") {
+    if (!result.stress)
+      throw new Error("probe: the solve returned no stress tensors");
     const nodal = nodeVonMisesField(
-      { displacements: result.displacements, vonMises: result.vonMises },
+      result,
       nodes,
       model.elements,
       model.properties,
@@ -1406,13 +1410,13 @@ export function evaluateProbe(probe, model) {
   return probe.divideBy !== undefined ? value / probe.divideBy : value;
 }
 
-/** The nodal von Mises field of a build, averaged as the app averages it. */
+/** The nodal von Mises field of a build, recovered as the app recovers it. */
 export function nodalVonMises(build) {
+  // A fresh solve carries stress tensors; only a saved file may lack them.
+  if (!build.result.stress)
+    throw new Error(`${build.id}: the solve returned no stress tensors`);
   const nodal = nodeVonMisesField(
-    {
-      displacements: build.result.displacements,
-      vonMises: build.result.vonMises,
-    },
+    build.result,
     build.nodes,
     build.elements,
     build.properties,

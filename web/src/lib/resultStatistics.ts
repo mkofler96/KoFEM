@@ -12,6 +12,7 @@ import {
   PeakConditions,
 } from "../wasm/fem/kofem_wasm.js";
 import type { Element, Node, Property } from "../store/modelStore";
+import { cornerCount, type ElementStress } from "./stressFields";
 import type { PickGeometry } from "./facePick";
 import { tr } from "../i18n/useLocale";
 import { resultsMessages } from "../i18n/messages/results";
@@ -90,6 +91,42 @@ export function packElements(
     thicknesses: Float64Array.from(thicknesses),
     familyOrder: [...tetOrder, ...hexOrder, ...shellOrder],
   };
+}
+
+/**
+ * A result's stress tensors as the Rust module recovers von Mises from them
+ * (nodalVonMises): six values per element corner, the elements in family
+ * order, one surface after another. A model without shells holds the same
+ * tensors on every surface and passes them once; one with shells passes its
+ * top and bottom, the two a facet's von Mises stress is the worse of.
+ */
+export function packStressTensors(
+  stress: ElementStress,
+  elements: Element[],
+  familyOrder: readonly number[],
+): { tensors: Float64Array; surfaces: number } {
+  const offsets: number[] = [];
+  let corners = 0;
+  for (const element of elements) {
+    offsets.push(6 * corners);
+    corners += cornerCount(element);
+  }
+  const surfaces =
+    stress.top === stress.bottom ? [stress.top] : [stress.top, stress.bottom];
+  for (const tensors of surfaces)
+    if (tensors.length !== 6 * corners)
+      throw new Error(
+        `the stress result carries ${tensors.length / 6} element corners for a mesh of ${corners} — the result is stale or belongs to a different mesh`,
+      );
+  const packed = new Float64Array(6 * corners * surfaces.length);
+  let at = 0;
+  for (const tensors of surfaces)
+    for (const e of familyOrder) {
+      const length = 6 * cornerCount(elements[e]);
+      packed.set(tensors.subarray(offsets[e], offsets[e] + length), at);
+      at += length;
+    }
+  return { tensors: packed, surfaces: surfaces.length };
 }
 
 /**

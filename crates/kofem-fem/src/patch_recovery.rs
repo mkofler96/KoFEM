@@ -96,12 +96,8 @@ pub fn nodal_recovery_corners(
     values: &[f64],
 ) -> Result<Vec<f64>, FemError> {
     let model = Model::new(elements)?;
-    let mut offsets = Vec::with_capacity(model.elements.len());
-    let mut corners = 0;
-    for element in &model.elements {
-        offsets.push(corners);
-        corners += element.nodes.len();
-    }
+    let offsets = model.corner_offsets();
+    let corners = model.corner_count();
     if values.len() != corners {
         return Err(invalid(format!(
             "{} values for {corners} element nodes",
@@ -109,40 +105,85 @@ pub fn nodal_recovery_corners(
         )));
     }
     check_finite("element node", values)?;
-    let samples: Vec<Vec<([f64; 3], f64)>> = model
-        .elements
-        .iter()
-        .zip(&offsets)
-        .map(|(element, &offset)| {
-            let nodes = &values[offset..offset + element.nodes.len()];
-            // A constant field is most accurate as itself at the centroid,
-            // the superconvergent point of a constant-strain element.
-            if nodes
-                .iter()
-                .all(|&value| value.to_bits() == nodes[0].to_bits())
-            {
-                return vec![(element.centroid, nodes[0])];
-            }
-            Model::rule(element)
-                .into_iter()
-                .map(|weights| {
-                    let corners = weights.len();
-                    let at = [0, 1, 2].map(|axis| {
-                        (0..corners)
-                            .map(|corner| {
-                                weights[corner] * model.point(element.nodes[corner])[axis]
-                            })
-                            .sum()
-                    });
-                    let value = (0..corners)
-                        .map(|corner| weights[corner] * nodes[corner])
-                        .sum();
-                    (at, value)
-                })
-                .collect()
-        })
-        .collect();
-    Ok(model.recover(&samples, |element, k| values[offsets[element] + k]))
+    Ok(model.recover_corners(&offsets, values))
+}
+
+/// The von Mises stress at the nodes, as the result is plotted: each
+/// element's stress tensor at its centroid, the mean of its vertex tensors,
+/// fitted component by component as [`nodal_recovery`] fits one value per
+/// element, and the von Mises stress taken of the recovered tensor. Von Mises
+/// is a non-negative, non-linear function of the components, so a fit to its
+/// own values undershoots where the stress passes through zero and returns
+/// stresses no state has; the components are what patch recovery fits
+/// (Zienkiewicz and Zhu, 1992, as in the module notes). The centroid is
+/// where an element's stress is most accurate: a linear shell triangle's
+/// corner stresses are extrapolated and scatter about it.
+///
+/// `surfaces` holds one or more sets of corner tensors, six values each
+/// (σxx, σyy, σzz, τxy, τyz, τzx) per element node, in the order of
+/// [`nodal_recovery_corners`]: a model with shells passes its top and bottom
+/// surfaces, and a node takes the worse of them, as a facet's own von Mises
+/// stress does.
+///
+/// # Errors
+/// As [`nodal_recovery_corners`], with no surface, or a surface whose tensor
+/// count differs from the elements' node count.
+pub fn nodal_von_mises(
+    elements: &ElementMesh<'_>,
+    surfaces: &[&[f64]],
+) -> Result<Vec<f64>, FemError> {
+    if surfaces.is_empty() {
+        return Err(invalid("no surface of stress tensors given".to_string()));
+    }
+    let model = Model::new(elements)?;
+    let offsets = model.corner_offsets();
+    let corners = model.corner_count();
+    let mut worst = vec![0.0_f64; model.at_node.len()];
+    for tensors in surfaces {
+        if tensors.len() != 6 * corners {
+            return Err(invalid(format!(
+                "{} values of stress tensors for {corners} element nodes, six each",
+                tensors.len()
+            )));
+        }
+        check_finite("stress tensor", tensors)?;
+        let recovered: Vec<Vec<f64>> = (0..6)
+            .map(|index| {
+                let samples: Vec<Vec<([f64; 3], f64)>> = model
+                    .elements
+                    .iter()
+                    .zip(&offsets)
+                    .map(|(element, &offset)| {
+                        // The vertices, as the centroid is taken: a
+                        // quadratic tetrahedron's first four nodes.
+                        let vertices = if element.nodes.len() == 10 {
+                            4
+                        } else {
+                            element.nodes.len()
+                        };
+                        let mean = (offset..offset + vertices)
+                            .map(|corner| tensors[6 * corner + index])
+                            .sum::<f64>()
+                            / crate::count::count_as_f64(vertices);
+                        vec![(element.centroid, mean)]
+                    })
+                    .collect();
+                model.recover(&samples, |element, _| samples[element][0].1)
+            })
+            .collect();
+        for (node, worst) in worst.iter_mut().enumerate() {
+            let tensor: [f64; 6] = std::array::from_fn(|index| recovered[index][node]);
+            *worst = worst.max(von_mises(tensor));
+        }
+    }
+    Ok(worst)
+}
+
+/// The von Mises stress of `[σxx, σyy, σzz, τxy, τyz, τzx]`.
+fn von_mises([xx, yy, zz, xy, yz, zx]: [f64; 6]) -> f64 {
+    (0.5 * ((xx - yy).powi(2) + (yy - zz).powi(2) + (zz - xx).powi(2))
+        + 3.0 * (xy * xy + yz * yz + zx * zx))
+        .sqrt()
 }
 
 /// Solid elements or triangles: the two kinds of group at a node.
@@ -558,6 +599,65 @@ impl<'a> Model<'a> {
 
     /// Every node's recovered value, from each element's `samples` (where,
     /// what) and `at(element, k)` its value at its k-th node.
+    /// Where each element's node values start in a list of them, the
+    /// elements in family order.
+    fn corner_offsets(&self) -> Vec<usize> {
+        let mut offsets = Vec::with_capacity(self.elements.len());
+        let mut corners = 0;
+        for element in &self.elements {
+            offsets.push(corners);
+            corners += element.nodes.len();
+        }
+        offsets
+    }
+
+    fn corner_count(&self) -> usize {
+        self.elements
+            .iter()
+            .map(|element| element.nodes.len())
+            .sum()
+    }
+
+    /// One value per element node at the nodes: a constant element sampled
+    /// at its centroid, any other along its corner field at the points of a
+    /// rule exact for quadratics over it.
+    fn recover_corners(&self, offsets: &[usize], values: &[f64]) -> Vec<f64> {
+        let samples: Vec<Vec<([f64; 3], f64)>> = self
+            .elements
+            .iter()
+            .zip(offsets)
+            .map(|(element, &offset)| {
+                let nodes = &values[offset..offset + element.nodes.len()];
+                // A constant field is most accurate as itself at the centroid,
+                // the superconvergent point of a constant-strain element.
+                if nodes
+                    .iter()
+                    .all(|&value| value.to_bits() == nodes[0].to_bits())
+                {
+                    return vec![(element.centroid, nodes[0])];
+                }
+                Self::rule(element)
+                    .into_iter()
+                    .map(|weights| {
+                        let corners = weights.len();
+                        let at = [0, 1, 2].map(|axis| {
+                            (0..corners)
+                                .map(|corner| {
+                                    weights[corner] * self.point(element.nodes[corner])[axis]
+                                })
+                                .sum()
+                        });
+                        let value = (0..corners)
+                            .map(|corner| weights[corner] * nodes[corner])
+                            .sum();
+                        (at, value)
+                    })
+                    .collect()
+            })
+            .collect();
+        self.recover(&samples, |element, k| values[offsets[element] + k])
+    }
+
     fn recover(
         &self,
         samples: &[Vec<([f64; 3], f64)>],

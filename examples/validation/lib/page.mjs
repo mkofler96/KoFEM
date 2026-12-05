@@ -25,7 +25,7 @@ import {
   renderDocsPage as layout,
 } from "../../../web/docs-layout.mjs";
 import { FIELDS, viewerUrl } from "./viewer.mjs";
-import { isPlaneDiscretization } from "./recipe.mjs";
+import { isPlaneDiscretization, readoutQuantity } from "./recipe.mjs";
 
 const SITE = "https://kofem.org";
 const REPO = "https://github.com/mkofler96/KoFEM";
@@ -682,6 +682,7 @@ export function byHand(e) {
     throw new Error(
       `${e.id}: no recipe; every example is built from its STEP file in the GUI's steps`,
     );
+  const quantity = readoutQuantity(r.readout);
   const point = (p) => `(${p.map(trim).join(", ")})`;
   // On a shell the faces through the wall collapse to the shell's edges, and
   // the user picks those edges (Edge mode); a 2D section meets the part's
@@ -753,11 +754,11 @@ export function byHand(e) {
         `Load “${esc(l.name)}”: ${load(l)} on ${faces(l.faces, pickOf("loads", i))}.`,
     ),
     r.optimize
-      ? `${optimizeStep(r.optimize)} The Results panel's run summary shows the ${esc(r.readout.quantity.toLowerCase())}.`
-      : `Run the static study. The Results panel compares ${esc(r.readout.quantity.toLowerCase())} with ${esc(r.readout.formula)}.`,
+      ? `${optimizeStep(r.optimize)} The Results panel's run summary shows the ${esc(quantity.toLowerCase())}.`
+      : `Run the static study. The Results panel compares ${esc(quantity.toLowerCase())} with ${esc(r.readout.formula)}.`,
     ...(e.expectedFailure
       ? [
-          `Mesh again with the same ${trim(r.mesh.maxElementSize)} mm maximum and ${trim(r.mesh.minElementSize ?? r.mesh.maxElementSize / 10)} mm minimum element size, now with ${e.expectedFailure.order === 2 ? "quadratic" : "linear"} elements, and run the static study again. The ${esc(r.readout.quantity.charAt(0).toLowerCase() + r.readout.quantity.slice(1))} is now ${withUnit(num(e.expectedFailure.fe), e.unit)}, ${errHtml(e.expectedFailure.errPct)} from the reference.`,
+          `Mesh again with the same ${trim(r.mesh.maxElementSize)} mm maximum and ${trim(r.mesh.minElementSize ?? r.mesh.maxElementSize / 10)} mm minimum element size, now with ${e.expectedFailure.order === 2 ? "quadratic" : "linear"} elements, and run the static study again. The ${esc(quantity.charAt(0).toLowerCase() + quantity.slice(1))} is now ${withUnit(num(e.expectedFailure.fe), e.unit)}, ${errHtml(e.expectedFailure.errPct)} from the reference.`,
         ]
       : []),
   ];

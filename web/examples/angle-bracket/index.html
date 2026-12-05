@@ -45,7 +45,7 @@
               "https://kofem.org/examples/angle-bracket.png",
               "https://kofem.org/examples/angle-bracket/angle-bracket-diagram.png"
             ],
-            "dateModified": "2026-11-29",
+            "dateModified": "2026-12-04",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -986,7 +986,7 @@
           <img src="/examples/angle-bracket.png" width="1200" height="900" alt="Angle bracket, meshing the fillet: von mises stress on the deformed shape, displacements drawn 10 times enlarged" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">1.47&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">135&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">0.0470&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">134&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, deformed shape, displacements drawn 10 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1035,7 +1035,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 5 mm maximum element size: 14,220 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>21,839 nodes, 65,517 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-2bb845114832); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-bad6ec1d3860</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-890f35761a91); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
         </table>
       </div>
         <p>The bracket is a STEP file in the example dataset. Both meshes
@@ -1055,7 +1055,7 @@
         <table class="spec">
           <tr><th scope="row"></th><td><strong>Fillet refined</strong></td><td><strong>Junction region</strong></td></tr>
           <tr><th scope="row">Elements</th><td>14,220</td><td>13,872</td></tr>
-          <tr><th scope="row">Peak von Mises on the fillet</th><td><strong>134.76&nbsp;MPa</strong></td><td>103.39&nbsp;MPa</td></tr>
+          <tr><th scope="row">Peak von Mises on the fillet</th><td><strong>134.40&nbsp;MPa</strong></td><td>90.007&nbsp;MPa</td></tr>
           <tr><th scope="row">Top displacement along the load</th><td>−0.63446&nbsp;mm</td><td>−0.63425&nbsp;mm</td></tr>
           <tr><th scope="row">Beam theory</th><td colspan="2">−0.65324&nbsp;mm</td></tr>
         </table>
@@ -1067,7 +1067,7 @@
         quantity, and a coarse corner barely changes it. The peak stress is
         not. With 1&nbsp;mm elements the junction region puts about one
         element across the 1&nbsp;mm fillet and reads the peak
-        23&nbsp;% low. Refining the fillet's face to
+        33&nbsp;% low. Refining the fillet's face to
         0.2&nbsp;mm resolves it with about as many elements in total.</p>
         <p>A region pays off when a whole volume needs one size, for example
         a junction with several fillets, or to keep the fine mesh from

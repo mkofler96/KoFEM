@@ -17,7 +17,7 @@
 
 use crate::error::FemError;
 use crate::mesh::{cross, dot, sub};
-use crate::patch_recovery::nodal_recovery;
+use crate::patch_recovery::{nodal_recovery, nodal_von_mises};
 
 /// The model: node coordinates (x, y, z per node), one field value per node,
 /// and the element connectivities by node index.
@@ -349,16 +349,93 @@ pub fn grouped_element_statistics(
     group_count: usize,
     quantile: f64,
 ) -> Result<Vec<GroupStatistics>, FemError> {
-    let node_count = check_elements(elements)?;
     let element_count = elements.element_count();
-    if values.len() != element_count || groups.len() != element_count {
+    if values.len() != element_count {
         return Err(invalid(format!(
-            "{} values and {} groups for {element_count} elements",
-            values.len(),
-            groups.len()
+            "{} values for {element_count} elements",
+            values.len()
         )));
     }
     check_finite("element", values)?;
+    grouped_statistics(elements, groups, group_count, quantile, |mesh, members| {
+        let own: Vec<f64> = members.iter().map(|&element| values[element]).collect();
+        nodal_recovery(mesh, &own)
+    })
+}
+
+/// As [`grouped_element_statistics`], for the von Mises stress recovered
+/// from stress tensors as it is plotted ([`nodal_von_mises`]): `surfaces`
+/// holds each surface's corner tensors in the layout of [`nodal_von_mises`],
+/// and each group recovers them over its own elements.
+///
+/// # Errors
+/// As [`grouped_element_statistics`], and the checks of [`nodal_von_mises`].
+pub fn grouped_von_mises_statistics(
+    elements: &ElementMesh<'_>,
+    surfaces: &[&[f64]],
+    groups: &[u32],
+    group_count: usize,
+    quantile: f64,
+) -> Result<Vec<GroupStatistics>, FemError> {
+    let tet_count = elements.tets.len() / elements.tet_nodes;
+    let hex_count = elements.hexes.len() / 8;
+    let nodes_of = |element: usize| {
+        if element < tet_count {
+            elements.tet_nodes
+        } else if element < tet_count + hex_count {
+            8
+        } else {
+            3
+        }
+    };
+    let mut offsets = Vec::with_capacity(elements.element_count() + 1);
+    offsets.push(0);
+    for element in 0..elements.element_count() {
+        offsets.push(offsets[element] + nodes_of(element));
+    }
+    let corners = offsets[offsets.len() - 1];
+    if let Some(tensors) = surfaces.iter().find(|tensors| tensors.len() != 6 * corners) {
+        return Err(invalid(format!(
+            "{} values of stress tensors for {corners} element nodes, six each",
+            tensors.len()
+        )));
+    }
+    grouped_statistics(elements, groups, group_count, quantile, |mesh, members| {
+        let own: Vec<Vec<f64>> = surfaces
+            .iter()
+            .map(|tensors| {
+                members
+                    .iter()
+                    .flat_map(|&element| {
+                        tensors[6 * offsets[element]..6 * offsets[element + 1]]
+                            .iter()
+                            .copied()
+                    })
+                    .collect()
+            })
+            .collect();
+        let own: Vec<&[f64]> = own.iter().map(Vec::as_slice).collect();
+        nodal_von_mises(mesh, &own)
+    })
+}
+
+/// Per group, the max and `quantile` of the field `recover` gives at the
+/// nodes from the group's own elements (their indices, in family order).
+fn grouped_statistics(
+    elements: &ElementMesh<'_>,
+    groups: &[u32],
+    group_count: usize,
+    quantile: f64,
+    recover: impl Fn(&ElementMesh<'_>, &[usize]) -> Result<Vec<f64>, FemError>,
+) -> Result<Vec<GroupStatistics>, FemError> {
+    let node_count = check_elements(elements)?;
+    let element_count = elements.element_count();
+    if groups.len() != element_count {
+        return Err(invalid(format!(
+            "{} groups for {element_count} elements",
+            groups.len()
+        )));
+    }
     if let Some(group) = groups.iter().find(|&&group| group as usize >= group_count) {
         return Err(invalid(format!(
             "an element is in group {group}, but there are {group_count} groups"
@@ -392,8 +469,7 @@ pub fn grouped_element_statistics(
                 .filter(|(index, _)| groups[tet_count + hex_count + index] as usize == group)
                 .map(|(_, &thickness)| thickness)
                 .collect();
-            let own_values: Vec<f64> = members.iter().map(|&element| values[element]).collect();
-            let recovered = nodal_recovery(
+            let recovered = recover(
                 &ElementMesh {
                     points: elements.points,
                     tets: &tets,
@@ -402,7 +478,7 @@ pub fn grouped_element_statistics(
                     shell_triangles: &shell_triangles,
                     shell_thicknesses: &shell_thicknesses,
                 },
-                &own_values,
+                &members,
             )?;
             let mut used = vec![false; node_count];
             for &node in tets.iter().chain(&hexes).chain(&shell_triangles) {

@@ -47,7 +47,7 @@
               "https://kofem.org/examples/plate-with-hole/plate-with-hole-kirsch-stress-distribution.png",
               "https://kofem.org/examples/plate-with-hole/plate-with-hole-mesh-convergence.png"
             ],
-            "dateModified": "2026-12-02",
+            "dateModified": "2026-12-04",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -988,7 +988,7 @@
           <img src="/examples/plate-with-hole.png" width="1200" height="720" alt="Plate with a hole: von mises stress on the undeformed shape" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">26.4&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">319&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">26.0&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">319&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1005,8 +1005,8 @@
           <tbody>
             <tr>
               <td class="num">3.1400</td>
-              <td class="num"><strong data-testid="fe-value">3.1871</strong></td>
-              <td class="num">+1.50&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">3.1878</strong></td>
+              <td class="num">+1.52&nbsp;%<br /><span class="band pass">within ±3&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1080,7 +1080,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 2 mm maximum element size: 13,522 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>27,705 nodes, 83,115 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-cb353ea34d58); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-890f35761a91); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
         </table>
       </div>
         <p>The strip is symmetric about <math><mi>x</mi><mo>=</mo><mn>0</mn></math>, about <math><mi>y</mi><mo>=</mo><mn>0</mn></math>
@@ -1115,8 +1115,8 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>stress-concentration factor Kt</td></tr>
           <tr><th scope="row">Reference</th><td>Howland's Kt for 2a/W = 0.2 = 3.1400 <span class="meta">(Kirsch (1898); Howland (1930); Peterson's)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>3.1871</td></tr>
-          <tr><th scope="row">Difference</th><td>+1.50&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>3.1878</td></tr>
+          <tr><th scope="row">Difference</th><td>+1.52&nbsp;% <span class="band pass">within ±3&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="plate-with-hole">
@@ -1146,43 +1146,43 @@
                   <td>P1 (linear)</td>
                   <td>4 mm</td>
                   <td class="num">3,894</td>
-                  <td class="num">3.6930</td>
-                  <td class="num">+17.61&nbsp;%</td>
+                  <td class="num">3.7769</td>
+                  <td class="num">+20.28&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>2 mm</td>
                   <td class="num">14,199</td>
-                  <td class="num">3.6591</td>
-                  <td class="num">+16.53&nbsp;%</td>
+                  <td class="num">3.6575</td>
+                  <td class="num">+16.48&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>1 mm</td>
                   <td class="num">52,803</td>
-                  <td class="num">3.3049</td>
-                  <td class="num">+5.25&nbsp;%</td>
+                  <td class="num">3.3040</td>
+                  <td class="num">+5.22&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>4 mm</td>
                   <td class="num">22,179</td>
-                  <td class="num">3.2295</td>
-                  <td class="num">+2.85&nbsp;%</td>
+                  <td class="num">3.2256</td>
+                  <td class="num">+2.73&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>2 mm (this example)</td>
                   <td class="num">83,115</td>
-                  <td class="num">3.1871</td>
-                  <td class="num">+1.50&nbsp;%</td>
+                  <td class="num">3.1878</td>
+                  <td class="num">+1.52&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>1 mm</td>
                   <td class="num">313,041</td>
-                  <td class="num">3.1681</td>
-                  <td class="num">+0.89&nbsp;%</td>
+                  <td class="num">3.1725</td>
+                  <td class="num">+1.04&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1192,13 +1192,13 @@
 
       <h2 id="discussion">Discussion</h2>
         <p>KoFEM's <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> differs from Howland's 3.14 by
-        +1.50&nbsp;%. The value at A is fitted to the element-centre
+        +1.52&nbsp;%. The value at A is fitted to the element-centre
         stresses around it and evaluated on the edge, where the stress falls
         steeply away from the hole, <math><mn>7</mn><mi>σ</mi><mo lspace="0" rspace="0">/</mo><mi>a</mi></math>: it reads high on a
         coarse mesh and closes in as the elements at A shrink.</p>
         <p>The mesh convergence study above changes only the maximum element
         size. With quadratic elements the result comes down from
-        2.9&nbsp;% to 0.9&nbsp;% above 3.14 as the mesh is
+        2.7&nbsp;% to 1.0&nbsp;% above 3.14 as the mesh is
         refined. That is why the band is ±3&nbsp;%. Linear elements read several percent high on
         the same meshes: their constant stress per element is noisy where the
         stress changes fast. For a peak stress in a design, use quadratic

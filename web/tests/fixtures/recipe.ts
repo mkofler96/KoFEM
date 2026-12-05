@@ -28,6 +28,7 @@ import {
 import {
   DEFLECTION_RELATIVE,
   isPlaneDiscretization,
+  readoutQuantity,
   validateRecipe,
 } from "../../../examples/validation/lib/recipe.mjs";
 import { loadEngine } from "../../../examples/shell-coupling/lib.mjs";
@@ -145,7 +146,8 @@ export const isPointStressProbe = (
 ): probe is Extract<Probe, { at: Point; kind: "stress" }> =>
   probe.kind === "stress" && "at" in probe && probe.at !== undefined;
 export interface Readout {
-  quantity: string;
+  // Its entry in web/src/i18n/messages/handCheck.ts (recipe.mjs Readout).
+  quantityKey: string;
   probe: Probe;
   formula: string;
   reference: number;
@@ -198,6 +200,10 @@ export type Recipe = StaticRecipe | OptimizationRecipe;
 
 // A recipe from a case module (plain JS): checked by the contract's own
 // validator, which throws a precise error on the first problem.
+// What a read-out compares, in English, as the example's page words it.
+export const readoutName = (readout: Readout | ComplianceReadout): string =>
+  readoutQuantity(readout);
+
 export function asRecipe(id: string, raw: unknown): Recipe {
   validateRecipe(id, raw);
   return raw as Recipe;

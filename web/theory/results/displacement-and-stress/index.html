@@ -913,30 +913,37 @@
       2D plane-stress model.</p>
 
     <h2 id="averaging">From element samples to a contour</h2>
-    <p>The plotted von Mises field averages the <em>scalar samples</em>
-      of elements touching each node <span class="math-nowrap"><math><mi>a</mi></math>:</span></p>
-    <div class="equation" tabindex="0" role="region" aria-label="A displayed node takes the weighted mean of the von Mises samples of elements sharing that node; scroll horizontally if needed"><math display="block"><msubsup><mi>σ</mi><mrow><mi mathvariant="normal">vm</mi><mo>,</mo><mi>a</mi></mrow><mrow><mi mathvariant="normal">avg</mi></mrow></msubsup><mo>=</mo><mfrac><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>w</mi><mi>e</mi></msub><msub><mi>σ</mi><mrow><mi mathvariant="normal">vm</mi><mo>,</mo><mi>e</mi></mrow></msub></mrow><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>w</mi><mi>e</mi></msub></mrow></mfrac><mo lspace="0" rspace="0">.</mo></math></div>
-    <p><math><mi>e</mi></math> indexes adjacent elements and <math><msub><mi>w</mi><mi>e</mi></msub></math> is their
-      averaging weight: the volume of every solid element, and area times
-      thickness for shell facets and 2D triangles.
-      <a href="/theory/results/nodal-and-element-results/">Nodal and element results</a>
-      explains why stress needs this step at all, and what averaging can hide
-      at a peak.</p>
+    <p>Neighbouring elements disagree at the node they share. The simplest
+      way to settle that is a weighted average of their samples:</p>
     <figure class="theory-figure full" id="figure-stress-averaging">
       <a href="/theory/figures/stress-averaging.svg" class="figure-link"><picture class="figure-image"><source srcset="/theory/figures/stress-averaging.svg" type="image/svg+xml" /><img src="/theory/figures/stress-averaging.png" width="620" height="250" alt="Left: four elements around a node with constant element stresses of 100, 150, 150 and 150 MPa. Right: the nodal average of 137.5 MPa at the shared node and the smooth contour interpolated from the averaged nodal values." loading="lazy" decoding="async" /></picture></a>
-      <figcaption>Four elements share a node: one at 100 MPa and three at 150 MPa. Equal weights give the same 137.5 MPa as the volume-weighted example below. The contour interpolates the averaged nodal values and hides the jump between elements.</figcaption>
+      <figcaption>Four elements share a node: one at 100 MPa and three at 150 MPa. An average with equal weights gives the node 137.5 MPa, and the contour interpolates the nodal values, hiding the jump between elements.</figcaption>
     </figure>
-    <p>For two tetrahedra of volumes 1 and 3 mm³ with samples 100 and
-      150 MPa, a shared node receives <span class="math-nowrap"><math><mo stretchy="false" lspace="0" rspace="0">(</mo><mn>1</mn><mo>×</mo><mn>100</mn><mo>+</mo><mn>3</mn><mo>×</mo><mn>150</mn><mo stretchy="false" lspace="0" rspace="0">)</mo><mo lspace="0" rspace="0">/</mo><mn>4</mn></math>,</span> or
-      <strong>137.5 MPa</strong>. This is an average of equivalent stresses,
-      not von Mises computed from an averaged tensor. Equal-volume uniaxial
-      tensors of +100 and −100 MPa would average to zero stress, but their
-      scalar von Mises values average to 100 MPa.</p>
-    <p>The averaging traverses shared node IDs without a material/body filter;
-      it can smooth a real jump across a material interface when those nodes
-      are shared. Coincident but distinct nodes do not average together.
-      Smoothing can hide element jumps and reduce a local peak. It provides
-      no error estimate.</p>
+    <p>KoFEM fits instead of averaging: each node takes a least-squares fit,
+      linear in position, to the samples of the elements around it, weighted
+      by their volume (area times thickness for shell facets and 2D
+      triangles), and evaluates it at the node.
+      <a href="/theory/results/nodal-and-element-results/#kofem">Nodal and element results</a>
+      describes this patch recovery, explains why stress needs this step at
+      all, and what it can hide at a peak.</p>
+    <p>The von Mises field is fitted through the stress tensor, not through
+      the per-element von Mises values. Each element enters with its stress
+      tensor at its centroid, each component is fitted, and the von Mises
+      stress is taken of the fitted tensor at the node:</p>
+    <div class="equation" tabindex="0" role="region" aria-label="The plotted von Mises stress at node a is the von Mises stress of the tensor fitted at that node; scroll horizontally if needed"><math display="block"><msub><mi>σ</mi><mrow><mi mathvariant="normal">vm</mi><mo>,</mo><mi>a</mi></mrow></msub><mo>=</mo><msub><mi>σ</mi><mrow><mi mathvariant="normal">vm</mi></mrow></msub><mo stretchy="false" lspace="0" rspace="0">(</mo><msubsup><mi>σ</mi><mrow><mi>a</mi></mrow><mrow><mi mathvariant="normal">fit</mi></mrow></msubsup><mo stretchy="false" lspace="0" rspace="0">)</mo><mo lspace="0" rspace="0">.</mo></math></div>
+    <p>The difference matters where the stress changes sign. Two equal
+      elements carrying uniaxial tensors of +100 and −100 MPa have von Mises
+      values of 100 MPa each; any combination of those values gives their
+      shared node 100 MPa, while the fitted tensor there is zero, and so is
+      its von Mises stress. A fit to von Mises values, which follow
+      <math><mo stretchy="false" lspace="0" rspace="0">|</mo><mi>σ</mi><mo stretchy="false" lspace="0" rspace="0">|</mo></math> rather than <span class="math-nowrap"><math><mi>σ</mi></math>,</span> can also be extrapolated below
+      zero at a surface next to a neutral plane; a von Mises stress of the
+      fitted tensor cannot.</p>
+    <p>A patch follows shared node IDs without a material/body filter; it
+      can smooth a real jump across a material interface when those nodes are
+      shared. Coincident but distinct nodes are not fitted together. Smoothing
+      can hide element jumps and reduce a local peak. It provides no error
+      estimate.</p>
     <p>The result summary and automatic legend range use extrema of this
       nodal field over all model nodes, including interior nodes. The viewport
       draws boundary faces, splits quads into triangles and assigns each
@@ -980,7 +987,7 @@
     <figure class="result-viewer" data-viewer="/theory/viewers/plate-with-hole.json" id="viewer-plate-with-hole">
       <div class="viewer-stage">
         <img src="/examples/plate-with-hole.png" width="1200" height="720" alt="Plate with a hole: von mises stress on the solved model, coloured from blue (low) to red (high)." loading="lazy" decoding="async" />
-        <div class="viewer-legend" aria-hidden="true"><span>319 MPa</span><span class="viewer-bar"></span><span>26.4 MPa</span></div>
+        <div class="viewer-legend" aria-hidden="true"><span>319 MPa</span><span class="viewer-bar"></span><span>26 MPa</span></div>
         <p class="viewer-hint" hidden>Drag to rotate · scroll to zoom</p>
       </div>
       <figcaption>Von Mises stress of the plate-with-hole case, averaged at the nodes as the app displays it. The peak sits at the hole edge, on the line across the plate perpendicular to the load. Undeformed shape.
@@ -995,8 +1002,8 @@
     <ul class="refs">
       <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/stress.rs#L59">Element-centre recovery</a>
         and <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/amg.ts#L283">vertex displacements and result arrays after the linear solve</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/crates/kofem-fem/src/field_statistics.rs#L449">Volume-weighted nodal average</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/1af03937e73540a52259acfcc325d80f4050c6a7/web/src/lib/resultField.ts#L45">nodal field</a>,
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/crates/kofem-fem/src/field_statistics.rs#L449">Volume-weighted nodal average</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/322535c774daf4191b0a3debe35a2374a7f19751/web/src/lib/resultField.ts#L45">nodal field</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/components/viewport/ResultsColormap.tsx#L90">legend mapping and boundary colours</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/components/viewport/MeshScene.tsx#L59">automatic deformation scaling</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/components/viewport/useMeshTopology.ts#L170">model span</a>,

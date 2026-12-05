@@ -127,7 +127,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Tangential stress at D",
+      quantityKey: "tangentialStressD",
       probe: { kind: "stress", field: "Normal stress σyy", at: D, unit: "MPa" },
       formula: "NAFEMS LE1 target",
       reference: 92.7,

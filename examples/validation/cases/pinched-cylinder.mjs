@@ -129,7 +129,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Uy under the load",
+      quantityKey: "uyUnderLoad",
       probe: { kind: "displacement", component: 1, at: [0, R, 0], unit: "mm" },
       formula: "Belytschko et al. (1985)",
       reference: -1.8248e-5,

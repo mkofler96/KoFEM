@@ -169,7 +169,7 @@ export async function saveReport(): Promise<void> {
     result,
     stats: stats(result.displacements, vonMises),
     safety: safetyFactors(
-      result.vonMises,
+      result,
       nodes,
       elements,
       solved.properties,

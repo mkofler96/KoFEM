@@ -99,16 +99,10 @@ describe("plotted stress of triangles at their nodes", () => {
       propertyId: 1,
     }));
     const properties = [{ id: 1, name: "P1", materialId: 1, thickness: 2 }];
-    // One von Mises value per facet, linear over the grid at the centroids.
-    const vonMises = Float64Array.from(triangles, (facet) =>
-      linear({
-        x: facet.reduce((sum, id) => sum + nodes[id - 1].x, 0) / 3,
-        y: facet.reduce((sum, id) => sum + nodes[id - 1].y, 0) / 3,
-      }),
-    );
+    // Both take the von Mises stress of the recovered tensors (KOF-555).
     const plottedMax = Math.max(
       ...nodalResultValues(
-        { ...result, vonMises },
+        result,
         "Von Mises stress",
         nodes,
         elements,
@@ -116,7 +110,7 @@ describe("plotted stress of triangles at their nodes", () => {
         "top",
       ),
     );
-    const [row] = safetyFactors(vonMises, nodes, elements, properties, [
+    const [row] = safetyFactors(result, nodes, elements, properties, [
       { id: 1, name: "Steel", young: 210000, poisson: 0.3, yieldStrength: 355 },
     ]);
     expect(row.maxVonMises).toBeCloseTo(plottedMax, 9);

@@ -20,8 +20,12 @@ import {
 import { isContactField, type ContactField } from "./contact";
 import { isPlaneField, planeFieldOf } from "./planeResult";
 import { RESULT_TYPES } from "../store/resultsSlice";
-import { packElements } from "./resultStatistics";
-import { nodalRecovery, nodalRecoveryCorners } from "../wasm/fem/kofem_wasm.js";
+import { packElements, packStressTensors } from "./resultStatistics";
+import {
+  nodalRecovery,
+  nodalRecoveryCorners,
+  nodalVonMises,
+} from "../wasm/fem/kofem_wasm.js";
 
 // Maps a normalized scalar t ∈ [0,1] to the viewport result color: blue (low)
 // → red (high).  Must stay identical to MeshScene's vertex coloring so the
@@ -40,27 +44,63 @@ function solvedProperties(
   return result.run?.properties ?? properties;
 }
 
-// The von Mises stress at the nodes, or null when the result carries none.
+// The von Mises stress at the nodes, or null when the result carries none:
+// taken of the stress tensors recovered at each node
+// (kofem_fem::nodal_von_mises, KOF-555), on a model with shells the worse of
+// its top and bottom surfaces, as a facet's own value is.
 export function nodeVonMisesField(
   result: SolverResult,
   nodes: Node[],
   elements: Element[],
   properties: Property[],
 ): Float64Array | null {
-  if (!result.vonMises || elements.length === 0 || nodes.length === 0)
-    return null;
-  const vm = result.vonMises;
-  if (vm.length !== elements.length)
+  if (elements.length === 0 || nodes.length === 0) return null;
+  if (!result.stress)
+    return result.vonMises
+      ? savedVonMisesField(result.vonMises, result, nodes, elements, properties)
+      : null;
+  const packed = packElements(
+    nodes,
+    elements,
+    solvedProperties(result, properties),
+  );
+  const { tensors, surfaces } = packStressTensors(
+    result.stress,
+    elements,
+    packed.familyOrder,
+  );
+  return nodalVonMises(
+    packed.points,
+    packed.tets,
+    packed.tetNodes,
+    packed.hexes,
+    packed.shells,
+    packed.thicknesses,
+    tensors,
+    surfaces,
+  );
+}
+
+// A result saved before it carried stress tensors (KOF-447) holds one von
+// Mises value per element, and those values are what it recovers at the
+// nodes (kofem_fem::nodal_recovery). Next to a neutral plane such a fit can
+// dip below zero, which the tensors avoid; such a file has none to recover.
+function savedVonMisesField(
+  vonMises: Float64Array,
+  result: SolverResult,
+  nodes: Node[],
+  elements: Element[],
+  properties: Property[],
+): Float64Array {
+  if (vonMises.length !== elements.length)
     throw new Error(
-      `von Mises result carries ${vm.length} values for ${elements.length} elements — the result is stale or belongs to a different mesh`,
+      `von Mises result carries ${vonMises.length} values for ${elements.length} elements — the result is stale or belongs to a different mesh`,
     );
   const packed = packElements(
     nodes,
     elements,
     solvedProperties(result, properties),
   );
-  // Recovered at the nodes by a patch fit to the element centroids
-  // (kofem_fem::nodal_recovery, KOF-532).
   return nodalRecovery(
     packed.points,
     packed.tets,
@@ -68,7 +108,7 @@ export function nodeVonMisesField(
     packed.hexes,
     packed.shells,
     packed.thicknesses,
-    Float64Array.from(packed.familyOrder, (e) => vm[e]),
+    Float64Array.from(packed.familyOrder, (e) => vonMises[e]),
   );
 }
 

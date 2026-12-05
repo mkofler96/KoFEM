@@ -135,7 +135,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Max principal stress at E",
+      quantityKey: "maxPrincipalStressE",
       probe: {
         kind: "stress",
         field: "Max principal stress σ1",

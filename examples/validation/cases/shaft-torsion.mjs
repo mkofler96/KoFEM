@@ -86,7 +86,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Angle of twist",
+      quantityKey: "angleOfTwist",
       probe: { kind: "twist", axis: 2, faces: [loadedEnd], unit: "rad" },
       formula: "θ = T·L / (G·J)",
       reference: (T * L) / (G * J),
