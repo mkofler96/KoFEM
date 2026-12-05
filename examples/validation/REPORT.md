@@ -18,7 +18,7 @@ cd web && bun run validate:report
 | Cantilever beam under tip load | tip deflection δ | -1.9040 mm | −P·L³ / (3·E·I) | -0.04% | 1% | ✅ |
 | Square beam under torsion | angle of twist θ | 8.8561e-4 rad | θ = T·L / (G·K) | +0.74% | 5% | ✅ |
 | Plate with a hole | stress-concentration factor Kt | 3.2029 | Howland's Kt for 2a/W = 0.2 | +2.00% | 3% | ✅ |
-| Plate with a hole (shells) | stress-concentration factor Kt | 3.1978 | Howland's Kt for 2a/W = 0.2 | +1.84% | 8% | ✅ |
+| Plate with a hole (shells) | stress-concentration factor Kt | 3.1337 | Howland's Kt for 2a/W = 0.2 | -0.20% | 8% | ✅ |
 | Hollow shaft under torsion | angle of twist θ | 1.4774e-3 rad | θ = T·L / (G·J) | +1.97% | 5% | ✅ |
 | Cook's membrane | loaded-edge deflection | 23.936 mm | converged plane-stress value | -0.10% | 1% | ✅ |
 | Cook's membrane, nearly incompressible | top-corner deflection | 8.0474 mm | converged plane-strain value | -0.34% | 1% | ✅ |
@@ -28,17 +28,17 @@ cd web && bun run validate:report
 | Tied cantilever beam | tip deflection δ | -1.9045 mm | −P/(3·E·I)·((L+g)³ − (L/2+g)³ + (L/2)³) | -0.46% | 1% | ✅ |
 | Cantilever, half solid and half shell | tip deflection δ | -0.73650 mm | −P·L³ / (3·E·I) | -3.33% | 5% | ✅ |
 | NAFEMS LE1: elliptic membrane | tangential stress σyy at D | 94.226 MPa | NAFEMS LE1 target | +1.65% | 3% | ✅ |
-| NAFEMS LE2: cylindrical shell patch | tangential stress at E, outer surface | 60.902 MPa | NAFEMS LE2 target, 6·m / t² | +1.50% | 3% | ✅ |
+| NAFEMS LE2: cylindrical shell patch | tangential stress at E, outer surface | 60.850 MPa | NAFEMS LE2 target, 6·m / t² | +1.42% | 3% | ✅ |
 | NAFEMS LE3: hemisphere with point loads | radial displacement at A | 186.72 mm | NAFEMS LE3 target | +0.93% | 2% | ✅ |
-| NAFEMS LE4: hyperbolic shell | meridional stress at K, mid-surface | -50.295 MPa | NAFEMS LE4 target | +0.59% | 3% | ✅ |
-| NAFEMS LE5: Z-section cantilever | axial stress at A, mid-surface | -109.40 MPa | NAFEMS LE5 target | +1.30% | 3% | ✅ |
-| NAFEMS LE6: skew plate | max principal stress at E, lower surface | 0.80820 MPa | NAFEMS LE6 target | +0.77% | 2% | ✅ |
-| NAFEMS LE7: cylinder with hemispherical cap | axial stress at D, outer surface | 26.021 MPa | NAFEMS LE7 target | +0.47% | 3% | ✅ |
-| NAFEMS LE8: axisymmetric shell under pressure | hoop stress at D, outer surface | 85.751 MPa | axisymmetric thin-shell solution | -2.44% | 4% | ✅ |
+| NAFEMS LE4: hyperbolic shell | meridional stress at K, mid-surface | -50.395 MPa | NAFEMS LE4 target | +0.79% | 3% | ✅ |
+| NAFEMS LE5: Z-section cantilever | axial stress at A, mid-surface | -109.49 MPa | NAFEMS LE5 target | +1.38% | 3% | ✅ |
+| NAFEMS LE6: skew plate | max principal stress at E, lower surface | 0.80631 MPa | NAFEMS LE6 target | +0.54% | 2% | ✅ |
+| NAFEMS LE7: cylinder with hemispherical cap | axial stress at D, outer surface | 25.825 MPa | NAFEMS LE7 target | -0.29% | 3% | ✅ |
+| NAFEMS LE8: axisymmetric shell under pressure | hoop stress at D, outer surface | 86.292 MPa | axisymmetric thin-shell solution | -1.82% | 3% | ✅ |
 | NAFEMS LE10: thick plate under pressure | direct stress σyy at D | -5.3684 MPa | NAFEMS LE10 target | -0.22% | 2% | ✅ |
 | NAFEMS LE11: solid cylinder/taper/sphere, temperature loading | direct stress σzz at A | -103.77 MPa | NAFEMS LE11 target | -1.17% | 3% | ✅ |
 | Scordelis–Lo roof | vertical displacement at the middle of the free edge | -299.25 mm | MacNeal and Harder (1985) | -1.04% | 2% | ✅ |
 | Pinched cylinder with end diaphragms | displacement under the load | -1.8309e-5 mm | Belytschko et al. (1985) | +0.34% | 2% | ✅ |
-| Plate with a hole in 2D | stress-concentration factor Kt | 3.1461 | Howland's Kt for 2a/W = 0.2 | +0.19% | 1% | ✅ |
-| Thick-walled cylinder in 2D | hoop stress σθ at the bore | 16.657 MPa | Lamé: p·(a² + b²)/(b² − a²) | -0.06% | 0.5% | ✅ |
-| NAFEMS LE1 in 2D: elliptic membrane | tangential stress σyy at D | 92.670 MPa | NAFEMS LE1 target | -0.03% | 0.5% | ✅ |
+| Plate with a hole in 2D | stress-concentration factor Kt | 3.1361 | Howland's Kt for 2a/W = 0.2 | -0.12% | 1% | ✅ |
+| Thick-walled cylinder in 2D | hoop stress σθ at the bore | 16.656 MPa | Lamé: p·(a² + b²)/(b² − a²) | -0.06% | 0.5% | ✅ |
+| NAFEMS LE1 in 2D: elliptic membrane | tangential stress σyy at D | 92.492 MPa | NAFEMS LE1 target | -0.22% | 0.5% | ✅ |

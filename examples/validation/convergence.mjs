@@ -262,7 +262,7 @@ export default [
     id: "plate-with-hole-shell",
     caseId: "plate-with-hole-shell",
     title: "Plate with a hole, shell triangles",
-    note: "Kt comes down on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 5.6 % above Howland's 3.14 at 4 mm to 1.4 % above it at 0.5 mm.",
+    note: "Kt rises on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 1.0 % below Howland's 3.14 at 4 mm to 0.4 % above it at 0.5 mm.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [
@@ -408,7 +408,7 @@ export default [
     id: "nafems-le7",
     caseId: "nafems-le7",
     title: "NAFEMS LE7, curved shell triangles",
-    note: "The bending stress near the junction is within half a percent of the target on every mesh, a few tenths above it.",
+    note: "The bending stress near the junction approaches the target from below, within half a percent from 25 mm on.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [
@@ -424,7 +424,7 @@ export default [
     id: "nafems-le8",
     caseId: "nafems-le8",
     title: "NAFEMS LE8, curved shell triangles",
-    note: "Below the thin-shell solution it is checked against at every level, by 2.4–3.4 % from 7.5 mm on, and not monotonically.",
+    note: "Below the thin-shell solution it is checked against at every level, by under 2 % from 7.5 mm on, and not monotonically.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [

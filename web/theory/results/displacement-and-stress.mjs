@@ -126,11 +126,13 @@ export default {
     <h2 id="averaging">From element samples to a contour</h2>
     <p>Elements that share a node each give their own corner value there.
       The Results panel’s <strong>Nodal averaging</strong> setting decides
-      what the contour shows: by default <strong>Average</strong>, the
-      weighted mean of the corner values; or <strong>Patch recovery</strong>,
-      a least-squares fit at each node to accurate samples of the elements
-      around it; or <strong>Unaveraged</strong>, every element’s own values,
-      with the jumps between them. The average at node ${tex("a")} is</p>
+      what the contour shows: <strong>Average</strong>, the weighted mean of
+      the corner values; <strong>Patch recovery</strong>, a least-squares fit
+      at each node to accurate samples of the elements around it;
+      <strong>By element type</strong>, the default, which takes the average
+      for solid elements and patch recovery for shell and 2D triangles; or
+      <strong>Unaveraged</strong>, every element’s own values, with the jumps
+      between them. The average at node ${tex("a")} is</p>
     ${equation("σ_a^{\\mathrm{avg}} = \\frac{\\sum_{e∋a} w_e σ_{e,a}}{\\sum_{e∋a} w_e}.", "A displayed node takes the weighted mean of the corner values of the elements sharing that node")}
     <p>${tex("e")} indexes adjacent elements, ${tex("σ_{e,a}")} is element
       ${tex("e")}’s value at node ${tex("a")} and ${tex("w_e")} its averaging
