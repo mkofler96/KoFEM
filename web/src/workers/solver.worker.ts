@@ -78,6 +78,7 @@ import {
 } from "../lib/solve/coupled.js";
 import {
   routePlane,
+  routeSolve,
   routeTopOpt,
   routeVolume,
   topOptStartLog,
@@ -93,13 +94,13 @@ import {
   type MixedPreconditionerName,
 } from "../lib/solve/coupledRust.js";
 import {
+  isPreconditioner,
   isSolverMethod,
   modelAmgReason,
-  PLANE_PRECONDITIONER,
-  preconditionerNotice,
   solveCoupledSolidInRust,
   solvePreconditioner,
   solveSolidInRust,
+  solverChoice,
   type Preconditioner,
   type SolverMethod,
 } from "../lib/solve/amg.js";
@@ -682,13 +683,12 @@ function solveShell(
 // model's x, y, z, one per BC group: planeLoadCase refuses a model with a
 // group the plane cannot take, so the supports are the BC groups in order.
 async function handlePlaneSolve(id: number, payload: PlaneSolvePayload) {
-  routePlane(payload);
-  const requested = requestedSolver(payload);
-  postPreconditionerNotice(
-    id,
-    requested,
-    PLANE_PRECONDITIONER,
+  const route = routePlane(payload);
+  solvePreconditioner(
+    requestedSolver(payload),
+    route,
     modelAmgReason(payload),
+    [],
   );
   const { plane } = payload;
   const log = logTo(id);
@@ -792,7 +792,7 @@ async function handleMixedSolve(id: number, payload: VolumeSolvePayload) {
         { ElasticModel, SolveOptions, Couplings },
         inp,
         order,
-        requestedSolver(payload),
+        solidSolverMethod(payload),
         payload.cgIterationLimit,
         onCgLimit,
         logTo(id),
@@ -857,14 +857,33 @@ async function handleAutoShellSolve(
   postSolveResult(id, fields, reactions);
 }
 
-// The solver the request asks for. The app always names one; a request without
-// it is refused rather than guessed, since the two differ in method and speed.
-function requestedSolver(payload: SolvePayload): SolverMethod {
-  if (!isSolverMethod(payload.solverMethod))
+// The solver the request asks for. The app always names one or null, for the
+// first the model runs, which the Solve panel preselects (solverChoice); a
+// request without it is refused rather than guessed, since they differ in
+// method and speed.
+function requestedSolver(payload: SolvePayload): Preconditioner {
+  const method: unknown = payload.solverMethod;
+  if (method === null)
+    return solverChoice(
+      null,
+      routeSolve(payload),
+      modelAmgReason(payload),
+      payload.kind === "volume" ? payload.elements : [],
+    ).selected.method;
+  if (!isPreconditioner(method))
     throw new Error(
-      `solve: solverMethod must be "amg" or "gauss-seidel", got ${JSON.stringify(payload.solverMethod)}`,
+      `solve: solverMethod must be "amg", "gauss-seidel", "incomplete-cholesky" or null, got ${JSON.stringify(method)}`,
     );
-  return payload.solverMethod;
+  return method;
+}
+
+// The requested method of an all-solid solve, which has AMG and Gauss–Seidel;
+// handleVolumeSolve has refused any other (solvePreconditioner).
+function solidSolverMethod(payload: VolumeSolvePayload): SolverMethod {
+  const method = requestedSolver(payload);
+  if (!isSolverMethod(method))
+    throw new Error(`solve: the all-solid solve has no ${method} method`);
+  return method;
 }
 
 // All-solid static solve in Rust with the chosen preconditioner, with tie
@@ -907,7 +926,7 @@ async function handleSolidSolve(id: number, payload: VolumeSolvePayload) {
       constraintTies: tied.constraints,
     },
     order,
-    requestedSolver(payload),
+    solidSolverMethod(payload),
     tied.vid,
     tied.vidTied,
     payload.cgIterationLimit,
@@ -979,31 +998,18 @@ async function handleSolve(id: number, payload: SolvePayload) {
   }
 }
 
-// The solve log's line when the chosen method is not the one the solve uses.
-function postPreconditionerNotice(
-  id: number,
-  requested: SolverMethod,
-  used: Preconditioner,
-  amgReason: string | null,
-) {
-  const notice = preconditionerNotice(requested, used, amgReason);
-  if (notice !== null) self.postMessage({ id, log: notice });
-}
-
 async function handleVolumeSolve(id: number, payload: VolumeSolvePayload) {
-  const reason = modelAmgReason(payload);
   const route = routeVolume(payload);
+  solvePreconditioner(
+    requestedSolver(payload),
+    route,
+    modelAmgReason(payload),
+    payload.elements,
+  );
   // The coupled and auto-shell routes check the model they build, where the
   // shells are joined to the solids (handleMixedSolve, handleAutoShellSolve).
   if (route.path === "solid" || route.path === "shell")
     refuseUnheldBodies(modelRigidBodyInput(payload), payload);
-  const requested = requestedSolver(payload);
-  postPreconditionerNotice(
-    id,
-    requested,
-    solvePreconditioner(requested, route, reason, payload.elements),
-    reason,
-  );
   switch (route.path) {
     case "shell":
       await handleShellSolve(id, payload);

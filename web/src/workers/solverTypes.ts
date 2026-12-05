@@ -12,7 +12,7 @@ import type { TopOptSettings } from "../lib/solve/contracts.js";
 import type { TieDefinition } from "../lib/tie.js";
 import type { ContactDefinition } from "../lib/contact.js";
 import type { CouplingDefinition } from "../lib/coupling.js";
-import type { SolverMethod } from "../lib/solve/amg.js";
+import type { Preconditioner } from "../lib/solve/amg.js";
 import type { MaterialLaw } from "../lib/materialLaw.js";
 
 export interface Node {
@@ -248,12 +248,8 @@ export function unknownSolveModelKind(what: string, model: never): never {
 }
 
 interface SolverChoice {
-  // Which CG preconditioner to use: smoothed-aggregation multigrid or
-  // symmetric Gauss–Seidel. Both solve in the Rust module the all-solid tet and
-  // hex models of order 1 or 2 it covers (amgUnavailableReason); a model with
-  // shells solves with the preconditioner solvePreconditioner names, and the
-  // solve says so when that is not the chosen one (preconditionerNotice).
-  solverMethod: SolverMethod;
+  // CG preconditioner; null = first the model runs (solverChoice).
+  solverMethod: Preconditioner | null;
 }
 
 export type VolumeSolvePayload = VolumeSolveModel & SolverChoice;

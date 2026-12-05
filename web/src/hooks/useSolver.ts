@@ -19,8 +19,8 @@ import type { PlaneResult } from "../lib/planeResult";
 import { largeDeformationSetting } from "../lib/solve/largeDeformation";
 import {
   modelAmgReason,
-  preconditionerNotice,
-  solvePreconditioner,
+  preconditionerName,
+  solverChoice,
 } from "../lib/solve/amg";
 import type { ReactionSummary } from "../lib/solve/reactions";
 import type { ContactResult } from "../lib/contact";
@@ -313,38 +313,33 @@ export function useSolver() {
     [elements, properties, materials, elementOrder],
   );
 
-  // Why the chosen solver will not take this model and what the solve uses
-  // instead (shown under the solver choice), or null. Only computed with a
-  // mesh: before one there is no model.
+  // The solver choice for the routed model (KOF-561); none without a route.
   const amgReason =
     route !== null && panelModel !== null ? modelAmgReason(panelModel) : null;
-  const solverNote =
+  const choice =
     route === null
       ? null
-      : preconditionerNotice(
-          solverMethod,
-          solvePreconditioner(solverMethod, route, amgReason, elements),
-          amgReason,
+      : solverChoice(solverMethod, route, amgReason, elements);
+  const solverNote =
+    choice === null || choice.selected.unavailable === null
+      ? null
+      : text.methodNotAvailable(
+          preconditionerName(choice.selected.method),
+          choice.selected.unavailable,
         );
 
   function solve() {
     // What the Solve panel shows now goes with the result into the report. A
     // model no route takes is refused by the worker, so it has no run to keep.
     const run: SolveRun | undefined =
-      route === null
+      route === null || choice === null
         ? undefined
         : {
             path: route.path,
-            preconditioner: solvePreconditioner(
-              solverMethod,
-              route,
-              amgReason,
-              elements,
-            ),
+            preconditioner: choice.selected.method,
             elementOrder,
             largeDeformation: largeDeformationRun,
             warnings: [
-              ...(solverNote === null ? [] : [solverNote]),
               ...thinWalls.map((f) => thinWallMessage(f, hasContact)),
               ...incompressible.map(incompressibleMessage),
             ],
@@ -495,7 +490,7 @@ export function useSolver() {
     allOk,
     checks,
     elementOrder,
-    solverMethod,
+    solverChoice: choice,
     setSolverMethod,
     largeDeformation,
     setLargeDeformation,

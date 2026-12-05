@@ -69,9 +69,8 @@ import { MATERIAL_PALETTE } from "../../../web/src/store/materialSlice.ts";
 import { routeSolve, routeTopOpt } from "../../../web/src/lib/solve/route.ts";
 import {
   amgUnavailableReason,
-  DEFAULT_SOLVER_METHOD,
   modelAmgReason,
-  solvePreconditioner,
+  solverChoice,
   solveSolidInRust,
 } from "../../../web/src/lib/solve/amg.ts";
 import {
@@ -580,7 +579,9 @@ export async function buildFromRecipe(
     tieGroups,
     couplings: [],
     elementOrder,
-    solverMethod: DEFAULT_SOLVER_METHOD,
+    // Unchosen, as the app holds it until the user picks a solver: the solve
+    // takes the first method the model runs (solverChoice).
+    solverMethod: null,
   };
   // What the app holds once the model is set up, solved or not.
   const model = () => ({
@@ -1026,9 +1027,9 @@ async function optimizeLikeTheApp(where, payload, optimize) {
 // The worker's handleSolidSolve on its default (AMG) path.
 async function solveSolid(payload, where) {
   const { nodes, elements, properties, elementOrder } = payload;
-  if (payload.solverMethod !== "amg")
+  if (payload.solverMethod !== null)
     throw new Error(
-      `${where}: the app's default solver is "${payload.solverMethod}"; this build mirrors only the AMG path`,
+      `${where}: the solver is chosen ("${payload.solverMethod}"); this build mirrors only the app's preselected one`,
     );
   const reason = amgUnavailableReason({
     elements,
@@ -1102,18 +1103,18 @@ async function solveShell(payload, where) {
 // The worker's handleMixedSolve for shells mixed with tetrahedra: the coupled
 // inputs (buildCoupledEngineInputs, which joins the shell edges to the solid
 // faces they meet) solved by the Rust mixed solve, with the preconditioner
-// the Solve panel and the worker choose for it (solvePreconditioner).
+// the Solve panel and the worker choose for it (solverChoice).
 async function solveMixed(payload, route, where) {
-  if (payload.solverMethod !== "amg")
+  if (payload.solverMethod !== null)
     throw new Error(
-      `${where}: the app's default solver is "${payload.solverMethod}"; this build mirrors only the AMG path`,
+      `${where}: the solver is chosen ("${payload.solverMethod}"); this build mirrors only the app's preselected one`,
     );
-  const preconditioner = solvePreconditioner(
-    payload.solverMethod,
+  const preconditioner = solverChoice(
+    null,
     route,
     modelAmgReason(payload),
     payload.elements,
-  );
+  ).selected.method;
   const fem = await rustFem();
   const inputs = buildCoupledEngineInputs(payload, () => {});
   if (inputs.shellElements.length === 0)
