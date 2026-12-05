@@ -373,13 +373,13 @@ p {
   font-weight: 500;
   margin: 0 0 8px;
 }
-.overview-links a {
+.overview a {
   color: var(--accent);
 }
-.overview-links a:hover {
+.overview a:hover {
   text-decoration: underline;
 }
-.overview-links a:focus-visible {
+.overview a:focus-visible {
   outline-offset: 3px;
 }
 /* The header is transparent over the animation; over the text it needs a fill. */
