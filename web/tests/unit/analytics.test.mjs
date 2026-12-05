@@ -602,8 +602,6 @@ describe("workflow parameters", () => {
     });
   });
 
-  // GA4 shows a missing parameter as "(not set)", which also covers events
-  // from builds that never sent one; "none" says the model is not an example.
   test.each(["none", "cad_import", "saved_file"])(
     "a %s model names no example as none",
     (workflow) => {
