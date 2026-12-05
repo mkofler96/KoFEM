@@ -358,8 +358,9 @@ impl<'a> Model<'a> {
         Self::with_bodies(mesh, None)
     }
 
-    /// The model with `bodies` (one per element) keeping groups and patches
-    /// apart; `None` lets them reach across.
+    /// The model with `bodies` (one per element, as [`element_nodal_field`]
+    /// checks) keeping groups and patches apart; `None` lets them reach
+    /// across.
     fn with_bodies(mesh: &'a ElementMesh<'a>, bodies: Option<&[u32]>) -> Result<Self, FemError> {
         let node_count = check_elements(mesh)?;
         let point = |node: u32| {
@@ -395,17 +396,7 @@ impl<'a> Model<'a> {
                 normal,
             });
         }
-        let bodies = match bodies {
-            None => vec![0; elements.len()],
-            Some(bodies) if bodies.len() == elements.len() => bodies.to_vec(),
-            Some(bodies) => {
-                return Err(invalid(format!(
-                    "{} bodies for {} elements",
-                    bodies.len(),
-                    elements.len()
-                )))
-            }
-        };
+        let bodies = bodies.map_or_else(|| vec![0; elements.len()], <[u32]>::to_vec);
         let mut at_node = vec![Vec::new(); node_count];
         let mut at_edge: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
         // A face one element of a body uses is that body's surface: a face

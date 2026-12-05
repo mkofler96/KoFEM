@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import {
   AVERAGING_METHODS,
+  parsePercent,
   type AveragingMethod,
 } from "../../lib/resultAveraging";
 import { NODAL_RESULTS_THEORY_HREF } from "../../lib/siteLinks";
@@ -12,25 +13,12 @@ import { useT } from "../../i18n/useLocale";
 import { resultsMessages } from "../../i18n/messages/results";
 import styles from "./Panel.module.css";
 
-// How a stress field is taken from the elements to the nodes it is plotted at
-// (KOF-428): patch recovery, the mean, or each element's own values; the
-// share of the field's range up to which a node is averaged; and whether
-// bodies are averaged together. Shown for the fields given per element.
 export function StressAveragingSection({ bodies }: { bodies: number }) {
   const averaging = useModelStore((s) => s.resultAveraging);
   const setAveraging = useModelStore((s) => s.setResultAveraging);
   const text = useT(resultsMessages);
-  // The threshold as typed, in percent: committed when it is a share from 0
-  // to 100, flagged as invalid until then.
   const [draft, setDraft] = useState<string | null>(null);
-  const percent = String(Math.round(averaging.threshold * 1000) / 10);
-  const typed = draft ?? percent;
-  const typedValue = Number(typed);
-  const typedValid =
-    typed.trim() !== "" &&
-    Number.isFinite(typedValue) &&
-    typedValue >= 0 &&
-    typedValue <= 100;
+  const typed = draft ?? String(Math.round(averaging.threshold * 1000) / 10);
   const label: Record<AveragingMethod, string> = {
     patch: text.averagingPatch,
     mean: text.averagingMean,
@@ -41,8 +29,7 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
     <>
       <div className={styles.sectionLabel}>{text.averaging}</div>
       <select
-        className={styles.formSelect}
-        style={{ marginBottom: 8 }}
+        className={`${styles.formSelect} ${styles.averagingSelect}`}
         data-testid="nodal-averaging"
         value={averaging.method}
         onChange={(e) =>
@@ -58,7 +45,7 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
           </option>
         ))}
       </select>
-      {averaged ? (
+      {averaged && (
         <>
           <label className={styles.formRow}>
             <span className={styles.formLabel}>{text.averagingThreshold}</span>
@@ -69,18 +56,13 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
               max={100}
               step={5}
               data-testid="averaging-threshold"
-              aria-invalid={!typedValid}
+              aria-invalid={parsePercent(typed) === null}
               value={typed}
               onChange={(e) => {
                 const next = e.target.value;
                 setDraft(next);
-                const value = Number(next);
-                if (
-                  next.trim() !== "" &&
-                  Number.isFinite(value) &&
-                  value >= 0 &&
-                  value <= 100
-                ) {
+                const value = parsePercent(next);
+                if (value !== null) {
                   setAveraging({ ...averaging, threshold: value / 100 });
                   setDraft(null);
                 }
@@ -88,9 +70,6 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
               onBlur={() => setDraft(null)}
             />
           </label>
-          <div className={styles.formNote} style={{ marginBottom: 8 }}>
-            {text.averagingThresholdNote}
-          </div>
           {bodies > 1 && (
             <label className={styles.formRow}>
               <input
@@ -105,14 +84,9 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
             </label>
           )}
         </>
-      ) : (
-        <div className={styles.formNote} style={{ marginBottom: 8 }}>
-          {text.averagingNoneNote}
-        </div>
       )}
       <a
-        className={styles.linkBtn}
-        style={{ display: "inline-block", marginBottom: 12 }}
+        className={`${styles.linkBtn} ${styles.averagingTheoryLink}`}
         data-testid="averaging-theory-link"
         href={NODAL_RESULTS_THEORY_HREF}
         target="_blank"

@@ -509,12 +509,12 @@ export const resultsMessages = defineMessages({
     pt: "Média",
   },
   averagingNone: {
-    en: "Unaveraged (element values)",
-    de: "Ungemittelt (Elementwerte)",
-    fr: "Sans moyenne (valeurs des éléments)",
-    it: "Senza media (valori degli elementi)",
-    es: "Sin promediar (valores de elemento)",
-    pt: "Sem média (valores dos elementos)",
+    en: "Unaveraged",
+    de: "Ungemittelt",
+    fr: "Sans moyenne",
+    it: "Senza media",
+    es: "Sin promediar",
+    pt: "Sem média",
   },
   averagingThreshold: {
     en: "Averaging threshold (%)",
@@ -524,14 +524,6 @@ export const resultsMessages = defineMessages({
     es: "Umbral de promedio (%)",
     pt: "Limite de média (%)",
   },
-  averagingThresholdNote: {
-    en: "Nodes where the elements differ by more than this share of the range keep their jump.",
-    de: "Knoten, an denen die Elemente um mehr als diesen Anteil der Spanne abweichen, behalten ihren Sprung.",
-    fr: "Les nœuds où les éléments diffèrent de plus de cette part de l'étendue gardent leur saut.",
-    it: "I nodi in cui gli elementi differiscono di più di questa quota dell'intervallo mantengono il salto.",
-    es: "Los nodos donde los elementos difieren más que esta parte del rango conservan su salto.",
-    pt: "Os nós onde os elementos diferem mais do que esta parte da faixa mantêm o salto.",
-  },
   averagingAcrossBodies: {
     en: "Average across bodies",
     de: "Über Körper hinweg mitteln",
@@ -539,14 +531,6 @@ export const resultsMessages = defineMessages({
     it: "Media tra i corpi",
     es: "Promediar entre cuerpos",
     pt: "Média entre corpos",
-  },
-  averagingNoneNote: {
-    en: "A jump between elements shows where the mesh is too coarse.",
-    de: "Ein Sprung zwischen Elementen zeigt, wo das Netz zu grob ist.",
-    fr: "Un saut entre éléments montre où le maillage est trop grossier.",
-    it: "Un salto tra elementi mostra dove la mesh è troppo grossolana.",
-    es: "Un salto entre elementos muestra dónde la malla es demasiado gruesa.",
-    pt: "Um salto entre elementos mostra onde a malha é grossa demais.",
   },
   averagingLearnMore: {
     en: "How stresses are averaged",

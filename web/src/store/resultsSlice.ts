@@ -143,9 +143,6 @@ export interface ResultsSlice {
   // The shell surface the stress components are read on. Von Mises is always
   // the worse of the two surfaces; a solid element ignores the choice.
   shellSurface: ShellSurface;
-  // How a stress field is taken from the elements to the nodes it is plotted
-  // at (KOF-428): patch recovery, the mean or none, the averaging threshold
-  // and whether bodies are averaged together.
   resultAveraging: ResultAveraging;
   mode: AppMode;
   hasStarted: boolean;

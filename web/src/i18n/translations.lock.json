@@ -5903,6 +5903,14 @@
     "es": "233737ec8d97",
     "pt": "34ec17a0d816"
   },
+  "refusals.ts:refusalMessages.edgeLoadOnIdealisedShell": {
+    "en": "185732554b7e",
+    "de": "b5e29291f733",
+    "fr": "e16242d23773",
+    "it": "98c5fd100bc5",
+    "es": "7e39e8cd92a3",
+    "pt": "7c57042bc6d9"
+  },
   "refusals.ts:refusalMessages.holdBodies": {
     "en": "2e9fde6afe50",
     "de": "682cb634b0cf",
@@ -7656,20 +7664,12 @@
     "pt": "5f9d5cbd0ec3"
   },
   "results.ts:resultsMessages.averagingNone": {
-    "en": "365d2e183e22",
-    "de": "e42ea1c93cc7",
-    "fr": "cab5772bb81e",
-    "it": "28661b4d855b",
-    "es": "c993db1571aa",
-    "pt": "49157c95a9a7"
-  },
-  "results.ts:resultsMessages.averagingNoneNote": {
-    "en": "2ee8e6dbf986",
-    "de": "f07feb0d1f13",
-    "fr": "cc9ac0805d40",
-    "it": "e9213f085327",
-    "es": "06135c64203d",
-    "pt": "d619897c0426"
+    "en": "23325669a90d",
+    "de": "55057c463293",
+    "fr": "bd057a131ede",
+    "it": "34c2463f7714",
+    "es": "2b980e1e29dc",
+    "pt": "acda197112cb"
   },
   "results.ts:resultsMessages.averagingPatch": {
     "en": "ac8d652bfb41",
@@ -7686,14 +7686,6 @@
     "it": "9855ecb118b8",
     "es": "360d59a862b8",
     "pt": "a8cc0047ebec"
-  },
-  "results.ts:resultsMessages.averagingThresholdNote": {
-    "en": "17f464bead0c",
-    "de": "f48112fbf124",
-    "fr": "677150b062c4",
-    "it": "5444dfec9ff7",
-    "es": "d240b6fb1a28",
-    "pt": "ccfeafb039dd"
   },
   "results.ts:resultsMessages.balanced": {
     "en": "80fe70ae566c",

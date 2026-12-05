@@ -3,13 +3,14 @@
 
 // The Results panel's averaging setting (KOF-428): a known method and a
 // threshold from 0 to 1, else refused; a new setting drops the manual legend
-// limits picked for the old field values.
+// limits picked for the old field values. The threshold is typed in percent.
 
 import { beforeEach, describe, expect, test } from "bun:test";
 import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
-const { DEFAULT_AVERAGING } = await import("../../src/lib/resultAveraging");
+const { DEFAULT_AVERAGING, parsePercent } =
+  await import("../../src/lib/resultAveraging");
 
 describe("setResultAveraging", () => {
   beforeEach(() => {
@@ -53,5 +54,19 @@ describe("setResultAveraging", () => {
         method: "smooth",
       }),
     ).toThrow(/averaging/);
+  });
+});
+
+describe("parsePercent", () => {
+  test("reads a share from 0 to 100", () => {
+    expect(parsePercent("0")).toBe(0);
+    expect(parsePercent("75")).toBe(75);
+    expect(parsePercent(" 12.5 ")).toBe(12.5);
+    expect(parsePercent("100")).toBe(100);
+  });
+
+  test("has no value for text that is not a share from 0 to 100", () => {
+    for (const text of ["", " ", "-1", "100.5", "abc", "Infinity"])
+      expect(parsePercent(text)).toBeNull();
   });
 });

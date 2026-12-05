@@ -1651,6 +1651,15 @@ label.sectionHeadAction {
   text-decoration: underline;
 }
 
+.averagingSelect {
+  margin-bottom: 8px;
+}
+
+.averagingTheoryLink {
+  display: inline-block;
+  margin-bottom: 12px;
+}
+
 .refineRow {
   display: flex;
   align-items: center;
