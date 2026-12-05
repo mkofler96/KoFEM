@@ -103,6 +103,11 @@ pub struct NewtonSolution {
     /// over the loads is the support reactions.
     pub internal_force: Vec<f64>,
     pub increments: Vec<IncrementReport>,
+    /// The relative out-of-balance force (see [`NewtonSettings::tolerance`])
+    /// the last increment converged at. An increment already in balance
+    /// before its first correction has no per-iteration residual, so this is
+    /// not always the last entry of [`IncrementReport::residuals`].
+    pub relative_residual: f64,
     pub unused_vertices: usize,
 }
 
@@ -356,6 +361,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         Ok(NewtonSolution {
             displacements: self.displacements,
             internal_force: self.internal_force,
+            relative_residual: self.relative_residual,
             increments: self.reports,
             unused_vertices: self.unused_vertices,
         })

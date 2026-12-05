@@ -53,6 +53,7 @@ import {
   type ThinWallCheckInput,
 } from "../lib/solve/thinWall.js";
 import { describeShellRoute } from "../lib/cadShell.js";
+import { describeError } from "../lib/engineError.js";
 import {
   netgenStep,
   withStageReport,
@@ -160,31 +161,12 @@ function onCgLimit(progress: CgLimitProgress): Promise<number> {
 // reloaded from the original STEP bytes before meshing.
 let geometryLoaded = false;
 
-// Emscripten (-fexceptions) surfaces an uncaught C++ exception to JS as the raw
-// heap pointer of the exception object — a bare number such as 12190840. Decode
-// it to the real what() text via getExceptionMessage, exported by the build flag
-// EXPORT_EXCEPTION_HANDLING_HELPERS. Degrades gracefully (labelled pointer) when
-// the helper is absent, e.g. an older wasm binary built before the flag was added.
-function describeError(err: unknown): string {
-  if (err instanceof Error)
-    return `${err.name}: ${err.message}\n${err.stack ?? ""}`;
-  if (typeof err === "number") {
-    const getMsg = (
-      Module as unknown as {
-        getExceptionMessage?: (ptr: number) => [string, string];
-      } | null
-    )?.getExceptionMessage;
-    if (getMsg) {
-      try {
-        const [type, message] = getMsg(err);
-        return message ? `${type}: ${message}` : type;
-      } catch {
-        // decoding failed — fall through to the labelled raw pointer
-      }
-    }
-    return `C++ exception (undecoded, ptr ${err})`;
-  }
-  return String(err);
+// The text of anything a task threw, a C++ exception decoded by the engine.
+function describeTaskError(err: unknown): string {
+  return describeError(
+    err,
+    Module === null ? null : Module.getExceptionMessage,
+  );
 }
 
 // The engine's load progress, streamed to sharedWorker's status store
@@ -1273,7 +1255,7 @@ const RUST_STAGES: readonly FailureStage[] = ["shell_idealisation", "solving"];
 function errorSummary(err: unknown): string {
   return err instanceof Error
     ? `${err.name}: ${err.message}`
-    : describeError(err);
+    : describeTaskError(err);
 }
 
 function reportTaskError(id: number, type: string, failure: unknown): void {
@@ -1299,7 +1281,7 @@ function reportTaskError(id: number, type: string, failure: unknown): void {
     trap
       ? `[solver.worker] WASM trap in ${type}:`
       : `[solver.worker] ${type} failed:`,
-    explained ? `${detail}\n${describeError(raw)}` : describeError(err),
+    explained ? `${detail}\n${describeTaskError(raw)}` : describeTaskError(err),
   );
   const rustClass = rustFailureClass(err);
   self.postMessage({

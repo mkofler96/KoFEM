@@ -642,6 +642,24 @@ export const refusalMessages = defineMessages({
     pt: (body: number, across: string, thickness: string) =>
       `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. O contato não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`,
   },
+  // The check failing is a defect in KoFEM, not in the model, so the user is
+  // told what to do without the check rather than why it failed.
+  thinWallCheckFailed: {
+    en: "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. To be safe, use quadratic elements (Mesh panel), and please report this problem.",
+    de: "Die Wanddicke konnte nicht geprüft werden, daher würde eine für lineare Elemente zu dünne Wand nicht gemeldet. Verwenden Sie zur Sicherheit quadratische Elemente (Netz-Bereich) und melden Sie bitte dieses Problem.",
+    fr: "L'épaisseur des parois n'a pas pu être vérifiée : une paroi trop mince pour des éléments linéaires ne serait pas signalée. Par sécurité, utilisez des éléments quadratiques (panneau Maillage) et signalez ce problème.",
+    it: "Non è stato possibile controllare lo spessore delle pareti, quindi una parete troppo sottile per elementi lineari non verrebbe segnalata. Per sicurezza usa elementi quadratici (pannello Mesh) e segnala questo problema.",
+    es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. Por seguridad, usa elementos cuadráticos (panel Malla) e informa de este problema.",
+    pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. Por segurança, use elementos quadráticos (painel Malha) e comunique este problema.",
+  },
+  thinWallCheckFailedContact: {
+    en: "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. Contact takes neither quadratic elements nor shells: to be safe, refine the mesh across thin walls (Mesh panel), and please report this problem.",
+    de: "Die Wanddicke konnte nicht geprüft werden, daher würde eine für lineare Elemente zu dünne Wand nicht gemeldet. Kontakt erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie zur Sicherheit das Netz über dünne Wände (Netz-Bereich) und melden Sie bitte dieses Problem.",
+    fr: "L'épaisseur des parois n'a pas pu être vérifiée : une paroi trop mince pour des éléments linéaires ne serait pas signalée. Le contact n'accepte ni éléments quadratiques ni coques : par sécurité, affinez le maillage dans l'épaisseur des parois minces (panneau Maillage) et signalez ce problème.",
+    it: "Non è stato possibile controllare lo spessore delle pareti, quindi una parete troppo sottile per elementi lineari non verrebbe segnalata. Il contatto non accetta né elementi quadratici né gusci: per sicurezza infittisci la mesh attraverso le pareti sottili (pannello Mesh) e segnala questo problema.",
+    es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. El contacto no admite elementos cuadráticos ni láminas: por seguridad, refina la malla a través de las paredes delgadas (panel Malla) e informa de este problema.",
+    pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. O contato não aceita elementos quadráticos nem cascas: por segurança, refine a malha através das paredes finas (painel Malha) e comunique este problema.",
+  },
   planeConflict: {
     en: (feature: PlaneConflict) =>
       `A 2D model is solved in its plane alone, so it cannot also have ${{ couplings: "couplings", ties: "ties", contacts: "contacts", temperature: "a temperature change", largeDeformation: "large deformation" }[feature]}. Remove them to solve it in 2D.`,
