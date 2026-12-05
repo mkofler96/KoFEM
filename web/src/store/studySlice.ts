@@ -12,6 +12,7 @@ import {
   DEFAULT_REFINEMENT_INPUT,
   studyFingerprint,
   type RefinementSettings,
+  type ConvergenceAssessment,
   type RefinementSettingsInput,
   type StudyLevel,
 } from "../lib/refinementStudy";
@@ -186,6 +187,8 @@ export interface RefinementStudyRun {
   // can be listed while the study runs.
   plannedSizes: number[];
   levels: StudyLevel[];
+  // The verdict on the levels solved so far; null below two levels.
+  assessment: ConvergenceAssessment | null;
   // One per solved level, in level order.
   snapshots: RefinementLevelSnapshot[];
   // The physical model the levels solved (studyFingerprint). A level can only

@@ -180,6 +180,7 @@ test("one click solves three ever finer meshes and judges convergence @pipeline"
       size: Number(tr.getAttribute("data-size")),
       elements: Number(tr.getAttribute("data-elements")),
       maxDisplacement: Number(tr.getAttribute("data-max-displacement")),
+      meanEdge: Number(tr.getAttribute("data-mean-edge")),
     })),
   );
   expect(levels[0].size).toBeCloseTo(MESH, 9);
@@ -191,7 +192,17 @@ test("one click solves three ever finer meshes and judges convergence @pipeline"
   // Linear tets are too stiff and soften as they refine.
   expect(levels[1].maxDisplacement).toBeGreaterThan(levels[0].maxDisplacement);
   expect(levels[2].maxDisplacement).toBeGreaterThan(levels[1].maxDisplacement);
-  await expect(verdict).toHaveText(/^(Converged|Not converged): max \|U\|/);
+  await expect(verdict).toHaveText(/^(Converged: max \|U\||Not converged: )/);
+  // KOF-564: the verdict fits the element sizes each mesh has, measured as
+  // its mean edge length; three levels are enough to extrapolate or to say
+  // the levels are not in the asymptotic range.
+  expect(levels[0].meanEdge).toBeGreaterThan(0);
+  expect(levels[1].meanEdge).toBeLessThan(levels[0].meanEdge);
+  expect(levels[2].meanEdge).toBeLessThan(levels[1].meanEdge);
+  await expect(verdict).toHaveAttribute(
+    "data-method",
+    /^(extrapolation|not-asymptotic)$/,
+  );
 
   // The model ends on the finest mesh with its result, the supports and loads
   // on the same CAD faces, and the mesh settings as the user typed them.

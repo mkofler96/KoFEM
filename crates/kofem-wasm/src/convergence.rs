@@ -3,7 +3,8 @@
 
 //! Browser binding for the mesh-convergence arithmetic
 //! (`kofem_fem::convergence`): observed rates and extrapolation to zero
-//! element size, for the convergence studies on the example pages.
+//! element size, for the convergence studies on the example pages and the
+//! app's refinement study.
 
 use wasm_bindgen::prelude::*;
 
@@ -39,40 +40,56 @@ impl ConvergenceRate {
     }
 }
 
-/// φ(h) ≈ φ∞ + C·hᵖ fitted to the results of a mesh sequence.
+/// φ(h) ≈ φ∞ + C·hᵖ fitted to the results of a mesh sequence, or why the
+/// results are not in the asymptotic range: then the fit's numbers are
+/// undefined and `refusal` says why.
 #[wasm_bindgen]
 pub struct ZeroSizeExtrapolation {
-    fit: kofem_fem::convergence::Extrapolation,
+    fit: Result<kofem_fem::convergence::Extrapolation, String>,
 }
 
 #[wasm_bindgen]
 impl ZeroSizeExtrapolation {
+    /// Whether the results are in the asymptotic range, so the fit holds.
+    #[wasm_bindgen(getter, js_name = inAsymptoticRange)]
+    #[must_use]
+    pub fn in_asymptotic_range(&self) -> bool {
+        self.fit.is_ok()
+    }
+
+    /// Why the results are not in the asymptotic range; undefined when they are.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn refusal(&self) -> Option<String> {
+        self.fit.as_ref().err().cloned()
+    }
+
     /// φ∞, the result at zero element size.
     #[wasm_bindgen(getter)]
     #[must_use]
-    pub fn limit(&self) -> f64 {
-        self.fit.limit
+    pub fn limit(&self) -> Option<f64> {
+        self.fit.as_ref().ok().map(|fit| fit.limit)
     }
 
     /// p, the observed order of convergence.
     #[wasm_bindgen(getter)]
     #[must_use]
-    pub fn order(&self) -> f64 {
-        self.fit.order
+    pub fn order(&self) -> Option<f64> {
+        self.fit.as_ref().ok().map(|fit| fit.order)
     }
 
     /// C, in the units of φ per unit of hᵖ.
     #[wasm_bindgen(getter)]
     #[must_use]
-    pub fn coefficient(&self) -> f64 {
-        self.fit.coefficient
+    pub fn coefficient(&self) -> Option<f64> {
+        self.fit.as_ref().ok().map(|fit| fit.coefficient)
     }
 
     /// Root mean square of the fit's residuals, in the units of φ.
     #[wasm_bindgen(getter, js_name = rmsResidual)]
     #[must_use]
-    pub fn rms_residual(&self) -> f64 {
-        self.fit.rms_residual
+    pub fn rms_residual(&self) -> Option<f64> {
+        self.fit.as_ref().ok().map(|fit| fit.rms_residual)
     }
 }
 
@@ -90,19 +107,24 @@ pub fn fit_convergence_rate(sizes: &[f64], errors: &[f64]) -> Result<Convergence
 }
 
 /// The results `values` on meshes of element size `sizes`, extrapolated to
-/// zero element size.
+/// zero element size. Results not in the asymptotic range give a refusal,
+/// not an error.
 ///
 /// # Errors
-/// Fewer than three levels, results that do not change with the mesh, or
-/// results no order of convergence fits (not in the asymptotic range).
+/// Bad input: fewer than three levels, mismatched lengths, sizes or results
+/// that are not finite, or sizes that are all equal.
 #[wasm_bindgen(js_name = extrapolateToZeroSize)]
 pub fn extrapolate_to_zero_size(
     sizes: &[f64],
     values: &[f64],
 ) -> Result<ZeroSizeExtrapolation, JsError> {
-    kofem_fem::convergence::extrapolate(sizes, values)
-        .map(|fit| ZeroSizeExtrapolation { fit })
-        .map_err(|error| to_js(&error))
+    match kofem_fem::convergence::extrapolate(sizes, values) {
+        Ok(fit) => Ok(ZeroSizeExtrapolation { fit: Ok(fit) }),
+        Err(kofem_fem::FemError::NotAsymptotic { reason }) => {
+            Ok(ZeroSizeExtrapolation { fit: Err(reason) })
+        }
+        Err(error) => Err(to_js(&error)),
+    }
 }
 
 /// Element sizes from element counts, for meshes that refine in `dimension`

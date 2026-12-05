@@ -47,7 +47,7 @@ pub use convergence::{
 pub use failure::{record_panics, take_panic_message};
 pub use field::{check_field_expression, evaluate_field_expression};
 pub use large_deformation::{LargeDeformationRun, LargeDeformationSolution};
-pub use mesh_statistics::{mesh_body_statistics, MeshBodyStatistics};
+pub use mesh_statistics::{mesh_body_statistics, mesh_mean_edge_length, MeshBodyStatistics};
 pub use mixed::MixedModel;
 pub use outline::{outer_faces, unique_edges, MeshOuterFaces};
 pub use plane::{PlaneModel, PlaneSettings, PLANE_STRESS_STRIDE};
