@@ -16,11 +16,7 @@ import type {
 } from "../../src/workers/solverTypes";
 import type { PlaneSolveInput } from "../../src/lib/solve/planeRust";
 import { routeSolve } from "../../src/lib/solve/route";
-import {
-  modelAmgReason,
-  preconditionerNotice,
-  solvePreconditioner,
-} from "../../src/lib/solve/amg";
+import { modelAmgReason, solvePreconditioner } from "../../src/lib/solve/amg";
 
 const plane: PlaneSolveInput = {
   idealisation: "plane_stress",
@@ -123,18 +119,18 @@ test("a 2D model refuses couplings, ties, contacts, temperature and large deform
     expect(() => routeSolve({ ...base, ...extra })).toThrow(pattern);
 });
 
-test("the plane solve uses incomplete Cholesky and says why AMG is not used", () => {
+test("the plane solve runs incomplete Cholesky and refuses AMG and Gauss–Seidel", () => {
   const route = routeSolve(base);
   const reason = modelAmgReason(base);
   expect(reason).toMatch(/2D/);
-  expect(solvePreconditioner("amg", route, reason, [])).toBe(
+  expect(solvePreconditioner("incomplete-cholesky", route, reason, [])).toBe(
     "incomplete-cholesky",
   );
-  expect(solvePreconditioner("gauss-seidel", route, reason, [])).toBe(
-    "incomplete-cholesky",
+  expect(() => solvePreconditioner("amg", route, reason, [])).toThrow(
+    "AMG multigrid is not available for this model (it does not support 2D models).",
   );
-  expect(preconditionerNotice("amg", "incomplete-cholesky", reason)).toMatch(
-    /2D/,
+  expect(() => solvePreconditioner("gauss-seidel", route, reason, [])).toThrow(
+    "Gauss–Seidel is not available for this model (it does not support 2D models).",
   );
 });
 

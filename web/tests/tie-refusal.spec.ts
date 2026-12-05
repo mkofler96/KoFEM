@@ -47,7 +47,7 @@ interface SolvePayload {
   loads: unknown[];
   surfaceLoads: unknown[];
   tieGroups: TieGroup[];
-  solverMethod: "amg" | "gauss-seidel";
+  solverMethod: "incomplete-cholesky";
 }
 
 // Splitting a hex cell into 6 tets (Kuhn), the same decomposition the builder
@@ -162,7 +162,8 @@ function payloadFor(
     loads: [],
     surfaceLoads: [],
     tieGroups: [tie],
-    solverMethod: "gauss-seidel",
+    // The mixed shell/solid solve runs incomplete Cholesky.
+    solverMethod: "incomplete-cholesky",
   };
 }
 
