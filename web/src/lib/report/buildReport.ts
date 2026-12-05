@@ -131,6 +131,10 @@ export interface ReportContact {
 export interface ReportRefinement {
   levels: StudyLevel[];
   converged: boolean;
+  // The fit's observed order and extrapolated max displacement; null when
+  // the levels were not extrapolated.
+  observedOrder: number | null;
+  extrapolated: number | null;
   // The verdict as the study panel words it.
   verdict: string;
 }
@@ -314,10 +318,19 @@ function loadValue(
 // A study still running, or one that failed, has no verdict to report; one
 // level cannot be compared.
 function refinement(study: RefinementStudyRun | null): ReportRefinement | null {
-  if (study === null || study.status !== "done" || study.levels.length < 2)
+  if (study === null || study.status !== "done" || study.assessment === null)
     return null;
-  const { converged, text } = verdictLine(study.levels, study.settings);
-  return { levels: study.levels, converged, verdict: text };
+  const { converged, text } = verdictLine(
+    study.assessment,
+    study.settings.tolerance,
+  );
+  return {
+    levels: study.levels,
+    converged,
+    observedOrder: study.assessment.observedOrder,
+    extrapolated: study.assessment.extrapolated,
+    verdict: text,
+  };
 }
 
 const nodeCount = (faces: BcFaceEntry[]) =>

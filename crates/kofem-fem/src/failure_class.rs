@@ -157,6 +157,7 @@ impl FemError {
             | Self::ElementOutOfRange { .. }
             | Self::TopologyInput { .. }
             | Self::Convergence { .. }
+            | Self::NotAsymptotic { .. }
             | Self::NewtonUnfinished { .. }
             | Self::NonlinearInput { .. }
             | Self::MaterialLawCount { .. } => Internal,

@@ -226,13 +226,13 @@ fn corner_values_weigh_by_the_element_volume() {
 }
 
 #[test]
-fn a_node_no_element_uses_is_zero() {
-    // A coupling's reference point is a node of no element: no surface
-    // draws it.
+fn a_node_no_element_uses_has_no_value() {
+    // A coupling's reference point is a node of no element: it has no
+    // recovered value (KOF-565), not a 0 that reads as a stress.
     let mut points = TET_POINTS.to_vec();
     points.extend([5.0, 5.0, 5.0]);
     let averaged = nodal_recovery(&mesh(&points, &TETS, 4, &[]), &[100.0, 40.0]).unwrap();
-    assert_eq!(averaged[5], 0.0);
+    assert!(averaged[5].is_nan(), "{}", averaged[5]);
 }
 
 /// The message of a statistics input error; none for any other outcome.

@@ -8,9 +8,8 @@
 // allow no extrapolation. Pure, so the chart component only draws.
 
 import {
-  assessConvergence,
   percentLabel,
-  type RefinementSettings,
+  type ConvergenceAssessment,
   type StudyLevel,
 } from "./refinementStudy";
 import { tr } from "../i18n/useLocale";
@@ -66,7 +65,9 @@ export function chartLayout(
   levels: StudyLevel[],
   field: ChartField,
   box: ChartBox,
-  settings: Pick<RefinementSettings, "ratio" | "tolerance">,
+  // The study's verdict on these levels; null below two levels.
+  assessment: ConvergenceAssessment | null,
+  tolerance: number,
 ): ChartLayout {
   const solved = levels.flatMap((l, i) => {
     const value = fieldValue(l, field);
@@ -76,8 +77,7 @@ export function chartLayout(
 
   let reference: number | null = null;
   let extrapolated = false;
-  if (field === "displacement" && levels.length >= 2) {
-    const assessment = assessConvergence(levels, settings);
+  if (field === "displacement" && assessment !== null) {
     extrapolated = assessment.extrapolated !== null;
     reference =
       assessment.extrapolated ?? levels[levels.length - 1].maxDisplacement;
@@ -86,8 +86,8 @@ export function chartLayout(
     reference === null
       ? null
       : {
-          low: reference * (1 - settings.tolerance),
-          high: reference * (1 + settings.tolerance),
+          low: reference * (1 - tolerance),
+          high: reference * (1 + tolerance),
         };
 
   // The value range: every point and the band, with a margin.

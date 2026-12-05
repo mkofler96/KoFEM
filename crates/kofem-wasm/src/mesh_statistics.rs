@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Browser binding for what the Mesh step lists per body
-//! (`kofem_fem::mesh_statistics`): mean element edge length, volume and mass.
+//! (`kofem_fem::mesh_statistics`): mean element edge length, volume and mass,
+//! and the whole mesh's mean edge length the refinement study measures.
 
-use kofem_fem::{BodyMesh, BodyStatistics};
+use kofem_fem::{BodyMesh, BodyStatistics, EdgeMesh};
 use wasm_bindgen::prelude::*;
 
 use crate::to_js;
@@ -108,4 +109,32 @@ pub fn mesh_body_statistics(
     kofem_fem::body_statistics(&mesh, &pairs)
         .map(|bodies| MeshBodyStatistics { bodies })
         .map_err(|error| to_js(&error))
+}
+
+/// The mean length of the whole mesh's distinct element edges: `tets` with
+/// `tet_nodes` (4 or 10) nodes each, `hexes` with `hex_nodes` (8 or 27), and
+/// `shell_triangles` three per facet. An edge elements or bodies share counts
+/// once.
+///
+/// # Errors
+/// The checks of [`kofem_fem::mesh_mean_edge_length`]: no elements, an
+/// unsupported node count, or connectivity naming a missing node.
+#[wasm_bindgen(js_name = meshMeanEdgeLength)]
+pub fn mesh_mean_edge_length(
+    points: &[f64],
+    tets: &[u32],
+    tet_nodes: u32,
+    hexes: &[u32],
+    hex_nodes: u32,
+    shell_triangles: &[u32],
+) -> Result<f64, JsError> {
+    let mesh = EdgeMesh {
+        points,
+        tets,
+        tet_nodes: tet_nodes as usize,
+        hexes,
+        hex_nodes: hex_nodes as usize,
+        shell_triangles,
+    };
+    kofem_fem::mesh_mean_edge_length(&mesh).map_err(|error| to_js(&error))
 }

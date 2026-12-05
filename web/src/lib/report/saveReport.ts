@@ -15,6 +15,7 @@ import {
   nodeExtremes,
   plottedField,
 } from "../resultField";
+import { packElements, type PackedElements } from "../resultStatistics";
 import { fieldLegend, reactionLegend } from "../legend";
 import { APP_VERSION } from "../version";
 import { track, workflowParams } from "../analytics";
@@ -38,10 +39,17 @@ import { downloadName } from "../downloadName";
 function stats(
   displacements: Float64Array,
   vonMises: Float64Array,
+  mesh: PackedElements,
 ): ReportStats {
   const [maxDisplacement, , maxVonMises, p99VonMises] = reportStats(
     displacements,
     vonMises,
+    mesh.points,
+    mesh.tets,
+    mesh.tetNodes,
+    mesh.hexes,
+    mesh.shells,
+    mesh.thicknesses,
   );
   return { maxDisplacement, maxVonMises, p99VonMises };
 }
@@ -175,12 +183,12 @@ export async function saveReport(): Promise<void> {
     temperature: state.temperature,
     meshSizes: state.meshSizes,
     result,
-    // The largest value the plot shows at each node that has one.
+    // The largest value the plot shows at each node; NaN at a node no
+    // element uses, which the report's numbers leave out.
     stats: stats(
       result.displacements,
-      nodeExtremes(vonMises, nodes, elements, "max").filter(
-        (value) => !Number.isNaN(value),
-      ),
+      nodeExtremes(vonMises, nodes, elements, "max"),
+      packElements(nodes, elements, solved.properties),
     ),
     safety: safetyFactors(
       elementNodeStress,

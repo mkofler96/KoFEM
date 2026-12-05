@@ -4,10 +4,68 @@
 use crate::beam::element::{beam_error, check_axis, BeamSection};
 use crate::error::FemError;
 use crate::material::Isotropic;
+use crate::mesh::{dot, sub};
 
 /// Largest vertex count whose beam DOF numbers (6·vertex + component) fit in
 /// `u32`, the index type of the sparse matrix columns and of the JS interface.
 pub const MAX_BEAM_VERTICES: usize = (u32::MAX / 6) as usize;
+
+/// One end of a beam: a vertex that exactly one element uses, that element,
+/// and the unit direction out of the beam along its axis there. A beam's
+/// end face is its section at this vertex; a support or load on it acts on
+/// the vertex, and a beam joins a solid there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BeamEnd {
+    pub vertex: usize,
+    pub element: usize,
+    pub outward: [f64; 3],
+}
+
+/// The ends of the beams made of `elements` (two vertex indices each) over
+/// `vertices`, in vertex order.
+///
+/// # Errors
+/// [`FemError::Beam`] for an index out of range or an element of no length.
+pub fn beam_ends(vertices: &[[f64; 3]], elements: &[[u32; 2]]) -> Result<Vec<BeamEnd>, FemError> {
+    let mut count = vec![0usize; vertices.len()];
+    let mut last = vec![0usize; vertices.len()];
+    for (element, ends) in elements.iter().enumerate() {
+        for &vertex in ends {
+            let vertex = vertex as usize;
+            if vertex >= vertices.len() {
+                return Err(beam_error(format!(
+                    "element {element} references vertex {vertex}, but the mesh has {} vertices",
+                    vertices.len()
+                )));
+            }
+            count[vertex] += 1;
+            last[vertex] = element;
+        }
+    }
+    let mut found = Vec::new();
+    for (vertex, &used) in count.iter().enumerate() {
+        if used != 1 {
+            continue;
+        }
+        let element = last[vertex];
+        let [first, second] = elements[element].map(|end| end as usize);
+        let other = if first == vertex { second } else { first };
+        let axis = sub(vertices[vertex], vertices[other]);
+        let length = dot(axis, axis).sqrt();
+        if length.is_nan() || length <= 0.0 {
+            return Err(beam_error(format!("element {element} has no length")));
+        }
+        found.push(BeamEnd {
+            vertex,
+            element,
+            outward: axis.map(|component| component / length),
+        });
+    }
+    if let Some(element) = elements.iter().position(|[first, second]| first == second) {
+        return Err(beam_error(format!("element {element} has no length")));
+    }
+    Ok(found)
+}
 
 /// A mesh of two-node beam elements, each with a section, a material and
 /// the direction of its section's y axis, validated on construction: every
@@ -23,6 +81,7 @@ pub struct BeamMesh {
     material_of_element: Vec<u32>,
     materials: Vec<Isotropic>,
     used: Vec<bool>,
+    beam_ends: Vec<BeamEnd>,
 }
 
 impl BeamMesh {
@@ -130,7 +189,9 @@ impl BeamMesh {
             }
         }
 
+        let ends = beam_ends(&points, &pairs)?;
         Ok(Self {
+            beam_ends: ends,
             vertices: points,
             elements: pairs,
             section_y: directions,
@@ -167,6 +228,12 @@ impl BeamMesh {
     #[must_use]
     pub fn unused_vertex_count(&self) -> usize {
         self.used.iter().filter(|&&used| !used).count()
+    }
+
+    /// The beams' ends ([`beam_ends`]), in vertex order.
+    #[must_use]
+    pub fn beam_ends(&self) -> &[BeamEnd] {
+        &self.beam_ends
     }
 
     /// End coordinates of `element`.

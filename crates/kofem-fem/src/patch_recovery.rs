@@ -47,6 +47,14 @@
 //!   their values by the volume of their elements at the node, and a group
 //!   too small for any unique fit gives the volume-weighted mean of its
 //!   elements' values at the node.
+//! - A node no element uses (a coupling's reference point) has no value:
+//!   NaN (KOF-565). NaN rides in the same `f64` array across the WASM
+//!   boundary, and it fails every comparison and poisons every sum, so a fold
+//!   that does not skip it explicitly gives NaN or an error rather than a
+//!   plausible number. A 0 there would read as a stress: it pulled an
+//!   all-compressive field's maximum up to 0. Every fold over a recovered
+//!   field leaves such a node out ([`crate::weighted_percentiles`],
+//!   [`crate::field_peak`], [`crate::report_stats`]).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -61,7 +69,7 @@ use crate::shell::normals::FEATURE_ANGLE_DEG;
 
 /// An element field at the nodes. `values` holds one value per element, taken
 /// at its centroid, tetrahedra first, then hexahedra, then triangles. A node
-/// no element uses is 0: no surface draws it.
+/// no element uses is NaN (see the module documentation).
 ///
 /// # Errors
 /// [`FemError::StatisticsInput`] for the element checks of
@@ -772,7 +780,8 @@ impl<'a> Model<'a> {
     }
 
     /// Every node's recovered value, from each element's `samples` (where,
-    /// what) and `at(element, k)` its value at its k-th node.
+    /// what) and `at(element, k)` its value at its k-th node; NaN at a node no
+    /// element uses.
     fn recover(
         &self,
         samples: &[Vec<([f64; 3], f64)>],
@@ -781,7 +790,7 @@ impl<'a> Model<'a> {
         (0..self.at_node.len())
             .map(|node| {
                 if self.at_node[node].is_empty() {
-                    return 0.0;
+                    return f64::NAN;
                 }
                 let id = node_id(node);
                 self.recovered(id, &self.groups_at(id), samples, &at)

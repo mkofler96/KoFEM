@@ -336,7 +336,7 @@ export function CouplingSection({
             key={group.id}
             name={group.name}
             meta={couplingGroupMeta(group)}
-            dotClassName={styles.couplingDot}
+            symbol="coupling"
             editTitle={text.editCoupling}
             deleteTitle={text.deleteCoupling}
             faces={group.faces}

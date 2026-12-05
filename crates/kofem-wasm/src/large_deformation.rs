@@ -216,11 +216,7 @@ impl LargeDeformationRun {
                 full_dofs: solution.displacements.clone(),
                 displacements: solution.displacements,
                 iterations: cg_iterations,
-                relative_residual: solution
-                    .increments
-                    .last()
-                    .and_then(|increment| increment.residuals.last().copied())
-                    .unwrap_or(0.0),
+                relative_residual: solution.relative_residual,
                 unused_vertices: solution.unused_vertices,
                 level_sizes: Vec::new(),
                 reduction: None,

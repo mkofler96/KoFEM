@@ -76,13 +76,19 @@ export function RefinementChart() {
 
   const spec = FIELDS.find((f) => f.value === field);
   if (spec === undefined) throw new Error(`Unknown chart field "${field}"`);
-  const layout = chartLayout(run.levels, field, pointBox, run.settings);
+  const layout = chartLayout(
+    run.levels,
+    field,
+    pointBox,
+    run.assessment,
+    run.settings.tolerance,
+  );
   const openable = run.status === "done" && matches;
   const status =
     run.status === "running"
       ? run.step
-      : run.status === "done" && run.levels.length >= 2
-        ? verdictLine(run.levels, run.settings).text
+      : run.status === "done" && run.assessment !== null
+        ? verdictLine(run.assessment, run.settings.tolerance).text
         : run.status === "failed"
           ? text.studyStopped
           : null;

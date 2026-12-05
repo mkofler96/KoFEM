@@ -233,6 +233,10 @@ pub enum FemError {
     TopologyInput { reason: String },
     #[error("mesh convergence: {reason}")]
     Convergence { reason: String },
+    /// Results the extrapolation to zero element size refuses because they
+    /// are not in the asymptotic range; [`FemError::Convergence`] is bad input.
+    #[error("mesh convergence: {reason}")]
+    NotAsymptotic { reason: String },
     #[error(
         "Newton increment {increment} of {increments} did not converge: relative residual \
          {relative_residual:e} after {iterations} iterations (target {target:e})"

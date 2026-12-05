@@ -270,6 +270,8 @@ fn refuses_a_value_count_that_differs_from_the_node_count() {
     assert!(reason.contains("2 values for 5 nodes"), "{reason}");
 }
 
+/// Only a node no element uses may have no value (KOF-565): a NaN on the row
+/// of elements, or an infinite value anywhere, is a broken field.
 #[test]
 fn a_node_no_element_uses_has_no_value_and_is_never_the_peak() {
     // Node 4, the coupling's reference point, is in no element.
@@ -288,20 +290,6 @@ fn a_node_no_element_uses_has_no_value_and_is_never_the_peak() {
 }
 
 #[test]
-fn refuses_a_node_an_element_uses_without_a_value() {
-    let reason = refusal(field_peak(&PeakInput {
-        points: &POINTS,
-        values: &[1.0, f64::NAN, 9.0, 3.0, 0.0],
-        shell_triangles: &[],
-        element_nodes: &ROW_NODES,
-        element_offsets: &ROW_OFFSETS,
-        groups: &[],
-        couplings: &[],
-    }));
-    assert!(reason.contains("node 1"), "{reason}");
-}
-
-#[test]
 fn refuses_a_field_where_no_node_has_a_value() {
     let reason = refusal(field_peak(&PeakInput {
         points: &POINTS,
@@ -312,21 +300,29 @@ fn refuses_a_field_where_no_node_has_a_value() {
         groups: &[],
         couplings: &[],
     }));
-    assert!(reason.contains("no node has a value"), "{reason}");
+    assert!(
+        reason.contains("no node of the field has a value"),
+        "{reason}"
+    );
 }
 
 #[test]
-fn refuses_an_infinite_value() {
-    let reason = refusal(field_peak(&PeakInput {
-        points: &POINTS,
-        values: &[1.0, f64::INFINITY, 3.0, 2.0, 0.0],
-        shell_triangles: &[],
-        element_nodes: &[],
-        element_offsets: &[0],
-        groups: &[],
-        couplings: &[],
-    }));
-    assert!(reason.contains("node 1"), "{reason}");
+fn refuses_a_non_finite_value() {
+    for values in [
+        [1.0, f64::NAN, 3.0, 2.0, 0.0],
+        [1.0, f64::INFINITY, 3.0, 2.0, 0.0],
+    ] {
+        let reason = refusal(field_peak(&PeakInput {
+            points: &POINTS,
+            values: &values,
+            shell_triangles: &[],
+            element_nodes: &ROW_NODES,
+            element_offsets: &ROW_OFFSETS,
+            groups: &[],
+            couplings: &[],
+        }));
+        assert!(reason.contains("node 1"), "{reason}");
+    }
 }
 
 #[test]

@@ -20,6 +20,7 @@ import {
   type ShellFacets,
 } from "../solveLoads.js";
 import { prescribedValueOf } from "./messageDefaults.js";
+import type { BeamEndFace } from "./beams.js";
 
 // solve_shell's essential BCs. `fixed_*` always mean u = 0; a driven DOF is a
 // `prescribed_dofs` entry (inhomogeneous essential BC, KOF-210).
@@ -110,13 +111,15 @@ function fixedAndPrescribedError(nodeId: number, dof: number, value: number) {
 // (6-DOF) stiffness — the auto-shell and mixed paths supply it differently, but
 // the rule is the same.
 //
-// `isRefPoint` marks the pool nodes that are a coupling's REFERENCE POINT. Those
-// carry six real DOFs (shell_core gives a coupling reference its rotations), so
-// an Rx/Ry/Rz constraint on one is a genuine rotational restraint and is passed
-// through instead of dropped — clamping a kinematic reference point is how a
-// bolted connection is stated. Everywhere else a rotational constraint is still
-// dropped: the shell nodes take their rotational clamp from the all-three-
-// translations rule below, and a solid node has no rotational DOF to restrain.
+// `ownsRotations` marks the pool nodes whose rotations are DOFs of their own: a
+// coupling's REFERENCE POINT (shell_core gives a coupling reference its
+// rotations) and a beam node. An Rx/Ry/Rz constraint on one is a genuine
+// rotational restraint and is passed through instead of dropped — clamping a
+// kinematic reference point is how a bolted connection is stated, and a clamp
+// on a beam end face arrives with its rotations (withBeamEndClamps).
+// Everywhere else a rotational constraint is still dropped: the shell nodes
+// take their rotational clamp from the all-three-translations rule below, and
+// a solid node has no rotational DOF to restrain.
 //
 // A non-zero prescribed value leaves through `prescribed_dofs`/`prescribed_vals`
 // (the coupled engine's inhomogeneous essential BCs), never through fixed_dofs,
@@ -127,7 +130,7 @@ export function coupledFixedDofs(
   constraints: Constraint[],
   poolOf: (nodeId: number) => number,
   isShell: (poolIndex: number) => boolean,
-  isRefPoint: (poolIndex: number) => boolean,
+  ownsRotations: (poolIndex: number) => boolean,
 ): CoupledDirichlet {
   const fixedByPool = new Map<number, Set<number>>();
   const drivenPools = new Set<number>();
@@ -135,7 +138,7 @@ export function coupledFixedDofs(
   for (const c of constraints) {
     const pi = poolOf(c.nodeId);
     const value = prescribedValueOf(c);
-    if (c.dof > 2 && !isRefPoint(pi)) {
+    if (c.dof > 2 && !ownsRotations(pi)) {
       // A rotational CLAMP is dropped here by design (see above), but a driven
       // rotation has no such substitute — dropping it is the silent pin-to-zero
       // this path was fixed for (KOF-210). Say so instead.
@@ -179,7 +182,7 @@ export function coupledFixedDofs(
     // built-in one. Check Rx/Ry/Rz to clamp a reference point.
     if (
       isShell(pi) &&
-      !isRefPoint(pi) &&
+      !ownsRotations(pi) &&
       !drivenPools.has(pi) &&
       dofs.has(0) &&
       dofs.has(1) &&
@@ -198,9 +201,10 @@ export function coupledFixedDofs(
 
 // Point + surface loads as 6·pool+dof nodal forces, with surface-load faces
 // positioned from the store nodes. `hasRotations` marks the pool nodes that
-// take a nodal moment: shell nodes and coupling reference points.
+// take a nodal moment: shell and beam nodes and coupling reference points.
 // `shellFacets` are the store's shell facets, which an edge load acts
-// through.
+// through; `beamEndOf` gives the end face of a beam ending at a node, for a
+// load on it.
 export function coupledLoads(
   loads: Load[],
   surfaceLoads: SurfaceLoad[] | undefined,
@@ -209,6 +213,7 @@ export function coupledLoads(
   nodes: Node[],
   vid: VertexIndexer,
   shellFacets: ShellFacets,
+  beamEndOf?: (nodeId: number) => BeamEndFace | undefined,
 ): { load_dofs: number[]; load_vals: number[] } {
   return packCoupledLoads(
     loads,
@@ -220,6 +225,7 @@ export function coupledLoads(
       return [node.x, node.y, node.z];
     },
     shellFacets,
+    beamEndOf,
   );
 }
 

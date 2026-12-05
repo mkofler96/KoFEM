@@ -231,7 +231,7 @@ export function BcSection({
                 ? planeSupportProblem(group, plane.context.section)
                 : null
             }
-            dotClassName={styles.bcDot}
+            symbol="support"
             editTitle={text.editBc}
             deleteTitle={text.deleteBc}
             faces={group.faces}

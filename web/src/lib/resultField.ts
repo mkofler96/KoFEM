@@ -262,6 +262,42 @@ export function plottedField(
   surface: ShellSurface,
   averaging: ResultAveraging,
 ): PlottedField | null {
+  const field = buildField(
+    result,
+    resultType,
+    nodes,
+    elements,
+    properties,
+    surface,
+    averaging,
+  );
+  if (field) refuseMissingValues(field, elements);
+  return field;
+}
+
+// Only a node no element uses has no value (KOF-565): a NaN at an element's
+// node is a broken result, refused where the field is built so that a reader
+// skipping a NaN skips only such a node.
+function refuseMissingValues(field: PlottedField, elements: Element[]): void {
+  elements.forEach((element, e) =>
+    element.nodeIds.forEach((id, k) => {
+      if (Number.isNaN(field.elementValues[field.offsets[e] + k]))
+        throw new Error(
+          `the plotted field has no value at node ${id}, which element ${element.id} uses — the result is broken`,
+        );
+    }),
+  );
+}
+
+function buildField(
+  result: SolverResult,
+  resultType: ResultType,
+  nodes: Node[],
+  elements: Element[],
+  properties: Property[],
+  surface: ShellSurface,
+  averaging: ResultAveraging,
+): PlottedField | null {
   const disp = result.displacements;
   if (disp.length !== nodes.length * 3)
     throw new Error(

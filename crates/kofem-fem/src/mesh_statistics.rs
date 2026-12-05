@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Per-body mesh statistics (KOF-497): mean element edge length, volume, mass.
+//! Per-body mesh statistics (KOF-497): mean element edge length, volume, mass;
+//! and the mean edge length of a whole mesh, the size the refinement study
+//! measures each level by (KOF-564).
 //!
 //! Each distinct edge counts once per body, however many of its elements share
 //! it. Volumes and edges are taken from the corners: the solver's quadratic
@@ -158,6 +160,80 @@ pub fn body_statistics(
             }
         })
         .collect())
+}
+
+/// The elements of a mesh, without the bodies they belong to.
+#[derive(Debug, Clone, Copy)]
+pub struct EdgeMesh<'a> {
+    /// Node coordinates, x, y, z per node.
+    pub points: &'a [f64],
+    /// `tet_nodes` nodes per tetrahedron, its four corners first.
+    pub tets: &'a [u32],
+    /// 4 for linear, 10 for quadratic tetrahedra.
+    pub tet_nodes: usize,
+    /// `hex_nodes` nodes per hexahedron, its eight corners first in CHEXA
+    /// order.
+    pub hexes: &'a [u32],
+    /// 8 for linear, 27 for quadratic hexahedra.
+    pub hex_nodes: usize,
+    /// Three nodes per shell facet.
+    pub shell_triangles: &'a [u32],
+}
+
+/// The mean length of the distinct element edges of the whole mesh: an edge
+/// that elements or bodies share counts once. Taken from the corners, like
+/// [`body_statistics`].
+///
+/// # Errors
+/// [`FemError::MeshStatisticsInput`] for a mesh without elements, an
+/// unsupported node count, or a connectivity that is not whole elements or
+/// names a missing node.
+pub fn mesh_mean_edge_length(mesh: &EdgeMesh) -> Result<f64, FemError> {
+    let points = check_points(mesh.points)?;
+    let tets = elements(
+        "tetrahedra",
+        mesh.tets,
+        mesh.tet_nodes,
+        &[4, 10],
+        points.len(),
+    )?;
+    let hexes = elements(
+        "hexahedra",
+        mesh.hexes,
+        mesh.hex_nodes,
+        &[8, 27],
+        points.len(),
+    )?;
+    let facets = elements("shell facets", mesh.shell_triangles, 3, &[3], points.len())?;
+    let mut edges: BTreeSet<[u32; 2]> = BTreeSet::new();
+    let mut add = |corners: &[u32], local: &[[usize; 2]]| {
+        for &[first, second] in local {
+            let (from, to) = (corners[first], corners[second]);
+            edges.insert([from.min(to), from.max(to)]);
+        }
+    };
+    for tet in &tets {
+        add(tet, &EDGES_OF_TET);
+    }
+    for hex in &hexes {
+        add(hex, &EDGES_OF_HEX);
+    }
+    for facet in &facets {
+        add(facet, &FACET_EDGES);
+    }
+    if edges.is_empty() {
+        return Err(invalid(
+            "the mesh has no elements, so it has no element size".to_owned(),
+        ));
+    }
+    let length: f64 = edges
+        .iter()
+        .map(|&[from, to]| {
+            let edge = sub(points[to as usize], points[from as usize]);
+            dot(edge, edge).sqrt()
+        })
+        .sum();
+    Ok(length / count_as_f64(edges.len()))
 }
 
 fn check_densities(densities: &[(u32, f64)]) -> Result<BTreeMap<u32, f64>, FemError> {

@@ -241,9 +241,10 @@ test.describe("workflow events", () => {
     expect(completed?.params.workflow).toBe("example");
     expect(completed?.params.example_id).toBe("axial-bar");
     expect(completed?.params.duration_bucket).toMatch(/^[a-z0-9_]+$/);
-    expect(
-      after.find((e) => e.name === "results_viewed")?.params.workflow,
-    ).toBe("example");
+    expect(after.find((e) => e.name === "results_viewed")?.params).toEqual({
+      workflow: "example",
+      example_id: "axial-bar",
+    });
     expect(after.map((e) => e.name)).toContain("engine_ready");
     expect(after.map((e) => e.name)).not.toContain("solve_failed");
   });
@@ -402,6 +403,7 @@ test.describe("workflow events", () => {
     );
     expect(meshFailed?.params).toMatchObject({
       workflow: "cad_import",
+      example_id: "none",
       model_type: "solid",
       error_category: "invalid_input",
     });
@@ -414,6 +416,7 @@ test.describe("workflow events", () => {
     );
     expect(meshed?.params).toMatchObject({
       workflow: "cad_import",
+      example_id: "none",
       model_type: "solid",
     });
 
@@ -436,6 +439,7 @@ test.describe("workflow events", () => {
     );
     expect(failed?.params).toEqual({
       workflow: "none",
+      example_id: "none",
       analysis_type: "static",
       duration_bucket: expect.stringMatching(/^[a-z0-9_]+$/),
       error_category: "numerical_failure",
