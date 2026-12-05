@@ -18,6 +18,7 @@ import type {
   Element,
   Node,
   Property,
+  SurfaceLoad,
   VolumeSolveModel,
 } from "../../workers/solverTypes.js";
 import type { ShellMesh } from "./contracts.js";
@@ -78,6 +79,25 @@ export interface SolveFields {
 
 // The bodies marked Shell that take part in the analysis. A suppressed body was
 // left out of the mesh, so its element type no longer applies.
+// A shell edge load takes the OPT membrane's drilling moments, computed on
+// the edge of its shell facets (KOF-575). The wall's solid edges reach the
+// idealised mid-surface only through their nearest nodes, so no mid-surface
+// edge stands for them, and an edge load there is refused.
+function refuseEdgeLoadsOnShell(
+  surfaceLoads: SurfaceLoad[] | undefined,
+  onShell: (nodeId: number) => boolean,
+): void {
+  for (const load of surfaceLoads ?? []) {
+    const onEdge = load.faces.some(
+      (face) => face.length === 2 && face.some(onShell),
+    );
+    if (!onEdge) continue;
+    if (load.name === undefined)
+      throw new Error("surface load: an edge load without a name");
+    throw new Error(tr(refusalMessages).edgeLoadOnIdealisedShell(load.name));
+  }
+}
+
 export function shellMarkedBodies(properties: Property[]): Property[] {
   return properties.filter(
     (p) => p.discretization === "shell" && !p.suppressed,
@@ -630,9 +650,9 @@ export function prepareAutoCoupledSolve(
     { triangles: input.surfaceTriangles, faceIds: input.surfaceFaceIds },
     (nodeId) => vertexOf(mesh, vid(nodeId, "surface load face")),
   );
-  // The mid-surface is idealised here and has no store facets: an Edge pick
-  // exists only on a CAD mid-surface's stored facets, which the explicit
-  // shell and coupled paths solve, so an edge load here is on a solid edge.
+  refuseEdgeLoadsOnShell(pressures.remaining, (nodeId) =>
+    isShellPoolIndex(model, poolOf(nodeId)),
+  );
   const nodalLoads = coupledLoads(
     loads,
     pressures.remaining,
@@ -836,8 +856,7 @@ export function preparePureShellSolve(
     { triangles: input.surfaceTriangles, faceIds: input.surfaceFaceIds },
     (nodeId) => vertexOf(mesh, vid(nodeId, "surface load face")),
   );
-  // As on the coupled auto-shell path, the idealised mid-surface has no
-  // store facets for an edge load to act through.
+  refuseEdgeLoadsOnShell(pressures.remaining, () => true);
   const nodalLoads = coupledLoads(
     loads,
     pressures.remaining,

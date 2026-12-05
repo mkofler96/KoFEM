@@ -477,6 +477,20 @@ export const refusalMessages = defineMessages({
     pt: (marked: string, solids: string) =>
       `${marked}, mas a casca não toca nenhum corpo sólido, então não pode ser acoplada ao corpo ${solids}, e uma análise só de cascas deixaria os corpos sólidos de fora. Ligue o corpo de casca a um corpo sólido, ou mude-o para Sólido.`,
   },
+  edgeLoadOnIdealisedShell: {
+    en: (load: string) =>
+      `Load "${load}" acts on an edge of a body idealised as a shell. A shell edge load needs the edge of its shell facets for its drilling moments, and an idealised mid-surface has none to match the edge. Load a face of the wall instead, or model the wall as a mid-surface shell.`,
+    de: (load: string) =>
+      `Last „${load}“ wirkt auf eine Kante eines als Schale idealisierten Körpers. Eine Kantenlast auf einer Schale braucht für ihre Drillmomente die Kante ihrer Schalenfacetten, und eine idealisierte Mittelfläche hat keine, die zur Kante passt. Belasten Sie stattdessen eine Fläche der Wand, oder modellieren Sie die Wand als Mittelflächenschale.`,
+    fr: (load: string) =>
+      `La charge « ${load} » agit sur une arête d’un corps idéalisé en coque. Une charge d’arête sur une coque a besoin de l’arête de ses facettes de coque pour ses moments de rotation dans le plan, et une surface moyenne idéalisée n’en a aucune qui corresponde à l’arête. Chargez plutôt une face de la paroi, ou modélisez la paroi comme une coque de surface moyenne.`,
+    it: (load: string) =>
+      `Il carico "${load}" agisce su uno spigolo di un corpo idealizzato come guscio. Un carico di spigolo su un guscio richiede lo spigolo delle sue faccette di guscio per i suoi momenti di drilling, e una superficie media idealizzata non ne ha nessuno che corrisponda allo spigolo. Carica invece una faccia della parete, o modella la parete come guscio di superficie media.`,
+    es: (load: string) =>
+      `La carga «${load}» actúa sobre una arista de un cuerpo idealizado como lámina. Una carga de arista sobre una lámina necesita la arista de sus facetas de lámina para sus momentos de giro en el plano, y una superficie media idealizada no tiene ninguna que coincida con la arista. Carga en su lugar una cara de la pared, o modela la pared como lámina de superficie media.`,
+    pt: (load: string) =>
+      `A carga "${load}" atua numa aresta de um corpo idealizado como casca. Uma carga de aresta numa casca precisa da aresta das suas facetas de casca para os seus momentos de rotação no plano, e uma superfície média idealizada não tem nenhuma que corresponda à aresta. Carregue antes uma face da parede, ou modele a parede como casca de superfície média.`,
+  },
   listTwo: {
     en: (head: string, last: string) => `${head} and ${last}`,
     de: (head: string, last: string) => `${head} und ${last}`,

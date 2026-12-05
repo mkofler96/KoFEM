@@ -960,6 +960,27 @@ describe("pressure on the auto-shell paths", () => {
       expect(moments[0].moment).toEqual([0, 250, 0]);
     });
 
+    // KOF-575: an edge load on a shell takes the OPT drilling moments, which
+    // need the mid-surface edge it acts on. The wall's solid edges reach the
+    // mid-surface only through their nearest nodes, so the load is refused
+    // rather than solved without them.
+    test("an edge load on the idealised wall is refused", () => {
+      const [first, second] = finModel.surfaceTriangles[0];
+      const edgeLoad = {
+        type: "force",
+        force: [0, 0, -100],
+        faces: [[first, second]],
+        name: "Edge pull",
+      };
+      expect(() =>
+        preparePureShellSolve(
+          { ...finModel, surfaceLoads: [edgeLoad] },
+          new Set([1]),
+          quiet,
+        ),
+      ).toThrow(/"Edge pull".*edge of a body idealised as a shell/);
+    });
+
     // KOF-353: the shell solver applies no tie, so a tie on the pure auto-shell
     // path is refused by name rather than dropped.
     test("a tie is refused by name", () => {
@@ -1022,6 +1043,40 @@ describe("pressure on the auto-shell paths", () => {
         normal.map((component) => -pressure * area * component),
       );
     };
+
+    const edgeOf = (body) => {
+      const inside = inBody(body);
+      const [first, second] = model.surfaceTriangles.find((triangle) =>
+        triangle.every((id) => inside(model.nodes[id - 1])),
+      );
+      return {
+        type: "force",
+        force: [0, 0, -100],
+        faces: [[first, second]],
+        name: "Edge pull",
+      };
+    };
+
+    test("an edge load on the shelled fin is refused, on the solid base applied", () => {
+      expect(() =>
+        prepareAutoCoupledSolve(
+          { ...model, surfaceLoads: [edgeOf(2)] },
+          new Set([2]),
+          quiet,
+        ),
+      ).toThrow(/"Edge pull".*edge of a body idealised as a shell/);
+      const coupled = prepareAutoCoupledSolve(
+        { ...model, surfaceLoads: [edgeOf(1)] },
+        new Set([2]),
+        quiet,
+      );
+      const total = coupled.bcs.load_dofs.reduce(
+        (sum, dof, index) =>
+          dof % 6 === 2 ? sum + coupled.bcs.load_vals[index] : sum,
+        0,
+      );
+      expect(total).toBeCloseTo(-100, 9);
+    });
 
     test("pressure on the solid base's top", () => {
       const zMax = Math.max(

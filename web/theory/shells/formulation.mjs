@@ -176,7 +176,7 @@ export default {
         ],
         [
           "Surface loads",
-          "Uniform total face force, per-area traction and pressure become facet nodal forces, using one third of the facet contribution at each node. A total edge force is shared by edge length, half to each endpoint, and each edge of a shell facet adds the drilling moments of the OPT membrane’s boundary field, ∓α_b·ℓ²·(q·m)/12 at its two ends (Felippa 2003, from the force-lumping matrix): without them a free corner at the end of a loaded edge carries an unbalanced couple. Positive shell pressure acts against the winding normal. Pressure and per-area traction on edges are rejected.",
+          "Uniform total face force, per-area traction and pressure become facet nodal forces, using one third of the facet contribution at each node. A total edge force is shared by edge length, half to each endpoint, and each edge of a shell facet adds the drilling moments of the OPT membrane’s boundary field, ∓α_b·ℓ²·(q·m)/12 at its two ends (Felippa 2003, from the force-lumping matrix): without them a free corner at the end of a loaded edge carries an unbalanced couple. An edge load on a body idealised as a shell is refused: no edge of its generated mid-surface matches the picked edge. Positive shell pressure acts against the winding normal. Pressure and per-area traction on edges are rejected.",
         ],
         [
           "Moments and restraints",
