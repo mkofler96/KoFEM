@@ -6,7 +6,11 @@
 // a finer mesh across the wall (KOF-504).
 
 import { describe, expect, test } from "bun:test";
-import { thinWallMessage } from "../../src/lib/solve/thinWall";
+import {
+  thinWallFindings,
+  thinWallMessage,
+  thinWallWarnings,
+} from "../../src/lib/solve/thinWall";
 
 const finding = {
   bodyId: 2,
@@ -29,5 +33,44 @@ describe("the thin-wall warning", () => {
     );
     expect(message).not.toMatch(/Use quadratic|set the body to Shell/);
     expect(message).toContain("refine the mesh across the wall");
+  });
+});
+
+// A check that failed must not read as "no thin walls" (KOF-567): the user
+// would lose the warning exactly when the walls give too-stiff results.
+describe("the thin-wall check result", () => {
+  test("a failed check is a warning that names the failure", () => {
+    const warnings = thinWallWarnings(
+      { status: "failed", reason: "the Rust module is not loaded" },
+      false,
+    );
+    expect(warnings).toEqual([
+      "The thin-wall check failed, so walls too thin for linear elements are not flagged: the Rust module is not loaded",
+    ]);
+  });
+
+  test("a finished check warns once per finding", () => {
+    expect(
+      thinWallWarnings({ status: "done", findings: [finding] }, false),
+    ).toEqual([thinWallMessage(finding, false)]);
+    expect(thinWallWarnings({ status: "done", findings: [] }, false)).toEqual(
+      [],
+    );
+  });
+
+  test("surface triangles without a face id each are refused", () => {
+    expect(() =>
+      thinWallFindings({
+        nodes: [],
+        elements: [],
+        properties: [],
+        surfaceTriangles: [
+          [1, 2, 3],
+          [2, 3, 4],
+        ],
+        surfaceFaceIds: [1],
+        elementOrder: 1,
+      }),
+    ).toThrow("2 surface triangles but 1 CAD face ids");
   });
 });

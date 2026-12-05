@@ -110,10 +110,8 @@ test("volume_mesh without STEP bytes fails with an actionable message", async ({
 
 // A C++ engine error (here: feeding the OCCT reader invalid STEP bytes) used to
 // reach JS as a bare heap pointer, rendering as the meaningless "Error: 12190840"
-// from issue #250. describeError must now produce human-readable text. The
-// assertion holds whether or not the wasm exports getExceptionMessage: decoded
-// what() text and the "C++ exception (undecoded, ptr N)" fallback both contain
-// letters — a bare pointer number does not.
+// from issue #250. The engine's getExceptionMessage decodes it to readable
+// text, and a decoding failure is reported as one (KOF-567).
 test("a C++ engine error surfaces as readable text, not a bare pointer (issue #250)", async ({
   page,
 }) => {
@@ -141,6 +139,7 @@ test("a C++ engine error surfaces as readable text, not a bare pointer (issue #2
   expect(message).not.toBeNull();
   expect(message).toMatch(/[a-zA-Z]/);
   expect(message?.trim()).not.toMatch(/^\d+$/);
+  expect(message).not.toContain("could not be decoded");
 });
 
 // Main-thread guard (LeftPanel.handleVolMesh): a loaded analysis carries a mesh

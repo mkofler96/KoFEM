@@ -27,6 +27,11 @@ export interface ThinWallFinding {
   curved: boolean;
 }
 
+// KOF-567
+export type ThinWallCheck =
+  | { status: "done"; findings: ThinWallFinding[] }
+  | { status: "failed"; reason: string };
+
 export interface ThinWallCheckInput {
   nodes: Node[];
   elements: Element[];
@@ -69,14 +74,18 @@ function meanFaceEdge(
 // The solid bodies whose thinnest wall holds fewer than
 // MIN_LINEAR_ELEMENTS_THROUGH_WALL linear elements. Empty for a quadratic
 // mesh, a mixed shell/solid mesh, or a mesh without surface data. Needs the
-// Rust module loaded (it runs the wall detector).
+// Rust module loaded (it runs the wall detector). Throws on surface data whose
+// triangles and face ids do not pair up.
 export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
   const { nodes, elements, properties, surfaceTriangles, surfaceFaceIds } =
     input;
   if (input.elementOrder !== 1) return [];
   if (!surfaceTriangles || !surfaceFaceIds || surfaceTriangles.length === 0)
     return [];
-  if (surfaceFaceIds.length !== surfaceTriangles.length) return [];
+  if (surfaceFaceIds.length !== surfaceTriangles.length)
+    throw new Error(
+      `the mesh has ${surfaceTriangles.length} surface triangles but ${surfaceFaceIds.length} CAD face ids`,
+    );
   if (elements.some((e) => e.type !== "CTETRA")) return [];
 
   const vid = buildVertexIndexer(nodes);
@@ -138,4 +147,15 @@ export function thinWallMessage(
     finding.elementsThrough.toFixed(1),
     finding.thickness.toFixed(1),
   );
+}
+
+// The pre-flight warnings of a thin-wall check: one per finding, or one that
+// says the check failed and why.
+export function thinWallWarnings(
+  check: ThinWallCheck,
+  hasContact: boolean,
+): string[] {
+  if (check.status === "failed")
+    return [tr(refusalMessages).thinWallCheckFailed(check.reason)];
+  return check.findings.map((finding) => thinWallMessage(finding, hasContact));
 }

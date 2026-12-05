@@ -6231,6 +6231,14 @@
     "es": "5418379c2e24",
     "pt": "28570a213d66"
   },
+  "refusals.ts:refusalMessages.thinWallCheckFailed": {
+    "en": "0c84bb400335",
+    "de": "609655f7a097",
+    "fr": "895092584e85",
+    "it": "11b990318415",
+    "es": "2135d7e8daa5",
+    "pt": "b0e43c094a40"
+  },
   "refusals.ts:refusalMessages.thinWallContact": {
     "en": "dce68d105010",
     "de": "8c4e0ddb904e",
