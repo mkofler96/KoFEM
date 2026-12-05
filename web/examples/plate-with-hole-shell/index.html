@@ -988,7 +988,7 @@
           <img src="/examples/plate-with-hole-shell.png" width="1200" height="720" alt="Plate with a hole (shells): von mises stress on the undeformed shape" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">2.68&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">313&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">1.17&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">320&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1005,8 +1005,8 @@
           <tbody>
             <tr>
               <td class="num">3.1400</td>
-              <td class="num"><strong data-testid="fe-value">3.1337</strong></td>
-              <td class="num">−0.20&nbsp;%<br /><span class="band pass">within ±8&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">3.1978</strong></td>
+              <td class="num">+1.84&nbsp;%<br /><span class="band pass">within ±8&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1055,7 +1055,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 1 mm maximum element size: 18,261 3-node shell triangles (OPT drilling membrane, DKT bending)</td></tr>
           <tr><th scope="row">Unknowns</th><td>9,387 nodes, 56,322 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-04e7494e5246); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-60ac74e0d399); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
         </table>
       </div>
         <p>The strip is symmetric about <math><mi>x</mi><mo>=</mo><mn>0</mn></math> and <math><mi>y</mi><mo>=</mo><mn>0</mn></math>,
@@ -1085,8 +1085,8 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>stress-concentration factor Kt</td></tr>
           <tr><th scope="row">Reference</th><td>Howland's Kt for 2a/W = 0.2 = 3.1400 <span class="meta">(Kirsch (1898); Howland (1930); Peterson's)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>3.1337</td></tr>
-          <tr><th scope="row">Difference</th><td>−0.20&nbsp;% <span class="band pass">within ±8&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>3.1978</td></tr>
+          <tr><th scope="row">Difference</th><td>+1.84&nbsp;% <span class="band pass">within ±8&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="plate-with-hole-shell">
@@ -1096,7 +1096,7 @@
           <picture class="figure-image theme-light conv"><source srcset="/examples/plate-with-hole-shell/plate-with-hole-shell-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-shell/plate-with-hole-shell-mesh-convergence.png" width="440" height="250" alt="Plate with a hole, shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/plate-with-hole-shell/plate-with-hole-shell-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-shell/plate-with-hole-shell-mesh-convergence.png" width="440" height="250" alt="Plate with a hole, shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
         </figure>
-        <p>Kt rises on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 1.0 % below Howland's 3.14 at 4 mm to 0.4 % above it at 0.5 mm.</p>
+        <p>Kt comes down on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 5.6 % above Howland's 3.14 at 4 mm to 1.4 % above it at 0.5 mm.</p>
         <p>The read-out is a stress at a point on a shell of flat facets; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1116,29 +1116,29 @@
                   <td>Shell (linear)</td>
                   <td>4 mm</td>
                   <td class="num">4,308</td>
-                  <td class="num">3.1092</td>
-                  <td class="num">−0.98&nbsp;%</td>
+                  <td class="num">3.3145</td>
+                  <td class="num">+5.56&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>2 mm</td>
                   <td class="num">15,072</td>
-                  <td class="num">3.1325</td>
-                  <td class="num">−0.24&nbsp;%</td>
+                  <td class="num">3.2955</td>
+                  <td class="num">+4.95&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>1 mm (this example)</td>
                   <td class="num">56,322</td>
-                  <td class="num">3.1337</td>
-                  <td class="num">−0.20&nbsp;%</td>
+                  <td class="num">3.1978</td>
+                  <td class="num">+1.84&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>0.5 mm</td>
                   <td class="num">214,962</td>
-                  <td class="num">3.1517</td>
-                  <td class="num">+0.37&nbsp;%</td>
+                  <td class="num">3.1838</td>
+                  <td class="num">+1.39&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1147,20 +1147,19 @@
       </section>
 
       <h2 id="discussion">Discussion</h2>
-        <p>KoFEM's <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> is −0.20&nbsp;% from
+        <p>KoFEM's <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> is +1.84&nbsp;% from
         3.14, read as the Results panel reads it: the largest nodal von Mises
         stress. The <a href="/examples/plate-with-hole/">solid page</a>, with
         quadratic tetrahedra, comes out
-        +1.47&nbsp;%.</p>
+        +2.00&nbsp;%.</p>
         <p>A triangle's stress is most accurate inside it, and the triangles
-        that meet at A differ there. The plotted value at a node is a linear
-        fit to the stresses of the triangles around it, evaluated at the node
-        (patch recovery), so it is not held down to the stress a fraction of
-        an element inside the plate. In the mesh study above the plate and
-        its hole edge are refined together, the hole edge always at an eighth
-        of the plate's size, and <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> rises on every
-        finer mesh, from 0.98&nbsp;% below 3.14 to
-        0.37&nbsp;% above it, every level within a percent.</p>
+        that meet at A differ there. The plotted value at a node is the
+        average of the corner values of the triangles around it, weighted by
+        their areas. In the mesh study above the plate and its hole edge are
+        refined together, the hole edge always at an eighth of the plate's
+        size, and <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> comes
+        down on every finer mesh, from 5.6&nbsp;% to
+        1.4&nbsp;% above 3.14.</p>
         <p>For a peak stress, refine where the stress peaks: an element size
         on the face that carries the peak moves the reading far more than a
         finer mesh everywhere. Shells pay off when a thin wall bends: one

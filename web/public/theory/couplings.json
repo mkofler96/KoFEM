@@ -1,7 +1,7 @@
 {
-  "sourceRevision": "da623450c6a6915cc8ebdfea810179c2d29f254c",
-  "femModule": "fem-0ad1e89ac55c",
-  "recordedAt": "2026-11-30T21:07:33.533Z",
+  "sourceRevision": "8e8fc591edec189014b6e896f38012d9d6249c3a",
+  "femModule": "fem-60ac74e0d399",
+  "recordedAt": "2026-12-05T17:56:34.817Z",
   "material": {
     "name": "Steel",
     "young": 210000,
@@ -1185,7 +1185,7 @@
             ]
           ]
         ],
-        "peakNearHead": 41.65883801582443,
+        "peakNearHead": 46.03562268491865,
         "profile": [
           [
             -16,
@@ -2501,7 +2501,7 @@
             ]
           ]
         ],
-        "peakNearHead": 34.24000088413275,
+        "peakNearHead": 33.919564013174984,
         "profile": [
           [
             -16,
@@ -3062,7 +3062,7 @@
       "title": "Screw head, kinematic (RBE2)",
       "range": [
         0,
-        41.66
+        46.04
       ],
       "deformScale": 1000,
       "width": 900,
@@ -3072,7 +3072,7 @@
       "title": "Screw head, distributing (RBE3)",
       "range": [
         0,
-        41.66
+        46.04
       ],
       "deformScale": 1000,
       "width": 900,
@@ -3082,7 +3082,7 @@
       "title": "Bar in torsion, kinematic (RBE2)",
       "range": [
         0,
-        108.8
+        92.11
       ],
       "deformScale": 100,
       "width": 900,
@@ -3092,7 +3092,7 @@
       "title": "Bar in torsion, distributing (RBE3)",
       "range": [
         0,
-        108.8
+        92.11
       ],
       "deformScale": 100,
       "width": 900,

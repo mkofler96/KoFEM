@@ -917,10 +917,10 @@
     <h2 id="averaging">From element samples to a contour</h2>
     <p>Elements that share a node each give their own corner value there.
       The Results panel’s <strong>Nodal averaging</strong> setting decides
-      what the contour shows: by default <strong>patch recovery</strong>,
+      what the contour shows: by default <strong>Average</strong>, the
+      weighted mean of the corner values; or <strong>Patch recovery</strong>,
       a least-squares fit at each node to accurate samples of the elements
-      around it; or <strong>Average</strong>, the weighted mean of the corner
-      values; or <strong>Unaveraged</strong>, every element’s own values,
+      around it; or <strong>Unaveraged</strong>, every element’s own values,
       with the jumps between them. The average at node <math><mi>a</mi></math> is</p>
     <div class="equation" tabindex="0" role="region" aria-label="A displayed node takes the weighted mean of the corner values of the elements sharing that node; scroll horizontally if needed"><math display="block"><msubsup><mi>σ</mi><mi>a</mi><mrow><mi mathvariant="normal">avg</mi></mrow></msubsup><mo>=</mo><mfrac><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>w</mi><mi>e</mi></msub><msub><mi>σ</mi><mrow><mi>e</mi><mo>,</mo><mi>a</mi></mrow></msub></mrow><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>w</mi><mi>e</mi></msub></mrow></mfrac><mo lspace="0" rspace="0">.</mo></math></div>
     <p><math><mi>e</mi></math> indexes adjacent elements, <math><msub><mi>σ</mi><mrow><mi>e</mi><mo>,</mo><mi>a</mi></mrow></msub></math> is element
@@ -952,7 +952,7 @@
       nodes, including interior nodes. The viewport draws boundary faces,
       splits quads into triangles and colours each face corner from its own
       element’s value there. The renderer interpolates vertex colours over
-      each triangle. A smooth-looking surface is a display of recovered
+      each triangle. A smooth-looking surface is a display of averaged
       values, not additional stress samples or proof of accuracy.</p>
 
     <h2 id="display">Fields, units and deformation scale</h2>
@@ -985,16 +985,16 @@
     </figure>
     <p>The public case explains its discretization error; its tolerance
       applies to that benchmark. Its measured peak is the app’s default
-      plotted field, recovered at the nodes by patch recovery: the value the
+      plotted field, averaged at the nodes: the value the
       Results panel’s hand check shows, so you compare like with like when
       you open the case in the app.</p>
     <figure class="result-viewer" data-viewer="/theory/viewers/plate-with-hole.json" id="viewer-plate-with-hole">
       <div class="viewer-stage">
         <img src="/examples/plate-with-hole.png" width="1200" height="720" alt="Plate with a hole: von mises stress on the solved model, coloured from blue (low) to red (high)." loading="lazy" decoding="async" />
-        <div class="viewer-legend" aria-hidden="true"><span>319 MPa</span><span class="viewer-bar"></span><span>25.9 MPa</span></div>
+        <div class="viewer-legend" aria-hidden="true"><span>320 MPa</span><span class="viewer-bar"></span><span>23.7 MPa</span></div>
         <p class="viewer-hint" hidden>Drag to rotate · scroll to zoom</p>
       </div>
-      <figcaption>Von Mises stress of the plate-with-hole case, recovered at the nodes as the app displays it by default. The peak sits at the hole edge, on the line across the plate perpendicular to the load. Undeformed shape.
+      <figcaption>Von Mises stress of the plate-with-hole case, averaged at the nodes as the app displays it by default. The peak sits at the hole edge, on the line across the plate perpendicular to the load. Undeformed shape.
         <a href="/examples/plate-with-hole/">Plate with a hole example</a> ·
         <a href="/app/?example=plate-with-hole">Open in KoFEM</a></figcaption>
     </figure>

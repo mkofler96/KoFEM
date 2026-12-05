@@ -10,14 +10,16 @@
             <line class="grid" x1="424.0" x2="424.0" y1="24" y2="212"/>
             <text class="tick" x="424.0" y="227" text-anchor="middle">100k</text>
             <line class="grid" x1="44" x2="424" y1="212.0" y2="212.0"/>
-            <text class="tick" x="38" y="215.5" text-anchor="end">0.1</text>
-            <line class="grid" x1="44" x2="424" y1="118.0" y2="118.0"/>
-            <text class="tick" x="38" y="121.5" text-anchor="end">1</text>
+            <text class="tick" x="38" y="215.5" text-anchor="end">0.01</text>
+            <line class="grid" x1="44" x2="424" y1="149.3" y2="149.3"/>
+            <text class="tick" x="38" y="152.8" text-anchor="end">0.1</text>
+            <line class="grid" x1="44" x2="424" y1="86.7" y2="86.7"/>
+            <text class="tick" x="38" y="90.2" text-anchor="end">1</text>
             <line class="grid" x1="44" x2="424" y1="24.0" y2="24.0"/>
             <text class="tick" x="38" y="27.5" text-anchor="end">10</text>
             <line class="axis" x1="44" x2="424" y1="212" y2="212"/>
             <line class="axis" x1="44" x2="44" y1="24" y2="212"/>
-            <line class="tol" x1="44" x2="424" y1="73.2" y2="73.2"/><text class="tol-label" x="420" y="68.2" text-anchor="end">tolerance ±3 %</text>
-            <path class="line s1" d="M198.7 127.6 L305.9 203.5 L413.0 210.4"/><g><title>Shell (linear), 50 mm: 6,516 DOFs, difference +0.79 % (the example's mesh)</title><circle class="hit" cx="198.7" cy="127.6" r="10"/><circle class="mark s1 over" cx="198.7" cy="127.6" r="4.5"/><circle class="ci-ring" cx="198.7" cy="127.6" r="9"/></g><g><title>Shell (linear), 25 mm: 23,904 DOFs, difference +0.12 %</title><circle class="hit" cx="305.9" cy="203.5" r="10"/><circle class="mark s1 over" cx="305.9" cy="203.5" r="4.5"/></g><g><title>Shell (linear), 12.5 mm: 87,510 DOFs, difference +0.10 %</title><circle class="hit" cx="413.0" cy="210.4" r="10"/><circle class="mark s1 over" cx="413.0" cy="210.4" r="4.5"/></g>
+            <line class="tol" x1="44" x2="424" y1="56.8" y2="56.8"/><text class="tol-label" x="420" y="51.8" text-anchor="end">tolerance ±3 %</text>
+            <path class="line s1" d="M198.7 101.0 L305.9 141.6 L413.0 160.4"/><g><title>Shell (linear), 50 mm: 6,516 DOFs, difference +0.59 % (the example's mesh)</title><circle class="hit" cx="198.7" cy="101.0" r="10"/><circle class="mark s1 over" cx="198.7" cy="101.0" r="4.5"/><circle class="ci-ring" cx="198.7" cy="101.0" r="9"/></g><g><title>Shell (linear), 25 mm: 23,904 DOFs, difference +0.13 %</title><circle class="hit" cx="305.9" cy="141.6" r="10"/><circle class="mark s1 over" cx="305.9" cy="141.6" r="4.5"/></g><g><title>Shell (linear), 12.5 mm: 87,510 DOFs, difference +0.07 %</title><circle class="hit" cx="413.0" cy="160.4" r="10"/><circle class="mark s1 over" cx="413.0" cy="160.4" r="4.5"/></g>
             <text class="axis-title" x="424" y="245" text-anchor="end">degrees of freedom</text>
 </svg>
