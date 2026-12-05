@@ -27,8 +27,7 @@ export interface ThinWallFinding {
   curved: boolean;
 }
 
-// What the pre-flight knows after running the check: its findings, or why it
-// could not run. A failed check is not "no thin walls" (KOF-567).
+// KOF-567
 export type ThinWallCheck =
   | { status: "done"; findings: ThinWallFinding[] }
   | { status: "failed"; reason: string };

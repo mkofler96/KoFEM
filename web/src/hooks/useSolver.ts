@@ -53,12 +53,12 @@ import { tr, useT } from "../i18n/useLocale";
 import type { SolveRun } from "../store/resultsSlice";
 import { solveMessages } from "../i18n/messages/solve";
 
+const NO_THIN_WALLS: ThinWallCheck = { status: "done", findings: [] };
+
 // Static solve: owns the pre-flight readiness checks, the worker's solve
 // protocol and result storage (displacements + von Mises), the solver log
 // stream (issue #278 — same live progress feed as the mesher, including the
 // CG residual minimization), and the hand-off to results mode.
-const NO_THIN_WALLS: ThinWallCheck = { status: "done", findings: [] };
-
 export function useSolver() {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
@@ -294,7 +294,6 @@ export function useSolver() {
         if (current) setThinWalls({ status: "done", findings });
       })
       .catch((err: Error) => {
-        // Nothing else repeats this check, so its failure is the warning.
         if (current) setThinWalls({ status: "failed", reason: err.message });
       });
     return () => {
