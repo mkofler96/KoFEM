@@ -944,11 +944,10 @@
         fit is unique. At a node on a free surface it is the union of the
         patches of its interior neighbours, so the surface value is a fit to
         interior samples, not an average of the extrapolations nearest the
-        surface (Guo and Zhang, Eqs. 3.1–3.3). A corner whose neighbours all
-        lie on the surface too, such as where a hole meets a symmetry cut,
-        reaches on to the nearest interior nodes (Remark 3.4): a fit to the
-        one element there would only return that element’s own corner
-        value.</li>
+        surface (Guo and Zhang, Eqs. 3.1–3.3). A corner on one element whose
+        neighbours all lie on the surface too, such as where a hole meets a
+        symmetry cut, merges its neighbours’ patches (Remark 3.4): a fit to
+        that one element would only return its own corner value.</li>
       <li>Solids are fitted in <span class="math-nowrap"><math><mi>x</mi><mo>,</mo><mi>y</mi><mo>,</mo><mi>z</mi></math>;</span> shell facets and 2D
         triangles in the tangent plane of their sheet. A sheet ends at a fold,
         so a fit never reaches across one.</li>
@@ -1037,16 +1036,16 @@
 
     <h2 id="sources">Implementation and references</h2>
     <ul class="refs">
-      <li>Corner stress: <a href="https://github.com/mkofler96/KoFEM/blob/d3a69707b2413e4acc7bd210044d2b396ff0c634/crates/kofem-fem/src/stress.rs#L144">corner stress tensors</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/d3a69707b2413e4acc7bd210044d2b396ff0c634/crates/kofem-fem/src/piece.rs#L315">the Gauss-point extrapolation of hexahedra and the corners of transition elements</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/d3a69707b2413e4acc7bd210044d2b396ff0c634/crates/kofem-fem/src/shell/stress.rs#L86">shell corner tensors per surface</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/d3a69707b2413e4acc7bd210044d2b396ff0c634/crates/kofem-fem/src/plane/stress.rs#L116">2D corner stresses</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/d3a69707b2413e4acc7bd210044d2b396ff0c634/crates/kofem-fem/src/stress.rs#L108">von Mises from each corner tensor</a>.</li>
-      <li>Plotted field: <a href="https://github.com/mkofler96/KoFEM/blob/d3a69707b2413e4acc7bd210044d2b396ff0c634/crates/kofem-fem/src/patch_recovery.rs#L142">the averaging methods, threshold and bodies</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/d3a69707b2413e4acc7bd210044d2b396ff0c634/crates/kofem-fem/src/patch_recovery.rs#L98">patch recovery from corner values</a>;
-        the app calls them in <a href="https://github.com/mkofler96/KoFEM/blob/d3a69707b2413e4acc7bd210044d2b396ff0c634/web/src/lib/resultField.ts#L122">the von Mises field</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/d3a69707b2413e4acc7bd210044d2b396ff0c634/web/src/lib/resultField.ts#L256">the plotted field</a>.
-        Safety factor: <a href="https://github.com/mkofler96/KoFEM/blob/d3a69707b2413e4acc7bd210044d2b396ff0c634/crates/kofem-fem/src/field_statistics.rs#L387">recovery per body</a>.</li>
+      <li>Corner stress: <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/stress.rs#L144">corner stress tensors</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/piece.rs#L315">the Gauss-point extrapolation of hexahedra and the corners of transition elements</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/shell/stress.rs#L86">shell corner tensors per surface</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/plane/stress.rs#L116">2D corner stresses</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/stress.rs#L108">von Mises from each corner tensor</a>.</li>
+      <li>Plotted field: <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/patch_recovery.rs#L142">the averaging methods, threshold and bodies</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/patch_recovery.rs#L98">patch recovery from corner values</a>;
+        the app calls them in <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/web/src/lib/resultField.ts#L122">the von Mises field</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/web/src/lib/resultField.ts#L256">the plotted field</a>.
+        Safety factor: <a href="https://github.com/mkofler96/KoFEM/blob/72d9f9fa97faa50091cfc3d7a6fda0483bb7ab9d/crates/kofem-fem/src/field_statistics.rs#L387">recovery per body</a>.</li>
       <li>Dassault Systèmes, Abaqus/CAE User’s Guide (2026):
         <a href="https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-resconceptcompute.htm">Understanding how results are computed</a>,
         <a href="https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-resconceptaverage.htm">Understanding result value averaging</a>,
