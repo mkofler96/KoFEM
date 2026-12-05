@@ -19,6 +19,8 @@ import {
 } from "../../lib/interfaces";
 import { bodyGroups, solidName } from "../../lib/regions";
 import { listRefinements } from "../../lib/refinements";
+import type { BoundarySymbol } from "./BoundarySymbolIcon";
+import { loadKind } from "../../store/boundaryGroups";
 import {
   addSelection,
   MESH_ITEM_ID,
@@ -36,6 +38,7 @@ export interface TreeItem {
   label: string;
   // Swatch colour (bodies and materials carry their material's colour).
   color?: string;
+  symbol?: BoundarySymbol;
   // Muted text at the row's end (the mesh's node count, or that it is out of
   // date).
   detail?: string;
@@ -183,26 +186,31 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
           kind: "bc" as const,
           id: g.id,
           label: g.name,
+          symbol: "support" as const,
         })),
         ...loadGroups.map((g) => ({
           kind: "load" as const,
           id: g.id,
           label: g.name,
+          symbol: loadKind(g),
         })),
         ...tieGroups.map((g) => ({
           kind: "tie" as const,
           id: g.id,
           label: g.name,
+          symbol: "tie" as const,
         })),
         ...contactGroups.map((g) => ({
           kind: "contact" as const,
           id: g.id,
           label: g.name,
+          symbol: "contact" as const,
         })),
         ...couplingGroups.map((g) => ({
           kind: "coupling" as const,
           id: g.id,
           label: g.name,
+          symbol: "coupling" as const,
         })),
         // The one temperature change of the model, when it has one.
         ...(temperature
@@ -211,6 +219,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
                 kind: "temperature" as const,
                 id: TEMPERATURE_ITEM_ID,
                 label: text.temperatureChange,
+                symbol: "temperature" as const,
                 detail: `ΔT = ${temperature.formula}`,
               },
             ]
@@ -227,6 +236,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
               kind: "interface" as const,
               id: i.id,
               label: interfaceLabel(i, properties),
+              symbol: "interface" as const,
               detail: active ? { bonded: text.bonded }[i.type] : text.inactive,
               inactive: !active,
             };

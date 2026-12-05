@@ -22,6 +22,7 @@ import { TieValueForm } from "./GroupValueForms";
 import { requestDelete } from "../../store/confirmDelete";
 import { tr, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
 import styles from "./Panel.module.css";
 import {
   focusedId,
@@ -245,7 +246,7 @@ export function TieSection({
         !showsItem(focus, group.id) ? null : (
           <div className={styles.bcGroup} key={group.id}>
             <div className={styles.bcGroupHeader}>
-              <span className={styles.tieDot} />
+              <BoundarySymbolIcon symbol="tie" />
               <span className={styles.bcGroupName}>{group.name}</span>
               <span className={styles.bcGroupMeta}>
                 {tieGroupMeta(group, reports[index].nPaired)}

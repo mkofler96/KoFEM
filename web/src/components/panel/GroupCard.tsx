@@ -7,6 +7,7 @@ import type { SummaryText } from "../../lib/groupSummary";
 import { requestDelete } from "../../store/confirmDelete";
 import { useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { BoundarySymbolIcon, type BoundarySymbol } from "./BoundarySymbolIcon";
 import styles from "./Panel.module.css";
 
 // One entry in the BC / load group list: name + summary header with the
@@ -18,7 +19,7 @@ export function GroupCard({
   meta,
   summary,
   planeWarning,
-  dotClassName,
+  symbol,
   editTitle,
   deleteTitle,
   faces,
@@ -34,7 +35,7 @@ export function GroupCard({
   // Absent on groups that have none, and while the Rust module loads.
   summary?: SummaryText;
   planeWarning?: string | null;
-  dotClassName: string;
+  symbol: BoundarySymbol;
   editTitle: string;
   deleteTitle: string;
   faces: BcFaceEntry[];
@@ -50,7 +51,7 @@ export function GroupCard({
   return (
     <div className={styles.bcGroup}>
       <div className={styles.bcGroupHeader}>
-        <span className={dotClassName} />
+        <BoundarySymbolIcon symbol={symbol} />
         <span className={styles.bcGroupName}>{name}</span>
         <span className={styles.bcGroupMeta}>{meta}</span>
         <div className={styles.treeItemActions}>
