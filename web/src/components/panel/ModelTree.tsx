@@ -152,6 +152,7 @@ export function ModelTree() {
   const setHighlightInterfaceId = useModelStore(
     (s) => s.setHighlightInterfaceId,
   );
+  const setHighlightTreeItem = useModelStore((s) => s.setHighlightTreeItem);
   const hiddenBodyIds = useModelStore((s) => s.hiddenBodyIds);
   const hiddenBoundary = useModelStore((s) => s.hiddenBoundary);
   const toggleBoundaryVisibility = useModelStore(
@@ -368,14 +369,24 @@ export function ModelTree() {
                       <span className={styles.kindDot} />
                     ),
                     label: item.label,
-                    // Hovering a single-solid body or a region highlights it in
-                    // the viewport (#353), hovering an interface its faces.
+                    // Hovering a row lights up its object in the viewport: a
+                    // single-solid body or a region (#353) and a body
+                    // refinement their body, an interface its faces, and a
+                    // boundary group or face refinement its faces (KOF-574).
                     onHover:
                       isBody && solids.length === 1 && !suppressed
                         ? (on) => setHighlightBodyId(on ? solids[0] : null)
-                        : isInterface && !inactive
-                          ? (on) => setHighlightInterfaceId(on ? item.id : null)
-                          : undefined,
+                        : kind === "bodyRefinement"
+                          ? (on) => setHighlightBodyId(on ? item.id : null)
+                          : isInterface && !inactive
+                            ? (on) =>
+                                setHighlightInterfaceId(on ? item.id : null)
+                            : drawnBoundary || kind === "faceRefinement"
+                              ? (on) =>
+                                  setHighlightTreeItem(
+                                    on ? { kind, id: item.id } : null,
+                                  )
+                              : undefined,
                     detail: suppressed ? text.suppressed : item.detail,
                     dimmed: hidden || suppressed || inactive,
                     nested: item.nested,

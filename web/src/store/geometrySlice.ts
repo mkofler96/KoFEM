@@ -604,6 +604,7 @@ function dropAnalysis(s: ModelState): void {
   s.stepImportError = null;
   s.highlightBodyId = null;
   s.highlightInterfaceId = null;
+  s.highlightTreeItem = null;
   s.hiddenBodyIds = [];
   s.hiddenBoundary = noHiddenBoundary();
   s.nodes = [];
@@ -821,6 +822,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         );
       iface.removed = true;
       s.highlightInterfaceId = null;
+      s.highlightTreeItem = null;
     }),
   assignBodyMaterial: (propertyId, materialId) =>
     set((s) => {

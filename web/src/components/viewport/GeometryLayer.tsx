@@ -40,6 +40,9 @@ interface GeometryLayerProps {
   // Body-to-body interface to show: its shared faces are drawn on top (they lie
   // inside the assembly) and every body outside the pair is dimmed.
   highlightInterface: BodyInterface | null;
+  // The CAD faces of the face refinement whose tree row is hovered (KOF-574),
+  // drawn on top in the tree's accent; null: none.
+  highlightFaceIds: readonly number[] | null;
   // Over the mesh: only these bodies, drawn transparent, their CAD faces
   // picked through onFacePick and the picked ones highlighted (the Shell
   // bodies on the CAD mid-surface path, KOF-498).
@@ -67,6 +70,8 @@ const SPLIT_PICK_COLOR = "#e05533";
 const SPLIT_PLANE_COLOR = "#2563eb";
 // An interface's shared faces — the interface marker colour of the model tree.
 const INTERFACE_COLOR = "#0891b2";
+// The model tree's accent (--accent), as on the mesh (TreeHoverHighlight).
+const TREE_HOVER_COLOR = "#1f5fd0";
 // Faces that already have an element size of their own, while picking more.
 const FACE_SIZE_COLOR = "#7c3aed";
 
@@ -92,6 +97,7 @@ export function GeometryLayer({
   wireframe,
   highlightBodyId,
   highlightInterface,
+  highlightFaceIds,
   ghost,
 }: GeometryLayerProps) {
   const stepSurface = useModelStore((s) => s.stepSurface);
@@ -214,6 +220,13 @@ export function GeometryLayer({
         ? cadFaceTriangles(faced, highlightInterface.faceIds)
         : null,
     [faced, highlightInterface],
+  );
+  const hoveredFaces = useMemo(
+    () =>
+      faced && highlightFaceIds
+        ? cadFaceTriangles(faced, [...highlightFaceIds])
+        : null,
+    [faced, highlightFaceIds],
   );
   const bounds = useMemo(
     () => (stepSurface ? tessellationBounds(stepSurface.points) : null),
@@ -380,6 +393,15 @@ export function GeometryLayer({
           positions={sizedFaces}
           color={FACE_SIZE_COLOR}
           opacity={0.35}
+          renderOrder={1}
+        />
+      )}
+      {hoveredFaces && (
+        <FaceOverlay
+          name="tree-hover-cad-face"
+          positions={hoveredFaces}
+          color={TREE_HOVER_COLOR}
+          opacity={0.6}
           renderOrder={1}
         />
       )}

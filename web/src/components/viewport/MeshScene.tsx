@@ -19,6 +19,7 @@ import type { ThreeEvent } from "@react-three/fiber";
 import { useModelStore } from "../../store/modelStore";
 import { resolveHighlightedBody } from "../../lib/bodyHighlight";
 import { isInterfaceActive } from "../../lib/interfaces";
+import { faceRefinementKey } from "../../lib/faceSizes";
 import { useMeshTopology } from "./useMeshTopology";
 import { useCadFacePick, useFacePick } from "./useFacePick";
 import { GeometryLayer } from "./GeometryLayer";
@@ -68,6 +69,15 @@ export function MeshScene() {
     return found === undefined || !isInterfaceActive(found, s.properties)
       ? null
       : found;
+  });
+
+  // The CAD faces of the face refinement whose tree row is hovered (KOF-574).
+  const highlightFaceIds = useModelStore((s) => {
+    const item = s.highlightTreeItem;
+    if (item?.kind !== "faceRefinement") return null;
+    return (
+      s.faceSizes.find((e) => faceRefinementKey(e) === item.id)?.faceIds ?? null
+    );
   });
 
   const density = useDisplayedDensity();
@@ -204,6 +214,7 @@ export function MeshScene() {
   const repr =
     (highlightBody !== null ||
       highlightInterface !== null ||
+      highlightFaceIds !== null ||
       faceSizePicking ||
       bodySizePicking) &&
     !showResult
@@ -275,6 +286,7 @@ export function MeshScene() {
           wireframe={viewRepr === "wireframe"}
           highlightBodyId={highlightBody}
           highlightInterface={highlightInterface}
+          highlightFaceIds={highlightFaceIds}
         />
       )}
       {!showResult &&
@@ -285,6 +297,7 @@ export function MeshScene() {
             wireframe={false}
             highlightBodyId={null}
             highlightInterface={null}
+            highlightFaceIds={null}
             ghost={{
               bodies: cadShellBodies,
               onFacePick: onCadFacePick,
