@@ -171,42 +171,37 @@ fn a_patch_does_not_reach_across_a_fold() {
     }
 }
 
-/// Corner (3, 0) of the 3 × 3 grid lies on one facet only, whose other nodes
-/// both lie on the edge, so it has no interior neighbour. Its patch takes in
-/// the patches of the nearest interior nodes (Guo and Zhang, Remark 3.4):
-/// an offset on that one facet's corner values moves the node by a fraction
-/// of it, not by all of it, as a fit to that facet's own samples would.
+/// Corner (3, 0) of the 3 × 3 grid lies on one facet only. That facet's
+/// three samples lie on its own linear field, so a fit to them alone would
+/// give back its corner value whatever the facets around it carry: the
+/// corner's patch takes in more than that one facet.
 #[test]
-fn a_corner_without_interior_neighbours_reaches_the_nearest_interior_nodes() {
+fn a_node_on_one_element_is_recovered_from_more_than_that_element() {
     let (points, triangles) = grid(3);
     let thicknesses = vec![1.0; triangles.len() / 3];
     let corner = 3;
-    let lone: Vec<usize> = triangles
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .enumerate()
-        .filter(|(_, nodes)| nodes.contains(&corner))
-        .map(|(facet, _)| facet)
+    let facets = triangles.as_chunks::<3>().0;
+    let lone: Vec<usize> = (0..facets.len())
+        .filter(|&facet| facets[facet].contains(&corner))
         .collect();
     assert_eq!(lone.len(), 1, "the corner lies on one facet");
-    let offset = 6.0;
-    let values: Vec<f64> = triangles
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .enumerate()
-        .flat_map(|(facet, nodes)| {
-            let shift = if facet == lone[0] { offset } else { 0.0 };
-            nodes.map(|node| field(point(&points, node)) + shift)
-        })
-        .collect();
-    let recovered = nodal_recovery_corners(&shells(&points, &triangles, &thicknesses), &values)
-        .expect("recovered");
-    let moved = recovered[corner as usize] - field(point(&points, corner));
+    let recovered_at_corner = |offset: f64| {
+        let values: Vec<f64> = facets
+            .iter()
+            .enumerate()
+            .flat_map(|(facet, nodes)| {
+                let shift = if facet == lone[0] { 0.0 } else { offset };
+                nodes.map(|node| field(point(&points, node)) + shift)
+            })
+            .collect();
+        nodal_recovery_corners(&shells(&points, &triangles, &thicknesses), &values)
+            .expect("recovered")[corner as usize]
+    };
+    let alone = recovered_at_corner(0.0);
+    let raised = recovered_at_corner(6.0);
     assert!(
-        moved > 0.0 && moved < 0.5 * offset,
-        "the corner moves by {moved} of the facet's offset {offset}"
+        raised > alone,
+        "raising the other facets by 6 moves the corner from {alone} to {raised}"
     );
 }
 

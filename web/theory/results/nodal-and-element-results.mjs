@@ -156,11 +156,10 @@ export default {
         fit is unique. At a node on a free surface it is the union of the
         patches of its interior neighbours, so the surface value is a fit to
         interior samples, not an average of the extrapolations nearest the
-        surface (Guo and Zhang, Eqs. 3.1–3.3). A corner whose neighbours all
-        lie on the surface too, such as where a hole meets a symmetry cut,
-        reaches on to the nearest interior nodes (Remark 3.4): a fit to the
-        one element there would only return that element’s own corner
-        value.</li>
+        surface (Guo and Zhang, Eqs. 3.1–3.3). A corner on one element whose
+        neighbours all lie on the surface too, such as where a hole meets a
+        symmetry cut, merges its neighbours’ patches (Remark 3.4): a fit to
+        that one element would only return its own corner value.</li>
       <li>Solids are fitted in ${tex("x, y, z")}; shell facets and 2D
         triangles in the tangent plane of their sheet. A sheet ends at a fold,
         so a fit never reaches across one.</li>

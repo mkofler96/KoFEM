@@ -32,13 +32,13 @@
 //!   ([`FEATURE_ANGLE_DEG`], as for the shell drilling axes), so a fit never
 //!   reaches across one.
 //! - A group's patch is its elements, grown ring by ring until the fit is
-//!   unique (Guo and Zhang, Eqs. 3.1–3.2). At a node on the group's boundary
-//!   (a free surface of the solids, the edge of a sheet) it is the union of
-//!   the patches of its interior neighbours (Eq. 3.3). A boundary node with
-//!   no interior neighbour (a corner on one element whose other nodes lie on
-//!   the boundary too) reaches ring by ring to the nearest interior nodes and
-//!   takes their patches (Remark 3.4): a fit to one element's own samples
-//!   would only return that element's corner value.
+//!   unique (Guo and Zhang, Eqs. 3.1–3.2) and holds more than one element:
+//!   one element's samples lie on its own field, and a fit to them alone
+//!   gives back its corner value. At a node on the group's boundary (a free
+//!   surface of the solids, the edge of a sheet) it is the union of the
+//!   patches of its interior neighbours (Eq. 3.3). A boundary node on one
+//!   element without interior neighbours merges its neighbours' patches,
+//!   the patches of the nodes nearest it (Remark 3.4).
 //! - Each sample counts with its element's volume, as in the field
 //!   statistics (KOF-506): a sliver at a sharp feature does not weigh as much
 //!   as the large elements around it.
@@ -608,52 +608,59 @@ impl<'a> Model<'a> {
     }
 
     /// The node's first patch in `group` (Guo and Zhang, Eqs. 3.1 and 3.3):
-    /// the group itself at an interior node. At a boundary node it is the
-    /// group joined with the groups of the same kind of its interior
-    /// neighbours that share an element with it. A node without interior
-    /// neighbours, such as a corner on one element whose other nodes all lie
-    /// on the boundary, reaches ring by ring to the nearest interior nodes and
-    /// takes in their groups and the rings between (Remark 3.4), so no single
-    /// element decides its value.
+    /// the group itself at an interior node; at a boundary node, the group
+    /// joined with the groups of its interior neighbours. A boundary node on
+    /// one element without interior neighbours, such as a corner where a hole
+    /// meets a symmetry cut, takes its neighbours' patches instead, merging
+    /// the patches of the nodes nearest it as Remark 3.4 describes: a fit to
+    /// the one element alone would give back its own corner value.
     fn first_patch(&self, node: u32, kind: Kind, group: &[usize]) -> BTreeSet<usize> {
-        let mut reach: BTreeSet<usize> = group.iter().copied().collect();
         if !self.on_boundary(node, kind, group) {
-            return reach;
+            return group.iter().copied().collect();
         }
-        loop {
-            let interior = self.interior_groups(node, kind, &reach);
-            if !interior.is_empty() {
-                reach.extend(interior);
-                return reach;
-            }
-            let grown = self.grow(kind, &reach);
-            if grown.len() == reach.len() {
-                return reach;
-            }
-            reach = grown;
+        let patch = self.boundary_patch(node, kind, group);
+        if patch.len() > 1 {
+            return patch;
         }
+        let mut merged = patch;
+        for (neighbour, neighbour_group) in self.neighbour_groups(node, kind, group) {
+            merged.extend(self.boundary_patch(neighbour, kind, &neighbour_group));
+        }
+        merged
     }
 
-    /// The elements of the groups of kind `kind` at the interior nodes of
-    /// `reach` other than `node`, each group sharing an element with `reach`.
-    fn interior_groups(&self, node: u32, kind: Kind, reach: &BTreeSet<usize>) -> BTreeSet<usize> {
-        let nodes: BTreeSet<u32> = reach
+    /// A boundary node's patch (Eq. 3.3): its group and the groups of its
+    /// interior neighbours.
+    fn boundary_patch(&self, node: u32, kind: Kind, group: &[usize]) -> BTreeSet<usize> {
+        let mut patch: BTreeSet<usize> = group.iter().copied().collect();
+        for (neighbour, neighbour_group) in self.neighbour_groups(node, kind, group) {
+            if !self.on_boundary(neighbour, kind, &neighbour_group) {
+                patch.extend(neighbour_group);
+            }
+        }
+        patch
+    }
+
+    /// The groups of kind `kind` at the other nodes of `group`'s elements
+    /// that share an element with `group`, each with its node.
+    fn neighbour_groups(&self, node: u32, kind: Kind, group: &[usize]) -> Vec<(u32, Vec<usize>)> {
+        let neighbours: BTreeSet<u32> = group
             .iter()
             .flat_map(|&element| self.elements[element].nodes.iter().copied())
             .filter(|&other| other != node)
             .collect();
-        let mut found = BTreeSet::new();
-        for other in nodes {
-            for (other_kind, other_group) in self.groups_at(other) {
-                if other_kind == kind
-                    && other_group.iter().any(|element| reach.contains(element))
-                    && !self.on_boundary(other, kind, &other_group)
-                {
-                    found.extend(other_group);
-                }
-            }
-        }
-        found
+        neighbours
+            .into_iter()
+            .flat_map(|neighbour| {
+                self.groups_at(neighbour)
+                    .into_iter()
+                    .filter(|(other_kind, other_group)| {
+                        *other_kind == kind
+                            && other_group.iter().any(|element| group.contains(element))
+                    })
+                    .map(move |(_, other_group)| (neighbour, other_group))
+            })
+            .collect()
     }
 
     /// The patch grown by one ring: the elements of its kind that share a node
@@ -718,7 +725,9 @@ impl<'a> Model<'a> {
     /// The volume-weighted linear least-squares fit to the samples of
     /// `patch`, along `axes` from `origin`, evaluated there; `None` when the
     /// samples do not determine a unique fit: fewer samples than terms (Guo
-    /// and Zhang, Remark 3.1), or all on a line or plane.
+    /// and Zhang, Remark 3.1), or all on a line or plane. A patch of one
+    /// element gives none either: its samples lie on its own field, which
+    /// the fit would give back unchanged, without the elements around it.
     fn fit(
         &self,
         origin: [f64; 3],
@@ -726,6 +735,9 @@ impl<'a> Model<'a> {
         patch: &BTreeSet<usize>,
         samples: &[Vec<([f64; 3], f64)>],
     ) -> Option<f64> {
+        if patch.len() < 2 {
+            return None;
+        }
         let terms = axes.len() + 1;
         let points: Vec<(Vec<f64>, f64, f64)> = patch
             .iter()
