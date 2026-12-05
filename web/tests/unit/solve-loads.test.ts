@@ -75,11 +75,11 @@ test("graded facets preserve total force and area-centroid moment after refineme
       force: [0, 0, -120],
       faces: facesWithIds(faces),
     };
-    const coupled = coupledLoads([], [load], poolOf, noRef, posOf);
+    const coupled = coupledLoads([], [load], poolOf, noRef, posOf, []);
     checkVector(resultant(coupled).force, [0, 0, -120]);
     checkVector(resultant(coupled).moment, [-120, 240, 0]);
     // Both entry points must hand their respective engines the same forces.
-    const shell = shellPointLoads([], [load], posOf, poolOf);
+    const shell = shellPointLoads([], [load], posOf, poolOf, []);
     for (const { vertex, force } of shell) {
       for (let component = 0; component < 3; component++) {
         const at = coupled.load_dofs.indexOf(6 * vertex + component);
@@ -101,6 +101,7 @@ test("traction scales with area and pressure follows facet winding", () => {
       poolOf,
       noRef,
       posOf,
+      [],
     );
     checkVector(resultant(traction).force, [0, 0, -120]);
     checkVector(resultant(traction).moment, [-120, 240, 0]);
@@ -118,6 +119,7 @@ test("traction scales with area and pressure follows facet winding", () => {
         poolOf,
         noRef,
         posOf,
+        [],
       );
       checkVector(resultant(pressure).force, [0, 0, -120 * sign]);
       checkVector(resultant(pressure).moment, [-120 * sign, 240 * sign, 0]);
@@ -146,6 +148,7 @@ test("unequal edges share total force by length and preserve its line of action"
     poolOf,
     noRef,
     (nodeId) => edgePositions[poolOf(nodeId)],
+    [],
   );
   expect(load.load_dofs).toEqual([1, 7, 13]);
   expect(load.load_vals).toEqual([1, 4, 3]);
@@ -173,6 +176,7 @@ test("surface loads superpose with point forces and reference-point moments afte
     pool,
     (pi) => pi === 1,
     posOf,
+    [],
   );
   const sumAt = (dof: number) =>
     mapped.load_dofs.reduce(
@@ -191,6 +195,7 @@ test("surface loads superpose with point forces and reference-point moments afte
       pool,
       (pi) => pi === 1,
       posOf,
+      [],
     ),
   ).toThrow(/Node 104 carries a moment \(DOF 5 = 99\)/);
 });
@@ -242,6 +247,8 @@ for (const [label, load, error] of [
   ],
 ] as [string, SurfaceLoad, RegExp][]) {
   test(`invalid surface selection fails loudly: ${label}`, () => {
-    expect(() => coupledLoads([], [load], poolOf, noRef, posOf)).toThrow(error);
+    expect(() => coupledLoads([], [load], poolOf, noRef, posOf, [])).toThrow(
+      error,
+    );
   });
 }

@@ -516,6 +516,105 @@ describe("plate with a hole (gallery example)", () => {
   });
 });
 
+// ── A uniform pull on an edge, through the app's builder ─────────────────────
+//
+// A strip [0, 40] × [0, 10] of CTRIA3 facets (8 × 2 cells), free along
+// y = 0 and y = 10, pulled by a total force on its edge x = 40. The builder
+// lumps the edge load on the OPT membrane's boundary field: q·ℓ/2 at each end
+// of each edge and the drilling moments ∓α_b·ℓ²·q/12 of its corner-rotation
+// part (crates/kofem-fem/src/shell/edge_load.rs). They cancel along the edge
+// and remain at its free ends; with them the uniform stress is exact at every
+// facet corner, as the Rust patch test in crates/kofem-fem/tests/shell.rs
+// shows for the bare solver.
+describe("uniform pull on a free edge (app builder)", () => {
+  const [nx, ny] = [8, 2];
+  const [length, width, thickness, stress] = [40, 10, 2, 50];
+  const lineLoad = stress * thickness;
+  const { vertices, triangles, id } = gridPlate(length, width, nx, ny);
+  const nodes = [];
+  for (let k = 0; k < vertices.length / 3; k++)
+    nodes.push({
+      id: k + 1,
+      x: vertices[3 * k],
+      y: vertices[3 * k + 1],
+      z: vertices[3 * k + 2],
+    });
+  const elements = [];
+  for (let k = 0; k < triangles.length / 3; k++)
+    elements.push({
+      id: k + 1,
+      type: "CTRIA3",
+      nodeIds: [0, 1, 2].map((c) => triangles[3 * k + c] + 1),
+      propertyId: 1,
+    });
+  const nodeId = (i, j) => id(i, j) + 1;
+  const constraints = [];
+  for (const node of nodes)
+    for (const dof of [2, 3, 4]) constraints.push({ nodeId: node.id, dof });
+  for (let j = 0; j <= ny; j++)
+    for (const dof of [0, 5]) constraints.push({ nodeId: nodeId(0, j), dof });
+  constraints.push({ nodeId: nodeId(0, 0), dof: 1 });
+  const edges = [];
+  for (let j = 0; j < ny; j++) edges.push([nodeId(nx, j), nodeId(nx, j + 1)]);
+  const model = {
+    nodes,
+    elements,
+    materials: [
+      { id: 1, name: "Steel", young: 210000, poisson: 0.3, density: 7.85e-9 },
+    ],
+    properties: [{ id: 1, materialId: 1, thickness }],
+    constraints,
+    loads: [],
+    surfaceLoads: [
+      { type: "force", faces: edges, force: [lineLoad * width, 0, 0] },
+    ],
+  };
+  let inputs = null;
+  let result = null;
+  beforeAll(async () => {
+    inputs = buildShellEngineInputs(model);
+    result = await solveRust(inputs);
+  });
+
+  test("the loaded edge's free ends take OPT's drilling moments", () => {
+    const edgeLength = width / ny;
+    const moment = (1.5 * edgeLength ** 2 * lineLoad) / 12;
+    const moments = new Map(
+      JSON.parse(inputs.bcsJson)
+        .point_loads.filter((entry) => entry.moment)
+        .map((entry) => [entry.vertex, entry.moment]),
+    );
+    expect([...moments.keys()].sort((a, b) => a - b)).toEqual([
+      id(nx, 0),
+      id(nx, ny),
+    ]);
+    for (const [vertex, sign] of [
+      [id(nx, 0), -1],
+      [id(nx, ny), 1],
+    ]) {
+      const [mx, my, mz] = moments.get(vertex);
+      expect(Math.abs(mx) + Math.abs(my)).toBeLessThan(1e-12);
+      expect(mz).toBeCloseTo(sign * moment, 9);
+    }
+  });
+
+  test("every facet corner carries the uniform stress", () => {
+    const { rust, rustError } = result;
+    expect(rust, rustError).not.toBeNull();
+    const top = rust.stress.top;
+    expect(top).toHaveLength(6 * triangles.length);
+    for (let corner = 0; corner < top.length / 6; corner++) {
+      const tensor = Array.from(top.slice(6 * corner, 6 * corner + 6));
+      const expected = [stress, 0, 0, 0, 0, 0];
+      for (let k = 0; k < 6; k++)
+        expect(
+          Math.abs(tensor[k] - expected[k]),
+          `corner ${corner}: [${tensor.map((v) => v.toFixed(6))}]`,
+        ).toBeLessThan(1e-6 * stress);
+    }
+  });
+});
+
 describe("shell validation cases", () => {
   // Simply supported square plate under uniform pressure (Timoshenko).
   describe("simply supported plate", () => {

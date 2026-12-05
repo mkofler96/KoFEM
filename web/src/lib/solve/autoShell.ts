@@ -630,6 +630,9 @@ export function prepareAutoCoupledSolve(
     { triangles: input.surfaceTriangles, faceIds: input.surfaceFaceIds },
     (nodeId) => vertexOf(mesh, vid(nodeId, "surface load face")),
   );
+  // The mid-surface is idealised here and has no store facets: an Edge pick
+  // exists only on a CAD mid-surface's stored facets, which the explicit
+  // shell and coupled paths solve, so an edge load here is on a solid edge.
   const nodalLoads = coupledLoads(
     loads,
     pressures.remaining,
@@ -637,6 +640,7 @@ export function prepareAutoCoupledSolve(
     (pi) => isShellPoolIndex(model, pi) || isRefPoint(pi),
     nodes,
     vid,
+    [],
   );
   addShellForces(nodalLoads, pressures.shellForces, (local) => {
     const pool = model.shellPool[local];
@@ -832,6 +836,8 @@ export function preparePureShellSolve(
     { triangles: input.surfaceTriangles, faceIds: input.surfaceFaceIds },
     (nodeId) => vertexOf(mesh, vid(nodeId, "surface load face")),
   );
+  // As on the coupled auto-shell path, the idealised mid-surface has no
+  // store facets for an edge load to act through.
   const nodalLoads = coupledLoads(
     loads,
     pressures.remaining,
@@ -839,6 +845,7 @@ export function preparePureShellSolve(
     () => true,
     nodes,
     vid,
+    [],
   );
   addShellForces(nodalLoads, pressures.shellForces, (local) => local);
   const point_loads = coupledToShellPointLoads(

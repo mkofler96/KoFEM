@@ -4,6 +4,7 @@
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
 import { evidence, number, percentError, source, table } from "./evidence.mjs";
 import { codeSource } from "../numerical-methods/sources.mjs";
+import { recoverySource } from "../results/sources.mjs";
 import { figure } from "../figures/index.mjs";
 import { resultViewer } from "../viewers/index.mjs";
 
@@ -175,7 +176,7 @@ export default {
         ],
         [
           "Surface loads",
-          "Uniform total face force, per-area traction and pressure become facet nodal forces, using one third of the facet contribution at each node. A total edge force is shared by edge length, half to each endpoint. Positive shell pressure acts against the winding normal. Pressure and per-area traction on edges are rejected.",
+          "Uniform total face force, per-area traction and pressure become facet nodal forces, using one third of the facet contribution at each node. A total edge force is shared by edge length, half to each endpoint, and each edge of a shell facet adds the drilling moments of the OPT membrane’s boundary field, ∓α_b·ℓ²·(q·m)/12 at its two ends (Felippa 2003, from the force-lumping matrix): without them a free corner at the end of a loaded edge carries an unbalanced couple. Positive shell pressure acts against the winding normal. Pressure and per-area traction on edges are rejected.",
         ],
         [
           "Moments and restraints",
@@ -261,7 +262,8 @@ export default {
         ${source("web/src/lib/solve/shell.ts", 25, "shell material and thickness resolution")},
         ${source("crates/kofem-shellize/src/walls.rs", 98, "wall pairing")},
         ${source("crates/kofem-shellize/src/mid_surface.rs", 58, "mid-surface construction")},
-        ${source("web/src/lib/solveLoads.ts", 20, "load distribution")} and
+        ${source("web/src/lib/solveLoads.ts", 20, "load distribution")},
+        ${recoverySource("crates/kofem-fem/src/shell/edge_load.rs", 45, "edge-load drilling moments")} and
         ${codeSource("crates/kofem-fem/tests/shell.rs", 180, "the plate cases")}.</li>
     </ol>`,
 };

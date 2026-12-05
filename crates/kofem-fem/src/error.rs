@@ -138,6 +138,8 @@ pub enum FemError {
     StatisticsInput { reason: String },
     #[error("mesh statistics: {reason}")]
     MeshStatisticsInput { reason: String },
+    #[error("shell edge load: {reason}")]
+    ShellEdgeLoad { reason: String },
     #[error("safety factor: {reason}")]
     SafetyFactorInput { reason: String },
     #[error("coupling {coupling}: {reason}")]

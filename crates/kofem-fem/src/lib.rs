@@ -117,8 +117,8 @@ pub use safety_factor::{safety_factors, SafetyFactor, SafetyInput, SafetyScope};
 pub use section::{section_cut, SectionCut, SectionMesh, SectionPlane};
 pub use shell::{
     assemble_shell_stiffness, prepare_shell_static, shell_constraints, shell_corner_stress_tensors,
-    shell_stress_tensors, shell_translations, shell_von_mises, solve_shell_static, ShellMesh,
-    ShellSolution, ShellSurface,
+    shell_edge_drilling_moments, shell_stress_tensors, shell_translations, shell_von_mises,
+    solve_shell_static, ShellMesh, ShellSolution, ShellSurface,
 };
 pub use sparse::CsrMatrix;
 pub use static_solve::{

@@ -6,8 +6,8 @@
 use kofem_fem::shell::SHELL_NODE_DOFS;
 use kofem_fem::{
     assemble_shell_stiffness, nodal_residual, prepare_ic_static, shell_constraints,
-    shell_corner_stress_tensors, shell_translations, shell_von_mises, summarize_reactions,
-    ShellMesh,
+    shell_corner_stress_tensors, shell_edge_drilling_moments, shell_translations, shell_von_mises,
+    summarize_reactions, ShellMesh,
 };
 use wasm_bindgen::prelude::*;
 
@@ -152,4 +152,23 @@ impl ShellModel {
     pub fn translations(&self, dofs: &[f64]) -> Result<Vec<f64>, JsError> {
         shell_translations(&self.mesh, dofs).map_err(|error| to_js(&error))
     }
+}
+
+/// The drilling moments of uniform line loads on shell edges, 3 per point in
+/// global axes, as `kofem_fem::shell_edge_drilling_moments`: `points` x, y, z
+/// per point, `triangles` 3 points per facet, `edges` 2 points per loaded
+/// edge, `line_loads` the 3 global components of each edge's load per unit
+/// length. They go with the end forces q·ℓ/2.
+///
+/// # Errors
+/// Arrays of the wrong length, an index out of range, a non-finite value, a
+/// facet of zero area, or an edge no facet holds.
+#[wasm_bindgen(js_name = shellEdgeDrillingMoments)]
+pub fn shell_edge_drilling_moments_js(
+    points: &[f64],
+    triangles: &[u32],
+    edges: &[u32],
+    line_loads: &[f64],
+) -> Result<Vec<f64>, JsError> {
+    shell_edge_drilling_moments(points, triangles, edges, line_loads).map_err(|error| to_js(&error))
 }
