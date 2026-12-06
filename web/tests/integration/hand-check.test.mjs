@@ -127,6 +127,7 @@ function model(overrides = {}) {
       vonMises: new Float64Array([120, 80, 310, 40]),
     },
     averaging: DEFAULT_AVERAGING,
+    temperature: null,
     ...overrides,
   };
 }
@@ -740,6 +741,177 @@ describe("Hand check: parsing", () => {
     expect(parsed.probe.kind).toBe("stress");
     expect(parsed.probe.cadFaceIds).toBeUndefined();
   });
+});
+
+// A strip of two bonded layers (KOF-544): CAD solid 1 of one material, CAD
+// solid 2 of another, bent by a temperature change. The formula holds for these
+// two materials, each with its α, and this ΔT only.
+describe("Hand check: a material per region and a temperature change", () => {
+  const regions = [
+    { solid: 1, young: 141000, poisson: 0.26, expansion: 1.3e-6 },
+    { solid: 2, young: 105000, poisson: 0.34, expansion: 18.4e-6 },
+  ];
+  const regionAssumes = {
+    loads: [],
+    supports: assumes.supports,
+    regions,
+    temperature: { formula: "100" },
+  };
+  const regionCheck = (overrides = {}) =>
+    handCheck({ assumes: { ...regionAssumes, ...overrides } });
+  const materials = [
+    { id: 1, name: "Invar", young: 141000, poisson: 0.26, expansion: 1.3e-6 },
+    { id: 2, name: "Brass", young: 105000, poisson: 0.34, expansion: 18.4e-6 },
+  ];
+  const twoLayers = (overrides = {}) =>
+    model({
+      loadGroups: [],
+      materials,
+      properties: [
+        { id: 1, materialId: 1, discretization: "solid", body: 1 },
+        { id: 2, materialId: 2, discretization: "solid", body: 1 },
+      ],
+      temperature: { formula: "100" },
+      ...overrides,
+    });
+
+  test("parses as written", () => {
+    expect(regionCheck().assumes).toEqual(regionAssumes);
+  });
+
+  test("the model as assumed: compared", () => {
+    expect(evaluateHandCheck(regionCheck(), twoLayers()).kind).toBe("compare");
+  });
+
+  const withheld = [
+    [
+      "the layers swap materials",
+      twoLayers({
+        properties: [
+          { id: 1, materialId: 2, discretization: "solid", body: 1 },
+          { id: 2, materialId: 1, discretization: "solid", body: 1 },
+        ],
+      }),
+    ],
+    [
+      "α of one layer is edited",
+      twoLayers({
+        materials: [materials[0], { ...materials[1], expansion: 19e-6 }],
+      }),
+    ],
+    [
+      "a layer's material has no α",
+      twoLayers({
+        materials: [materials[0], { ...materials[1], expansion: undefined }],
+      }),
+    ],
+    [
+      "the temperature change is raised",
+      twoLayers({ temperature: { formula: "200" } }),
+    ],
+    ["the temperature change is removed", twoLayers({ temperature: null })],
+    [
+      "a third region appears",
+      twoLayers({
+        properties: [
+          { id: 1, materialId: 1, discretization: "solid", body: 1 },
+          { id: 2, materialId: 2, discretization: "solid", body: 1 },
+          { id: 3, materialId: 2, discretization: "solid", body: 1 },
+        ],
+      }),
+    ],
+  ];
+  test.each(withheld)("%s: withheld", (_name, changed) => {
+    expect(evaluateHandCheck(regionCheck(), changed).kind).toBe("changed");
+  });
+
+  test("one material: a check that assumes ΔT and α is withheld once either is edited", () => {
+    const check = handCheck({
+      assumes: {
+        ...assumes,
+        expansion: 12e-6,
+        temperature: { formula: "100" },
+      },
+    });
+    const steel = { id: 1, name: "Steel", young: 210000, poisson: 0.3 };
+    const heated = (temperature, expansion = 12e-6) =>
+      model({ temperature, materials: [{ ...steel, expansion }] });
+    expect(evaluateHandCheck(check, heated({ formula: "100" })).kind).toBe(
+      "compare",
+    );
+    expect(evaluateHandCheck(check, heated({ formula: "50" })).kind).toBe(
+      "changed",
+    );
+    expect(
+      evaluateHandCheck(check, heated({ formula: "100" }, 13e-6)).kind,
+    ).toBe("changed");
+  });
+
+  test("a region check without a temperature change does not compare α", () => {
+    const check = handCheck({
+      assumes: {
+        loads: [],
+        supports: assumes.supports,
+        regions: regions.map(({ expansion: _alpha, ...rest }) => rest),
+      },
+    });
+    const noAlpha = materials.map(({ expansion: _alpha, ...rest }) => rest);
+    expect(
+      evaluateHandCheck(
+        check,
+        twoLayers({ materials: noAlpha, temperature: null }),
+      ).kind,
+    ).toBe("compare");
+  });
+
+  test("a check that assumes no temperature change does not compare it", () => {
+    expect(
+      evaluateHandCheck(handCheck(), model({ temperature: { formula: "50" } }))
+        .kind,
+    ).toBe("compare");
+  });
+
+  const refused = [
+    [
+      "both one material and regions",
+      { ...regionAssumes, young: 210000, poisson: 0.3 },
+      "handCheck.assumes names E and ν either once (young, poisson) or per region (regions), not both",
+    ],
+    [
+      "no region",
+      { ...regionAssumes, regions: [] },
+      "handCheck.assumes.regions must name at least one region",
+    ],
+    [
+      "a region named twice",
+      { ...regionAssumes, regions: [regions[0], regions[0]] },
+      "handCheck.assumes.regions[1].solid: region 1 is named twice",
+    ],
+    [
+      "a region without α under a temperature change",
+      {
+        ...regionAssumes,
+        regions: [regions[0], { ...regions[1], expansion: undefined }],
+      },
+      "handCheck.assumes.regions[1].expansion must be a finite number when the check assumes a temperature change",
+    ],
+    [
+      "one material without α under a temperature change",
+      { ...assumes, temperature: { formula: "100" } },
+      "handCheck.assumes.expansion must be a finite number when the check assumes a temperature change",
+    ],
+    [
+      "a temperature change without a formula",
+      { ...regionAssumes, temperature: { formula: "" } },
+      "handCheck.assumes.temperature.formula must be a non-empty string",
+    ],
+  ];
+  test.each(refused)(
+    "%s is rejected with the field named",
+    (_name, raw, expected) => {
+      expect(() => handCheck({ assumes: raw })).toThrow(expected);
+    },
+  );
 });
 
 describe("Hand check: v0.5.0 / v0.6.0 analysis files", () => {

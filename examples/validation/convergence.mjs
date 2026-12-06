@@ -178,6 +178,23 @@ export default [
     ],
   }),
   recipeStudy({
+    id: "bimetallic-strip",
+    caseId: "bimetallic-strip",
+    title: "Bimetallic strip, quadratic tetrahedra",
+    note: "The deflection settles as the mesh is refined: the solid's own answer, slightly above the beam-theory reference.",
+    expect: null,
+    noRate:
+      "The reference is beam theory, which the solid model departs from by its stresses across the width (see the discussion); a rate fitted against it would measure that model difference, not the mesh error.",
+    series: [
+      {
+        label: "P2 (quadratic)",
+        caseId: "bimetallic-strip",
+        order: 2,
+        levels: [2, 1, 0.5],
+      },
+    ],
+  }),
+  recipeStudy({
     id: "shaft-torsion",
     caseId: "shaft-torsion",
     title: "Hollow shaft, P1 vs. P2",

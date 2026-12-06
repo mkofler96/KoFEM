@@ -47,6 +47,7 @@ export const GROUPS = [
       "axial-bar",
       "surface-pressure",
       "cantilever-beam",
+      "bimetallic-strip",
       "beam-torsion",
       "shaft-torsion",
       "plate-with-hole",

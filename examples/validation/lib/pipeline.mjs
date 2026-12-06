@@ -20,7 +20,9 @@
 //               on a coarse section), its thickness as typed, and is meshed
 //               in its plane as the Mesh step meshes it (the worker's
 //               handlePlaneBasis, then the store's planeMeshModel);
-//   material    the recipe's material, assigned to every body;
+//   material    the recipe's material, assigned to every region, then each
+//               region material (KOF-544) to the region it names, as
+//               Geometry → Body → Material assigns it;
 //   supports,   one group per support / load, each face entry a whole CAD face
 //   loads       (cadFaceId), its nodes those of the face on the mesh — or, for a
 //               face a shell collapsed to its rim, an Edge entry with the rim
@@ -371,6 +373,25 @@ export async function buildFromRecipe(
       ? p
       : { ...p, maxElementSize: String(regionSizes[p.id]) },
   );
+  // Region materials (KOF-544), picked in Geometry → Body → Material on the
+  // geometry after the splits: material 1 is the recipe's material, every
+  // region material the next one, in recipe order.
+  const regionMaterialIds = {};
+  (recipe.regionMaterials ?? []).forEach((entry, k) => {
+    const at = `${where}: regionMaterials[${k}]`;
+    const face = resolveOnTessellation(entry.region.at, tess, `${at}.region`);
+    const solid = tess.bodyIds[tess.faceIds.indexOf(face)];
+    if (regionMaterialIds[solid] !== undefined)
+      throw new Error(
+        `${at}.region: region ${solid} already has a material (regionMaterials[${regionMaterialIds[solid] - 2}])`,
+      );
+    regionMaterialIds[solid] = k + 2;
+  });
+  cadProperties = cadProperties.map((p) =>
+    regionMaterialIds[p.id] === undefined
+      ? p
+      : { ...p, materialId: regionMaterialIds[p.id] },
+  );
   const solidSizes = solidMaxSizes(
     cadProperties.map((p) => p.id),
     regionSizes,
@@ -467,16 +488,17 @@ export async function buildFromRecipe(
   // ── Model: material, bodies, supports, loads (the store's groups) ──────────
   const m = recipe.material;
   const materials = [
-    {
-      id: 1,
-      name: m.name,
-      young: m.young,
-      poisson: m.poisson,
-      density: m.density,
-      ...(m.expansion === undefined ? {} : { expansion: m.expansion }),
-      color: MATERIAL_PALETTE[0],
-    },
-  ];
+    m,
+    ...(recipe.regionMaterials ?? []).map((entry) => entry.material),
+  ].map((mat, i) => ({
+    id: i + 1,
+    name: mat.name,
+    young: mat.young,
+    poisson: mat.poisson,
+    density: mat.density,
+    ...(mat.expansion === undefined ? {} : { expansion: mat.expansion }),
+    color: MATERIAL_PALETTE[i % MATERIAL_PALETTE.length],
+  }));
   let nextFaceEntryId = 1;
   // toFaceEntries: one entry per pick, labelled "Face n" for a whole CAD face
   // on the mesh surface, "Edge n" for the rim a shell collapsed a face to or
@@ -716,12 +738,47 @@ export async function buildFromRecipe(
         value: s.value,
         cadFaceIds: supportFaces[i],
       })),
-      young: m.young,
-      poisson: m.poisson,
+      ...assumedMaterials(materials, properties),
+      ...(payload.temperature ? { temperature: payload.temperature } : {}),
     },
   };
 
   return { ...model(), handCheck, result, solvePayload: solved, probe, fe };
+}
+
+// The material the hand check assumes: one material's E, ν (and α, when it
+// has one) for a model of one material, else the material of every region
+// (handCheck.ts AssumedMaterials). A shell section counts as the region it was
+// derived from.
+function assumedMaterials(materials, properties) {
+  const alpha = (mat) =>
+    mat.expansion === undefined ? {} : { expansion: mat.expansion };
+  const used = new Set(properties.map((p) => p.materialId));
+  if (used.size === 1) {
+    const mat = materials.find((x) => used.has(x.id));
+    return { young: mat.young, poisson: mat.poisson, ...alpha(mat) };
+  }
+  const regions = new Map();
+  for (const p of properties) {
+    const solid = p.sourceBodyId ?? p.id;
+    const mat = materials.find((x) => x.id === p.materialId);
+    const prev = regions.get(solid);
+    if (prev && prev !== mat)
+      throw new Error(
+        `region ${solid}: its shell sections are of different materials`,
+      );
+    regions.set(solid, mat);
+  }
+  return {
+    regions: [...regions]
+      .sort(([a], [b]) => a - b)
+      .map(([solid, mat]) => ({
+        solid,
+        young: mat.young,
+        poisson: mat.poisson,
+        ...alpha(mat),
+      })),
+  };
 }
 
 // The element type of every body (bodyOf: a body's regions share it), as the

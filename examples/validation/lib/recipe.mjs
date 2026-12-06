@@ -93,6 +93,12 @@
 // @property {number} [expansion]        thermal expansion coefficient α (1/°C),
 //                                       required with a temperature change
 //
+// @typedef {object} RegionMaterial      Geometry → Body → Material, set on
+//                                       one region (KOF-544)
+// @property {FaceRef} region            a point on one of the region's faces:
+//                                       the CAD solid that face belongs to
+// @property {Material} material
+//
 // @typedef {object} Support
 // @property {string} name
 // @property {FaceRef[]} faces
@@ -179,7 +185,11 @@
 // @property {Split[]} splits            applied in order, after import
 // @property {Discretization} discretization
 // @property {MeshStep} mesh
-// @property {Material} material
+// @property {Material} material        every region's material, except those
+//                                       regionMaterials names
+// @property {RegionMaterial[]} [regionMaterials]
+//                                       regions of a material of their own,
+//                                       each named once; absent: none
 // @property {Support[]} supports
 // @property {Load[]} loads
 // @property {Tie[]} [ties]              absent: the model has no tie
@@ -448,6 +458,23 @@ function faceRefs(refs, where) {
  * @param {string} id
  * @param {Recipe} r
  */
+/**
+ * A material as the material form takes it; under a temperature change it
+ * needs its expansion coefficient, which the thermal load reads.
+ */
+function validateMaterial(m, at, heated) {
+  if (!m || typeof m.name !== "string" || !(m.young > 0) || !(m.density > 0))
+    throw new Error(`${at} needs name, young > 0 and density > 0`);
+  if (!(m.poisson > -1 && m.poisson < 0.5))
+    throw new Error(`${at}.poisson must lie in (−1, 0.5)`);
+  if (m.expansion !== undefined && !Number.isFinite(m.expansion))
+    throw new Error(`${at}.expansion must be a number`);
+  if (heated && !Number.isFinite(m.expansion))
+    throw new Error(
+      `${at}: a temperature change needs the expansion coefficient (expansion)`,
+    );
+}
+
 export function validateRecipe(id, r) {
   const at = `recipe "${id}"`;
   if (!r || typeof r !== "object") throw new Error(`${at}: missing`);
@@ -497,10 +524,30 @@ export function validateRecipe(id, r) {
     });
   }
   const m = r.material;
-  if (!m || typeof m.name !== "string" || !(m.young > 0) || !(m.density > 0))
-    throw new Error(`${at}: material needs name, young > 0 and density > 0`);
-  if (!(m.poisson > -1 && m.poisson < 0.5))
-    throw new Error(`${at}: material.poisson must lie in (−1, 0.5)`);
+  validateMaterial(m, `${at}: material`, r.temperature !== undefined);
+  if (r.regionMaterials !== undefined) {
+    if (!Array.isArray(r.regionMaterials) || r.regionMaterials.length === 0)
+      throw new Error(
+        `${at}: regionMaterials must be a non-empty array (absent for none)`,
+      );
+    const names = new Set([m.name]);
+    r.regionMaterials.forEach((entry, i) => {
+      const w = `${at}.regionMaterials[${i}]`;
+      faceRefs([entry?.region], `${w}.region`);
+      validateMaterial(
+        entry.material,
+        `${w}.material`,
+        r.temperature !== undefined,
+      );
+      // The Materials panel lists materials by name: two of one name could
+      // not be told apart when a region's material is picked.
+      if (names.has(entry.material.name))
+        throw new Error(
+          `${w}.material: another material is already called "${entry.material.name}"`,
+        );
+      names.add(entry.material.name);
+    });
+  }
   if (!Array.isArray(r.supports) || r.supports.length === 0)
     throw new Error(`${at}: needs at least one support`);
   r.supports.forEach((s, i) => {
@@ -510,19 +557,12 @@ export function validateRecipe(id, r) {
     if (!Number.isFinite(s.value))
       throw new Error(`${at}.supports[${i}]: value must be a number`);
   });
-  if (r.temperature !== undefined) {
-    if (
-      typeof r.temperature?.formula !== "string" ||
-      r.temperature.formula.trim() === ""
-    )
-      throw new Error(`${at}: temperature needs a formula`);
-    if (!Number.isFinite(m.expansion))
-      throw new Error(
-        `${at}: a temperature change needs the material's expansion coefficient`,
-      );
-  }
-  if (m.expansion !== undefined && !Number.isFinite(m.expansion))
-    throw new Error(`${at}: material.expansion must be a number`);
+  if (
+    r.temperature !== undefined &&
+    (typeof r.temperature?.formula !== "string" ||
+      r.temperature.formula.trim() === "")
+  )
+    throw new Error(`${at}: temperature needs a formula`);
   if (
     !Array.isArray(r.loads) ||
     (r.loads.length === 0 && r.temperature === undefined)

@@ -968,6 +968,72 @@ export function mixedCantileverFigure() {
   );
 }
 
+/**
+ * The bimetallic strip of examples/validation/cases/bimetallic-strip.mjs, side
+ * view: two bonded layers of thickness t, the lower one steel and the upper
+ * one brass, clamped over the whole end face of both, heated uniformly by ΔT.
+ * The brass grows more, so the strip curls towards the steel; the deflected
+ * shape (dashed) is the arc of uniform curvature, w = −κ·x²/2. A cross-section
+ * on the right gives the width b. The temperature change acts on the whole
+ * strip and has no arrows.
+ */
+export function bimetalFigure() {
+  const x0 = 90,
+    x1 = 470,
+    yc = 92,
+    t = 15,
+    dv = 52;
+  const top = yc - t,
+    bot = yc + t;
+  const w = (x) => dv * ((x - x0) / (x1 - x0)) ** 2;
+  const xs = Array.from({ length: 41 }, (_, i) => x0 + ((x1 - x0) * i) / 40);
+  const parts = [
+    `<rect class="body top" x="${x0}" y="${top}" width="${x1 - x0}" height="${t}"/>`,
+    `<rect class="body" x="${x0}" y="${yc}" width="${x1 - x0}" height="${t}"/>`,
+    clamp(x0, top, bot),
+    label((x0 + x1) / 2, top + 11, "brass"),
+    label((x0 + x1) / 2, yc + 11, "steel"),
+    label((x0 + x1) / 2, top - 14, `uniform temperature change ${math("ΔT")}`),
+    ...[top, yc, bot].map((y) =>
+      polyline(
+        xs.map((x) => [x, y + w(x)]),
+        "deformed",
+      ),
+    ),
+    line(x1, top + dv, x1, bot + dv, "deformed"),
+    // t: both layers, at the free end.
+    line(x1 + 4, top, x1 + 46, top, "ext"),
+    line(x1 + 4, yc, x1 + 46, yc, "ext"),
+    line(x1 + 4, bot, x1 + 46, bot, "ext"),
+    dim(x1 + 40, top, x1 + 40, yc),
+    sym(x1 + 50, top + 12, "t", "start"),
+    dim(x1 + 40, yc, x1 + 40, bot),
+    sym(x1 + 50, yc + 12, "t", "start"),
+    // δ: the mid-plane of the free end, before and after.
+    line(x1 + 4, bot + dv - t, x1 + 24, bot + dv - t, "ext"),
+    dim(x1 + 18, yc, x1 + 18, yc + dv),
+    sym(x1 + 10, yc + dv / 2 + 10, "δ", "end"),
+    dim(x0, bot + dv + 30, x1, bot + dv + 30),
+    sym((x0 + x1) / 2, bot + dv + 24, "L"),
+    triad(30, 236),
+  ];
+  const sx = 590,
+    b = 30;
+  parts.push(
+    `<rect class="body top" x="${sx - b / 2}" y="${top}" width="${b}" height="${t}"/>`,
+    `<rect class="body" x="${sx - b / 2}" y="${yc}" width="${b}" height="${t}"/>`,
+    dim(sx - b / 2, bot + 14, sx + b / 2, bot + 14),
+    sym(sx, bot + 30, "b"),
+    label(sx, top - 12, "section"),
+  );
+  return svg(
+    660,
+    260,
+    "Bimetallic strip of a brass layer bonded on a steel layer, each of thickness t, clamped at the left end and heated uniformly; the strip curls towards the steel, the deflected shape is dashed",
+    parts.join("\n    "),
+  );
+}
+
 // ── NAFEMS linear-elastic benchmarks (KOF-446) ───────────────────────────────
 
 /**
