@@ -991,7 +991,7 @@
           <img src="/examples/bimetallic-strip.png" width="1200" height="384" alt="Bimetallic strip under a temperature change: displacement magnitude |u| on the deformed shape, displacements drawn 2 times enlarged" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">0.00&nbsp;mm</span><span class="bar" aria-hidden="true"></span><span data-legend="max">2.95&nbsp;mm</span></div>
+        <div class="colorbar"><span data-legend="min">0.00&nbsp;mm</span><span class="bar" aria-hidden="true"></span><span data-legend="max">2.94&nbsp;mm</span></div>
         <figcaption><span data-legend="name">Displacement magnitude |U|</span>, deformed shape, displacements drawn 2 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1007,9 +1007,9 @@
           </thead>
           <tbody>
             <tr>
-              <td class="num">−2.9144&nbsp;mm</td>
-              <td class="num"><strong data-testid="fe-value">−2.9391&nbsp;mm</strong></td>
-              <td class="num">+0.85&nbsp;%<br /><span class="band pass">within ±2&nbsp;%</span></td>
+              <td class="num">−2.9143&nbsp;mm</td>
+              <td class="num"><strong data-testid="fe-value">−2.9380&nbsp;mm</strong></td>
+              <td class="num">+0.81&nbsp;%<br /><span class="band pass">within ±2&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1030,10 +1030,10 @@
             <tr><th scope="row"><math><mi>Δ</mi><mi>T</mi></math></th><td>100&nbsp;°C</td></tr>
             <tr><th scope="row"><math><msub><mi>E</mi><mrow><mi mathvariant="normal">1</mi></mrow></msub></math></th><td>210&nbsp;GPa</td></tr>
             <tr><th scope="row"><math><msub><mi>ν</mi><mrow><mi mathvariant="normal">1</mi></mrow></msub></math></th><td>0.3</td></tr>
-            <tr><th scope="row"><math><msub><mi>α</mi><mrow><mi mathvariant="normal">1</mi></mrow></msub></math></th><td>12&nbsp;10⁻⁶/°C</td></tr>
-            <tr><th scope="row"><math><msub><mi>E</mi><mrow><mi mathvariant="normal">2</mi></mrow></msub></math></th><td>110.316&nbsp;GPa</td></tr>
-            <tr><th scope="row"><math><msub><mi>ν</mi><mrow><mi mathvariant="normal">2</mi></mrow></msub></math></th><td>0.333333</td></tr>
-            <tr><th scope="row"><math><msub><mi>α</mi><mrow><mi mathvariant="normal">2</mi></mrow></msub></math></th><td>19.98&nbsp;10⁻⁶/°C</td></tr>
+            <tr><th scope="row"><math><msub><mi>α</mi><mrow><mi mathvariant="normal">1</mi></mrow></msub></math></th><td>12&nbsp;× 10⁻⁶ /°C</td></tr>
+            <tr><th scope="row"><math><msub><mi>E</mi><mrow><mi mathvariant="normal">2</mi></mrow></msub></math></th><td>110.3&nbsp;GPa</td></tr>
+            <tr><th scope="row"><math><msub><mi>ν</mi><mrow><mi mathvariant="normal">2</mi></mrow></msub></math></th><td>0.33</td></tr>
+            <tr><th scope="row"><math><msub><mi>α</mi><mrow><mi mathvariant="normal">2</mi></mrow></msub></math></th><td>19.98&nbsp;× 10⁻⁶ /°C</td></tr>
         </table>
       </div>
       
@@ -1065,9 +1065,9 @@
         small rotations its free end moves by</p>
         <math display="block"><mi>δ</mi><mo>=</mo><mo form="prefix" lspace="0" rspace="0">−</mo><mfrac><mrow><mi>κ</mi><msup><mi>L</mi><mrow><mn>2</mn></mrow></msup></mrow><mrow><mn>2</mn></mrow></mfrac></math>
         <p>in <math><mi>y</mi></math>, towards the steel. Here
-        <math><mi>n</mi><mo>=</mo><mn>1.9036</mn></math>, <math><mi>Δ</mi><mi>ε</mi><mo>=</mo><mn>7.9800</mn><mo>×</mo><msup><mn>10</mn><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>4</mn></mrow></msup></math>,
+        <math><mi>n</mi><mo>=</mo><mn>1.9039</mn></math>, <math><mi>Δ</mi><mi>ε</mi><mo>=</mo><mn>7.9800</mn><mo>×</mo><msup><mn>10</mn><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>4</mn></mrow></msup></math>,
         <math><mi>κ</mi><mo>=</mo><mn>5.8287</mn><mo>×</mo><msup><mn>10</mn><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>4</mn></mrow></msup><msup><mtext> mm</mtext><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>1</mn></mrow></msup></math> and
-        <math><mi>δ</mi><mo>=</mo><mo form="prefix" lspace="0" rspace="0">−</mo><mn>2.9144</mn><mtext> mm</mtext></math>.</p>
+        <math><mi>δ</mi><mo>=</mo><mo form="prefix" lspace="0" rspace="0">−</mo><mn>2.9143</mn><mtext> mm</mtext></math>.</p>
 
       <h2 id="model">Finite element model</h2>
       
@@ -1096,9 +1096,9 @@
       <div class="table-wrap">
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>tip deflection δ</td></tr>
-          <tr><th scope="row">Reference</th><td>−κ·L² / 2 = −2.9144&nbsp;mm <span class="meta">(Timoshenko (1925), bi-metal thermostats)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>−2.9391&nbsp;mm</td></tr>
-          <tr><th scope="row">Difference</th><td>+0.85&nbsp;% <span class="band pass">within ±2&nbsp;%</span></td></tr>
+          <tr><th scope="row">Reference</th><td>−κ·L² / 2 = −2.9143&nbsp;mm <span class="meta">(Timoshenko (1925), bi-metal thermostats)</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>−2.9380&nbsp;mm</td></tr>
+          <tr><th scope="row">Difference</th><td>+0.81&nbsp;% <span class="band pass">within ±2&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="bimetallic-strip">
@@ -1128,22 +1128,22 @@
                   <td>P2 (quadratic)</td>
                   <td>2 mm</td>
                   <td class="num">5,577</td>
-                  <td class="num">−2.9420&nbsp;mm</td>
-                  <td class="num">+0.95&nbsp;%</td>
+                  <td class="num">−2.9407&nbsp;mm</td>
+                  <td class="num">+0.90&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>1 mm</td>
                   <td class="num">16,275</td>
-                  <td class="num">−2.9420&nbsp;mm</td>
-                  <td class="num">+0.95&nbsp;%</td>
+                  <td class="num">−2.9408&nbsp;mm</td>
+                  <td class="num">+0.91&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>0.5 mm (this example)</td>
                   <td class="num">91,452</td>
-                  <td class="num">−2.9391&nbsp;mm</td>
-                  <td class="num">+0.85&nbsp;%</td>
+                  <td class="num">−2.9380&nbsp;mm</td>
+                  <td class="num">+0.81&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1152,9 +1152,9 @@
       </section>
 
       <h2 id="discussion">Discussion</h2>
-        <p>KoFEM's tip deflection is +0.85&nbsp;% from Timoshenko's.
+        <p>KoFEM's tip deflection is +0.81&nbsp;% from Timoshenko's.
         Read back through <math><mi>κ</mi><mo>=</mo><mo form="prefix" lspace="0" rspace="0">−</mo><mn>2</mn><mi>δ</mi><mo lspace="0" rspace="0">/</mo><msup><mi>L</mi><mrow><mn>2</mn></mrow></msup></math>, the solved strip's
-        curvature is <math><mn>5.8781</mn><mo>×</mo><msup><mn>10</mn><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>4</mn></mrow></msup><msup><mtext> mm</mtext><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>1</mn></mrow></msup></math> against
+        curvature is <math><mn>5.8760</mn><mo>×</mo><msup><mn>10</mn><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>4</mn></mrow></msup><msup><mtext> mm</mtext><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>1</mn></mrow></msup></math> against
         <math><mn>5.8287</mn><mo>×</mo><msup><mn>10</mn><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>4</mn></mrow></msup><msup><mtext> mm</mtext><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>1</mn></mrow></msup></math>, the same difference: the
         arc is uniform, as the theory says.</p>
         <p>The difference is the model, not the mesh, which the convergence
@@ -1177,7 +1177,7 @@
         In the app: <a href="/app/?example=bimetallic-strip" data-testid="reproduce-open">open the model</a>,
         then Studies → Static 1 → Run static solve, select the result plot and set Field to
         Uy. Under Min and max, the panel shows
-        <span class="readout" data-testid="app-readout" data-field="Uy" data-stat="Min Uy" data-value="-2.941e+0 mm">Min Uy -2.941e+0 mm</span>.
+        <span class="readout" data-testid="app-readout" data-field="Uy" data-stat="Min Uy" data-value="-2.939e+0 mm">Min Uy -2.939e+0 mm</span>.
       </p>
       <p>Or build it yourself, as this page's number was built:</p>
       <ol class="steps">
@@ -1185,7 +1185,7 @@
         <li>Split the bodies with the plane y = 1 mm.</li>
         <li>Mesh with a 0.5 mm maximum element size, quadratic elements.</li>
         <li>Material Steel S235: E = 210000 MPa, ν = 0.3, α = 1.2e-5 /°C, on every region.</li>
-        <li>Under Geometry, open the region through (50, 2, 1) and give it the material Brass C26000: E = 110316 MPa, ν = 0.333333, α = 1.998e-5 /°C.</li>
+        <li>Under Geometry, open the region through (50, 2, 1) and give it the material Brass C26000: E = 110300 MPa, ν = 0.33, α = 1.998e-5 /°C.</li>
         <li>Support “Clamped end”: Ux, Uy, Uz = 0 on the faces through (0, 0.5, 1), (0, 1.5, 1).</li>
         <li>Under Boundary conditions, add a temperature change ΔT = 100 °C.</li>
         <li>Run the static study. The Results panel compares tip deflection with −κ·L² / 2.</li>

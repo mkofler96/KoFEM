@@ -221,11 +221,11 @@
       "name": "Bimetallic strip under a temperature change",
       "quantity": "tip deflection δ",
       "unit": "mm",
-      "reference": -2.9143702494828103,
+      "reference": -2.9143345325948156,
       "referenceLabel": "−κ·L² / 2",
       "tolPct": 2,
-      "fe": -2.9390716441320595,
-      "errPct": 0.8475722895412036,
+      "fe": -2.9379823156223903,
+      "errPct": 0.811429942688139,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -277,34 +277,34 @@
         {
           "symbol": "α₁",
           "value": 12,
-          "unit": "10⁻⁶/°C"
+          "unit": "× 10⁻⁶ /°C"
         },
         {
           "symbol": "E₂",
-          "value": 110316.11200000001,
+          "value": 110300,
           "unit": "MPa"
         },
         {
           "symbol": "ν₂",
-          "value": 0.3333333333333335,
+          "value": 0.33,
           "unit": ""
         },
         {
           "symbol": "α₂",
-          "value": 19.98,
-          "unit": "10⁻⁶/°C"
+          "value": 19.979999999999997,
+          "unit": "× 10⁻⁶ /°C"
         }
       ],
       "readout": {
         "field": "Uy",
         "stat": "Min",
-        "value": "-2.941e+0 mm"
+        "value": "-2.939e+0 mm"
       },
       "figure": {
         "field": "displacement",
         "unit": "mm",
         "min": 0,
-        "max": 2.9452935301568157,
+        "max": 2.9442048396226403,
         "deform": 2,
         "width": 1200,
         "height": 384
@@ -2835,8 +2835,8 @@
               "dofs": 5577,
               "maxElementSize": 2,
               "minElementSize": 0.2,
-              "fe": -2.9419692087608924,
-              "errPct": 0.9469956428144247,
+              "fe": -2.940708307663334,
+              "errPct": 0.9049673183893545,
               "ci": false
             },
             {
@@ -2849,8 +2849,8 @@
               "dofs": 16275,
               "maxElementSize": 1,
               "minElementSize": 0.1,
-              "fe": -2.9420359163636682,
-              "errPct": 0.9492845627890801,
+              "fe": -2.9408116943421385,
+              "errPct": 0.9085148410793001,
               "ci": false
             },
             {
@@ -2863,8 +2863,8 @@
               "dofs": 91452,
               "maxElementSize": 0.5,
               "minElementSize": 0.05,
-              "fe": -2.9390716441320595,
-              "errPct": 0.8475722895412036,
+              "fe": -2.9379823156223903,
+              "errPct": 0.811429942688139,
               "ci": true
             }
           ]
