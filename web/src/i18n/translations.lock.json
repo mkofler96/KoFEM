@@ -135,6 +135,14 @@
     "es": "c591d6646808",
     "pt": "2e6a8a094e7f"
   },
+  "beams.ts:beamMessages.solidStressOnly": {
+    "en": "66b4360856ee",
+    "de": "132d4967bd3b",
+    "fr": "90999c96a130",
+    "it": "e65d32248f38",
+    "es": "1a9d1da7e2c0",
+    "pt": "96d8245917b2"
+  },
   "boundary.ts:boundaryMessages.addBc": {
     "en": "fddfed2decc7",
     "de": "989e4f1b566a",
