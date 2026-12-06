@@ -87,6 +87,30 @@
     "es": "db3f19cba83c",
     "pt": "85620420813d"
   },
+  "beams.ts:beamMessages.secondMomentY": {
+    "en": "37a32f61d4f5",
+    "de": "fc512f3d58c8",
+    "fr": "98fdb9537643",
+    "it": "c606f85ad741",
+    "es": "bbca0fd01ebd",
+    "pt": "77cb2196e94d"
+  },
+  "beams.ts:beamMessages.secondMomentZ": {
+    "en": "a3d54562b268",
+    "de": "fccb8dbf3607",
+    "fr": "63a9cf7ac84d",
+    "it": "a585fc97b986",
+    "es": "228c82776fe9",
+    "pt": "e3b322cd212b"
+  },
+  "beams.ts:beamMessages.sectionArea": {
+    "en": "67d6fa1ce072",
+    "de": "7ea3f8e8d2e0",
+    "fr": "e15153b70c35",
+    "it": "2aa411f8d141",
+    "es": "e70773f18d7d",
+    "pt": "f5c7d704bf76"
+  },
   "beams.ts:beamMessages.sectionChanges": {
     "en": "424d691d0a4e",
     "de": "f9c419e06308",
@@ -134,6 +158,14 @@
     "it": "36ddc73094b0",
     "es": "9ff92095a0a6",
     "pt": "5ba4987fe582"
+  },
+  "beams.ts:beamMessages.torsionConstant": {
+    "en": "c57c59fd7ec9",
+    "de": "0a5a15a15276",
+    "fr": "3c4be71785d3",
+    "it": "bf3123b327b8",
+    "es": "e26e73c91d41",
+    "pt": "ad115e6b4ed0"
   },
   "boundary.ts:boundaryMessages.addBc": {
     "en": "fddfed2decc7",

@@ -13,11 +13,14 @@ import { importStepText } from "./fixtures/split";
 import {
   applySplit,
   buildByHand,
+  chooseElementType,
+  meshIt,
   resolveFace,
   snapshot,
   type Recipe,
 } from "./fixtures/recipe";
 import { openBody, openTree } from "./fixtures/tree";
+import { drawnLinePoints, drawnSegments } from "./fixtures/viewport";
 
 // examples/dataset/simulations/winkel/fillet-refinement/summary.json.
 const ALL_SOLID_TOP = -0.6344635966353317;
@@ -114,4 +117,104 @@ test("the corner of the angle bracket is refused as a beam, with the reason @pip
     "is curved along the length",
   );
   await expect(select).toHaveValue("solid");
+});
+
+type Vec3 = [number, number, number];
+
+function triples(values: number[]): Vec3[] {
+  const out: Vec3[] = [];
+  for (let k = 0; k < values.length; k += 3)
+    out.push([values[k], values[k + 1], values[k + 2]]);
+  return out;
+}
+
+// The arms' end-face centroids once the bracket is cut at x = 85 and y = 15:
+// the bottom arm from the clamp to the cut, the upright from the cut to the
+// top.
+const ARM_AXES: [Vec3, Vec3][] = [
+  [
+    [0, 5, MID_Z],
+    [85, 5, MID_Z],
+  ],
+  [
+    [95, 15, MID_Z],
+    [95, 100, MID_Z],
+  ],
+];
+const SIDE = 10;
+// The arms' 10 × 10 mm square section in closed form: A = a², I = a⁴/12 and
+// the torsion constant J = 0.140577 a⁴ (Timoshenko & Goodier, Theory of
+// Elasticity, 2nd ed. 1951, §109, table for b/a = 1; Roark's Formulas for
+// Stress and Strain, table 10.7, case 4). The Rust section solve the beam
+// solve uses (kofem_fem beam_face_section) meets J within 0.1 % on its
+// section mesh (crates/kofem-fem/tests/cross_section.rs).
+const SECTION = {
+  area: SIDE ** 2,
+  iy: SIDE ** 4 / 12,
+  iz: SIDE ** 4 / 12,
+  j: 0.140577 * SIDE ** 4,
+};
+
+test("a Beam region shows its axis and section before meshing, and its A, I and J in the Mesh panel after @pipeline", async ({
+  page,
+}) => {
+  await importStepText(page, recipe.step());
+  for (const split of recipe.splits) await applySplit(page, split);
+  await chooseElementType(page, recipe.discretization);
+
+  // Before meshing: one axis per arm, between its end faces' centroids.
+  await expect
+    .poll(() => drawnSegments(page, "beam-preview-axis"))
+    .toBe(ARM_AXES.length);
+  const axisPoints = triples(await drawnLinePoints(page, "beam-preview-axis"));
+  const sortedEnds = (points: Vec3[]) =>
+    points.map((p) => p.map((v) => Math.round(v * 1e6) / 1e6).join(",")).sort();
+  expect(sortedEnds(axisPoints)).toEqual(sortedEnds(ARM_AXES.flat()));
+
+  // And its section's outline, on the plane of one of its end faces, no
+  // farther from that end's centroid than the square's corners.
+  expect(
+    await drawnSegments(page, "beam-preview-section"),
+  ).toBeGreaterThanOrEqual(4 * ARM_AXES.length);
+  const section = triples(await drawnLinePoints(page, "beam-preview-section"));
+  const corner = (SIDE / 2) * Math.SQRT2;
+  for (const point of section) {
+    const onAnEnd = ARM_AXES.some(([start, end]) => {
+      const length = Math.hypot(...end.map((v, k) => v - start[k]));
+      const along = end.map((v, k) => (v - start[k]) / length);
+      return [start, end].some((centroid) => {
+        const offset = point.map((v, k) => v - centroid[k]);
+        const axial = offset.reduce((sum, v, k) => sum + v * along[k], 0);
+        return Math.abs(axial) < 1e-4 && Math.hypot(...offset) <= corner + 1e-4;
+      });
+    });
+    expect(onAnEnd, `section point ${point.join(", ")}`).toBe(true);
+  }
+
+  await meshIt(page, "add-mesh", recipe.mesh);
+  // The mesh draws the beam elements instead.
+  await expect.poll(() => drawnSegments(page, "beam-preview-axis")).toBe(0);
+
+  // After meshing: each arm's A, Iy, Iz and J beside its element count.
+  await openTree(page, "mesh");
+  const rows = page.getByTestId(/^mesh-beam-\d+$/);
+  await expect(rows).toHaveCount(ARM_AXES.length);
+  for (const row of await rows.all()) {
+    await expect(row).toContainText("beam elements");
+    for (const [key, label, unit] of [
+      ["area", "A", "mm²"],
+      ["iy", "Iy", "mm⁴"],
+      ["iz", "Iz", "mm⁴"],
+      ["j", "J", "mm⁴"],
+    ] as const) {
+      const cell = row.getByTestId(`beam-section-${key}`);
+      await expect(cell).toContainText(label);
+      await expect(cell).toContainText(unit);
+      const value = Number(await cell.getAttribute("data-value"));
+      console.log(
+        `[beams] ${label}: ${value} ${unit} (closed form ${SECTION[key]})`,
+      );
+      expect(Math.abs(value / SECTION[key] - 1)).toBeLessThan(1e-3);
+    }
+  }
 });

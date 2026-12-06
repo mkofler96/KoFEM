@@ -158,6 +158,24 @@ export async function drawnPositions(
 }
 
 /**
+ * The points (x, y, z, …) of the visible lines named `name`, once the
+ * viewport has settled: where a beam's preview axis or section is drawn.
+ */
+export async function drawnLinePoints(
+  page: Page,
+  name: string,
+): Promise<number[]> {
+  await settleViewport(page);
+  return page.evaluate(
+    (target) =>
+      (window as unknown as ViewportWindow).__kofemViewport.drawnLinePoints(
+        target,
+      ),
+    name,
+  );
+}
+
+/**
  * How many visible objects named `name` the viewport draws, once it has
  * settled: a support's cones, a load's arrows, a tie's links.
  */

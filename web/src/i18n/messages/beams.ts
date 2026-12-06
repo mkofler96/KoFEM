@@ -176,6 +176,40 @@ export const beamMessages = defineMessages({
     es: (count: string) => `${count} elementos viga`,
     pt: (count: string) => `${count} elementos de viga`,
   },
+  // A Beam body's section in the Mesh panel (KOF-582): the symbols and units
+  // stay as written; these name them where the pointer rests on one.
+  sectionArea: {
+    en: "Section area",
+    de: "Querschnittsfläche",
+    fr: "Aire de la section",
+    it: "Area della sezione",
+    es: "Área de la sección",
+    pt: "Área da seção",
+  },
+  secondMomentY: {
+    en: "Second moment of area about the section's y axis",
+    de: "Flächenträgheitsmoment um die y-Achse des Querschnitts",
+    fr: "Moment quadratique autour de l'axe y de la section",
+    it: "Momento d'inerzia della sezione attorno al suo asse y",
+    es: "Momento de inercia de la sección respecto a su eje y",
+    pt: "Momento de inércia da seção em relação ao seu eixo y",
+  },
+  secondMomentZ: {
+    en: "Second moment of area about the section's z axis",
+    de: "Flächenträgheitsmoment um die z-Achse des Querschnitts",
+    fr: "Moment quadratique autour de l'axe z de la section",
+    it: "Momento d'inerzia della sezione attorno al suo asse z",
+    es: "Momento de inercia de la sección respecto a su eje z",
+    pt: "Momento de inércia da seção em relação ao seu eixo z",
+  },
+  torsionConstant: {
+    en: "Torsion constant",
+    de: "Torsionsträgheitsmoment",
+    fr: "Constante de torsion",
+    it: "Costante torsionale",
+    es: "Constante de torsión",
+    pt: "Constante de torção",
+  },
 
   interfacesUnknown: {
     en: "This analysis was saved without the CAD face ids, so KoFEM cannot tell where a beam meets the other regions. Import the CAD file again to mesh beams.",
