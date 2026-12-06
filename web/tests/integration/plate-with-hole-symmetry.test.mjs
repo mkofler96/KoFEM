@@ -58,9 +58,9 @@ describe("the plate-with-hole symmetry example", () => {
       10 * record.tolerance.ktPct,
     );
     for (const p of record.offCentrePoints)
-      if (Math.abs(p.full) > 1e-3)
-        expect(Math.abs(pct(p.quarter, p.full))).toBeGreaterThan(
-          10 * record.tolerance.displacementPct,
-        );
+      expect(
+        Math.abs(pct(p.quarter, p.full)),
+        `${p.label} ${p.component}`,
+      ).toBeGreaterThan(10 * record.tolerance.displacementPct);
   });
 });

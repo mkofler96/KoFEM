@@ -1,22 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Generates the plate-with-hole symmetry example (KOF-427): the strip with a
-// hole solved whole and as a quarter, under a centred pull and under an
-// off-centre one, each built from its recipe as a user builds it in the GUI
-// (recipes/plate-with-hole-symmetry.mjs). The example opens the quarter under
-// the centred pull.
-//
-//   site/plate-with-hole-symmetry.step        the quarter a user imports
-//   site/plate-with-hole-symmetry.model.step  the same, the geometry the
-//                                             analysis names
-//   site/plate-with-hole-symmetry.vtu         the analysis "Open in KoFEM" loads
-//   site/plate-with-hole-symmetry.png         the figure: von Mises at the hole
-//   site/plate-with-hole-symmetry.result.json the page's interactive 3D view
-//
-// The numbers on the page go to showcase/plate-with-hole-symmetry.json. The
-// run fails if the quarter and the whole strip disagree by more than the
-// tolerances below, or if the off-centre pull does not show its error.
+// Generates the plate-with-hole symmetry example (KOF-427) from its four
+// recipes, and fails if the page's tolerances or its off-centre error no
+// longer hold.
 //
 //   cd web && bun run examples:generate-plate-with-hole-symmetry
 
@@ -40,7 +27,6 @@ import { viewerFile } from "../validation/lib/viewer.mjs";
 import {
   A,
   B,
-  HOLE_HALVES,
   KT_HOWLAND,
   L,
   MODELS,
@@ -91,11 +77,10 @@ const pct = (value, reference) => (100 * (value - reference)) / reference;
 
 const builds = {};
 const models = {};
-for (const [id, recipe] of Object.entries(MODELS)) {
+for (const [id, { recipe, hole }] of Object.entries(MODELS)) {
   const build = await buildFromRecipe(`${ID}/${id}`, recipe);
   const stats = buildMeshStats(build);
-  const halves = HOLE_HALVES[id.startsWith("full") ? "full" : "quarter"];
-  const ktUpper = peakOnFaces(build, halves.upper) / SIGMA;
+  const ktUpper = peakOnFaces(build, hole.upper) / SIGMA;
   builds[id] = build;
   models[id] = {
     elements: stats.elements,
@@ -104,11 +89,10 @@ for (const [id, recipe] of Object.entries(MODELS)) {
     solveSeconds: build.solveSeconds,
     kt: build.fe,
     ktUpper,
-    // A quarter's lower half is its mirror image.
     ktLower:
-      halves.lower.length > 0
-        ? peakOnFaces(build, halves.lower) / SIGMA
-        : ktUpper,
+      hole.lower === "mirror"
+        ? ktUpper
+        : peakOnFaces(build, hole.lower) / SIGMA,
   };
   console.log(
     `${id}: Kt ${build.fe.toFixed(4)}, ${stats.dofs} DOF, solved in ${build.solveSeconds.toFixed(1)} s`,
@@ -151,7 +135,7 @@ if (Math.abs(offErr) < 10 * TOLERANCE.ktPct)
 
 // The opened example: the quarter under the centred pull.
 const opened = builds.quarter;
-const recipe = MODELS.quarter;
+const recipe = MODELS.quarter.recipe;
 const fig = {
   field: "vonMises",
   view: [0, 0, -1],

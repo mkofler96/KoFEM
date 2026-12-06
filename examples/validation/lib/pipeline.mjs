@@ -663,8 +663,7 @@ export async function buildFromRecipe(
       })
     : payload;
   const route = routeSolve(solved);
-  // The solve alone, without import and meshing: what a page comparing two
-  // models of one part reports (KOF-427).
+  // Excludes import and meshing.
   const solveStart = performance.now();
   const result =
     route.path === "shell"

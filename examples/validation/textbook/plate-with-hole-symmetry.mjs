@@ -78,12 +78,9 @@ export default {
             <tr><th scope="row"></th><td><strong>Whole strip</strong></td><td><strong>Quarter</strong></td></tr>
             <tr><th scope="row">Elements</th><td>${int(full.elements)}</td><td>${int(quarter.elements)}</td></tr>
             <tr><th scope="row">Degrees of freedom</th><td>${int(full.dofs)}</td><td>${int(quarter.dofs)}</td></tr>
-            <tr><th scope="row">Solve time</th><td>${seconds(full.solveSeconds)}</td><td>${seconds(quarter.solveSeconds)}</td></tr>
+            <tr><th scope="row">Solve time (solve only)</th><td>${seconds(full.solveSeconds)}</td><td>${seconds(quarter.solveSeconds)}</td></tr>
           </table>
-        </div>
-        <p>The solve time is that of the solve alone, without meshing, on the
-        machine that generated this page, with the app's WebAssembly solver.
-        It varies from run to run; the ratio is the point.</p>`;
+        </div>`;
   },
   results: ({ row, num, tex }) => {
     const full = model(row, "full");
@@ -101,15 +98,9 @@ export default {
         </table>
       </div>
       <p>Tolerances: ${ktPct}&nbsp;% on ${tex("K_{\\mathrm{t}}")}, ${displacementPct}&nbsp;% on a
-      displacement. The two models are different meshes, so they agree to
-      the discretisation error, not to round-off. ${tex("K_{\\mathrm{t}}")} is the
-      largest nodal stress on the hole, the most mesh-sensitive number there
-      is: at this element size it reads about 2&nbsp;% above its converged
-      value (the <a href="/examples/plate-with-hole/">plate with a hole</a>
-      mesh study), and where the nodes fall moves it by a fraction of that.
-      A displacement sums the strain along the whole strip and converges much
-      faster; ${displacementPct}&nbsp;% also covers the small strain the
-      whole strip's pads hold.</p>
+      displacement, a fraction of the mesh error at this element size
+      (<a href="/examples/plate-with-hole/#results">plate with a hole, mesh
+      study</a>): the two models are different meshes.</p>
       <p>The whole strip reads ${tex("K_{\\mathrm{t}}")} ${num(full.ktUpper)} on the
       upper half of the hole and ${num(full.ktLower)} on the lower half: the
       same mesh-sized scatter, inside one model.</p>`;
@@ -144,7 +135,7 @@ export default {
         <figure class="diagram">
           ${offCentrePullFigure()}
           <figcaption>The off-centre pull: the same total force on each end's
-          upper half, a traction of 2σ there. Sketch, not to scale.</figcaption>
+          upper half, a traction of 2σ there.</figcaption>
         </figure>
         <p>Pull the same total force through the upper half of each end only.
         The strip is still symmetric about ${tex("x = 0")}, but no longer about

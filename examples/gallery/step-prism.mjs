@@ -857,7 +857,7 @@ export function quarterStripWithHoleStep(
  *
  * @param {number} holeRadius  hole radius a (mm)
  * @param {number} halfWidth   strip half-width b (mm), b > a + padWidth
- * @param {number} halfLength  strip half-length L (mm), L > a
+ * @param {number} halfLength  strip half-length L (mm), L > a + padWidth
  * @param {number} padWidth    pad width d (mm), 0 < d < b − a
  * @param {number} thickness   plate thickness t along +z (mm)
  * @param {string} name        product name written into the file

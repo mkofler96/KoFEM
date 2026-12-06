@@ -1063,12 +1063,9 @@
             <tr><th scope="row"></th><td><strong>Whole strip</strong></td><td><strong>Quarter</strong></td></tr>
             <tr><th scope="row">Elements</th><td>51,462</td><td>13,066</td></tr>
             <tr><th scope="row">Degrees of freedom</th><td>312,501</td><td>80,355</td></tr>
-            <tr><th scope="row">Solve time</th><td>14.6&nbsp;s</td><td>3.2&nbsp;s</td></tr>
+            <tr><th scope="row">Solve time (solve only)</th><td>15.0&nbsp;s</td><td>3.5&nbsp;s</td></tr>
           </table>
         </div>
-        <p>The solve time is that of the solve alone, without meshing, on the
-        machine that generated this page, with the app's WebAssembly solver.
-        It varies from run to run; the ratio is the point.</p>
 
       <h2 id="results">Results</h2>
       <p>Centred pull. Displacements at points both models share, on the top
@@ -1086,15 +1083,9 @@
         </table>
       </div>
       <p>Tolerances: 1&nbsp;% on <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math>, 0.5&nbsp;% on a
-      displacement. The two models are different meshes, so they agree to
-      the discretisation error, not to round-off. <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> is the
-      largest nodal stress on the hole, the most mesh-sensitive number there
-      is: at this element size it reads about 2&nbsp;% above its converged
-      value (the <a href="/examples/plate-with-hole/">plate with a hole</a>
-      mesh study), and where the nodes fall moves it by a fraction of that.
-      A displacement sums the strain along the whole strip and converges much
-      faster; 0.5&nbsp;% also covers the small strain the
-      whole strip's pads hold.</p>
+      displacement, a fraction of the mesh error at this element size
+      (<a href="/examples/plate-with-hole/#results">plate with a hole, mesh
+      study</a>): the two models are different meshes.</p>
       <p>The whole strip reads <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> 3.1901 on the
       upper half of the hole and 3.1943 on the lower half: the
       same mesh-sized scatter, inside one model.</p>
@@ -1102,14 +1093,14 @@
       <h2 id="discussion">Discussion</h2>
         <p>The quarter reads the whole strip's peak stress and displacements
         within the tolerances with 3.9 times fewer
-        unknowns, and solves 4.6 times faster. Memory
+        unknowns, and solves 4.3 times faster. Memory
         scales with the unknowns too. On a model that only just fits, symmetry
         is the difference between a solve and none.</p>
         <h3 id="off-centre">A load that breaks the symmetry</h3>
         <figure class="diagram">
           <picture class="figure-image theme-light fig half"><source srcset="/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-off-centre-pull-diagram.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-off-centre-pull-diagram.png" width="350" height="200" alt="The whole strip pulled by 2σ on the upper half of each end only, the same total force as the centred pull" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark fig half"><source srcset="/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-off-centre-pull-diagram-dark.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-off-centre-pull-diagram.png" width="350" height="200" alt="The whole strip pulled by 2σ on the upper half of each end only, the same total force as the centred pull" loading="lazy" decoding="async" /></picture>
           <figcaption>The off-centre pull: the same total force on each end's
-          upper half, a traction of 2σ there. Sketch, not to scale.</figcaption>
+          upper half, a traction of 2σ there.</figcaption>
         </figure>
         <p>Pull the same total force through the upper half of each end only.
         The strip is still symmetric about <math><mi>x</mi><mo>=</mo><mn>0</mn></math>, but no longer about

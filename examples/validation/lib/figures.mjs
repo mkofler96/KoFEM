@@ -595,9 +595,6 @@ function wholeStrip(pull) {
     `<path class="body" fill-rule="evenodd" d="M${px} ${py}h${w}v${h}h${-w}Z M${cx + a} ${cy}A${a} ${a} 0 1 0 ${cx - a} ${cy}A${a} ${a} 0 1 0 ${cx + a} ${cy}Z"/>`,
     line(cx, py - 10, cx, py + h + 10, "axis"),
     line(px - 8, cy, px + w + 8, cy, "axis"),
-    // The pads, short heavy strokes on the edges they lie on, named by the
-    // component they hold: Ux across x = 0 on both long edges, Uy at the
-    // middle of both ends. A roller would say the normal component.
     line(cx - 4, py, cx + 4, py, "wall"),
     line(cx - 4, py + h, cx + 4, py + h, "wall"),
     line(px, cy - 4, px, cy + 4, "wall"),

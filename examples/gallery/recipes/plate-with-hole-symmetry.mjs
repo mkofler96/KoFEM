@@ -1,29 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The plate-with-hole symmetry example (KOF-427): the strip of the plate with
-// a hole (examples/validation/cases/plate-with-hole.mjs), here at its full
-// thickness, solved whole and as a quarter, under a centred pull and under an
-// off-centre one. generate-plate-with-hole-symmetry.mjs builds all four from
-// these recipes (lib/pipeline.mjs); the example opens the quarter under the
-// centred pull, and web/tests/examples-by-hand.spec.ts walks that one with
-// real clicks.
-//
-// The quarter x, y ≥ 0 (quarterStripWithHoleStep): Ux = 0 on the cut x = 0,
-// Uy = 0 on the cut y = 0, and Uz = 0 on the bottom face, which neither cut
-// holds. The whole strip (stripWithHoleStep) carries the same bottom support,
-// and pads 1 mm wide hold it in the plane where the symmetric solution does
-// not move anyway: Ux on the long edges across x = 0, Uy at the middle of
-// each end. Both models solve the same problem; the pads only take the
-// rigid-body motion out of the whole strip.
-//
-// The centred pull is a uniform tension σ on both ends. The quarter carries
-// its share, σ·b·t on its one end. The off-centre pull puts the same total
-// force on each end's upper half only, so the traction there is 2σ: a
-// symmetric part about y = 0 plus an antisymmetric one, in-plane bending,
-// that a quarter cannot hold. The quarter carries the traction its end face
-// sees, 2σ·b·t; its mirror image adds the same on the lower half, which is
-// not there.
+// The plate-with-hole symmetry example (KOF-427): the strip solved whole and
+// as a quarter, under a centred and an off-centre pull. Under the off-centre
+// pull the quarter carries 2σ, the traction its end face sees.
 
 import { quarterStripWithHoleStep, stripWithHoleStep } from "../step-prism.mjs";
 import { APP_STEEL } from "../../validation/lib/recipe.mjs";
@@ -125,18 +105,19 @@ const fullRecipe = (loadFaces) => ({
   readout: peakOnHole(full.hole),
 });
 
-/** The four models the page compares, by id. */
+const fullHole = { upper: full.hole.slice(2), lower: full.hole.slice(0, 2) };
+// The quarter has no lower half: its mirror image stands for it.
+const quarterHole = { upper: [quarter.hole], lower: "mirror" };
+
+/** The four models the page compares, by id, with their hole's two halves. */
 export const MODELS = {
-  full: fullRecipe(endFaces),
-  quarter: quarterRecipe(SIGMA * B * T),
-  "full-off-centre": fullRecipe(upperHalf),
-  "quarter-off-centre": quarterRecipe(2 * SIGMA * B * T),
+  full: { recipe: fullRecipe(endFaces), hole: fullHole },
+  quarter: { recipe: quarterRecipe(SIGMA * B * T), hole: quarterHole },
+  "full-off-centre": { recipe: fullRecipe(upperHalf), hole: fullHole },
+  "quarter-off-centre": {
+    recipe: quarterRecipe(2 * SIGMA * B * T),
+    hole: quarterHole,
+  },
 };
 
-/** The hole faces of each model: the upper half y > 0 and the lower half. */
-export const HOLE_HALVES = {
-  full: { upper: full.hole.slice(2), lower: full.hole.slice(0, 2) },
-  quarter: { upper: [quarter.hole], lower: [] },
-};
-
-export default MODELS.quarter;
+export default MODELS.quarter.recipe;
