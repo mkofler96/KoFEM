@@ -1,34 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The crane hook with the hook screwed to the holder (README.md, "Screwed
-// hook"): the holder's thin walls as shells, its bottom plate, the hook and
-// the pin as solid tetrahedra of the chosen order, and the two screws as
-// beams. The STEP has no screws, only their Ø12 mm holes: through the holder's
-// 5 mm bottom plate (CAD faces 20 and 21) and 10 mm deep into the hook's top
-// (faces 44 and 43). Each screw is a beam from the centroid of its hole in
-// the plate to the centroid of its hole in the hook, each end joined to the
-// hole's wall by a distributing coupling (RBE3). The hook's top face, where
-// it sits on the plate (face 4), is opened, so the screws are the only
-// connection between the two: the solve has no contact, so the faces may
-// also press into each other where they would bear in the part.
-//
-// Model "bonded" keeps face 4 joined, as every earlier crane model did, and
-// has no screws: the same model otherwise, to see what the screws change.
-// Model "solid" is "bonded" with every holder tetrahedron kept and no shells:
-// the reference for the shells, best on quadratic tetrahedra, which bend
-// through the 0.5 mm walls where linear ones lock.
-//
-// Everything else is the coupled shell + solid model of
-// generate-crane-shell.mjs: steel holder and pin, aluminium hook, the clamp on
-// face 7, 2 kN in −y over the pin's end faces 66 and 67, and the pin tied to
-// the hook's eye.
-//
-// For each run it prints one JSON line (tip, peaks and balance as in
-// compare-all-solid.mjs, the peaks at element centres and at element corners,
-// plus the screws' axial forces) and writes
-// screwed-crane-<model>-<order>-<h>.vtu (ParaView) and a .png of the deformed
-// shape next to this file (gitignored).
+// The crane hook screwed to its holder: shell walls, beam screws joined to
+// their holes by RBE3, and the hook, plate and pin as solid tetrahedra. The
+// models, options and results are in README.md, "Screwed hook".
 //
 //   cd web && bun ../examples/unvalidated/crane-hook/screwed-crane.mjs \
 //     [--order 1|2] [--model screwed|bonded|solid] [--engagement <mm>] <h mm> [<h mm> …]
@@ -276,7 +251,8 @@ function solve(h) {
     const forces = new Float64Array(6 * nodeCount);
     const loaded = LOAD_FACES.flatMap(facets);
     const area = loaded.reduce((sum, f) => sum + triangleArea(f.map(point)), 0);
-    const edgeNode = order === 2 ? edgeNodes(model.tets, pool.length / 3, nodes) : null;
+    const ends = mixed.edgeEnds();
+    const edgeNode = order === 2 ? edgeLookup(ends, pool.length / 3) : null;
     for (const facet of loaded) {
       const share = triangleArea(facet.map(point)) / area / 3;
       const carriers =
@@ -327,29 +303,32 @@ function solve(h) {
     // the app's nodal results start from it. Both are reported.
     const cornerTets = mixed.stressTensorsTets(dofs);
     const cornerTris = ["top", "bottom"].map((surface) => mixed.stressTensorsTris(dofs, surface));
-    const cornerPeak = (tensors, element, corners) => {
+    const vmCornerTets = fem.tensorVonMises(cornerTets);
+    const vmCornerTris = cornerTris.map((tensors) => fem.tensorVonMises(tensors));
+    const cornerPeak = (vm, element, corners) => {
       let peak = 0;
-      for (let k = 0; k < corners; k++) peak = Math.max(peak, vonMises(tensors, 6 * (corners * element + k)));
+      for (let k = 0; k < corners; k++) peak = Math.max(peak, vm[corners * element + k]);
       return peak;
     };
-    const peaks = { wall: [0, 0], hook: [0, 0], hookAll: [0, 0], plate: [0, 0], shells: [0, 0] };
+    const peaks = { wall: [0, 0], hook: [0, 0], hookTop: [0, 0], hookAll: [0, 0], plate: [0, 0], shells: [0, 0] };
     const raise = (key, centre, corner) => {
       peaks[key][0] = Math.max(peaks[key][0], centre);
       peaks[key][1] = Math.max(peaks[key][1], corner);
     };
     model.tetBody.forEach((body, e) => {
       const c = centroid([0, 1, 2, 3].map((k) => model.tets[4 * e + k]));
-      const corner = cornerPeak(cornerTets, e, 4);
+      const corner = cornerPeak(vmCornerTets, e, 4);
       if (body === HOLDER && c[1] > -150 && c[1] < 200) raise("wall", vmTets[e], corner);
       if (body === HOLDER && c[1] < -150) raise("plate", vmTets[e], corner);
       if (body !== HOOK) return;
       raise("hookAll", vmTets[e], corner);
       const offPin = Math.hypot(c[1] - PIN_AXIS.y, c[2] - PIN_AXIS.z) > PIN_AXIS.radius + 8;
       if (c[1] < -222 && offPin) raise("hook", vmTets[e], corner);
+      if (c[1] >= -222) raise("hookTop", vmTets[e], corner);
     });
     for (let t = 0; t < facetCount; t++) {
       const c = centroid([0, 1, 2].map((k) => model.triangles[3 * t + k]));
-      const corner = Math.max(...cornerTris.map((tensors) => cornerPeak(tensors, t, 3)));
+      const corner = Math.max(...vmCornerTris.map((vm) => cornerPeak(vm, t, 3)));
       raise("shells", vmTris[t], corner);
       if (c[1] > -150 && c[1] < 200) raise("wall", vmTris[t], corner);
     }
@@ -378,18 +357,18 @@ function solve(h) {
     for (let e = 0; e < tetCount; e++)
       for (let k = 0; k < 4; k++) {
         const v = model.tets[4 * e + k];
-        nodalVm[v] = Math.max(nodalVm[v], vonMises(cornerTets, 6 * (4 * e + k)));
+        nodalVm[v] = Math.max(nodalVm[v], vmCornerTets[4 * e + k]);
       }
     for (let t = 0; t < facetCount; t++)
       for (let k = 0; k < 3; k++) {
         const v = model.triangles[3 * t + k];
-        for (const tensors of cornerTris) nodalVm[v] = Math.max(nodalVm[v], vonMises(tensors, 6 * (3 * t + k)));
+        for (const vm of vmCornerTris) nodalVm[v] = Math.max(nodalVm[v], vm[3 * t + k]);
       }
 
     const file = `screwed-crane-${kind}-p${order}-${h}mm${engagement === null ? "" : `-e${engagement}mm`}`;
     writeFileSync(
       join(here, `${file}.vtu`),
-      vtu({ pool, nodes, nodeCount, model, beamElements, dofs, vmTets, vmTris, nodalVm }),
+      vtu({ pool, nodes, nodeCount, ends, model, beamElements, dofs, vmTets, vmTris, nodalVm }),
     );
     writeFileSync(join(here, `${file}.png`), picture({ model, dofs, pool }));
     const deformScale = 40 / maxU;
@@ -461,25 +440,14 @@ function openSeat(mesh) {
 }
 
 // `nodalVm` (one per vertex) on every node of the mesh: a quadratic edge
-// node gets the mean of its edge's two vertices; a beam node none (0).
-function nodalAtNodes(nodalVm, nodeCount, model, quadratic, edgeNode) {
+// node (edge k of `ends` is node vertexCount + k) gets the mean of its two
+// ends; a beam node none (0).
+function nodalAtNodes(nodalVm, nodeCount, ends) {
   const out = new Float64Array(nodeCount);
   out.set(nodalVm.subarray(0, Math.min(nodalVm.length, nodeCount)));
-  if (!quadratic) return Array.from(out);
-  for (let e = 0; e < model.tets.length / 4; e++) {
-    const v = [0, 1, 2, 3].map((k) => model.tets[4 * e + k]);
-    for (const [i, j] of [[0, 1], [1, 2], [0, 2], [0, 3], [1, 3], [2, 3]])
-      out[edgeNode(v[i], v[j])] = 0.5 * (nodalVm[v[i]] + nodalVm[v[j]]);
-  }
+  for (let k = 0; k < ends.length / 2; k++)
+    out[nodalVm.length + k] = 0.5 * (nodalVm[ends[2 * k]] + nodalVm[ends[2 * k + 1]]);
   return Array.from(out);
-}
-
-// Von Mises of the stress tensor (σxx, σyy, σzz, τxy, τyz, τzx) at `at`.
-function vonMises(tensors, at) {
-  const [xx, yy, zz, xy, yz, zx] = [0, 1, 2, 3, 4, 5].map((k) => tensors[at + k]);
-  return Math.sqrt(
-    0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) + 3 * (xy ** 2 + yz ** 2 + zx ** 2),
-  );
 }
 
 // The bodies whose tets use each pool node.
@@ -558,30 +526,18 @@ function areaCentroid(facets, point) {
   return sum.map((v) => v / total);
 }
 
-// The edge node of a quadratic mesh between two vertices: the solve numbers
-// one node per distinct tet edge after the vertices, in sorted (lower,
-// higher) order (TetMesh::with_order). Checked against the node positions.
-function edgeNodes(tets, vertexCount, nodes) {
-  const keys = new Set();
-  for (let e = 0; e < tets.length / 4; e++)
-    for (let i = 0; i < 4; i++)
-      for (let j = i + 1; j < 4; j++) {
-        const [a, b] = [tets[4 * e + i], tets[4 * e + j]].sort((x, y) => x - y);
-        keys.add(a * vertexCount + b);
-      }
-  const sorted = [...keys].sort((x, y) => x - y);
-  const index = new Map(sorted.map((key, k) => [key, vertexCount + k]));
-  if (nodes.length / 3 !== vertexCount + sorted.length)
-    throw new Error(`${nodes.length / 3} nodes for ${vertexCount} vertices and ${sorted.length} edges`);
+// The edge node of a quadratic mesh between two vertices, from the model's
+// edge list (MixedModel.edgeEnds: edge k is node vertexCount + k).
+function edgeLookup(ends, vertexCount) {
+  const index = new Map();
+  for (let k = 0; k < ends.length / 2; k++) {
+    const [lo, hi] = ends[2 * k] < ends[2 * k + 1] ? [ends[2 * k], ends[2 * k + 1]] : [ends[2 * k + 1], ends[2 * k]];
+    index.set(lo * vertexCount + hi, vertexCount + k);
+  }
   return (a, b) => {
     const [lo, hi] = a < b ? [a, b] : [b, a];
     const node = index.get(lo * vertexCount + hi);
     if (node === undefined) throw new Error(`no tet edge between nodes ${a} and ${b}`);
-    for (let c = 0; c < 3; c++) {
-      const mid = (nodes[3 * a + c] + nodes[3 * b + c]) / 2;
-      if (Math.abs(nodes[3 * node + c] - mid) > 1e-9)
-        throw new Error(`node ${node} is not the midpoint of edge ${a}–${b}`);
-    }
     return node;
   };
 }
@@ -600,10 +556,10 @@ function round(v, digits) {
 // The solved model as a VTK unstructured grid: quadratic (or linear) tets,
 // shell triangles and screw lines, with the displacement per node and the
 // von Mises stress per element.
-function vtu({ pool, nodes, nodeCount, model, beamElements, dofs, vmTets, vmTris, nodalVm }) {
+function vtu({ pool, nodes, nodeCount, ends, model, beamElements, dofs, vmTets, vmTris, nodalVm }) {
   const quadratic = order === 2;
   const vertexCount = pool.length / 3;
-  const edgeNode = quadratic ? edgeNodes(model.tets, vertexCount, nodes) : null;
+  const edgeNode = quadratic ? edgeLookup(ends, vertexCount) : null;
   const cells = [];
   for (let e = 0; e < model.tets.length / 4; e++) {
     const v = [0, 1, 2, 3].map((k) => model.tets[4 * e + k]);
@@ -639,7 +595,7 @@ function vtu({ pool, nodes, nodeCount, model, beamElements, dofs, vmTets, vmTris
     `<PointData Vectors="Displacement" Scalars="VonMisesCornerMax">`,
     array("Float64", "Displacement", displacement, 3),
     // At a quadratic edge node, the mean of its edge's two vertices.
-    array("Float64", "VonMisesCornerMax", nodalAtNodes(nodalVm, nodeCount, model, quadratic, edgeNode)),
+    array("Float64", "VonMisesCornerMax", nodalAtNodes(nodalVm, nodeCount, ends)),
     `</PointData>`,
     `<CellData Scalars="VonMises">`,
     array("Float64", "VonMises", cells.map((c) => c.vm)),

@@ -5,19 +5,17 @@
 //! (`kofem_fem::prepare_mixed_static`): linear or quadratic tets and Kirchhoff
 //! shell facets over one node pool, joined by couplings — the engine's
 //! `solve_coupled`. The same model takes beam elements beside or instead of
-//! shell facets (`kofem_fem::prepare_shell_beam_solid_static`,
-//! `kofem_fem::prepare_beam_solid_static`), each beam end joined to a solid
+//! shell facets (`kofem_fem::MixedParts`), each beam end joined to a solid
 //! face or to shell facets by a distributing coupling from its end node.
 
 use kofem_fem::beam::{assemble_beam_stiffness, BeamMesh};
 use kofem_fem::shell::SHELL_NODE_DOFS;
 use kofem_fem::{
     assemble_shell_stiffness, assemble_stiffness, corner_stress_tensors, fold_onto_vertices,
-    load_on_held_nodes, prepare_beam_solid_static, prepare_mixed_static,
-    prepare_shell_beam_solid_static, shell_corner_stress_tensors, shell_von_mises,
+    load_on_held_nodes, prepare_mixed_static, shell_corner_stress_tensors, shell_von_mises,
     summarize_reactions, von_mises, AmgSettings, AppliedPreconditioner, BeamPart, CsrMatrix,
-    ElementOrder, MixedPreconditioner, PcgRun, PreconditionerChoice, PreparedMixed, ShellMesh,
-    ShellPart, StoppingRule, TetMesh,
+    ElementOrder, MixedParts, MixedPreconditioner, PcgRun, PreconditionerChoice, PreparedMixed,
+    ShellMesh, ShellPart, StoppingRule, TetMesh,
 };
 use wasm_bindgen::prelude::*;
 
@@ -208,6 +206,14 @@ impl MixedModel {
         self.solid.node_count()
     }
 
+    /// The two end vertices of each edge node, flat: edge k is node
+    /// `vertexCount + k`. Empty on a linear mesh.
+    #[wasm_bindgen(js_name = edgeEnds)]
+    #[must_use]
+    pub fn edge_ends(&self) -> Vec<u32> {
+        self.solid.edges().as_flattened().to_vec()
+    }
+
     /// x,y,z of every node, vertices first.
     #[wasm_bindgen(js_name = nodeCoordinates)]
     #[must_use]
@@ -279,40 +285,16 @@ impl MixedModel {
             (None, _) => None,
             (Some(_), None) => return Err(JsError::new("assemble() must be called first")),
         };
-        let (solid, couplings) = (&self.solid, &couplings.couplings);
-        let prepared = match (shell, beam) {
-            (shell, None) => prepare_mixed_static(
-                solid,
-                solid_stiffness,
-                shell,
-                couplings,
-                fixed_dofs,
-                fixed_values,
-                forces,
-                choice,
-            ),
-            (None, Some(beam)) => prepare_beam_solid_static(
-                solid,
-                solid_stiffness,
-                beam,
-                couplings,
-                fixed_dofs,
-                fixed_values,
-                forces,
-                choice,
-            ),
-            (Some(shell), Some(beam)) => prepare_shell_beam_solid_static(
-                solid,
-                solid_stiffness,
-                shell,
-                beam,
-                couplings,
-                fixed_dofs,
-                fixed_values,
-                forces,
-                choice,
-            ),
-        };
+        let prepared = prepare_mixed_static(
+            &self.solid,
+            solid_stiffness,
+            MixedParts { shell, beam },
+            &couplings.couplings,
+            fixed_dofs,
+            fixed_values,
+            forces,
+            choice,
+        );
         let PreparedMixed {
             mut prepared,
             reduction,

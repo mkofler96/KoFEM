@@ -135,8 +135,18 @@ test("a beam joins a shell plate to quadratic tets, and the clamp holds the plat
   try {
     const vertexCount = parts.vertices.length / 3;
     expect(mixed.vertexCount).toBe(vertexCount);
-    // One node per edge of the quadratic tets, after the vertices.
+    // One node per edge of the quadratic tets, after the vertices: edge k
+    // is node vertexCount + k, at the midpoint of its two ends.
     expect(mixed.nodeCount).toBeGreaterThan(vertexCount);
+    const ends = mixed.edgeEnds();
+    expect(ends.length).toBe(2 * (mixed.nodeCount - vertexCount));
+    const at = mixed.nodeCoordinates();
+    for (let k = 0; k < ends.length / 2; k++)
+      for (let c = 0; c < 3; c++)
+        expect(at[3 * (vertexCount + k) + c]).toBeCloseTo(
+          (at[3 * ends[2 * k] + c] + at[3 * ends[2 * k + 1] + c]) / 2,
+          12,
+        );
     expect(mixed.dofCount).toBe(6 * mixed.nodeCount);
     const elements = parts.beam
       .slice(1)

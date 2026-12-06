@@ -41,7 +41,7 @@ use crate::amg::LevelInfo;
 use crate::cg::{solve_pcg_with, CgSettings};
 use crate::count::{count_as_f64, index_as_u32};
 use crate::coupled_static::{
-    prepare_mixed_static, CoupledReduction, MixedPreconditioner, PreparedMixed,
+    prepare_mixed_static, CoupledReduction, MixedParts, MixedPreconditioner, PreparedMixed,
 };
 use crate::coupling::{Coupling, CouplingKind, DOFS_PER_NODE};
 use crate::error::FemError;
@@ -856,7 +856,7 @@ pub fn prepare_tied_static(
     } = prepare_mixed_static(
         mesh,
         stiffness,
-        None,
+        MixedParts::default(),
         &couplings,
         &wide_dofs,
         fixed_values,

@@ -28,9 +28,9 @@ mod support;
 
 use kofem_fem::beam::{assemble_beam_stiffness, BeamMesh, BeamSection, SecondMoments};
 use kofem_fem::{
-    assemble_shell_stiffness, assemble_stiffness, solve_shell_beam_solid_static, AmgSettings,
-    BeamPart, CgSettings, CoupledSolution, Coupling, CouplingKind, ElementOrder, FemError,
-    Isotropic, MixedPreconditioner, PreconditionerChoice, ShellMesh, ShellPart, StoppingRule,
+    assemble_shell_stiffness, assemble_stiffness, solve_mixed_static, AmgSettings, BeamPart,
+    CgSettings, CoupledSolution, Coupling, CouplingKind, ElementOrder, FemError, Isotropic,
+    MixedParts, MixedPreconditioner, PreconditionerChoice, ShellMesh, ShellPart, StoppingRule,
     TetMesh, DOFS_PER_NODE,
 };
 use support::KUHN;
@@ -264,16 +264,18 @@ impl Model {
                 forces[DOFS_PER_NODE * node + component] = value;
             }
         }
-        solve_shell_beam_solid_static(
+        solve_mixed_static(
             &self.mesh,
             &stiffness,
-            ShellPart {
-                mesh: &self.shell,
-                stiffness: &shell_stiffness,
-            },
-            BeamPart {
-                mesh: &self.beam,
-                stiffness: &beam_stiffness,
+            MixedParts {
+                shell: Some(ShellPart {
+                    mesh: &self.shell,
+                    stiffness: &shell_stiffness,
+                }),
+                beam: Some(BeamPart {
+                    mesh: &self.beam,
+                    stiffness: &beam_stiffness,
+                }),
             },
             &self.couplings,
             &fixed,

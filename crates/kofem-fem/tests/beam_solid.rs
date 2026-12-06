@@ -30,9 +30,10 @@ mod support;
 
 use kofem_fem::beam::{assemble_beam_stiffness, beam_ends, BeamEnd, BeamMesh, BeamSection};
 use kofem_fem::{
-    assemble_stiffness, prepare_beam_solid_static, solve_beam_solid_static, solve_coupled_static,
+    assemble_stiffness, prepare_mixed_static, solve_coupled_static, solve_mixed_static,
     AmgSettings, BeamPart, CgSettings, Coupling, CouplingKind, CsrMatrix, ElementOrder, FemError,
-    Isotropic, MixedPreconditioner, PreconditionerChoice, StoppingRule, TetMesh, DOFS_PER_NODE,
+    Isotropic, MixedParts, MixedPreconditioner, PreconditionerChoice, StoppingRule, TetMesh,
+    DOFS_PER_NODE,
 };
 use support::KUHN;
 
@@ -203,10 +204,13 @@ impl BeamSolid {
         Self::new(0.0, [SOLID, LENGTH], [0.0, 0.0], order)
     }
 
-    fn part(&self) -> BeamPart<'_> {
-        BeamPart {
-            mesh: &self.beam,
-            stiffness: &self.beam_stiffness,
+    fn part(&self) -> MixedParts<'_> {
+        MixedParts {
+            shell: None,
+            beam: Some(BeamPart {
+                mesh: &self.beam,
+                stiffness: &self.beam_stiffness,
+            }),
         }
     }
 
@@ -234,7 +238,7 @@ impl BeamSolid {
         let (fixed, values) = self.clamp();
         let mut forces = vec![0.0; self.dofs()];
         forces[DOFS_PER_NODE * self.tip()..DOFS_PER_NODE * (self.tip() + 1)].copy_from_slice(&load);
-        solve_beam_solid_static(
+        solve_mixed_static(
             &self.mesh,
             &self.stiffness,
             self.part(),
@@ -394,7 +398,7 @@ fn the_joint_carries_all_six_section_forces_to_the_clamp() {
         let mut forces = vec![0.0; hybrid.dofs()];
         let tip = DOFS_PER_NODE * hybrid.tip();
         forces[tip..tip + DOFS_PER_NODE].copy_from_slice(&load);
-        let prepared = prepare_beam_solid_static(
+        let prepared = prepare_mixed_static(
             &hybrid.mesh,
             &hybrid.stiffness,
             hybrid.part(),
@@ -445,7 +449,7 @@ fn a_clamp_on_a_beam_end_fixes_all_six_dofs_of_its_end_node() {
             forces[DOFS_PER_NODE * vertex + axis] = total[axis] / tip.len() as f64;
         }
     }
-    let prepared = prepare_beam_solid_static(
+    let prepared = prepare_mixed_static(
         &model.mesh,
         &model.stiffness,
         model.part(),
@@ -456,7 +460,7 @@ fn a_clamp_on_a_beam_end_fixes_all_six_dofs_of_its_end_node() {
         amg(),
     )
     .expect("the load case is valid");
-    let dofs = solve_beam_solid_static(
+    let dofs = solve_mixed_static(
         &model.mesh,
         &model.stiffness,
         model.part(),
@@ -495,7 +499,7 @@ fn a_clamp_on_a_beam_end_fixes_all_six_dofs_of_its_end_node() {
 fn refusal(model: &BeamSolid) -> String {
     let (fixed, values) = model.clamp();
     let forces = vec![0.0; model.dofs()];
-    let error = prepare_beam_solid_static(
+    let error = prepare_mixed_static(
         &model.mesh,
         &model.stiffness,
         model.part(),
@@ -524,6 +528,14 @@ fn a_beam_end_off_the_face_centroid_is_refused() {
     let gap = BeamSolid::new(0.0, [SOLID + 1.0, LENGTH], [0.0, 0.0], ElementOrder::Linear);
     let reason = refusal(&gap);
     assert!(reason.contains("from the face"), "{reason}");
+}
+
+#[test]
+fn a_shell_coupling_without_shell_facets_is_refused() {
+    let mut model = BeamSolid::cantilever(ElementOrder::Linear);
+    model.couplings[0].kind = CouplingKind::RelaxedMpc { relaxation: 1.0 };
+    let reason = refusal(&model);
+    assert!(reason.contains("no shell elements"), "{reason}");
 }
 
 #[test]

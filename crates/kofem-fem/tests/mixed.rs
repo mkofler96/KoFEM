@@ -26,8 +26,8 @@ mod support;
 use kofem_fem::{
     assemble_shell_stiffness, assemble_stiffness, shell_von_mises, solve_mixed_static, von_mises,
     AmgSettings, CgSettings, CoupledSolution, Coupling, CouplingKind, CsrMatrix, ElementOrder,
-    FemError, Isotropic, MixedPreconditioner, PreconditionerChoice, ShellMesh, ShellPart,
-    StoppingRule, TetMesh, DOFS_PER_NODE,
+    FemError, Isotropic, MixedParts, MixedPreconditioner, PreconditionerChoice, ShellMesh,
+    ShellPart, StoppingRule, TetMesh, DOFS_PER_NODE,
 };
 use support::KUHN;
 
@@ -219,7 +219,10 @@ impl Mixed {
         let solution = solve_mixed_static(
             &solid,
             &solid_stiffness,
-            shell_part,
+            MixedParts {
+                shell: shell_part,
+                beam: None,
+            },
             &self.couplings,
             &self.fixed,
             &self.values,
@@ -708,10 +711,13 @@ fn the_shell_mesh_must_share_the_solid_node_pool() {
         solve_mixed_static(
             &solid,
             &solid_stiffness,
-            Some(ShellPart {
-                mesh: &shell,
-                stiffness: &shell_stiffness,
-            }),
+            MixedParts {
+                shell: Some(ShellPart {
+                    mesh: &shell,
+                    stiffness: &shell_stiffness,
+                }),
+                beam: None,
+            },
             &[],
             &[],
             &[],
@@ -815,10 +821,13 @@ fn shell_on_solid_root(order: ElementOrder) -> f64 {
     let solution = solve_mixed_static(
         &solid,
         &solid_stiffness,
-        Some(ShellPart {
-            mesh: &shell,
-            stiffness: &shell_stiffness,
-        }),
+        MixedParts {
+            shell: Some(ShellPart {
+                mesh: &shell,
+                stiffness: &shell_stiffness,
+            }),
+            beam: None,
+        },
         &model.couplings,
         &model.fixed,
         &model.values,

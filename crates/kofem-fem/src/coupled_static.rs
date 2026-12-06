@@ -52,9 +52,9 @@
 //! relaxed MPC or the shell footprint, whose solid nodes are vertices, so an
 //! edge node of the solid follows them as above. A beam end joins a solid
 //! face, or a shell's facets, through a distributing coupling whose reference
-//! node is the end node (see [`prepare_beam_solid_static`]); a model may have
-//! shells and beams together ([`prepare_shell_beam_solid_static`]), as a
-//! screw joins a sheet to a solid part.
+//! node is the end node (see [`prepare_mixed_static`]); a model may have
+//! shells and beams together ([`MixedParts`]), as a screw joins a sheet to a
+//! solid part.
 
 use std::collections::BTreeMap;
 
@@ -419,7 +419,7 @@ pub fn prepare_coupled_static(
     } = prepare_reduced(
         mesh,
         stiffness,
-        RotatingParts::default(),
+        MixedParts::default(),
         couplings,
         &[],
         fixed_dofs,
@@ -471,9 +471,9 @@ pub struct BeamPart<'a> {
 /// The six-DOF elements of a mixed model: shell facets, beams, both or
 /// neither. A beam joins a shell through a coupling, never at a shared node.
 #[derive(Clone, Copy, Default)]
-struct RotatingParts<'a> {
-    shell: Option<ShellPart<'a>>,
-    beam: Option<BeamPart<'a>>,
+pub struct MixedParts<'a> {
+    pub shell: Option<ShellPart<'a>>,
+    pub beam: Option<BeamPart<'a>>,
 }
 
 /// The preconditioner a mixed solve asks for.
@@ -516,12 +516,12 @@ pub struct PreparedMixed {
 /// As [`prepare_mixed_static`], plus a CG breakdown or non-convergence.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the coupled load case's parts plus the shell facets"
+    reason = "the coupled load case's parts plus the six-DOF elements"
 )]
 pub fn solve_mixed_static(
     mesh: &TetMesh,
     stiffness: &CsrMatrix,
-    shell: Option<ShellPart<'_>>,
+    parts: MixedParts<'_>,
     couplings: &[Coupling],
     fixed_dofs: &[u32],
     fixed_values: &[f64],
@@ -536,7 +536,7 @@ pub fn solve_mixed_static(
     } = prepare_mixed_static(
         mesh,
         stiffness,
-        shell,
+        parts,
         couplings,
         fixed_dofs,
         fixed_values,
@@ -552,12 +552,25 @@ pub fn solve_mixed_static(
     })
 }
 
-/// Check one mixed solid + shell load case and set up its reduced system for
-/// CG: the solid tets of `mesh` (stiffness from `assemble_stiffness`) and, if
-/// given, the shell facets of `shell` over the same node pool, joined by
-/// `couplings` — the engine's `solve_coupled`. Rotations are unknowns on
-/// shell nodes and on the reference points of every coupling but a shell
-/// footprint (whose reference is a solid node).
+/// Check one mixed load case and set up its reduced system for CG: the solid
+/// tets of `mesh` (stiffness from `assemble_stiffness`) and the six-DOF
+/// elements of `parts` over the same node pool — shell facets, beams, both
+/// or neither — joined by `couplings` (the engine's `solve_coupled`).
+/// Rotations are unknowns on shell and beam nodes and on the reference
+/// points of every coupling but a shell footprint (whose reference is a
+/// solid node).
+///
+/// A beam joins a solid where a distributing coupling (RBE3, usually
+/// [`CouplingKind::DistributingSurface`] over the solid's face) has a beam
+/// end node as its reference node: the end node's six DOFs follow the
+/// weighted least-squares rigid motion of the face, so the face stays
+/// flexible and takes all six section forces, and the beam's stiffness at
+/// that node is carried by the face's nodes. The end node must sit at the
+/// centroid of the face (see [`JOINT_TOLERANCE`]), else the joint would bridge
+/// a gap or an eccentricity no model states. A beam end joins shell facets
+/// the same way, the weights on shell nodes their shares of the facets'
+/// area; no node may belong to a beam and a shell facet both. A support or
+/// load on a beam's free end acts on its end node.
 ///
 /// `fixed_dofs`/`fixed_values` and `forces` use the 6-per-node numbering: a
 /// fixed or prescribed rotation, or a moment, is valid on a node with
@@ -569,7 +582,10 @@ pub fn solve_mixed_static(
 /// (see the module notes for its edge nodes).
 ///
 /// # Errors
-/// A shell mesh over another node pool, malformed
+/// A shell or beam mesh over another node pool, a beam node that a solid
+/// element uses too, a node of a beam and a shell facet both, a shell
+/// coupling (relaxed MPC or footprint) without shell facets, a beam joint at
+/// a node inside a beam or off the centroid of its face, malformed
 /// couplings (see [`CouplingConstraints::build`]) or a cycle of them,
 /// malformed forces or constraints, a constraint on a DOF a coupling
 /// eliminates, a rotation load or prescribed rotation on a node without
@@ -577,206 +593,25 @@ pub fn solve_mixed_static(
 /// finds the model under-constrained.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the coupled load case's parts plus the shell facets"
+    reason = "the coupled load case's parts plus the six-DOF elements"
 )]
 pub fn prepare_mixed_static(
     mesh: &TetMesh,
     stiffness: &CsrMatrix,
-    shell: Option<ShellPart<'_>>,
+    parts: MixedParts<'_>,
     couplings: &[Coupling],
     fixed_dofs: &[u32],
     fixed_values: &[f64],
     forces: &[f64],
     preconditioner: MixedPreconditioner,
 ) -> Result<PreparedMixed, FemError> {
+    if parts.shell.is_none() {
+        refuse_shell_couplings(couplings)?;
+    }
     prepare_reduced(
         mesh,
         stiffness,
-        RotatingParts { shell, beam: None },
-        couplings,
-        &[],
-        fixed_dofs,
-        fixed_values,
-        forces,
-        preconditioner,
-    )
-}
-
-/// Solve one beam/solid load case in one go (see
-/// [`prepare_beam_solid_static`]).
-///
-/// # Errors
-/// As [`prepare_beam_solid_static`], plus a CG breakdown or non-convergence.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the coupled load case's parts plus the beam elements"
-)]
-pub fn solve_beam_solid_static(
-    mesh: &TetMesh,
-    stiffness: &CsrMatrix,
-    beam: BeamPart<'_>,
-    couplings: &[Coupling],
-    fixed_dofs: &[u32],
-    fixed_values: &[f64],
-    forces: &[f64],
-    settings: CgSettings,
-    preconditioner: MixedPreconditioner,
-) -> Result<CoupledSolution, FemError> {
-    let PreparedMixed {
-        mut prepared,
-        reduction,
-        ..
-    } = prepare_beam_solid_static(
-        mesh,
-        stiffness,
-        beam,
-        couplings,
-        fixed_dofs,
-        fixed_values,
-        forces,
-        preconditioner,
-    )?;
-    let (reduced, outcome) = solve_pcg_with(prepared.system.as_mut(), &prepared.rhs, settings)?;
-    Ok(CoupledSolution {
-        dofs: reduction.expand(&reduced),
-        iterations: outcome.iterations,
-        relative_residual: outcome.relative_residual,
-        levels: prepared.levels,
-    })
-}
-
-/// Check one load case of solid tets and beam elements and set up its
-/// reduced system for CG, as [`prepare_mixed_static`] does for shells: the
-/// solid tets of `mesh` (linear or quadratic) and the beams of `beam` over
-/// the same node pool, joined by `couplings`. Every beam node has six DOFs.
-///
-/// A beam joins a solid where a distributing coupling (RBE3, usually
-/// [`CouplingKind::DistributingSurface`] over the solid's face) has a beam
-/// end node as its reference node: the end node's six DOFs follow the
-/// weighted least-squares rigid motion of the face, so the face stays
-/// flexible and takes all six section forces, and the beam's stiffness at
-/// that node is carried by the face's nodes. The end node must sit at the
-/// centroid of the face (see [`JOINT_TOLERANCE`]), else the joint would bridge
-/// a gap or an eccentricity no model states.
-///
-/// A support or load on a beam's free end acts on its end node: a clamp
-/// holds all six DOFs, and a force or moment there is the end face's load.
-///
-/// # Errors
-/// As [`prepare_mixed_static`], plus a beam mesh over another node pool, a
-/// beam node that a solid element uses too, a coupling that ties a shell to
-/// a solid, and a joint at a node inside a beam or off the centroid of its
-/// face ([`FemError::Coupling`]).
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the coupled load case's parts plus the beam elements"
-)]
-pub fn prepare_beam_solid_static(
-    mesh: &TetMesh,
-    stiffness: &CsrMatrix,
-    beam: BeamPart<'_>,
-    couplings: &[Coupling],
-    fixed_dofs: &[u32],
-    fixed_values: &[f64],
-    forces: &[f64],
-    preconditioner: MixedPreconditioner,
-) -> Result<PreparedMixed, FemError> {
-    refuse_shell_couplings(couplings)?;
-    prepare_reduced(
-        mesh,
-        stiffness,
-        RotatingParts {
-            shell: None,
-            beam: Some(beam),
-        },
-        couplings,
-        &[],
-        fixed_dofs,
-        fixed_values,
-        forces,
-        preconditioner,
-    )
-}
-
-/// Solve one load case of solid tets, shell facets and beams in one go (see
-/// [`prepare_shell_beam_solid_static`]).
-///
-/// # Errors
-/// As [`prepare_shell_beam_solid_static`], plus a CG breakdown or
-/// non-convergence.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the coupled load case's parts plus the shell facets and the beams"
-)]
-pub fn solve_shell_beam_solid_static(
-    mesh: &TetMesh,
-    stiffness: &CsrMatrix,
-    shell: ShellPart<'_>,
-    beam: BeamPart<'_>,
-    couplings: &[Coupling],
-    fixed_dofs: &[u32],
-    fixed_values: &[f64],
-    forces: &[f64],
-    settings: CgSettings,
-    preconditioner: MixedPreconditioner,
-) -> Result<CoupledSolution, FemError> {
-    let PreparedMixed {
-        mut prepared,
-        reduction,
-        ..
-    } = prepare_shell_beam_solid_static(
-        mesh,
-        stiffness,
-        shell,
-        beam,
-        couplings,
-        fixed_dofs,
-        fixed_values,
-        forces,
-        preconditioner,
-    )?;
-    let (reduced, outcome) = solve_pcg_with(prepared.system.as_mut(), &prepared.rhs, settings)?;
-    Ok(CoupledSolution {
-        dofs: reduction.expand(&reduced),
-        iterations: outcome.iterations,
-        relative_residual: outcome.relative_residual,
-        levels: prepared.levels,
-    })
-}
-
-/// Check one load case of solid tets, shell facets and beams over one node
-/// pool and set up its reduced system for CG: [`prepare_mixed_static`] and
-/// [`prepare_beam_solid_static`] in one model. A shell joins a solid as in
-/// the former; a beam end joins a solid face, or shell facets, as in the
-/// latter: a distributing coupling from the end node over the face, whose
-/// weights on shell nodes are their shares of the facets' area. No node may
-/// belong to a beam and a shell facet both.
-///
-/// # Errors
-/// As [`prepare_mixed_static`] and [`prepare_beam_solid_static`], plus a
-/// node of a beam and a shell facet both ([`FemError::CouplingInput`]).
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the coupled load case's parts plus the shell facets and the beams"
-)]
-pub fn prepare_shell_beam_solid_static(
-    mesh: &TetMesh,
-    stiffness: &CsrMatrix,
-    shell: ShellPart<'_>,
-    beam: BeamPart<'_>,
-    couplings: &[Coupling],
-    fixed_dofs: &[u32],
-    fixed_values: &[f64],
-    forces: &[f64],
-    preconditioner: MixedPreconditioner,
-) -> Result<PreparedMixed, FemError> {
-    prepare_reduced(
-        mesh,
-        stiffness,
-        RotatingParts {
-            shell: Some(shell),
-            beam: Some(beam),
-        },
+        parts,
         couplings,
         &[],
         fixed_dofs,
@@ -960,7 +795,7 @@ pub fn prepare_constrained_static(
     prepare_reduced(
         mesh,
         stiffness,
-        RotatingParts::default(),
+        MixedParts::default(),
         couplings,
         normal_constraints,
         fixed_dofs,
@@ -978,7 +813,7 @@ pub fn prepare_constrained_static(
 fn prepare_reduced(
     mesh: &TetMesh,
     stiffness: &CsrMatrix,
-    rotating: RotatingParts<'_>,
+    rotating: MixedParts<'_>,
     couplings: &[Coupling],
     normal_constraints: &[NormalConstraint],
     fixed_dofs: &[u32],
@@ -1072,7 +907,7 @@ struct RotatingNodes {
 
 /// Check the shell and beam parts against the mesh and each other, and
 /// flag the nodes they use.
-fn rotating_nodes(mesh: &TetMesh, rotating: RotatingParts<'_>) -> Result<RotatingNodes, FemError> {
+fn rotating_nodes(mesh: &TetMesh, rotating: MixedParts<'_>) -> Result<RotatingNodes, FemError> {
     let shell = rotating
         .shell
         .map(|part| {

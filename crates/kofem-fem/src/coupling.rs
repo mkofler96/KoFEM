@@ -29,7 +29,7 @@
 //! * Tie: a solid node follows the surface it is tied to,
 //!   `u = Σ wᵢ uᵢ` with Σ wᵢ = 1, in its translations (see [`crate::tie`]).
 
-use crate::count::index_as_u32;
+use crate::count::{count_as_f64, index_as_u32};
 use crate::extremum::largest;
 use std::collections::BTreeMap;
 
@@ -273,18 +273,7 @@ impl CouplingConstraints {
             .iter()
             .map(|&node| sub(points[node], centroid))
             .collect();
-        // The weighted inertia about the centroid, H = Σ wᵢ (|dᵢ|² I − dᵢ dᵢᵀ).
-        let mut inertia = [[0.0; 3]; 3];
-        for (offset, &weight) in offsets.iter().zip(&weights) {
-            let squared = dot(*offset, *offset);
-            for row in 0..3 {
-                for column in 0..3 {
-                    let identity = if row == column { squared } else { 0.0 };
-                    inertia[row][column] += weight * (identity - offset[row] * offset[column]);
-                }
-            }
-        }
-        let inverse = match invert(&inertia) {
+        let inverse = match invert(&inertia(&offsets, &weights)) {
             Some(inverse) => inverse,
             // A solid node (a gap tie's) has no rotations: only its translation
             // is tied, and the spin about the patch's line, which the patch
@@ -788,6 +777,44 @@ fn multiply(lhs: &[[f64; 3]; 3], rhs: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
             out[row][column] = (0..3)
                 .map(|inner| lhs[row][inner] * rhs[inner][column])
                 .sum();
+        }
+    }
+    out
+}
+
+/// Whether a distributing coupling over equally weighted nodes at `points`
+/// can measure all three rotations: their inertia about their centroid is
+/// regular by the criterion the coupling itself applies (see `invert`).
+/// Nodes on one line cannot measure the spin about that line, so a reference
+/// node off the line would lose a force's moment about it; a partner search
+/// checks its patch here before it proposes the coupling.
+#[must_use]
+pub fn patch_spans_a_surface(points: &[[f64; 3]]) -> bool {
+    if points.is_empty() {
+        return false;
+    }
+    let count = count_as_f64(points.len());
+    let mut centroid = [0.0; 3];
+    for point in points {
+        for (axis, value) in centroid.iter_mut().enumerate() {
+            *value += point[axis] / count;
+        }
+    }
+    let offsets: Vec<[f64; 3]> = points.iter().map(|&point| sub(point, centroid)).collect();
+    invert(&inertia(&offsets, &vec![1.0; points.len()])).is_some()
+}
+
+/// The weighted inertia of a patch about its centroid, from the nodes'
+/// offsets `dᵢ` from it: H = Σ wᵢ (|dᵢ|² I − dᵢ dᵢᵀ).
+fn inertia(offsets: &[[f64; 3]], weights: &[f64]) -> [[f64; 3]; 3] {
+    let mut out = [[0.0; 3]; 3];
+    for (offset, &weight) in offsets.iter().zip(weights) {
+        let squared = dot(*offset, *offset);
+        for (row, line) in out.iter_mut().enumerate() {
+            for (column, value) in line.iter_mut().enumerate() {
+                let identity = if row == column { squared } else { 0.0 };
+                *value += weight * (identity - offset[row] * offset[column]);
+            }
         }
     }
     out

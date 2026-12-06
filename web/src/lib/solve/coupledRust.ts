@@ -35,6 +35,7 @@ import {
   type ReactionSummary,
   type SupportOwners,
 } from "./reactions.js";
+import { MIXED_MODEL_ORDER } from "./refusals.js";
 import { release } from "./rustFailure.js";
 
 // The C++ coupled solve's stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10
@@ -277,9 +278,7 @@ export function createMixedModel(
     mesh.thicknesses === undefined ? new Float64Array(0) : mesh.thicknesses,
     triangleCount > 0 ? shell.materialOf : new Uint32Array(0),
     shell.pairs,
-    // Linear tets: routeSolve refuses a quadratic mesh with shells or beams
-    // before it reaches this path.
-    1,
+    MIXED_MODEL_ORDER,
   );
   try {
     const { beams } = mesh;

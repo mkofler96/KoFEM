@@ -17,7 +17,7 @@
 use crate::assembly::node_neighbours;
 use crate::cg::{solve_pcg_with, CgSettings, StoppingRule};
 use crate::count::count_as_f64;
-use crate::coupled_static::{prepare_mixed_static, MixedPreconditioner, ShellPart};
+use crate::coupled_static::{prepare_mixed_static, MixedParts, MixedPreconditioner, ShellPart};
 use crate::coupling::{Coupling, DOFS_PER_NODE};
 use crate::element::tet4_stiffness;
 use crate::error::FemError;
@@ -312,9 +312,12 @@ impl MixedSimpModel {
             let mut prepared = prepare_mixed_static(
                 mesh,
                 &solid,
-                shell
-                    .as_ref()
-                    .map(|(mesh, stiffness)| ShellPart { mesh, stiffness }),
+                MixedParts {
+                    shell: shell
+                        .as_ref()
+                        .map(|(mesh, stiffness)| ShellPart { mesh, stiffness }),
+                    beam: None,
+                },
                 &self.couplings,
                 &self.fixed_dofs,
                 &zeros,

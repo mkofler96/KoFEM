@@ -264,3 +264,20 @@ fn a_point_with_rotations_on_a_line_patch_is_refused() {
     let error = line_coupling(OFF_LINE, true).expect_err("a line patch cannot carry a moment");
     assert!(error.to_string().contains("one line"), "{error}");
 }
+
+#[test]
+fn a_patch_spans_a_surface_unless_its_nodes_lie_on_one_line() {
+    assert!(kofem_fem::patch_spans_a_surface(&PATCH));
+    let line = [
+        [0.0, 0.0, 0.0],
+        [1.0, 2.0, 3.0],
+        [2.5, 5.0, 7.5],
+        [-1.0, -2.0, -3.0],
+    ];
+    assert!(!kofem_fem::patch_spans_a_surface(&line));
+    // A node a hair off the line is rounding, not a surface.
+    let nearly = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [5.0, 1e-9, 0.0]];
+    assert!(!kofem_fem::patch_spans_a_surface(&nearly));
+    assert!(!kofem_fem::patch_spans_a_surface(&[[1.0, 1.0, 1.0]; 3]));
+    assert!(!kofem_fem::patch_spans_a_surface(&[]));
+}
