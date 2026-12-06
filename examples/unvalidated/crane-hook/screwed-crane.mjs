@@ -6,7 +6,7 @@
 // models, options and results are in README.md, "Screwed hook".
 //
 //   cd web && bun ../examples/unvalidated/crane-hook/screwed-crane.mjs \
-//     [--order 1|2] [--model screwed|bonded|solid] [--engagement <mm>] <h mm> [<h mm> …]
+//     [--order 1|2] [--model screwed|bonded|solid] [--engagement <mm>] [--pin-arc <deg>] <h mm> [<h mm> …]
 //
 // Not run by CI: the hook is not validated (README.md).
 
@@ -29,13 +29,16 @@ const STEEL = { young: 210000, poisson: 0.3 };
 const ALUMINIUM = { young: 70000, poisson: 0.33 };
 const HOLDER = 1;
 const HOOK = 2;
+const PIN = 3;
 // Body → 0-based material: holder and pin steel, hook aluminium.
 const MATERIALS = [STEEL, ALUMINIUM];
 const MATERIAL_OF_BODY = { 1: 0, 2: 1, 3: 0 };
 const CLAMP_FACE = 7;
 const LOAD_FACES = [66, 67];
 const TOTAL_LOAD = [0, -2000, 0];
-const TIE_FACES = [22, 24, 47, 65];
+// The hook's eye and the pin's cylinder.
+const EYE_FACE = 24;
+const PIN_FACE = 65;
 const PIN_AXIS = { y: -277.5, z: 0, radius: 12.5 };
 // The hook's top face, on the holder's bottom plate.
 const SEAT_FACE = 4;
@@ -81,20 +84,25 @@ const option = (name, values) => {
 };
 const order = Number(option("--order", ["2", "1"]));
 const kind = option("--model", ["screwed", "bonded", "solid"]);
-// How deep into the hook's hole, from its mouth at the seat, a screw's
-// coupling reaches: the engaged thread. Without it, the whole hole wall.
-const engagement = (() => {
-  const at = args.indexOf("--engagement");
-  if (at < 0) return null;
+const measure = (name, unit, fallback) => {
+  const at = args.indexOf(name);
+  if (at < 0) return fallback;
   const value = Number(args[at + 1]);
-  if (!(value > 0)) throw new Error(`--engagement takes a depth in mm, got ${args[at + 1]}`);
+  if (!(value > 0)) throw new Error(`${name} takes ${unit}, got ${args[at + 1]}`);
   args.splice(at, 2);
   return value;
-})();
+};
+// How deep into the hook's hole, from its mouth at the seat, a screw's
+// coupling reaches: the engaged thread. Without it, the whole hole wall.
+const engagement = measure("--engagement", "a depth in mm", null);
+// The pin bears on the bottom of the hook's eye: the tie keeps the eye's
+// wall and the pin's surface within this angle of straight down.
+const pinArc = measure("--pin-arc", "a half-angle in degrees", 45);
+if (pinArc > 180) throw new Error(`--pin-arc takes at most 180 degrees, got ${pinArc}`);
 const sizes = args.map(Number);
 if (sizes.length === 0 || !sizes.every((h) => h > 0))
   throw new Error(
-    "usage: screwed-crane.mjs [--order 1|2] [--model screwed|bonded|solid] [--engagement <mm>] <h mm> [<h mm> …]",
+    "usage: screwed-crane.mjs [--order 1|2] [--model screwed|bonded|solid] [--engagement <mm>] [--pin-arc <deg>] <h mm> [<h mm> …]",
   );
 
 const engine = await loadEngine();
@@ -366,7 +374,7 @@ function solve(h) {
         for (const vm of vmCornerTris) nodalVm[v] = Math.max(nodalVm[v], vm[3 * t + k]);
       }
 
-    const file = `screwed-crane-${kind}-p${order}-${h}mm${engagement === null ? "" : `-e${engagement}mm`}`;
+    const file = `screwed-crane-${kind}-p${order}-${h}mm${engagement === null ? "" : `-e${engagement}mm`}${pinArc === 45 ? "" : `-arc${pinArc}`}`;
     writeFileSync(
       join(here, `${file}.vtu`),
       vtu({ pool, nodes, nodeCount, ends, model, beamElements, dofs, vmTets, vmTris, nodalVm }),
@@ -388,6 +396,7 @@ function solve(h) {
       order,
       h,
       engagement: engagement ?? "whole hole",
+      pinArc,
       tets: tetCount,
       shellFacets: facetCount,
       nodes: nodeCount,
@@ -464,12 +473,18 @@ function poolBodies(model) {
   return bodies;
 }
 
-// The pin's tie to the hook's eye, as generate-crane-shell.mjs declares it.
+// The pin's tie to the hook's eye: the eye's wall (surface A) and the pin's
+// surface across the eye's thickness (surface B), both within `--pin-arc` of
+// straight down, where the pin bears. The eye is a slot that opens above the
+// pin, and the hook's flat sides are no part of the bearing.
 function tieSides(mesh) {
-  const tied = new Set();
-  for (let t = 0; t < mesh.surfFace.length; t++)
-    if (TIE_FACES.includes(mesh.surfFace[t]))
-      for (let k = 0; k < 3; k++) tied.add(mesh.surfTri[3 * t + k]);
+  const point = (v) => [mesh.V[3 * v], mesh.V[3 * v + 1], mesh.V[3 * v + 2]];
+  const onFace = (face) => {
+    const vertices = new Set();
+    for (let t = 0; t < mesh.surfFace.length; t++)
+      if (mesh.surfFace[t] === face) for (let k = 0; k < 3; k++) vertices.add(mesh.surfTri[3 * t + k]);
+    return [...vertices];
+  };
   const bodiesOf = new Map();
   for (let e = 0; e < mesh.tet.length / 4; e++)
     for (let k = 0; k < 4; k++) {
@@ -477,17 +492,26 @@ function tieSides(mesh) {
       if (!bodiesOf.has(v)) bodiesOf.set(v, new Set());
       bodiesOf.get(v).add(mesh.body[e]);
     }
-  const sides = new Map();
-  for (const v of tied) {
-    const bodies = bodiesOf.get(v);
-    if (!bodies || bodies.size !== 1) continue;
-    const [body] = bodies;
-    if (!sides.has(body)) sides.set(body, []);
-    sides.get(body).push(v);
-  }
-  const [verticesA, verticesB] = [...sides.values()].sort((a, b) => b.length - a.length);
-  if (!verticesA || !verticesB)
-    throw new Error(`the tie faces ${TIE_FACES.join(", ")} do not split into two bodies`);
+  const only = (body) => (v) => bodiesOf.get(v)?.size === 1 && bodiesOf.get(v).has(body);
+  const cosArc = Math.cos((pinArc * Math.PI) / 180);
+  const bearing = (v) => {
+    const [, y, z] = point(v);
+    const r = Math.hypot(y - PIN_AXIS.y, z - PIN_AXIS.z);
+    return r > 0 && -(y - PIN_AXIS.y) / r >= cosArc - TOLERANCE;
+  };
+  const eye = onFace(EYE_FACE).filter(only(HOOK));
+  if (eye.length === 0) throw new Error(`face ${EYE_FACE} holds no node of the hook alone`);
+  const xs = eye.map((v) => point(v)[0]);
+  const [near, far] = [Math.min(...xs) - TOLERANCE, Math.max(...xs) + TOLERANCE];
+  const verticesA = eye.filter(bearing);
+  const verticesB = onFace(PIN_FACE)
+    .filter(only(PIN))
+    .filter((v) => point(v)[0] >= near && point(v)[0] <= far)
+    .filter(bearing);
+  if (verticesA.length < 3 || verticesB.length === 0)
+    throw new Error(
+      `the pin tie within ${pinArc}° of straight down holds ${verticesA.length} eye and ${verticesB.length} pin node(s)`,
+    );
   return { verticesA, verticesB };
 }
 
