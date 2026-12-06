@@ -41,6 +41,7 @@ import { elementBodyName, solidName } from "../regions";
 import { tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import type { SectionForceValues } from "../beamForces";
 
 // The report's result numbers, as reportStats returns them.
 export interface ReportStats {
@@ -77,6 +78,25 @@ export interface ReportInput {
   // The legend of the view the figures show, and the field's name.
   legend: Legend;
   figureField: string;
+  // Each Beam body's section and its section forces at its two end faces,
+  // as the Results panel's diagram gives them (lib/beamForces).
+  beams: ReportBeamInput[];
+}
+
+export interface ReportBeamInput {
+  propertyId: number;
+  section: {
+    area: number;
+    iy: number;
+    iz: number;
+    torsionConstant: number;
+  };
+  // The start face, then the end face.
+  ends: { face: number; forces: SectionForceValues }[];
+}
+
+export interface ReportBeam extends ReportBeamInput {
+  name: string;
 }
 
 // The topology optimization's run, the density cutoff the view applies and
@@ -139,7 +159,7 @@ export interface ReportRefinement {
   verdict: string;
 }
 
-export type ElementFamily = "solid" | "shell" | "mixed" | "plane";
+export type ElementFamily = "solid" | "shell" | "mixed" | "plane" | "beam";
 
 export interface BodyRow {
   propertyId: number;
@@ -208,6 +228,7 @@ export interface ReportDocument {
   contact: ReportContact | null;
   legend: Legend;
   figureField: string;
+  beams: ReportBeam[];
 }
 
 const DOF_NAMES = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
@@ -266,6 +287,16 @@ function bodyRows(input: ReportInput, run: SolveRun | null): BodyRow[] {
           elementCount: [...byType.values()].reduce((a, b) => a + b, 0),
         };
       }
+      if (byType.has("CBEAM") && byType.size === 1)
+        return {
+          propertyId,
+          name: elementBodyName(properties, property),
+          material,
+          family: "beam" as const,
+          thickness: null,
+          elementType: text.beam,
+          elementCount: byType.get("CBEAM") as number,
+        };
       if (byType.has("CTRIA3")) {
         if (property.thickness === undefined)
           throw new Error(
@@ -301,6 +332,33 @@ function bodyRows(input: ReportInput, run: SolveRun | null): BodyRow[] {
         elementCount: [...byType.values()].reduce((a, b) => a + b, 0),
       };
     });
+}
+
+// Every body meshed as beams has its row: a report never leaves one out.
+function beamRows(input: ReportInput, run: SolveRun | null): ReportBeam[] {
+  const { properties } = run ?? input;
+  const bodies = [
+    ...new Set(
+      input.elements.filter((e) => e.type === "CBEAM").map((e) => e.propertyId),
+    ),
+  ].sort((a, b) => a - b);
+  return bodies.map((id) => {
+    const row = input.beams.find((beam) => beam.propertyId === id);
+    if (row === undefined)
+      throw new Error(
+        `report: the report has no section forces for beam body ${id}`,
+      );
+    if (row.ends.length !== 2)
+      throw new Error(
+        `report: beam body ${id} has ${row.ends.length} ends, expected its start and end face`,
+      );
+    const property = properties.find((p) => p.id === id);
+    if (property === undefined)
+      throw new Error(
+        `report: beam elements use property ${id}, which the model does not have`,
+      );
+    return { ...row, name: elementBodyName(properties, property) };
+  });
 }
 
 function loadValue(
@@ -461,5 +519,6 @@ export function buildReport(input: ReportInput): ReportDocument {
     contact: contactOutcome(input),
     legend: input.legend,
     figureField: input.figureField,
+    beams: beamRows(input, run),
   };
 }

@@ -20,10 +20,22 @@ import {
   type Recipe,
 } from "./fixtures/recipe";
 import { openBody, openTree } from "./fixtures/tree";
-import { drawnLinePoints, drawnSegments } from "./fixtures/viewport";
+import { saveReport } from "./fixtures/report";
+import {
+  clickModelAt,
+  drawnLinePoints,
+  drawnSegments,
+} from "./fixtures/viewport";
 
 // examples/dataset/simulations/winkel/fillet-refinement/summary.json.
 const ALL_SOLID_TOP = -0.6344635966353317;
+
+// The hand check of the clamp (examples/simulations/winkel.mjs): the 100 N
+// push at the top acts 95 mm above the bottom arm's axis, and the bottom arm
+// carries that moment unchanged to the clamp, M = F·95 mm.
+const PUSH = 100;
+const LEVER = 95;
+const CLAMP_MOMENT = PUSH * LEVER;
 
 const solid = winkel["junction-regions"].recipe as unknown as Recipe;
 // Half the bracket's 10 mm thickness: points on its faces at mid-depth.
@@ -100,6 +112,68 @@ test("the angle bracket with both arms as beams moves its top as the all-solid b
   await expect(page.getByTestId(/^mesh-beam-/).first()).toContainText(
     "17 beam elements",
   );
+});
+
+test("picking the clamped arm on the results shows its section forces, with the clamp moment of the hand check @pipeline", async ({
+  page,
+  browser,
+}) => {
+  await buildByHand(page, recipe);
+  const snap = await snapshot(page);
+  const clamp = resolveFace(snap, [0, 5, MID_Z]).cadFaceId;
+  const corner = resolveFace(snap, [85, 5, MID_Z]).cadFaceId;
+
+  // A click on the bottom arm's top face picks that beam.
+  await clickModelAt(page, [30, 5, 10]);
+  const diagram = page.getByTestId("beam-forces");
+  await expect(diagram).toBeVisible();
+  for (const chart of ["N", "V", "M", "T"])
+    await expect(
+      diagram.getByTestId(`beam-force-chart-${chart}`),
+    ).toBeVisible();
+
+  const read = async (face: number, key: string) =>
+    Number(
+      await diagram
+        .getByTestId(`beam-forces-end-${face}`)
+        .getByTestId(`beam-force-${key}`)
+        .getAttribute("data-value"),
+    );
+  const clampMoment = Math.hypot(
+    await read(clamp, "My"),
+    await read(clamp, "Mz"),
+  );
+  const cornerMoment = Math.hypot(
+    await read(corner, "My"),
+    await read(corner, "Mz"),
+  );
+  const axial = await read(clamp, "N");
+  console.log(
+    `[beams] clamp moment from the diagram: ${clampMoment} N·mm (hand check F·${LEVER} mm = ${CLAMP_MOMENT} N·mm); at the corner cut ${cornerMoment} N·mm; N ${axial} N`,
+  );
+  expect(Math.abs(clampMoment / CLAMP_MOMENT - 1)).toBeLessThan(0.01);
+  // The arm carries the moment unchanged, and the push as compression.
+  expect(Math.abs(cornerMoment / CLAMP_MOMENT - 1)).toBeLessThan(0.01);
+  expect(Math.abs(axial / -PUSH - 1)).toBeLessThan(0.01);
+
+  // The saved report lists both arms with their section and end forces.
+  const { report } = await saveReport(page, browser);
+  await expect(report.getByTestId(/^report-beam-\d+$/)).toHaveCount(2);
+  const body = await diagram.getAttribute("data-body");
+  const row = report.getByTestId(`report-beam-${body}`);
+  expect(Number(await row.getAttribute("data-area"))).toBeCloseTo(SIDE ** 2, 6);
+  const ends = (
+    (await report
+      .getByTestId(`report-beam-${body}-end-${clamp}`)
+      .getAttribute("data-forces")) as string
+  )
+    .split(",")
+    .map(Number);
+  // N, Vy, Vz, T, My, Mz
+  const reported = Math.hypot(ends[4], ends[5]);
+  console.log(`[beams] clamp moment in the report: ${reported} N·mm`);
+  expect(Math.abs(reported / CLAMP_MOMENT - 1)).toBeLessThan(0.01);
+  await report.context().close();
 });
 
 test("the corner of the angle bracket is refused as a beam, with the reason @pipeline", async ({

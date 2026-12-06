@@ -1,4 +1,28 @@
 {
+  "beams.ts:beamMessages.alongFrom": {
+    "en": "4323c0d232d7",
+    "de": "154484e3e8e9",
+    "fr": "65c249ef914e",
+    "it": "a1d4c54634a8",
+    "es": "927794124740",
+    "pt": "46e47e266002"
+  },
+  "beams.ts:beamMessages.atEnds": {
+    "en": "3704eda1bed3",
+    "de": "e0a70a374260",
+    "fr": "4811a573838a",
+    "it": "1daa1a43fc09",
+    "es": "63228642756b",
+    "pt": "69fc0611c531"
+  },
+  "beams.ts:beamMessages.axialForce": {
+    "en": "975228427b4b",
+    "de": "5bf707248dfd",
+    "fr": "3bc2635817fa",
+    "it": "d18ab321a295",
+    "es": "cc23ef28c41a",
+    "pt": "e2bbebbe5247"
+  },
   "beams.ts:beamMessages.beam": {
     "en": "681e5b51cabe",
     "de": "256ea6f60f4e",
@@ -23,6 +47,14 @@
     "es": "28dd86153ff1",
     "pt": "b56827c374da"
   },
+  "beams.ts:beamMessages.beamTheory": {
+    "en": "702ab98d7d11",
+    "de": "0a3008d3f6fd",
+    "fr": "4ebbfdab849a",
+    "it": "1f8c73b5b032",
+    "es": "6226003c8d3e",
+    "pt": "493d81ed004c"
+  },
   "beams.ts:beamMessages.beamsMeet": {
     "en": "3f85a4e3ebae",
     "de": "629f735aa86b",
@@ -30,6 +62,14 @@
     "it": "a3d469b5be20",
     "es": "2e9758d69289",
     "pt": "b9b56463c0d7"
+  },
+  "beams.ts:beamMessages.bendingMoment": {
+    "en": "75da4b15f1f2",
+    "de": "248e4000dbc4",
+    "fr": "7b7c23eddfce",
+    "it": "c20aa313f459",
+    "es": "eec9717cccff",
+    "pt": "a3f7bbf0a2ff"
   },
   "beams.ts:beamMessages.checkFailed": {
     "en": "ccd2990a87a4",
@@ -55,6 +95,14 @@
     "es": "1689ea3cdf4f",
     "pt": "a712d6074f56"
   },
+  "beams.ts:beamMessages.endUnits": {
+    "en": "79488ec9d7a7",
+    "de": "79488ec9d7a7",
+    "fr": "e39633ea6173",
+    "it": "79488ec9d7a7",
+    "es": "a7bc3d68f47b",
+    "pt": "6a8f987e6db0"
+  },
   "beams.ts:beamMessages.endsNotParallel": {
     "en": "c1ffc41099a6",
     "de": "793601ba7b4f",
@@ -62,6 +110,22 @@
     "it": "12ddc8bc134b",
     "es": "4d1513d1af8b",
     "pt": "529324e67abc"
+  },
+  "beams.ts:beamMessages.forcesAxes": {
+    "en": "fc9b6790c7d0",
+    "de": "80b822e25115",
+    "fr": "7f38e15c65d6",
+    "it": "79309393a2a5",
+    "es": "79fbbb6d4a13",
+    "pt": "b47d145eba82"
+  },
+  "beams.ts:beamMessages.forcesFailed": {
+    "en": "604926e51b39",
+    "de": "1db73762dc79",
+    "fr": "a4df13abbf79",
+    "it": "148f28590983",
+    "es": "cc3ee886958e",
+    "pt": "247b561d6d87"
   },
   "beams.ts:beamMessages.interfacesUnknown": {
     "en": "3c67759a1998",
@@ -103,6 +167,22 @@
     "es": "db3f19cba83c",
     "pt": "85620420813d"
   },
+  "beams.ts:beamMessages.pickBeam": {
+    "en": "b1cc2d1caa72",
+    "de": "a9e8cea404ab",
+    "fr": "52a870ba77de",
+    "it": "43636181ed2c",
+    "es": "4a073e0ae710",
+    "pt": "27355fccd757"
+  },
+  "beams.ts:beamMessages.pickBeamHint": {
+    "en": "963682a66df8",
+    "de": "9969fb1db999",
+    "fr": "4cf329767d8b",
+    "it": "7baf8f6d2d71",
+    "es": "ecef3bbc1db3",
+    "pt": "e59d825ea2b6"
+  },
   "beams.ts:beamMessages.secondMomentY": {
     "en": "37a32f61d4f5",
     "de": "fc512f3d58c8",
@@ -135,6 +215,14 @@
     "es": "8afbaf2b13ac",
     "pt": "ec18bb201747"
   },
+  "beams.ts:beamMessages.sectionForces": {
+    "en": "0b87a7e59e32",
+    "de": "b0bc7d7896a3",
+    "fr": "55460bccae31",
+    "it": "b38ecaf1626c",
+    "es": "29a1e1279f9b",
+    "pt": "e92168ef7ec8"
+  },
   "beams.ts:beamMessages.sharedSide": {
     "en": "a3c8fdd68467",
     "de": "7ce58ac21557",
@@ -142,6 +230,14 @@
     "it": "fe410596d171",
     "es": "aafa6eab4cd3",
     "pt": "6978ac052c1d"
+  },
+  "beams.ts:beamMessages.shearForce": {
+    "en": "37568a0866a4",
+    "de": "336329573e0d",
+    "fr": "31b4d70eee92",
+    "it": "27126b418a35",
+    "es": "c2d489c3baea",
+    "pt": "d8bc0903edde"
   },
   "beams.ts:beamMessages.shortBeam": {
     "en": "dafbfa15dca8",
@@ -174,6 +270,14 @@
     "it": "36ddc73094b0",
     "es": "9ff92095a0a6",
     "pt": "5ba4987fe582"
+  },
+  "beams.ts:beamMessages.torque": {
+    "en": "6fc399ccf5a7",
+    "de": "d17eca9f8ab4",
+    "fr": "ecb71825b1c1",
+    "it": "4ecfd22a4d48",
+    "es": "9964c5f30437",
+    "pt": "596e4ebec969"
   },
   "beams.ts:beamMessages.torsionConstant": {
     "en": "c57c59fd7ec9",
@@ -6591,6 +6695,46 @@
     "es": "d6fdf61bc4b0",
     "pt": "a1f5c0ca850e"
   },
+  "report.ts:reportMessages.beam": {
+    "en": "681e5b51cabe",
+    "de": "256ea6f60f4e",
+    "fr": "6e8141cd1e70",
+    "it": "a85271dafd5d",
+    "es": "ec94082fc5c5",
+    "pt": "ec94082fc5c5"
+  },
+  "report.ts:reportMessages.beamEndForces": {
+    "en": "bbdbff39ef6e",
+    "de": "1174d8933cd3",
+    "fr": "86101832cc7c",
+    "it": "4ee87143821c",
+    "es": "0b57843ef848",
+    "pt": "24a1a3b33a6f"
+  },
+  "report.ts:reportMessages.beamForcesNote": {
+    "en": "f62e165a9c48",
+    "de": "6909188e5484",
+    "fr": "d5323726c24e",
+    "it": "f51a8f0f6dce",
+    "es": "3e5bc13150ab",
+    "pt": "7905020b796c"
+  },
+  "report.ts:reportMessages.beamSections": {
+    "en": "397dec749c4a",
+    "de": "87e12473528d",
+    "fr": "874c716b9628",
+    "it": "8dc0ff8db959",
+    "es": "bed7ec0ce455",
+    "pt": "a71fe4a60790"
+  },
+  "report.ts:reportMessages.beams": {
+    "en": "406e59f78228",
+    "de": "256ea6f60f4e",
+    "fr": "f0adfbcff904",
+    "it": "59ea7614c8ae",
+    "es": "cfa4dda6566d",
+    "pt": "cfa4dda6566d"
+  },
   "report.ts:reportMessages.bodies": {
     "en": "a590f657b608",
     "de": "4d3f6bfa6204",
@@ -6774,6 +6918,14 @@
     "it": "9f4bf833f3ad",
     "es": "24cd40db496e",
     "pt": "48d9c63f6fc1"
+  },
+  "report.ts:reportMessages.endFace": {
+    "en": "7399255e5cd8",
+    "de": "175c4c6b12cd",
+    "fr": "0013b2da25e7",
+    "it": "7c287ab46698",
+    "es": "044d2db3e3bf",
+    "pt": "7afd673a7b01"
   },
   "report.ts:reportMessages.equilibrium": {
     "en": "fdac452f1ab1",

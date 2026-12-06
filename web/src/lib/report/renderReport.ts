@@ -15,6 +15,7 @@ import type {
   BodyRow,
   ConnectionRow,
   ReportContact,
+  ReportBeam,
   ReportDocument,
   ReportRefinement,
   ReportTopology,
@@ -42,6 +43,8 @@ import { materialsMessages } from "../../i18n/messages/materials";
 import type { MaterialLaw } from "../materialLaw";
 import { resultsMessages } from "../../i18n/messages/results";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { namesMessages } from "../../i18n/messages/names";
+import { SECTION_FORCE_KEYS } from "../beamForces";
 
 const STYLE = `
 :root{--a:#16181d;--chart:#26667f;--rl:#c9ced6;--lb:#f3f4f6;--f:"STIX Two Text","Times New Roman",serif;--hf:Caladea,Cambria,serif;--n:"KoFEM Math","Latin Modern Math",serif;color-scheme:light}
@@ -483,6 +486,57 @@ function bodiesSection(
   );
 }
 
+// Each Beam body's section, then its section forces at both end faces
+// (KOF-552).
+function beamsSection(beams: ReportBeam[], numbering: Numbering): string {
+  const text = tr(reportMessages);
+  const names = tr(namesMessages);
+  const numeric = (heads: string[], first: number) =>
+    heads
+      .map((h, i) => `<th${i >= first ? ' class="n"' : ""}>${tex(h)}</th>`)
+      .join("");
+  const sectionRows = beams.map(({ propertyId, name, section }) => {
+    const values = [
+      section.area,
+      section.iy,
+      section.iz,
+      section.torsionConstant,
+    ];
+    return `<tr data-testid="report-beam-${propertyId}" data-area="${section.area}" data-iy="${section.iy}" data-iz="${section.iz}" data-j="${section.torsionConstant}"><td>${escapeHtml(name)}</td>${values
+      .map((v) => `<td class="n">${math(sig4(v))}</td>`)
+      .join("")}</tr>`;
+  });
+  const forceRows = beams.flatMap(({ propertyId, name, ends }) =>
+    ends.map(({ face, forces }) => {
+      const values = SECTION_FORCE_KEYS.map((key) => forces[key]);
+      return `<tr data-testid="report-beam-${propertyId}-end-${face}" data-forces="${values.join(",")}"><td>${escapeHtml(name)}</td><td>${escapeHtml(names.face(face))}</td>${values
+        .map((v) => `<td class="n">${math(sig4(v))}</td>`)
+        .join("")}</tr>`;
+    }),
+  );
+  const sectionHeads = [
+    text.body,
+    "$A$ ($\\u{mm}^2$)",
+    "$I_y$ ($\\u{mm}^4$)",
+    "$I_z$ ($\\u{mm}^4$)",
+    "$J$ ($\\u{mm}^4$)",
+  ];
+  const forceHeads = [
+    text.body,
+    text.endFace,
+    "$N$ (N)",
+    "$V_y$ (N)",
+    "$V_z$ (N)",
+    "$T$ (N mm)",
+    "$M_y$ (N mm)",
+    "$M_z$ (N mm)",
+  ];
+  return block(
+    `${heading(text.beams)}${numbering.table(escapeHtml(text.beamSections))}<table><thead><tr>${numeric(sectionHeads, 1)}</tr></thead><tbody>${sectionRows.join("")}</tbody></table>${numbering.table(escapeHtml(text.beamEndForces))}<table><thead><tr>${numeric(forceHeads, 2)}</tr></thead><tbody>${forceRows.join("")}</tbody></table><p class="note">${escapeHtml(text.beamForcesNote)}</p>`,
+    ' data-testid="report-beams"',
+  );
+}
+
 function boundarySection(doc: ReportDocument, numbering: Numbering): string {
   const text = tr(reportMessages);
   const faces = (list: string[]) => escapeHtml(list.join(", "));
@@ -891,6 +945,7 @@ export function renderReport(doc: ReportDocument): string {
     ),
     ...(doc.contact === null ? [] : [contactSection(doc.contact, numbering)]),
     bodiesSection(doc.bodies, doc.run, numbering),
+    ...(doc.beams.length === 0 ? [] : [beamsSection(doc.beams, numbering)]),
     boundarySection(doc, numbering),
     meshSolverSection(doc, numbering),
     doc.refinement === null ? "" : refinementSection(doc.refinement, numbering),

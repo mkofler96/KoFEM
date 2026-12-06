@@ -78,53 +78,21 @@ const SWEEP_TOLERANCE: f64 = 1e-9;
 /// per axis node; the errors of the section mesh, the section properties and
 /// the beam mesh.
 pub fn beam_shape(input: &SolvedBeam, settings: CgSettings) -> Result<BeamShape, FemError> {
-    let (points, rest) = input.axis_points.as_chunks::<3>();
-    if !rest.is_empty() || points.len() < 2 {
-        return Err(beam_error(format!(
-            "a beam axis needs at least two x,y,z nodes, got {} values",
-            input.axis_points.len()
-        )));
-    }
-    if input.dofs.len() != BEAM_NODE_DOFS * points.len() {
-        return Err(beam_error(format!(
-            "{} displacements for {} axis nodes, expected {} per node",
-            input.dofs.len(),
-            points.len(),
-            BEAM_NODE_DOFS
-        )));
-    }
-    let first = points[0];
-    let span = sub(points[points.len() - 1], first);
-    let length = dot(span, span).sqrt();
-    if !(length.is_finite() && length > 0.0) {
-        return Err(beam_error("the beam axis has no length".to_owned()));
-    }
-    let axis = span.map(|value| value / length);
-
-    let planar = planar_section(input.section_vertices, input.section_triangles, axis)?;
-    let beam_axes = [axis, planar.section_y, planar.section_z];
-    let section = SectionStress::new(planar.mesh, input.poisson, settings)?;
-    let beam_section = BeamSection::from_properties(0, section.properties())?;
+    let AxisBeam {
+        points,
+        first,
+        axis,
+        length,
+        axes: beam_axes,
+        origin,
+        section,
+        mesh,
+        stations,
+    } = axis_beam(input, settings)?;
     let count = points.len() - 1;
-    let elements: Vec<u32> = (0..count)
-        .flat_map(|element| [index_as_u32(element), index_as_u32(element + 1)])
-        .collect();
-    let mesh = BeamMesh::new(
-        input.axis_points,
-        &elements,
-        &planar.section_y.repeat(count),
-        &vec![0; count],
-        vec![beam_section],
-        &vec![0; count],
-        vec![Isotropic::new(0, input.young, input.poisson)?],
-    )?;
     let forces = beam_section_forces(&mesh, input.dofs)?;
     let all: Vec<u32> = (0..count).map(index_as_u32).collect();
     let region = BeamRegion::new(&mesh, &all, &section)?;
-    let stations: Vec<f64> = points
-        .iter()
-        .map(|&point| dot(sub(point, first), axis))
-        .collect();
     let (positions, triangles) = sweep(
         input.section_vertices,
         input.section_triangles,
@@ -138,7 +106,7 @@ pub fn beam_shape(input: &SolvedBeam, settings: CgSettings) -> Result<BeamShape,
         .0
         .iter()
         .map(|&vertex| {
-            let offset = sub(vertex, planar.origin);
+            let offset = sub(vertex, origin);
             dot(offset, offset).sqrt()
         })
         .fold(0.0, f64::max);
@@ -169,6 +137,88 @@ pub fn beam_shape(input: &SolvedBeam, settings: CgSettings) -> Result<BeamShape,
         positions,
         triangles,
         points,
+    })
+}
+
+/// A solved beam region as one beam mesh of its axis nodes, in the axes of
+/// its section face.
+pub(crate) struct AxisBeam<'a> {
+    pub points: &'a [[f64; 3]],
+    pub first: [f64; 3],
+    /// Unit, from the first axis node to the last.
+    pub axis: [f64; 3],
+    pub length: f64,
+    /// The axis, the section's y and z, as rows.
+    pub axes: [[f64; 3]; 3],
+    /// A point of the section face.
+    pub origin: [f64; 3],
+    pub section: SectionStress,
+    pub mesh: BeamMesh,
+    /// Each axis node's distance along `axis` from the first.
+    pub stations: Vec<f64>,
+}
+
+/// `input` checked and built into its beam mesh.
+///
+/// # Errors
+/// As [`beam_shape`].
+pub(crate) fn axis_beam<'a>(
+    input: &SolvedBeam<'a>,
+    settings: CgSettings,
+) -> Result<AxisBeam<'a>, FemError> {
+    let (points, rest) = input.axis_points.as_chunks::<3>();
+    if !rest.is_empty() || points.len() < 2 {
+        return Err(beam_error(format!(
+            "a beam axis needs at least two x,y,z nodes, got {} values",
+            input.axis_points.len()
+        )));
+    }
+    if input.dofs.len() != BEAM_NODE_DOFS * points.len() {
+        return Err(beam_error(format!(
+            "{} displacements for {} axis nodes, expected {} per node",
+            input.dofs.len(),
+            points.len(),
+            BEAM_NODE_DOFS
+        )));
+    }
+    let first = points[0];
+    let span = sub(points[points.len() - 1], first);
+    let length = dot(span, span).sqrt();
+    if !(length.is_finite() && length > 0.0) {
+        return Err(beam_error("the beam axis has no length".to_owned()));
+    }
+    let axis = span.map(|value| value / length);
+
+    let planar = planar_section(input.section_vertices, input.section_triangles, axis)?;
+    let section = SectionStress::new(planar.mesh, input.poisson, settings)?;
+    let beam_section = BeamSection::from_properties(0, section.properties())?;
+    let count = points.len() - 1;
+    let elements: Vec<u32> = (0..count)
+        .flat_map(|element| [index_as_u32(element), index_as_u32(element + 1)])
+        .collect();
+    let mesh = BeamMesh::new(
+        input.axis_points,
+        &elements,
+        &planar.section_y.repeat(count),
+        &vec![0; count],
+        vec![beam_section],
+        &vec![0; count],
+        vec![Isotropic::new(0, input.young, input.poisson)?],
+    )?;
+    let stations = points
+        .iter()
+        .map(|&point| dot(sub(point, first), axis))
+        .collect();
+    Ok(AxisBeam {
+        points,
+        first,
+        axis,
+        length,
+        axes: [axis, planar.section_y, planar.section_z],
+        origin: planar.origin,
+        section,
+        mesh,
+        stations,
     })
 }
 

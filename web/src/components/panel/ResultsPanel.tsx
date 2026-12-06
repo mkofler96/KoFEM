@@ -42,6 +42,7 @@ import { SectionControls } from "./SectionControls";
 import { RefinementResult } from "./RefinementStudy";
 import { TopOptResult } from "./TopOptResult";
 import { SupportReactions } from "./SupportReactions";
+import { BeamForcesSection } from "./BeamForcesSection";
 import { useLocale, useT } from "../../i18n/useLocale";
 import {
   resultFieldMessages,
@@ -826,6 +827,8 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
         {carried && <MinMaxSection field={resultType} />}
 
         <SafetyFactorSection />
+
+        <BeamForcesSection />
 
         <ProbeSection field={resultType} />
 

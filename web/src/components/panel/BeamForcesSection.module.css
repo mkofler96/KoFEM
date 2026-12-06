@@ -1,0 +1,130 @@
+/* SPDX-FileCopyrightText: 2026 Michael Kofler */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The beam section-force diagram (KOF-552). Series colours: the first two
+   categorical slots of the dataviz reference palette, checked for colour
+   vision deficiency; the second is also dashed. */
+
+.chart {
+  margin: 0 0 10px;
+}
+
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.legend {
+  display: inline-flex;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.readout {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--muted);
+  min-height: 1.4em;
+  overflow-wrap: anywhere;
+}
+
+.plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+}
+
+.zero {
+  stroke: #b8b8b8;
+  stroke-width: 1;
+}
+
+.crosshair {
+  stroke: #8a8a8a;
+  stroke-width: 1;
+}
+
+.series0,
+.series1 {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.series0 {
+  stroke: #257de0;
+}
+
+.series1 {
+  stroke: #f47230;
+  stroke-dasharray: 5 3;
+}
+
+.axisLabel {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: right;
+  margin: -4px 0 8px;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  margin-bottom: 8px;
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: 11px;
+  width: 100%;
+}
+
+.table th,
+.table td {
+  padding: 3px 4px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th[scope="row"] {
+  text-align: left;
+  font-weight: 500;
+}
+
+.table thead th {
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+
+.table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.unit {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.tick {
+  font-size: 9px;
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.table caption {
+  caption-side: bottom;
+  text-align: left;
+  padding-top: 2px;
+}

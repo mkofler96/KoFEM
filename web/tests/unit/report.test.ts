@@ -143,6 +143,7 @@ function input(
       clampsBelow: false,
     },
     figureField: "Displacement (magnitude)",
+    beams: [],
   };
 }
 
@@ -910,5 +911,101 @@ describe("a report with ties (KOF-504)", () => {
     );
     expect(boundary).toContain('data-testid="report-tie-1"');
     expect(boundary).toContain('data-testid="report-tie-2"');
+  });
+});
+
+// Beams in the report (KOF-552): each Beam body with its section and its
+// section forces at both end faces, as the Results panel's diagram gives
+// them. The numbers are the bracket's clamped arm: 9500 N·mm and a 100 N
+// push carried unchanged from the corner to the clamp.
+describe("beams in the report (KOF-552)", () => {
+  const beamBody = {
+    startFace: 7,
+    endFace: 9,
+    start: [0, 5, 5] as [number, number, number],
+    end: [85, 5, 5] as [number, number, number],
+    direction: [1, 0, 0] as [number, number, number],
+    length: 85,
+    sectionSize: 10,
+    sectionVertices: [],
+    sectionTriangles: [],
+  };
+  const forces = {
+    axial: -100,
+    shearY: 0,
+    shearZ: 0,
+    torque: 0,
+    momentY: 0,
+    momentZ: 9500,
+  };
+  const beam = {
+    propertyId: 2,
+    section: { area: 100, iy: 833.3, iz: 833.3, torsionConstant: 1406 },
+    ends: [
+      { face: 7, forces },
+      { face: 9, forces: { ...forces, momentZ: -9500 } },
+    ],
+  };
+  const beamInput = (beams: ReportInput["beams"]) => ({
+    ...input(
+      [
+        { id: 1, materialId: 1 },
+        { id: 2, materialId: 1, beamBody },
+      ],
+      [
+        element(1, "CTETRA", 1),
+        { id: 2, type: "CBEAM", nodeIds: [1, 2], propertyId: 2 },
+        { id: 3, type: "CBEAM", nodeIds: [2, 3], propertyId: 2 },
+      ],
+      result(run("solid")),
+    ),
+    beams,
+  });
+
+  test("a beam body is listed as beam elements", () => {
+    const doc = buildReport(beamInput([beam]));
+    expect(doc.bodies[1]).toMatchObject({
+      propertyId: 2,
+      family: "beam",
+      elementType: "Beam",
+      elementCount: 2,
+    });
+  });
+
+  test("lists each beam body, its section and its section forces at both ends", () => {
+    const doc = buildReport(beamInput([beam]));
+    expect(doc.beams).toEqual([{ ...beam, name: "Body 2" }]);
+    const html = renderReport(doc);
+    expect(html).toContain('data-testid="report-beams"');
+    expect(html).toContain(
+      'data-testid="report-beam-2" data-area="100" data-iy="833.3" data-iz="833.3" data-j="1406"',
+    );
+    expect(html).toContain(
+      'data-testid="report-beam-2-end-7" data-forces="-100,0,0,0,0,9500"',
+    );
+    expect(html).toContain(
+      'data-testid="report-beam-2-end-9" data-forces="-100,0,0,0,0,-9500"',
+    );
+    expect(html).toContain("Face 7");
+  });
+
+  test("a model without beams has no beam section", () => {
+    const html = renderReport(
+      buildReport({
+        ...input(
+          [{ id: 1, materialId: 1 }],
+          [element(1, "CTETRA", 1)],
+          result(run("solid")),
+        ),
+        beams: [],
+      }),
+    );
+    expect(html).not.toContain("report-beams");
+  });
+
+  test("a beam body without its section forces is refused, not left out", () => {
+    expect(() => buildReport(beamInput([]))).toThrow(
+      "the report has no section forces for beam body 2",
+    );
   });
 });

@@ -245,6 +245,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.probes = [];
       s.nextProbeId = 1;
       s.probing = false;
+      s.pickedBeam = null;
       // A saved analysis restores its static result (density is not persisted).
       s.activeResult = "static";
       // TO settings persist with the analysis; the density result does not, so a
@@ -371,6 +372,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.probes = [];
       s.nextProbeId = 1;
       s.probing = false;
+      s.pickedBeam = null;
       s.studies = [];
       s.nextStudyId = 1;
       s.resultPlots = [];

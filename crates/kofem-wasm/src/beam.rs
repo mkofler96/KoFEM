@@ -324,3 +324,84 @@ pub fn beam_shape(
         triangles: shape.triangles,
     })
 }
+
+/// The section-force diagram of one beam region (KOF-552).
+#[wasm_bindgen]
+pub struct BeamForceDiagram {
+    stations: Vec<f64>,
+    forces: Vec<f64>,
+    axes: Vec<f64>,
+}
+
+#[wasm_bindgen]
+impl BeamForceDiagram {
+    /// Each axis node's distance from the first, along the axis.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn stations(&self) -> Vec<f64> {
+        self.stations.clone()
+    }
+
+    /// Twelve values per element: N, Vy, Vz, T, My, Mz at its start, then
+    /// at its end, on the face whose outward normal is the axis.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn forces(&self) -> Vec<f64> {
+        self.forces.clone()
+    }
+
+    /// The beam axis x and the section's y and z in model axes, x,y,z each.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn axes(&self) -> Vec<f64> {
+        self.axes.clone()
+    }
+}
+
+/// N, Vy, Vz, T, My and Mz along one beam region, its inputs as
+/// `beamShape` takes them.
+///
+/// # Errors
+/// As `kofem_fem::beam::beam_force_diagram`.
+#[wasm_bindgen(js_name = beamForceDiagram)]
+pub fn beam_force_diagram(
+    axis_points: &[f64],
+    section_vertices: &[f64],
+    section_triangles: &[u32],
+    young: f64,
+    poisson: f64,
+    dofs: &[f64],
+) -> Result<BeamForceDiagram, JsError> {
+    let diagram = kofem_fem::beam::beam_force_diagram(
+        &kofem_fem::beam::SolvedBeam {
+            axis_points,
+            section_vertices,
+            section_triangles,
+            young,
+            poisson,
+            dofs,
+        },
+        SECTION_SETTINGS,
+    )
+    .map_err(|error| to_js(&error))?;
+    Ok(BeamForceDiagram {
+        forces: diagram
+            .forces
+            .iter()
+            .flat_map(|ends| {
+                ends.iter().flat_map(|end| {
+                    [
+                        end.axial,
+                        end.shear_y,
+                        end.shear_z,
+                        end.torque,
+                        end.moment_y,
+                        end.moment_z,
+                    ]
+                })
+            })
+            .collect(),
+        stations: diagram.stations,
+        axes: diagram.axes.as_flattened().to_vec(),
+    })
+}

@@ -16,13 +16,15 @@
 //! node (u, v, w, θx, θy, θz), as the pure-shell path does.
 //!
 //! [`beam_section_forces`] gives N, Vy, Vz, T, My, Mz at both ends of every
-//! element, [`SectionStress`] the stress at a point of the section, and
+//! element, [`beam_force_diagram`] them along a solved region's axis,
+//! [`SectionStress`] the stress at a point of the section, and
 //! [`BeamRegion`] the stress at each vertex of the region's display
 //! tessellation, so a beam is drawn as its own shape.
 
 pub mod cross_section;
 pub mod element;
 pub mod face_section;
+pub mod force_diagram;
 pub mod mesh;
 pub mod section_forces;
 pub mod section_mesh;
@@ -37,6 +39,7 @@ pub use cross_section::{
 };
 pub use element::{beam_axes, beam_stiffness, BeamSection, BEAM_ELEMENT_DOFS};
 pub use face_section::{beam_axis_points, beam_face_section, FaceSection};
+pub use force_diagram::{beam_force_diagram, ForceDiagram};
 pub use mesh::{beam_ends, BeamEnd, BeamMesh, MAX_BEAM_VERTICES};
 pub use section_forces::{beam_reactions, beam_section_forces, SectionForces};
 pub use section_mesh::CrossSectionMesh;

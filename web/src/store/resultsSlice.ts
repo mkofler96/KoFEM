@@ -155,6 +155,9 @@ export interface ResultsSlice {
   probing: boolean;
   // Whether the min and max probes mark where the plotted field peaks.
   showExtremeProbes: boolean;
+  // The Beam body whose section forces the Results panel draws (KOF-552):
+  // picked in the view or in the panel. Null: none picked.
+  pickedBeam: number | null;
   // The section plane drawn: the shown plot's cut (studySlice), or null for
   // the whole model.
   section: ResultSection | null;
@@ -180,6 +183,7 @@ export interface ResultsSlice {
   // Throws for an unknown method or a threshold outside 0 to 1.
   setResultAveraging(averaging: ResultAveraging): void;
   setProbing(on: boolean): void;
+  setPickedBeam(body: number | null): void;
   setShowExtremeProbes(on: boolean): void;
   setShowSectionRange(on: boolean): void;
   setSectionRange(range: LegendRange | null): void;
@@ -218,6 +222,7 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   nextProbeId: 1,
   probing: false,
   showExtremeProbes: true,
+  pickedBeam: null,
   section: null,
   showSectionRange: false,
   sectionRange: null,
@@ -305,6 +310,10 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   setProbing: (on) =>
     set((s) => {
       s.probing = on;
+    }),
+  setPickedBeam: (body) =>
+    set((s) => {
+      s.pickedBeam = body;
     }),
   setShowExtremeProbes: (on) =>
     set((s) => {

@@ -10,6 +10,7 @@ import type { SolverResult } from "../store/resultsSlice";
 import type { Element, Node, Property } from "../store/geometrySlice";
 import type { ResultType } from "../store/resultsSlice";
 import type { Material } from "../store/materialSlice";
+import type { BeamBody } from "./beamBodies";
 import { beamShape, tensorVonMises } from "../wasm/fem/kofem_wasm.js";
 import {
   isStressField,
@@ -31,19 +32,64 @@ export interface BeamSurface {
 const surfaces = new WeakMap<SolverResult, BeamSurface[]>();
 
 // Every Beam body of the solved model, drawn as its CAD shape. Empty for a
-// model without beams. A result carries the materials it was solved with; a
-// result read from a file was solved with the file's own.
+// model without beams.
+export interface SolvedModel {
+  nodes: readonly Node[];
+  elements: readonly Element[];
+  properties: readonly Property[];
+  materials: readonly Material[];
+}
+
 export function beamSurfaces(
   result: SolverResult,
-  model: {
-    nodes: readonly Node[];
-    elements: readonly Element[];
-    properties: readonly Property[];
-    materials: readonly Material[];
-  },
+  model: SolvedModel,
 ): BeamSurface[] {
   const kept = surfaces.get(result);
   if (kept !== undefined) return kept;
+  const built = solvedBeams(result, model).map(
+    ({ property, beam, material, points, dofs }) => {
+      const shape = beamShape(
+        points,
+        Float64Array.from(beam.sectionVertices),
+        Uint32Array.from(beam.sectionTriangles),
+        material.young,
+        material.poisson,
+        dofs,
+      );
+      try {
+        return {
+          body: property.id,
+          positions: shape.positions,
+          triangles: shape.triangles,
+          displacements: shape.displacements,
+          stress: shape.stress,
+        };
+      } finally {
+        shape.free();
+      }
+    },
+  );
+  surfaces.set(result, built);
+  return built;
+}
+
+// One solved Beam body: its axis nodes from its start to its end (x,y,z
+// each) and their six displacements each (u, v, w, θx, θy, θz), as the Rust
+// module's beamShape and beamForceDiagram take them.
+export interface SolvedBeamBody {
+  property: Property;
+  beam: BeamBody;
+  material: Material;
+  points: Float64Array;
+  dofs: Float64Array;
+}
+
+// Every Beam body of the solved model. A result carries the materials it was
+// solved with; a result read from a file was solved with the file's own.
+export function solvedBeams(
+  result: SolverResult,
+  model: SolvedModel,
+): SolvedBeamBody[] {
   const properties = result.run?.properties ?? model.properties;
   const materials = result.run?.materials ?? model.materials;
   const beams = properties.filter(
@@ -51,17 +97,14 @@ export function beamSurfaces(
       p.beamBody !== undefined &&
       model.elements.some((e) => e.type === "CBEAM" && e.propertyId === p.id),
   );
-  if (beams.length === 0) {
-    surfaces.set(result, []);
-    return [];
-  }
+  if (beams.length === 0) return [];
   const rotations = result.rotations;
   if (!rotations)
     throw new Error(
       "the result has beams but no rotations: solve the model again to draw them",
     );
-  const built = beams.map((property) => {
-    const beam = property.beamBody as NonNullable<Property["beamBody"]>;
+  return beams.map((property) => {
+    const beam = property.beamBody as BeamBody;
     const material = materials.find((m) => m.id === property.materialId);
     if (material === undefined)
       throw new Error(
@@ -81,33 +124,19 @@ export function beamSurfaces(
         ...turn,
       ];
     });
-    const shape = beamShape(
-      Float64Array.from(
+    return {
+      property,
+      beam,
+      material,
+      points: Float64Array.from(
         axis.flatMap((i) => {
           const node = model.nodes[i];
           return [node.x, node.y, node.z];
         }),
       ),
-      Float64Array.from(beam.sectionVertices),
-      Uint32Array.from(beam.sectionTriangles),
-      material.young,
-      material.poisson,
-      Float64Array.from(dofs),
-    );
-    try {
-      return {
-        body: property.id,
-        positions: shape.positions,
-        triangles: shape.triangles,
-        displacements: shape.displacements,
-        stress: shape.stress,
-      };
-    } finally {
-      shape.free();
-    }
+      dofs: Float64Array.from(dofs),
+    };
   });
-  surfaces.set(result, built);
-  return built;
 }
 
 // The body's axis nodes (model indices), from its start to its end.

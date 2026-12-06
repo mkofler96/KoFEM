@@ -5,8 +5,9 @@
 // see-through CAD shape; on the results, each Beam body as its own CAD shape,
 // deformed with the beam and coloured on the solid's scale (lib/beamSurface).
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import * as THREE from "three";
+import type { ThreeEvent } from "@react-three/fiber";
 import { useModelStore } from "../../store/modelStore";
 import {
   computeResultRange,
@@ -42,15 +43,48 @@ export function BeamLayer({
 }: BeamLayerProps) {
   const surfaces = useBeamSurfaces();
   const geometry = useBeamGeometry(showResult, surfaces, deformScale);
+  const probing = useModelStore((s) => s.probing);
+  const setPickedBeam = useModelStore((s) => s.setPickedBeam);
+  // On the results a click on a beam picks it for the section-force diagram;
+  // while probes are placed, clicks are theirs.
+  const pick = useCallback(
+    (event: ThreeEvent<MouseEvent>) => {
+      if (event.faceIndex === undefined || event.faceIndex === null) return;
+      event.stopPropagation();
+      setPickedBeam(bodyAtTriangle(surfaces, event.faceIndex));
+    },
+    [surfaces, setPickedBeam],
+  );
   if (!geometry) return null;
   return (
-    <mesh name="beam-elements" geometry={geometry}>
+    <mesh
+      name="beam-elements"
+      geometry={geometry}
+      onClick={showResult && !probing ? pick : undefined}
+    >
       <meshStandardMaterial
         vertexColors
         side={THREE.DoubleSide}
         clippingPlanes={clippingPlanes}
       />
     </mesh>
+  );
+}
+
+// The body whose surface holds triangle `index` of the drawn geometry, which
+// lists the surfaces' triangles in order.
+function bodyAtTriangle(
+  surfaces: readonly BeamSurface[],
+  index: number,
+): number {
+  let first = 0;
+  for (const surface of surfaces) {
+    const count = surface.triangles.length / 3;
+    if (index < first + count) return surface.body;
+    first += count;
+  }
+  throw new Error(
+    `beam pick: triangle ${index} is past the ${first} triangles of the beam surfaces`,
   );
 }
 

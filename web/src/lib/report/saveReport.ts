@@ -7,7 +7,10 @@
 // file goes to the browser's downloads. Analytics records that a report was
 // saved, never what it says.
 
-import { beamSurfaces } from "../beamSurface";
+import { beamSurfaces, type SolvedModel } from "../beamSurface";
+import { beamEndForces, beamForceDiagrams } from "../beamForces";
+import { beamSectionOfBody } from "../beamBodies";
+import type { SolverResult } from "../../store/resultsSlice";
 import { useModelStore } from "../../store/modelStore";
 import { reportStats } from "../../wasm/fem/kofem_wasm.js";
 import { loadFemModule } from "../femModule";
@@ -20,6 +23,7 @@ import { captureViews, type FigureImage, type ReportFigures } from "./figures";
 import { loadReportAssets } from "./assets";
 import {
   buildReport,
+  type ReportBeamInput,
   type ReportContactFigure,
   type ReportStats,
 } from "./buildReport";
@@ -120,6 +124,38 @@ async function captureFigures(
   }
 }
 
+// Each Beam body's section and its section forces at both end faces, from
+// the bodies and materials the result was solved with.
+function reportBeams(
+  result: SolverResult,
+  model: SolvedModel,
+): ReportBeamInput[] {
+  const { properties, materials } = result.run ?? model;
+  return beamForceDiagrams(result, model).map((diagram) => {
+    const property = properties.find((p) => p.id === diagram.body);
+    const material = materials.find((m) => m.id === property?.materialId);
+    if (property?.beamBody === undefined || material === undefined)
+      throw new Error(
+        `report: beam body ${diagram.body} has no beam axis or material in the solved model`,
+      );
+    const section = beamSectionOfBody(property.beamBody, material);
+    const [start, end] = beamEndForces(diagram);
+    return {
+      propertyId: diagram.body,
+      section: {
+        area: section.area,
+        iy: section.iy,
+        iz: section.iz,
+        torsionConstant: section.torsionConstant,
+      },
+      ends: [
+        { face: diagram.startFace, forces: start },
+        { face: diagram.endFace, forces: end },
+      ],
+    };
+  });
+}
+
 export async function saveReport(): Promise<void> {
   const text = tr(reportMessages);
   const state = useModelStore.getState();
@@ -208,6 +244,7 @@ export async function saveReport(): Promise<void> {
           },
     contactFigure: contact,
     legend,
+    beams: reportBeams(result, state),
     figureField: state.reactionsShown
       ? text.reactionArrows
       : tr(resultFieldMessages)[state.resultType],
