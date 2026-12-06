@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Pure-shell (all-CTRIA3) payload builder for the Kirchhoff shell solve
-// (shellRust.ts) and the shell topology optimizer, which take the same
-// { mesh, matJson, bcsJson } inputs.
+// (shellRust.ts) and the shell topology optimizer, which take the same { mesh,
+// matJson, bcsJson } inputs.
 
 import type {
   Element,
@@ -18,10 +18,10 @@ import { shellDirichlet } from "./bcs.js";
 
 // Resolve the shell section per facet: the distinct materials the shell
 // elements use (in first-use order), one 1-based index into them per element
-// (the mesh.attributes contract, as for solids), and the per-facet
-// thickness field. Shell bodies of different materials share one shell mesh;
-// each facet keeps its own body's (E, ν). Thickness lives on each element's
-// property (PSHELL semantics) and must be a positive number.
+// (the mesh.attributes contract, as for solids), and the per-facet thickness
+// field. Shell bodies of different materials share one shell mesh; each facet
+// keeps its own body's (E, ν). Thickness lives on each element's property
+// (PSHELL semantics) and must be a positive number.
 export function resolveShellSection(
   shellElements: Element[],
   materials: Material[],
@@ -69,8 +69,8 @@ export function resolveShellSection(
 
 // Pack a pure-shell (all-CTRIA3) model into the { mesh, matJson, bcsJson }
 // payload the shell solve AND the shell topology optimizer both take — so the
-// two paths share one packing. `elements` are all shell facets, in store
-// order (density[i] from the optimizer maps back to elements[i]).
+// two paths share one packing. `elements` are all shell facets, in store order
+// (density[i] from the optimizer maps back to elements[i]).
 export interface ShellEngineInputs {
   mesh: Required<ShellMesh>;
   matJson: string;

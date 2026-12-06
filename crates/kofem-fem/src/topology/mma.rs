@@ -13,8 +13,8 @@
 //! ```
 //!
 //! by replacing every `f_i` at the iterate with a separable convex
-//! approximation built on moving asymptotes `L_j` < `x_j` < `U_j`, and solving that
-//! subproblem exactly. This is the classic dense small-m variant of
+//! approximation built on moving asymptotes `L_j` < `x_j` < `U_j`, and solving
+//! that subproblem exactly. This is the classic dense small-m variant of
 //! Svanberg's 2007 report "MMA and GCMMA — two methods for nonlinear
 //! optimization": `mmasub` forms the subproblem and `subsolv` solves its KKT
 //! system with a primal-dual interior-point Newton iteration, operation by

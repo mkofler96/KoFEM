@@ -162,10 +162,10 @@ fn parse_materials(materials: &[f64]) -> Result<Vec<Isotropic>, JsError> {
 }
 
 /// A validated linear-elastic model of tetrahedra and hexahedra, of linear or
-/// quadratic elements. DOFs are numbered 3·node + component, with the
-/// vertices as the first `vertexCount` nodes; a quadratic model appends one
-/// node per edge, then one per hex face and one per hex centre. Elements are
-/// numbered tets first, then hexes.
+/// quadratic elements. DOFs are numbered 3·node + component, with the vertices
+/// as the first `vertexCount` nodes; a quadratic model appends one node per
+/// edge, then one per hex face and one per hex centre. Elements are numbered
+/// tets first, then hexes.
 #[wasm_bindgen]
 pub struct ElasticModel {
     mesh: TetMesh,
@@ -177,12 +177,11 @@ pub struct ElasticModel {
 #[wasm_bindgen]
 impl ElasticModel {
     /// `vertices`: x,y,z per vertex. `tets`: four vertex indices per
-    /// tetrahedron, `hexes`: eight per hexahedron in CHEXA order (the
-    /// bottom face, then the top face above it) — corners only, for either
-    /// order; either may be empty. `material_of_element`: one index into
-    /// `materials` per element, tets first; `materials` holds (E, ν) pairs.
-    /// `order`: 1 (linear) or 2 (quadratic, with the extra nodes generated
-    /// here).
+    /// tetrahedron, `hexes`: eight per hexahedron in CHEXA order (the bottom
+    /// face, then the top face above it) — corners only, for either order;
+    /// either may be empty. `material_of_element`: one index into `materials`
+    /// per element, tets first; `materials` holds (E, ν) pairs. `order`: 1
+    /// (linear) or 2 (quadratic, with the extra nodes generated here).
     ///
     /// # Errors
     /// The first malformed array, index, element or material, or an order
@@ -302,9 +301,9 @@ impl ElasticModel {
     /// (3 per node), as `kofem_fem::surface` defines them. `triangles` holds the
     /// selected tet faces as vertex-index triples, `quadrilaterals` the
     /// selected hex faces as quadruples; `kind` is `"pressure"`
-    /// (`values` = [p], positive pushing in), `"traction"` (force per area)
-    /// or `"force"` (total force, spread over the faces' area). `load` names
-    /// the load in errors.
+    /// (`values` = [p], positive pushing in), `"traction"` (force per area) or `"force"`
+    /// (total force, spread over the faces' area). `load` names the load in
+    /// errors.
     ///
     /// # Errors
     /// A malformed face list or value array, an unknown kind, or a load with
@@ -588,15 +587,14 @@ impl ElasticModel {
     }
 
     /// As `startSolve`, for a model with surface-to-point couplings.
-    /// Constraints and
-    /// forces use 6 DOFs per node (6·node + component, components 3..5 the
-    /// rotations), over the vertices and then, on a quadratic model, the edge
-    /// nodes: `forces` has one entry per such DOF, and a rotation is fixed,
-    /// prescribed or loaded on a coupling reference point only. Couplings
-    /// and supports name vertices; on a quadratic model they reach the edge
-    /// nodes as `kofem_fem::coupled_static` describes. The run's solution has
-    /// 3 translations per node, the reference points' rotations solved but
-    /// not returned.
+    /// Constraints and forces use 6 DOFs per node (6·node + component,
+    /// components 3..5 the rotations), over the vertices and then, on a
+    /// quadratic model, the edge nodes: `forces` has one entry per such DOF,
+    /// and a rotation is fixed, prescribed or loaded on a coupling reference
+    /// point only. Couplings and supports name vertices; on a quadratic model
+    /// they reach the edge nodes as `kofem_fem::coupled_static` describes. The
+    /// run's solution has 3 translations per node, the reference points'
+    /// rotations solved but not returned.
     ///
     /// # Errors
     /// Missing assembly, malformed couplings, constraints
@@ -806,8 +804,8 @@ impl ElasticModel {
     }
 }
 
-/// The DOF mask of kinematic coupling `index`: bits 0..5 are u, v, w, θx,
-/// θy, θz.
+/// The DOF mask of kinematic coupling `index`: bits 0..5 are the DOFs
+/// u, v, w, θx, θy, θz.
 ///
 /// # Errors
 /// A mask with a bit outside 0..5.
@@ -823,8 +821,8 @@ fn kinematic_dof_mask(index: usize, mask: u32) -> Result<u8, JsError> {
         })
 }
 
-/// Couplings for `ElasticModel.startCoupledSolve` and
-/// `MixedModel.startSolve`, in CSR layout: coupling k ties vertex `reference[k]` to vertices
+/// Couplings for `ElasticModel.startCoupledSolve` and `MixedModel.startSolve`,
+/// in CSR layout: coupling k ties vertex `reference[k]` to vertices
 /// `nodes[offsets[k]..offsets[k + 1]]`.
 #[wasm_bindgen]
 pub struct Couplings {
@@ -836,9 +834,10 @@ impl Couplings {
     /// `kinds[k]`: the coupling kind codes — 0 distributing (RBE3), 1 relaxed
     /// shell-to-solid MPC with rotation transfer `relaxation`, 2 kinematic
     /// (RBE2), 3 shell footprint, 4 distributing over a surface (RBE3 whose
-    /// nodes the solve weights by their share of the picked faces' area);
-    /// 1 and 3 tie shells to solids and need shell elements. `dof_masks[k]`: the DOFs (bits 0..5) a kinematic coupling
-    /// ties. `weights`: one per coupled node, or empty for equal weights.
+    /// nodes the solve weights by their share of the picked faces' area); 1 and
+    /// 3 tie shells to solids and need shell elements. `dof_masks[k]`: the DOFs
+    /// (bits 0..5) a kinematic coupling ties. `weights`: one per coupled node,
+    /// or empty for equal weights.
     ///
     /// # Errors
     /// Arrays that disagree in length, offsets that do not partition
@@ -1017,8 +1016,8 @@ impl SolveRun {
     }
 
     /// Whether the residual still fell over the last `window` iterations
-    /// (at most 100), i.e. whether more iterations are worth offering: the
-    /// rule of the "continue solving?" prompt.
+    /// (at most 100), i.e. whether more iterations are worth offering: the rule of
+    /// the "continue solving?" prompt.
     #[wasm_bindgen(js_name = stillDescending)]
     #[must_use]
     pub fn still_descending(&self, window: usize) -> bool {
@@ -1151,10 +1150,10 @@ pub struct SolveOptions {
 
 #[wasm_bindgen]
 impl SolveOptions {
-    /// `preconditioner`: `"gauss-seidel"` (one symmetric sweep) or
-    /// `"amg"` (smoothed-aggregation multigrid). `stopping`:
-    /// `"preconditioned"` (√((M⁻¹r, r)/(M⁻¹r₀, r₀)), whose
-    /// meaning depends on the preconditioner) or `"residual"` (‖f − K·u‖ / ‖f‖).
+    /// `preconditioner`: `"gauss-seidel"` (one symmetric sweep) or `"amg"`
+    /// (smoothed-aggregation multigrid). `stopping`: `"preconditioned"`
+    /// (√((M⁻¹r, r)/(M⁻¹r₀, r₀)), whose meaning depends on the preconditioner)
+    /// or `"residual"` (‖f − K·u‖ / ‖f‖).
     ///
     /// # Errors
     /// An unknown preconditioner or stopping rule.

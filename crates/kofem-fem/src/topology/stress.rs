@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Stress-constrained SIMP: the relaxed element von Mises stress, its
-//! aggregation into one differentiable constraint, and the adjoint
-//! sensitivity of that aggregate.
+//! aggregation into one differentiable constraint, and the adjoint sensitivity
+//! of that aggregate.
 //!
 //! 1. Singularity: qp-relaxation (Bruggi 2008) divides the SIMP stress by ρ^q,
 //!    0 ≤ q < p, so `σ̃_e = ρ_e^(p−q)·σ_vm(D·B_e·u_e)` — ρ^½ for p = 3,

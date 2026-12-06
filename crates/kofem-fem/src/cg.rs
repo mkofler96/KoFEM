@@ -25,9 +25,10 @@ use crate::sparse::CsrMatrix;
 /// What `relative_tolerance` is measured against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoppingRule {
-    /// √((M⁻¹r, r) / (M⁻¹r₀, r₀)), as `CGSolver::Mult` measures it. Its meaning depends on the
-    /// preconditioner M, so the same tolerance is a different accuracy for
-    /// Gauss–Seidel and for multigrid.
+    /// √((M⁻¹r, r) / (M⁻¹r₀, r₀)), the measure of MFEM's `CGSolver::Mult` (see
+    /// `../NOTICE.md`). Its meaning depends on the preconditioner M, so the
+    /// same tolerance is a different accuracy for Gauss–Seidel and for
+    /// multigrid.
     PreconditionedNorm,
     /// ‖r‖ / ‖b‖: the out-of-balance force relative to the load, the same
     /// accuracy whatever the preconditioner.
@@ -209,10 +210,10 @@ impl PcgRun {
         self.tolerance
     }
 
-    /// Whether the residual is still falling over the last `window`
-    /// iterations, so that more iterations are worth offering. CG residuals
-    /// oscillate, so the geometric means of the two halves of the window are compared, and the
-    /// latest value must also be below the first. A stalled solve is not
+    /// Whether the residual is still falling over the last `window` iterations,
+    /// so that more iterations are worth offering. CG residuals oscillate, so
+    /// the geometric means of the two halves of the window are compared, and
+    /// the latest value must also be below the first. A stalled solve is not
     /// offered more iterations. `window` is capped at 100.
     #[must_use]
     pub fn still_descending(&self, window: usize) -> bool {

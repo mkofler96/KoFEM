@@ -175,8 +175,8 @@ fn ill_posed_settings_are_refused() {
         volume_fraction: 1.5,
         ..base_settings()
     }));
-    // "Auto" and "none" are stated, never a zero (KOF-415): a radius or a
-    // limit of zero or below is refused, and so is a compliance limit on the
+    // "Auto" and "none" are stated, never a zero (KOF-415): a radius or a limit
+    // of zero or below is refused, and so is a compliance limit on the
     // objective that has no compliance row.
     for filter_radius in [0.0, -0.6] {
         assert!(refused(SimpSettings {

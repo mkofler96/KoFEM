@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Topology optimization through the Rust module
-// (crates/kofem-fem/src/topology, ADR-0002; the method and its settings are
-// in the Theory Guide, /theory/optimization/simp/). SIMP runs on all three
-// design domains: all-solid models (multigrid CG), pure shells and coupled
-// shell/solid models (IC(0) CG). The reaction–diffusion level-set method runs
-// on all-solid models (method "level_set", KOF-358). The optimizer runs one
-// iteration per TopologyRun.step(), so the "[topopt] it N: …" progress lines
-// and the live density stream (KOF-240) come from here, iteration by
-// iteration. The tests compare both methods with stored results
+// Topology optimization through the Rust module (crates/kofem-fem/src/topology,
+// ADR-0002; the method and its settings are in the Theory Guide,
+// /theory/optimization/simp/). SIMP runs on all three design domains: all-solid
+// models (multigrid CG), pure shells and coupled shell/solid models (IC(0) CG).
+// The reaction–diffusion level-set method runs on all-solid models (method
+// "level_set", KOF-358). The optimizer runs one iteration per
+// TopologyRun.step(), so the "[topopt] it N: …" progress lines and the live
+// density stream (KOF-240) come from here, iteration by iteration. The tests
+// compare both methods with stored results
 // (web/tests/integration/topopt-rust.test.mjs).
 //
 // The model reaches Rust through the same helpers as the Rust static solves
@@ -57,16 +57,15 @@ export interface CoupledTopologyFemModule extends MixedFemModule {
   TopologyRun: typeof TopologyRun;
 }
 
-// The shell SIMP solves stop at ‖f − K·u‖/‖f‖ ≤ 1e-5: as void regions form,
-// a thin-wall system's conditioning worsens until a tighter target runs the
-// CG budget out mid-run (KOF-245); the sensitivities stay accurate to about
-// this.
+// The shell SIMP solves stop at ‖f − K·u‖/‖f‖ ≤ 1e-5: as void regions form, a
+// thin-wall system's conditioning worsens until a tighter target runs the CG
+// budget out mid-run (KOF-245); the sensitivities stay accurate to about this.
 const SHELL_CG_TOLERANCE = 1e-5;
 
-// The defaults for the optional settings, ADR-0002's choices: the SIMP
-// penalty p = 3 and move limit 0.2 of Sigmund's 99-line code (Struct.
-// Multidisc. Optim. 21, 2001, https://www.topopt.mek.dtu.dk/apps-and-software),
-// and P = 8 (P-norm) or 40 (KS) for the stress aggregate
+// The defaults for the optional settings, ADR-0002's choices: the SIMP penalty
+// p = 3 and move limit 0.2 of Sigmund's 99-line code (Struct. Multidisc. Optim.
+// 21, 2001, https://www.topopt.mek.dtu.dk/apps-and-software), and P = 8
+// (P-norm) or 40 (KS) for the stress aggregate
 // (/theory/optimization/constraints-and-convergence/).
 const DEFAULT_PENALTY = 3;
 const DEFAULT_MOVE_LIMIT = 0.2;
@@ -191,8 +190,8 @@ function describeLevelSetUpdate(run: TopologyRun): string {
   );
 }
 
-// The filter radius (SIMP) or regularization length (level set) as the Rust
-// run takes it: undefined asks for its size from the mesh.
+// The filter radius (SIMP) or regularization length (level set) as the Rust run
+// takes it: undefined asks for its size from the mesh.
 function lengthScale(settings: TopOptSettings): number | undefined {
   return settings.filterRadius === "auto" ? undefined : settings.filterRadius;
 }
@@ -291,8 +290,8 @@ function iterationLine(entry: TopOptHistoryEntry): string {
 // density per element, tets first, then hexes) in Rust, with SIMP or, for
 // method "level_set", the level-set method, which also returns φ per store
 // node. Ties are not applied to the design domain (routeTopOpt refuses them).
-// `onDensity` receives the design every `streamEvery` iterations and always
-// on the last, whose field is the returned density. Throws on an ill-posed
+// `onDensity` receives the design every `streamEvery` iterations and always on
+// the last, whose field is the returned density. Throws on an ill-posed
 // problem.
 export function optimizeSolidInRust(
   fem: TopologyFemModule,
@@ -411,10 +410,10 @@ function describeLoop(
   );
 }
 
-// Optimize the facets of a pure-shell model (one design density per facet)
-// with SIMP in Rust. Takes the shell solve's payload
-// (buildShellEngineInputs). Several shell materials keep their stiffness
-// ratios. Throws on an ill-posed problem.
+// Optimize the facets of a pure-shell model (one design density per facet) with
+// SIMP in Rust. Takes the shell solve's payload (buildShellEngineInputs).
+// Several shell materials keep their stiffness ratios. Throws on an ill-posed
+// problem.
 export function optimizeShellInRust(
   fem: ShellTopologyFemModule,
   inputs: { mesh: ShellMesh; matJson: string; bcsJson: string },
@@ -451,11 +450,10 @@ export function optimizeShellInRust(
   }
 }
 
-// Optimize a coupled model — tets and shell facets over one node pool,
-// joined by couplings that are not design variables — with SIMP in Rust
-// (one density per element, tets first, then facets). Takes the coupled
-// solve's arguments (buildCoupledEngineInputs). Throws on an ill-posed
-// problem.
+// Optimize a coupled model — tets and shell facets over one node pool, joined
+// by couplings that are not design variables — with SIMP in Rust (one density
+// per element, tets first, then facets). Takes the coupled solve's arguments
+// (buildCoupledEngineInputs). Throws on an ill-posed problem.
 export function optimizeCoupledInRust(
   fem: CoupledTopologyFemModule,
   args: CoupledEngineArgs,

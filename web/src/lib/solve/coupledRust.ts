@@ -3,12 +3,12 @@
 
 // Mixed solid + shell static solve through the Rust finite-element module
 // (crates/kofem-wasm MixedModel, KOF-308): linear tets and Kirchhoff shell
-// facets over one node pool, joined by the coupling set the shell
-// idealisation and the user's surface-to-point couplings produce. It reads
-// the arguments { mesh, coupling, bcs, matJson } built by
-// buildCoupledEngineInputs or prepareAutoCoupledSolve. The tests compare its
-// results with the stored results of the same arguments
-// (web/tests/fixtures/engine-solves, web/tests/integration/coupled-rust.test.mjs).
+// facets over one node pool, joined by the coupling set the shell idealisation
+// and the user's surface-to-point couplings produce. It reads the arguments
+// { mesh, coupling, bcs, matJson } built by buildCoupledEngineInputs or
+// prepareAutoCoupledSolve. The tests compare its results with the stored
+// results of the same arguments (web/tests/fixtures/engine-solves,
+// coupled-rust.test.mjs).
 //
 // Arguments:
 //   mesh      { vertices, tets, triangles, thicknesses?, attributes?,
@@ -36,15 +36,15 @@ import {
 } from "./reactions.js";
 import { release } from "./rustFailure.js";
 
-// The stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10, as for the pure-shell
-// solve (shellRust.ts).
+// The stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10, as for the pure-shell solve
+// (shellRust.ts).
 const RELATIVE_TOLERANCE = 1e-10;
 // Progress is logged every this many iterations.
 const LOG_EVERY = 100;
 
 // The preconditioners the Rust mixed solve offers. IC(0) runs unless AMG is
-// chosen and covers the model; it falls back to symmetric Gauss–Seidel when
-// no diagonal shift lets it factor.
+// chosen and covers the model; it falls back to symmetric Gauss–Seidel when no
+// diagonal shift lets it factor.
 export type MixedPreconditionerName =
   "amg" | "incomplete-cholesky" | "gauss-seidel";
 
@@ -95,10 +95,10 @@ function requireNumber(value: unknown, what: string): number {
 }
 
 // One domain's materials as (E, ν) pairs plus a 0-based material per element,
-// from a material object or array and its 1-based attributes: `mat.solid`
-// with `mesh.attributes`, `mat.shell` with `mesh.shell_attributes`. Several
-// materials need attributes:
-// there is no default material for an element that names none.
+// from a material object or array and its 1-based attributes: `mat.solid` with
+// `mesh.attributes`, `mat.shell` with `mesh.shell_attributes`. Several
+// materials need attributes: there is no default material for an element that
+// names none.
 function readDomainMaterials(
   material: unknown,
   attributes: Int32Array | undefined,
@@ -203,8 +203,8 @@ function readBcs(bcs: EngineCoupledBcs, dofCount: number) {
   return { fixedDofs, fixedValues, forces };
 }
 
-// A mixed model read from the arguments, not yet assembled,
-// with its couplings, supports and dense load vector (6 per vertex).
+// A mixed model read from the arguments, not yet assembled, with its couplings,
+// supports and dense load vector (6 per vertex).
 export interface MixedModelInputs {
   model: MixedModel;
   couplings: Couplings;
@@ -215,8 +215,8 @@ export interface MixedModelInputs {
   shell: { count: number };
 }
 
-// Read the arguments into a Rust mixed model and its couplings.
-// The caller frees both.
+// Read the arguments into a Rust mixed model and its couplings. The caller
+// frees both.
 export function createMixedModel(
   fem: MixedFemModule,
   args: CoupledEngineArgs,
@@ -366,8 +366,8 @@ export async function solveCoupledInRust(
       await iterateToConvergence(
         run,
         {
-          // cgIterationLimit is optional in the solve message; absent means
-          // the default budget.
+          // cgIterationLimit is optional in the solve message; absent means the
+          // default budget.
           initialBudget:
             iterationLimit === undefined
               ? defaultShellIterationLimit(model.dofCount)

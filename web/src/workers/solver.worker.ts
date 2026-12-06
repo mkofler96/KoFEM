@@ -751,10 +751,10 @@ async function handleShellSolve(id: number, payload: VolumeSolvePayload) {
   );
 }
 
-// The mixed (solid + shell) Rust solve of the coupled assembler's inputs,
-// with AMG when it was chosen and covers the model, otherwise the
-// incomplete Cholesky preconditioner. The tests compare it with the stored
-// results of the same inputs (tests/integration/coupled-rust.test.mjs).
+// The mixed (solid + shell) Rust solve of the coupled assembler's inputs, with
+// AMG when it was chosen and covers the model, otherwise the incomplete
+// Cholesky preconditioner. The tests compare it with the stored results of the
+// same inputs (tests/integration/coupled-rust.test.mjs).
 function solveMixed(
   inputs: Parameters<typeof solveCoupledInRust>[1],
   payload: VolumeSolvePayload,
@@ -1053,11 +1053,11 @@ async function handleVolumeSolve(id: number, given: VolumeSolvePayload) {
 // canonical order the viewport's densityField expects — solid tets, then
 // hexes, then shell facets (KOF-237).
 
-// Live density streaming (KOF-240): the optimizer calls this synchronously
-// from inside its loop with a fresh Float64Array copy of the design density
-// (copied out of the WASM heap), so the buffer is ours to transfer.
-// The final iteration is always streamed, so the last progress message carries
-// exactly the density the result then returns.
+// Live density streaming (KOF-240): the optimizer calls this synchronously from
+// inside its loop with a fresh Float64Array copy of the design density (copied
+// out of the WASM heap), so the buffer is ours to transfer. The final iteration
+// is always streamed, so the last progress message carries exactly the density
+// the result then returns.
 function densityStreamer(id: number) {
   return (it: number, density: Float64Array) => {
     self.postMessage({ id, progress: { it, density } }, [density.buffer]);
@@ -1090,11 +1090,11 @@ function postDensityResult(id: number, result: TopOptRunResult) {
 
 // SIMP / level-set topology optimization (KOF-226 epic, ADR-0002). The design
 // domain follows the element mix, exactly as the static solve routes
-// (routeTopOpt). SIMP and the level-set method run in Rust (topOptRust.ts),
-// one iteration per call. Both stream "[topopt] it N: …"
-// progress lines over the log channel the solve uses, and the design density
-// per iteration as { id, progress: { it, density } } messages (KOF-240) so the
-// viewport can draw the shape emerging.
+// (routeTopOpt). SIMP and the level-set method run in Rust (topOptRust.ts), one
+// iteration per call. Both stream "[topopt] it N: …" progress lines over the
+// log channel the solve uses, and the design density per iteration as { id,
+// progress: { it, density } } messages (KOF-240) so the viewport can draw the
+// shape emerging.
 //
 // Cancellation is owned by the worker lifecycle, exactly as meshing is: the
 // optimization runs synchronously in the worker, so the app cancels it by

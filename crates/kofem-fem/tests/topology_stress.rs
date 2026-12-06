@@ -23,8 +23,8 @@ use topology_support::{l_bracket, tight_solver, Problem};
 
 const PENALTY: f64 = 3.0;
 const EMIN: f64 = 1e-9;
-/// L-bracket cells per side for the loop runs: coarser, and the
-/// compliance-only peak moves from the re-entrant corner to the load.
+/// L-bracket cells per side for the loop runs: coarser, and the compliance-only
+/// peak moves from the re-entrant corner to the load.
 const CELLS: usize = 25;
 
 fn constraint(limit: f64, aggregation: Aggregation, parameter: f64) -> StressConstraint {

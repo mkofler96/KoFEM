@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Shell stress recovery: von Mises and the stress tensor of each facet on
-//! its top, middle and bottom surfaces.
+//! Shell stress recovery: von Mises and the stress tensor of each facet on its
+//! top, middle and bottom surfaces.
 
 use crate::error::FemError;
 use crate::extremum::largest;

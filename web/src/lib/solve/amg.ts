@@ -139,9 +139,9 @@ export function amgUnavailableReason(model: {
     )
   )
     return tr(solveMessages).amgElementTypes;
-  // Shells mixed with tets take the Rust mixed solve (coupledRust.ts), which
-  // is linear tets + shell facets with every coupling; routeSolve refuses
-  // element order 2 on these models.
+  // Shells mixed with tets take the Rust mixed solve (coupledRust.ts), which is
+  // linear tets + shell facets with every coupling; routeSolve refuses element
+  // order 2 on these models.
   if (shellCount > 0)
     return model.elements.some((element) => element.type === "CHEXA")
       ? tr(solveMessages).amgShellsWithHexes
@@ -326,9 +326,9 @@ export interface AmgSolidModel {
   largeDeformation?: LargeDeformation | null;
 }
 
-// The CG budget when the solve request names none. AMG converges in tens to
-// a few hundred iterations, so reaching it is rare; when it happens the user
-// is asked whether to go on.
+// The CG budget when the solve request names none. AMG converges in tens to a
+// few hundred iterations, so reaching it is rare; when it happens the user is
+// asked whether to go on.
 const DEFAULT_ITERATION_LIMIT = 5000;
 
 // The CG budget of a solve whose request names `iterationLimit` or none. The
@@ -343,24 +343,22 @@ const LOG_EVERY = 10;
 // whatever the preconditioner (see StoppingRule in crates/kofem-fem/src/cg.rs).
 const RELATIVE_TOLERANCE = 1e-6;
 
-// Solve one all-solid model of tetrahedra and hexahedra in Rust, with
-// elements of `elementOrder` (1 linear, 2 quadratic) and CG preconditioned by
-// `method`. `vid` indexes element
-// connectivity; `refVid` resolves constraint, load and surface-face node
-// references (a tie maps them to their representative first). Returns one
-// displacement triple per node of `model.nodes` and one von Mises stress per
-// element, tets first, then hexes. Quadratic elements add edge (and hex face
-// and centre) nodes inside the Rust module (10-node tetrahedra, 27-node
-// hexahedra: crates/kofem-fem/src/element.rs); their displacements stay
-// there.
-// Constraint ties (`model.constraintTies`) are eliminated in the same solve;
-// on quadratic elements their tied surface's edge and face nodes come along.
-// Contacts (`model.contacts`, linear elements) make it a contact solve, which
-// also returns the contact pressure and status of every slave node.
+// Solve one all-solid model of tetrahedra and hexahedra in Rust, with elements
+// of `elementOrder` (1 linear, 2 quadratic) and CG preconditioned by `method`.
+// `vid` indexes element connectivity; `refVid` resolves constraint, load and
+// surface-face node references (a tie maps them to their representative first).
+// Returns one displacement triple per node of `model.nodes` and one von Mises
+// stress per element, tets first, then hexes. Quadratic elements add edge
+// (and hex face and centre) nodes inside the Rust module (10-node tetrahedra,
+// 27-node hexahedra: crates/kofem-fem/src/element.rs); their displacements stay
+// there. Constraint ties (`model.constraintTies`) are eliminated in the same
+// solve; on quadratic elements their tied surface's edge and face nodes come
+// along. Contacts (`model.contacts`, linear elements) make it a contact solve,
+// which also returns the contact pressure and status of every slave node.
 // `model.largeDeformation` makes it a total-Lagrangian solve over load
 // increments, each material under its own law, whose stresses are Cauchy
-// stresses; routeSolve has refused it with a
-// contact, a constraint tie or a temperature change.
+// stresses; routeSolve has refused it with a contact, a constraint tie or a
+// temperature change.
 export async function solveSolidInRust(
   fem: SolidFemModule,
   model: AmgSolidModel,
@@ -752,8 +750,8 @@ export function createRustSolidModel(
     model.materials,
     model.properties,
   );
-  // resolveMaterials numbers materials from 1 (the mesh.attributes
-  // contract); the Rust module indexes them from 0.
+  // resolveMaterials numbers materials from 1 (the mesh.attributes contract);
+  // the Rust module indexes them from 0.
   const materialOfElement = Uint32Array.from(attributes, (index) => index - 1);
   const elastic = new fem.ElasticModel(
     mesh.vertices,
@@ -862,15 +860,14 @@ export interface AmgCoupledInputs {
 }
 
 // Solve an all-solid model with surface-to-point couplings in Rust, with
-// elements of `elementOrder` (1
-// linear, 2 quadratic) and CG preconditioned by `method`. Returns the same fields: three translations per pool
-// node and one von Mises stress per tet (no shell facets).
+// elements of `elementOrder` (1 linear, 2 quadratic) and CG preconditioned by
+// `method`. Returns the same fields: three translations per pool node and one
+// von Mises stress per tet (no shell facets).
 //
 // At order 1 the forces are the coupled inputs' nodal loads, surface loads
-// lumped onto the corners, which is exact for a linear face's
-// work-equivalent load. At order 2 a surface load must reach the edge nodes, so Rust
-// integrates it over the 6-node faces, as the solid solve does;
-// the couplings and supports name vertices, and the Rust module
+// lumped onto the corners. At order 2 a surface load must reach the edge nodes,
+// so Rust integrates it over the 6-node faces, as the solid solve does; the
+// couplings and supports name vertices, and the Rust module
 // (crates/kofem-fem/src/coupled_static.rs) extends kinematic couplings and
 // supports to the edge nodes; a distributing coupling keeps its corner nodes,
 // as at order 1.

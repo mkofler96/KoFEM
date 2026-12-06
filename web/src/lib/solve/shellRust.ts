@@ -1,19 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Pure-shell (Kirchhoff OPT + DKT) static solve through the Rust
-// finite-element module (crates/kofem-wasm ShellModel). It reads the payload
+// Pure-shell (Kirchhoff OPT + DKT) static solve through the Rust finite-element
+// module (crates/kofem-wasm ShellModel). It reads the payload
 // { mesh, matJson, bcsJson } built by buildShellEngineInputs or
-// preparePureShellSolve. The tests compare its results with the stored
-// results of the same payloads (web/tests/fixtures/engine-solves,
-// web/tests/integration/shell-rust.test.mjs).
+// preparePureShellSolve. The tests compare its results with the stored results
+// of the same payloads (web/tests/fixtures/engine-solves, shell-rust.test.mjs).
 //
 // Payload:
 //   mesh      { vertices, triangles, thicknesses?, attributes? }
-//   mat_json  { young_modulus, poisson_ratio, thickness? }, or an ARRAY of
+//   matJson   { young_modulus, poisson_ratio, thickness? }, or an ARRAY of
 //             { young_modulus, poisson_ratio } selected per triangle by the
 //             1-based mesh.attributes (thickness then from mesh.thicknesses)
-//   bcs_json  { fixed_vertices?, fixed_dofs?: [{vertex, dofs}],
+//   bcsJson   { fixed_vertices?, fixed_dofs?: [{vertex, dofs}],
 //               prescribed_dofs?: [{vertex, dof, value}],
 //               point_loads?: [{vertex, force?, moment?}] }
 // DOF components are 0..5 = (u, v, w, θx, θy, θz).
@@ -29,8 +28,7 @@ import {
 } from "./reactions.js";
 import { release } from "./rustFailure.js";
 
-// The stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10, so the algebraic error is
-// far below the discretisation error the stored results were checked at.
+// The stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10 (inherited).
 const RELATIVE_TOLERANCE = 1e-10;
 // Progress is logged every this many iterations.
 const LOG_EVERY = 100;
@@ -53,10 +51,8 @@ export interface ShellSolveResult {
   reactions: ReactionSummary | null;
 }
 
-// The default CG budget, max(20000, 400·∛n) for n unknowns. CG takes O(√κ)
-// iterations (Saad, Iterative Methods for Sparse Linear Systems, 2nd ed.,
-// §6.11.3, https://www-users.cse.umn.edu/~saad/IterMethBook_2ndEd.pdf), and
-// with IC(0) or Jacobi κ still grows as h⁻² ∝ n^⅔ on a 3D mesh, so O(∛n).
+// The default CG budget of the shell and mixed solves, max(20000, 400·∛n) for n
+// unknowns (inherited). Reaching it asks the user whether to go on.
 export function defaultShellIterationLimit(dofCount: number): number {
   return Math.max(20000, Math.floor(400 * Math.cbrt(dofCount)));
 }
@@ -93,8 +89,8 @@ export async function solveShellInRust(
       await iterateToConvergence(
         run,
         {
-          // cgIterationLimit is optional in the solve message; absent means
-          // the default budget.
+          // cgIterationLimit is optional in the solve message; absent means the
+          // default budget.
           initialBudget:
             iterationLimit === undefined
               ? defaultShellIterationLimit(model.dofCount)
@@ -144,8 +140,8 @@ export async function solveShellInRust(
   }
 }
 
-// A shell model read from the payload, not yet assembled, with
-// its supports and its dense load vector (forces and moments, 6 per vertex).
+// A shell model read from the payload, not yet assembled, with its supports and
+// its dense load vector (forces and moments, 6 per vertex).
 export interface ShellModelInputs {
   model: ShellModel;
   section: ShellSection;
@@ -354,9 +350,9 @@ interface ShellBcs {
 
 const COMPONENT_NAMES = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"] as const;
 
-// A DOF held at two different values is a modelling contradiction, refused
-// with a message that names the node, the component and both values
-// (KOF-218). The same value twice is no contradiction.
+// A DOF held at two different values is a modelling contradiction, refused with
+// a message that names the node, the component and both values (KOF-218). The
+// same value twice is no contradiction.
 function conflictError(
   dof: number,
   first: { value: number; prescribed: boolean },
@@ -373,8 +369,7 @@ function conflictError(
   );
 }
 
-// The supports and loads. fixed_* mean u = 0; prescribed_dofs states
-// u = value.
+// The supports and loads. fixed_* mean u = 0; prescribed_dofs states u = value.
 function readShellBcs(bcs: unknown, nodeCount: number): ShellBcs {
   if (!isRecord(bcs))
     throw new Error("shell boundary conditions must be an object");

@@ -310,11 +310,10 @@ pub struct PreparedIc {
     pub preconditioner: IcPreconditioner,
 }
 
-/// Eliminate `constraints` from `stiffness` and `forces` and precondition
-/// with IC(0), falling back to symmetric Gauss–Seidel when no diagonal shift
-/// lets it factor, which shell systems need. It cannot fail, so a
-/// caller checks its load case before handing over the matrix, which the
-/// solve then works on in place.
+/// Eliminate `constraints` from `stiffness` and `forces` and precondition with
+/// IC(0), falling back to symmetric Gauss–Seidel when no diagonal shift lets it
+/// factor. It cannot fail, so a caller checks its load case before handing over
+/// the matrix, which the solve then works on in place.
 #[must_use]
 pub fn prepare_ic_static(
     stiffness: CsrMatrix,

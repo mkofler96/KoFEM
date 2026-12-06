@@ -52,13 +52,13 @@ import { solveMessages } from "../i18n/messages/solve";
 export type FieldErrors = Partial<Record<TopOptNumericField, string>>;
 
 // Parse and validate the raw setting strings into the TopOptSettings block.
-// Only the fields relevant to the chosen objective are checked — the
-// constraint field switches with the objective — and the ranges match the
-// optimizer's own checks (crates/kofem-fem/src/topology) so a run never
-// reaches it only to be rejected there. Returns the settings when every
-// relevant field is valid, plus a per-field error map for inline messages.
-// House rule (no silent fallbacks): an unparseable or out-of-range field is an
-// explicit error and blocks the run, never a quietly substituted default.
+// Only the fields relevant to the chosen objective are checked — the constraint
+// field switches with the objective — and the ranges match the optimizer's own
+// checks (crates/kofem-fem/src/topology) so a run never reaches it only to be
+// rejected there. Returns the settings when every relevant field is valid, plus
+// a per-field error map for inline messages. House rule (no silent fallbacks):
+// an unparseable or out-of-range field is an explicit error and blocks the run,
+// never a quietly substituted default.
 function parseSettings(state: TopOptSettingsState): {
   settings: TopOptSettings | null;
   errors: FieldErrors;
@@ -251,10 +251,7 @@ export function useTopOpt() {
   const solidElements = elements.filter((e) => e.type !== "CTRIA3");
   const shellElements = elements.filter((e) => e.type === "CTRIA3");
 
-  // The compliance sensitivity dc/dρₑ = −p·ρₑ^(p−1)·uₑᵀKₑ⁰uₑ (Sigmund 2001,
-  // Kₑ⁰ the unit-density element stiffness) holds for homogeneous supports
-  // only (a prescribed displacement adds a term), so the
-  // optimizer rejects any non-zero prescribed displacement. Catch it in
+  // The optimizer refuses a non-zero prescribed displacement. Catch it in
   // pre-flight and explain, rather than enable a run that predictably fails.
   const hasPrescribed = constraints.some((c) => prescribedValueOf(c) !== 0);
 

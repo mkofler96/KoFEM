@@ -5,9 +5,8 @@
 //! bending per triangle, 6 DOFs per node (u, v, w, θx, θy, θz), with a
 //! thickness and a material per facet. The DKT enforces the Kirchhoff
 //! constraint discretely, so the element needs only the C⁰ triangle meshes the
-//! surface mesher produces. The membrane is the OPT drilling element
-//! (KOF-453): a CST membrane with a fictitious drilling spring locks curved
-//! shells.
+//! surface mesher produces. The membrane is the OPT drilling element (KOF-453):
+//! a CST membrane with a fictitious drilling spring locks curved shells.
 
 pub mod assembly;
 pub mod edge_load;

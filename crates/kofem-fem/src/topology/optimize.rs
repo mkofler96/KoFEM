@@ -99,13 +99,13 @@ pub struct SimpSettings {
     pub objective: Objective,
     /// `min_compliance`: the target `Σρ_e·V_e` / `ΣV_e`, in (0, 1].
     pub volume_fraction: f64,
-    /// `min_volume`: `c_allow` (> 0); `None` only together with a stress
-    /// limit. `min_compliance` has no compliance row and takes `None`.
+    /// `min_volume`: `c_allow` (> 0); `None` only together with a stress limit.
+    /// `min_compliance` has no compliance row and takes `None`.
     pub compliance_limit: Option<f64>,
     /// SIMP penalty p.
     pub penalty: f64,
-    /// `r_min` in model length units (> 0); `None` takes 1.5 mean element
-    /// sizes ([`default_filter_radius`]).
+    /// `r_min` in model length units (> 0); `None` takes 1.5 mean element sizes
+    /// ([`default_filter_radius`]).
     pub filter_radius: Option<f64>,
     pub move_limit: f64,
     pub max_iterations: usize,
@@ -747,23 +747,27 @@ impl<M: DesignModel> SimpOptimizer<M> {
             let Some(best) = self.best_feasible.take() else {
                 return Err(self.stress_infeasible(iteration));
             };
-            let note = match (max_stress, self.compliance_limit) {
-                (Some(peak), _) => format!(
+            let note = if let Some(peak) = max_stress {
+                format!(
                     "hit max_iterations on a design above its limits (c={compliance}, \
                      vol={volume:.4}, max stress={peak}); returning the last design that met \
                      them (it {})",
                     best.iteration
-                ),
-                (None, Some(limit)) => format!(
+                )
+            } else {
+                // Without a stress limit only the compliance limit can be
+                // broken, and `new` requires one for such a run.
+                let limit = self.compliance_limit.ok_or_else(|| {
+                    topology_error(
+                        "internal: an infeasible design without a stress limit, in a run \
+                         without a compliance limit",
+                    )
+                })?;
+                format!(
                     "hit max_iterations with c={compliance} above c_allow={limit}; returning \
                      the last design that met the limit (it {})",
                     best.iteration
-                ),
-                (None, None) => format!(
-                    "hit max_iterations on a design above its limits (c={compliance}, \
-                     vol={volume:.4}); returning the last design that met them (it {})",
-                    best.iteration
-                ),
+                )
             };
             self.rho = best.rho;
             self.displacements = best.displacements;

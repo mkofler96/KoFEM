@@ -25,9 +25,9 @@ pub struct TopologySettings {
 impl TopologySettings {
     /// `objective`: `"min_compliance"` (needs `volumeFraction`) or
     /// `"min_volume"` (needs `complianceLimit`, a stress limit, or both).
-    /// `filterRadius` (> 0) undefined takes 1.5 mean element sizes. `rhoMin`
-    /// is the design lower bound (> 0 with a stress limit). The run checks
-    /// the remaining settings when it starts.
+    /// `filterRadius`: > 0, or undefined for 1.5 mean element sizes. `rhoMin`
+    /// is the design lower bound (> 0 with a stress limit). The run checks the
+    /// remaining settings when it starts.
     ///
     /// # Errors
     /// An unknown objective, or one without the bound it needs.
@@ -225,8 +225,8 @@ impl TopologyRun {
     /// Optimize the tets and shell facets of a coupled `model` (one design
     /// density per element, tets first, then facets) joined by `couplings`,
     /// which are not design variables. DOFs, forces and the tolerance as for
-    /// [`TopologyRun::shell`]; `preconditioner` is `"incomplete-cholesky"`
-    /// (the default), `"amg"` or `"gauss-seidel"`.
+    /// [`TopologyRun::shell`]; `preconditioner` is `"incomplete-cholesky"` (the
+    /// default), `"amg"` or `"gauss-seidel"`.
     ///
     /// # Errors
     /// As [`TopologyRun::shell`], or an unknown preconditioner.
@@ -283,9 +283,9 @@ impl TopologyRun {
     /// Optimize `model` (linear tetrahedra and hexahedra) with the
     /// reaction–diffusion level-set method, minimum compliance at
     /// `volumeFraction`. Supports and forces as for [`TopologyRun::new`].
-    /// `regularizationLength` (> 0) undefined takes the mean element size. Elements
-    /// `passiveSolid` / `passiveVoid` (tets, then hexes) keep their vertices
-    /// at φ = +1 / −1.
+    /// `regularizationLength`: > 0, or undefined for the mean element size.
+    /// Elements `passiveSolid` / `passiveVoid` (tets, then hexes) keep their
+    /// vertices at φ = +1 / −1.
     ///
     /// # Errors
     /// As [`TopologyRun::new`], settings out of range, contradictory passive

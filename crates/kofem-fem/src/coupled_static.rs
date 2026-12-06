@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! One linear-elastic load case on a tetrahedral mesh with couplings, and
-//! optionally Kirchhoff shell facets over the same node pool — the
-//! master–slave reduction `K_r = TᵀKT`, arranged so the multigrid
-//! preconditioner can take it.
+//! optionally Kirchhoff shell facets over the same node pool — the master–slave
+//! reduction `K_r = TᵀKT`, arranged so the multigrid preconditioner can take
+//! it.
 //!
 //! The full numbering has six DOFs per node (6·node + component). A node's
 //! translations are unknowns unless a coupling eliminates them; its rotations
@@ -493,8 +493,8 @@ impl<'a> RotatingPart<'a> {
 pub enum MixedPreconditioner {
     /// One of the solid solve's preconditioners.
     Choice(PreconditionerChoice),
-    /// IC(0) of `K_r` + shift·diag, the coupled solves' default, falling back to symmetric Gauss–Seidel when no shift lets it
-    /// factor.
+    /// IC(0) of `K_r` + shift·diag, the coupled solves' default, falling back
+    /// to symmetric Gauss–Seidel when no shift lets it factor.
     IncompleteCholesky,
 }
 
@@ -566,9 +566,9 @@ pub fn solve_mixed_static(
 /// Check one mixed solid + shell load case and set up its reduced system for
 /// CG: the solid tets of `mesh` (stiffness from `assemble_stiffness`) and, if
 /// given, the shell facets of `shell` over the same node pool, joined by
-/// `couplings`. Rotations are unknowns on
-/// shell nodes and on the reference points of every coupling but a shell
-/// footprint (whose reference is a solid node).
+/// `couplings`. Rotations are unknowns on shell nodes and on the reference
+/// points of every coupling but a shell footprint (whose reference is a solid
+/// node).
 ///
 /// `fixed_dofs`/`fixed_values` and `forces` use the 6-per-node numbering: a
 /// fixed or prescribed rotation, or a moment, is valid on a node with

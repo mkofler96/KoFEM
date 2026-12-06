@@ -5,18 +5,18 @@
 //! nodal forces: `f_a = ∫_S N_a·t dS`, on the triangles of tetrahedra and the
 //! quadrilaterals of hexahedra.
 //!
-//! For a constant traction t on a flat triangle of area A that is exactly
-//! t·A/3 per corner of a 3-node (linear) face. On a 6-node (quadratic) face
-//! the corner shape functions integrate to zero and each mid-edge function to
-//! A/3, so the corners get nothing and each edge node t·A/3.
+//! For a constant traction t on a flat triangle of area A that is exactly t·A/3
+//! per corner of a 3-node (linear) face. On a 6-node (quadratic) face the
+//! corner shape functions integrate to zero and each mid-edge function to A/3,
+//! so the corners get nothing and each edge node t·A/3.
 //!
-//! A quadrilateral is the bilinear patch through its four corners, and need
-//! not be flat. Its 4 (bilinear) or 9 (biquadratic) shape functions are
-//! integrated with the tensor Gauss–Legendre rule of order 2·order (as
-//! `VectorBoundaryLFIntegrator` does, see `../NOTICE.md`) (2² or 3² points), with the
-//! pressure along the local normal at each point. On a flat parallelogram that
-//! gives A/4 per corner, or A/36 per corner, A/9 per edge node and 4A/9 at
-//! the centre.
+//! A quadrilateral is the bilinear patch through its four corners, and need not
+//! be flat. Its 4 (bilinear) or 9 (biquadratic) shape functions are integrated
+//! with the tensor Gauss–Legendre rule of order 2·order, 2² or 3² points (the
+//! rule of MFEM's `VectorBoundaryLFIntegrator`, see `../NOTICE.md`), with the
+//! pressure along the local normal at each point. On a flat
+//! parallelogram that gives A/4 per corner, or A/36 per corner, A/9 per edge
+//! node and 4A/9 at the centre.
 //!
 //! The semantics:
 //!

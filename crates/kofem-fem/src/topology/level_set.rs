@@ -48,8 +48,7 @@ use super::optimize::{HistoryEntry, StepReport};
 use super::simp::{simp_scale, SimpModel};
 use super::{check_sensitivity, topology_error};
 
-/// The settings of one run; [`LevelSetSettings::default`] holds the
-/// defaults.
+/// The settings of one run; [`LevelSetSettings::default`] holds the defaults.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LevelSetSettings {
     /// The target `Σρ_e·V_e` / `ΣV_e`, in (0, 1].
@@ -175,8 +174,8 @@ fn corner_fraction(vertex: usize, phi: [f64; 4]) -> f64 {
         .product()
 }
 
-/// Kuhn split of a hexahedron into six tets around its 0–6 diagonal, in
-/// CHEXA vertex order. Every tet has a sixth of the reference volume.
+/// Kuhn split of a hexahedron into six tets around its 0–6 diagonal, in CHEXA
+/// vertex order. Every tet has a sixth of the reference volume.
 const KUHN_TETS: [[usize; 4]; 6] = [
     [0, 1, 2, 6],
     [0, 1, 5, 6],

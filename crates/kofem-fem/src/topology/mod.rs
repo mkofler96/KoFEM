@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Density-based topology optimization (SIMP, ADR-0002) on solid meshes of
-//! linear tetrahedra and hexahedra, and on shell and coupled shell/solid
-//! models ([`mixed`]): the penalized solve and its sensitivities ([`simp`]), the mesh-independence filter ([`filter`]), the
-//! MMA optimizer ([`mma`]), the `min_compliance` / `min_volume` formulations
-//! ([`formulation`]), the maximum-stress constraint ([`stress`]) and the loop
-//! that drives them ([`optimize`]); and the reaction–diffusion level-set
-//! method on solid meshes ([`level_set`]). The stored reference designs
+//! linear tetrahedra and hexahedra, and on shell and coupled shell/solid models
+//! ([`mixed`]): the penalized solve and its sensitivities ([`simp`]), the
+//! mesh-independence filter ([`filter`]), the MMA optimizer ([`mma`]), the
+//! `min_compliance` / `min_volume` formulations ([`formulation`]), the
+//! maximum-stress constraint ([`stress`]) and the loop that drives them
+//! ([`optimize`]); and the reaction–diffusion level-set method on solid meshes
+//! ([`level_set`]). The stored reference designs
 //! (`web/tests/fixtures/engine-solves`) check the designs they give.
 
 pub mod filter;

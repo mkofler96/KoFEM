@@ -52,10 +52,8 @@ export async function iterateToConvergence(
     throw new Error(
       `The CG iteration limit must be a positive integer, got ${initialBudget}`,
     );
-  // The stagnation window: the residual must have fallen over the last half
-  // of the first budget, at least 2 and at most 100 iterations, to count as
-  // still descending; a shorter one mistakes CG's non-monotone residual for a
-  // stall.
+  // The stagnation window (inherited): half the first budget, between 2 and 100
+  // iterations.
   const window = Math.min(100, Math.max(2, Math.floor(initialBudget / 2)));
   let limit = initialBudget;
   let budget = initialBudget;

@@ -3,10 +3,9 @@
 
 //! The mixed solid + shell solve (solid tets and Kirchhoff shell facets in one
 //! system, joined by couplings): moment transfer through distributing and
-//! relaxed-MPC couplings, the shell-footprint transition under rigid and
-//! affine motion, prescribed drives through a coupling, the seam-order
-//! independence of KOF-212, per-tet solid materials, and the conditions the
-//! solve refuses.
+//! relaxed-MPC couplings, the shell-footprint transition under rigid and affine
+//! motion, prescribed drives through a coupling, the seam-order independence of
+//! KOF-212, per-tet solid materials, and the conditions the solve refuses.
 
 #![allow(
     clippy::expect_used,
@@ -240,8 +239,8 @@ impl Mixed {
 }
 
 /// A cantilevered shell strip L × b in the z = 0 plane whose root nodes are
-/// each coupled to three fixed anchor nodes. The anchors are corners of one
-/// tet with a clamped apex, which carries the solid domain.
+/// each coupled to three fixed anchor nodes. The anchors are corners of one tet
+/// with a clamped apex, which carries the solid domain.
 const STRIP_L: f64 = 2.0;
 const STRIP_B: f64 = 0.3;
 const STRIP_T: f64 = 0.01;
@@ -330,8 +329,8 @@ fn root_coupled_cantilever(kind: CouplingKind) -> Strip {
 
 #[test]
 fn distributing_coupling_transfers_the_root_moment() {
-    // A hinge would be off by an order of magnitude; 6 % leaves room for the
-    // coupling's local flexibility while still telling the two apart.
+    // A hinge would be off by an order of magnitude; the 6 % bound is
+    // inherited.
     let strip = root_coupled_cantilever(CouplingKind::Distributing);
     for preconditioner in preconditioners() {
         let solved = strip
@@ -366,8 +365,8 @@ fn relaxed_mpc_clamps_the_root_for_both_relaxations() {
 
 #[test]
 fn prescribed_anchor_drive_moves_the_shell_rigidly() {
-    // No load, anchors driven
-    // uz = δ; the RBE3 root follows, and the whole strip rides along.
+    // No load, anchors driven uz = δ; the RBE3 root follows, and the whole
+    // strip rides along.
     let delta = 1.0e-3;
     let mut strip = strip_on_anchors([20, 4]);
     strip.couple_root(CouplingKind::Distributing);
@@ -433,10 +432,10 @@ fn footprint_motion(motion: usize, position: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (translation, theta)
 }
 
-/// Shell facet (0, 1, 2) and solid
-/// node 3 at (1, 1, 0), whose translations follow the shell edge 0–1 at its
-/// midpoint with Kirchhoff section kinematics. Node 3 is a corner of a tet
-/// whose other corners are driven with the same motion.
+/// Shell facet (0, 1, 2) and solid node 3 at (1, 1, 0), whose translations
+/// follow the shell edge 0–1 at its midpoint with Kirchhoff section kinematics.
+/// Node 3 is a corner of a tet whose other corners are driven with the same
+/// motion.
 #[test]
 fn shell_footprint_follows_rigid_and_affine_motion() {
     let mut model = Mixed::default();
@@ -496,12 +495,11 @@ fn spaced(size: f64, cells: usize) -> Vec<f64> {
         .collect()
 }
 
-/// A solid block [0, 60]×[0, 40]×[0, 6]
-/// cantilevered in its own plane, with a shell wall hanging below it on the
-/// mid-surface y = 20, tied by relaxed MPCs to solid footprint nodes at
-/// y = 19 and 21 — equidistant from the shell node. `order` lists the y − t/2
-/// node first (0), the y + t/2 node first (1), or alternates (2). Returns the
-/// peak shell von Mises.
+/// A solid block [0, 60]×[0, 40]×[0, 6] cantilevered in its own plane, with a
+/// shell wall hanging below it on the mid-surface y = 20, tied by relaxed MPCs
+/// to solid footprint nodes at y = 19 and 21 — equidistant from the shell node.
+/// `order` lists the y − t/2 node first (0), the y + t/2 node first (1), or
+/// alternates (2). Returns the peak shell von Mises.
 fn seam_peak(order: usize) -> f64 {
     const WIDTH: f64 = 40.0;
     const WALL_T: f64 = 2.0;

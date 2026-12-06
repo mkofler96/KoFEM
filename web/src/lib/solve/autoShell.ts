@@ -632,13 +632,13 @@ export function prepareAutoCoupledSolve(
     isRefPoint,
   );
   // A clamped or DRIVEN shell rim can sit next to the retained base solid; the
-  // proximity detector would otherwise couple the very nodes the user constrained
-  // (a constrained coupling-dependent node has two constraints on one DOF,
-  // which the solve refuses, #377/KOF-210). The
-  // BC wins, for a prescribed displacement exactly as for a clamp.
-  // The declared surface-to-point couplings ride on the same pool mapping as the
-  // BCs: a coupled node whose thin wall was idealised away resolves to the
-  // mid-surface node that replaced it, which is where its stiffness now lives.
+  // proximity detector would otherwise couple the very nodes the user
+  // constrained (a constrained coupling-dependent node has two constraints on
+  // one DOF, which the solve refuses, #377/KOF-210). The BC wins, for a
+  // prescribed displacement exactly as for a clamp. The declared
+  // surface-to-point couplings ride on the same pool mapping as the BCs: a
+  // coupled node whose thin wall was idealised away resolves to the mid-surface
+  // node that replaced it, which is where its stiffness now lives.
   const coupling = concatCouplings(
     dropCouplingsOnFixedNodes(model.coupling, [
       ...dirichlet.fixed_dofs,
@@ -776,14 +776,14 @@ export interface PureShellSolve {
 // A thin single body (or an assembly where EVERY body is marked Shell) has no
 // solid domain to couple to, so prepareAutoCoupledSolve bails. Idealise its
 // thin walls to a mid-surface shell mesh and solve it directly with the
-// Kirchhoff shell solve — the auto counterpart of the explicit
-// CTRIA3 shell path. BCs, loads and results map onto the collapsed mid-surface
-// by nearest node, exactly as the coupled path maps the shelled body. Throws
-// when a solid body is present (prepareAutoCoupledSolve takes those, so the
-// Shell body touches none of them), when the model cannot be idealised, when
-// a body is marked Shell but carries no detectable thin wall — so the choice
-// is never silently ignored — and when the model has a tie, which the shell
-// solver cannot apply.
+// Kirchhoff shell solve — the auto counterpart of the explicit CTRIA3 shell
+// path. BCs, loads and results map onto the collapsed mid-surface by nearest
+// node, exactly as the coupled path maps the shelled body. Throws when a solid
+// body is present (prepareAutoCoupledSolve takes those, so the Shell body
+// touches none of them), when the model cannot be idealised, when a body is
+// marked Shell but carries no detectable thin wall — so the choice is never
+// silently ignored — and when the model has a tie, which the shell solver
+// cannot apply.
 export function preparePureShellSolve(
   payload: VolumeSolveModel,
   shellBodyIds: Set<number>,

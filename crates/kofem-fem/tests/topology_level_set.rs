@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The reaction–diffusion level-set optimizer: the exact tet volume
-//! fraction of {φ > 0}, the MBB half-beam (volume, convergence, a crisp
-//! design, compliance against SIMP), the returned level set, passive regions,
-//! streaming, determinism and input validation.
+//! The reaction–diffusion level-set optimizer: the exact tet volume fraction of
+//! {φ > 0}, the MBB half-beam (volume, convergence, a crisp design, compliance
+//! against SIMP), the returned level set, passive regions, streaming,
+//! determinism and input validation.
 
 #![allow(
     clippy::expect_used,

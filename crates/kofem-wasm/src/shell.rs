@@ -69,10 +69,10 @@ impl ShellModel {
         nnz
     }
 
-    /// Set up K·u = f with the given DOFs (6·vertex + component, component
-    /// 0..5 = u, v, w, θx, θy, θz) prescribed, as a run the caller advances in
-    /// steps. `forces` holds forces and moments, 6 per vertex. The run stops
-    /// on the force residual ‖f − K·u‖/‖f‖ ≤ `relative_tolerance`.
+    /// Set up K·u = f with the given DOFs (6·vertex + component, component 0..5
+    /// = u, v, w, θx, θy, θz) prescribed, as a run the caller advances in
+    /// steps. `forces` holds forces and moments, 6 per vertex. The run stops on
+    /// the force residual ‖f − K·u‖/‖f‖ ≤ `relative_tolerance`.
     ///
     /// # Errors
     /// Missing assembly, malformed constraints or forces, a DOF constrained to

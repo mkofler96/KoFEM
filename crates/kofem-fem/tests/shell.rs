@@ -3,8 +3,7 @@
 
 //! The Kirchhoff shell (OPT + DKT) against closed-form references (plate
 //! deflections, a bimaterial strip, prescribed displacements), plus membrane
-//! and bending patch tests and rigid-body motion on distorted,
-//! tilted meshes.
+//! and bending patch tests and rigid-body motion on distorted, tilted meshes.
 
 #![allow(
     clippy::expect_used,
@@ -21,8 +20,8 @@ use kofem_fem::{
     IcPreconditioner, Isotropic, ShellMesh, ShellSolution, ShellSurface, StoppingRule,
 };
 
-/// A force residual ‖r‖/‖f‖ < 1e-10: tight enough that the algebraic error is
-/// far below every tolerance checked.
+/// The shell solve's stopping rule, ‖r‖/‖f‖ < 1e-10
+/// (`web/src/lib/solve/shellRust.ts`).
 const SETTINGS: CgSettings = CgSettings {
     relative_tolerance: 1e-10,
     max_iterations: 100_000,
@@ -42,8 +41,8 @@ struct Model {
 }
 
 impl Model {
-    /// [0, a]×[0, b] in the z = 0 plane, nx × ny cells of two triangles,
-    /// node (i, j) = i·(ny + 1) + j.
+    /// [0, a]×[0, b] in the z = 0 plane, nx × ny cells of two triangles, node
+    /// (i, j) = i·(ny + 1) + j.
     fn grid(size: [f64; 2], cells: [usize; 2], thickness: f64, material: Isotropic) -> Self {
         let [nx, ny] = cells;
         let mut vertices = Vec::new();
@@ -908,8 +907,8 @@ fn the_shell_solve_preconditions_with_incomplete_cholesky() {
 
 const BIMATERIAL: (f64, f64) = (210e9, 70e9);
 
-/// A strip of two materials, ν = 0, split across the length (`series`) or
-/// along it.
+/// A strip of two materials, ν = 0, split across the length (`series`) or along
+/// it.
 fn bimaterial_strip(series: bool) -> Model {
     let (length, width, thickness, ..) = STRIP;
     let (steel, aluminium) = BIMATERIAL;
