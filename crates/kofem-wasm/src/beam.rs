@@ -6,7 +6,7 @@
 use kofem_fem::beam::{
     assemble_beam_stiffness, beam_constraints, BeamMesh, BeamSection, SecondMoments, BEAM_NODE_DOFS,
 };
-use kofem_fem::{narrow_to_translations, prepare_ic_static};
+use kofem_fem::{narrow_to_translations, prepare_ic_static, CgSettings, StoppingRule};
 use wasm_bindgen::prelude::*;
 
 use crate::stiffness::Stiffness;
@@ -167,4 +167,80 @@ pub fn beam_ends(vertices: &[f64], elements: &[u32]) -> Result<Vec<f64>, JsError
             [end.vertex as f64, along_x, along_y, along_z]
         })
         .collect())
+}
+
+/// Conjugate-gradient settings of the section's warping and shear-function
+/// solves: a section mesh has a few thousand nodes at most, so a tight
+/// tolerance costs little.
+const SECTION_SETTINGS: CgSettings = CgSettings {
+    relative_tolerance: 1e-12,
+    max_iterations: 100_000,
+    stopping: StoppingRule::ResidualNorm,
+};
+
+/// Values per section returned by [`beam_face_section`].
+const FACE_SECTION_STRIDE: usize = 13;
+
+/// The section of a beam along the unit `axis` from the triangle mesh of its
+/// CAD end face (`vertices` x,y,z each, `triangles` three vertex indices
+/// each), for Poisson's ratio `poisson` (KOF-552): thirteen values, the
+/// seven a section takes in `MixedModel.addBeams` (A, Iy, Iz, Iyz, J and the
+/// shear areas along principal axes 1 and 2), then the section's y axis and
+/// its centroid, x,y,z each.
+///
+/// # Errors
+/// As `kofem_fem::beam::beam_face_section`.
+#[wasm_bindgen(js_name = beamFaceSection)]
+pub fn beam_face_section(
+    vertices: &[f64],
+    triangles: &[u32],
+    axis: &[f64],
+    poisson: f64,
+) -> Result<Vec<f64>, JsError> {
+    let axis: [f64; 3] = axis.try_into().map_err(|_| {
+        JsError::new(&format!(
+            "beamFaceSection: the axis has {} values, expected x,y,z",
+            axis.len()
+        ))
+    })?;
+    let face =
+        kofem_fem::beam::beam_face_section(vertices, triangles, axis, poisson, SECTION_SETTINGS)
+            .map_err(|error| to_js(&error))?;
+    let properties = face.properties();
+    let moments = properties.second_moments;
+    let mut out = Vec::with_capacity(FACE_SECTION_STRIDE);
+    out.extend([
+        properties.area,
+        moments.iy,
+        moments.iz,
+        moments.iyz,
+        properties.torsion_constant,
+        properties.shear_areas.along_1,
+        properties.shear_areas.along_2,
+    ]);
+    out.extend(face.section_y());
+    out.extend(face.centroid());
+    Ok(out)
+}
+
+/// The nodes of a beam axis from `start` to `end` (x,y,z each), split into
+/// the fewest equal elements no longer than `max_size` mm, ends included:
+/// x,y,z per node.
+///
+/// # Errors
+/// Malformed points, an axis of no length or a size that is not positive.
+#[wasm_bindgen(js_name = beamAxisPoints)]
+pub fn beam_axis_points(start: &[f64], end: &[f64], max_size: f64) -> Result<Vec<f64>, JsError> {
+    let point = |values: &[f64], name: &str| -> Result<[f64; 3], JsError> {
+        values.try_into().map_err(|_| {
+            JsError::new(&format!(
+                "beamAxisPoints: {name} has {} values, expected x,y,z",
+                values.len()
+            ))
+        })
+    };
+    let points =
+        kofem_fem::beam::beam_axis_points(point(start, "start")?, point(end, "end")?, max_size)
+            .map_err(|error| to_js(&error))?;
+    Ok(points.into_iter().flatten().collect())
 }
