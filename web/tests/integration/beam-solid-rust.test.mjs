@@ -323,33 +323,3 @@ test("a beam end off the centroid of the solid face is refused", async () => {
   model.loads = [{ nodeId: beamNodes.at(-1), dof: 1, value: 100 }];
   await expect(solve(model)).rejects.toThrow(/off the beam axis/);
 });
-
-test("the Rust mixed model refuses beams beside shell facets", () => {
-  const vertices = Float64Array.from([
-    0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0,
-  ]);
-  const model = new fem.MixedModel(
-    vertices,
-    Uint32Array.from([0, 1, 2, 3]),
-    Uint32Array.from([0]),
-    Float64Array.from([210_000, 0.3]),
-    Uint32Array.from([0, 1, 2]),
-    Float64Array.from([1]),
-    Uint32Array.from([0]),
-    Float64Array.from([210_000, 0.3]),
-  );
-  try {
-    expect(() =>
-      model.addBeams(
-        Uint32Array.from([1, 4]),
-        Float64Array.from([0, 1, 0]),
-        Float64Array.from([100, 833, 833, 0, 1406, 83, 83]),
-        Uint32Array.from([0]),
-        Uint32Array.from([0]),
-        Float64Array.from([210_000, 0.3]),
-      ),
-    ).toThrow(/beam joined to a shell is not modelled/);
-  } finally {
-    model.free();
-  }
-});

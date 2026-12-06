@@ -2,19 +2,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Browser bindings for the mixed solid + shell solve
-//! (`kofem_fem::prepare_mixed_static`): linear tets and Kirchhoff shell facets
-//! over one node pool, joined by couplings — the engine's `solve_coupled`.
-//! The same model takes beam elements instead of shell facets
-//! (`kofem_fem::prepare_beam_solid_static`), each beam end joined to a solid
-//! face by a distributing coupling from its end node.
+//! (`kofem_fem::prepare_mixed_static`): linear or quadratic tets and Kirchhoff
+//! shell facets over one node pool, joined by couplings — the engine's
+//! `solve_coupled`. The same model takes beam elements beside or instead of
+//! shell facets (`kofem_fem::prepare_shell_beam_solid_static`,
+//! `kofem_fem::prepare_beam_solid_static`), each beam end joined to a solid
+//! face or to shell facets by a distributing coupling from its end node.
 
 use kofem_fem::beam::{assemble_beam_stiffness, BeamMesh};
 use kofem_fem::shell::SHELL_NODE_DOFS;
 use kofem_fem::{
-    assemble_shell_stiffness, assemble_stiffness, corner_stress_tensors, prepare_beam_solid_static,
-    prepare_mixed_static, shell_corner_stress_tensors, shell_von_mises, summarize_reactions,
-    von_mises, AmgSettings, AppliedPreconditioner, BeamPart, CsrMatrix, MixedPreconditioner,
-    PcgRun, PreconditionerChoice, PreparedMixed, ShellMesh, ShellPart, StoppingRule, TetMesh,
+    assemble_shell_stiffness, assemble_stiffness, corner_stress_tensors, fold_onto_vertices,
+    load_on_held_nodes, prepare_beam_solid_static, prepare_mixed_static,
+    prepare_shell_beam_solid_static, shell_corner_stress_tensors, shell_von_mises,
+    summarize_reactions, von_mises, AmgSettings, AppliedPreconditioner, BeamPart, CsrMatrix,
+    ElementOrder, MixedPreconditioner, PcgRun, PreconditionerChoice, PreparedMixed, ShellMesh,
+    ShellPart, StoppingRule, TetMesh,
 };
 use wasm_bindgen::prelude::*;
 
@@ -25,51 +28,63 @@ use crate::{
     RunOutput, SolveRun,
 };
 
-/// A validated mixed model: linear tets and, when there are any, Kirchhoff
-/// shell facets (OPT drilling membrane + DKT bending) or two-node Timoshenko
-/// beams over the same vertices.
+/// A validated mixed model: linear or quadratic tets and, when there are
+/// any, Kirchhoff shell facets (OPT drilling membrane + DKT bending) and
+/// two-node Timoshenko beams over the same nodes. A beam joins a shell
+/// through a coupling, never at a shared node.
 #[wasm_bindgen]
 pub struct MixedModel {
     pub(crate) solid: TetMesh,
-    rotating: Rotating,
+    shell: Option<ShellMesh>,
+    beam: Option<BeamMesh>,
     solid_stiffness: Option<CsrMatrix>,
-    /// The shell or beam stiffness (6 per vertex).
-    rotating_stiffness: Option<CsrMatrix>,
-}
-
-/// The six-DOF elements beside the tets: none, shell facets or beams — a
-/// beam joined to a shell is not modelled.
-enum Rotating {
-    None,
-    Shell(ShellMesh),
-    Beam(BeamMesh),
+    /// The shell and the beam stiffness (6 per node), once assembled.
+    shell_stiffness: Option<CsrMatrix>,
+    beam_stiffness: Option<CsrMatrix>,
 }
 
 impl MixedModel {
     /// The shell facets, if the model has any.
     pub(crate) fn shell(&self) -> Option<&ShellMesh> {
-        match &self.rotating {
-            Rotating::Shell(mesh) => Some(mesh),
-            Rotating::None | Rotating::Beam(_) => None,
-        }
+        self.shell.as_ref()
     }
 
     /// Whether the model has beams.
     pub(crate) fn has_beams(&self) -> bool {
-        matches!(self.rotating, Rotating::Beam(_))
+        self.beam.is_some()
+    }
+
+    fn assembled(&self) -> Result<&CsrMatrix, JsError> {
+        self.solid_stiffness
+            .as_ref()
+            .ok_or_else(|| JsError::new("assemble() must be called first"))
+    }
+}
+
+/// The element order a caller names: 1 linear, 2 quadratic.
+fn element_order(order: u8) -> Result<ElementOrder, JsError> {
+    match order {
+        1 => Ok(ElementOrder::Linear),
+        2 => Ok(ElementOrder::Quadratic),
+        other => Err(JsError::new(&format!(
+            "element order {other}: expected 1 (linear) or 2 (quadratic)"
+        ))),
     }
 }
 
 #[wasm_bindgen]
 impl MixedModel {
     /// `vertices`: x,y,z per vertex, shared by both domains. `tets`: four
-    /// vertex indices per linear tet, `material_of_tet` an index into
-    /// `solid_materials` ((E, ν) pairs). `triangles`: three vertex indices
-    /// per shell facet (may be empty), with one thickness and one index into
-    /// `shell_materials` each.
+    /// vertex indices per tet, `material_of_tet` an index into
+    /// `solid_materials` ((E, ν) pairs), `element_order` 1 (linear) or 2
+    /// (quadratic: one node per tet edge added after the vertices, see
+    /// `nodeCount`). `triangles`: three vertex indices per shell facet (may
+    /// be empty), with one thickness and one index into `shell_materials`
+    /// each.
     ///
     /// # Errors
-    /// The first malformed array, index, element, thickness or material.
+    /// The first malformed array, index, element, thickness, material or
+    /// order.
     #[wasm_bindgen(constructor)]
     #[allow(
         clippy::too_many_arguments,
@@ -84,13 +99,16 @@ impl MixedModel {
         thicknesses: &[f64],
         material_of_triangle: &[u32],
         shell_materials: &[f64],
+        element_order_code: u8,
     ) -> Result<MixedModel, JsError> {
+        let order = element_order(element_order_code)?;
         let solid = TetMesh::new(
             vertices,
             tets,
             material_of_tet,
             parse_materials(solid_materials)?,
         )
+        .and_then(|mesh| mesh.with_order(order))
         .map_err(|error| to_js(&error))?;
         let shell = if triangles.is_empty() {
             if !thicknesses.is_empty() || !material_of_triangle.is_empty() {
@@ -100,11 +118,14 @@ impl MixedModel {
                     material_of_triangle.len()
                 )));
             }
-            Rotating::None
+            None
         } else {
-            Rotating::Shell(
+            // Over the solid mesh's nodes: on a quadratic mesh its edge
+            // nodes follow the vertices, and no facet uses them.
+            let nodes = solid.node_coordinates().as_flattened().to_vec();
+            Some(
                 ShellMesh::new(
-                    vertices,
+                    &nodes,
                     triangles,
                     thicknesses,
                     material_of_triangle,
@@ -115,9 +136,11 @@ impl MixedModel {
         };
         Ok(MixedModel {
             solid,
-            rotating: shell,
+            shell,
+            beam: None,
             solid_stiffness: None,
-            rotating_stiffness: None,
+            shell_stiffness: None,
+            beam_stiffness: None,
         })
     }
 
@@ -128,11 +151,11 @@ impl MixedModel {
     /// 1 and 2), `section_of_element` and `material_of_element` indices into
     /// `sections` and `materials` ((E, ν) pairs). A beam end joins a solid
     /// face through a distributing coupling over the face whose reference
-    /// node is the end node. Call before `assemble`.
+    /// node is the end node; one joins shell facets the same way, over the
+    /// facets' nodes. Call before `assemble`.
     ///
     /// # Errors
-    /// A model with shell facets (a beam joined to a shell is not modelled),
-    /// beams added twice, or the first malformed array, index, element,
+    /// Beams added twice, or the first malformed array, index, element,
     /// section or material.
     #[wasm_bindgen(js_name = addBeams)]
     pub fn add_beams(
@@ -144,17 +167,8 @@ impl MixedModel {
         material_of_element: &[u32],
         materials: &[f64],
     ) -> Result<(), JsError> {
-        match self.rotating {
-            Rotating::Shell(_) => {
-                return Err(JsError::new(
-                    "beams cannot join a model with shell facets: a beam joined to a shell is \
-                     not modelled",
-                ))
-            }
-            Rotating::Beam(_) => {
-                return Err(JsError::new("the model's beams were added already"));
-            }
-            Rotating::None => {}
+        if self.beam.is_some() {
+            return Err(JsError::new("the model's beams were added already"));
         }
         let vertices = self.solid.node_coordinates().as_flattened().to_vec();
         let mesh = BeamMesh::new(
@@ -167,17 +181,18 @@ impl MixedModel {
             parse_materials(materials)?,
         )
         .map_err(|error| to_js(&error))?;
-        self.rotating = Rotating::Beam(mesh);
+        self.beam = Some(mesh);
         self.solid_stiffness = None;
-        self.rotating_stiffness = None;
+        self.shell_stiffness = None;
+        self.beam_stiffness = None;
         Ok(())
     }
 
-    /// Six DOFs per vertex: u, v, w, θx, θy, θz.
+    /// Six DOFs per node: u, v, w, θx, θy, θz.
     #[wasm_bindgen(getter, js_name = dofCount)]
     #[must_use]
     pub fn dof_count(&self) -> usize {
-        SHELL_NODE_DOFS * self.solid.vertex_count()
+        SHELL_NODE_DOFS * self.solid.node_count()
     }
 
     #[wasm_bindgen(getter, js_name = vertexCount)]
@@ -186,29 +201,43 @@ impl MixedModel {
         self.solid.vertex_count()
     }
 
-    /// Assemble the solid and the shell or beam stiffness matrices; returns
-    /// their total non-zero count.
+    /// The nodes: the vertices, then on a quadratic mesh one per tet edge.
+    #[wasm_bindgen(getter, js_name = nodeCount)]
+    #[must_use]
+    pub fn node_count(&self) -> usize {
+        self.solid.node_count()
+    }
+
+    /// x,y,z of every node, vertices first.
+    #[wasm_bindgen(js_name = nodeCoordinates)]
+    #[must_use]
+    pub fn node_coordinates(&self) -> Vec<f64> {
+        self.solid.node_coordinates().as_flattened().to_vec()
+    }
+
+    /// Assemble the solid, shell and beam stiffness matrices; returns their
+    /// total non-zero count.
     pub fn assemble(&mut self) -> usize {
         let solid = assemble_stiffness(&self.solid);
-        let rotating = match &self.rotating {
-            Rotating::Shell(mesh) => Some(assemble_shell_stiffness(mesh)),
-            Rotating::Beam(mesh) => Some(assemble_beam_stiffness(mesh)),
-            Rotating::None => None,
-        };
-        let nnz = solid.nnz() + rotating.as_ref().map_or(0, CsrMatrix::nnz);
+        let shell = self.shell.as_ref().map(assemble_shell_stiffness);
+        let beam = self.beam.as_ref().map(assemble_beam_stiffness);
+        let nnz = solid.nnz()
+            + shell.as_ref().map_or(0, CsrMatrix::nnz)
+            + beam.as_ref().map_or(0, CsrMatrix::nnz);
         self.solid_stiffness = Some(solid);
-        self.rotating_stiffness = rotating;
+        self.shell_stiffness = shell;
+        self.beam_stiffness = beam;
         nnz
     }
 
     /// Set up one load case as a run the caller advances in steps. DOFs are
-    /// 6·vertex + component; `forces` holds forces and moments, 6 per
-    /// vertex. A rotation is fixed, prescribed or loaded on a shell or beam
+    /// 6·node + component; `forces` holds forces and moments, 6 per
+    /// node. A rotation is fixed, prescribed or loaded on a shell or beam
     /// node or a coupling reference point only. `preconditioner`: `"amg"`
     /// (smoothed-aggregation multigrid), `"incomplete-cholesky"` (IC(0), the
     /// engine's choice, with symmetric Gauss–Seidel if it cannot factor) or
     /// `"gauss-seidel"`. The run stops on ‖f − K·u‖/‖f‖ ≤
-    /// `relative_tolerance`; its solution has all six DOFs per vertex.
+    /// `relative_tolerance`; its solution has all six DOFs per node.
     ///
     /// # Errors
     /// Missing assembly, an unknown preconditioner, malformed couplings,
@@ -224,10 +253,7 @@ impl MixedModel {
         relative_tolerance: f64,
         preconditioner: &str,
     ) -> Result<SolveRun, JsError> {
-        let solid_stiffness = self
-            .solid_stiffness
-            .as_ref()
-            .ok_or_else(|| JsError::new("assemble() must be called before startSolve()"))?;
+        let solid_stiffness = self.assembled()?;
         let choice = match preconditioner {
             "amg" => MixedPreconditioner::Choice(PreconditionerChoice::SmoothedAggregation(
                 AmgSettings::default(),
@@ -243,43 +269,44 @@ impl MixedModel {
                 )))
             }
         };
-        let assembled = || {
-            self.rotating_stiffness
-                .as_ref()
-                .ok_or_else(|| JsError::new("assemble() must be called before startSolve()"))
+        let shell = match (&self.shell, &self.shell_stiffness) {
+            (Some(mesh), Some(stiffness)) => Some(ShellPart { mesh, stiffness }),
+            (None, _) => None,
+            (Some(_), None) => return Err(JsError::new("assemble() must be called first")),
         };
-        let prepared = match &self.rotating {
-            Rotating::None => prepare_mixed_static(
-                &self.solid,
+        let beam = match (&self.beam, &self.beam_stiffness) {
+            (Some(mesh), Some(stiffness)) => Some(BeamPart { mesh, stiffness }),
+            (None, _) => None,
+            (Some(_), None) => return Err(JsError::new("assemble() must be called first")),
+        };
+        let (solid, couplings) = (&self.solid, &couplings.couplings);
+        let prepared = match (shell, beam) {
+            (shell, None) => prepare_mixed_static(
+                solid,
                 solid_stiffness,
-                None,
-                &couplings.couplings,
+                shell,
+                couplings,
                 fixed_dofs,
                 fixed_values,
                 forces,
                 choice,
             ),
-            Rotating::Shell(mesh) => prepare_mixed_static(
-                &self.solid,
+            (None, Some(beam)) => prepare_beam_solid_static(
+                solid,
                 solid_stiffness,
-                Some(ShellPart {
-                    mesh,
-                    stiffness: assembled()?,
-                }),
-                &couplings.couplings,
+                beam,
+                couplings,
                 fixed_dofs,
                 fixed_values,
                 forces,
                 choice,
             ),
-            Rotating::Beam(mesh) => prepare_beam_solid_static(
-                &self.solid,
+            (Some(shell), Some(beam)) => prepare_shell_beam_solid_static(
+                solid,
                 solid_stiffness,
-                BeamPart {
-                    mesh,
-                    stiffness: assembled()?,
-                },
-                &couplings.couplings,
+                shell,
+                beam,
+                couplings,
                 fixed_dofs,
                 fixed_values,
                 forces,
@@ -322,8 +349,10 @@ impl MixedModel {
     }
 
     /// The reaction of each support for a solution of this model and the
-    /// `forces` its solve took (6 per vertex), taken through the solve's
-    /// coupling reduction, as `ElasticModel.supportReactions` returns it.
+    /// `forces` its solve took (6 per node), taken through the solve's
+    /// coupling reduction, as `ElasticModel.supportReactions` returns it:
+    /// `owners` six per vertex, a quadratic mesh's edge nodes folded onto the
+    /// vertices.
     ///
     /// # Errors
     /// Missing assembly, a solution that is not this model's, or forces or
@@ -336,27 +365,36 @@ impl MixedModel {
         owners: &[i32],
         supports: usize,
     ) -> Result<Vec<f64>, JsError> {
-        let solid = self
-            .solid_stiffness
-            .as_ref()
-            .ok_or_else(|| JsError::new("assemble() must be called before supportReactions()"))?;
+        let solid = self.assembled()?;
         let reduction = solution.reduction.as_ref().ok_or_else(|| {
             JsError::new("supportReactions() needs the solution of this model's startSolve()")
         })?;
         let reactions = reduction
             .mixed_reactions(
                 solid,
-                self.rotating_stiffness.as_ref(),
+                &[self.shell_stiffness.as_ref(), self.beam_stiffness.as_ref()]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>(),
                 &solution.full_dofs,
                 forces,
             )
             .map_err(|error| to_js(&error))?;
-        summarize_reactions(self.solid.vertices(), &reactions, forces, owners, supports)
-            .map(|summary| flatten_reactions(&summary))
-            .map_err(|error| to_js(&error))
+        // A quadratic mesh's edge nodes fold onto the vertices, as in
+        // ElasticModel.supportReactions; a linear mesh's come back unchanged.
+        let folded = fold_onto_vertices(&self.solid, &reactions).map_err(|error| to_js(&error))?;
+        let loads = fold_onto_vertices(&self.solid, forces).map_err(|error| to_js(&error))?;
+        let mut summary =
+            summarize_reactions(self.solid.vertices(), &folded, &loads, owners, supports)
+                .map_err(|error| to_js(&error))?;
+        // Counted before folding: a free edge node's load is not on a support
+        // because one of its ends is.
+        summary.applied_on_supports =
+            load_on_held_nodes(&self.solid, forces, owners).map_err(|error| to_js(&error))?;
+        Ok(flatten_reactions(&summary))
     }
 
-    /// The three translations per vertex of a solution (6 DOFs per vertex).
+    /// The three translations per node of a solution (6 DOFs per node).
     ///
     /// # Errors
     /// A solution array that does not fit the model.
@@ -371,7 +409,7 @@ impl MixedModel {
     }
 
     /// Von Mises stress of every tet, at its centre, for a solution (6 DOFs
-    /// per vertex).
+    /// per node).
     ///
     /// # Errors
     /// A solution array that does not fit the model.
@@ -382,7 +420,7 @@ impl MixedModel {
     }
 
     /// Von Mises stress of every shell facet for a solution (6 DOFs per
-    /// vertex): the worse of the two surfaces z = ±t/2. Empty without shell
+    /// node): the worse of the two surfaces z = ±t/2. Empty without shell
     /// facets.
     ///
     /// # Errors
@@ -397,7 +435,7 @@ impl MixedModel {
     }
 
     /// The stress tensor of every tet at its four corners for a solution (6
-    /// DOFs per vertex), six values each: σxx, σyy, σzz, τxy, τyz, τzx.
+    /// DOFs per node), six values each: σxx, σyy, σzz, τxy, τyz, τzx.
     ///
     /// # Errors
     /// A solution array that does not fit the model.
@@ -433,7 +471,7 @@ impl MixedModel {
             return Ok(());
         }
         Err(JsError::new(&format!(
-            "the solution has {} values, but the model has {count} DOFs (6 per vertex)",
+            "the solution has {} values, but the model has {count} DOFs (6 per node)",
             dofs.len()
         )))
     }

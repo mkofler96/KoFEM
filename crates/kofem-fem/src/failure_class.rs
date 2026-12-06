@@ -67,9 +67,7 @@ impl FailureClass {
 impl FemError {
     #[must_use]
     pub fn class(&self) -> FailureClass {
-        use FailureClass::{
-            DegenerateElement, Internal, InvalidInput, Numerical, ResourceLimit, UnsupportedModel,
-        };
+        use FailureClass::{DegenerateElement, Internal, InvalidInput, Numerical, ResourceLimit};
         use NumericalReason::{
             InvertedElement, MaterialLimit, NewtonNotConverged, NonFiniteResult, NotConverged,
             SingularMatrix, UnstableTangent,
@@ -91,7 +89,6 @@ impl FemError {
             | Self::DegenerateHex { .. }
             | Self::DegenerateTriangle { .. } => DegenerateElement,
             Self::TooManyNodes { .. } => ResourceLimit,
-            Self::ShellOnQuadraticMesh => UnsupportedModel,
             Self::YoungsModulus { .. }
             | Self::PoissonRatio { .. }
             | Self::EmptyMesh

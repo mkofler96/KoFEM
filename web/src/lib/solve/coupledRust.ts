@@ -277,6 +277,9 @@ export function createMixedModel(
     mesh.thicknesses === undefined ? new Float64Array(0) : mesh.thicknesses,
     triangleCount > 0 ? shell.materialOf : new Uint32Array(0),
     shell.pairs,
+    // Linear tets: routeSolve refuses a quadratic mesh with shells or beams
+    // before it reaches this path.
+    1,
   );
   try {
     const { beams } = mesh;

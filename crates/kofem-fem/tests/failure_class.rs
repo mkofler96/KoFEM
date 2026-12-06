@@ -102,10 +102,6 @@ fn the_model_and_the_app_are_told_apart() {
         FailureClass::ResourceLimit
     );
     assert_eq!(
-        FemError::ShellOnQuadraticMesh.class(),
-        FailureClass::UnsupportedModel
-    );
-    assert_eq!(
         FemError::VertexArrayLength { len: 7 }.class(),
         FailureClass::Internal
     );

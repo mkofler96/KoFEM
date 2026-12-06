@@ -408,12 +408,7 @@ fn the_joint_carries_all_six_section_forces_to_the_clamp() {
         let dofs = hybrid.solve_tip_load(load);
         let reactions = prepared
             .reduction
-            .mixed_reactions(
-                &hybrid.stiffness,
-                Some(&hybrid.beam_stiffness),
-                &dofs,
-                &forces,
-            )
+            .mixed_reactions(&hybrid.stiffness, &[&hybrid.beam_stiffness], &dofs, &forces)
             .expect("reactions");
         // On a quadratic mesh the clamp holds the face's edge nodes too.
         let held = on_plane(hybrid.mesh.node_coordinates(), 0.0);
@@ -485,12 +480,7 @@ fn a_clamp_on_a_beam_end_fixes_all_six_dofs_of_its_end_node() {
     assert!(dofs[DOFS_PER_NODE * tip[0]].abs() > 0.0);
     let reactions = prepared
         .reduction
-        .mixed_reactions(
-            &model.stiffness,
-            Some(&model.beam_stiffness),
-            &dofs,
-            &forces,
-        )
+        .mixed_reactions(&model.stiffness, &[&model.beam_stiffness], &dofs, &forces)
         .expect("reactions");
     // The whole load acts at the tip face's centroid, x = 100.
     assert_balanced(
