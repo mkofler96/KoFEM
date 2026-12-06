@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Element, Material, Property } from "../workers/solverTypes.js";
-import { tr } from "../i18n/useLocale.js";
-import { boundaryChecksMessages } from "../i18n/messages/boundaryChecks.js";
 
 function materialResolver(materials: Material[], properties: Property[]) {
   const propertyById = new Map(
@@ -27,104 +25,90 @@ function materialResolver(materials: Material[], properties: Property[]) {
   };
 }
 
-function singleDomainMaterial(
-  materials: Material[],
-  domain: "solid" | "shell",
-): Material {
-  const distinct = new Map(
-    materials.map((material) => [material.id, material]),
-  );
-  if (distinct.size === 0)
-    throw new Error(`coupled solve: the model has no ${domain} material`);
-  if (distinct.size > 1) {
-    const names = [...distinct.values()]
-      .map((material) => material.name)
-      .join(", ");
-    const text = tr(boundaryChecksMessages);
-    throw new Error(
-      text.oneMaterialPerDomain(
-        domain === "solid" ? text.domainSolid : text.domainShell,
-        distinct.size,
-        names,
-      ),
-    );
-  }
-  return [...distinct.values()][0];
-}
-
 function engineMaterial(material: Material) {
   return { young_modulus: material.young, poisson_ratio: material.poisson };
 }
 
-// The legacy thin-wall path still supplies one material per domain.
-export function coupledMaterials(
-  materials: Material[],
-  properties: Property[],
-  shellBody: number,
-  solidBodyIds: number[],
-) {
-  const resolve = materialResolver(materials, properties);
-  const shell = singleDomainMaterial(
-    [resolve(shellBody, "coupled shell")],
-    "shell",
-  );
-  const solid = singleDomainMaterial(
-    solidBodyIds.map((id) => resolve(id, "coupled solid")),
-    "solid",
-  );
-  return { solid: engineMaterial(solid), shell: engineMaterial(shell) };
+// One domain of a coupled model: the body (property id) of each of its
+// elements, in the order the solve takes them, and how an error names the
+// element at an index.
+export interface DomainBodies {
+  bodies: readonly number[];
+  describe: (index: number) => string;
 }
 
 // The distinct materials a domain's elements use (in first-use order) plus one
 // 1-based index into them per element — the engine's attributes contract.
 function domainMaterials(
-  elements: Element[],
+  domain: DomainBodies,
   resolve: (propertyId: number, context: string) => Material,
-  context: string,
 ) {
   const order: Material[] = [];
   const indexById = new Map<number, number>();
-  const attributes = elements.map((element) => {
-    const material = resolve(
-      element.propertyId,
-      `${context} element ${element.id}`,
-    );
-    let index = indexById.get(material.id);
-    if (index === undefined) {
-      index = order.push(material);
-      indexById.set(material.id, index);
+  const attributes = domain.bodies.map((body, index) => {
+    const material = resolve(body, domain.describe(index));
+    let known = indexById.get(material.id);
+    if (known === undefined) {
+      known = order.push(material);
+      indexById.set(material.id, known);
     }
-    return index;
+    return known;
   });
   return { order, attributes };
 }
 
-// Explicit mixed models select materials with 1-based attributes: one per tet
-// into `mat.solid` and one per shell facet into `mat.shell`, so each body keeps
-// its own material in both domains. Pure-solid RBE2/RBE3 models have no shell
-// facets, so the engine's unused shell material comes from the solid.
+// A coupled model selects materials with 1-based attributes: one per tet into
+// `mat.solid` and one per shell facet into `mat.shell`, so each body keeps its
+// own material in both domains. A model without shell facets (pure-solid
+// RBE2/RBE3 couplings, beams) has no shell material to select, so the unused
+// `mat.shell` repeats the first solid material.
+export function coupledDomainMaterials(
+  materials: Material[],
+  properties: Property[],
+  solid: DomainBodies,
+  shell: DomainBodies,
+  context: string,
+) {
+  const resolve = materialResolver(materials, properties);
+  if (solid.bodies.length === 0)
+    throw new Error(`${context}: the model has no solid element`);
+  const solidMaterials = domainMaterials(solid, resolve);
+  const shellMaterials = domainMaterials(shell, resolve);
+  return {
+    mat: {
+      solid: solidMaterials.order.map(engineMaterial),
+      shell:
+        shell.bodies.length === 0
+          ? [engineMaterial(solidMaterials.order[0])]
+          : shellMaterials.order.map(engineMaterial),
+    },
+    solidAttributes: solidMaterials.attributes,
+    shellAttributes: shellMaterials.attributes,
+    solidMaterialNames: solidMaterials.order.map((material) => material.name),
+    shellMaterialNames: shellMaterials.order.map((material) => material.name),
+  };
+}
+
+// The bodies of a list of store elements, named by element id in errors.
+function elementBodies(elements: Element[], context: string): DomainBodies {
+  return {
+    bodies: elements.map((element) => element.propertyId),
+    describe: (index) => `${context} element ${elements[index].id}`,
+  };
+}
+
+// The materials of an explicit mixed model: its CTETRA and CTRIA3 elements.
 export function mixedCoupledMaterials(
   materials: Material[],
   properties: Property[],
   shellElements: Element[],
   solidElements: Element[],
 ) {
-  const resolve = materialResolver(materials, properties);
-  if (solidElements.length === 0)
-    throw new Error("mixed solve: the model has no solid element");
-  const solid = domainMaterials(solidElements, resolve, "mixed solve: solid");
-  const shell = domainMaterials(shellElements, resolve, "mixed solve: shell");
-  return {
-    mat: {
-      solid: solid.order.map(engineMaterial),
-      shell:
-        shellElements.length === 0
-          ? [engineMaterial(solid.order[0])]
-          : shell.order.map(engineMaterial),
-    },
-    solidAttributes: solid.attributes,
-    shellAttributes: shell.attributes,
-    solidMaterialNames: solid.order.map((material) => material.name),
-    shellMaterialNames: shell.order.map((material) => material.name),
-  };
+  return coupledDomainMaterials(
+    materials,
+    properties,
+    elementBodies(solidElements, "mixed solve: solid"),
+    elementBodies(shellElements, "mixed solve: shell"),
+    "mixed solve",
+  );
 }

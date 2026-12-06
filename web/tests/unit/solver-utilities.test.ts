@@ -4,7 +4,7 @@
 import { expect, test } from "bun:test";
 import { SpatialGrid, type Point3 } from "../../src/lib/spatialGrid";
 import {
-  coupledMaterials,
+  coupledDomainMaterials,
   mixedCoupledMaterials,
 } from "../../src/lib/coupledMaterials";
 import type {
@@ -92,17 +92,38 @@ const element = (id: number, propertyId: number): Element => ({
   nodeIds: [],
 });
 
-test("legacy domains deduplicate by material id and reject ambiguous materials", () => {
-  expect(coupledMaterials(materials, properties, 20, [10, 30, 10])).toEqual({
-    solid: { young_modulus: 210000, poisson_ratio: 0.3 },
-    shell: { young_modulus: 70000, poisson_ratio: 0.33 },
+// The auto-shell path names its domains by body per pool tet and facet.
+const bodies = (list: number[], what: string) => ({
+  bodies: list,
+  describe: (index: number) => `auto-shell: ${what} ${index}`,
+});
+
+test("auto-shell domains take one material per body", () => {
+  const auto = coupledDomainMaterials(
+    materials,
+    properties,
+    bodies([10, 30, 20, 10], "solid tet"),
+    bodies([20, 20], "shell facet"),
+    "auto-shell",
+  );
+  expect(auto.mat).toEqual({
+    solid: [
+      { young_modulus: 210000, poisson_ratio: 0.3 },
+      { young_modulus: 70000, poisson_ratio: 0.33 },
+    ],
+    shell: [{ young_modulus: 70000, poisson_ratio: 0.33 }],
   });
-  expect(() => coupledMaterials(materials, properties, 20, [10, 20])).toThrow(
-    /solid domain spans 2 distinct materials \(Steel, Aluminium\)/,
-  );
-  expect(() => coupledMaterials(materials, properties, 20, [])).toThrow(
-    /no solid material/,
-  );
+  expect(auto.solidAttributes).toEqual([1, 1, 2, 1]);
+  expect(auto.shellAttributes).toEqual([1, 1]);
+  expect(() =>
+    coupledDomainMaterials(
+      materials,
+      properties,
+      bodies([], "solid tet"),
+      bodies([20], "shell facet"),
+      "auto-shell",
+    ),
+  ).toThrow(/auto-shell: the model has no solid element/);
 });
 
 test("mixed domains preserve per-tet material ordering and the pure-solid coupling path", () => {
@@ -151,12 +172,24 @@ test("mixed domains preserve per-tet material ordering and the pure-solid coupli
 });
 
 test("both material paths name missing properties and material references", () => {
-  expect(() => coupledMaterials(materials, properties, 99, [10])).toThrow(
-    /coupled shell: body 99 has no property/,
-  );
-  expect(() => coupledMaterials(materials, properties, 10, [99])).toThrow(
-    /coupled solid: body 99 has no property/,
-  );
+  expect(() =>
+    coupledDomainMaterials(
+      materials,
+      properties,
+      bodies([10], "solid tet"),
+      bodies([99], "shell facet"),
+      "auto-shell",
+    ),
+  ).toThrow(/auto-shell: shell facet 0: body 99 has no property/);
+  expect(() =>
+    coupledDomainMaterials(
+      materials,
+      properties,
+      bodies([10, 99], "solid tet"),
+      bodies([10], "shell facet"),
+      "auto-shell",
+    ),
+  ).toThrow(/auto-shell: solid tet 1: body 99 has no property/);
   expect(() =>
     mixedCoupledMaterials(
       materials,
@@ -169,9 +202,15 @@ test("both material paths name missing properties and material references", () =
     mixedCoupledMaterials(materials, properties, [], [element(12, 99)]),
   ).toThrow(/solid element 12: body 99 has no property/);
   const broken = [{ id: 10, materialId: 999 }];
-  expect(() => coupledMaterials(materials, broken, 10, [10])).toThrow(
-    /property 10 references material 999, which does not exist/,
-  );
+  expect(() =>
+    coupledDomainMaterials(
+      materials,
+      broken,
+      bodies([10], "solid tet"),
+      bodies([], "shell facet"),
+      "auto-shell",
+    ),
+  ).toThrow(/property 10 references material 999, which does not exist/);
   expect(() =>
     mixedCoupledMaterials(materials, broken, [], [element(1, 10)]),
   ).toThrow(/property 10 references material 999, which does not exist/);
