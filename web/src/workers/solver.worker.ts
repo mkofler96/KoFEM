@@ -608,6 +608,7 @@ type SolveResultFields = {
   displacements: Float64Array;
   vonMises: Float64Array;
   stress: ElementStress;
+  rotations?: Float64Array;
 };
 
 // Each path's reactions are summed in the solve's own numbering, before its
@@ -627,6 +628,7 @@ function postSolveResult(
       displacements: result.displacements,
       vonMises: result.vonMises,
       stress: result.stress,
+      rotations: result.rotations,
       reactions,
       contact,
       plane,
@@ -637,6 +639,7 @@ function postSolveResult(
       ...new Set([
         result.displacements.buffer,
         result.vonMises.buffer,
+        ...(result.rotations ? [result.rotations.buffer] : []),
         ...SHELL_SURFACES.map((s) => result.stress[s].buffer),
         ...(contact
           ? [

@@ -244,3 +244,51 @@ pub fn beam_axis_points(start: &[f64], end: &[f64], max_size: f64) -> Result<Vec
             .map_err(|error| to_js(&error))?;
     Ok(points.into_iter().flatten().collect())
 }
+
+/// Values per vertex returned by [`beam_surface`].
+const SURFACE_STRIDE: usize = 9;
+
+/// A beam region drawn as its own shape (KOF-552): for each of `positions`
+/// (x,y,z per vertex of its CAD shape), nine values, the displacement and
+/// the stress tensor (σxx, σyy, σzz, τxy, τyz, τzx) the beam carries there.
+/// `axis_points`: its axis nodes in order, x,y,z each; `dofs`: six per axis
+/// node; the section mesh as `beamFaceSection` takes it.
+///
+/// # Errors
+/// As `kofem_fem::beam::beam_surface`.
+#[wasm_bindgen(js_name = beamSurface)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a flat-array boundary to JavaScript, one array per input"
+)]
+pub fn beam_surface(
+    axis_points: &[f64],
+    section_vertices: &[f64],
+    section_triangles: &[u32],
+    young: f64,
+    poisson: f64,
+    dofs: &[f64],
+    positions: &[f64],
+    tolerance: f64,
+) -> Result<Vec<f64>, JsError> {
+    let points = kofem_fem::beam::beam_surface(
+        &kofem_fem::beam::BeamSurfaceInput {
+            axis_points,
+            section_vertices,
+            section_triangles,
+            young,
+            poisson,
+            dofs,
+            positions,
+            tolerance,
+        },
+        SECTION_SETTINGS,
+    )
+    .map_err(|error| to_js(&error))?;
+    let mut out = Vec::with_capacity(SURFACE_STRIDE * points.len());
+    for point in points {
+        out.extend(point.displacement);
+        out.extend(point.stress);
+    }
+    Ok(out)
+}

@@ -28,6 +28,7 @@ pub mod section_forces;
 pub mod section_mesh;
 pub mod section_stress;
 pub mod solve;
+pub mod surface_display;
 pub mod surface_stress;
 
 pub use cross_section::{
@@ -44,4 +45,5 @@ pub use solve::{
     assemble_beam_stiffness, beam_constraints, prepare_beam_static, solve_beam_static,
     BeamSolution, BEAM_NODE_DOFS,
 };
+pub use surface_display::{beam_surface, BeamSurfaceInput, SurfaceDisplay};
 pub use surface_stress::{display_volume_shares, BeamRegion, SurfacePoint};

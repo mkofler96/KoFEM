@@ -7,6 +7,7 @@
 // file goes to the browser's downloads. Analytics records that a report was
 // saved, never what it says.
 
+import { beamSurfaces } from "../beamSurface";
 import { useModelStore } from "../../store/modelStore";
 import { reportStats } from "../../wasm/fem/kofem_wasm.js";
 import { loadFemModule } from "../femModule";
@@ -107,6 +108,7 @@ async function captureFigures(
         // The range the viewport draws the plot in: the user's own limits
         // when the plot already showed with them.
         state.legendRange,
+        beamSurfaces(result, state),
       )?.legend;
       if (legend === undefined)
         throw new Error(tr(reportMessages).noContactResult);
@@ -151,6 +153,7 @@ export async function saveReport(): Promise<void> {
         state.shellSurface,
         state.resultAveraging,
         state.legendRange,
+        beamSurfaces(result, state),
       )?.legend ?? null);
   if (legend === null) throw new Error(text.noStress);
   const solved = safetyModel(result.run, state.properties, state.materials);

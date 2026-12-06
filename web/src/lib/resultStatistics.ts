@@ -289,6 +289,8 @@ export function fieldPeakLocation(
     const elementNodes: number[] = [];
     const elementOffsets = [0];
     for (const element of elements) {
+      // A beam's stress lies on its section, not on its axis nodes (KOF-552).
+      if (element.type === "CBEAM") continue;
       elementNodes.push(
         ...indices(text.peakElement(element.id), element.nodeIds),
       );

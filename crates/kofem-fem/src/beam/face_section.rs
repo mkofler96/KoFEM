@@ -58,22 +58,27 @@ fn section_error(reason: String) -> FemError {
     FemError::CrossSection { reason }
 }
 
-/// The section of a beam along the unit `axis`, from the triangle mesh of a
-/// face across it: `vertices` x,y,z each, `triangles` three vertex indices
-/// each, for a material of Poisson's ratio `poisson`.
+/// A face across a beam meshed in the beam's section axes: the quadratic
+/// triangle mesh in (y, z) from `origin`, and the section's y axis in space.
+pub(crate) struct PlanarSection {
+    pub mesh: CrossSectionMesh,
+    pub section_y: [f64; 3],
+    pub section_z: [f64; 3],
+    pub origin: [f64; 3],
+}
+
+/// The face meshed by `triangles` over `vertices` (x,y,z each) in the axes
+/// of a beam along the unit `axis`.
 ///
 /// # Errors
 /// [`FemError::CrossSection`] when `axis` is no unit vector, the
 /// coordinates are not whole points or not finite, or the face does not lie
-/// in one plane across the axis; the errors of [`CrossSectionMesh::new`] and
-/// [`cross_section_properties`].
-pub fn beam_face_section(
+/// in one plane across the axis; the errors of [`CrossSectionMesh::new`].
+pub(crate) fn planar_section(
     vertices: &[f64],
     triangles: &[u32],
     axis: [f64; 3],
-    poisson: f64,
-    settings: CgSettings,
-) -> Result<FaceSection, FemError> {
+) -> Result<PlanarSection, FemError> {
     let length = dot(axis, axis).sqrt();
     if !length.is_finite() || (length - 1.0).abs() > UNIT {
         return Err(section_error(format!(
@@ -111,14 +116,36 @@ pub fn beam_face_section(
              the plane square to it, on a face {size:.3e} mm across"
         )));
     }
-    let mesh = CrossSectionMesh::new(&planar, triangles, ElementOrder::Quadratic)?;
-    let properties = cross_section_properties(&mesh, poisson, settings)?;
+    Ok(PlanarSection {
+        mesh: CrossSectionMesh::new(&planar, triangles, ElementOrder::Quadratic)?,
+        section_y,
+        section_z,
+        origin,
+    })
+}
+
+/// The section of a beam along the unit `axis`, from the triangle mesh of a
+/// face across it: `vertices` x,y,z each, `triangles` three vertex indices
+/// each, for a material of Poisson's ratio `poisson`.
+///
+/// # Errors
+/// As [`planar_section`] and [`cross_section_properties`].
+pub fn beam_face_section(
+    vertices: &[f64],
+    triangles: &[u32],
+    axis: [f64; 3],
+    poisson: f64,
+    settings: CgSettings,
+) -> Result<FaceSection, FemError> {
+    let planar = planar_section(vertices, triangles, axis)?;
+    let properties = cross_section_properties(&planar.mesh, poisson, settings)?;
     let [along_y, along_z] = properties.centroid;
-    let centroid =
-        std::array::from_fn(|k| origin[k] + along_y * section_y[k] + along_z * section_z[k]);
+    let centroid = std::array::from_fn(|k| {
+        planar.origin[k] + along_y * planar.section_y[k] + along_z * planar.section_z[k]
+    });
     Ok(FaceSection {
         properties,
-        section_y,
+        section_y: planar.section_y,
         centroid,
     })
 }

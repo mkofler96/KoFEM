@@ -142,6 +142,7 @@ export interface AnalysisState {
     displacements: Float64Array;
     vonMises?: Float64Array;
     stress?: ElementStress;
+    rotations?: Float64Array;
     contact?: ContactResult | null;
     plane?: PlaneResult | null;
   } | null;
@@ -503,6 +504,10 @@ export function serializeAnalysis(state: AnalysisState): string {
         3,
       ),
     );
+    if (result.rotations)
+      pointData.push(
+        dataArray("Float64", "Rotation", joinTuples(result.rotations, 3), 3),
+      );
   }
 
   const cellData = [
@@ -1073,6 +1078,14 @@ export function parseAnalysisFile(text: string): AnalysisState {
     );
     expectLength(disp.length, 3 * nPoints, "Displacement");
     result = { displacements: new Float64Array(disp) };
+    if (/<DataArray[^>]*Name="Rotation"/.test(text)) {
+      const turns = parseNumbers(
+        dataArrayContent(text, "Rotation"),
+        "Rotation",
+      );
+      expectLength(turns.length, 3 * nPoints, "Rotation");
+      result.rotations = new Float64Array(turns);
+    }
     if (/<DataArray[^>]*Name="VonMises"/.test(text)) {
       const vm = parseNumbers(dataArrayContent(text, "VonMises"), "VonMises");
       expectLength(vm.length, nCells, "VonMises");

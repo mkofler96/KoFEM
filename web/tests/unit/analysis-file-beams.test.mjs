@@ -70,6 +70,18 @@ test("beam elements and a Beam body's axis and section round-trip", () => {
   expect(loaded.properties.at(-1).beamBody).toEqual(BEAM_BODY);
 });
 
+test("the beam nodes' rotations round-trip with the result", () => {
+  const count = withBeam.nodes.length;
+  const rotations = new Float64Array(3 * count).fill(Number.NaN);
+  rotations.set([0.001, -0.002, 0.003, 0.004, 0.005, -0.006], 3 * (count - 2));
+  const solved = {
+    ...withBeam,
+    result: { displacements: new Float64Array(3 * count), rotations },
+  };
+  const loaded = parseAnalysisFile(serializeAnalysis(solved));
+  expect(Array.from(loaded.result.rotations)).toEqual(Array.from(rotations));
+});
+
 test("a Beam body whose section mesh is malformed is refused", () => {
   const broken = {
     ...withBeam,

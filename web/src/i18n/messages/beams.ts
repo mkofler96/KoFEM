@@ -186,13 +186,14 @@ export const beamMessages = defineMessages({
     pt: "Esta análise foi salva sem os números das faces CAD, então o KoFEM não consegue saber onde uma viga encontra as outras regiões. Importe o arquivo CAD de novo para gerar a malha de vigas.",
   },
   solidStressOnly: {
-    en: "Solid regions only: stress in the beams is not shown yet.",
-    de: "Nur Volumenbereiche: Spannungen in den Balken werden noch nicht angezeigt.",
-    fr: "Régions volumiques uniquement : les contraintes dans les poutres ne sont pas encore affichées.",
-    it: "Solo regioni solide: le tensioni nelle travi non sono ancora mostrate.",
-    es: "Solo regiones sólidas: las tensiones en las vigas aún no se muestran.",
-    pt: "Somente regiões sólidas: as tensões nas vigas ainda não são mostradas.",
+    en: "Solid regions only: the beams' stress is in the plot, not in these numbers yet.",
+    de: "Nur Volumenbereiche: Die Spannung der Balken ist im Plot, aber noch nicht in diesen Zahlen.",
+    fr: "Régions volumiques uniquement : la contrainte des poutres figure dans le tracé, pas encore dans ces valeurs.",
+    it: "Solo regioni solide: la tensione delle travi è nel grafico, non ancora in questi valori.",
+    es: "Solo regiones sólidas: la tensión de las vigas está en el gráfico, aún no en estos valores.",
+    pt: "Somente regiões sólidas: a tensão das vigas está no gráfico, ainda não nestes valores.",
   },
+
   sideFacePick: {
     en: "Pick an end face of the beam.",
     de: "Wählen Sie eine Endfläche des Balkens.",

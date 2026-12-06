@@ -28,7 +28,9 @@ import {
 import { meshMeanEdgeLength } from "../../src/lib/meshStatistics.ts";
 import { solveCoupledInRust } from "../../src/lib/solve/coupledRust.ts";
 import { routeSolve } from "../../src/lib/solve/route.ts";
-import { plottedField } from "../../src/lib/resultField.ts";
+import { nodeExtremes, plottedField } from "../../src/lib/resultField.ts";
+import { fieldPeakLocation } from "../../src/lib/resultStatistics.ts";
+import { beamSurfaceValues, beamSurfaces } from "../../src/lib/beamSurface.ts";
 import { DEFAULT_AVERAGING } from "../../src/lib/resultAveraging.ts";
 import { NETGEN_OPTIONS } from "../../src/lib/engineOptions.ts";
 import { TESSELLATION_OPTIONS } from "../support/step-parts.mjs";
@@ -289,6 +291,34 @@ describe("each arm of the split angle bracket set to Beam", () => {
     );
   });
 
+  test("finds the solid's von Mises peak, past the beam axes without a value", () => {
+    const { payload, mapped } = solved;
+    const field = plottedField(
+      mapped,
+      "Von Mises stress",
+      payload.nodes,
+      payload.elements,
+      payload.properties,
+      "top",
+      DEFAULT_AVERAGING,
+    );
+    const peak = fieldPeakLocation(
+      nodeExtremes(field, payload.nodes, payload.elements, "max"),
+      payload.nodes,
+      payload.elements,
+      [],
+      [],
+      [],
+    );
+    const beamNodes = new Set(
+      payload.elements
+        .filter((e) => e.type === "CBEAM")
+        .flatMap((e) => e.nodeIds),
+    );
+    expect(beamNodes.has(peak.nodeId)).toBe(false);
+    expect(peak.value).toBeGreaterThan(0);
+  });
+
   test("plots von Mises on the corner and leaves the beam axes without a value", () => {
     const { payload, mapped } = solved;
     const field = plottedField(
@@ -308,5 +338,79 @@ describe("each arm of the split angle bracket set to Beam", () => {
       for (const value of values)
         expect(Number.isFinite(value)).toBe(element.type !== "CBEAM");
     });
+  });
+
+  // The display tessellation as the store keeps it (setStepSurface).
+  function storeShape(tessellation) {
+    const points = [];
+    for (let v = 0; v < tessellation.vertices.length; v += 3)
+      points.push([
+        tessellation.vertices[v],
+        tessellation.vertices[v + 1],
+        tessellation.vertices[v + 2],
+      ]);
+    const triangles = [];
+    for (let t = 0; t < tessellation.triangles.length; t += 3)
+      triangles.push([
+        tessellation.triangles[t],
+        tessellation.triangles[t + 1],
+        tessellation.triangles[t + 2],
+      ]);
+    return {
+      points,
+      triangles,
+      bodyIds: Array.from(tessellation.triangleBodyIds),
+      faceIds: Array.from(tessellation.triangleFaceIds),
+    };
+  }
+
+  test("draws each arm as its own shape, moving with the beam and stressed by its section forces", () => {
+    const { payload, mapped } = solved;
+    const arms = beamSurfaces(mapped, {
+      nodes: payload.nodes,
+      elements: payload.elements,
+      properties: payload.properties,
+      materials: payload.materials,
+      stepSurface: storeShape(bracket.tessellation),
+    });
+    expect(arms.map((arm) => arm.body).sort()).toEqual(
+      [bracket.clamp.body, bracket.top.body].sort(),
+    );
+    const bottom = arms.find((arm) => arm.body === bracket.clamp.body);
+    const upright = arms.find((arm) => arm.body === bracket.top.body);
+    const vertices = (arm, where) =>
+      Array.from({ length: arm.positions.length / 3 }, (_, v) => v).filter(
+        (v) =>
+          where(
+            arm.positions[3 * v],
+            arm.positions[3 * v + 1],
+            arm.positions[3 * v + 2],
+          ),
+      );
+
+    // The clamped end face does not move.
+    const clamped = vertices(bottom, (x) => near(x, 0));
+    expect(clamped.length).toBeGreaterThan(0);
+    for (const v of clamped)
+      for (let k = 0; k < 3; k++)
+        expect(Math.abs(bottom.displacements[3 * v + k])).toBeLessThan(1e-9);
+
+    // The loaded top face moves with the top end node, turned with it.
+    const topNode = payload.nodes.findIndex(
+      (n) => near(n.x, 95) && near(n.y, 100) && near(n.z, 5),
+    );
+    const topUx = mapped.displacements[3 * topNode];
+    for (const v of vertices(upright, (_x, y) => near(y, 100)))
+      expect(Math.abs(upright.displacements[3 * v] / topUx - 1)).toBeLessThan(
+        0.01,
+      );
+
+    // At the clamp the 100 N push bends the bottom arm by M = 100 N · 95 mm
+    // and compresses it: |σx| = M/W + F/A = 9500/(10³/6) + 100/100 = 58 MPa
+    // at its extreme fibre.
+    const vonMises = beamSurfaceValues(bottom, "Von Mises stress");
+    const atClamp = Math.max(...clamped.map((v) => vonMises[v]));
+    expect(atClamp / 58 - 1).toBeLessThan(0.02);
+    expect(1 - atClamp / 58).toBeLessThan(0.02);
   });
 });

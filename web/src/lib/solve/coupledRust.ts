@@ -385,6 +385,7 @@ export async function solveCoupledInRust(
         const dofs = solution.displacements;
         const result = {
           displacements: Float64Array.from(model.translations(dofs)),
+          rotations: Float64Array.from(model.rotations(dofs)),
           von_mises_tets: Float64Array.from(model.vonMisesTets(dofs)),
           von_mises_tris: Float64Array.from(model.vonMisesTris(dofs)),
           stress_tets: model.stressTensorsTets(dofs),
