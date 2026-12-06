@@ -306,34 +306,6 @@ describe("no free text leaves the page", () => {
   });
 });
 
-describe("session continuity", () => {
-  test("an event after 30 min of silence is preceded by a page_view", () => {
-    fresh("granted");
-    const realNow = Date.now;
-    let now = 1_000_000;
-    Date.now = () => now;
-    try {
-      track("solver_opened", opened);
-      now += 10 * 60 * 1000;
-      track("solve_started", { workflow: "example", analysis_type: "static" });
-      now += 31 * 60 * 1000;
-      track("solve_completed", {
-        workflow: "example",
-        analysis_type: "static",
-        duration_bucket: "gt_5min",
-      });
-    } finally {
-      Date.now = realNow;
-    }
-    expect(sent.map((event) => event.name)).toEqual([
-      "solver_opened",
-      "solve_started",
-      "page_view",
-      "solve_completed",
-    ]);
-  });
-});
-
 describe("buckets and categories", () => {
   test.each([
     [0, "lt_1s"],

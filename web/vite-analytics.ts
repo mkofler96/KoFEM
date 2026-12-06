@@ -145,6 +145,30 @@ export function analyticsSnippet(gaId: string | undefined): string {
           try { localStorage.setItem(KEY, v); } catch (e) {}
         }
 
+        // GA4 ends a session after 30 minutes without a hit, and a session's
+        // landing page is its first page_view. A page left open that long
+        // starts a new session with its next hit: an app event, or the
+        // engagement gtag.js reports when the page is hidden. That hit must
+        // come with a page_view, or the session's landing page reads
+        // "(not set)" (KOF-569).
+        // GA4 help, "About Analytics sessions", "Automatically collected
+        // events" (user_engagement) and "Dimensions and metrics" (Landing page):
+        // https://support.google.com/analytics/answer/9191807
+        // https://support.google.com/analytics/answer/9234069
+        // https://support.google.com/analytics/answer/9143382
+        var SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+        var lastHitAt = 0;
+
+        // gtag.js takes commands only as arguments objects, not arrays.
+        function push() { window.dataLayer.push(arguments); }
+
+        // Called just before a hit leaves the page.
+        function beforeHit() {
+          var now = Date.now();
+          if (now - lastHitAt > SESSION_TIMEOUT_MS) push("event", "page_view");
+          lastHitAt = now;
+        }
+
         function loadGA() {
           window[disableFlag] = false;
           if (window.__kofemGALoaded) return;
@@ -156,7 +180,23 @@ export function analyticsSnippet(gaId: string | undefined): string {
             encodeURIComponent(GA_ID);
           document.head.appendChild(s);
           window.dataLayer = window.dataLayer || [];
-          window.gtag = function () { window.dataLayer.push(arguments); };
+          window.gtag = function () {
+            if (arguments[0] === "event" && arguments[1] !== "page_view")
+              beforeHit();
+            else if (arguments[0] === "event" || arguments[0] === "config")
+              lastHitAt = Date.now();
+            push.apply(null, arguments);
+          };
+          // On the window and in the capture phase, so it runs before the
+          // listener gtag.js adds once it has loaded.
+          window.addEventListener(
+            "visibilitychange",
+            function () {
+              if (document.visibilityState === "hidden" && !window[disableFlag])
+                beforeHit();
+            },
+            true
+          );
           window.gtag("js", new Date());
           // No Google signals or ad personalisation: GA4 then never joins
           // visits to signed-in Google accounts.
