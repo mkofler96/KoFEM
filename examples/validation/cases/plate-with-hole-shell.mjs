@@ -35,7 +35,7 @@
 //     whole plate.
 //
 // Tolerance: 8 %, as before the CAD mid-surface. Kt rises as the mesh is
-// refined with the hole edge at h/8: −1.0 % at 4 mm, −0.2 % at 2 mm, −0.2 %
+// refined with the hole edge at h/8: −1.1 % at 4 mm, −0.3 % at 2 mm, −0.2 %
 // at 1 mm (the CI mesh), +0.4 % at 0.5 mm.
 //
 // References: Kirsch (1898); Howland, Phil. Trans. R. Soc. A 229 (1930) 49–86;
