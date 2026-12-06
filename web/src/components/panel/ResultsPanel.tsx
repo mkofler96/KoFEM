@@ -196,7 +196,7 @@ function HandCheckNote({
         averaging,
       });
       return evaluated.kind === "compare"
-        ? { ...evaluated, quantity: handCheckQuantity(check.quantity) }
+        ? { ...evaluated, quantity: handCheckQuantity(check) }
         : evaluated;
     } catch (err) {
       return {

@@ -96,7 +96,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Deflection at C",
+      quantityKey: "deflectionC",
       probe: {
         kind: "displacement",
         component: 1,

@@ -152,7 +152,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Ux at A",
+      quantityKey: "uxA",
       probe: { kind: "displacement", component: 0, at: [R, 0, 0], unit: "mm" },
       formula: "NAFEMS LE3 target",
       reference: 185,

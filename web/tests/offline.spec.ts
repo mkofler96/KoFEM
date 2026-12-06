@@ -9,7 +9,12 @@ import type { Page, Response } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { APP_PATH, gotoApp } from "./fixtures/app";
 import { DRIVER_RECIPES } from "./fixtures/local-recipes";
-import { buildByHand, probeValue, snapshot } from "./fixtures/recipe";
+import {
+  buildByHand,
+  probeValue,
+  readoutName,
+  snapshot,
+} from "./fixtures/recipe";
 import {
   startReleaseServer,
   type ReleaseServer,
@@ -68,7 +73,7 @@ test("after one visit, the app imports, meshes and solves with the network off @
   const value = probeValue(await snapshot(page), recipe.readout.probe);
   const { reference } = recipe.readout;
   console.log(
-    `[offline] reload ${loadSeconds.toFixed(1)} s; ${recipe.readout.quantity} = ${value} mm ` +
+    `[offline] reload ${loadSeconds.toFixed(1)} s; ${readoutName(recipe.readout)} = ${value} mm ` +
       `(closed form ${reference} mm) — ${Object.entries(report.seconds)
         .map(([stage, s]) => `${stage} ${s.toFixed(1)} s`)
         .join(", ")}`,

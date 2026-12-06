@@ -119,7 +119,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Hoop stress at E",
+      quantityKey: "hoopStressE",
       probe: {
         kind: "stress",
         field: "Max principal stress σ1",

@@ -4,13 +4,13 @@
 // Patch recovery fits the values at the element corners at each node
 // (kofem_fem::element_nodal_field, KOF-532, KOF-428), so a node where few
 // elements meet does not inherit their corner scatter: a shell's facets and a
-// 2D model's plane triangles alike.
+// 2D model's plane triangles alike. The von Mises stress is that of the
+// fitted tensor (kofem_fem::element_nodal_von_mises, KOF-555).
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
 import {
   DEFAULT_AVERAGING,
-  elementNodeVonMises,
   nodeExtremes,
   plottedField,
 } from "../../src/lib/resultField.ts";
@@ -100,6 +100,43 @@ describe("plotted stress of triangles at their nodes", () => {
     );
   });
 
+  test("a shell's von Mises stress is that of the recovered tensor", () => {
+    // Linear components, σxx through zero along x = 2: patch recovery gives
+    // each node its exact tensor, and the plot that tensor's von Mises
+    // stress. A fit to the von Mises values, |σ| folded at the zero line,
+    // gives neither.
+    const tensorAt = (node) => [
+      20 * (node.x - 2),
+      5 * node.y,
+      0,
+      2 + node.x - node.y,
+      0,
+      0,
+    ];
+    const vonMises = ([xx, yy, zz, xy, yz, zx]) =>
+      Math.sqrt(
+        0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) +
+          3 * (xy ** 2 + yz ** 2 + zx ** 2),
+      );
+    const tensors = Float64Array.from(
+      triangles.flatMap((facet) =>
+        facet.flatMap((id) => tensorAt(nodes[id - 1])),
+      ),
+    );
+    const values = atNodes(
+      {
+        displacements: result.displacements,
+        stress: { top: tensors, middle: tensors, bottom: tensors },
+      },
+      "Von Mises stress",
+      facets("CTRIA3"),
+      [{ id: 1, name: "P1", materialId: 1, thickness: 2 }],
+    );
+    nodes.forEach((node, index) =>
+      expect(values[index]).toBeCloseTo(vonMises(tensorAt(node)), 9),
+    );
+  });
+
   test("a shell's safety factor reads the plotted (recovered) von Mises", () => {
     const elements = facets("CTRIA3");
     const properties = [{ id: 1, name: "P1", materialId: 1, thickness: 2 }];
@@ -108,7 +145,7 @@ describe("plotted stress of triangles at their nodes", () => {
       ...atNodes(result, "Von Mises stress", elements, properties),
     );
     const [row] = safetyFactors(
-      elementNodeVonMises(result, elements),
+      result,
       nodes,
       elements,
       properties,

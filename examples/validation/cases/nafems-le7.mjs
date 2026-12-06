@@ -141,7 +141,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Axial stress at D",
+      quantityKey: "axialStressD",
       probe: {
         kind: "stress",
         field: "Normal stress σzz",

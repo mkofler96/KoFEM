@@ -92,7 +92,9 @@ export default {
     <p>So an average of +100 and −100 MPa uniaxial stress at a node is
       100 MPa von Mises, as each element reports, not the zero stress of an
       averaged tensor. Abaqus computes invariants the same way by default
-      (${abaqus("simacae-c-resconceptcompute", "how results are computed")}).</p>
+      (${abaqus("simacae-c-resconceptcompute", "how results are computed")}).
+      Patch recovery of von Mises is the exception: it fits the components
+      (<a href="#von-mises-fit">below</a>).</p>
     <p>How the corner tensor is found depends on the element:</p>
     <div class="table-wrap" tabindex="0" role="region" aria-label="How KoFEM finds each element's stress at its corners, by element type; scroll horizontally if needed">
       <table>
@@ -182,6 +184,14 @@ export default {
       <li>A higher-order fit is not used: for quadratic elements it is not
         stable when extrapolated to a surface node (Guo and Zhang,
         Remark 4.12).</li>
+      <li id="von-mises-fit">Von Mises is recovered through its components:
+        each of the six is fitted, and the node takes the von Mises stress of
+        the fitted tensor. A von Mises value is never negative and has a
+        kink where the stress changes sign, so a linear fit to the values
+        themselves can run below zero where it is extrapolated to a surface,
+        a stress no state has. The von Mises stress of a tensor cannot. On a
+        shell, top and bottom are fitted separately and the node takes the
+        worse of the two.</li>
     </ul>
 
     <h2 id="threshold">Averaging threshold and bodies</h2>

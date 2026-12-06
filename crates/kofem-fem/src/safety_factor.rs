@@ -11,16 +11,17 @@
 use std::collections::BTreeSet;
 
 use crate::error::FemError;
-use crate::field_statistics::{grouped_element_statistics, ElementMesh};
-use crate::patch_recovery::AveragingOptions;
+use crate::field_statistics::{grouped_field_statistics, ElementMesh};
+use crate::patch_recovery::{element_nodal_field, element_nodal_von_mises, AveragingOptions};
 
 /// A result's von Mises stress and what each element is made of.
 #[derive(Debug, Clone, Copy)]
 pub struct SafetyInput<'a> {
     pub elements: ElementMesh<'a>,
-    /// At each element's nodes, in its node order (KOF-428), the elements
-    /// tetrahedra first, then hexahedra, then shell facets.
-    pub von_mises: &'a [f64],
+    /// The stress, given at each element's nodes in its node order
+    /// (KOF-428), the elements tetrahedra first, then hexahedra, then shell
+    /// facets.
+    pub stress: SafetyStress<'a>,
     /// Each element's body, an index into `body_materials`; element order.
     pub element_bodies: &'a [u32],
     /// Each body's material id.
@@ -29,6 +30,17 @@ pub struct SafetyInput<'a> {
     pub yield_strengths: &'a [(u32, f64)],
     /// The plot's averaging.
     pub averaging: AveragingOptions,
+}
+
+/// The stress a safety factor is read from.
+#[derive(Debug, Clone, Copy)]
+pub enum SafetyStress<'a> {
+    /// One or two surfaces' stress tensors, recovered as
+    /// [`element_nodal_von_mises`] recovers them for the plot.
+    Tensors(&'a [&'a [f64]]),
+    /// Von Mises values, from a saved result without tensors, recovered as
+    /// [`element_nodal_field`] recovers them.
+    VonMises(&'a [f64]),
 }
 
 /// What one safety factor is taken over.
@@ -82,7 +94,11 @@ fn check(input: &SafetyInput<'_>) -> Result<(), FemError> {
             input.body_materials.len()
         )));
     }
-    if let Some(stress) = input.von_mises.iter().find(|&&stress| stress < 0.0) {
+    let negative = match input.stress {
+        SafetyStress::VonMises(von_mises) => von_mises.iter().find(|&&stress| stress < 0.0),
+        SafetyStress::Tensors(_) => None,
+    };
+    if let Some(stress) = negative {
         return Err(invalid(format!(
             "a von Mises stress cannot be negative, got {stress}"
         )));
@@ -184,11 +200,17 @@ pub fn safety_factors(
             ..input.averaging
         },
     };
-    let statistics = grouped_element_statistics(
+    let field = match input.stress {
+        SafetyStress::Tensors(surfaces) => {
+            element_nodal_von_mises(&input.elements, input.element_bodies, surfaces, averaging)
+        }
+        SafetyStress::VonMises(von_mises) => {
+            element_nodal_field(&input.elements, input.element_bodies, von_mises, averaging)
+        }
+    }?;
+    let statistics = grouped_field_statistics(
         &input.elements,
-        input.von_mises,
-        input.element_bodies,
-        averaging,
+        &field,
         &groups,
         scopes.len() + usize::from(ungrouped),
         quantile,

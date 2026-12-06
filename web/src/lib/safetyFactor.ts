@@ -10,10 +10,15 @@ import type {
   Material,
   Node,
   Property,
+  SolverResult,
   SolveRun,
 } from "../store/modelStore";
 import { packElements, toFamilyOrder } from "./resultStatistics";
-import { elementOffsets } from "./resultField";
+import {
+  elementNodeVonMises,
+  elementOffsets,
+  familyTensors,
+} from "./resultField";
 import { elementBodyName } from "./regions";
 import type { ResultAveraging } from "./resultAveraging";
 
@@ -42,15 +47,16 @@ function materialIdOf(propertyId: number, properties: Property[]): number {
 }
 
 /**
- * The safety factors of a result, from its von Mises stress at each element
- * node (elementNodeVonMises: the elements in model order, each element's
- * nodes in its node order), averaged at the nodes with the plot's
- * `averaging`: one over the whole model of one material, else one per body
- * whose material has a yield strength, averaged within that body. Empty
- * when no material in use has one.
+ * The safety factors of a result, from its von Mises stress recovered at the
+ * nodes with the plot's `averaging`, as the plot recovers it: from the stress
+ * tensors (kofem_fem::element_nodal_von_mises), or, for a result saved
+ * without them, from its von Mises values (elementNodeVonMises). One over the
+ * whole model of one material, else one per body whose material has a yield
+ * strength, averaged within that body. Empty when no material in use has
+ * one.
  */
 export function safetyFactors(
-  vonMises: Float64Array,
+  result: SolverResult,
   nodes: Node[],
   elements: Element[],
   properties: Property[],
@@ -58,10 +64,6 @@ export function safetyFactors(
   averaging: ResultAveraging,
 ): SafetyFactorRow[] {
   const offsets = elementOffsets(elements);
-  if (vonMises.length !== offsets[elements.length])
-    throw new Error(
-      `The von Mises result carries ${vonMises.length} values for ${offsets[elements.length]} element nodes: it belongs to a different mesh`,
-    );
   const bodies = [...new Set(elements.map((e) => e.propertyId))].sort(
     (a, b) => a - b,
   );
@@ -71,6 +73,14 @@ export function safetyFactors(
   );
   const packed = packElements(nodes, elements, properties);
   const order = packed.familyOrder;
+  const tensors = familyTensors(result, elements, order);
+  const vonMises = tensors ? null : elementNodeVonMises(result, elements);
+  if (!tensors && !vonMises)
+    throw new Error("The result carries no von Mises stress");
+  if (vonMises && vonMises.length !== offsets[elements.length])
+    throw new Error(
+      `The von Mises result carries ${vonMises.length} values for ${offsets[elements.length]} element nodes: it belongs to a different mesh`,
+    );
   const rows = rustSafetyFactors(
     packed.points,
     packed.tets,
@@ -78,7 +88,9 @@ export function safetyFactors(
     packed.hexes,
     packed.shells,
     packed.thicknesses,
-    toFamilyOrder(vonMises, offsets, order),
+    tensors?.top,
+    tensors?.bottom,
+    vonMises ? toFamilyOrder(vonMises, offsets, order) : undefined,
     Uint32Array.from(order, (e) => {
       const index = bodyIndex.get(elements[e].propertyId);
       if (index === undefined)

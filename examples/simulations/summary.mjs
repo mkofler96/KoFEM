@@ -7,7 +7,7 @@
 // the angle-bracket example (examples/gallery/generate-angle-bracket.mjs).
 
 import { buildFromRecipe, nodalVonMises } from "../validation/lib/pipeline.mjs";
-import { resolveFaceAt } from "../validation/lib/recipe.mjs";
+import { readoutQuantity, resolveFaceAt } from "../validation/lib/recipe.mjs";
 import winkel, { fillet } from "./winkel.mjs";
 
 // Each model's simulations, and the face whose peak stress they compare: the
@@ -50,7 +50,7 @@ export async function summaryOf(model, id) {
       order: simulation.recipe.mesh.order,
     },
     displacement: {
-      quantity: simulation.recipe.readout.quantity,
+      quantity: readoutQuantity(simulation.recipe.readout),
       value: build.fe,
       reference: simulation.recipe.readout.reference,
       formula: simulation.recipe.readout.formula,

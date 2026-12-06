@@ -132,7 +132,7 @@ export default {
     ],
     loads: [{ name: "Tension", kind: "pressure", faces: [end], value: -sigma }],
     readout: {
-      quantity: "Stress concentration σmax/σ",
+      quantityKey: "stressConcentrationRatio",
       probe: {
         kind: "stress",
         field: "Normal stress σxx",

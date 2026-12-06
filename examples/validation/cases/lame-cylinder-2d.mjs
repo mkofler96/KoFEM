@@ -127,7 +127,7 @@ export default {
       { name: "Internal pressure", kind: "pressure", faces: [bore], value: p },
     ],
     readout: {
-      quantity: "Hoop stress at the bore",
+      quantityKey: "hoopStressBore",
       probe: {
         kind: "stress",
         field: "Normal stress σyy",

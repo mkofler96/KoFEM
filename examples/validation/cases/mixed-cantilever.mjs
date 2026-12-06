@@ -116,7 +116,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Tip deflection",
+      quantityKey: "tipDeflection",
       probe: { kind: "displacement", component: 1, at: tipCorner, unit: "mm" },
       formula: "−P·L³ / (3·E·I)",
       reference: -(P * L ** 3) / (3 * E * I),
