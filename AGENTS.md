@@ -143,6 +143,11 @@ write the minimal code that makes it pass, then clean up with the suite green.
   after the merge because work in its own scope remains: `Refs` moves it to
   In Progress and nothing closes it. Mention ongoing operational issues in
   prose.
+- When work in an issue's own scope remains after your PR, add or update a
+  `## Remaining` section in the issue description: what is left, and links
+  to the PRs that did the rest, yours included. The issue stays In Progress.
+  A later session takes that section as its scope; the PR that finishes the
+  issue deletes the section and writes `Fixes` (`Refs` if synced).
 - When you start work on a Linear issue, move it to **In Progress** before
   writing code. After that, let the GitHub integration manage its status.
 - Read an issue's comments before working on it; the Linear tools do not

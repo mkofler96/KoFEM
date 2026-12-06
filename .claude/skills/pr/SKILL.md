@@ -115,7 +115,11 @@ Fixes KOF-nn
 
 Write `Fixes KOF-nn` for every issue whose scope the PR delivers, even when
 follow-ups are split into new issues. Write `Refs KOF-nn` for an issue that
-stays open because work in its own scope remains; nothing closes it.
+stays open because work in its own scope remains; nothing closes it. For
+that issue, add or update a `## Remaining` section in its description when
+you open the PR: what is left, and links to the PRs that did the rest, this
+one included. The PR that finishes the issue deletes the section and writes
+`Fixes` (`Refs` if synced).
 
 Before writing `Fixes`, check the issue's attachments with `get_issue`. If
 one is a GitHub issue (`github.com/mkofler96/KoFEM/issues/…`), write
