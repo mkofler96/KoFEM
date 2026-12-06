@@ -1,22 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Beam bodies drawn as their own shape on the results (KOF-552): each vertex
-// of a Beam body's CAD shape with the displacement and stress tensor the beam
-// carries there (kofem_fem beam_surface), and the plotted field's value at
-// it. The solid's legend and the beams' colours share one range.
+// Beam bodies drawn as their own shape on the results (KOF-552): the section
+// swept along the axis, each vertex with the displacement and stress tensor
+// the beam carries there (kofem_fem beam_shape), and the plotted field's
+// value at it. The solid's legend and the beams' colours share one range.
 
 import type { SolverResult } from "../store/resultsSlice";
-import {
-  bodyOfTriangle,
-  type Element,
-  type Node,
-  type Property,
-  type StepTessellation,
-} from "../store/geometrySlice";
+import type { Element, Node, Property } from "../store/geometrySlice";
 import type { ResultType } from "../store/resultsSlice";
 import type { Material } from "../store/materialSlice";
-import { beamSurface, tensorVonMises } from "../wasm/fem/kofem_wasm.js";
+import { beamShape, tensorVonMises } from "../wasm/fem/kofem_wasm.js";
 import {
   isStressField,
   principalStresses,
@@ -26,20 +20,13 @@ import type { ResultRange } from "./resultField";
 
 export interface BeamSurface {
   body: number;
-  // x,y,z per vertex of the body's CAD shape, undeformed.
+  // x,y,z per vertex of the swept section, undeformed.
   positions: Float64Array;
   triangles: Uint32Array;
   displacements: Float64Array;
   // σxx σyy σzz τxy τyz τzx per vertex.
   stress: Float64Array;
 }
-
-// Values per vertex beamSurface returns: the displacement, then the tensor.
-const SURFACE_VALUES = 9;
-
-// A curved section's CAD vertices lie on the true curve, just outside the
-// chords of its mesh, by far less than this share of its size.
-const SECTION_TOLERANCE = 0.01;
 
 const surfaces = new WeakMap<SolverResult, BeamSurface[]>();
 
@@ -53,7 +40,6 @@ export function beamSurfaces(
     elements: readonly Element[];
     properties: readonly Property[];
     materials: readonly Material[];
-    stepSurface: StepTessellation | null;
   },
 ): BeamSurface[] {
   const kept = surfaces.get(result);
@@ -74,9 +60,6 @@ export function beamSurfaces(
     throw new Error(
       "the result has beams but no rotations: solve the model again to draw them",
     );
-  if (!model.stepSurface)
-    throw new Error("the model has beams but no CAD shape to draw them on");
-  const shape = model.stepSurface;
   const built = beams.map((property) => {
     const beam = property.beamBody as NonNullable<Property["beamBody"]>;
     const material = materials.find((m) => m.id === property.materialId);
@@ -98,8 +81,7 @@ export function beamSurfaces(
         ...turn,
       ];
     });
-    const { positions, triangles } = bodyShape(shape, property.id);
-    const values = beamSurface(
+    const shape = beamShape(
       Float64Array.from(
         axis.flatMap((i) => {
           const node = model.nodes[i];
@@ -111,29 +93,18 @@ export function beamSurfaces(
       material.young,
       material.poisson,
       Float64Array.from(dofs),
-      positions,
-      SECTION_TOLERANCE * beam.sectionSize,
     );
-    const count = positions.length / 3;
-    const displacements = new Float64Array(3 * count);
-    const stress = new Float64Array(6 * count);
-    for (let v = 0; v < count; v++) {
-      displacements.set(
-        values.subarray(SURFACE_VALUES * v, SURFACE_VALUES * v + 3),
-        3 * v,
-      );
-      stress.set(
-        values.subarray(SURFACE_VALUES * v + 3, SURFACE_VALUES * (v + 1)),
-        6 * v,
-      );
+    try {
+      return {
+        body: property.id,
+        positions: shape.positions,
+        triangles: shape.triangles,
+        displacements: shape.displacements,
+        stress: shape.stress,
+      };
+    } finally {
+      shape.free();
     }
-    return {
-      body: property.id,
-      positions,
-      triangles,
-      displacements,
-      stress,
-    };
   });
   surfaces.set(result, built);
   return built;
@@ -170,34 +141,6 @@ function axisNodes(
       return i;
     })
     .sort((a, b) => axial(a) - axial(b));
-}
-
-// The body's triangles of the display tessellation, over its own vertices.
-function bodyShape(
-  shape: StepTessellation,
-  body: number,
-): { positions: Float64Array; triangles: Uint32Array } {
-  const local = new Map<number, number>();
-  const positions: number[] = [];
-  const triangles: number[] = [];
-  shape.triangles.forEach((triangle, t) => {
-    if (bodyOfTriangle(shape, t) !== body) return;
-    for (const vertex of triangle) {
-      let at = local.get(vertex);
-      if (at === undefined) {
-        at = local.size;
-        local.set(vertex, at);
-        positions.push(...shape.points[vertex]);
-      }
-      triangles.push(at);
-    }
-  });
-  if (triangles.length === 0)
-    throw new Error(`beam body ${body} has no CAD shape to draw`);
-  return {
-    positions: Float64Array.from(positions),
-    triangles: Uint32Array.from(triangles),
-  };
 }
 
 // The plotted field at each vertex of a beam surface: NaN for a field a beam

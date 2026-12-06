@@ -45,5 +45,5 @@ pub use solve::{
     assemble_beam_stiffness, beam_constraints, prepare_beam_static, solve_beam_static,
     BeamSolution, BEAM_NODE_DOFS,
 };
-pub use surface_display::{beam_surface, BeamSurfaceInput, SurfaceDisplay};
+pub use surface_display::{beam_shape, BeamShape, SolvedBeam, SurfaceDisplay};
 pub use surface_stress::{display_volume_shares, BeamRegion, SurfacePoint};

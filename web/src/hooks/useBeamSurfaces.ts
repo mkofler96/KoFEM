@@ -15,7 +15,6 @@ export function useBeamSurfaces(): BeamSurface[] {
   const elements = useModelStore((s) => s.elements);
   const properties = useModelStore((s) => s.properties);
   const materials = useModelStore((s) => s.materials);
-  const stepSurface = useModelStore((s) => s.stepSurface);
   return useMemo(
     () =>
       ready && result
@@ -24,9 +23,8 @@ export function useBeamSurfaces(): BeamSurface[] {
             elements,
             properties,
             materials,
-            stepSurface,
           })
         : [],
-    [ready, result, nodes, elements, properties, materials, stepSurface],
+    [ready, result, nodes, elements, properties, materials],
   );
 }

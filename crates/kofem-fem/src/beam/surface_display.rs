@@ -1,8 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! A beam region drawn as its own shape (KOF-552): the displacement and the
-//! stress tensor at each vertex of its CAD shape, from a solved beam.
+//! A beam region drawn as its own shape (KOF-552): its section mesh swept
+//! along the axis, with the displacement and the stress tensor at each
+//! vertex, from a solved beam.
+//!
+//! The CAD display tessellation of a prism has vertices only on the edges
+//! of its faces, so its side faces would interpolate between the extreme
+//! fibres and never show the neutral axis. The sweep puts a vertex at every
+//! boundary vertex of the section mesh at every axis node, where the
+//! section forces the drawing interpolates are the element's own.
 //!
 //! The stress is the section stress under the section forces at the
 //! vertex's axial position ([`BeamRegion::surface_stress`]): σx and the
@@ -11,6 +18,8 @@
 //! the axis, u + θ × r for the vertex's offset r from the axis, with u and θ
 //! linear between the axis nodes; the beam element's own deflection between
 //! its nodes is left out of the drawing.
+
+use std::collections::HashMap;
 
 use crate::beam::element::beam_error;
 use crate::beam::face_section::planar_section;
@@ -28,7 +37,7 @@ use crate::mesh::{cross, dot, sub};
 
 /// One straight beam region and its solution.
 #[derive(Debug, Clone, Copy)]
-pub struct BeamSurfaceInput<'a> {
+pub struct SolvedBeam<'a> {
     /// x,y,z of its axis nodes, from one end to the other.
     pub axis_points: &'a [f64],
     /// The mesh of an end face (x,y,z per vertex, three indices per triangle).
@@ -38,10 +47,6 @@ pub struct BeamSurfaceInput<'a> {
     pub poisson: f64,
     /// u, v, w, θx, θy, θz per axis node.
     pub dofs: &'a [f64],
-    /// x,y,z of the vertices to evaluate.
-    pub positions: &'a [f64],
-    /// How far (a length) a vertex may lie outside the beam.
-    pub tolerance: f64,
 }
 
 /// What a vertex of the region's shape shows.
@@ -52,16 +57,27 @@ pub struct SurfaceDisplay {
     pub stress: [f64; 6],
 }
 
-/// The displacement and stress at each of `input.positions`.
+/// The drawn shape of a beam region: x,y,z per vertex, three vertex indices
+/// per triangle wound outward, and what each vertex shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BeamShape {
+    pub positions: Vec<f64>,
+    pub triangles: Vec<u32>,
+    pub points: Vec<SurfaceDisplay>,
+}
+
+/// How far a swept vertex may lie outside the section, as a share of the
+/// section's size: it sits on a section mesh vertex up to rounding.
+const SWEEP_TOLERANCE: f64 = 1e-9;
+
+/// The beam's section swept along its axis, closed by the end faces, with
+/// the displacement and stress at each vertex.
 ///
 /// # Errors
-/// [`FemError::Beam`] for fewer than two axis nodes, dofs that are not six
-/// per axis node, or a vertex outside the beam; the errors of the section
-/// mesh, the section properties and the beam mesh.
-pub fn beam_surface(
-    input: &BeamSurfaceInput,
-    settings: CgSettings,
-) -> Result<Vec<SurfaceDisplay>, FemError> {
+/// [`FemError::Beam`] for fewer than two axis nodes or dofs that are not six
+/// per axis node; the errors of the section mesh, the section properties and
+/// the beam mesh.
+pub fn beam_shape(input: &SolvedBeam, settings: CgSettings) -> Result<BeamShape, FemError> {
     let (points, rest) = input.axis_points.as_chunks::<3>();
     if !rest.is_empty() || points.len() < 2 {
         return Err(beam_error(format!(
@@ -105,16 +121,32 @@ pub fn beam_surface(
     let forces = beam_section_forces(&mesh, input.dofs)?;
     let all: Vec<u32> = (0..count).map(index_as_u32).collect();
     let region = BeamRegion::new(&mesh, &all, &section)?;
-    let surface = region.surface_stress(&forces, input.positions, input.tolerance)?;
-
     let stations: Vec<f64> = points
         .iter()
         .map(|&point| dot(sub(point, first), axis))
         .collect();
-    let nodes = input.dofs.as_chunks::<BEAM_NODE_DOFS>().0;
-    Ok(surface
+    let (positions, triangles) = sweep(
+        input.section_vertices,
+        input.section_triangles,
+        first,
+        axis,
+        &stations,
+    );
+    let size = input
+        .section_vertices
+        .as_chunks::<3>()
+        .0
         .iter()
-        .zip(input.positions.as_chunks::<3>().0)
+        .map(|&vertex| {
+            let offset = sub(vertex, planar.origin);
+            dot(offset, offset).sqrt()
+        })
+        .fold(0.0, f64::max);
+    let surface = region.surface_stress(&forces, &positions, SWEEP_TOLERANCE * size)?;
+    let nodes = input.dofs.as_chunks::<BEAM_NODE_DOFS>().0;
+    let points = surface
+        .iter()
+        .zip(positions.as_chunks::<3>().0)
         .map(|(point, &position)| {
             let axial = point.axial.clamp(0.0, length);
             let slot = stations
@@ -132,7 +164,97 @@ pub fn beam_surface(
                 stress: global_stress(beam_axes, point.stress.normal, point.stress.shear),
             }
         })
-        .collect())
+        .collect();
+    Ok(BeamShape {
+        positions,
+        triangles,
+        points,
+    })
+}
+
+/// The face meshed by `section_triangles` swept along the unit `axis` from
+/// `start` through `stations` (distances along it): a strip per boundary
+/// edge of the mesh, each with its own vertices so a corner of the section
+/// stays sharp in the shading, and the face itself at both ends.
+fn sweep(
+    section_vertices: &[f64],
+    section_triangles: &[u32],
+    start: [f64; 3],
+    axis: [f64; 3],
+    stations: &[f64],
+) -> (Vec<f64>, Vec<u32>) {
+    let vertices = section_vertices.as_chunks::<3>().0;
+    let triangles = section_triangles.as_chunks::<3>().0;
+    let at = |vertex: u32, station: f64| -> [f64; 3] {
+        let point = vertices[vertex as usize];
+        let shift = station - dot(sub(point, start), axis);
+        std::array::from_fn(|k| point[k] + shift * axis[k])
+    };
+    let corner = |vertex: u32| vertices[vertex as usize];
+    let edges = |triangle: [u32; 3]| {
+        (0..3).map(move |side| {
+            (
+                [triangle[side], triangle[(side + 1) % 3]],
+                triangle[(side + 2) % 3],
+            )
+        })
+    };
+    let key = |[from, to]: [u32; 2]| [from.min(to), from.max(to)];
+    let mut uses = HashMap::<[u32; 2], usize>::new();
+    for &triangle in triangles {
+        for (edge, _) in edges(triangle) {
+            *uses.entry(key(edge)).or_default() += 1;
+        }
+    }
+
+    let mut positions = Vec::new();
+    let mut indices = Vec::new();
+    for &triangle in triangles {
+        for (edge, opposite) in edges(triangle) {
+            if uses[&key(edge)] != 1 {
+                continue;
+            }
+            // Outward is away from the triangle's third vertex.
+            let [from, to] = edge;
+            let along = sub(corner(to), corner(from));
+            let inward = sub(corner(opposite), corner(from));
+            let [from, to] = if dot(cross(along, axis), inward) > 0.0 {
+                [to, from]
+            } else {
+                [from, to]
+            };
+            let base = index_as_u32(positions.len() / 3);
+            for &station in stations {
+                positions.extend(at(from, station));
+                positions.extend(at(to, station));
+            }
+            for slot in 0..stations.len() - 1 {
+                let near = base + index_as_u32(2 * slot);
+                let [low_from, low_to, high_from, high_to] = [near, near + 1, near + 2, near + 3];
+                indices.extend([low_from, low_to, high_to, low_from, high_to, high_from]);
+            }
+        }
+    }
+    let ends = [(stations[0], -1.0), (stations[stations.len() - 1], 1.0)];
+    for (station, facing) in ends {
+        let base = index_as_u32(positions.len() / 3);
+        for vertex in 0..vertices.len() {
+            positions.extend(at(index_as_u32(vertex), station));
+        }
+        for &[first, second, third] in triangles {
+            let normal = cross(
+                sub(corner(second), corner(first)),
+                sub(corner(third), corner(first)),
+            );
+            let [second, third] = if dot(normal, axis) * facing > 0.0 {
+                [second, third]
+            } else {
+                [third, second]
+            };
+            indices.extend([base + first, base + second, base + third]);
+        }
+    }
+    (positions, indices)
 }
 
 /// The tensor with σx = `normal` and τxy, τxz = `shear` in the beam axes

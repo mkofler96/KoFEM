@@ -245,50 +245,82 @@ pub fn beam_axis_points(start: &[f64], end: &[f64], max_size: f64) -> Result<Vec
     Ok(points.into_iter().flatten().collect())
 }
 
-/// Values per vertex returned by [`beam_surface`].
-const SURFACE_STRIDE: usize = 9;
+/// A beam region drawn as its own shape (KOF-552): its section swept along
+/// the axis and closed by the end faces.
+#[wasm_bindgen]
+pub struct BeamShape {
+    positions: Vec<f64>,
+    triangles: Vec<u32>,
+    displacements: Vec<f64>,
+    stress: Vec<f64>,
+}
 
-/// A beam region drawn as its own shape (KOF-552): for each of `positions`
-/// (x,y,z per vertex of its CAD shape), nine values, the displacement and
-/// the stress tensor (σxx, σyy, σzz, τxy, τyz, τzx) the beam carries there.
+#[wasm_bindgen]
+impl BeamShape {
+    /// x,y,z per vertex, undeformed.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn positions(&self) -> Vec<f64> {
+        self.positions.clone()
+    }
+
+    /// Three vertex indices per triangle, wound outward.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn triangles(&self) -> Vec<u32> {
+        self.triangles.clone()
+    }
+
+    /// The displacement, x,y,z per vertex.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn displacements(&self) -> Vec<f64> {
+        self.displacements.clone()
+    }
+
+    /// The stress tensor per vertex: σxx, σyy, σzz, τxy, τyz, τzx.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn stress(&self) -> Vec<f64> {
+        self.stress.clone()
+    }
+}
+
+/// The drawn shape of one beam region and what each vertex shows.
 /// `axis_points`: its axis nodes in order, x,y,z each; `dofs`: six per axis
 /// node; the section mesh as `beamFaceSection` takes it.
 ///
 /// # Errors
-/// As `kofem_fem::beam::beam_surface`.
-#[wasm_bindgen(js_name = beamSurface)]
-#[allow(
-    clippy::too_many_arguments,
-    reason = "a flat-array boundary to JavaScript, one array per input"
-)]
-pub fn beam_surface(
+/// As `kofem_fem::beam::beam_shape`.
+#[wasm_bindgen(js_name = beamShape)]
+pub fn beam_shape(
     axis_points: &[f64],
     section_vertices: &[f64],
     section_triangles: &[u32],
     young: f64,
     poisson: f64,
     dofs: &[f64],
-    positions: &[f64],
-    tolerance: f64,
-) -> Result<Vec<f64>, JsError> {
-    let points = kofem_fem::beam::beam_surface(
-        &kofem_fem::beam::BeamSurfaceInput {
+) -> Result<BeamShape, JsError> {
+    let shape = kofem_fem::beam::beam_shape(
+        &kofem_fem::beam::SolvedBeam {
             axis_points,
             section_vertices,
             section_triangles,
             young,
             poisson,
             dofs,
-            positions,
-            tolerance,
         },
         SECTION_SETTINGS,
     )
     .map_err(|error| to_js(&error))?;
-    let mut out = Vec::with_capacity(SURFACE_STRIDE * points.len());
-    for point in points {
-        out.extend(point.displacement);
-        out.extend(point.stress);
-    }
-    Ok(out)
+    Ok(BeamShape {
+        displacements: shape
+            .points
+            .iter()
+            .flat_map(|point| point.displacement)
+            .collect(),
+        stress: shape.points.iter().flat_map(|point| point.stress).collect(),
+        positions: shape.positions,
+        triangles: shape.triangles,
+    })
 }

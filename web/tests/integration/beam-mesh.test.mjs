@@ -340,30 +340,6 @@ describe("each arm of the split angle bracket set to Beam", () => {
     });
   });
 
-  // The display tessellation as the store keeps it (setStepSurface).
-  function storeShape(tessellation) {
-    const points = [];
-    for (let v = 0; v < tessellation.vertices.length; v += 3)
-      points.push([
-        tessellation.vertices[v],
-        tessellation.vertices[v + 1],
-        tessellation.vertices[v + 2],
-      ]);
-    const triangles = [];
-    for (let t = 0; t < tessellation.triangles.length; t += 3)
-      triangles.push([
-        tessellation.triangles[t],
-        tessellation.triangles[t + 1],
-        tessellation.triangles[t + 2],
-      ]);
-    return {
-      points,
-      triangles,
-      bodyIds: Array.from(tessellation.triangleBodyIds),
-      faceIds: Array.from(tessellation.triangleFaceIds),
-    };
-  }
-
   test("draws each arm as its own shape, moving with the beam and stressed by its section forces", () => {
     const { payload, mapped } = solved;
     const arms = beamSurfaces(mapped, {
@@ -371,7 +347,6 @@ describe("each arm of the split angle bracket set to Beam", () => {
       elements: payload.elements,
       properties: payload.properties,
       materials: payload.materials,
-      stepSurface: storeShape(bracket.tessellation),
     });
     expect(arms.map((arm) => arm.body).sort()).toEqual(
       [bracket.clamp.body, bracket.top.body].sort(),
@@ -412,5 +387,28 @@ describe("each arm of the split angle bracket set to Beam", () => {
     const atClamp = Math.max(...clamped.map((v) => vonMises[v]));
     expect(atClamp / 58 - 1).toBeLessThan(0.02);
     expect(1 - atClamp / 58).toBeLessThan(0.02);
+  });
+
+  test("samples the stress across the section, down to the neutral axis on the side faces", () => {
+    const { payload, mapped } = solved;
+    const arms = beamSurfaces(mapped, {
+      nodes: payload.nodes,
+      elements: payload.elements,
+      properties: payload.properties,
+      materials: payload.materials,
+    });
+    const bottom = arms.find((arm) => arm.body === bracket.clamp.body);
+    const vonMises = beamSurfaceValues(bottom, "Von Mises stress");
+    // The side face z = 10 of the bottom arm, at mid-height y = 5: the
+    // bending stress vanishes on the neutral axis, leaving the axial
+    // F/A = 1 MPa.
+    const middle = [];
+    for (let v = 0; v < bottom.positions.length / 3; v++) {
+      const [x, y, z] = bottom.positions.subarray(3 * v, 3 * v + 3);
+      if (near(z, 10) && Math.abs(y - 5) < 0.5 && x > 10 && x < 75)
+        middle.push(vonMises[v]);
+    }
+    expect(middle.length).toBeGreaterThan(0);
+    for (const value of middle) expect(value).toBeLessThan(8);
   });
 });
