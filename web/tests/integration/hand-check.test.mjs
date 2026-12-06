@@ -16,7 +16,11 @@ import {
   formatHandCheckValue,
   parseHandCheck,
 } from "../../src/lib/handCheck.ts";
-import { nodeVonMisesField } from "../../src/lib/resultField.ts";
+import {
+  DEFAULT_AVERAGING,
+  nodeExtremes,
+  plottedField,
+} from "../../src/lib/resultField.ts";
 
 beforeAll(async () => {
   await loadFem();
@@ -122,6 +126,7 @@ function model(overrides = {}) {
       displacements: tipField(NODES),
       vonMises: new Float64Array([120, 80, 310, 40]),
     },
+    averaging: DEFAULT_AVERAGING,
     ...overrides,
   };
 }
@@ -211,12 +216,16 @@ describe("Hand check: probes", () => {
 
   const nodalVm = () => {
     const solid = model();
-    return nodeVonMisesField(
+    const field = plottedField(
       solid.result,
+      "Von Mises stress",
       NODES,
       solid.elements,
       solid.properties,
+      "top",
+      DEFAULT_AVERAGING,
     );
+    return nodeExtremes(field, NODES, solid.elements, "max");
   };
 
   test("stress: the largest von Mises averaged to the nodes like the result plot", () => {

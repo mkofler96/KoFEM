@@ -53,6 +53,7 @@ import {
   type ThinWallCheckInput,
 } from "../lib/solve/thinWall.js";
 import { describeShellRoute } from "../lib/cadShell.js";
+import { describeError } from "../lib/engineError.js";
 import {
   netgenStep,
   withStageReport,
@@ -78,6 +79,7 @@ import {
 } from "../lib/solve/coupled.js";
 import {
   routePlane,
+  routeSolve,
   routeTopOpt,
   routeVolume,
   topOptStartLog,
@@ -93,13 +95,13 @@ import {
   type MixedPreconditionerName,
 } from "../lib/solve/coupledRust.js";
 import {
+  isPreconditioner,
   isSolverMethod,
   modelAmgReason,
-  PLANE_PRECONDITIONER,
-  preconditionerNotice,
   solveCoupledSolidInRust,
   solvePreconditioner,
   solveSolidInRust,
+  solverChoice,
   type Preconditioner,
   type SolverMethod,
 } from "../lib/solve/amg.js";
@@ -159,31 +161,12 @@ function onCgLimit(progress: CgLimitProgress): Promise<number> {
 // reloaded from the original STEP bytes before meshing.
 let geometryLoaded = false;
 
-// Emscripten (-fexceptions) surfaces an uncaught C++ exception to JS as the raw
-// heap pointer of the exception object — a bare number such as 12190840. Decode
-// it to the real what() text via getExceptionMessage, exported by the build flag
-// EXPORT_EXCEPTION_HANDLING_HELPERS. Degrades gracefully (labelled pointer) when
-// the helper is absent, e.g. an older wasm binary built before the flag was added.
-function describeError(err: unknown): string {
-  if (err instanceof Error)
-    return `${err.name}: ${err.message}\n${err.stack ?? ""}`;
-  if (typeof err === "number") {
-    const getMsg = (
-      Module as unknown as {
-        getExceptionMessage?: (ptr: number) => [string, string];
-      } | null
-    )?.getExceptionMessage;
-    if (getMsg) {
-      try {
-        const [type, message] = getMsg(err);
-        return message ? `${type}: ${message}` : type;
-      } catch {
-        // decoding failed — fall through to the labelled raw pointer
-      }
-    }
-    return `C++ exception (undecoded, ptr ${err})`;
-  }
-  return String(err);
+// The text of anything a task threw, a C++ exception decoded by the engine.
+function describeTaskError(err: unknown): string {
+  return describeError(
+    err,
+    Module === null ? null : Module.getExceptionMessage,
+  );
 }
 
 // The engine's load progress, streamed to sharedWorker's status store
@@ -682,13 +665,12 @@ function solveShell(
 // model's x, y, z, one per BC group: planeLoadCase refuses a model with a
 // group the plane cannot take, so the supports are the BC groups in order.
 async function handlePlaneSolve(id: number, payload: PlaneSolvePayload) {
-  routePlane(payload);
-  const requested = requestedSolver(payload);
-  postPreconditionerNotice(
-    id,
-    requested,
-    PLANE_PRECONDITIONER,
+  const route = routePlane(payload);
+  solvePreconditioner(
+    requestedSolver(payload),
+    route,
     modelAmgReason(payload),
+    [],
   );
   const { plane } = payload;
   const log = logTo(id);
@@ -779,20 +761,22 @@ async function handleMixedSolve(id: number, payload: VolumeSolvePayload) {
 
   self.postMessage({
     id,
-    log: `[mixed] ${inp.solidElements.length} solid tets (${inp.solidMaterialNames.join(", ")}), ${inp.shellElements.length} shell facets${inp.shellMaterialNames.length > 0 ? ` (${inp.shellMaterialNames.join(", ")})` : ""} → ${inp.model.pool.length / 3} pool nodes, ${inp.couplingCount} couplings (${inp.declaredCouplings} declared)…`,
+    log: `[mixed] ${inp.solidElements.length} solid tets (${inp.solidMaterialNames.join(", ")}), ${inp.shellElements.length} shell facets${inp.shellMaterialNames.length > 0 ? ` (${inp.shellMaterialNames.join(", ")})` : ""}${inp.beamElements.length > 0 ? `, ${inp.beamElements.length} beam elements` : ""} → ${inp.model.pool.length / 3} pool nodes, ${inp.couplingCount} couplings (${inp.declaredCouplings} declared)…`,
   });
   const order = elementOrderOf(payload);
-  const hasShells = inp.shellElements.length > 0;
+  // Shells and beams solve in the Rust mixed model, an all-solid model with
+  // couplings in the Rust solid solve.
+  const mixed = inp.shellElements.length > 0 || inp.beamElements.length > 0;
   const reason = modelAmgReason(payload);
-  if (!hasShells && reason !== null) throw new Error(solidModelRefusal(reason));
+  if (!mixed && reason !== null) throw new Error(solidModelRefusal(reason));
   const supports = coupledSupportOwners(payload, inp.model);
-  const result = hasShells
+  const result = mixed
     ? await solveMixed(inp, payload, logTo(id), supports)
     : await solveCoupledSolidInRust(
         { ElasticModel, SolveOptions, Couplings },
         inp,
         order,
-        requestedSolver(payload),
+        solidSolverMethod(payload),
         payload.cgIterationLimit,
         onCgLimit,
         logTo(id),
@@ -857,14 +841,33 @@ async function handleAutoShellSolve(
   postSolveResult(id, fields, reactions);
 }
 
-// The solver the request asks for. The app always names one; a request without
-// it is refused rather than guessed, since the two differ in method and speed.
-function requestedSolver(payload: SolvePayload): SolverMethod {
-  if (!isSolverMethod(payload.solverMethod))
+// The solver the request asks for. The app always names one or null, for the
+// first the model runs, which the Solve panel preselects (solverChoice); a
+// request without it is refused rather than guessed, since they differ in
+// method and speed.
+function requestedSolver(payload: SolvePayload): Preconditioner {
+  const method: unknown = payload.solverMethod;
+  if (method === null)
+    return solverChoice(
+      null,
+      routeSolve(payload),
+      modelAmgReason(payload),
+      payload.kind === "volume" ? payload.elements : [],
+    ).selected.method;
+  if (!isPreconditioner(method))
     throw new Error(
-      `solve: solverMethod must be "amg" or "gauss-seidel", got ${JSON.stringify(payload.solverMethod)}`,
+      `solve: solverMethod must be "amg", "gauss-seidel", "incomplete-cholesky" or null, got ${JSON.stringify(method)}`,
     );
-  return payload.solverMethod;
+  return method;
+}
+
+// The requested method of an all-solid solve, which has AMG and Gauss–Seidel;
+// handleVolumeSolve has refused any other (solvePreconditioner).
+function solidSolverMethod(payload: VolumeSolvePayload): SolverMethod {
+  const method = requestedSolver(payload);
+  if (!isSolverMethod(method))
+    throw new Error(`solve: the all-solid solve has no ${method} method`);
+  return method;
 }
 
 // All-solid static solve in Rust with the chosen preconditioner, with tie
@@ -907,7 +910,7 @@ async function handleSolidSolve(id: number, payload: VolumeSolvePayload) {
       constraintTies: tied.constraints,
     },
     order,
-    requestedSolver(payload),
+    solidSolverMethod(payload),
     tied.vid,
     tied.vidTied,
     payload.cgIterationLimit,
@@ -979,31 +982,18 @@ async function handleSolve(id: number, payload: SolvePayload) {
   }
 }
 
-// The solve log's line when the chosen method is not the one the solve uses.
-function postPreconditionerNotice(
-  id: number,
-  requested: SolverMethod,
-  used: Preconditioner,
-  amgReason: string | null,
-) {
-  const notice = preconditionerNotice(requested, used, amgReason);
-  if (notice !== null) self.postMessage({ id, log: notice });
-}
-
 async function handleVolumeSolve(id: number, payload: VolumeSolvePayload) {
-  const reason = modelAmgReason(payload);
   const route = routeVolume(payload);
+  solvePreconditioner(
+    requestedSolver(payload),
+    route,
+    modelAmgReason(payload),
+    payload.elements,
+  );
   // The coupled and auto-shell routes check the model they build, where the
   // shells are joined to the solids (handleMixedSolve, handleAutoShellSolve).
   if (route.path === "solid" || route.path === "shell")
     refuseUnheldBodies(modelRigidBodyInput(payload), payload);
-  const requested = requestedSolver(payload);
-  postPreconditionerNotice(
-    id,
-    requested,
-    solvePreconditioner(requested, route, reason, payload.elements),
-    reason,
-  );
   switch (route.path) {
     case "shell":
       await handleShellSolve(id, payload);
@@ -1265,7 +1255,7 @@ const RUST_STAGES: readonly FailureStage[] = ["shell_idealisation", "solving"];
 function errorSummary(err: unknown): string {
   return err instanceof Error
     ? `${err.name}: ${err.message}`
-    : describeError(err);
+    : describeTaskError(err);
 }
 
 function reportTaskError(id: number, type: string, failure: unknown): void {
@@ -1291,7 +1281,7 @@ function reportTaskError(id: number, type: string, failure: unknown): void {
     trap
       ? `[solver.worker] WASM trap in ${type}:`
       : `[solver.worker] ${type} failed:`,
-    explained ? `${detail}\n${describeError(raw)}` : describeError(err),
+    explained ? `${detail}\n${describeTaskError(raw)}` : describeTaskError(err),
   );
   const rustClass = rustFailureClass(err);
   self.postMessage({

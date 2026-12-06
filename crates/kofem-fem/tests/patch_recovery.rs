@@ -171,6 +171,40 @@ fn a_patch_does_not_reach_across_a_fold() {
     }
 }
 
+/// Corner (3, 0) of the 3 × 3 grid lies on one facet only. That facet's
+/// three samples lie on its own linear field, so a fit to them alone would
+/// give back its corner value whatever the facets around it carry: the
+/// corner's patch takes in more than that one facet.
+#[test]
+fn a_node_on_one_element_is_recovered_from_more_than_that_element() {
+    let (points, triangles) = grid(3);
+    let thicknesses = vec![1.0; triangles.len() / 3];
+    let corner = 3;
+    let facets = triangles.as_chunks::<3>().0;
+    let lone: Vec<usize> = (0..facets.len())
+        .filter(|&facet| facets[facet].contains(&corner))
+        .collect();
+    assert_eq!(lone.len(), 1, "the corner lies on one facet");
+    let recovered_at_corner = |offset: f64| {
+        let values: Vec<f64> = facets
+            .iter()
+            .enumerate()
+            .flat_map(|(facet, nodes)| {
+                let shift = if facet == lone[0] { 0.0 } else { offset };
+                nodes.map(|node| field(point(&points, node)) + shift)
+            })
+            .collect();
+        nodal_recovery_corners(&shells(&points, &triangles, &thicknesses), &values)
+            .expect("recovered")[corner as usize]
+    };
+    let alone = recovered_at_corner(0.0);
+    let raised = recovered_at_corner(6.0);
+    assert!(
+        raised > alone,
+        "raising the other facets by 6 moves the corner from {alone} to {raised}"
+    );
+}
+
 /// A sheet of two facets of constant value has two samples, too few for any
 /// linear fit: its nodes take the volume-weighted mean of the facets' values.
 #[test]

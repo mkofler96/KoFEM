@@ -46,7 +46,7 @@
               "https://kofem.org/examples/plate-with-hole-2d/plate-with-hole-2d-quarter-plate-diagram.png",
               "https://kofem.org/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png"
             ],
-            "dateModified": "2026-12-04",
+            "dateModified": "2026-12-05",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -987,7 +987,7 @@
           <img src="/examples/plate-with-hole-2d.png" width="1200" height="720" alt="Plate with a hole in 2D: von mises stress on the undeformed shape" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">7.70&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">314&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">13.6&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">313&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1060,7 +1060,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 4 mm maximum element size: 1,300 quadratic 6-node 2D triangles (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>2,735 nodes, 5,470 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build fem-890f35761a91); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build fem-f7fd228261ac); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
         </table>
       </div>
         <p>The strip is symmetric about <math><mi>x</mi><mo>=</mo><mn>0</mn></math> and <math><mi>y</mi><mo>=</mo><mn>0</mn></math>,
@@ -1121,8 +1121,8 @@
                   <td>P1 (linear)</td>
                   <td>8 mm</td>
                   <td class="num">468</td>
-                  <td class="num">3.0099</td>
-                  <td class="num">−4.14&nbsp;%</td>
+                  <td class="num">2.9236</td>
+                  <td class="num">−6.89&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
@@ -1135,15 +1135,15 @@
                   <td>P1 (linear)</td>
                   <td>2 mm</td>
                   <td class="num">5,024</td>
-                  <td class="num">3.0853</td>
-                  <td class="num">−1.74&nbsp;%</td>
+                  <td class="num">3.1536</td>
+                  <td class="num">+0.43&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>8 mm</td>
                   <td class="num">1,726</td>
-                  <td class="num">3.1547</td>
-                  <td class="num">+0.47&nbsp;%</td>
+                  <td class="num">2.9598</td>
+                  <td class="num">−5.74&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
@@ -1156,8 +1156,8 @@
                   <td>P2 (quadratic)</td>
                   <td>2 mm</td>
                   <td class="num">19,574</td>
-                  <td class="num">3.1526</td>
-                  <td class="num">+0.40&nbsp;%</td>
+                  <td class="num">3.1453</td>
+                  <td class="num">+0.17&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1169,8 +1169,8 @@
         <p>KoFEM's <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> differs from Howland's 3.14 by
         −0.12&nbsp;%. In the convergence study, which refines the hole
         edge with the rest of the mesh, quadratic triangles stay within
-        0.5&nbsp;% of 3.14 on every mesh,
-        while linear triangles still read 1.7&nbsp;%
+        5.7&nbsp;% of 3.14 on every mesh,
+        while linear triangles still read 0.4&nbsp;%
         low on the finest: their constant stress per triangle cannot follow
         the steep drop away from the hole.</p>
         <p>Refined meshes settle a few tenths of a percent above 3.14.

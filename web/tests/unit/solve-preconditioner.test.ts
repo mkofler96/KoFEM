@@ -1,17 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The preconditioner a solve uses for the method the user chose, and the note
-// that says so when the two differ (KOF-461). Every path with shell facets
-// solves with incomplete Cholesky unless AMG takes the model; a Gauss–Seidel
-// request there must be told, as an AMG request already is.
+// The preconditioner a solve runs for the requested method: the method itself
+// when the route runs it, else a refusal that says why (KOF-561). No method
+// is swapped for another behind the caller's back (KOF-415), whether the
+// request comes from the Solve panel, a script or a test.
 
 import { describe, expect, test } from "bun:test";
 import type { Element } from "../../src/workers/solverTypes";
-import {
-  preconditionerNotice,
-  solvePreconditioner,
-} from "../../src/lib/solve/amg";
+import { solvePreconditioner } from "../../src/lib/solve/amg";
 
 const tet: Element = {
   id: 1,
@@ -29,79 +26,57 @@ const shellsOnly = { path: "shell" } as const;
 const autoShell = { path: "auto-shell", shellBodyIds: new Set([1]) } as const;
 const coupled = { path: "coupled" } as const;
 const solid = { path: "solid" } as const;
+const shellBodyReason = "it does not support bodies solved as shells";
 
 describe("solvePreconditioner", () => {
-  test("an all-solid model solves with the chosen method", () => {
+  test("an all-solid model solves with AMG or Gauss–Seidel", () => {
     expect(solvePreconditioner("gauss-seidel", solid, null, [tet])).toBe(
       "gauss-seidel",
     );
     expect(solvePreconditioner("amg", solid, null, [tet])).toBe("amg");
-  });
-
-  test("an all-solid coupled model solves with the chosen method", () => {
     expect(solvePreconditioner("gauss-seidel", coupled, null, [tet])).toBe(
       "gauss-seidel",
     );
   });
 
-  test("Gauss–Seidel on a model with shells solves with incomplete Cholesky", () => {
-    const shellReason = "it does not support shell-only models";
+  test("a model with shells solves with incomplete Cholesky, or AMG where it takes the shells", () => {
     expect(
-      solvePreconditioner("gauss-seidel", shellsOnly, shellReason, [facet]),
+      solvePreconditioner("incomplete-cholesky", shellsOnly, "x", [facet]),
     ).toBe("incomplete-cholesky");
     expect(
-      solvePreconditioner("gauss-seidel", coupled, null, [tet, facet]),
+      solvePreconditioner("incomplete-cholesky", autoShell, shellBodyReason, [
+        tet,
+      ]),
     ).toBe("incomplete-cholesky");
-    expect(
-      solvePreconditioner(
-        "gauss-seidel",
-        autoShell,
-        "it does not support bodies solved as shells",
-        [tet],
-      ),
-    ).toBe("incomplete-cholesky");
-  });
-
-  test("AMG on shells mixed with tets solves with AMG when it takes them", () => {
     expect(solvePreconditioner("amg", coupled, null, [tet, facet])).toBe("amg");
   });
 
-  test("AMG that cannot take a model with shells gives way to incomplete Cholesky", () => {
-    expect(
-      solvePreconditioner(
-        "amg",
-        autoShell,
-        "it does not support bodies solved as shells",
-        [tet],
-      ),
-    ).toBe("incomplete-cholesky");
+  test("Gauss–Seidel on a model with shells is refused, not swapped", () => {
+    for (const [route, reason, elements] of [
+      [shellsOnly, "it does not support shell-only models", [facet]],
+      [coupled, null, [tet, facet]],
+      [autoShell, shellBodyReason, [tet]],
+    ] as const)
+      expect(() =>
+        solvePreconditioner("gauss-seidel", route, reason, elements),
+      ).toThrow(
+        "Gauss–Seidel is not available for this model (it does not support shells). Choose another solver.",
+      );
   });
-});
 
-describe("preconditionerNotice", () => {
-  test("says nothing when the chosen method is used", () => {
-    expect(preconditionerNotice("gauss-seidel", "gauss-seidel", null)).toBe(
-      null,
+  test("AMG that cannot take the model is refused with its reason", () => {
+    expect(() =>
+      solvePreconditioner("amg", autoShell, shellBodyReason, [tet]),
+    ).toThrow(
+      "AMG multigrid is not available for this model (it does not support bodies solved as shells). Choose another solver.",
     );
   });
 
-  test("names why AMG is not used and what is", () => {
-    expect(
-      preconditionerNotice(
-        "amg",
-        "incomplete-cholesky",
-        "it does not support bodies solved as shells",
-      ),
-    ).toBe(
-      "AMG is not available for this model (it does not support bodies solved as shells). It will solve with an incomplete Cholesky preconditioner.",
-    );
-  });
-
-  test("names why Gauss–Seidel is not used and what is", () => {
-    expect(
-      preconditionerNotice("gauss-seidel", "incomplete-cholesky", null),
-    ).toBe(
-      "Gauss–Seidel is not available for this model (it does not support shells). It will solve with an incomplete Cholesky preconditioner.",
+  test("incomplete Cholesky on an all-solid model is refused", () => {
+    expect(() =>
+      solvePreconditioner("incomplete-cholesky", solid, null, [tet]),
+    ).toThrow(
+      "Incomplete Cholesky is not available for this model (it is used only for shells and 2D models).",
     );
   });
 });

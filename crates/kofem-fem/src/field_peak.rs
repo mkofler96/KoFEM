@@ -126,12 +126,6 @@ fn check_input(input: &PeakInput<'_>) -> Result<(), FemError> {
             input.values.len()
         )));
     }
-    if let Some(node) = input.values.iter().position(|value| !value.is_finite()) {
-        return Err(invalid(format!(
-            "node {node} has the non-finite value {}",
-            input.values[node]
-        )));
-    }
     if !input.shell_triangles.len().is_multiple_of(3) {
         return Err(invalid(format!(
             "{} shell facet indices, which is not a multiple of 3",
@@ -141,6 +135,16 @@ fn check_input(input: &PeakInput<'_>) -> Result<(), FemError> {
     check_nodes("a shell facet", input.shell_triangles, node_count)?;
     check_elements(input.element_nodes, input.element_offsets)?;
     check_nodes("an element", input.element_nodes, node_count)?;
+    let used = used_nodes(input, node_count);
+    let without_value = |node: usize| input.values[node].is_nan() && !used[node];
+    if let Some(node) =
+        (0..node_count).find(|&node| !input.values[node].is_finite() && !without_value(node))
+    {
+        return Err(invalid(format!(
+            "node {node} has the non-finite value {}",
+            input.values[node]
+        )));
+    }
     for group in input.groups {
         if let Condition::Support { dofs } = &group.condition {
             if let Some(dof) = dofs.iter().find(|&&dof| dof >= DOFS_PER_NODE) {
@@ -158,6 +162,15 @@ fn check_input(input: &PeakInput<'_>) -> Result<(), FemError> {
         check_nodes("a coupling", &coupling.nodes, node_count)?;
     }
     Ok(())
+}
+
+/// Whether an element or a shell facet uses each node.
+fn used_nodes(input: &PeakInput<'_>, node_count: usize) -> Vec<bool> {
+    let mut used = vec![false; node_count];
+    for &node in input.element_nodes.iter().chain(input.shell_triangles) {
+        used[node as usize] = true;
+    }
+    used
 }
 
 fn check_elements(nodes: &[u32], offsets: &[u32]) -> Result<(), FemError> {
@@ -235,19 +248,24 @@ fn neighbourhood(node: u32, element_nodes: &[u32], element_offsets: &[u32]) -> H
 }
 
 /// The node where `input.values` is largest, its coordinates, and the
-/// idealised groups that hold it or a node it shares an element with.
+/// idealised groups that hold it or a node it shares an element with. A node
+/// no element uses may be NaN ([`crate::nodal_recovery`]) and is left out.
 ///
 /// # Errors
 /// [`FemError::StatisticsInput`] for a field without nodes, coordinates not in
-/// triples, a value count that differs from the node count, a non-finite
-/// value, shell facets not in triples, element offsets that do not run from 0
-/// up to the element node count, a support dof above 5, or a shell facet,
-/// element, selection or coupling on a node the model does not have.
+/// triples, a value count that differs from the node count, an infinite
+/// value or a NaN at a node an element uses, no node with a value, shell
+/// facets not in triples, element offsets that do not run from 0 up to the
+/// element node count, a support dof above 5, or a shell facet, element,
+/// selection or coupling on a node the model does not have.
 pub fn field_peak(input: &PeakInput<'_>) -> Result<FieldPeak, FemError> {
     check_input(input)?;
-    let mut node = 0;
-    for (candidate, &value) in input.values.iter().enumerate() {
-        if value > input.values[node] {
+    let mut with_value = (0..input.values.len()).filter(|&node| !input.values[node].is_nan());
+    let Some(mut node) = with_value.next() else {
+        return Err(invalid("no node of the field has a value".to_owned()));
+    };
+    for candidate in with_value {
+        if input.values[candidate] > input.values[node] {
             node = candidate;
         }
     }

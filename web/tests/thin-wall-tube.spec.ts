@@ -42,3 +42,49 @@ test("a thin tube with linear elements gets the thin-wall warning, with the Shel
     "Use quadratic elements (Mesh panel) or set the body to Shell.",
   );
 });
+
+// KOF-567: a thin-wall check that fails is a warning that says so, not an
+// empty list that reads as "no thin walls". Surface data whose triangles and
+// CAD face ids do not pair up makes the check refuse the mesh; that cause is
+// KoFEM's defect, so the warning says what the user can do instead.
+test("a thin-wall check that fails says so in the pre-flight @pipeline", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  await startEmptyAnalysis(page);
+  await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
+    name: "thin-tube.step",
+    mimeType: "application/octet-stream",
+    buffer: TUBE,
+  });
+  await page.getByRole("button", { name: /Generate mesh/ }).click();
+  await expect(page.getByTestId("mesh-summary")).toBeVisible();
+
+  await openTree(page, "static");
+  await expect(
+    page.getByTestId("check-fail").filter({ hasText: "Thin wall on body 1" }),
+  ).toHaveCount(1);
+
+  await page.evaluate(() => {
+    const store = (
+      window as Window & {
+        __kofemStore?: {
+          getState(): { surfaceFaceIds: number[] | null };
+          setState(patch: { surfaceFaceIds: number[] }): void;
+        };
+      }
+    ).__kofemStore;
+    if (!store) throw new Error("the model store is not exposed");
+    const faceIds = store.getState().surfaceFaceIds;
+    if (!faceIds) throw new Error("the mesh has no CAD face ids");
+    store.setState({ surfaceFaceIds: faceIds.slice(1) });
+  });
+
+  const failure = page
+    .getByTestId("check-fail")
+    .filter({ hasText: "Wall thickness could not be checked" });
+  await expect(failure).toHaveCount(1);
+  await expect(failure).toContainText("use quadratic elements");
+  await expect(failure).not.toContainText("CAD face ids");
+  await expect(page.getByText(/Thin wall on body/)).toHaveCount(0);
+});

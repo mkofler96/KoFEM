@@ -16,23 +16,26 @@ import {
   nextLevelNodes,
   parseRefinementSettings,
   studyFingerprint,
-  type RefinementSettings,
+  verdictLine,
+  type Extrapolator,
   type StudyLevel,
 } from "../../src/lib/refinementStudy";
 
 const settings = DEFAULT_REFINEMENT_SETTINGS;
 const { ratio } = settings;
-const assess = (levels: StudyLevel[], with_: RefinementSettings = settings) =>
-  assessConvergence(levels, with_);
+const assess = (levels: StudyLevel[], extrapolate: Extrapolator) =>
+  assessConvergence(levels, settings.tolerance, extrapolate);
 const base = { max: 8, min: 0.8, regions: { 2: 4 }, faces: {} };
 
 function level(
   k: number,
   maxDisplacement: number,
   maxVonMises: number | null,
+  meanEdgeLength = 6 / ratio ** k,
 ): StudyLevel {
   return {
     sizes: levelSizes(base, k, ratio),
+    meanEdgeLength,
     nodes: Math.round(1000 * ratio ** (3 * k)),
     elements: Math.round(5000 * ratio ** (3 * k)),
     maxDisplacement,
@@ -82,17 +85,41 @@ describe("nextLevelNodes", () => {
   });
 });
 
+// The order and the extrapolated value come from the Rust fit
+// (extrapolateToZeroSize) on each level's measured mean edge length; here a
+// recording stand-in takes its place, so the test pins the wiring: which
+// sizes and values reach the fit, and what the verdict makes of its answer.
+// web/tests/integration/refinement-extrapolation.test.mjs runs the real one.
+function recordingFit(fit: { limit: number; order: number }) {
+  const calls: { sizes: number[]; values: number[] }[] = [];
+  const extrapolate: Extrapolator = (sizes, values) => {
+    calls.push({ sizes: Array.from(sizes), values: Array.from(values) });
+    return { kind: "fit", ...fit };
+  };
+  return { calls, extrapolate };
+}
+
+const refusing: Extrapolator = () => ({
+  kind: "refused",
+  reason:
+    "the results do not change monotonically as the mesh is refined, so they are not in the asymptotic range",
+});
+
 describe("assessConvergence", () => {
+  const unused: Extrapolator = () => {
+    throw new Error("two levels are not extrapolated");
+  };
+
   test("needs at least two levels", () => {
-    expect(() => assess([level(0, 1, 1)])).toThrow(/two levels/);
+    expect(() => assess([level(0, 1, 1)], unused)).toThrow(/two levels/);
   });
 
   test("lists each level's change from the level before", () => {
-    const assessment = assess([
-      level(0, 1.0, 100),
-      level(1, 1.1, 110),
-      level(2, 1.15, 112),
-    ]);
+    const { extrapolate } = recordingFit({ limit: 1.2, order: 2 });
+    const assessment = assess(
+      [level(0, 1.0, 100), level(1, 1.1, 110), level(2, 1.15, 112)],
+      extrapolate,
+    );
     expect(assessment.displacementChanges[0]).toBeNull();
     expect(assessment.displacementChanges[1]).toBeCloseTo(0.1, 12);
     expect(assessment.displacementChanges[2]).toBeCloseTo(0.05 / 1.1, 12);
@@ -101,106 +128,157 @@ describe("assessConvergence", () => {
     expect(assessment.stressChanges[2]).toBeCloseTo(2 / 110, 12);
   });
 
-  // f(h) = f∞ − C·h²: second-order convergence, as linear elements give for
-  // displacement. Richardson extrapolation recovers f∞ and the order exactly.
-  test("monotone convergence extrapolates to the exact value and its order", () => {
-    const exact = 2.0;
-    const disp = (k: number) => exact - 0.5 * (1 / ratio ** k) ** 2;
-    const assessment = assess([
-      level(0, disp(0), 50),
-      level(1, disp(1), 50),
-      level(2, disp(2), 50),
-    ]);
-    expect(assessment.method).toBe("richardson");
-    expect(assessment.observedOrder).toBeCloseTo(2, 9);
-    expect(assessment.extrapolated).toBeCloseTo(exact, 9);
-    expect(assessment.estimatedError).toBeCloseTo((exact - disp(2)) / exact, 9);
+  // KOF-564: Netgen does not produce h0/ratio^k. The fit must get the mean
+  // edge lengths the meshes have, not the sizes the study asked for.
+  test("the fit gets each level's measured mean edge length, not h0/ratio^k", () => {
+    const measured = [6.1, 4.9, 3.2];
+    const disp = [1.5, 1.75, 1.875];
+    const { calls, extrapolate } = recordingFit({ limit: 2.01, order: 1.7 });
+    const assessment = assess(
+      measured.map((h, k) => level(k, disp[k], 50, h)),
+      extrapolate,
+    );
+    expect(calls).toEqual([{ sizes: measured, values: disp }]);
+    expect(assessment.method).toBe("extrapolation");
+    expect(assessment.observedOrder).toBe(1.7);
+    expect(assessment.extrapolated).toBe(2.01);
+    expect(assessment.estimatedError).toBeCloseTo((2.01 - 1.875) / 2.01, 12);
   });
 
-  test("converged when the estimated error is under the tolerance", () => {
-    const exact = 2.0;
-    const disp = (k: number) => exact - 0.05 * (1 / ratio ** k) ** 2;
-    const assessment = assess([
-      level(0, disp(0), 50),
-      level(1, disp(1), 50),
-      level(2, disp(2), 50),
-    ]);
+  test("converged when the extrapolated error is under the tolerance", () => {
+    const { extrapolate } = recordingFit({ limit: 2.0, order: 2 });
+    const assessment = assess(
+      [level(0, 1.95, 50), level(1, 1.975, 50), level(2, 1.99, 50)],
+      extrapolate,
+    );
     expect(assessment.estimatedError).toBeLessThan(settings.tolerance);
     expect(assessment.converged).toBe(true);
   });
 
-  test("not converged when the estimated error is over the tolerance", () => {
-    const exact = 2.0;
-    const disp = (k: number) => exact - 1.0 * (1 / ratio ** k) ** 2;
-    const assessment = assess([
-      level(0, disp(0), 50),
-      level(1, disp(1), 50),
-      level(2, disp(2), 50),
-    ]);
+  test("not converged when the extrapolated error is over the tolerance", () => {
+    const { extrapolate } = recordingFit({ limit: 2.0, order: 2 });
+    const assessment = assess(
+      [level(0, 1.0, 50), level(1, 1.5, 50), level(2, 1.75, 50)],
+      extrapolate,
+    );
     expect(assessment.estimatedError).toBeGreaterThan(settings.tolerance);
     expect(assessment.converged).toBe(false);
   });
 
-  // Small changes that grow are not convergence: the last change is the only
-  // honest estimate, and the levels say nothing about the order.
-  test("non-monotone levels fall back to the last change", () => {
-    const assessment = assess([
-      level(0, 1.0, 50),
-      level(1, 1.005, 50),
-      level(2, 1.0151, 50),
-    ]);
-    expect(assessment.method).toBe("last-change");
+  // Small changes that grow are not convergence, however small the last
+  // change: the fit refuses them, and so does the verdict.
+  test("levels the fit refuses are not in the asymptotic range, never converged", () => {
+    const assessment = assess(
+      [level(0, 1.0, 50), level(1, 1.005, 50), level(2, 1.0151, 50)],
+      refusing,
+    );
+    expect(assessment.method).toBe("not-asymptotic");
     expect(assessment.observedOrder).toBeNull();
     expect(assessment.extrapolated).toBeNull();
-    expect(assessment.estimatedError).toBeCloseTo(0.0101 / 1.005, 12);
-    expect(assessment.converged).toBe(true);
+    expect(assessment.estimatedError).toBeNull();
+    expect(assessment.refusal).toMatch(/monotonically/);
+    expect(assessment.converged).toBe(false);
+  });
+
+  // Only the fit's refusal is a verdict: a broken fit (an unloaded module,
+  // bad input) is an error the study shows, not "not converged".
+  test("an error from the fit is thrown, not turned into a verdict", () => {
+    const broken: Extrapolator = () => {
+      throw new Error("the Rust module is not loaded");
+    };
+    expect(() =>
+      assess(
+        [level(0, 1.0, 50), level(1, 1.005, 50), level(2, 1.0151, 50)],
+        broken,
+      ),
+    ).toThrow(/not loaded/);
   });
 
   test("two levels judge on their change", () => {
-    const assessment = assess([level(0, 1.0, 50), level(1, 1.1, 50)]);
+    const assessment = assess([level(0, 1.0, 50), level(1, 1.1, 50)], unused);
     expect(assessment.method).toBe("last-change");
     expect(assessment.estimatedError).toBeCloseTo(0.1, 12);
     expect(assessment.converged).toBe(false);
   });
 
-  test("identical levels are converged", () => {
-    const assessment = assess([
-      level(0, 1.0, 50),
-      level(1, 1.0, 50),
-      level(2, 1.0, 50),
-    ]);
-    expect(assessment.estimatedError).toBe(0);
-    expect(assessment.converged).toBe(true);
+  test("a zero displacement on the finest level is refused", () => {
+    expect(() => assess([level(0, 1.0, 50), level(1, 0, 50)], unused)).toThrow(
+      /zero/,
+    );
   });
 
-  test("a zero displacement on the finest level is refused", () => {
-    expect(() => assess([level(0, 1.0, 50), level(1, 0, 50)])).toThrow(/zero/);
+  test("a level without a measured element size is refused", () => {
+    const { extrapolate } = recordingFit({ limit: 2, order: 2 });
+    expect(() =>
+      assess(
+        [level(0, 1.0, 50), level(1, 1.5, 50, 0), level(2, 1.75, 50)],
+        extrapolate,
+      ),
+    ).toThrow(/mean edge length/);
   });
 
   // σ ~ h^-0.4 at a re-entrant corner: the peak grows at every refinement.
   test("a peak stress that keeps rising is flagged as a likely singularity", () => {
     const sigma = (k: number) => 100 * (1 / ratio ** k) ** -0.4;
-    const assessment = assess([
-      level(0, 1.0, sigma(0)),
-      level(1, 1.0, sigma(1)),
-      level(2, 1.0, sigma(2)),
-    ]);
+    const { extrapolate } = recordingFit({ limit: 1.2, order: 2 });
+    const assessment = assess(
+      [
+        level(0, 1.0, sigma(0)),
+        level(1, 1.1, sigma(1)),
+        level(2, 1.15, sigma(2)),
+      ],
+      extrapolate,
+    );
     expect(assessment.stressRising).toBe(true);
   });
 
   test("a peak stress that settles is not flagged", () => {
-    const assessment = assess([
-      level(0, 1.0, 100),
-      level(1, 1.0, 104),
-      level(2, 1.0, 105),
-    ]);
+    const { extrapolate } = recordingFit({ limit: 1.2, order: 2 });
+    const assessment = assess(
+      [level(0, 1.0, 100), level(1, 1.1, 104), level(2, 1.15, 105)],
+      extrapolate,
+    );
     expect(assessment.stressRising).toBe(false);
   });
 
   test("no stress on a level means no stress verdict", () => {
-    const assessment = assess([level(0, 1.0, null), level(1, 1.0, null)]);
+    const assessment = assess(
+      [level(0, 1.0, null), level(1, 1.0, null)],
+      unused,
+    );
     expect(assessment.stressChanges).toEqual([null, null]);
     expect(assessment.stressRising).toBe(false);
+  });
+});
+
+describe("verdictLine", () => {
+  test("an extrapolation under the target is converged", () => {
+    const { extrapolate } = recordingFit({ limit: 2.0, order: 2 });
+    const line = verdictLine(
+      assess(
+        [level(0, 1.95, 50), level(1, 1.975, 50), level(2, 1.99, 50)],
+        extrapolate,
+      ),
+      settings.tolerance,
+    );
+    expect(line).toEqual({
+      converged: true,
+      text: "Converged: max |U| within 0.5 %",
+    });
+  });
+
+  test("levels outside the asymptotic range say so", () => {
+    const line = verdictLine(
+      assess(
+        [level(0, 1.0, 50), level(1, 1.005, 50), level(2, 1.0151, 50)],
+        refusing,
+      ),
+      settings.tolerance,
+    );
+    expect(line).toEqual({
+      converged: false,
+      text: "Not converged: no error estimate yet",
+    });
   });
 });
 
@@ -398,27 +476,12 @@ describe("refinement settings", () => {
     },
   );
 
-  // f(h) = f∞ − C·h² on levels that halve the size: Richardson must use the
-  // study's own ratio to recover the order and f∞.
-  test("Richardson extrapolation uses the study's ratio", () => {
-    const halving = { ...settings, ratio: 2 };
-    const exact = 2.0;
-    const disp = (k: number) => exact - 0.5 * (1 / 2 ** k) ** 2;
-    const assessment = assess(
-      [level(0, disp(0), 50), level(1, disp(1), 50), level(2, disp(2), 50)],
-      halving,
-    );
-    expect(assessment.observedOrder).toBeCloseTo(2, 9);
-    expect(assessment.extrapolated).toBeCloseTo(exact, 9);
-  });
-
   test("the verdict is judged against the study's target", () => {
     const levels = [level(0, 1.0, 50), level(1, 1.01, 50)];
-    expect(assess(levels, { ...settings, tolerance: 0.02 }).converged).toBe(
-      true,
-    );
-    expect(assess(levels, { ...settings, tolerance: 0.005 }).converged).toBe(
-      false,
-    );
+    const never: Extrapolator = () => {
+      throw new Error("two levels are not extrapolated");
+    };
+    expect(assessConvergence(levels, 0.02, never).converged).toBe(true);
+    expect(assessConvergence(levels, 0.005, never).converged).toBe(false);
   });
 });

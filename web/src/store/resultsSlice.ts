@@ -13,12 +13,13 @@ import type { ReactionSummary } from "../lib/solve/reactions";
 import { modeSelection, applyTreeSelection } from "./viewSlice";
 import { ensurePlot } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
-import {
-  DEFAULT_SOLVER_METHOD,
-  type Preconditioner,
-  type SolverMethod,
-} from "../lib/solve/amg";
+import type { Preconditioner } from "../lib/solve/amg";
 import type { SolveRoute } from "../lib/solve/route";
+import {
+  AVERAGING_METHODS,
+  DEFAULT_AVERAGING,
+  type ResultAveraging,
+} from "../lib/resultAveraging";
 import type { LargeDeformation } from "../workers/solverTypes";
 import {
   DEFAULT_LOAD_INCREMENTS,
@@ -121,10 +122,8 @@ export interface ResultsSlice {
   // Quadratic elements resolve bending and stress gradients far better at the
   // cost of more DOFs and a slower solve (issue #215).
   elementOrder: number;
-  // CG preconditioner for static solves (Solve panel). AMG is the default; it
-  // covers all-solid tet and hex models of order 1 or 2, as Gauss–Seidel in
-  // Rust does. A model with shells may solve with another (solvePreconditioner).
-  solverMethod: SolverMethod;
+  // CG preconditioner; null = first the model runs (solverChoice).
+  solverMethod: Preconditioner | null;
   // Large deformation (KOF-486): solve the solids as Neo-Hookean over
   // `loadIncrements` load increments instead of the linear solve. The count is
   // kept while the option is off.
@@ -138,6 +137,7 @@ export interface ResultsSlice {
   // The shell surface the stress components are read on. Von Mises is always
   // the worse of the two surfaces; a solid element ignores the choice.
   shellSurface: ShellSurface;
+  resultAveraging: ResultAveraging;
   mode: AppMode;
   hasStarted: boolean;
   // The closed-form check the loaded example carries (KOF-261), shown beside
@@ -168,12 +168,14 @@ export interface ResultsSlice {
   setResultType(t: ResultType): void;
   setRunning(v: boolean): void;
   setElementOrder(order: number): void;
-  setSolverMethod(method: SolverMethod): void;
+  setSolverMethod(method: Preconditioner): void;
   setLargeDeformation(on: boolean): void;
   // Throws unless `count` is a whole number from 1 to MAX_LOAD_INCREMENTS.
   setLoadIncrements(count: number): void;
   setLegendRange(range: LegendRange | null): void;
   setShellSurface(surface: ShellSurface): void;
+  // Throws for an unknown method or a threshold outside 0 to 1.
+  setResultAveraging(averaging: ResultAveraging): void;
   setProbing(on: boolean): void;
   setShowExtremeProbes(on: boolean): void;
   setShowSectionRange(on: boolean): void;
@@ -200,11 +202,12 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   // Default to linear: it's fast and reliable for every mesh size. Quadratic is
   // an opt-in upgrade (Solver settings) — far more accurate but ~8× the DOFs.
   elementOrder: 1,
-  solverMethod: DEFAULT_SOLVER_METHOD,
+  solverMethod: null,
   largeDeformation: false,
   loadIncrements: DEFAULT_LOAD_INCREMENTS,
   legendRange: null,
   shellSurface: "top",
+  resultAveraging: DEFAULT_AVERAGING,
   mode: "geometry",
   hasStarted: false,
   handCheck: null,
@@ -263,6 +266,21 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
       if (!SHELL_SURFACES.includes(surface))
         throw new Error(`unknown shell surface ${JSON.stringify(surface)}`);
       s.shellSurface = surface;
+      s.legendRange = null;
+    }),
+  // The field's values change with the averaging, so manual limits picked
+  // for the old ones go back to auto, as for a new surface.
+  setResultAveraging: (averaging) =>
+    set((s) => {
+      if (!AVERAGING_METHODS.includes(averaging.method))
+        throw new Error(
+          `unknown nodal averaging ${JSON.stringify(averaging.method)}`,
+        );
+      if (!(averaging.threshold >= 0 && averaging.threshold <= 1))
+        throw new Error(
+          `an averaging threshold is a share from 0 to 1, got ${averaging.threshold}`,
+        );
+      s.resultAveraging = { ...averaging };
       s.legendRange = null;
     }),
   setLegendRange: (range) =>

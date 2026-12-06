@@ -26,7 +26,7 @@ async function startSolve(
   page: Page,
   cap: number,
   model: VolumeModelData = buildCantilever(),
-  solverMethod: "amg" | "gauss-seidel" = "gauss-seidel",
+  solverMethod: "amg" | "gauss-seidel" | "incomplete-cholesky" = "gauss-seidel",
 ) {
   await page.evaluate(
     ({ model, cap, solverMethod }) => {
@@ -261,7 +261,8 @@ for (const path of ["shell", "coupled"] as const) {
     const baseline = await page.evaluate(async (model) => {
       const result = await (window as TestWindow).__kofem.sendToWorker(
         "solve",
-        { kind: "volume", ...model, solverMethod: "gauss-seidel" },
+        // The shell and mixed solves run incomplete Cholesky.
+        { kind: "volume", ...model, solverMethod: "incomplete-cholesky" },
       );
       return {
         displacements: Array.from(result.displacements),
@@ -269,13 +270,13 @@ for (const path of ["shell", "coupled"] as const) {
       };
     }, model);
     const cap = convergenceIterations(logs, `[${path}] converged:`) - 5;
-    await startSolve(page, cap, model);
+    await startSolve(page, cap, model, "incomplete-cholesky");
     const dialog = page.getByRole("dialog", { name: "Keep solving?" });
     await expect(dialog).toBeVisible();
     await dialog.getByLabel("Extra iterations").fill("1000");
     await dialog.getByRole("button", { name: "Continue" }).click();
     expect(await outcome(page)).toEqual({ fields: baseline });
-    await startSolve(page, cap, model);
+    await startSolve(page, cap, model, "incomplete-cholesky");
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Stop", exact: true }).click();
     expect(await outcome(page)).toEqual({

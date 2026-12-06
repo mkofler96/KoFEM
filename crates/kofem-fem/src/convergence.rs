@@ -48,6 +48,12 @@ fn refuse(reason: impl Into<String>) -> FemError {
     }
 }
 
+fn not_asymptotic(reason: impl Into<String>) -> FemError {
+    FemError::NotAsymptotic {
+        reason: reason.into(),
+    }
+}
+
 fn check_levels(sizes: &[f64], values: &[f64], what: &str, min: usize) -> Result<(), FemError> {
     if sizes.len() != values.len() {
         return Err(refuse(format!(
@@ -163,11 +169,12 @@ fn fit_at_order(scaled: &[f64], values: &[f64], order: f64) -> (f64, f64, f64) {
 /// `sizes`, in any order and with any refinement ratios.
 ///
 /// # Errors
-/// Fewer than three levels, mismatched lengths, sizes or results that are not
-/// finite, results that do not change with the mesh, and results that no
-/// order between 0.05 and 10 fits (oscillating, or not yet converging): those
-/// are not in the asymptotic range, and no extrapolation of them means
-/// anything.
+/// [`FemError::Convergence`] for fewer than three levels, mismatched lengths,
+/// sizes or results that are not finite, or sizes that are all equal.
+/// [`FemError::NotAsymptotic`] for results that do not change with the mesh,
+/// change direction, or that no order between 0.05 and 10 fits (oscillating,
+/// or not yet converging): those are not in the asymptotic range, and no
+/// extrapolation of them means anything.
 pub fn extrapolate(sizes: &[f64], values: &[f64]) -> Result<Extrapolation, FemError> {
     check_levels(sizes, values, "results", 3)?;
     let h_max = largest(0.0, sizes.iter().copied());
@@ -176,7 +183,7 @@ pub fn extrapolate(sizes: &[f64], values: &[f64]) -> Result<Extrapolation, FemEr
         - smallest(f64::INFINITY, values.iter().copied());
     let magnitude = largest(0.0, values.iter().map(|value| value.abs()));
     if spread <= 1e-14 * magnitude.max(f64::MIN_POSITIVE) {
-        return Err(refuse(
+        return Err(not_asymptotic(
             "the results do not change with the mesh, so they give no order of convergence",
         ));
     }
@@ -195,7 +202,7 @@ pub fn extrapolate(sizes: &[f64], values: &[f64]) -> Result<Extrapolation, FemEr
         .map(|pair| pair[1].1 - pair[0].1)
         .collect();
     if !(steps.iter().all(|step| *step > 0.0) || steps.iter().all(|step| *step < 0.0)) {
-        return Err(refuse(
+        return Err(not_asymptotic(
             "the results do not change monotonically as the mesh is refined, so they are not \
              in the asymptotic range and give no limit",
         ));
@@ -219,7 +226,7 @@ pub fn extrapolate(sizes: &[f64], values: &[f64]) -> Result<Extrapolation, FemEr
             }
         });
     if best == 0 || best == SCAN_POINTS - 1 {
-        return Err(refuse(format!(
+        return Err(not_asymptotic(format!(
             "no order of convergence between {} and {} fits the results (the best fit is at the \
              bound): they oscillate or are not yet converging with the mesh",
             ORDER_RANGE.0, ORDER_RANGE.1

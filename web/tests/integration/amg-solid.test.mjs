@@ -321,10 +321,10 @@ describe("wall bracket: Rust AMG against MFEM", () => {
       ).not.toBeNull();
     });
 
-    // With Gauss–Seidel chosen, a solid model solves with it, couplings
-    // included; shells and bodies solved as shells take the shell and coupled
-    // solvers' incomplete Cholesky (KOF-461). The choice follows the route, so
-    // the two cannot drift.
+    // With Gauss–Seidel requested, a solid model solves with it, couplings
+    // included; shells and bodies solved as shells have no Gauss–Seidel, so
+    // the request is refused rather than swapped (KOF-415, KOF-561). The
+    // answer follows the route, so the two cannot drift.
     const fallbackFor = (over) => {
       const routed = { ...model, ...over };
       return solvePreconditioner(
@@ -354,18 +354,20 @@ describe("wall bracket: Rust AMG against MFEM", () => {
       ).toBe("gauss-seidel");
     });
 
-    test("a body solved as a shell falls back to incomplete Cholesky", () => {
-      expect(
+    test("a body solved as a shell refuses Gauss–Seidel", () => {
+      expect(() =>
         fallbackFor({
           properties: model.properties.map((property, index) =>
             index === 0 ? { ...property, discretization: "shell" } : property,
           ),
         }),
-      ).toBe("incomplete-cholesky");
+      ).toThrow(
+        "Gauss–Seidel is not available for this model (it does not support shells).",
+      );
     });
 
-    test("a shell-element model falls back to incomplete Cholesky", () => {
-      expect(
+    test("a shell-element model refuses Gauss–Seidel", () => {
+      expect(() =>
         fallbackFor({
           elements: [
             { id: 1, type: "CTRIA3", nodeIds: [1, 2, 3], propertyId: 1 },
@@ -373,7 +375,9 @@ describe("wall bracket: Rust AMG against MFEM", () => {
           // The solid model's loaded faces are not on this facet (KOF-411).
           surfaceLoads: [],
         }),
-      ).toBe("incomplete-cholesky");
+      ).toThrow(
+        "Gauss–Seidel is not available for this model (it does not support shells).",
+      );
     });
   });
 

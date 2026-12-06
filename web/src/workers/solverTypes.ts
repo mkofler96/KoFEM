@@ -12,7 +12,7 @@ import type { TopOptSettings } from "../lib/solve/contracts.js";
 import type { TieDefinition } from "../lib/tie.js";
 import type { ContactDefinition } from "../lib/contact.js";
 import type { CouplingDefinition } from "../lib/coupling.js";
-import type { SolverMethod } from "../lib/solve/amg.js";
+import type { Preconditioner } from "../lib/solve/amg.js";
 import type { MaterialLaw } from "../lib/materialLaw.js";
 
 export interface Node {
@@ -21,6 +21,9 @@ export interface Node {
   y: number;
   z: number;
 }
+// `type`: CTETRA, CHEXA, CTRIA3 (shell facet), CPLANE3 (2D triangle) or
+// CBEAM, a two-node beam on its region's centroidal axis whose property
+// carries the section (Property.beam).
 export interface Element {
   id: number;
   type: string;
@@ -45,6 +48,29 @@ export interface Material {
 export interface TemperatureLoad {
   formula: string;
 }
+// The section of a beam region (KOF-546), from its CAD cross-section: the
+// area, the second moments about the centroid in the section's own y, z
+// (mm⁴), the Saint-Venant torsion constant, the shear areas along the
+// principal axes 1 and 2, and the section's y axis as a direction in the
+// model (its part across the beam axis is the axis).
+export interface BeamSection {
+  area: number;
+  iy: number;
+  iz: number;
+  iyz: number;
+  torsionConstant: number;
+  shearAreas: [number, number];
+  sectionY: [number, number, number];
+}
+
+// A beam end joined to a solid face (KOF-550): the beam's end node and the
+// solid's nodes on the face they share. The solve joins them by a
+// distributing coupling (RBE3) from the end node over the face.
+export interface BeamJoint {
+  endNodeId: number;
+  faceNodeIds: number[];
+}
+
 // Body → material mapping (#317/#353): each body of the assembly is one
 // property (property id = 1-based body index from Netgen's mesh domains), and
 // the property names the material the body is made of. Properties referenced
@@ -58,7 +84,10 @@ export interface Property {
   // (no per-body choice) — the auto-shell path then auto-detects thin bodies.
   // "planeStrain" / "planeStress": a 2D body (KOF-522), solved as a
   // PlaneSolveModel.
-  discretization?: "shell" | "solid" | "planeStrain" | "planeStress";
+  // "beam": the body's straight extruded region is CBEAM elements on its
+  // centroidal axis, its section in `beam`.
+  discretization?: "shell" | "solid" | "planeStrain" | "planeStress" | "beam";
+  beam?: BeamSection;
   // On a mesh-time PSHELL: the CAD body whose thin walls it replaces. Lets the
   // viewport map the derived property back to a body that has a tessellation.
   sourceBodyId?: number;
@@ -204,6 +233,9 @@ export interface VolumeModelData extends ModelBase {
   // carrying any of these solves through the COUPLED assembler, whether or not
   // it has shells. Absent/empty = no couplings, and the routing is unchanged.
   couplings?: CouplingDefinition[];
+  // Where a beam region meets a solid region (KOF-550). Absent/empty: no
+  // beam joins a solid.
+  beamJoints?: BeamJoint[];
   // Frictionless contacts between picked surfaces (KOF-485): solved on the
   // all-solid path with linear elements only (routeSolve refuses the rest).
   // Absent/empty = no contact.
@@ -248,12 +280,8 @@ export function unknownSolveModelKind(what: string, model: never): never {
 }
 
 interface SolverChoice {
-  // Which CG preconditioner to use: smoothed-aggregation multigrid or
-  // symmetric Gauss–Seidel. Both solve in the Rust module the all-solid tet and
-  // hex models of order 1 or 2 it covers (amgUnavailableReason); a model with
-  // shells solves with the preconditioner solvePreconditioner names, and the
-  // solve says so when that is not the chosen one (preconditionerNotice).
-  solverMethod: SolverMethod;
+  // CG preconditioner; null = first the model runs (solverChoice).
+  solverMethod: Preconditioner | null;
 }
 
 export type VolumeSolvePayload = VolumeSolveModel & SolverChoice;

@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Load, SurfaceLoad } from "../store/boundaryRebuild.js";
+import type { BeamEndFace } from "./solve/beams.js";
 import { tr } from "../i18n/useLocale.js";
 import { boundaryChecksMessages } from "../i18n/messages/boundaryChecks.js";
+import { shellEdgeDrillingMoments } from "../wasm/fem/kofem_wasm.js";
 
 type ShellNodalLoad = {
   force: [number, number, number];
@@ -15,13 +17,17 @@ type ShellNodalLoad = {
 // solid engine evaluates over boundary elements must be computed here, with
 // the linear translation shape functions of the facet's corners: a uniform
 // traction contributes t·A/3 to each node of a facet, and a uniform line load
-// q·L/2 to each end of an edge. The drilling part of the OPT membrane's
-// boundary field would add small corner moments; Felippa (2003, Table 4)
-// shows that lumping without them changes results in the fourth digit:
+// q·L/2 to each end of an edge. An edge of a shell facet also takes the
+// drilling moments of the OPT membrane's boundary field (shellEdgeMoments):
+// without them a free corner at the end of a loaded edge carries an
+// unbalanced couple, which its facet's corner stresses show.
 //   force on facets — uniform traction t = F/ΣA over the loaded region
 //   force on edges  — uniform line load q = F/ΣL along the loaded edge
 //   pressure        — -p·n̂·A/3 per facet node, n̂ the facet winding normal
 //                     (a shell has no outward side; + pushes against n̂)
+// A one-node face is a beam's end face (KOF-550): its whole share goes to the
+// end node, over the section's area A and along the beam's outward axis, so
+// the end node carries the force the load card reports for the face.
 // The area each face of a surface load stands for, per unit of its own
 // (SurfaceLoad.areaScales), one entry per face. Without scales every face
 // stands for its own area; only a curved CAD shell face's load has them.
@@ -34,24 +40,52 @@ export function faceAreaScales(sl: SurfaceLoad): number[] {
   return sl.areaScales;
 }
 
+// The shell facets of a model, as corner node ids: the facets an edge load
+// can act through. Empty for a model without shells.
+export type ShellFacets = readonly (readonly number[])[];
+
 export function distributeSurfaceLoad(
   sl: SurfaceLoad,
   posOf: (nodeId: number) => [number, number, number],
   at: (nodeId: number) => ShellNodalLoad,
+  shellFacets: ShellFacets,
+  // The end face of the beam ending at a node; undefined where none does.
+  // Omitted: the model has no beams.
+  beamEndOf?: (nodeId: number) => BeamEndFace | undefined,
 ): void {
   if (sl.faces.length === 0)
     throw new Error("surface load: selection contains no faces or edges");
   const scales = faceAreaScales(sl);
   const scaleOf = new Map(sl.faces.map((f, i) => [f, scales[i]]));
-  const facets = sl.faces.filter((f) => f.length === 3);
+  const endFaces = new Map<number[], BeamEndFace>();
+  for (const f of sl.faces) {
+    if (f.length !== 1) continue;
+    const end = beamEndOf?.(f[0]);
+    if (end === undefined)
+      throw new Error(
+        `surface load: a one-node face must be a beam end face, but node ${f[0]} is no beam end`,
+      );
+    endFaces.set(f, end);
+  }
+  const areaFaces = sl.faces.filter((f) => f.length === 3 || endFaces.has(f));
   const edges = sl.faces.filter((f) => f.length === 2);
-  if (facets.length + edges.length !== sl.faces.length)
+  if (areaFaces.length + edges.length !== sl.faces.length)
     throw new Error(
-      "surface load: a surface load carries a face that is neither a facet (3 nodes) nor an edge (2 nodes)",
+      "surface load: a surface load carries a face that is neither a facet (3 nodes), an edge (2 nodes) nor a beam end (1 node)",
     );
 
-  // Area-weighted winding normal: |areaNormal| = A, direction from winding.
+  // Area-weighted winding normal: |areaNormal| = A, direction from winding;
+  // on a beam end face, out of the beam.
   const areaNormal = (f: number[]): [number, number, number] => {
+    const end = endFaces.get(f);
+    if (end !== undefined) {
+      const scale = (scaleOf.get(f) as number) * end.area;
+      return [
+        end.outward[0] * scale,
+        end.outward[1] * scale,
+        end.outward[2] * scale,
+      ];
+    }
     const [a, b, c] = [posOf(f[0]), posOf(f[1]), posOf(f[2])];
     const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -70,13 +104,13 @@ export function distributeSurfaceLoad(
       throw new Error(
         "surface load: a pressure load needs facets — it cannot act on an edge",
       );
-    for (const f of facets) {
+    for (const f of areaFaces) {
       const n = areaNormal(f);
       if (Math.hypot(...n) <= 0)
         throw new Error("surface load: pressure facet has zero area");
       for (const nodeId of f) {
         const acc = at(nodeId).force;
-        for (let d = 0; d < 3; d++) acc[d] += (-sl.pressure * n[d]) / 3;
+        for (let d = 0; d < 3; d++) acc[d] += (-sl.pressure * n[d]) / f.length;
       }
     }
     return;
@@ -92,26 +126,30 @@ export function distributeSurfaceLoad(
   // and there is no physical rule for splitting one total between an area and a
   // length — the facet share would be arbitrary. Say so instead of distributing
   // over the facets and dropping the edge without a word.
-  if (facets.length > 0 && edges.length > 0)
+  if (areaFaces.length > 0 && edges.length > 0)
     throw new Error(
       "surface load: one load selects both faces and edges, and a single total force " +
         "has no meaningful split between a loaded area and a loaded edge — put the edge " +
         "selection in its own load group.",
     );
 
-  if (facets.length > 0) {
-    const areas = facets.map((f) => {
+  if (areaFaces.length > 0) {
+    const areas = areaFaces.map((f) => {
       const n = areaNormal(f);
       return Math.hypot(n[0], n[1], n[2]);
     });
     const totalArea = areas.reduce((s, a) => s + a, 0);
     if (totalArea <= 0)
       throw new Error("surface load: loaded facets have zero total area");
-    for (let i = 0; i < facets.length; i++) {
-      // force: share of the TOTAL vector ∝ area; traction: t·A/3 directly.
+    for (let i = 0; i < areaFaces.length; i++) {
+      // force: share of the TOTAL vector ∝ area; traction: t·A/3 directly
+      // (all of it on a beam end's one node).
+      const corners = areaFaces[i].length;
       const scale =
-        sl.type === "force" ? areas[i] / (3 * totalArea) : areas[i] / 3;
-      for (const nodeId of facets[i]) {
+        sl.type === "force"
+          ? areas[i] / (corners * totalArea)
+          : areas[i] / corners;
+      for (const nodeId of areaFaces[i]) {
         const acc = at(nodeId).force;
         for (let d = 0; d < 3; d++) acc[d] += sl.force[d] * scale;
       }
@@ -131,6 +169,63 @@ export function distributeSurfaceLoad(
         for (let d = 0; d < 3; d++) acc[d] += sl.force[d] * scale;
       }
     }
+    const { force } = sl;
+    const lineLoad: [number, number, number] = [
+      force[0] / totalLength,
+      force[1] / totalLength,
+      force[2] / totalLength,
+    ];
+    shellEdgeMoments(edges, lineLoad, shellFacets, posOf, at);
+  }
+}
+
+// The drilling moments of a uniform line load on the edges a shell facet
+// holds (crates/kofem-fem/src/shell/edge_load.rs), added to their nodes. An
+// edge no shell facet holds is an edge of a solid, whose nodes have no
+// rotation for a moment to act on: it takes the end forces alone.
+function shellEdgeMoments(
+  edges: number[][],
+  lineLoad: [number, number, number],
+  shellFacets: ShellFacets,
+  posOf: (nodeId: number) => [number, number, number],
+  at: (nodeId: number) => ShellNodalLoad,
+): void {
+  const key = (first: number, second: number) =>
+    first < second ? `${first},${second}` : `${second},${first}`;
+  const facetEdges = new Set<string>();
+  for (const facet of shellFacets)
+    for (let k = 0; k < 3; k++)
+      facetEdges.add(key(facet[k], facet[(k + 1) % 3]));
+  const shellEdges = edges.filter(([first, second]) =>
+    facetEdges.has(key(first, second)),
+  );
+  if (shellEdges.length === 0) return;
+  const indexOf = new Map<number, number>();
+  const ids: number[] = [];
+  const index = (nodeId: number): number => {
+    const known = indexOf.get(nodeId);
+    if (known !== undefined) return known;
+    indexOf.set(nodeId, ids.length);
+    ids.push(nodeId);
+    return ids.length - 1;
+  };
+  const triangles = Uint32Array.from(
+    shellFacets.flatMap((facet) => facet.map(index)),
+  );
+  const edgeIndices = Uint32Array.from(
+    shellEdges.flatMap((edge) => edge.map(index)),
+  );
+  const points = Float64Array.from(ids.flatMap((nodeId) => posOf(nodeId)));
+  const moments = shellEdgeDrillingMoments(
+    points,
+    triangles,
+    edgeIndices,
+    Float64Array.from(shellEdges.flatMap(() => lineLoad)),
+  );
+  for (const nodeId of new Set(shellEdges.flat())) {
+    const slot = index(nodeId);
+    const acc = at(nodeId).moment;
+    for (let d = 0; d < 3; d++) acc[d] += moments[3 * slot + d];
   }
 }
 
@@ -142,6 +237,7 @@ export function shellPointLoads(
   surfaceLoads: SurfaceLoad[] | undefined,
   posOf: (nodeId: number) => [number, number, number],
   vid: (nodeId: number, context: string) => number,
+  shellFacets: ShellFacets,
 ) {
   const acc = new Map<number, ShellNodalLoad>();
   const atVertex = (vertex: number): ShellNodalLoad => {
@@ -163,7 +259,8 @@ export function shellPointLoads(
   }
   const atNode = (nodeId: number): ShellNodalLoad =>
     atVertex(vid(nodeId, "surface load face"));
-  for (const sl of surfaceLoads ?? []) distributeSurfaceLoad(sl, posOf, atNode);
+  for (const sl of surfaceLoads ?? [])
+    distributeSurfaceLoad(sl, posOf, atNode, shellFacets);
 
   return [...acc.entries()].map(([vertex, { force, moment }]) => ({
     vertex,
@@ -188,6 +285,9 @@ export function coupledLoads(
   poolOf: (nodeId: number) => number,
   hasRotations: (poolIndex: number) => boolean,
   posOf: (nodeId: number) => [number, number, number],
+  shellFacets: ShellFacets,
+  // The end face of the beam ending at a node (see distributeSurfaceLoad).
+  beamEndOf?: (nodeId: number) => BeamEndFace | undefined,
 ): { load_dofs: number[]; load_vals: number[] } {
   const load_dofs: number[] = [];
   const load_vals: number[] = [];
@@ -217,12 +317,26 @@ export function coupledLoads(
     }
     return entry;
   };
-  for (const sl of surfaceLoads ?? []) distributeSurfaceLoad(sl, posOf, atNode);
-  for (const [pi, { force }] of surfaceForces) {
+  for (const sl of surfaceLoads ?? [])
+    distributeSurfaceLoad(sl, posOf, atNode, shellFacets, beamEndOf);
+  for (const [pi, { force, moment }] of surfaceForces) {
     for (let d = 0; d < 3; d++) {
       if (force[d] !== 0) {
         load_dofs.push(6 * pi + d);
         load_vals.push(force[d]);
+      }
+    }
+    if (!moment.some((value) => value !== 0)) continue;
+    // Only an edge of a shell facet gives a surface load a moment, and every
+    // shell node carries rotations.
+    if (!hasRotations(pi))
+      throw new Error(
+        `surface load: pool node ${pi} takes the drilling moment of a shell edge load but has no rotational DOF`,
+      );
+    for (let d = 0; d < 3; d++) {
+      if (moment[d] !== 0) {
+        load_dofs.push(6 * pi + 3 + d);
+        load_vals.push(moment[d]);
       }
     }
   }

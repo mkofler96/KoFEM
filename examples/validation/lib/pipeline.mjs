@@ -70,9 +70,8 @@ import { MATERIAL_PALETTE } from "../../../web/src/store/materialSlice.ts";
 import { routeSolve, routeTopOpt } from "../../../web/src/lib/solve/route.ts";
 import {
   amgUnavailableReason,
-  DEFAULT_SOLVER_METHOD,
   modelAmgReason,
-  solvePreconditioner,
+  solverChoice,
   solveSolidInRust,
 } from "../../../web/src/lib/solve/amg.ts";
 import {
@@ -81,7 +80,11 @@ import {
 } from "../../../web/src/lib/solve/solid.ts";
 import { constraintTieCount } from "../../../web/src/lib/tie.ts";
 import { tieWeighting } from "../../../web/src/lib/solve/tieMortar.ts";
-import { nodeVonMisesField } from "../../../web/src/lib/resultField.ts";
+import {
+  DEFAULT_AVERAGING,
+  nodeExtremes,
+  plottedField,
+} from "../../../web/src/lib/resultField.ts";
 import { anchorAtPoint, readProbes } from "../../../web/src/lib/resultProbe.ts";
 import {
   shellMeshOptions,
@@ -581,7 +584,9 @@ export async function buildFromRecipe(
     tieGroups,
     couplings: [],
     elementOrder,
-    solverMethod: DEFAULT_SOLVER_METHOD,
+    // Unchosen, as the app holds it until the user picks a solver: the solve
+    // takes the first method the model runs (solverChoice).
+    solverMethod: null,
   };
   // What the app holds once the model is set up, solved or not.
   const model = () => ({
@@ -1028,9 +1033,9 @@ async function optimizeLikeTheApp(where, payload, optimize) {
 // The worker's handleSolidSolve on its default (AMG) path.
 async function solveSolid(payload, where) {
   const { nodes, elements, properties, elementOrder } = payload;
-  if (payload.solverMethod !== "amg")
+  if (payload.solverMethod !== null)
     throw new Error(
-      `${where}: the app's default solver is "${payload.solverMethod}"; this build mirrors only the AMG path`,
+      `${where}: the solver is chosen ("${payload.solverMethod}"); this build mirrors only the app's preselected one`,
     );
   const reason = amgUnavailableReason({
     elements,
@@ -1104,18 +1109,18 @@ async function solveShell(payload, where) {
 // The worker's handleMixedSolve for shells mixed with tetrahedra: the coupled
 // inputs (buildCoupledEngineInputs, which joins the shell edges to the solid
 // faces they meet) solved by the Rust mixed solve, with the preconditioner
-// the Solve panel and the worker choose for it (solvePreconditioner).
+// the Solve panel and the worker choose for it (solverChoice).
 async function solveMixed(payload, route, where) {
-  if (payload.solverMethod !== "amg")
+  if (payload.solverMethod !== null)
     throw new Error(
-      `${where}: the app's default solver is "${payload.solverMethod}"; this build mirrors only the AMG path`,
+      `${where}: the solver is chosen ("${payload.solverMethod}"); this build mirrors only the app's preselected one`,
     );
-  const preconditioner = solvePreconditioner(
-    payload.solverMethod,
+  const preconditioner = solverChoice(
+    null,
     route,
     modelAmgReason(payload),
     payload.elements,
-  );
+  ).selected.method;
   const fem = await rustFem();
   const inputs = buildCoupledEngineInputs(payload, () => {});
   if (inputs.shellElements.length === 0)
@@ -1296,11 +1301,11 @@ function resolvedProbe(p, cadFaceIds) {
  *   twist                   mean over the faces' nodes off the axis — |r⊥|
  *                           above 1e-6 of the largest |r⊥| — of
  *                           (r × u)_axis / |r⊥|², r from the nodes' centroid
- *   stress                  largest volume-weighted nodal von Mises
- *                           (the app's nodeVonMisesField) over the faces'
- *                           nodes, or all nodes
+ *   stress                  largest von Mises the app's default plot
+ *                           shows (plottedField, by element type) over the
+ *                           faces' nodes, or all nodes
  *   stress at point         the app's probe at those coordinates
- *                           (anchorAtPoint, readProbes): the nodal field
+ *                           (anchorAtPoint, readProbes): the plotted field
  *                           interpolated at the nearest surface point
  *
  * then divided by `divideBy` when the probe has one.
@@ -1386,21 +1391,13 @@ export function evaluateProbe(probe, model) {
       model,
       spec.field,
       spec.surface,
+      DEFAULT_AVERAGING,
     );
     if (reading.kind === "unreadable")
       throw new Error(`probe: ${reading.reason}`);
     value = reading.value;
   } else if (spec.kind === "stress") {
-    if (!result.stress)
-      throw new Error("probe: the solve returned no stress tensors");
-    const nodal = nodeVonMisesField(
-      result,
-      nodes,
-      model.elements,
-      model.properties,
-    );
-    if (!nodal)
-      throw new Error("probe: the solve returned no von Mises stress");
+    const nodal = defaultVonMises(model);
     const ids = spec.cadFaceIds
       ? faceNodes(spec.cadFaceIds)
       : nodes.map((_, i) => i);
@@ -1409,20 +1406,28 @@ export function evaluateProbe(probe, model) {
   return probe.divideBy !== undefined ? value / probe.divideBy : value;
 }
 
-/** The nodal von Mises field of a build, recovered as the app recovers it. */
-export function nodalVonMises(build) {
-  // A fresh solve carries stress tensors; only a saved file may lack them.
-  if (!build.result.stress)
-    throw new Error(`${build.id}: the solve returned no stress tensors`);
-  const nodal = nodeVonMisesField(
-    build.result,
-    build.nodes,
-    build.elements,
-    build.properties,
+// The largest von Mises stress the app's default plot shows at each node.
+function defaultVonMises({ result, nodes, elements, properties }) {
+  const field = plottedField(
+    result,
+    "Von Mises stress",
+    nodes,
+    elements,
+    properties,
+    "top",
+    DEFAULT_AVERAGING,
   );
-  if (!nodal)
-    throw new Error(`${build.id}: the solve returned no von Mises stress`);
-  return nodal;
+  if (!field) throw new Error("the solve returned no von Mises stress");
+  return nodeExtremes(field, nodes, elements, "max");
+}
+
+/** The nodal von Mises field of a build, as the app's default plot shows it. */
+export function nodalVonMises(build) {
+  try {
+    return defaultVonMises(build);
+  } catch (error) {
+    throw new Error(`${build.id}: ${error.message}`);
+  }
 }
 
 /**

@@ -8,7 +8,8 @@
 //! there is no factor, never one against a default.
 
 use kofem_fem::{
-    nodal_von_mises, safety_factors, ElementMesh, FemError, SafetyInput, SafetyScope, SafetyStress,
+    safety_factors, AveragingOptions, ElementMesh, FemError, NodalAveraging, SafetyInput,
+    SafetyScope,
 };
 
 /// Two tetrahedra on either side of the shared face 0-1-2.
@@ -26,17 +27,29 @@ const ELEMENTS: ElementMesh<'static> = ElementMesh {
     shell_thicknesses: &[],
 };
 
-/// The two tetrahedra at 100 and 50 megapascal, as bodies 0 and 1 of materials
+/// The two tetrahedra at 100 and 50 megapascal at each of their nodes, as bodies 0 and 1 of materials
 /// `body_materials`, with the yield strengths `yields` by material id.
 fn input<'a>(body_materials: &'a [u32], yields: &'a [(u32, f64)]) -> SafetyInput<'a> {
     SafetyInput {
         elements: ELEMENTS,
-        stress: SafetyStress::ElementVonMises(&[100.0, 50.0]),
+        von_mises: &[100.0, 100.0, 100.0, 100.0, 50.0, 50.0, 50.0, 50.0],
         element_bodies: &[0, 1],
         body_materials,
         yield_strengths: yields,
+        averaging: PATCH,
     }
 }
+
+const PATCH: AveragingOptions = AveragingOptions {
+    method: NodalAveraging::PatchRecovery,
+    threshold: 1.0,
+    across_bodies: true,
+};
+
+/// The first tetrahedron at 100 on the shared face and 0 at its own node, the
+/// second at 50: the averaged shared face is lower than either element's own
+/// 100 there.
+const PEAK_ON_THE_SHARED_FACE: [f64; 8] = [100.0, 100.0, 100.0, 0.0, 50.0, 50.0, 50.0, 50.0];
 
 fn close(actual: f64, expected: f64) -> bool {
     (actual - expected).abs() <= 1e-12 * expected.abs().max(1.0)
@@ -88,7 +101,7 @@ fn no_yield_strength_gives_no_factor() {
 fn nothing_stressed_is_an_infinite_factor() {
     let rows = safety_factors(
         &SafetyInput {
-            stress: SafetyStress::ElementVonMises(&[0.0, 0.0]),
+            von_mises: &[0.0; 8],
             ..input(&[1, 1], &[(1, 250.0)])
         },
         0.99,
@@ -112,7 +125,7 @@ fn refuses_a_yield_strength_that_is_not_positive() {
 fn refuses_a_negative_stress() {
     let error = safety_factors(
         &SafetyInput {
-            stress: SafetyStress::ElementVonMises(&[-1.0, 50.0]),
+            von_mises: &[-1.0, 50.0, 50.0, 50.0, 50.0, 50.0, 50.0, 50.0],
             ..input(&[1, 1], &[(1, 250.0)])
         },
         0.99,
@@ -134,61 +147,55 @@ fn refuses_an_element_of_a_body_the_model_does_not_have() {
     assert!(error.to_string().contains("body 2"), "{error}");
 }
 
-/// Each tetrahedron's stress tensor at its four corners: σxx 100 in the
-/// first, a compression of 50 in the second, von Mises 100 and 50.
-const TENSORS: [f64; 48] = [
-    100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, //
-    100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, //
-    -50.0, 0.0, 0.0, 0.0, 0.0, 0.0, -50.0, 0.0, 0.0, 0.0, 0.0, 0.0, //
-    -50.0, 0.0, 0.0, 0.0, 0.0, 0.0, -50.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-];
-
-/// From stress tensors, a body's factor reads the von Mises stress of the
-/// tensors recovered over its own elements, as the plot does (KOF-555).
 #[test]
-fn tensors_give_a_factor_per_body_over_its_own_elements() {
-    let surfaces: [&[f64]; 1] = [&TENSORS];
-    let rows = safety_factors(
-        &SafetyInput {
-            stress: SafetyStress::Tensors(&surfaces),
-            ..input(&[1, 2], &[(1, 250.0), (2, 500.0)])
-        },
-        0.99,
-    )
-    .unwrap();
-    for (row, stress) in rows.iter().zip([100.0, 50.0]) {
-        assert!(close(row.max, stress), "max {}", row.max);
-        assert!(close(row.quantile, stress), "quantile {}", row.quantile);
+fn the_factor_reads_the_stress_as_the_plot_averages_it() {
+    // One material: the factor's max is the plot's max under each averaging.
+    for (method, max) in [(NodalAveraging::None, 100.0), (NodalAveraging::Mean, 75.0)] {
+        let rows = safety_factors(
+            &SafetyInput {
+                von_mises: &PEAK_ON_THE_SHARED_FACE,
+                averaging: AveragingOptions { method, ..PATCH },
+                ..input(&[1, 1], &[(1, 300.0)])
+            },
+            0.99,
+        )
+        .unwrap();
+        assert!(close(rows[0].max, max), "{method:?}: max {}", rows[0].max);
     }
 }
 
-/// Over a model of one material the max is the plotted field's max.
 #[test]
-fn tensors_over_one_material_give_the_plotted_max() {
-    let surfaces: [&[f64]; 1] = [&TENSORS];
+fn the_factor_of_a_model_of_one_material_keeps_its_bodies_apart_when_the_plot_does() {
     let rows = safety_factors(
         &SafetyInput {
-            stress: SafetyStress::Tensors(&surfaces),
+            von_mises: &PEAK_ON_THE_SHARED_FACE,
+            averaging: AveragingOptions {
+                method: NodalAveraging::Mean,
+                across_bodies: false,
+                ..PATCH
+            },
             ..input(&[1, 1], &[(1, 300.0)])
         },
         0.99,
     )
     .unwrap();
-    let plotted = nodal_von_mises(&ELEMENTS, &surfaces).unwrap();
-    let max = plotted.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    assert!(close(rows[0].max, max), "{} against {max}", rows[0].max);
+    assert!(close(rows[0].max, 100.0), "max {}", rows[0].max);
 }
 
 #[test]
-fn refuses_tensors_that_do_not_fit_the_mesh() {
-    let short: [&[f64]; 1] = [&TENSORS[..42]];
-    let error = safety_factors(
+fn a_factor_per_body_averages_within_its_body_even_when_the_plot_reaches_across() {
+    let rows = safety_factors(
         &SafetyInput {
-            stress: SafetyStress::Tensors(&short),
-            ..input(&[1, 1], &[(1, 250.0)])
+            von_mises: &PEAK_ON_THE_SHARED_FACE,
+            averaging: AveragingOptions {
+                method: NodalAveraging::Mean,
+                ..PATCH
+            },
+            ..input(&[1, 2], &[(1, 250.0), (2, 500.0)])
         },
         0.99,
     )
-    .unwrap_err();
-    assert!(error.to_string().contains("stress tensors"), "{error}");
+    .unwrap();
+    assert!(close(rows[0].max, 100.0), "body 0 max {}", rows[0].max);
+    assert!(close(rows[1].max, 50.0), "body 1 max {}", rows[1].max);
 }

@@ -180,6 +180,44 @@ export const refusalMessages = defineMessages({
     pt: (order: number) =>
       `Modelos de cascas e mistos casca/sólido são resolvidos apenas com elementos lineares, mas a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear no painel Malha.`,
   },
+  beamShell: {
+    en: "This model has beam elements and shell elements. A beam joined to a shell is not modelled yet: make the shell bodies solid, or the beam regions solid.",
+    de: "Dieses Modell hat Balken- und Schalenelemente. Ein Balken, der an eine Schale anschließt, wird noch nicht modelliert: Machen Sie die Schalenkörper oder die Balkenbereiche zu Volumen.",
+    fr: "Ce modèle contient des éléments poutre et des éléments coque. Une poutre reliée à une coque n'est pas encore modélisée : rendez volumiques les corps coque, ou les régions poutre.",
+    it: "Questo modello ha elementi trave ed elementi guscio. Una trave collegata a un guscio non è ancora modellata: rendi solidi i corpi a guscio, oppure le regioni trave.",
+    es: "Este modelo tiene elementos viga y elementos lámina. Una viga unida a una lámina aún no se modela: haz sólidos los cuerpos lámina, o las regiones viga.",
+    pt: "Este modelo tem elementos de viga e de casca. Uma viga ligada a uma casca ainda não é modelada: torne sólidos os corpos de casca, ou as regiões de viga.",
+  },
+  beamOnly: {
+    en: "This model is beam elements only. Beams solve joined to a solid region for now: keep at least one region solid.",
+    de: "Dieses Modell besteht nur aus Balkenelementen. Balken werden vorerst nur mit einem Volumenbereich verbunden gelöst: Lassen Sie mindestens einen Bereich als Volumen.",
+    fr: "Ce modèle ne contient que des éléments poutre. Pour l'instant, les poutres se résolvent reliées à une région volumique : gardez au moins une région volumique.",
+    it: "Questo modello è composto solo da elementi trave. Per ora le travi si risolvono collegate a una regione solida: mantieni almeno una regione solida.",
+    es: "Este modelo es solo de elementos viga. Por ahora las vigas se resuelven unidas a una región sólida: mantén al menos una región sólida.",
+    pt: "Este modelo é só de elementos de viga. Por enquanto as vigas são resolvidas ligadas a uma região sólida: mantenha pelo menos uma região sólida.",
+  },
+  beamOrder: {
+    en: (order: number) =>
+      `Models with beams solve with linear solid elements only, but element order ${order} is selected. Set Element order to Linear in the Mesh panel.`,
+    de: (order: number) =>
+      `Modelle mit Balken werden nur mit linearen Volumenelementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear.`,
+    fr: (order: number) =>
+      `Les modèles avec poutres se résolvent uniquement avec des éléments volumiques linéaires, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage.`,
+    it: (order: number) =>
+      `I modelli con travi si risolvono solo con elementi solidi lineari, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare nel pannello Mesh.`,
+    es: (order: number) =>
+      `Los modelos con vigas se resuelven solo con elementos sólidos lineales, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de los elementos a Lineal en el panel Malla.`,
+    pt: (order: number) =>
+      `Modelos com vigas são resolvidos apenas com elementos sólidos lineares, mas a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear no painel Malha.`,
+  },
+  topOptBeams: {
+    en: "Topology optimization does not support beam elements yet. Make the beam regions solid to optimize.",
+    de: "Die Topologieoptimierung unterstützt noch keine Balkenelemente. Machen Sie die Balkenbereiche zu Volumen, um zu optimieren.",
+    fr: "L'optimisation topologique ne prend pas encore en charge les éléments poutre. Rendez volumiques les régions poutre pour optimiser.",
+    it: "L'ottimizzazione topologica non supporta ancora gli elementi trave. Rendi solide le regioni trave per ottimizzare.",
+    es: "La optimización topológica aún no admite elementos viga. Haz sólidas las regiones viga para optimizar.",
+    pt: "A otimização topológica ainda não aceita elementos de viga. Torne sólidas as regiões de viga para otimizar.",
+  },
   shellCoupling: {
     en: (count: number) =>
       `This model is all shell elements and declares ${count} surface-to-point coupling(s), which the shell solver cannot apply — a coupling needs the coupled solid-shell assembler, and that needs at least one solid body. Delete the coupling, or keep one body solid.`,
@@ -477,6 +515,20 @@ export const refusalMessages = defineMessages({
     pt: (marked: string, solids: string) =>
       `${marked}, mas a casca não toca nenhum corpo sólido, então não pode ser acoplada ao corpo ${solids}, e uma análise só de cascas deixaria os corpos sólidos de fora. Ligue o corpo de casca a um corpo sólido, ou mude-o para Sólido.`,
   },
+  edgeLoadOnIdealisedShell: {
+    en: (load: string) =>
+      `Load "${load}" acts on an edge of a body idealised as a shell. A shell edge load needs the edge of its shell facets for its drilling moments, and an idealised mid-surface has none to match the edge. Load a face of the wall instead, or model the wall as a mid-surface shell.`,
+    de: (load: string) =>
+      `Last „${load}“ wirkt auf eine Kante eines als Schale idealisierten Körpers. Eine Kantenlast auf einer Schale braucht für ihre Drillmomente die Kante ihrer Schalenfacetten, und eine idealisierte Mittelfläche hat keine, die zur Kante passt. Belasten Sie stattdessen eine Fläche der Wand, oder modellieren Sie die Wand als Mittelflächenschale.`,
+    fr: (load: string) =>
+      `La charge « ${load} » agit sur une arête d’un corps idéalisé en coque. Une charge d’arête sur une coque a besoin de l’arête de ses facettes de coque pour ses moments de rotation dans le plan, et une surface moyenne idéalisée n’en a aucune qui corresponde à l’arête. Chargez plutôt une face de la paroi, ou modélisez la paroi comme une coque de surface moyenne.`,
+    it: (load: string) =>
+      `Il carico "${load}" agisce su uno spigolo di un corpo idealizzato come guscio. Un carico di spigolo su un guscio richiede lo spigolo delle sue faccette di guscio per i suoi momenti di drilling, e una superficie media idealizzata non ne ha nessuno che corrisponda allo spigolo. Carica invece una faccia della parete, o modella la parete come guscio di superficie media.`,
+    es: (load: string) =>
+      `La carga «${load}» actúa sobre una arista de un cuerpo idealizado como lámina. Una carga de arista sobre una lámina necesita la arista de sus facetas de lámina para sus momentos de giro en el plano, y una superficie media idealizada no tiene ninguna que coincida con la arista. Carga en su lugar una cara de la pared, o modela la pared como lámina de superficie media.`,
+    pt: (load: string) =>
+      `A carga "${load}" atua numa aresta de um corpo idealizado como casca. Uma carga de aresta numa casca precisa da aresta das suas facetas de casca para os seus momentos de rotação no plano, e uma superfície média idealizada não tem nenhuma que corresponda à aresta. Carregue antes uma face da parede, ou modele a parede como casca de superfície média.`,
+  },
   listTwo: {
     en: (head: string, last: string) => `${head} and ${last}`,
     de: (head: string, last: string) => `${head} und ${last}`,
@@ -603,6 +655,24 @@ export const refusalMessages = defineMessages({
       `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. El contacto no admite elementos cuadráticos ni láminas: refina la malla a través de la pared (panel Malla).`,
     pt: (body: number, across: string, thickness: string) =>
       `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. O contato não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`,
+  },
+  // The check failing is a defect in KoFEM, not in the model, so the user is
+  // told what to do without the check rather than why it failed.
+  thinWallCheckFailed: {
+    en: "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. To be safe, use quadratic elements (Mesh panel), and please report this problem.",
+    de: "Die Wanddicke konnte nicht geprüft werden, daher würde eine für lineare Elemente zu dünne Wand nicht gemeldet. Verwenden Sie zur Sicherheit quadratische Elemente (Netz-Bereich) und melden Sie bitte dieses Problem.",
+    fr: "L'épaisseur des parois n'a pas pu être vérifiée : une paroi trop mince pour des éléments linéaires ne serait pas signalée. Par sécurité, utilisez des éléments quadratiques (panneau Maillage) et signalez ce problème.",
+    it: "Non è stato possibile controllare lo spessore delle pareti, quindi una parete troppo sottile per elementi lineari non verrebbe segnalata. Per sicurezza usa elementi quadratici (pannello Mesh) e segnala questo problema.",
+    es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. Por seguridad, usa elementos cuadráticos (panel Malla) e informa de este problema.",
+    pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. Por segurança, use elementos quadráticos (painel Malha) e comunique este problema.",
+  },
+  thinWallCheckFailedContact: {
+    en: "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. Contact takes neither quadratic elements nor shells: to be safe, refine the mesh across thin walls (Mesh panel), and please report this problem.",
+    de: "Die Wanddicke konnte nicht geprüft werden, daher würde eine für lineare Elemente zu dünne Wand nicht gemeldet. Kontakt erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie zur Sicherheit das Netz über dünne Wände (Netz-Bereich) und melden Sie bitte dieses Problem.",
+    fr: "L'épaisseur des parois n'a pas pu être vérifiée : une paroi trop mince pour des éléments linéaires ne serait pas signalée. Le contact n'accepte ni éléments quadratiques ni coques : par sécurité, affinez le maillage dans l'épaisseur des parois minces (panneau Maillage) et signalez ce problème.",
+    it: "Non è stato possibile controllare lo spessore delle pareti, quindi una parete troppo sottile per elementi lineari non verrebbe segnalata. Il contatto non accetta né elementi quadratici né gusci: per sicurezza infittisci la mesh attraverso le pareti sottili (pannello Mesh) e segnala questo problema.",
+    es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. El contacto no admite elementos cuadráticos ni láminas: por seguridad, refina la malla a través de las paredes delgadas (panel Malla) e informa de este problema.",
+    pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. O contato não aceita elementos quadráticos nem cascas: por segurança, refine a malha através das paredes finas (painel Malha) e comunique este problema.",
   },
   planeConflict: {
     en: (feature: PlaneConflict) =>

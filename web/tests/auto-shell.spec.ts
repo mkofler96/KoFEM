@@ -216,7 +216,7 @@ test("auto-shell: thin plate on a block solves through the coupled path", async 
     };
     const res = (await win.__kofem.sendToWorker("solve", {
       kind: "volume",
-      solverMethod: "gauss-seidel",
+      solverMethod: "incomplete-cholesky",
       nodes,
       elements,
       materials: [
@@ -328,7 +328,7 @@ test("auto-shell: a Shell body on a hexahedral mesh is refused, not solved as so
     try {
       await win.__kofem.sendToWorker("solve", {
         kind: "volume",
-        solverMethod: "gauss-seidel",
+        solverMethod: "incomplete-cholesky",
         nodes,
         elements: [
           {

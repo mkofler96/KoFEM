@@ -102,6 +102,7 @@ impl FemError {
             | Self::InvalidSettings { .. }
             | Self::SurfaceLoadUnmatched { .. }
             | Self::SurfaceLoadArea { .. }
+            | Self::ShellEdgeLoad { .. }
             | Self::Coupling { .. }
             | Self::CouplingInput { .. }
             | Self::Tie { .. }
@@ -139,6 +140,7 @@ impl FemError {
             | Self::ConstraintValueCount { .. }
             | Self::ForceLength { .. }
             | Self::DisplacementLength { .. }
+            | Self::StressTensorLength { .. }
             | Self::AmgInput { .. }
             | Self::SectionInput { .. }
             | Self::StatisticsInput { .. }
@@ -155,6 +157,7 @@ impl FemError {
             | Self::ElementOutOfRange { .. }
             | Self::TopologyInput { .. }
             | Self::Convergence { .. }
+            | Self::NotAsymptotic { .. }
             | Self::NewtonUnfinished { .. }
             | Self::NonlinearInput { .. }
             | Self::MaterialLawCount { .. } => Internal,

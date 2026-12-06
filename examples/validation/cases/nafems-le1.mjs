@@ -30,8 +30,8 @@
 //     the inward normal.
 //
 // Read-out: σyy at D on the mid-plane, z = 0, as a probe placed there by its
-// coordinates reads it: the stress recovered at D from the elements around
-// it (patch recovery, KOF-532).
+// coordinates reads it: the stress averaged at D from the elements around
+// it (KOF-532, KOF-428).
 //
 // Tolerance: 3 %. The read-out is 1.6 % high on meshes of 100 and 50 mm and
 // 0.7 % at 35 mm (the page's convergence study).

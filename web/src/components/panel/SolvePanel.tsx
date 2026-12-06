@@ -7,7 +7,11 @@ import { useSolver } from "../../hooks/useSolver";
 import { useEngineGate } from "../../store/engineStore";
 import { ProgressCard } from "./ProgressCard";
 import { PreflightChecks } from "./PreflightChecks";
-import { isSolverMethod, SOLVER_METHODS } from "../../lib/solve/amg";
+import {
+  isPreconditioner,
+  preconditionerName,
+  type SolverOption,
+} from "../../lib/solve/amg";
 import {
   isLoadIncrementCount,
   MAX_LOAD_INCREMENTS,
@@ -38,7 +42,7 @@ export function SolvePanel({
     allOk,
     checks,
     elementOrder,
-    solverMethod,
+    solverChoice,
     setSolverMethod,
     largeDeformation,
     setLargeDeformation,
@@ -54,6 +58,11 @@ export function SolvePanel({
   const engine = useEngineGate();
   const text = useT(solveMessages);
   const studyText = useT(studiesMessages);
+  const methodLabel = ({ method, unavailable, recommended }: SolverOption) => {
+    const name = preconditionerName(method);
+    if (unavailable !== null) return text.methodNotAvailableOption(name);
+    return recommended ? text.methodRecommended(name) : name;
+  };
 
   return (
     <div className={styles.panel}>
@@ -77,26 +86,28 @@ export function SolvePanel({
             {text.staticStep(studyName(studyText, study))}
           </span>
         </div>
-        <div className={styles.formRow}>
-          <span className={styles.formLabel}>{text.solver}</span>
-          <select
-            className={styles.formSelect}
-            data-testid="solver-method"
-            value={solverMethod}
-            disabled={isRunning}
-            onChange={(e) => {
-              if (isSolverMethod(e.target.value))
-                setSolverMethod(e.target.value);
-            }}
-            title={text.solverHint}
-          >
-            {SOLVER_METHODS.map((method) => (
-              <option key={method} value={method}>
-                {method === "amg" ? text.methodAmg : text.methodGaussSeidel}
-              </option>
-            ))}
-          </select>
-        </div>
+        {solverChoice !== null && (
+          <div className={styles.formRow}>
+            <span className={styles.formLabel}>{text.solver}</span>
+            <select
+              className={styles.formSelect}
+              data-testid="solver-method"
+              value={solverChoice.selected.method}
+              disabled={isRunning}
+              onChange={(e) => {
+                if (isPreconditioner(e.target.value))
+                  setSolverMethod(e.target.value);
+              }}
+              title={text.solverHint}
+            >
+              {solverChoice.options.map((option) => (
+                <option key={option.method} value={option.method}>
+                  {methodLabel(option)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {solverNote !== null && (
           <div className={styles.formNote} data-testid="solver-method-note">
             {solverNote}
@@ -160,7 +171,9 @@ export function SolvePanel({
 
         <button
           className={styles.solveBtn}
-          disabled={!allOk || isRunning || engine.blocked}
+          disabled={
+            !allOk || solverNote !== null || isRunning || engine.blocked
+          }
           title={engine.reason}
           onClick={solve}
         >

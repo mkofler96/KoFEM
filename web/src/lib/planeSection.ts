@@ -111,12 +111,14 @@ export function sectionOutline(
     inFrame[3 * i + 1] = dot(p, v);
     inFrame[3 * i + 2] = dot(p, n);
   });
+  // The outline carries no field: a zero at every triangle corner.
+  const corners = Uint32Array.from(triangles.flat());
   const cut = sectionCut(
     inFrame,
-    new Float64Array(points.length),
+    new Float64Array(corners.length),
     new Uint32Array(0),
     new Uint32Array(0),
-    Uint32Array.from(triangles.flat()),
+    corners,
     2,
     offset,
     false,

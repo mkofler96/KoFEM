@@ -10,7 +10,12 @@
 import { useModelStore } from "../../store/modelStore";
 import { reportStats } from "../../wasm/fem/kofem_wasm.js";
 import { loadFemModule } from "../femModule";
-import { nodalResultValues } from "../resultField";
+import {
+  elementNodeVonMises,
+  nodeExtremes,
+  plottedField,
+} from "../resultField";
+import { packElements, type PackedElements } from "../resultStatistics";
 import { fieldLegend, reactionLegend } from "../legend";
 import { APP_VERSION } from "../version";
 import { track, workflowParams } from "../analytics";
@@ -34,10 +39,17 @@ import { downloadName } from "../downloadName";
 function stats(
   displacements: Float64Array,
   vonMises: Float64Array,
+  mesh: PackedElements,
 ): ReportStats {
   const [maxDisplacement, , maxVonMises, p99VonMises] = reportStats(
     displacements,
     vonMises,
+    mesh.points,
+    mesh.tets,
+    mesh.tetNodes,
+    mesh.hexes,
+    mesh.shells,
+    mesh.thicknesses,
   );
   return { maxDisplacement, maxVonMises, p99VonMises };
 }
@@ -91,6 +103,7 @@ async function captureFigures(
         state.elements,
         state.properties,
         state.shellSurface,
+        state.resultAveraging,
         // The range the viewport draws the plot in: the user's own limits
         // when the plot already showed with them.
         state.legendRange,
@@ -115,15 +128,17 @@ export async function saveReport(): Promise<void> {
   const { result, nodes, elements } = state;
   if (result === null) throw new Error(text.noResult);
   const [assets] = await Promise.all([loadReportAssets(), loadFemModule()]);
-  const vonMises = nodalResultValues(
+  const vonMises = plottedField(
     result,
     "Von Mises stress",
     nodes,
     elements,
     state.properties,
     state.shellSurface,
+    state.resultAveraging,
   );
-  if (vonMises === null || result.vonMises === undefined)
+  const elementNodeStress = elementNodeVonMises(result, elements);
+  if (vonMises === null || elementNodeStress === null)
     throw new Error(text.noStress);
   const legend = state.reactionsShown
     ? reactionLegend(result, state.reactionsDisplay)
@@ -134,6 +149,7 @@ export async function saveReport(): Promise<void> {
         elements,
         state.properties,
         state.shellSurface,
+        state.resultAveraging,
         state.legendRange,
       )?.legend ?? null);
   if (legend === null) throw new Error(text.noStress);
@@ -167,13 +183,20 @@ export async function saveReport(): Promise<void> {
     temperature: state.temperature,
     meshSizes: state.meshSizes,
     result,
-    stats: stats(result.displacements, vonMises),
+    // The largest value the plot shows at each node; NaN at a node no
+    // element uses, which the report's numbers leave out.
+    stats: stats(
+      result.displacements,
+      nodeExtremes(vonMises, nodes, elements, "max"),
+      packElements(nodes, elements, solved.properties),
+    ),
     safety: safetyFactors(
-      result,
+      elementNodeStress,
       nodes,
       elements,
       solved.properties,
       solved.materials,
+      state.resultAveraging,
     ),
     figures,
     assets,

@@ -54,6 +54,11 @@ pub struct OuterFaces {
     pub triangles: Vec<u32>,
     /// Four corners per hexahedron face, around it.
     pub quadrilaterals: Vec<u32>,
+    /// The tetrahedron each triangle belongs to, by its index among `tets`.
+    pub triangle_elements: Vec<u32>,
+    /// The hexahedron each quadrilateral belongs to, by its index among
+    /// `hexes`.
+    pub quadrilateral_elements: Vec<u32>,
 }
 
 fn check(what: &'static str, values: &[u32], per: usize) -> Result<(), FemError> {
@@ -69,11 +74,12 @@ fn check(what: &'static str, values: &[u32], per: usize) -> Result<(), FemError>
 }
 
 /// The faces of `elements` (`N` corners each, `F` faces of `K` corners) that
-/// no other face matches, in first-met order.
+/// no other face matches, in first-met order: each face's corners and the
+/// index of its element.
 fn singles<const N: usize, const K: usize, const F: usize>(
     elements: &[u32],
     faces: &[[usize; K]; F],
-) -> Vec<u32> {
+) -> Vec<([u32; K], u32)> {
     let corners = elements.as_chunks::<N>().0;
     let corners_of = |at: usize| {
         let local = &faces[at % F];
@@ -103,7 +109,14 @@ fn singles<const N: usize, const K: usize, const F: usize>(
     }
     drop(order);
     kept.sort_unstable();
-    kept.into_iter().flat_map(corners_of).collect()
+    kept.into_iter()
+        .map(|at| {
+            let element = u32::try_from(at / F).unwrap_or_else(|_| {
+                unreachable!("an element index fits in u32, as its node ids do")
+            });
+            (corners_of(at), element)
+        })
+        .collect()
 }
 
 /// The outer faces of a mesh of tetrahedra (`tets`, 4 corners each) and
@@ -134,17 +147,22 @@ pub fn outer_faces(tets: &[u32], hexes: &[u32]) -> Result<OuterFaces, FemError> 
         .map(sorted)
         .collect();
     inside.sort_unstable();
-    let outside = |faces: Vec<u32>, per: usize| -> Vec<u32> {
-        faces
-            .chunks_exact(per)
-            .filter(|face| inside.binary_search(&sorted(face.to_vec())).is_err())
-            .flatten()
-            .copied()
-            .collect()
-    };
+    let is_outside = |face: &[u32]| inside.binary_search(&sorted(face.to_vec())).is_err();
+    let (triangles, triangle_elements): (Vec<[u32; 3]>, Vec<u32>) =
+        singles::<4, 3, 4>(tets, &TET_FACES)
+            .into_iter()
+            .filter(|(face, _)| is_outside(face))
+            .unzip();
+    let (quadrilaterals, quadrilateral_elements): (Vec<[u32; 4]>, Vec<u32>) =
+        singles::<8, 4, 6>(hexes, &HEX_FACES)
+            .into_iter()
+            .filter(|(face, _)| is_outside(face))
+            .unzip();
     Ok(OuterFaces {
-        triangles: outside(singles::<4, 3, 4>(tets, &TET_FACES), 3),
-        quadrilaterals: outside(singles::<8, 4, 6>(hexes, &HEX_FACES), 4),
+        triangles: triangles.into_flattened(),
+        quadrilaterals: quadrilaterals.into_flattened(),
+        triangle_elements,
+        quadrilateral_elements,
     })
 }
 

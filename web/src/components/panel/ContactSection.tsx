@@ -10,6 +10,7 @@ import { requestDelete } from "../../store/confirmDelete";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { contactSummaryOf } from "../../lib/contact";
+import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
 import styles from "./Panel.module.css";
 import {
   showsItem,
@@ -196,7 +197,7 @@ export function ContactSection({
         !showsItem(focus, group.id) ? null : (
           <div className={styles.bcGroup} key={group.id}>
             <div className={styles.bcGroupHeader}>
-              <span className={styles.contactDot} />
+              <BoundarySymbolIcon symbol="contact" />
               <span className={styles.bcGroupName}>{group.name}</span>
               <span className={styles.bcGroupMeta}>
                 {text.contactMeta(group.facesA.length + group.facesB.length)}

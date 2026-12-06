@@ -38,6 +38,13 @@ describe("fieldPeakLocation", () => {
     expect(peak).toEqual({ nodeId: 12, at: [20, 0, 0], value: 9, on: [] });
   });
 
+  test("a coupling's reference point, in no element, has no value", () => {
+    const withoutReference = Float64Array.from([1, 2, 9, 3, NaN]);
+    expect(
+      fieldPeakLocation(withoutReference, nodes, solid, [], [], []),
+    ).toEqual({ nodeId: 12, at: [20, 0, 0], value: 9, on: [] });
+  });
+
   test("names the groups Rust finds idealised, supports before loads", () => {
     const peak = fieldPeakLocation(
       values,

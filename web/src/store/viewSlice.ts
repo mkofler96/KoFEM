@@ -4,6 +4,7 @@
 // View slice: transient viewport presentation settings — none of this is
 // persisted in saved analyses except viewRepr.
 
+import type { HighlightTreeItem } from "./treeHover";
 import type { AppMode, ModelState, SliceCreator } from "./modelStore";
 import { showPlot, studyOf, type Study, type StudyKind } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
@@ -303,6 +304,9 @@ export interface ViewSlice {
   // The body-to-body interface whose row the pointer rests on (transient): its
   // shared faces are drawn on top of the geometry view, like a hovered body.
   highlightInterfaceId: number | null;
+  // Any other tree row the pointer rests on whose object the view lights up
+  // (transient, KOF-574).
+  highlightTreeItem: HighlightTreeItem | null;
 
   // Density cutoff for the topology-optimization result view (KOF-233): a
   // viewport-side visibility filter, transient (not persisted), hiding every
@@ -325,6 +329,7 @@ export interface ViewSlice {
   setStartOpening(key: string | null): void;
   setHighlightBodyId(id: number | null): void;
   setHighlightInterfaceId(id: number | null): void;
+  setHighlightTreeItem(item: HighlightTreeItem | null): void;
   toggleBodyVisibility(id: number): void;
   // Hide or show several CAD solids at once — the regions of one body.
   setBodiesHidden(ids: number[], hidden: boolean): void;
@@ -360,6 +365,7 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   hiddenBodyIds: [],
   hiddenBoundary: noHiddenBoundary(),
   highlightInterfaceId: null,
+  highlightTreeItem: null,
   densityThreshold: DEFAULT_DENSITY_THRESHOLD,
   densitySmooth: true,
 
@@ -436,6 +442,10 @@ export const createViewSlice: SliceCreator<ViewSlice> = (set) => ({
   setHighlightInterfaceId: (id) =>
     set((s) => {
       s.highlightInterfaceId = id;
+    }),
+  setHighlightTreeItem: (item) =>
+    set((s) => {
+      s.highlightTreeItem = item;
     }),
   toggleBodyVisibility: (id) =>
     set((s) => {

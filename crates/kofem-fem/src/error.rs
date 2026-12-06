@@ -123,6 +123,8 @@ pub enum FemError {
     NonFiniteStress { triangle: usize, value: f64 },
     #[error("displacement vector has {len} entries, but the model has {count} degrees of freedom")]
     DisplacementLength { len: usize, count: usize },
+    #[error("{len} stress values are not whole tensors of six")]
+    StressTensorLength { len: usize },
     #[error("multigrid setup input is invalid: {reason}")]
     AmgInput { reason: &'static str },
     #[error(
@@ -136,6 +138,8 @@ pub enum FemError {
     StatisticsInput { reason: String },
     #[error("mesh statistics: {reason}")]
     MeshStatisticsInput { reason: String },
+    #[error("shell edge load: {reason}")]
+    ShellEdgeLoad { reason: String },
     #[error("safety factor: {reason}")]
     SafetyFactorInput { reason: String },
     #[error("coupling {coupling}: {reason}")]
@@ -229,6 +233,10 @@ pub enum FemError {
     TopologyInput { reason: String },
     #[error("mesh convergence: {reason}")]
     Convergence { reason: String },
+    /// Results the extrapolation to zero element size refuses because they
+    /// are not in the asymptotic range; [`FemError::Convergence`] is bad input.
+    #[error("mesh convergence: {reason}")]
+    NotAsymptotic { reason: String },
     #[error(
         "Newton increment {increment} of {increments} did not converge: relative residual \
          {relative_residual:e} after {iterations} iterations (target {target:e})"

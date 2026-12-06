@@ -298,6 +298,18 @@
   margin-bottom: 8px;
 }
 
+/* Marks a material form still holding the structural-steel defaults (KOF-562);
+   its title says to check them. */
+.defaultsTag {
+  font-size: 11px;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: 999px;
+  padding: 1px 8px;
+  cursor: help;
+}
+
 .formNote {
   font-size: 11px;
   color: var(--muted);
@@ -924,50 +936,6 @@ label.sectionHeadAction {
   font-size: 12px;
   color: var(--ink-2);
   flex: 1;
-}
-
-.bcDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ef4444;
-  flex-shrink: 0;
-}
-
-.loadDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #f59e0b;
-  flex-shrink: 0;
-}
-
-/* Tie connections — the violet of the tied-surface highlight in the viewport,
-   so a connection reads the same in the panel and in 3D. */
-.tieDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #7c3aed;
-  flex-shrink: 0;
-}
-
-.contactDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ea580c;
-  flex-shrink: 0;
-}
-
-/* Surface-to-point couplings — the emerald of the coupling spider in the
-   viewport, so a coupling reads the same in the panel and in 3D. */
-.couplingDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #059669;
-  flex-shrink: 0;
 }
 
 /* Header of one side (A / B) of a connection's face list. */
@@ -1649,6 +1617,16 @@ label.sectionHeadAction {
 
 .linkBtn:hover {
   text-decoration: underline;
+}
+
+.averagingSelect {
+  margin-bottom: 8px;
+}
+
+.averagingTheoryLink {
+  display: block;
+  width: fit-content;
+  margin-bottom: 12px;
 }
 
 .refineRow {

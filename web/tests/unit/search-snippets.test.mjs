@@ -6,13 +6,15 @@
 // cut snippet loses the reason to click. The pages are generated
 // (web/theory/generate.mjs, examples/validation/run.mjs) and CI fails when a
 // committed page no longer matches its generator, so these tests read the
-// committed HTML.
+// committed HTML, with the site layout filled in as the build does: the home
+// page's descriptions come from web/src/lib/siteCapabilities.ts.
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { injectSiteLayout } from "../../site-layout.mjs";
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -25,7 +27,10 @@ const unescape = (s) =>
     .replaceAll("&amp;", "&");
 
 function snippet(path) {
-  const html = readFileSync(resolve(web, path), "utf8");
+  const html = injectSiteLayout(
+    readFileSync(resolve(web, path), "utf8"),
+    `/${path}`,
+  );
   const one = (re) => {
     const match = html.match(re);
     if (!match) throw new Error(`${path}: no match for ${re}`);
@@ -104,7 +109,10 @@ describe("every page", () => {
   });
 
   test.each(pages)("%s: has one page heading", (path) => {
-    const html = readFileSync(resolve(web, path), "utf8");
+    const html = injectSiteLayout(
+      readFileSync(resolve(web, path), "utf8"),
+      `/${path}`,
+    );
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
   });
 });

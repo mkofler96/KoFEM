@@ -3,8 +3,9 @@
 
 //! The result section cut (KOF-390): a plane normal to x, y or z cuts the
 //! solid elements into a filled cap and the shell facets into lines, both
-//! carrying the nodal field interpolated linearly along the cut edges. A unit
-//! cube carrying a linear field makes every area and value exact.
+//! carrying each element's field at its corners interpolated linearly along
+//! the cut edges (KOF-428). A unit cube carrying a linear field makes every
+//! area and value exact.
 
 #![allow(
     clippy::expect_used,
@@ -30,12 +31,13 @@ fn field(point: [f64; 3]) -> f64 {
     point[0] + 2.0 * point[1] + 3.0 * point[2]
 }
 
-fn cube_values(points: &[f64]) -> Vec<f64> {
-    points
-        .as_chunks::<3>()
-        .0
+/// The linear field at each corner of the elements `connectivity` lists, as
+/// a field averaged at the nodes gives it.
+fn corner_values(points: &[f64], connectivity: &[u32]) -> Vec<f64> {
+    let points = points.as_chunks::<3>().0;
+    connectivity
         .iter()
-        .map(|point| field(*point))
+        .map(|&node| field(points[node as usize]))
         .collect()
 }
 
@@ -74,7 +76,7 @@ fn cap_area(cut: &kofem_fem::SectionCut, axis: usize) -> (f64, f64) {
 #[test]
 fn a_cut_through_tetrahedra_fills_the_whole_cross_section() {
     let points = cube_points();
-    let values = cube_values(&points);
+    let values = corner_values(&points, &CUBE_TETS);
     for axis in 0..3 {
         let cut = section_cut(
             &SectionMesh {
@@ -105,7 +107,7 @@ fn a_cut_through_tetrahedra_fills_the_whole_cross_section() {
 #[test]
 fn flipping_keeps_the_other_side_and_turns_the_cap_round() {
     let points = cube_points();
-    let values = cube_values(&points);
+    let values = corner_values(&points, &CUBE_TETS);
     let cut = section_cut(
         &SectionMesh {
             points: &points,
@@ -129,7 +131,7 @@ fn flipping_keeps_the_other_side_and_turns_the_cap_round() {
 #[test]
 fn a_hexahedron_is_cut_like_the_tetrahedra_it_splits_into() {
     let points = cube_points();
-    let values = cube_values(&points);
+    let values = corner_values(&points, &CUBE_HEX);
     let cut = section_cut(
         &SectionMesh {
             points: &points,
@@ -156,7 +158,7 @@ fn a_hexahedron_is_cut_like_the_tetrahedra_it_splits_into() {
 fn shell_facets_are_cut_into_lines() {
     // The cube's bottom face as two shell facets, cut by x = 0.25.
     let points = cube_points();
-    let values = cube_values(&points);
+    let values = corner_values(&points, &[0, 1, 3, 0, 3, 2]);
     let cut = section_cut(
         &SectionMesh {
             points: &points,
@@ -197,7 +199,7 @@ fn shell_facets_are_cut_into_lines() {
 #[test]
 fn a_plane_that_misses_the_model_cuts_nothing() {
     let points = cube_points();
-    let values = cube_values(&points);
+    let values = corner_values(&points, &CUBE_TETS);
     let cut = section_cut(
         &SectionMesh {
             points: &points,
@@ -219,7 +221,7 @@ fn a_plane_that_misses_the_model_cuts_nothing() {
 #[test]
 fn malformed_input_is_refused_by_name() {
     let points = cube_points();
-    let values = cube_values(&points);
+    let values = corner_values(&points, &CUBE_TETS);
     let mesh = |values: &[f64], tets: &[u32]| {
         section_cut(
             &SectionMesh {
@@ -238,13 +240,14 @@ fn malformed_input_is_refused_by_name() {
     };
     let reason = |error: FemError| error.to_string();
     assert!(
-        reason(mesh(&values[..7], &CUBE_TETS).expect_err("short values"))
-            .contains("7 values for 8 nodes")
+        reason(mesh(&values[..23], &CUBE_TETS).expect_err("short values"))
+            .contains("23 values for 24 element corners")
     );
     assert!(
-        reason(mesh(&values, &CUBE_TETS[..6]).expect_err("ragged tets")).contains("multiple of 4")
+        reason(mesh(&values[..6], &CUBE_TETS[..6]).expect_err("ragged tets"))
+            .contains("multiple of 4")
     );
-    assert!(reason(mesh(&values, &[0, 1, 2, 9]).expect_err("bad node")).contains("node 9"));
+    assert!(reason(mesh(&values[..4], &[0, 1, 2, 9]).expect_err("bad node")).contains("node 9"));
     let bad_axis = section_cut(
         &SectionMesh {
             points: &points,
@@ -261,4 +264,79 @@ fn malformed_input_is_refused_by_name() {
     )
     .expect_err("axis 3");
     assert!(reason(bad_axis).contains("axis"));
+}
+
+#[test]
+fn a_jump_between_elements_stays_in_the_cap() {
+    // The two tets of the cube's 0–7 diagonal on either side of the face
+    // 0-3-7, the first at 10 and the second at 40 everywhere, as an
+    // unaveraged plot gives them: the cap carries both values along the cut
+    // of the shared face, at the same points, and nothing in between.
+    let points = cube_points();
+    let tets = &CUBE_TETS[..8];
+    let values = [10.0, 10.0, 10.0, 10.0, 40.0, 40.0, 40.0, 40.0];
+    let cut = section_cut(
+        &SectionMesh {
+            points: &points,
+            values: &values,
+            tets,
+            hexes: &[],
+            shell_triangles: &[],
+        },
+        SectionPlane {
+            axis: 2,
+            level: 0.5,
+            flipped: false,
+        },
+    )
+    .expect("the tets cut");
+    let mut seen: Vec<f64> = cut.cap_values.clone();
+    seen.sort_by(f64::total_cmp);
+    seen.dedup();
+    assert_eq!(seen, vec![10.0, 40.0]);
+    // Every point of the shared face's cut is there twice, once per value.
+    let on_face = |point: &[f64; 3]| (point[0] - point[1]).abs() < 1e-12;
+    let on_face_at = |wanted: f64| {
+        points_of(&cut.cap_points)
+            .iter()
+            .zip(&cut.cap_values)
+            .filter(|(point, &value)| on_face(point) && (value - wanted).abs() < 1e-12)
+            .count()
+    };
+    let (low, high) = (on_face_at(10.0), on_face_at(40.0));
+    assert!(
+        low > 0 && low == high,
+        "{low} and {high} points on the face"
+    );
+}
+
+#[test]
+fn a_field_that_agrees_at_the_nodes_shares_the_cap_points() {
+    // Averaged, the six tets give the same value at each node: one cap point
+    // per cut edge, as a nodal field gives.
+    let points = cube_points();
+    let values = corner_values(&points, &CUBE_TETS);
+    let cut = section_cut(
+        &SectionMesh {
+            points: &points,
+            values: &values,
+            tets: &CUBE_TETS,
+            hexes: &[],
+            shell_triangles: &[],
+        },
+        SectionPlane {
+            axis: 2,
+            level: 0.5,
+            flipped: false,
+        },
+    )
+    .expect("the cube cuts");
+    let mut keys: Vec<[u64; 3]> = points_of(&cut.cap_points)
+        .iter()
+        .map(|point| point.map(f64::to_bits))
+        .collect();
+    let count = keys.len();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(keys.len(), count, "a cap point is repeated");
 }

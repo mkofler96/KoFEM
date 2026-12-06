@@ -1,25 +1,33 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The plotted stress fields, recovered at the nodes by the Rust module
-// (KOF-506, KOF-532): each element weighs by its volume (the corner
+// The plotted stress fields at each element node, averaged at the nodes by
+// the Rust module (elementNodalField, KOF-506, KOF-532, KOF-428): by the
+// mean of the elements at a node, weighted by element volume (the corner
 // tetrahedron of a 4- or 10-node tetrahedron, six tetrahedra for a
 // hexahedron, area times thickness for a shell facet), as the safety factor
-// and the percentiles weigh them. Von Mises is taken of the recovered stress
-// tensors (KOF-555); a result saved before it carried tensors recovers its
-// element von Mises values instead. The colours, the legend, the probes and
-// the hand check read this one field.
+// and the percentiles weigh them; by patch recovery, which takes that mean
+// where the samples are too few for a fit; by element type, the default, the
+// mean for solid elements and patch recovery for triangles; or not at all,
+// with a threshold and within bodies when asked. The colours, the legend, the
+// probes and the hand check read this one field.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
 import {
   computeResultRange,
-  nodalResultValues,
+  DEFAULT_AVERAGING,
+  elementNodeVonMises,
+  extremeNode,
+  nodeExtremes,
+  plottedField,
 } from "../../src/lib/resultField.ts";
+import { AVERAGING_METHODS } from "../../src/lib/resultAveraging.ts";
 import { readProbes } from "../../src/lib/resultProbe.ts";
 import { safetyFactors } from "../../src/lib/safetyFactor.ts";
 import { buildFromRecipe } from "../../../examples/validation/lib/pipeline.mjs";
 import plateWithHole from "../../../examples/validation/cases/plate-with-hole.mjs";
+import plateWithHoleShell from "../../../examples/validation/cases/plate-with-hole-shell.mjs";
 
 beforeAll(async () => {
   await loadFem();
@@ -27,9 +35,24 @@ beforeAll(async () => {
 
 const node = (id, x, y, z) => ({ id, x, y, z });
 const zero = (count) => new Float64Array(3 * count);
+// The default plot at each node: averaged everywhere, so the elements at a
+// node agree there.
 const plotted = (result, field, nodes, elements, properties, surface) =>
   Array.from(
-    nodalResultValues(result, field, nodes, elements, properties, surface),
+    nodeExtremes(
+      plottedField(
+        result,
+        field,
+        nodes,
+        elements,
+        properties,
+        surface,
+        DEFAULT_AVERAGING,
+      ),
+      nodes,
+      elements,
+      "max",
+    ),
   );
 
 // Two tetrahedra on either side of the face 1-2-3, the second twice as tall:
@@ -92,8 +115,6 @@ const hexes = [
   { id: 2, type: "CHEXA", nodeIds: [9, 10, 11, 12, 1, 2, 3, 4], propertyId: 1 },
 ];
 
-// These results carry von Mises values but no stress tensors, as a file saved
-// before KOF-447 does.
 describe("element volume weights", () => {
   test("10-node tetrahedra weigh by their corner tetrahedron", () => {
     const values = plotted(
@@ -199,20 +220,21 @@ describe("element volume weights", () => {
       { id: 2, type: "CTETRA", nodeIds: [1, 3, 2, 5], propertyId: 1 },
     ];
     expect(() =>
-      nodalResultValues(
+      plottedField(
         { displacements: zero(5), vonMises: Float64Array.from([100, 40]) },
         "Von Mises stress",
         flat,
         tets,
         [],
         "top",
+        DEFAULT_AVERAGING,
       ),
     ).toThrow(/element 1 .* no weight/);
   });
 });
 
 describe("a quadratic-tetrahedron example", () => {
-  test("the plotted max of von Mises is the safety factor's max @pipeline", async () => {
+  test("the plotted max of von Mises is the safety factor's max under every averaging @pipeline", async () => {
     const build = await buildFromRecipe(
       "plate-with-hole",
       plateWithHole.recipe,
@@ -224,26 +246,74 @@ describe("a quadratic-tetrahedron example", () => {
       ...m,
       yieldStrength: 250,
     }));
-    const range = computeResultRange(
+    for (const method of AVERAGING_METHODS) {
+      const averaging = { ...DEFAULT_AVERAGING, method };
+      const range = computeResultRange(
+        build.result,
+        "Von Mises stress",
+        build.nodes,
+        build.elements,
+        build.properties,
+        "top",
+        averaging,
+      );
+      const [row] = safetyFactors(
+        elementNodeVonMises(build.result, build.elements),
+        build.nodes,
+        build.elements,
+        build.properties,
+        materials,
+        averaging,
+      );
+      expect(range.max).toBeCloseTo(row.maxVonMises, 9);
+    }
+  });
+});
+
+describe("the default averaging, by element type", () => {
+  const vonMisesBy = (build, method) =>
+    plottedField(
       build.result,
       "Von Mises stress",
       build.nodes,
       build.elements,
       build.properties,
       "top",
+      { ...DEFAULT_AVERAGING, method },
+    ).elementValues;
+
+  test("reads solid elements by the mean @pipeline", async () => {
+    const build = await buildFromRecipe(
+      "plate-with-hole",
+      plateWithHole.recipe,
     );
-    const [row] = safetyFactors(
+    expect(vonMisesBy(build, "element")).toEqual(vonMisesBy(build, "mean"));
+  });
+
+  test("reads shell triangles by patch recovery, so the hole's peak stays on the symmetry line @pipeline", async () => {
+    const build = await buildFromRecipe(
+      "plate-with-hole-shell",
+      plateWithHoleShell.recipe,
+    );
+    const element = vonMisesBy(build, "element");
+    expect(element).toEqual(vonMisesBy(build, "patch"));
+    // The mean of the triangles' corner values alternates along the hole's
+    // free edge with the number of triangles at each node, and its max lands
+    // one node off the line x = 0 where Kirsch's peak is.
+    const field = plottedField(
       build.result,
+      "Von Mises stress",
       build.nodes,
       build.elements,
       build.properties,
-      materials,
+      "top",
+      DEFAULT_AVERAGING,
     );
-    console.log(
-      `plate-with-hole: plotted max ${range.max} MPa, safety factor max ${row.maxVonMises} MPa`,
+    const peak = extremeNode(
+      nodeExtremes(field, build.nodes, build.elements, "max"),
+      "max",
     );
-    expect(range.max).toBeCloseTo(row.maxVonMises, 9);
-    expect(range.min).toBeGreaterThanOrEqual(0);
+    expect(build.nodes[peak].x).toBeCloseTo(0, 9);
   });
 });
 
@@ -292,6 +362,7 @@ describe("stress fields averaged to the nodes", () => {
       elements,
       properties,
       "bottom",
+      DEFAULT_AVERAGING,
     );
     // Facet 1 bottom: [[0, −2], [−2, −1]] in x, y; facet 2: [[0, −4], [−4, −3]].
     expect(range.min).toBeCloseTo((-3 - Math.sqrt(73)) / 2, 12);
@@ -316,32 +387,19 @@ describe("stress fields averaged to the nodes", () => {
     ]);
   });
 
-  test("von Mises is the worse surface's, whichever surface is chosen", () => {
-    // Taken of the tensors recovered at each node (two facets are too few
-    // for a fit, so the nodes they share take their mean), not of the
-    // result's per-facet von Mises values.
-    const vonMises = ([xx, yy, zz, xy, yz, zx]) =>
-      Math.sqrt(
-        0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) +
-          3 * (xy ** 2 + yz ** 2 + zx ** 2),
-      );
-    const top = [
-      [11, 0, -1, 0, 0, 0],
-      [21, 0, -1.5, 0, 0, 0],
-      [21, 0, -1.5, 0, 0, 0],
-      [31, 0, -2, 0, 0, 0],
-    ];
-    const bottom = [
-      [0, -1, 0, -2, 0, 0],
-      [0, -2, 0, -3, 0, 0],
-      [0, -2, 0, -3, 0, 0],
-      [0, -3, 0, -4, 0, 0],
-    ];
-    const expected = top.map((t, i) =>
-      Math.max(vonMises(t), vonMises(bottom[i])),
-    );
+  test("von Mises is the worse surface at each corner, whichever surface is shown", () => {
+    // From each corner's tensor (KOF-428): facet 1 top [11, 0, −1] gives
+    // √133, its bottom [0, −1, 0, −2] √13; facet 2 top [31, 0, −2] √1027,
+    // its bottom [0, −3, 0, −4] √57.
+    const [first, second] = [Math.sqrt(133), Math.sqrt(1027)];
+    const shared = (first + second) / 2;
     for (const surface of ["top", "middle", "bottom"])
-      expectClose(field("Von Mises stress", surface), expected);
+      expectClose(field("Von Mises stress", surface), [
+        first,
+        shared,
+        shared,
+        second,
+      ]);
   });
 
   test("a probe reads the component at its point", () => {
@@ -357,6 +415,7 @@ describe("stress fields averaged to the nodes", () => {
       },
       "Normal stress σyy",
       "top",
+      DEFAULT_AVERAGING,
     );
     expect(reading).toMatchObject({ kind: "value", value: 0 });
   });
@@ -393,8 +452,116 @@ describe("stress fields averaged to the nodes", () => {
       },
       "Von Mises stress",
       "top",
+      DEFAULT_AVERAGING,
     );
     expect(atNode.value).toBeCloseTo(100, 12);
     expect(inside.value).toBeCloseTo((150 + 100 + 150) / 3, 12);
+  });
+});
+
+describe("the averaging options (KOF-428)", () => {
+  const nodes = [
+    node(1, 0, 0, 0),
+    node(2, 1, 0, 0),
+    node(3, 0, 1, 0),
+    node(4, 1, 1, 0),
+  ];
+  // Two shell facets of equal area and thickness sharing the edge 2–3, σxx 1
+  // at every corner of the first and 4 at every corner of the second.
+  const facets = (second) => [
+    { id: 1, type: "CTRIA3", nodeIds: [1, 2, 3], propertyId: 1 },
+    { id: 2, type: "CTRIA3", nodeIds: [2, 4, 3], propertyId: second },
+  ];
+  const properties = [1, 2].map((id) => ({
+    id,
+    name: `P${id}`,
+    materialId: 1,
+    thickness: 2,
+  }));
+  const tensors = Float64Array.from(
+    [1, 1, 1, 4, 4, 4].flatMap((v) => [v, 0, 0, 0, 0, 0]),
+  );
+  const result = {
+    displacements: zero(4),
+    stress: { top: tensors, middle: tensors, bottom: tensors },
+  };
+  const atCorners = (averaging, second = 1) =>
+    Array.from(
+      plottedField(
+        result,
+        "Normal stress σxx",
+        nodes,
+        facets(second),
+        properties,
+        "middle",
+        averaging,
+      ).elementValues,
+    );
+  const expectClose = (actual, expected) => {
+    expect(actual.length).toBe(expected.length);
+    expected.forEach((value, i) => expect(actual[i]).toBeCloseTo(value, 12));
+  };
+  const options = (method, threshold = 1, acrossBodies = true) => ({
+    method,
+    threshold,
+    acrossBodies,
+  });
+
+  test("unaveraged, each element keeps its own values: the jump is drawn", () => {
+    expectClose(atCorners(options("none")), [1, 1, 1, 4, 4, 4]);
+  });
+
+  test("averaged, the elements at a node share the mean there", () => {
+    // Facet 1 at nodes 1, 2, 3; facet 2 at 2, 4, 3.
+    expectClose(atCorners(options("mean")), [1, 2.5, 2.5, 2.5, 4, 2.5]);
+  });
+
+  test("a jump beyond the threshold's share of the range stays", () => {
+    // The jump at nodes 2 and 3 is the whole range, 3.
+    expectClose(atCorners(options("mean", 0.75)), [1, 1, 1, 4, 4, 4]);
+  });
+
+  test("averaging stays inside each body when asked", () => {
+    expectClose(atCorners(options("mean", 1, false), 2), [1, 1, 1, 4, 4, 4]);
+    expectClose(
+      atCorners(options("mean", 1, true), 2),
+      [1, 2.5, 2.5, 2.5, 4, 2.5],
+    );
+  });
+
+  test("the legend spans what the plot draws", () => {
+    const range = computeResultRange(
+      result,
+      "Normal stress σxx",
+      nodes,
+      facets(1),
+      properties,
+      "middle",
+      options("none"),
+    );
+    expect(range).toEqual({ min: 1, max: 4 });
+  });
+
+  test("a probe reads the element its face lies on, on either side of a jump", () => {
+    const probe = (id, point, triangle) => ({ id, point, triangle });
+    const [first, second] = readProbes(
+      [
+        probe(1, [0.5, 0.25, 0], [1, 2, 3]),
+        probe(2, [0.75, 0.5, 0], [2, 4, 3]),
+      ],
+      {
+        nodes,
+        elements: facets(1),
+        properties,
+        result,
+        surfaceTriangles: [],
+        surfaceFaceIds: [],
+      },
+      "Normal stress σxx",
+      "middle",
+      options("none"),
+    );
+    expect(first.value).toBeCloseTo(1, 12);
+    expect(second.value).toBeCloseTo(4, 12);
   });
 });

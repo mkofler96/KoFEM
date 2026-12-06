@@ -40,6 +40,13 @@ import {
   solidFacesOutward,
   type CoupledDirichlet,
 } from "./bcs.js";
+import {
+  beamArrays,
+  beamEndFaces,
+  beamJointCouplings,
+  withBeamEndClamps,
+  type BeamArrays,
+} from "./beams.js";
 
 export type SolveLog = (line: string) => void;
 
@@ -201,6 +208,8 @@ export interface CoupledEngineInputs {
     thicknesses: Float64Array;
     attributes: Int32Array;
     shell_attributes: Int32Array;
+    // Beam elements over pool nodes (KOF-550); absent without beams.
+    beams?: BeamArrays;
   };
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
@@ -216,6 +225,7 @@ export interface CoupledEngineInputs {
   model: ReturnType<typeof buildExplicitCoupledModel>;
   solidElements: Element[];
   shellElements: Element[];
+  beamElements: Element[];
   solidMaterialNames: string[];
   shellMaterialNames: string[];
   couplingCount: number;
@@ -228,6 +238,11 @@ export interface CoupledEngineInputs {
 // the solid tets, and the two domains are joined by RBE3 distributing couplings
 // re-derived from proximity — the same pipeline the auto-shell path uses, only
 // with the shells given explicitly instead of idealised from thin solid walls.
+//
+// A model with beams (CBEAM) comes here too: the beams join the solid tets in
+// place of shell facets, each beam end joined to a solid face by a
+// distributing coupling (payload.beamJoints), and supports and loads on a
+// beam end face act on its end node.
 //
 // An ALL-SOLID model comes here too when it carries a surface-to-point coupling:
 // an RBE2/RBE3 constraint only exists in this assembler, and it is happy with
@@ -248,7 +263,10 @@ export function buildCoupledEngineInputs(
   } = payload;
 
   const shellElements = elements.filter((e) => e.type === "CTRIA3");
-  const solidElements = elements.filter((e) => e.type !== "CTRIA3");
+  const beamElements = elements.filter((e) => e.type === "CBEAM");
+  const solidElements = elements.filter(
+    (e) => e.type !== "CTRIA3" && e.type !== "CBEAM",
+  );
   const nonTet = solidElements.find((e) => e.type !== "CTETRA");
   if (nonTet)
     throw new Error(
@@ -285,9 +303,11 @@ export function buildCoupledEngineInputs(
   }
   const thicknesses = resolveMixedThicknesses(shellElements, properties);
 
-  // Reference points belong to no element, so they enter the pool explicitly.
+  // Reference points belong to no element, so they enter the pool explicitly;
+  // so do beam nodes, which belong to no tet or shell facet.
   const couplings = payload.couplings ?? [];
   const refIds = referencePointIds(couplings);
+  const beamNodeIds = new Set(beamElements.flatMap((e) => e.nodeIds));
   const model = buildExplicitCoupledModel(
     verts,
     solidTets,
@@ -295,9 +315,10 @@ export function buildCoupledEngineInputs(
     thicknesses,
     {
       ties: coupledTies(payload.tieGroups, elements, vid),
-      referencePoints: [...refIds].map((nodeId) =>
-        vid(nodeId, "coupling reference point"),
-      ),
+      referencePoints: [
+        ...[...refIds].map((nodeId) => vid(nodeId, "coupling reference point")),
+        ...[...beamNodeIds].map((nodeId) => vid(nodeId, "beam node")),
+      ],
     },
   );
   logCoupledTieMethods(payload.tieGroups, log);
@@ -315,28 +336,47 @@ export function buildCoupledEngineInputs(
   const refPoolIndices = new Set([...refIds].map((nodeId) => poolOf(nodeId)));
   const isRefPoint = (pi: number) => refPoolIndices.has(pi);
   const isShell = (pi: number) => model.shellPoolIndex.has(pi);
-  // Shell nodes and reference points carry rotations, and take a nodal moment.
-  const hasRotations = (pi: number) => isShell(pi) || isRefPoint(pi);
-  const dirichlet = coupledFixedDofs(constraints, poolOf, isShell, isRefPoint);
+  const beamPool = new Set([...beamNodeIds].map((nodeId) => poolOf(nodeId)));
+  const isBeam = (pi: number) => beamPool.has(pi);
+  // Shell and beam nodes and reference points carry rotations, and take a
+  // nodal moment.
+  const hasRotations = (pi: number) =>
+    isShell(pi) || isRefPoint(pi) || isBeam(pi);
+  const positionOf = (nodeId: number): [number, number, number] => {
+    const node = nodes[vid(nodeId, "beam node")];
+    return [node.x, node.y, node.z];
+  };
+  const beamEnds = beamEndFaces(elements, properties, positionOf);
+  const dirichlet = coupledFixedDofs(
+    withBeamEndClamps(constraints, beamEnds),
+    poolOf,
+    isShell,
+    (pi) => isRefPoint(pi) || isBeam(pi),
+  );
   // A clamped or driven shell node that also sits within coupling range of the
   // solid would be both constrained and a distributing-coupling dependent — the
   // engine refuses that (#377/KOF-210). The BC wins; drop the coupling on those
   // nodes.
+  const couplingPoolOf = (nodeId: number, context: string) => {
+    const pi = model.poolOfVertex.get(vid(nodeId, context));
+    if (pi === undefined)
+      throw new Error(
+        `${context}: node ${nodeId} is not part of the solved model — re-pick the ` +
+          "coupled surface, or delete the coupling.",
+      );
+    return pi;
+  };
   const coupling = concatCouplings(
-    dropCouplingsOnFixedNodes(model.coupling, [
-      ...dirichlet.fixed_dofs,
-      ...dirichlet.prescribed_dofs,
-    ]),
-    buildReferenceCouplings(couplings, (nodeId, context) => {
-      const pi = model.poolOfVertex.get(vid(nodeId, context));
-      if (pi === undefined)
-        throw new Error(
-          `${context}: node ${nodeId} is not part of the solved model — re-pick the ` +
-            "coupled surface, or delete the coupling.",
-        );
-      return pi;
-    }),
+    concatCouplings(
+      dropCouplingsOnFixedNodes(model.coupling, [
+        ...dirichlet.fixed_dofs,
+        ...dirichlet.prescribed_dofs,
+      ]),
+      buildReferenceCouplings(couplings, couplingPoolOf),
+    ),
+    beamJointCouplings(payload.beamJoints ?? [], beamEnds, couplingPoolOf),
   );
+  const beamEndOf = (nodeId: number) => beamEnds.get(nodeId);
   const nodalLoads = coupledLoads(
     loads,
     solidFacesOutward(surfaceLoads, elements, nodes, vid),
@@ -344,6 +384,8 @@ export function buildCoupledEngineInputs(
     hasRotations,
     nodes,
     vid,
+    shellElements.map((element) => element.nodeIds),
+    beamEndOf,
   );
   const pointLoads = coupledLoads(
     loads,
@@ -352,6 +394,8 @@ export function buildCoupledEngineInputs(
     hasRotations,
     nodes,
     vid,
+    [],
+    beamEndOf,
   );
   const poolSurfaceLoads = (surfaceLoads ?? []).map((surfaceLoad) => ({
     ...surfaceLoad,
@@ -378,6 +422,11 @@ export function buildCoupledEngineInputs(
       thicknesses: Float64Array.from(model.thicknesses),
       attributes: Int32Array.from(solidAttributes),
       shell_attributes: Int32Array.from(shellAttributes),
+      ...(beamElements.length > 0
+        ? {
+            beams: beamArrays(beamElements, properties, materials, poolOf),
+          }
+        : {}),
     },
     coupling: engineCoupling(coupling),
     bcs: engineCoupledBcs(dirichlet, nodalLoads),
@@ -391,6 +440,7 @@ export function buildCoupledEngineInputs(
     model,
     solidElements,
     shellElements,
+    beamElements,
     solidMaterialNames,
     shellMaterialNames,
     couplingCount: coupling.ref.length,
@@ -399,13 +449,22 @@ export function buildCoupledEngineInputs(
 }
 
 // The owners of a coupled solve built by buildCoupledEngineInputs: each held
-// node's pool node, as its constraints reach the solve.
+// node's pool node, as its constraints reach the solve — a clamped beam end
+// with its rotations, so its support reports the moment it takes.
 export function coupledSupportOwners(
-  payload: Pick<VolumeModelData, "nodes" | "constraints">,
+  payload: Pick<
+    VolumeModelData,
+    "nodes" | "constraints" | "elements" | "properties"
+  >,
   model: CoupledEngineInputs["model"],
 ): SupportOwners {
   const vid = buildVertexIndexer(payload.nodes);
-  return supportOwners(payload.constraints, model.pool.length / 3, (nodeId) => {
+  const ends = beamEndFaces(payload.elements, payload.properties, (nodeId) => {
+    const node = payload.nodes[vid(nodeId, "beam node")];
+    return [node.x, node.y, node.z];
+  });
+  const held = withBeamEndClamps(payload.constraints, ends);
+  return supportOwners(held, model.pool.length / 3, (nodeId) => {
     const pool = model.poolOfVertex.get(vid(nodeId, "support reaction"));
     if (pool === undefined)
       throw new Error(
@@ -420,7 +479,9 @@ export function coupledSupportOwners(
 // pool). Von Mises: one solid-tet value per CTETRA and one shell-facet value per
 // CTRIA3, in the order they crossed the WASM boundary (solid tets first, then
 // shell triangles) — walk the original element list and pull from whichever
-// field the element type selects.
+// field the element type selects. A beam (CBEAM) has no solid or shell stress:
+// its stress follows from its section forces at points of its section
+// (kofem_fem::beam::SectionStress), so its entry is NaN, no value, here.
 export function mapMixedResult(
   payload: Pick<VolumeModelData, "nodes" | "elements">,
   model: CoupledEngineInputs["model"],
@@ -444,10 +505,13 @@ export function mapMixedResult(
   let solidIdx = 0,
     shellIdx = 0;
   for (let e = 0; e < elements.length; e++) {
+    const type = elements[e].type;
     vonMises[e] =
-      elements[e].type === "CTRIA3"
-        ? result.von_mises_tris[shellIdx++]
-        : result.von_mises_tets[solidIdx++];
+      type === "CBEAM"
+        ? Number.NaN
+        : type === "CTRIA3"
+          ? result.von_mises_tris[shellIdx++]
+          : result.von_mises_tets[solidIdx++];
   }
   return { displacements, vonMises };
 }
@@ -470,7 +534,8 @@ export function mapMixedStress(
 
 // The corner tensors of every element in element order, taken from the solid
 // tensors for a solid element and from the shell tensors for a shell facet,
-// each in the order its kind crossed the WASM boundary.
+// each in the order its kind crossed the WASM boundary; NaN on a beam, as in
+// mapMixedResult.
 export function interleaveTensors(
   elements: readonly Pick<Element, "type" | "nodeIds">[],
   solid: Float64Array,
@@ -483,6 +548,11 @@ export function interleaveTensors(
     outAt = 0;
   for (const element of elements) {
     const size = 6 * cornerCount(element);
+    if (element.type === "CBEAM") {
+      out.fill(Number.NaN, outAt, outAt + size);
+      outAt += size;
+      continue;
+    }
     const onShell = element.type === "CTRIA3";
     const from = onShell ? shell : solid;
     const at = onShell ? shellAt : solidAt;

@@ -183,8 +183,8 @@ test.describe("on a phone", () => {
     const crossBox = await cross.boundingBox();
     if (!eyeBox || !crossBox)
       throw new Error("the row's buttons are not laid out");
-    // Side by side, not on top of each other, and big enough for a finger.
-    expect(crossBox.x + crossBox.width).toBeLessThanOrEqual(eyeBox.x);
+    // Side by side, the eye first (KOF-573), and big enough for a finger.
+    expect(eyeBox.x + eyeBox.width).toBeLessThanOrEqual(crossBox.x);
     expect(eyeBox.width).toBeGreaterThanOrEqual(32);
     await toggleEye(page, "bc", support, true);
   });

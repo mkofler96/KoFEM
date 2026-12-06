@@ -120,6 +120,16 @@
   color: var(--accent);
 }
 
+/* Every row's marker sits in a 14 px box, the size of the boundary
+   symbols, so the labels line up across the tree. */
+.marker {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
 .swatch,
 .kindDot,
 .viewMark {
@@ -143,31 +153,6 @@
   border-color: var(--accent);
 }
 
-/* Same hues as the BC / load / tie / coupling dots in the panel. */
-.kindBc {
-  background: #ef4444;
-}
-
-.kindLoad {
-  background: #f59e0b;
-}
-
-.kindTie {
-  background: #7c3aed;
-}
-
-.kindContact {
-  background: #ea580c;
-}
-
-.kindCoupling {
-  background: #059669;
-}
-
-.kindInterface {
-  background: #0891b2;
-}
-
 .addIcon {
   width: 8px;
   flex-shrink: 0;
@@ -175,11 +160,9 @@
   font-weight: 600;
 }
 
-/* Entry row: the entry button, optionally followed by a control (an eye). */
 .entryRow {
-  --eye-size: 24px;
-  --eye-gap: 2px;
-  --cross-inset: 3px;
+  --action-size: 22px;
+  --action-inset: 2px;
   display: flex;
   align-items: center;
 }
@@ -188,38 +171,106 @@
   flex: 1;
 }
 
-.eye {
+/* An object row's eye and cross (KOF-573) sit at its right end, inside its
+   highlight, which stays lit while a button is hovered. */
+.itemRow {
+  position: relative;
+}
+
+.oneAction .node {
+  padding-right: calc(var(--action-size) + 2 * var(--action-inset));
+}
+
+.twoActions .node {
+  padding-right: calc(2 * var(--action-size) + 2 * var(--action-inset));
+}
+
+.itemRow:hover .node {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.itemRow:hover .nodeActive {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.actions {
+  position: absolute;
+  top: 50%;
+  right: var(--action-inset);
+  transform: translateY(-50%);
+  display: flex;
+}
+
+.action,
+.actionSlot {
   flex-shrink: 0;
-  width: var(--eye-size);
-  height: var(--eye-size);
+  width: var(--action-size);
+  height: var(--action-size);
+}
+
+/* Shown while the row is hovered or selected, or the button has keyboard
+   focus; a hidden row's crossed eye always. */
+.action {
   display: grid;
   place-items: center;
-  margin-left: var(--eye-gap);
   padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: 4px;
   background: none;
   color: var(--muted-2);
   cursor: pointer;
+  opacity: 0;
 }
 
-/* Only where a pointer hovers: a tap would leave the last eye lit. */
-@media (hover: hover) {
-  .eye:hover {
-    background: var(--hover);
-    color: var(--ink);
-  }
+.itemRow:hover .action,
+.itemRow:has(.nodeActive) .action,
+.action:focus-visible,
+.eyeOff {
+  opacity: 1;
+}
+
+.itemRow:has(.nodeActive) .action {
+  color: var(--accent);
 }
 
 .eyeOff {
   color: var(--muted);
 }
 
+/* Only where a pointer hovers: a tap would leave the last button lit. */
+@media (hover: hover) {
+  .action:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
+  .cross:hover,
+  .itemRow:has(.nodeActive) .cross:hover {
+    color: var(--warn);
+  }
+}
+
+/* No hover on a touch screen: every button shows, at finger size. */
+@media (hover: none) {
+  .entryRow {
+    --action-size: 32px;
+  }
+
+  .itemRow .node {
+    height: 34px;
+  }
+
+  .action {
+    opacity: 1;
+  }
+}
+
 /* A hidden body, support or load stays listed, greyed out, so it can be
    shown again. */
 .nodeDimmed .label,
-.nodeDimmed .swatch,
-.nodeDimmed .kindDot {
+.nodeDimmed .marker {
   opacity: 0.45;
 }
 
@@ -229,7 +280,7 @@
 }
 
 /* A body's regions hang off a line from under the body's marker, branching
-   to each region (├ └). The body marker's centre sits 25px into the row. */
+   to each region (├ └). The body marker's centre sits 28px into the row. */
 .regionRow,
 .bodyWithRegions {
   position: relative;
@@ -240,7 +291,7 @@
 .bodyWithRegions::after {
   content: "";
   position: absolute;
-  left: 25px;
+  left: 28px;
   pointer-events: none;
   border-color: var(--border-2);
   border-style: solid;
@@ -267,73 +318,4 @@
   top: calc(50% + 7px);
   bottom: 0;
   border-left-width: 1px;
-}
-
-/* Delete cross at a boundary object's row end (KOF-423), drawn inside the
-   row's highlight: the row reserves room for it at its right end and stays
-   highlighted while the cross is hovered. Hidden until the row is hovered or
-   the cross has keyboard focus; always shown where there is no hover (touch
-   screens). */
-.rowWithDelete {
-  position: relative;
-}
-
-.rowWithDelete .node {
-  padding-right: 30px;
-}
-
-.rowWithDelete:hover .node {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-.rowWithDelete:hover .nodeActive {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.rowDelete {
-  position: absolute;
-  top: 50%;
-  right: var(--cross-inset);
-  transform: translateY(-50%);
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: none;
-  color: var(--muted-2);
-  cursor: pointer;
-  opacity: 0;
-}
-
-.rowWithDelete:hover .rowDelete,
-.rowDelete:focus-visible {
-  opacity: 1;
-}
-
-.rowWithDelete:has(.nodeActive) .rowDelete {
-  color: var(--accent);
-}
-
-.rowDelete:hover,
-.rowWithDelete:has(.nodeActive) .rowDelete:hover {
-  color: var(--warn);
-}
-
-.rowWithEye .rowDelete {
-  right: calc(var(--eye-size) + var(--eye-gap) + var(--cross-inset));
-}
-
-@media (hover: none) {
-  .rowDelete {
-    opacity: 1;
-  }
-
-  .entryRow {
-    --eye-size: 32px;
-  }
 }

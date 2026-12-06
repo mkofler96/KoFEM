@@ -52,20 +52,52 @@ export function pickMaterialColor(existing: Material[]): string {
   return free ?? MATERIAL_PALETTE[existing.length % MATERIAL_PALETTE.length];
 }
 
-// Canonical unit system: N · mm · MPa · tonne. Steel: E = 210 GPa = 210000 MPa,
-// ρ = 7850 kg/m³ = 7.85e-9 t/mm³. STEP geometry imports in mm, so materials,
-// loads (N), and results (mm, MPa) must share this system to stay consistent.
+// Structural steel S235, the one definition a new model's material and the
+// new-material form start from (KOF-562). Canonical unit system: N · mm · MPa ·
+// tonne, so E = 210 GPa = 210000 MPa and ρ = 7850 kg/m³ = 7.85e-9 t/mm³. STEP
+// geometry imports in mm, so materials, loads (N), and results (mm, MPa) must
+// share this system to stay consistent.
+//
+// E, ν and α = 12e-6 1/°C are the EN 1993-1-1 §3.2.6 design values, as the
+// Steel Construction Institute restates them openly:
+// https://www.steelconstruction.info/Steel_material_properties
+// σy = 235 MPa is the minimum yield strength of S235 (EN 10025-2) for a
+// nominal thickness up to 16 mm (225 MPa above), as a mill's open EN 10025-2
+// table states it:
+// https://www.arvedi.it/en/acciaieria/products/hot-rolled-steels/non-alloyed-structural-steels-as-per-en-10025-2/
+// EN 1993-1-1 and EN 10025-2 themselves are not openly available.
+export const STRUCTURAL_STEEL = Object.freeze({
+  young: 210000,
+  poisson: 0.3,
+  density: 7.85e-9,
+  expansion: 12e-6,
+  yieldStrength: 235,
+});
+
 // Named in the language the app speaks when a model starts (KOF-470).
 export function defaultMaterial(): Material {
   return {
     id: 1,
     name: tr(namesMessages).steel,
-    young: 210000,
-    poisson: 0.3,
-    density: 7.85e-9,
+    ...STRUCTURAL_STEEL,
     law: "linearElastic",
     color: MATERIAL_PALETTE[0],
   };
+}
+
+export function hasSteelDefaults(
+  m: Pick<
+    Material,
+    "young" | "poisson" | "density" | "expansion" | "yieldStrength"
+  >,
+): boolean {
+  return (
+    m.young === STRUCTURAL_STEEL.young &&
+    m.poisson === STRUCTURAL_STEEL.poisson &&
+    m.density === STRUCTURAL_STEEL.density &&
+    m.expansion === STRUCTURAL_STEEL.expansion &&
+    m.yieldStrength === STRUCTURAL_STEEL.yieldStrength
+  );
 }
 
 export interface MaterialSlice {
@@ -79,6 +111,16 @@ export interface MaterialSlice {
   ): void;
   updateMaterial(id: number, patch: Partial<Omit<Material, "id">>): void;
   deleteMaterial(id: number): void;
+}
+
+// A material can go once no body uses it and another one remains.
+export function canDeleteMaterial(
+  s: { materials: Material[]; properties: { materialId: number }[] },
+  id: number,
+): boolean {
+  return (
+    s.materials.length > 1 && !s.properties.some((p) => p.materialId === id)
+  );
 }
 
 export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
@@ -107,6 +149,10 @@ export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
 
   deleteMaterial: (id) =>
     set((s) => {
+      if (s.materials.length <= 1)
+        throw new Error("The last material cannot be deleted");
+      if (s.properties.some((p) => p.materialId === id))
+        throw new Error(`Material ${id} is used by a body`);
       s.materials = s.materials.filter((m) => m.id !== id);
     }),
 });

@@ -79,10 +79,10 @@ pub use constraints::{
 };
 pub use count::{count_as_f64, floor_index, index_as_u32};
 pub use coupled_static::{
-    constrained_reduction, prepare_constrained_static, prepare_coupled_static,
-    prepare_mixed_static, solve_coupled_static, solve_mixed_static, AppliedPreconditioner,
-    CoupledReduction, CoupledSolution, MixedPreconditioner, NormalConstraint, PreparedCoupled,
-    PreparedMixed, ShellPart,
+    constrained_reduction, prepare_beam_solid_static, prepare_constrained_static,
+    prepare_coupled_static, prepare_mixed_static, solve_beam_solid_static, solve_coupled_static,
+    solve_mixed_static, AppliedPreconditioner, BeamPart, CoupledReduction, CoupledSolution,
+    MixedPreconditioner, NormalConstraint, PreparedCoupled, PreparedMixed, ShellPart,
 };
 pub use coupling::{Coupling, CouplingConstraints, CouplingKind, ALL_DOFS, DOFS_PER_NODE};
 pub use error::FemError;
@@ -93,17 +93,21 @@ pub use field_peak::{
     Selection,
 };
 pub use field_statistics::{
-    grouped_element_statistics, grouped_von_mises_statistics, nodal_percentiles,
-    nodal_volume_shares, weighted_percentiles, ElementMesh, GroupStatistics, StatisticsMesh,
+    element_node_percentiles, grouped_element_statistics, nodal_percentiles, nodal_volume_shares,
+    weighted_percentiles, ElementMesh, GroupStatistics, StatisticsMesh,
 };
 pub use incomplete_cholesky::IncompleteCholesky;
 pub use interface_split::{split_interfaces, surface_owners, InterfaceSplit, InterfaceSplitError};
 pub use material::{Isotropic, MaterialLaw};
 pub use mesh::{ElementOrder, ElementShape, Pieces, TetMesh};
 pub use mesh_outline::{outer_faces, unique_edges, OuterFaces};
-pub use mesh_statistics::{body_statistics, BodyMesh, BodyStatistics};
+pub use mesh_statistics::{
+    body_statistics, mesh_mean_edge_length, BodyMesh, BodyStatistics, EdgeMesh,
+};
 pub use mortar::{mortar_integrals, mortar_weights, MortarFace, MortarRow, SlaveIntegrals};
-pub use patch_recovery::{nodal_recovery, nodal_recovery_corners, nodal_von_mises};
+pub use patch_recovery::{
+    element_nodal_field, nodal_recovery, nodal_recovery_corners, AveragingOptions, NodalAveraging,
+};
 pub use reactions::{
     fold_onto_vertices, fold_onto_vertices_at, load_on_held_nodes, narrow_to_translations,
     nodal_residual, summarize_reactions, summarize_reactions_at, widen_translations, NodalReaction,
@@ -111,19 +115,19 @@ pub use reactions::{
 };
 pub use report::{percentile, report_stats, ReportStats};
 pub use rigid_body::{free_rigid_motions, FreeMotion, RigidBodyModel, RigidContact, RigidLink};
-pub use safety_factor::{safety_factors, SafetyFactor, SafetyInput, SafetyScope, SafetyStress};
+pub use safety_factor::{safety_factors, SafetyFactor, SafetyInput, SafetyScope};
 pub use section::{section_cut, SectionCut, SectionMesh, SectionPlane};
 pub use shell::{
     assemble_shell_stiffness, prepare_shell_static, shell_constraints, shell_corner_stress_tensors,
-    shell_stress_tensors, shell_translations, shell_von_mises, solve_shell_static, ShellMesh,
-    ShellSolution, ShellSurface,
+    shell_edge_drilling_moments, shell_stress_tensors, shell_translations, shell_von_mises,
+    solve_shell_static, ShellMesh, ShellSolution, ShellSurface,
 };
 pub use sparse::CsrMatrix;
 pub use static_solve::{
     prepare_ic_static, prepare_static, solve_static, IcPreconditioner, PreconditionerChoice,
     PreparedIc, PreparedStatic, StaticSolution,
 };
-pub use stress::{corner_stress_tensors, stress_tensors, von_mises};
+pub use stress::{corner_stress_tensors, stress_tensors, tensor_von_mises, von_mises};
 pub use surface::{BoundaryFaces, SurfaceLoadKind, SurfaceLoadReport};
 pub use tet_quality::{tet_quality, TetQuality};
 pub use thermal::{

@@ -27,12 +27,12 @@
 // Read-out: σyy at D = (2000, 0, 600), as a probe placed there by its
 // coordinates reads it.
 //
-// Read-out: the stress recovered at D from the elements around it (patch
-// recovery, KOF-532): each element is sampled along its linear stress, so
-// the fit reaches the upper face, where a stress taken at the element
-// centres would lie below it and read 10–20 % low.
+// Read-out: the stress averaged at D from the elements around it (KOF-532,
+// KOF-428): each element's corner values follow its linear stress to the
+// upper face, where a stress taken at the element centres would lie below
+// it and read 10–20 % low.
 //
-// Tolerance: 2 %. The read-out is within 1.2 % on meshes from 200 to 75 mm
+// Tolerance: 2 %. The read-out is within 0.5 % on meshes from 200 to 75 mm
 // (the page's convergence study).
 
 import { ellipticMembraneStep } from "../../gallery/step-prism.mjs";

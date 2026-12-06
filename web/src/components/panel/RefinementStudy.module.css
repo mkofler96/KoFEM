@@ -98,6 +98,8 @@ button.rowShown:hover:not(:disabled) {
 }
 
 .rowValue {
+  flex-shrink: 0;
+  white-space: nowrap;
   align-items: flex-end;
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   font-size: 12px;

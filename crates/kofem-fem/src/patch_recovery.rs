@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! An element field at the nodes, as the result is plotted (KOF-532):
-//! superconvergent patch recovery (Zienkiewicz and Zhu, "The superconvergent
+//! An element field at the nodes, as the result is plotted (KOF-532,
+//! KOF-428): the volume-weighted mean, each element's own values,
+//! superconvergent patch recovery, or each kind of element by the one of the
+//! two that reads it best ([`NodalAveraging::ByElementType`]). Patch recovery
+//! follows Zienkiewicz and Zhu ("The superconvergent
 //! patch recovery and a posteriori error estimates", IJNME 33, 1992, not
 //! openly available; described openly in Guo and Zhang, "Recovery techniques
 //! for finite element methods", 2024, <https://arxiv.org/abs/2412.03787>,
@@ -32,9 +35,13 @@
 //!   ([`FEATURE_ANGLE_DEG`], as for the shell drilling axes), so a fit never
 //!   reaches across one.
 //! - A group's patch is its elements, grown ring by ring until the fit is
-//!   unique (Guo and Zhang, Eqs. 3.1–3.2). At a node on the group's boundary
-//!   (a free surface of the solids, the edge of a sheet) it is the union of
-//!   the patches of its interior neighbours (Eq. 3.3).
+//!   unique (Guo and Zhang, Eqs. 3.1–3.2) and holds more than one element:
+//!   one element's samples lie on its own field, and a fit to them alone
+//!   gives back its corner value. At a node on the group's boundary (a free
+//!   surface of the solids, the edge of a sheet) it is the union of the
+//!   patches of its interior neighbours (Eq. 3.3). A boundary node on one
+//!   element without interior neighbours merges its neighbours' patches,
+//!   the patches of the nodes nearest it (Remark 3.4).
 //! - Each sample counts with its element's volume, as in the field
 //!   statistics (KOF-506): a sliver at a sharp feature does not weigh as much
 //!   as the large elements around it.
@@ -42,6 +49,14 @@
 //!   their values by the volume of their elements at the node, and a group
 //!   too small for any unique fit gives the volume-weighted mean of its
 //!   elements' values at the node.
+//! - A node no element uses (a coupling's reference point) has no value:
+//!   NaN (KOF-565). NaN rides in the same `f64` array across the WASM
+//!   boundary, and it fails every comparison and poisons every sum, so a fold
+//!   that does not skip it explicitly gives NaN or an error rather than a
+//!   plausible number. A 0 there would read as a stress: it pulled an
+//!   all-compressive field's maximum up to 0. Every fold over a recovered
+//!   field leaves such a node out ([`crate::weighted_percentiles`],
+//!   [`crate::field_peak`], [`crate::report_stats`]).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -56,7 +71,7 @@ use crate::shell::normals::FEATURE_ANGLE_DEG;
 
 /// An element field at the nodes. `values` holds one value per element, taken
 /// at its centroid, tetrahedra first, then hexahedra, then triangles. A node
-/// no element uses is 0: no surface draws it.
+/// no element uses is NaN (see the module documentation).
 ///
 /// # Errors
 /// [`FemError::StatisticsInput`] for the element checks of
@@ -96,94 +111,219 @@ pub fn nodal_recovery_corners(
     values: &[f64],
 ) -> Result<Vec<f64>, FemError> {
     let model = Model::new(elements)?;
-    let offsets = model.corner_offsets();
-    let corners = model.corner_count();
-    if values.len() != corners {
+    let offsets = node_offsets(&model, values)?;
+    let samples = corner_samples(&model, &offsets, values);
+    Ok(model.recover(&samples, |element, k| values[offsets[element] + k]))
+}
+
+/// How the plotted field settles the elements' values at the nodes they
+/// share.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodalAveraging {
+    /// Every element keeps its own values: the plot is discontinuous.
+    None,
+    /// The volume-weighted mean of the elements' values at the node.
+    Mean,
+    /// Superconvergent patch recovery, as [`nodal_recovery_corners`].
+    PatchRecovery,
+    /// Each group of elements at a node by the method that reads its kind
+    /// best: solid elements by the mean, triangles (shell facets, a 2D
+    /// model's plane triangles) by patch recovery. A triangle's corner value
+    /// on a free edge is an extrapolation of its linear stress that differs
+    /// from its neighbours' by the element's own error, and a free edge's
+    /// nodes alternate between one or two triangles and three or four, so a
+    /// mean there alternates with them; a fit through the triangles' samples
+    /// does not. A linear tetrahedron's stress is constant, and a fit through
+    /// those constants, extrapolated to a free surface, overshoots a peak
+    /// that their mean does not.
+    ByElementType,
+}
+
+impl NodalAveraging {
+    /// Whether a group of elements of `kind` takes patch recovery.
+    fn patches(self, kind: Kind) -> bool {
+        match self {
+            Self::None | Self::Mean => false,
+            Self::PatchRecovery => true,
+            Self::ByElementType => kind == Kind::Triangle,
+        }
+    }
+}
+
+/// The averaging of [`element_nodal_field`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AveragingOptions {
+    pub method: NodalAveraging,
+    /// A node is averaged only where its elements' values there differ by no
+    /// more than this share (0 to 1) of the field's range: of the whole model,
+    /// or of the body when averaging stays inside bodies. 1 always averages.
+    pub threshold: f64,
+    /// Whether elements of different bodies at a node are averaged together.
+    pub across_bodies: bool,
+}
+
+/// The plotted field at each element's nodes: `values` holds every element's
+/// own value at its nodes in its node order, the elements in family order,
+/// `bodies` the body of each element. Where averaging applies (see
+/// [`AveragingOptions`]), the elements at a node, within one body unless it
+/// reaches across, all take the averaged value there; elsewhere each keeps its
+/// own, the way an unaveraged or thresholded plot shows a jump.
+///
+/// # Errors
+/// As [`nodal_recovery_corners`], and for a threshold outside 0 to 1 or a
+/// body count other than the element count.
+pub fn element_nodal_field(
+    elements: &ElementMesh<'_>,
+    bodies: &[u32],
+    values: &[f64],
+    options: AveragingOptions,
+) -> Result<Vec<f64>, FemError> {
+    if !(0.0..=1.0).contains(&options.threshold) {
         return Err(invalid(format!(
-            "{} values for {corners} element nodes",
+            "an averaging threshold is a share from 0 to 1, got {}",
+            options.threshold
+        )));
+    }
+    if bodies.len() != elements.element_count() {
+        return Err(invalid(format!(
+            "{} bodies for {} elements",
+            bodies.len(),
+            elements.element_count()
+        )));
+    }
+    let model = Model::with_bodies(elements, (!options.across_bodies).then_some(bodies))?;
+    let offsets = node_offsets(&model, values)?;
+    let at = |element: usize, k: usize| values[offsets[element] + k];
+    let mut field = values.to_vec();
+    if options.method == NodalAveraging::None {
+        return Ok(field);
+    }
+    let ranges = body_ranges(&model, &offsets, values);
+    let samples = match options.method {
+        NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => {
+            corner_samples(&model, &offsets, values)
+        }
+        NodalAveraging::None | NodalAveraging::Mean => Vec::new(),
+    };
+    for node in 0..model.at_node.len() {
+        let id = node_id(node);
+        let groups = model.groups_at(id);
+        let mut regions: Vec<Region> = Vec::new();
+        for group in groups {
+            let body = model.bodies[group.1[0]];
+            match regions.iter_mut().find(|(other, _)| *other == body) {
+                Some((_, members)) => members.push(group),
+                None => regions.push((body, vec![group])),
+            }
+        }
+        for (body, region) in regions {
+            let members: Vec<usize> = region
+                .iter()
+                .flat_map(|(_, group)| group.iter().copied())
+                .collect();
+            let own: Vec<f64> = members
+                .iter()
+                .map(|&element| at(element, model.slot(element, id)))
+                .collect();
+            let spread = own.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                - own.iter().copied().fold(f64::INFINITY, f64::min);
+            let range = ranges[&body];
+            if spread > options.threshold * range {
+                continue;
+            }
+            let value = match options.method {
+                NodalAveraging::Mean => model.group_mean(id, &members, &at),
+                NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => {
+                    model.recovered(id, &region, &samples, &at, options.method)
+                }
+                NodalAveraging::None => unreachable!("an unaveraged field returned above"),
+            };
+            for &element in &members {
+                field[offsets[element] + model.slot(element, id)] = value;
+            }
+        }
+    }
+    Ok(field)
+}
+
+/// Where each element's node values start in `values`, which must hold one
+/// per element node, all finite.
+fn node_offsets(model: &Model<'_>, values: &[f64]) -> Result<Vec<usize>, FemError> {
+    let mut offsets = Vec::with_capacity(model.elements.len());
+    let mut nodes = 0;
+    for element in &model.elements {
+        offsets.push(nodes);
+        nodes += element.nodes.len();
+    }
+    if values.len() != nodes {
+        return Err(invalid(format!(
+            "{} values for {nodes} element nodes",
             values.len()
         )));
     }
     check_finite("element node", values)?;
-    Ok(model.recover_corners(&offsets, values))
+    Ok(offsets)
 }
 
-/// The von Mises stress at the nodes, as the result is plotted: each
-/// element's stress tensor at its centroid, the mean of its vertex tensors,
-/// fitted component by component as [`nodal_recovery`] fits one value per
-/// element, and the von Mises stress taken of the recovered tensor. Von Mises
-/// is a non-negative, non-linear function of the components, so a fit to its
-/// own values undershoots where the stress passes through zero and returns
-/// stresses no state has; the components are what patch recovery fits
-/// (Zienkiewicz and Zhu, 1992, as in the module notes). The centroid is
-/// where an element's stress is most accurate: a linear shell triangle's
-/// corner stresses are extrapolated and scatter about it.
-///
-/// `surfaces` holds one or more sets of corner tensors, six values each
-/// (σxx, σyy, σzz, τxy, τyz, τzx) per element node, in the order of
-/// [`nodal_recovery_corners`]: a model with shells passes its top and bottom
-/// surfaces, and a node takes the worse of them, as a facet's own von Mises
-/// stress does.
-///
-/// # Errors
-/// As [`nodal_recovery_corners`], with no surface, or a surface whose tensor
-/// count differs from the elements' node count.
-pub fn nodal_von_mises(
-    elements: &ElementMesh<'_>,
-    surfaces: &[&[f64]],
-) -> Result<Vec<f64>, FemError> {
-    if surfaces.is_empty() {
-        return Err(invalid("no surface of stress tensors given".to_string()));
-    }
-    let model = Model::new(elements)?;
-    let offsets = model.corner_offsets();
-    let corners = model.corner_count();
-    let mut worst = vec![0.0_f64; model.at_node.len()];
-    for tensors in surfaces {
-        if tensors.len() != 6 * corners {
-            return Err(invalid(format!(
-                "{} values of stress tensors for {corners} element nodes, six each",
-                tensors.len()
-            )));
-        }
-        check_finite("stress tensor", tensors)?;
-        let recovered: Vec<Vec<f64>> = (0..6)
-            .map(|index| {
-                let samples: Vec<Vec<([f64; 3], f64)>> = model
-                    .elements
-                    .iter()
-                    .zip(&offsets)
-                    .map(|(element, &offset)| {
-                        // The vertices, as the centroid is taken: a
-                        // quadratic tetrahedron's first four nodes.
-                        let vertices = if element.nodes.len() == 10 {
-                            4
-                        } else {
-                            element.nodes.len()
-                        };
-                        let mean = (offset..offset + vertices)
-                            .map(|corner| tensors[6 * corner + index])
-                            .sum::<f64>()
-                            / crate::count::count_as_f64(vertices);
-                        vec![(element.centroid, mean)]
-                    })
-                    .collect();
-                model.recover(&samples, |element, _| samples[element][0].1)
-            })
-            .collect();
-        for (node, worst) in worst.iter_mut().enumerate() {
-            let tensor: [f64; 6] = std::array::from_fn(|index| recovered[index][node]);
-            *worst = worst.max(von_mises(tensor));
+/// The range (max − min) of the element node values of each body.
+fn body_ranges(model: &Model<'_>, offsets: &[usize], values: &[f64]) -> HashMap<u32, f64> {
+    let mut bounds: HashMap<u32, (f64, f64)> = HashMap::new();
+    for (element, (&body, &offset)) in model.bodies.iter().zip(offsets).enumerate() {
+        let own = &values[offset..offset + model.elements[element].nodes.len()];
+        let entry = bounds
+            .entry(body)
+            .or_insert((f64::INFINITY, f64::NEG_INFINITY));
+        for &value in own {
+            entry.0 = entry.0.min(value);
+            entry.1 = entry.1.max(value);
         }
     }
-    Ok(worst)
+    bounds
+        .into_iter()
+        .map(|(body, (low, high))| (body, high - low))
+        .collect()
 }
 
-/// The von Mises stress of `[σxx, σyy, σzz, τxy, τyz, τzx]`.
-fn von_mises([xx, yy, zz, xy, yz, zx]: [f64; 6]) -> f64 {
-    (0.5 * ((xx - yy).powi(2) + (yy - zz).powi(2) + (zz - xx).powi(2))
-        + 3.0 * (xy * xy + yz * yz + zx * zx))
-        .sqrt()
+/// Each element's samples for the patch fit, from its node values: a
+/// constant field at its centroid, the superconvergent point of a
+/// constant-strain element; any other along the field its corner values
+/// define, at the points of a rule exact for quadratics over it.
+fn corner_samples(
+    model: &Model<'_>,
+    offsets: &[usize],
+    values: &[f64],
+) -> Vec<Vec<([f64; 3], f64)>> {
+    model
+        .elements
+        .iter()
+        .zip(offsets)
+        .map(|(element, &offset)| {
+            let nodes = &values[offset..offset + element.nodes.len()];
+            if nodes
+                .iter()
+                .all(|&value| value.to_bits() == nodes[0].to_bits())
+            {
+                return vec![(element.centroid, nodes[0])];
+            }
+            Model::rule(element)
+                .into_iter()
+                .map(|weights| {
+                    let corners = weights.len();
+                    let at = [0, 1, 2].map(|axis| {
+                        (0..corners)
+                            .map(|corner| {
+                                weights[corner] * model.point(element.nodes[corner])[axis]
+                            })
+                            .sum()
+                    });
+                    let value = (0..corners)
+                        .map(|corner| weights[corner] * nodes[corner])
+                        .sum();
+                    (at, value)
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// Solid elements or triangles: the two kinds of group at a node.
@@ -226,6 +366,9 @@ const HEX_FACES: [[usize; 4]; 6] = [
 /// triangle edge, and which nodes lie on a free surface of the solids.
 struct Model<'a> {
     elements: Vec<Element<'a>>,
+    /// The body of each element: patches and groups stay inside one. All
+    /// alike when averaging reaches across bodies.
+    bodies: Vec<u32>,
     at_node: Vec<Vec<usize>>,
     at_edge: HashMap<(u32, u32), Vec<usize>>,
     solid_surface: Vec<bool>,
@@ -249,6 +392,13 @@ fn mean(corners: &[[f64; 3]]) -> [f64; 3] {
 
 impl<'a> Model<'a> {
     fn new(mesh: &'a ElementMesh<'a>) -> Result<Self, FemError> {
+        Self::with_bodies(mesh, None)
+    }
+
+    /// The model with `bodies` (one per element, as [`element_nodal_field`]
+    /// checks) keeping groups and patches apart; `None` lets them reach
+    /// across.
+    fn with_bodies(mesh: &'a ElementMesh<'a>, bodies: Option<&[u32]>) -> Result<Self, FemError> {
         let node_count = check_elements(mesh)?;
         let point = |node: u32| {
             let at = 3 * node as usize;
@@ -283,19 +433,23 @@ impl<'a> Model<'a> {
                 normal,
             });
         }
+        let bodies = bodies.map_or_else(|| vec![0; elements.len()], <[u32]>::to_vec);
         let mut at_node = vec![Vec::new(); node_count];
         let mut at_edge: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
-        let mut faces: HashMap<Vec<u32>, (usize, Vec<u32>)> = HashMap::new();
-        let mut count_face = |key: Vec<u32>, on: Vec<u32>| {
+        // A face one element of a body uses is that body's surface: a face
+        // between two bodies is the surface of each.
+        let mut faces: HashMap<(u32, Vec<u32>), (usize, Vec<u32>)> = HashMap::new();
+        let mut count_face = |body: u32, key: Vec<u32>, on: Vec<u32>| {
             let mut sorted = key;
             sorted.sort_unstable();
-            faces.entry(sorted).or_insert((0, on)).0 += 1;
+            faces.entry((body, sorted)).or_insert((0, on)).0 += 1;
         };
         for (index, element) in elements.iter().enumerate() {
             for &node in element.nodes {
                 at_node[node as usize].push(index);
             }
             let nodes = element.nodes;
+            let body = bodies[index];
             if index >= solid_count {
                 for k in 0..3 {
                     at_edge
@@ -306,7 +460,7 @@ impl<'a> Model<'a> {
             } else if index >= tet_count {
                 for face in HEX_FACES {
                     let on: Vec<u32> = face.iter().map(|&k| nodes[k]).collect();
-                    count_face(on.clone(), on);
+                    count_face(body, on.clone(), on);
                 }
             } else {
                 for (corners, mids) in TET_FACES {
@@ -315,7 +469,7 @@ impl<'a> Model<'a> {
                     if nodes.len() == 10 {
                         on.extend(mids.iter().map(|&k| nodes[k]));
                     }
-                    count_face(key, on);
+                    count_face(body, key, on);
                 }
             }
         }
@@ -329,6 +483,7 @@ impl<'a> Model<'a> {
         }
         Ok(Self {
             elements,
+            bodies,
             at_node,
             at_edge,
             solid_surface,
@@ -401,7 +556,25 @@ impl<'a> Model<'a> {
     /// The elements at `node`, split into groups: the solid elements, and
     /// each sheet of triangles joined through smooth edges at the node.
     fn groups_at(&self, node: u32) -> Vec<(Kind, Vec<usize>)> {
-        let at = &self.at_node[node as usize];
+        let mut bodies: Vec<u32> = self.at_node[node as usize]
+            .iter()
+            .map(|&element| self.bodies[element])
+            .collect();
+        bodies.sort_unstable();
+        bodies.dedup();
+        bodies
+            .into_iter()
+            .flat_map(|body| self.groups_of_body_at(node, body))
+            .collect()
+    }
+
+    /// The groups at `node` of the elements of `body`.
+    fn groups_of_body_at(&self, node: u32, body: u32) -> Vec<(Kind, Vec<usize>)> {
+        let at: Vec<usize> = self.at_node[node as usize]
+            .iter()
+            .copied()
+            .filter(|&element| self.bodies[element] == body)
+            .collect();
         let mut groups: Vec<(Kind, Vec<usize>)> = Vec::new();
         let solids: Vec<usize> = at
             .iter()
@@ -463,40 +636,72 @@ impl<'a> Model<'a> {
     }
 
     /// The node's first patch in `group` (Guo and Zhang, Eqs. 3.1 and 3.3):
-    /// the group itself at an interior node; at a boundary node, the groups
-    /// of the same kind of its interior neighbours that share an element
-    /// with it.
+    /// the group itself at an interior node; at a boundary node, the group
+    /// joined with the groups of its interior neighbours. A boundary node on
+    /// one element without interior neighbours, such as a corner where a hole
+    /// meets a symmetry cut, takes its neighbours' patches instead, merging
+    /// the patches of the nodes nearest it as Remark 3.4 describes: a fit to
+    /// the one element alone would give back its own corner value.
     fn first_patch(&self, node: u32, kind: Kind, group: &[usize]) -> BTreeSet<usize> {
-        let mut patch: BTreeSet<usize> = group.iter().copied().collect();
         if !self.on_boundary(node, kind, group) {
+            return group.iter().copied().collect();
+        }
+        let patch = self.boundary_patch(node, kind, group);
+        if patch.len() > 1 {
             return patch;
         }
-        let neighbours: BTreeSet<u32> = group
-            .iter()
-            .flat_map(|&element| self.elements[element].nodes.iter().copied())
-            .filter(|&other| other != node)
-            .collect();
-        for neighbour in neighbours {
-            for (other_kind, other_group) in self.groups_at(neighbour) {
-                if other_kind == kind
-                    && other_group.iter().any(|element| group.contains(element))
-                    && !self.on_boundary(neighbour, kind, &other_group)
-                {
-                    patch.extend(other_group);
-                }
+        let mut merged = patch;
+        for (neighbour, neighbour_group) in self.neighbour_groups(node, kind, group) {
+            merged.extend(self.boundary_patch(neighbour, kind, &neighbour_group));
+        }
+        merged
+    }
+
+    /// A boundary node's patch (Eq. 3.3): its group and the groups of its
+    /// interior neighbours.
+    fn boundary_patch(&self, node: u32, kind: Kind, group: &[usize]) -> BTreeSet<usize> {
+        let mut patch: BTreeSet<usize> = group.iter().copied().collect();
+        for (neighbour, neighbour_group) in self.neighbour_groups(node, kind, group) {
+            if !self.on_boundary(neighbour, kind, &neighbour_group) {
+                patch.extend(neighbour_group);
             }
         }
         patch
     }
 
+    /// The groups of kind `kind` at the other nodes of `group`'s elements
+    /// that share an element with `group`, each with its node.
+    fn neighbour_groups(&self, node: u32, kind: Kind, group: &[usize]) -> Vec<(u32, Vec<usize>)> {
+        let neighbours: BTreeSet<u32> = group
+            .iter()
+            .flat_map(|&element| self.elements[element].nodes.iter().copied())
+            .filter(|&other| other != node)
+            .collect();
+        neighbours
+            .into_iter()
+            .flat_map(|neighbour| {
+                self.groups_at(neighbour)
+                    .into_iter()
+                    .filter(|(other_kind, other_group)| {
+                        *other_kind == kind
+                            && other_group.iter().any(|element| group.contains(element))
+                    })
+                    .map(move |(_, other_group)| (neighbour, other_group))
+            })
+            .collect()
+    }
+
     /// The patch grown by one ring: the elements of its kind that share a node
     /// with it, for triangles only those joined to it through smooth edges.
     fn grow(&self, kind: Kind, patch: &BTreeSet<usize>) -> BTreeSet<usize> {
+        let body = patch.first().map(|&element| self.bodies[element]);
         let reach: BTreeSet<usize> = patch
             .iter()
             .flat_map(|&element| self.elements[element].nodes.iter().copied())
             .flat_map(|node| self.at_node[node as usize].iter().copied())
-            .filter(|&element| self.elements[element].kind == kind)
+            .filter(|&element| {
+                self.elements[element].kind == kind && Some(self.bodies[element]) == body
+            })
             .collect();
         match kind {
             Kind::Solid => reach,
@@ -548,7 +753,9 @@ impl<'a> Model<'a> {
     /// The volume-weighted linear least-squares fit to the samples of
     /// `patch`, along `axes` from `origin`, evaluated there; `None` when the
     /// samples do not determine a unique fit: fewer samples than terms (Guo
-    /// and Zhang, Remark 3.1), or all on a line or plane.
+    /// and Zhang, Remark 3.1), or all on a line or plane. A patch of one
+    /// element gives none either: its samples lie on its own field, which
+    /// the fit would give back unchanged, without the elements around it.
     fn fit(
         &self,
         origin: [f64; 3],
@@ -556,6 +763,9 @@ impl<'a> Model<'a> {
         patch: &BTreeSet<usize>,
         samples: &[Vec<([f64; 3], f64)>],
     ) -> Option<f64> {
+        if patch.len() < 2 {
+            return None;
+        }
         let terms = axes.len() + 1;
         let points: Vec<(Vec<f64>, f64, f64)> = patch
             .iter()
@@ -598,66 +808,8 @@ impl<'a> Model<'a> {
     }
 
     /// Every node's recovered value, from each element's `samples` (where,
-    /// what) and `at(element, k)` its value at its k-th node.
-    /// Where each element's node values start in a list of them, the
-    /// elements in family order.
-    fn corner_offsets(&self) -> Vec<usize> {
-        let mut offsets = Vec::with_capacity(self.elements.len());
-        let mut corners = 0;
-        for element in &self.elements {
-            offsets.push(corners);
-            corners += element.nodes.len();
-        }
-        offsets
-    }
-
-    fn corner_count(&self) -> usize {
-        self.elements
-            .iter()
-            .map(|element| element.nodes.len())
-            .sum()
-    }
-
-    /// One value per element node at the nodes: a constant element sampled
-    /// at its centroid, any other along its corner field at the points of a
-    /// rule exact for quadratics over it.
-    fn recover_corners(&self, offsets: &[usize], values: &[f64]) -> Vec<f64> {
-        let samples: Vec<Vec<([f64; 3], f64)>> = self
-            .elements
-            .iter()
-            .zip(offsets)
-            .map(|(element, &offset)| {
-                let nodes = &values[offset..offset + element.nodes.len()];
-                // A constant field is most accurate as itself at the centroid,
-                // the superconvergent point of a constant-strain element.
-                if nodes
-                    .iter()
-                    .all(|&value| value.to_bits() == nodes[0].to_bits())
-                {
-                    return vec![(element.centroid, nodes[0])];
-                }
-                Self::rule(element)
-                    .into_iter()
-                    .map(|weights| {
-                        let corners = weights.len();
-                        let at = [0, 1, 2].map(|axis| {
-                            (0..corners)
-                                .map(|corner| {
-                                    weights[corner] * self.point(element.nodes[corner])[axis]
-                                })
-                                .sum()
-                        });
-                        let value = (0..corners)
-                            .map(|corner| weights[corner] * nodes[corner])
-                            .sum();
-                        (at, value)
-                    })
-                    .collect()
-            })
-            .collect();
-        self.recover(&samples, |element, k| values[offsets[element] + k])
-    }
-
+    /// what) and `at(element, k)` its value at its k-th node; NaN at a node no
+    /// element uses.
     fn recover(
         &self,
         samples: &[Vec<([f64; 3], f64)>],
@@ -666,52 +818,92 @@ impl<'a> Model<'a> {
         (0..self.at_node.len())
             .map(|node| {
                 if self.at_node[node].is_empty() {
-                    return 0.0;
+                    return f64::NAN;
                 }
-                let id = u32::try_from(node).unwrap_or_else(|_| {
-                    unreachable!("a node index fits in u32, as the connectivity does")
-                });
-                let origin = self.point(id);
-                let mut sum = 0.0;
-                let mut weight = 0.0;
-                for (kind, group) in self.groups_at(id) {
-                    let axes = self.axes(kind, &group);
-                    let mut patch = self.first_patch(id, kind, &group);
-                    let value = loop {
-                        if let Some(value) = self.fit(origin, &axes, &patch, samples) {
-                            break value;
-                        }
-                        let grown = self.grow(kind, &patch);
-                        if grown.len() == patch.len() {
-                            break self.group_mean(id, &group, &at);
-                        }
-                        patch = grown;
-                    };
-                    let share: f64 = group
-                        .iter()
-                        .map(|&element| self.elements[element].volume)
-                        .sum();
-                    sum += share * value;
-                    weight += share;
-                }
-                sum / weight
+                let id = node_id(node);
+                self.recovered(
+                    id,
+                    &self.groups_at(id),
+                    samples,
+                    &at,
+                    NodalAveraging::PatchRecovery,
+                )
             })
             .collect()
+    }
+
+    /// The value recovered at `node` from `groups`, each group's fit weighed
+    /// by its elements' volume.
+    fn recovered(
+        &self,
+        node: u32,
+        groups: &[(Kind, Vec<usize>)],
+        samples: &[Vec<([f64; 3], f64)>],
+        at: &impl Fn(usize, usize) -> f64,
+        method: NodalAveraging,
+    ) -> f64 {
+        let origin = self.point(node);
+        let mut sum = 0.0;
+        let mut weight = 0.0;
+        for (kind, group) in groups {
+            if !method.patches(*kind) {
+                let share = self.volume_of(group);
+                sum += share * self.group_mean(node, group, at);
+                weight += share;
+                continue;
+            }
+            let axes = self.axes(*kind, group);
+            let mut patch = self.first_patch(node, *kind, group);
+            let value = loop {
+                if let Some(value) = self.fit(origin, &axes, &patch, samples) {
+                    break value;
+                }
+                let grown = self.grow(*kind, &patch);
+                if grown.len() == patch.len() {
+                    break self.group_mean(node, group, at);
+                }
+                patch = grown;
+            };
+            let share = self.volume_of(group);
+            sum += share * value;
+            weight += share;
+        }
+        sum / weight
+    }
+
+    fn volume_of(&self, elements: &[usize]) -> f64 {
+        elements
+            .iter()
+            .map(|&element| self.elements[element].volume)
+            .sum()
+    }
+
+    /// Where `node` sits in `element`'s node list.
+    fn slot(&self, element: usize, node: u32) -> usize {
+        self.elements[element]
+            .nodes
+            .iter()
+            .position(|&other| other == node)
+            .unwrap_or_else(|| unreachable!("element {element} is at node {node}"))
     }
 
     /// The volume-weighted mean of the group's elements' values at `node`.
     fn group_mean(&self, node: u32, group: &[usize], at: &impl Fn(usize, usize) -> f64) -> f64 {
         let (total, volume) = group.iter().fold((0.0, 0.0), |(total, volume), &element| {
-            let k = self.elements[element]
-                .nodes
-                .iter()
-                .position(|&other| other == node)
-                .unwrap_or_else(|| unreachable!("element {element} is at node {node}"));
+            let k = self.slot(element, node);
             let share = self.elements[element].volume;
             (total + share * at(element, k), volume + share)
         });
         total / volume
     }
+}
+
+/// The groups of elements at a node that belong to one body.
+type Region = (u32, Vec<(Kind, Vec<usize>)>);
+
+fn node_id(node: usize) -> u32 {
+    u32::try_from(node)
+        .unwrap_or_else(|_| unreachable!("a node index fits in u32, as the connectivity does"))
 }
 
 /// Solve the symmetric positive definite `matrix · solution = rhs` by

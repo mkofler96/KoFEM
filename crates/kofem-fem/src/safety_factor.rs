@@ -3,39 +3,32 @@
 
 //! The safety factor against yield (KOF-496): a material's yield strength
 //! over the von Mises stress, against the max and a volume-weighted
-//! percentile. Per body, the stress is averaged over the body's own elements,
-//! so a stiff body's stress does not leak into a soft neighbour.
+//! percentile, read from the stress the plot shows. A factor per body
+//! recovers it over the body's own elements, even where the plot averages
+//! across bodies, so a stiff body's stress does not leak into a soft
+//! neighbour.
 
 use std::collections::BTreeSet;
 
 use crate::error::FemError;
-use crate::field_statistics::{
-    grouped_element_statistics, grouped_von_mises_statistics, ElementMesh,
-};
+use crate::field_statistics::{grouped_element_statistics, ElementMesh};
+use crate::patch_recovery::AveragingOptions;
 
-/// A result's stress, as the von Mises stress is plotted from it.
-#[derive(Debug, Clone, Copy)]
-pub enum SafetyStress<'a> {
-    /// Each surface's corner stress tensors, in the layout of
-    /// [`crate::nodal_von_mises`], which recovers the von Mises stress.
-    Tensors(&'a [&'a [f64]]),
-    /// One von Mises stress per element, tetrahedra, then hexahedra, then
-    /// shell facets: a result saved before it carried stress tensors
-    /// (KOF-447), recovered at the nodes as [`crate::nodal_recovery`] does.
-    ElementVonMises(&'a [f64]),
-}
-
-/// A result's stress and what each element is made of.
+/// A result's von Mises stress and what each element is made of.
 #[derive(Debug, Clone, Copy)]
 pub struct SafetyInput<'a> {
     pub elements: ElementMesh<'a>,
-    pub stress: SafetyStress<'a>,
-    /// Each element's body, an index into `body_materials`; same order.
+    /// At each element's nodes, in its node order (KOF-428), the elements
+    /// tetrahedra first, then hexahedra, then shell facets.
+    pub von_mises: &'a [f64],
+    /// Each element's body, an index into `body_materials`; element order.
     pub element_bodies: &'a [u32],
     /// Each body's material id.
     pub body_materials: &'a [u32],
     /// `(material id, yield strength in MPa)` of each material that has one.
     pub yield_strengths: &'a [(u32, f64)],
+    /// The plot's averaging.
+    pub averaging: AveragingOptions,
 }
 
 /// What one safety factor is taken over.
@@ -72,19 +65,12 @@ fn factor(yield_strength: f64, stress: f64) -> f64 {
 }
 
 fn check(input: &SafetyInput<'_>) -> Result<(), FemError> {
-    if let SafetyStress::ElementVonMises(von_mises) = input.stress {
-        if input.element_bodies.len() != von_mises.len() {
-            return Err(invalid(format!(
-                "{} bodies for {} von Mises values",
-                input.element_bodies.len(),
-                von_mises.len()
-            )));
-        }
-        if let Some(stress) = von_mises.iter().find(|&&stress| stress < 0.0) {
-            return Err(invalid(format!(
-                "a von Mises stress cannot be negative, got {stress}"
-            )));
-        }
+    let element_count = input.elements.element_count();
+    if input.element_bodies.len() != element_count {
+        return Err(invalid(format!(
+            "{} bodies for {element_count} elements",
+            input.element_bodies.len()
+        )));
     }
     if let Some(&body) = input
         .element_bodies
@@ -94,6 +80,11 @@ fn check(input: &SafetyInput<'_>) -> Result<(), FemError> {
         return Err(invalid(format!(
             "an element is in body {body}, but the model has {} bodies",
             input.body_materials.len()
+        )));
+    }
+    if let Some(stress) = input.von_mises.iter().find(|&&stress| stress < 0.0) {
+        return Err(invalid(format!(
+            "a von Mises stress cannot be negative, got {stress}"
         )));
     }
     let mut seen = BTreeSet::new();
@@ -118,7 +109,7 @@ fn check(input: &SafetyInput<'_>) -> Result<(), FemError> {
 ///
 /// # Errors
 /// [`FemError::SafetyFactorInput`] for a body count that differs from the
-/// value count, an element of an unknown body, a negative stress, or a yield
+/// element count, an element of an unknown body, a negative stress, or a yield
 /// strength that is not positive or given twice;
 /// [`FemError::StatisticsInput`] for the element checks of
 /// [`grouped_element_statistics`].
@@ -186,15 +177,22 @@ pub fn safety_factors(
     // Elements of bodies without a yield strength form one more group, whose
     // statistics are not read.
     let ungrouped = groups.iter().any(|&group| group as usize == scopes.len());
-    let group_count = scopes.len() + usize::from(ungrouped);
-    let statistics = match input.stress {
-        SafetyStress::Tensors(surfaces) => {
-            grouped_von_mises_statistics(&input.elements, surfaces, &groups, group_count, quantile)?
-        }
-        SafetyStress::ElementVonMises(von_mises) => {
-            grouped_element_statistics(&input.elements, von_mises, &groups, group_count, quantile)?
-        }
+    let averaging = match scopes[..] {
+        [(SafetyScope::Model, ..)] => input.averaging,
+        _ => AveragingOptions {
+            across_bodies: false,
+            ..input.averaging
+        },
     };
+    let statistics = grouped_element_statistics(
+        &input.elements,
+        input.von_mises,
+        input.element_bodies,
+        averaging,
+        &groups,
+        scopes.len() + usize::from(ungrouped),
+        quantile,
+    )?;
     Ok(scopes
         .iter()
         .zip(statistics)

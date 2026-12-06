@@ -189,6 +189,10 @@ export interface PlaneBasisArrays {
 
 /** Runtime interface of the initialised Emscripten/Embind module. */
 export interface KofemModule {
+  /** Decode the heap pointer Emscripten throws for an uncaught C++ exception
+   *  to its [type, what() text]; exported by EXPORT_EXCEPTION_HANDLING_HELPERS.
+   */
+  getExceptionMessage(ptr: number): [string, string]
   /** Load a STEP or IGES file and tessellate it for display.
    *  @param cad_bytes Raw STEP/IGES file bytes.
    *  @param opts_json JSON `{ deflection_relative?, linear_deflection?, angular_deflection?, format?: "step" | "iges" }`.

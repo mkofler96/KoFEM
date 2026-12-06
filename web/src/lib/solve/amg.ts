@@ -85,12 +85,19 @@ import { solveMessages } from "../../i18n/messages/solve.js";
 
 export type { ContinuationPrompt } from "./cgRun.js";
 
+// The methods of the Rust solid solve.
 export type SolverMethod = "amg" | "gauss-seidel";
 
-// The options the Solve panel offers, AMG first as the recommended default.
-export const SOLVER_METHODS: readonly SolverMethod[] = ["amg", "gauss-seidel"];
+// The method a Solve panel choice names: the solid solve's two, or the
+// incomplete Cholesky IC(0) preconditioner of the shell, mixed and plane solves.
+export type Preconditioner = SolverMethod | "incomplete-cholesky";
 
-export const DEFAULT_SOLVER_METHOD: SolverMethod = "amg";
+// The options the Solve panel offers, AMG first as the recommended one.
+const PANEL_METHODS: readonly Preconditioner[] = [
+  "amg",
+  "gauss-seidel",
+  "incomplete-cholesky",
+];
 
 // The method in words for the solve log.
 const METHOD_LABEL: Record<SolverMethod, string> = {
@@ -100,6 +107,10 @@ const METHOD_LABEL: Record<SolverMethod, string> = {
 
 export function isSolverMethod(value: unknown): value is SolverMethod {
   return value === "amg" || value === "gauss-seidel";
+}
+
+export function isPreconditioner(value: unknown): value is Preconditioner {
+  return isSolverMethod(value) || value === "incomplete-cholesky";
 }
 
 // Why the AMG solver cannot take this model, in words for the user, or null
@@ -149,7 +160,7 @@ export function amgUnavailableReason(model: {
 // amgUnavailableReason on a solve model of either kind. A 2D model's
 // multigrid would need 2D rigid modes.
 export function modelAmgReason(model: SolveModel): string | null {
-  if (model.kind === "plane") return tr(solveMessages).amgPlane;
+  if (model.kind === "plane") return tr(solveMessages).plane2dUnsupported;
   return amgUnavailableReason({
     elements: model.elements,
     properties: model.properties,
@@ -158,58 +169,122 @@ export function modelAmgReason(model: SolveModel): string | null {
   });
 }
 
-export type Preconditioner = SolverMethod | "incomplete-cholesky";
+// Whether the route solves shell facets or a 2D model: the solves that
+// precondition with incomplete Cholesky, and have no Gauss–Seidel.
+function icRoute(route: SolveRoute, elements: readonly Element[]): boolean {
+  return (
+    route.path === "plane" ||
+    route.path === "shell" ||
+    route.path === "auto-shell" ||
+    elements.some((element) => element.type === "CTRIA3")
+  );
+}
 
-// The plane solve has IC(0) only.
-export const PLANE_PRECONDITIONER: Preconditioner = "incomplete-cholesky";
+// Why the route cannot solve with the method, in words for the user, or null
+// when it can. AMG takes a model when amgReason is null; the solid solve also
+// takes Gauss–Seidel, the shell, mixed and plane solves incomplete Cholesky.
+function methodUnavailableReason(
+  method: Preconditioner,
+  route: SolveRoute,
+  amgReason: string | null,
+  elements: readonly Element[],
+): string | null {
+  const text = tr(solveMessages);
+  switch (method) {
+    case "amg":
+      return amgReason;
+    case "gauss-seidel":
+      if (route.path === "plane") return text.plane2dUnsupported;
+      return icRoute(route, elements) ? text.gaussSeidelShells : null;
+    case "incomplete-cholesky":
+      return icRoute(route, elements) ? null : text.incompleteCholeskySolids;
+    default: {
+      const unknown: never = method;
+      throw new Error(`solver method ${JSON.stringify(unknown)} is unknown`);
+    }
+  }
+}
 
-// The preconditioner a solve uses for the chosen method, decided by the route
-// the model takes (routeSolve), so the Solve panel and the worker agree. A
-// path with shell facets solves with incomplete Cholesky IC(0) unless AMG was
-// chosen and takes the model; the shell solves have no Gauss–Seidel. An
-// all-solid path solves with the chosen method, or routeSolve refuses it.
+export interface SolverOption {
+  method: Preconditioner;
+  // Why the model cannot solve with it, or null when it can.
+  unavailable: string | null;
+  // AMG where the model runs it: far fewer iterations on large, thin models.
+  recommended: boolean;
+}
+
+// The Solve panel's methods for a routed model, each with why the model
+// cannot run it, and the selected one: the choice, else the first it runs.
+export function solverChoice(
+  chosen: Preconditioner | null,
+  route: SolveRoute,
+  amgReason: string | null,
+  elements: readonly Element[],
+): { options: SolverOption[]; selected: SolverOption } {
+  const options = PANEL_METHODS.filter(
+    (method) =>
+      method !== "incomplete-cholesky" ||
+      chosen === method ||
+      icRoute(route, elements),
+  ).map((method): SolverOption => {
+    const unavailable = methodUnavailableReason(
+      method,
+      route,
+      amgReason,
+      elements,
+    );
+    return {
+      method,
+      unavailable,
+      recommended: method === "amg" && unavailable === null,
+    };
+  });
+  const selected =
+    chosen === null
+      ? options.find((option) => option.unavailable === null)
+      : options.find((option) => option.method === chosen);
+  if (selected === undefined)
+    throw new Error(
+      `solverChoice: no method on the ${route.path} route for ${JSON.stringify(chosen)}`,
+    );
+  return { options, selected };
+}
+
+// The requested method, or the panel's refusal when the route cannot run it.
 export function solvePreconditioner(
-  requested: SolverMethod,
+  requested: Preconditioner,
   route: SolveRoute,
   amgReason: string | null,
   elements: readonly Element[],
 ): Preconditioner {
-  if (route.path === "plane") return PLANE_PRECONDITIONER;
-  if (requested === "amg" && amgReason === null) return "amg";
-  const hasShells =
-    route.path === "shell" ||
-    route.path === "auto-shell" ||
-    elements.some((element) => element.type === "CTRIA3");
-  return hasShells ? "incomplete-cholesky" : requested;
+  const reason = methodUnavailableReason(requested, route, amgReason, elements);
+  if (reason === null) return requested;
+  throw new Error(
+    tr(solveMessages).methodNotAvailable(preconditionerName(requested), reason),
+  );
+}
+
+// The method's name in the Solve panel's list.
+export function preconditionerName(method: Preconditioner): string {
+  const text = tr(solveMessages);
+  switch (method) {
+    case "amg":
+      return text.methodAmg;
+    case "gauss-seidel":
+      return text.methodGaussSeidel;
+    case "incomplete-cholesky":
+      return text.methodIncompleteCholesky;
+    default: {
+      const unknown: never = method;
+      throw new Error(`solver method ${JSON.stringify(unknown)} is unknown`);
+    }
+  }
 }
 
 export function preconditionerLabel(preconditioner: Preconditioner): string {
   return preconditioner === "incomplete-cholesky"
     ? tr(solveMessages).incompleteCholesky
     : METHOD_LABEL[preconditioner];
-}
-
-// Why the chosen method is not the one the solve uses, and which it uses, for
-// the Solve panel and the solve log; null when the chosen method is used.
-export function preconditionerNotice(
-  requested: SolverMethod,
-  used: Preconditioner,
-  amgReason: string | null,
-): string | null {
-  if (used === requested) return null;
-  const reason =
-    requested === "gauss-seidel"
-      ? tr(solveMessages).gaussSeidelShells
-      : amgReason;
-  if (reason === null)
-    throw new Error(
-      `preconditionerNotice: AMG gave way to ${used} with no reason`,
-    );
-  return tr(solveMessages).methodUnavailable(
-    METHOD_LABEL[requested],
-    reason,
-    preconditionerLabel(used),
-  );
 }
 
 // The classes of the Rust module the solve needs, passed in so the worker and

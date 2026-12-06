@@ -9,7 +9,8 @@
 //! volume-weighted mean of the elements at it.
 
 use kofem_fem::{
-    grouped_element_statistics, nodal_recovery, nodal_recovery_corners, ElementMesh, FemError,
+    element_nodal_field, grouped_element_statistics, nodal_recovery, nodal_recovery_corners,
+    AveragingOptions, ElementMesh, FemError, NodalAveraging,
 };
 
 fn close(actual: f64, expected: f64) -> bool {
@@ -178,13 +179,37 @@ fn solids_and_shells_weigh_alike_at_a_shared_node() {
 
 #[test]
 fn the_max_agrees_with_the_grouped_statistics() {
-    // The safety factor's max over one group is the max of this average.
+    // The safety factor's max over one body is the max of the plotted field,
+    // recovered within that body (KOF-428).
     let (flat, tets) = quadratic_pair();
     let elements = mesh(&flat, &tets, 10, &[]);
-    let values = [30.0, 120.0];
-    let averaged = nodal_recovery(&elements, &values).unwrap();
-    let plotted = averaged.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let stats = grouped_element_statistics(&elements, &values, &[0, 0], 1, 0.99).unwrap();
+    let values: Vec<f64> = [30.0, 120.0]
+        .iter()
+        .flat_map(|&value| [value; 10])
+        .collect();
+    let options = AveragingOptions {
+        method: NodalAveraging::PatchRecovery,
+        threshold: 1.0,
+        across_bodies: false,
+    };
+    let plotted = element_nodal_field(&elements, &[0, 0], &values, options)
+        .unwrap()
+        .into_iter()
+        .fold(f64::NEG_INFINITY, f64::max);
+    let stats = grouped_element_statistics(
+        &elements,
+        &values,
+        &[0, 0],
+        AveragingOptions {
+            method: NodalAveraging::PatchRecovery,
+            threshold: 1.0,
+            across_bodies: true,
+        },
+        &[0, 0],
+        1,
+        0.99,
+    )
+    .unwrap();
     assert_close(plotted, stats[0].max);
 }
 
@@ -201,13 +226,13 @@ fn corner_values_weigh_by_the_element_volume() {
 }
 
 #[test]
-fn a_node_no_element_uses_is_zero() {
-    // A coupling's reference point is a node of no element: no surface
-    // draws it.
+fn a_node_no_element_uses_has_no_value() {
+    // A coupling's reference point is a node of no element: it has no
+    // recovered value (KOF-565), not a 0 that reads as a stress.
     let mut points = TET_POINTS.to_vec();
     points.extend([5.0, 5.0, 5.0]);
     let averaged = nodal_recovery(&mesh(&points, &TETS, 4, &[]), &[100.0, 40.0]).unwrap();
-    assert_eq!(averaged[5], 0.0);
+    assert!(averaged[5].is_nan(), "{}", averaged[5]);
 }
 
 /// The message of a statistics input error; none for any other outcome.

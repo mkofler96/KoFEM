@@ -121,7 +121,10 @@ test("i-beam shell: import STEP, mesh, mark Shell, solve through the shell path 
         const properties = props.map((p) => ({ ...p, discretization }));
         const res = (await win.__kofem.sendToWorker("solve", {
           kind: "volume",
-          solverMethod: "gauss-seidel",
+          // The shell solve runs incomplete Cholesky, the solid solve
+          // Gauss–Seidel.
+          solverMethod:
+            discretization === "shell" ? "incomplete-cholesky" : "gauss-seidel",
           nodes: st.nodes,
           elements: st.elements,
           materials: st.materials,

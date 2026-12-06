@@ -1,18 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Volume-weighted percentiles of the plotted nodal field (KOF-477), around the
-// Rust computation (crates/kofem-fem/src/field_statistics.rs, called as
-// nodalPercentiles). The Rust module must be loaded first (loadFemModule).
+// Volume-weighted percentiles of the plotted field (KOF-477), around the Rust
+// computation (crates/kofem-fem/src/field_statistics.rs, called as
+// nodalPercentiles for a node field and elementNodePercentiles for a field at
+// each element node). The Rust module must be loaded first (loadFemModule).
 
 import { triangleThickness } from "./planeModel";
 import {
+  elementNodePercentiles,
   fieldPeak,
   nodalPercentiles,
   PeakConditions,
 } from "../wasm/fem/kofem_wasm.js";
 import type { Element, Node, Property } from "../store/modelStore";
-import { cornerCount, type ElementStress } from "./stressFields";
 import type { PickGeometry } from "./facePick";
 import { tr } from "../i18n/useLocale";
 import { resultsMessages } from "../i18n/messages/results";
@@ -94,65 +95,86 @@ export function packElements(
 }
 
 /**
- * A result's stress tensors as the Rust module recovers von Mises from them
- * (nodalVonMises): six values per element corner, the elements in family
- * order, one surface after another. A model without shells holds the same
- * tensors on every surface and passes them once; one with shells passes its
- * top and bottom, the two a facet's von Mises stress is the worse of.
+ * Values given at each element node in model order (element e's from
+ * `offsets[e]` to `offsets[e + 1]`), reordered into `familyOrder`, the order
+ * the Rust module takes elements in.
  */
-export function packStressTensors(
-  stress: ElementStress,
-  elements: Element[],
+export function toFamilyOrder(
+  values: Float64Array,
+  offsets: Uint32Array,
   familyOrder: readonly number[],
-): { tensors: Float64Array; surfaces: number } {
-  const offsets: number[] = [];
-  let corners = 0;
-  for (const element of elements) {
-    offsets.push(6 * corners);
-    corners += cornerCount(element);
-  }
-  const surfaces =
-    stress.top === stress.bottom ? [stress.top] : [stress.top, stress.bottom];
-  for (const tensors of surfaces)
-    if (tensors.length !== 6 * corners)
-      throw new Error(
-        `the stress result carries ${tensors.length / 6} element corners for a mesh of ${corners} — the result is stale or belongs to a different mesh`,
-      );
-  const packed = new Float64Array(6 * corners * surfaces.length);
+): Float64Array {
+  const out = new Float64Array(values.length);
   let at = 0;
-  for (const tensors of surfaces)
-    for (const e of familyOrder) {
-      const length = 6 * cornerCount(elements[e]);
-      packed.set(tensors.subarray(offsets[e], offsets[e] + length), at);
-      at += length;
-    }
-  return { tensors: packed, surfaces: surfaces.length };
+  for (const e of familyOrder) {
+    out.set(values.subarray(offsets[e], offsets[e + 1]), at);
+    at += offsets[e + 1] - offsets[e];
+  }
+  if (at !== values.length)
+    throw new Error(
+      `${values.length} element node values, but the elements have ${at} nodes`,
+    );
+  return out;
+}
+
+/** The inverse of toFamilyOrder. */
+export function fromFamilyOrder(
+  values: Float64Array,
+  offsets: Uint32Array,
+  familyOrder: readonly number[],
+): Float64Array {
+  const out = new Float64Array(values.length);
+  let at = 0;
+  for (const e of familyOrder) {
+    const count = offsets[e + 1] - offsets[e];
+    out.set(values.subarray(at, at + count), offsets[e]);
+    at += count;
+  }
+  return out;
 }
 
 /**
- * The volume-weighted `quantiles` of `values` (one per node, in node order):
- * for each, the lowest value with that share of the volume at or below it.
- * A shell facet's volume is its area times its property's thickness.
+ * The volume-weighted `quantiles` of the plotted field: for each, the lowest
+ * value with that share of the volume at or below it. A node field weighs
+ * each node by its share of the volume of the elements at it; a field at each
+ * element node weighs each element node by its element's volume over its node
+ * count. A shell facet's volume is its area times its property's thickness.
  */
 export function fieldPercentiles(
-  values: Float64Array,
+  field: {
+    elementValues: Float64Array;
+    offsets: Uint32Array;
+    nodeValues: Float64Array | null;
+  },
   nodes: Node[],
   elements: Element[],
   properties: Property[],
   quantiles: readonly number[],
 ): number[] {
   const packed = packElements(nodes, elements, properties);
+  const asked = Float64Array.from(quantiles);
   return Array.from(
-    nodalPercentiles(
-      packed.points,
-      values,
-      packed.tets,
-      packed.tetNodes,
-      packed.hexes,
-      packed.shells,
-      packed.thicknesses,
-      Float64Array.from(quantiles),
-    ),
+    field.nodeValues
+      ? nodalPercentiles(
+          packed.points,
+          field.nodeValues,
+          packed.tets,
+          packed.tetNodes,
+          packed.hexes,
+          packed.shells,
+          packed.thicknesses,
+          asked,
+        )
+      : elementNodePercentiles(
+          packed.points,
+          packed.tets,
+          packed.tetNodes,
+          packed.hexes,
+          packed.shells,
+          packed.thicknesses,
+          toFamilyOrder(field.elementValues, field.offsets, packed.familyOrder),
+          asked,
+        ),
   );
 }
 

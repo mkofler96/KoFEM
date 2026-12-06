@@ -308,7 +308,11 @@ test("a mesh refinement study gets its own section in the report @pipeline", asy
       (
         (window as unknown as StoreWindow).__kofemStore.getState()
           .refinementStudy as {
-          levels: { elements: number; maxDisplacement: number }[];
+          levels: {
+            elements: number;
+            meanEdgeLength: number;
+            maxDisplacement: number;
+          }[];
         }
       ).levels,
   );
@@ -329,6 +333,11 @@ test("a mesh refinement study gets its own section in the report @pipeline", asy
     expect(
       Number(await rows.nth(k).getAttribute("data-max-displacement")),
     ).toBeCloseTo(level.maxDisplacement, 9);
+    // KOF-564: each level's measured element size, next to the one asked for.
+    expect(level.meanEdgeLength).toBeGreaterThan(0);
+    expect(
+      Number(await rows.nth(k).getAttribute("data-mean-edge")),
+    ).toBeCloseTo(level.meanEdgeLength, 9);
   }
 });
 

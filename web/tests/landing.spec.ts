@@ -2,6 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { test, expect } from "./coverage";
+import {
+  CAPABILITIES,
+  SITE_SUMMARY,
+  capabilityText,
+  softwareApplicationJsonLd,
+} from "../src/lib/siteCapabilities";
 
 test("landing page renders and links to the solver app", async ({ page }) => {
   await page.goto("/");
@@ -148,14 +154,11 @@ test.describe("without JavaScript", () => {
     await expect(overview).toContainText(
       "finite element analysis in the browser",
     );
-    await expect(overview.getByRole("heading", { level: 3 })).toHaveText([
-      "Import STEP and IGES",
-      "Solve on your device",
-      "Shells and mixed models",
-      "Topology optimization",
-    ]);
+    await expect(overview.getByRole("heading", { level: 3 })).toHaveText(
+      CAPABILITIES.map((capability) => capability.title),
+    );
     const links = {
-      "benchmarks with known answers": "/examples/",
+      "NAFEMS benchmarks and analytical solutions": "/examples/",
       "theory guide": "/theory/",
       "open the solver": "/app/",
     };
@@ -164,6 +167,40 @@ test.describe("without JavaScript", () => {
         overview.getByRole("link", { name, exact: true }),
       ).toHaveAttribute("href", href);
   });
+
+  test("the served homepage states the capabilities in its description and JSON-LD", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    for (const selector of [
+      'meta[name="description"]',
+      'meta[property="og:description"]',
+      'meta[name="twitter:description"]',
+    ])
+      await expect(page.locator(selector)).toHaveAttribute(
+        "content",
+        SITE_SUMMARY,
+      );
+    const blocks = await page
+      .locator('script[type="application/ld+json"]')
+      .allTextContents();
+    expect(blocks.map((block) => JSON.parse(block))).toEqual([
+      softwareApplicationJsonLd(),
+    ]);
+  });
+});
+
+test("/llms.txt lists the homepage's capabilities as plain text", async ({
+  request,
+}) => {
+  const response = await request.get("/llms.txt");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("text/plain");
+  const text = await response.text();
+  for (const capability of CAPABILITIES)
+    expect(text).toContain(
+      `- ${capability.title}: ${capabilityText(capability)}`,
+    );
 });
 
 test("scrolling past the animation lifts the bracket away and shows the overview", async ({

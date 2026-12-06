@@ -17,6 +17,7 @@ import type {
 import type { ShellSurface } from "./stressFields";
 import {
   computeResultRange,
+  type ResultAveraging,
   resultColor,
   resultFieldSymbol,
   resultUnit,
@@ -83,8 +84,8 @@ export function legendTicks(legend: Legend): LegendTick[] {
   });
 }
 
-// The static result's legend of a field: the field's range over all nodes,
-// or the user's manual range, which clamps the colouring. `fieldRange` is
+// The static result's legend of a field: the plotted field's range, or the
+// user's manual range, which clamps the colouring. `fieldRange` is
 // returned too, for the legend's range editor.
 export function fieldLegend(
   result: SolverResult,
@@ -93,6 +94,7 @@ export function fieldLegend(
   elements: Element[],
   properties: Property[],
   shellSurface: ShellSurface,
+  averaging: ResultAveraging,
   legendRange: LegendRange | null,
 ): { legend: Legend; fieldRange: ResultRange } | null {
   const fieldRange = computeResultRange(
@@ -102,6 +104,7 @@ export function fieldLegend(
     elements,
     properties,
     shellSurface,
+    averaging,
   );
   if (!fieldRange) return null;
   const { min, max } = legendRange ?? fieldRange;

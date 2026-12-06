@@ -1,6 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {
+  capabilitiesHtml,
+  siteIntroHtml,
+  siteMetaHtml,
+} from "./src/lib/siteCapabilities.ts";
 import { SITE_PAGES } from "./src/lib/siteLinks.ts";
 
 // The light/dark switch, on pages that have both themes (the example pages).
@@ -54,5 +59,8 @@ export function injectSiteLayout(html, path = "/") {
       : "";
   return html
     .replace("<!-- site-header -->", siteHeader(current))
-    .replace("<!-- site-footer -->", siteFooter());
+    .replace("<!-- site-footer -->", siteFooter())
+    .replace("<!-- site-meta -->", siteMetaHtml())
+    .replace("<!-- site-intro -->", siteIntroHtml())
+    .replace("<!-- site-capabilities -->", capabilitiesHtml());
 }

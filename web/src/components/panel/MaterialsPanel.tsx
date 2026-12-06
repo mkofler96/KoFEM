@@ -5,7 +5,12 @@ import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import type { Material } from "../../store/modelStore";
 import { isCadBody } from "../../store/geometrySlice";
-import { pickMaterialColor } from "../../store/materialSlice";
+import {
+  canDeleteMaterial,
+  hasSteelDefaults,
+  pickMaterialColor,
+  STRUCTURAL_STEEL,
+} from "../../store/materialSlice";
 import type { TreeTarget } from "../../store/viewSlice";
 import { useT } from "../../i18n/useLocale";
 import { materialsMessages } from "../../i18n/messages/materials";
@@ -29,21 +34,30 @@ function MaterialForm({
   // steel, shown in the editable fields and validated in handleSave before it
   // becomes a material. Nothing here reaches the solver unseen.
   /* eslint-disable kofem/no-silent-fallback -- prefilled form values the user sees and edits, not a substitute for missing solver data */
+  const seed = mat ?? STRUCTURAL_STEEL;
   const [name, setName] = useState(mat?.name ?? names.material);
-  const [young, setYoung] = useState(String(mat?.young ?? 210000));
-  const [poisson, setPoisson] = useState(String(mat?.poisson ?? 0.3));
-  const [density, setDensity] = useState(String(mat?.density ?? 7.85e-9));
+  const [young, setYoung] = useState(String(seed.young));
+  const [poisson, setPoisson] = useState(String(seed.poisson));
+  const [density, setDensity] = useState(String(seed.density));
   const [color, setColor] = useState(mat?.color ?? defaultColor ?? "#4e79a7");
   const [law, setLaw] = useState<MaterialLaw>(mat?.law ?? "linearElastic");
   /* eslint-enable kofem/no-silent-fallback */
   // α: blank for a material without one; a temperature change on it is then
   // refused at the solve.
   const [expansion, setExpansion] = useState(
-    mat?.expansion === undefined ? "" : String(mat.expansion),
+    seed.expansion === undefined ? "" : String(seed.expansion),
   );
   const [yieldStrength, setYieldStrength] = useState(
-    mat?.yieldStrength === undefined ? "" : String(mat.yieldStrength),
+    seed.yieldStrength === undefined ? "" : String(seed.yieldStrength),
   );
+  const showsSteelDefaults = hasSteelDefaults({
+    young: Number(young),
+    poisson: Number(poisson),
+    density: Number(density),
+    expansion: expansion.trim() === "" ? undefined : Number(expansion),
+    yieldStrength:
+      yieldStrength.trim() === "" ? undefined : Number(yieldStrength),
+  });
   const [error, setError] = useState<string | null>(null);
   const text = useT(materialsMessages);
   const lawName: Record<MaterialLaw, string> = {
@@ -125,6 +139,19 @@ function MaterialForm({
           title={text.colourTitle}
         />
       </div>
+      {showsSteelDefaults && (
+        <div className={styles.formRow}>
+          <span className={styles.formLabel} />
+          <span
+            className={styles.defaultsTag}
+            title={text.steelDefaultsTitle}
+            aria-label={text.steelDefaultsTitle}
+            data-testid="material-defaults-tag"
+          >
+            {text.steelDefaultsTag}
+          </span>
+        </div>
+      )}
       <div className={styles.formRow}>
         <span className={styles.formLabel}>E (MPa)</span>
         <input
@@ -216,7 +243,7 @@ function MaterialForm({
 // and removal once nothing uses it.
 function MaterialDetail({ id }: { id: number }) {
   const mat = useModelStore((s) => s.materials.find((m) => m.id === id));
-  const materialCount = useModelStore((s) => s.materials.length);
+  const deletable = useModelStore((s) => canDeleteMaterial(s, id));
   const properties = useModelStore((s) => s.properties);
   const updateMaterial = useModelStore((s) => s.updateMaterial);
   const deleteMaterial = useModelStore((s) => s.deleteMaterial);
@@ -228,7 +255,6 @@ function MaterialDetail({ id }: { id: number }) {
   const bodies = properties.filter(
     (p) => isCadBody(p) && p.materialId === mat.id,
   );
-  const assigned = properties.some((p) => p.materialId === mat.id);
   return (
     <>
       <MaterialForm
@@ -250,7 +276,7 @@ function MaterialDetail({ id }: { id: number }) {
           </div>
         ))
       )}
-      {materialCount > 1 && !assigned && (
+      {deletable && (
         <button
           className={styles.outlineBtn}
           onClick={() => deleteMaterial(mat.id)}

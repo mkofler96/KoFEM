@@ -97,9 +97,9 @@ export default {
         of a millimetre, much finer than in the rest of the plate, where the
         stress hardly changes.</p>
         <p>The read-out is the one the Results panel shows. The solver gives
-        one von Mises stress per element, at its centre, and the app recovers
-        the value at each node from those of the elements around it, with a
-        linear fit evaluated at the node. The hand check takes the largest nodal value on
+        the stress at each element corner, and the app averages the von Mises
+        value at each node over the corner values of the elements around it,
+        weighted by their volumes. The hand check takes the largest nodal value on
         the hole face and divides it by ${tex("σ")}. At A the surface is free
         and the only stress is ${tex("σ_{θθ}")}, so there the von Mises
         stress equals ${tex("σ_{θθ}")}.</p>`,
@@ -116,10 +116,10 @@ export default {
       );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} differs from Howland's 3.14 by
-        ${pct(row.errPct)}. The value at A is fitted to the element-centre
-        stresses around it and evaluated on the edge, where the stress falls
-        steeply away from the hole, ${tex("7 σ / a")}: it reads high on a
-        coarse mesh and closes in as the elements at A shrink.</p>
+        ${pct(row.errPct)}. The value at A is the average of the corner
+        stresses of the elements around it, on the edge, where the stress
+        falls steeply away from the hole, ${tex("7 σ / a")}: it reads high on
+        a coarse mesh and closes in as the elements at A shrink.</p>
         <p>The mesh convergence study above changes only the maximum element
         size. With quadratic elements the result comes down from
         ${pctAbs(hi, 1)} to ${pctAbs(lo, 1)} above 3.14 as the mesh is

@@ -9,8 +9,8 @@
 //! factors against yield (`kofem_fem::safety_factor`).
 
 use kofem_fem::{
-    BoundaryGroup, Condition, CouplingSurface, ElementMesh, PeakInput, PickGeometry, SafetyFactor,
-    SafetyInput, SafetyScope, SafetyStress, Selection, StatisticsMesh,
+    AveragingOptions, BoundaryGroup, Condition, CouplingSurface, ElementMesh, NodalAveraging,
+    PeakInput, PickGeometry, SafetyFactor, SafetyInput, SafetyScope, Selection, StatisticsMesh,
 };
 use wasm_bindgen::prelude::*;
 
@@ -125,14 +125,13 @@ impl SafetyFactorRows {
     }
 }
 
-/// The safety factors against yield of a von Mises field, one value per
-/// element (tetrahedra, then hexahedra, then shell facets): a result saved
-/// before it carried stress tensors (KOF-447). A result with tensors takes
-/// [`safety_factors_from_stress`]. Against its max and its volume-weighted
-/// `quantile`; `element_bodies` gives each element's body as an index into
-/// `body_materials`, which holds each body's material id; `yield_materials`
-/// and `yield_strengths` list the materials that have a yield strength. The
-/// mesh arrays are those of [`nodal_percentiles`].
+/// The safety factors against yield of a von Mises field given at each
+/// element's nodes, laid out as in [`element_nodal_field`] and recovered with
+/// the plot's averaging (`method`, `threshold`, `across_bodies`, as there),
+/// against its max and its volume-weighted `quantile`. `element_bodies` gives each element's
+/// body as an index into `body_materials`, which holds each body's material
+/// id; `yield_materials` and `yield_strengths` list the materials that have a
+/// yield strength. The mesh arrays are those of [`nodal_percentiles`].
 ///
 /// # Errors
 /// Yield lists of different lengths, and the checks of
@@ -155,76 +154,9 @@ pub fn safety_factors(
     yield_materials: &[u32],
     yield_strengths: &[f64],
     quantile: f64,
-) -> Result<SafetyFactorRows, JsError> {
-    safety_rows(
-        ElementMesh {
-            points,
-            tets,
-            tet_nodes: tet_nodes as usize,
-            hexes,
-            shell_triangles,
-            shell_thicknesses,
-        },
-        SafetyStress::ElementVonMises(von_mises),
-        element_bodies,
-        body_materials,
-        (yield_materials, yield_strengths),
-        quantile,
-    )
-}
-
-/// As [`safety_factors`], from the result's stress tensors, its von Mises
-/// stress recovered as it is plotted ([`nodal_von_mises`]): `tensors` holds
-/// `surfaces` surfaces' corner tensors one after another.
-///
-/// # Errors
-/// A tensor count that does not split into `surfaces` surfaces, and the
-/// checks of [`safety_factors`].
-#[wasm_bindgen(js_name = safetyFactorsFromStress)]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a flat wasm-bindgen signature: typed arrays in, one call per result"
-)]
-pub fn safety_factors_from_stress(
-    points: &[f64],
-    tets: &[u32],
-    tet_nodes: u32,
-    hexes: &[u32],
-    shell_triangles: &[u32],
-    shell_thicknesses: &[f64],
-    tensors: &[f64],
-    surfaces: u32,
-    element_bodies: &[u32],
-    body_materials: &[u32],
-    yield_materials: &[u32],
-    yield_strengths: &[f64],
-    quantile: f64,
-) -> Result<SafetyFactorRows, JsError> {
-    let surfaces = split_surfaces(tensors, surfaces)?;
-    safety_rows(
-        ElementMesh {
-            points,
-            tets,
-            tet_nodes: tet_nodes as usize,
-            hexes,
-            shell_triangles,
-            shell_thicknesses,
-        },
-        SafetyStress::Tensors(&surfaces),
-        element_bodies,
-        body_materials,
-        (yield_materials, yield_strengths),
-        quantile,
-    )
-}
-
-fn safety_rows(
-    elements: ElementMesh<'_>,
-    stress: SafetyStress<'_>,
-    element_bodies: &[u32],
-    body_materials: &[u32],
-    (yield_materials, yield_strengths): (&[u32], &[f64]),
-    quantile: f64,
+    method: &str,
+    threshold: f64,
+    across_bodies: bool,
 ) -> Result<SafetyFactorRows, JsError> {
     if yield_materials.len() != yield_strengths.len() {
         return Err(JsError::new(&format!(
@@ -240,11 +172,19 @@ fn safety_rows(
         .collect();
     let rows = kofem_fem::safety_factors(
         &SafetyInput {
-            elements,
-            stress,
+            elements: ElementMesh {
+                points,
+                tets,
+                tet_nodes: tet_nodes as usize,
+                hexes,
+                shell_triangles,
+                shell_thicknesses,
+            },
+            von_mises,
             element_bodies,
             body_materials,
             yield_strengths: &yields,
+            averaging: averaging(method, threshold, across_bodies)?,
         },
         quantile,
     )
@@ -252,16 +192,29 @@ fn safety_rows(
     Ok(SafetyFactorRows { rows })
 }
 
-/// `tensors` as `surfaces` equal runs, one per surface.
-fn split_surfaces(tensors: &[f64], surfaces: u32) -> Result<Vec<&[f64]>, JsError> {
-    let surfaces = surfaces as usize;
-    if surfaces == 0 || !tensors.len().is_multiple_of(surfaces) {
-        return Err(JsError::new(&format!(
-            "{} stress values do not split into {surfaces} surfaces",
-            tensors.len()
-        )));
-    }
-    Ok(tensors.chunks_exact(tensors.len() / surfaces).collect())
+/// The plot's averaging from its `method` name (`"none"`, `"mean"`,
+/// `"patch"` or `"element"`), `threshold` and `across_bodies`.
+fn averaging(
+    method: &str,
+    threshold: f64,
+    across_bodies: bool,
+) -> Result<AveragingOptions, JsError> {
+    let method = match method {
+        "none" => NodalAveraging::None,
+        "mean" => NodalAveraging::Mean,
+        "patch" => NodalAveraging::PatchRecovery,
+        "element" => NodalAveraging::ByElementType,
+        other => {
+            return Err(JsError::new(&format!(
+                "nodal averaging is \"none\", \"mean\", \"patch\" or \"element\", got \"{other}\""
+            )))
+        }
+    };
+    Ok(AveragingOptions {
+        method,
+        threshold,
+        across_bodies,
+    })
 }
 
 /// The support, load and coupling groups for `fieldPeak`, added one group at
@@ -411,91 +364,37 @@ pub fn field_peak(
     .map_err(|error| to_js(&error))
 }
 
-/// An element field recovered at the nodes, as the result is plotted: one
-/// value per element (tetrahedra, then hexahedra, then triangles), taken at
-/// its centroid. The mesh arrays are those of [`nodal_percentiles`].
+/// The plotted field at each element's nodes (`kofem_fem::element_nodal_field`,
+/// KOF-428). `values` holds each element's own values at its nodes in its node
+/// order, the elements in family order (tetrahedra, then hexahedra, then
+/// triangles); `bodies` each element's body. `method` is "none" (every element
+/// keeps its values), "mean" (the volume-weighted mean), "patch" (patch
+/// recovery) or "element" (the mean for solid elements, patch recovery for
+/// triangles); a node is averaged where its elements differ by no more than
+/// `threshold` (0 to 1) of the field's range, across bodies only when
+/// `across_bodies`. The mesh arrays are those of [`nodal_percentiles`].
 ///
 /// # Errors
-/// The checks of [`kofem_fem::nodal_recovery`].
-#[wasm_bindgen(js_name = nodalRecovery)]
-pub fn nodal_recovery(
-    points: &[f64],
-    tets: &[u32],
-    tet_nodes: u32,
-    hexes: &[u32],
-    shell_triangles: &[u32],
-    shell_thicknesses: &[f64],
-    values: &[f64],
-) -> Result<Vec<f64>, JsError> {
-    kofem_fem::nodal_recovery(
-        &ElementMesh {
-            points,
-            tets,
-            tet_nodes: tet_nodes as usize,
-            hexes,
-            shell_triangles,
-            shell_thicknesses,
-        },
-        values,
-    )
-    .map_err(|error| to_js(&error))
-}
-
-/// As [`nodal_recovery`], for one value per element node: each element's node
-/// values in its node order, the elements in family order.
-///
-/// # Errors
-/// The checks of [`kofem_fem::nodal_recovery_corners`].
-#[wasm_bindgen(js_name = nodalRecoveryCorners)]
-pub fn nodal_recovery_corners(
-    points: &[f64],
-    tets: &[u32],
-    tet_nodes: u32,
-    hexes: &[u32],
-    shell_triangles: &[u32],
-    shell_thicknesses: &[f64],
-    values: &[f64],
-) -> Result<Vec<f64>, JsError> {
-    kofem_fem::nodal_recovery_corners(
-        &ElementMesh {
-            points,
-            tets,
-            tet_nodes: tet_nodes as usize,
-            hexes,
-            shell_triangles,
-            shell_thicknesses,
-        },
-        values,
-    )
-    .map_err(|error| to_js(&error))
-}
-
-/// The von Mises stress at the nodes, as it is plotted: the stress tensors
-/// recovered at the nodes and the von Mises stress taken of them, on a model
-/// with shells the worse of its surfaces. `tensors` holds `surfaces`
-/// surfaces' corner tensors one after another, six values per element node
-/// in the order of [`nodal_recovery_corners`]. The mesh arrays are those of
-/// [`nodal_percentiles`].
-///
-/// # Errors
-/// A tensor count that does not split into `surfaces` surfaces, and the
-/// checks of [`kofem_fem::nodal_von_mises`].
-#[wasm_bindgen(js_name = nodalVonMises)]
+/// An unknown method, and the checks of [`kofem_fem::element_nodal_field`].
+#[wasm_bindgen(js_name = elementNodalField)]
 #[expect(
     clippy::too_many_arguments,
     reason = "a flat wasm-bindgen signature: typed arrays in, one call per plotted field"
 )]
-pub fn nodal_von_mises(
+pub fn element_nodal_field(
     points: &[f64],
     tets: &[u32],
     tet_nodes: u32,
     hexes: &[u32],
     shell_triangles: &[u32],
     shell_thicknesses: &[f64],
-    tensors: &[f64],
-    surfaces: u32,
+    bodies: &[u32],
+    values: &[f64],
+    method: &str,
+    threshold: f64,
+    across_bodies: bool,
 ) -> Result<Vec<f64>, JsError> {
-    kofem_fem::nodal_von_mises(
+    kofem_fem::element_nodal_field(
         &ElementMesh {
             points,
             tets,
@@ -504,7 +403,55 @@ pub fn nodal_von_mises(
             shell_triangles,
             shell_thicknesses,
         },
-        &split_surfaces(tensors, surfaces)?,
+        bodies,
+        values,
+        averaging(method, threshold, across_bodies)?,
     )
     .map_err(|error| to_js(&error))
+}
+
+/// The volume-weighted `quantiles` (each in [0, 1]) of a field given at each
+/// element's nodes, laid out as in [`element_nodal_field`]. The mesh arrays
+/// are those of [`nodal_percentiles`].
+///
+/// # Errors
+/// The checks of [`kofem_fem::element_node_percentiles`].
+#[wasm_bindgen(js_name = elementNodePercentiles)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a flat wasm-bindgen signature: typed arrays in, one call per plotted field"
+)]
+pub fn element_node_percentiles(
+    points: &[f64],
+    tets: &[u32],
+    tet_nodes: u32,
+    hexes: &[u32],
+    shell_triangles: &[u32],
+    shell_thicknesses: &[f64],
+    values: &[f64],
+    quantiles: &[f64],
+) -> Result<Vec<f64>, JsError> {
+    kofem_fem::element_node_percentiles(
+        &ElementMesh {
+            points,
+            tets,
+            tet_nodes: tet_nodes as usize,
+            hexes,
+            shell_triangles,
+            shell_thicknesses,
+        },
+        values,
+        quantiles,
+    )
+    .map_err(|error| to_js(&error))
+}
+
+/// The von Mises stress of each tensor, six values each (σxx, σyy, σzz, τxy,
+/// τyz, τzx), as `kofem_fem::tensor_von_mises`.
+///
+/// # Errors
+/// An array that is not whole tensors.
+#[wasm_bindgen(js_name = tensorVonMises)]
+pub fn tensor_von_mises(tensors: &[f64]) -> Result<Vec<f64>, JsError> {
+    kofem_fem::tensor_von_mises(tensors).map_err(|error| to_js(&error))
 }

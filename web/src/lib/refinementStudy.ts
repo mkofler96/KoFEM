@@ -6,11 +6,12 @@
 // holds the arithmetic — the sizes of each level and the convergence verdict;
 // hooks/useRefinementStudy runs the meshes and solves.
 //
-// Each level divides every element size by the study's ratio. A constant ratio
-// is what Richardson extrapolation needs. The default √2 halves the size in two
-// levels and keeps the finest of three levels at about 8× the elements of the
-// first (a solid) instead of 64× for plain halving. The user sets the number
-// of levels, the ratio and the error the verdict accepts (KOF-424).
+// Each level asks for every element size divided by the study's ratio. The
+// default √2 halves the size in two levels and keeps the finest of three
+// levels at about 8× the elements of the first (a solid) instead of 64× for
+// plain halving. The user sets the number of levels, the ratio and the error
+// the verdict accepts (KOF-424). Netgen does not produce the sizes asked for
+// (KOF-564), so the verdict fits each level's measured mean edge length.
 
 import { removedInterfaceIds, type BodyInterface } from "./interfaces";
 import {
@@ -124,7 +125,11 @@ export function parseRefinementSettings(input: RefinementSettingsInput): {
 
 // One solved level of the study.
 export interface StudyLevel {
+  // The element sizes the level asked the mesher for.
   sizes: MeshSizes;
+  // The mean length of the mesh's element edges, as the Mesh step measures
+  // it (KOF-497), mm: the size the level has, which the verdict fits.
+  meanEdgeLength: number;
   nodes: number;
   elements: number;
   // Largest nodal displacement magnitude, mm.
@@ -177,22 +182,36 @@ export function nextLevelNodes(
   return nodes * ratio ** dimension;
 }
 
+// φ(h) = φ∞ + C·hᵖ fitted to a mesh sequence: in the app the Rust fit,
+// extrapolateToZeroSize (lib/zeroSizeExtrapolation.ts). Results not in the
+// asymptotic range come back refused; bad input throws.
+export type ZeroSizeFit =
+  | { kind: "fit"; limit: number; order: number }
+  | { kind: "refused"; reason: string };
+export type Extrapolator = (
+  sizes: Float64Array,
+  values: Float64Array,
+) => ZeroSizeFit;
+
 export interface ConvergenceAssessment {
   // Change of each level's max displacement / max von Mises from the level
   // before, as a fraction of the previous level's value; null for the first level
   // (and for stress on a level without one).
   displacementChanges: (number | null)[];
   stressChanges: (number | null)[];
-  // How the error was estimated: by Richardson extrapolation from the last
-  // three levels when they converge monotonically, otherwise by the last
-  // change alone.
-  method: "richardson" | "last-change";
-  // Richardson only: the observed order of convergence and the extrapolated
-  // max displacement for an infinitely fine mesh.
+  // How the error was estimated: by extrapolating the levels to zero element
+  // size, by the last change alone (two levels, too few to fit), or not at all
+  // because the levels are not in the asymptotic range.
+  method: "extrapolation" | "last-change" | "not-asymptotic";
+  // Extrapolation only: the observed order of convergence and the max
+  // displacement extrapolated to zero element size.
   observedOrder: number | null;
   extrapolated: number | null;
-  // Estimated relative error of the finest level's max displacement.
-  estimatedError: number;
+  // Estimated relative error of the finest level's max displacement; null
+  // when the levels are not in the asymptotic range.
+  estimatedError: number | null;
+  // Why the fit refused the levels; null unless not in the asymptotic range.
+  refusal: string | null;
   converged: boolean;
   // The peak stress grew at every refinement and is still growing.
   stressRising: boolean;
@@ -202,11 +221,14 @@ function relativeChange(previous: number, current: number): number {
   return (current - previous) / previous;
 }
 
+// The fit needs three levels for its three unknowns (φ∞, C and p); with two,
+// the last change is the only estimate there is. Levels the fit refuses are
+// reported as not in the asymptotic range and never as converged.
 export function assessConvergence(
   levels: StudyLevel[],
-  settings: Pick<RefinementSettings, "ratio" | "tolerance">,
+  tolerance: number,
+  extrapolate: Extrapolator,
 ): ConvergenceAssessment {
-  const { ratio, tolerance } = settings;
   if (levels.length < 2)
     throw new Error(
       `A refinement study needs at least two levels to compare — got ${levels.length}`,
@@ -216,6 +238,12 @@ export function assessConvergence(
   if (disp.some((f) => f === 0))
     throw new Error(
       "A level's max displacement is zero — the model is not loaded, so there is nothing to converge",
+    );
+  const sizes = levels.map((l) => l.meanEdgeLength);
+  const unmeasured = sizes.findIndex((h) => !(Number.isFinite(h) && h > 0));
+  if (unmeasured >= 0)
+    throw new Error(
+      `Level ${unmeasured + 1} has no measured mean edge length (got ${sizes[unmeasured]})`,
     );
 
   const displacementChanges = disp.map((f, i) =>
@@ -227,40 +255,45 @@ export function assessConvergence(
       ? null
       : relativeChange(prev, l.maxVonMises);
   });
-
-  let method: ConvergenceAssessment["method"] = "last-change";
-  let observedOrder: number | null = null;
-  let extrapolated: number | null = null;
-  let estimatedError = Math.abs(relativeChange(disp[disp.length - 2], finest));
-  if (disp.length >= 3) {
-    const d1 = disp[disp.length - 2] - disp[disp.length - 3];
-    const d2 = finest - disp[disp.length - 2];
-    // Monotone and shrinking: the asymptotic range Richardson assumes.
-    if (d1 * d2 > 0 && Math.abs(d2) < Math.abs(d1)) {
-      const order = Math.log(d1 / d2) / Math.log(ratio);
-      const fInf = finest + d2 / (ratio ** order - 1);
-      method = "richardson";
-      observedOrder = order;
-      extrapolated = fInf;
-      estimatedError = Math.abs((fInf - finest) / fInf);
-    }
-  }
-
   const rises = stressChanges.slice(1);
   const stressRising =
     rises.length > 0 &&
     rises.every((c) => c !== null && c > 0) &&
     (rises[rises.length - 1] as number) > STRESS_RISE;
+  const changes = { displacementChanges, stressChanges, stressRising };
 
+  if (levels.length === 2) {
+    const estimatedError = Math.abs(relativeChange(disp[0], finest));
+    return {
+      ...changes,
+      method: "last-change",
+      observedOrder: null,
+      extrapolated: null,
+      estimatedError,
+      refusal: null,
+      converged: estimatedError < tolerance,
+    };
+  }
+  const fit = extrapolate(Float64Array.from(sizes), Float64Array.from(disp));
+  if (fit.kind === "refused")
+    return {
+      ...changes,
+      method: "not-asymptotic",
+      observedOrder: null,
+      extrapolated: null,
+      estimatedError: null,
+      refusal: fit.reason,
+      converged: false,
+    };
+  const estimatedError = Math.abs((fit.limit - finest) / fit.limit);
   return {
-    displacementChanges,
-    stressChanges,
-    method,
-    observedOrder,
-    extrapolated,
+    ...changes,
+    method: "extrapolation",
+    observedOrder: fit.order,
+    extrapolated: fit.limit,
     estimatedError,
+    refusal: null,
     converged: estimatedError < tolerance,
-    stressRising,
   };
 }
 
@@ -280,7 +313,7 @@ export interface StudyModel {
   // A temperature change is a load like the groups (KOF-449).
   temperature: { formula: string } | null;
   elementOrder: number;
-  solverMethod: string;
+  solverMethod: string | null;
   // A removed interface parts the bodies the levels mesh (KOF-541).
   interfaces: BodyInterface[] | null;
 }
@@ -341,22 +374,23 @@ export function percentLabel(fraction: number): string {
   return String(Number((fraction * 100).toPrecision(3)));
 }
 
-// The verdict in one line, for the panel and the chart.
+// The verdict in one line, for the panel, the chart and the report.
 export function verdictLine(
-  levels: StudyLevel[],
-  settings: Pick<RefinementSettings, "ratio" | "tolerance">,
+  assessment: ConvergenceAssessment,
+  tolerance: number,
 ): {
   converged: boolean;
   text: string;
 } {
-  const assessment = assessConvergence(levels, settings);
+  const text = tr(studiesMessages);
+  if (assessment.estimatedError === null)
+    return { converged: false, text: text.notAsymptotic };
   // One decimal: an error below 0.1 % reads as "within 0.1 %", a true bound.
   const error = `${Math.max(assessment.estimatedError * 100, 0.1).toFixed(1)} %`;
-  const text = tr(studiesMessages);
   return assessment.converged
     ? { converged: true, text: text.converged(error) }
     : {
         converged: false,
-        text: text.notConverged(error, percentLabel(settings.tolerance)),
+        text: text.notConverged(error, percentLabel(tolerance)),
       };
 }

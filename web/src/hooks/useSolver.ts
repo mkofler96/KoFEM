@@ -19,13 +19,17 @@ import type { PlaneResult } from "../lib/planeResult";
 import { largeDeformationSetting } from "../lib/solve/largeDeformation";
 import {
   modelAmgReason,
-  preconditionerNotice,
-  solvePreconditioner,
+  preconditionerName,
+  solverChoice,
 } from "../lib/solve/amg";
 import type { ReactionSummary } from "../lib/solve/reactions";
 import type { ContactResult } from "../lib/contact";
 import { routeOrRefusal } from "../lib/solve/route";
-import { thinWallMessage, type ThinWallFinding } from "../lib/solve/thinWall";
+import {
+  thinWallWarnings,
+  type ThinWallCheck,
+  type ThinWallFinding,
+} from "../lib/solve/thinWall";
 import {
   incompressibleFindings,
   incompressibleMessage,
@@ -48,6 +52,8 @@ import { failureNotice, type FailureNotice } from "../lib/solve/failureAdvice";
 import { tr, useT } from "../i18n/useLocale";
 import type { SolveRun } from "../store/resultsSlice";
 import { solveMessages } from "../i18n/messages/solve";
+
+const NO_THIN_WALLS: ThinWallCheck = { status: "done", findings: [] };
 
 // Static solve: owns the pre-flight readiness checks, the worker's solve
 // protocol and result storage (displacements + von Mises), the solver log
@@ -91,7 +97,7 @@ export function useSolver() {
   const text = useT(solveMessages);
   const { logs, startRun, finishRun, failRun, dropRun } =
     useWorkerLogs("solve");
-  const [thinWalls, setThinWalls] = useState<ThinWallFinding[]>([]);
+  const [thinWalls, setThinWalls] = useState<ThinWallCheck>(NO_THIN_WALLS);
 
   // A mesh made before a body was suppressed or restored, or an interface
   // removed, is another assembly than the model.
@@ -273,7 +279,7 @@ export function useSolver() {
     let current = true;
     // A 2D model has no walls through its thickness to span.
     if (nodes.length === 0 || elementOrder !== 1 || planeMesh !== null) {
-      setThinWalls([]);
+      setThinWalls(NO_THIN_WALLS);
       return;
     }
     sendToWorker<{ findings: ThinWallFinding[] }>("thin_wall_check", {
@@ -285,11 +291,11 @@ export function useSolver() {
       elementOrder,
     })
       .then(({ findings }) => {
-        if (current) setThinWalls(findings);
+        if (current) setThinWalls({ status: "done", findings });
       })
       .catch((err: Error) => {
         console.error("[thin-wall check] failed:", err.message);
-        if (current) setThinWalls([]);
+        if (current) setThinWalls({ status: "failed" });
       });
     return () => {
       current = false;
@@ -313,39 +319,34 @@ export function useSolver() {
     [elements, properties, materials, elementOrder],
   );
 
-  // Why the chosen solver will not take this model and what the solve uses
-  // instead (shown under the solver choice), or null. Only computed with a
-  // mesh: before one there is no model.
+  // The solver choice for the routed model (KOF-561); none without a route.
   const amgReason =
     route !== null && panelModel !== null ? modelAmgReason(panelModel) : null;
-  const solverNote =
+  const choice =
     route === null
       ? null
-      : preconditionerNotice(
-          solverMethod,
-          solvePreconditioner(solverMethod, route, amgReason, elements),
-          amgReason,
+      : solverChoice(solverMethod, route, amgReason, elements);
+  const solverNote =
+    choice === null || choice.selected.unavailable === null
+      ? null
+      : text.methodNotAvailable(
+          preconditionerName(choice.selected.method),
+          choice.selected.unavailable,
         );
 
   function solve() {
     // What the Solve panel shows now goes with the result into the report. A
     // model no route takes is refused by the worker, so it has no run to keep.
     const run: SolveRun | undefined =
-      route === null
+      route === null || choice === null
         ? undefined
         : {
             path: route.path,
-            preconditioner: solvePreconditioner(
-              solverMethod,
-              route,
-              amgReason,
-              elements,
-            ),
+            preconditioner: choice.selected.method,
             elementOrder,
             largeDeformation: largeDeformationRun,
             warnings: [
-              ...(solverNote === null ? [] : [solverNote]),
-              ...thinWalls.map((f) => thinWallMessage(f, hasContact)),
+              ...thinWallWarnings(thinWalls, hasContact),
               ...incompressible.map(incompressibleMessage),
             ],
             materials,
@@ -474,10 +475,9 @@ export function useSolver() {
             ? text.temperatureDrives
             : text.nothingDrives,
     ],
-    ...thinWalls.map((f): [boolean, string] => [
-      false,
-      thinWallMessage(f, hasContact),
-    ]),
+    ...thinWallWarnings(thinWalls, hasContact).map(
+      (warning): [boolean, string] => [false, warning],
+    ),
     ...incompressible.map((f): [boolean, string] => [
       false,
       incompressibleMessage(f),
@@ -495,7 +495,7 @@ export function useSolver() {
     allOk,
     checks,
     elementOrder,
-    solverMethod,
+    solverChoice: choice,
     setSolverMethod,
     largeDeformation,
     setLargeDeformation,
