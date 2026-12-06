@@ -43,9 +43,13 @@
 //     (https://www.steelconstruction.info/Steel_material_properties);
 //   - Brass: cartridge brass C26000 (70Cu-30Zn), Copper Development
 //     Association, https://alloys.copper.org/alloy/C26000: modulus of
-//     elasticity in tension 16 000 ksi, modulus of rigidity 6 000 ksi
-//     (ν = E/(2G) − 1 = 1/3), coefficient of thermal expansion
-//     11.1 × 10⁻⁶ /°F over 68–572 °F (20–300 °C), specific gravity 8.53.
+//     elasticity in tension 16 000 ksi (110.3 GPa), modulus of rigidity
+//     6 000 ksi (ν = E/(2G) − 1 = 0.33), coefficient of thermal expansion
+//     11.1 × 10⁻⁶ /°F over 68–572 °F (20–300 °C), which is 19.98 × 10⁻⁶ /°C,
+//     specific gravity 8.53.
+//   Each value is the number a user types into the material form, at the
+//   datasheet's precision: the hand check compares the model's materials with
+//   these to 1 part in 10⁹, so a value typed from the page must equal it.
 //
 // Reference: S. Timoshenko, "Analysis of bi-metal thermostats", J. Opt. Soc.
 // Am. 11 (1925) 233–255 (subscription only); the same curvature in open form,
@@ -55,9 +59,6 @@
 
 import { prismStep } from "../../gallery/step-prism.mjs";
 
-const KSI = 6.894757; // MPa per ksi
-const PER_FAHRENHEIT = 1.8; // a coefficient per °F is 1.8 times smaller than per °C
-
 export const STEEL = Object.freeze({
   name: "Steel S235",
   young: 210000,
@@ -66,14 +67,12 @@ export const STEEL = Object.freeze({
   expansion: 12e-6,
 });
 
-const brassE = 16000 * KSI;
-const brassG = 6000 * KSI;
 export const BRASS = Object.freeze({
   name: "Brass C26000",
-  young: brassE,
-  poisson: brassE / (2 * brassG) - 1,
+  young: 110300,
+  poisson: 0.33,
   density: 8.53e-9,
-  expansion: 11.1e-6 * PER_FAHRENHEIT,
+  expansion: 19.98e-6,
 });
 
 const L = 100; // mm, along x
@@ -116,10 +115,10 @@ const inputs = [
   ["ΔT", dT, "°C"],
   ["E₁", STEEL.young, "MPa"],
   ["ν₁", STEEL.poisson, ""],
-  ["α₁", STEEL.expansion * PER_MILLION, "10⁻⁶/°C"],
+  ["α₁", STEEL.expansion * PER_MILLION, "× 10⁻⁶ /°C"],
   ["E₂", BRASS.young, "MPa"],
   ["ν₂", BRASS.poisson, ""],
-  ["α₂", BRASS.expansion * PER_MILLION, "10⁻⁶/°C"],
+  ["α₂", BRASS.expansion * PER_MILLION, "× 10⁻⁶ /°C"],
 ];
 
 export default {
