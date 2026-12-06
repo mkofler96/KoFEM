@@ -20,14 +20,15 @@ use crate::shell::mesh::ShellMesh;
 /// sign convention.
 ///
 /// # Errors
-/// [`FemError::DisplacementLength`] when `dofs` is not 6 per vertex, and
-/// [`FemError::NonFiniteStress`] when a facet's stress is not finite.
+/// [`FemError::DisplacementLength`] when `dofs` is not 6 per vertex,
+/// [`FemError::NonFiniteStress`] when a facet's stress is not finite, and
+/// [`FemError::LaminateStress`] for a laminate facet.
 pub fn shell_von_mises(mesh: &ShellMesh, dofs: &[f64]) -> Result<Vec<f64>, FemError> {
     check_length(mesh, dofs)?;
     let axes = mesh.drilling_normals();
     (0..mesh.triangles().len())
         .map(|triangle| {
-            let facet = FacetStrain::new(mesh, &axes, dofs, triangle);
+            let facet = FacetStrain::new(mesh, &axes, dofs, triangle)?;
             let worse = largest(
                 0.0,
                 [facet.half, -facet.half].into_iter().map(|depth| {
@@ -63,7 +64,8 @@ pub enum ShellSurface {
 /// normal is shortened on its top surface.
 ///
 /// # Errors
-/// [`FemError::DisplacementLength`] when `dofs` is not 6 per vertex.
+/// [`FemError::DisplacementLength`] when `dofs` is not 6 per vertex, and
+/// [`FemError::LaminateStress`] for a laminate facet.
 pub fn shell_stress_tensors(
     mesh: &ShellMesh,
     dofs: &[f64],
@@ -71,9 +73,11 @@ pub fn shell_stress_tensors(
 ) -> Result<Vec<[f64; 6]>, FemError> {
     check_length(mesh, dofs)?;
     let axes = mesh.drilling_normals();
-    Ok((0..mesh.triangles().len())
-        .map(|triangle| FacetStrain::new(mesh, &axes, dofs, triangle).global_tensor(surface))
-        .collect())
+    (0..mesh.triangles().len())
+        .map(|triangle| {
+            FacetStrain::new(mesh, &axes, dofs, triangle).map(|facet| facet.global_tensor(surface))
+        })
+        .collect()
 }
 
 /// Three values per facet, at its corners in its node order: the plane-stress
@@ -82,7 +86,8 @@ pub fn shell_stress_tensors(
 /// [`shell_stress_tensors`].
 ///
 /// # Errors
-/// [`FemError::DisplacementLength`] when `dofs` is not 6 per vertex.
+/// [`FemError::DisplacementLength`] when `dofs` is not 6 per vertex, and
+/// [`FemError::LaminateStress`] for a laminate facet.
 pub fn shell_corner_stress_tensors(
     mesh: &ShellMesh,
     dofs: &[f64],
@@ -90,13 +95,14 @@ pub fn shell_corner_stress_tensors(
 ) -> Result<Vec<[f64; 6]>, FemError> {
     check_length(mesh, dofs)?;
     let axes = mesh.drilling_normals();
-    Ok((0..mesh.triangles().len())
+    (0..mesh.triangles().len())
         .flat_map(|triangle| {
             [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]].map(|point| {
-                FacetStrain::at(mesh, &axes, dofs, triangle, point).global_tensor(surface)
+                FacetStrain::at(mesh, &axes, dofs, triangle, point)
+                    .map(|facet| facet.global_tensor(surface))
             })
         })
-        .collect())
+        .collect()
 }
 
 fn check_length(mesh: &ShellMesh, dofs: &[f64]) -> Result<(), FemError> {
@@ -122,7 +128,12 @@ struct FacetStrain {
 }
 
 impl FacetStrain {
-    fn new(mesh: &ShellMesh, axes: &[[[f64; 3]; 3]], dofs: &[f64], triangle: usize) -> Self {
+    fn new(
+        mesh: &ShellMesh,
+        axes: &[[[f64; 3]; 3]],
+        dofs: &[f64],
+        triangle: usize,
+    ) -> Result<Self, FemError> {
         Self::at(mesh, axes, dofs, triangle, [1.0 / 3.0, 1.0 / 3.0])
     }
 
@@ -134,7 +145,12 @@ impl FacetStrain {
         dofs: &[f64],
         triangle: usize,
         [xi, eta]: [f64; 2],
-    ) -> Self {
+    ) -> Result<Self, FemError> {
+        // Ply stresses follow the laminate (KOF-435); one isotropic law
+        // through a laminate's thickness would be wrong.
+        let material = mesh
+            .material(triangle)
+            .ok_or(FemError::LaminateStress { triangle })?;
         let drilling_axes = &axes[triangle];
         let nodes = mesh.triangles()[triangle];
         let corners = mesh.corners(triangle);
@@ -166,15 +182,14 @@ impl FacetStrain {
             bending_dofs[3 * local + 1] = dot(e1, rotation);
             bending_dofs[3 * local + 2] = dot(e2, rotation);
         }
-        let material = mesh.material(triangle);
         let poisson = material.poisson();
-        Self {
+        Ok(Self {
             axes: frame.axes,
             membrane: OptMembrane::new(&frame).strain(&membrane_dofs, [1.0 - xi - eta, xi, eta]),
             curvature: apply(&dkt_curvature_b(&frame, xi, eta), &bending_dofs),
             law: constitutive(material.young() / (1.0 - poisson * poisson), poisson),
             half: 0.5 * mesh.thickness(triangle),
-        }
+        })
     }
 
     /// The stress on `surface`, rotated into global axes:

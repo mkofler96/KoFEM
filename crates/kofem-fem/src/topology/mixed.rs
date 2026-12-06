@@ -23,7 +23,7 @@ use crate::element::tet4_stiffness;
 use crate::error::FemError;
 use crate::mesh::{signed_volume, ElementOrder, TetMesh};
 use crate::shell::assembly::{shell_node_neighbours, SHELL_NODE_DOFS};
-use crate::shell::{facet_stiffness, prepare_shell_static, ShellMesh};
+use crate::shell::{prepare_shell_static, ShellMesh};
 use crate::sparse::CsrMatrix;
 
 use super::optimize::DesignModel;
@@ -185,13 +185,8 @@ impl MixedSimpModel {
             let corners = mesh.corners(facet);
             let thickness = mesh.thickness(facet);
             self.stiffness.extend_from_slice(
-                facet_stiffness(
-                    &corners,
-                    &drilling_axes[facet],
-                    thickness,
-                    mesh.material(facet),
-                )
-                .as_flattened(),
+                mesh.facet_stiffness(facet, &drilling_axes[facet])
+                    .as_flattened(),
             );
             self.dofs.extend(nodes.iter().flat_map(|&node| {
                 (0..SHELL_NODE_DOFS)

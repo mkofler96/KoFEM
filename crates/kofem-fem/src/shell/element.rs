@@ -11,6 +11,7 @@
 
 use crate::material::Isotropic;
 use crate::mesh::{cross, dot, sub};
+use crate::shell::laminate::FacetLaminate;
 use crate::shell::membrane::{OptMembrane, MEMBRANE_DOFS as MEMBRANE_DOF_COUNT};
 
 /// Element DOFs: 6 per node × 3 nodes.
@@ -183,13 +184,17 @@ pub(crate) fn dkt_curvature_b(frame: &FacetFrame, xi: f64, eta: f64) -> [[f64; 9
     ]
 }
 
+/// The parametric (ξ, η) of the three mid-edge points, the quadrature of the
+/// DKT bending and of the laminate coupling.
+const MID_EDGES: [[f64; 2]; 3] = [[0.5, 0.0], [0.0, 0.5], [0.5, 0.5]];
+
 /// DKT bending stiffness (9×9), integrated with the 3-point mid-edge rule.
 fn bending_stiffness(frame: &FacetFrame, thickness: f64, material: &Isotropic) -> [[f64; 9]; 9] {
     let (young, poisson) = (material.young(), material.poisson());
     let rigidity = young * thickness.powi(3) / (12.0 * (1.0 - poisson * poisson));
     let law = constitutive(rigidity, poisson);
     let mut matrix = [[0.0; 9]; 9];
-    for [xi, eta] in [[0.5, 0.0], [0.0, 0.5], [0.5, 0.5]] {
+    for [xi, eta] in MID_EDGES {
         add_btdb(
             &mut matrix,
             &dkt_curvature_b(frame, xi, eta),
@@ -243,22 +248,101 @@ pub fn facet_stiffness(
         poisson,
     );
     let bending = bending_stiffness(&frame, thickness, material);
-
     let mut local = [[0.0; FACET_DOFS]; FACET_DOFS];
-    for (i, &row) in MEMBRANE_DOFS.iter().enumerate() {
-        for (j, &col) in MEMBRANE_DOFS.iter().enumerate() {
-            local[row][col] += membrane[i][j];
-        }
-    }
-    for (i, &row) in BENDING_DOFS.iter().enumerate() {
-        for (j, &col) in BENDING_DOFS.iter().enumerate() {
-            local[row][col] += bending[i][j];
-        }
-    }
+    scatter(&mut local, &MEMBRANE_DOFS, &MEMBRANE_DOFS, &membrane);
+    scatter(&mut local, &BENDING_DOFS, &BENDING_DOFS, &bending);
+    to_global(&local, &frame, corners, drilling_axes)
+}
 
+/// [`facet_stiffness`] of a laminate facet, its A, B and D already turned
+/// into the facet frame. Classical lamination theory (KOF-437): the OPT
+/// membrane with A in place of t·Q, the DKT bending with D at the three
+/// mid-edge points, and the membrane–bending coupling ∫ Bmᵀ·B·Bb dA with Bm
+/// the OPT basic (constant) membrane strain and Bb the DKT curvature at the
+/// same points. Bm carries the corner drilling rotations as the OPT membrane
+/// energy does, so the coupled basic energy is that of one strain field and
+/// stays positive semi-definite.
+pub(crate) fn laminate_facet_stiffness(
+    corners: &[[f64; 3]; 3],
+    drilling_axes: &[[f64; 3]; 3],
+    laminate: &FacetLaminate,
+) -> FacetMatrix {
+    let frame = FacetFrame::new(corners);
+    let opt = OptMembrane::new(&frame);
+    // OPT scales its law by the thickness; A is already integrated over it.
+    let membrane = opt.stiffness(1.0, &laminate.extension, laminate.poisson);
+    let mut bending = [[0.0; 9]; 9];
+    let mut curvature_mean = [[0.0; 9]; 3];
+    for [xi, eta] in MID_EDGES {
+        let curvature = dkt_curvature_b(&frame, xi, eta);
+        add_btdb(
+            &mut bending,
+            &curvature,
+            &laminate.bending,
+            frame.area / 3.0,
+        );
+        for (sum, row) in curvature_mean.iter_mut().zip(&curvature) {
+            for (entry, value) in sum.iter_mut().zip(row) {
+                *entry += value / 3.0;
+            }
+        }
+    }
+    // Bm is constant, so ∫ Bmᵀ·B·Bb dA = A_f·Bmᵀ·B·mean(Bb).
+    let strain = opt.basic_strain();
+    let coupled_curvature: [[f64; 9]; 3] = std::array::from_fn(|row| {
+        std::array::from_fn(|col| {
+            (0..3)
+                .map(|k| laminate.coupling[row][k] * curvature_mean[k][col])
+                .sum()
+        })
+    });
+    let coupling: [[f64; 9]; MEMBRANE_DOF_COUNT] = std::array::from_fn(|row| {
+        std::array::from_fn(|col| {
+            frame.area
+                * (0..3)
+                    .map(|k| strain[k][row] * coupled_curvature[k][col])
+                    .sum::<f64>()
+        })
+    });
+    let coupling_transposed: [[f64; MEMBRANE_DOF_COUNT]; 9] =
+        std::array::from_fn(|row| std::array::from_fn(|col| coupling[col][row]));
+    let mut local = [[0.0; FACET_DOFS]; FACET_DOFS];
+    scatter(&mut local, &MEMBRANE_DOFS, &MEMBRANE_DOFS, &membrane);
+    scatter(&mut local, &BENDING_DOFS, &BENDING_DOFS, &bending);
+    scatter(&mut local, &MEMBRANE_DOFS, &BENDING_DOFS, &coupling);
+    scatter(
+        &mut local,
+        &BENDING_DOFS,
+        &MEMBRANE_DOFS,
+        &coupling_transposed,
+    );
+    to_global(&local, &frame, corners, drilling_axes)
+}
+
+/// Add `block` into `local` at the rows `rows` and columns `cols`.
+fn scatter<const R: usize, const C: usize>(
+    local: &mut FacetMatrix,
+    rows: &[usize; R],
+    cols: &[usize; C],
+    block: &[[f64; C]; R],
+) {
+    for (i, &row) in rows.iter().enumerate() {
+        for (j, &col) in cols.iter().enumerate() {
+            local[row][col] += block[i][j];
+        }
+    }
+}
+
+/// The facet-frame stiffness `local` in global DOFs, rid of its rigid part.
+fn to_global(
+    local: &FacetMatrix,
+    frame: &FacetFrame,
+    corners: &[[f64; 3]; 3],
+    drilling_axes: &[[f64; 3]; 3],
+) -> FacetMatrix {
     // Global = Tᵀ·local·T with T block-diagonal in the corner transforms:
     // each 3×3 block (a, b) becomes T_aᵀ·local_ab·T_b.
-    let transforms = corner_transforms(&frame, drilling_axes);
+    let transforms = corner_transforms(frame, drilling_axes);
     let mut global = [[0.0; FACET_DOFS]; FACET_DOFS];
     for (block_row, left) in transforms.iter().enumerate() {
         for (block_col, right) in transforms.iter().enumerate() {

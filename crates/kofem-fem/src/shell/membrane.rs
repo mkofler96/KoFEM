@@ -182,6 +182,14 @@ impl OptMembrane {
         matrix
     }
 
+    /// The basic (constant) membrane strain matrix, ε = Bm·u: `Lᵀ/(A·t)`,
+    /// the strain whose energy is `K_b`.
+    pub(crate) fn basic_strain(&self) -> [[f64; MEMBRANE_DOFS]; 3] {
+        std::array::from_fn(|component| {
+            std::array::from_fn(|dof| self.lumping[dof][component] / self.area)
+        })
+    }
+
     /// The membrane strain [εx, εy, γxy] at barycentric point `weights`
     /// (ζ₁, ζ₂, ζ₃), eq. (49): the basic constant strain plus the
     /// higher-order strain `T_e`·(ζ₁Q₁ + ζ₂Q₂ + ζ₃Q₃)·θ̃, which averages to zero
