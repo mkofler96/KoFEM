@@ -12,6 +12,7 @@ import { SMALL_SCREEN_QUERY, type TreeTarget } from "../../store/viewSlice";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { plotLabel } from "../../store/studySlice";
 import {
+  isElementField,
   resultCarriesField,
   resultFieldSymbol,
   resultTypesOf,
@@ -36,6 +37,7 @@ import { useFemModule } from "../../hooks/useFemModule";
 import { formatSafetyFactor, SAFETY_PERCENTILE } from "../../lib/safetyFactor";
 import { beamMessages } from "../../i18n/messages/beams";
 import { DeformScaleControl } from "./DeformScaleControl";
+import { StressAveragingSection } from "./StressAveragingSection";
 import { SectionControls } from "./SectionControls";
 import { RefinementResult } from "./RefinementStudy";
 import { TopOptResult } from "./TopOptResult";
@@ -172,6 +174,7 @@ function HandCheckNote({
   const bcGroups = useModelStore((s) => s.bcGroups);
   const materials = useModelStore((s) => s.materials);
   const properties = useModelStore((s) => s.properties);
+  const averaging = useModelStore((s) => s.resultAveraging);
   const text = useT(resultsMessages);
   const locale = useLocale();
   const { ready, error } = useFemModule();
@@ -191,6 +194,7 @@ function HandCheckNote({
         materials,
         properties,
         result,
+        averaging,
       });
       return evaluated.kind === "compare"
         ? { ...evaluated, quantity: handCheckQuantity(check.quantity) }
@@ -214,6 +218,7 @@ function HandCheckNote({
     materials,
     properties,
     result,
+    averaging,
     locale,
   ]);
   if (outcome === null) return null;
@@ -797,6 +802,12 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
               <option value="bottom">{text.surfaceBottom}</option>
             </select>
           </>
+        )}
+
+        {carried && isElementField(resultType) && (
+          <StressAveragingSection
+            bodies={new Set(elements.map((e) => e.propertyId)).size}
+          />
         )}
 
         {!carried && (

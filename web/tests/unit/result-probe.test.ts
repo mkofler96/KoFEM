@@ -16,6 +16,7 @@ import {
   type ProbeModel,
   type ResultProbe,
 } from "../../src/lib/resultProbe";
+import { DEFAULT_AVERAGING } from "../../src/lib/resultField";
 import type { Element, Node } from "../../src/store/modelStore";
 
 type Vec3 = [number, number, number];
@@ -118,6 +119,7 @@ describe("readProbes", () => {
       coarse,
       "Ux",
       "top",
+      DEFAULT_AVERAGING,
     );
     const value = expectValue(reading);
     expectVec(value.at, [10, 10, 0]);
@@ -127,7 +129,13 @@ describe("readProbes", () => {
 
   test("interpolates inside a triangle", () => {
     const point: Vec3 = [7, 2, 0];
-    const [reading] = readProbes([onFace(1, point, 1)], coarse, "Uz", "top");
+    const [reading] = readProbes(
+      [onFace(1, point, 1)],
+      coarse,
+      "Uz",
+      "top",
+      DEFAULT_AVERAGING,
+    );
     const value = expectValue(reading);
     expectVec(value.displacement, field(point));
     expect(value.value).toBeCloseTo(field(point)[2], 12);
@@ -146,6 +154,7 @@ describe("readProbes", () => {
       coarse,
       "Displacement (magnitude)",
       "top",
+      DEFAULT_AVERAGING,
     );
     const expected =
       corners.reduce((sum, corner) => sum + norm(field(corner)), 0) / 3;
@@ -159,6 +168,7 @@ describe("readProbes", () => {
       coarse,
       "Uy",
       "top",
+      DEFAULT_AVERAGING,
     );
     const value = expectValue(reading);
     expectVec(value.at, [10, 5, 0.1]);
@@ -167,8 +177,16 @@ describe("readProbes", () => {
 
   test("after a re-mesh the probe reads the same point of its CAD face on the new triangles", () => {
     const probes = [onFace(1, [2, 3, 0], 1), onFace(2, [10, 4, 6], 2)];
-    const before = readProbes(probes, coarse, "Uz", "top").map(expectValue);
-    const after = readProbes(probes, fine, "Uz", "top").map(expectValue);
+    const before = readProbes(
+      probes,
+      coarse,
+      "Uz",
+      "top",
+      DEFAULT_AVERAGING,
+    ).map(expectValue);
+    const after = readProbes(probes, fine, "Uz", "top", DEFAULT_AVERAGING).map(
+      expectValue,
+    );
     after.forEach((value, i) => {
       expectVec(value.at, before[i].at);
       expectVec(value.displacement, field(probes[i].point));
@@ -182,6 +200,7 @@ describe("readProbes", () => {
       coarse,
       "Ux",
       "top",
+      DEFAULT_AVERAGING,
     );
     expect(reading).toEqual({
       kind: "unreadable",
@@ -195,10 +214,16 @@ describe("readProbes", () => {
       point: [10, 4, 6],
       triangle: [2, 5, 6],
     };
-    const [reading] = readProbes([probe], coarse, "Ux", "top");
+    const [reading] = readProbes(
+      [probe],
+      coarse,
+      "Ux",
+      "top",
+      DEFAULT_AVERAGING,
+    );
     expectVec(expectValue(reading).displacement, field([10, 4, 6]));
     // That triangle's nodes are gone after a re-mesh.
-    const [stale] = readProbes([probe], fine, "Ux", "top");
+    const [stale] = readProbes([probe], fine, "Ux", "top", DEFAULT_AVERAGING);
     expect(stale).toEqual({
       kind: "unreadable",
       reason: "Its triangle refers to node 2, which is not in the mesh.",
@@ -210,7 +235,13 @@ describe("readProbes", () => {
       ...fine,
       result: coarse.result,
     };
-    const [reading] = readProbes([onFace(1, [5, 5, 0], 1)], stale, "Ux", "top");
+    const [reading] = readProbes(
+      [onFace(1, [5, 5, 0], 1)],
+      stale,
+      "Ux",
+      "top",
+      DEFAULT_AVERAGING,
+    );
     expect(reading).toEqual({
       kind: "unreadable",
       reason:
@@ -224,6 +255,7 @@ describe("readProbes", () => {
       coarse,
       "Von Mises stress",
       "top",
+      DEFAULT_AVERAGING,
     );
     expect(reading).toEqual({
       kind: "unreadable",
@@ -237,7 +269,7 @@ describe("fieldExtremes", () => {
   // highest, the values the legend and the Result summary show.
   test("finds the nodes of the field's min and max, the first one on a tie", () => {
     // Ux = 0.001·x + 0.002·y: lowest at node 1, highest at nodes 3 and 6.
-    const { min, max } = fieldExtremes(coarse, "Ux", "top");
+    const { min, max } = fieldExtremes(coarse, "Ux", "top", DEFAULT_AVERAGING);
     expect(min.nodeId).toBe(1);
     expect(min.value).toBeCloseTo(0, 12);
     expectVec(min.at, [0, 0, 0]);
@@ -249,7 +281,7 @@ describe("fieldExtremes", () => {
 
   test("follows the plotted field", () => {
     // Uy = −0.003·x: lowest on x = 10 (node 2 first), highest on x = 0.
-    const { min, max } = fieldExtremes(coarse, "Uy", "top");
+    const { min, max } = fieldExtremes(coarse, "Uy", "top", DEFAULT_AVERAGING);
     expect(min.nodeId).toBe(2);
     expect(min.value).toBeCloseTo(-0.03, 12);
     expect(max.nodeId).toBe(1);
@@ -257,7 +289,12 @@ describe("fieldExtremes", () => {
 
   test("a result of another mesh is an error", () => {
     expect(() =>
-      fieldExtremes({ ...fine, result: coarse.result }, "Ux", "top"),
+      fieldExtremes(
+        { ...fine, result: coarse.result },
+        "Ux",
+        "top",
+        DEFAULT_AVERAGING,
+      ),
     ).toThrow(
       "The result has 18 displacement values for 7 nodes; it belongs to a different mesh.",
     );
@@ -305,6 +342,7 @@ describe("anchorAtPoint", () => {
       coarse,
       "Ux",
       "top",
+      DEFAULT_AVERAGING,
     );
     expect(expectValue(typed).value).toBeCloseTo(field(point)[0], 12);
   });

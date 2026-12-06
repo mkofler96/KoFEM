@@ -3,8 +3,10 @@
 
 // The result section cut through the Rust module, as the viewport calls it
 // (KOF-390): sectionCut(points, values, tets, hexes, shellTriangles, axis,
-// level, flipped). A unit cube carrying a linear field makes the cap's area
-// and values exact; the numerics are covered in crates/kofem-fem/tests.
+// level, flipped). The values are per element corner, in the order of the
+// tetrahedra, hexahedra and shell facets (KOF-428). A unit cube carrying a
+// linear field makes the cap's area and values exact; the numerics are
+// covered in crates/kofem-fem/tests.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
@@ -21,10 +23,13 @@ const corners = Array.from({ length: 8 }, (_, i) => [
 ]);
 const points = Float64Array.from(corners.flat());
 const field = ([x, y, z]) => x + 2 * y + 3 * z;
-const values = Float64Array.from(corners.map(field));
 const tets = Uint32Array.from([
   0, 1, 3, 7, 0, 3, 2, 7, 0, 2, 6, 7, 0, 6, 4, 7, 0, 4, 5, 7, 0, 5, 1, 7,
 ]);
+const facets = Uint32Array.from([0, 1, 3, 0, 3, 2]);
+// The field at each element corner, as the element lists its nodes.
+const atCorners = (connectivity) =>
+  Float64Array.from(connectivity, (node) => field(corners[node]));
 const none = new Uint32Array(0);
 
 function area(cut) {
@@ -51,7 +56,7 @@ describe("sectionCut", () => {
   test("fills the cube's cross-section with the interpolated field", () => {
     const cut = fem.sectionCut(
       points,
-      values,
+      atCorners(tets),
       tets,
       none,
       none,
@@ -70,10 +75,9 @@ describe("sectionCut", () => {
   });
 
   test("cuts shell facets into lines", () => {
-    const facets = Uint32Array.from([0, 1, 3, 0, 3, 2]);
     const cut = fem.sectionCut(
       points,
-      values,
+      atCorners(facets),
       none,
       none,
       facets,
@@ -89,7 +93,7 @@ describe("sectionCut", () => {
     expect(() =>
       fem.sectionCut(
         points,
-        values.subarray(0, 7),
+        atCorners(tets).subarray(0, 7),
         tets,
         none,
         none,
@@ -97,6 +101,6 @@ describe("sectionCut", () => {
         0.5,
         false,
       ),
-    ).toThrow("7 values for 8 nodes");
+    ).toThrow("7 values for 24 element corners");
   });
 });

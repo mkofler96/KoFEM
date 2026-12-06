@@ -8,8 +8,8 @@ import { useMemo } from "react";
 import * as THREE from "three";
 import { useModelStore } from "../../store/modelStore";
 import {
-  nodalRange,
-  nodalResultValues,
+  fieldRange,
+  plottedField,
   resultColor,
   resultFraction,
 } from "../../lib/resultField";
@@ -43,6 +43,7 @@ export function BeamLayer({
   const resultType = useModelStore((s) => s.resultType);
   const shellSurface = useModelStore((s) => s.shellSurface);
   const legendRange = useModelStore((s) => s.legendRange);
+  const averaging = useModelStore((s) => s.resultAveraging);
   const { ready } = useFemModule();
 
   const geometry = useMemo(() => {
@@ -50,18 +51,19 @@ export function BeamLayer({
     if (beams.length === 0) return null;
     const index = new Map(nodes.map((n, i) => [n.id, i]));
     const field = showResult && result && ready ? result : null;
-    const values = field
-      ? nodalResultValues(
+    const plotted = field
+      ? plottedField(
           field,
           resultType,
           nodes,
           elements,
           properties,
           shellSurface,
+          averaging,
         )
       : null;
-    if (field && !values) return null;
-    const range = values ? (legendRange ?? nodalRange(values)) : null;
+    if (field && !plotted) return null;
+    const range = plotted ? (legendRange ?? fieldRange(plotted)) : null;
     const sizeOf = new Map(
       properties.flatMap((p) =>
         p.beamBody ? [[p.id, p.beamBody.sectionSize] as const] : [],
@@ -80,8 +82,10 @@ export function BeamLayer({
       ];
     };
     const colour = (id: number): THREE.Color => {
-      if (!values || !range) return MESH_COLOR;
-      const value = values[index.get(id) as number];
+      if (!plotted || !range) return MESH_COLOR;
+      // An element field has no value on a beam: its stress is on the section.
+      if (!plotted.nodeValues) return NO_VALUE;
+      const value = plotted.nodeValues[index.get(id) as number];
       if (!Number.isFinite(value)) return NO_VALUE;
       return resultColor(resultFraction(value, range.min, range.max));
     };
@@ -150,6 +154,7 @@ export function BeamLayer({
     legendRange,
     showResult,
     deformScale,
+    averaging,
     ready,
   ]);
 

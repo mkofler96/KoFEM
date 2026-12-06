@@ -15,7 +15,11 @@ const { carryGroupsToMesh } = await import("../../src/lib/remeshGroups.ts");
 const { parseAnalysisFile, serializeAnalysis } =
   await import("../../src/lib/analysisFile.ts");
 const { solvePayload } = await import("../../src/lib/solve/payload.ts");
-const { nodalResultValues } = await import("../../src/lib/resultField.ts");
+const { DEFAULT_AVERAGING, plottedField } =
+  await import("../../src/lib/resultField.ts");
+const contactField = (result, field, nodes) =>
+  plottedField(result, field, nodes, [], [], "top", DEFAULT_AVERAGING)
+    ?.nodeValues ?? null;
 
 const face = (id, cadFaceId, nodeIds = [0, 1, 2]) => ({
   id,
@@ -190,31 +194,17 @@ describe("a contact result as a field over the mesh", () => {
   };
 
   test("the pressure on the contact's nodes, zero elsewhere", () => {
-    const values = nodalResultValues(
-      result,
-      "Contact pressure",
-      nodes,
-      [],
-      "top",
-    );
+    const values = contactField(result, "Contact pressure", nodes);
     expect(Array.from(values ?? [])).toEqual([0, 0, 12.5]);
   });
 
   test("1 where a node touches, 0 where it is open or not in contact", () => {
-    const values = nodalResultValues(
-      result,
-      "Contact status",
-      nodes,
-      [],
-      "top",
-    );
+    const values = contactField(result, "Contact status", nodes);
     expect(Array.from(values ?? [])).toEqual([0, 0, 1]);
   });
 
   test("a result without contact has no contact field", () => {
     const plain = { displacements: new Float64Array(9) };
-    expect(
-      nodalResultValues(plain, "Contact pressure", nodes, [], "top"),
-    ).toBeNull();
+    expect(contactField(plain, "Contact pressure", nodes)).toBeNull();
   });
 });

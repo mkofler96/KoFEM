@@ -9,7 +9,8 @@
 import { describe, expect, test } from "bun:test";
 import {
   computeResultRange,
-  nodalResultValues,
+  plottedField,
+  DEFAULT_AVERAGING,
   resultFieldSymbol,
   resultUnit,
 } from "../../src/lib/resultField";
@@ -68,13 +69,14 @@ describe("stress fields", () => {
 
   test("is null for a stress field when the result carries no tensors", () => {
     expect(
-      nodalResultValues(
+      plottedField(
         { displacements: new Float64Array(12) },
         "Normal stress σyy",
         nodes,
         elements,
         [],
         "top",
+        DEFAULT_AVERAGING,
       ),
     ).toBeNull();
   });
@@ -89,7 +91,15 @@ describe("stress fields", () => {
       },
     };
     expect(() =>
-      nodalResultValues(stale, "Normal stress σxx", nodes, elements, [], "top"),
+      plottedField(
+        stale,
+        "Normal stress σxx",
+        nodes,
+        elements,
+        [],
+        "top",
+        DEFAULT_AVERAGING,
+      ),
     ).toThrow(/3 element corners for a mesh of 6/);
   });
 });

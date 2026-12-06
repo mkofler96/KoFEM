@@ -53,8 +53,10 @@ impl SectionCut {
 
 /// Cut the model by the plane normal to `axis` (0 x, 1 y, 2 z) at `level`,
 /// keeping the part below it, or above it when `flipped`. `points` holds the
-/// node coordinates as drawn (x,y,z per node), `values` the field per node;
-/// `tets` (4 per element), `hexes` (8) and `shellTriangles` (3) index them.
+/// node coordinates as drawn (x,y,z per node), `values` the field at each
+/// element corner in connectivity order (the tetrahedra's, then the
+/// hexahedra's, then the shell facets'); `tets` (4 per element), `hexes` (8)
+/// and `shellTriangles` (3) index the nodes.
 ///
 /// # Errors
 /// The cut's own checks: an axis other than 0, 1 or 2, a non-finite level,

@@ -3,7 +3,7 @@
 
 import { useMemo } from "react";
 import { useModelStore } from "../store/modelStore";
-import { nodalResultValues } from "../lib/resultField";
+import { nodeExtremes, plottedField } from "../lib/resultField";
 import { fieldPeakLocation, type PeakLocation } from "../lib/resultStatistics";
 import { useFemModule } from "./useFemModule";
 import { useLocale } from "../i18n/useLocale";
@@ -13,7 +13,7 @@ export type PeakReading =
 
 // Where the von Mises stress of the current result peaks, and the supports and
 // loads on that node (KOF-495): null while there is no von Mises plot or no
-// result, or while the Rust module loads. Read from the same nodal field as
+// result, or while the Rust module loads. Read from the same plotted field as
 // the legend and the Max row, so it is the node that row shows.
 export function usePeakLocation(): PeakReading | null {
   const { ready, error } = useFemModule();
@@ -23,6 +23,7 @@ export function usePeakLocation(): PeakReading | null {
   const result = useModelStore((s) => s.result);
   const resultType = useModelStore((s) => s.resultType);
   const shellSurface = useModelStore((s) => s.shellSurface);
+  const averaging = useModelStore((s) => s.resultAveraging);
   const bcGroups = useModelStore((s) => s.bcGroups);
   const loadGroups = useModelStore((s) => s.loadGroups);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
@@ -32,19 +33,20 @@ export function usePeakLocation(): PeakReading | null {
     if (error !== null) return { kind: "unreadable", reason: error };
     if (!ready) return null;
     try {
-      const values = nodalResultValues(
+      const field = plottedField(
         result,
         resultType,
         nodes,
         elements,
         properties,
         shellSurface,
+        averaging,
       );
-      if (!values) return null;
+      if (!field) return null;
       return {
         kind: "value",
         ...fieldPeakLocation(
-          values,
+          nodeExtremes(field, nodes, elements, "max"),
           nodes,
           elements,
           bcGroups,
@@ -67,6 +69,7 @@ export function usePeakLocation(): PeakReading | null {
     result,
     resultType,
     shellSurface,
+    averaging,
     bcGroups,
     loadGroups,
     couplingGroups,

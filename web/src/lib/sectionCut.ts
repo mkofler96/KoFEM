@@ -75,8 +75,9 @@ export interface SectionGeometry {
 
 /**
  * Cut the drawn model: solid elements into a filled cap, shell facets into
- * lines, the field interpolated along the cut edges. `index` maps a node id to
- * its position in `points` and `values`.
+ * lines, the field interpolated along the cut edges. `values` holds the field
+ * at each element's corners: the tetrahedra's 4, the hexahedra's 8, then the
+ * facets' 3. `index` maps a node id to its position in `points`.
  */
 export function cutSection(
   points: Float64Array,

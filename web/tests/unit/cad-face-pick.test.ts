@@ -223,6 +223,7 @@ describe("a load on a curved CAD face carries that face's area", () => {
             moment: [number, number, number];
           };
         },
+        [],
       );
       return [...forces.values()].reduce((sum, f) => sum + f.force[2], 0);
     };

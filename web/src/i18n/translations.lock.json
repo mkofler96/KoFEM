@@ -6087,6 +6087,14 @@
     "es": "233737ec8d97",
     "pt": "34ec17a0d816"
   },
+  "refusals.ts:refusalMessages.edgeLoadOnIdealisedShell": {
+    "en": "185732554b7e",
+    "de": "b5e29291f733",
+    "fr": "e16242d23773",
+    "it": "98c5fd100bc5",
+    "es": "7e39e8cd92a3",
+    "pt": "7c57042bc6d9"
+  },
   "refusals.ts:refusalMessages.holdBodies": {
     "en": "2e9fde6afe50",
     "de": "682cb634b0cf",
@@ -7847,6 +7855,70 @@
     "es": "302c61a88f47",
     "pt": "302c61a88f47"
   },
+  "results.ts:resultsMessages.averaging": {
+    "en": "ba56fa119007",
+    "de": "b9c942897e04",
+    "fr": "578d0fb584fd",
+    "it": "551f85e85c01",
+    "es": "d7e0c8420ebc",
+    "pt": "d9d3fe52a4ba"
+  },
+  "results.ts:resultsMessages.averagingAcrossBodies": {
+    "en": "2673a7f3ac05",
+    "de": "3267966a20ca",
+    "fr": "15b1e5b12adb",
+    "it": "7317fe433012",
+    "es": "8a00003f121f",
+    "pt": "b87def1b0e43"
+  },
+  "results.ts:resultsMessages.averagingByElement": {
+    "en": "ed23f32d20de",
+    "de": "174e68e1ab5a",
+    "fr": "841e5c0a356b",
+    "it": "5459359b3d2e",
+    "es": "d1c30faf03c1",
+    "pt": "3c0a6c4f0911"
+  },
+  "results.ts:resultsMessages.averagingLearnMore": {
+    "en": "c0c0a2b6624d",
+    "de": "42cdc2a7e36e",
+    "fr": "5cca55bdb315",
+    "it": "057ee36a165e",
+    "es": "47545a5ca735",
+    "pt": "4b6d6c261d38"
+  },
+  "results.ts:resultsMessages.averagingMean": {
+    "en": "81407b66f8b1",
+    "de": "4bf5360e3a9b",
+    "fr": "550c39a2a2c8",
+    "it": "5d8dfbfcbaab",
+    "es": "1b381ec3177c",
+    "pt": "5f9d5cbd0ec3"
+  },
+  "results.ts:resultsMessages.averagingNone": {
+    "en": "23325669a90d",
+    "de": "55057c463293",
+    "fr": "bd057a131ede",
+    "it": "34c2463f7714",
+    "es": "2b980e1e29dc",
+    "pt": "acda197112cb"
+  },
+  "results.ts:resultsMessages.averagingPatch": {
+    "en": "ac8d652bfb41",
+    "de": "b6b6de547e49",
+    "fr": "ac172fdf0e68",
+    "it": "080dd5675b3e",
+    "es": "a7b9f6059aef",
+    "pt": "d2eafc849683"
+  },
+  "results.ts:resultsMessages.averagingThreshold": {
+    "en": "858d57ee659b",
+    "de": "92f64e15623a",
+    "fr": "237c3efe5004",
+    "it": "9855ecb118b8",
+    "es": "360d59a862b8",
+    "pt": "a8cc0047ebec"
+  },
   "results.ts:resultsMessages.balanced": {
     "en": "80fe70ae566c",
     "de": "6aab52806553",
@@ -8446,6 +8518,14 @@
     "it": "de124dbab820",
     "es": "ce13650e49c7",
     "pt": "34ac356a87dc"
+  },
+  "results.ts:resultsMessages.probeNoElement": {
+    "en": "01b88170576e",
+    "de": "fe8b0a58cfef",
+    "fr": "d377771cb914",
+    "it": "bf87adacb5bf",
+    "es": "9c2c5245197a",
+    "pt": "b02fb5d5f86b"
   },
   "results.ts:resultsMessages.probeNodeGone": {
     "en": "7cba13c398c9",

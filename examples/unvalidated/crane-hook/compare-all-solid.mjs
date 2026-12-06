@@ -135,6 +135,8 @@ async function solve(h, kind) {
       if (!nodal.has(pi)) nodal.set(pi, { force: [0, 0, 0], moment: [0, 0, 0] });
       return nodal.get(pi);
     },
+    // Facet loads only: no edge for a drilling moment.
+    [],
   );
   const loadDofs = [],
     loadValues = [];

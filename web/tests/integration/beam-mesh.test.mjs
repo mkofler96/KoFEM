@@ -28,7 +28,8 @@ import {
 import { meshMeanEdgeLength } from "../../src/lib/meshStatistics.ts";
 import { solveCoupledInRust } from "../../src/lib/solve/coupledRust.ts";
 import { routeSolve } from "../../src/lib/solve/route.ts";
-import { nodalResultValues } from "../../src/lib/resultField.ts";
+import { plottedField } from "../../src/lib/resultField.ts";
+import { DEFAULT_AVERAGING } from "../../src/lib/resultAveraging.ts";
 import { NETGEN_OPTIONS } from "../../src/lib/engineOptions.ts";
 import { TESSELLATION_OPTIONS } from "../support/step-parts.mjs";
 import { faceWhere } from "../support/cad-faces.mjs";
@@ -262,22 +263,23 @@ describe("each arm of the split angle bracket set to Beam", () => {
 
   test("plots a stress component on the corner and leaves the beam axes without a value", () => {
     const { payload, mapped } = solved;
-    const values = nodalResultValues(
+    const field = plottedField(
       mapped,
       "Normal stress σxx",
       payload.nodes,
       payload.elements,
       payload.properties,
       "top",
+      DEFAULT_AVERAGING,
     );
-    const beamNodes = new Set(
-      payload.elements
-        .filter((e) => e.type === "CBEAM")
-        .flatMap((e) => e.nodeIds),
-    );
-    payload.nodes.forEach((node, i) =>
-      expect(Number.isFinite(values[i])).toBe(!beamNodes.has(node.id)),
-    );
+    payload.elements.forEach((element, e) => {
+      const values = field.elementValues.subarray(
+        field.offsets[e],
+        field.offsets[e + 1],
+      );
+      for (const value of values)
+        expect(Number.isFinite(value)).toBe(element.type !== "CBEAM");
+    });
   });
 
   test("measures the refinement study's element size on the solid elements alone", () => {
@@ -289,21 +291,22 @@ describe("each arm of the split angle bracket set to Beam", () => {
 
   test("plots von Mises on the corner and leaves the beam axes without a value", () => {
     const { payload, mapped } = solved;
-    const values = nodalResultValues(
+    const field = plottedField(
       mapped,
       "Von Mises stress",
       payload.nodes,
       payload.elements,
       payload.properties,
       "top",
+      DEFAULT_AVERAGING,
     );
-    const beamNodes = new Set(
-      payload.elements
-        .filter((e) => e.type === "CBEAM")
-        .flatMap((e) => e.nodeIds),
-    );
-    payload.nodes.forEach((node, i) =>
-      expect(Number.isFinite(values[i])).toBe(!beamNodes.has(node.id)),
-    );
+    payload.elements.forEach((element, e) => {
+      const values = field.elementValues.subarray(
+        field.offsets[e],
+        field.offsets[e + 1],
+      );
+      for (const value of values)
+        expect(Number.isFinite(value)).toBe(element.type !== "CBEAM");
+    });
   });
 });

@@ -1541,9 +1541,10 @@ export function probeValue(snap: Snapshot, probe: Probe): number {
   } else {
     const vm = snap.nodalVonMises;
     if (!vm) throw new Error("the result carries no von Mises field");
+    // A node no element uses has no stress (NaN), so it is never the max.
     const nodes = probe.faces
       ? faceNodes(probe.faces)
-      : snap.nodes.map((_, i) => i);
+      : snap.nodes.flatMap((_, i) => (Number.isNaN(vm[i]) ? [] : [i]));
     value = Math.max(...nodes.map((i) => vm[i]));
   }
   return probe.divideBy === undefined ? value : value / probe.divideBy;

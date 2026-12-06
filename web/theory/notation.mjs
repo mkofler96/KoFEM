@@ -411,7 +411,7 @@ export default {
       component as ${tex("σ_{xy}")}. Local shell axes follow the facet, not global ${tex("x, y, z")}.</p>
     <p>Von Mises stress uses the deviatoric tensor ${tex("s_{ij} = σ_{ij} - \\mathrm{tr}(σ)δ_{ij}/3")}:</p>
     ${equation("σ_{\\mathrm{vm}} = \\sqrt{\\frac{3}{2} s_{ij} s_{ij}}.", "Von Mises stress is the square root of three halves times the double contraction of deviatoric stress")}
-    <p>The solid output samples it at each element centre. Shell output takes
+    <p>The solid output takes it at each element corner, from that corner’s tensor. Shell output takes
       the greater value at the two surfaces, including membrane and bending.
       Coupled output keeps separate solid and shell element values. Smoothed
       viewport colours are derived values, not additional solved unknowns.</p>

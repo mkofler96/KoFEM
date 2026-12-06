@@ -186,6 +186,7 @@ function nodalForces(load: SurfaceLoad): Map<number, number[]> {
       }
       return { force: entry as [number, number, number], moment: [0, 0, 0] };
     },
+    [],
     (nodeId) => ends.get(nodeId),
   );
   return out;

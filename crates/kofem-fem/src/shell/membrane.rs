@@ -27,7 +27,7 @@ use crate::shell::element::FacetFrame;
 pub(crate) const MEMBRANE_DOFS: usize = 9;
 
 /// Weight of the corner rotations in the basic strain lumping.
-const ALPHA_B: f64 = 1.5;
+pub(crate) const ALPHA_B: f64 = 1.5;
 /// The smallest β₀ OPT allows: (1 − 4ν²)/2 vanishes at ν = 1/2.
 const BETA0_FLOOR: f64 = 0.01;
 /// β₁…β₉ of OPT.

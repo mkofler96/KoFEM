@@ -15,7 +15,10 @@ import type {
   SurfaceLoad,
 } from "../../workers/solverTypes.js";
 import type { VertexIndexer } from "../solveMeshPacking.js";
-import { coupledLoads as packCoupledLoads } from "../solveLoads.js";
+import {
+  coupledLoads as packCoupledLoads,
+  type ShellFacets,
+} from "../solveLoads.js";
 import { prescribedValueOf } from "./messageDefaults.js";
 import type { BeamEndFace } from "./beams.js";
 
@@ -199,7 +202,9 @@ export function coupledFixedDofs(
 // Point + surface loads as 6·pool+dof nodal forces, with surface-load faces
 // positioned from the store nodes. `hasRotations` marks the pool nodes that
 // take a nodal moment: shell and beam nodes and coupling reference points.
-// `beamEndOf` gives the end face of a beam ending at a node, for a load on it.
+// `shellFacets` are the store's shell facets, which an edge load acts
+// through; `beamEndOf` gives the end face of a beam ending at a node, for a
+// load on it.
 export function coupledLoads(
   loads: Load[],
   surfaceLoads: SurfaceLoad[] | undefined,
@@ -207,6 +212,7 @@ export function coupledLoads(
   hasRotations: (poolIndex: number) => boolean,
   nodes: Node[],
   vid: VertexIndexer,
+  shellFacets: ShellFacets,
   beamEndOf?: (nodeId: number) => BeamEndFace | undefined,
 ): { load_dofs: number[]; load_vals: number[] } {
   return packCoupledLoads(
@@ -218,6 +224,7 @@ export function coupledLoads(
       const node = nodes[vid(nodeId, "surface load face")];
       return [node.x, node.y, node.z];
     },
+    shellFacets,
     beamEndOf,
   );
 }

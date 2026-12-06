@@ -273,6 +273,40 @@ fn refuses_a_value_count_that_differs_from_the_node_count() {
 /// Only a node no element uses may have no value (KOF-565): a NaN on the row
 /// of elements, or an infinite value anywhere, is a broken field.
 #[test]
+fn a_node_no_element_uses_has_no_value_and_is_never_the_peak() {
+    // Node 4, the coupling's reference point, is in no element.
+    let peak = field_peak(&PeakInput {
+        points: &POINTS,
+        values: &[1.0, 2.0, 9.0, 3.0, f64::NAN],
+        shell_triangles: &[],
+        element_nodes: &ROW_NODES[..6],
+        element_offsets: &ROW_OFFSETS[..4],
+        groups: &[],
+        couplings: &[],
+    })
+    .unwrap();
+    assert_eq!(peak.node, 2);
+    assert_eq!(peak.value, 9.0);
+}
+
+#[test]
+fn refuses_a_field_where_no_node_has_a_value() {
+    let reason = refusal(field_peak(&PeakInput {
+        points: &POINTS,
+        values: &[f64::NAN; 5],
+        shell_triangles: &[],
+        element_nodes: &[],
+        element_offsets: &[0],
+        groups: &[],
+        couplings: &[],
+    }));
+    assert!(
+        reason.contains("no node of the field has a value"),
+        "{reason}"
+    );
+}
+
+#[test]
 fn refuses_a_non_finite_value() {
     for values in [
         [1.0, f64::NAN, 3.0, 2.0, 0.0],

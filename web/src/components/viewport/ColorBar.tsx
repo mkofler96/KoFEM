@@ -21,6 +21,7 @@ export function ColorBar() {
   const result = useModelStore((s) => s.result);
   const resultType = useModelStore((s) => s.resultType);
   const shellSurface = useModelStore((s) => s.shellSurface);
+  const averaging = useModelStore((s) => s.resultAveraging);
   const mode = useModelStore((s) => s.mode);
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
@@ -71,6 +72,7 @@ export function ColorBar() {
     elements,
     properties,
     shellSurface,
+    averaging,
     legendRange,
   );
   if (!shown) return null;
