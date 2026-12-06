@@ -1,2 +1,6 @@
 # Written by generate-crane-shell.mjs; only needed to put the card back on the gallery.
 *.card.json
+
+# Written by screwed-crane.mjs, one pair per model, order and size.
+screwed-crane-*.vtu
+screwed-crane-*.png
