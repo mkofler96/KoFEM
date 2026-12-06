@@ -250,6 +250,18 @@ screw holes; "hook" is all of it, including where the pin bears.
 - **The screws carry the load between them**, 982 and 1018 N, which sum to
   the 2 kN load: the screws are the hook's only connection.
 
+### The pin tie
+
+Opening the seat showed a fault that the bonded seat had hidden. At 6 mm the
+pin tie joined a pin node to three bore nodes that lie on one line, 5.5 mm
+off it. A distributing coupling over a line cannot measure the spin about
+that line. It dropped the force's moment about the line, the clamp was out
+of balance by 18.6 N·m, and the pin end swung 0.30 mm sideways (0.03 mm in
+the all-solid model). kofem-fem now refuses a reference off a line patch,
+and the partner search picks patches that span a surface
+(`patch_spans_a_surface`). The shipped 6 mm model went from 0.561 to
+0.490 mm.
+
 ### Thread engagement
 
 The quadratic 3 mm screwed model, gripping each screw on the top part of its
