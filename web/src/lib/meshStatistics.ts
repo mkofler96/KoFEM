@@ -178,6 +178,8 @@ export function meshMeanEdgeLength(
     facets: [] as number[],
   };
   for (const element of elements) {
+    // A beam element is the axis of a section, not a mesh cell to size.
+    if (element.type === "CBEAM") continue;
     const at = element.nodeIds.map((id) => {
       const i = index.get(id);
       if (i === undefined)

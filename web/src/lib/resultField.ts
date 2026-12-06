@@ -112,7 +112,9 @@ export function nodeStressField(
     elements,
     solvedProperties(result, properties),
   );
-  const values = new Float64Array(corners);
+  const values = new Float64Array(
+    packed.familyOrder.reduce((n, e) => n + cornerCount(elements[e]), 0),
+  );
   let at = 0;
   for (const e of packed.familyOrder)
     for (let k = 0; k < cornerCount(elements[e]); k++)
@@ -154,7 +156,9 @@ function nodePlaneField(
     elements,
     solvedProperties(result, properties),
   );
-  const values = new Float64Array(corners);
+  const values = new Float64Array(
+    packed.familyOrder.reduce((n, e) => n + cornerCount(elements[e]), 0),
+  );
   let at = 0;
   for (const e of packed.familyOrder)
     for (let k = 0; k < cornerCount(elements[e]); k++)

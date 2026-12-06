@@ -23,7 +23,9 @@ import {
   buildCoupledEngineInputs,
   coupledSupportOwners,
   mapMixedResult,
+  mapMixedStress,
 } from "../../src/lib/solve/coupled.ts";
+import { meshMeanEdgeLength } from "../../src/lib/meshStatistics.ts";
 import { solveCoupledInRust } from "../../src/lib/solve/coupledRust.ts";
 import { routeSolve } from "../../src/lib/solve/route.ts";
 import { nodalResultValues } from "../../src/lib/resultField.ts";
@@ -246,13 +248,43 @@ describe("each arm of the split angle bracket set to Beam", () => {
       silent,
       coupledSupportOwners(payload, inputs.model),
     );
-    const mapped = mapMixedResult(payload, inputs.model, result);
+    const mapped = {
+      ...mapMixedResult(payload, inputs.model, result),
+      stress: mapMixedStress(payload, result),
+    };
     const top = mapped.displacements[3 * topNode];
     console.log(
       `top displacement along the load: beams ${top.toFixed(5)} mm, all solid ${ALL_SOLID_TOP.toFixed(5)} mm, ${model.elements.length} elements`,
     );
     expect(Math.abs(top / ALL_SOLID_TOP - 1)).toBeLessThan(0.02);
     solved = { payload, mapped };
+  });
+
+  test("plots a stress component on the corner and leaves the beam axes without a value", () => {
+    const { payload, mapped } = solved;
+    const values = nodalResultValues(
+      mapped,
+      "Normal stress σxx",
+      payload.nodes,
+      payload.elements,
+      payload.properties,
+      "top",
+    );
+    const beamNodes = new Set(
+      payload.elements
+        .filter((e) => e.type === "CBEAM")
+        .flatMap((e) => e.nodeIds),
+    );
+    payload.nodes.forEach((node, i) =>
+      expect(Number.isFinite(values[i])).toBe(!beamNodes.has(node.id)),
+    );
+  });
+
+  test("measures the refinement study's element size on the solid elements alone", () => {
+    const solid = model.elements.filter((e) => e.type !== "CBEAM");
+    expect(meshMeanEdgeLength(model.nodes, model.elements)).toBe(
+      meshMeanEdgeLength(model.nodes, solid),
+    );
   });
 
   test("plots von Mises on the corner and leaves the beam axes without a value", () => {
