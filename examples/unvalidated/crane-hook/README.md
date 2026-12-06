@@ -254,10 +254,21 @@ screw holes; "hook" is all of it, including where the pin bears.
 
 The quadratic 3 mm screwed model, gripping each screw on the top part of its
 hook hole only. A shorter grip passes the screw's force into less of the
-wall, so the stress around the holes grows. The hook's bend and the pin
-contact do not move (120.6 and 152.5 MPa at every engagement).
+wall, so the stress around the holes grows. The hook's bend (120.6 MPa) does
+not move, and the screws still carry 2 kN between them.
 
-| engagement | tip \|u\| [mm] | hook top  | plate       | screws [N] |
-| ---------- | -------------- | --------- | ----------- | ---------- |
-| whole hole | 0.5788         | 13.0/19.7 | 122.2/207.9 | 982 / 1018 |
-| top 6 mm   | 0.5819         | 22.0/74.1 | 121.4/205.4 | 983 / 1018 |
+| engagement | tip \|u\| [mm] | hook top   | plate       | screws [N] |
+| ---------- | -------------- | ---------- | ----------- | ---------- |
+| whole hole | 0.5788         | 13.0/19.7  | 122.2/207.9 | 982 / 1018 |
+| top 6 mm   | 0.5819         | 22.0/74.1  | 121.4/205.4 | 983 / 1018 |
+| top 4 mm   | 0.5852         | 27.5/128.8 | 120.3/202.4 | 985 / 1017 |
+| top 2 mm   | 0.5899         | 54.1/264.4 | 118.3/197.4 | 988 / 1012 |
+| top 1 mm   | 0.5948         | 71.0/348.4 | 116.1/192.4 | 992 / 1007 |
+
+The peak grows about as one over the engaged length. At 2 and 1 mm the band
+is narrower than the 3 mm elements, so the screw's force arrives as a line
+load across them and the corner peak is a property of the mesh, not of the
+part: it is a measure of how concentrated the load is, not a stress to
+design to. A finer mesh at the holes would resolve it; a real thread also
+spreads its load over several turns and bends, which this coupling does not
+model.
