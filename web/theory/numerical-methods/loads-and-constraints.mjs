@@ -68,7 +68,7 @@ export default {
         <thead><tr><th scope="col">Support</th><th scope="col">Constrained</th><th scope="col">Typical use</th></tr></thead>
         <tbody>
           <tr><th scope="row">Fixed</th><td>Ux = Uy = Uz = 0</td><td>A welded or clamped face</td></tr>
-          <tr><th scope="row">Per component</th><td>Only the chosen components = 0</td><td>A symmetry plane or sliding support (roller); a minimal 3-2-1 support</td></tr>
+          <tr><th scope="row">Per component</th><td>Only the chosen components = 0</td><td>A <a href="/theory/numerical-methods/symmetry/">symmetry plane</a> or sliding support (roller); a minimal 3-2-1 support</td></tr>
           <tr><th scope="row">Prescribed</th><td>Chosen components = a non-zero value in mm</td><td>A known imposed motion, such as a press stroke or a fit-up offset</td></tr>
         </tbody>
       </table>

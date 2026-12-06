@@ -176,6 +176,38 @@ export const beamMessages = defineMessages({
     es: (count: string) => `${count} elementos viga`,
     pt: (count: string) => `${count} elementos de viga`,
   },
+  sectionArea: {
+    en: "Section area",
+    de: "Querschnittsfläche",
+    fr: "Aire de la section",
+    it: "Area della sezione",
+    es: "Área de la sección",
+    pt: "Área da seção",
+  },
+  secondMomentY: {
+    en: "Second moment of area about the section's y axis",
+    de: "Flächenträgheitsmoment um die y-Achse des Querschnitts",
+    fr: "Moment quadratique autour de l'axe y de la section",
+    it: "Momento d'inerzia della sezione attorno al suo asse y",
+    es: "Momento de inercia de la sección respecto a su eje y",
+    pt: "Momento de inércia da seção em relação ao seu eixo y",
+  },
+  secondMomentZ: {
+    en: "Second moment of area about the section's z axis",
+    de: "Flächenträgheitsmoment um die z-Achse des Querschnitts",
+    fr: "Moment quadratique autour de l'axe z de la section",
+    it: "Momento d'inerzia della sezione attorno al suo asse z",
+    es: "Momento de inercia de la sección respecto a su eje z",
+    pt: "Momento de inércia da seção em relação ao seu eixo z",
+  },
+  torsionConstant: {
+    en: "Torsion constant",
+    de: "Torsionsträgheitsmoment",
+    fr: "Constante de torsion",
+    it: "Costante torsionale",
+    es: "Constante de torsión",
+    pt: "Constante de torção",
+  },
 
   interfacesUnknown: {
     en: "This analysis was saved without the CAD face ids, so KoFEM cannot tell where a beam meets the other regions. Import the CAD file again to mesh beams.",
@@ -184,6 +216,28 @@ export const beamMessages = defineMessages({
     it: "Questa analisi è stata salvata senza i numeri delle facce CAD, quindi KoFEM non può sapere dove una trave incontra le altre regioni. Importa di nuovo il file CAD per creare la mesh delle travi.",
     es: "Este análisis se guardó sin los números de cara CAD, así que KoFEM no puede saber dónde se une una viga a las otras regiones. Vuelve a importar el archivo CAD para mallar vigas.",
     pt: "Esta análise foi salva sem os números das faces CAD, então o KoFEM não consegue saber onde uma viga encontra as outras regiões. Importe o arquivo CAD de novo para gerar a malha de vigas.",
+  },
+  checkFailed: {
+    en: (region: string, reason: string) =>
+      `The beam check of ${region} failed: ${reason}`,
+    de: (region: string, reason: string) =>
+      `Die Balkenprüfung von ${region} ist fehlgeschlagen: ${reason}`,
+    fr: (region: string, reason: string) =>
+      `La vérification de poutre de ${region} a échoué : ${reason}`,
+    it: (region: string, reason: string) =>
+      `La verifica come trave di ${region} non è riuscita: ${reason}`,
+    es: (region: string, reason: string) =>
+      `La comprobación de viga de ${region} ha fallado: ${reason}`,
+    pt: (region: string, reason: string) =>
+      `A verificação de viga de ${region} falhou: ${reason}`,
+  },
+  noCadFile: {
+    en: "This analysis was opened without its CAD file, so KoFEM cannot check this region as a beam. Import the CAD file again to see and mesh the beam.",
+    de: "Diese Analyse wurde ohne ihre CAD-Datei geöffnet, daher kann KoFEM diesen Bereich nicht als Balken prüfen. Importieren Sie die CAD-Datei erneut, um den Balken zu sehen und zu vernetzen.",
+    fr: "Cette analyse a été ouverte sans son fichier CAO : KoFEM ne peut donc pas vérifier cette région comme poutre. Importez à nouveau le fichier CAO pour voir et mailler la poutre.",
+    it: "Questa analisi è stata aperta senza il suo file CAD, quindi KoFEM non può verificare questa regione come trave. Importa di nuovo il file CAD per vedere la trave e crearne la mesh.",
+    es: "Este análisis se abrió sin su archivo CAD, así que KoFEM no puede comprobar esta región como viga. Vuelve a importar el archivo CAD para ver y mallar la viga.",
+    pt: "Esta análise foi aberta sem o seu arquivo CAD, então o KoFEM não consegue verificar esta região como viga. Importe o arquivo CAD de novo para ver e gerar a malha da viga.",
   },
   solidStressOnly: {
     en: "Solid regions only: the beams' stress is in the plot, not in these numbers yet.",

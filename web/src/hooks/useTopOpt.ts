@@ -51,14 +51,14 @@ import { solveMessages } from "../i18n/messages/solve";
 
 export type FieldErrors = Partial<Record<TopOptNumericField, string>>;
 
-// Parse and validate the raw setting strings into the engine's TopOptSettings
-// block. Only the fields relevant to the chosen objective are checked — the
-// constraint field switches with the objective — and the ranges match the
-// engine's own validation (topology_optimize.cpp) so a run never reaches the
-// solver only to be rejected there. Returns the engine settings when every
-// relevant field is valid, plus a per-field error map for inline messages.
-// House rule (no silent fallbacks): an unparseable or out-of-range field is an
-// explicit error and blocks the run, never a quietly substituted default.
+// Parse and validate the raw setting strings into the TopOptSettings block.
+// Only the fields relevant to the chosen objective are checked — the constraint
+// field switches with the objective — and the ranges match the optimizer's own
+// checks (crates/kofem-fem/src/topology) so a run never reaches it only to be
+// rejected there. Returns the settings when every relevant field is valid, plus
+// a per-field error map for inline messages. House rule (no silent fallbacks):
+// an unparseable or out-of-range field is an explicit error and blocks the run,
+// never a quietly substituted default.
 function parseSettings(state: TopOptSettingsState): {
   settings: TopOptSettings | null;
   errors: FieldErrors;
@@ -133,7 +133,8 @@ function parseSettings(state: TopOptSettingsState): {
     constraints.volumeFraction = volfrac;
   } else if (stressOn && state.complianceLimit.trim() === "") {
     // A stress-bounded min_volume run needs no compliance limit (KOF-236): a
-    // blank field means "none", which the engine accepts with maxStress present.
+    // blank field means "none", which the optimizer accepts with maxStress
+    // present.
   } else {
     const limit = num(
       "complianceLimit",
@@ -250,9 +251,8 @@ export function useTopOpt() {
   const solidElements = elements.filter((e) => e.type !== "CTRIA3");
   const shellElements = elements.filter((e) => e.type === "CTRIA3");
 
-  // The engine's compliance sensitivity assumes homogeneous supports, so it
-  // rejects any non-zero prescribed displacement (topology_simp.cpp). Catch it
-  // in pre-flight and explain, rather than enable a run that predictably fails.
+  // The optimizer refuses a non-zero prescribed displacement. Catch it in
+  // pre-flight and explain, rather than enable a run that predictably fails.
   const hasPrescribed = constraints.some((c) => prescribedValueOf(c) !== 0);
 
   // The stress constraint is implemented for the all-solid SIMP path only.
@@ -267,8 +267,8 @@ export function useTopOpt() {
 
   const { settings, errors } = parseSettings(topOpt);
   const settingsOk = settings !== null;
-  // The level-set optimizer (engine/cpp/topology_levelset.h) runs on solid
-  // meshes and minimizes compliance only; SIMP covers the rest.
+  // The level-set optimizer (crates/kofem-fem/src/topology/level_set.rs) runs
+  // on solid meshes and minimizes compliance only; SIMP covers the rest.
   const levelSet = topOpt.method === "level_set";
   const levelSetShellBlock = levelSet && shellElements.length > 0;
   // A coupling routes even an all-solid model to the coupled optimizer, which

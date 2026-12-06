@@ -1143,6 +1143,14 @@ export const reportMessages = defineMessages({
     es: "Radio del filtro $r_{\\u{min}}$",
     pt: "Raio do filtro $r_{\\u{min}}$",
   },
+  lengthFromMesh: {
+    en: "from the element size",
+    de: "aus der Elementgröße",
+    fr: "d'après la taille des éléments",
+    it: "dalla dimensione degli elementi",
+    es: "según el tamaño de los elementos",
+    pt: "pelo tamanho dos elementos",
+  },
   regularization: {
     en: "Regularization length $ℓ$",
     de: "Regularisierungslänge $ℓ$",

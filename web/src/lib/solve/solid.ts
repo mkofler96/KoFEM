@@ -167,7 +167,7 @@ export function weldTies(
   };
 }
 
-// The engine returns one displacement per SOLVE node (tied set). Expand back to
+// The solve returns one displacement per SOLVE node (tied set). Expand back to
 // one per ORIGINAL store node — a merged-away node takes its representative's
 // displacement — so the result overlays the original mesh. When nothing was
 // welded this is a straight pass-through (zero-copy).

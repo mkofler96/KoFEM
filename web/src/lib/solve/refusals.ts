@@ -146,8 +146,7 @@ export function shellCouplingRefusal(couplingCount: number): string {
   return tr(refusalMessages).shellCoupling(couplingCount);
 }
 
-// A solid model the Rust solver does not take (amgUnavailableReason). The C++
-// solvers that once took these left the engine (KOF-309).
+// A solid model the Rust solver does not take (amgUnavailableReason).
 export function solidModelRefusal(reason: string): string {
   return tr(refusalMessages).solidModel(reason);
 }

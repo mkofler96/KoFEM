@@ -26,6 +26,7 @@ const NUMERICAL_PAGES = [
   "/theory/numerical-methods/elements-and-quadrature/",
   "/theory/numerical-methods/assembly/",
   "/theory/numerical-methods/loads-and-constraints/",
+  "/theory/numerical-methods/symmetry/",
   "/theory/numerical-methods/couplings/",
   "/theory/numerical-methods/linear-solve/",
   "/theory/numerical-methods/multigrid/",
@@ -618,7 +619,7 @@ test("loads and constraints give checkable worked examples and evidence", async 
 test("linear solve links the residual calculation, settings and failure evidence", async ({
   page,
 }) => {
-  const [, , , couplings, solve, multigrid] = NUMERICAL_PAGES;
+  const [, , , , couplings, solve, multigrid] = NUMERICAL_PAGES;
   await page.goto(solve);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Linear solve",
@@ -667,7 +668,7 @@ test("linear solve links the residual calculation, settings and failure evidence
 test("multigrid explains the coarse levels with a checked bar and a refinement study", async ({
   page,
 }) => {
-  const [, , , , solve, multigrid] = NUMERICAL_PAGES;
+  const [, , , , , solve, multigrid] = NUMERICAL_PAGES;
   await page.goto(multigrid);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Algebraic multigrid",

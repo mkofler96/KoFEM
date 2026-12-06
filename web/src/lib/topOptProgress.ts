@@ -53,8 +53,8 @@ export function parseTopOptLogLine(text: string): ConvergencePoint | null {
 }
 
 // Reduce a streamed log channel to the convergence curve so far. Keeps the last
-// entry per iteration index (the engine prints each iteration once, but this is
-// robust to a repeat) in iteration order.
+// entry per iteration index (the optimizer logs each iteration once, but this
+// is robust to a repeat) in iteration order.
 export function convergenceFromLogs(
   logs: { text: string }[],
 ): ConvergencePoint[] {

@@ -86,7 +86,7 @@ export function couplingDofMask(kind: CouplingKind, dofs: number[]): number {
 
 // The coupled nodes of one coupling, de-duplicated. A surface picked in two
 // faces that overlap would otherwise offer the same node twice, and a kinematic
-// coupling eliminating the same DOF twice is an error the engine refuses.
+// coupling eliminating the same DOF twice is an error the solve refuses.
 export function coupledNodeIds(coupling: CouplingDefinition): number[] {
   const ids = new Set<number>();
   for (const face of coupling.faces)
@@ -389,7 +389,7 @@ export function referencePointOptions(
 
 // ── Solver-facing coupling set ────────────────────────────────────────────────
 
-// The CSR coupling set solve_coupled takes: coupling k ties `ref[k]` to
+// The CSR coupling set the coupled solve takes: coupling k ties `ref[k]` to
 // `solid[offsets[k] .. offsets[k+1])`, with `mpc[k]` selecting the kind and
 // `dofMask[k]` the DOFs a kinematic coupling ties.
 export interface ReferenceCouplingSet {
@@ -417,7 +417,7 @@ export function buildReferenceCouplings(
   const dofMask: number[] = [];
 
   // A DOF can be eliminated by only one constraint, so a node coupled by two
-  // KINEMATIC couplings is a modelling error the engine refuses deep inside the
+  // KINEMATIC couplings is a modelling error the solve refuses deep inside the
   // reduction. Catch it here, where the coupling that caused it can be named.
   const kinematicOwner = new Map<number, string>();
 

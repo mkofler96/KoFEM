@@ -26,6 +26,9 @@ import { useIntlTag, useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "./Panel.module.css";
 import { beamMessages } from "../../i18n/messages/beams";
+import { beamSectionOfBody } from "../../lib/beamBodies";
+import { useFemModule } from "../../hooks/useFemModule";
+import { MODEL_UNITS } from "../../lib/modelUnits";
 
 type MeshText = (typeof meshMessages)["en"];
 
@@ -420,9 +423,11 @@ function BodyStatistics({
 
 function BeamBodies() {
   const properties = useModelStore((s) => s.properties);
+  const materials = useModelStore((s) => s.materials);
   const elements = useModelStore((s) => s.elements);
   const text = useT(beamMessages);
   const intlTag = useIntlTag();
+  const fem = useFemModule();
   const rows = useMemo(
     () =>
       properties.flatMap((p) => {
@@ -434,15 +439,70 @@ function BeamBodies() {
       }),
     [properties, elements],
   );
+  const sections = useMemo(() => {
+    if (!fem.ready) return null;
+    return new Map(
+      rows.map(({ id }) => {
+        const property = properties.find((p) => p.id === id);
+        const beam = property?.beamBody;
+        if (property === undefined || beam === undefined)
+          throw new Error(`beam body ${id} is not in the model`);
+        const material = materials.find((m) => m.id === property.materialId);
+        if (material === undefined)
+          throw new Error(
+            `beam body ${id} names material ${property.materialId}, which the model does not have`,
+          );
+        return [id, beamSectionOfBody(beam, material)] as const;
+      }),
+    );
+  }, [fem.ready, rows, properties, materials]);
   if (rows.length === 0) return null;
+  const area = `${MODEL_UNITS.length}²`;
+  const moment = `${MODEL_UNITS.length}⁴`;
+  const number = (value: number) =>
+    value.toLocaleString(intlTag, { maximumSignificantDigits: 4 });
   return (
     <section className={styles.meshSection}>
-      {rows.map(({ id, count }) => (
-        <p key={id} className={styles.formNote} data-testid={`mesh-beam-${id}`}>
-          <strong>{solidName(properties, id)}</strong>:{" "}
-          {text.beamElements(count.toLocaleString(intlTag))}
-        </p>
-      ))}
+      {fem.error !== null && <p className={styles.fieldError}>{fem.error}</p>}
+      {rows.map(({ id, count }) => {
+        const section = sections?.get(id);
+        return (
+          <p
+            key={id}
+            className={styles.formNote}
+            data-testid={`mesh-beam-${id}`}
+          >
+            <strong>{solidName(properties, id)}</strong>:{" "}
+            {text.beamElements(count.toLocaleString(intlTag))}
+            {section !== undefined &&
+              (
+                [
+                  ["area", "A", text.sectionArea, section.area, area],
+                  ["iy", "Iy", text.secondMomentY, section.iy, moment],
+                  ["iz", "Iz", text.secondMomentZ, section.iz, moment],
+                  [
+                    "j",
+                    "J",
+                    text.torsionConstant,
+                    section.torsionConstant,
+                    moment,
+                  ],
+                ] as const
+              ).map(([key, symbol, name, value, unit]) => (
+                <span
+                  key={key}
+                  data-testid={`beam-section-${key}`}
+                  data-value={value}
+                >
+                  {" · "}
+                  <span className={styles.sectionValue}>
+                    <abbr title={name}>{symbol}</abbr> {number(value)} {unit}
+                  </span>
+                </span>
+              ))}
+          </p>
+        );
+      })}
     </section>
   );
 }

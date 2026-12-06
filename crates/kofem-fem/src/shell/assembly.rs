@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use crate::count::index_as_u32;
-use crate::shell::element::facet_stiffness;
 use crate::shell::mesh::ShellMesh;
 use crate::sparse::CsrMatrix;
 
@@ -38,12 +37,7 @@ pub fn assemble_shell_stiffness(mesh: &ShellMesh) -> CsrMatrix {
     let mut matrix = CsrMatrix::from_node_blocks(&neighbours, SHELL_NODE_DOFS);
     let drilling_axes = mesh.drilling_normals();
     for (triangle, nodes) in mesh.triangles().iter().enumerate() {
-        let element = facet_stiffness(
-            &mesh.corners(triangle),
-            &drilling_axes[triangle],
-            mesh.thickness(triangle),
-            mesh.material(triangle),
-        );
+        let element = mesh.facet_stiffness(triangle, &drilling_axes[triangle]);
         for (local_a, &node_a) in nodes.iter().enumerate() {
             let list = &neighbours[node_a as usize];
             // Column offset of block (a, b) within each of a's rows: rows list

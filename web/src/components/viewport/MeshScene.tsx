@@ -27,6 +27,7 @@ import { FitCamera } from "./FitCamera";
 import { FemMeshLayer } from "./FemMeshLayer";
 import { ResultsColormap } from "./ResultsColormap";
 import { BeamLayer } from "./BeamLayer";
+import { BeamPreviewLayer } from "./BeamPreviewLayer";
 import { SectionLayer } from "./SectionLayer";
 import { useResultSection } from "./useResultSection";
 import { DensityField } from "./DensityField";
@@ -306,6 +307,7 @@ export function MeshScene() {
           clippingPlanes={clippingPlanes}
         />
       )}
+      {!showResult && <BeamPreviewLayer />}
       {!showResult && !showStepSurface && ghostBodies.length > 0 && (
         <GeometryLayer
           wireframe={false}

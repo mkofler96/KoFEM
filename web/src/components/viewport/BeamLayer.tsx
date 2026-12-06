@@ -24,7 +24,8 @@ import { useFemModule } from "../../hooks/useFemModule";
 const SIDES = 12;
 // Per section size: thin enough to stay inside the see-through CAD shape.
 const AXIS_RADIUS = 0.08;
-const MESH_COLOR = new THREE.Color("#2b6cb0");
+export const BEAM_COLOR = "#2b6cb0";
+const MESH_COLOR = new THREE.Color(BEAM_COLOR);
 // A field a beam does not carry (contact).
 const NO_VALUE = new THREE.Color("#9aa0a6");
 

@@ -9,20 +9,20 @@
 //! K_ab[i][j] = ∫ ( λ·g_a[i]·g_b[j] + μ·g_a[j]·g_b[i] + μ·δ_ij·(g_a · g_b) ) dV
 //! ```
 //!
-//! where `g_a` is the physical gradient of shape function `a`. A linear tet
-//! has constant gradients, so one evaluation times the volume is exact. A
-//! quadratic tet (straight-sided, so its Jacobian is constant) has linear
-//! gradients and a quadratic integrand, which the 4-point degree-2 rule
-//! integrates exactly — the same rule order MFEM picks (2·order − 2).
+//! where `g_a` is the physical gradient of shape function `a`. A linear tet has
+//! constant gradients, so one evaluation times the volume is exact. A quadratic
+//! tet (straight-sided, so its Jacobian is constant) has linear gradients and a
+//! quadratic integrand, which the 4-point degree-2 rule integrates exactly
+//! (order 2·order − 2).
 //!
 //! A hex maps the unit cube [0, 1]³ trilinearly onto its eight corners (the
 //! extra nodes of a 27-node hex sit where that map puts the edge midpoints,
 //! face centres and centre, so its geometry stays trilinear). Its Lagrange
-//! shape functions are tensor products of 1D ones on {0, 1} or {0, ½, 1}.
-//! The Jacobian varies over a distorted hex, so the integrand is rational
-//! and no rule is exact; the stiffness uses MFEM's choice, the tensor
-//! Gauss–Legendre rule of order 2·(order + 1): 3³ points for an 8-node hex,
-//! 4³ for a 27-node one.
+//! shape functions are tensor products of 1D ones on {0, 1} or {0, ½, 1}. The
+//! Jacobian varies over a distorted hex, so the integrand is rational and no
+//! rule is exact; the stiffness uses the tensor Gauss–Legendre rule of order
+//! 2·(order + 1), the order `ElasticityIntegrator` takes (reference below): 3³
+//! points for an 8-node hex, 4³ for a 27-node one.
 //!
 //! MFEM reference: `ElasticityIntegrator::AssembleElementMatrix` in
 //! `fem/bilininteg.cpp` (MFEM v4.7), with its integration order
@@ -186,8 +186,7 @@ pub type Hex8Stiffness = [[f64; 24]; 24];
 /// order, centre.
 pub type Hex27Stiffness = [[f64; 81]; 81];
 
-/// Reference coordinates (in the unit cube) of the hex corners, in MFEM /
-/// CHEXA order.
+/// Reference coordinates (in the unit cube) of the hex corners, in CHEXA order.
 pub const HEX_CORNERS: [[u8; 3]; 8] = [
     [0, 0, 0],
     [1, 0, 0],
@@ -414,10 +413,12 @@ fn hex_stiffness<const N: usize, const DOFS: usize>(
     stiffness
 }
 
-/// Gauss points per axis of the 8-node hex stiffness rule (MFEM's order 4).
+/// Gauss points per axis of the 8-node hex stiffness rule (Gauss–Legendre order
+/// 4).
 pub const HEX8_RULE_POINTS: usize = 3;
 
-/// Gauss points per axis of the 27-node hex stiffness rule (MFEM's order 6).
+/// Gauss points per axis of the 27-node hex stiffness rule (Gauss–Legendre
+/// order 6).
 pub const HEX27_RULE_POINTS: usize = 4;
 
 /// Stiffness of an 8-node hex with corners `corners` (3³-point rule).

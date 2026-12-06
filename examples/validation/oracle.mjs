@@ -137,7 +137,7 @@ function topOptSettings(optimize, method) {
     method,
     objective: optimize.objective,
     constraints: { volumeFraction: optimize.volumeFraction },
-    filterRadius: method === "simp" ? optimize.filterRadius : 0,
+    filterRadius: method === "simp" ? optimize.filterRadius : "auto",
     maxIterations: optimize.maxIterations,
     tolerance: optimize.tolerance,
   };

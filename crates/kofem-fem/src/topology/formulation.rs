@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The objective and constraints one SIMP iteration hands to MMA. Port of
-//! the C++ engine's `topology_formulation.cpp`:
+//! The objective and constraints one SIMP iteration hands to MMA:
 //!
 //! ```text
 //! min_compliance:  minimize c(ρ)   s.t.  V(ρ) ≤ volfrac·V_total
@@ -86,8 +85,8 @@ pub struct FormulationInputs<'data> {
     pub dvolume: Option<&'data [f64]>,
     /// `min_compliance`: `volfrac·V_total`.
     pub volume_cap: f64,
-    /// `min_volume`: `c_allow`; 0 → no compliance row.
-    pub compliance_limit: f64,
+    /// `min_volume`: `c_allow`, when the run has a compliance row.
+    pub compliance_limit: Option<f64>,
     /// `min_compliance`: 1/c₀.
     pub compliance_scale: f64,
     /// The normalized stress aggregate g = `c·σ_PN/σ_allow` and `dg/dρ_e`; the
@@ -99,7 +98,7 @@ pub struct FormulationInputs<'data> {
 ///
 /// ```text
 /// min_compliance: f0 = c/c₀,       f₁ = V/V_cap − 1
-/// min_volume:     f0 = V/V_total,  f₁ = c/c_allow − 1   (when c_allow > 0)
+/// min_volume:     f0 = V/V_total,  f₁ = c/c_allow − 1   (when there is a c_allow)
 /// + stress:                        f_m = g − 1
 /// ```
 ///
@@ -112,7 +111,7 @@ pub fn formulate(inputs: &FormulationInputs) -> Result<MmaStep, FemError> {
     let min_volume = inputs.objective == Objective::MinVolume;
     let count = constraint_count(
         inputs.objective,
-        inputs.compliance_limit > 0.0,
+        inputs.compliance_limit.is_some(),
         inputs.stress.is_some(),
     )?;
     let mut fval = Vec::with_capacity(count);
@@ -122,13 +121,9 @@ pub fn formulate(inputs: &FormulationInputs) -> Result<MmaStep, FemError> {
             .iter()
             .map(|&element| dvolume[element] / inputs.total_volume)
             .collect();
-        if inputs.compliance_limit > 0.0 {
-            fval.push((inputs.compliance / inputs.compliance_limit) - 1.0);
-            dfdx.extend(
-                active
-                    .iter()
-                    .map(|&element| dcompliance[element] / inputs.compliance_limit),
-            );
+        if let Some(limit) = inputs.compliance_limit {
+            fval.push((inputs.compliance / limit) - 1.0);
+            dfdx.extend(active.iter().map(|&element| dcompliance[element] / limit));
         }
         (inputs.used_volume / inputs.total_volume, df0)
     } else {

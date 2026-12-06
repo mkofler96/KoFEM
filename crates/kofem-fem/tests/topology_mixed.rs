@@ -2,12 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! SIMP on the shell and coupled shell/solid design domains
-//! ([`MixedSimpModel`]), against the cases and tolerances of the C++ engine's
-//! `engine/tests/topology_shell_validation.cpp`: the compliance sensitivity
-//! of shell facets and of tets coupled to facets against central
-//! differences, the simply-supported plate's rib layout in both
-//! formulations, capped `min_volume` runs, and the inputs the shell path
-//! refuses.
+//! ([`MixedSimpModel`]): the compliance sensitivity of shell facets and of tets
+//! coupled to facets against central differences, the simply-supported plate's
+//! rib layout in both formulations, capped `min_volume` runs, and the inputs
+//! the shell path refuses.
 
 #![allow(
     clippy::expect_used,
@@ -17,7 +15,7 @@
     clippy::many_single_char_names,
     clippy::too_many_lines,
     reason = "test fixtures: small structured meshes whose indices fit any integer type, \
-              corner names a..h as in the C++ suite, and a fixture that fails to build \
+              corner names a..h, and a fixture that fails to build \
               should abort the test"
 )]
 
@@ -88,8 +86,8 @@ fn simply_supported(n: usize) -> Vec<u32> {
     fixed
 }
 
-/// The C++ suite's plate: a = 100, t = 2, simply supported, under a central
-/// point load (`n` = 4) or a uniform pressure (`pressure`).
+/// A plate: a = 100, t = 2, simply supported, under a central point load
+/// (`n` = 4) or a uniform pressure (`pressure`).
 fn plate_model(n: usize, pressure: bool, solver: MixedSolver) -> MixedSimpModel {
     let shell = plate(100.0, n, 2.0);
     let mut forces = vec![0.0; DOFS_PER_NODE * shell.vertex_count()];
@@ -196,9 +194,9 @@ fn full_material_reproduces_the_static_shell_compliance() {
     assert!((total - 2.0e4).abs() < 1e-8);
 }
 
-/// The C++ suite's coupled case: a solid block cantilevered at x = 0 with a
-/// thin shell wall hanging from it on y = W/2, joined by distributing
-/// couplings; tets and facets form one design domain, the couplings do not.
+/// The coupled case: a solid block cantilevered at x = 0 with a thin shell wall
+/// hanging from it on y = W/2, joined by distributing couplings; tets and
+/// facets form one design domain, the couplings do not.
 fn wall_on_block(solver: MixedSolver) -> MixedSimpModel {
     let (length, width, height, wall, thickness) = (40.0, 8.0, 8.0, 20.0, 1.5);
     let (nx, ny, nz, nzw) = (2usize, 1usize, 1usize, 2usize);
@@ -360,7 +358,7 @@ fn plate_settings() -> SimpSettings {
     SimpSettings {
         volume_fraction: 0.4,
         penalty: 3.0,
-        filter_radius: 2.5 * 100.0 / 16.0,
+        filter_radius: Some(2.5 * 100.0 / 16.0),
         move_limit: 0.2,
         max_iterations: 40,
         tolerance: 0.01,
@@ -396,7 +394,7 @@ fn the_plate_forms_ribs_and_both_formulations_agree() {
 
     let volume_settings = SimpSettings {
         objective: Objective::MinVolume,
-        compliance_limit: last.compliance,
+        compliance_limit: Some(last.compliance),
         max_iterations: 150,
         ..settings
     };
@@ -429,7 +427,7 @@ fn a_capped_min_volume_run_returns_a_feasible_self_consistent_design() {
     for cap in (5..=60).step_by(5) {
         let settings = SimpSettings {
             objective: Objective::MinVolume,
-            compliance_limit: limit,
+            compliance_limit: Some(limit),
             max_iterations: cap,
             ..plate_settings()
         };
@@ -467,7 +465,7 @@ fn passive_facets_stay_pinned() {
         max_iterations: 10,
         passive_solid: solid.clone(),
         passive_void: void.clone(),
-        filter_radius: 2.5 * 100.0 / n as f64,
+        filter_radius: Some(2.5 * 100.0 / n as f64),
         ..plate_settings()
     };
     let result = run(model, &settings);

@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The reaction–diffusion level-set optimizer, ported from the C++ engine's
-//! `engine/tests/topology_levelset_validation.cpp`: the exact tet volume
-//! fraction of {φ > 0}, the MBB half-beam (volume, convergence, a crisp
-//! design, compliance against SIMP), the returned level set, passive regions,
-//! streaming, determinism and input validation.
+//! The reaction–diffusion level-set optimizer: the exact tet volume fraction of
+//! {φ > 0}, the MBB half-beam (volume, convergence, a crisp design, compliance
+//! against SIMP), the returned level set, passive regions, streaming,
+//! determinism and input validation.
 
 #![allow(
     clippy::expect_used,
@@ -22,7 +21,7 @@ use std::sync::OnceLock;
 
 use kofem_fem::topology::{
     level_set_density, mean_element_size, optimize, optimize_level_set, tet_positive_fraction,
-    LevelSetResult, LevelSetSettings, SimpSettings, SimpSolver,
+    LevelSetOptimizer, LevelSetResult, LevelSetSettings, SimpSettings, SimpSolver,
 };
 use kofem_fem::{FemError, TetMesh};
 use topology_support::{mbb_with_cells, unit_material, Problem};
@@ -39,7 +38,7 @@ fn problem() -> &'static Problem {
 fn base_settings() -> LevelSetSettings {
     LevelSetSettings {
         volume_fraction: 0.5,
-        regularization_length: 0.0,
+        regularization_length: None,
         max_iterations: 120,
         tolerance: 0.01,
         ..LevelSetSettings::default()
@@ -177,7 +176,7 @@ fn mbb_design_is_crisper_than_simp_and_competitive_in_compliance() {
         problem().model(SimpSolver::default()),
         &SimpSettings {
             volume_fraction: 0.5,
-            filter_radius: 1.5 * mean_element_size(&volumes).expect("element size"),
+            filter_radius: Some(1.5 * mean_element_size(&volumes).expect("element size")),
             max_iterations: 120,
             ..SimpSettings::default()
         },
@@ -295,6 +294,19 @@ fn each_streamed_design_is_the_one_its_iteration_analysed() {
 }
 
 #[test]
+fn an_unset_regularization_length_takes_the_mean_element_size() {
+    let optimizer =
+        LevelSetOptimizer::new(problem().model(SimpSolver::default()), &base_settings())
+            .expect("the optimizer");
+    let expected = mean_element_size(&volumes()).expect("the element size");
+    assert!(near(
+        optimizer.regularization_length(),
+        expected,
+        1e-12 * expected
+    ));
+}
+
+#[test]
 fn ill_posed_settings_are_refused() {
     let problem = problem();
     let refused = |settings: LevelSetSettings| run(&settings).is_err();
@@ -315,9 +327,16 @@ fn ill_posed_settings_are_refused() {
         ..base_settings()
     }));
     assert!(refused(LevelSetSettings {
-        regularization_length: f64::NAN,
+        regularization_length: Some(f64::NAN),
         ..base_settings()
     }));
+    // The mean element size is asked for by name, never by a zero (KOF-415).
+    for regularization_length in [0.0, -0.5] {
+        assert!(refused(LevelSetSettings {
+            regularization_length: Some(regularization_length),
+            ..base_settings()
+        }));
+    }
     // Two blocks either side of the grid plane x = 7/3 share its vertices.
     let solid = problem.elements_in_box([2.0, 0.5, -1.0], [7.0 / 3.0, 0.9, 1.0]);
     let void = problem.elements_in_box([7.0 / 3.0, 0.5, -1.0], [2.6, 0.9, 1.0]);

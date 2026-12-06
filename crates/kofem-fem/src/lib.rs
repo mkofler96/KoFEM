@@ -87,7 +87,7 @@ pub use coupled_static::{
 pub use coupling::{
     patch_spans_a_surface, Coupling, CouplingConstraints, CouplingKind, ALL_DOFS, DOFS_PER_NODE,
 };
-pub use error::FemError;
+pub use error::{FemError, SectionError};
 pub use failure_class::{FailureClass, NumericalReason, INTERNAL_FORCE};
 pub use field_expression::{FieldExpression, FieldExpressionError};
 pub use field_peak::{

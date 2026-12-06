@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! One linear-elastic load case on a tetrahedral mesh with couplings, and
-//! optionally Kirchhoff shell facets over the same node pool — the
-//! master–slave reduction `K_r = TᵀKT` of the engine's coupled solve
-//! (`solve_solid_shell_core` and `solve_reduced_system` in `shell_core.cpp`),
-//! arranged so the multigrid preconditioner can take it.
+//! optionally Kirchhoff shell facets over the same node pool — the master–slave
+//! reduction `K_r = TᵀKT`, arranged so the multigrid preconditioner can take
+//! it.
 //!
 //! The full numbering has six DOFs per node (6·node + component). A node's
 //! translations are unknowns unless a coupling eliminates them; its rotations
@@ -481,9 +480,8 @@ pub struct MixedParts<'a> {
 pub enum MixedPreconditioner {
     /// One of the solid solve's preconditioners.
     Choice(PreconditionerChoice),
-    /// IC(0) of `K_r` + shift·diag, the C++ engine's choice for coupled
-    /// solves, falling back to symmetric Gauss–Seidel when no shift lets it
-    /// factor.
+    /// IC(0) of `K_r` + shift·diag, the coupled solves' default, falling back
+    /// to symmetric Gauss–Seidel when no shift lets it factor.
     IncompleteCholesky,
 }
 
@@ -555,7 +553,7 @@ pub fn solve_mixed_static(
 /// Check one mixed load case and set up its reduced system for CG: the solid
 /// tets of `mesh` (stiffness from `assemble_stiffness`) and the six-DOF
 /// elements of `parts` over the same node pool — shell facets, beams, both
-/// or neither — joined by `couplings` (the engine's `solve_coupled`).
+/// or neither — joined by `couplings`.
 /// Rotations are unknowns on shell and beam nodes and on the reference
 /// points of every coupling but a shell footprint (whose reference is a
 /// solid node).

@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The SIMP loop end to end on the MBB half-beam: both formulations, passive
-//! regions, streaming, determinism and the refusal of ill-posed settings —
-//! ported from the C++ engine's `engine/tests/topology_optimize_validation.cpp`.
+//! regions, streaming, determinism and the refusal of ill-posed settings.
 
 #![allow(
     clippy::expect_used,
@@ -15,7 +14,8 @@
 mod topology_support;
 
 use kofem_fem::topology::{
-    optimize, Objective, SimpResult, SimpSettings, SimpSolver, COMPLIANCE_LIMIT_SLACK,
+    default_filter_radius, optimize, Objective, SimpOptimizer, SimpResult, SimpSettings,
+    SimpSolver, COMPLIANCE_LIMIT_SLACK,
 };
 use kofem_fem::FemError;
 use topology_support::{mbb, Problem};
@@ -24,7 +24,7 @@ fn base_settings() -> SimpSettings {
     SimpSettings {
         volume_fraction: 0.5,
         penalty: 3.0,
-        filter_radius: 0.6,
+        filter_radius: Some(0.6),
         move_limit: 0.2,
         max_iterations: 60,
         tolerance: 0.01,
@@ -175,6 +175,26 @@ fn ill_posed_settings_are_refused() {
         volume_fraction: 1.5,
         ..base_settings()
     }));
+    // "Auto" and "none" are stated, never a zero (KOF-415): a radius or a limit
+    // of zero or below is refused, and so is a compliance limit on the
+    // objective that has no compliance row.
+    for filter_radius in [0.0, -0.6] {
+        assert!(refused(SimpSettings {
+            filter_radius: Some(filter_radius),
+            ..base_settings()
+        }));
+    }
+    for compliance_limit in [0.0, -1.0] {
+        assert!(refused(SimpSettings {
+            objective: Objective::MinVolume,
+            compliance_limit: Some(compliance_limit),
+            ..base_settings()
+        }));
+    }
+    assert!(refused(SimpSettings {
+        compliance_limit: Some(5.0),
+        ..base_settings()
+    }));
     // Repeating an index pins no more material.
     let duplicate = SimpSettings {
         max_iterations: 1,
@@ -182,6 +202,21 @@ fn ill_posed_settings_are_refused() {
         ..base_settings()
     };
     assert!(run(&problem, &duplicate).is_ok());
+}
+
+#[test]
+fn an_unset_filter_radius_takes_one_and_a_half_mean_element_sizes() {
+    let model = mbb().model(SimpSolver::default());
+    let expected = default_filter_radius(model.volumes()).expect("the default radius");
+    let optimizer = SimpOptimizer::new(
+        model,
+        &SimpSettings {
+            filter_radius: None,
+            ..base_settings()
+        },
+    )
+    .expect("the optimizer");
+    assert!((optimizer.filter_radius() - expected).abs() <= 1e-12 * expected);
 }
 
 #[test]
@@ -236,7 +271,7 @@ fn min_volume_meets_the_compliance_limit_and_agrees_with_min_compliance() {
     let optimum = baseline.history.last().expect("history");
     let settings = SimpSettings {
         objective: Objective::MinVolume,
-        compliance_limit: optimum.compliance,
+        compliance_limit: Some(optimum.compliance),
         max_iterations: 150,
         ..base_settings()
     };
@@ -269,7 +304,7 @@ fn min_volume_meets_the_compliance_limit_and_agrees_with_min_compliance() {
         if capped.iterations < cap && !capped.converged {
             fallbacks += 1;
         }
-        assert!(entry.compliance <= settings.compliance_limit * (1.0 + COMPLIANCE_LIMIT_SLACK));
+        assert!(entry.compliance <= optimum.compliance * (1.0 + COMPLIANCE_LIMIT_SLACK));
         assert_eq!(capped.history.len(), capped.iterations);
         let compliance = compliance_of(&problem, &capped.density, &settings);
         assert!((compliance - entry.compliance).abs() <= 1e-6 * entry.compliance);
@@ -280,7 +315,7 @@ fn min_volume_meets_the_compliance_limit_and_agrees_with_min_compliance() {
     let loose = run(
         &problem,
         &SimpSettings {
-            compliance_limit: 2.0 * optimum.compliance,
+            compliance_limit: Some(2.0 * optimum.compliance),
             ..settings.clone()
         },
     )
@@ -295,7 +330,7 @@ fn min_volume_meets_the_compliance_limit_and_agrees_with_min_compliance() {
         let refused = run(
             &problem,
             &SimpSettings {
-                compliance_limit: limit,
+                compliance_limit: Some(limit),
                 ..settings.clone()
             },
         );

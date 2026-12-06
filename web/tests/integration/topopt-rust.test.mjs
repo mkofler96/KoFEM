@@ -161,6 +161,13 @@ function tetCantilever() {
   );
 }
 
+// The settings as the engine's JSON took them, the form its stored results
+// were recorded in: a length the mesh sets ("auto") was written as 0.
+const recordedSettings = (settings) =>
+  settings.filterRadius === "auto"
+    ? { ...settings, filterRadius: 0 }
+    : settings;
+
 // Run the engine's optimize_topology on the model as the worker did, keeping
 // its log.
 async function optimizeInEngine(model, settings) {
@@ -175,7 +182,7 @@ async function optimizeInEngine(model, settings) {
     inputs.mesh,
     inputs.matJson,
     inputs.bcsJson,
-    JSON.stringify(settings),
+    JSON.stringify(recordedSettings(settings)),
     (iteration, density) =>
       streamed.push({ iteration, density: Array.from(density) }),
   );
@@ -367,6 +374,25 @@ describe("solid topology optimization: Rust against the C++ engine", () => {
     expect(run({ ...MBB_SETTINGS, maxIterations: 0 })).toThrow(
       "maxIterations must be a positive integer",
     );
+    // A radius from the mesh is asked for as "auto", never as 0 (KOF-415).
+    for (const filterRadius of [0, -0.3])
+      expect(run({ ...MBB_SETTINGS, filterRadius })).toThrow(
+        "the filter radius must be finite and positive",
+      );
+    expect(
+      run({
+        ...MBB_SETTINGS,
+        objective: "min_volume",
+        constraints: { complianceLimit: 0 },
+      }),
+    ).toThrow("the compliance limit must be finite and positive");
+    expect(
+      optimizeInRust(model, {
+        ...MBB_SETTINGS,
+        filterRadius: "auto",
+        maxIterations: 2,
+      }).density,
+    ).toHaveLength(model.elements.length);
     const prescribed = {
       ...model,
       constraints: [
@@ -391,7 +417,7 @@ const LEVEL_SET_SETTINGS = {
   method: "level_set",
   objective: "min_compliance",
   constraints: { volumeFraction: 0.5 },
-  filterRadius: 0,
+  filterRadius: "auto",
   maxIterations: 60,
   tolerance: 0.01,
 };
@@ -617,5 +643,14 @@ describe("level-set topology optimization: Rust against the C++ engine", () => {
     expect(run({ ...LEVEL_SET_SETTINGS, method: "genetic" })).toThrow(
       'unknown topology-optimization method "genetic"',
     );
+  });
+
+  // A length from the mesh is asked for as "auto", never as 0 (KOF-415).
+  test("refuses a regularization length of zero or below", () => {
+    const model = mbb();
+    for (const filterRadius of [0, -0.3])
+      expect(() =>
+        optimizeInRust(model, { ...LEVEL_SET_SETTINGS, filterRadius }),
+      ).toThrow("the regularization length must be finite and positive");
   });
 });

@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The Kirchhoff shell (OPT + DKT) against closed-form references: the same
-//! cases and tolerances as the C++ engine's `engine/tests/shell_validation.cpp`,
-//! plus membrane and bending patch tests and rigid-body motion on distorted,
-//! tilted meshes.
+//! The Kirchhoff shell (OPT + DKT) against closed-form references (plate
+//! deflections, a bimaterial strip, prescribed displacements), plus membrane
+//! and bending patch tests and rigid-body motion on distorted, tilted meshes.
 
 #![allow(
     clippy::expect_used,
@@ -21,7 +20,8 @@ use kofem_fem::{
     IcPreconditioner, Isotropic, ShellMesh, ShellSolution, ShellSurface, StoppingRule,
 };
 
-/// The C++ shell solve's stopping rule: ‖r‖/‖f‖ < 1e-10.
+/// The shell solve's stopping rule, ‖r‖/‖f‖ < 1e-10
+/// (`web/src/lib/solve/shellRust.ts`).
 const SETTINGS: CgSettings = CgSettings {
     relative_tolerance: 1e-10,
     max_iterations: 100_000,
@@ -41,8 +41,8 @@ struct Model {
 }
 
 impl Model {
-    /// [0, a]×[0, b] in the z = 0 plane, nx × ny cells of two triangles,
-    /// node (i, j) = i·(ny + 1) + j — the C++ `plate_mesh` layout.
+    /// [0, a]×[0, b] in the z = 0 plane, nx × ny cells of two triangles, node
+    /// (i, j) = i·(ny + 1) + j.
     fn grid(size: [f64; 2], cells: [usize; 2], thickness: f64, material: Isotropic) -> Self {
         let [nx, ny] = cells;
         let mut vertices = Vec::new();
@@ -177,7 +177,7 @@ fn norm(vector: [f64; 3]) -> f64 {
 const PLATE: (f64, f64, f64, f64, f64) = (1.0, 0.01, 1.0e7, 0.3, 1.0); // a, t, E, ν, q
 
 /// Centre deflection of a square plate under uniform pressure, and the von
-/// Mises stress of the facet nearest the centre — the C++ `plate_center_w`.
+/// Mises stress of the facet nearest the centre.
 fn plate_centre(cells: usize, clamped: bool) -> (f64, f64) {
     let (side, thickness, young, poisson, pressure) = PLATE;
     let mut model = Model::grid(
@@ -907,8 +907,8 @@ fn the_shell_solve_preconditions_with_incomplete_cholesky() {
 
 const BIMATERIAL: (f64, f64) = (210e9, 70e9);
 
-/// The C++ `BimaterialStrip`: ν = 0, split across the length (`series`) or
-/// along it.
+/// A strip of two materials, ν = 0, split across the length (`series`) or along
+/// it.
 fn bimaterial_strip(series: bool) -> Model {
     let (length, width, thickness, ..) = STRIP;
     let (steel, aluminium) = BIMATERIAL;

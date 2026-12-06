@@ -29,6 +29,7 @@
     "examples:generate-crane-shell": "bun ../examples/unvalidated/crane-hook/generate-crane-shell.mjs",
     "examples:generate-mbb-topopt": "bun ../examples/gallery/generate-mbb-topopt.mjs",
     "examples:generate-angle-bracket": "bun ../examples/gallery/generate-angle-bracket.mjs",
+    "examples:generate-plate-with-hole-symmetry": "bun ../examples/gallery/generate-plate-with-hole-symmetry.mjs",
     "examples:generate-simulations": "bun ../examples/simulations/generate.mjs",
     "coverage:report": "nyc report && bun scripts/coverage-dead-code.ts",
     "capture:tutorial": "playwright test -c playwright.capture.config.ts tutorial-capture.spec.ts",

@@ -789,7 +789,9 @@ function topologySettings(topology: ReportTopology): KvRow[] {
     rows.push([text.penalty, math(sig4(run.penalty))]);
   rows.push([
     levelSet ? text.regularization : text.filterRadius,
-    withUnit(sig4(run.filterRadius), "mm"),
+    run.filterRadius === "auto"
+      ? escapeHtml(text.lengthFromMesh)
+      : withUnit(sig4(run.filterRadius), "mm"),
   ]);
   if (!levelSet && run.moveLimit !== undefined)
     rows.push([text.moveLimit, math(sig4(run.moveLimit))]);
