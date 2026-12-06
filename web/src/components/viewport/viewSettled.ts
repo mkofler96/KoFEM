@@ -1,14 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { addTail, type RootState } from "@react-three/fiber";
+import { addTail, useStore, type RootState } from "@react-three/fiber";
 import { applyPendingSceneCommits } from "./pickingEvents";
 
-// The canvas's R3F store, as useStore() returns it.
-export interface ViewportStore {
-  getState(): RootState;
-  subscribe(listener: (state: RootState) => void): () => void;
-}
+export type ViewportStore = ReturnType<typeof useStore>;
 
 // Resolves once the viewport shows the store as it is now: the canvas has its
 // container's size, the scene's React tree has applied every pending change,

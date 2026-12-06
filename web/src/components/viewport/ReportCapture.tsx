@@ -76,7 +76,7 @@ function cropped(canvas: HTMLCanvasElement): FigureImage {
 }
 
 export function ReportCapture() {
-  const { camera, gl, scene, get } = useThree();
+  const { camera, gl, scene } = useThree();
   const store = useStore();
   useEffect(
     () =>
@@ -92,7 +92,7 @@ export function ReportCapture() {
         const sphere = new Box3()
           .setFromObject(scene)
           .getBoundingSphere(new Sphere());
-        const { size } = get();
+        const { size } = store.getState();
         const view = camera.clone() as ProjectionCamera;
         view.up.copy(WORLD_UP);
         placeCamera(
@@ -107,7 +107,7 @@ export function ReportCapture() {
         gl.render(scene, camera);
         return { current, isometric };
       }),
-    [camera, gl, scene, get, store],
+    [camera, gl, scene, store],
   );
   return null;
 }

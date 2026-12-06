@@ -342,11 +342,7 @@ test("settled() draws nothing when the viewport is up to date, and waits for a f
   ).toBeGreaterThan(0);
 });
 
-// The canvas takes its container's size in a task of its own: R3F measures
-// the container with a ResizeObserver and then resizes the canvas and the
-// camera. A test that reads the canvas box before that reads the canvas as it
-// was, 300 × 150 before the first measure, and drags or projects with it
-// (KOF-585). settled() waits until the canvas has its container's size.
+// KOF-585
 test("settled() waits for the canvas to take its container's new size", async ({
   page,
 }) => {
