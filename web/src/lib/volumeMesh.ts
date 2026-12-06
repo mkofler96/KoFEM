@@ -102,6 +102,10 @@ export type VolumeMeshReply =
   | { kind: "mesh"; mesh: VolumeMesh }
   | { kind: "overlaps"; overlaps: MeshOverlap[] };
 
+// A body set to Beam that the mesh keeps (KOF-552).
+const isBeamBody = (p: Property): boolean =>
+  isCadBody(p) && p.discretization === "beam" && !p.suppressed;
+
 // Mesh the geometry at `sizes`. Resets the worker after Netgen ran, on a mesh,
 // an overlap refusal or a failure: Netgen's Ng_Init() installs global C++
 // state in the engine module, and later engine calls get a clean instance. A
@@ -185,9 +189,6 @@ export async function runVolumeMesh(
     },
   };
 }
-
-const isBeamBody = (p: Property): boolean =>
-  isCadBody(p) && p.discretization === "beam" && !p.suppressed;
 
 // The Beam bodies' axes and section meshes (KOF-552), found before Netgen
 // meshes the shape: the section meshes run Netgen too, so the worker is reset

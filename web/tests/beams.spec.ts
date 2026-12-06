@@ -45,7 +45,7 @@ const recipe: Recipe = {
 
 // The displacement along x of the beam node on CAD face `face`: the node at
 // the centroid of a Beam body's end face.
-async function endDisplacementX(page: Page, face: number): Promise<number> {
+function endDisplacementX(page: Page, face: number): Promise<number> {
   return page.evaluate((cadFace) => {
     interface State {
       nodes: { x: number; y: number; z: number }[];
