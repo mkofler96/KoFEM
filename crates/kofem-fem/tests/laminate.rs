@@ -250,6 +250,30 @@ fn laminate_refuses_an_empty_stack_and_bad_plies() {
     ));
 }
 
+#[test]
+fn laminate_refuses_a_quasi_isotropic_poisson_ratio_the_membrane_cannot_take() {
+    // A valid lamina (ν12² < E1/E2) whose quasi-isotropic Poisson ratio
+    // U4/U1 ≈ 0.95 lies outside (−1, ½): the OPT membrane's β₀ =
+    // (1 − 4ν²)/2 would be negative.
+    let ply = Lamina::new(0, 1.0, 1.0, 0.9, 0.01).expect("a valid lamina");
+    let result = Laminate::new(
+        4,
+        vec![Ply {
+            lamina: ply,
+            thickness: 1.0,
+            angle: 0.0,
+        }],
+    );
+    assert!(
+        matches!(
+            result,
+            Err(FemError::Section(SectionError::QuasiIsotropicPoisson { laminate: 4, value }))
+                if (value - 0.947).abs() < 1e-3
+        ),
+        "{result:?}"
+    );
+}
+
 // ── A, B and D of classical lamination theory ────────────────────────────────
 
 #[test]

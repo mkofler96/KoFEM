@@ -387,6 +387,11 @@ pub enum SectionError {
         value: f64,
         limit: f64,
     },
+    #[error(
+        "laminate {laminate}: the Poisson ratio of its quasi-isotropic part (U4/U1 of A) is \
+         {value}; the shell membrane needs it in (-1, 0.5), as for an isotropic material"
+    )]
+    QuasiIsotropicPoisson { laminate: usize, value: f64 },
     #[error("laminate {laminate} has no plies")]
     EmptyLaminate { laminate: usize },
     #[error("laminate {laminate}, ply {ply}: thickness must be positive and finite, got {value}")]

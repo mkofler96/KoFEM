@@ -101,14 +101,19 @@ pub struct Laminate {
     thickness: f64,
     /// Boxed so a [`ShellSection`] stays small whichever it holds.
     stiffness: Box<Stiffnesses>,
+    /// The Poisson ratio of A's isotropic part, in (−1, ½).
+    poisson: f64,
 }
 
 impl Laminate {
     /// `index` names the laminate in the error.
     ///
     /// # Errors
-    /// [`SectionError::EmptyLaminate`], or [`SectionError::PlyThickness`] or
-    /// [`SectionError::PlyAngle`] naming the first bad ply.
+    /// [`SectionError::EmptyLaminate`], [`SectionError::PlyThickness`] or
+    /// [`SectionError::PlyAngle`] naming the first bad ply, or
+    /// [`SectionError::QuasiIsotropicPoisson`] when the Poisson ratio of A's
+    /// isotropic part lies outside (−1, ½), where the shell membrane's
+    /// higher-order scale is not defined.
     pub fn new(index: usize, plies: Vec<Ply>) -> Result<Self, FemError> {
         if plies.is_empty() {
             return Err(SectionError::EmptyLaminate { laminate: index }.into());
@@ -151,10 +156,22 @@ impl Laminate {
             }
             below = above;
         }
+        // The OPT membrane's β₀ = (1 − 4ν²)/2 is defined for an isotropic ν
+        // in (−1, ½); a laminate's quasi-isotropic part must be such a
+        // material, as `Isotropic::new` demands of a homogeneous section.
+        let poisson = isotropic_poisson(&stiffness[0]);
+        if !(poisson > -1.0 && poisson < 0.5) {
+            return Err(SectionError::QuasiIsotropicPoisson {
+                laminate: index,
+                value: poisson,
+            }
+            .into());
+        }
         Ok(Self {
             plies,
             thickness,
             stiffness: Box::new(stiffness),
+            poisson,
         })
     }
 
@@ -248,7 +265,7 @@ impl FacetLaminate {
             extension: rotate(laminate.extension(), angle),
             coupling: rotate(laminate.coupling(), angle),
             bending: rotate(laminate.bending(), angle),
-            poisson: isotropic_poisson(laminate.extension()),
+            poisson: laminate.poisson,
         }
     }
 }

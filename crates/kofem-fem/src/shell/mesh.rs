@@ -14,6 +14,14 @@ use crate::shell::laminate::{FacetLaminate, Laminate, ShellSection};
 /// by noise.
 pub const MIN_REFERENCE_ANGLE_DEG: f64 = 10.0;
 
+/// A section of [`ShellMesh::with_sections`] as stored: an index into the
+/// mesh's materials or laminates. Its facets add their own material angle.
+#[derive(Debug, Clone, Copy)]
+enum StoredSection {
+    Homogeneous { thickness: f64, material: u32 },
+    Laminate(u32),
+}
+
 /// What one facet is made of.
 #[derive(Debug, Clone, Copy)]
 enum FacetSection {
@@ -144,41 +152,38 @@ impl ShellMesh {
         // list, so a homogeneous facet is exactly what `new` builds.
         let mut materials = Vec::new();
         let mut laminates = Vec::new();
-        let mut stored = Vec::with_capacity(sections.len());
-        for section in sections {
-            match section {
+        let stored: Vec<StoredSection> = sections
+            .into_iter()
+            .map(|section| match section {
                 ShellSection::Homogeneous {
                     thickness,
                     material,
                 } => {
-                    stored.push(FacetSection::Homogeneous {
-                        thickness,
-                        material: index_as_u32(materials.len()),
-                    });
                     materials.push(material);
+                    StoredSection::Homogeneous {
+                        thickness,
+                        material: index_as_u32(materials.len() - 1),
+                    }
                 }
                 ShellSection::Laminate(laminate) => {
-                    stored.push(FacetSection::Laminate {
-                        laminate: index_as_u32(laminates.len()),
-                        angle: 0.0,
-                    });
                     laminates.push(laminate);
+                    StoredSection::Laminate(index_as_u32(laminates.len() - 1))
                 }
-            }
-        }
+            })
+            .collect();
         let directions = reference_directions.as_chunks::<3>().0;
         let mut facet_sections = Vec::with_capacity(elements.len());
         for (triangle, ids) in elements.iter().enumerate() {
             check_vertices(triangle, ids, points.len())?;
             let section = section_of_triangle[triangle];
-            let Some(&kind) = stored.get(section as usize) else {
+            let Some(&stored_section) = stored.get(section as usize) else {
                 return Err(FemError::ShellSectionOutOfRange {
                     triangle,
                     section,
                     count: stored.len(),
                 });
             };
-            if let FacetSection::Homogeneous { thickness, .. } = kind {
+            if let StoredSection::Homogeneous { thickness, .. } = stored_section {
                 if !(thickness.is_finite() && thickness > 0.0) {
                     return Err(FemError::Thickness {
                         triangle,
@@ -187,9 +192,15 @@ impl ShellMesh {
                 }
             }
             check_area(triangle, ids, &points)?;
-            facet_sections.push(match kind {
-                FacetSection::Homogeneous { .. } => kind,
-                FacetSection::Laminate { laminate, .. } => FacetSection::Laminate {
+            facet_sections.push(match stored_section {
+                StoredSection::Homogeneous {
+                    thickness,
+                    material,
+                } => FacetSection::Homogeneous {
+                    thickness,
+                    material,
+                },
+                StoredSection::Laminate(laminate) => FacetSection::Laminate {
                     laminate,
                     angle: material_angle(
                         triangle,
