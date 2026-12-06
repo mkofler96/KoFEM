@@ -960,11 +960,11 @@ fn malformed_hexes_are_refused_with_their_reason() {
     );
 }
 
-/// Hexes whose Jacobian vanishes or turns only at a corner — a wedge written
-/// as a hex with one edge collapsed, a hex with a slightly non-convex face —
-/// are integrable: every point the element is integrated (and its stress
-/// recovered) at has a positive Jacobian, so MFEM solves them and so must
-/// this solver. A uniform strain stores the exact energy of their volume.
+/// Hexes whose Jacobian vanishes or turns only at a corner — a wedge written as
+/// a hex with one edge collapsed, a hex with a slightly non-convex face — are
+/// integrable: every point the element is integrated (and its stress recovered)
+/// at has a positive Jacobian, so they must solve. A uniform strain stores the
+/// exact energy of their volume.
 #[test]
 fn collapsed_and_slightly_non_convex_hexes_are_accepted() {
     let box_corners = [

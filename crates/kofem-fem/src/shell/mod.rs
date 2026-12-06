@@ -5,10 +5,8 @@
 //! bending per triangle, 6 DOFs per node (u, v, w, θx, θy, θz), with a
 //! thickness and a material per facet. The DKT enforces the Kirchhoff
 //! constraint discretely, so the element needs only the C⁰ triangle meshes the
-//! surface mesher produces. The solve and the DKT bending are ports of the C++
-//! engine's pure-shell solve (`shell_core.cpp`, `shell_element.cpp`,
-//! `solve_shell.cpp`); the membrane is not (KOF-453): the C++ CST membrane
-//! with a fictitious drilling spring locked curved shells.
+//! surface mesher produces. The membrane is the OPT drilling element (KOF-453):
+//! a CST membrane with a fictitious drilling spring locks curved shells.
 
 pub mod assembly;
 pub mod edge_load;

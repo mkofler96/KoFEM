@@ -3,11 +3,11 @@
 
 // The data the solve and optimize paths exchange: the packed meshes the Rust
 // solves take, the topology-optimization settings and history, and the CG
-// budget prompt. These were the C++ engine's solver contracts; the solvers
-// moved to the Rust module (KOF-309), which takes the same shapes.
+// budget prompt. The stored reference results (web/tests/fixtures/
+// engine-solves) were recorded with these shapes, so the Rust-vs-stored tests
+// hash them to find their reference.
 
-/** Volume mesh as the solid solve packs it: flat typed arrays, the layout of
- *  the engine's FemMesh.
+/** Volume mesh as the solid solve packs it: flat typed arrays.
  *  `hexahedra` is eight 0-based vertex indices per hex and may be omitted.
  *  `attributes` is one 1-based material index per element (tets first, then
  *  hexs) for multi-material models (issue #353); omitted means every element
@@ -46,7 +46,9 @@ export interface TopOptSettings {
    *  interpolation; 2.5 at the default p = 3). */
   stress?: { aggregation?: "pnorm" | "ks"; p?: number; q?: number };
   penalty?: number; // SIMP penalty p, default 3 (SIMP only)
-  filterRadius: number; // r_min, model length units
+  /** r_min (SIMP) or ℓ (level set), > 0 in model length units; "auto" takes
+   *  1.5 mean element sizes (SIMP) or the mean element size (level set). */
+  filterRadius: number | "auto";
   moveLimit?: number; // MMA move limit, default 0.2 (SIMP only)
   maxIterations: number;
   tolerance: number; // convergence on max |Δρ|, default 0.01

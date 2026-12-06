@@ -3,10 +3,9 @@
 
 //! Browser bindings for the mixed solid + shell solve
 //! (`kofem_fem::prepare_mixed_static`): linear tets and Kirchhoff shell facets
-//! over one node pool, joined by couplings — the engine's `solve_coupled`.
-//! The same model takes beam elements instead of shell facets
-//! (`kofem_fem::prepare_beam_solid_static`), each beam end joined to a solid
-//! face by a distributing coupling from its end node.
+//! over one node pool, joined by couplings. The same model takes beam elements
+//! instead of shell facets (`kofem_fem::prepare_beam_solid_static`), each beam
+//! end joined to a solid face by a distributing coupling from its end node.
 
 use kofem_fem::beam::{assemble_beam_stiffness, BeamMesh};
 use kofem_fem::shell::SHELL_NODE_DOFS;
@@ -73,7 +72,7 @@ impl MixedModel {
     #[wasm_bindgen(constructor)]
     #[allow(
         clippy::too_many_arguments,
-        reason = "the two domains' arrays, as the engine's solve_coupled takes them"
+        reason = "one argument per array of the two domains in the wire contract"
     )]
     pub fn new(
         vertices: &[f64],
@@ -202,13 +201,13 @@ impl MixedModel {
     }
 
     /// Set up one load case as a run the caller advances in steps. DOFs are
-    /// 6·vertex + component; `forces` holds forces and moments, 6 per
-    /// vertex. A rotation is fixed, prescribed or loaded on a shell or beam
-    /// node or a coupling reference point only. `preconditioner`: `"amg"`
-    /// (smoothed-aggregation multigrid), `"incomplete-cholesky"` (IC(0), the
-    /// engine's choice, with symmetric Gauss–Seidel if it cannot factor) or
-    /// `"gauss-seidel"`. The run stops on ‖f − K·u‖/‖f‖ ≤
-    /// `relative_tolerance`; its solution has all six DOFs per vertex.
+    /// 6·vertex + component; `forces` holds forces and moments, 6 per vertex. A
+    /// rotation is fixed, prescribed or loaded on a shell or beam node or a
+    /// coupling reference point only. `preconditioner`: `"amg"`
+    /// (smoothed-aggregation multigrid), `"incomplete-cholesky"` (IC(0), with
+    /// symmetric Gauss–Seidel if it cannot factor) or `"gauss-seidel"`. The run
+    /// stops on ‖f − K·u‖/‖f‖ ≤ `relative_tolerance`; its solution has all six
+    /// DOFs per vertex.
     ///
     /// # Errors
     /// Missing assembly, an unknown preconditioner, malformed couplings,

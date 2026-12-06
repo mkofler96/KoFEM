@@ -129,34 +129,4 @@ export const boundaryChecksMessages = defineMessages({
     pt: (node: number, dof: number, value: number) =>
       `O nó ${node} recebe um momento (GL ${dof} = ${value}), mas é um nó sólido sem grau de liberdade de rotação, então o momento seria perdido. Aplique o momento a uma face, ou acople a superfície a um ponto de referência e aplique-o ali.`,
   },
-  oneMaterialPerDomain: {
-    en: (domain: string, count: number, materials: string) =>
-      `coupled solve: this path supports only one ${domain} material, but the ${domain} domain spans ${count} distinct materials (${materials}). Assign a single material to the ${domain} domain.`,
-    de: (domain: string, count: number, materials: string) =>
-      `Gekoppelte Lösung: Dieser Pfad unterstützt nur einen Werkstoff für ${domain}, der Bereich ${domain} umfasst aber ${count} verschiedene Werkstoffe (${materials}). Weisen Sie dem Bereich ${domain} einen einzigen Werkstoff zu.`,
-    fr: (domain: string, count: number, materials: string) =>
-      `Calcul couplé : ce chemin n'accepte qu'un seul matériau ${domain}, mais le domaine ${domain} compte ${count} matériaux distincts (${materials}). Affectez un seul matériau au domaine ${domain}.`,
-    it: (domain: string, count: number, materials: string) =>
-      `Calcolo accoppiato: questo percorso supporta un solo materiale ${domain}, ma il dominio ${domain} comprende ${count} materiali distinti (${materials}). Assegna un unico materiale al dominio ${domain}.`,
-    es: (domain: string, count: number, materials: string) =>
-      `Cálculo acoplado: esta vía admite un solo material de ${domain}, pero el dominio de ${domain} abarca ${count} materiales distintos (${materials}). Asigna un único material al dominio de ${domain}.`,
-    pt: (domain: string, count: number, materials: string) =>
-      `Cálculo acoplado: este caminho aceita apenas um material de ${domain}, mas o domínio de ${domain} abrange ${count} materiais distintos (${materials}). Atribua um único material ao domínio de ${domain}.`,
-  },
-  domainSolid: {
-    en: "solid",
-    de: "Volumen",
-    fr: "volumique",
-    it: "solido",
-    es: "sólido",
-    pt: "sólido",
-  },
-  domainShell: {
-    en: "shell",
-    de: "Schale",
-    fr: "coque",
-    it: "guscio",
-    es: "lámina",
-    pt: "casca",
-  },
 });

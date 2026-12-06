@@ -4,7 +4,7 @@
 // Auto-shell: a body the user marked "Shell" has its thin walls idealised to a
 // mid-surface shell mesh. At mesh time this produces the stored mixed CTRIA3 +
 // CTETRA model; at solve time (an all-tet model whose Shell body was not yet
-// idealised) it builds the coupled or pure-shell engine inputs and maps the
+// idealised) it builds the coupled or pure-shell solve inputs and maps the
 // result back onto the original mesh. The mid-surface extraction itself lives
 // in shellize.ts.
 
@@ -22,7 +22,7 @@ import type {
   VolumeSolveModel,
 } from "../../workers/solverTypes.js";
 import type { ShellMesh } from "./contracts.js";
-import { coupledMaterials } from "../coupledMaterials.js";
+import { coupledDomainMaterials } from "../coupledMaterials.js";
 import { requireShellBodyMaterial, shellSections } from "../shellSections.js";
 import { buildReferenceCouplings, referencePointIds } from "../coupling.js";
 import {
@@ -518,13 +518,16 @@ export function mapCoupledStress(
 }
 
 // The coupled-assembler inputs of an auto-shell model, plus the mapping of the
-// engine's pool result back onto the original store mesh.
+// pool result back onto the original store mesh.
 export interface AutoCoupledSolve {
   mesh: {
     vertices: Float64Array;
     tets: Int32Array;
     triangles: Int32Array;
     thicknesses: Float64Array;
+    // 1-based indices into `mat.solid` per tet and `mat.shell` per facet.
+    attributes: Int32Array;
+    shell_attributes: Int32Array;
   };
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
@@ -543,7 +546,8 @@ export interface AutoCoupledSolve {
     von_mises_tris: Float64Array;
   }) => SolveFields;
   // The stress tensors per original element; apart from mapResult because the
-  // stored C++ results carry no tensors.
+  // stored reference results (web/tests/fixtures/engine-solves) carry no
+  // tensors.
   mapStress: (result: {
     stress_tets: Float64Array;
     stress_tris: ElementStress;
@@ -628,12 +632,13 @@ export function prepareAutoCoupledSolve(
     isRefPoint,
   );
   // A clamped or DRIVEN shell rim can sit next to the retained base solid; the
-  // proximity detector would otherwise couple the very nodes the user constrained
-  // (the engine refuses a constrained coupling-dependent node, #377/KOF-210). The
-  // BC wins, for a prescribed displacement exactly as for a clamp.
-  // The declared surface-to-point couplings ride on the same pool mapping as the
-  // BCs: a coupled node whose thin wall was idealised away resolves to the
-  // mid-surface node that replaced it, which is where its stiffness now lives.
+  // proximity detector would otherwise couple the very nodes the user
+  // constrained (a constrained coupling-dependent node has two constraints on
+  // one DOF, which the solve refuses, #377/KOF-210). The BC wins, for a
+  // prescribed displacement exactly as for a clamp. The declared
+  // surface-to-point couplings ride on the same pool mapping as the BCs: a
+  // coupled node whose thin wall was idealised away resolves to the mid-surface
+  // node that replaced it, which is where its stiffness now lives.
   const coupling = concatCouplings(
     dropCouplingsOnFixedNodes(model.coupling, [
       ...dirichlet.fixed_dofs,
@@ -669,26 +674,34 @@ export function prepareAutoCoupledSolve(
     return pool;
   });
 
-  // Solid bodies that actually contribute solid tets to the pool: the other
-  // bodies plus the shelled body when its thick base survived (only its thin walls
-  // became shells). A body that is ENTIRELY shelled contributes none, so it is not
-  // part of the solid domain and its material must not be validated as such — the
-  // wall-tet set (tet indices in tetElements order) tells them apart. They are
-  // assembled with the single `solid` (E, ν); coupledMaterials rejects the case
-  // where the solid domain spans more than one material (issue #376).
-  const solidBodyIds = [
-    ...new Set(
-      tetElements
-        .filter((_el, idx) => !wallTets.has(idx))
-        .map((el) => el.propertyId),
-    ),
-  ];
-
   log(
     `[auto-shell] body ${shells.shellBody}: ${shells.walls.length} thin walls → ${model.shellPool.length} shell nodes, ${model.tets.length / 4} solid tets, ${coupling.ref.length} couplings`,
   );
-  const matJson = JSON.stringify(
-    coupledMaterials(materials, properties, shells.shellBody, solidBodyIds),
+  // buildCoupledModel keeps every tet but the shelled body's wall tets, in
+  // order, and every facet is the shelled body's. A body that is entirely
+  // shelled contributes no tet, so its material is not part of the solid
+  // domain.
+  const tetBodies = tetElements
+    .filter(
+      (el, idx) => !(el.propertyId === shells.shellBody && wallTets.has(idx)),
+    )
+    .map((el) => el.propertyId);
+  const triangleBodies = Array.from(
+    { length: model.triangles.length / 3 },
+    () => shells.shellBody,
+  );
+  const { mat, solidAttributes, shellAttributes } = coupledDomainMaterials(
+    materials,
+    properties,
+    {
+      bodies: tetBodies,
+      describe: (index) => `auto-shell: solid tet ${index}`,
+    },
+    {
+      bodies: triangleBodies,
+      describe: (index) => `auto-shell: shell facet ${index}`,
+    },
+    "auto-shell",
   );
 
   return {
@@ -697,21 +710,14 @@ export function prepareAutoCoupledSolve(
       tets: Int32Array.from(model.tets),
       triangles: Int32Array.from(model.triangles),
       thicknesses: Float64Array.from(model.thicknesses),
+      attributes: Int32Array.from(solidAttributes),
+      shell_attributes: Int32Array.from(shellAttributes),
     },
     coupling: engineCoupling(coupling),
     bcs: engineCoupledBcs(dirichlet, nodalLoads),
-    matJson,
-    // buildCoupledModel keeps every tet but the shelled body's wall tets, in
-    // order, and every facet is the shelled body's.
-    tetBodies: tetElements
-      .filter(
-        (el, idx) => !(el.propertyId === shells.shellBody && wallTets.has(idx)),
-      )
-      .map((el) => el.propertyId),
-    triangleBodies: Array.from(
-      { length: model.triangles.length / 3 },
-      () => shells.shellBody,
-    ),
+    matJson: JSON.stringify(mat),
+    tetBodies,
+    triangleBodies,
     rotationalPool: [...model.shellPool, ...refPoolIndices],
     supports: supportOwners(constraints, model.pool.length / 3, poolOf),
     mapResult: (result) => ({
@@ -746,7 +752,7 @@ export function prepareAutoCoupledSolve(
   };
 }
 
-// ── Solve-time pure auto-shell (thin single body / all-shell → solve_shell) ───
+// ── Solve-time pure auto-shell (thin single body / all-shell → shell solve) ──
 
 export interface PureShellSolve {
   mesh: ShellMesh & { thicknesses: Float64Array };
@@ -770,14 +776,14 @@ export interface PureShellSolve {
 // A thin single body (or an assembly where EVERY body is marked Shell) has no
 // solid domain to couple to, so prepareAutoCoupledSolve bails. Idealise its
 // thin walls to a mid-surface shell mesh and solve it directly with the
-// engine's Kirchhoff shell solver — the auto counterpart of the explicit
-// CTRIA3 shell path. BCs, loads and results map onto the collapsed mid-surface
-// by nearest node, exactly as the coupled path maps the shelled body. Throws
-// when a solid body is present (prepareAutoCoupledSolve takes those, so the
-// Shell body touches none of them), when the model cannot be idealised, when
-// a body is marked Shell but carries no detectable thin wall — so the choice
-// is never silently ignored — and when the model has a tie, which the shell
-// solver cannot apply.
+// Kirchhoff shell solve — the auto counterpart of the explicit CTRIA3 shell
+// path. BCs, loads and results map onto the collapsed mid-surface by nearest
+// node, exactly as the coupled path maps the shelled body. Throws when a solid
+// body is present (prepareAutoCoupledSolve takes those, so the Shell body
+// touches none of them), when the model cannot be idealised, when a body is
+// marked Shell but carries no detectable thin wall — so the choice is never
+// silently ignored — and when the model has a tie, which the shell solver
+// cannot apply.
 export function preparePureShellSolve(
   payload: VolumeSolveModel,
   shellBodyIds: Set<number>,

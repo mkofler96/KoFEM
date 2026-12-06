@@ -88,7 +88,7 @@ pub trait Preconditioner {
     fn into_matrix(self: Box<Self>) -> CsrMatrix;
 }
 
-/// One symmetric Gauss–Seidel sweep, the engine's (MFEM `GSSmoother`) choice.
+/// One symmetric Gauss–Seidel sweep: a forward sweep, then a backward one.
 pub struct SymmetricGaussSeidel {
     matrix: CsrMatrix,
 }

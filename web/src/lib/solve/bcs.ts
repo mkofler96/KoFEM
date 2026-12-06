@@ -22,15 +22,15 @@ import {
 import { prescribedValueOf } from "./messageDefaults.js";
 import type { BeamEndFace } from "./beams.js";
 
-// solve_shell's essential BCs. `fixed_*` always mean u = 0; a driven DOF is a
-// `prescribed_dofs` entry (inhomogeneous essential BC, KOF-210).
+// The shell solve's essential BCs. `fixed_*` always mean u = 0; a driven DOF is
+// a `prescribed_dofs` entry (inhomogeneous essential BC, KOF-210).
 export interface ShellDirichlet {
   fixed_vertices: number[];
   fixed_dofs: { vertex: number; dofs: number[] }[];
   prescribed_dofs: { vertex: number; dof: number; value: number }[];
 }
 
-// solve_coupled's essential BCs, as flat DOF indices 6·pool+dof.
+// The coupled solve's essential BCs, as flat DOF indices 6·pool+dof.
 export interface CoupledDirichlet {
   fixed_dofs: number[];
   prescribed_dofs: number[];
@@ -121,11 +121,12 @@ function fixedAndPrescribedError(nodeId: number, dof: number, value: number) {
 // take their rotational clamp from the all-three-translations rule below, and
 // a solid node has no rotational DOF to restrain.
 //
-// A non-zero prescribed value leaves through `prescribed_dofs`/`prescribed_vals`
-// (the coupled engine's inhomogeneous essential BCs), never through fixed_dofs,
-// which always mean u = 0 (KOF-210). A driven node is NOT given the
-// all-translations-clamped rotational treatment: a face pulled to a displacement
-// is not thereby built in, and clamping its rotations would over-stiffen it.
+// A non-zero prescribed value leaves through
+// `prescribed_dofs`/`prescribed_vals` (the coupled solve's inhomogeneous
+// essential BCs), never through fixed_dofs, which always mean u = 0 (KOF-210).
+// A driven node is NOT given the all-translations-clamped rotational treatment:
+// a face pulled to a displacement is not thereby built in, and clamping its
+// rotations would over-stiffen it.
 export function coupledFixedDofs(
   constraints: Constraint[],
   poolOf: (nodeId: number) => number,
@@ -285,7 +286,7 @@ export function solidFacesOutward(
   }));
 }
 
-// Fold coupled-form (6·vertex+dof) essential BCs into solve_shell's form: a
+// Fold coupled-form (6·vertex+dof) essential BCs into the shell solve's form: a
 // vertex with all six DOFs fixed → fixed_vertices, partial → fixed_dofs, and
 // driven DOFs kept separate as prescribed_dofs (KOF-210).
 export function coupledToShellDirichlet(
@@ -304,10 +305,10 @@ export function coupledToShellDirichlet(
   };
 }
 
-// Fold coupled-form (6·vertex+dof) loads into solve_shell's point_loads: the
-// three force components per vertex, summed, and the three moment components
-// where there are any — every shell vertex carries rotations, so a nodal
-// moment is applied, not dropped (KOF-411).
+// Fold coupled-form (6·vertex+dof) loads into the shell solve's point_loads:
+// the three force components per vertex, summed, and the three moment
+// components where there are any — every shell vertex carries rotations, so a
+// nodal moment is applied, not dropped (KOF-411).
 export function coupledToShellPointLoads(
   load_dofs: number[],
   load_vals: number[],
@@ -339,8 +340,7 @@ export function coupledToShellPointLoads(
 }
 
 // Surface-load faces are node-id lists from the store; remap each to the
-// engine's vertex indices so the solid engine's boundary-element matcher finds
-// them.
+// solve's vertex indices so the solid solve's boundary-face matcher finds them.
 export function surfaceLoadsToVertices(
   surfaceLoads: SurfaceLoad[] | undefined,
   vid: VertexIndexer,

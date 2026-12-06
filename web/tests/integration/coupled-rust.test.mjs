@@ -56,6 +56,7 @@ import {
 import { shellJunction } from "../fixtures/shell-junction.mjs";
 import { meshStep } from "../../../examples/shell-coupling/lib.mjs";
 import { loadEngine, loadFem } from "../support/wasm.mjs";
+import { recordedAutoCoupledArgs } from "../support/recorded-auto-coupled.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -80,9 +81,10 @@ const solveInRust = (args, preconditioner = "amg") =>
 
 // Solve one argument set with C++ and with Rust. The engine returns a solve
 // it could not do as { error }; a Rust solve that throws is recorded the same
-// way, for "Rust solves the model" to report.
-async function solveBoth(args, preconditioner = "amg") {
-  const cpp = solveInCpp(args);
+// way, for "Rust solves the model" to report. `engineArgs` are the same
+// model in the form its C++ result was recorded in, where that differs.
+async function solveBoth(args, preconditioner = "amg", engineArgs = args) {
+  const cpp = solveInCpp(engineArgs);
   const rust = await solveInRust(args, preconditioner).catch((error) => ({
     error: String(error),
   }));
@@ -765,7 +767,7 @@ describe("fin_two_parts.step, the fin marked Shell", () => {
       // Without the idealisation there is nothing to solve; "the solve-time
       // idealisation applies" reports it.
       if (auto === null) return;
-      both = await solveBoth(auto);
+      both = await solveBoth(auto, "amg", recordedAutoCoupledArgs(auto));
     });
 
     test("the solve-time idealisation applies", () => {

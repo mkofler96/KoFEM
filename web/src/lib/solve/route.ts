@@ -149,8 +149,8 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
     if (tieRefusal !== null) throw new Error(tieRefusal);
     return { path: "shell" };
   }
-  // An all-solid model that declares a surface-to-point coupling still needs the
-  // coupled assembler — solve_linear_elastic has no notion of an RBE2/RBE3
+  // An all-solid model that declares a surface-to-point coupling still needs
+  // the coupled assembler — the plain solid solve has no notion of an RBE2/RBE3
   // constraint, and the reference point is not even a node it could carry.
   if (nCouplings > 0) {
     // The Rust solve takes these on tetrahedral meshes only.
@@ -235,8 +235,8 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   // No optimizer applies a temperature change (KOF-449).
   if (payload.temperature) throw new Error(temperatureRefusal("optimization"));
 
-  // No optimizer applies a tie (C++ or Rust, any design domain): a tied
-  // assembly would be optimized as separate parts.
+  // No optimizer applies a tie (any design domain): a tied assembly would be
+  // optimized as separate parts.
   const tieRefusal = topOptTieRefusal(payload.tieGroups);
   if (tieRefusal !== null) throw new Error(tieRefusal);
 

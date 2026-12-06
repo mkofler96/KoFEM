@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The 2D path against closed-form elasticity (KOF-520). This path has no C++
-//! reference, so these cases are its record:
+//! The 2D path against closed-form elasticity (KOF-520). These cases are its
+//! record:
 //!
 //! * Kirsch: an infinite plate with a circular hole of radius a under remote
 //!   tension S, plane stress. The model is the quarter annulus a ≤ r ≤ 10a

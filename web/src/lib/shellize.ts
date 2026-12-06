@@ -5,7 +5,7 @@
 // the body the user marked Shell, collapse them to a Kirchhoff shell
 // mid-surface (per-wall thickness), keep the other bodies as solid tets, and
 // build the inputs for the coupled solve — the Rust mixed solve
-// (lib/solve/coupledRust.ts), with the engine's solve_coupled as its oracle.
+// (lib/solve/coupledRust.ts).
 //
 // The geometry runs in Rust (crates/kofem-shellize, through the kofem-wasm
 // module; KOF-297). This file only converts between the app's arrays and that

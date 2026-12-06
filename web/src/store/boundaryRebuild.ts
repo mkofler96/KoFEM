@@ -75,9 +75,9 @@ export function rebuildConstraints(
 }
 
 // Local vertex indices of each boundary face of a solid element, in the node
-// ordering used by the .inp/fixture meshes and the solver's elements (CHEXA /
-// MFEM vertex order). Matching is by vertex set, so
-// only the grouping matters, not the winding.
+// ordering used by the .inp/fixture meshes and the solver's elements (CHEXA
+// vertex order). Matching is by vertex set, so only the grouping matters, not
+// the winding.
 export const TET_FACE_INDICES = [
   [0, 1, 2],
   [0, 1, 3],

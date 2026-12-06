@@ -5,7 +5,6 @@
 //! weighting over element centroids — Sigmund's filter in the form of
 //! Andreassen et al. (2011), "Efficient topology optimization in MATLAB using
 //! 88 lines of code", Struct. Multidisc. Optim. 43:1–16 (their H and Hs).
-//! Port of the C++ engine's `topology_filter.cpp`.
 //!
 //! One symmetric weight matrix `H_ei = max(0, r_min − ‖x_e − x_i‖)` backs two
 //! modes:

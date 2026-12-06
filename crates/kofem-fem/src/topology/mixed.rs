@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! SIMP on the shell and coupled shell/solid design domains: Kirchhoff shell
-//! facets and, for a coupled model, linear tets over the same node pool,
-//! joined by couplings. Port of the C++ engine's `topology_shell.cpp`.
+//! facets and, for a coupled model, linear tets over the same node pool, joined
+//! by couplings.
 //!
 //! One density field spans the whole design domain, tets first, then facets.
 //! The couplings are not design variables: they are eliminated by the
@@ -44,11 +44,10 @@ pub struct MixedSolver {
 }
 
 impl Default for MixedSolver {
-    /// IC(0) at 1e-5, the engine's shell SIMP solve
-    /// (`ShellTopOptConfig::cg_rtol`): as void regions form, the conditioning
-    /// of a thin-wall system worsens until a tighter target runs the CG budget
-    /// out mid-run (KOF-245), while the sensitivities, quadratic in u, stay
-    /// accurate to about the tolerance.
+    /// IC(0) at 1e-5: as void regions form, the conditioning of a thin-wall
+    /// system worsens until a tighter target runs the CG budget out mid-run
+    /// (KOF-245), while the sensitivities, quadratic in u, stay accurate to
+    /// about the tolerance.
     fn default() -> Self {
         Self {
             preconditioner: MixedPreconditioner::IncompleteCholesky,

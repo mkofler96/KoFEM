@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The topology-optimization benchmarks of the C++ engine's validation suites
-//! (`engine/tests/topology_*_validation.cpp`), as Rust fixtures: a clamped
-//! cantilever, the MBB half-beam and the L-bracket, each a slab of Kuhn tets.
+//! The topology-optimization benchmarks as Rust fixtures: a clamped cantilever,
+//! the MBB half-beam and the L-bracket, each a slab of Kuhn tets.
 
 #![allow(
     dead_code,
