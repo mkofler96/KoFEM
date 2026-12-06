@@ -543,6 +543,72 @@ fn seam_and_tie_couplings() {
     explicit_model_rebuilds_shell_solid_couplings(&model);
 }
 
+/// A block with a 2 mm wall standing on it (both body 1, the wall shelled)
+/// and a body 3 lid over the wall's top edge, either `touching` it (the
+/// mesh joins them) or 0.5 mm clear of it (separate parts).
+fn wall_under_lid(touching: bool) -> kofem_shellize::CoupledModel {
+    let lid = if touching { 40.0 } else { 40.5 };
+    let mesh = boxes(&[
+        BoxSpec {
+            min: [0.0, 0.0, 0.0],
+            max: [40.0, 20.0, 10.0],
+            cells: [40, 4, 2],
+            body: 1,
+            face_base: 0,
+        },
+        BoxSpec {
+            min: [19.0, 0.0, 10.0],
+            max: [21.0, 20.0, 40.0],
+            cells: [2, 4, 6],
+            body: 1,
+            face_base: 10,
+        },
+        BoxSpec {
+            min: [0.0, 0.0, lid],
+            max: [40.0, 20.0, lid + 4.0],
+            cells: [40, 4, 2],
+            body: 3,
+            face_base: 20,
+        },
+    ]);
+    let shells = extract(&mesh, 5.0, Some(vec![1]));
+    assert_eq!(shells.shell_body, Some(1));
+    let wall_tets = shell_wall_tets(&mesh, &shells, 1.0).expect("grid");
+    let model = build_coupled_model(&mesh, &shells, &wall_tets, &CouplingOptions::default())
+        .expect("model");
+    model.coupling.validate().expect("well-formed");
+    model
+}
+
+/// Whether any coupling of `model` involves a node of a body-3 tet.
+fn couples_to_lid(model: &kofem_shellize::CoupledModel) -> bool {
+    let lid: HashSet<usize> = model
+        .tets
+        .iter()
+        .zip(&model.tet_body)
+        .filter(|&(_, &body)| body == 3)
+        .flat_map(|(tet, _)| tet.iter().copied())
+        .collect();
+    (0..model.coupling.len()).any(|k| {
+        lid.contains(&model.coupling.reference[k])
+            || model
+                .coupling
+                .partners(k)
+                .iter()
+                .any(|node| lid.contains(node))
+    })
+}
+
+/// A wall joins the material the mesh joined it to: its own body's solid
+/// and a part meshed onto it. A separate part beside its edge is not joined
+/// by being near — that takes a declared tie — so a wall does not bond to
+/// a part whose shared interface was opened.
+#[test]
+fn a_wall_seam_joins_only_the_material_it_was_meshed_to() {
+    assert!(couples_to_lid(&wall_under_lid(true)), "meshed-on lid");
+    assert!(!couples_to_lid(&wall_under_lid(false)), "separate lid");
+}
+
 /// A tie surface picked partly on a wall that becomes a shell: the vertices
 /// left with no solid pool node are counted on the tie's report, not dropped
 /// silently, and the rest of the tie still couples.

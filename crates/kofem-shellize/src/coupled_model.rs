@@ -90,7 +90,9 @@ struct DomainCouplingOptions {
 /// the seam must not target them), then the physical footprint on
 /// through-thickness sections, then the seam tie of the remaining shell nodes
 /// on the retained solid. The seam is continuous material, so it uses the
-/// relaxed MPC; a tie across a clearance stays distributing.
+/// relaxed MPC; a tie across a clearance stays distributing. `seam_partners`
+/// are the solid nodes a seam may reach: the seam is found on, and tied to,
+/// the boundary they span.
 #[allow(
     clippy::too_many_arguments,
     reason = "mirrors the stage's inputs one to one; bundling them would only rename them"
@@ -101,7 +103,7 @@ fn domain_couplings(
     triangles: &[[usize; 3]],
     thicknesses: &[f64],
     seam_candidates: &[usize],
-    solid_pool_indices: &[usize],
+    seam_partners: &[usize],
     ties: &[PoolTie],
     options: &DomainCouplingOptions,
 ) -> Result<(CouplingSet, Vec<TieCouplingReport>), ShellizeError> {
@@ -113,10 +115,15 @@ fn domain_couplings(
     let tolerance = options
         .seam_tolerance
         .unwrap_or_else(|| seam_tolerance(max_of(thicknesses).unwrap_or(0.0), median_edge));
-    let seam = seam_shell_nodes(&point, seam_candidates, &tet_mesh_boundary(tets), tolerance)?;
+    let reachable: HashSet<usize> = seam_partners.iter().copied().collect();
+    let seam_boundary: Vec<[usize; 3]> = tet_mesh_boundary(tets)
+        .into_iter()
+        .filter(|face| face.iter().all(|node| reachable.contains(node)))
+        .collect();
+    let seam = seam_shell_nodes(&point, seam_candidates, &seam_boundary, tolerance)?;
     let footprint =
         shell_footprint_couplings(pool, tets, triangles, thicknesses, &solid_refs, tolerance)?;
-    let partners: Vec<usize> = solid_pool_indices
+    let partners: Vec<usize> = seam_partners
         .iter()
         .copied()
         .filter(|node| !solid_refs.contains(node))
@@ -144,6 +151,12 @@ fn domain_couplings(
 /// Assemble the coupled pool (solid nodes, then shell nodes, then reference
 /// points), remap the solid tets — every tet except the shelled body's
 /// `wall_tets` — and the shell facets onto it, and tie the domains.
+///
+/// A wall's seam reaches only the solid nodes the mesh joined its body to:
+/// the nodes of the shelled body's tets, wall tets included, so its own
+/// retained solid and any part meshed onto it. A separate part near a wall's
+/// edge — one whose shared interface was opened, say — joins only through a
+/// declared tie.
 ///
 /// # Errors
 /// A malformed coupling input or a footprint/tie conflict.
@@ -209,7 +222,16 @@ pub fn build_coupled_model(
         .iter()
         .map(|tri| tri.map(|node| shell_pool[node]))
         .collect();
-    let solid_pool_indices: Vec<usize> = solid_pool.iter().map(|&(_, index)| index).collect();
+    let seam_partners: Vec<usize> = unique_in_order(
+        mesh.tets
+            .iter()
+            .zip(&mesh.body)
+            .filter(|&(_, &body)| Some(body) == shells.shell_body)
+            .flat_map(|(tet, _)| tet.iter().copied()),
+    )
+    .into_iter()
+    .filter_map(|vertex| solid_index.get(&vertex).copied())
+    .collect();
 
     let (coupling, tie_reports) = domain_couplings(
         &pool,
@@ -217,7 +239,7 @@ pub fn build_coupled_model(
         &triangles,
         &shells.thicknesses,
         &shell_pool,
-        &solid_pool_indices,
+        &seam_partners,
         &ties_to_pool(&options.ties, |vertex| solid_index.get(&vertex).copied()),
         &DomainCouplingOptions {
             seam_tolerance: options.seam_tolerance,
