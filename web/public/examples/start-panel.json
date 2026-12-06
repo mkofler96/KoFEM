@@ -29,6 +29,10 @@
           "name": "Cantilever Beam under Tip Load"
         },
         {
+          "id": "bimetallic-strip",
+          "name": "Bimetallic Strip under a Temperature Change"
+        },
+        {
           "id": "beam-torsion",
           "name": "Square Beam under Torsion"
         },

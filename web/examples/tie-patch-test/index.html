@@ -821,6 +821,7 @@
             <li><a href="/examples/axial-bar/">Axial bar in tension</a></li>
             <li><a href="/examples/surface-pressure/">Bar under end pressure</a></li>
             <li><a href="/examples/cantilever-beam/">Cantilever beam under tip load</a></li>
+            <li><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></li>
             <li><a href="/examples/beam-torsion/">Square beam under torsion</a></li>
             <li><a href="/examples/shaft-torsion/">Hollow shaft under torsion</a></li>
             <li><a href="/examples/plate-with-hole/">Plate with a hole</a></li>
@@ -902,6 +903,7 @@
             <li><a href="/examples/axial-bar/">Axial bar in tension</a></li>
             <li><a href="/examples/surface-pressure/">Bar under end pressure</a></li>
             <li><a href="/examples/cantilever-beam/">Cantilever beam under tip load</a></li>
+            <li><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></li>
             <li><a href="/examples/beam-torsion/">Square beam under torsion</a></li>
             <li><a href="/examples/shaft-torsion/">Hollow shaft under torsion</a></li>
             <li><a href="/examples/plate-with-hole/">Plate with a hole</a></li>
@@ -1019,7 +1021,7 @@
       
       <div class="table-wrap">
         <table class="spec inputs">
-            <tr><th scope="row"><math><mi>L</mi><mo>₁</mo><mo>,</mo><mi>L</mi><mo>₂</mo></math></th><td>40, 60&nbsp;mm</td></tr>
+            <tr><th scope="row"><math><msub><mi>L</mi><mrow><mi mathvariant="normal">1</mi></mrow></msub><mo>,</mo><msub><mi>L</mi><mrow><mi mathvariant="normal">2</mi></mrow></msub></math></th><td>40, 60&nbsp;mm</td></tr>
             <tr><th scope="row"><math><mi>g</mi><mi>a</mi><mi>p</mi></math></th><td>1&nbsp;mm</td></tr>
             <tr><th scope="row"><math><mi>W</mi><mo>×</mo><mi>H</mi></math></th><td>40 × 40&nbsp;mm</td></tr>
             <tr><th scope="row"><math><mi>E</mi></math></th><td>210&nbsp;GPa</td></tr>
@@ -1056,7 +1058,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 10 mm maximum element size: 742 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>276 nodes, 828 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-89dd4e76c970); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-8aa0e3c7a8a6); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
         </table>
       </div>
         <p>The two blocks are separate solids in one STEP file. Netgen meshes

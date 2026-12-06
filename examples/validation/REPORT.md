@@ -16,6 +16,7 @@ cd web && bun run validate:report
 | Axial bar in tension | tip extension δ | 0.47380 mm | δ = P·L / (E·A) | -0.50% | 2% | ✅ |
 | Bar under end pressure | tip displacement u | -4.7380e-3 mm | u = −p·L / E | -0.50% | 2% | ✅ |
 | Cantilever beam under tip load | tip deflection δ | -1.9040 mm | −P·L³ / (3·E·I) | -0.04% | 1% | ✅ |
+| Bimetallic strip under a temperature change | tip deflection δ | -2.9391 mm | −κ·L² / 2 | +0.85% | 2% | ✅ |
 | Square beam under torsion | angle of twist θ | 8.8561e-4 rad | θ = T·L / (G·K) | +0.74% | 5% | ✅ |
 | Plate with a hole | stress-concentration factor Kt | 3.2029 | Howland's Kt for 2a/W = 0.2 | +2.00% | 3% | ✅ |
 | Plate with a hole (shells) | stress-concentration factor Kt | 3.1330 | Howland's Kt for 2a/W = 0.2 | -0.22% | 8% | ✅ |
