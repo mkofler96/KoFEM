@@ -31,6 +31,8 @@ import type { PlaneBasis, PlaneBasisMesh } from "./planeBasis";
 import { removedInterfaceIds, type BodyInterface } from "./interfaces";
 import { splitRemovedInterfaces } from "./interfaceSplit";
 import { loadFemModule } from "./femModule";
+import { sharedFacesOf, type BeamBody } from "./beamBodies";
+import { beamMessages } from "../i18n/messages/beams";
 
 // The Mesh settings as typed (the global max and min, each region's own max
 // and the face sizes), validated into sizes a mesh request takes. Throws with
@@ -122,6 +124,11 @@ export async function runVolumeMesh(
     .filter((p) => isCadBody(p) && p.suppressed)
     .map((p) => p.id);
   const removed = removedInterfaceIds(interfaces);
+  // Only a model with Beam bodies waits for their sections: without one, the
+  // mesh request goes out at once, as before.
+  const beamBodies = properties.some(isBeamBody)
+    ? await meshBeamBodiesFirst(input, new Set(suppressedBodyIds))
+    : [];
   const request = sendToWorker<
     | {
         nodes: Node[];
@@ -157,6 +164,7 @@ export async function runVolumeMesh(
       .map((p) => p.id),
     suppressedBodyIds,
     properties,
+    beamBodies,
   });
   const reply = await request.catch((err: unknown) => {
     if (!(err instanceof WorkerResetError)) resetWorker();
@@ -176,6 +184,42 @@ export async function runVolumeMesh(
       removedInterfaceIds: removed,
     },
   };
+}
+
+const isBeamBody = (p: Property): boolean =>
+  isCadBody(p) && p.discretization === "beam" && !p.suppressed;
+
+// The Beam bodies' axes and section meshes (KOF-552), found before Netgen
+// meshes the shape: the section meshes run Netgen too, so the worker is reset
+// after them, as after a mesh. Each axis is split at its body's size.
+async function meshBeamBodiesFirst(
+  input: VolumeMeshInput,
+  suppressed: ReadonlySet<number>,
+): Promise<{ body: number; beam: BeamBody; maxSize: number }[]> {
+  const { properties, interfaces, sizes } = input;
+  const beams = properties.filter(isBeamBody);
+  // Unknown interfaces (an analysis saved before CAD face ids) cannot show
+  // which faces a beam shares: the joint would be a guess.
+  if (interfaces === null) throw new Error(tr(beamMessages).interfacesUnknown);
+  const request = sendToWorker<{ beams: [number, BeamBody][] }>("beam_bodies", {
+    bytes: input.stepBytes,
+    format: input.geometryFormat,
+    bodies: beams.map((p) => ({
+      body: p.id,
+      sharedFaces: sharedFacesOf(p.id, interfaces, suppressed),
+    })),
+  });
+  const reply = await request.catch((err: unknown) => {
+    if (!(err instanceof WorkerResetError)) resetWorker();
+    throw err;
+  });
+  resetWorker();
+  // A region without a size of its own meshes at the global size, as in
+  // the solids' size table (solidMaxSizes).
+  return reply.beams.map(([body, beam]) => {
+    const own = sizes.regions[body];
+    return { body, beam, maxSize: own === undefined ? sizes.max : own };
+  });
 }
 
 export interface PlaneMeshInput {

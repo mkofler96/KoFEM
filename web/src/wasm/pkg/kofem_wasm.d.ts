@@ -187,6 +187,49 @@ export interface PlaneBasisArrays {
   depth: number | null
 }
 
+/** Why {@link KofemModule.beam_region} refused a body (engine/cpp/beam_region.h). */
+export type BeamRegionReason =
+  | "no_end_faces"
+  | "ends_not_parallel"
+  | "section_changes"
+  | "side_curved"
+  | "end_split"
+  | "not_slender"
+
+/** Result of {@link KofemModule.beam_region}: a straight prism's axis, end
+ *  faces and section, or the reason the body is none. Face ids are the 1-based
+ *  CAD face ids of tessellate_step's triangleFaceIds. */
+export type BeamRegionResult =
+  | {
+      recognised: true
+      body: number
+      /** The end face where the axis starts; the lower id of the two. */
+      startFace: number
+      endFace: number
+      /** The centroids of startFace and endFace (mm). */
+      start: [number, number, number]
+      end: [number, number, number]
+      /** Unit direction from start to end. */
+      direction: [number, number, number]
+      length: number
+      /** The planar face plane_basis meshes as the section (startFace). */
+      sectionFace: number
+      sectionArea: number
+      /** The section's largest dimension (mm). */
+      sectionSize: number
+      /** length / sectionSize, at least 1. */
+      slenderness: number
+    }
+  | {
+      recognised: false
+      body: number
+      reason: BeamRegionReason
+      /** The reason in a sentence the app can show, naming the faces. */
+      message: string
+      endFaces: number[]
+      face: number | null
+    }
+
 /** Runtime interface of the initialised Emscripten/Embind module. */
 export interface KofemModule {
   /** Decode the heap pointer Emscripten throws for an uncaught C++ exception
@@ -247,6 +290,10 @@ export interface KofemModule {
   /** The 2D domain of one or more bodies in one plane and its triangle mesh
    *  (engine/cpp/plane_basis.h). */
   plane_basis(opts_json: string): PlaneBasisArrays
+  /** Whether body `body` (1-based) of the cached shape is a straight prism,
+   *  and its axis, end faces and section (engine/cpp/beam_region.h). Throws
+   *  when no shape is cached or the body does not exist. */
+  beam_region(body: number): BeamRegionResult
   /** Type, area and normal or axis of every CAD face of the shape
    *  tessellate_step cached. Throws when no shape is cached. */
   cad_face_properties(): CadFacePropertyArrays

@@ -211,6 +211,10 @@ function loadedFaces(
   elements: Element[],
   loadable: ReadonlySet<string>,
 ): number[][] {
+  // A beam's end face is its end node alone (loadableFaceKeys, KOF-550): a
+  // pick on a Beam body's free end face carries over to that node (KOF-552).
+  if (face.nodeIds.length === 1 && loadable.has(faceKey(face.nodeIds)))
+    return [[face.nodeIds[0]]];
   const nodeSet = new Set(face.nodeIds);
   const seen = new Set<string>();
   const faces: number[][] = [];

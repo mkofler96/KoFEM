@@ -56,6 +56,9 @@ export function packElements(
   const shellOrder: number[] = [];
   let tetNodes = 4;
   elements.forEach((element, e) => {
+    // A beam's stress lies on its section, not on a volume of its own: it
+    // takes no share of the solid's volume (KOF-552).
+    if (element.type === "CBEAM") return;
     const at = element.nodeIds.map((id) => {
       const i = index.get(id);
       if (i === undefined)

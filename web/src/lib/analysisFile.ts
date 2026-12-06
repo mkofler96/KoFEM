@@ -3,6 +3,7 @@
 
 import { isMaterialLaw, type MaterialLaw } from "./materialLaw";
 import type { PlaneMesh } from "../store/geometrySlice";
+import type { BeamBody } from "./beamBodies";
 import type { PlaneResult } from "./planeResult";
 import type { PlaneIdealisation } from "./solve/planeRust";
 import { isPlaneDiscretization } from "./planeModel";
@@ -256,6 +257,8 @@ function vtkCellType(type: ElementType, nNodes: number): number {
       return 5; // VTK_TRIANGLE — 3-node Kirchhoff shell facet
     case "CPLANE3":
       return 5; // VTK_TRIANGLE — 3-node triangle of a 2D model
+    case "CBEAM":
+      return 3; // VTK_LINE — 2-node beam element on a Beam body's axis
     default:
       throw new Error(
         `Cannot serialize analysis: unknown element type "${type}"`,
@@ -617,7 +620,13 @@ const VIEW_REPRS = ["geometry", "surface", "volume", "wireframe"] as const;
 function savedViewRepr(saved: KofemFieldDataV1["viewRepr"]): ViewRepr {
   return saved === "volume" ? "surface" : saved;
 }
-const ELEMENT_TYPES: ElementType[] = ["CTETRA", "CHEXA", "CTRIA3", "CPLANE3"];
+const ELEMENT_TYPES: ElementType[] = [
+  "CTETRA",
+  "CHEXA",
+  "CTRIA3",
+  "CPLANE3",
+  "CBEAM",
+];
 
 function dataArrayContent(xml: string, name: string): string {
   const match = xml.match(
@@ -793,6 +802,32 @@ function checkPlaneMesh(value: unknown, properties: Property[]): void {
   }
 }
 
+// A Beam body's axis and section mesh (KOF-552): whole points and triangles
+// over its vertices, or the solve would measure some other section.
+function checkBeamBody(property: Property): void {
+  const beam = property.beamBody as Partial<BeamBody>;
+  const vertices = beam.sectionVertices;
+  const triangles = beam.sectionTriangles;
+  const count = Array.isArray(vertices) ? vertices.length / 3 : 0;
+  const valid =
+    isPositiveId(beam.startFace) &&
+    isPositiveId(beam.endFace) &&
+    isVec3(beam.start) &&
+    isVec3(beam.end) &&
+    isVec3(beam.direction) &&
+    isPositive(beam.length) &&
+    isPositive(beam.sectionSize) &&
+    Array.isArray(vertices) &&
+    Number.isInteger(count) &&
+    count >= 3 &&
+    vertices.every((c) => typeof c === "number" && Number.isFinite(c)) &&
+    Array.isArray(triangles) &&
+    triangles.length > 0 &&
+    triangles.length % 3 === 0 &&
+    triangles.every((v) => Number.isInteger(v) && v >= 0 && v < count);
+  if (!valid) throw new Error(tr(fileRefusalMessages).beamBody(property.id));
+}
+
 function checkPlaneResult(value: unknown): void {
   const idealisation = (value as { idealisation?: unknown } | null)
     ?.idealisation;
@@ -954,6 +989,8 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
       throw new Error(refuse.unknownElementType(String(t)));
   if (meta.planeMesh !== undefined)
     checkPlaneMesh(meta.planeMesh, meta.properties as Property[]);
+  for (const property of meta.properties as Property[])
+    if (property.beamBody !== undefined) checkBeamBody(property);
   if (meta.planeResult !== undefined) checkPlaneResult(meta.planeResult);
 
   return meta as unknown as KofemFieldDataV1;

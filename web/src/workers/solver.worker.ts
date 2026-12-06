@@ -40,6 +40,8 @@ import {
   type RemoveFacesPayload,
   type VolumeMeshPayload,
   type PlaneBasisPayload,
+  type BeamCheckPayload,
+  type BeamBodiesPayload,
   type PlaneSolvePayload,
   type SolveModel,
   type SolvePayload,
@@ -132,6 +134,11 @@ import {
 import { elementOrderOf } from "../lib/solve/messageDefaults.js";
 import { decodeCadFaceProperties } from "../lib/cadFaceProperties.js";
 import { meshPlaneBasisBodies } from "../lib/planeBasis.js";
+import {
+  checkBeamBody,
+  meshBeamBodies,
+  withBeamModel,
+} from "../lib/beamBodies.js";
 import { planeSolveResult, type PlaneResult } from "../lib/planeResult.js";
 import { useLocaleStore } from "../i18n/useLocale";
 import { loadLocale } from "../i18n/loadLocale";
@@ -530,6 +537,40 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
   );
   flushCoverage();
   self.postMessage({ id, ok: true, ...stored });
+}
+
+// ── beam_bodies ───────────────────────────────────────────────────────────────
+
+// Whether a body can be a Beam (KOF-552), for the Geometry panel when the
+// user picks the element type. beam_region runs no Netgen, so the worker
+// needs no reset.
+function handleBeamCheck(id: number, payload: BeamCheckPayload) {
+  loadGeometryOnce(payload.bytes, payload.format);
+  const check = checkBeamBody(m(), payload.body, payload.sharedFaces);
+  self.postMessage({ id, ok: true, check });
+}
+
+// The Beam bodies' axes and section meshes, before the volume mesh. The
+// section meshes run Netgen, so the caller resets the worker afterwards, as
+// after a mesh (lib/volumeMesh runVolumeMesh).
+function handleBeamBodies(id: number, payload: BeamBodiesPayload) {
+  loadGeometryOnce(payload.bytes, payload.format);
+  const beams = inStage("meshing", () => meshBeamBodies(m(), payload.bodies));
+  m().free_geometry_cache();
+  geometryLoaded = false;
+  flushCoverage();
+  self.postMessage({ id, ok: true, beams: [...beams] });
+}
+
+function loadGeometryOnce(bytes: Uint8Array, format: string): void {
+  if (geometryLoaded) return;
+  inStage("geometry_reload", () =>
+    m().tessellate_step(
+      bytes,
+      JSON.stringify({ ...TESSELLATION_OPTIONS, format }),
+    ),
+  );
+  geometryLoaded = true;
 }
 
 // ── plane_basis ───────────────────────────────────────────────────────────────
@@ -957,10 +998,11 @@ function rigidBodyCheck(model: SolveModel): string | null {
     case "volume": {
       // The builders' progress lines are the solve's to report, not the check's.
       const quiet: SolveLog = () => undefined;
+      const beams = withBeamModel(model);
       return unheldBodiesMessage(
         { freeRigidMotions },
-        routedRigidBodyInput(model, routeVolume(model), quiet),
-        model.properties,
+        routedRigidBodyInput(beams, routeVolume(beams), quiet),
+        beams.properties,
       );
     }
     default:
@@ -982,7 +1024,10 @@ async function handleSolve(id: number, payload: SolvePayload) {
   }
 }
 
-async function handleVolumeSolve(id: number, payload: VolumeSolvePayload) {
+async function handleVolumeSolve(id: number, given: VolumeSolvePayload) {
+  // Beam bodies' sections and joints (KOF-552) come from the Rust module,
+  // here in the worker that loads it.
+  const payload = withBeamModel(given);
   const route = routeVolume(payload);
   solvePreconditioner(
     requestedSolver(payload),
@@ -1204,6 +1249,12 @@ function dispatchRequest({
       return null;
     case "plane_basis":
       handlePlaneBasis(id, payload as PlaneBasisPayload);
+      return null;
+    case "beam_check":
+      handleBeamCheck(id, payload as BeamCheckPayload);
+      return null;
+    case "beam_bodies":
+      handleBeamBodies(id, payload as BeamBodiesPayload);
       return null;
     case "solve":
       return inStageAsync("solving", () =>

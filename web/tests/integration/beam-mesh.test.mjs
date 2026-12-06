@@ -1,0 +1,254 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Beam bodies through the app's mesh and solve (KOF-552): the angle bracket
+// split as examples/simulations/winkel.mjs's junction-regions splits it, both
+// arms set to Beam, the corner solid. The engine finds each arm's axis and
+// meshes its end face as the section (meshBeamBodies), Netgen meshes the
+// shape, storedMesh keeps the corner's tetrahedra and puts beam elements on
+// the arms' axes, and the coupled solve joins each arm to the corner's face.
+// The top must move as the all-solid bracket's does: the dataset's
+// fillet-refinement result, quadratic tetrahedra refined on the fillet.
+
+import { beforeAll, describe, expect, test } from "bun:test";
+import winkel from "../../../examples/simulations/winkel.mjs";
+import {
+  beamJoints,
+  freeBeamEndFaceNodes,
+  meshBeamBodies,
+  withBeamSections,
+} from "../../src/lib/beamBodies.ts";
+import { storedMesh } from "../../src/lib/storedMesh.ts";
+import {
+  buildCoupledEngineInputs,
+  coupledSupportOwners,
+  mapMixedResult,
+} from "../../src/lib/solve/coupled.ts";
+import { solveCoupledInRust } from "../../src/lib/solve/coupledRust.ts";
+import { routeSolve } from "../../src/lib/solve/route.ts";
+import { NETGEN_OPTIONS } from "../../src/lib/engineOptions.ts";
+import { TESSELLATION_OPTIONS } from "../support/step-parts.mjs";
+import { faceWhere } from "../support/cad-faces.mjs";
+import { loadEngine, loadFem } from "../support/wasm.mjs";
+
+// examples/dataset/simulations/winkel/fillet-refinement/summary.json.
+const ALL_SOLID_TOP = -0.6344635966353317;
+// The push at the top (N), as winkel.mjs's load case.
+const PUSH = 100;
+const STEEL = {
+  id: 1,
+  name: "Steel",
+  young: 210000,
+  poisson: 0.3,
+  density: 7.85e-9,
+  law: "linearElastic",
+};
+
+const near = (a, b) => Math.abs(a - b) < 1e-6;
+const silent = () => undefined;
+const neverAsk = () => {
+  throw new Error("the CG budget ran out — no continuation in this test");
+};
+
+// The split bracket: its bytes, tessellation and which body is which.
+async function splitBracket() {
+  const { recipe } = winkel["junction-regions"];
+  const engine = await loadEngine();
+  let bytes = new TextEncoder().encode(recipe.step());
+  let tessellation = engine.tessellate_step(bytes, TESSELLATION_OPTIONS);
+  for (const split of recipe.splits) {
+    ({ bytes } = engine.split_geometry(
+      JSON.stringify({
+        mode: split.mode,
+        origin: split.origin,
+        normal: split.normal,
+      }),
+    ));
+    tessellation = engine.tessellate_step(bytes, TESSELLATION_OPTIONS);
+  }
+  const faceIds = Array.from(tessellation.triangleFaceIds);
+  const bodyIds = Array.from(tessellation.triangleBodyIds);
+  // The CAD face where `where` holds, and its body.
+  const faceAt = (where) => {
+    const face = faceWhere(tessellation, where);
+    return { face, body: bodyIds[faceIds.indexOf(face)] };
+  };
+  // The faces two bodies share: each body's faces, intersected.
+  const facesOf = new Map();
+  faceIds.forEach((face, t) => {
+    const set = facesOf.get(bodyIds[t]) ?? new Set();
+    set.add(face);
+    facesOf.set(bodyIds[t], set);
+  });
+  const shared = (body) =>
+    [...facesOf.get(body)].filter((face) =>
+      [...facesOf].some(([other, set]) => other !== body && set.has(face)),
+    );
+  const clamp = faceAt((x) => near(x, 0));
+  const top = faceAt((_x, y) => near(y, 100));
+  const corner = faceAt((x, y) => near(x, 100) && y < 15 + 1e-6);
+  return { engine, bytes, tessellation, clamp, top, corner, shared };
+}
+
+let bracket = null;
+let beams = null;
+let model = null;
+
+beforeAll(async () => {
+  await loadFem();
+  bracket = await splitBracket();
+  const armBodies = [bracket.clamp.body, bracket.top.body];
+  beams = meshBeamBodies(
+    bracket.engine,
+    armBodies.map((body) => ({ body, sharedFaces: bracket.shared(body) })),
+  );
+
+  // The app meshes in a fresh engine (runVolumeMesh resets the worker after
+  // the section meshes ran Netgen).
+  const mesher = await loadEngine();
+  mesher.tessellate_step(bracket.bytes, TESSELLATION_OPTIONS);
+  const solidSizes = [1, 2, 3].map((body) =>
+    body === bracket.corner.body ? 2 : 5,
+  );
+  const dto = mesher.generate_fem_mesh(
+    JSON.stringify({
+      max_element_size: 5,
+      min_element_size: 0.5,
+      solid_max_sizes: solidSizes,
+      ...NETGEN_OPTIONS,
+    }),
+  );
+  const properties = [1, 2, 3].map((id) => ({
+    id,
+    materialId: 1,
+    discretization: armBodies.includes(id) ? "beam" : "solid",
+  }));
+  const stored = storedMesh(
+    dto,
+    {
+      properties,
+      shellBodyIds: new Set(),
+      beamBodies: [...beams].map(([body, beam]) => ({
+        body,
+        beam,
+        maxSize: 5,
+      })),
+    },
+    silent,
+  );
+  model = { ...stored, properties: stored.properties ?? properties };
+}, 120_000);
+
+describe("each arm of the split angle bracket set to Beam", () => {
+  test("is a beam along its own centre line, between its end faces", () => {
+    const bottom = beams.get(bracket.clamp.body);
+    const upright = beams.get(bracket.top.body);
+    // The bottom arm x ∈ [0, 85] on y = z = 5, the upright y ∈ [15, 100] on
+    // x = 95, z = 5.
+    expect(bottom.length).toBeCloseTo(85, 6);
+    expect(upright.length).toBeCloseTo(85, 6);
+    for (const point of [bottom.start, bottom.end])
+      expect([point[1], point[2]]).toEqual([
+        expect.closeTo(5, 6),
+        expect.closeTo(5, 6),
+      ]);
+    for (const point of [upright.start, upright.end])
+      expect([point[0], point[2]]).toEqual([
+        expect.closeTo(95, 6),
+        expect.closeTo(5, 6),
+      ]);
+    expect(new Set([bottom.startFace, bottom.endFace])).toContain(
+      bracket.clamp.face,
+    );
+    expect(new Set([upright.startFace, upright.endFace])).toContain(
+      bracket.top.face,
+    );
+  });
+
+  test("has the square section's stiffness, from its end face", () => {
+    const sections = withBeamSections(model.properties, [STEEL]);
+    const section = sections.find((p) => p.id === bracket.clamp.body).beam;
+    expect(section.area).toBeCloseTo(100, 6);
+    expect(section.iy).toBeCloseTo(10_000 / 12, 3);
+    expect(section.iz).toBeCloseTo(10_000 / 12, 3);
+    // J = 0.1406·a⁴ for a square (Timoshenko & Goodier, Theory of
+    // Elasticity, §109; a closed book).
+    expect(section.torsionConstant / 1406).toBeCloseTo(1, 2);
+  });
+
+  test("keeps only the corner's tetrahedra and puts 17 beam elements on each arm", () => {
+    const bodiesOf = (type) =>
+      new Set(
+        model.elements.filter((e) => e.type === type).map((e) => e.propertyId),
+      );
+    expect(bodiesOf("CTETRA")).toEqual(new Set([bracket.corner.body]));
+    for (const arm of [bracket.clamp.body, bracket.top.body])
+      expect(
+        model.elements.filter(
+          (e) => e.type === "CBEAM" && e.propertyId === arm,
+        ),
+      ).toHaveLength(17);
+    // Nodes and elements stay numbered densely from 0.
+    expect(model.nodes.map((n) => n.id)).toEqual(model.nodes.map((_, i) => i));
+    expect(model.elements.map((e) => e.id)).toEqual(
+      model.elements.map((_, i) => i),
+    );
+  });
+
+  test("joins each arm's inner end to the corner's face, and leaves its outer end free", () => {
+    const joints = beamJoints(model, model.properties);
+    expect(joints).toHaveLength(2);
+    for (const joint of joints)
+      expect(joint.faceNodeIds.length).toBeGreaterThan(3);
+    const free = freeBeamEndFaceNodes(model, model.properties);
+    expect(new Set(free.keys())).toEqual(
+      new Set([bracket.clamp.face, bracket.top.face]),
+    );
+  });
+
+  test("moves its top as the all-solid bracket does, within 2 %", async () => {
+    const fem = await loadFem();
+    const free = freeBeamEndFaceNodes(model, model.properties);
+    const [clampNode] = free.get(bracket.clamp.face);
+    const [topNode] = free.get(bracket.top.face);
+    const payload = {
+      kind: "volume",
+      nodes: model.nodes,
+      elements: model.elements,
+      materials: [STEEL],
+      properties: withBeamSections(model.properties, [STEEL]),
+      constraints: [0, 1, 2].map((dof) => ({
+        nodeId: clampNode,
+        dof,
+        prescribedValue: 0,
+        group: 0,
+      })),
+      loads: [],
+      surfaceLoads: [
+        { type: "force", faces: [[topNode]], force: [-PUSH, 0, 0] },
+      ],
+      beamJoints: beamJoints(model, model.properties),
+      elementOrder: 1,
+      solverMethod: null,
+      surfaceTriangles: model.surfaceTriangles,
+      surfaceFaceIds: model.surfaceFaceIds,
+    };
+    expect(routeSolve(payload, 1).path).toBe("coupled");
+    const inputs = buildCoupledEngineInputs(payload, silent);
+    const result = await solveCoupledInRust(
+      fem,
+      inputs,
+      "amg",
+      undefined,
+      neverAsk,
+      silent,
+      coupledSupportOwners(payload, inputs.model),
+    );
+    const mapped = mapMixedResult(payload, inputs.model, result);
+    const top = mapped.displacements[3 * topNode];
+    console.log(
+      `top displacement along the load: beams ${top.toFixed(5)} mm, all solid ${ALL_SOLID_TOP.toFixed(5)} mm, ${model.elements.length} elements`,
+    );
+    expect(Math.abs(top / ALL_SOLID_TOP - 1)).toBeLessThan(0.02);
+  });
+});

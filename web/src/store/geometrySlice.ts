@@ -17,6 +17,7 @@ import {
 } from "../lib/planeModel";
 import type { PlaneBasis, PlaneBasisMesh, PlaneFrame } from "../lib/planeBasis";
 import type { PlaneEdge } from "../lib/planeLoads";
+import { freeBeamEndFaceNodes, type BeamBody } from "../lib/beamBodies";
 import {
   faceSizesMatch,
   removeFaceRefinement,
@@ -66,9 +67,10 @@ export interface Node {
 // (DKT bending + OPT drilling membrane, 6 DOF/node) solved by the Rust shell solve;
 // shell models currently enter the app via saved analyses (.vtu), not the
 // meshing pipeline. CPLANE3 is a 3-node triangle of a 2D model (KOF-522),
-// two in-plane DOFs per node, solved by the Rust plane solve. 1D (beam)
-// elements are not modelled.
-export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3" | "CPLANE3";
+// two in-plane DOFs per node, solved by the Rust plane solve. CBEAM is a
+// two-node Timoshenko beam element on a Beam body's axis (KOF-552), six DOFs
+// per node, solved with the solid tets in the coupled solve.
+export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3" | "CPLANE3" | "CBEAM";
 
 // Body → material mapping (#317/#353). One property per body of the imported
 // assembly: the property id is the 1-based body (CAD solid) index — the same
@@ -86,7 +88,10 @@ export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3" | "CPLANE3";
 // starts "solid"; a part that is only partly thin is split into bodies first.
 // "planeStrain" and "planeStress" make the body a 2D model (KOF-522): its
 // section in a plane (Property.planeBasis), meshed as CPLANE3 triangles.
-export type BodyDiscretization = "shell" | "solid" | PlaneDiscretization;
+// "beam" makes a straight extruded region CBEAM elements on its centroidal
+// axis (KOF-552, lib/beamBodies), its section measured on an end face.
+export type BodyDiscretization =
+  "shell" | "solid" | "beam" | PlaneDiscretization;
 
 export interface Property {
   id: number;
@@ -116,6 +121,9 @@ export interface Property {
   // validated when meshing starts. Absent on every other body.
   planeBasis?: BodyPlaneBasis;
   planeThickness?: string;
+  // A Beam body's axis and section as the last mesh found them
+  // (lib/beamBodies); absent until a mesh made the body a beam.
+  beamBody?: BeamBody;
   // Set on a body the mesh contained but the body table did not (meshing split
   // a domain of an imported part, KOF-413). Its materialId is only the offer of
   // the first material: nobody chose it, so the solve waits until the user
@@ -1179,13 +1187,20 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
     surfaceFaceIds,
     new Set(nodes.map((n) => n.id)),
     rim,
-    mesh.midSurfaceLinks
-      ? shellFaceNodes(mesh.midSurfaceLinks, elements)
-      : // A face picked on the 3D part acts in 2D on its edges in the
-        // section (lib/planeLoads): its entry moves to those edges' nodes.
-        mesh.planeMesh
-        ? rim
-        : new Map(),
+    new Map([
+      ...(mesh.midSurfaceLinks
+        ? shellFaceNodes(mesh.midSurfaceLinks, elements)
+        : // A face picked on the 3D part acts in 2D on its edges in the
+          // section (lib/planeLoads): its entry moves to those edges' nodes.
+          mesh.planeMesh
+          ? rim
+          : new Map<number, number[]>()),
+      // A free end face of a Beam body acts on its end node (KOF-552).
+      ...freeBeamEndFaceNodes(
+        { nodes, elements, surfaceFaceIds },
+        s.properties,
+      ),
+    ]),
     elements,
   );
   // A carried coupling's reference point is a node of the new mesh too.
