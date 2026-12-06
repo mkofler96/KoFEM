@@ -348,14 +348,16 @@ export function plottedField(
 // node is a broken result, refused where the field is built so that a reader
 // skipping a NaN skips only such a node.
 function refuseMissingValues(field: PlottedField, elements: Element[]): void {
-  elements.forEach((element, e) =>
+  elements.forEach((element, e) => {
+    // A beam's stress lies on its section, not on its axis nodes (KOF-552).
+    if (field.nodeValues === null && element.type === "CBEAM") return;
     element.nodeIds.forEach((id, k) => {
       if (Number.isNaN(field.elementValues[field.offsets[e] + k]))
         throw new Error(
           `the plotted field has no value at node ${id}, which element ${element.id} uses — the result is broken`,
         );
-    }),
-  );
+    });
+  });
 }
 
 function buildField(

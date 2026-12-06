@@ -71,7 +71,8 @@ export type PlaneBasisStep =
 // one of its faces (recipe.mjs BodyType).
 export type BodyType =
   | { body: FaceRef; kind: "solid" }
-  | { body: FaceRef; kind: "shell"; thickness: number };
+  | { body: FaceRef; kind: "shell"; thickness: number }
+  | { body: FaceRef; kind: "beam" };
 export type Discretization =
   | { kind: "solid" }
   | { kind: "shell"; thickness: number }
@@ -247,6 +248,10 @@ export interface Snapshot {
     thickness?: number;
     sourceBodyId?: number;
     materialId: number;
+    // The body a region belongs to (lib/regions); absent on a body.
+    body?: number;
+    // A Beam body's end faces, once a mesh made it a beam (KOF-552).
+    beamBody?: { startFace: number; endFace: number };
   }[];
   materials: { id: number; young: number; poisson: number }[];
   bcGroups: {
@@ -593,7 +598,17 @@ async function clickFace(
   // A support or load is picked on the mesh. A shell body's mesh is its
   // mid-surface: a face through the wall thickness (a plate's edge face) is
   // not in it but collapsed to its rim, picked as an Edge (clickRimFace).
-  if (target === "boundary" && !snap.surfaceFaceIds.includes(face.cadFaceId)) {
+  // A Beam body's end face is in no solid mesh: a pick on it is its end node.
+  const beamEnd = snap.properties.some(
+    (p) =>
+      p.beamBody?.startFace === face.cadFaceId ||
+      p.beamBody?.endFace === face.cadFaceId,
+  );
+  if (
+    target === "boundary" &&
+    !beamEnd &&
+    !snap.surfaceFaceIds.includes(face.cadFaceId)
+  ) {
     const shellNote = snap.elements.some((e) => e.type === "CTRIA3")
       ? ", and it is not on the rim of the shell mid-surface either"
       : "";
@@ -789,12 +804,18 @@ export interface Counts {
   edits: number;
 }
 
-async function applySplit(page: Page, split: Split): Promise<void> {
+export async function applySplit(page: Page, split: Split): Promise<void> {
   const axis = splitAxis(split.normal);
   const before = await geometryCounts(page);
-  if (split.mode === "bodies" && before.bodies !== 1)
+  // The regions of one body are cut together by the body's split, so a body
+  // a split already cut into regions is still the one body a "bodies" split
+  // needs.
+  const bodies = new Set(
+    (await snapshot(page)).properties.map((p) => p.body ?? p.id),
+  ).size;
+  if (split.mode === "bodies" && bodies !== 1)
     throw new Error(
-      `a "bodies" split of a ${before.bodies}-body model needs the body it cuts — the recipe contract does not name one`,
+      `a "bodies" split of a ${bodies}-body model needs the body it cuts — the recipe contract does not name one`,
     );
   await openTree(page, "split");
   await page.getByTestId("split-open").click();
@@ -815,7 +836,11 @@ async function applySplit(page: Page, split: Split): Promise<void> {
   const splitError = page.getByTestId("split-error");
   if (await splitError.isVisible())
     throw new Error(`split failed: ${await splitError.textContent()}`);
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  // A split that makes a body regions shows the regioned body in place of
+  // the split dialog; any other leaves the dialog open, to close.
+  const close = page.getByRole("button", { name: "Close", exact: true });
+  await expect(close.or(page.getByTestId("split-open")).first()).toBeVisible();
+  if (await close.isVisible()) await close.click();
 }
 
 // CAD bodies (not the shell sections a mesh derives).
@@ -849,7 +874,10 @@ async function chooseElementType(
         throw new Error(`the recipe gives Body ${id} no element type`);
     for (const [k, entry] of discretization.bodies.entries()) {
       await openBody(page, named[k]);
-      await page.getByTestId(`body-type-${named[k]}`).selectOption(entry.kind);
+      const select = page.getByTestId(`body-type-${named[k]}`);
+      await select.selectOption(entry.kind);
+      // Beam is taken once the engine has checked the region (BeamChoice).
+      await expect(select).toHaveValue(entry.kind);
     }
     return;
   }

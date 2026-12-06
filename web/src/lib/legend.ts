@@ -6,6 +6,7 @@
 // (ColorBar) and the analysis report's figures (lib/report) both draw it from
 // here, so a report's figure reads exactly as the app's view did.
 
+import { withBeamRange, type BeamSurface } from "./beamSurface";
 import type {
   Element,
   LegendRange,
@@ -85,8 +86,9 @@ export function legendTicks(legend: Legend): LegendTick[] {
 }
 
 // The static result's legend of a field: the plotted field's range, or the
-// user's manual range, which clamps the colouring. `fieldRange` is
-// returned too, for the legend's range editor.
+// user's manual range, which clamps the colouring. The beams drawn as their
+// own shape share the range (KOF-552). `fieldRange` is returned too, for the
+// legend's range editor.
 export function fieldLegend(
   result: SolverResult,
   resultType: ResultType,
@@ -96,15 +98,20 @@ export function fieldLegend(
   shellSurface: ShellSurface,
   averaging: ResultAveraging,
   legendRange: LegendRange | null,
+  beams: readonly BeamSurface[],
 ): { legend: Legend; fieldRange: ResultRange } | null {
-  const fieldRange = computeResultRange(
-    result,
+  const fieldRange = withBeamRange(
+    computeResultRange(
+      result,
+      resultType,
+      nodes,
+      elements,
+      properties,
+      shellSurface,
+      averaging,
+    ),
+    beams,
     resultType,
-    nodes,
-    elements,
-    properties,
-    shellSurface,
-    averaging,
   );
   if (!fieldRange) return null;
   const { min, max } = legendRange ?? fieldRange;

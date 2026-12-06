@@ -550,6 +550,11 @@ describe("buckets and categories", () => {
     expect(modelType([{ type: "CTRIA3" }])).toBe("shell");
     expect(modelType([{ type: "CTRIA3" }, { type: "CTETRA" }])).toBe("mixed");
   });
+
+  test("a model with beam elements is a beam model, whatever else it holds", () => {
+    expect(modelType([{ type: "CTETRA" }, { type: "CBEAM" }])).toBe("beam");
+    expect(modelType([{ type: "CBEAM" }])).toBe("beam");
+  });
 });
 
 // Mesh and solve events name the example they ran on, so a failing example can

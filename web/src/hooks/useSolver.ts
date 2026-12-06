@@ -396,16 +396,26 @@ export function useSolver() {
       displacements: Float64Array;
       vonMises: Float64Array;
       stress: ElementStress;
+      rotations?: Float64Array;
       reactions: ReactionSummary | null;
       contact: ContactResult | null;
       plane: PlaneResult | null;
     }>("solve", payload)
       .then(
-        ({ displacements, vonMises, stress, reactions, contact, plane }) => {
+        ({
+          displacements,
+          vonMises,
+          stress,
+          rotations,
+          reactions,
+          contact,
+          plane,
+        }) => {
           setResult({
             displacements,
             vonMises,
             stress,
+            rotations,
             reactions,
             contact,
             plane,

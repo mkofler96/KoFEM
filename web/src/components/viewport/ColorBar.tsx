@@ -15,6 +15,7 @@ import {
 } from "../../lib/legend";
 import { useT } from "../../i18n/useLocale";
 import { useFemModule } from "../../hooks/useFemModule";
+import { useBeamSurfaces } from "../../hooks/useBeamSurfaces";
 import { viewportMessages } from "../../i18n/messages/viewport";
 
 export function ColorBar() {
@@ -28,6 +29,7 @@ export function ColorBar() {
   const legendRange = useModelStore((s) => s.legendRange);
   const properties = useModelStore((s) => s.properties);
   const { ready } = useFemModule();
+  const beams = useBeamSurfaces();
   const activeResult = useModelStore((s) => s.activeResult);
   const densityResult = useModelStore((s) => s.densityResult);
   const reactionsShown = useModelStore((s) => s.reactionsShown);
@@ -74,6 +76,7 @@ export function ColorBar() {
     shellSurface,
     averaging,
     legendRange,
+    beams,
   );
   if (!shown) return null;
   const { legend, fieldRange } = shown;

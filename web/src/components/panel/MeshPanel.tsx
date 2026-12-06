@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { useMesh } from "../../hooks/useMesh";
 import {
@@ -24,6 +25,7 @@ import { MeshOverlapCard } from "./MeshOverlapCard";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "./Panel.module.css";
+import { beamMessages } from "../../i18n/messages/beams";
 
 type MeshText = (typeof meshMessages)["en"];
 
@@ -98,6 +100,7 @@ export function MeshPanel() {
       )}
 
       {hasMesh && <BodyStatistics statistics={statistics} />}
+      {hasMesh && <BeamBodies />}
 
       {remeshNotice && (
         <div className={styles.inlineForm} data-testid="remesh-notice">
@@ -411,6 +414,35 @@ function BodyStatistics({
           ))}
         </tbody>
       </table>
+    </section>
+  );
+}
+
+function BeamBodies() {
+  const properties = useModelStore((s) => s.properties);
+  const elements = useModelStore((s) => s.elements);
+  const text = useT(beamMessages);
+  const intlTag = useIntlTag();
+  const rows = useMemo(
+    () =>
+      properties.flatMap((p) => {
+        if (p.beamBody === undefined) return [];
+        const count = elements.filter(
+          (e) => e.type === "CBEAM" && e.propertyId === p.id,
+        ).length;
+        return count === 0 ? [] : [{ id: p.id, count }];
+      }),
+    [properties, elements],
+  );
+  if (rows.length === 0) return null;
+  return (
+    <section className={styles.meshSection}>
+      {rows.map(({ id, count }) => (
+        <p key={id} className={styles.formNote} data-testid={`mesh-beam-${id}`}>
+          <strong>{solidName(properties, id)}</strong>:{" "}
+          {text.beamElements(count.toLocaleString(intlTag))}
+        </p>
+      ))}
     </section>
   );
 }

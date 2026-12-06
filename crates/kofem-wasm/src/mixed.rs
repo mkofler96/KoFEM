@@ -370,6 +370,21 @@ impl MixedModel {
             .collect())
     }
 
+    /// The three rotations per vertex of a solution (6 DOFs per vertex); a
+    /// vertex of a solid only carries none in its stiffness, and reads zero.
+    ///
+    /// # Errors
+    /// A solution array that does not fit the model.
+    pub fn rotations(&self, dofs: &[f64]) -> Result<Vec<f64>, JsError> {
+        self.check_dofs(dofs)?;
+        Ok(dofs
+            .as_chunks::<SHELL_NODE_DOFS>()
+            .0
+            .iter()
+            .flat_map(|node| [node[3], node[4], node[5]])
+            .collect())
+    }
+
     /// Von Mises stress of every tet, at its centre, for a solution (6 DOFs
     /// per vertex).
     ///

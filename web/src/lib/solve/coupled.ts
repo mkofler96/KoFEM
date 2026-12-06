@@ -487,10 +487,16 @@ export function mapMixedResult(
   model: CoupledEngineInputs["model"],
   result: {
     displacements: Float64Array;
+    // Absent from the all-solid solve, which carries no rotations.
+    rotations?: Float64Array;
     von_mises_tets: Float64Array;
     von_mises_tris: Float64Array;
   },
-): { displacements: Float64Array; vonMises: Float64Array } {
+): {
+  displacements: Float64Array;
+  vonMises: Float64Array;
+  rotations?: Float64Array;
+} {
   const { nodes, elements } = payload;
   const displacements = new Float64Array(3 * nodes.length);
   for (let i = 0; i < nodes.length; i++) {
@@ -513,7 +519,24 @@ export function mapMixedResult(
           ? result.von_mises_tris[shellIdx++]
           : result.von_mises_tets[solidIdx++];
   }
-  return { displacements, vonMises };
+  // A beam's section turns with its axis (KOF-552); no other node's
+  // rotation is drawn.
+  const beamNodes = new Set(
+    elements.filter((e) => e.type === "CBEAM").flatMap((e) => e.nodeIds),
+  );
+  if (beamNodes.size === 0) return { displacements, vonMises };
+  if (!result.rotations)
+    throw new Error(
+      "the model has beams, but its solve returned no rotations to turn their sections with",
+    );
+  const solved = result.rotations;
+  const rotations = new Float64Array(3 * nodes.length).fill(Number.NaN);
+  nodes.forEach((node, i) => {
+    const pi = model.poolOfVertex.get(i);
+    if (!beamNodes.has(node.id) || pi === undefined) return;
+    rotations.set(solved.subarray(3 * pi, 3 * pi + 3), 3 * i);
+  });
+  return { displacements, vonMises, rotations };
 }
 
 // The stress tensors of a mixed solve in element order, surface by surface:

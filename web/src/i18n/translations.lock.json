@@ -1,4 +1,140 @@
 {
+  "beams.ts:beamMessages.beam": {
+    "en": "681e5b51cabe",
+    "de": "256ea6f60f4e",
+    "fr": "6e8141cd1e70",
+    "it": "a85271dafd5d",
+    "es": "ec94082fc5c5",
+    "pt": "ec94082fc5c5"
+  },
+  "beams.ts:beamMessages.beamAxis": {
+    "en": "e1b8bef22797",
+    "de": "ee2c05e25d1f",
+    "fr": "92f18ba0e7b5",
+    "it": "e55671e7575e",
+    "es": "a828ac7cc5e4",
+    "pt": "08c770e566b5"
+  },
+  "beams.ts:beamMessages.beamElements": {
+    "en": "6f9650db5961",
+    "de": "e893a997f5e4",
+    "fr": "8e9080400f75",
+    "it": "4279ba1f81c3",
+    "es": "28dd86153ff1",
+    "pt": "b56827c374da"
+  },
+  "beams.ts:beamMessages.beamsMeet": {
+    "en": "3f85a4e3ebae",
+    "de": "629f735aa86b",
+    "fr": "ec2041f6465f",
+    "it": "a3d469b5be20",
+    "es": "2e9758d69289",
+    "pt": "b9b56463c0d7"
+  },
+  "beams.ts:beamMessages.checking": {
+    "en": "3fefc72b0018",
+    "de": "e8e9390ea993",
+    "fr": "dfdb4aaac4a5",
+    "it": "b36d373ce19e",
+    "es": "ac271324f2a4",
+    "pt": "83ae36399ed2"
+  },
+  "beams.ts:beamMessages.endSplit": {
+    "en": "d6084cb858d9",
+    "de": "05cedcecac25",
+    "fr": "0bc790eadd34",
+    "it": "eecb527fb5bb",
+    "es": "1689ea3cdf4f",
+    "pt": "a712d6074f56"
+  },
+  "beams.ts:beamMessages.endsNotParallel": {
+    "en": "c1ffc41099a6",
+    "de": "793601ba7b4f",
+    "fr": "88a026442edb",
+    "it": "12ddc8bc134b",
+    "es": "4d1513d1af8b",
+    "pt": "529324e67abc"
+  },
+  "beams.ts:beamMessages.interfacesUnknown": {
+    "en": "3c67759a1998",
+    "de": "0c0ebf42f221",
+    "fr": "59476d348015",
+    "it": "4d7f239ae45e",
+    "es": "7699b59e93c5",
+    "pt": "7df67428b6e6"
+  },
+  "beams.ts:beamMessages.noEndFaces": {
+    "en": "41ad9029716b",
+    "de": "1138e57d0317",
+    "fr": "551964281f8a",
+    "it": "d80a243a0eef",
+    "es": "641b5eacb470",
+    "pt": "9133e23757a7"
+  },
+  "beams.ts:beamMessages.notABeam": {
+    "en": "95539464bb2e",
+    "de": "33119f8823d4",
+    "fr": "0c53243e544e",
+    "it": "da8428aa4015",
+    "es": "41556e9e4c62",
+    "pt": "7291428681cc"
+  },
+  "beams.ts:beamMessages.notSlender": {
+    "en": "b31886442e4e",
+    "de": "31c088befa31",
+    "fr": "05e082fbebd0",
+    "it": "72f2769dc8c5",
+    "es": "db3f19cba83c",
+    "pt": "85620420813d"
+  },
+  "beams.ts:beamMessages.sectionChanges": {
+    "en": "424d691d0a4e",
+    "de": "f9c419e06308",
+    "fr": "a3966e9520fc",
+    "it": "758a311a8ba5",
+    "es": "8afbaf2b13ac",
+    "pt": "ec18bb201747"
+  },
+  "beams.ts:beamMessages.sharedSide": {
+    "en": "a3c8fdd68467",
+    "de": "7ce58ac21557",
+    "fr": "661c147e50f7",
+    "it": "fe410596d171",
+    "es": "aafa6eab4cd3",
+    "pt": "6978ac052c1d"
+  },
+  "beams.ts:beamMessages.shortBeam": {
+    "en": "dafbfa15dca8",
+    "de": "633ac951206f",
+    "fr": "5aa50689037b",
+    "it": "dcd7d8a34f64",
+    "es": "ed98ad426bae",
+    "pt": "6d5dcd87402b"
+  },
+  "beams.ts:beamMessages.sideCurved": {
+    "en": "3864d2ca243e",
+    "de": "76eadfde7d28",
+    "fr": "9d2ec376beb8",
+    "it": "7179ccad5505",
+    "es": "b70889c6fe6e",
+    "pt": "4a6fa167a7ba"
+  },
+  "beams.ts:beamMessages.sideFacePick": {
+    "en": "04e6cff9dc03",
+    "de": "1d5dc0f1e4c2",
+    "fr": "0d49878ab5c6",
+    "it": "27aebc5ebdf5",
+    "es": "9b6a6bbff0db",
+    "pt": "1cbfee45370d"
+  },
+  "beams.ts:beamMessages.solidStressOnly": {
+    "en": "e030e5b27ff8",
+    "de": "662fe4752c08",
+    "fr": "7701c7746002",
+    "it": "36ddc73094b0",
+    "es": "9ff92095a0a6",
+    "pt": "5ba4987fe582"
+  },
   "boundary.ts:boundaryMessages.addBc": {
     "en": "fddfed2decc7",
     "de": "989e4f1b566a",
@@ -1558,6 +1694,14 @@
     "it": "5bb2d64f38bf",
     "es": "7d295bccfd64",
     "pt": "047b671e442d"
+  },
+  "fileRefusals.ts:fileRefusalMessages.beamBody": {
+    "en": "3ce8c2f4618b",
+    "de": "be10ae6c30cf",
+    "fr": "4925a0d847eb",
+    "it": "c807bdbdf4fc",
+    "es": "f2354a8d4f8d",
+    "pt": "ce11827f2055"
   },
   "fileRefusals.ts:fileRefusalMessages.cellOffset": {
     "en": "d220e13c5ccb",

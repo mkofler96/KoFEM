@@ -90,7 +90,12 @@ export async function addMaterial(page: Page): Promise<void> {
 // Geometry → Body <id>: that body's visibility, material, element type and
 // the split tool.
 export async function openBody(page: Page, id: number): Promise<void> {
-  await page.getByTestId(`tree-body-${id}`).click();
+  // A solid a split made a region of its body is listed as a region; its
+  // body keeps the entry of its first region's number.
+  const region = page.getByTestId(`tree-region-${id}`);
+  await (
+    (await region.count()) > 0 ? region : page.getByTestId(`tree-body-${id}`)
+  ).click();
   // Hovering a body entry highlights the body (others dim); leave the entry so
   // the viewport shows the model as it is.
   await page.mouse.move(0, 0);
