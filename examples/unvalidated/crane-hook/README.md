@@ -256,6 +256,13 @@ screw holes; "hook" is all of it, including where the pin bears.
   screws soften the support.
 - **The screws carry the load between them**, 982 and 1018 N, which sum to
   the 2 kN load: the screws are the hook's only connection.
+- **The walls take the plate's bending at their foot.** On the quadratic
+  3 mm mesh the shells peak at 150.0/194.9 MPa screwed against 62.9/82.8
+  bonded, in the narrow strips of wall beside the lowest cutout, just above
+  the base plate (y ≈ −173 mm). Between y = −150 and 200 mm the walls stay
+  at 93.4 MPa screwed and 73.6 bonded. The `-vm-shells-front.png` and
+  `-vm-shells-back.png` pictures show the shells alone, coloured by their
+  own stress at the facet corners, the larger of the two surfaces.
 
 ### The pin tie
 

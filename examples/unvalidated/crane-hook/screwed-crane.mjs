@@ -371,10 +371,14 @@ function solve(h) {
         const v = model.tets[4 * e + k];
         nodalVm[v] = Math.max(nodalVm[v], vmCornerTets[4 * e + k]);
       }
+    // The shells' own, apart from the solids: a wall node the seam joins to
+    // a solid takes the solid's corners into nodalVm.
+    const shellVm = new Float64Array(vertexCount);
     for (let t = 0; t < facetCount; t++)
       for (let k = 0; k < 3; k++) {
         const v = model.triangles[3 * t + k];
-        for (const vm of vmCornerTris) nodalVm[v] = Math.max(nodalVm[v], vm[3 * t + k]);
+        for (const vm of vmCornerTris) shellVm[v] = Math.max(shellVm[v], vm[3 * t + k]);
+        nodalVm[v] = Math.max(nodalVm[v], shellVm[v]);
       }
 
     const file = `screwed-crane-${kind}-p${order}-${h}mm${engagement === null ? "" : `-e${engagement}mm`}${pinArc === 45 ? "" : `-arc${pinArc}`}`;
@@ -393,6 +397,12 @@ function solve(h) {
         join(here, `${file}-vm-hook-${side}.png`),
         stressPicture({ model, dofs, pool, nodalVm, deformScale, bodies: [HOOK], view }),
       );
+    if (facetCount > 0)
+      for (const [side, view] of [["front", [-0.55, -0.35, -1]], ["back", [0.55, -0.35, 1]]])
+        writeFileSync(
+          join(here, `${file}-vm-shells-${side}.png`),
+          stressPicture({ model, dofs, pool, nodalVm: shellVm, deformScale, bodies: [], view }),
+        );
     solution.free();
     return {
       model: kind,
@@ -651,8 +661,9 @@ function vtu({ pool, nodes, nodeCount, ends, model, beamElements, dofs, vmTets, 
 
 // The deformed outer surface coloured by |u|: the tets' boundary faces and
 // the shell facets.
-// The deformed surface of `bodies` (all with null) coloured by `nodalVm`,
-// on the range from 0 to its largest value there.
+// The deformed surface of `bodies` coloured by `nodalVm`, on the range from
+// 0 to its largest value there: with null every body and the shells, with []
+// the shells alone.
 function stressPicture({ model, dofs, pool, nodalVm, deformScale, bodies, view }) {
   const counts = new Map();
   const faces = new Map();
@@ -668,7 +679,7 @@ function stressPicture({ model, dofs, pool, nodalVm, deformScale, bodies, view }
   }
   const triangles = [];
   for (const [key, count] of counts) if (count === 1) triangles.push(...faces.get(key));
-  if (bodies === null) triangles.push(...model.triangles);
+  if (bodies === null || bodies.length === 0) triangles.push(...model.triangles);
   const vertexCount = pool.length / 3;
   const displacements = [];
   for (let n = 0; n < vertexCount; n++) displacements.push(dofs[6 * n], dofs[6 * n + 1], dofs[6 * n + 2]);
