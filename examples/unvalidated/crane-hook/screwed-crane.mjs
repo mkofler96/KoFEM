@@ -31,7 +31,7 @@
 // shape next to this file (gitignored).
 //
 //   cd web && bun ../examples/unvalidated/crane-hook/screwed-crane.mjs \
-//     [--order 1|2] [--model screwed|bonded|solid] <h mm> [<h mm> …]
+//     [--order 1|2] [--model screwed|bonded|solid] [--engagement <mm>] <h mm> [<h mm> …]
 //
 // Not run by CI: the hook is not validated (README.md).
 
@@ -105,10 +105,20 @@ const option = (name, values) => {
 };
 const order = Number(option("--order", ["2", "1"]));
 const kind = option("--model", ["screwed", "bonded", "solid"]);
+// How deep into the hook's hole, from its mouth at the seat, a screw's
+// coupling reaches: the engaged thread. Without it, the whole hole wall.
+const engagement = (() => {
+  const at = args.indexOf("--engagement");
+  if (at < 0) return null;
+  const value = Number(args[at + 1]);
+  if (!(value > 0)) throw new Error(`--engagement takes a depth in mm, got ${args[at + 1]}`);
+  args.splice(at, 2);
+  return value;
+})();
 const sizes = args.map(Number);
 if (sizes.length === 0 || !sizes.every((h) => h > 0))
   throw new Error(
-    "usage: screwed-crane.mjs [--order 1|2] [--model screwed|bonded|solid] <h mm> [<h mm> …]",
+    "usage: screwed-crane.mjs [--order 1|2] [--model screwed|bonded|solid] [--engagement <mm>] <h mm> [<h mm> …]",
   );
 
 const engine = await loadEngine();
@@ -164,8 +174,9 @@ function solve(h) {
   if (kind === "screwed")
     for (const screw of SCREWS) {
       const plate = facets(screw.plateHole);
-      const hook = facets(screw.hookHole);
-      const [top, bottom] = [areaCentroid(plate, point), areaCentroid(hook, point)];
+      const top = areaCentroid(plate, point);
+      const hook = engaged(facets(screw.hookHole), top, point, `${label}, ${screw.name}`);
+      const bottom = areaCentroid(hook, point);
       const nodes = [];
       for (let e = 0; e <= SCREW_ELEMENTS; e++) {
         const along = e / SCREW_ELEMENTS;
@@ -375,7 +386,7 @@ function solve(h) {
         for (const tensors of cornerTris) nodalVm[v] = Math.max(nodalVm[v], vonMises(tensors, 6 * (3 * t + k)));
       }
 
-    const file = `screwed-crane-${kind}-p${order}-${h}mm`;
+    const file = `screwed-crane-${kind}-p${order}-${h}mm${engagement === null ? "" : `-e${engagement}mm`}`;
     writeFileSync(
       join(here, `${file}.vtu`),
       vtu({ pool, nodes, nodeCount, model, beamElements, dofs, vmTets, vmTris, nodalVm }),
@@ -396,6 +407,7 @@ function solve(h) {
       model: kind,
       order,
       h,
+      engagement: engagement ?? "whole hole",
       tets: tetCount,
       shellFacets: facetCount,
       nodes: nodeCount,
@@ -508,6 +520,22 @@ function tieSides(mesh) {
   if (!verticesA || !verticesB)
     throw new Error(`the tie faces ${TIE_FACES.join(", ")} do not split into two bodies`);
   return { verticesA, verticesB };
+}
+
+// The facets of a hook hole's wall within `engagement` of its mouth, the
+// end nearest `entry` (the plate hole's centroid), measured along the hole's
+// axis; all of them without an engagement.
+function engaged(hole, entry, point, label) {
+  if (engagement === null) return hole;
+  const centre = areaCentroid(hole, point);
+  const length = Math.hypot(...centre.map((v, c) => v - entry[c]));
+  const axis = centre.map((v, c) => (v - entry[c]) / length);
+  const depth = (node) => point(node).reduce((sum, v, c) => sum + (v - entry[c]) * axis[c], 0);
+  const mouth = Math.min(...hole.flat().map(depth));
+  const band = hole.filter((facet) => facet.every((node) => depth(node) <= mouth + engagement + 1e-9 * length));
+  if (band.length === 0)
+    throw new Error(`${label}: no facet of the hole lies within ${engagement} mm of its mouth; refine the mesh`);
+  return band;
 }
 
 function triangleArea([a, b, c]) {
