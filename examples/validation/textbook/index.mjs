@@ -21,6 +21,7 @@ import shaftTorsion from "./shaft-torsion.mjs";
 import cooksMembrane from "./cooks-membrane.mjs";
 import cooksMembraneIncompressible from "./cooks-membrane-incompressible.mjs";
 import cantileverBeam from "./cantilever-beam.mjs";
+import bimetallicStrip from "./bimetallic-strip.mjs";
 import plateWithHoleShell from "./plate-with-hole-shell.mjs";
 import mbbBeamTopopt from "./mbb-beam-topopt.mjs";
 import angleBracket from "./angle-bracket.mjs";
@@ -54,6 +55,7 @@ export default new Map([
   ["cooks-membrane", cooksMembrane],
   ["cooks-membrane-incompressible", cooksMembraneIncompressible],
   ["cantilever-beam", cantileverBeam],
+  ["bimetallic-strip", bimetallicStrip],
   ["plate-with-hole-shell", plateWithHoleShell],
   ["mbb-beam-topopt", mbbBeamTopopt],
   ["angle-bracket", angleBracket],

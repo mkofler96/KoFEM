@@ -62,6 +62,11 @@ const withUnit = (html, unit) => (unit ? `${html}&nbsp;${esc(unit)}` : html);
 
 const trim = (x) => minus(String(Number(x.toPrecision(6))));
 
+// A material as a build step names it: its name, E, ν and, when it has one,
+// the expansion coefficient α, written as it is typed into the form (1.3e-6).
+const materialText = (m) =>
+  `${esc(m.name)}: E = ${trim(m.young)} MPa, ν = ${trim(m.poisson)}${m.expansion === undefined ? "" : `, α = ${Number(m.expansion.toPrecision(6)).toExponential()} /°C`}`;
+
 // Larger units an input reads better in: 210 000 MPa is 210 GPa.
 const PREFIXED = {
   MPa: [[1e3, "GPa"]],
@@ -744,7 +749,11 @@ export function byHand(e) {
         `Under Face sizes in the mesh settings, give ${plane2d ? `the face through ${local.faces.map((f) => point(f.at)).join(", ")}` : faces(local.faces, showcasePick)} a ${trim(local.size)} mm element size.`,
     ),
     `Mesh with a ${trim(r.mesh.maxElementSize)} mm maximum element size${r.mesh.minElementSize === undefined ? "" : ` and a ${trim(r.mesh.minElementSize)} mm minimum`}, ${r.mesh.order === 2 ? "quadratic" : "linear"} elements.`,
-    `Material ${esc(m.name)}: E = ${trim(m.young)} MPa, ν = ${trim(m.poisson)}.`,
+    `Material ${materialText(m)}${r.regionMaterials ? ", on every region" : ""}.`,
+    ...(r.regionMaterials ?? []).map(
+      (entry) =>
+        `Under Geometry, open the region through ${point(entry.region.at)} and give it the material ${materialText(entry.material)}.`,
+    ),
     ...r.supports.map(
       (s, i) =>
         `Support “${esc(s.name)}”: ${s.dofs.map((d) => DOF_NAMES[d]).join(", ")} = ${trim(s.value)}${s.value === 0 ? "" : " mm"} on ${faces(s.faces, pickOf("supports", i))}.`,
@@ -753,6 +762,11 @@ export function byHand(e) {
       (l, i) =>
         `Load “${esc(l.name)}”: ${load(l)} on ${faces(l.faces, pickOf("loads", i))}.`,
     ),
+    ...(r.temperature
+      ? [
+          `Under Boundary conditions, add a temperature change ΔT = ${esc(r.temperature.formula)} °C.`,
+        ]
+      : []),
     r.optimize
       ? `${optimizeStep(r.optimize)} The Results panel's run summary shows the ${esc(quantity.toLowerCase())}.`
       : `Run the static study. The Results panel compares ${esc(quantity.toLowerCase())} with ${esc(r.readout.formula)}.`,
@@ -925,12 +939,13 @@ function textContext(e, entries, data, studies) {
   };
 }
 
-// Input symbols as TeX: "b × h" → b \times h, "rᵢ" → r_{\mathrm{i}}.
-const SUBSCRIPTS = { ᵢ: "i", ₒ: "o" };
+// Input symbols as TeX: "b × h" → b \times h, "rᵢ" → r_{\mathrm{i}},
+// "E₁" → E_{\mathrm{1}}.
+const SUBSCRIPTS = { ᵢ: "i", ₒ: "o", "₁": "1", "₂": "2" };
 const symbolTex = (s) =>
   s
     .replace(/ × /g, " \\times ")
-    .replace(/[ᵢₒ]/g, (c) => `_{\\mathrm{${SUBSCRIPTS[c]}}}`);
+    .replace(/[ᵢₒ₁₂]/g, (c) => `_{\\mathrm{${SUBSCRIPTS[c]}}}`);
 
 function inputsTable(e) {
   const body = e.inputs

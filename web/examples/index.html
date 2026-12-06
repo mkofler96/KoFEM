@@ -60,6 +60,11 @@
               },
               {
                 "@type": "TechArticle",
+                "headline": "Bimetallic strip under a temperature change",
+                "url": "https://kofem.org/examples/bimetallic-strip/"
+              },
+              {
+                "@type": "TechArticle",
                 "headline": "Square beam under torsion",
                 "url": "https://kofem.org/examples/beam-torsion/"
               },
@@ -956,6 +961,7 @@
             <li><a href="/examples/axial-bar/">Axial bar in tension</a></li>
             <li><a href="/examples/surface-pressure/">Bar under end pressure</a></li>
             <li><a href="/examples/cantilever-beam/">Cantilever beam under tip load</a></li>
+            <li><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></li>
             <li><a href="/examples/beam-torsion/">Square beam under torsion</a></li>
             <li><a href="/examples/shaft-torsion/">Hollow shaft under torsion</a></li>
             <li><a href="/examples/plate-with-hole/">Plate with a hole</a></li>
@@ -1038,6 +1044,7 @@
             <li><a href="/examples/axial-bar/">Axial bar in tension</a></li>
             <li><a href="/examples/surface-pressure/">Bar under end pressure</a></li>
             <li><a href="/examples/cantilever-beam/">Cantilever beam under tip load</a></li>
+            <li><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></li>
             <li><a href="/examples/beam-torsion/">Square beam under torsion</a></li>
             <li><a href="/examples/shaft-torsion/">Hollow shaft under torsion</a></li>
             <li><a href="/examples/plate-with-hole/">Plate with a hole</a></li>
@@ -1117,7 +1124,7 @@
       <p>Problems with a known answer, from theory or the literature. Each page
       derives the answer and compares KoFEM's result with it.</p>
       <p class="meta">
-        28 of 28 benchmarks within their tolerance ·
+        29 of 29 benchmarks within their tolerance ·
         engine engine-5793b47e7466 · 2026-12-06 ·
         <a href="/examples/results.json">results.json</a> ·
         <a href="https://github.com/mkofler96/KoFEM/tree/develop/examples">source</a>
@@ -1142,6 +1149,12 @@
           <h4><a href="/examples/cantilever-beam/">Cantilever beam under tip load</a></h4>
           <p>Bending on quadratic elements; linear ones lock and are far too stiff.</p>
           <p class="meta">Tip deflection δ: −1.9040&nbsp;mm, −0.04&nbsp;% from the reference</p>
+        </li>
+        <li data-entry="bimetallic-strip">
+          <a href="/examples/bimetallic-strip/" tabindex="-1" aria-hidden="true"><img src="/examples/bimetallic-strip.png" width="1200" height="384" alt="" loading="lazy" /></a>
+          <h4><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></h4>
+          <p>Steel bonded to brass and heated: two materials in one body, bent by their different thermal expansion.</p>
+          <p class="meta">Tip deflection δ: −2.9380&nbsp;mm, +0.81&nbsp;% from the reference</p>
         </li>
         <li data-entry="beam-torsion">
           <a href="/examples/beam-torsion/" tabindex="-1" aria-hidden="true"><img src="/examples/beam-torsion.png" width="1200" height="461" alt="" loading="lazy" /></a>
@@ -1371,6 +1384,13 @@
               <td class="num" data-label="Reference">−1.9048&nbsp;mm</td>
               <td class="num" data-label="KoFEM">−1.9040&nbsp;mm</td>
               <td class="num" data-label="Difference">−0.04&nbsp;%</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></th>
+              <td class="wide">tip deflection δ</td>
+              <td class="num" data-label="Reference">−2.9143&nbsp;mm</td>
+              <td class="num" data-label="KoFEM">−2.9380&nbsp;mm</td>
+              <td class="num" data-label="Difference">+0.81&nbsp;%</td>
             </tr>
             <tr>
               <th scope="row"><a href="/examples/beam-torsion/">Square beam under torsion</a></th>

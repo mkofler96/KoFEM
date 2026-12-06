@@ -32,6 +32,7 @@
 
 import axialBar from "./axial-bar.mjs";
 import cantileverBeam from "./cantilever-beam.mjs";
+import bimetallicStrip from "./bimetallic-strip.mjs";
 import beamTorsion from "./beam-torsion.mjs";
 import plateWithHole from "./plate-with-hole.mjs";
 import plateWithHoleShell from "./plate-with-hole-shell.mjs";
@@ -125,6 +126,7 @@ export default [
   axialBar,
   surfacePressure,
   cantileverBeam,
+  bimetallicStrip,
   beamTorsion,
   plateWithHole,
   plateWithHoleShell,

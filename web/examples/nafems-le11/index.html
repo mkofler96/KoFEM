@@ -822,6 +822,7 @@
             <li><a href="/examples/axial-bar/">Axial bar in tension</a></li>
             <li><a href="/examples/surface-pressure/">Bar under end pressure</a></li>
             <li><a href="/examples/cantilever-beam/">Cantilever beam under tip load</a></li>
+            <li><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></li>
             <li><a href="/examples/beam-torsion/">Square beam under torsion</a></li>
             <li><a href="/examples/shaft-torsion/">Hollow shaft under torsion</a></li>
             <li><a href="/examples/plate-with-hole/">Plate with a hole</a></li>
@@ -904,6 +905,7 @@
             <li><a href="/examples/axial-bar/">Axial bar in tension</a></li>
             <li><a href="/examples/surface-pressure/">Bar under end pressure</a></li>
             <li><a href="/examples/cantilever-beam/">Cantilever beam under tip load</a></li>
+            <li><a href="/examples/bimetallic-strip/">Bimetallic strip under a temperature change</a></li>
             <li><a href="/examples/beam-torsion/">Square beam under torsion</a></li>
             <li><a href="/examples/shaft-torsion/">Hollow shaft under torsion</a></li>
             <li><a href="/examples/plate-with-hole/">Plate with a hole</a></li>
@@ -1052,7 +1054,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 50 mm maximum element size: 39,446 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>60,315 nodes, 180,945 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-89dd4e76c970); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-8aa0e3c7a8a6); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
         </table>
       </div>
         <p>A 90° sector of the solid, with its cut faces held by symmetry,
@@ -1136,11 +1138,12 @@
       <ol class="steps">
         <li>Import <a href="/examples/nafems-le11.step" download>nafems-le11.step</a>.</li>
         <li>Mesh with a 50 mm maximum element size, quadratic elements.</li>
-        <li>Material Steel: E = 210000 MPa, ν = 0.3.</li>
+        <li>Material Steel: E = 210000 MPa, ν = 0.3, α = 2.3e-4 /°C.</li>
         <li>Support “Symmetry y = 0”: Uy = 0 on the face through (1200, 0, 300).</li>
         <li>Support “Symmetry x = 0”: Ux = 0 on the face through (7.34788e-14, 1200, 300).</li>
         <li>Support “Bottom z = 0”: Uz = 0 on the face through (848.528, 848.528, 0).</li>
         <li>Support “Top z = 1790”: Uz = 0 on the face through (601.041, 601.041, 1790).</li>
+        <li>Under Boundary conditions, add a temperature change ΔT = (sqrt(x^2 + y^2) + z) / 1000 °C.</li>
         <li>Run the static study. The Results panel compares direct stress at a with NAFEMS LE11 target.</li>
       </ol>
 

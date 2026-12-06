@@ -11,6 +11,14 @@ export const REF = {
     "S. P. Timoshenko and J. N. Goodier, <cite>Theory of Elasticity</cite>, 3rd ed., McGraw-Hill, 1970.",
   timoshenkoShear:
     "S. P. Timoshenko, “On the correction for shear of the differential equation for transverse vibrations of prismatic bars”, <cite>Philosophical Magazine</cite> 41 (1921) 744–746.",
+  timoshenko1925:
+    'S. Timoshenko, “Analysis of bi-metal thermostats”, <cite>Journal of the Optical Society of America</cite> 11 (1925) 233–255, <a href="https://doi.org/10.1364/JOSA.11.000233">doi:10.1364/JOSA.11.000233</a> (subscription only).',
+  doitpomsBimetal:
+    'DoITPoMS, University of Cambridge, “Thermal expansion and the bi-material strip”, Teaching and Learning Package, eqs. (3)–(6), <a href="https://www.doitpoms.ac.uk/tlplib/thermal-expansion/printall.php">doitpoms.ac.uk/tlplib/thermal-expansion</a>: Timoshenko’s curvature in open form.',
+  cdaC26000:
+    'Copper Development Association, “C26000 Cartridge Brass, 70%”, physical and mechanical properties, <a href="https://alloys.copper.org/alloy/C26000">alloys.copper.org/alloy/C26000</a>: E, G, α and density of the brass layer.',
+  sciSteel:
+    'Steel Construction Institute, “Steel material properties”, <a href="https://www.steelconstruction.info/Steel_material_properties">steelconstruction.info</a>, restating the EN 1993-1-1 §3.2.6 design values E, ν and α of structural steel (EN 1993-1-1 itself is not openly available).',
   lame: "G. Lamé, <cite>Leçons sur la théorie mathématique de l’élasticité des corps solides</cite>, Bachelier, Paris, 1852.",
   roark:
     "W. C. Young and R. G. Budynas, <cite>Roark’s Formulas for Stress and Strain</cite>, 7th ed., McGraw-Hill, 2002.",

@@ -168,6 +168,12 @@ export interface ComplianceReadout {
   quantity: string;
   probe: { kind: "compliance"; unit: "N·mm" };
 }
+// A region of a material of its own (recipe.mjs RegionMaterial), named by a
+// point on one of its faces.
+export interface RegionMaterial {
+  region: FaceRef;
+  material: Material;
+}
 export interface Tie {
   name: string;
   facesA: FaceRef[];
@@ -182,6 +188,8 @@ interface RecipeSteps {
   discretization: Discretization;
   mesh: MeshStep;
   material: Material;
+  // Absent: every region is of `material` (recipe.mjs Recipe).
+  regionMaterials?: RegionMaterial[];
   supports: Support[];
   loads: Load[];
   // Absent: the model has no tie (recipe.mjs Recipe).
@@ -1087,7 +1095,7 @@ async function checkShellThickness(
   }
 }
 
-async function setMaterial(page: Page, material: Material): Promise<void> {
+async function createMaterial(page: Page, material: Material): Promise<number> {
   const before = (await snapshot(page)).materials.map((m) => m.id);
   await addMaterial(page);
   const field = (label: string) =>
@@ -1111,11 +1119,31 @@ async function setMaterial(page: Page, material: Material): Promise<void> {
       ? {}
       : { expansion: material.expansion }),
   });
-  for (const id of await cadBodyIds(page)) {
-    await openBody(page, id);
-    await page
-      .getByTestId(`body-material-${id}`)
-      .selectOption(String(created[0].id));
+  return created[0].id;
+}
+
+async function assignMaterial(
+  page: Page,
+  solid: number,
+  materialId: number,
+): Promise<void> {
+  await openBody(page, solid);
+  await page
+    .getByTestId(`body-material-${solid}`)
+    .selectOption(String(materialId));
+}
+
+async function setMaterials(page: Page, recipe: Recipe): Promise<void> {
+  const shared = await createMaterial(page, recipe.material);
+  for (const id of await cadBodyIds(page))
+    await assignMaterial(page, id, shared);
+  for (const entry of recipe.regionMaterials ?? []) {
+    const solid = cadBodyOfFace(await snapshot(page), entry.region.at);
+    await assignMaterial(
+      page,
+      solid,
+      await createMaterial(page, entry.material),
+    );
   }
 }
 
@@ -1418,7 +1446,7 @@ export async function buildByHand(
   await meshIt(page, "add-mesh", recipe.mesh);
   await checkShellThickness(page, recipe.discretization);
   lap("mesh");
-  await setMaterial(page, recipe.material);
+  await setMaterials(page, recipe);
   for (const support of recipe.supports) await addSupport(page, support);
   for (const load of recipe.loads) await addLoad(page, load);
   for (const tie of recipe.ties ?? []) await addTie(page, tie);
