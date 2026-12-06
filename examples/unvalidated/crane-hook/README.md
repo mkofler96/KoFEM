@@ -15,6 +15,7 @@ found. Nothing here is served on kofem.org. It moves back to
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `generate-crane-shell.mjs` | Builds the coupled shell + solid analysis below. Writes `crane-hook-shell.vtu` and the gallery card `crane-hook-shell.card.json` (gitignored) here. |
 | `crane-hook-shell.vtu`     | Its last output, solved.                                                                                                                            |
+| `screwed-crane.mjs`        | The hook screwed to the holder: shells, beam screws and quadratic tets (see "Screwed hook"). Writes `.vtu` and `.png` files here (gitignored).      |
 | `full-crane-hook.vtu`      | The older all-solid, unsolved setup of the same assembly (#360). **No generator** — it was saved from the app.                                      |
 | `crane-load-case.png`      | The reference load-case drawing.                                                                                                                    |
 
@@ -149,10 +150,10 @@ outboard end face 66; peaks: von Mises away from the joints, the holder walls
 for y from −150 to 200 mm and the hook below its plate joint, 8 mm or more
 off the pin):
 
-| model                       | tip \|u\| [mm] | wall peak [MPa] | hook peak [MPa] | moment imbalance [N·mm] |
-| --------------------------- | -------------- | --------------- | --------------- | ----------------------- |
-| all-solid (reference)       | 0.4856         | 65.93           | 82.87           | 0                       |
-| shell + solid, before       | 0.3564 (−27 %) | 77.80 (+18 %)   | 82.71 (−0.2 %)  | −3127 about z           |
+| model                        | tip \|u\| [mm]  | wall peak [MPa] | hook peak [MPa] | moment imbalance [N·mm] |
+| ---------------------------- | --------------- | --------------- | --------------- | ----------------------- |
+| all-solid (reference)        | 0.4856          | 65.93           | 82.87           | 0                       |
+| shell + solid, before        | 0.3564 (−27 %)  | 77.80 (+18 %)   | 82.71 (−0.2 %)  | −3127 about z           |
 | shell + solid, after the fix | 0.4801 (−1.1 %) | 65.56 (−0.6 %)  | 82.69 (−0.2 %)  | 0                       |
 
 Max |u| is now 0.517 mm (shell + solid) and 0.524 mm (all-solid), against
@@ -175,3 +176,88 @@ The hook still is not back in the gallery: an example is built from a recipe
 through the GUI, and this setup is not one yet (per-body materials, and the
 holder's bottom plate made a Solid body of its own so the walls can be
 Shell).
+
+## Screwed hook
+
+`screwed-crane.mjs` models how the hook is actually held: by two screws, not
+a bonded seat. The STEP has no screws, only their Ø12 mm holes: through the
+holder's 5 mm bottom plate (CAD faces 20 and 21) and 10 mm deep into the
+hook's top (faces 44 and 43).
+
+- The holder's 0.5 mm walls are shells, as in `generate-crane-shell.mjs`.
+- The bottom plate, the hook and the pin are solid tetrahedra of the chosen
+  order.
+- Each screw is a Ø12 mm steel beam (Timoshenko, Cowper's shear coefficient)
+  from the centroid of its plate hole to the centroid of its hook hole. Each
+  end is joined to the hole's wall by a distributing coupling (RBE3).
+- The hook's seat on the plate (face 4) is opened, so the screws are the
+  hook's only connection. The solve has no contact: where the seat would
+  bear, the two faces may pass into each other.
+
+Materials, clamp, load and the pin tie are those of `generate-crane-shell.mjs`.
+
+```bash
+cd web && bun ../examples/unvalidated/crane-hook/screwed-crane.mjs \
+  [--order 1|2] [--model screwed|bonded|solid] [--engagement <mm>] <h mm> [<h mm> …]
+```
+
+- `--model bonded` keeps the seat joined and has no screws, as every earlier
+  crane model did. `--model solid` is `bonded` with every holder tetrahedron
+  kept and no shells: the reference for the shells.
+- `--engagement <mm>` grips each screw on the top `<mm>` of its hook hole
+  only, as an engaged thread does, instead of the whole wall. The band is
+  cut exactly through the facets it crosses (`kofem_fem::slab_area_shares`),
+  so its centroid, and the screw's axis, stay on the hole's axis whatever
+  the mesh.
+
+Each run prints one JSON line: the tip, max |u|, the von Mises peaks per
+region at element centres and at element corners, the screws' axial forces
+and the equilibrium check. It writes a `.vtu` with the corner peak per node
+(`VonMisesCornerMax`), a picture of the deformed model, and von Mises
+pictures of the whole model and of the hook from the front and back.
+
+### Results
+
+2 kN; OptiStruct gives max |u| = 0.5482 mm for the bonded assembly. Von Mises
+peaks are `centre / corner` in MPa. The hook's bend is the hook below
+y = −222 mm and 8 mm or more off the pin; the hook's top is the part with the
+screw holes; "hook" is all of it, including where the pin bears.
+
+| model   | order | h    | tip \|u\| [mm] | max \|u\| [mm] | hook bend  | hook top  | hook       | plate       | screws [N] |
+| ------- | ----- | ---- | -------------- | -------------- | ---------- | --------- | ---------- | ----------- | ---------- |
+| solid   | 2     | 6 mm | 0.4773         | 0.5119         | 81.2/165.7 |           | 81.2/165.7 | 57.4/72.2   |            |
+| bonded  | 2     | 6 mm | 0.4840         | 0.5213         | 78.1/113.1 |           | 78.1/145.8 | 23.6/44.4   |            |
+| bonded  | 1     | 3 mm | 0.4686         | 0.5002         | 76.3/76.3  |           | 91.1/91.1  | 24.2/24.2   |            |
+| bonded  | 2     | 3 mm | 0.4812         | 0.5157         | 78.1/120.6 | 20.4/42.5 | 78.1/152.4 | 28.4/89.7   |            |
+| screwed | 1     | 3 mm | 0.5018         | 0.5342         | 76.4/76.4  |           | 91.1/91.1  | 94.2/94.2   | 977 / 1023 |
+| screwed | 2     | 6 mm | 0.5825         | 0.6218         | 78.2/113.1 |           | 78.2/145.8 | 124.1/208.2 | 980 / 1019 |
+| screwed | 2     | 3 mm | 0.5788         | 0.6152         | 78.2/120.6 | 13.0/19.7 | 78.2/152.5 | 122.2/207.9 | 982 / 1018 |
+
+- **Linear tets understate the hook's stress.** A linear tet has one
+  stress, so its centre and corner values are the same. On the same 3 mm
+  mesh, quadratic tets give 120.6 MPa at the hook's bend where linear ones
+  give 76.4 MPa, and 152.5 against 91.1 MPa where the pin bears. The
+  displacement is much less sensitive: 0.4812 against 0.4686 mm.
+- **The shells hold.** On the same mesh size, the bonded shell + solid model
+  is within 1.4 % of the all-solid one in tip displacement (0.4840 against
+  0.4773 mm). The all-solid quadratic model takes 10 037 CG iterations,
+  against 224, and is not run finer.
+- **The screws soften the hook's support.** With the seat opened, the tip
+  moves 20 % more than bonded (0.5788 against 0.4812 mm), and the plate
+  bends around the holes (208 against 90 MPa at its corners). Without
+  contact the seat does not bear, so this is an upper bound on how much the
+  screws soften the support.
+- **The screws carry the load between them**, 982 and 1018 N, which sum to
+  the 2 kN load: the screws are the hook's only connection.
+
+### Thread engagement
+
+The quadratic 3 mm screwed model, gripping each screw on the top part of its
+hook hole only. A shorter grip passes the screw's force into less of the
+wall, so the stress around the holes grows. The hook's bend and the pin
+contact do not move (120.6 and 152.5 MPa at every engagement).
+
+| engagement | tip \|u\| [mm] | hook top  | plate       | screws [N] |
+| ---------- | -------------- | --------- | ----------- | ---------- |
+| whole hole | 0.5788         | 13.0/19.7 | 122.2/207.9 | 982 / 1018 |
+| top 6 mm   | 0.5819         | 22.0/74.1 | 121.4/205.4 | 983 / 1018 |
