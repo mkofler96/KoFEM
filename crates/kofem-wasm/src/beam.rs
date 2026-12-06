@@ -330,7 +330,6 @@ pub fn beam_shape(
 pub struct BeamForceDiagram {
     stations: Vec<f64>,
     forces: Vec<f64>,
-    axes: Vec<f64>,
 }
 
 #[wasm_bindgen]
@@ -349,17 +348,11 @@ impl BeamForceDiagram {
     pub fn forces(&self) -> Vec<f64> {
         self.forces.clone()
     }
-
-    /// The beam axis x and the section's y and z in model axes, x,y,z each.
-    #[wasm_bindgen(getter)]
-    #[must_use]
-    pub fn axes(&self) -> Vec<f64> {
-        self.axes.clone()
-    }
 }
 
 /// N, Vy, Vz, T, My and Mz along one beam region, its inputs as
-/// `beamShape` takes them.
+/// `beamShape` takes them and `solve_tolerance` the relative tolerance its
+/// solve stopped at.
 ///
 /// # Errors
 /// As `kofem_fem::beam::beam_force_diagram`.
@@ -371,6 +364,7 @@ pub fn beam_force_diagram(
     young: f64,
     poisson: f64,
     dofs: &[f64],
+    solve_tolerance: f64,
 ) -> Result<BeamForceDiagram, JsError> {
     let diagram = kofem_fem::beam::beam_force_diagram(
         &kofem_fem::beam::SolvedBeam {
@@ -382,6 +376,7 @@ pub fn beam_force_diagram(
             dofs,
         },
         SECTION_SETTINGS,
+        solve_tolerance,
     )
     .map_err(|error| to_js(&error))?;
     Ok(BeamForceDiagram {
@@ -402,6 +397,5 @@ pub fn beam_force_diagram(
             })
             .collect(),
         stations: diagram.stations,
-        axes: diagram.axes.as_flattened().to_vec(),
     })
 }

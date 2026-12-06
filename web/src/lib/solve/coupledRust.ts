@@ -39,7 +39,7 @@ import { release } from "./rustFailure.js";
 
 // The stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10, as for the pure-shell solve
 // (shellRust.ts).
-const RELATIVE_TOLERANCE = 1e-10;
+export const MIXED_RELATIVE_TOLERANCE = 1e-10;
 // Progress is logged every this many iterations.
 const LOG_EVERY = 100;
 
@@ -359,7 +359,7 @@ export async function solveCoupledInRust(
       fixedDofs,
       fixedValues,
       forces,
-      RELATIVE_TOLERANCE,
+      MIXED_RELATIVE_TOLERANCE,
       preconditioner,
     );
     let finished = false;

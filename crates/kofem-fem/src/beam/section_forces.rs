@@ -51,7 +51,7 @@ impl SectionForces {
         }
     }
 
-    fn to_array(self) -> [f64; 6] {
+    pub(crate) fn to_array(self) -> [f64; 6] {
         [
             self.axial,
             self.shear_y,

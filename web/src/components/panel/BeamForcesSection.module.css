@@ -1,9 +1,9 @@
 /* SPDX-FileCopyrightText: 2026 Michael Kofler */
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 
-/* The beam section-force diagram (KOF-552). Series colours: the first two
-   categorical slots of the dataviz reference palette, checked for colour
-   vision deficiency; the second is also dashed. */
+/* Series colours: the first two categorical slots of the dataviz reference
+   palette, checked for colour vision deficiency; the second is also dashed
+   so the two never rely on colour alone. */
 
 .chart {
   margin: 0 0 10px;
@@ -111,6 +111,7 @@
 }
 
 .unit {
+  display: block;
   font-weight: 400;
   color: var(--muted);
 }
@@ -119,10 +120,4 @@
   font-size: 9px;
   fill: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-.table caption {
-  caption-side: bottom;
-  text-align: left;
-  padding-top: 2px;
 }

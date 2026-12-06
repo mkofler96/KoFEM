@@ -1,11 +1,11 @@
 {
   "beams.ts:beamMessages.alongFrom": {
-    "en": "4323c0d232d7",
-    "de": "154484e3e8e9",
-    "fr": "65c249ef914e",
-    "it": "a1d4c54634a8",
-    "es": "927794124740",
-    "pt": "46e47e266002"
+    "en": "a3f0889a04b4",
+    "de": "2f23e0b5ccf9",
+    "fr": "1ce55a55a669",
+    "it": "ab371d1dadc2",
+    "es": "6d063deb401d",
+    "pt": "d13cc0691239"
   },
   "beams.ts:beamMessages.atEnds": {
     "en": "3704eda1bed3",
@@ -95,14 +95,6 @@
     "es": "1689ea3cdf4f",
     "pt": "a712d6074f56"
   },
-  "beams.ts:beamMessages.endUnits": {
-    "en": "79488ec9d7a7",
-    "de": "79488ec9d7a7",
-    "fr": "e39633ea6173",
-    "it": "79488ec9d7a7",
-    "es": "a7bc3d68f47b",
-    "pt": "6a8f987e6db0"
-  },
   "beams.ts:beamMessages.endsNotParallel": {
     "en": "c1ffc41099a6",
     "de": "793601ba7b4f",
@@ -110,14 +102,6 @@
     "it": "12ddc8bc134b",
     "es": "4d1513d1af8b",
     "pt": "529324e67abc"
-  },
-  "beams.ts:beamMessages.forcesAxes": {
-    "en": "fc9b6790c7d0",
-    "de": "80b822e25115",
-    "fr": "7f38e15c65d6",
-    "it": "79309393a2a5",
-    "es": "79fbbb6d4a13",
-    "pt": "b47d145eba82"
   },
   "beams.ts:beamMessages.forcesFailed": {
     "en": "604926e51b39",
@@ -174,14 +158,6 @@
     "it": "43636181ed2c",
     "es": "4a073e0ae710",
     "pt": "27355fccd757"
-  },
-  "beams.ts:beamMessages.pickBeamHint": {
-    "en": "963682a66df8",
-    "de": "9969fb1db999",
-    "fr": "4cf329767d8b",
-    "it": "7baf8f6d2d71",
-    "es": "ecef3bbc1db3",
-    "pt": "e59d825ea2b6"
   },
   "beams.ts:beamMessages.secondMomentY": {
     "en": "37a32f61d4f5",

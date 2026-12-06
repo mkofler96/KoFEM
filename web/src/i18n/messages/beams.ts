@@ -257,8 +257,6 @@ export const beamMessages = defineMessages({
     pt: "Escolha uma face de extremidade da viga.",
   },
 
-  // The section-force diagram in Results (KOF-552): N, V, M and T along a
-  // picked Beam body.
   sectionForces: {
     en: "Beam section forces",
     de: "Schnittgrößen im Balken",
@@ -275,14 +273,7 @@ export const beamMessages = defineMessages({
     es: "Elegir una viga",
     pt: "Escolher uma viga",
   },
-  pickBeamHint: {
-    en: "Click a beam in the view, or choose one, to see N, V, M and T along it.",
-    de: "Klicken Sie auf einen Balken in der Ansicht oder wählen Sie einen, um N, V, M und T entlang des Balkens zu sehen.",
-    fr: "Cliquez sur une poutre dans la vue, ou choisissez-en une, pour voir N, V, M et T le long de celle-ci.",
-    it: "Fai clic su una trave nella vista, o sceglila, per vedere N, V, M e T lungo di essa.",
-    es: "Haga clic en una viga en la vista, o elija una, para ver N, V, M y T a lo largo de ella.",
-    pt: "Clique numa viga na vista, ou escolha uma, para ver N, V, M e T ao longo dela.",
-  },
+
   axialForce: {
     en: "Axial force",
     de: "Normalkraft",
@@ -316,13 +307,14 @@ export const beamMessages = defineMessages({
     pt: "Momento torçor",
   },
   alongFrom: {
-    en: (face: string) => `Distance from ${face} (mm)`,
-    de: (face: string) => `Abstand von ${face} (mm)`,
-    fr: (face: string) => `Distance depuis ${face} (mm)`,
-    it: (face: string) => `Distanza da ${face} (mm)`,
-    es: (face: string) => `Distancia desde ${face} (mm)`,
-    pt: (face: string) => `Distância desde ${face} (mm)`,
+    en: (face: string, unit: string) => `Distance from ${face} (${unit})`,
+    de: (face: string, unit: string) => `Abstand von ${face} (${unit})`,
+    fr: (face: string, unit: string) => `Distance depuis ${face} (${unit})`,
+    it: (face: string, unit: string) => `Distanza da ${face} (${unit})`,
+    es: (face: string, unit: string) => `Distancia desde ${face} (${unit})`,
+    pt: (face: string, unit: string) => `Distância desde ${face} (${unit})`,
   },
+
   atEnds: {
     en: "At the end faces",
     de: "An den Endflächen",
@@ -331,20 +323,7 @@ export const beamMessages = defineMessages({
     es: "En las caras extremas",
     pt: "Nas faces de extremidade",
   },
-  forcesAxes: {
-    en: (face: string, y: string, z: string) =>
-      `On the cut facing away from ${face}, in the section's axes y = ${y} and z = ${z}. N is positive in tension.`,
-    de: (face: string, y: string, z: string) =>
-      `Am Schnitt, der von ${face} wegzeigt, in den Querschnittsachsen y = ${y} und z = ${z}. N ist bei Zug positiv.`,
-    fr: (face: string, y: string, z: string) =>
-      `Sur la coupe orientée à l'opposé de ${face}, dans les axes de la section y = ${y} et z = ${z}. N est positif en traction.`,
-    it: (face: string, y: string, z: string) =>
-      `Sulla sezione rivolta lontano da ${face}, negli assi della sezione y = ${y} e z = ${z}. N è positivo a trazione.`,
-    es: (face: string, y: string, z: string) =>
-      `En el corte orientado en sentido contrario a ${face}, en los ejes de la sección y = ${y} y z = ${z}. N es positivo a tracción.`,
-    pt: (face: string, y: string, z: string) =>
-      `No corte voltado para longe de ${face}, nos eixos da seção y = ${y} e z = ${z}. N é positivo na tração.`,
-  },
+
   beamTheory: {
     en: "How beams are modelled",
     de: "Wie Balken modelliert werden",
@@ -366,19 +345,5 @@ export const beamMessages = defineMessages({
       `No se pudieron calcular los esfuerzos internos: ${reason}`,
     pt: (reason: string) =>
       `Não foi possível calcular os esforços internos: ${reason}`,
-  },
-  endUnits: {
-    en: (force: string, moment: string) =>
-      `N, Vy, Vz in ${force}; T, My, Mz in ${moment}.`,
-    de: (force: string, moment: string) =>
-      `N, Vy, Vz in ${force}; T, My, Mz in ${moment}.`,
-    fr: (force: string, moment: string) =>
-      `N, Vy, Vz en ${force} ; T, My, Mz en ${moment}.`,
-    it: (force: string, moment: string) =>
-      `N, Vy, Vz in ${force}; T, My, Mz in ${moment}.`,
-    es: (force: string, moment: string) =>
-      `N, Vy, Vz en ${force}; T, My, Mz en ${moment}.`,
-    pt: (force: string, moment: string) =>
-      `N, Vy, Vz em ${force}; T, My, Mz em ${moment}.`,
   },
 });

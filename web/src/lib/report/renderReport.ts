@@ -486,8 +486,6 @@ function bodiesSection(
   );
 }
 
-// Each Beam body's section, then its section forces at both end faces
-// (KOF-552).
 function beamsSection(beams: ReportBeam[], numbering: Numbering): string {
   const text = tr(reportMessages);
   const names = tr(namesMessages);

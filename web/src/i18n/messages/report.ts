@@ -1231,8 +1231,6 @@ export const reportMessages = defineMessages({
     es: "No registrado: la optimización se cargó de un archivo. Ejecútala de nuevo para incluir sus ajustes.",
     pt: "Não registrado: a otimização foi carregada de um arquivo. Execute-a novamente para incluir suas configurações.",
   },
-  // Beam bodies (KOF-552): the body table's element type, and the section
-  // listing each Beam body's section and its forces at both end faces.
   beam: {
     en: "Beam",
     de: "Balken",

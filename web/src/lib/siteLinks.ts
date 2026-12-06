@@ -27,6 +27,5 @@ export const PLANE_THEORY_HREF =
 export const NODAL_RESULTS_THEORY_HREF =
   "/theory/results/nodal-and-element-results/";
 
-// The Theory Guide article on beams (KOF-553), which the Results panel's
-// section-force diagram links to.
+// Written in KOF-553; until it lands the link has no page.
 export const BEAM_THEORY_HREF = "/theory/beams/formulation/";

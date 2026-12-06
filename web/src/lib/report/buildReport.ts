@@ -78,8 +78,6 @@ export interface ReportInput {
   // The legend of the view the figures show, and the field's name.
   legend: Legend;
   figureField: string;
-  // Each Beam body's section and its section forces at its two end faces,
-  // as the Results panel's diagram gives them (lib/beamForces).
   beams: ReportBeamInput[];
 }
 

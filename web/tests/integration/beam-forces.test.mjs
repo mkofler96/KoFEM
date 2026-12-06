@@ -24,6 +24,8 @@ const SIDE = 10;
 const LENGTH = 100;
 const ELEMENTS = 4;
 const CURVATURE = 1e-5;
+// The mixed solve's tolerance (src/lib/solve/coupledRust.ts).
+const SOLVE_TOLERANCE = 1e-10;
 
 // The square end face at x = 0, centred on the axis y = z = 0, as two
 // triangles.
@@ -57,12 +59,12 @@ function diagram(dofs) {
     YOUNG,
     POISSON,
     dofs,
+    SOLVE_TOLERANCE,
   );
   try {
     return {
       stations: Array.from(result.stations),
       forces: Array.from(result.forces),
-      axes: Array.from(result.axes),
     };
   } finally {
     result.free();
@@ -80,9 +82,8 @@ test("a beam at constant curvature carries E·I·κ at every element end, and no
       CURVATURE * along(n),
     ]).flat(),
   );
-  const { stations, forces, axes } = diagram(dofs);
+  const { stations, forces } = diagram(dofs);
   expect(stations).toEqual([0, 25, 50, 75, 100]);
-  expect(axes).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   // Twelve per element: N, Vy, Vz, T, My, Mz at its start, then its end.
   expect(forces).toHaveLength(12 * ELEMENTS);
   const moment = (YOUNG * SIDE ** 4 * CURVATURE) / 12;
@@ -91,8 +92,8 @@ test("a beam at constant curvature carries E·I·κ at every element end, and no
       6 * end,
       6 * end + 6,
     );
-    for (const zero of [axial, shearY, shearZ, torque, momentY])
-      expect(Math.abs(zero)).toBeLessThan(1e-9 * moment);
+    // Below the solve tolerance of the moment: zero, not rounding.
+    expect([axial, shearY, shearZ, torque, momentY]).toEqual([0, 0, 0, 0, 0]);
     expect(momentZ / moment).toBeCloseTo(1, 9);
   }
 });
@@ -101,4 +102,18 @@ test("displacements that are not six per axis node are refused with the count", 
   expect(() => diagram(new Float64Array(6))).toThrow(
     "6 displacements for 5 axis nodes",
   );
+});
+
+test("a solve tolerance outside 0 to 1 is refused", () => {
+  expect(() =>
+    fem.beamForceDiagram(
+      new Float64Array([0, 0, 0, LENGTH, 0, 0]),
+      SECTION_VERTICES,
+      SECTION_TRIANGLES,
+      YOUNG,
+      POISSON,
+      new Float64Array(12),
+      0,
+    ),
+  ).toThrow("solve tolerance");
 });

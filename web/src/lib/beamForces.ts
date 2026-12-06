@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The section forces along each Beam body of a result (KOF-552), for the
-// Results panel's diagram and the analysis report. The numbers come from the
-// Rust module (kofem_fem beam_force_diagram); this file names them and
-// places the ends on the body's CAD end faces.
+// The section forces along each Beam body of a result (KOF-552), from the
+// Rust module's beam_force_diagram, for the Results panel and the report.
 
 import type { SolverResult } from "../store/resultsSlice";
 import { beamForceDiagram } from "../wasm/fem/kofem_wasm.js";
 import { solvedBeams, type SolvedModel } from "./beamSurface";
+// Beams solve only on the mixed path (lib/solve/route.ts).
+import { MIXED_RELATIVE_TOLERANCE } from "./solve/coupledRust";
 
 // The stress resultants on a cut, on the face whose outward normal points
 // along the beam from its start face to its end face, in the section's axes.
@@ -21,17 +21,23 @@ export interface SectionForceValues {
   momentZ: number;
 }
 
-export const SECTION_FORCE_KEYS = [
-  "axial",
-  "shearY",
-  "shearZ",
-  "torque",
-  "momentY",
-  "momentZ",
-] as const satisfies readonly (keyof SectionForceValues)[];
+// In beamForceDiagram's order; a moment is in force times length.
+export const SECTION_FORCES = [
+  { key: "axial", symbol: "N", moment: false },
+  { key: "shearY", symbol: "Vy", moment: false },
+  { key: "shearZ", symbol: "Vz", moment: false },
+  { key: "torque", symbol: "T", moment: true },
+  { key: "momentY", symbol: "My", moment: true },
+  { key: "momentZ", symbol: "Mz", moment: true },
+] as const satisfies readonly {
+  key: keyof SectionForceValues;
+  symbol: string;
+  moment: boolean;
+}[];
 
-// Each value per beamForceDiagram's twelve per element.
-const PER_END = SECTION_FORCE_KEYS.length;
+export const SECTION_FORCE_KEYS = SECTION_FORCES.map(({ key }) => key);
+
+const PER_END = SECTION_FORCES.length;
 
 export interface BeamForceDiagram {
   body: number;
@@ -39,18 +45,12 @@ export interface BeamForceDiagram {
   endFace: number;
   // Each axis node's distance from the start face, in mm.
   stations: number[];
-  // The forces at the start and end of each element; element k runs from
-  // station k to station k + 1.
+  // Element k runs from station k to station k + 1.
   forces: [SectionForceValues, SectionForceValues][];
-  // The section's y and z axes in model axes.
-  sectionY: [number, number, number];
-  sectionZ: [number, number, number];
 }
 
 const diagrams = new WeakMap<SolverResult, BeamForceDiagram[]>();
 
-// Every Beam body's section forces along its axis; empty for a model
-// without beams.
 export function beamForceDiagrams(
   result: SolverResult,
   model: SolvedModel,
@@ -66,6 +66,7 @@ export function beamForceDiagrams(
         material.young,
         material.poisson,
         dofs,
+        MIXED_RELATIVE_TOLERANCE,
       );
       try {
         const values = diagram.forces;
@@ -75,7 +76,6 @@ export function beamForceDiagrams(
           return { axial, shearY, shearZ, torque, momentY, momentZ };
         };
         const stations = Array.from(diagram.stations);
-        const axes = diagram.axes;
         return {
           body: property.id,
           startFace: beam.startFace,
@@ -90,8 +90,6 @@ export function beamForceDiagrams(
                   SectionForceValues,
                 ],
             ),
-          sectionY: [axes[3], axes[4], axes[5]],
-          sectionZ: [axes[6], axes[7], axes[8]],
         };
       } finally {
         diagram.free();
@@ -102,7 +100,6 @@ export function beamForceDiagrams(
   return built;
 }
 
-// The section forces at the body's start face and at its end face.
 export function beamEndForces(
   diagram: BeamForceDiagram,
 ): [SectionForceValues, SectionForceValues] {

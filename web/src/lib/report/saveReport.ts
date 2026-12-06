@@ -124,8 +124,8 @@ async function captureFigures(
   }
 }
 
-// Each Beam body's section and its section forces at both end faces, from
-// the bodies and materials the result was solved with.
+// From the bodies and materials the result was solved with, which a later
+// edit may have changed in the model.
 function reportBeams(
   result: SolverResult,
   model: SolvedModel,

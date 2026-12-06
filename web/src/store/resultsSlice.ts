@@ -155,8 +155,7 @@ export interface ResultsSlice {
   probing: boolean;
   // Whether the min and max probes mark where the plotted field peaks.
   showExtremeProbes: boolean;
-  // The Beam body whose section forces the Results panel draws (KOF-552):
-  // picked in the view or in the panel. Null: none picked.
+  // The Beam body whose section forces Results draws (KOF-552).
   pickedBeam: number | null;
   // The section plane drawn: the shown plot's cut (studySlice), or null for
   // the whole model.
