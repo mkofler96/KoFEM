@@ -54,7 +54,7 @@ using emscripten::val;
 // Netgen on some platforms compiles its C API inside namespace nglib; on others
 // (including our Emscripten build from source) the symbols are in the global
 // namespace.  Re-declare the API inside the namespace so linking succeeds
-// regardless — this matches what netgen_bridge.cpp in kofem-mesh does.
+// regardless.
 
 namespace nglib {
     using Ng_Mesh = void*;
