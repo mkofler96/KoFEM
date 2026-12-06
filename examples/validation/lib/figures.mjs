@@ -987,12 +987,15 @@ export function bimetalFigure() {
     bot = yc + t;
   const w = (x) => dv * ((x - x0) / (x1 - x0)) ** 2;
   const xs = Array.from({ length: 41 }, (_, i) => x0 + ((x1 - x0) * i) / 40);
+  // Near the clamp the deflected shape still lies on the outline, so the
+  // layer names there stay clear of it.
+  const nameAt = x0 + 52;
   const parts = [
     `<rect class="body top" x="${x0}" y="${top}" width="${x1 - x0}" height="${t}"/>`,
     `<rect class="body" x="${x0}" y="${yc}" width="${x1 - x0}" height="${t}"/>`,
     clamp(x0, top, bot),
-    label((x0 + x1) / 2, top + 11, "brass"),
-    label((x0 + x1) / 2, yc + 11, "steel"),
+    label(nameAt, top + 11, "brass"),
+    label(nameAt, yc + 11, "steel"),
     label((x0 + x1) / 2, top - 14, `uniform temperature change ${math("ΔT")}`),
     ...[top, yc, bot].map((y) =>
       polyline(
@@ -1001,22 +1004,16 @@ export function bimetalFigure() {
       ),
     ),
     line(x1, top + dv, x1, bot + dv, "deformed"),
-    // t: both layers, at the free end.
-    line(x1 + 4, top, x1 + 46, top, "ext"),
-    line(x1 + 4, yc, x1 + 46, yc, "ext"),
-    line(x1 + 4, bot, x1 + 46, bot, "ext"),
-    dim(x1 + 40, top, x1 + 40, yc),
-    sym(x1 + 50, top + 12, "t", "start"),
-    dim(x1 + 40, yc, x1 + 40, bot),
-    sym(x1 + 50, yc + 12, "t", "start"),
-    // δ: the mid-plane of the free end, before and after.
-    line(x1 + 4, bot + dv - t, x1 + 24, bot + dv - t, "ext"),
-    dim(x1 + 18, yc, x1 + 18, yc + dv),
-    sym(x1 + 10, yc + dv / 2 + 10, "δ", "end"),
+    // δ: the interface at the free end, before and after.
+    line(x1 + 4, yc, x1 + 34, yc, "ext"),
+    line(x1 + 4, yc + dv, x1 + 34, yc + dv, "ext"),
+    dim(x1 + 28, yc, x1 + 28, yc + dv),
+    sym(x1 + 38, yc + dv / 2 + 5, "δ", "start"),
     dim(x0, bot + dv + 30, x1, bot + dv + 30),
     sym((x0 + x1) / 2, bot + dv + 24, "L"),
     triad(30, 236),
   ];
+  // The section: the two layers' thickness t and the width b.
   const sx = 590,
     b = 30;
   parts.push(
@@ -1024,6 +1021,10 @@ export function bimetalFigure() {
     `<rect class="body" x="${sx - b / 2}" y="${yc}" width="${b}" height="${t}"/>`,
     dim(sx - b / 2, bot + 14, sx + b / 2, bot + 14),
     sym(sx, bot + 30, "b"),
+    dim(sx + b / 2 + 14, top, sx + b / 2 + 14, yc),
+    sym(sx + b / 2 + 24, top + 12, "t", "start"),
+    dim(sx + b / 2 + 14, yc, sx + b / 2 + 14, bot),
+    sym(sx + b / 2 + 24, yc + 12, "t", "start"),
     label(sx, top - 12, "section"),
   );
   return svg(

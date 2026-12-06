@@ -11,23 +11,17 @@
     <rect class="body top" x="90" y="77" width="380" height="15"/>
     <rect class="body" x="90" y="92" width="380" height="15"/>
     <rect class="clamp" x="76" y="71" width="14" height="42"/><line class="wall" x1="90" y1="71" x2="90" y2="113"/>
-    <text class="lbl" x="280" y="88" text-anchor="middle">brass</text>
-    <text class="lbl" x="280" y="103" text-anchor="middle">steel</text>
+    <text class="lbl" x="142" y="88" text-anchor="middle">brass</text>
+    <text class="lbl" x="142" y="103" text-anchor="middle">steel</text>
     <text class="lbl" x="280" y="63" text-anchor="middle">uniform temperature change <tspan class="m">ΔT</tspan></text>
     <polyline class="deformed" points="90,77 99.5,77 109,77.1 118.5,77.3 128,77.5 137.5,77.8 147,78.2 156.5,78.6 166,79.1 175.5,79.6 185,80.3 194.5,80.9 204,81.7 213.5,82.5 223,83.4 232.5,84.3 242,85.3 251.5,86.4 261,87.5 270.5,88.7 280,90 289.5,91.3 299,92.7 308.5,94.2 318,95.7 327.5,97.3 337,99 346.5,100.7 356,102.5 365.5,104.3 375,106.3 384.5,108.2 394,110.3 403.5,112.4 413,114.6 422.5,116.8 432,119.1 441.5,121.5 451,123.9 460.5,126.4 470,129"/>
     <polyline class="deformed" points="90,92 99.5,92 109,92.1 118.5,92.3 128,92.5 137.5,92.8 147,93.2 156.5,93.6 166,94.1 175.5,94.6 185,95.3 194.5,95.9 204,96.7 213.5,97.5 223,98.4 232.5,99.3 242,100.3 251.5,101.4 261,102.5 270.5,103.7 280,105 289.5,106.3 299,107.7 308.5,109.2 318,110.7 327.5,112.3 337,114 346.5,115.7 356,117.5 365.5,119.3 375,121.3 384.5,123.2 394,125.3 403.5,127.4 413,129.6 422.5,131.8 432,134.1 441.5,136.5 451,138.9 460.5,141.4 470,144"/>
     <polyline class="deformed" points="90,107 99.5,107 109,107.1 118.5,107.3 128,107.5 137.5,107.8 147,108.2 156.5,108.6 166,109.1 175.5,109.6 185,110.3 194.5,110.9 204,111.7 213.5,112.5 223,113.4 232.5,114.3 242,115.3 251.5,116.4 261,117.5 270.5,118.7 280,120 289.5,121.3 299,122.7 308.5,124.2 318,125.7 327.5,127.3 337,129 346.5,130.7 356,132.5 365.5,134.3 375,136.3 384.5,138.2 394,140.3 403.5,142.4 413,144.6 422.5,146.8 432,149.1 441.5,151.5 451,153.9 460.5,156.4 470,159"/>
     <line class="deformed" x1="470" y1="129" x2="470" y2="159"/>
-    <line class="ext" x1="474" y1="77" x2="516" y2="77"/>
-    <line class="ext" x1="474" y1="92" x2="516" y2="92"/>
-    <line class="ext" x1="474" y1="107" x2="516" y2="107"/>
-    <line class="dim" x1="510" y1="77" x2="510" y2="92" marker-start="url(#arr-dim-start)" marker-end="url(#arr-dim)"/>
-    <text class="sym" x="520" y="89" text-anchor="start">𝑡</text>
-    <line class="dim" x1="510" y1="92" x2="510" y2="107" marker-start="url(#arr-dim-start)" marker-end="url(#arr-dim)"/>
-    <text class="sym" x="520" y="104" text-anchor="start">𝑡</text>
-    <line class="ext" x1="474" y1="144" x2="494" y2="144"/>
-    <line class="dim" x1="488" y1="92" x2="488" y2="144" marker-start="url(#arr-dim-start)" marker-end="url(#arr-dim)"/>
-    <text class="sym" x="480" y="128" text-anchor="end">𝛿</text>
+    <line class="ext" x1="474" y1="92" x2="504" y2="92"/>
+    <line class="ext" x1="474" y1="144" x2="504" y2="144"/>
+    <line class="dim" x1="498" y1="92" x2="498" y2="144" marker-start="url(#arr-dim-start)" marker-end="url(#arr-dim)"/>
+    <text class="sym" x="508" y="123" text-anchor="start">𝛿</text>
     <line class="dim" x1="90" y1="189" x2="470" y2="189" marker-start="url(#arr-dim-start)" marker-end="url(#arr-dim)"/>
     <text class="sym" x="280" y="183" text-anchor="middle">𝐿</text>
     <line class="dim" x1="30" y1="236" x2="56" y2="236" marker-end="url(#arr-dim)"/><line class="dim" x1="30" y1="236" x2="30" y2="210" marker-end="url(#arr-dim)"/><text class="axis-lbl" x="62" y="240" text-anchor="start">𝑥</text><text class="axis-lbl" x="30" y="204" text-anchor="middle">𝑦</text>
@@ -35,5 +29,9 @@
     <rect class="body" x="575" y="92" width="30" height="15"/>
     <line class="dim" x1="575" y1="121" x2="605" y2="121" marker-start="url(#arr-dim-start)" marker-end="url(#arr-dim)"/>
     <text class="sym" x="590" y="137" text-anchor="middle">𝑏</text>
+    <line class="dim" x1="619" y1="77" x2="619" y2="92" marker-start="url(#arr-dim-start)" marker-end="url(#arr-dim)"/>
+    <text class="sym" x="629" y="89" text-anchor="start">𝑡</text>
+    <line class="dim" x1="619" y1="92" x2="619" y2="107" marker-start="url(#arr-dim-start)" marker-end="url(#arr-dim)"/>
+    <text class="sym" x="629" y="104" text-anchor="start">𝑡</text>
     <text class="lbl" x="590" y="65" text-anchor="middle">section</text>
 </svg>
