@@ -204,11 +204,7 @@ test.describe("consent", () => {
   });
 });
 
-// GA4 ends a session after 30 minutes without a hit, and the landing page of a
-// session is its first page_view. gtag.js reports engagement on its own when a
-// page is hidden, so a page left open that long and then hidden, or an event
-// after that long, starts a session; a page_view must start it with them, or
-// its landing page reads "(not set)" (KOF-569).
+// KOF-569
 const SESSION_TIMEOUT = "30:00";
 
 // Headless Chromium keeps the page visible; switch the state the way a tab
@@ -263,6 +259,33 @@ test.describe("sessions", () => {
     await setVisibility(page, "hidden");
     await setVisibility(page, "visible");
     await page.clock.fastForward("29:00");
+    await setVisibility(page, "hidden");
+    expect(await pageViews(page)).toBe(0);
+  });
+
+  test("focus lost after 30 min without a hit: a page_view first", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await expect(banner(page)).toBeHidden();
+    await page.clock.fastForward(SESSION_TIMEOUT);
+    await page.clock.fastForward("00:01");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    expect(await pageViews(page)).toBe(1);
+  });
+
+  test("focus lost within 30 min counts as a hit", async ({ page }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await expect(banner(page)).toBeHidden();
+    await page.clock.fastForward("20:00");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.clock.fastForward("11:00");
     await setVisibility(page, "hidden");
     expect(await pageViews(page)).toBe(0);
   });

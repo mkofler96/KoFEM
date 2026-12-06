@@ -6,8 +6,6 @@
 // in web/vite-analytics.ts, which alone loads gtag.js:
 //
 // - granted   → the event goes to window.gtag, which only that loader defines.
-//               The loader also starts a new GA4 session with a page_view when
-//               one is due (KOF-569).
 // - pending   → the visitor has not answered the banner yet. The event waits in
 //               memory and is sent if they accept on this page, dropped if they
 //               decline or leave. Nothing is written to storage.

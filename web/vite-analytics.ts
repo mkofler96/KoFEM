@@ -145,14 +145,8 @@ export function analyticsSnippet(gaId: string | undefined): string {
           try { localStorage.setItem(KEY, v); } catch (e) {}
         }
 
-        // GA4 ends a session after 30 minutes without a hit, and a session's
-        // landing page is its first page_view. A page left open that long
-        // starts a new session with its next hit: an app event, or the
-        // engagement gtag.js reports when the page is hidden. That hit must
-        // come with a page_view, or the session's landing page reads
-        // "(not set)" (KOF-569).
-        // GA4 help, "About Analytics sessions", "Automatically collected
-        // events" (user_engagement) and "Dimensions and metrics" (Landing page):
+        // A hit after 30 min of silence opens a new GA4 session; without a
+        // page_view its landing page is "(not set)" (KOF-569).
         // https://support.google.com/analytics/answer/9191807
         // https://support.google.com/analytics/answer/9234069
         // https://support.google.com/analytics/answer/9143382
@@ -162,7 +156,6 @@ export function analyticsSnippet(gaId: string | undefined): string {
         // gtag.js takes commands only as arguments objects, not arrays.
         function push() { window.dataLayer.push(arguments); }
 
-        // Called just before a hit leaves the page.
         function beforeHit() {
           var now = Date.now();
           if (now - lastHitAt > SESSION_TIMEOUT_MS) push("event", "page_view");
@@ -187,8 +180,9 @@ export function analyticsSnippet(gaId: string | undefined): string {
               lastHitAt = Date.now();
             push.apply(null, arguments);
           };
-          // On the window and in the capture phase, so it runs before the
-          // listener gtag.js adds once it has loaded.
+          // gtag.js reports engagement when the page is hidden or loses
+          // focus. Added before gtag.js loads, and visibilitychange in the
+          // capture phase, so these run before gtag.js's own listeners.
           window.addEventListener(
             "visibilitychange",
             function () {
@@ -197,6 +191,9 @@ export function analyticsSnippet(gaId: string | undefined): string {
             },
             true
           );
+          window.addEventListener("blur", function (e) {
+            if (e.target === window && !window[disableFlag]) beforeHit();
+          });
           window.gtag("js", new Date());
           // No Google signals or ad personalisation: GA4 then never joins
           // visits to signed-in Google accounts.
