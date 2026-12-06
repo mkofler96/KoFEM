@@ -15,8 +15,9 @@ import {
   dragViewport,
   drawnSegments,
   expectNear,
-  viewCamera,
   type Point,
+  viewCamera,
+  viewportBox,
 } from "./fixtures/viewport";
 import { plateWithHoleStep } from "../../examples/gallery/step-prism.mjs";
 
@@ -30,8 +31,7 @@ function dot(a: Point, b: Point): number {
 // Drag across the viewport from its middle by (dx, dy) pixels, and check the
 // view turned.
 async function turnView(page: Page, dx: number, dy: number): Promise<void> {
-  const box = await page.locator("canvas").first().boundingBox();
-  if (!box) throw new Error("the viewport canvas is not on the page");
+  const box = await viewportBox(page);
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const before = await viewCamera(page);
   await dragViewport(page, middle, { x: middle.x + dx, y: middle.y + dy });

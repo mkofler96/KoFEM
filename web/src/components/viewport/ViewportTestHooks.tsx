@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useEffect } from "react";
-import { useThree } from "@react-three/fiber";
+import { useStore, useThree } from "@react-three/fiber";
 import { Mesh, Vector3, type BufferGeometry } from "three";
 import { viewSettled } from "./viewSettled";
 import { useModelStore } from "../../store/modelStore";
@@ -58,7 +58,8 @@ export interface ViewportHooks {
 // Exposes the viewport camera to Playwright as window.__kofemViewport, beside
 // the store (__kofemStore) and the worker (__kofem) already exposed.
 export function ViewportTestHooks() {
-  const { camera, controls, gl, invalidate, get, scene } = useThree();
+  const { camera, controls, gl, invalidate, scene } = useThree();
+  const store = useStore();
 
   useEffect(() => {
     const hooks: ViewportHooks = {
@@ -115,7 +116,7 @@ export function ViewportTestHooks() {
       settled() {
         // settled() draws nothing itself: a test may call it hundreds of
         // times.
-        return viewSettled(get);
+        return viewSettled(store);
       },
       drawnObjects(name) {
         let count = 0;
@@ -201,7 +202,7 @@ export function ViewportTestHooks() {
     return () => {
       if (host.__kofemViewport === hooks) delete host.__kofemViewport;
     };
-  }, [camera, controls, gl, invalidate, get, scene]);
+  }, [camera, controls, gl, invalidate, store, scene]);
 
   return null;
 }

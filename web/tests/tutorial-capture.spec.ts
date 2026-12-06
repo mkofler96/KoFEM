@@ -6,7 +6,7 @@ import path from "path";
 import fs from "fs";
 import { fixturePath, gotoApp, startEmptyAnalysis } from "./fixtures/app";
 import { openTree } from "./fixtures/tree";
-import { settleViewport } from "./fixtures/viewport";
+import { settleViewport, viewportBox } from "./fixtures/viewport";
 
 // Captures the landing-page tutorial figures by driving the real app through a
 // full analysis, exactly like the e2e showcase. Unlike showcase.spec.ts (whose
@@ -252,8 +252,7 @@ test.describe("Tutorial figure capture", () => {
     // background, found in the browser from a shot of the canvas, padded and
     // widened to 16:10. The search keeps clear of the canvas edges, where the
     // Fit View button and the axis gizmo sit.
-    const canvas = await page.locator("canvas").first().boundingBox();
-    if (!canvas) throw new Error("viewport canvas not laid out");
+    const canvas = await viewportBox(page);
     const full = await page.screenshot({ clip: canvas });
     const part = await page.evaluate(async (png) => {
       const img = new Image();

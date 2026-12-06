@@ -15,10 +15,11 @@ import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { setElementType, openTree } from "./fixtures/tree";
 import {
-  projectPoint,
-  viewCamera,
-  settleViewport,
   type Point,
+  projectPoint,
+  settleViewport,
+  viewCamera,
+  viewportBox,
 } from "./fixtures/viewport";
 import { startEmptyAnalysis, waitForStore } from "./fixtures/app";
 
@@ -123,8 +124,7 @@ test("Cook's membrane peaks on its clamp: the note points to P99, and Show frame
   await page.getByTestId("peak-show").click();
   const camera = await viewCamera(page);
   camera.target.forEach((c, axis) => expect(c).toBeCloseTo(at[axis], 6));
-  const canvas = await page.locator("canvas").boundingBox();
-  if (!canvas) throw new Error("the viewport canvas is not drawn");
+  const canvas = await viewportBox(page);
   const centre = {
     x: canvas.x + canvas.width / 2,
     y: canvas.y + canvas.height / 2,

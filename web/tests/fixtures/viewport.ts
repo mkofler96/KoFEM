@@ -56,6 +56,24 @@ export async function settleViewport(page: Page): Promise<void> {
 }
 
 /**
+ * The viewport canvas's box on the page, in client pixels, once the viewport
+ * has settled. Read before that, the box can be the canvas as it was before
+ * R3F gave it its container's size: 300 × 150 at first (KOF-585).
+ */
+export async function viewportBox(page: Page): Promise<{
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}> {
+  await settleViewport(page);
+  // three.js marks the canvas it renders to.
+  const box = await page.locator("canvas[data-engine]").boundingBox();
+  if (!box) throw new Error("the viewport canvas is not on the page");
+  return box;
+}
+
+/**
  * Where a model-space point lands on the page, in client pixels, once the
  * viewport has settled. Null when the point is behind the camera.
  */
