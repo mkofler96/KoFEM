@@ -121,8 +121,15 @@ fn domain_couplings(
         .filter(|face| face.iter().all(|node| reachable.contains(node)))
         .collect();
     let seam = seam_shell_nodes(&point, seam_candidates, &seam_boundary, tolerance)?;
-    let footprint =
-        shell_footprint_couplings(pool, tets, triangles, thicknesses, &solid_refs, tolerance)?;
+    let footprint = shell_footprint_couplings(
+        pool,
+        tets,
+        triangles,
+        thicknesses,
+        &reachable,
+        &solid_refs,
+        tolerance,
+    )?;
     let partners: Vec<usize> = seam_partners
         .iter()
         .copied()
@@ -151,7 +158,11 @@ fn domain_couplings(
 /// The pool indices of the solid nodes a wall touches (see
 /// [`build_coupled_model`]): its body's own, and those of another body that
 /// lie on a wall tet's boundary up to rounding — 10⁻⁶ of the thickest wall,
-/// the reach `footprint.rs` gives "on" too.
+/// the reach `footprint.rs` gives "on" too. A node of another body that sits
+/// on one of the wall body's own is the copy an opened interface leaves
+/// (`kofem_fem::split_interfaces`): the user removed that bond, so the seam
+/// does not restore it. A part meshed on its own grid meets the wall between
+/// its nodes, and stays joined.
 fn touched_solid(
     mesh: &ShellizeMesh,
     shells: &ShellExtraction,
@@ -182,9 +193,26 @@ fn touched_solid(
     )?
     .into_iter()
     .collect();
+    let copies: HashSet<usize> = if on_walls.is_empty() {
+        HashSet::new()
+    } else {
+        let point = |vertex: usize| mesh.vertices[vertex];
+        let grid = SpatialGrid::new(own.iter().copied(), point, reach)?;
+        let reach2 = reach * reach;
+        on_walls
+            .iter()
+            .copied()
+            .filter(|&vertex| {
+                grid.candidates(point(vertex), 1, 0)
+                    .any(|node| dist2(point(vertex), point(node)) <= reach2)
+            })
+            .collect()
+    };
     let mut partners: Vec<usize> = solid_index
         .iter()
-        .filter(|(vertex, _)| own.contains(vertex) || on_walls.contains(vertex))
+        .filter(|(vertex, _)| {
+            own.contains(vertex) || (on_walls.contains(vertex) && !copies.contains(vertex))
+        })
         .map(|(_, &index)| index)
         .collect();
     partners.sort_unstable();

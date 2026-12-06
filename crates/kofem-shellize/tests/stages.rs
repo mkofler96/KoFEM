@@ -19,7 +19,7 @@ use kofem_shellize::{
 };
 use std::collections::{HashMap, HashSet};
 
-use support::{boxes, boxes_labelled, BoxSpec};
+use support::{boxes, boxes_labelled, boxes_with, side_label, BoxSpec};
 
 fn extract(mesh: &ShellizeMesh, max_wall: f64, ids: Option<Vec<i32>>) -> ShellExtraction {
     extract_thin_wall_shells(
@@ -551,6 +551,9 @@ enum Lid {
     /// On the edge, meshed on its own grid: it touches the wall, but no node
     /// of either is a node of the other.
     OwnGrid,
+    /// Meshed onto the edge, then the interface opened: the lid's nodes there
+    /// are copies of the wall's.
+    Opened,
     /// 0.5 mm clear of the edge: a separate part.
     Clear,
 }
@@ -562,11 +565,11 @@ fn wall_under_lid(lid: Lid) -> kofem_shellize::CoupledModel {
     // the wall's (x 19, 20, 21; y every 5 mm), and it is fine enough that
     // its nodes on the wall's 2 mm top face span a surface.
     let (base, shift, cells) = match lid {
-        Lid::Meshed => (40.0, 0.0, [40, 4, 2]),
+        Lid::Meshed | Lid::Opened => (40.0, 0.0, [40, 4, 2]),
         Lid::OwnGrid => (40.0, 0.3, [80, 8, 2]),
         Lid::Clear => (40.5, 0.0, [40, 4, 2]),
     };
-    let mesh = boxes(&[
+    let specs = [
         BoxSpec {
             min: [0.0, 0.0, 0.0],
             max: [40.0, 20.0, 10.0],
@@ -588,7 +591,11 @@ fn wall_under_lid(lid: Lid) -> kofem_shellize::CoupledModel {
             body: 3,
             face_base: 20,
         },
-    ]);
+    ];
+    let mesh = match lid {
+        Lid::Opened => boxes_with(&specs, side_label(&specs), Some(3)),
+        _ => boxes(&specs),
+    };
     let shells = extract(&mesh, 5.0, Some(vec![1]));
     assert_eq!(shells.shell_body, Some(1));
     let wall_tets = shell_wall_tets(&mesh, &shells, 1.0).expect("grid");
@@ -621,7 +628,8 @@ fn couples_to_lid(model: &kofem_shellize::CoupledModel) -> bool {
 /// meshed onto it, and a part meshed on its own that lies on the wall. A
 /// separate part beside its edge is not joined by being near — that takes a
 /// declared tie — so a wall does not bond to a part across a gap, or across
-/// the rest of its own body, as a hook screwed under a wall's base plate.
+/// an interface the user removed, as a hook screwed under a wall's base
+/// plate.
 #[test]
 fn a_wall_seam_joins_only_the_material_it_touches() {
     assert!(
@@ -633,6 +641,10 @@ fn a_wall_seam_joins_only_the_material_it_touches() {
         "lid on its own grid"
     );
     assert!(!couples_to_lid(&wall_under_lid(Lid::Clear)), "separate lid");
+    assert!(
+        !couples_to_lid(&wall_under_lid(Lid::Opened)),
+        "lid whose interface was opened"
+    );
 }
 
 /// A tie surface picked partly on a wall that becomes a shell: the vertices
