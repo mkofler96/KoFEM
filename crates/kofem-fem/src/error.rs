@@ -209,6 +209,26 @@ pub enum FemError {
     Thickness { triangle: usize, value: f64 },
     #[error("{count} material ids given for {triangles} triangles")]
     ShellMaterialIdCount { count: usize, triangles: usize },
+    #[error(transparent)]
+    Section(#[from] SectionError),
+    #[error("{count} section ids given for {triangles} triangles")]
+    ShellSectionIdCount { count: usize, triangles: usize },
+    #[error("triangle {triangle} uses section {section}, but only {count} sections are defined")]
+    ShellSectionOutOfRange {
+        triangle: usize,
+        section: u32,
+        count: usize,
+    },
+    #[error(
+        "{count} reference direction values given for {triangles} triangles; 3 per triangle \
+         are needed"
+    )]
+    ReferenceDirectionCount { count: usize, triangles: usize },
+    #[error(
+        "triangle {triangle} carries a laminate: ply stresses are not available yet, and a \
+         homogeneous stress would be wrong"
+    )]
+    LaminateStress { triangle: usize },
     #[error(
         "triangle {triangle} uses material {material}, but only {count} materials are defined"
     )]
@@ -347,4 +367,63 @@ pub enum FemError {
          frustums halve ({values:?})"
     )]
     AxisymmetricNotConverging { segment: usize, values: [f64; 3] },
+}
+
+/// A shell section, ply or material direction the laminate input refuses
+/// (KOF-437). Each variant names the lamina, laminate, ply or facet.
+#[derive(Debug, Error, PartialEq)]
+pub enum SectionError {
+    #[error("lamina {lamina}: {modulus} must be positive and finite, got {value}")]
+    LaminaModulus {
+        lamina: usize,
+        modulus: &'static str,
+        value: f64,
+    },
+    #[error(
+        "lamina {lamina}: ν12 must be finite with ν12² < E1/E2 (|ν12| < {limit}), got {value}"
+    )]
+    LaminaPoisson {
+        lamina: usize,
+        value: f64,
+        limit: f64,
+    },
+    #[error(
+        "laminate {laminate}: the Poisson ratio of its quasi-isotropic part (U4/U1 of A) is \
+         {value}; the shell membrane needs it in (-1, 0.5), as for an isotropic material"
+    )]
+    QuasiIsotropicPoisson { laminate: usize, value: f64 },
+    #[error("laminate {laminate} has no plies")]
+    EmptyLaminate { laminate: usize },
+    #[error("laminate {laminate}, ply {ply}: thickness must be positive and finite, got {value}")]
+    PlyThickness {
+        laminate: usize,
+        ply: usize,
+        value: f64,
+    },
+    #[error("laminate {laminate}, ply {ply}: the angle must be finite, got {value}")]
+    PlyAngle {
+        laminate: usize,
+        ply: usize,
+        value: f64,
+    },
+    #[error(
+        "triangle {triangle} (section {section}): the material reference direction must be a \
+         finite, non-zero vector, got {direction:?}"
+    )]
+    ReferenceDirection {
+        triangle: usize,
+        section: u32,
+        direction: [f64; 3],
+    },
+    #[error(
+        "triangle {triangle} (section {section}): the material reference direction lies \
+         {angle:.1}° from the facet normal; it must be at least {limit}° away to give a fibre \
+         direction in the facet"
+    )]
+    ReferenceAlongNormal {
+        triangle: usize,
+        section: u32,
+        angle: f64,
+        limit: f64,
+    },
 }

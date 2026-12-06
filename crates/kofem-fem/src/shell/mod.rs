@@ -11,6 +11,7 @@
 pub mod assembly;
 pub mod edge_load;
 pub mod element;
+pub mod laminate;
 pub mod membrane;
 pub mod mesh;
 pub mod normals;
@@ -20,6 +21,7 @@ pub mod stress;
 pub use assembly::{assemble_shell_stiffness, SHELL_NODE_DOFS};
 pub use edge_load::shell_edge_drilling_moments;
 pub use element::facet_stiffness;
+pub use laminate::{Lamina, Laminate, Ply, ShellSection};
 pub use mesh::{ShellMesh, MAX_SHELL_VERTICES};
 pub use solve::{
     prepare_shell_static, shell_constraints, shell_translations, solve_shell_static, ShellSolution,

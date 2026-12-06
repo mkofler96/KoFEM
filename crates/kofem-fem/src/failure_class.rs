@@ -91,7 +91,7 @@ impl FemError {
             | Self::DegenerateHex { .. }
             | Self::DegenerateTriangle { .. } => DegenerateElement,
             Self::TooManyNodes { .. } => ResourceLimit,
-            Self::ShellOnQuadraticMesh => UnsupportedModel,
+            Self::ShellOnQuadraticMesh | Self::LaminateStress { .. } => UnsupportedModel,
             Self::YoungsModulus { .. }
             | Self::PoissonRatio { .. }
             | Self::EmptyMesh
@@ -113,6 +113,7 @@ impl FemError {
             | Self::LoadWithoutStiffness { .. }
             | Self::EmptyShellMesh
             | Self::Thickness { .. }
+            | Self::Section(_)
             | Self::Contact { .. }
             | Self::Plane { .. }
             | Self::CrossSection { .. }
@@ -152,6 +153,9 @@ impl FemError {
             | Self::ThicknessCount { .. }
             | Self::ShellMaterialIdCount { .. }
             | Self::ShellMaterialOutOfRange { .. }
+            | Self::ShellSectionIdCount { .. }
+            | Self::ShellSectionOutOfRange { .. }
+            | Self::ReferenceDirectionCount { .. }
             | Self::ExpansionCoefficientCount { .. }
             | Self::TemperatureCount { .. }
             | Self::ElementOutOfRange { .. }
