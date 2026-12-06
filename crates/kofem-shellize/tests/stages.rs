@@ -554,6 +554,9 @@ enum Lid {
     /// Meshed onto the edge, then the interface opened: the lid's nodes there
     /// are copies of the wall's.
     Opened,
+    /// Opened, and declared separate from the walls
+    /// (`CouplingOptions::separate_bodies`).
+    OpenedSeparate,
     /// 0.5 mm clear of the edge: a separate part.
     Clear,
 }
@@ -565,7 +568,7 @@ fn wall_under_lid(lid: Lid) -> kofem_shellize::CoupledModel {
     // the wall's (x 19, 20, 21; y every 5 mm), and it is fine enough that
     // its nodes on the wall's 2 mm top face span a surface.
     let (base, shift, cells) = match lid {
-        Lid::Meshed | Lid::Opened => (40.0, 0.0, [40, 4, 2]),
+        Lid::Meshed | Lid::Opened | Lid::OpenedSeparate => (40.0, 0.0, [40, 4, 2]),
         Lid::OwnGrid => (40.0, 0.3, [80, 8, 2]),
         Lid::Clear => (40.5, 0.0, [40, 4, 2]),
     };
@@ -593,14 +596,21 @@ fn wall_under_lid(lid: Lid) -> kofem_shellize::CoupledModel {
         },
     ];
     let mesh = match lid {
-        Lid::Opened => boxes_with(&specs, side_label(&specs), Some(3)),
+        Lid::Opened | Lid::OpenedSeparate => boxes_with(&specs, side_label(&specs), Some(3)),
         _ => boxes(&specs),
     };
     let shells = extract(&mesh, 5.0, Some(vec![1]));
     assert_eq!(shells.shell_body, Some(1));
     let wall_tets = shell_wall_tets(&mesh, &shells, 1.0).expect("grid");
-    let model = build_coupled_model(&mesh, &shells, &wall_tets, &CouplingOptions::default())
-        .expect("model");
+    let options = CouplingOptions {
+        separate_bodies: if matches!(lid, Lid::OpenedSeparate) {
+            vec![3]
+        } else {
+            Vec::new()
+        },
+        ..CouplingOptions::default()
+    };
+    let model = build_coupled_model(&mesh, &shells, &wall_tets, &options).expect("model");
     model.coupling.validate().expect("well-formed");
     model
 }
@@ -625,11 +635,11 @@ fn couples_to_lid(model: &kofem_shellize::CoupledModel) -> bool {
 }
 
 /// A wall joins the material it touches: its own body's solid, a part
-/// meshed onto it, and a part meshed on its own that lies on the wall. A
-/// separate part beside its edge is not joined by being near — that takes a
-/// declared tie — so a wall does not bond to a part across a gap, or across
-/// an interface the user removed, as a hook screwed under a wall's base
-/// plate.
+/// meshed onto it, and a part on nodes of its own that lies on the wall,
+/// whether meshed on its own grid or opened from it. A separate part beside
+/// its edge is not joined by being near — that takes a declared tie — and a
+/// part declared separate is not joined at all, as a hook screwed under a
+/// wall's base plate.
 #[test]
 fn a_wall_seam_joins_only_the_material_it_touches() {
     assert!(
@@ -642,9 +652,47 @@ fn a_wall_seam_joins_only_the_material_it_touches() {
     );
     assert!(!couples_to_lid(&wall_under_lid(Lid::Clear)), "separate lid");
     assert!(
-        !couples_to_lid(&wall_under_lid(Lid::Opened)),
-        "lid whose interface was opened"
+        couples_to_lid(&wall_under_lid(Lid::Opened)),
+        "lid on copies of the wall's nodes"
     );
+    assert!(
+        !couples_to_lid(&wall_under_lid(Lid::OpenedSeparate)),
+        "lid declared separate"
+    );
+}
+
+/// A body declared separate from the walls must be another body of the mesh.
+#[test]
+fn a_separate_body_must_be_another_body_of_the_mesh() {
+    let mesh = boxes(&[
+        BoxSpec {
+            min: [0.0, 0.0, 0.0],
+            max: [40.0, 20.0, 10.0],
+            cells: [40, 4, 2],
+            body: 1,
+            face_base: 0,
+        },
+        BoxSpec {
+            min: [19.0, 0.0, 10.0],
+            max: [21.0, 20.0, 40.0],
+            cells: [2, 4, 6],
+            body: 1,
+            face_base: 10,
+        },
+    ]);
+    let shells = extract(&mesh, 5.0, Some(vec![1]));
+    let wall_tets = shell_wall_tets(&mesh, &shells, 1.0).expect("grid");
+    for (body, said) in [(1, "shelled body"), (7, "no body 7")] {
+        let options = CouplingOptions {
+            separate_bodies: vec![body],
+            ..CouplingOptions::default()
+        };
+        let error = build_coupled_model(&mesh, &shells, &wall_tets, &options).expect_err("refused");
+        assert!(
+            matches!(error, ShellizeError::SeparateBody { body: refused, .. } if refused == body),
+            "{said}: {error}"
+        );
+    }
 }
 
 /// A tie surface picked partly on a wall that becomes a shell: the vertices
@@ -734,6 +782,20 @@ fn explicit_model_rebuilds_shell_solid_couplings(model: &kofem_shellize::Coupled
         &CouplingOptions::default(),
     )
     .expect("explicit model");
+    let refused = build_explicit_coupled_model(
+        &pool,
+        &tets,
+        &triangles,
+        &model.thicknesses,
+        &CouplingOptions {
+            separate_bodies: vec![3],
+            ..CouplingOptions::default()
+        },
+    );
+    assert!(
+        matches!(refused, Err(ShellizeError::SeparateBody { body: 3, .. })),
+        "an explicit model has no bodies to keep apart"
+    );
     let shell_solid: Vec<CouplingKind> = model
         .coupling
         .kind

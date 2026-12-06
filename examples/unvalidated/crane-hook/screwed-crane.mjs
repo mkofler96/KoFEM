@@ -120,8 +120,11 @@ function solve(h) {
   const shells = kind === "solid" ? NO_SHELLS : extractThinWallShells(mesh, { maxWall: MAX_WALL });
   if (kind !== "solid" && shells.shellBody !== HOLDER)
     throw new Error(`${label}: the shelled body is ${shells.shellBody}, not the holder`);
+  // Screwed, the hook's seat is opened: its nodes there copy the holder's, and
+  // only declaring it separate keeps the walls from joining it.
   const model = buildCoupledModel(mesh, shells, shellWallTets(mesh, shells), {
     ties: [{ name: "Pin", ...tieSides(mesh), maxSeparation: Infinity }],
+    separateBodies: kind === "screwed" ? [HOOK] : [],
   });
   const tetBodyOfPool = poolBodies(model);
   // Screwed, the shells join the holder's plate, never the hook: the screws

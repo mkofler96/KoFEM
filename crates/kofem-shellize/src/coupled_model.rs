@@ -35,6 +35,11 @@ pub struct CouplingOptions {
     /// Store vertex indices of the reference points of surface-to-point
     /// couplings. They belong to no element, so nothing else pools them.
     pub reference_points: Vec<usize>,
+    /// Bodies the shells must not join, though they touch a wall: a part
+    /// whose interface with the shelled body was opened. Its nodes there are
+    /// copies of the wall body's, as a part meshed on its own that the walls
+    /// do join; only this declaration tells the two apart.
+    pub separate_bodies: Vec<i32>,
 }
 
 impl Default for CouplingOptions {
@@ -45,6 +50,7 @@ impl Default for CouplingOptions {
             max_coupled_nodes: 16,
             ties: Vec::new(),
             reference_points: Vec::new(),
+            separate_bodies: Vec::new(),
         }
     }
 }
@@ -158,20 +164,36 @@ fn domain_couplings(
 /// The pool indices of the solid nodes a wall touches (see
 /// [`build_coupled_model`]): its body's own, and those of another body that
 /// lie on a wall tet's boundary up to rounding — 10⁻⁶ of the thickest wall,
-/// the reach `footprint.rs` gives "on" too. A node of another body that sits
-/// on one of the wall body's own is the copy an opened interface leaves
-/// (`kofem_fem::split_interfaces`): the user removed that bond, so the seam
-/// does not restore it. A part meshed on its own grid meets the wall between
-/// its nodes, and stays joined.
+/// the reach `footprint.rs` gives "on" too, unless that body is one of
+/// `separate`.
 fn touched_solid(
     mesh: &ShellizeMesh,
     shells: &ShellExtraction,
     wall_tets: &BTreeSet<usize>,
     solid_index: &HashMap<usize, usize>,
+    separate: &[i32],
 ) -> Result<Vec<usize>, ShellizeError> {
+    for &body in separate {
+        if Some(body) == shells.shell_body {
+            return Err(ShellizeError::SeparateBody {
+                body,
+                reason: "it is the shelled body",
+            });
+        }
+        if !mesh.body.contains(&body) {
+            return Err(ShellizeError::SeparateBody {
+                body,
+                reason: "the mesh has no such body",
+            });
+        }
+    }
     let in_body = |element: usize| Some(mesh.body[element]) == shells.shell_body;
     let own: HashSet<usize> = (0..mesh.tets.len())
         .filter(|&element| in_body(element))
+        .flat_map(|element| mesh.tets[element])
+        .collect();
+    let kept_apart: HashSet<usize> = (0..mesh.tets.len())
+        .filter(|&element| separate.contains(&mesh.body[element]))
         .flat_map(|element| mesh.tets[element])
         .collect();
     let walls: Vec<[usize; 4]> = wall_tets
@@ -182,7 +204,7 @@ fn touched_solid(
     let others: Vec<usize> = solid_index
         .keys()
         .copied()
-        .filter(|vertex| !own.contains(vertex))
+        .filter(|vertex| !own.contains(vertex) && !kept_apart.contains(vertex))
         .collect();
     let reach = 1e-6 * max_of(&shells.thicknesses).unwrap_or(0.0);
     let on_walls: HashSet<usize> = seam_shell_nodes(
@@ -193,26 +215,9 @@ fn touched_solid(
     )?
     .into_iter()
     .collect();
-    let copies: HashSet<usize> = if on_walls.is_empty() {
-        HashSet::new()
-    } else {
-        let point = |vertex: usize| mesh.vertices[vertex];
-        let grid = SpatialGrid::new(own.iter().copied(), point, reach)?;
-        let reach2 = reach * reach;
-        on_walls
-            .iter()
-            .copied()
-            .filter(|&vertex| {
-                grid.candidates(point(vertex), 1, 0)
-                    .any(|node| dist2(point(vertex), point(node)) <= reach2)
-            })
-            .collect()
-    };
     let mut partners: Vec<usize> = solid_index
         .iter()
-        .filter(|(vertex, _)| {
-            own.contains(vertex) || (on_walls.contains(vertex) && !copies.contains(vertex))
-        })
+        .filter(|(vertex, _)| own.contains(vertex) || on_walls.contains(vertex))
         .map(|(_, &index)| index)
         .collect();
     partners.sort_unstable();
@@ -295,7 +300,13 @@ pub fn build_coupled_model(
         .iter()
         .map(|tri| tri.map(|node| shell_pool[node]))
         .collect();
-    let seam_partners = touched_solid(mesh, shells, wall_tets, &solid_index)?;
+    let seam_partners = touched_solid(
+        mesh,
+        shells,
+        wall_tets,
+        &solid_index,
+        &options.separate_bodies,
+    )?;
 
     let (coupling, tie_reports) = domain_couplings(
         &pool,
@@ -356,6 +367,12 @@ pub fn build_explicit_coupled_model(
     shell_thickness: &[f64],
     options: &CouplingOptions,
 ) -> Result<ExplicitCoupledModel, ShellizeError> {
+    if let Some(&body) = options.separate_bodies.first() {
+        return Err(ShellizeError::SeparateBody {
+            body,
+            reason: "an explicit model has no bodies",
+        });
+    }
     let mesh = ShellizeMesh::new(
         vertices,
         solid_tets,

@@ -151,6 +151,10 @@ export interface CouplingOptions {
   // Vertex indices of the surface-to-point couplings' REFERENCE POINTS. They
   // belong to no element, so nothing else would put them in the pool.
   referencePoints?: number[];
+  // Bodies the shells must not join though they touch a wall: a part whose
+  // interface with the shelled body was opened. Its nodes there copy the
+  // wall body's, as a part meshed on its own that the walls do join.
+  separateBodies?: number[];
 }
 
 // ── Conversion to and from the Rust module ────────────────────────────────────
@@ -231,6 +235,7 @@ function shellsFrom(set: ShellSet): ShellExtraction {
 function couplingInput({
   ties = [],
   referencePoints = [],
+  separateBodies = [],
 }: CouplingOptions): CouplingInput {
   const offsets = (lists: number[][]): Uint32Array => {
     const out = [0];
@@ -245,6 +250,7 @@ function couplingInput({
     offsets(ties.map((tie) => tie.verticesB)),
     Float64Array.from(ties.map((tie) => tie.maxSeparation)),
     Uint32Array.from(referencePoints),
+    Int32Array.from(separateBodies),
   );
 }
 
