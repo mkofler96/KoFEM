@@ -18,9 +18,9 @@
 mod support;
 
 use kofem_fem::{
-    assemble_stiffness, prepare_coupled_static, solve_coupled_static, AmgSettings, CgSettings,
-    CoupledSolution, Coupling, CouplingKind, CsrMatrix, FemError, Isotropic, PreconditionerChoice,
-    StoppingRule, TetMesh, ALL_DOFS, DOFS_PER_NODE,
+    assemble_stiffness, mixed_residual, prepare_coupled_static, solve_coupled_static, AmgSettings,
+    CgSettings, CoupledSolution, Coupling, CouplingKind, CsrMatrix, FemError, Isotropic,
+    PreconditionerChoice, StoppingRule, TetMesh, ALL_DOFS, DOFS_PER_NODE,
 };
 use support::box_mesh;
 
@@ -253,6 +253,36 @@ fn a_force_through_a_kinematic_coupling_stretches_a_bar_exactly() {
         .map(|&node| reactions[dof(node, 0)])
         .sum();
     assert!(relative_error(root, -force) < 1e-8);
+}
+
+/// The reactions carry a dependent node's force onto the nodes it follows,
+/// so a coupling's own force is read from the residual before reduction.
+#[test]
+fn the_residual_at_a_coupling_s_nodes_is_the_force_it_passes_on() {
+    let reference = [LENGTH, HEIGHT / 2.0, HEIGHT / 2.0];
+    let model = Model::new(&[0.0], LENGTH, 8, &[reference]);
+    let point = model.mesh.vertex_count() - 1;
+    let tip = model.nodes_where(|node| (node[0] - LENGTH).abs() < 1e-9);
+    let couplings = [kinematic(point, tip.clone(), X_ONLY)];
+    let force = 1000.0;
+    let mut forces = vec![0.0; model.dof_count()];
+    forces[dof(point, 0)] = force;
+    let fixed = axial_supports(&model, 0.0);
+    let solution = model
+        .solve(&couplings, &fixed, &forces, amg())
+        .expect("the bar solves");
+
+    let residual =
+        mixed_residual(&model.stiffness, &[], &solution.dofs, &forces).expect("vectors fit");
+    let pulled: f64 = tip.iter().map(|&node| residual[dof(node, 0)]).sum();
+    assert!(
+        relative_error(pulled, force) < 1e-8,
+        "the tip is pulled by {pulled}"
+    );
+    assert!(relative_error(residual[dof(point, 0)], -force) < 1e-8);
+    // The reduced reactions hold none of it at the tip: it went to the point.
+    let reactions = model.reactions(&couplings, &fixed, &forces);
+    assert!(tip.iter().all(|&node| reactions[dof(node, 0)] == 0.0));
 }
 
 #[test]

@@ -202,6 +202,18 @@ test("a beam joins a shell plate to quadratic tets, and the clamp holds the plat
     expect(reactions[0] / FORCE + 1).toBeCloseTo(0, 6);
     expect(Math.abs(reactions[1]) / FORCE).toBeLessThan(1e-6);
     expect(Math.abs(reactions[2]) / FORCE).toBeLessThan(1e-6);
+
+    // The residual before the coupling reduction, six per vertex with the
+    // edge nodes folded on: at the bar's free face it is what the beam's
+    // coupling pulls it by, the plate's whole pull.
+    const residual = mixed.nodalResiduals(solution, forces);
+    expect(residual.length).toBe(6 * vertexCount);
+    const pull = [0, 1, 2].map((c) =>
+      parts.barEnd.reduce((sum, node) => sum + residual[6 * node + c], 0),
+    );
+    expect(pull[0] / FORCE - 1).toBeCloseTo(0, 6);
+    expect(Math.abs(pull[1]) / FORCE).toBeLessThan(1e-6);
+    expect(Math.abs(pull[2]) / FORCE).toBeLessThan(1e-6);
   } finally {
     solution?.free();
     couplings.free();

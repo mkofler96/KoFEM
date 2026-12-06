@@ -12,10 +12,10 @@ use kofem_fem::beam::{assemble_beam_stiffness, BeamMesh};
 use kofem_fem::shell::SHELL_NODE_DOFS;
 use kofem_fem::{
     assemble_shell_stiffness, assemble_stiffness, corner_stress_tensors, fold_onto_vertices,
-    load_on_held_nodes, prepare_mixed_static, shell_corner_stress_tensors, shell_von_mises,
-    summarize_reactions, von_mises, AmgSettings, AppliedPreconditioner, BeamPart, CsrMatrix,
-    ElementOrder, MixedParts, MixedPreconditioner, PcgRun, PreconditionerChoice, PreparedMixed,
-    ShellMesh, ShellPart, StoppingRule, TetMesh,
+    load_on_held_nodes, mixed_residual, prepare_mixed_static, shell_corner_stress_tensors,
+    shell_von_mises, summarize_reactions, von_mises, AmgSettings, AppliedPreconditioner, BeamPart,
+    CsrMatrix, ElementOrder, MixedParts, MixedPreconditioner, PcgRun, PreconditionerChoice,
+    PreparedMixed, ShellMesh, ShellPart, StoppingRule, TetMesh,
 };
 use wasm_bindgen::prelude::*;
 
@@ -373,6 +373,34 @@ impl MixedModel {
         summary.applied_on_supports =
             load_on_held_nodes(&self.solid, forces, owners).map_err(|error| to_js(&error))?;
         Ok(flatten_reactions(&summary))
+    }
+
+    /// The residual K·u − f of a solution of this model before the coupling
+    /// reduction, for the `forces` its solve took (6 per node), folded onto
+    /// the vertices as `supportReactions` folds a quadratic mesh's edge
+    /// nodes: 6 per vertex. At a coupling's nodes it is the force the
+    /// coupling exerts there, which the reactions carry elsewhere.
+    ///
+    /// # Errors
+    /// Missing assembly, or forces that do not fit.
+    #[wasm_bindgen(js_name = nodalResiduals)]
+    pub fn nodal_residuals(
+        &self,
+        solution: &ElasticSolution,
+        forces: &[f64],
+    ) -> Result<Vec<f64>, JsError> {
+        let solid = self.assembled()?;
+        let residual = mixed_residual(
+            solid,
+            &[self.shell_stiffness.as_ref(), self.beam_stiffness.as_ref()]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>(),
+            &solution.full_dofs,
+            forces,
+        )
+        .map_err(|error| to_js(&error))?;
+        fold_onto_vertices(&self.solid, &residual).map_err(|error| to_js(&error))
     }
 
     /// The three translations per node of a solution (6 DOFs per node).

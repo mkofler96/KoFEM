@@ -79,7 +79,7 @@ pub use constraints::{
 };
 pub use count::{count_as_f64, floor_index, index_as_u32};
 pub use coupled_static::{
-    constrained_reduction, prepare_constrained_static, prepare_coupled_static,
+    constrained_reduction, mixed_residual, prepare_constrained_static, prepare_coupled_static,
     prepare_mixed_static, solve_coupled_static, solve_mixed_static, AppliedPreconditioner,
     BeamPart, CoupledReduction, CoupledSolution, MixedParts, MixedPreconditioner, NormalConstraint,
     PreparedCoupled, PreparedMixed, ShellPart,

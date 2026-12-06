@@ -277,50 +277,71 @@ impl CoupledReduction {
                 count,
             });
         }
-        if forces.len() != count {
-            return Err(FemError::ForceLength {
-                len: forces.len(),
-                count,
-            });
-        }
-        let nodes = count / DOFS_PER_NODE;
-        if solid.rows() != 3 * nodes {
-            return Err(FemError::CouplingInput {
-                reason: format!("the stiffness has {} rows for {nodes} nodes", solid.rows()),
-            });
-        }
-        let translations: Vec<f64> = (0..3 * nodes)
-            .map(|index| dofs[DOFS_PER_NODE * (index / 3) + index % 3])
-            .collect();
-        let mut solid_internal = vec![0.0; 3 * nodes];
-        solid.mul_vec(&translations, &mut solid_internal);
-        let mut internal = vec![0.0; count];
-        for (index, value) in solid_internal.iter().enumerate() {
-            internal[DOFS_PER_NODE * (index / 3) + index % 3] = *value;
-        }
-        for rotating in rotating {
-            if rotating.rows() != count {
-                return Err(FemError::CouplingInput {
-                    reason: format!(
-                        "the shell or beam stiffness has {} rows for {nodes} nodes",
-                        rotating.rows()
-                    ),
-                });
-            }
-            let mut rotating_internal = vec![0.0; count];
-            rotating.mul_vec(dofs, &mut rotating_internal);
-            for (total, value) in internal.iter_mut().zip(&rotating_internal) {
-                *total += value;
-            }
-        }
-        let residual: Vec<f64> = internal
-            .iter()
-            .zip(forces)
-            .map(|(own, force)| own - force)
-            .collect();
+        let residual = mixed_residual(solid, rotating, dofs, forces)?;
         let reduced = self.reduce(&residual)?;
         Ok(self.place(&reduced))
     }
+}
+
+/// The residual K·u − f of a mixed model at every DOF before the coupling
+/// reduction (6 per node): `solid` is the solid stiffness (3 per node) and
+/// `rotating` the stiffness of its shell facets and beam elements (6 per
+/// node). At a node a coupling makes dependent it is the force that coupling
+/// exerts on the node, which [`CoupledReduction::mixed_reactions`] carries
+/// onto the nodes the coupling follows; summed over a coupling's nodes it is
+/// the force the coupling passes on.
+///
+/// # Errors
+/// Vectors or matrices of the wrong size.
+pub fn mixed_residual(
+    solid: &CsrMatrix,
+    rotating: &[&CsrMatrix],
+    dofs: &[f64],
+    forces: &[f64],
+) -> Result<Vec<f64>, FemError> {
+    let count = dofs.len();
+    if forces.len() != count {
+        return Err(FemError::ForceLength {
+            len: forces.len(),
+            count,
+        });
+    }
+    let nodes = count / DOFS_PER_NODE;
+    if !count.is_multiple_of(DOFS_PER_NODE) || solid.rows() != 3 * nodes {
+        return Err(FemError::CouplingInput {
+            reason: format!("the stiffness has {} rows for {nodes} nodes", solid.rows()),
+        });
+    }
+    let translations: Vec<f64> = (0..3 * nodes)
+        .map(|index| dofs[DOFS_PER_NODE * (index / 3) + index % 3])
+        .collect();
+    let mut solid_internal = vec![0.0; 3 * nodes];
+    solid.mul_vec(&translations, &mut solid_internal);
+    let mut internal = vec![0.0; count];
+    for (index, value) in solid_internal.iter().enumerate() {
+        internal[DOFS_PER_NODE * (index / 3) + index % 3] = *value;
+    }
+    for rotating in rotating {
+        if rotating.rows() != count {
+            return Err(FemError::CouplingInput {
+                reason: format!(
+                    "the shell or beam stiffness has {} rows for {nodes} nodes",
+                    rotating.rows()
+                ),
+            });
+        }
+        let mut rotating_internal = vec![0.0; count];
+        rotating.mul_vec(dofs, &mut rotating_internal);
+        for (total, value) in internal.iter_mut().zip(&rotating_internal) {
+            *total += value;
+        }
+    }
+    let residual: Vec<f64> = internal
+        .iter()
+        .zip(forces)
+        .map(|(own, force)| own - force)
+        .collect();
+    Ok(residual)
 }
 
 /// A coupled load case ready for CG (see [`prepare_coupled_static`]).
