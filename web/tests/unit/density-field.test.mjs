@@ -309,6 +309,9 @@ describe("smooth boundary: nodal field and isosurface", () => {
         for (let ix = 0; ix <= cells; ix++)
           gridNodes.push({ id: nodeId(ix, iy, iz), x: ix, y: iy, z: iz });
     const gridTets = [];
+    // The same grid as one CHEXA per cell; the smooth view marches each hex as
+    // these Kuhn tets, so both grids must give the same closed surface.
+    const gridHexes = [];
     const kuhn = [
       [0, 1, 2, 6],
       [0, 1, 5, 6],
@@ -330,6 +333,12 @@ describe("smooth boundary: nodal field and isosurface", () => {
             nodeId(ix + 1, iy + 1, iz + 1),
             nodeId(ix, iy + 1, iz + 1),
           ];
+          gridHexes.push({
+            id: gridHexes.length,
+            type: "CHEXA",
+            nodeIds: corner,
+            propertyId: 1,
+          });
           for (const tet of kuhn)
             gridTets.push({
               id: gridTets.length,
@@ -382,6 +391,35 @@ describe("smooth boundary: nodal field and isosurface", () => {
       );
       expect(cut).not.toBeNull();
       expect(closed(present(cut, "surface"))).toBe(true);
+    });
+
+    // KOF-577: a hex's boundary-face cap must follow the Kuhn diagonal its tets
+    // split the face along, or it misses the iso-line's bend at the diagonal.
+    test.each([
+      ["inside the domain", ball(2, 2, 2, 1.3)],
+      ["cut by the domain boundary", ball(0.2, 0.3, 0.1, 2.4)],
+    ])("hexahedral grid, ball %s: closed", (_name, field) => {
+      const surface = buildSmoothDensitySurface(gridNodes, gridHexes, field, 0);
+      expect(closed(present(surface, "surface"))).toBe(true);
+    });
+
+    test("hexahedral grid, cut ball: the STL matches the tet grid's", () => {
+      const field = ball(0.2, 0.3, 0.1, 2.4);
+      const stl = (elements) =>
+        parseStl(
+          present(
+            buildSmoothDensityStl(gridNodes, elements, field, 0, "density"),
+            "stl",
+          ),
+        );
+      const fromTets = stl(gridTets);
+      const fromHexes = stl(gridHexes);
+      expect(fromHexes.count).toBe(fromTets.count);
+      const tetVolume = signedVolume(fromTets.tris);
+      expect(tetVolume).toBeGreaterThan(0);
+      expect(Math.abs(signedVolume(fromHexes.tris) - tetVolume)).toBeLessThan(
+        1e-5,
+      );
     });
   });
 });

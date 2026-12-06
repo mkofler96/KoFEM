@@ -45,6 +45,9 @@ const TET_FACES: [number, number, number][] = [
 ];
 
 // Quad faces of a CHEXA (local node indices), each split into two triangles.
+// Every face lists its HEX_KUHN_TETS diagonal first and third (0-2, 4-6, 0-5,
+// 3-6, 0-7, 1-6), so (a, b, c) and (a, c, d) are the triangles those tets have
+// on the face.
 const HEX_FACES: [number, number, number, number][] = [
   [0, 3, 2, 1],
   [4, 5, 6, 7],
@@ -543,16 +546,27 @@ export function buildSmoothDensitySurface(
   };
 
   // Boundary faces of the solid design domain: faces owned by exactly one
-  // element (same dedup as buildDensitySurface, over ALL solid elements).
+  // element (same dedup as buildDensitySurface, over ALL solid elements). A
+  // face is capped as the triangles its element is marched with, so the cap
+  // meets the isosurface along the same polyline.
   const faceCount = new Map<
     string,
-    { ids: number[]; owner: THREE.Vector3; count: number }
+    { triangles: number[][]; owner: THREE.Vector3; count: number }
   >();
   const addFace = (ids: number[], owner: THREE.Vector3) => {
     const key = [...ids].sort((a, b) => a - b).join(",");
     const entry = faceCount.get(key);
     if (entry) entry.count++;
-    else faceCount.set(key, { ids, owner, count: 1 });
+    else {
+      const triangles =
+        ids.length === 4
+          ? [
+              [ids[0], ids[1], ids[2]],
+              [ids[0], ids[2], ids[3]],
+            ]
+          : [ids];
+      faceCount.set(key, { triangles, owner, count: 1 });
+    }
   };
 
   for (const el of orderedDesignElements(elements)) {
@@ -573,8 +587,8 @@ export function buildSmoothDensitySurface(
       clipFace([ids[0], ids[1], ids[2]]);
     }
   }
-  for (const { ids, owner, count } of faceCount.values())
-    if (count === 1) clipFace(ids, owner);
+  for (const { triangles, owner, count } of faceCount.values())
+    if (count === 1) for (const ids of triangles) clipFace(ids, owner);
 
   const total = isoTris.length * 3 + flatPos.length;
   if (total === 0) return null;
