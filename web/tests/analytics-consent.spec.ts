@@ -204,6 +204,140 @@ test.describe("consent", () => {
   });
 });
 
+// KOF-569
+const SESSION_TIMEOUT = "30:00";
+
+// Headless Chromium keeps the page visible; switch the state the way a tab
+// change or closing the tab does.
+function setVisibility(page: Page, state: "hidden" | "visible") {
+  return page.evaluate((visibility) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => visibility,
+    });
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  }, state);
+}
+
+async function pageViews(page: Page): Promise<number> {
+  return (await eventNames(page)).filter((n) => n === "page_view").length;
+}
+
+test.describe("sessions", () => {
+  for (const path of ["/privacy/", "/app/"]) {
+    test(`${path}: hidden after 30 min without a hit, the page sends a page_view first`, async ({
+      page,
+    }) => {
+      await withAnalytics(page);
+      await setConsent(page, "granted");
+      await page.clock.install();
+      await page.goto(path);
+      await expect(banner(page)).toBeHidden();
+      await page.clock.fastForward(SESSION_TIMEOUT);
+      await page.clock.fastForward("00:01");
+
+      await setVisibility(page, "hidden");
+      expect(await pageViews(page)).toBe(1);
+
+      // gtag.js reported the engagement with that hide: the session goes on.
+      await setVisibility(page, "visible");
+      await page.clock.fastForward("29:00");
+      await setVisibility(page, "hidden");
+      expect(await pageViews(page)).toBe(1);
+    });
+  }
+
+  test("hidden within 30 min of the last hit, the page sends none", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await expect(banner(page)).toBeHidden();
+    await page.clock.fastForward("29:00");
+    await setVisibility(page, "hidden");
+    await setVisibility(page, "visible");
+    await page.clock.fastForward("29:00");
+    await setVisibility(page, "hidden");
+    expect(await pageViews(page)).toBe(0);
+  });
+
+  test("focus lost after 30 min without a hit: a page_view first", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await expect(banner(page)).toBeHidden();
+    await page.clock.fastForward(SESSION_TIMEOUT);
+    await page.clock.fastForward("00:01");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    expect(await pageViews(page)).toBe(1);
+  });
+
+  test("focus lost within 30 min counts as a hit", async ({ page }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await expect(banner(page)).toBeHidden();
+    await page.clock.fastForward("20:00");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.clock.fastForward("11:00");
+    await setVisibility(page, "hidden");
+    expect(await pageViews(page)).toBe(0);
+  });
+
+  test("an app event after 30 min without a hit is preceded by a page_view", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await setConsent(page, "granted");
+    await page.clock.install();
+    await page.goto("/app/");
+    await waitForStore(page);
+    await expect
+      .poll(() => eventNames(page))
+      .toEqual(expect.arrayContaining(["solver_opened", "engine_ready"]));
+    const before = (await eventNames(page)).length;
+    await page.clock.fastForward(SESSION_TIMEOUT);
+    await page.clock.fastForward("00:01");
+
+    await page.getByTestId("feedback-button").click();
+    await expect
+      .poll(() => eventNames(page))
+      .toContain("feedback_report_opened");
+    expect((await eventNames(page)).slice(before)).toEqual([
+      "page_view",
+      "feedback_report_opened",
+    ]);
+  });
+
+  test("consent given late: its page view starts the clock", async ({
+    page,
+  }) => {
+    await withAnalytics(page);
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await page.clock.fastForward("45:00");
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await setVisibility(page, "hidden");
+    expect(await pageViews(page)).toBe(0);
+  });
+
+  test("without consent, hiding the page sends nothing", async ({ page }) => {
+    const googleRequests = await withAnalytics(page);
+    await page.clock.install();
+    await page.goto("/privacy/");
+    await page.clock.fastForward("45:00");
+    await setVisibility(page, "hidden");
+    expect(await gaCalls(page)).toEqual([]);
+    expect(googleRequests).toEqual([]);
+  });
+});
+
 test.describe("workflow events", () => {
   test("example: loaded, solved, results viewed", async ({ page }) => {
     await withAnalytics(page);

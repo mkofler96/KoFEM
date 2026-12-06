@@ -164,9 +164,6 @@ declare global {
 export const CONSENT_EVENT = "kofem:analytics-consent";
 // Enough for one full workflow while the banner waits; older events are dropped.
 const MAX_PENDING = 25;
-// GA4's default session timeout. An event after this much silence starts a new
-// session; without a page_view that session's landing page reads "(not set)".
-const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 // Parameter values must look like an enum or a gallery id. A raw error message
 // or file name fails this and is refused rather than sent.
 const SAFE_VALUE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -181,7 +178,6 @@ const SESSION_MARK_PREFIX = "kofem_analytics_sent:";
 
 let pending: [string, Record<string, string>][] = [];
 let listening = false;
-let lastHitAt: number | null = null;
 let workflow: Workflow = "none";
 let exampleId: string | null = null;
 const NO_EXAMPLE = "none";
@@ -217,10 +213,6 @@ function send(name: string, params: Record<string, string>) {
     return;
   }
   if (PER_SESSION.has(name) && !claimSession(name)) return;
-  const now = Date.now();
-  if (lastHitAt !== null && now - lastHitAt > SESSION_TIMEOUT_MS)
-    gtag("event", "page_view", {});
-  lastHitAt = now;
   gtag("event", name, params);
 }
 
@@ -464,10 +456,9 @@ export function modelType(elements: { type: string }[]): ModelType {
   return shell ? "shell" : "solid";
 }
 
-/** Test hook: forget queued events, once-only events and timing state. */
+/** Test hook: forget queued events, once-only events and the workflow. */
 export function resetAnalyticsForTests(): void {
   pending = [];
-  lastHitAt = null;
   workflow = "none";
   exampleId = null;
   sentOnce.clear();
