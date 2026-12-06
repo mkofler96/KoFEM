@@ -359,9 +359,38 @@ function solve(h) {
       };
     });
 
+    // Von Mises at each vertex: the largest of the element corners that meet
+    // there (shells: either surface), so a plot shows the peaks the table
+    // reports rather than an average that would flatten them.
+    const vertexCount = pool.length / 3;
+    const nodalVm = new Float64Array(vertexCount);
+    for (let e = 0; e < tetCount; e++)
+      for (let k = 0; k < 4; k++) {
+        const v = model.tets[4 * e + k];
+        nodalVm[v] = Math.max(nodalVm[v], vonMises(cornerTets, 6 * (4 * e + k)));
+      }
+    for (let t = 0; t < facetCount; t++)
+      for (let k = 0; k < 3; k++) {
+        const v = model.triangles[3 * t + k];
+        for (const tensors of cornerTris) nodalVm[v] = Math.max(nodalVm[v], vonMises(tensors, 6 * (3 * t + k)));
+      }
+
     const file = `screwed-crane-${kind}-p${order}-${h}mm`;
-    writeFileSync(join(here, `${file}.vtu`), vtu({ pool, nodes, nodeCount, model, beamElements, dofs, vmTets, vmTris }));
+    writeFileSync(
+      join(here, `${file}.vtu`),
+      vtu({ pool, nodes, nodeCount, model, beamElements, dofs, vmTets, vmTris, nodalVm }),
+    );
     writeFileSync(join(here, `${file}.png`), picture({ model, dofs, pool }));
+    const deformScale = 40 / maxU;
+    writeFileSync(
+      join(here, `${file}-vm.png`),
+      stressPicture({ model, dofs, pool, nodalVm, deformScale, bodies: null, view: [-0.55, -0.35, -1] }),
+    );
+    for (const [side, view] of [["front", [-0.55, -0.35, -1]], ["back", [0.55, -0.35, 1]]])
+      writeFileSync(
+        join(here, `${file}-vm-hook-${side}.png`),
+        stressPicture({ model, dofs, pool, nodalVm, deformScale, bodies: [HOOK], view }),
+      );
     solution.free();
     return {
       model: kind,
@@ -417,6 +446,20 @@ function openSeat(mesh) {
   } finally {
     split.free();
   }
+}
+
+// `nodalVm` (one per vertex) on every node of the mesh: a quadratic edge
+// node gets the mean of its edge's two vertices; a beam node none (0).
+function nodalAtNodes(nodalVm, nodeCount, model, quadratic, edgeNode) {
+  const out = new Float64Array(nodeCount);
+  out.set(nodalVm.subarray(0, Math.min(nodalVm.length, nodeCount)));
+  if (!quadratic) return Array.from(out);
+  for (let e = 0; e < model.tets.length / 4; e++) {
+    const v = [0, 1, 2, 3].map((k) => model.tets[4 * e + k]);
+    for (const [i, j] of [[0, 1], [1, 2], [0, 2], [0, 3], [1, 3], [2, 3]])
+      out[edgeNode(v[i], v[j])] = 0.5 * (nodalVm[v[i]] + nodalVm[v[j]]);
+  }
+  return Array.from(out);
 }
 
 // Von Mises of the stress tensor (σxx, σyy, σzz, τxy, τyz, τzx) at `at`.
@@ -529,7 +572,7 @@ function round(v, digits) {
 // The solved model as a VTK unstructured grid: quadratic (or linear) tets,
 // shell triangles and screw lines, with the displacement per node and the
 // von Mises stress per element.
-function vtu({ pool, nodes, nodeCount, model, beamElements, dofs, vmTets, vmTris }) {
+function vtu({ pool, nodes, nodeCount, model, beamElements, dofs, vmTets, vmTris, nodalVm }) {
   const quadratic = order === 2;
   const vertexCount = pool.length / 3;
   const edgeNode = quadratic ? edgeNodes(model.tets, vertexCount, nodes) : null;
@@ -565,8 +608,10 @@ function vtu({ pool, nodes, nodeCount, model, beamElements, dofs, vmTets, vmTris
     array("Int64", "offsets", offsets),
     array("UInt8", "types", cells.map((c) => c.type)),
     `</Cells>`,
-    `<PointData Vectors="Displacement">`,
+    `<PointData Vectors="Displacement" Scalars="VonMisesCornerMax">`,
     array("Float64", "Displacement", displacement, 3),
+    // At a quadratic edge node, the mean of its edge's two vertices.
+    array("Float64", "VonMisesCornerMax", nodalAtNodes(nodalVm, nodeCount, model, quadratic, edgeNode)),
     `</PointData>`,
     `<CellData Scalars="VonMises">`,
     array("Float64", "VonMises", cells.map((c) => c.vm)),
@@ -580,6 +625,49 @@ function vtu({ pool, nodes, nodeCount, model, beamElements, dofs, vmTets, vmTris
 
 // The deformed outer surface coloured by |u|: the tets' boundary faces and
 // the shell facets.
+// The deformed surface of `bodies` (all with null) coloured by `nodalVm`,
+// on the range from 0 to its largest value there.
+function stressPicture({ model, dofs, pool, nodalVm, deformScale, bodies, view }) {
+  const counts = new Map();
+  const faces = new Map();
+  for (let e = 0; e < model.tets.length / 4; e++) {
+    if (bodies !== null && !bodies.includes(model.tetBody[e])) continue;
+    const v = [0, 1, 2, 3].map((k) => model.tets[4 * e + k]);
+    for (const f of [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]]) {
+      const tri = f.map((k) => v[k]);
+      const key = [...tri].sort((a, b) => a - b).join(",");
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      faces.set(key, tri);
+    }
+  }
+  const triangles = [];
+  for (const [key, count] of counts) if (count === 1) triangles.push(...faces.get(key));
+  if (bodies === null) triangles.push(...model.triangles);
+  const vertexCount = pool.length / 3;
+  const displacements = [];
+  for (let n = 0; n < vertexCount; n++) displacements.push(dofs[6 * n], dofs[6 * n + 1], dofs[6 * n + 2]);
+  let max = 0;
+  const low = [Infinity, Infinity, Infinity];
+  const high = [-Infinity, -Infinity, -Infinity];
+  for (const v of triangles) {
+    max = Math.max(max, nodalVm[v]);
+    for (let c = 0; c < 3; c++) {
+      low[c] = Math.min(low[c], pool[3 * v + c]);
+      high[c] = Math.max(high[c], pool[3 * v + c]);
+    }
+  }
+  // Framed on what is drawn: a square a little wider than its largest side.
+  const focus = {
+    center: [0, 1, 2].map((c) => (low[c] + high[c]) / 2),
+    half: 0.65 * Math.max(...[0, 1, 2].map((c) => high[c] - low[c])),
+    aspect: 1,
+  };
+  return renderPng(
+    { positions: pool.slice(0, 3 * vertexCount), displacements, scalars: Array.from(nodalVm), triangles },
+    { width: 900, view, up: [0, 1, 0], deformScale, range: [0, max], ...(bodies === null ? {} : { focus }) },
+  );
+}
+
 function picture({ model, dofs, pool }) {
   const counts = new Map();
   const faces = new Map();
