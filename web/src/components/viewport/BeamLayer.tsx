@@ -1,11 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The beam elements of Beam bodies (KOF-552) as tubes on their axis: thin,
-// inside the body's see-through CAD shape, on the mesh; as thick as the
-// section on the results, deformed and coloured on the same scale as the
-// solid parts. A beam node without a value of the shown field (a stress the
-// beam's section carries, not its axis) is drawn grey, as "no value".
+// Beam elements (KOF-552) as tubes on their axis. A beam's stress lies on its
+// section, not its axis, so its nodes have no stress value and are grey.
 
 import { useMemo } from "react";
 import * as THREE from "three";
@@ -13,14 +10,14 @@ import { useModelStore } from "../../store/modelStore";
 import {
   nodalRange,
   nodalResultValues,
+  resultColor,
   resultFraction,
 } from "../../lib/resultField";
 import { useFemModule } from "../../hooks/useFemModule";
 
-// Segments around a tube.
 const SIDES = 12;
-// A tube's radius per section size: a line through the see-through shape on
-// the mesh, the section's half-width on the results.
+// Per section size: thin inside the see-through CAD shape on the mesh, the
+// section's half-width on the results.
 const AXIS_RADIUS = 0.08;
 const RESULT_RADIUS = 0.5;
 const MESH_COLOR = new THREE.Color("#2b6cb0");
@@ -53,9 +50,6 @@ export function BeamLayer({
     if (beams.length === 0) return null;
     const index = new Map(nodes.map((n, i) => [n.id, i]));
     const field = showResult && result && ready ? result : null;
-    // A remesh can replace the nodes before the result is dropped; drawing
-    // displacements against other nodes would draw a wrong shape.
-    if (field && field.displacements.length !== nodes.length * 3) return null;
     const values = field
       ? nodalResultValues(
           field,
@@ -74,8 +68,6 @@ export function BeamLayer({
       ),
     );
 
-    // The node where it is drawn: deformed on the results, as meshed on
-    // the mesh.
     const position = (id: number): Vec3 => {
       const at = index.get(id) as number;
       const node = nodes[at];
@@ -91,13 +83,7 @@ export function BeamLayer({
       if (!values || !range) return MESH_COLOR;
       const value = values[index.get(id) as number];
       if (!Number.isFinite(value)) return NO_VALUE;
-      const shade = new THREE.Color();
-      shade.setHSL(
-        0.667 * (1 - resultFraction(value, range.min, range.max)),
-        1,
-        0.5,
-      );
-      return shade;
+      return resultColor(resultFraction(value, range.min, range.max));
     };
 
     const positions: number[] = [];

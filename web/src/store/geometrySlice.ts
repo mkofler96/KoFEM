@@ -68,8 +68,7 @@ export interface Node {
 // shell models currently enter the app via saved analyses (.vtu), not the
 // meshing pipeline. CPLANE3 is a 3-node triangle of a 2D model (KOF-522),
 // two in-plane DOFs per node, solved by the Rust plane solve. CBEAM is a
-// two-node Timoshenko beam element on a Beam body's axis (KOF-552), six DOFs
-// per node, solved with the solid tets in the coupled solve.
+// two-node beam element on a Beam body's axis (KOF-552).
 export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3" | "CPLANE3" | "CBEAM";
 
 // Body → material mapping (#317/#353). One property per body of the imported
@@ -88,8 +87,7 @@ export type ElementType = "CTETRA" | "CHEXA" | "CTRIA3" | "CPLANE3" | "CBEAM";
 // starts "solid"; a part that is only partly thin is split into bodies first.
 // "planeStrain" and "planeStress" make the body a 2D model (KOF-522): its
 // section in a plane (Property.planeBasis), meshed as CPLANE3 triangles.
-// "beam" makes a straight extruded region CBEAM elements on its centroidal
-// axis (KOF-552, lib/beamBodies), its section measured on an end face.
+// "beam": CBEAM elements on a straight region's axis (lib/beamBodies).
 export type BodyDiscretization =
   "shell" | "solid" | "beam" | PlaneDiscretization;
 
@@ -121,8 +119,7 @@ export interface Property {
   // validated when meshing starts. Absent on every other body.
   planeBasis?: BodyPlaneBasis;
   planeThickness?: string;
-  // A Beam body's axis and section as the last mesh found them
-  // (lib/beamBodies); absent until a mesh made the body a beam.
+  // Set by the mesh: absent until a mesh made the body a beam.
   beamBody?: BeamBody;
   // Set on a body the mesh contained but the body table did not (meshing split
   // a domain of an imported part, KOF-413). Its materialId is only the offer of
@@ -1195,7 +1192,6 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
           mesh.planeMesh
           ? rim
           : new Map<number, number[]>()),
-      // A free end face of a Beam body acts on its end node (KOF-552).
       ...freeBeamEndFaceNodes(
         { nodes, elements, surfaceFaceIds },
         s.properties,

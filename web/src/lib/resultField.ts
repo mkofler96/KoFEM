@@ -234,8 +234,7 @@ export function nodalResultValues(
   );
   if (values === null) return null;
   const index = new Map(nodes.map((node, i) => [node.id, i]));
-  // A beam's stress lies on its section, which these fields do not plot: its
-  // axis nodes carry the displacements only (KOF-552).
+  // A beam's stress lies on its section, not on its axis nodes (KOF-552).
   const stressField =
     isContactField(resultType) ||
     resultType === "Von Mises stress" ||

@@ -1,20 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Bodies the user set to Beam (KOF-552): a straight extruded region modelled
-// as a row of two-node beam elements (CBEAM) on its centroidal axis.
-//
-// The engine says whether a body is such a region and where its axis and end
-// faces are (beam_region), and meshes an end face as the section
-// (plane_basis). The mesh step keeps only the solid regions' tetrahedra: a
-// beam body's nodes are its axis split at its element size, and each end
-// that meets a solid region joins that region's face by a distributing
-// coupling (lib/solve/beams beamJointCouplings). The section's properties
-// come from the Rust module at solve time, for the body's material as it is
-// then (Poisson's ratio sets the shear areas).
-//
-// TypeScript wires the engine's and the Rust module's answers to the store's
-// ids; the geometry (axis, section, end nodes) is theirs.
+// Bodies set to Beam (KOF-552): CBEAM elements on a straight region's
+// centroidal axis. The axis and section come from the engine and the Rust
+// module; this file maps them to the store's ids. The section is solved at
+// solve time because Poisson's ratio, which the material may change after
+// meshing, sets its shear areas.
 
 import type { BeamRegionResult, KofemModule } from "../wasm/pkg/kofem_wasm.js";
 import type {
@@ -35,8 +26,6 @@ type Vec3 = [number, number, number];
 
 export type { BeamRegionResult };
 
-// What the mesh keeps of a beam body: its axis between the centroids of its
-// end faces and the mesh of its section, an end face in space.
 export interface BeamBody {
   startFace: number;
   endFace: number;
@@ -52,9 +41,8 @@ export interface BeamBody {
   sectionTriangles: number[];
 }
 
-// Beam theory treats a beam as long next to its section; below this
-// length / depth the section's own deformation and the joint matter, and the
-// Geometry panel says so (KOF-552).
+// Below this length / depth the section's own deformation and the joint
+// matter, and beam theory may not hold.
 export const SHORT_BEAM_SLENDERNESS = 5;
 
 // The section's triangles, per its largest dimension: fine enough that the
@@ -66,9 +54,7 @@ export type BeamCheck =
   | { kind: "beam"; region: Extract<BeamRegionResult, { recognised: true }> }
   | { kind: "refused"; message: string };
 
-// Whether body `body` of the engine's cached shape can be a beam: a straight
-// prism (beam_region) touching the other bodies at its end faces only. A
-// side face shared with another body would be dropped from the joint.
+// A side face shared with another body would be left out of the joint.
 export function checkBeamBody(
   engine: Pick<KofemModule, "beam_region">,
   body: number,
@@ -87,8 +73,7 @@ export function checkBeamBody(
   return { kind: "beam", region };
 }
 
-// The engine's reason in the user's language; the engine's own sentence is
-// English.
+// The engine's own sentence is English only.
 export function beamRefusalText(
   region: Extract<BeamRegionResult, { recognised: false }>,
 ): string {
@@ -118,8 +103,7 @@ export function beamRefusalText(
   }
 }
 
-// The beam bodies of the cached shape as the mesh keeps them. Runs Netgen
-// (plane_basis), so the caller resets the engine before it meshes again.
+// Runs Netgen (plane_basis): the caller resets the engine before it meshes.
 export function meshBeamBodies(
   engine: Pick<KofemModule, "beam_region" | "plane_basis">,
   bodies: readonly { body: number; sharedFaces: readonly number[] }[],
@@ -158,8 +142,7 @@ export function meshBeamBodies(
   return meshed;
 }
 
-// Two beams meeting at an end face would each end there on their own: a
-// beam joins a solid region only.
+// Two beams meeting at an end face would each end there on their own.
 export function checkBeamEnds(beams: ReadonlyMap<number, BeamBody>): void {
   const owner = new Map<number, number>();
   for (const [body, beam] of beams)
@@ -171,9 +154,6 @@ export function checkBeamEnds(beams: ReadonlyMap<number, BeamBody>): void {
     }
 }
 
-// The beam bodies' nodes and elements over a volume mesh whose nodes and
-// elements are numbered densely from 0: each axis split into the fewest
-// equal elements no longer than its body's size (kofem_fem beam_axis_points).
 export function beamNodesAndElements(
   beams: ReadonlyMap<number, BeamBody>,
   sizeOf: (body: number) => number,
@@ -214,8 +194,6 @@ type Mesh = {
   elements: readonly Pick<Element, "type" | "nodeIds" | "propertyId">[];
 };
 
-// The node at each end face of every beam body of the mesh: the beam's node
-// at that face's centroid.
 export function beamEndNodes(
   mesh: Mesh,
   properties: readonly Pick<Property, "id" | "beamBody">[],
@@ -258,7 +236,6 @@ export function beamEndNodes(
   return ends;
 }
 
-// The solid's nodes on each CAD face of the surface mesh.
 function nodesOnFaces(
   surfaceTriangles: readonly (readonly number[])[],
   surfaceFaceIds: readonly number[],
@@ -280,8 +257,6 @@ function nodesOnFaces(
   );
 }
 
-// Every beam end that meets a solid region: the end node and the solid's
-// nodes on the face they share, for the solve's distributing coupling.
 export function beamJoints(
   mesh: Mesh & {
     surfaceTriangles: readonly (readonly number[])[] | null;
@@ -309,8 +284,6 @@ export function beamJoints(
   return joints;
 }
 
-// The end faces no solid region meets, by CAD face, each the one node a
-// support or load picked on it acts on.
 export function freeBeamEndFaceNodes(
   mesh: Mesh & {
     surfaceFaceIds: readonly number[] | null;
@@ -324,13 +297,34 @@ export function freeBeamEndFaceNodes(
   return free;
 }
 
-// Values per section beamFaceSection returns: the seven of a BeamSection,
-// then its y axis and its centroid.
+// A BeamSection's seven values, then its y axis and its centroid.
 const FACE_SECTION_VALUES = 13;
 
-// A beam body's section for its material: the stiffness data the solve
-// takes, from the Rust module (kofem_fem beam_face_section).
+// The rigid-body check and the solve each send the model, so each would
+// solve the section's warping and shear functions again; one mesh and
+// material solve them once.
+const sections = new Map<string, BeamSection>();
+const SECTIONS_KEPT = 64;
+
 export function beamSectionOfBody(
+  beam: BeamBody,
+  material: Pick<Material, "poisson">,
+): BeamSection {
+  const key = [
+    material.poisson,
+    beam.direction.join(","),
+    beam.sectionVertices.join(","),
+    beam.sectionTriangles.join(","),
+  ].join("|");
+  const kept = sections.get(key);
+  if (kept !== undefined) return kept;
+  const section = solveSection(beam, material);
+  if (sections.size >= SECTIONS_KEPT) sections.clear();
+  sections.set(key, section);
+  return section;
+}
+
+function solveSection(
   beam: BeamBody,
   material: Pick<Material, "poisson">,
 ): BeamSection {
@@ -355,8 +349,6 @@ export function beamSectionOfBody(
   };
 }
 
-// The properties with every beam body's section for its material, as the
-// solve takes them.
 export function withBeamSections<P extends Property>(
   properties: readonly P[],
   materials: readonly Material[],
@@ -373,9 +365,6 @@ export function withBeamSections<P extends Property>(
   });
 }
 
-// A volume model as the coupled solve takes it: each Beam body's section
-// for its material, and each beam end joined to the solid face it meets. A
-// model without Beam bodies is returned as it is.
 export function withBeamModel<
   M extends {
     nodes: Node[];
@@ -403,9 +392,6 @@ export function withBeamModel<
   };
 }
 
-// The faces solid `solid` shares with the other solids it is joined to: the
-// faces of every interface it is part of that the user has not removed, to
-// a solid that is not suppressed.
 export function sharedFacesOf(
   solid: number,
   interfaces: readonly {

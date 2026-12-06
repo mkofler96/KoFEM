@@ -15,13 +15,14 @@ export const beamMessages = defineMessages({
     pt: "Viga",
   },
   checking: {
-    en: "Checking that the region is a straight extrusion…",
-    de: "Prüfe, ob der Bereich ein gerades Extrusionsprofil ist…",
-    fr: "Vérification que la région est une extrusion droite…",
-    it: "Verifica che la regione sia un'estrusione rettilinea…",
-    es: "Comprobando que la región es una extrusión recta…",
-    pt: "Verificando se a região é uma extrusão reta…",
+    en: "Checking…",
+    de: "Wird geprüft…",
+    fr: "Vérification…",
+    it: "Verifica…",
+    es: "Comprobando…",
+    pt: "Verificando…",
   },
+
   // The engine's reasons (engine/cpp/beam_region.h), by code; `faces` are
   // the two end faces it found, `face` the one that breaks the prism.
   noEndFaces: {
@@ -154,18 +155,19 @@ export const beamMessages = defineMessages({
   },
   beamAxis: {
     en: (length: string, depth: string) =>
-      `Beam on its centroidal axis: ${length} mm long, section ${depth} mm across.`,
+      `Axis ${length} mm · section ${depth} mm`,
     de: (length: string, depth: string) =>
-      `Balken auf seiner Schwerachse: ${length} mm lang, Querschnitt ${depth} mm breit.`,
+      `Achse ${length} mm · Querschnitt ${depth} mm`,
     fr: (length: string, depth: string) =>
-      `Poutre sur son axe neutre : ${length} mm de long, section de ${depth} mm.`,
+      `Axe ${length} mm · section ${depth} mm`,
     it: (length: string, depth: string) =>
-      `Trave sul suo asse baricentrico: lunga ${length} mm, sezione di ${depth} mm.`,
+      `Asse ${length} mm · sezione ${depth} mm`,
     es: (length: string, depth: string) =>
-      `Viga en su eje centroidal: ${length} mm de largo, sección de ${depth} mm.`,
+      `Eje ${length} mm · sección ${depth} mm`,
     pt: (length: string, depth: string) =>
-      `Viga no seu eixo centroidal: ${length} mm de comprimento, seção de ${depth} mm.`,
+      `Eixo ${length} mm · seção ${depth} mm`,
   },
+
   beamElements: {
     en: (count: string) => `${count} beam elements`,
     de: (count: string) => `${count} Balkenelemente`,
@@ -174,20 +176,7 @@ export const beamMessages = defineMessages({
     es: (count: string) => `${count} elementos viga`,
     pt: (count: string) => `${count} elementos de viga`,
   },
-  sectionProperties: {
-    en: (area: string, iy: string, iz: string, j: string) =>
-      `A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
-    de: (area: string, iy: string, iz: string, j: string) =>
-      `A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
-    fr: (area: string, iy: string, iz: string, j: string) =>
-      `A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
-    it: (area: string, iy: string, iz: string, j: string) =>
-      `A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
-    es: (area: string, iy: string, iz: string, j: string) =>
-      `A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
-    pt: (area: string, iy: string, iz: string, j: string) =>
-      `A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
-  },
+
   interfacesUnknown: {
     en: "This analysis was saved without the CAD face ids, so KoFEM cannot tell where a beam meets the other regions. Import the CAD file again to mesh beams.",
     de: "Diese Analyse wurde ohne die CAD-Flächennummern gespeichert, daher kann KoFEM nicht erkennen, wo ein Balken an die anderen Bereiche anschließt. Importieren Sie die CAD-Datei erneut, um Balken zu vernetzen.",
@@ -205,11 +194,11 @@ export const beamMessages = defineMessages({
     pt: "Somente regiões sólidas: as tensões nas vigas ainda não são mostradas.",
   },
   sideFacePick: {
-    en: "Loads on the side of a beam come in a later version. Pick an end face of the beam.",
-    de: "Lasten auf der Seite eines Balkens kommen in einer späteren Version. Wählen Sie eine Endfläche des Balkens.",
-    fr: "Les charges sur le côté d'une poutre arriveront dans une version ultérieure. Choisissez une face d'extrémité de la poutre.",
-    it: "I carichi sul lato di una trave arriveranno in una versione successiva. Seleziona una faccia terminale della trave.",
-    es: "Las cargas en el lateral de una viga llegarán en una versión posterior. Elige una cara extrema de la viga.",
-    pt: "Cargas na lateral de uma viga virão em uma versão futura. Escolha uma face de extremidade da viga.",
+    en: "Pick an end face of the beam.",
+    de: "Wählen Sie eine Endfläche des Balkens.",
+    fr: "Choisissez une face d'extrémité de la poutre.",
+    it: "Seleziona una faccia terminale della trave.",
+    es: "Elige una cara extrema de la viga.",
+    pt: "Escolha uma face de extremidade da viga.",
   },
 });

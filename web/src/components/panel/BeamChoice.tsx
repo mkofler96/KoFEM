@@ -1,28 +1,29 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The Beam element type of a region (KOF-552). Picking it asks the engine
-// whether the region is a straight extrusion joined to the rest at its end
-// faces only (lib/beamBodies checkBeamBody); a refusal keeps the region's
-// element type and says why. A Beam region shows its axis' length and
-// section, and warns when it is short for beam theory.
+// The Beam element type of a region (KOF-552): a refusal keeps the region's
+// element type, so the mesh never meets a region that is no beam.
 
 import { useCallback, useEffect, useState } from "react";
 import { useModelStore } from "../../store/modelStore";
-import { isCadBody, type Property } from "../../store/geometrySlice";
+import {
+  isCadBody,
+  type BodyDiscretization,
+  type Property,
+} from "../../store/geometrySlice";
 import { sendToWorker } from "../../workers/sharedWorker";
 import {
   SHORT_BEAM_SLENDERNESS,
   sharedFacesOf,
   type BeamCheck,
 } from "../../lib/beamBodies";
-import { useIntlTag, useT } from "../../i18n/useLocale";
+import { tr, useIntlTag, useT } from "../../i18n/useLocale";
 import { beamMessages } from "../../i18n/messages/beams";
 import styles from "./Panel.module.css";
 
-// One check per geometry and region: the geometry's bytes are replaced by
-// every edit, so a new file is a new key.
-const checks = new WeakMap<Uint8Array, Map<number, Promise<BeamCheck>>>();
+// The check reads the geometry, the region and the faces it shares, so a
+// suppressed body or a removed interface asks again.
+const checks = new WeakMap<Uint8Array, Map<string, Promise<BeamCheck>>>();
 
 function useBeamCheckRequest(): (body: number) => Promise<BeamCheck> {
   const stepBytes = useModelStore((s) => s.stepBytes);
@@ -35,24 +36,31 @@ function useBeamCheckRequest(): (body: number) => Promise<BeamCheck> {
         throw new Error(
           `Cannot check body ${body} for a beam: the model has no CAD geometry`,
         );
-      let byBody = checks.get(stepBytes);
-      if (byBody === undefined) {
-        byBody = new Map();
-        checks.set(stepBytes, byBody);
-      }
-      const cached = byBody.get(body);
-      if (cached !== undefined) return cached;
+      if (interfaces === null)
+        return Promise.resolve<BeamCheck>({
+          kind: "refused",
+          message: tr(beamMessages).interfacesUnknown,
+        });
       const suppressed = new Set(
         properties.filter((p) => isCadBody(p) && p.suppressed).map((p) => p.id),
       );
+      const sharedFaces = sharedFacesOf(body, interfaces, suppressed);
+      const key = `${body}:${sharedFaces.join(",")}`;
+      let byInput = checks.get(stepBytes);
+      if (byInput === undefined) {
+        byInput = new Map();
+        checks.set(stepBytes, byInput);
+      }
+      const cached = byInput.get(key);
+      if (cached !== undefined) return cached;
       const request = sendToWorker<{ check: BeamCheck }>("beam_check", {
         bytes: stepBytes,
         format,
         body,
-        sharedFaces: sharedFacesOf(body, interfaces ?? [], suppressed),
+        sharedFaces,
       }).then((reply) => reply.check);
-      byBody.set(body, request);
-      request.catch(() => byBody.delete(body));
+      byInput.set(key, request);
+      request.catch(() => byInput.delete(key));
       return request;
     },
     [stepBytes, format, interfaces, properties],
@@ -64,10 +72,9 @@ type Pending =
   | { kind: "checking" }
   | { kind: "refused"; message: string };
 
-// The Beam choice for the element type select: `choose("beam")` checks the
-// region first and sets it only when it is a beam.
+// Beam is set only once the engine has accepted the region.
 export function useBeamChoice(body: number): {
-  choose(discretization: Property["discretization"]): boolean;
+  choose(discretization: BodyDiscretization): void;
   pending: Pending;
 } {
   const check = useBeamCheckRequest();
@@ -75,11 +82,11 @@ export function useBeamChoice(body: number): {
   const [pending, setPending] = useState<Pending>({ kind: "idle" });
   return {
     pending,
-    // True when the caller should set the choice itself.
     choose(discretization) {
       if (discretization !== "beam") {
         setPending({ kind: "idle" });
-        return true;
+        setBodyDiscretization(body, discretization);
+        return;
       }
       setPending({ kind: "checking" });
       check(body).then(
@@ -97,7 +104,6 @@ export function useBeamChoice(body: number): {
             message: err instanceof Error ? err.message : String(err),
           }),
       );
-      return false;
     },
   };
 }

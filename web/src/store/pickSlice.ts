@@ -79,9 +79,7 @@ export interface PickSlice {
 
   planeBasisPick: PlaneBasisPick | null;
   planeCutDraft: PlaneCutDraft | null;
-  // Why the last click picked nothing (a side face of a Beam body, KOF-552),
-  // for the pick list to show; cleared by the next pick and when the session
-  // ends.
+  // Why the last click picked nothing (a beam's side face, KOF-552).
   pickRefusal: string | null;
 
   setPickMode(mode: PickMode | null, targetGroupId?: number | null): void;

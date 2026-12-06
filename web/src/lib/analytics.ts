@@ -451,9 +451,7 @@ export function categorizeError(err: unknown): ErrorCategory {
   return classifyFailure(err).error_category;
 }
 
-/** Solid, shell, mixed, 2D or beam, from the element types of a mesh. A
- *  model with beams (KOF-552) counts as a beam model, however many solid
- *  regions join them. */
+/** Solid, shell, mixed, 2D or beam, from the element types of a mesh. */
 export function modelType(elements: { type: string }[]): ModelType {
   if (elements.some((e) => e.type === "CPLANE3")) return "plane";
   if (elements.some((e) => e.type === "CBEAM")) return "beam";

@@ -25,8 +25,6 @@ import { MeshOverlapCard } from "./MeshOverlapCard";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "./Panel.module.css";
-import { useFemModule } from "../../hooks/useFemModule";
-import { beamSectionOfBody } from "../../lib/beamBodies";
 import { beamMessages } from "../../i18n/messages/beams";
 
 type MeshText = (typeof meshMessages)["en"];
@@ -420,45 +418,29 @@ function BodyStatistics({
   );
 }
 
-// Each Beam body's elements and section (KOF-552): its stiffness data, from
-// the Rust module for the body's material.
 function BeamBodies() {
   const properties = useModelStore((s) => s.properties);
   const elements = useModelStore((s) => s.elements);
-  const materials = useModelStore((s) => s.materials);
-  const { ready } = useFemModule();
   const text = useT(beamMessages);
   const intlTag = useIntlTag();
-  const rows = useMemo(() => {
-    if (!ready) return [];
-    return properties.flatMap((p) => {
-      if (p.beamBody === undefined) return [];
-      const count = elements.filter(
-        (e) => e.type === "CBEAM" && e.propertyId === p.id,
-      ).length;
-      if (count === 0) return [];
-      const material = materials.find((m) => m.id === p.materialId);
-      if (material === undefined) return [];
-      return [
-        { id: p.id, count, section: beamSectionOfBody(p.beamBody, material) },
-      ];
-    });
-  }, [ready, properties, elements, materials]);
+  const rows = useMemo(
+    () =>
+      properties.flatMap((p) => {
+        if (p.beamBody === undefined) return [];
+        const count = elements.filter(
+          (e) => e.type === "CBEAM" && e.propertyId === p.id,
+        ).length;
+        return count === 0 ? [] : [{ id: p.id, count }];
+      }),
+    [properties, elements],
+  );
   if (rows.length === 0) return null;
-  const number = (value: number) =>
-    value.toLocaleString(intlTag, { maximumSignificantDigits: 4 });
   return (
     <section className={styles.meshSection}>
-      {rows.map(({ id, count, section }) => (
+      {rows.map(({ id, count }) => (
         <p key={id} className={styles.formNote} data-testid={`mesh-beam-${id}`}>
           <strong>{solidName(properties, id)}</strong>:{" "}
-          {text.beamElements(count.toLocaleString(intlTag))} ·{" "}
-          {text.sectionProperties(
-            number(section.area),
-            number(section.iy),
-            number(section.iz),
-            number(section.torsionConstant),
-          )}
+          {text.beamElements(count.toLocaleString(intlTag))}
         </p>
       ))}
     </section>

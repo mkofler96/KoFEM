@@ -102,7 +102,6 @@ export type VolumeMeshReply =
   | { kind: "mesh"; mesh: VolumeMesh }
   | { kind: "overlaps"; overlaps: MeshOverlap[] };
 
-// A body set to Beam that the mesh keeps (KOF-552).
 const isBeamBody = (p: Property): boolean =>
   isCadBody(p) && p.discretization === "beam" && !p.suppressed;
 
@@ -128,8 +127,6 @@ export async function runVolumeMesh(
     .filter((p) => isCadBody(p) && p.suppressed)
     .map((p) => p.id);
   const removed = removedInterfaceIds(interfaces);
-  // Only a model with Beam bodies waits for their sections: without one, the
-  // mesh request goes out at once, as before.
   const beamBodies = properties.some(isBeamBody)
     ? await meshBeamBodiesFirst(input, new Set(suppressedBodyIds))
     : [];
@@ -190,17 +187,15 @@ export async function runVolumeMesh(
   };
 }
 
-// The Beam bodies' axes and section meshes (KOF-552), found before Netgen
-// meshes the shape: the section meshes run Netgen too, so the worker is reset
-// after them, as after a mesh. Each axis is split at its body's size.
+// The section meshes run Netgen, so the worker is reset before the volume
+// mesh (KOF-552).
 async function meshBeamBodiesFirst(
   input: VolumeMeshInput,
   suppressed: ReadonlySet<number>,
 ): Promise<{ body: number; beam: BeamBody; maxSize: number }[]> {
   const { properties, interfaces, sizes } = input;
   const beams = properties.filter(isBeamBody);
-  // Unknown interfaces (an analysis saved before CAD face ids) cannot show
-  // which faces a beam shares: the joint would be a guess.
+  // Without face ids (an analysis saved before them) the joint would be a guess.
   if (interfaces === null) throw new Error(tr(beamMessages).interfacesUnknown);
   const request = sendToWorker<{ beams: [number, BeamBody][] }>("beam_bodies", {
     bytes: input.stepBytes,
@@ -215,8 +210,7 @@ async function meshBeamBodiesFirst(
     throw err;
   });
   resetWorker();
-  // A region without a size of its own meshes at the global size, as in
-  // the solids' size table (solidMaxSizes).
+  // A region without a size of its own meshes at the global size.
   return reply.beams.map(([body, beam]) => {
     const own = sizes.regions[body];
     return { body, beam, maxSize: own === undefined ? sizes.max : own };

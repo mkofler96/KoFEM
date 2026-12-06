@@ -409,6 +409,18 @@ function reloadForEdit(bytes: Uint8Array, format: string) {
   );
 }
 
+// A worker that a mesh or an edit left without the shape loads it again.
+function loadGeometryOnce(bytes: Uint8Array, format: string): void {
+  if (geometryLoaded) return;
+  inStage("geometry_reload", () =>
+    m().tessellate_step(
+      bytes,
+      JSON.stringify({ ...TESSELLATION_OPTIONS, format }),
+    ),
+  );
+  geometryLoaded = true;
+}
+
 // ── volume_mesh ───────────────────────────────────────────────────────────────
 
 // Ship this worker's Istanbul counters to the page. useMesh calls resetWorker()
@@ -470,13 +482,7 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
       id,
       log: "Reloading STEP geometry into the mesher…",
     });
-    inStage("geometry_reload", () =>
-      m().tessellate_step(
-        bytes,
-        JSON.stringify({ ...TESSELLATION_OPTIONS, format }),
-      ),
-    );
-    geometryLoaded = true;
+    loadGeometryOnce(bytes, format);
   }
 
   // Bodies marked Shell: the engine builds each one's mid-surface from its CAD
@@ -541,18 +547,14 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
 
 // ── beam_bodies ───────────────────────────────────────────────────────────────
 
-// Whether a body can be a Beam (KOF-552), for the Geometry panel when the
-// user picks the element type. beam_region runs no Netgen, so the worker
-// needs no reset.
+// beam_region runs no Netgen, so the worker needs no reset (KOF-552).
 function handleBeamCheck(id: number, payload: BeamCheckPayload) {
   loadGeometryOnce(payload.bytes, payload.format);
   const check = checkBeamBody(m(), payload.body, payload.sharedFaces);
   self.postMessage({ id, ok: true, check });
 }
 
-// The Beam bodies' axes and section meshes, before the volume mesh. The
-// section meshes run Netgen, so the caller resets the worker afterwards, as
-// after a mesh (lib/volumeMesh runVolumeMesh).
+// The section meshes run Netgen, so the caller resets the worker afterwards.
 function handleBeamBodies(id: number, payload: BeamBodiesPayload) {
   loadGeometryOnce(payload.bytes, payload.format);
   const beams = inStage("meshing", () => meshBeamBodies(m(), payload.bodies));
@@ -562,31 +564,12 @@ function handleBeamBodies(id: number, payload: BeamBodiesPayload) {
   self.postMessage({ id, ok: true, beams: [...beams] });
 }
 
-function loadGeometryOnce(bytes: Uint8Array, format: string): void {
-  if (geometryLoaded) return;
-  inStage("geometry_reload", () =>
-    m().tessellate_step(
-      bytes,
-      JSON.stringify({ ...TESSELLATION_OPTIONS, format }),
-    ),
-  );
-  geometryLoaded = true;
-}
-
 // ── plane_basis ───────────────────────────────────────────────────────────────
 
 // The 2D domain of the 2D bodies, meshed by Netgen as one (KOF-522): like volume_mesh, it
 // runs on a freshly loaded shape and leaves a module the caller resets.
 function handlePlaneBasis(id: number, payload: PlaneBasisPayload) {
-  if (!geometryLoaded) {
-    inStage("geometry_reload", () =>
-      m().tessellate_step(
-        payload.bytes,
-        JSON.stringify({ ...TESSELLATION_OPTIONS, format: payload.format }),
-      ),
-    );
-    geometryLoaded = true;
-  }
+  loadGeometryOnce(payload.bytes, payload.format);
   const mesh = inStage("meshing", () =>
     meshPlaneBasisBodies(m(), {
       bodies: payload.bodies,

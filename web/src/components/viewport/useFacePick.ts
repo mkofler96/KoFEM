@@ -215,15 +215,10 @@ export function useFacePick(
   return pickMode ? handleFacePick : undefined;
 }
 
-// Picking handler for the CAD faces drawn transparent over the mesh: a Shell
-// body's on the CAD mid-surface path (KOF-498), and a Beam body's (KOF-552).
-// The CAD geometry is the ground truth: a click selects the whole CAD face
-// under the cursor, and what it stands for in the mesh says which nodes it
-// is. On a shell, Face mode takes a top or bottom face (its facets), Edge
-// mode a side face (the rim it collapsed to). On a beam, Face mode takes a
-// free end face (its end node); a side face is refused with the reason. A
-// click on a face of another kind is left alone, so it reaches the mesh
-// behind. Point mode picks mesh nodes only, so it has no handler here.
+// Picking on the CAD faces drawn over the mesh for a Shell body on the CAD
+// mid-surface path (KOF-498) and a Beam body (KOF-552), which have no surface
+// mesh of their own there. A beam's side face is refused: loads on it are not
+// modelled. A click on another face reaches the mesh behind.
 export function useCadFacePick():
   ((cadFaceId: number, e: ThreeEvent<MouseEvent>) => void) | undefined {
   const pickMode = useModelStore((s) => s.pickMode);
@@ -291,8 +286,7 @@ export function useCadFacePick():
   };
 }
 
-// The CAD faces of the meshed Beam bodies that no solid region's mesh
-// covers: their side faces and free ends, which only the beam stands for.
+// The CAD faces only a beam stands for: no solid region's mesh covers them.
 function beamBodyFaces(
   stepSurface: StepTessellation | null,
   properties: readonly Property[],

@@ -112,8 +112,7 @@ export function MeshScene() {
     () => shellRoutes.filter((r) => r.path === "cad").map((r) => r.body),
     [shellRoutes],
   );
-  // The Beam bodies of the mesh (KOF-552): their CAD shape is drawn
-  // see-through around their axis, and their end faces are picked on it.
+  // A beam has no surface mesh: its end faces are picked on its CAD shape.
   const beamBodies = useMemo(
     () => properties.filter((p) => p.beamBody !== undefined).map((p) => p.id),
     [properties],

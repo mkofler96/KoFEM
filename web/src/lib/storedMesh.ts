@@ -157,8 +157,6 @@ function withShellBody(
   return { ...volume, shellRoutes, midSurfaceLinks: null };
 }
 
-// The Beam bodies' axes over the rest of the mesh, numbered after it, and
-// the property table with each Beam body's axis and section (beamBody).
 function withBeamBodies(
   stored: StoredMesh,
   beamBodies: NonNullable<VolumeMeshPayload["beamBodies"]>,
@@ -200,8 +198,8 @@ export function storedMesh(
 ): StoredMesh {
   const suppressed = new Set(request.suppressedBodyIds ?? []);
   const beamBodies = request.beamBodies ?? [];
-  // A Beam body is meshed with the assembly, like a suppressed one, and its
-  // tetrahedra dropped: its elements are its axis (withBeamBodies).
+  // Netgen meshes the whole imprinted shape, so a Beam body's tets are
+  // dropped like a suppressed body's.
   const volume = volumePart(
     dto,
     new Set([...suppressed, ...beamBodies.map((b) => b.body)]),

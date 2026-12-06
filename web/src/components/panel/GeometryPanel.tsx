@@ -187,7 +187,6 @@ function BodyDetail({ id }: { id: number }) {
   const materials = useModelStore((s) => s.materials);
   const assignBodyMaterial = useModelStore((s) => s.assignBodyMaterial);
   const confirmBodyMaterial = useModelStore((s) => s.confirmBodyMaterial);
-  const setBodyDiscretization = useModelStore((s) => s.setBodyDiscretization);
   const hiddenBodyIds = useModelStore((s) => s.hiddenBodyIds);
   const toggleBodyVisibility = useModelStore((s) => s.toggleBodyVisibility);
   const setBodySuppressed = useModelStore((s) => s.setBodySuppressed);
@@ -321,11 +320,9 @@ function BodyDetail({ id }: { id: number }) {
           data-testid={`body-type-${prop.id}`}
           // eslint-disable-next-line kofem/no-silent-fallback -- selected option for a body left at the default discretization; absent means solid, matching how geometrySlice assigns it
           value={prop.discretization ?? "solid"}
-          onChange={(e) => {
-            const choice = e.target.value as BodyDiscretization;
-            if (beamChoice.choose(choice))
-              setBodyDiscretization(prop.id, choice);
-          }}
+          onChange={(e) =>
+            beamChoice.choose(e.target.value as BodyDiscretization)
+          }
         >
           <option value="solid">{text.solid}</option>
           <option value="shell">{text.shell}</option>
