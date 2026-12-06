@@ -76,8 +76,11 @@ An OptiStruct run of the same load case reports max |u| = 0.5482 mm. The shipped
 6 mm model gave 0.2690 mm. That gap is mostly mesh, not physics — the answer is
 still climbing at 1.5 mm elements.
 
-Since KOF-410 the shipped 6 mm model gave 0.407 mm, and since the seam fix
-below (KOF-396) it gives 0.561 mm. Distributing couplings had
+Since KOF-410 the shipped 6 mm model gave 0.407 mm, after the seam fix below
+(KOF-396) 0.561 mm, and since gap ties take only patches that span a surface
+0.490 mm: at 6 mm the pin tie had joined a pin node to three bore nodes on
+one line, 5.5 mm off it, and that coupling dropped the force's moment about
+the line. Distributing couplings had
 measured their patch's motion at its centroid rather than at the reference
 node, which made the cylinder↔bore and pin↔hook ties too stiff. The study
 below ran before that fix and has not been repeated.
@@ -148,10 +151,10 @@ outboard end face 66; peaks: von Mises away from the joints, the holder walls
 for y from −150 to 200 mm and the hook below its plate joint, 8 mm or more
 off the pin):
 
-| model                       | tip \|u\| [mm] | wall peak [MPa] | hook peak [MPa] | moment imbalance [N·mm] |
-| --------------------------- | -------------- | --------------- | --------------- | ----------------------- |
-| all-solid (reference)       | 0.4856         | 65.93           | 82.87           | 0                       |
-| shell + solid, before       | 0.3564 (−27 %) | 77.80 (+18 %)   | 82.71 (−0.2 %)  | −3127 about z           |
+| model                        | tip \|u\| [mm]  | wall peak [MPa] | hook peak [MPa] | moment imbalance [N·mm] |
+| ---------------------------- | --------------- | --------------- | --------------- | ----------------------- |
+| all-solid (reference)        | 0.4856          | 65.93           | 82.87           | 0                       |
+| shell + solid, before        | 0.3564 (−27 %)  | 77.80 (+18 %)   | 82.71 (−0.2 %)  | −3127 about z           |
 | shell + solid, after the fix | 0.4801 (−1.1 %) | 65.56 (−0.6 %)  | 82.69 (−0.2 %)  | 0                       |
 
 Max |u| is now 0.517 mm (shell + solid) and 0.524 mm (all-solid), against

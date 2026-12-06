@@ -127,10 +127,14 @@ export function shellTieRefusal(
   return tr(refusalMessages).shellTies(namedTies(ties), ties.length);
 }
 
-// Shell (DKT) facets are linear, and so are the tetrahedra the mixed
-// shell/solid assembler couples to them.
+// The element order of every model with shells or beams: routeSolve refuses
+// any other, and createMixedModel (coupledRust.ts) builds the Rust mixed
+// model at it. The Rust mixed solve takes quadratic tetrahedra beside shells
+// and beams, but the app's shell idealisation does not build that model yet.
+export const MIXED_MODEL_ORDER = 1;
+
 export function shellOrderRefusal(elementOrder: number): string | null {
-  if (elementOrder === 1) return null;
+  if (elementOrder === MIXED_MODEL_ORDER) return null;
   return tr(refusalMessages).shellOrder(elementOrder);
 }
 

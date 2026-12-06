@@ -195,19 +195,24 @@ fn a_moment_at_an_offset_reference_point_arrives_unscaled() {
     assert_close("moment", about_reference, moment);
 }
 
-/// A patch on one line, as a gap tie can pick on a narrow face, and a
-/// reference node off that line.
+/// A patch on one line, as a gap tie can pick on a narrow face.
 const LINE: [[f64; 3]; 4] = [
     [0.0, 0.0, 0.0],
     [0.0, 1.0, 0.0],
     [0.0, 2.5, 0.0],
     [0.0, 4.0, 0.0],
 ];
+/// A reference node on the patch's line, between two of its nodes.
+const ON_LINE: [f64; 3] = [0.0, 1.7, 0.0];
+/// A reference node off the patch's line.
 const OFF_LINE: [f64; 3] = [0.5, 1.0, 2.0];
 
-fn line_coupling(reference_has_rotation: bool) -> Result<CouplingConstraints, kofem_fem::FemError> {
+fn line_coupling(
+    reference_at: [f64; 3],
+    reference_has_rotation: bool,
+) -> Result<CouplingConstraints, kofem_fem::FemError> {
     let mut points = LINE.to_vec();
-    points.push(OFF_LINE);
+    points.push(reference_at);
     let reference = LINE.len();
     let mut has_rotation = vec![false; points.len()];
     has_rotation[reference] = reference_has_rotation;
@@ -221,17 +226,17 @@ fn line_coupling(reference_has_rotation: bool) -> Result<CouplingConstraints, ko
 }
 
 #[test]
-fn a_tie_node_off_a_line_patch_follows_the_motion_the_line_can_measure() {
-    // A solid node has no rotations: only its translation is tied, and the
-    // patch measures every rotation but the spin about its own line (y), which
-    // carries nothing across to the node.
-    let constraints = line_coupling(false).expect("a solid tie node builds");
+fn a_tie_node_on_a_line_patch_follows_the_lines_rigid_motion() {
+    // A solid node has no rotations: only its translation is tied. On the
+    // line, the spin about the line the patch cannot measure does not move
+    // it, so every rigid motion of the patch carries to it whole.
+    let constraints = line_coupling(ON_LINE, false).expect("a solid tie node builds");
     let reference = LINE.len();
     let translation = [0.3, -1.2, 0.7];
-    let rotation = [0.02, 0.0, -0.05];
+    let rotation = [0.02, 0.04, -0.05];
     let mut values = vec![0.0; DOFS_PER_NODE * (LINE.len() + 1)];
     for (node, point) in LINE.iter().enumerate() {
-        let turn = cross(rotation, sub(*point, OFF_LINE));
+        let turn = cross(rotation, sub(*point, ON_LINE));
         for axis in 0..3 {
             values[DOFS_PER_NODE * node + axis] = translation[axis] + turn[axis];
         }
@@ -245,8 +250,34 @@ fn a_tie_node_off_a_line_patch_follows_the_motion_the_line_can_measure() {
 }
 
 #[test]
+fn a_tie_node_off_a_line_patch_is_refused() {
+    // A spin about the line moves the node by its lever arm, which the patch
+    // cannot measure: a force on the node would lose its moment about the
+    // line, and the model would no longer balance its loads.
+    let error = line_coupling(OFF_LINE, false).expect_err("the moment about the line is lost");
+    assert!(error.to_string().contains("one line"), "{error}");
+}
+
+#[test]
 fn a_point_with_rotations_on_a_line_patch_is_refused() {
     // A point that can carry a moment would drop the part about the line.
-    let error = line_coupling(true).expect_err("a line patch cannot carry a moment");
+    let error = line_coupling(OFF_LINE, true).expect_err("a line patch cannot carry a moment");
     assert!(error.to_string().contains("one line"), "{error}");
+}
+
+#[test]
+fn a_patch_spans_a_surface_unless_its_nodes_lie_on_one_line() {
+    assert!(kofem_fem::patch_spans_a_surface(&PATCH));
+    let line = [
+        [0.0, 0.0, 0.0],
+        [1.0, 2.0, 3.0],
+        [2.5, 5.0, 7.5],
+        [-1.0, -2.0, -3.0],
+    ];
+    assert!(!kofem_fem::patch_spans_a_surface(&line));
+    // A node a hair off the line is rounding, not a surface.
+    let nearly = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [5.0, 1e-9, 0.0]];
+    assert!(!kofem_fem::patch_spans_a_surface(&nearly));
+    assert!(!kofem_fem::patch_spans_a_surface(&[[1.0, 1.0, 1.0]; 3]));
+    assert!(!kofem_fem::patch_spans_a_surface(&[]));
 }

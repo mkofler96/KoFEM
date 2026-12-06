@@ -446,9 +446,16 @@ fn split_csr(
 
 #[wasm_bindgen]
 impl CouplingInput {
+    /// `separate_bodies` are the bodies the shells must not join
+    /// (`CouplingOptions::separate_bodies`).
+    ///
     /// # Errors
     /// Malformed CSR offsets, or tie arrays of different lengths.
     #[wasm_bindgen(constructor)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen constructor takes flat typed arrays, one per field"
+    )]
     pub fn new(
         tie_names: Vec<String>,
         tie_vertices_a: &[u32],
@@ -457,6 +464,7 @@ impl CouplingInput {
         tie_offsets_b: &[u32],
         tie_max_separation: &[f64],
         reference_points: &[u32],
+        separate_bodies: &[i32],
     ) -> Result<CouplingInput, JsError> {
         let surfaces_a = split_csr(tie_vertices_a, tie_offsets_a, "tie surface A")?;
         let surfaces_b = split_csr(tie_vertices_b, tie_offsets_b, "tie surface B")?;
@@ -489,6 +497,7 @@ impl CouplingInput {
                     .iter()
                     .map(|&vertex| vertex as usize)
                     .collect(),
+                separate_bodies: separate_bodies.to_vec(),
                 ..CouplingOptions::default()
             },
         })

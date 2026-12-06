@@ -44,14 +44,16 @@
 //!   translation, the face's edge nodes get the mean of their two ends, as
 //!   in the uncoupled solve; an edge through the interior stays free.
 //!
-//! Shell facets join linear tetrahedra only: a quadratic mesh with shells is
-//! refused.
-//!
-//! Beam elements ([`BeamPart`]) take the shells' place in a beam/solid model:
-//! six DOFs on every beam node, over the same node pool, on linear or
-//! quadratic tetrahedra. A beam end joins a solid face through a distributing
-//! coupling whose reference node is the end node (see
-//! [`prepare_beam_solid_static`]).
+//! Shell facets ([`ShellPart`]) and beam elements ([`BeamPart`]) have six
+//! DOFs on every node, over the same node pool as the tets, linear or
+//! quadratic: on a quadratic mesh their nodes are vertices of the pool, and
+//! no facet or beam uses an edge node. A shell joins a solid through the
+//! relaxed MPC or the shell footprint, whose solid nodes are vertices, so an
+//! edge node of the solid follows them as above. A beam end joins a solid
+//! face, or a shell's facets, through a distributing coupling whose reference
+//! node is the end node (see [`prepare_mixed_static`]); a model may have
+//! shells and beams together ([`MixedParts`]), as a screw joins a sheet to a
+//! solid part.
 
 use std::collections::BTreeMap;
 
@@ -63,7 +65,7 @@ use crate::count::index_as_u32;
 use crate::coupling::{Coupling, CouplingConstraints, CouplingKind, DOFS_PER_NODE};
 use crate::error::FemError;
 use crate::incomplete_cholesky::IncompleteCholesky;
-use crate::mesh::{cross, dot, sub, ElementOrder, TetMesh};
+use crate::mesh::{cross, dot, sub, TetMesh};
 use crate::shell::{ShellMesh, SHELL_NODE_DOFS};
 use crate::sparse::CsrMatrix;
 use crate::static_solve::{extend_to_boundary_nodes, PreconditionerChoice, PreparedStatic};
@@ -251,20 +253,20 @@ impl CoupledReduction {
         dofs: &[f64],
         forces: &[f64],
     ) -> Result<Vec<f64>, FemError> {
-        self.mixed_reactions(stiffness, None, dofs, forces)
+        self.mixed_reactions(stiffness, &[], dofs, forces)
     }
 
     /// As [`CoupledReduction::reactions`], for a mixed model: `solid` is the
-    /// solid stiffness (3 per node) and `rotating`, if the model has shell
-    /// facets or beam elements, their stiffness (6 per node) over the same
-    /// nodes.
+    /// solid stiffness (3 per node) and `rotating` the stiffness of its shell
+    /// facets and of its beam elements, each 6 per node over the same nodes
+    /// (none for a model with neither).
     ///
     /// # Errors
     /// Vectors or matrices of the wrong size.
     pub fn mixed_reactions(
         &self,
         solid: &CsrMatrix,
-        rotating: Option<&CsrMatrix>,
+        rotating: &[&CsrMatrix],
         dofs: &[f64],
         forces: &[f64],
     ) -> Result<Vec<f64>, FemError> {
@@ -275,50 +277,71 @@ impl CoupledReduction {
                 count,
             });
         }
-        if forces.len() != count {
-            return Err(FemError::ForceLength {
-                len: forces.len(),
-                count,
-            });
-        }
-        let nodes = count / DOFS_PER_NODE;
-        if solid.rows() != 3 * nodes {
-            return Err(FemError::CouplingInput {
-                reason: format!("the stiffness has {} rows for {nodes} nodes", solid.rows()),
-            });
-        }
-        let translations: Vec<f64> = (0..3 * nodes)
-            .map(|index| dofs[DOFS_PER_NODE * (index / 3) + index % 3])
-            .collect();
-        let mut solid_internal = vec![0.0; 3 * nodes];
-        solid.mul_vec(&translations, &mut solid_internal);
-        let mut internal = vec![0.0; count];
-        for (index, value) in solid_internal.iter().enumerate() {
-            internal[DOFS_PER_NODE * (index / 3) + index % 3] = *value;
-        }
-        if let Some(rotating) = rotating {
-            if rotating.rows() != count {
-                return Err(FemError::CouplingInput {
-                    reason: format!(
-                        "the shell or beam stiffness has {} rows for {nodes} nodes",
-                        rotating.rows()
-                    ),
-                });
-            }
-            let mut rotating_internal = vec![0.0; count];
-            rotating.mul_vec(dofs, &mut rotating_internal);
-            for (total, value) in internal.iter_mut().zip(&rotating_internal) {
-                *total += value;
-            }
-        }
-        let residual: Vec<f64> = internal
-            .iter()
-            .zip(forces)
-            .map(|(own, force)| own - force)
-            .collect();
+        let residual = mixed_residual(solid, rotating, dofs, forces)?;
         let reduced = self.reduce(&residual)?;
         Ok(self.place(&reduced))
     }
+}
+
+/// The residual K·u − f of a mixed model at every DOF before the coupling
+/// reduction (6 per node): `solid` is the solid stiffness (3 per node) and
+/// `rotating` the stiffness of its shell facets and beam elements (6 per
+/// node). At a node a coupling makes dependent it is the force that coupling
+/// exerts on the node, which [`CoupledReduction::mixed_reactions`] carries
+/// onto the nodes the coupling follows; summed over a coupling's nodes it is
+/// the force the coupling passes on.
+///
+/// # Errors
+/// Vectors or matrices of the wrong size.
+pub fn mixed_residual(
+    solid: &CsrMatrix,
+    rotating: &[&CsrMatrix],
+    dofs: &[f64],
+    forces: &[f64],
+) -> Result<Vec<f64>, FemError> {
+    let count = dofs.len();
+    if forces.len() != count {
+        return Err(FemError::ForceLength {
+            len: forces.len(),
+            count,
+        });
+    }
+    let nodes = count / DOFS_PER_NODE;
+    if !count.is_multiple_of(DOFS_PER_NODE) || solid.rows() != 3 * nodes {
+        return Err(FemError::CouplingInput {
+            reason: format!("the stiffness has {} rows for {nodes} nodes", solid.rows()),
+        });
+    }
+    let translations: Vec<f64> = (0..3 * nodes)
+        .map(|index| dofs[DOFS_PER_NODE * (index / 3) + index % 3])
+        .collect();
+    let mut solid_internal = vec![0.0; 3 * nodes];
+    solid.mul_vec(&translations, &mut solid_internal);
+    let mut internal = vec![0.0; count];
+    for (index, value) in solid_internal.iter().enumerate() {
+        internal[DOFS_PER_NODE * (index / 3) + index % 3] = *value;
+    }
+    for rotating in rotating {
+        if rotating.rows() != count {
+            return Err(FemError::CouplingInput {
+                reason: format!(
+                    "the shell or beam stiffness has {} rows for {nodes} nodes",
+                    rotating.rows()
+                ),
+            });
+        }
+        let mut rotating_internal = vec![0.0; count];
+        rotating.mul_vec(dofs, &mut rotating_internal);
+        for (total, value) in internal.iter_mut().zip(&rotating_internal) {
+            *total += value;
+        }
+    }
+    let residual: Vec<f64> = internal
+        .iter()
+        .zip(forces)
+        .map(|(own, force)| own - force)
+        .collect();
+    Ok(residual)
 }
 
 /// A coupled load case ready for CG (see [`prepare_coupled_static`]).
@@ -413,11 +436,12 @@ pub fn prepare_coupled_static(
         prepared,
         reduction,
         ..
-    } = prepare_mixed_static(
+    } = prepare_reduced(
         mesh,
         stiffness,
-        None,
+        MixedParts::default(),
         couplings,
+        &[],
         fixed_dofs,
         fixed_values,
         forces,
@@ -464,28 +488,12 @@ pub struct BeamPart<'a> {
     pub stiffness: &'a CsrMatrix,
 }
 
-/// The six-DOF elements of a mixed model: shell facets or beams. A model
-/// has one kind or the other; a beam joined to a shell is not modelled.
-#[derive(Clone, Copy)]
-enum RotatingPart<'a> {
-    Shell(ShellPart<'a>),
-    Beam(BeamPart<'a>),
-}
-
-impl<'a> RotatingPart<'a> {
-    fn stiffness(self) -> &'a CsrMatrix {
-        match self {
-            Self::Shell(part) => part.stiffness,
-            Self::Beam(part) => part.stiffness,
-        }
-    }
-
-    fn shell(self) -> Option<ShellPart<'a>> {
-        match self {
-            Self::Shell(part) => Some(part),
-            Self::Beam(_) => None,
-        }
-    }
+/// The six-DOF elements of a mixed model: shell facets, beams, both or
+/// neither. A beam joins a shell through a coupling, never at a shared node.
+#[derive(Clone, Copy, Default)]
+pub struct MixedParts<'a> {
+    pub shell: Option<ShellPart<'a>>,
+    pub beam: Option<BeamPart<'a>>,
 }
 
 /// The preconditioner a mixed solve asks for.
@@ -527,12 +535,12 @@ pub struct PreparedMixed {
 /// As [`prepare_mixed_static`], plus a CG breakdown or non-convergence.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the coupled load case's parts plus the shell facets"
+    reason = "the coupled load case's parts plus the six-DOF elements"
 )]
 pub fn solve_mixed_static(
     mesh: &TetMesh,
     stiffness: &CsrMatrix,
-    shell: Option<ShellPart<'_>>,
+    parts: MixedParts<'_>,
     couplings: &[Coupling],
     fixed_dofs: &[u32],
     fixed_values: &[f64],
@@ -547,7 +555,7 @@ pub fn solve_mixed_static(
     } = prepare_mixed_static(
         mesh,
         stiffness,
-        shell,
+        parts,
         couplings,
         fixed_dofs,
         fixed_values,
@@ -563,103 +571,13 @@ pub fn solve_mixed_static(
     })
 }
 
-/// Check one mixed solid + shell load case and set up its reduced system for
-/// CG: the solid tets of `mesh` (stiffness from `assemble_stiffness`) and, if
-/// given, the shell facets of `shell` over the same node pool, joined by
-/// `couplings`. Rotations are unknowns on shell nodes and on the reference
-/// points of every coupling but a shell footprint (whose reference is a solid
-/// node).
-///
-/// `fixed_dofs`/`fixed_values` and `forces` use the 6-per-node numbering: a
-/// fixed or prescribed rotation, or a moment, is valid on a node with
-/// rotations only — except a zero rotation on another node, which holds a
-/// DOF that is held anyway. Every node that nothing stiffens (no element or
-/// coupling uses it) is held at zero, after checking that nothing loads it.
-///
-/// `mesh` may be quadratic without shells (see the module notes for its edge
-/// nodes); shells join linear tetrahedra only.
-///
-/// # Errors
-/// Shells over a quadratic mesh, a shell mesh over another node pool, malformed
-/// couplings (see [`CouplingConstraints::build`]) or a cycle of them,
-/// malformed forces or constraints, a constraint on a DOF a coupling
-/// eliminates, a rotation load or prescribed rotation on a node without
-/// rotations, a load on a DOF nothing stiffens, or a multigrid setup that
-/// finds the model under-constrained.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the coupled load case's parts plus the shell facets"
-)]
-pub fn prepare_mixed_static(
-    mesh: &TetMesh,
-    stiffness: &CsrMatrix,
-    shell: Option<ShellPart<'_>>,
-    couplings: &[Coupling],
-    fixed_dofs: &[u32],
-    fixed_values: &[f64],
-    forces: &[f64],
-    preconditioner: MixedPreconditioner,
-) -> Result<PreparedMixed, FemError> {
-    prepare_reduced(
-        mesh,
-        stiffness,
-        shell.map(RotatingPart::Shell),
-        couplings,
-        &[],
-        fixed_dofs,
-        fixed_values,
-        forces,
-        preconditioner,
-    )
-}
-
-/// Solve one beam/solid load case in one go (see
-/// [`prepare_beam_solid_static`]).
-///
-/// # Errors
-/// As [`prepare_beam_solid_static`], plus a CG breakdown or non-convergence.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the coupled load case's parts plus the beam elements"
-)]
-pub fn solve_beam_solid_static(
-    mesh: &TetMesh,
-    stiffness: &CsrMatrix,
-    beam: BeamPart<'_>,
-    couplings: &[Coupling],
-    fixed_dofs: &[u32],
-    fixed_values: &[f64],
-    forces: &[f64],
-    settings: CgSettings,
-    preconditioner: MixedPreconditioner,
-) -> Result<CoupledSolution, FemError> {
-    let PreparedMixed {
-        mut prepared,
-        reduction,
-        ..
-    } = prepare_beam_solid_static(
-        mesh,
-        stiffness,
-        beam,
-        couplings,
-        fixed_dofs,
-        fixed_values,
-        forces,
-        preconditioner,
-    )?;
-    let (reduced, outcome) = solve_pcg_with(prepared.system.as_mut(), &prepared.rhs, settings)?;
-    Ok(CoupledSolution {
-        dofs: reduction.expand(&reduced),
-        iterations: outcome.iterations,
-        relative_residual: outcome.relative_residual,
-        levels: prepared.levels,
-    })
-}
-
-/// Check one load case of solid tets and beam elements and set up its
-/// reduced system for CG, as [`prepare_mixed_static`] does for shells: the
-/// solid tets of `mesh` (linear or quadratic) and the beams of `beam` over
-/// the same node pool, joined by `couplings`. Every beam node has six DOFs.
+/// Check one mixed load case and set up its reduced system for CG: the solid
+/// tets of `mesh` (stiffness from `assemble_stiffness`) and the six-DOF
+/// elements of `parts` over the same node pool — shell facets, beams, both
+/// or neither — joined by `couplings`.
+/// Rotations are unknowns on shell and beam nodes and on the reference
+/// points of every coupling but a shell footprint (whose reference is a
+/// solid node).
 ///
 /// A beam joins a solid where a distributing coupling (RBE3, usually
 /// [`CouplingKind::DistributingSurface`] over the solid's face) has a beam
@@ -668,35 +586,51 @@ pub fn solve_beam_solid_static(
 /// flexible and takes all six section forces, and the beam's stiffness at
 /// that node is carried by the face's nodes. The end node must sit at the
 /// centroid of the face (see [`JOINT_TOLERANCE`]), else the joint would bridge
-/// a gap or an eccentricity no model states.
+/// a gap or an eccentricity no model states. A beam end joins shell facets
+/// the same way, the weights on shell nodes their shares of the facets'
+/// area; no node may belong to a beam and a shell facet both. A support or
+/// load on a beam's free end acts on its end node.
 ///
-/// A support or load on a beam's free end acts on its end node: a clamp
-/// holds all six DOFs, and a force or moment there is the end face's load.
+/// `fixed_dofs`/`fixed_values` and `forces` use the 6-per-node numbering: a
+/// fixed or prescribed rotation, or a moment, is valid on a node with
+/// rotations only — except a zero rotation on another node, which holds a
+/// DOF that is held anyway. Every node that nothing stiffens (no element or
+/// coupling uses it) is held at zero, after checking that nothing loads it.
+///
+/// `mesh` may be linear or quadratic; the shell mesh is built over its nodes
+/// (see the module notes for its edge nodes).
 ///
 /// # Errors
-/// As [`prepare_mixed_static`], plus a beam mesh over another node pool, a
-/// beam node that a solid element uses too, a coupling that ties a shell to
-/// a solid, and a joint at a node inside a beam or off the centroid of its
-/// face ([`FemError::Coupling`]).
+/// A shell or beam mesh over another node pool, a beam node that a solid
+/// element uses too, a node of a beam and a shell facet both, a shell
+/// coupling (relaxed MPC or footprint) without shell facets, a beam joint at
+/// a node inside a beam or off the centroid of its face, malformed
+/// couplings (see [`CouplingConstraints::build`]) or a cycle of them,
+/// malformed forces or constraints, a constraint on a DOF a coupling
+/// eliminates, a rotation load or prescribed rotation on a node without
+/// rotations, a load on a DOF nothing stiffens, or a multigrid setup that
+/// finds the model under-constrained.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the coupled load case's parts plus the beam elements"
+    reason = "the coupled load case's parts plus the six-DOF elements"
 )]
-pub fn prepare_beam_solid_static(
+pub fn prepare_mixed_static(
     mesh: &TetMesh,
     stiffness: &CsrMatrix,
-    beam: BeamPart<'_>,
+    parts: MixedParts<'_>,
     couplings: &[Coupling],
     fixed_dofs: &[u32],
     fixed_values: &[f64],
     forces: &[f64],
     preconditioner: MixedPreconditioner,
 ) -> Result<PreparedMixed, FemError> {
-    refuse_shell_couplings(couplings)?;
+    if parts.shell.is_none() {
+        refuse_shell_couplings(couplings)?;
+    }
     prepare_reduced(
         mesh,
         stiffness,
-        Some(RotatingPart::Beam(beam)),
+        parts,
         couplings,
         &[],
         fixed_dofs,
@@ -880,7 +814,7 @@ pub fn prepare_constrained_static(
     prepare_reduced(
         mesh,
         stiffness,
-        None,
+        MixedParts::default(),
         couplings,
         normal_constraints,
         fixed_dofs,
@@ -898,7 +832,7 @@ pub fn prepare_constrained_static(
 fn prepare_reduced(
     mesh: &TetMesh,
     stiffness: &CsrMatrix,
-    rotating: Option<RotatingPart<'_>>,
+    rotating: MixedParts<'_>,
     couplings: &[Coupling],
     normal_constraints: &[NormalConstraint],
     fixed_dofs: &[u32],
@@ -907,25 +841,13 @@ fn prepare_reduced(
     preconditioner: MixedPreconditioner,
 ) -> Result<PreparedMixed, FemError> {
     check_load_case(mesh, stiffness, fixed_dofs, fixed_values, forces)?;
-    let rotating_used = match rotating {
-        Some(RotatingPart::Shell(part)) => {
-            if mesh.order() != ElementOrder::Linear {
-                return Err(FemError::ShellOnQuadraticMesh);
-            }
-            check_shell_part(mesh, part)?;
-            // The mesh is linear, so its nodes are the shell's vertices.
-            (0..part.mesh.vertex_count())
-                .map(|node| part.mesh.is_used(node))
-                .collect()
-        }
-        Some(RotatingPart::Beam(part)) => {
-            check_beam_part(mesh, part)?;
-            part.mesh.used_vertices().to_vec()
-        }
-        None => Vec::new(),
-    };
-    let resolved = surface_couplings(mesh, rotating.and_then(RotatingPart::shell), couplings)?;
-    if let Some(RotatingPart::Beam(part)) = rotating {
+    let RotatingNodes {
+        shell: shell_used,
+        beam: beam_used,
+        any: rotating_used,
+    } = rotating_nodes(mesh, rotating)?;
+    let resolved = surface_couplings(mesh, rotating.shell, couplings)?;
+    if let Some(part) = rotating.beam {
         check_beam_joints(part.mesh, &resolved)?;
     }
     let couplings = &resolved;
@@ -948,11 +870,18 @@ fn prepare_reduced(
         node_dofs: 3,
         used: &solid_used,
     }];
-    if let Some(part) = rotating {
+    if let (Some(part), Some(used)) = (rotating.shell, &shell_used) {
         parts.push(StiffnessPart {
-            matrix: part.stiffness(),
+            matrix: part.stiffness,
             node_dofs: SHELL_NODE_DOFS,
-            used: &rotating_used,
+            used,
+        });
+    }
+    if let (Some(part), Some(used)) = (rotating.beam, &beam_used) {
+        parts.push(StiffnessPart {
+            matrix: part.stiffness,
+            node_dofs: SHELL_NODE_DOFS,
+            used,
         });
     }
     let mut matrix = reduced_stiffness(&reduction, &parts, blocks.points.len())?;
@@ -985,6 +914,59 @@ fn prepare_reduced(
         reduction,
         preconditioner: applied,
     })
+}
+
+/// The nodes the shell facets and the beams of a mixed model use, each
+/// flag per node of the pool, and those either uses (empty without either).
+struct RotatingNodes {
+    shell: Option<Vec<bool>>,
+    beam: Option<Vec<bool>>,
+    any: Vec<bool>,
+}
+
+/// Check the shell and beam parts against the mesh and each other, and
+/// flag the nodes they use.
+fn rotating_nodes(mesh: &TetMesh, rotating: MixedParts<'_>) -> Result<RotatingNodes, FemError> {
+    let shell = rotating
+        .shell
+        .map(|part| {
+            check_shell_part(mesh, part)?;
+            Ok::<_, FemError>(
+                (0..part.mesh.vertex_count())
+                    .map(|node| part.mesh.is_used(node))
+                    .collect::<Vec<bool>>(),
+            )
+        })
+        .transpose()?;
+    let beam = rotating
+        .beam
+        .map(|part| {
+            check_beam_part(mesh, part)?;
+            Ok::<_, FemError>(part.mesh.used_vertices().to_vec())
+        })
+        .transpose()?;
+    let any = match (&shell, &beam) {
+        (Some(on_shell), Some(on_beam)) => {
+            if let Some(node) = (0..mesh.node_count()).find(|&node| on_shell[node] && on_beam[node])
+            {
+                return Err(FemError::CouplingInput {
+                    reason: format!(
+                        "node {node} belongs to a beam element and a shell facet — a beam joins \
+                         a shell through a coupling of its end node to the shell's facets, not \
+                         at a shared node"
+                    ),
+                });
+            }
+            on_shell
+                .iter()
+                .zip(on_beam)
+                .map(|(&shell_node, &beam_node)| shell_node || beam_node)
+                .collect()
+        }
+        (Some(used), None) | (None, Some(used)) => used.clone(),
+        (None, None) => Vec::new(),
+    };
+    Ok(RotatingNodes { shell, beam, any })
 }
 
 /// The reduction of a mixed load case and what building it needed: which
@@ -1151,9 +1133,10 @@ fn mixed_preconditioner(
 }
 
 /// The shell mesh must be built over the solid mesh's node pool: the same
-/// vertices, in the same order.
+/// nodes (vertices, then on a quadratic mesh its other nodes), in the same
+/// order.
 fn check_shell_part(mesh: &TetMesh, part: ShellPart<'_>) -> Result<(), FemError> {
-    let nodes = mesh.vertex_count();
+    let nodes = mesh.node_count();
     if part.mesh.vertex_count() != nodes {
         return Err(FemError::CouplingInput {
             reason: format!(
@@ -1167,14 +1150,15 @@ fn check_shell_part(mesh: &TetMesh, part: ShellPart<'_>) -> Result<(), FemError>
         clippy::float_cmp,
         reason = "one node pool means bit-identical coordinates, not nearby ones"
     )]
-    let moved = (0..nodes).find(|&node| part.mesh.vertices()[node] != mesh.vertices()[node]);
+    let moved =
+        (0..nodes).find(|&node| part.mesh.vertices()[node] != mesh.node_coordinates()[node]);
     if let Some(node) = moved {
         return Err(FemError::CouplingInput {
             reason: format!(
                 "vertex {node} lies at {:?} in the shell mesh but at {:?} in the solid mesh — \
                  both must share one node pool",
                 part.mesh.vertices()[node],
-                mesh.vertices()[node]
+                mesh.node_coordinates()[node]
             ),
         });
     }

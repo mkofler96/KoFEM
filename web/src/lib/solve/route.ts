@@ -17,6 +17,7 @@ import { amgUnavailableReason } from "./amg.js";
 import {
   contactRefusal,
   largeDeformationRefusal,
+  MIXED_MODEL_ORDER,
   shellCouplingRefusal,
   solidModelRefusal,
   shellOrderRefusal,
@@ -134,8 +135,8 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
   const elementOrder = elementOrderOf(payload);
   if (payload.elements.some((e) => e.type === "CBEAM"))
     return routeBeams(payload, nShells, elementOrder);
-  // Shell facets and the tets coupled to them are linear: a shell or mixed
-  // model refuses order 2 rather than solve linear behind the user's back.
+  // A shell or mixed model refuses any order but MIXED_MODEL_ORDER rather
+  // than solve at another behind the user's back.
   const orderRefusal = shellOrderRefusal(elementOrder);
   if (nShells > 0) {
     // An all-shell model cannot carry a coupling; say so, rather than solve
@@ -186,10 +187,11 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
   return { path: "solid" };
 }
 
-// Beams join solids in the Rust mixed solve (KOF-550), which takes linear
-// tets and either shells or beams. A beam joined to a shell is not modelled,
-// and a beam-only model has its own solve (BeamModel) that the app does not
-// run yet; both are refused rather than solved as something else.
+// Beams join solids in the Rust mixed solve (KOF-550). The solve also takes
+// beams beside shells, but the app does not build that model yet; a
+// beam-only model has its own solve (BeamModel) that the app does not run
+// yet. Both, and any order but MIXED_MODEL_ORDER, are refused rather than
+// solved as something else.
 function routeBeams(
   payload: VolumeSolveModel,
   nShells: number,
@@ -200,7 +202,8 @@ function routeBeams(
     throw new Error(text.beamShell);
   if (payload.elements.every((e) => e.type === "CBEAM"))
     throw new Error(text.beamOnly);
-  if (elementOrder !== 1) throw new Error(text.beamOrder(elementOrder));
+  if (elementOrder !== MIXED_MODEL_ORDER)
+    throw new Error(text.beamOrder(elementOrder));
   return { path: "coupled" };
 }
 

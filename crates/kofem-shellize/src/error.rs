@@ -91,6 +91,8 @@ pub enum ShellizeError {
          normal there. Refine the mesh at that joint."
     )]
     CoarseCurvedJoint { face: i32 },
+    #[error("body {body} cannot be kept separate from the shells: {reason}")]
+    SeparateBody { body: i32, reason: &'static str },
     #[error("internal shell idealisation error: {reason}")]
     Internal { reason: &'static str },
     #[error("coupling set is malformed: {reason}")]

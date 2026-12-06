@@ -34,6 +34,7 @@ import {
   type ReactionSummary,
   type SupportOwners,
 } from "./reactions.js";
+import { MIXED_MODEL_ORDER } from "./refusals.js";
 import { release } from "./rustFailure.js";
 
 // The stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10, as for the pure-shell solve
@@ -277,6 +278,7 @@ export function createMixedModel(
     mesh.thicknesses === undefined ? new Float64Array(0) : mesh.thicknesses,
     triangleCount > 0 ? shell.materialOf : new Uint32Array(0),
     shell.pairs,
+    MIXED_MODEL_ORDER,
   );
   try {
     const { beams } = mesh;

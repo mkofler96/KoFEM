@@ -198,6 +198,52 @@ for (const expected of CASES) {
   });
 }
 
+// ── Bodies kept apart from the shells ───────────────────────────────────────
+// `separateBodies` reaches the Rust builder: it must name another body of the
+// mesh, and an explicit model, which has no bodies, refuses it.
+describe("full-crane-hook.step — bodies kept apart from the shells", () => {
+  let mesh = null;
+  let shells = null;
+  let wallTets = null;
+
+  beforeAll(() => {
+    mesh = meshOf("full-crane-hook.step", 6);
+    shells = extractThinWallShells(mesh);
+    wallTets = shellWallTets(mesh, shells);
+  });
+
+  test("the shelled body cannot be kept apart from its own shells", () => {
+    expect(() =>
+      buildCoupledModel(mesh, shells, wallTets, {
+        separateBodies: [shells.shellBody],
+      }),
+    ).toThrow(
+      /cannot be kept separate from the shells: it is the shelled body/,
+    );
+  });
+
+  test("a body the mesh does not have is refused", () => {
+    expect(() =>
+      buildCoupledModel(mesh, shells, wallTets, { separateBodies: [99] }),
+    ).toThrow(
+      /body 99 cannot be kept separate from the shells: the mesh has no such body/,
+    );
+  });
+
+  test("an explicit model has no bodies to keep apart", () => {
+    const model = buildCoupledModel(mesh, shells, wallTets);
+    expect(() =>
+      buildExplicitCoupledModel(
+        model.pool,
+        model.tets,
+        model.triangles,
+        model.thicknesses,
+        { separateBodies: [2] },
+      ),
+    ).toThrow(/an explicit model has no bodies/);
+  });
+});
+
 // ── Explicit mixed model with a declared tie (the crane hook's pin/eye) ──────
 // The mixed mesh of the crane showcase (examples/shell-coupling): the holder's
 // wall tets become shells and its base stays solid. Rebuild the couplings from

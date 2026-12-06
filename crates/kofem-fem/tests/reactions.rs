@@ -24,8 +24,9 @@ use kofem_fem::{
     load_on_held_nodes, nodal_residual, prepare_coupled_static, prepare_mixed_static,
     solve_coupled_static, solve_mixed_static, solve_shell_static, solve_static,
     summarize_reactions, summarize_reactions_at, widen_translations, CgSettings, Coupling,
-    CouplingKind, ElementOrder, FemError, Isotropic, MixedPreconditioner, PreconditionerChoice,
-    ReactionSummary, ShellMesh, ShellPart, StoppingRule, TetMesh, DOFS_PER_NODE,
+    CouplingKind, ElementOrder, FemError, Isotropic, MixedParts, MixedPreconditioner,
+    PreconditionerChoice, ReactionSummary, ShellMesh, ShellPart, StoppingRule, TetMesh,
+    DOFS_PER_NODE,
 };
 use support::box_mesh;
 
@@ -281,7 +282,7 @@ fn a_coupled_tip_load_reaches_the_clamp() {
     .expect("valid model");
     let reactions = prepared
         .reduction
-        .mixed_reactions(&stiffness, None, &solution.dofs, &forces)
+        .mixed_reactions(&stiffness, &[], &solution.dofs, &forces)
         .expect("vectors fit");
     let mut owners = bar.clamp_owners();
     owners.extend([-1; DOFS_PER_NODE]);
@@ -396,7 +397,10 @@ fn a_mixed_shell_on_solid_reaction_balances_the_load() {
     let solution = solve_mixed_static(
         &solid,
         &solid_stiffness,
-        Some(part),
+        MixedParts {
+            shell: Some(part),
+            beam: None,
+        },
         &[],
         &fixed,
         &values,
@@ -408,7 +412,10 @@ fn a_mixed_shell_on_solid_reaction_balances_the_load() {
     let prepared = prepare_mixed_static(
         &solid,
         &solid_stiffness,
-        Some(part),
+        MixedParts {
+            shell: Some(part),
+            beam: None,
+        },
         &[],
         &fixed,
         &values,
@@ -420,7 +427,7 @@ fn a_mixed_shell_on_solid_reaction_balances_the_load() {
         .reduction
         .mixed_reactions(
             &solid_stiffness,
-            Some(&shell_stiffness),
+            &[&shell_stiffness],
             &solution.dofs,
             &forces,
         )

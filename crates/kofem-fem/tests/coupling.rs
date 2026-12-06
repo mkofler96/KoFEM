@@ -18,9 +18,9 @@
 mod support;
 
 use kofem_fem::{
-    assemble_stiffness, prepare_coupled_static, solve_coupled_static, AmgSettings, CgSettings,
-    CoupledSolution, Coupling, CouplingKind, CsrMatrix, FemError, Isotropic, PreconditionerChoice,
-    StoppingRule, TetMesh, ALL_DOFS, DOFS_PER_NODE,
+    assemble_stiffness, mixed_residual, prepare_coupled_static, solve_coupled_static, AmgSettings,
+    CgSettings, CoupledSolution, Coupling, CouplingKind, CsrMatrix, FemError, Isotropic,
+    PreconditionerChoice, StoppingRule, TetMesh, ALL_DOFS, DOFS_PER_NODE,
 };
 use support::box_mesh;
 
@@ -253,6 +253,36 @@ fn a_force_through_a_kinematic_coupling_stretches_a_bar_exactly() {
         .map(|&node| reactions[dof(node, 0)])
         .sum();
     assert!(relative_error(root, -force) < 1e-8);
+}
+
+/// The reactions carry a dependent node's force onto the nodes it follows,
+/// so a coupling's own force is read from the residual before reduction.
+#[test]
+fn the_residual_at_a_coupling_s_nodes_is_the_force_it_passes_on() {
+    let reference = [LENGTH, HEIGHT / 2.0, HEIGHT / 2.0];
+    let model = Model::new(&[0.0], LENGTH, 8, &[reference]);
+    let point = model.mesh.vertex_count() - 1;
+    let tip = model.nodes_where(|node| (node[0] - LENGTH).abs() < 1e-9);
+    let couplings = [kinematic(point, tip.clone(), X_ONLY)];
+    let force = 1000.0;
+    let mut forces = vec![0.0; model.dof_count()];
+    forces[dof(point, 0)] = force;
+    let fixed = axial_supports(&model, 0.0);
+    let solution = model
+        .solve(&couplings, &fixed, &forces, amg())
+        .expect("the bar solves");
+
+    let residual =
+        mixed_residual(&model.stiffness, &[], &solution.dofs, &forces).expect("vectors fit");
+    let pulled: f64 = tip.iter().map(|&node| residual[dof(node, 0)]).sum();
+    assert!(
+        relative_error(pulled, force) < 1e-8,
+        "the tip is pulled by {pulled}"
+    );
+    assert!(relative_error(residual[dof(point, 0)], -force) < 1e-8);
+    // The reduced reactions hold none of it at the tip: it went to the point.
+    let reactions = model.reactions(&couplings, &fixed, &forces);
+    assert!(tip.iter().all(|&node| reactions[dof(node, 0)] == 0.0));
 }
 
 #[test]
@@ -535,25 +565,52 @@ fn a_distributing_coupling_spreads_force_and_moment_as_their_equivalent_nodal_lo
     assert_balances("moment", reaction_moment, moment, 4000.0);
 }
 
-/// A gap tie can make a node of one face follow a straight row of nodes of
-/// the other, off that row (KOF-410). The node only needs its translation,
-/// which the row measures; the spin about the row it cannot measure carries
-/// nothing across. A free point on such a row is refused (below), since a
-/// moment about the row could not reach the model.
+/// A gap tie can make a mesh node follow a straight row of nodes of the
+/// other face. The node only needs its translation; on the row's line, the
+/// spin about the row, which the row cannot measure, does not move it.
 #[test]
-fn a_mesh_node_tied_to_a_straight_row_of_nodes_solves() {
+fn a_mesh_node_tied_to_a_straight_row_through_it_solves() {
     let (model, _, _, fixed) = tip_coupled_cantilever();
-    let cell = LENGTH / 8.0;
-    let reference = model.node_at([LENGTH, 0.0, 0.0]);
-    let row =
-        model.nodes_where(|node| (node[0] - (LENGTH - cell)).abs() < 1e-9 && node[2].abs() < 1e-9);
+    // The bottom edge (y = z = 0) past the clamp, its middle node tied to
+    // the rest.
+    let reference = model.node_at([LENGTH / 2.0, 0.0, 0.0]);
+    let row: Vec<usize> = model
+        .nodes_where(|node| node[0] > 1e-9 && node[1].abs() < 1e-9 && node[2].abs() < 1e-9)
+        .into_iter()
+        .filter(|&node| node != reference)
+        .collect();
     assert!(row.len() >= 3);
     let mut forces = vec![0.0; model.dof_count()];
     forces[dof(model.node_at([LENGTH, HEIGHT, HEIGHT]), 2)] = -100.0;
     let solution = model
         .solve(&[distributing(reference, row)], &fixed, &forces, amg())
-        .expect("a tie node on a straight row solves");
+        .expect("a tie node on its row's line solves");
     assert!(solution.dofs.iter().all(|value| value.is_finite()));
+}
+
+/// Off the row, that spin moves the node by its lever arm: a force on it
+/// would lose its moment about the row, and the model would not balance its
+/// loads. A free point on such a row is refused too (below), since a moment
+/// about the row could not reach the model.
+#[test]
+fn a_mesh_node_tied_off_a_straight_row_of_nodes_is_refused() {
+    let (model, _, _, fixed) = tip_coupled_cantilever();
+    let reference = model.node_at([LENGTH, 0.0, 0.0]);
+    // The row at x = L − cell, z = 0 (along y), as a gap tie can pick on a
+    // narrow face.
+    let cell = LENGTH / 8.0;
+    let row =
+        model.nodes_where(|node| (node[0] - (LENGTH - cell)).abs() < 1e-9 && node[2].abs() < 1e-9);
+    assert!(row.len() >= 3);
+    let error = model
+        .solve(
+            &[distributing(reference, row)],
+            &fixed,
+            &vec![0.0; model.dof_count()],
+            amg(),
+        )
+        .expect_err("the moment about the row is lost");
+    assert!(error.to_string().contains("one line"), "{error}");
 }
 
 #[test]
