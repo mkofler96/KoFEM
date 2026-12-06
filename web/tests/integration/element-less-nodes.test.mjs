@@ -13,7 +13,6 @@ import { loadFem } from "../support/wasm.mjs";
 import {
   computeResultRange,
   DEFAULT_AVERAGING,
-  elementNodeVonMises,
   nodeExtremes,
   plottedField,
 } from "../../src/lib/resultField.ts";
@@ -240,7 +239,7 @@ describe("a coupling's reference point in the plotted field", () => {
       sorted[below] + (rank - below) * (sorted[below + 1] - sorted[below]);
     expect(p99VonMises).toBeCloseTo(p99, 12);
     const [row] = safetyFactors(
-      elementNodeVonMises(result, elements),
+      result,
       nodes,
       elements,
       properties,
