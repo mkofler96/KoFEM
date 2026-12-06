@@ -40,6 +40,8 @@ import {
   type RemoveFacesPayload,
   type VolumeMeshPayload,
   type PlaneBasisPayload,
+  type BeamCheckPayload,
+  type BeamBodiesPayload,
   type PlaneSolvePayload,
   type SolveModel,
   type SolvePayload,
@@ -132,6 +134,11 @@ import {
 import { elementOrderOf } from "../lib/solve/messageDefaults.js";
 import { decodeCadFaceProperties } from "../lib/cadFaceProperties.js";
 import { meshPlaneBasisBodies } from "../lib/planeBasis.js";
+import {
+  checkBeamBody,
+  meshBeamBodies,
+  withBeamModel,
+} from "../lib/beamBodies.js";
 import { planeSolveResult, type PlaneResult } from "../lib/planeResult.js";
 import { useLocaleStore } from "../i18n/useLocale";
 import { loadLocale } from "../i18n/loadLocale";
@@ -402,6 +409,18 @@ function reloadForEdit(bytes: Uint8Array, format: string) {
   );
 }
 
+// A worker that a mesh or an edit left without the shape loads it again.
+function loadGeometryOnce(bytes: Uint8Array, format: string): void {
+  if (geometryLoaded) return;
+  inStage("geometry_reload", () =>
+    m().tessellate_step(
+      bytes,
+      JSON.stringify({ ...TESSELLATION_OPTIONS, format }),
+    ),
+  );
+  geometryLoaded = true;
+}
+
 // ── volume_mesh ───────────────────────────────────────────────────────────────
 
 // Ship this worker's Istanbul counters to the page. useMesh calls resetWorker()
@@ -463,13 +482,7 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
       id,
       log: "Reloading STEP geometry into the mesher…",
     });
-    inStage("geometry_reload", () =>
-      m().tessellate_step(
-        bytes,
-        JSON.stringify({ ...TESSELLATION_OPTIONS, format }),
-      ),
-    );
-    geometryLoaded = true;
+    loadGeometryOnce(bytes, format);
   }
 
   // Bodies marked Shell: the engine builds each one's mid-surface from its CAD
@@ -532,20 +545,31 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
   self.postMessage({ id, ok: true, ...stored });
 }
 
+// ── beam_bodies ───────────────────────────────────────────────────────────────
+
+// beam_region runs no Netgen, so the worker needs no reset (KOF-552).
+function handleBeamCheck(id: number, payload: BeamCheckPayload) {
+  loadGeometryOnce(payload.bytes, payload.format);
+  const check = checkBeamBody(m(), payload.body, payload.sharedFaces);
+  self.postMessage({ id, ok: true, check });
+}
+
+// The section meshes run Netgen, so the caller resets the worker afterwards.
+function handleBeamBodies(id: number, payload: BeamBodiesPayload) {
+  loadGeometryOnce(payload.bytes, payload.format);
+  const beams = inStage("meshing", () => meshBeamBodies(m(), payload.bodies));
+  m().free_geometry_cache();
+  geometryLoaded = false;
+  flushCoverage();
+  self.postMessage({ id, ok: true, beams: [...beams] });
+}
+
 // ── plane_basis ───────────────────────────────────────────────────────────────
 
 // The 2D domain of the 2D bodies, meshed by Netgen as one (KOF-522): like volume_mesh, it
 // runs on a freshly loaded shape and leaves a module the caller resets.
 function handlePlaneBasis(id: number, payload: PlaneBasisPayload) {
-  if (!geometryLoaded) {
-    inStage("geometry_reload", () =>
-      m().tessellate_step(
-        payload.bytes,
-        JSON.stringify({ ...TESSELLATION_OPTIONS, format: payload.format }),
-      ),
-    );
-    geometryLoaded = true;
-  }
+  loadGeometryOnce(payload.bytes, payload.format);
   const mesh = inStage("meshing", () =>
     meshPlaneBasisBodies(m(), {
       bodies: payload.bodies,
@@ -584,6 +608,7 @@ type SolveResultFields = {
   displacements: Float64Array;
   vonMises: Float64Array;
   stress: ElementStress;
+  rotations?: Float64Array;
 };
 
 // Each path's reactions are summed in the solve's own numbering, before its
@@ -603,6 +628,7 @@ function postSolveResult(
       displacements: result.displacements,
       vonMises: result.vonMises,
       stress: result.stress,
+      rotations: result.rotations,
       reactions,
       contact,
       plane,
@@ -613,6 +639,7 @@ function postSolveResult(
       ...new Set([
         result.displacements.buffer,
         result.vonMises.buffer,
+        ...(result.rotations ? [result.rotations.buffer] : []),
         ...SHELL_SURFACES.map((s) => result.stress[s].buffer),
         ...(contact
           ? [
@@ -957,10 +984,11 @@ function rigidBodyCheck(model: SolveModel): string | null {
     case "volume": {
       // The builders' progress lines are the solve's to report, not the check's.
       const quiet: SolveLog = () => undefined;
+      const beams = withBeamModel(model);
       return unheldBodiesMessage(
         { freeRigidMotions },
-        routedRigidBodyInput(model, routeVolume(model), quiet),
-        model.properties,
+        routedRigidBodyInput(beams, routeVolume(beams), quiet),
+        beams.properties,
       );
     }
     default:
@@ -982,7 +1010,10 @@ async function handleSolve(id: number, payload: SolvePayload) {
   }
 }
 
-async function handleVolumeSolve(id: number, payload: VolumeSolvePayload) {
+async function handleVolumeSolve(id: number, given: VolumeSolvePayload) {
+  // Beam bodies' sections and joints (KOF-552) come from the Rust module,
+  // here in the worker that loads it.
+  const payload = withBeamModel(given);
   const route = routeVolume(payload);
   solvePreconditioner(
     requestedSolver(payload),
@@ -1204,6 +1235,12 @@ function dispatchRequest({
       return null;
     case "plane_basis":
       handlePlaneBasis(id, payload as PlaneBasisPayload);
+      return null;
+    case "beam_check":
+      handleBeamCheck(id, payload as BeamCheckPayload);
+      return null;
+    case "beam_bodies":
+      handleBeamBodies(id, payload as BeamBodiesPayload);
       return null;
     case "solve":
       return inStageAsync("solving", () =>

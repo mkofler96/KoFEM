@@ -65,7 +65,7 @@ const bar = (discretization, reference) => ({
     },
   ],
   readout: {
-    quantity: "End extension",
+    quantityKey: "tipExtension",
     probe: {
       kind: "displacement",
       component: 0,

@@ -20,6 +20,8 @@ import {
 import type { Element } from "../../store/modelStore";
 import type { MeshTopology } from "./useMeshTopology";
 import { useFemModule } from "../../hooks/useFemModule";
+import { useBeamSurfaces } from "../../hooks/useBeamSurfaces";
+import { withBeamRange } from "../../lib/beamSurface";
 
 interface ResultsColormapProps {
   topology: MeshTopology;
@@ -44,6 +46,7 @@ export function ResultsColormap({
   const averaging = useModelStore((s) => s.resultAveraging);
   const legendRange = useModelStore((s) => s.legendRange);
   const { ready } = useFemModule();
+  const beams = useBeamSurfaces();
 
   const {
     nodeMap,
@@ -80,7 +83,7 @@ export function ResultsColormap({
       shellSurface,
       averaging,
     );
-    const range = field && fieldRange(field);
+    const range = field && withBeamRange(fieldRange(field), beams, resultType);
     if (!field || !range) return null;
     // Manual legend limits colour the mesh too, otherwise the colorbar would
     // read against a different scale than the surface it annotates.
@@ -166,6 +169,7 @@ export function ResultsColormap({
     nodeMap,
     nodes,
     deformScale,
+    beams,
   ]);
 
   if (!deformedSurface) return null;

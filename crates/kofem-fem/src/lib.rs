@@ -108,7 +108,8 @@ pub use mesh_statistics::{
 };
 pub use mortar::{mortar_integrals, mortar_weights, MortarFace, MortarRow, SlaveIntegrals};
 pub use patch_recovery::{
-    element_nodal_field, nodal_recovery, nodal_recovery_corners, AveragingOptions, NodalAveraging,
+    element_nodal_field, element_nodal_von_mises, nodal_recovery, nodal_recovery_corners,
+    AveragingOptions, NodalAveraging,
 };
 pub use reactions::{
     fold_onto_vertices, fold_onto_vertices_at, load_on_held_nodes, narrow_to_translations,
@@ -117,7 +118,7 @@ pub use reactions::{
 };
 pub use report::{percentile, report_stats, ReportStats};
 pub use rigid_body::{free_rigid_motions, FreeMotion, RigidBodyModel, RigidContact, RigidLink};
-pub use safety_factor::{safety_factors, SafetyFactor, SafetyInput, SafetyScope};
+pub use safety_factor::{safety_factors, SafetyFactor, SafetyInput, SafetyScope, SafetyStress};
 pub use section::{section_cut, SectionCut, SectionMesh, SectionPlane};
 pub use shell::{
     assemble_shell_stiffness, prepare_shell_static, shell_constraints, shell_corner_stress_tensors,

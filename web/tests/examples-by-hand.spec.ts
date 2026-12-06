@@ -38,6 +38,7 @@ import {
   isPointStressProbe,
   probeValue,
   readFinalCompliance,
+  readoutName,
   readStressAtPoint,
   recipeFaceIds,
   remeshAndSolve,
@@ -240,7 +241,7 @@ async function rebuild(
     .map(([stage, s]) => `${stage} ${s.toFixed(1)} s`)
     .join(", ");
   console.log(
-    `[examples-by-hand] ${label}: ${recipe.readout.quantity} = ${value} ${recipe.readout.probe.unit} ` +
+    `[examples-by-hand] ${label}: ${readoutName(recipe.readout)} = ${value} ${recipe.readout.probe.unit} ` +
       `in ${((Date.now() - start) / 1000).toFixed(1)} s (${stages})`,
   );
   return value;

@@ -6,7 +6,7 @@
 use kofem_fem::beam::{
     assemble_beam_stiffness, beam_constraints, BeamMesh, BeamSection, SecondMoments, BEAM_NODE_DOFS,
 };
-use kofem_fem::{narrow_to_translations, prepare_ic_static};
+use kofem_fem::{narrow_to_translations, prepare_ic_static, CgSettings, StoppingRule};
 use wasm_bindgen::prelude::*;
 
 use crate::stiffness::Stiffness;
@@ -167,4 +167,160 @@ pub fn beam_ends(vertices: &[f64], elements: &[u32]) -> Result<Vec<f64>, JsError
             [end.vertex as f64, along_x, along_y, along_z]
         })
         .collect())
+}
+
+/// Conjugate-gradient settings of the section's warping and shear-function
+/// solves: a section mesh has a few thousand nodes at most, so a tight
+/// tolerance costs little.
+const SECTION_SETTINGS: CgSettings = CgSettings {
+    relative_tolerance: 1e-12,
+    max_iterations: 100_000,
+    stopping: StoppingRule::ResidualNorm,
+};
+
+/// Values per section returned by [`beam_face_section`].
+const FACE_SECTION_STRIDE: usize = 13;
+
+/// The section of a beam along the unit `axis` from the triangle mesh of its
+/// CAD end face (`vertices` x,y,z each, `triangles` three vertex indices
+/// each), for Poisson's ratio `poisson` (KOF-552): thirteen values, the
+/// seven a section takes in `MixedModel.addBeams` (A, Iy, Iz, Iyz, J and the
+/// shear areas along principal axes 1 and 2), then the section's y axis and
+/// its centroid, x,y,z each.
+///
+/// # Errors
+/// As `kofem_fem::beam::beam_face_section`.
+#[wasm_bindgen(js_name = beamFaceSection)]
+pub fn beam_face_section(
+    vertices: &[f64],
+    triangles: &[u32],
+    axis: &[f64],
+    poisson: f64,
+) -> Result<Vec<f64>, JsError> {
+    let axis: [f64; 3] = axis.try_into().map_err(|_| {
+        JsError::new(&format!(
+            "beamFaceSection: the axis has {} values, expected x,y,z",
+            axis.len()
+        ))
+    })?;
+    let face =
+        kofem_fem::beam::beam_face_section(vertices, triangles, axis, poisson, SECTION_SETTINGS)
+            .map_err(|error| to_js(&error))?;
+    let properties = face.properties();
+    let moments = properties.second_moments;
+    let mut out = Vec::with_capacity(FACE_SECTION_STRIDE);
+    out.extend([
+        properties.area,
+        moments.iy,
+        moments.iz,
+        moments.iyz,
+        properties.torsion_constant,
+        properties.shear_areas.along_1,
+        properties.shear_areas.along_2,
+    ]);
+    out.extend(face.section_y());
+    out.extend(face.centroid());
+    Ok(out)
+}
+
+/// The nodes of a beam axis from `start` to `end` (x,y,z each), split into
+/// the fewest equal elements no longer than `max_size` mm, ends included:
+/// x,y,z per node.
+///
+/// # Errors
+/// Malformed points, an axis of no length or a size that is not positive.
+#[wasm_bindgen(js_name = beamAxisPoints)]
+pub fn beam_axis_points(start: &[f64], end: &[f64], max_size: f64) -> Result<Vec<f64>, JsError> {
+    let point = |values: &[f64], name: &str| -> Result<[f64; 3], JsError> {
+        values.try_into().map_err(|_| {
+            JsError::new(&format!(
+                "beamAxisPoints: {name} has {} values, expected x,y,z",
+                values.len()
+            ))
+        })
+    };
+    let points =
+        kofem_fem::beam::beam_axis_points(point(start, "start")?, point(end, "end")?, max_size)
+            .map_err(|error| to_js(&error))?;
+    Ok(points.into_iter().flatten().collect())
+}
+
+/// A beam region drawn as its own shape (KOF-552): its section swept along
+/// the axis and closed by the end faces.
+#[wasm_bindgen]
+pub struct BeamShape {
+    positions: Vec<f64>,
+    triangles: Vec<u32>,
+    displacements: Vec<f64>,
+    stress: Vec<f64>,
+}
+
+#[wasm_bindgen]
+impl BeamShape {
+    /// x,y,z per vertex, undeformed.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn positions(&self) -> Vec<f64> {
+        self.positions.clone()
+    }
+
+    /// Three vertex indices per triangle, wound outward.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn triangles(&self) -> Vec<u32> {
+        self.triangles.clone()
+    }
+
+    /// The displacement, x,y,z per vertex.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn displacements(&self) -> Vec<f64> {
+        self.displacements.clone()
+    }
+
+    /// The stress tensor per vertex: σxx, σyy, σzz, τxy, τyz, τzx.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn stress(&self) -> Vec<f64> {
+        self.stress.clone()
+    }
+}
+
+/// The drawn shape of one beam region and what each vertex shows.
+/// `axis_points`: its axis nodes in order, x,y,z each; `dofs`: six per axis
+/// node; the section mesh as `beamFaceSection` takes it.
+///
+/// # Errors
+/// As `kofem_fem::beam::beam_shape`.
+#[wasm_bindgen(js_name = beamShape)]
+pub fn beam_shape(
+    axis_points: &[f64],
+    section_vertices: &[f64],
+    section_triangles: &[u32],
+    young: f64,
+    poisson: f64,
+    dofs: &[f64],
+) -> Result<BeamShape, JsError> {
+    let shape = kofem_fem::beam::beam_shape(
+        &kofem_fem::beam::SolvedBeam {
+            axis_points,
+            section_vertices,
+            section_triangles,
+            young,
+            poisson,
+            dofs,
+        },
+        SECTION_SETTINGS,
+    )
+    .map_err(|error| to_js(&error))?;
+    Ok(BeamShape {
+        displacements: shape
+            .points
+            .iter()
+            .flat_map(|point| point.displacement)
+            .collect(),
+        stress: shape.points.iter().flat_map(|point| point.stress).collect(),
+        positions: shape.positions,
+        triangles: shape.triangles,
+    })
 }

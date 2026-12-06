@@ -2,7 +2,7 @@
   "id": "angle-bracket",
   "name": "Angle bracket, meshing the fillet",
   "script": "examples:generate-angle-bracket",
-  "headline": "Peak von Mises on the fillet 135 MPa with the fillet refined, 103 MPa with a 1 mm junction region",
+  "headline": "Peak von Mises on the fillet 151 MPa with the fillet refined, 139 MPa with a 1 mm junction region",
   "inputs": [
     {
       "symbol": "L",
@@ -47,14 +47,14 @@
       "strategy": "5 mm quadratic tetrahedra, refined to 0.2 mm on the inner fillet with a face size.",
       "elements": 14220,
       "displacement": -0.6344635966353317,
-      "peakVonMises": 134.7648064269978
+      "peakVonMises": 150.99279093051882
     },
     {
       "id": "junction-regions",
       "strategy": "The body split at x = 85 mm and y = 15 mm into three regions; the 15 × 15 mm junction meshed at 1 mm, the arms at 5 mm, with quadratic tetrahedra.",
       "elements": 13872,
       "displacement": -0.634245105100554,
-      "peakVonMises": 103.39208036983227
+      "peakVonMises": 138.94416469278244
     }
   ],
   "fe": -0.6344635966353317,
@@ -68,8 +68,8 @@
   "figure": {
     "field": "vonMises",
     "unit": "MPa",
-    "min": 1.4668027779498796,
-    "max": 134.7648064269978,
+    "min": 0.04700890433197296,
+    "max": 150.99279093051882,
     "deform": 10,
     "width": 1200,
     "height": 900
@@ -83,7 +83,7 @@
     "mesh": "Netgen, 5 mm, refined at the fillet",
     "source": "Beam theory hand check"
   },
-  "engine": "engine-bad6ec1d3860",
-  "fem": "fem-2bb845114832",
-  "generated": "2026-11-29"
+  "engine": "engine-5793b47e7466",
+  "fem": "fem-89dd4e76c970",
+  "generated": "2026-12-06"
 }

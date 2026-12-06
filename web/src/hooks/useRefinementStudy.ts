@@ -409,12 +409,14 @@ export function useRefinementStudy() {
           ),
           phase: "solving",
         });
-        const { displacements, vonMises, stress } = await sendToWorker<{
-          displacements: Float64Array;
-          vonMises: Float64Array;
-          stress: ElementStress;
-        }>("solve", solvePayload(model));
-        get().setResult({ displacements, vonMises, stress });
+        const { displacements, vonMises, stress, rotations } =
+          await sendToWorker<{
+            displacements: Float64Array;
+            vonMises: Float64Array;
+            stress: ElementStress;
+            rotations?: Float64Array;
+          }>("solve", solvePayload(model));
+        get().setResult({ displacements, vonMises, stress, rotations });
         assertUnchanged();
         const level = levelMetrics(get(), sizes);
         checkLevelDisplacement(level.maxDisplacement, sizes.max);

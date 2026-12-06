@@ -78,7 +78,7 @@ const recipe: Recipe = {
     },
   ],
   readout: {
-    quantity: "Pad displacement",
+    quantityKey: "uyUnderLoad",
     probe: {
       kind: "displacement",
       component: 1,

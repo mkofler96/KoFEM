@@ -26,6 +26,7 @@ import { GeometryLayer } from "./GeometryLayer";
 import { FitCamera } from "./FitCamera";
 import { FemMeshLayer } from "./FemMeshLayer";
 import { ResultsColormap } from "./ResultsColormap";
+import { BeamLayer } from "./BeamLayer";
 import { SectionLayer } from "./SectionLayer";
 import { useResultSection } from "./useResultSection";
 import { DensityField } from "./DensityField";
@@ -110,6 +111,15 @@ export function MeshScene() {
   const cadShellBodies = useMemo(
     () => shellRoutes.filter((r) => r.path === "cad").map((r) => r.body),
     [shellRoutes],
+  );
+  // A beam has no surface mesh: its end faces are picked on its CAD shape.
+  const beamBodies = useMemo(
+    () => properties.filter((p) => p.beamBody !== undefined).map((p) => p.id),
+    [properties],
+  );
+  const ghostBodies = useMemo(
+    () => [...(midSurfaceLinks !== null ? cadShellBodies : []), ...beamBodies],
+    [midSurfaceLinks, cadShellBodies, beamBodies],
   );
   const pickedCadFaces = useMemo(
     () =>
@@ -289,22 +299,26 @@ export function MeshScene() {
           highlightFaceIds={highlightFaceIds}
         />
       )}
-      {!showResult &&
-        !showStepSurface &&
-        midSurfaceLinks !== null &&
-        cadShellBodies.length > 0 && (
-          <GeometryLayer
-            wireframe={false}
-            highlightBodyId={null}
-            highlightInterface={null}
-            highlightFaceIds={null}
-            ghost={{
-              bodies: cadShellBodies,
-              onFacePick: onCadFacePick,
-              pickedFaceIds: pickedCadFaces,
-            }}
-          />
-        )}
+      {beamBodies.length > 0 && repr !== "geometry" && (
+        <BeamLayer
+          deformScale={deformScale}
+          showResult={showField}
+          clippingPlanes={clippingPlanes}
+        />
+      )}
+      {!showResult && !showStepSurface && ghostBodies.length > 0 && (
+        <GeometryLayer
+          wireframe={false}
+          highlightBodyId={null}
+          highlightInterface={null}
+          highlightFaceIds={null}
+          ghost={{
+            bodies: ghostBodies,
+            onFacePick: onCadFacePick,
+            pickedFaceIds: pickedCadFaces,
+          }}
+        />
+      )}
       <MeshOverlapLayer />
     </group>
   );

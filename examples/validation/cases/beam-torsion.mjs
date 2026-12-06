@@ -95,7 +95,7 @@ export default {
       { name: "Torque", kind: "moment", faces: [freeEnd], axis: 0, value: T },
     ],
     readout: {
-      quantity: "Angle of twist",
+      quantityKey: "angleOfTwist",
       probe: { kind: "twist", axis: 0, faces: [freeEnd], unit: "rad" },
       formula: "θ = T·L / (G·K)",
       reference: (T * L) / (G * K),

@@ -135,7 +135,7 @@ export default {
     loads: [],
     temperature: { formula: "(sqrt(x^2 + y^2) + z) / 1000" },
     readout: {
-      quantity: "Direct stress at A",
+      quantityKey: "directStressA",
       probe: {
         kind: "stress",
         field: "Normal stress σzz",

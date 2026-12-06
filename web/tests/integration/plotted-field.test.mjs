@@ -17,7 +17,6 @@ import { loadFem } from "../support/wasm.mjs";
 import {
   computeResultRange,
   DEFAULT_AVERAGING,
-  elementNodeVonMises,
   extremeNode,
   nodeExtremes,
   plottedField,
@@ -258,7 +257,7 @@ describe("a quadratic-tetrahedron example", () => {
         averaging,
       );
       const [row] = safetyFactors(
-        elementNodeVonMises(build.result, build.elements),
+        build.result,
         build.nodes,
         build.elements,
         build.properties,

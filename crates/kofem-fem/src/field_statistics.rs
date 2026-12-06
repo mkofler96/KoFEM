@@ -430,8 +430,20 @@ pub fn grouped_element_statistics(
     {
         return Err(invalid(format!("group {group} has no elements")));
     }
-    let weighted = weighted_elements(elements)?;
     let field = element_nodal_field(elements, bodies, values, averaging)?;
+    grouped_field_statistics(elements, &field, groups, group_count, quantile)
+}
+
+/// As [`grouped_element_statistics`], of a `field` already settled at the
+/// nodes, as the plot shows it.
+pub(crate) fn grouped_field_statistics(
+    elements: &ElementMesh<'_>,
+    field: &[f64],
+    groups: &[u32],
+    group_count: usize,
+    quantile: f64,
+) -> Result<Vec<GroupStatistics>, FemError> {
+    let weighted = weighted_elements(elements)?;
     let weights = element_node_weights(&weighted);
     let mut slots: Vec<Vec<usize>> = vec![Vec::new(); group_count];
     let mut slot = 0;

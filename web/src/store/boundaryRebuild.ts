@@ -211,6 +211,9 @@ function loadedFaces(
   elements: Element[],
   loadable: ReadonlySet<string>,
 ): number[][] {
+  // A beam end face is its end node alone (loadableFaceKeys).
+  if (face.nodeIds.length === 1 && loadable.has(faceKey(face.nodeIds)))
+    return [[face.nodeIds[0]]];
   const nodeSet = new Set(face.nodeIds);
   const seen = new Set<string>();
   const faces: number[][] = [];

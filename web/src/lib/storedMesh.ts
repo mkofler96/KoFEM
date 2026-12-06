@@ -35,6 +35,7 @@ import {
   type VolumeMeshParts,
 } from "./suppressBodies.js";
 import { inStage } from "./workerError.js";
+import { beamNodesAndElements, type BeamBody } from "./beamBodies.js";
 import { tr } from "../i18n/useLocale.js";
 import { meshMessages } from "../i18n/messages/mesh.js";
 
@@ -72,7 +73,7 @@ function chunk3(flat: Int32Array): Triangle[] {
 
 type MeshRequest = Pick<
   VolumeMeshPayload,
-  "properties" | "suppressedBodyIds"
+  "properties" | "suppressedBodyIds" | "beamBodies"
 > & {
   shellBodyIds: Set<number>;
 };
@@ -156,6 +157,38 @@ function withShellBody(
   return { ...volume, shellRoutes, midSurfaceLinks: null };
 }
 
+function withBeamBodies(
+  stored: StoredMesh,
+  beamBodies: NonNullable<VolumeMeshPayload["beamBodies"]>,
+  properties: Property[],
+  log: (line: string) => void,
+): StoredMesh {
+  if (beamBodies.length === 0) return stored;
+  const beams = new Map<number, BeamBody>(
+    beamBodies.map(({ body, beam }) => [body, beam]),
+  );
+  const sizes = new Map(beamBodies.map(({ body, maxSize }) => [body, maxSize]));
+  const beam = beamNodesAndElements(
+    beams,
+    (body) => sizes.get(body) as number,
+    stored.nodes.length,
+    stored.elements.length,
+  );
+  log(
+    `[beam] ${beam.elements.length} beam elements on the axes of bodies ${[...beams.keys()].join(", ")}`,
+  );
+  const table = stored.properties ?? properties;
+  return {
+    ...stored,
+    nodes: [...stored.nodes, ...beam.nodes],
+    elements: [...stored.elements, ...beam.elements],
+    properties: table.map((p) => {
+      const body = beams.get(p.id);
+      return body === undefined ? p : { ...p, beamBody: body };
+    }),
+  };
+}
+
 export function storedMesh(
   dto: FemMesh,
   // The mesh request: the property table and the suppressed bodies, as the
@@ -164,12 +197,23 @@ export function storedMesh(
   log: (line: string) => void,
 ): StoredMesh {
   const suppressed = new Set(request.suppressedBodyIds ?? []);
-  const volume = volumePart(dto, suppressed);
+  const beamBodies = request.beamBodies ?? [];
+  // Netgen meshes the whole imprinted shape, so a Beam body's tets are
+  // dropped like a suppressed body's.
+  const volume = volumePart(
+    dto,
+    new Set([...suppressed, ...beamBodies.map((b) => b.body)]),
+  );
   if (suppressed.size > 0)
     log(
       `Suppressed bodies ${[...suppressed].join(", ")} left out: ${volume.nodes.length} nodes, ${volume.elements.length} elements remain`,
     );
-  const stored = withShellBody(volume, dto, request, log);
+  const stored = withBeamBodies(
+    withShellBody(volume, dto, request, log),
+    beamBodies,
+    request.properties ?? [],
+    log,
+  );
   if (stored.elements.length > 0) return stored;
   if (suppressed.size === 0)
     throw new Error("storedMesh: the engine returned a mesh without elements");

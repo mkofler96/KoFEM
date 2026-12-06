@@ -7,14 +7,11 @@
 // file goes to the browser's downloads. Analytics records that a report was
 // saved, never what it says.
 
+import { beamSurfaces } from "../beamSurface";
 import { useModelStore } from "../../store/modelStore";
 import { reportStats } from "../../wasm/fem/kofem_wasm.js";
 import { loadFemModule } from "../femModule";
-import {
-  elementNodeVonMises,
-  nodeExtremes,
-  plottedField,
-} from "../resultField";
+import { nodeExtremes, plottedField } from "../resultField";
 import { packElements, type PackedElements } from "../resultStatistics";
 import { fieldLegend, reactionLegend } from "../legend";
 import { APP_VERSION } from "../version";
@@ -107,6 +104,7 @@ async function captureFigures(
         // The range the viewport draws the plot in: the user's own limits
         // when the plot already showed with them.
         state.legendRange,
+        beamSurfaces(result, state),
       )?.legend;
       if (legend === undefined)
         throw new Error(tr(reportMessages).noContactResult);
@@ -137,9 +135,7 @@ export async function saveReport(): Promise<void> {
     state.shellSurface,
     state.resultAveraging,
   );
-  const elementNodeStress = elementNodeVonMises(result, elements);
-  if (vonMises === null || elementNodeStress === null)
-    throw new Error(text.noStress);
+  if (vonMises === null) throw new Error(text.noStress);
   const legend = state.reactionsShown
     ? reactionLegend(result, state.reactionsDisplay)
     : (fieldLegend(
@@ -151,6 +147,7 @@ export async function saveReport(): Promise<void> {
         state.shellSurface,
         state.resultAveraging,
         state.legendRange,
+        beamSurfaces(result, state),
       )?.legend ?? null);
   if (legend === null) throw new Error(text.noStress);
   const solved = safetyModel(result.run, state.properties, state.materials);
@@ -191,7 +188,7 @@ export async function saveReport(): Promise<void> {
       packElements(nodes, elements, solved.properties),
     ),
     safety: safetyFactors(
-      elementNodeStress,
+      result,
       nodes,
       elements,
       solved.properties,

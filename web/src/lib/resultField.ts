@@ -32,7 +32,11 @@ export {
   type AveragingMethod,
   type ResultAveraging,
 } from "./resultAveraging";
-import { elementNodalField, tensorVonMises } from "../wasm/fem/kofem_wasm.js";
+import {
+  elementNodalField,
+  elementNodalVonMises,
+  tensorVonMises,
+} from "../wasm/fem/kofem_wasm.js";
 import { tr } from "../i18n/useLocale";
 import { resultsMessages } from "../i18n/messages/results";
 
@@ -227,6 +231,69 @@ export function averagedField(
   };
 }
 
+/**
+ * The stress tensors of a result at each element node, `top` and, where a
+ * shell's surfaces differ, `bottom`, each in family order
+ * (kofem_fem::element_nodal_von_mises); null for a result saved without
+ * tensors.
+ */
+export function familyTensors(
+  result: SolverResult,
+  elements: Element[],
+  familyOrder: readonly number[],
+): { top: Float64Array; bottom: Float64Array | undefined } | null {
+  if (!result.stress) return null;
+  const offsets = elementOffsets(elements);
+  const tensorOffsets = offsets.map((offset) => 6 * offset);
+  const ordered = (tensors: Float64Array) =>
+    toFamilyOrder(checkedTensors(tensors, offsets), tensorOffsets, familyOrder);
+  const { top, bottom } = result.stress;
+  return {
+    top: ordered(top),
+    bottom: bottom === top ? undefined : ordered(bottom),
+  };
+}
+
+// The von Mises stress as plotted from the stress tensors: patch recovery
+// fits the components and takes the von Mises stress of the fitted tensor
+// (KOF-555); the mean and the unaveraged plot average the von Mises values.
+function vonMisesField(
+  result: SolverResult,
+  nodes: Node[],
+  elements: Element[],
+  properties: Property[],
+  averaging: ResultAveraging,
+): PlottedField {
+  const offsets = elementOffsets(elements);
+  const packed = packElements(
+    nodes,
+    elements,
+    solvedProperties(result, properties),
+  );
+  const order = packed.familyOrder;
+  const tensors = familyTensors(result, elements, order);
+  if (!tensors) throw new Error("the result carries no stress tensors");
+  const averaged = elementNodalVonMises(
+    packed.points,
+    packed.tets,
+    packed.tetNodes,
+    packed.hexes,
+    packed.shells,
+    packed.thicknesses,
+    Uint32Array.from(order, (e) => elements[e].propertyId),
+    tensors.top,
+    tensors.bottom,
+    averaging.method,
+    averaging.threshold,
+    averaging.acrossBodies,
+  );
+  return {
+    elementValues: fromFamilyOrder(averaged, offsets, order),
+    offsets,
+    nodeValues: null,
+  };
+}
+
 export interface ResultRange {
   min: number;
   max: number;
@@ -281,14 +348,16 @@ export function plottedField(
 // node is a broken result, refused where the field is built so that a reader
 // skipping a NaN skips only such a node.
 function refuseMissingValues(field: PlottedField, elements: Element[]): void {
-  elements.forEach((element, e) =>
+  elements.forEach((element, e) => {
+    // A beam's stress lies on its section, not on its axis nodes (KOF-552).
+    if (field.nodeValues === null && element.type === "CBEAM") return;
     element.nodeIds.forEach((id, k) => {
       if (Number.isNaN(field.elementValues[field.offsets[e] + k]))
         throw new Error(
           `the plotted field has no value at node ${id}, which element ${element.id} uses — the result is broken`,
         );
-    }),
-  );
+    });
+  });
 }
 
 function buildField(
@@ -308,6 +377,10 @@ function buildField(
   if (isContactField(resultType)) {
     const values = nodeContactField(result, resultType, nodes);
     return values && fromNodes(values, nodes, elements);
+  }
+  if (resultType === "Von Mises stress" && result.stress) {
+    if (elements.length === 0) return null;
+    return vonMisesField(result, nodes, elements, properties, averaging);
   }
   const elementNodeValues =
     resultType === "Von Mises stress"

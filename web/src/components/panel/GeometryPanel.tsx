@@ -32,6 +32,8 @@ import { useT } from "../../i18n/useLocale";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import type { ShellRoute, ShellRouteReason } from "../../wasm/pkg/kofem_wasm";
 import styles from "./Panel.module.css";
+import { BeamChoiceNote, useBeamChoice } from "./BeamChoice";
+import { beamMessages } from "../../i18n/messages/beams";
 
 type GeometryText = (typeof geometryMessages)["en"];
 
@@ -185,7 +187,6 @@ function BodyDetail({ id }: { id: number }) {
   const materials = useModelStore((s) => s.materials);
   const assignBodyMaterial = useModelStore((s) => s.assignBodyMaterial);
   const confirmBodyMaterial = useModelStore((s) => s.confirmBodyMaterial);
-  const setBodyDiscretization = useModelStore((s) => s.setBodyDiscretization);
   const hiddenBodyIds = useModelStore((s) => s.hiddenBodyIds);
   const toggleBodyVisibility = useModelStore((s) => s.toggleBodyVisibility);
   const setBodySuppressed = useModelStore((s) => s.setBodySuppressed);
@@ -199,6 +200,8 @@ function BodyDetail({ id }: { id: number }) {
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const text = useT(geometryMessages);
   const planeText = useT(planeMessages);
+  const beamText = useT(beamMessages);
+  const beamChoice = useBeamChoice(id);
   if (!prop) return null;
   const roleLabels: Record<OptimizationRole, string> = {
     design: text.roleDesign,
@@ -318,15 +321,19 @@ function BodyDetail({ id }: { id: number }) {
           // eslint-disable-next-line kofem/no-silent-fallback -- selected option for a body left at the default discretization; absent means solid, matching how geometrySlice assigns it
           value={prop.discretization ?? "solid"}
           onChange={(e) =>
-            setBodyDiscretization(prop.id, e.target.value as BodyDiscretization)
+            beamChoice.choose(e.target.value as BodyDiscretization)
           }
         >
           <option value="solid">{text.solid}</option>
           <option value="shell">{text.shell}</option>
+          <option value="beam">{beamText.beam}</option>
           <option value="planeStrain">{planeText.planeStrain}</option>
           <option value="planeStress">{planeText.planeStress}</option>
         </select>
       </div>
+      {!suppressed && (
+        <BeamChoiceNote prop={prop} pending={beamChoice.pending} />
+      )}
       {isPlaneDiscretization(prop.discretization) && !suppressed && (
         <PlaneBasisSection body={prop} />
       )}

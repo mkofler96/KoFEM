@@ -48,6 +48,9 @@ export interface SolverResult {
   vonMises?: Float64Array;
   // Absent on a result solved or saved before stress components existed.
   stress?: ElementStress;
+  // θx, θy, θz per node, NaN at a node without rotations: a beam's section
+  // turns with its axis (KOF-552). Present only on a model with beams.
+  rotations?: Float64Array;
   // Each support's reaction and the applied load (KOF-387); absent on a
   // result that did not come from a static solve here (a saved file).
   reactions?: ReactionSummary | null;
