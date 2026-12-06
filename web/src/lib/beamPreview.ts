@@ -7,6 +7,7 @@
 // tessellation as the geometry view traces every face (cadFaceOutline).
 
 import type { BeamRegionResult } from "../wasm/pkg/kofem_wasm.js";
+import type { BeamCheck } from "./beamBodies";
 import type { StepTessellation } from "../store/geometrySlice";
 import { cadFaceOutline } from "./cadFaces";
 
@@ -50,10 +51,30 @@ export function beamPreview(
 // The regions the engine accepted on one geometry, kept with it: the check is
 // asynchronous, so after an import or a split the regions of the old geometry
 // are still held until the new check answers, and their face ids name faces
-// of the old tessellation.
+// of the old tessellation. A refused region keeps its reason in the Geometry
+// panel (BeamChoiceNote); a check that failed is an error the viewport shows.
 export interface FoundRegions {
   surface: StepTessellation | null;
   regions: BeamRegion[];
+  failures: { body: number; message: string }[];
+}
+
+export function foundRegions(
+  surface: StepTessellation | null,
+  checks: { body: number; result: PromiseSettledResult<BeamCheck> }[],
+): FoundRegions {
+  const regions: BeamRegion[] = [];
+  const failures: FoundRegions["failures"] = [];
+  for (const { body, result } of checks) {
+    if (result.status === "rejected") {
+      const reason: unknown = result.reason;
+      failures.push({
+        body,
+        message: reason instanceof Error ? reason.message : String(reason),
+      });
+    } else if (result.value.kind === "beam") regions.push(result.value.region);
+  }
+  return { surface, regions, failures };
 }
 
 export function previewsOn(

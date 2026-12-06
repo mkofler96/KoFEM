@@ -1472,8 +1472,6 @@ label.sectionHeadAction {
   margin-left: 0;
 }
 
-/* A beam body's section value in the Mesh panel (KOF-582): a symbol and its
-   number wrap together; the symbol names itself on hover. */
 .sectionValue {
   white-space: nowrap;
 }

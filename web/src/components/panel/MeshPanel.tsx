@@ -28,6 +28,7 @@ import styles from "./Panel.module.css";
 import { beamMessages } from "../../i18n/messages/beams";
 import { beamSectionOfBody } from "../../lib/beamBodies";
 import { useFemModule } from "../../hooks/useFemModule";
+import { MODEL_UNITS } from "../../lib/modelUnits";
 
 type MeshText = (typeof meshMessages)["en"];
 
@@ -438,8 +439,6 @@ function BeamBodies() {
       }),
     [properties, elements],
   );
-  // The section the solve gives each beam (withBeamSections), solved in Rust
-  // on the section face's mesh.
   const sections = useMemo(() => {
     if (!fem.ready) return null;
     return new Map(
@@ -458,6 +457,8 @@ function BeamBodies() {
     );
   }, [fem.ready, rows, properties, materials]);
   if (rows.length === 0) return null;
+  const area = `${MODEL_UNITS.length}²`;
+  const moment = `${MODEL_UNITS.length}⁴`;
   const number = (value: number) =>
     value.toLocaleString(intlTag, { maximumSignificantDigits: 4 });
   return (
@@ -476,15 +477,15 @@ function BeamBodies() {
             {section !== undefined &&
               (
                 [
-                  ["area", "A", text.sectionArea, section.area, "mm²"],
-                  ["iy", "Iy", text.secondMomentY, section.iy, "mm⁴"],
-                  ["iz", "Iz", text.secondMomentZ, section.iz, "mm⁴"],
+                  ["area", "A", text.sectionArea, section.area, area],
+                  ["iy", "Iy", text.secondMomentY, section.iy, moment],
+                  ["iz", "Iz", text.secondMomentZ, section.iz, moment],
                   [
                     "j",
                     "J",
                     text.torsionConstant,
                     section.torsionConstant,
-                    "mm⁴",
+                    moment,
                   ],
                 ] as const
               ).map(([key, symbol, name, value, unit]) => (

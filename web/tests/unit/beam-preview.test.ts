@@ -8,6 +8,7 @@
 import { expect, test } from "bun:test";
 import {
   beamPreview,
+  foundRegions,
   previewsOn,
   type BeamRegion,
 } from "../../src/lib/beamPreview";
@@ -86,9 +87,34 @@ test("a section face the tessellation does not draw is refused with the reason",
 // Regions found on one geometry are drawn on that geometry only: after an
 // import or a split, the regions of the old one wait for their new check.
 test("regions found on another geometry are not drawn", () => {
-  const found = { surface, regions: [region] };
+  const found = { surface, regions: [region], failures: [] };
   expect(previewsOn(found, surface).map((p) => p.region.body)).toEqual([2]);
   const next: StepTessellation = { ...surface, faceIds: [1, 1, 2, 2] };
   expect(previewsOn(found, next)).toEqual([]);
   expect(previewsOn(found, null)).toEqual([]);
+});
+
+// A refusal keeps its reason in the Geometry panel; a check that failed (the
+// worker or the engine threw) is an error the viewport shows.
+test("a failed check is kept as an error, a refusal is left to the panel", () => {
+  const found = foundRegions(surface, [
+    {
+      body: 2,
+      result: { status: "fulfilled", value: { kind: "beam", region } },
+    },
+    {
+      body: 3,
+      result: {
+        status: "fulfilled",
+        value: { kind: "refused", message: "not a beam" },
+      },
+    },
+    {
+      body: 4,
+      result: { status: "rejected", reason: new Error("engine died") },
+    },
+  ]);
+  expect(found.surface).toBe(surface);
+  expect(found.regions.map((r) => r.body)).toEqual([2]);
+  expect(found.failures).toEqual([{ body: 4, message: "engine died" }]);
 });

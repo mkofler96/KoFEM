@@ -176,8 +176,6 @@ export const beamMessages = defineMessages({
     es: (count: string) => `${count} elementos viga`,
     pt: (count: string) => `${count} elementos de viga`,
   },
-  // A Beam body's section in the Mesh panel (KOF-582): the symbols and units
-  // stay as written; these name them where the pointer rests on one.
   sectionArea: {
     en: "Section area",
     de: "Querschnittsfläche",
@@ -218,6 +216,20 @@ export const beamMessages = defineMessages({
     it: "Questa analisi è stata salvata senza i numeri delle facce CAD, quindi KoFEM non può sapere dove una trave incontra le altre regioni. Importa di nuovo il file CAD per creare la mesh delle travi.",
     es: "Este análisis se guardó sin los números de cara CAD, así que KoFEM no puede saber dónde se une una viga a las otras regiones. Vuelve a importar el archivo CAD para mallar vigas.",
     pt: "Esta análise foi salva sem os números das faces CAD, então o KoFEM não consegue saber onde uma viga encontra as outras regiões. Importe o arquivo CAD de novo para gerar a malha de vigas.",
+  },
+  checkFailed: {
+    en: (region: string, reason: string) =>
+      `The beam check of ${region} failed: ${reason}`,
+    de: (region: string, reason: string) =>
+      `Die Balkenprüfung von ${region} ist fehlgeschlagen: ${reason}`,
+    fr: (region: string, reason: string) =>
+      `La vérification de poutre de ${region} a échoué : ${reason}`,
+    it: (region: string, reason: string) =>
+      `La verifica come trave di ${region} non è riuscita: ${reason}`,
+    es: (region: string, reason: string) =>
+      `La comprobación de viga de ${region} ha fallado: ${reason}`,
+    pt: (region: string, reason: string) =>
+      `A verificação de viga de ${region} falhou: ${reason}`,
   },
   noCadFile: {
     en: "This analysis was opened without its CAD file, so KoFEM cannot check this region as a beam. Import the CAD file again to see and mesh the beam.",

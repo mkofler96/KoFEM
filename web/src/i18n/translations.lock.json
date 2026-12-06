@@ -31,6 +31,14 @@
     "es": "2e9758d69289",
     "pt": "b9b56463c0d7"
   },
+  "beams.ts:beamMessages.checkFailed": {
+    "en": "ccd2990a87a4",
+    "de": "b16e85a39b1f",
+    "fr": "5415e7a9166d",
+    "it": "0c11ce8ca12d",
+    "es": "8bc88cb1a8e5",
+    "pt": "d3120c423c2b"
+  },
   "beams.ts:beamMessages.checking": {
     "en": "3fefc72b0018",
     "de": "e8e9390ea993",

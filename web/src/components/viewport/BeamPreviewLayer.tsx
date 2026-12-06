@@ -1,71 +1,75 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// JS-0455 checks DOM attributes; these are Three.js objects whose properties
-// are checked by React Three Fiber's TypeScript types. Annotate only those props.
-
 // A Beam region before meshing (KOF-582): the axis the engine put through it
 // and the outline of the section the solve will use, drawn over the geometry
 // so the user sees where KoFEM put the beam. Once a mesh has made the region
 // a beam, BeamLayer draws its elements instead.
 
 import { useEffect, useMemo, useState } from "react";
-import { Line } from "@react-three/drei";
+import { Html, Line } from "@react-three/drei";
+import { useShallow } from "zustand/react/shallow";
 import { useModelStore } from "../../store/modelStore";
 import { isCadBody } from "../../store/geometrySlice";
 import { useBeamCheckRequest } from "../../hooks/useBeamCheck";
-import { previewsOn, type FoundRegions } from "../../lib/beamPreview";
+import {
+  foundRegions,
+  previewsOn,
+  type FoundRegions,
+} from "../../lib/beamPreview";
+import { solidName } from "../../lib/regions";
+import { useT } from "../../i18n/useLocale";
+import { beamMessages } from "../../i18n/messages/beams";
+import { BEAM_COLOR } from "./BeamLayer";
+import styles from "../panel/Panel.module.css";
 
-// BeamLayer's beam colour, so the preview and the beam elements read as one.
-const BEAM_COLOR = "#2b6cb0";
-// Screen-space widths, in pixels, as EdgeOverlay draws a picked edge.
-const AXIS_WIDTH = 3;
-const SECTION_WIDTH = 3;
+const LINE_WIDTH = 3;
 // A centre line's long dash and short gap, per section size.
 const DASH = 0.6;
 const GAP = 0.25;
-// Above the geometry and its face highlights.
+// Seen through the geometry, above its face highlights.
 const RENDER_ORDER = 30;
 
 export function BeamPreviewLayer() {
   const properties = useModelStore((s) => s.properties);
   const stepSurface = useModelStore((s) => s.stepSurface);
   const hiddenBodyIds = useModelStore((s) => s.hiddenBodyIds);
+  const text = useT(beamMessages);
   const check = useBeamCheckRequest();
   // Regions set to Beam that no mesh has made a beam yet.
-  const bodiesKey = properties
-    .filter(
-      (p) =>
-        isCadBody(p) &&
-        p.discretization === "beam" &&
-        p.beamBody === undefined &&
-        !p.suppressed,
-    )
-    .map((p) => p.id)
-    .join(",");
+  const bodies = useModelStore(
+    useShallow((s) =>
+      s.properties
+        .filter(
+          (p) =>
+            isCadBody(p) &&
+            p.discretization === "beam" &&
+            p.beamBody === undefined &&
+            !p.suppressed,
+        )
+        .map((p) => p.id),
+    ),
+  );
   const [found, setFound] = useState<FoundRegions>({
     surface: null,
     regions: [],
+    failures: [],
   });
   useEffect(() => {
-    const bodies = bodiesKey === "" ? [] : bodiesKey.split(",").map(Number);
     let live = true;
-    // A region the engine refuses keeps its reason in the Geometry panel
-    // (BeamChoiceNote); the viewport draws the regions it accepted.
-    Promise.all(
-      bodies.map((body) =>
-        check(body).then(
-          (result) => (result.kind === "beam" ? [result.region] : []),
-          () => [],
-        ),
-      ),
-    ).then((found) => {
-      if (live) setFound({ surface: stepSurface, regions: found.flat() });
+    Promise.allSettled(bodies.map((body) => check(body))).then((results) => {
+      if (live)
+        setFound(
+          foundRegions(
+            stepSurface,
+            results.map((result, k) => ({ body: bodies[k], result })),
+          ),
+        );
     });
     return () => {
       live = false;
     };
-  }, [bodiesKey, check, stepSurface]);
+  }, [bodies, check, stepSurface]);
 
   const previews = useMemo(
     () => previewsOn(found, stepSurface),
@@ -84,15 +88,12 @@ export function BeamPreviewLayer() {
               points={axis}
               segments
               color={BEAM_COLOR}
-              lineWidth={AXIS_WIDTH}
+              lineWidth={LINE_WIDTH}
               dashed
               dashSize={region.sectionSize * DASH}
               gapSize={region.sectionSize * GAP}
-              // skipcq: JS-0455 -- typed React Three Fiber property
               depthTest={false}
-              // skipcq: JS-0455 -- typed React Three Fiber property
               renderOrder={RENDER_ORDER}
-              // skipcq: JS-0455 -- typed React Three Fiber property
               userData={{ segments: 1, points: axis.flat() }}
             />
             <Line
@@ -100,12 +101,9 @@ export function BeamPreviewLayer() {
               points={pointsOf(section)}
               segments
               color={BEAM_COLOR}
-              lineWidth={SECTION_WIDTH}
-              // skipcq: JS-0455 -- typed React Three Fiber property
+              lineWidth={LINE_WIDTH}
               depthTest={false}
-              // skipcq: JS-0455 -- typed React Three Fiber property
               renderOrder={RENDER_ORDER}
-              // skipcq: JS-0455 -- typed React Three Fiber property
               userData={{
                 segments: section.length / 6,
                 points: Array.from(section),
@@ -113,6 +111,17 @@ export function BeamPreviewLayer() {
             />
           </group>
         ))}
+      {found.failures.length > 0 && (
+        <Html fullscreen zIndexRange={[20, 0]}>
+          <div role="alert" data-testid="beam-preview-error">
+            {found.failures.map(({ body, message }) => (
+              <p key={body} className={styles.fieldError}>
+                {text.checkFailed(solidName(properties, body), message)}
+              </p>
+            ))}
+          </div>
+        </Html>
+      )}
     </group>
   );
 }
