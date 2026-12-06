@@ -101,6 +101,7 @@ export const ORDER = [
   ...GROUPS.flatMap((g) => g.ids),
   "mbb-beam-topopt",
   "angle-bracket",
+  "plate-with-hole-symmetry",
 ];
 
 const caseIds = new Set(cases.map((c) => c.id));

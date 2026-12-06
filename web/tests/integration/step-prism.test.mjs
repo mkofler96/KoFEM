@@ -32,6 +32,7 @@ import {
   prismStep,
   profileArea,
   quarterStripWithHoleStep,
+  stripWithHoleStep,
   stepString,
 } from "../../../examples/gallery/step-prism.mjs";
 import {
@@ -293,6 +294,117 @@ const thickness = 500;
     ],
     stripArea * thickness,
     stripLength,
+    1000,
+  );
+}
+{
+  // The full strip of plate-with-hole-symmetry (examples/gallery/recipes):
+  // the strip the quarter is cut from, with pads where its supports hold it.
+  const stripLength = 3 * halfWidth;
+  const pad = halfWidth / 25;
+  const stripArea =
+    4 * stripLength * halfWidth - Math.PI * holeRadius * holeRadius;
+  const endPiece = (halfWidth - pad) * thickness;
+  const sidePiece = (stripLength - pad) * thickness;
+  const quarterHole = (Math.PI / 2) * holeRadius * thickness;
+  describePart(
+    "stripWithHoleStep",
+    stripWithHoleStep(
+      holeRadius,
+      halfWidth,
+      stripLength,
+      pad,
+      thickness,
+      "Strip with a hole",
+    ),
+    [
+      {
+        label: "edge y = −b, x < −d",
+        distance: onY(-halfWidth),
+        area: sidePiece,
+      },
+      {
+        label: "pad y = −b",
+        distance: onY(-halfWidth),
+        area: 2 * pad * thickness,
+      },
+      {
+        label: "edge y = −b, x > d",
+        distance: onY(-halfWidth),
+        area: sidePiece,
+      },
+      {
+        label: "end x = L, y < −d",
+        distance: onX(stripLength),
+        area: endPiece,
+      },
+      {
+        label: "pad x = L, −d < y < 0",
+        distance: onX(stripLength),
+        area: pad * thickness,
+      },
+      {
+        label: "pad x = L, 0 < y < d",
+        distance: onX(stripLength),
+        area: pad * thickness,
+      },
+      { label: "end x = L, y > d", distance: onX(stripLength), area: endPiece },
+      { label: "edge y = b, x > d", distance: onY(halfWidth), area: sidePiece },
+      {
+        label: "pad y = b",
+        distance: onY(halfWidth),
+        area: 2 * pad * thickness,
+      },
+      {
+        label: "edge y = b, x < −d",
+        distance: onY(halfWidth),
+        area: sidePiece,
+      },
+      {
+        label: "end x = −L, y > d",
+        distance: onX(-stripLength),
+        area: endPiece,
+      },
+      {
+        label: "pad x = −L, 0 < y < d",
+        distance: onX(-stripLength),
+        area: pad * thickness,
+      },
+      {
+        label: "pad x = −L, −d < y < 0",
+        distance: onX(-stripLength),
+        area: pad * thickness,
+      },
+      {
+        label: "end x = −L, y < −d",
+        distance: onX(-stripLength),
+        area: endPiece,
+      },
+      {
+        label: "hole, x > 0 > y",
+        distance: onRadius(holeRadius),
+        area: quarterHole,
+      },
+      {
+        label: "hole, x, y < 0",
+        distance: onRadius(holeRadius),
+        area: quarterHole,
+      },
+      {
+        label: "hole, x < 0 < y",
+        distance: onRadius(holeRadius),
+        area: quarterHole,
+      },
+      {
+        label: "hole, x, y > 0",
+        distance: onRadius(holeRadius),
+        area: quarterHole,
+      },
+      { label: "face z = 0", distance: onZ(0), area: stripArea },
+      { label: "face z = t", distance: onZ(thickness), area: stripArea },
+    ],
+    stripArea * thickness,
+    2 * stripLength,
     1000,
   );
 }

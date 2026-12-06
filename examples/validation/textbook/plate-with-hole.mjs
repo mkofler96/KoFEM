@@ -128,7 +128,10 @@ export default {
         stress changes fast. For a peak stress in a design, use quadratic
         elements and refine at the stress raiser until the peak stops
         changing. The <a href="${url("plate-with-hole-shell")}">shell
-        page</a> models the same strip with linear shell triangles.</p>`;
+        page</a> models the same strip with linear shell triangles, and
+        <a href="${url("plate-with-hole-symmetry")}">the full and quarter
+        model</a> solves it whole to show what the symmetry supports save,
+        and when they give a wrong answer.</p>`;
   },
   references: [REF.kirsch, REF.howland, REF.timoshenkoGoodier, REF.peterson],
 };

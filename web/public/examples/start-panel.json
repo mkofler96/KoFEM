@@ -10,6 +10,10 @@
         {
           "id": "angle-bracket",
           "name": "Angle Bracket, Meshing the Fillet"
+        },
+        {
+          "id": "plate-with-hole-symmetry",
+          "name": "Plate with a Hole, Full and Quarter Model"
         }
       ]
     },

@@ -192,6 +192,11 @@
                 "@type": "TechArticle",
                 "headline": "Angle bracket, meshing the fillet",
                 "url": "https://kofem.org/examples/angle-bracket/"
+              },
+              {
+                "@type": "TechArticle",
+                "headline": "Plate with a hole, full and quarter model",
+                "url": "https://kofem.org/examples/plate-with-hole-symmetry/"
               }
             ]
           },
@@ -1014,6 +1019,7 @@
           <ul>
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
             <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
+            <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
           </ul>
         </details>
       </nav>
@@ -1095,6 +1101,7 @@
           <ul>
             <li><a href="/examples/mbb-beam-topopt/">MBB beam, topology optimization</a></li>
             <li><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></li>
+            <li><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></li>
           </ul>
         </details>
         <button type="button" class="theme-toggle" hidden>Dark theme</button>
@@ -1320,6 +1327,12 @@
           <h3><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></h3>
           <p>Two ways to mesh a stress concentration: refine the fillet's face, or give the junction a region of its own.</p>
           <p class="meta">Peak von Mises on the fillet 151 MPa with the fillet refined, 139 MPa with a 1 mm junction region</p>
+        </li>
+        <li data-entry="plate-with-hole-symmetry">
+          <a href="/examples/plate-with-hole-symmetry/" tabindex="-1" aria-hidden="true"><img src="/examples/plate-with-hole-symmetry.png" width="1200" height="720" alt="" loading="lazy" /></a>
+          <h3><a href="/examples/plate-with-hole-symmetry/">Plate with a hole, full and quarter model</a></h3>
+          <p>The same strip with a hole solved whole and as a quarter with symmetry supports, and a load that breaks the symmetry.</p>
+          <p class="meta">Kt 3.21 on the quarter, 3.19 on the whole strip, with 3.9 times the unknowns</p>
         </li>
       </ul>
 

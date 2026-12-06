@@ -17,7 +17,7 @@ The published articles are `foundations/what-is-fem` (formerly
 articles: gradients/divergence, tensor products, integration by parts, and
 reference-element mappings, the solid-mechanics articles `linear-elasticity`,
 `equilibrium-and-weak-form` and `plane-stress-and-plane-strain`, the numerical-methods articles
-`elements-and-quadrature`, `assembly`, `loads-and-constraints`, `couplings`, `linear-solve` and `multigrid`,
+`elements-and-quadrature`, `assembly`, `loads-and-constraints`, `symmetry`, `couplings`, `linear-solve` and `multigrid`,
 and the results articles `displacement-and-stress`, `nodal-and-element-results` and
 `interpretation-and-convergence`. The `reading-a-study` introduction connects
 these topics to `verification/axial-bar` and `verification/strategy`. The shell

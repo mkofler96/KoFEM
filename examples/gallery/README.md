@@ -61,10 +61,11 @@ as a build context, so kofem.org serves those files itself. Its record and its
 diagram files stay here. After its generator ran, publish the dataset and pin
 it.
 
-| Generator                    | Example                                     | Run (in `web/`)                           |
-| ---------------------------- | ------------------------------------------- | ----------------------------------------- |
-| `generate-mbb-topopt.mjs`    | MBB beam, topology optimization             | `bun run examples:generate-mbb-topopt`    |
-| `generate-angle-bracket.mjs` | Angle bracket, meshing the fillet (dataset) | `bun run examples:generate-angle-bracket` |
+| Generator                               | Example                                     | Run (in `web/`)                                      |
+| --------------------------------------- | ------------------------------------------- | ---------------------------------------------------- |
+| `generate-mbb-topopt.mjs`               | MBB beam, topology optimization             | `bun run examples:generate-mbb-topopt`               |
+| `generate-angle-bracket.mjs`            | Angle bracket, meshing the fillet (dataset) | `bun run examples:generate-angle-bracket`            |
+| `generate-plate-with-hole-symmetry.mjs` | Plate with a hole, full and quarter model   | `bun run examples:generate-plate-with-hole-symmetry` |
 
 A page's figure is drawn by `examples/validation/lib/render.mjs` from the solved
 model, coloured as the app colours it, so the page needs no script or WebGL.
@@ -110,6 +111,19 @@ app's tests open it as the standard solved-in-seconds model.
 The empty app's "Try a sample simulation" is not one of these examples: it opens
 the wall bracket's CAD file (`web/public/samples/`) with nothing set up, and a
 guide walks the user through meshing, supports, load and run.
+
+## The plate with a hole, full and quarter model
+
+`generate-plate-with-hole-symmetry.mjs` builds four models from the recipes in
+`recipes/plate-with-hole-symmetry.mjs`: the strip with a hole of the
+plate-with-hole case at its full thickness, whole (`stripWithHoleStep`, with
+1 mm pads where small supports take its rigid-body motion) and as the quarter
+x, y ≥ 0 with symmetry supports, each under a centred pull and an off-centre
+one. The example opens the quarter under the centred pull. The record holds
+each model's Kt, degrees of freedom and solve time, and the displacements at
+CAD vertices both models share; the generator fails if the quarter leaves the
+tolerances its page states (1 % on Kt, 0.5 % on a displacement) or if the
+off-centre pull no longer shows its error.
 
 ## The MBB beam (topology optimization)
 
