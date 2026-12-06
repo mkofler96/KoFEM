@@ -46,7 +46,7 @@
               "https://kofem.org/examples/nafems-le1/nafems-le1-elliptic-membrane-diagram.png",
               "https://kofem.org/examples/nafems-le1/nafems-le1-mesh-convergence.png"
             ],
-            "dateModified": "2026-12-02",
+            "dateModified": "2026-12-05",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -986,7 +986,7 @@
           <img src="/examples/nafems-le1.png" width="1200" height="900" alt="NAFEMS LE1: elliptic membrane: von mises stress on the undeformed shape" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">0.250&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">788&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">0.128&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">94.1&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1052,7 +1052,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 50 mm maximum element size: 14,455 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>29,511 nodes, 88,533 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-cb353ea34d58); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-49ffe0d4e458</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-f7fd228261ac); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
         </table>
       </div>
         <p>The ring is 100&nbsp;mm thick and in plane stress, so it
@@ -1063,9 +1063,9 @@
         (the app's pressure pushes along the inward normal, so it is entered
         as negative).</p>
         <p>Netgen fills it with 14,455
-        quadratic tetrahedra. The stress at each node is recovered from
-        the elements around it, with a linear fit evaluated at the node; a
-        probe placed at D by its coordinates reads <i>σyy</i> there.</p>
+        quadratic tetrahedra. The stress at each node is the average of
+        the corner values of the elements around it, weighted by their
+        volumes; a probe placed at D by its coordinates reads <i>σyy</i> there.</p>
 
       <h2 id="results">Results</h2>
       <div class="table-wrap">
@@ -1103,8 +1103,8 @@
                   <td>P2 (quadratic)</td>
                   <td>100 mm</td>
                   <td class="num">24,090</td>
-                  <td class="num">94.190&nbsp;MPa</td>
-                  <td class="num">+1.61&nbsp;%</td>
+                  <td class="num">94.126&nbsp;MPa</td>
+                  <td class="num">+1.54&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
@@ -1117,7 +1117,7 @@
                   <td>P2 (quadratic)</td>
                   <td>35 mm</td>
                   <td class="num">192,564</td>
-                  <td class="num">93.303&nbsp;MPa</td>
+                  <td class="num">93.301&nbsp;MPa</td>
                   <td class="num">+0.65&nbsp;%</td>
                 </tr>
               </tbody>

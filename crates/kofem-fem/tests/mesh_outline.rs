@@ -64,6 +64,19 @@ fn outer_faces_keep_element_order_and_corner_order() {
 }
 
 #[test]
+fn each_outer_face_names_the_element_it_belongs_to() {
+    // An unaveraged plot colours a face with its own element's values
+    // (KOF-428): the three faces of each tet, by its index among the tets.
+    let faces = outer_faces(&TWO_TETS, &[]).expect("valid tets");
+    assert_eq!(faces.triangle_elements, vec![0, 0, 0, 1, 1, 1]);
+    let faces = outer_faces(&[], &TWO_HEXES).expect("valid hexes");
+    assert_eq!(
+        faces.quadrilateral_elements,
+        vec![0, 0, 0, 0, 0, 1, 1, 1, 1, 1]
+    );
+}
+
+#[test]
 fn a_face_two_hexes_share_is_not_outer() {
     let faces = outer_faces(&[], &TWO_HEXES).expect("valid hexes");
     assert_eq!(faces.triangles, Vec::<u32>::new());

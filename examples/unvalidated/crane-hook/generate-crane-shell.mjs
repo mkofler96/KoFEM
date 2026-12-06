@@ -161,6 +161,8 @@ distributeSurfaceLoad(
     }
     return entry;
   },
+  // Facet loads only: no edge for a drilling moment.
+  [],
 );
 const load_dofs = [],
   load_vals = [];

@@ -3,7 +3,7 @@
 
 // A coupling's reference point is a node of the model that no element uses
 // (couplingSlice appends it to `nodes`). The stress recovered at the nodes has
-// no value there (KOF-565): the Rust module gives NaN, and every reading of the
+// no value there (KOF-565): no element corner sits on it, and every reading of the
 // plotted field (the legend range, the min/max probes, the peak location, the
 // percentiles, the report's numbers, the safety factor, the hand check) leaves
 // the node out. A 0 there pulled an all-compressive σ3 legend's maximum up to 0.
@@ -12,7 +12,10 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
 import {
   computeResultRange,
-  nodalResultValues,
+  DEFAULT_AVERAGING,
+  elementNodeVonMises,
+  nodeExtremes,
+  plottedField,
 } from "../../src/lib/resultField.ts";
 import { fieldExtremes } from "../../src/lib/resultProbe.ts";
 import {
@@ -109,18 +112,31 @@ const model = {
   surfaceFaceIds: null,
 };
 const referenceIndex = nodes.length - 1;
+const averaging = DEFAULT_AVERAGING;
+
+// The plotted field's largest value at each node, as the report and the peak
+// location read it.
+function nodalMax(field, someResult = result) {
+  return nodeExtremes(
+    plottedField(
+      someResult,
+      field,
+      nodes,
+      elements,
+      properties,
+      "middle",
+      averaging,
+    ),
+    nodes,
+    elements,
+    "max",
+  );
+}
 
 describe("a coupling's reference point in the plotted field", () => {
   test("has no recovered stress", () => {
     for (const field of ["Min principal stress σ3", "Von Mises stress"]) {
-      const values = nodalResultValues(
-        result,
-        field,
-        nodes,
-        elements,
-        properties,
-        "middle",
-      );
+      const values = nodalMax(field);
       expect(Number.isNaN(values[referenceIndex])).toBe(true);
       for (let i = 0; i < referenceIndex; i++)
         expect(Number.isFinite(values[i])).toBe(true);
@@ -135,6 +151,7 @@ describe("a coupling's reference point in the plotted field", () => {
       elements,
       properties,
       "middle",
+      averaging,
     );
     expect(range.max).toBeCloseTo(-20, 9);
     expect(range.min).toBeCloseTo(-31, 9);
@@ -148,6 +165,7 @@ describe("a coupling's reference point in the plotted field", () => {
       elements,
       properties,
       "middle",
+      averaging,
     );
     expect(range.min).toBeCloseTo(20, 9);
     expect(range.max).toBeCloseTo(31, 9);
@@ -158,6 +176,7 @@ describe("a coupling's reference point in the plotted field", () => {
       model,
       "Min principal stress σ3",
       "middle",
+      averaging,
     );
     expect(max.nodeId).not.toBe(reference.id);
     expect(max.value).toBeCloseTo(-20, 9);
@@ -167,14 +186,7 @@ describe("a coupling's reference point in the plotted field", () => {
   test("is not where the peak location lands", () => {
     // The peak of σ3 itself, the least compressive node: with a 0 at the
     // reference point it was the reference point.
-    const sigma3 = nodalResultValues(
-      result,
-      "Min principal stress σ3",
-      nodes,
-      elements,
-      properties,
-      "middle",
-    );
+    const sigma3 = nodalMax("Min principal stress σ3");
     const peak = fieldPeakLocation(
       sigma3,
       nodes,
@@ -194,17 +206,19 @@ describe("a coupling's reference point in the plotted field", () => {
   });
 
   test("is left out of the percentiles, the report and the safety factor", () => {
-    const vm = nodalResultValues(
+    const field = plottedField(
       result,
       "Von Mises stress",
       nodes,
       elements,
       properties,
       "middle",
+      averaging,
     );
+    const vm = nodeExtremes(field, nodes, elements, "max");
     const used = Array.from(vm).slice(0, referenceIndex);
     const usedMax = Math.max(...used);
-    const [p100] = fieldPercentiles(vm, nodes, elements, properties, [1]);
+    const [p100] = fieldPercentiles(field, nodes, elements, properties, [1]);
     expect(p100).toBeCloseTo(usedMax, 12);
     const packed = packElements(nodes, elements, properties);
     const [maxDisplacement, , maxVonMises, p99VonMises] = reportStats(
@@ -226,11 +240,12 @@ describe("a coupling's reference point in the plotted field", () => {
       sorted[below] + (rank - below) * (sorted[below + 1] - sorted[below]);
     expect(p99VonMises).toBeCloseTo(p99, 12);
     const [row] = safetyFactors(
-      result.vonMises,
+      elementNodeVonMises(result, elements),
       nodes,
       elements,
       properties,
       materials,
+      averaging,
     );
     expect(row.maxVonMises).toBeCloseTo(usedMax, 12);
   });
@@ -245,7 +260,7 @@ describe("a coupling's reference point in the plotted field", () => {
         probe: { kind: "stress", field: "vonMises", stat: "max" },
         assumes: { loads: [], supports: [], young: 210000, poisson: 0.3 },
       },
-      { ...model, loadGroups: [], bcGroups: [], materials },
+      { ...model, loadGroups: [], bcGroups: [], materials, averaging },
     );
     expect(outcome.kind).toBe("compare");
     expect(outcome.fe).toBeCloseTo(31, 9);
@@ -257,13 +272,14 @@ describe("a coupling's reference point in the plotted field", () => {
     const broken = Float64Array.from(result.displacements);
     broken[0] = NaN;
     expect(() =>
-      nodalResultValues(
+      plottedField(
         { ...result, displacements: broken },
         "Displacement (magnitude)",
         nodes,
         elements,
         properties,
         "middle",
+        averaging,
       ),
     ).toThrow(/node 1/);
   });

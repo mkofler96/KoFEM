@@ -336,13 +336,21 @@ const poolOf = (nodeId: number) => cubeVid(nodeId, "test");
 
 test("a nodal moment on a node with rotations is applied", () => {
   expect(
-    coupledLoads(moment, undefined, poolOf, () => true, cubeNodes, cubeVid),
+    coupledLoads(moment, undefined, poolOf, () => true, cubeNodes, cubeVid, []),
   ).toEqual({ load_dofs: [6 * 1 + 3], load_vals: [5] });
 });
 
 test("a nodal moment on a node without rotations is refused, not dropped", () => {
   expect(() =>
-    coupledLoads(moment, undefined, poolOf, () => false, cubeNodes, cubeVid),
+    coupledLoads(
+      moment,
+      undefined,
+      poolOf,
+      () => false,
+      cubeNodes,
+      cubeVid,
+      [],
+    ),
   ).toThrow(/Node 51 carries a moment \(DOF 3 = 5\).*no rotational DOF/);
   // A zero moment restrains nothing and is ignored, as on the solid path.
   expect(
@@ -353,6 +361,7 @@ test("a nodal moment on a node without rotations is refused, not dropped", () =>
       () => false,
       cubeNodes,
       cubeVid,
+      [],
     ),
   ).toEqual({ load_dofs: [], load_vals: [] });
 });

@@ -136,10 +136,10 @@ export default [
     id: "plate-with-hole",
     caseId: "plate-with-hole",
     title: "Plate with a hole, P1 vs. P2",
-    note: "Quadratic elements approach Howland's 3.14 from above, within 3 % on every mesh and under 1 % at 1 mm. Linear elements overshoot by several percent and come down only slowly.",
+    note: "Quadratic elements approach Howland's 3.14 from above, from 2.5 % at 4 mm to 1.6 % at 1 mm. Linear elements read about 7 % high on the coarser meshes and 2.7 % at 1 mm.",
     expect: null,
     noRate:
-      "There is no rate to fit here. The quadratic series does not converge monotonically: the peak of element-centre stresses averaged to the nodes moves between nodes from one mesh to the next. The linear one falls steadily but has not yet reached the range where its slope settles. Recovering the stress at the integration points would give both a rate.",
+      "There is no rate to fit here. Neither series has reached the range where its slope settles. The quadratic one comes down only from 2.5 % to 1.6 % above 3.14 over the three meshes; the linear one falls unevenly, from 7.3 % to 6.5 % and then to 2.7 %.",
     series: [
       {
         label: "P1 (linear)",
@@ -262,7 +262,7 @@ export default [
     id: "plate-with-hole-shell",
     caseId: "plate-with-hole-shell",
     title: "Plate with a hole, shell triangles",
-    note: "Kt rises on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 0.4 % below Howland's 3.14 at 4 mm to 0.5 % above it at 0.5 mm.",
+    note: "Kt rises on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 1.0 % below Howland's 3.14 at 4 mm to 0.4 % above it at 0.5 mm.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [

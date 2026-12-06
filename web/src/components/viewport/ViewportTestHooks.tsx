@@ -7,7 +7,7 @@ import { Mesh, Vector3, type BufferGeometry } from "three";
 import { viewSettled } from "./viewSettled";
 import { useModelStore } from "../../store/modelStore";
 import type { ResultType } from "../../store/resultsSlice";
-import { nodalResultValues } from "../../lib/resultField";
+import { nodeExtremes, plottedField } from "../../lib/resultField";
 
 export interface ViewCamera {
   type: "PerspectiveCamera" | "OrthographicCamera";
@@ -45,9 +45,9 @@ export interface ViewportHooks {
   // model space — where the result surface is drawn (ResultsColormap).
   drawnPositions(name: string): number[];
   // The result field `type` per node, in the store's node order, as the
-  // result surface colours it (nodalResultValues): a test reads a stress the
-  // way the app plots it instead of recomputing it. Null when the result does
-  // not carry the field.
+  // result surface colours it (plottedField): the largest value drawn at each
+  // node, so a test reads a stress the way the app plots it instead of
+  // recomputing it. Null when the result does not carry the field.
   plottedField(type: ResultType): number[] | null;
 }
 
@@ -153,18 +153,27 @@ export function ViewportTestHooks() {
         return out;
       },
       plottedField(type) {
-        const { result, nodes, elements, properties, shellSurface } =
-          useModelStore.getState();
+        const {
+          result,
+          nodes,
+          elements,
+          properties,
+          shellSurface,
+          resultAveraging,
+        } = useModelStore.getState();
         if (!result) throw new Error("plottedField: the model is not solved");
-        const values = nodalResultValues(
+        const field = plottedField(
           result,
           type,
           nodes,
           elements,
           properties,
           shellSurface,
+          resultAveraging,
         );
-        return values ? Array.from(values) : null;
+        return field
+          ? Array.from(nodeExtremes(field, nodes, elements, "max"))
+          : null;
       },
     };
     const host = window as Window & { __kofemViewport?: ViewportHooks };

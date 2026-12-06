@@ -31,58 +31,64 @@ impl ShellMesh {
     /// corner order).
     #[must_use]
     pub fn drilling_normals(&self) -> Vec<[[f64; 3]; 3]> {
-        let triangles = self.triangles();
-        // Area-weighted normals: the cross product is twice the area along
-        // the unit normal.
-        let weighted: Vec<[f64; 3]> = (0..triangles.len())
-            .map(|facet| {
-                let corners = self.corners(facet);
-                cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]))
-            })
-            .collect();
-        let unit: Vec<[f64; 3]> = weighted
-            .iter()
-            .map(|normal| {
-                let length = dot(*normal, *normal).sqrt();
-                normal.map(|component| component / length)
-            })
-            .collect();
-        let mut incident: Vec<Vec<usize>> = vec![Vec::new(); self.vertex_count()];
-        for (facet, nodes) in triangles.iter().enumerate() {
-            for &node in nodes {
-                incident[node as usize].push(facet);
-            }
-        }
-
-        let smooth = FEATURE_ANGLE_DEG.to_radians().cos();
-        let mut axes = vec![[[0.0; 3]; 3]; triangles.len()];
-        for (node, facets) in incident.iter().enumerate() {
-            let groups = smooth_groups(node, facets, triangles, &unit, smooth);
-            for group in groups {
-                // Sum the normals turned to the side of the group's first
-                // facet: a smooth group may mix windings.
-                let lead = unit[group[0]];
-                let mut sum = [0.0; 3];
-                for &facet in &group {
-                    let sign = dot(unit[facet], lead).signum();
-                    for (total, component) in sum.iter_mut().zip(weighted[facet]) {
-                        *total += sign * component;
-                    }
-                }
-                let length = dot(sum, sum).sqrt();
-                let shared = sum.map(|component| component / length);
-                for &facet in &group {
-                    let sign = dot(shared, unit[facet]).signum();
-                    let corner = triangles[facet]
-                        .iter()
-                        .position(|&other| other as usize == node)
-                        .unwrap_or_else(|| unreachable!("facet {facet} is incident on {node}"));
-                    axes[facet][corner] = shared.map(|component| sign * component);
-                }
-            }
-        }
-        axes
+        drilling_axes(self.vertices(), self.triangles())
     }
+}
+
+/// [`ShellMesh::drilling_normals`] of `vertices` and `triangles`, which
+/// must hold no facet of zero area.
+pub(crate) fn drilling_axes(vertices: &[[f64; 3]], triangles: &[[u32; 3]]) -> Vec<[[f64; 3]; 3]> {
+    let corners = |facet: usize| triangles[facet].map(|vertex| vertices[vertex as usize]);
+    // Area-weighted normals: the cross product is twice the area along
+    // the unit normal.
+    let weighted: Vec<[f64; 3]> = (0..triangles.len())
+        .map(|facet| {
+            let corners = corners(facet);
+            cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]))
+        })
+        .collect();
+    let unit: Vec<[f64; 3]> = weighted
+        .iter()
+        .map(|normal| {
+            let length = dot(*normal, *normal).sqrt();
+            normal.map(|component| component / length)
+        })
+        .collect();
+    let mut incident: Vec<Vec<usize>> = vec![Vec::new(); vertices.len()];
+    for (facet, nodes) in triangles.iter().enumerate() {
+        for &node in nodes {
+            incident[node as usize].push(facet);
+        }
+    }
+
+    let smooth = FEATURE_ANGLE_DEG.to_radians().cos();
+    let mut axes = vec![[[0.0; 3]; 3]; triangles.len()];
+    for (node, facets) in incident.iter().enumerate() {
+        let groups = smooth_groups(node, facets, triangles, &unit, smooth);
+        for group in groups {
+            // Sum the normals turned to the side of the group's first
+            // facet: a smooth group may mix windings.
+            let lead = unit[group[0]];
+            let mut sum = [0.0; 3];
+            for &facet in &group {
+                let sign = dot(unit[facet], lead).signum();
+                for (total, component) in sum.iter_mut().zip(weighted[facet]) {
+                    *total += sign * component;
+                }
+            }
+            let length = dot(sum, sum).sqrt();
+            let shared = sum.map(|component| component / length);
+            for &facet in &group {
+                let sign = dot(shared, unit[facet]).signum();
+                let corner = triangles[facet]
+                    .iter()
+                    .position(|&other| other as usize == node)
+                    .unwrap_or_else(|| unreachable!("facet {facet} is incident on {node}"));
+                axes[facet][corner] = shared.map(|component| sign * component);
+            }
+        }
+    }
+    axes
 }
 
 /// The facets around `node`, split into smooth groups: facets joined through

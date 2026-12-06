@@ -3,7 +3,7 @@
 
 import { useMemo } from "react";
 import { useModelStore } from "../store/modelStore";
-import { nodalResultValues } from "../lib/resultField";
+import { plottedField } from "../lib/resultField";
 import { fieldPercentiles, RESULT_PERCENTILES } from "../lib/resultStatistics";
 import { useFemModule } from "./useFemModule";
 import { useLocale } from "../i18n/useLocale";
@@ -14,7 +14,7 @@ export type PercentileReadings =
 
 // The von Mises percentiles by volume of the current result (KOF-477): null
 // while there is no von Mises plot or no result, or while the Rust module
-// loads. They are read from the same nodal field as the legend and the min
+// loads. They are read from the same plotted field as the legend and the min
 // and max, so they cannot exceed the max listed beside them.
 export function useFieldPercentiles(): PercentileReadings | null {
   const { ready, error } = useFemModule();
@@ -24,19 +24,21 @@ export function useFieldPercentiles(): PercentileReadings | null {
   const result = useModelStore((s) => s.result);
   const resultType = useModelStore((s) => s.resultType);
   const shellSurface = useModelStore((s) => s.shellSurface);
+  const averaging = useModelStore((s) => s.resultAveraging);
   const locale = useLocale();
   return useMemo((): PercentileReadings | null => {
     if (!result || resultType !== "Von Mises stress") return null;
     if (error !== null) return { kind: "unreadable", reason: error };
     if (!ready) return null;
     try {
-      const values = nodalResultValues(
+      const values = plottedField(
         result,
         resultType,
         nodes,
         elements,
         properties,
         shellSurface,
+        averaging,
       );
       if (!values) return null;
       const percentiles = fieldPercentiles(
@@ -68,6 +70,7 @@ export function useFieldPercentiles(): PercentileReadings | null {
     result,
     resultType,
     shellSurface,
+    averaging,
     locale,
   ]);
 }

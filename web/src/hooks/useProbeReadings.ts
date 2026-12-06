@@ -39,6 +39,7 @@ export function useProbeReadings(): ProbeReadings {
   const result = useModelStore((s) => s.result);
   const resultType = useModelStore((s) => s.resultType);
   const shellSurface = useModelStore((s) => s.shellSurface);
+  const averaging = useModelStore((s) => s.resultAveraging);
   const locale = useLocale();
   return useMemo((): ProbeReadings => {
     if (error !== null && result)
@@ -62,12 +63,18 @@ export function useProbeReadings(): ProbeReadings {
       surfaceFaceIds,
       result,
     };
-    const readings = readProbes(probes, model, resultType, shellSurface);
+    const readings = readProbes(
+      probes,
+      model,
+      resultType,
+      shellSurface,
+      averaging,
+    );
     let extremes: ProbeReadings["extremes"];
     try {
       extremes = {
         kind: "value",
-        ...fieldExtremes(model, resultType, shellSurface),
+        ...fieldExtremes(model, resultType, shellSurface, averaging),
       };
     } catch (err) {
       extremes = {
@@ -91,6 +98,7 @@ export function useProbeReadings(): ProbeReadings {
     result,
     resultType,
     shellSurface,
+    averaging,
     locale,
   ]);
 }

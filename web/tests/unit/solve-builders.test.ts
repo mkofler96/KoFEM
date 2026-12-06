@@ -530,6 +530,7 @@ test("coupled loads push a pressure into the solid whatever the face winding", (
       () => false,
       nodes,
       vid,
+      [],
     );
     // Resultant of the nodal loads on the bottom (z = 0) and top (z = 1).
     const resultant = (level: number) => {

@@ -484,6 +484,70 @@ export const resultsMessages = defineMessages({
     es: "Campo",
     pt: "Campo",
   },
+  averaging: {
+    en: "Nodal averaging",
+    de: "Mittelung an Knoten",
+    fr: "Moyenne aux nœuds",
+    it: "Media ai nodi",
+    es: "Promedio en nodos",
+    pt: "Média nos nós",
+  },
+  averagingByElement: {
+    en: "By element type",
+    de: "Nach Elementtyp",
+    fr: "Selon le type d'élément",
+    it: "Per tipo di elemento",
+    es: "Según el tipo de elemento",
+    pt: "Por tipo de elemento",
+  },
+  averagingPatch: {
+    en: "Patch recovery",
+    de: "Patch-Recovery",
+    fr: "Récupération par patch",
+    it: "Recupero a patch",
+    es: "Recuperación por parches",
+    pt: "Recuperação por patch",
+  },
+  averagingMean: {
+    en: "Average",
+    de: "Mittelwert",
+    fr: "Moyenne",
+    it: "Media",
+    es: "Promedio",
+    pt: "Média",
+  },
+  averagingNone: {
+    en: "Unaveraged",
+    de: "Ungemittelt",
+    fr: "Sans moyenne",
+    it: "Senza media",
+    es: "Sin promediar",
+    pt: "Sem média",
+  },
+  averagingThreshold: {
+    en: "Averaging threshold (%)",
+    de: "Mittelungsschwelle (%)",
+    fr: "Seuil de moyenne (%)",
+    it: "Soglia di media (%)",
+    es: "Umbral de promedio (%)",
+    pt: "Limite de média (%)",
+  },
+  averagingAcrossBodies: {
+    en: "Average across bodies",
+    de: "Über Körper hinweg mitteln",
+    fr: "Moyenne entre les corps",
+    it: "Media tra i corpi",
+    es: "Promediar entre cuerpos",
+    pt: "Média entre corpos",
+  },
+  averagingLearnMore: {
+    en: "How stresses are averaged",
+    de: "Wie Spannungen gemittelt werden",
+    fr: "Comment les contraintes sont moyennées",
+    it: "Come si mediano le tensioni",
+    es: "Cómo se promedian las tensiones",
+    pt: "Como as tensões são calculadas em média",
+  },
   shellSurface: {
     en: "Shell surface",
     de: "Schalenseite",
@@ -1026,6 +1090,20 @@ export const resultsMessages = defineMessages({
       `Su triángulo hace referencia al nodo ${node}, que no está en la malla`,
     pt: (node: number) =>
       `Seu triângulo se refere ao nó ${node}, que não está na malha`,
+  },
+  probeNoElement: {
+    en: (a: number, b: number, c: number) =>
+      `Its triangle ${a}, ${b}, ${c} lies on no element of the mesh`,
+    de: (a: number, b: number, c: number) =>
+      `Ihr Dreieck ${a}, ${b}, ${c} liegt auf keinem Element des Netzes`,
+    fr: (a: number, b: number, c: number) =>
+      `Son triangle ${a}, ${b}, ${c} ne repose sur aucun élément du maillage`,
+    it: (a: number, b: number, c: number) =>
+      `Il suo triangolo ${a}, ${b}, ${c} non giace su alcun elemento della mesh`,
+    es: (a: number, b: number, c: number) =>
+      `Su triángulo ${a}, ${b}, ${c} no está sobre ningún elemento de la malla`,
+    pt: (a: number, b: number, c: number) =>
+      `Seu triângulo ${a}, ${b}, ${c} não está sobre nenhum elemento da malha`,
   },
   probeFaceGone: {
     en: "Its CAD face has no triangles on this mesh",

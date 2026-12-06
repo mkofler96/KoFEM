@@ -60,10 +60,10 @@ export default {
   discussion: ({ row, rowOf, pct, pctAbs, tex, url, study }) => {
     const errs = shellErrors(study);
     const rises = errs.every((err, k) => k === 0 || err > errs[k - 1]);
-    const close = errs.every((err) => Math.abs(err) <= 0.5);
+    const close = errs.every((err) => Math.abs(err) <= 1);
     if (!rises || !close)
       throw new Error(
-        "plate-with-hole-shell: the page says the study rises on every finer mesh and stays within 0.5 % of 3.14; it does not",
+        "plate-with-hole-shell: the page says the study rises on every finer mesh and stays within 1 % of 3.14; it does not",
       );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} is ${pct(row.errPct)} from
@@ -79,8 +79,7 @@ export default {
         its hole edge are refined together, the hole edge always at an eighth
         of the plate's size, and ${tex("K_{\\mathrm{t}}")} rises on every
         finer mesh, from ${pctAbs(errs[0], 2)} below 3.14 to
-        ${pctAbs(errs.at(-1), 2)} above it, every level within half a
-        percent.</p>
+        ${pctAbs(errs.at(-1), 2)} above it, every level within a percent.</p>
         <p>For a peak stress, refine where the stress peaks: an element size
         on the face that carries the peak moves the reading far more than a
         finer mesh everywhere. Shells pay off when a thin wall bends: one

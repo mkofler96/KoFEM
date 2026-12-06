@@ -8,7 +8,7 @@
 
 import { beforeAll, expect, test } from "bun:test";
 import { loadFem } from "../support/wasm.mjs";
-import { nodalResultValues } from "../../src/lib/resultField.ts";
+import { DEFAULT_AVERAGING, plottedField } from "../../src/lib/resultField.ts";
 
 beforeAll(async () => {
   await loadFem();
@@ -37,15 +37,17 @@ test("a mesh too small to fit takes the area-weighted mean at each node", () => 
       outOfPlane: Float64Array.from([2, 2, 2, 7, 7, 7]),
     },
   };
-  const values = nodalResultValues(
+  const field = plottedField(
     result,
     "Out-of-plane strain εzz",
     nodes,
     elements,
     properties,
     "middle",
+    DEFAULT_AVERAGING,
   );
   // Two triangles of constant value, too few samples for a fit (KOF-532):
-  // equal areas, so shared nodes take the mean of the two.
-  expect([...values]).toEqual([4.5, 2, 4.5, 7]);
+  // equal areas, so the shared nodes 0 and 2 take the mean of the two in
+  // either triangle.
+  expect([...field.elementValues]).toEqual([4.5, 2, 4.5, 4.5, 4.5, 7]);
 });

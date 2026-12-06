@@ -20,8 +20,19 @@ import {
 import { isContactField, type ContactField } from "./contact";
 import { isPlaneField, planeFieldOf } from "./planeResult";
 import { RESULT_TYPES } from "../store/resultsSlice";
-import { packElements } from "./resultStatistics";
-import { nodalRecovery, nodalRecoveryCorners } from "../wasm/fem/kofem_wasm.js";
+import {
+  fromFamilyOrder,
+  packElements,
+  toFamilyOrder,
+} from "./resultStatistics";
+import type { ResultAveraging } from "./resultAveraging";
+export {
+  AVERAGING_METHODS,
+  DEFAULT_AVERAGING,
+  type AveragingMethod,
+  type ResultAveraging,
+} from "./resultAveraging";
+import { elementNodalField, tensorVonMises } from "../wasm/fem/kofem_wasm.js";
 import { tr } from "../i18n/useLocale";
 import { resultsMessages } from "../i18n/messages/results";
 
@@ -33,7 +44,7 @@ export function resultColor(t: number): THREE.Color {
 }
 
 // The bodies a result was solved with: a shell facet's thickness is part of
-// its weight in the fit at its nodes. A result loaded from a file has no
+// its weight in the average at its nodes. A result loaded from a file has no
 // run; the file's own properties are the ones it was solved with.
 function solvedProperties(
   result: SolverResult,
@@ -42,132 +53,178 @@ function solvedProperties(
   return result.run?.properties ?? properties;
 }
 
-// The von Mises stress at the nodes, or null when the result carries none.
-export function nodeVonMisesField(
-  result: SolverResult,
-  nodes: Node[],
-  elements: Element[],
-  properties: Property[],
-): Float64Array | null {
-  if (!result.vonMises || elements.length === 0 || nodes.length === 0)
-    return null;
-  const vm = result.vonMises;
-  if (vm.length !== elements.length)
-    throw new Error(
-      `von Mises result carries ${vm.length} values for ${elements.length} elements — the result is stale or belongs to a different mesh`,
-    );
-  const packed = packElements(
-    nodes,
-    elements,
-    solvedProperties(result, properties),
-  );
-  // Recovered at the nodes by a patch fit to the element centroids
-  // (kofem_fem::nodal_recovery, KOF-532).
-  return nodalRecovery(
-    packed.points,
-    packed.tets,
-    packed.tetNodes,
-    packed.hexes,
-    packed.shells,
-    packed.thicknesses,
-    Float64Array.from(packed.familyOrder, (e) => vm[e]),
-  );
+// The plotted field (KOF-428): each element's value at each of its nodes,
+// element e's k-th node at elementValues[offsets[e] + k], the elements in
+// model order. A displacement or contact field is given at the nodes by the
+// solve and is the same in every element there; it is also kept per node in
+// `nodeValues`, which then covers a node no element uses, such as a
+// coupling's reference point. A stress field is given per element:
+// `nodeValues` is null, and the elements at a node may differ there.
+export interface PlottedField {
+  elementValues: Float64Array;
+  offsets: Uint32Array;
+  nodeValues: Float64Array | null;
 }
 
-// The stress component or principal stress on `surface` at the nodes, or null
-// when the result carries no stress tensors (KOF-447).
-export function nodeStressField(
-  result: SolverResult,
-  field: StressField,
-  surface: ShellSurface,
+/** Where each element's values start in a per-element-node array. */
+export function elementOffsets(
+  elements: readonly { nodeIds: readonly number[] }[],
+): Uint32Array {
+  const offsets = new Uint32Array(elements.length + 1);
+  elements.forEach((element, e) => {
+    offsets[e + 1] = offsets[e] + cornerCount(element);
+  });
+  return offsets;
+}
+
+// A node field read at every element's nodes.
+function fromNodes(
+  nodeValues: Float64Array,
   nodes: Node[],
   elements: Element[],
-  properties: Property[],
-): Float64Array | null {
-  if (!result.stress || elements.length === 0 || nodes.length === 0)
-    return null;
-  const tensors = result.stress[surface];
-  // Each element's first corner tensor, six values per corner, corners in
-  // each element's node order.
-  const offsets: number[] = [];
-  let corners = 0;
-  for (const element of elements) {
-    offsets.push(6 * corners);
-    corners += cornerCount(element);
-  }
+): PlottedField {
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  const offsets = elementOffsets(elements);
+  const elementValues = new Float64Array(offsets[elements.length]);
+  elements.forEach((element, e) =>
+    element.nodeIds.forEach((id, k) => {
+      const i = index.get(id);
+      if (i === undefined)
+        throw new Error(
+          `element ${element.id} names node ${id}, which the mesh does not have`,
+        );
+      elementValues[offsets[e] + k] = nodeValues[i];
+    }),
+  );
+  return { elementValues, offsets, nodeValues };
+}
+
+// Six tensor components per element node; throws when the count does not fit
+// the mesh.
+function checkedTensors(
+  tensors: Float64Array,
+  offsets: Uint32Array,
+): Float64Array {
+  const corners = offsets[offsets.length - 1];
   if (tensors.length !== 6 * corners)
     throw new Error(
       `the stress result carries ${tensors.length / 6} element corners for a mesh of ${corners} — the result is stale or belongs to a different mesh`,
     );
+  return tensors;
+}
+
+/**
+ * The von Mises stress at each element node, in model order, from that
+ * node's own stress tensor, before any averaging (KOF-428): on a shell, the
+ * worse of the top and bottom surfaces, as the solve's element von Mises is.
+ * A result saved before stress tensors existed carries one von Mises value
+ * per element only: each of the element's nodes then reads it. Null when the
+ * result carries no von Mises stress.
+ */
+export function elementNodeVonMises(
+  result: SolverResult,
+  elements: Element[],
+): Float64Array | null {
+  const offsets = elementOffsets(elements);
+  if (result.stress) {
+    const top = tensorVonMises(checkedTensors(result.stress.top, offsets));
+    if (result.stress.bottom === result.stress.top) return top;
+    const bottom = tensorVonMises(
+      checkedTensors(result.stress.bottom, offsets),
+    );
+    return top.map((value, at) => Math.max(value, bottom[at]));
+  }
+  const vm = result.vonMises;
+  if (!vm) return null;
+  if (vm.length !== elements.length)
+    throw new Error(
+      `von Mises result carries ${vm.length} values for ${elements.length} elements — the result is stale or belongs to a different mesh`,
+    );
+  const values = new Float64Array(offsets[elements.length]);
+  elements.forEach((_, e) => values.fill(vm[e], offsets[e], offsets[e + 1]));
+  return values;
+}
+
+// The stress component or principal stress on `surface` at each element
+// node, from that node's tensor (KOF-447); null when the result carries no
+// stress tensors.
+function elementNodeStress(
+  result: SolverResult,
+  field: StressField,
+  surface: ShellSurface,
+  elements: Element[],
+): Float64Array | null {
+  if (!result.stress) return null;
+  const offsets = elementOffsets(elements);
+  const tensors = checkedTensors(result.stress[surface], offsets);
   const index = STRESS_FIELDS.indexOf(field);
-  // A corner's value: the component, or the principal stress of the corner's
-  // tensor, taken to the node as von Mises is.
   const which = field === "Max principal stress σ1" ? 0 : 2;
-  const atCorner = (offset: number) =>
+  return Float64Array.from({ length: tensors.length / 6 }, (_, at) =>
     index < 6
-      ? tensors[offset + index]
-      : principalStresses(tensors, offset)[which];
-  const packed = packElements(
-    nodes,
-    elements,
-    solvedProperties(result, properties),
-  );
-  const values = new Float64Array(corners);
-  let at = 0;
-  for (const e of packed.familyOrder)
-    for (let k = 0; k < cornerCount(elements[e]); k++)
-      values[at++] = atCorner(offsets[e] + 6 * k);
-  return nodalRecoveryCorners(
-    packed.points,
-    packed.tets,
-    packed.tetNodes,
-    packed.hexes,
-    packed.shells,
-    packed.thicknesses,
-    values,
+      ? tensors[6 * at + index]
+      : principalStresses(tensors, 6 * at)[which],
   );
 }
 
-// The out-of-plane σzz or εzz of a 2D result at the nodes (KOF-522), or null
-// when the result carries none: one value per triangle corner, recovered as
-// the stress components are.
-function nodePlaneField(
+// The out-of-plane σzz or εzz of a 2D result at each triangle corner
+// (KOF-522), or null when the result carries none.
+function elementNodePlane(
+  result: SolverResult,
+  elements: Element[],
+): Float64Array | null {
+  const plane = result.plane;
+  if (!plane) return null;
+  const corners = elementOffsets(elements)[elements.length];
+  if (plane.outOfPlane.length !== corners)
+    throw new Error(
+      `the out-of-plane result carries ${plane.outOfPlane.length} element corners for a mesh of ${corners} — the result is stale or belongs to a different mesh`,
+    );
+  return plane.outOfPlane;
+}
+
+/**
+ * An element field given at each element node (model order) averaged at the
+ * nodes as `averaging` asks (kofem_fem::element_nodal_field): the elements'
+ * volumes weigh them, a shell facet's thickness being the one it was solved
+ * with, and a body is the elements of one property.
+ */
+export function averagedField(
+  values: Float64Array,
   result: SolverResult,
   nodes: Node[],
   elements: Element[],
   properties: Property[],
-): Float64Array | null {
-  const plane = result.plane;
-  if (!plane || elements.length === 0 || nodes.length === 0) return null;
-  const offsets: number[] = [];
-  let corners = 0;
-  for (const element of elements) {
-    offsets.push(corners);
-    corners += cornerCount(element);
-  }
-  if (plane.outOfPlane.length !== corners)
+  averaging: ResultAveraging,
+): PlottedField {
+  const offsets = elementOffsets(elements);
+  if (values.length !== offsets[elements.length])
     throw new Error(
-      `the out-of-plane result carries ${plane.outOfPlane.length} element corners for a mesh of ${corners} — the result is stale or belongs to a different mesh`,
+      `${values.length} element node values for a mesh of ${offsets[elements.length]} element nodes`,
     );
   const packed = packElements(
     nodes,
     elements,
     solvedProperties(result, properties),
   );
-  const values = new Float64Array(corners);
-  let at = 0;
-  for (const e of packed.familyOrder)
-    for (let k = 0; k < cornerCount(elements[e]); k++)
-      values[at++] = plane.outOfPlane[offsets[e] + k];
-  return nodalRecoveryCorners(
+  const order = packed.familyOrder;
+  const averaged = elementNodalField(
     packed.points,
     packed.tets,
     packed.tetNodes,
     packed.hexes,
     packed.shells,
     packed.thicknesses,
-    values,
+    Uint32Array.from(order, (e) => elements[e].propertyId),
+    toFamilyOrder(values, offsets, order),
+    averaging.method,
+    averaging.threshold,
+    averaging.acrossBodies,
   );
+  return {
+    elementValues: fromFamilyOrder(averaged, offsets, order),
+    offsets,
+    nodeValues: null,
+  };
 }
 
 export interface ResultRange {
@@ -190,93 +247,88 @@ export function resultFraction(
   return Math.min(1, Math.max(0, (value - min) / span));
 }
 
-export function hasNodalValue(value: number): boolean {
-  return !Number.isNaN(value);
-}
-
-// Min/max over the nodes that have a value. Throws when none has one: a field
-// of only element-less nodes is not a field.
-export function nodalRange(values: Float64Array): ResultRange {
-  let min = Infinity,
-    max = -Infinity;
-  for (const value of values) {
-    if (!hasNodalValue(value)) continue;
-    if (value < min) min = value;
-    if (value > max) max = value;
-  }
-  if (min > max) throw new Error(tr(resultsMessages).noNodalValue);
-  return { min, max };
-}
-
-// The plotted field per node, in node order: a displacement component or
-// magnitude, or the recovered von Mises stress. The result surface's
-// colours, the legend's range and the section cut all read it, so they cannot
-// disagree. A stress field has no value (NaN) at a node no element uses
-// (kofem_fem::nodal_recovery); a NaN at any other node is refused here, so a
-// reader that skips one (hasNodalValue) skips only such a node. Null when von
-// Mises is requested and the result carries none. The Rust module must be
-// loaded first (loadFemModule) for the stress fields.
-export function nodalResultValues(
+/**
+ * The plotted field (KOF-428): a displacement component or magnitude or a
+ * contact field at the nodes, or a stress field at each element node averaged
+ * as `averaging` asks. The result surface's colours, the legend's range, the
+ * section cut, the probes, the statistics and the hand check all read it, so
+ * they cannot disagree. Null when the result does not carry the field. The
+ * Rust module must be loaded first (loadFemModule) for the stress fields.
+ */
+export function plottedField(
   result: SolverResult,
   resultType: ResultType,
   nodes: Node[],
   elements: Element[],
   properties: Property[],
   surface: ShellSurface,
-): Float64Array | null {
-  const values = plottedValues(
+  averaging: ResultAveraging,
+): PlottedField | null {
+  const field = buildField(
     result,
     resultType,
     nodes,
     elements,
     properties,
     surface,
+    averaging,
   );
-  if (values === null) return null;
-  const index = new Map(nodes.map((node, i) => [node.id, i]));
-  for (const element of elements)
-    for (const id of element.nodeIds) {
-      const i = index.get(id);
-      if (i === undefined)
-        throw new Error(
-          `element ${element.id} uses node ${id}, which the mesh does not have`,
-        );
-      if (!hasNodalValue(values[i]))
+  if (field) refuseMissingValues(field, elements);
+  return field;
+}
+
+// Only a node no element uses has no value (KOF-565): a NaN at an element's
+// node is a broken result, refused where the field is built so that a reader
+// skipping a NaN skips only such a node.
+function refuseMissingValues(field: PlottedField, elements: Element[]): void {
+  elements.forEach((element, e) =>
+    element.nodeIds.forEach((id, k) => {
+      if (Number.isNaN(field.elementValues[field.offsets[e] + k]))
         throw new Error(
           `the plotted field has no value at node ${id}, which element ${element.id} uses — the result is broken`,
         );
-    }
-  return values;
+    }),
+  );
 }
 
-function plottedValues(
+function buildField(
   result: SolverResult,
   resultType: ResultType,
   nodes: Node[],
   elements: Element[],
   properties: Property[],
   surface: ShellSurface,
-): Float64Array | null {
+  averaging: ResultAveraging,
+): PlottedField | null {
   const disp = result.displacements;
   if (disp.length !== nodes.length * 3)
     throw new Error(
       `displacement result carries ${disp.length} values for ${nodes.length} nodes (expected ${nodes.length * 3}) — the result is stale or belongs to a different mesh`,
     );
-  if (isContactField(resultType))
-    return nodeContactField(result, resultType, nodes);
-  if (resultType === "Von Mises stress")
-    return nodeVonMisesField(result, nodes, elements, properties);
-  if (isPlaneField(resultType))
-    return nodePlaneField(result, nodes, elements, properties);
-  if (isStressField(resultType))
-    return nodeStressField(
+  if (isContactField(resultType)) {
+    const values = nodeContactField(result, resultType, nodes);
+    return values && fromNodes(values, nodes, elements);
+  }
+  const elementNodeValues =
+    resultType === "Von Mises stress"
+      ? elementNodeVonMises(result, elements)
+      : isPlaneField(resultType)
+        ? elementNodePlane(result, elements)
+        : isStressField(resultType)
+          ? elementNodeStress(result, resultType, surface, elements)
+          : undefined;
+  if (elementNodeValues === null) return null;
+  if (elementNodeValues !== undefined) {
+    if (elements.length === 0) return null;
+    return averagedField(
+      elementNodeValues,
       result,
-      resultType,
-      surface,
       nodes,
       elements,
       properties,
+      averaging,
     );
+  }
   const values = new Float64Array(nodes.length);
   for (let i = 0; i < nodes.length; i++) {
     const ux = disp[i * 3],
@@ -291,7 +343,87 @@ function plottedValues(
             ? uz
             : Math.sqrt(ux * ux + uy * uy + uz * uz);
   }
+  return fromNodes(values, nodes, elements);
+}
+
+/**
+ * The plotted field's largest (`"max"`) or smallest (`"min"`) value at each
+ * node, over the elements there: the value a node shows where the elements
+ * leave a jump. A node field reads its own value. A node no element uses has
+ * no value in an element field and reads NaN, which a caller skips.
+ */
+export function nodeExtremes(
+  field: PlottedField,
+  nodes: Node[],
+  elements: Element[],
+  which: "max" | "min",
+): Float64Array {
+  if (field.nodeValues) return field.nodeValues;
+  const pick = which === "max" ? Math.max : Math.min;
+  const values = new Float64Array(nodes.length).fill(NaN);
+  const seen = new Uint8Array(nodes.length);
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  elements.forEach((element, e) =>
+    element.nodeIds.forEach((id, k) => {
+      const i = index.get(id);
+      if (i === undefined)
+        throw new Error(
+          `element ${element.id} names node ${id}, which the mesh does not have`,
+        );
+      const value = field.elementValues[field.offsets[e] + k];
+      values[i] = seen[i] ? pick(values[i], value) : value;
+      seen[i] = 1;
+    }),
+  );
   return values;
+}
+
+/**
+ * The index of the node with the largest (`"max"`) or smallest (`"min"`)
+ * value, the first one on a tie, skipping the nodes without a value (NaN, see
+ * nodeExtremes).
+ */
+export function extremeNode(
+  values: Float64Array,
+  which: "max" | "min",
+): number {
+  let best = -1;
+  values.forEach((value, i) => {
+    if (Number.isNaN(value)) return;
+    if (
+      best < 0 ||
+      (which === "max" ? value > values[best] : value < values[best])
+    )
+      best = i;
+  });
+  if (best < 0) throw new Error(tr(resultsMessages).noNodalValue);
+  return best;
+}
+
+/** The plotted field in element `e` (model order) at its node `nodeId`. */
+export function valueAtElementNode(
+  field: PlottedField,
+  e: number,
+  element: Pick<Element, "id" | "nodeIds">,
+  nodeId: number,
+): number {
+  const k = element.nodeIds.indexOf(nodeId);
+  if (k < 0) throw new Error(`element ${element.id} has no node ${nodeId}`);
+  return field.elementValues[field.offsets[e] + k];
+}
+
+/** The plotted field's min and max: over the nodes for a node field, over
+ *  the element nodes otherwise. Null when it has no value anywhere. */
+export function fieldRange(field: PlottedField): ResultRange | null {
+  const values = field.nodeValues ?? field.elementValues;
+  if (values.length === 0) return null;
+  let min = Infinity,
+    max = -Infinity;
+  for (const value of values) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  return { min, max };
 }
 
 // A contact field over the mesh nodes: the slave nodes' pressure or touching
@@ -315,6 +447,16 @@ function nodeContactField(
       field === "Contact pressure" ? contact.pressure[k] : contact.closed[k];
   });
   return values;
+}
+
+/** Whether `resultType` is given per element (a stress), so the plot averages
+ *  it at the nodes, rather than at the nodes by the solve. */
+export function isElementField(resultType: ResultType): boolean {
+  return (
+    resultType === "Von Mises stress" ||
+    isStressField(resultType) ||
+    isPlaneField(resultType)
+  );
 }
 
 // Whether the result carries `resultType`: a stress field only from a solve
@@ -347,9 +489,8 @@ export function resultTypesOf(
   );
 }
 
-// Min/max of the selected scalar field over the nodes that have a value.
-// Returns null when the field cannot be computed (e.g. Von Mises requested but
-// unavailable).
+// Min/max of the plotted field. Returns null when the field cannot be
+// computed (e.g. von Mises requested but unavailable).
 export function computeResultRange(
   result: SolverResult,
   resultType: ResultType,
@@ -357,18 +498,19 @@ export function computeResultRange(
   elements: Element[],
   properties: Property[],
   surface: ShellSurface,
+  averaging: ResultAveraging,
 ): ResultRange | null {
   if (nodes.length === 0) return null;
-  const values = nodalResultValues(
+  const field = plottedField(
     result,
     resultType,
     nodes,
     elements,
     properties,
     surface,
+    averaging,
   );
-  if (!values) return null;
-  return nodalRange(values);
+  return field && fieldRange(field);
 }
 
 export function resultFieldSymbol(resultType: ResultType): string {

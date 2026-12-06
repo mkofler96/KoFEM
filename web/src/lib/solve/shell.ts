@@ -121,7 +121,13 @@ export function buildShellEngineInputs(
     const vi = vid(nodeId, "surface load face");
     return [vertices[3 * vi], vertices[3 * vi + 1], vertices[3 * vi + 2]];
   };
-  const point_loads = shellPointLoads(loads, surfaceLoads, posOf, vid);
+  const point_loads = shellPointLoads(
+    loads,
+    surfaceLoads,
+    posOf,
+    vid,
+    elements.map((element) => element.nodeIds),
+  );
 
   return {
     mesh: { vertices, triangles, thicknesses, attributes },

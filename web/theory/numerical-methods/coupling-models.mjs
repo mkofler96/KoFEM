@@ -18,7 +18,10 @@
 //               coupled to a point at the face centre, which carries a
 //               transverse force or a torque.
 
-import { freshEngine } from "../../../examples/validation/lib/pipeline.mjs";
+import {
+  freshEngine,
+  nodalVonMises,
+} from "../../../examples/validation/lib/pipeline.mjs";
 import { rustFem } from "../../../examples/validation/lib/solver.mjs";
 import { APP_STEEL } from "../../../examples/validation/lib/recipe.mjs";
 import {
@@ -32,7 +35,6 @@ import {
   mapMixedResult,
 } from "../../src/lib/solve/coupled.ts";
 import { solveCoupledSolidInRust } from "../../src/lib/solve/amg.ts";
-import { nodeVonMisesField } from "../../src/lib/resultField.ts";
 
 export const KINDS = ["kinematic", "distributing"];
 export const MATERIAL = APP_STEEL;
@@ -145,7 +147,7 @@ const clamp = (ids) =>
 
 /**
  * Solve a store model through the worker's coupled solid path. The nodal
- * von Mises field is averaged as the app averages it for display.
+ * von Mises field is the one the app's default plot shows.
  */
 async function solve(model) {
   const fem = await rustFem();
@@ -162,8 +164,7 @@ async function solve(model) {
     () => {},
   );
   const result = mapMixedResult(model, inputs.model, raw);
-  const nodal = nodeVonMisesField(result, model.nodes, model.elements);
-  if (!nodal) throw new Error("the solve returned no von Mises stress");
+  const nodal = nodalVonMises({ id: "coupling model", result, ...model });
   return { ...result, nodalVonMises: nodal };
 }
 

@@ -123,6 +123,8 @@ pub enum FemError {
     NonFiniteStress { triangle: usize, value: f64 },
     #[error("displacement vector has {len} entries, but the model has {count} degrees of freedom")]
     DisplacementLength { len: usize, count: usize },
+    #[error("{len} stress values are not whole tensors of six")]
+    StressTensorLength { len: usize },
     #[error("multigrid setup input is invalid: {reason}")]
     AmgInput { reason: &'static str },
     #[error(
@@ -136,6 +138,8 @@ pub enum FemError {
     StatisticsInput { reason: String },
     #[error("mesh statistics: {reason}")]
     MeshStatisticsInput { reason: String },
+    #[error("shell edge load: {reason}")]
+    ShellEdgeLoad { reason: String },
     #[error("safety factor: {reason}")]
     SafetyFactorInput { reason: String },
     #[error("coupling {coupling}: {reason}")]
