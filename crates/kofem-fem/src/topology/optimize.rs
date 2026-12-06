@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The SIMP optimization loop, `min_compliance` or `min_volume`, optionally
-//! stress-constrained. Port of the C++ engine's `topology_optimize.cpp`.
+//! stress-constrained.
 //!
 //! One iteration:
 //! 1. SIMP-penalized solve → compliance c and dc/dρ;
@@ -99,12 +99,14 @@ pub struct SimpSettings {
     pub objective: Objective,
     /// `min_compliance`: the target `Σρ_e·V_e` / `ΣV_e`, in (0, 1].
     pub volume_fraction: f64,
-    /// `min_volume`: `c_allow` (> 0); 0 means none, allowed only with a stress limit.
-    pub compliance_limit: f64,
+    /// `min_volume`: `c_allow` (> 0); `None` only together with a stress
+    /// limit. `min_compliance` has no compliance row and takes `None`.
+    pub compliance_limit: Option<f64>,
     /// SIMP penalty p.
     pub penalty: f64,
-    /// `r_min` in model length units; ≤ 0 → 1.5 mean element sizes.
-    pub filter_radius: f64,
+    /// `r_min` in model length units (> 0); `None` takes 1.5 mean element
+    /// sizes ([`default_filter_radius`]).
+    pub filter_radius: Option<f64>,
     pub move_limit: f64,
     pub max_iterations: usize,
     /// Convergence on max|Δρ|.
@@ -128,9 +130,9 @@ impl Default for SimpSettings {
         Self {
             objective: Objective::MinCompliance,
             volume_fraction: 0.5,
-            compliance_limit: 0.0,
+            compliance_limit: None,
             penalty: 3.0,
-            filter_radius: 0.0,
+            filter_radius: None,
             move_limit: 0.2,
             max_iterations: 100,
             tolerance: 0.01,
@@ -245,7 +247,8 @@ pub struct SimpOptimizer<M: DesignModel = SimpModel> {
     next_design: Option<Vec<f64>>,
     total_volume: f64,
     volume_cap: f64,
-    has_compliance_limit: bool,
+    /// `c_allow` of a `min_volume` run that has one.
+    compliance_limit: Option<f64>,
     stress_excluded: Vec<bool>,
     /// Adaptive normalization `c_k` (Le et al. eq. 17); unset before the first.
     stress_norm: Option<f64>,
@@ -271,7 +274,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
     /// volume fraction, or no design variables.
     #[allow(
         clippy::too_many_lines,
-        reason = "the setting checks of the C++ loop, one after the other"
+        reason = "the setting checks, one after the other"
     )]
     pub fn new(mut model: M, settings: &SimpSettings) -> Result<Self, FemError> {
         let settings = settings.clone();
@@ -284,15 +287,22 @@ impl<M: DesignModel> SimpOptimizer<M> {
                 settings.volume_fraction
             )));
         }
-        let has_compliance_limit = min_volume && settings.compliance_limit > 0.0;
-        if min_volume
-            && (!settings.compliance_limit.is_finite()
-                || settings.compliance_limit < 0.0
-                || (settings.compliance_limit == 0.0 && settings.stress.is_none()))
-        {
+        let compliance_limit = settings.compliance_limit;
+        if let Some(limit) = compliance_limit {
+            if !min_volume {
+                return Err(topology_error(
+                    "the min_compliance objective takes no compliance limit — it minimizes \
+                     compliance; a limit bounds the min_volume objective",
+                ));
+            }
+            if !(limit.is_finite() && limit > 0.0) {
+                return Err(topology_error(format!(
+                    "the compliance limit must be finite and positive, got {limit}"
+                )));
+            }
+        } else if min_volume && settings.stress.is_none() {
             return Err(topology_error(
-                "the min_volume objective needs a finite, positive compliance limit (or none \
-                 together with a stress limit)",
+                "the min_volume objective needs a compliance limit, a stress limit, or both",
             ));
         }
         if !(settings.rho_min >= 0.0 && settings.rho_min < 1.0) {
@@ -310,8 +320,13 @@ impl<M: DesignModel> SimpOptimizer<M> {
                 "the SIMP penalty must be finite and positive",
             ));
         }
-        if !settings.filter_radius.is_finite() {
-            return Err(topology_error("the filter radius must be finite"));
+        if let Some(radius) = settings.filter_radius {
+            if !positive(radius) {
+                return Err(topology_error(format!(
+                    "the filter radius must be finite and positive, got {radius}; leave it \
+                     unset for 1.5 mean element sizes"
+                )));
+            }
         }
         if !positive(settings.move_limit) {
             return Err(topology_error("the move limit must be finite and positive"));
@@ -413,10 +428,9 @@ impl<M: DesignModel> SimpOptimizer<M> {
             )));
         }
 
-        let filter_radius = if settings.filter_radius > 0.0 {
-            settings.filter_radius
-        } else {
-            default_filter_radius(volumes)?
+        let filter_radius = match settings.filter_radius {
+            Some(radius) => radius,
+            None => default_filter_radius(volumes)?,
         };
         let filter = DensityFilter::new(model.centroids(), filter_radius)?;
 
@@ -436,7 +450,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
         let design: Vec<f64> = active.iter().map(|&element| xfull[element]).collect();
         let rows = constraint_count(
             settings.objective,
-            has_compliance_limit,
+            compliance_limit.is_some(),
             settings.stress.is_some(),
         )?;
         let mma = Mma::new(
@@ -459,7 +473,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
             xfull,
             total_volume,
             volume_cap,
-            has_compliance_limit,
+            compliance_limit,
             stress_excluded,
             stress_norm: None,
             lowest_stress: None,
@@ -549,7 +563,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
     /// by the cap.
     #[allow(
         clippy::too_many_lines,
-        reason = "one iteration of the C++ loop, kept whole so the two stay comparable"
+        reason = "one iteration, kept whole so its stages read in order"
     )]
     pub fn step(&mut self) -> Result<StepReport, FemError> {
         if self.finished {
@@ -578,15 +592,13 @@ impl<M: DesignModel> SimpOptimizer<M> {
         });
         // Compliance falls with every ρ_e, so full material (iteration 1 of
         // min_volume) is the least any design reaches.
-        if self.has_compliance_limit
-            && iteration == 1
-            && compliance > settings.compliance_limit * (1.0 + 1e-9)
-        {
-            return Err(topology_error(format!(
-                "compliance limit {} is infeasible — even the full-material design has \
-                 compliance {compliance}; raise the limit above that value",
-                settings.compliance_limit
-            )));
+        if let Some(limit) = self.compliance_limit {
+            if iteration == 1 && compliance > limit * (1.0 + 1e-9) {
+                return Err(topology_error(format!(
+                    "compliance limit {limit} is infeasible — even the full-material design \
+                     has compliance {compliance}; raise the limit above that value"
+                )));
+            }
         }
 
         // (1b) The relaxed stress, its aggregate and the adjoint sensitivity.
@@ -670,11 +682,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
             dcompliance: &dcompliance,
             dvolume: stress_state.as_ref().map(|_| dvolume.as_slice()),
             volume_cap: self.volume_cap,
-            compliance_limit: if self.has_compliance_limit {
-                settings.compliance_limit
-            } else {
-                0.0
-            },
+            compliance_limit: self.compliance_limit,
             compliance_scale,
             stress: stress_measure.map(|measure| (measure, dstress.as_slice())),
         })?;
@@ -709,8 +717,9 @@ impl<M: DesignModel> SimpOptimizer<M> {
         self.displacements = evaluation.displacements;
 
         // A constrained design converges only once it honours its limits.
-        let compliance_ok = !self.has_compliance_limit
-            || compliance <= settings.compliance_limit * (1.0 + COMPLIANCE_LIMIT_SLACK);
+        let compliance_ok = self
+            .compliance_limit
+            .is_none_or(|limit| compliance <= limit * (1.0 + COMPLIANCE_LIMIT_SLACK));
         let stress_ok = match (&settings.stress, max_stress) {
             (Some(stress), Some(peak)) => peak <= stress.limit * (1.0 + STRESS_LIMIT_SLACK),
             _ => true,
@@ -738,19 +747,23 @@ impl<M: DesignModel> SimpOptimizer<M> {
             let Some(best) = self.best_feasible.take() else {
                 return Err(self.stress_infeasible(iteration));
             };
-            let note = if let Some(peak) = max_stress {
-                format!(
+            let note = match (max_stress, self.compliance_limit) {
+                (Some(peak), _) => format!(
                     "hit max_iterations on a design above its limits (c={compliance}, \
                      vol={volume:.4}, max stress={peak}); returning the last design that met \
                      them (it {})",
                     best.iteration
-                )
-            } else {
-                format!(
-                    "hit max_iterations with c={compliance} above c_allow={}; returning the \
-                     last design that met the limit (it {})",
-                    settings.compliance_limit, best.iteration
-                )
+                ),
+                (None, Some(limit)) => format!(
+                    "hit max_iterations with c={compliance} above c_allow={limit}; returning \
+                     the last design that met the limit (it {})",
+                    best.iteration
+                ),
+                (None, None) => format!(
+                    "hit max_iterations on a design above its limits (c={compliance}, \
+                     vol={volume:.4}); returning the last design that met them (it {})",
+                    best.iteration
+                ),
             };
             self.rho = best.rho;
             self.displacements = best.displacements;

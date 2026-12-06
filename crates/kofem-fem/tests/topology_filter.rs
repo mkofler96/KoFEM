@@ -3,8 +3,7 @@
 
 //! The radius-r_min cone filter (Andreassen et al. 2011, their H and Hs):
 //! the neighbour weights against a brute-force reference, the sensitivity
-//! filter, the density filter and its chain rule — ported from the C++
-//! engine's `engine/tests/topology_filter_validation.cpp`.
+//! filter, the density filter and its chain rule.
 
 #![allow(
     clippy::cast_precision_loss,

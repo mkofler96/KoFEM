@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Surface-to-point couplings as master–slave DOF equations, ported from the
-//! engine's `coupling_constraints.cpp`.
+//! Surface-to-point couplings as master–slave DOF equations.
 //!
 //! DOFs are numbered 6·node + component, components 0..2 the translations and
 //! 3..5 the rotations. A coupling ties a reference node to a set of other
@@ -212,7 +211,13 @@ impl CouplingConstraints {
                 "a kinematic coupling needs at least one coupled node".into(),
             ));
         }
-        if dof_mask & ALL_DOFS == 0 {
+        if dof_mask & !ALL_DOFS != 0 {
+            return Err(fail(format!(
+                "the kinematic coupling's DOF mask {dof_mask:#x} sets a bit outside bits 0..5 \
+                 (u, v, w, θx, θy, θz)"
+            )));
+        }
+        if dof_mask == 0 {
             return Err(fail("the kinematic coupling ties no DOF at all".into()));
         }
         let reference = coupling.reference;

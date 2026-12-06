@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Element stress recovery. Von Mises is read at the element centre — the
-//! point where the MFEM engine's `compute_von_mises` evaluates it (the
-//! one-point rule). The strain of a linear tet is constant, so its centre value
+//! Element stress recovery. Von Mises is read at the element centre, the
+//! point of the one-point rule. The strain of a linear tet is constant, so its centre value
 //! is the whole field; a quadratic tet's strain is linear, and a hex's varies,
 //! and both are sampled at the centre as well. The stress tensor is also
 //! recovered at each element's corners, where a quadratic element's own field

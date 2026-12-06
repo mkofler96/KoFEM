@@ -79,7 +79,7 @@ fn main() {
     let settings = CgSettings {
         relative_tolerance: 1e-6,
         max_iterations: 50_000,
-        // SWEEP_STOP=residual stops on ‖f − K·u‖/‖f‖ instead of MFEM's rule.
+        // SWEEP_STOP=residual stops on ‖f − K·u‖/‖f‖ instead of the preconditioned norm.
         stopping: match std::env::var(SWEEP_STOP).as_deref() {
             Ok("residual") => StoppingRule::ResidualNorm,
             Ok("preconditioned") | Err(_) => StoppingRule::PreconditionedNorm,

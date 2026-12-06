@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Coupled solid-shell payload builder for the engine's coupled assembler
-// (solve_coupled) and its coupled topology optimizer: a hand-mixed CTRIA3 +
+// Coupled solid-shell payload builder for the mixed solve (coupledRust.ts)
+// and the coupled topology optimizer: a hand-mixed CTRIA3 +
 // CTETRA model, or an all-solid model carrying a surface-to-point coupling. The
 // auto-shell path (autoShell.ts) feeds the same assembler and reuses the
 // coupling/BC packing here.
@@ -58,7 +58,7 @@ export type SolveLog = (line: string) => void;
 // what restores displacement continuity across the shell/solid seam.
 export const SHELL_SOLID_MPC_RELAXATION = 1.0;
 
-// The coupling set as solve_coupled takes it (CSR arrays + per-coupling codes).
+// The coupling set as the coupled solve takes it (CSR arrays + per-coupling codes).
 export interface EngineCoupling {
   ref: Int32Array;
   offsets: Int32Array;
@@ -69,7 +69,7 @@ export interface EngineCoupling {
   relaxation: number;
 }
 
-// The essential BCs and loads as solve_coupled takes them (DOF = 6·pool+dof).
+// The essential BCs and loads as the coupled solve takes them (DOF = 6·pool+dof).
 export interface EngineCoupledBcs {
   fixed_dofs: Int32Array;
   prescribed_dofs: Int32Array;
@@ -172,7 +172,7 @@ export function reportTieCouplings(
 }
 
 // Per-facet shell thickness from each CTRIA3 element's PSHELL property, in shell
-// element order (matching the triangles handed to solve_coupled).
+// element order (matching the triangles handed to the coupled solve).
 export function resolveMixedThicknesses(
   shellElements: Element[],
   properties: Property[],
@@ -197,7 +197,7 @@ export function resolveMixedThicknesses(
 // The mesh/coupling/BC/material payload the coupled solid-shell assembler takes,
 // built from a store model — shared by the coupled SOLVE and the coupled
 // topology optimizer (KOF-237), so both feed the assembler the identical model.
-// The engine consumes design elements as solid tets first (in `solidElements`
+// The solve takes design elements as solid tets first (in `solidElements`
 // order) then shell facets (in `shellElements` order), which is the same order
 // the density/von-Mises fields come back in.
 export interface CoupledEngineInputs {
@@ -354,9 +354,9 @@ export function buildCoupledEngineInputs(
     (pi) => isRefPoint(pi) || isBeam(pi),
   );
   // A clamped or driven shell node that also sits within coupling range of the
-  // solid would be both constrained and a distributing-coupling dependent — the
-  // engine refuses that (#377/KOF-210). The BC wins; drop the coupling on those
-  // nodes.
+  // solid would be both constrained and a distributing-coupling dependent:
+  // two constraints on one DOF, which the solve refuses (#377/KOF-210). The BC
+  // wins; drop the coupling on those nodes.
   const couplingPoolOf = (nodeId: number, context: string) => {
     const pi = model.poolOfVertex.get(vid(nodeId, context));
     if (pi === undefined)
@@ -541,7 +541,8 @@ export function mapMixedResult(
 
 // The stress tensors of a mixed solve in element order, surface by surface:
 // solid tets and shell facets interleaved as mapMixedResult interleaves their
-// von Mises. Apart from it because the stored C++ results carry no tensors.
+// von Mises. Apart from it because the stored reference results
+// (web/tests/fixtures/engine-solves) carry no tensors.
 export function mapMixedStress(
   payload: Pick<VolumeModelData, "elements">,
   result: { stress_tets: Float64Array; stress_tris: ElementStress },

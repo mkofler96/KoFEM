@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Level-set topology optimization (minimum compliance, solid design domain).
-//! Port of the C++ engine's `topology_levelset.cpp`, step for step.
 //!
 //! The design is a nodal level-set function φ ∈ [−1, 1] (φ > 0 material,
 //! φ < 0 void, φ = 0 the boundary), updated with the reaction–diffusion
@@ -49,17 +48,17 @@ use super::optimize::{HistoryEntry, StepReport};
 use super::simp::{simp_scale, SimpModel};
 use super::{check_sensitivity, topology_error};
 
-/// The settings of one run; [`LevelSetSettings::default`] holds the engine's
+/// The settings of one run; [`LevelSetSettings::default`] holds the
 /// defaults.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LevelSetSettings {
     /// The target `Σρ_e·V_e` / `ΣV_e`, in (0, 1].
     pub volume_fraction: f64,
     /// Regularization length ℓ in model length units, τ = ℓ²: members and
-    /// boundary curvature finer than about ℓ diffuse away. ≤ 0 takes the mean
-    /// element size. Keep it near the element size: at SIMP's 1.5–3× filter
-    /// radii the diffusion erases the thin diagonals of an MBB truss.
-    pub regularization_length: f64,
+    /// boundary curvature finer than about ℓ diffuse away. `None` takes the
+    /// mean element size. Keep it near the element size: at SIMP's 1.5–3×
+    /// filter radii the diffusion erases the thin diagonals of an MBB truss.
+    pub regularization_length: Option<f64>,
     /// Pseudo-time step of the update. The converged design does not depend
     /// on it; it sets how far φ moves per iteration.
     pub time_step: f64,
@@ -82,7 +81,7 @@ impl Default for LevelSetSettings {
     fn default() -> Self {
         Self {
             volume_fraction: 0.5,
-            regularization_length: 0.0,
+            regularization_length: None,
             time_step: 0.5,
             volume_step: 0.03,
             max_iterations: 100,
@@ -177,7 +176,7 @@ fn corner_fraction(vertex: usize, phi: [f64; 4]) -> f64 {
 }
 
 /// Kuhn split of a hexahedron into six tets around its 0–6 diagonal, in
-/// CHEXA / MFEM vertex order. Every tet has a sixth of the reference volume.
+/// CHEXA vertex order. Every tet has a sixth of the reference volume.
 const KUHN_TETS: [[usize; 4]; 6] = [
     [0, 1, 2, 6],
     [0, 1, 5, 6],
@@ -337,10 +336,9 @@ impl LevelSetOptimizer {
             )));
         }
 
-        optimizer.regularization_length = if optimizer.settings.regularization_length > 0.0 {
-            optimizer.settings.regularization_length
-        } else {
-            mean_element_size(&optimizer.volumes)?
+        optimizer.regularization_length = match optimizer.settings.regularization_length {
+            Some(length) => length,
+            None => mean_element_size(&optimizer.volumes)?,
         };
         let tau = optimizer.regularization_length.powi(2);
         let (mass, operator) =
@@ -385,7 +383,7 @@ impl LevelSetOptimizer {
     /// The run has finished, a solve fails, or the load does no work.
     #[allow(
         clippy::too_many_lines,
-        reason = "the four stages of one C++ iteration, kept in their order"
+        reason = "the four stages of one iteration, kept in their order"
     )]
     pub fn step(&mut self) -> Result<StepReport, FemError> {
         if self.finished {
@@ -589,8 +587,13 @@ fn check_settings(settings: &LevelSetSettings) -> Result<(), FemError> {
             settings.volume_fraction
         )));
     }
-    if !settings.regularization_length.is_finite() {
-        return Err(topology_error("the regularization length must be finite"));
+    if let Some(length) = settings.regularization_length {
+        if !positive(length) {
+            return Err(topology_error(format!(
+                "the regularization length must be finite and positive, got {length}; leave \
+                 it unset for the mean element size"
+            )));
+        }
     }
     if !positive(settings.time_step) {
         return Err(topology_error("the time step must be finite and positive"));

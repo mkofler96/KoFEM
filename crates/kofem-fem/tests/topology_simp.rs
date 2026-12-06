@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The SIMP core: the per-element stiffness cache, the penalized solve, the
-//! compliance and its self-adjoint sensitivity — ported from the C++ engine's
-//! `engine/tests/topology_simp_validation.cpp`.
+//! compliance and its self-adjoint sensitivity.
 
 #![allow(
     clippy::expect_used,
@@ -182,7 +181,7 @@ fn mixed_cantilever() -> (TetMesh, Vec<u32>, Vec<f64>) {
                     )
                 };
                 if ix < nx / 2 {
-                    // MFEM / CHEXA order: bottom face counter-clockwise, then top.
+                    // CHEXA order: bottom face counter-clockwise, then top.
                     hexes.extend([0, 1, 3, 2, 4, 5, 7, 6].map(corner));
                 } else {
                     for tet in [

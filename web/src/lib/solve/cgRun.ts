@@ -5,8 +5,7 @@
 // (crates/kofem-wasm SolveRun) to convergence: log progress, hand control back
 // to the worker's event loop now and then, and when the iteration budget runs
 // out either ask the user to continue (residual still falling) or fail
-// (stalled) — the continuation policy of the former C++ solvers. Shared by
-// the solid (AMG) and shell solves.
+// (stalled). Shared by the solid (AMG) and shell solves.
 
 import type { CgLimitProgress } from "./contracts.js";
 import { tr } from "../../i18n/useLocale.js";
@@ -53,7 +52,10 @@ export async function iterateToConvergence(
     throw new Error(
       `The CG iteration limit must be a positive integer, got ${initialBudget}`,
     );
-  // The C++ engine's window: half the first budget, between 2 and 100.
+  // The stagnation window: the residual must have fallen over the last half
+  // of the first budget, at least 2 and at most 100 iterations, to count as
+  // still descending; a shorter one mistakes CG's non-monotone residual for a
+  // stall.
   const window = Math.min(100, Math.max(2, Math.floor(initialBudget / 2)));
   let limit = initialBudget;
   let budget = initialBudget;

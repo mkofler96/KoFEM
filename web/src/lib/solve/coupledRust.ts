@@ -5,19 +5,18 @@
 // (crates/kofem-wasm MixedModel, KOF-308): linear tets and Kirchhoff shell
 // facets over one node pool, joined by the coupling set the shell
 // idealisation and the user's surface-to-point couplings produce. It reads
-// exactly the arguments the C++ engine's solve_coupled reads — { mesh,
-// coupling, bcs, matJson }, built by buildCoupledEngineInputs or
-// prepareAutoCoupledSolve — and returns the same result layout, so both
-// solvers see one contract and the C++ entry stays the test oracle
-// (web/tests/integration/coupled-rust.test.mjs).
+// the arguments { mesh, coupling, bcs, matJson } built by
+// buildCoupledEngineInputs or prepareAutoCoupledSolve. The tests compare its
+// results with the stored results of the same arguments
+// (web/tests/fixtures/engine-solves, web/tests/integration/coupled-rust.test.mjs).
 //
-// Arguments, as engine/cpp/solve_coupled.cpp reads them:
+// Arguments:
 //   mesh      { vertices, tets, triangles, thicknesses?, attributes?,
 //               shell_attributes?, beams? } — 0-based pool indices; thicknesses
 //               one per triangle; attributes / shell_attributes 1-based
 //               material indices per tet / per triangle; beams the beam
-//               elements in place of shell facets (KOF-550, Rust only: the C++
-//               engine had no beams), as MixedModel.addBeams takes them
+//               elements in place of shell facets (KOF-550), as
+//               MixedModel.addBeams takes them
 //   coupling  { ref, offsets, solid, mpc, dof_mask, weights?, relaxation }
 //   bcs       { fixed_dofs, prescribed_dofs, prescribed_vals, load_dofs,
 //               load_vals } — DOF = 6·pool node + component (u, v, w, θx, θy, θz)
@@ -37,14 +36,15 @@ import {
 } from "./reactions.js";
 import { release } from "./rustFailure.js";
 
-// The C++ coupled solve's stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10
-// (CoupledInput::cg_rel_tol).
+// The stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10, as for the pure-shell
+// solve (shellRust.ts).
 const RELATIVE_TOLERANCE = 1e-10;
-// Progress is logged every this many iterations, as the C++ solve does.
+// Progress is logged every this many iterations.
 const LOG_EVERY = 100;
 
-// The preconditioners the Rust mixed solve offers: IC(0) is the C++ coupled
-// solve's choice (symmetric Gauss–Seidel if it cannot factor).
+// The preconditioners the Rust mixed solve offers. IC(0) runs unless AMG is
+// chosen and covers the model; it falls back to symmetric Gauss–Seidel when
+// no diagonal shift lets it factor.
 export type MixedPreconditionerName =
   "amg" | "incomplete-cholesky" | "gauss-seidel";
 
@@ -95,9 +95,9 @@ function requireNumber(value: unknown, what: string): number {
 }
 
 // One domain's materials as (E, ν) pairs plus a 0-based material per element,
-// from a material object or array and its 1-based attributes — the contract
-// of solve_coupled's `mat.solid` / `mesh.attributes` and read_shell_materials'
-// `mat.shell` / `mesh.shell_attributes`. Several materials need attributes:
+// from a material object or array and its 1-based attributes: `mat.solid`
+// with `mesh.attributes`, `mat.shell` with `mesh.shell_attributes`. Several
+// materials need attributes:
 // there is no default material for an element that names none.
 function readDomainMaterials(
   material: unknown,
@@ -203,7 +203,7 @@ function readBcs(bcs: EngineCoupledBcs, dofCount: number) {
   return { fixedDofs, fixedValues, forces };
 }
 
-// A mixed model read from solve_coupled's arguments, not yet assembled,
+// A mixed model read from the arguments, not yet assembled,
 // with its couplings, supports and dense load vector (6 per vertex).
 export interface MixedModelInputs {
   model: MixedModel;
@@ -215,7 +215,7 @@ export interface MixedModelInputs {
   shell: { count: number };
 }
 
-// Read solve_coupled's arguments into a Rust mixed model and its couplings.
+// Read the arguments into a Rust mixed model and its couplings.
 // The caller frees both.
 export function createMixedModel(
   fem: MixedFemModule,
@@ -304,7 +304,7 @@ export function createMixedModel(
       requireIndices(coupling.solid, "coupling.solid", nodeCount),
       coupling.mpc,
       Uint32Array.from(coupling.dof_mask),
-      // Weights are optional in the coupling set; empty means equal weights, as for solve_coupled.
+      // Weights are optional in the coupling set; empty means equal weights.
       coupling.weights ?? new Float64Array(0),
       requireNumber(coupling.relaxation, "coupling.relaxation"),
     );
@@ -367,7 +367,7 @@ export async function solveCoupledInRust(
         run,
         {
           // cgIterationLimit is optional in the solve message; absent means
-          // the solver's own budget, as for the C++ coupled solve.
+          // the default budget.
           initialBudget:
             iterationLimit === undefined
               ? defaultShellIterationLimit(model.dofCount)

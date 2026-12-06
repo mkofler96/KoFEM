@@ -8,29 +8,27 @@
 //! For a constant traction t on a flat triangle of area A that is exactly
 //! t·A/3 per corner of a 3-node (linear) face. On a 6-node (quadratic) face
 //! the corner shape functions integrate to zero and each mid-edge function to
-//! A/3, so the corners get nothing and each edge node t·A/3 — what MFEM's
-//! boundary integrator gives on order-2 faces.
+//! A/3, so the corners get nothing and each edge node t·A/3.
 //!
 //! A quadrilateral is the bilinear patch through its four corners, and need
 //! not be flat. Its 4 (bilinear) or 9 (biquadratic) shape functions are
-//! integrated with the rule MFEM's `VectorBoundaryLFIntegrator` uses, the
-//! tensor Gauss–Legendre rule of order 2·order (2² or 3² points), with the
+//! integrated with the tensor Gauss–Legendre rule of order 2·order (as
+//! `VectorBoundaryLFIntegrator` does, see `../NOTICE.md`) (2² or 3² points), with the
 //! pressure along the local normal at each point. On a flat parallelogram that
 //! gives A/4 per corner, or A/36 per corner, A/9 per edge node and 4A/9 at
 //! the centre.
 //!
-//! The semantics follow the MFEM engine's `apply_surface_loads`
-//! (`engine/cpp/fem_bc_io.cpp`), so both solvers load a model identically:
+//! The semantics:
 //!
 //! * a selected face matches a boundary face by its (sorted) vertex triple or
 //!   quadruple, and duplicates count once;
 //! * a load with any selected face that matches no boundary face is refused
-//!   (KOF-411): MFEM skipped such faces, which spread a total force over a
-//!   smaller area than the user picked;
+//!   (KOF-411): skipping it would spread a total force over a smaller area
+//!   than the user picked;
 //! * pressure p acts as the traction −p·n with n the outward unit normal;
 //! * a total force F is spread as the uniform traction F / A over the matched
-//!   area A, which must be positive (a quadrilateral's area integrated, as in
-//!   MFEM, with the order-4 rule: 3² points);
+//!   area A, which must be positive (a quadrilateral's area integrated with
+//!   the order-4 rule: 3² points);
 //! * overlapping loads simply add up.
 
 use std::collections::BTreeMap;
@@ -310,7 +308,7 @@ impl BoundaryFaces {
     }
 
     /// Area of boundary quadrilateral `index`, integrated with the 3²-point
-    /// rule MFEM uses for a force load's area.
+    /// rule, exact for the area of a bilinear patch.
     fn quad_area(&self, mesh: &TetMesh, index: usize) -> f64 {
         let patch = QuadPatch::new(mesh, &self.quads[index]);
         square_rule(3)

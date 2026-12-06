@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The Method of Moving Asymptotes on problems with known optima — ported
-//! from the C++ engine's `engine/tests/topology_mma_validation.cpp`.
+//! The Method of Moving Asymptotes on problems with known optima.
 
 #![allow(
     clippy::expect_used,

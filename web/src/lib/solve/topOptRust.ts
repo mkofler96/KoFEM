@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Topology optimization through the Rust module
-// (crates/kofem-fem/src/topology, ADR-0002). SIMP runs on all three design
-// domains: all-solid models (the engine's optimize_topology, multigrid CG),
-// pure shells and coupled shell/solid models (optimize_topology_shell and
-// optimize_topology_coupled, IC(0) CG). The reaction–diffusion level-set
-// method runs on all-solid models (optimize_topology with method
-// "level_set", KOF-358). Both go step for step as the engine. The optimizer
-// runs one iteration per TopologyRun.step(), so the "[topopt] it N: …"
-// progress lines and the live density stream (KOF-240) come from here with
-// the same wording and cadence as from the engine.
+// (crates/kofem-fem/src/topology, ADR-0002; the method and its settings are
+// in the Theory Guide, /theory/optimization/simp/). SIMP runs on all three
+// design domains: all-solid models (multigrid CG), pure shells and coupled
+// shell/solid models (IC(0) CG). The reaction–diffusion level-set method runs
+// on all-solid models (method "level_set", KOF-358). The optimizer runs one
+// iteration per TopologyRun.step(), so the "[topopt] it N: …" progress lines
+// and the live density stream (KOF-240) come from here, iteration by
+// iteration. The tests compare both methods with stored results
+// (web/tests/integration/topopt-rust.test.mjs).
 //
 // The model reaches Rust through the same helpers as the Rust static solves
-// (createRustSolidModel, createShellModel, createMixedModel), and the settings keep
-// the TopOptSettings wire contract and the engine's defaults.
+// (createRustSolidModel, createShellModel, createMixedModel), and the settings
+// keep the TopOptSettings wire contract and its defaults.
 
 import type { TopOptHistoryEntry, TopOptSettings } from "./contracts.js";
 import type {
@@ -57,13 +57,17 @@ export interface CoupledTopologyFemModule extends MixedFemModule {
   TopologyRun: typeof TopologyRun;
 }
 
-// The engine's shell SIMP solves stop at ‖f − K·u‖/‖f‖ ≤ 1e-5
-// (ShellTopOptConfig::cg_rtol): as void regions form, a thin-wall system's
-// conditioning worsens until a tighter target runs the CG budget out
-// mid-run (KOF-245); the sensitivities stay accurate to about this.
+// The shell SIMP solves stop at ‖f − K·u‖/‖f‖ ≤ 1e-5: as void regions form,
+// a thin-wall system's conditioning worsens until a tighter target runs the
+// CG budget out mid-run (KOF-245); the sensitivities stay accurate to about
+// this.
 const SHELL_CG_TOLERANCE = 1e-5;
 
-// The engine's defaults for the optional settings (topology_simp.cpp).
+// The defaults for the optional settings, ADR-0002's choices: the SIMP
+// penalty p = 3 and move limit 0.2 of Sigmund's 99-line code (Struct.
+// Multidisc. Optim. 21, 2001, https://www.topopt.mek.dtu.dk/apps-and-software),
+// and P = 8 (P-norm) or 40 (KS) for the stress aggregate
+// (/theory/optimization/constraints-and-convergence/).
 const DEFAULT_PENALTY = 3;
 const DEFAULT_MOVE_LIMIT = 0.2;
 const DEFAULT_STREAM_EVERY = 1;
@@ -76,7 +80,8 @@ const STRESS_RHO_MIN = 1e-3;
 const present = <T>(value: T | null | undefined): value is T =>
   value !== undefined && value !== null;
 
-// %g with `digits` significant digits, as the engine's log lines print them.
+// %g with `digits` significant digits, the number format of the log lines
+// (parseTopOptLogLine reads them back).
 function general(value: number, digits: number): string {
   return String(Number(value.toPrecision(digits)));
 }
@@ -87,8 +92,7 @@ function requirePositiveInteger(value: number, name: string): number {
   return value;
 }
 
-// The optimization method, with the engine's message for an unknown one.
-// SIMP is the default.
+// The optimization method; SIMP is the default.
 function methodOf(settings: TopOptSettings): "simp" | "level_set" {
   const { method } = settings;
   if (method === undefined || method === "simp") return "simp";
@@ -98,9 +102,9 @@ function methodOf(settings: TopOptSettings): "simp" | "level_set" {
   );
 }
 
-// The objective's bound, with the engine's messages for an unknown
-// objective and a missing bound. Shared by both methods, so a level-set run
-// is refused in the engine's order: objective, bound, then method rules.
+// The objective's bound, refusing an unknown objective and a missing bound.
+// Shared by both methods, so every run is refused in one order: objective,
+// bound, then method rules.
 function objectiveBound(settings: TopOptSettings): number | undefined {
   const { objective, constraints } = settings;
   if (objective !== "min_compliance" && objective !== "min_volume")
@@ -134,9 +138,8 @@ export interface TopOptRunResult {
   iterations: number;
 }
 
-// The level-set run's arguments from the wire settings, refused with the
-// engine's messages: the method takes minimum compliance only, without a
-// stress limit (topology_simp.cpp).
+// The level-set run's arguments from the wire settings: the method takes
+// minimum compliance only, without a stress limit.
 function levelSetArguments(settings: TopOptSettings): {
   volumeFraction: number;
   maxIterations: number;
@@ -174,7 +177,7 @@ function streamEveryOf(settings: TopOptSettings): number {
   );
 }
 
-// The second header line of a level-set run, as the engine prints it.
+// The second header line of a level-set run.
 function describeLevelSetUpdate(run: TopologyRun): string {
   const update = run.levelSetUpdate;
   if (update === undefined)
@@ -188,9 +191,14 @@ function describeLevelSetUpdate(run: TopologyRun): string {
   );
 }
 
-// Translate the wire settings into the Rust settings, with the engine's
-// rules and messages for missing or contradictory fields. Returns the
-// settings and the run header the engine logs.
+// The filter radius (SIMP) or regularization length (level set) as the Rust
+// run takes it: undefined asks for its size from the mesh.
+function lengthScale(settings: TopOptSettings): number | undefined {
+  return settings.filterRadius === "auto" ? undefined : settings.filterRadius;
+}
+
+// Translate the wire settings into the Rust settings, refusing missing or
+// contradictory fields. Returns the settings and the run header to log.
 function buildSettings(
   fem: { TopologySettings: typeof TopologySettings },
   settings: TopOptSettings,
@@ -227,7 +235,7 @@ function buildSettings(
     minVolume ? undefined : bound,
     minVolume ? bound : undefined,
     penalty,
-    settings.filterRadius,
+    lengthScale(settings),
     moveLimit,
     maxIterations,
     settings.tolerance,
@@ -271,7 +279,7 @@ function buildSettings(
   }
 }
 
-// The progress line the engine prints per iteration (parseTopOptLogLine).
+// The progress line of one iteration (parseTopOptLogLine reads it).
 function iterationLine(entry: TopOptHistoryEntry): string {
   const line = `[topopt] it ${entry.it}: c=${general(entry.compliance, 6)} vol=${entry.volume.toFixed(4)} change=${general(entry.max_change, 4)}`;
   return entry.stress === undefined || entry.max_stress === undefined
@@ -282,10 +290,10 @@ function iterationLine(entry: TopOptHistoryEntry): string {
 // Optimize an all-solid model of linear tetrahedra and hexahedra (one design
 // density per element, tets first, then hexes) in Rust, with SIMP or, for
 // method "level_set", the level-set method, which also returns φ per store
-// node. Ties are not applied to the design domain, as on the engine path.
+// node. Ties are not applied to the design domain (routeTopOpt refuses them).
 // `onDensity` receives the design every `streamEvery` iterations and always
 // on the last, whose field is the returned density. Throws on an ill-posed
-// problem, with the engine's message.
+// problem.
 export function optimizeSolidInRust(
   fem: TopologyFemModule,
   payload: TopOptPayload,
@@ -294,7 +302,8 @@ export function optimizeSolidInRust(
 ): TopOptRunResult {
   const { settings } = payload;
   const levelSet = methodOf(settings) === "level_set";
-  // Refuse the settings before the model is built, as the engine does.
+  // Refuse the settings before the model is built: a bad setting costs no
+  // assembly.
   const levelSetArgs = levelSet ? levelSetArguments(settings) : null;
   if (payload.elements.some((e) => e.type !== "CTETRA" && e.type !== "CHEXA"))
     throw new Error(
@@ -322,7 +331,7 @@ export function optimizeSolidInRust(
         fixedValues,
         forces,
         levelSetArgs.volumeFraction,
-        settings.filterRadius,
+        lengthScale(settings),
         levelSetArgs.maxIterations,
         settings.tolerance,
         levelSetArgs.streamEvery,
@@ -403,11 +412,9 @@ function describeLoop(
 }
 
 // Optimize the facets of a pure-shell model (one design density per facet)
-// with SIMP in Rust. Takes the payload the engine's solve_shell and
-// optimize_topology_shell read (buildShellEngineInputs), so the engine stays
-// the test oracle. Several shell materials keep their stiffness ratios.
-// Throws on an ill-posed problem, with the engine's message where it has
-// one.
+// with SIMP in Rust. Takes the shell solve's payload
+// (buildShellEngineInputs). Several shell materials keep their stiffness
+// ratios. Throws on an ill-posed problem.
 export function optimizeShellInRust(
   fem: ShellTopologyFemModule,
   inputs: { mesh: ShellMesh; matJson: string; bcsJson: string },
@@ -446,9 +453,9 @@ export function optimizeShellInRust(
 
 // Optimize a coupled model — tets and shell facets over one node pool,
 // joined by couplings that are not design variables — with SIMP in Rust
-// (one density per element, tets first, then facets). Takes the arguments
-// the engine's solve_coupled and optimize_topology_coupled read
-// (buildCoupledEngineInputs). Throws on an ill-posed problem.
+// (one density per element, tets first, then facets). Takes the coupled
+// solve's arguments (buildCoupledEngineInputs). Throws on an ill-posed
+// problem.
 export function optimizeCoupledInRust(
   fem: CoupledTopologyFemModule,
   args: CoupledEngineArgs,
@@ -529,7 +536,7 @@ function runToCompletion(
     }
   }
   // A capped run that fell back to its last feasible design drops the steps
-  // after it, as the engine's history does.
+  // after it, so the history ends on the design it returns.
   history.length = run.historyLength;
   const density = run.density;
   const levelSet = run.levelSet;

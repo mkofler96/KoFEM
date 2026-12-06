@@ -71,7 +71,7 @@ use kofem_fem::{
     widen_translations, AmgSettings, BoundaryFaces, CgSettings, CoupledReduction, Coupling,
     CouplingKind, ElementOrder, FemError, IcPreconditioner, Isotropic, PcgRun, PcgStatus,
     PreconditionerChoice, PreparedCoupled, PreparedIc, PreparedTied, ReactionSummary, ShellSurface,
-    StoppingRule, SurfaceLoadKind, TetMesh, TieReport, VertexTies, DOFS_PER_NODE,
+    StoppingRule, SurfaceLoadKind, TetMesh, TieReport, VertexTies, ALL_DOFS, DOFS_PER_NODE,
 };
 use kofem_fem::{
     corner_stress_tensors_thermal, count_as_f64, thermal_load, thermal_strains_at_centres,
@@ -165,7 +165,7 @@ fn parse_materials(materials: &[f64]) -> Result<Vec<Isotropic>, JsError> {
 /// quadratic elements. DOFs are numbered 3·node + component, with the
 /// vertices as the first `vertexCount` nodes; a quadratic model appends one
 /// node per edge, then one per hex face and one per hex centre. Elements are
-/// numbered tets first, then hexes, as in the MFEM engine.
+/// numbered tets first, then hexes.
 #[wasm_bindgen]
 pub struct ElasticModel {
     mesh: TetMesh,
@@ -177,12 +177,12 @@ pub struct ElasticModel {
 #[wasm_bindgen]
 impl ElasticModel {
     /// `vertices`: x,y,z per vertex. `tets`: four vertex indices per
-    /// tetrahedron, `hexes`: eight per hexahedron in MFEM / CHEXA order (the
+    /// tetrahedron, `hexes`: eight per hexahedron in CHEXA order (the
     /// bottom face, then the top face above it) — corners only, for either
     /// order; either may be empty. `material_of_element`: one index into
     /// `materials` per element, tets first; `materials` holds (E, ν) pairs.
     /// `order`: 1 (linear) or 2 (quadratic, with the extra nodes generated
-    /// here as in MFEM's order-2 space).
+    /// here).
     ///
     /// # Errors
     /// The first malformed array, index, element or material, or an order
@@ -299,7 +299,7 @@ impl ElasticModel {
     }
 
     /// Add the work-equivalent nodal forces of one surface load to `forces`
-    /// (3 per node), with the MFEM engine's semantics. `triangles` holds the
+    /// (3 per node), as `kofem_fem::surface` defines them. `triangles` holds the
     /// selected tet faces as vertex-index triples, `quadrilaterals` the
     /// selected hex faces as quadruples; `kind` is `"pressure"`
     /// (`values` = [p], positive pushing in), `"traction"` (force per area)
@@ -587,8 +587,8 @@ impl ElasticModel {
         })
     }
 
-    /// As `startSolve`, for a model with surface-to-point couplings (the
-    /// engine's `solve_coupled` on an all-solid model). Constraints and
+    /// As `startSolve`, for a model with surface-to-point couplings.
+    /// Constraints and
     /// forces use 6 DOFs per node (6·node + component, components 3..5 the
     /// rotations), over the vertices and then, on a quadratic model, the edge
     /// nodes: `forces` has one entry per such DOF, and a rotation is fixed,
@@ -806,9 +806,25 @@ impl ElasticModel {
     }
 }
 
+/// The DOF mask of kinematic coupling `index`: bits 0..5 are u, v, w, θx,
+/// θy, θz.
+///
+/// # Errors
+/// A mask with a bit outside 0..5.
+fn kinematic_dof_mask(index: usize, mask: u32) -> Result<u8, JsError> {
+    u8::try_from(mask)
+        .ok()
+        .filter(|mask| mask & !ALL_DOFS == 0)
+        .ok_or_else(|| {
+            JsError::new(&format!(
+                "coupling {index}: DOF mask {mask:#x} sets a bit outside bits 0..5 \
+                 (u, v, w, θx, θy, θz)"
+            ))
+        })
+}
+
 /// Couplings for `ElasticModel.startCoupledSolve` and
-/// `MixedModel.startSolve`, in the CSR layout of the engine's
-/// `solve_coupled`: coupling k ties vertex `reference[k]` to vertices
+/// `MixedModel.startSolve`, in CSR layout: coupling k ties vertex `reference[k]` to vertices
 /// `nodes[offsets[k]..offsets[k + 1]]`.
 #[wasm_bindgen]
 pub struct Couplings {
@@ -817,7 +833,7 @@ pub struct Couplings {
 
 #[wasm_bindgen]
 impl Couplings {
-    /// `kinds[k]`: the engine's `mpc` codes — 0 distributing (RBE3), 1 relaxed
+    /// `kinds[k]`: the coupling kind codes — 0 distributing (RBE3), 1 relaxed
     /// shell-to-solid MPC with rotation transfer `relaxation`, 2 kinematic
     /// (RBE2), 3 shell footprint, 4 distributing over a surface (RBE3 whose
     /// nodes the solve weights by their share of the picked faces' area);
@@ -870,7 +886,7 @@ impl Couplings {
                 0 => CouplingKind::Distributing,
                 1 => CouplingKind::RelaxedMpc { relaxation },
                 2 => CouplingKind::Kinematic {
-                    dof_mask: u8::try_from(dof_masks[index] & 0x3f).unwrap_or(0),
+                    dof_mask: kinematic_dof_mask(index, dof_masks[index])?,
                 },
                 3 => CouplingKind::ShellFootprint,
                 4 => CouplingKind::DistributingSurface,
@@ -1001,8 +1017,8 @@ impl SolveRun {
     }
 
     /// Whether the residual still fell over the last `window` iterations
-    /// (at most 100), i.e. whether more iterations are worth offering. The
-    /// MFEM engine's rule for its "continue solving?" prompt.
+    /// (at most 100), i.e. whether more iterations are worth offering: the
+    /// rule of the "continue solving?" prompt.
     #[wasm_bindgen(js_name = stillDescending)]
     #[must_use]
     pub fn still_descending(&self, window: usize) -> bool {
@@ -1135,9 +1151,9 @@ pub struct SolveOptions {
 
 #[wasm_bindgen]
 impl SolveOptions {
-    /// `preconditioner`: `"gauss-seidel"` (the MFEM engine's method) or
+    /// `preconditioner`: `"gauss-seidel"` (one symmetric sweep) or
     /// `"amg"` (smoothed-aggregation multigrid). `stopping`:
-    /// `"preconditioned"` (MFEM's rule, √((M⁻¹r, r)/(M⁻¹r₀, r₀)), whose
+    /// `"preconditioned"` (√((M⁻¹r, r)/(M⁻¹r₀, r₀)), whose
     /// meaning depends on the preconditioner) or `"residual"` (‖f − K·u‖ / ‖f‖).
     ///
     /// # Errors

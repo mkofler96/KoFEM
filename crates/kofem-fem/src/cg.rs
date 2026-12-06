@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2010-2024 Lawrence Livermore National Security, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later AND BSD-3-Clause
 
-//! Preconditioned conjugate gradients with the engine's MFEM stopping rule
-//! (`mfem::CGSolver`). [`solve_pcg`] uses one symmetric Gauss–Seidel sweep, as
-//! the engine does (`mfem::GSSmoother`), so iteration counts compare;
+//! Preconditioned conjugate gradients, stopping on the preconditioned residual
+//! norm √((M⁻¹r, r) / (M⁻¹r₀, r₀)) or on the force residual ‖f − K·u‖ / ‖f‖.
+//! [`solve_pcg`] preconditions with one symmetric Gauss–Seidel sweep;
 //! [`solve_pcg_with`] takes any [`Preconditioner`], such as multigrid.
 //!
 //! [`PcgRun`] is the same iteration as a resumable object: the caller advances
@@ -25,7 +25,7 @@ use crate::sparse::CsrMatrix;
 /// What `relative_tolerance` is measured against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoppingRule {
-    /// √((M⁻¹r, r) / (M⁻¹r₀, r₀)): MFEM's rule. Its meaning depends on the
+    /// √((M⁻¹r, r) / (M⁻¹r₀, r₀)), as `CGSolver::Mult` measures it. Its meaning depends on the
     /// preconditioner M, so the same tolerance is a different accuracy for
     /// Gauss–Seidel and for multigrid.
     PreconditionedNorm,
@@ -57,8 +57,8 @@ pub enum PcgStatus {
     Running,
 }
 
-/// Residuals kept for the "still descending?" test: the C++ engine's window
-/// is at most this long.
+/// Residuals kept for the "still descending?" test: the longest window it
+/// compares.
 const HISTORY: usize = 100;
 
 /// A conjugate-gradient solve in progress, from x = 0. Holds the iterate and
@@ -210,9 +210,8 @@ impl PcgRun {
     }
 
     /// Whether the residual is still falling over the last `window`
-    /// iterations, so that more iterations are worth offering. The test is the
-    /// C++ engine's (`CgContinuation::extend`): CG residuals oscillate, so the
-    /// geometric means of the two halves of the window are compared, and the
+    /// iterations, so that more iterations are worth offering. CG residuals
+    /// oscillate, so the geometric means of the two halves of the window are compared, and the
     /// latest value must also be below the first. A stalled solve is not
     /// offered more iterations. `window` is capped at 100.
     #[must_use]

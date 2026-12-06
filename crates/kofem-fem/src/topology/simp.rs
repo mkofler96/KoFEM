@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The per-iteration SIMP math: the penalized stiffness, its solve, and the
-//! compliance with its self-adjoint sensitivity. Port of the C++ engine's
-//! `topology_simp_core.cpp` (ADR-0002).
+//! compliance with its self-adjoint sensitivity (ADR-0002).
 //!
 //! Modified SIMP with a stiffness floor:
 //!
@@ -43,7 +42,7 @@ pub fn simp_scale_deriv(rho: f64, penalty: f64, emin_rel: f64) -> f64 {
 /// Preconditioner of the SIMP solves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SimpPreconditioner {
-    /// One symmetric Gauss–Seidel sweep, the C++ engine's choice.
+    /// One symmetric Gauss–Seidel sweep.
     GaussSeidel,
     /// Smoothed-aggregation multigrid with
     /// [`AmgSettings::topology_optimization`], its hierarchy reused across

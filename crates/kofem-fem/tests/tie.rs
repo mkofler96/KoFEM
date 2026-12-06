@@ -10,7 +10,7 @@
 //! than box A, so no node of B faces a node of A. B's facing nodes are tied to
 //! A's facing surface by node-to-surface projection weights.
 //!
-//! * Validation of the tie table: the C++ engine's checks and messages.
+//! * Validation of the tie table: each malformed table refused by name.
 //! * Patch test: under a prescribed end displacement and roller supports the
 //!   exact solution is linear in each box (the gap carries no strain), which
 //!   linear and quadratic tetrahedra and hexahedra reproduce exactly. A

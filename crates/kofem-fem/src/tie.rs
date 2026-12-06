@@ -31,9 +31,6 @@
 //! its support: a DOF cannot be both prescribed and dependent, and the
 //! support is the stronger statement. A master may itself be a slave of
 //! another tie; such chains are substituted out, and a cycle is refused.
-//!
-//! Ported from the C++ engine's tie path (PR #547: `tie_constraints.cpp` and
-//! `fe_node_ties` in `solve_mfem.cpp`), which it replaces.
 
 use std::collections::HashSet;
 

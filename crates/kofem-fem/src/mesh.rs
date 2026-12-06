@@ -17,8 +17,8 @@ pub enum ElementOrder {
     Linear,
     /// Lagrange elements of order 2: 10-node tetrahedra (corners and edge
     /// midpoints) and 27-node hexahedra (corners, edge midpoints, face centres
-    /// and the centre). The extra nodes are generated from the corner mesh, as
-    /// MFEM's order-2 H1 space does, so the caller still passes vertices only.
+    /// and the centre). The extra nodes are generated from the corner mesh, one
+    /// per distinct edge, face and cell, so the caller passes vertices only.
     Quadratic,
 }
 
@@ -49,7 +49,7 @@ pub const EDGES_OF_TET: [[usize; 2]; 6] = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3
 
 /// Local corner pairs of the twelve hex edges, in the order the mid-edge nodes
 /// of a 27-node element follow its eight corners. Corners are numbered as in
-/// MFEM and a Nastran CHEXA: the bottom face 0–3 counter-clockwise, then the
+/// a Nastran CHEXA: the bottom face 0–3 counter-clockwise, then the
 /// top face 4–7 above it.
 pub const EDGES_OF_HEX: [[usize; 2]; 12] = [
     [0, 1],
@@ -103,8 +103,8 @@ pub fn local_hex_edge(first: usize, second: usize) -> usize {
 /// validated on construction: every index is in range and every element has
 /// volume. (The name predates the hexahedra.)
 ///
-/// Elements are numbered tets first, then hexes — the order of the MFEM
-/// engine's `mesh.attributes` and of its per-element results. Nodes carry the
+/// Elements are numbered tets first, then hexes — the order of the
+/// per-element material indices and of the per-element results. Nodes carry the
 /// DOFs (3·node + component). The vertices come first, in input order; a
 /// quadratic mesh appends one node per distinct edge, then one per distinct
 /// hex face, then one per hex centre, so the first 3·`vertex_count` entries
@@ -163,7 +163,7 @@ impl TetMesh {
     }
 
     /// Build a linear mesh of tetrahedra and hexahedra: `hexes` as eight
-    /// vertex indices each, in MFEM / CHEXA order (the bottom face, then the
+    /// vertex indices each, in CHEXA order (the bottom face, then the
     /// top face above it), and `material_of_element` with one index into
     /// `materials` per element, tets first. Either element array may be
     /// empty. A hex may be mirrored (all its Jacobians negative), as a tet may
@@ -853,7 +853,8 @@ fn mean_point(points: &[[f64; 3]], corners: &[u32]) -> [f64; 3] {
 /// where its stress is recovered. Either sign is accepted (a mirrored hex is
 /// valid). Corners are not checked: a wedge written as a hex with a collapsed
 /// edge, or a hex with a slightly non-convex face, has a vanishing or turned
-/// Jacobian only there, and integrates (in MFEM too) like any other element.
+/// Jacobian only there, and its Gauss points, all inside, integrate it like any
+/// other element.
 fn hex_is_valid(corners: &[[f64; 3]; 8], order: ElementOrder) -> bool {
     let threshold = degenerate_volume(corners);
     let mut signs = [0_i8; 2];

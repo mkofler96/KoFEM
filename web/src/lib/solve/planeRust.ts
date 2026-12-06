@@ -89,7 +89,8 @@ export interface PlaneFemModule {
   PlaneSettings: typeof PlaneSettings;
 }
 
-// The shell solve's stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10.
+// Stop on the force residual ‖f − K·u‖ / ‖f‖ below 1e-10, the tolerance of
+// the shell and mixed solves (shellRust.ts, coupledRust.ts).
 const RELATIVE_TOLERANCE = 1e-10;
 const LOG_EVERY = 100;
 

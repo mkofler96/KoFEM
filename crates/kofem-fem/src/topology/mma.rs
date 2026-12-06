@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The Method of Moving Asymptotes, the optimizer of every SIMP formulation
-//! (ADR-0002 decision 4). Port of the C++ engine's `topology_mma.cpp`.
+//! (ADR-0002 decision 4).
 //!
 //! MMA (K. Svanberg, "The method of moving asymptotes — a new method for
 //! structural optimization", Int. J. Numer. Methods Eng. 24:359–373, 1987)
@@ -17,15 +17,16 @@
 //! subproblem exactly. This is the classic dense small-m variant of
 //! Svanberg's 2007 report "MMA and GCMMA — two methods for nonlinear
 //! optimization": `mmasub` forms the subproblem and `subsolv` solves its KKT
-//! system with a primal-dual interior-point Newton iteration. The arithmetic
-//! follows the C++ engine operation by operation, so both take the same steps.
+//! system with a primal-dual interior-point Newton iteration, operation by
+//! operation, so a run reproduces the stored reference designs
+//! (`web/tests/fixtures/engine-solves`).
 
 #![allow(
     clippy::min_ident_chars,
     clippy::many_single_char_names,
     clippy::similar_names,
     reason = "Svanberg's notation (x, y, z, m, n, p, q, b, dely, delz, …), kept letter for \
-              letter so the port reads against the reference algorithm and the C++ engine"
+              letter so the code reads against the reference algorithm"
 )]
 
 use crate::error::FemError;

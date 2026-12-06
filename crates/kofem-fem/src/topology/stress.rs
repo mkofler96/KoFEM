@@ -3,8 +3,7 @@
 
 //! Stress-constrained SIMP: the relaxed element von Mises stress, its
 //! aggregation into one differentiable constraint, and the adjoint
-//! sensitivity of that aggregate. Port of the C++ engine's
-//! `topology_stress.cpp`.
+//! sensitivity of that aggregate.
 //!
 //! 1. Singularity: qp-relaxation (Bruggi 2008) divides the SIMP stress by ρ^q,
 //!    0 ≤ q < p, so `σ̃_e = ρ_e^(p−q)·σ_vm(D·B_e·u_e)` — ρ^½ for p = 3,
@@ -54,8 +53,8 @@ pub struct StressConstraint {
 }
 
 impl StressConstraint {
-    /// A P-norm (P = 8) limit with q = 2.5 and α = ½, the C++ engine's
-    /// defaults at p = 3.
+    /// A P-norm (P = 8) limit with q = 2.5 and α = ½, the defaults at p = 3
+    /// (q = p − ½ gives the ρ^½ stress interpolation of Le et al. 2010).
     #[must_use]
     pub fn new(limit: f64) -> Self {
         Self {
