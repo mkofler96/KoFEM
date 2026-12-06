@@ -45,9 +45,6 @@ const TET_FACES: [number, number, number][] = [
 ];
 
 // Quad faces of a CHEXA (local node indices), each split into two triangles.
-// Every face lists its HEX_KUHN_TETS diagonal first and third (0-2, 4-6, 0-5,
-// 3-6, 0-7, 1-6), so (a, b, c) and (a, c, d) are the triangles those tets have
-// on the face.
 const HEX_FACES: [number, number, number, number][] = [
   [0, 3, 2, 1],
   [4, 5, 6, 7],
@@ -312,6 +309,26 @@ const HEX_KUHN_TETS: [number, number, number, number][] = [
   [0, 3, 2, 6],
 ];
 
+// The two triangles the Kuhn tets have on each HEX_FACES quad. A boundary
+// face's smooth cap is clipped as these, so it meets the marched isosurface
+// edge for edge (KOF-577).
+const HEX_FACE_TRIANGLES: [number, number, number][][] = HEX_FACES.map(
+  (quad) => {
+    const triangles = HEX_KUHN_TETS.flatMap((tet) =>
+      TET_FACES.map(([a, b, c]): [number, number, number] => [
+        tet[a],
+        tet[b],
+        tet[c],
+      ]),
+    ).filter((tri) => tri.every((node) => quad.includes(node)));
+    if (triangles.length !== 2)
+      throw new Error(
+        `Kuhn split puts ${triangles.length} triangles on hex face ${quad.join("-")}, expected 2`,
+      );
+    return triangles;
+  },
+);
+
 interface P3 {
   x: number;
   y: number;
@@ -546,27 +563,21 @@ export function buildSmoothDensitySurface(
   };
 
   // Boundary faces of the solid design domain: faces owned by exactly one
-  // element (same dedup as buildDensitySurface, over ALL solid elements). A
-  // face is capped as the triangles its element is marched with, so the cap
-  // meets the isosurface along the same polyline.
+  // element (same dedup as buildDensitySurface, over ALL solid elements),
+  // each capped as the triangles its element is marched with.
   const faceCount = new Map<
     string,
     { triangles: number[][]; owner: THREE.Vector3; count: number }
   >();
-  const addFace = (ids: number[], owner: THREE.Vector3) => {
+  const addFace = (
+    ids: number[],
+    triangles: number[][],
+    owner: THREE.Vector3,
+  ) => {
     const key = [...ids].sort((a, b) => a - b).join(",");
     const entry = faceCount.get(key);
     if (entry) entry.count++;
-    else {
-      const triangles =
-        ids.length === 4
-          ? [
-              [ids[0], ids[1], ids[2]],
-              [ids[0], ids[2], ids[3]],
-            ]
-          : [ids];
-      faceCount.set(key, { triangles, owner, count: 1 });
-    }
+    else faceCount.set(key, { triangles, owner, count: 1 });
   };
 
   for (const el of orderedDesignElements(elements)) {
@@ -574,15 +585,22 @@ export function buildSmoothDensitySurface(
     const owner = centroid(elementPoints(el, nodeMap));
     if (el.type === "CTETRA") {
       marchTet([ids[0], ids[1], ids[2], ids[3]]);
-      for (const [a, b, c] of TET_FACES)
-        addFace([ids[a], ids[b], ids[c]], owner);
+      for (const [a, b, c] of TET_FACES) {
+        const face = [ids[a], ids[b], ids[c]];
+        addFace(face, [face], owner);
+      }
     } else if (el.type === "CHEXA") {
       // Kuhn tets for the interior surface. Adjacent hexes may split a shared
       // face along different diagonals, which can leave hairline seams there.
       for (const [a, b, c, d] of HEX_KUHN_TETS)
         marchTet([ids[a], ids[b], ids[c], ids[d]]);
-      for (const [a, b, c, d] of HEX_FACES)
-        addFace([ids[a], ids[b], ids[c], ids[d]], owner);
+      HEX_FACES.forEach((quad, face) =>
+        addFace(
+          quad.map((k) => ids[k]),
+          HEX_FACE_TRIANGLES[face].map((tri) => tri.map((k) => ids[k])),
+          owner,
+        ),
+      );
     } else if (el.type === "CTRIA3") {
       clipFace([ids[0], ids[1], ids[2]]);
     }

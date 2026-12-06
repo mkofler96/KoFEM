@@ -393,8 +393,7 @@ describe("smooth boundary: nodal field and isosurface", () => {
       expect(closed(present(cut, "surface"))).toBe(true);
     });
 
-    // KOF-577: a hex's boundary-face cap must follow the Kuhn diagonal its tets
-    // split the face along, or it misses the iso-line's bend at the diagonal.
+    // KOF-577
     test.each([
       ["inside the domain", ball(2, 2, 2, 1.3)],
       ["cut by the domain boundary", ball(0.2, 0.3, 0.1, 2.4)],
