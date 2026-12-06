@@ -859,7 +859,7 @@ function cadBodyOfFace(snap: Snapshot, at: Point): number {
   return snap.tess.bodyIds[triangle];
 }
 
-async function chooseElementType(
+export async function chooseElementType(
   page: Page,
   discretization: Discretization,
 ): Promise<void> {
@@ -989,7 +989,7 @@ async function clickBasisFace(
 const minElementSizeOf = (mesh: MeshStep): number =>
   mesh.minElementSize ?? mesh.maxElementSize / 10;
 
-async function meshIt(
+export async function meshIt(
   page: Page,
   entry: MeshEntry,
   mesh: MeshStep,

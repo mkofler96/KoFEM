@@ -41,6 +41,10 @@ export interface ViewportHooks {
   // How many line segments the visible objects named `name` draw, read from
   // their `userData.segments` — an edge highlight's polyline (EdgeOverlay).
   drawnSegments(name: string): number;
+  // The points (x, y, z, …) of the visible lines named `name`, read from
+  // their `userData.points`: where a polyline such as a beam's preview axis
+  // is drawn (BeamPreviewLayer).
+  drawnLinePoints(name: string): number[];
   // The vertex positions (x, y, z, …) of the visible meshes named `name`, in
   // model space — where the result surface is drawn (ResultsColormap).
   drawnPositions(name: string): number[];
@@ -130,6 +134,20 @@ export function ViewportTestHooks() {
           total += segments;
         });
         return total;
+      },
+      drawnLinePoints(name) {
+        const out: number[] = [];
+        scene.traverseVisible((object) => {
+          if (object.name !== name) return;
+          const points: unknown = object.userData.points;
+          if (
+            !Array.isArray(points) ||
+            !points.every((v): v is number => typeof v === "number")
+          )
+            throw new Error(`drawnLinePoints: ${name} has no points`);
+          out.push(...points);
+        });
+        return out;
       },
       drawnPositions(name) {
         const out: number[] = [];

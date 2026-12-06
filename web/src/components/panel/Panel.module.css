@@ -1472,6 +1472,15 @@ label.sectionHeadAction {
   margin-left: 0;
 }
 
+.sectionValue {
+  white-space: nowrap;
+}
+
+.sectionValue abbr {
+  text-decoration: none;
+  cursor: help;
+}
+
 /* ── Mesh panel (KOF-517) ───────────────────────────────────── */
 
 .statTiles {
