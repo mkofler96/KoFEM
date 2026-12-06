@@ -398,17 +398,22 @@ describe("smooth boundary: nodal field and isosurface", () => {
     test.each([
       ["inside the domain", ball(2, 2, 2, 1.3)],
       ["cut by the domain boundary", ball(0.2, 0.3, 0.1, 2.4)],
-    ])("hexahedral grid, ball %s: closed", (_name, field) => {
-      const surface = buildSmoothDensitySurface(gridNodes, gridHexes, field, 0);
+    ])("hexahedral grid, ball %s: closed", (_name, ballField) => {
+      const surface = buildSmoothDensitySurface(
+        gridNodes,
+        gridHexes,
+        ballField,
+        0,
+      );
       expect(closed(present(surface, "surface"))).toBe(true);
     });
 
     test("hexahedral grid, cut ball: the STL matches the tet grid's", () => {
-      const field = ball(0.2, 0.3, 0.1, 2.4);
+      const cutBall = ball(0.2, 0.3, 0.1, 2.4);
       const stl = (elements) =>
         parseStl(
           present(
-            buildSmoothDensityStl(gridNodes, elements, field, 0, "density"),
+            buildSmoothDensityStl(gridNodes, elements, cutBall, 0, "density"),
             "stl",
           ),
         );
