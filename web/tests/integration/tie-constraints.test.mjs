@@ -285,6 +285,7 @@ async function solve(
       constraints,
       loads,
       constraintTies: model.constraints,
+      constraintMasterFaces: model.constraintMasterFaces,
     },
     order,
     method,
@@ -298,13 +299,16 @@ async function solve(
   const indexOf = new Map(nodes.map((node, i) => [node.id, i]));
   const ux = (id) => disp[3 * indexOf.get(id)];
   // What a tied node must equal on linear elements: the weighted displacement
-  // of its masters. A quadratic face needs its edge values, which the result
-  // does not carry, so order 2 is checked by the position of the tie alone.
+  // of its masters, in x, along the gap. Across it (y, z) the node also
+  // follows the master's rotation times the gap (KOF-556), which
+  // crates/kofem-fem/tests/tie.rs checks. A quadratic face needs its edge
+  // values, which the result does not carry, so order 2 is checked by the
+  // position of the tie alone.
   let worst = 0;
   if (order === 1)
     for (const constraint of model.constraints) {
       if (constraint.slaveId === fixedSlave) continue;
-      for (let c = 0; c < 3; c++) {
+      for (const c of [0]) {
         const followed = constraint.masterIds.reduce(
           (sum, id, k) =>
             sum + constraint.weights[k] * disp[3 * indexOf.get(id) + c],
@@ -423,6 +427,7 @@ describe("the patch test across a non-matching mortar tie", () => {
           loads: [],
           surfaceLoads: [{ type: "traction", force: [STRESS, 0, 0], faces }],
           constraintTies: model.constraints,
+          constraintMasterFaces: model.constraintMasterFaces,
         },
         1,
         "amg",

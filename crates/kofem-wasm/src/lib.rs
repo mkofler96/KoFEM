@@ -72,7 +72,7 @@ use kofem_fem::{
     widen_translations, AmgSettings, BoundaryFaces, CgSettings, CoupledReduction, Coupling,
     CouplingKind, ElementOrder, FemError, IcPreconditioner, Isotropic, PcgRun, PcgStatus,
     PreconditionerChoice, PreparedCoupled, PreparedIc, PreparedTied, ReactionSummary, ShellSurface,
-    StoppingRule, SurfaceLoadKind, TetMesh, TieReport, VertexTies, ALL_DOFS, DOFS_PER_NODE,
+    StoppingRule, SurfaceLoadKind, TetMesh, TieReport, ALL_DOFS, DOFS_PER_NODE,
 };
 use kofem_fem::{
     corner_stress_tensors_thermal, count_as_f64, thermal_load, thermal_strains_at_centres,
@@ -664,15 +664,9 @@ impl ElasticModel {
         options: &SolveOptions,
     ) -> Result<SolveRun, JsError> {
         self.stiffness.with("startTiedSolve", |_| Ok(()))?;
-        let vertex_ties = VertexTies::new(
-            self.mesh.vertex_count(),
-            &ties.slaves,
-            &ties.offsets,
-            &ties.masters,
-            &ties.weights,
-        )
-        .and_then(|vertex_ties| vertex_ties.with_interfaces(&ties.interfaces))
-        .map_err(|error| to_js(&error))?;
+        let vertex_ties = ties
+            .vertex_ties(self.mesh.vertex_count())
+            .map_err(|error| to_js(&error))?;
         let PreparedTied {
             mut prepared,
             reduction,
@@ -759,15 +753,8 @@ impl ElasticModel {
             None
         } else {
             Some(
-                VertexTies::new(
-                    self.mesh.vertex_count(),
-                    &ties.slaves,
-                    &ties.offsets,
-                    &ties.masters,
-                    &ties.weights,
-                )
-                .and_then(|vertex_ties| vertex_ties.with_interfaces(&ties.interfaces))
-                .map_err(|error| to_js(&error))?,
+                ties.vertex_ties(self.mesh.vertex_count())
+                    .map_err(|error| to_js(&error))?,
             )
         };
         let solver = ContactCg::from_picked_surfaces(

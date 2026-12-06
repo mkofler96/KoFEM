@@ -26,11 +26,14 @@ import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
 // Constraint ties as the Rust solver's CSR tables (kofem-wasm `Ties`): vertex
 // slaves[k] follows masters[offsets[k]..offsets[k+1]) with the matching
 // weights, as part of interface interfaces[k] — one per tie connection, so a
-// quadratic tie extends only over its own connection's edges and faces. A
-// master that a node-merge tie welded away resolves to its representative
-// through `refVid`.
+// quadratic tie extends only over its own connection's edges and faces. The
+// master surfaces follow as faces, masterFaceSizes[f] corners each in
+// masterFaceCorners: across a gap a tied node also follows the master
+// surface's rotation, measured on them (KOF-556). A master that a node-merge
+// tie welded away resolves to its representative through `refVid`.
 export function rustTieTables(
   constraints: TieConstraint[],
+  masterFaces: number[][],
   refVid: VertexIndexer,
 ): {
   slaves: Uint32Array;
@@ -38,6 +41,8 @@ export function rustTieTables(
   masters: Uint32Array;
   weights: Float64Array;
   interfaces: Uint32Array;
+  masterFaceSizes: Uint32Array;
+  masterFaceCorners: Uint32Array;
 } {
   const interfaceOf = new Map<string, number>();
   const interfaces: number[] = [];
@@ -65,6 +70,10 @@ export function rustTieTables(
     masters: Uint32Array.from(masters),
     weights: Float64Array.from(weights),
     interfaces: Uint32Array.from(interfaces),
+    masterFaceSizes: Uint32Array.from(masterFaces, (face) => face.length),
+    masterFaceCorners: Uint32Array.from(masterFaces.flat(), (id) =>
+      refVid(id, "tie master face"),
+    ),
   };
 }
 
@@ -74,6 +83,8 @@ export function rustTieTables(
 export interface TiedSolidModel {
   tie: TieResult;
   constraints: TieConstraint[];
+  // The constraint ties' master faces, as corner node ids (rustTieTables).
+  constraintMasterFaces: number[][];
   solveNodes: Node[];
   tiedElements: Element[];
   vid: VertexIndexer;
@@ -139,7 +150,7 @@ export function weldTies(
   for (const pair of tie.pairs) welded.add(pair.aId).add(pair.bId);
   const constrained =
     weighting === null
-      ? { constraints: [], reports: [] }
+      ? { constraints: [], reports: [], masterFaces: [] }
       : tieConstraints(nodes, elements, constraintTies, weighting, welded);
   for (const report of constrained.reports) {
     if (report.nPaired === 0 && report.nShared === 0) refuseEmpty(report);
@@ -160,6 +171,7 @@ export function weldTies(
   return {
     tie,
     constraints: constrained.constraints,
+    constraintMasterFaces: constrained.masterFaces,
     solveNodes,
     tiedElements,
     vid,

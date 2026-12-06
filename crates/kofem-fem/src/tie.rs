@@ -24,6 +24,14 @@
 //! are all tied — follow the master field too, at the mean of their
 //! vertices' projections, so the whole surface follows, not just its corners.
 //!
+//! Across a gap the tie also carries the master surface's rotation,
+//! `u_slave = Σ wᵢ · u_masterᵢ + Θ × g`, g the gap from the projection to the
+//! node and Θ the least-squares rotation of the master faces around the
+//! projection ([`crate::coupling::CouplingKind::Tie`]). Interpolation alone
+//! would not follow a rigid turn of the master — it moves the projection,
+//! not the node — and the tie would pass a moment no load applied (KOF-556).
+//! On touching faces g vanishes and the tie is the interpolation.
+//!
 //! The ties are eliminated as master–slave equations by the coupled solve's
 //! reduction `K_r = TᵀKT` ([`crate::coupled_static`]), so the reduced system
 //! stays symmetric positive definite and the same CG solve and
@@ -71,6 +79,9 @@ pub struct VertexTies {
     /// The interface (tie connection) of each tie; all 0 unless set by
     /// [`VertexTies::with_interfaces`].
     interface_of: Vec<u32>,
+    /// The master surfaces, as the corners of their element faces; empty
+    /// unless set by [`VertexTies::with_master_faces`].
+    master_faces: Vec<Vec<usize>>,
 }
 
 fn tie_error(reason: String) -> FemError {
@@ -164,7 +175,56 @@ impl VertexTies {
             vertex_count,
             interface_of: vec![0; ties.len()],
             ties,
+            master_faces: Vec::new(),
         })
+    }
+
+    /// The same ties with the surfaces they follow: face k of the master
+    /// surfaces has the `sizes[k]` (3 or 4) corner vertices that follow in
+    /// `corners`. A tie across a gap measures the rotation it carries over
+    /// on these faces around its masters (see [`CouplingKind::Tie`]); without
+    /// them only its masters measure it, which on a corner or an edge of the
+    /// master mesh cannot, and the solve refuses the tie.
+    ///
+    /// # Errors
+    /// [`FemError::Tie`] for sizes and corners that do not describe one list
+    /// of triangles and quadrilaterals, or a corner outside the mesh.
+    pub fn with_master_faces(mut self, sizes: &[u32], corners: &[u32]) -> Result<Self, FemError> {
+        let mut faces = Vec::with_capacity(sizes.len());
+        let mut start = 0usize;
+        for &size in sizes {
+            if !(3..=4).contains(&size) {
+                return Err(tie_error(format!(
+                    "a master face has {size} corners — a face is a triangle or a quadrilateral"
+                )));
+            }
+            let end = start + size as usize;
+            let Some(face) = corners.get(start..end) else {
+                return Err(tie_error(format!(
+                    "{} master face corners for faces of {} corners in all",
+                    corners.len(),
+                    sizes.iter().map(|&size| size as usize).sum::<usize>()
+                )));
+            };
+            if let Some(&corner) = face
+                .iter()
+                .find(|&&corner| corner as usize >= self.vertex_count)
+            {
+                return Err(tie_error(format!(
+                    "master face corner {corner} is outside the mesh"
+                )));
+            }
+            faces.push(face.iter().map(|&corner| corner as usize).collect());
+            start = end;
+        }
+        if start != corners.len() {
+            return Err(tie_error(format!(
+                "{} master face corners for faces of {start} corners in all",
+                corners.len()
+            )));
+        }
+        self.master_faces = faces;
+        Ok(self)
     }
 
     /// The same ties, each assigned to an interface (`interfaces[k]` for tie
@@ -665,6 +725,81 @@ fn distance(lhs: [f64; 3], rhs: [f64; 3]) -> f64 {
     dot(offset, offset).sqrt()
 }
 
+/// The master surfaces of a mesh's ties ([`VertexTies::with_master_faces`])
+/// as boundary faces of the mesh, with all their nodes, indexed by every node
+/// of theirs.
+struct RotationPatches {
+    faces: Vec<MasterFace>,
+    /// The master faces holding each node, by node index.
+    faces_of: Vec<Vec<usize>>,
+}
+
+/// The master surfaces of `ties` on `mesh` (see [`RotationPatches`]).
+///
+/// # Errors
+/// [`FemError::Tie`] for a master face that is not a free element face of
+/// the mesh.
+fn rotation_patches(mesh: &TetMesh, ties: &VertexTies) -> Result<RotationPatches, FemError> {
+    let wanted: HashSet<Vec<u32>> = ties
+        .master_faces
+        .iter()
+        .map(|corners| sorted_key(corners))
+        .collect();
+    let faces: Vec<MasterFace> = boundary_faces(mesh)
+        .into_iter()
+        .filter(|face| wanted.contains(&sorted_key(&face.corners)))
+        .collect();
+    if faces.len() != wanted.len() {
+        let found: HashSet<Vec<u32>> = faces.iter().map(|face| sorted_key(&face.corners)).collect();
+        if let Some(missing) = wanted.iter().find(|key| !found.contains(*key)) {
+            return Err(tie_error(format!(
+                "the master face with corners {missing:?} is not a free element face of the mesh"
+            )));
+        }
+    }
+    let mut faces_of = vec![Vec::new(); mesh.node_count()];
+    for (index, face) in faces.iter().enumerate() {
+        for &node in &face.nodes {
+            faces_of[node].push(index);
+        }
+    }
+    Ok(RotationPatches { faces, faces_of })
+}
+
+impl RotationPatches {
+    /// The coupled nodes of `tie`'s coupling and their weights: its masters
+    /// with their weights, then, with weight zero, the other nodes of the
+    /// master faces around its masters. Those only measure the master
+    /// surface's rotation, which [`CouplingKind::Tie`] carries across a gap:
+    /// the tie's own masters alone may sit at one point or on one line (a
+    /// projection onto a corner or an edge). The faces are the master
+    /// surface's as the caller gives it, not every boundary face at a master:
+    /// a side face would add the body's strain beside the surface to the
+    /// rotation, and a slave-side face would make two slaves where the
+    /// surfaces share nodes measure each other's rotation, a cycle.
+    fn around(&self, tie: NodeTie) -> (Vec<usize>, Vec<f64>) {
+        let NodeTie {
+            node,
+            mut masters,
+            mut weights,
+        } = tie;
+        let named = masters.len();
+        let around = (0..named).flat_map(|position| {
+            self.faces_of[masters[position]]
+                .iter()
+                .flat_map(|&face| self.faces[face].nodes.iter().copied())
+        });
+        let others: Vec<usize> = around.collect();
+        for other in others {
+            if other != node && !masters.contains(&other) {
+                masters.push(other);
+                weights.push(0.0);
+            }
+        }
+        (masters, weights)
+    }
+}
+
 /// What the elimination did with the ties, for the solve log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TieReport {
@@ -754,8 +889,8 @@ pub fn translations(dofs: &[f64]) -> Vec<f64> {
 /// directly or extended to an edge node) keeps its support and is not tied.
 ///
 /// # Errors
-/// Ties that do not fit the mesh (see [`node_ties`]), or a fixed DOF out of
-/// range.
+/// Ties that do not fit the mesh (see [`node_ties`]), a master face that is
+/// not a free element face of it, or a fixed DOF out of range.
 pub fn tie_couplings(
     mesh: &TetMesh,
     ties: &VertexTies,
@@ -769,6 +904,7 @@ pub fn tie_couplings(
             count: dof_count,
         });
     }
+    let patches = rotation_patches(mesh, ties)?;
     let ties = node_ties(mesh, ties)?;
     let mut dofs = fixed_dofs.to_vec();
     let mut values = fixed_values.to_vec();
@@ -793,10 +929,12 @@ pub fn tie_couplings(
             }
         }
         if dof_mask != 0 {
+            let reference = tie.node;
+            let (nodes, weights) = patches.around(tie);
             couplings.push(Coupling {
-                reference: tie.node,
-                nodes: tie.masters,
-                weights: tie.weights,
+                reference,
+                nodes,
+                weights,
                 kind: CouplingKind::Tie { dof_mask },
             });
         }

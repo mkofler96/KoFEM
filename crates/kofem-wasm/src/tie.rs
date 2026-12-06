@@ -5,7 +5,7 @@
 //! mortar weights (`kofem_fem::mortar`).
 
 use kofem_fem::index_as_u32;
-use kofem_fem::{mortar_weights, MortarFace, MortarRow};
+use kofem_fem::{mortar_weights, FemError, MortarFace, MortarRow, VertexTies};
 use wasm_bindgen::prelude::*;
 
 use crate::to_js;
@@ -15,7 +15,10 @@ use crate::to_js;
 /// i ∈ [`offsets[k]`, `offsets[k + 1]`), as part of interface
 /// `interfaces[k]` (its tie connection: on quadratic elements a tie extends
 /// over the edges and faces of one interface only). Checked against the mesh
-/// when the solve starts.
+/// when the solve starts. The master surfaces follow as faces:
+/// `master_face_sizes[f]` (3 or 4) corner vertices each, in
+/// `master_face_corners`; a tie across a gap measures on them the rotation it
+/// carries over (KOF-556).
 #[wasm_bindgen]
 pub struct Ties {
     pub(crate) slaves: Vec<u32>,
@@ -23,6 +26,8 @@ pub struct Ties {
     pub(crate) masters: Vec<u32>,
     pub(crate) weights: Vec<f64>,
     pub(crate) interfaces: Vec<u32>,
+    pub(crate) master_face_sizes: Vec<u32>,
+    pub(crate) master_face_corners: Vec<u32>,
 }
 
 #[wasm_bindgen]
@@ -35,6 +40,8 @@ impl Ties {
         masters: &[u32],
         weights: &[f64],
         interfaces: &[u32],
+        master_face_sizes: &[u32],
+        master_face_corners: &[u32],
     ) -> Ties {
         Ties {
             slaves: slaves.to_vec(),
@@ -42,6 +49,8 @@ impl Ties {
             masters: masters.to_vec(),
             weights: weights.to_vec(),
             interfaces: interfaces.to_vec(),
+            master_face_sizes: master_face_sizes.to_vec(),
+            master_face_corners: master_face_corners.to_vec(),
         }
     }
 
@@ -50,6 +59,21 @@ impl Ties {
     #[must_use]
     pub fn count(&self) -> usize {
         self.slaves.len()
+    }
+}
+
+impl Ties {
+    /// The checked ties over a mesh of `vertex_count` vertices.
+    pub(crate) fn vertex_ties(&self, vertex_count: usize) -> Result<VertexTies, FemError> {
+        VertexTies::new(
+            vertex_count,
+            &self.slaves,
+            &self.offsets,
+            &self.masters,
+            &self.weights,
+        )
+        .and_then(|ties| ties.with_interfaces(&self.interfaces))
+        .and_then(|ties| ties.with_master_faces(&self.master_face_sizes, &self.master_face_corners))
     }
 }
 

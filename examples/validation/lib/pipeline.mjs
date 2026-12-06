@@ -1137,6 +1137,7 @@ async function solveSolid(payload, where) {
       nodes: tied.solveNodes,
       elements: tied.tiedElements,
       constraintTies: tied.constraints,
+      constraintMasterFaces: tied.constraintMasterFaces,
     },
     elementOrder,
     "amg",

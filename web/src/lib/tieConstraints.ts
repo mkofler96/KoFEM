@@ -388,16 +388,25 @@ const NEGLIGIBLE_WEIGHT = 1e-9;
 // already leads a constraint is never made to follow one, so the constraints of
 // several connections cannot form a cycle (a master may still be an earlier
 // connection's slave — the solver substitutes such chains out).
+//
+// `masterFaces` are the element faces of every connection's master side, as
+// corner node ids: across a gap a tied node also follows the master surface's
+// rotation, which the Rust solver measures on these faces (KOF-556).
 export function tieConstraints(
   nodes: TieNode[],
   elements: TieElement[],
   ties: TieDefinition[],
   weighting: TieWeighting,
   taken: ReadonlySet<number> = new Set(),
-): { constraints: TieConstraint[]; reports: ConstraintTieReport[] } {
+): {
+  constraints: TieConstraint[];
+  reports: ConstraintTieReport[];
+  masterFaces: number[][];
+} {
   const constraints: TieConstraint[] = [];
   const reports: ConstraintTieReport[] = [];
-  if (ties.length === 0) return { constraints, reports };
+  const masterFaces: number[][] = [];
+  if (ties.length === 0) return { constraints, reports, masterFaces };
 
   const nodeById = new Map<number, TieNode>();
   for (const node of nodes) nodeById.set(node.id, node);
@@ -450,6 +459,8 @@ export function tieConstraints(
     else if (trianglesA.length === 0) slaveSide = 0;
     else slaveSide = meanArea(trianglesA) <= meanArea(trianglesB) ? 0 : 1;
     const slaveIds = slaveSide === 0 ? a : b;
+    for (const face of (slaveSide === 0 ? surfaceB : surfaceA).faces)
+      masterFaces.push(face.ids);
     const search = new SurfaceSearch(slaveSide === 0 ? trianglesB : trianglesA);
 
     const limit = tieLimit(tie);
@@ -504,5 +515,5 @@ export function tieConstraints(
       report.maxDistance = Math.max(report.maxDistance, hit.distance);
     }
   }
-  return { constraints, reports };
+  return { constraints, reports, masterFaces };
 }

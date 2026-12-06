@@ -231,6 +231,7 @@ async function solveCantilever(mesh, tieGroups) {
       constraints,
       loads,
       constraintTies: model.constraints,
+      constraintMasterFaces: model.constraintMasterFaces,
     },
     1,
     "amg",

@@ -935,6 +935,7 @@ async function handleSolidSolve(id: number, payload: VolumeSolvePayload) {
       nodes: tied.solveNodes,
       elements: tied.tiedElements,
       constraintTies: tied.constraints,
+      constraintMasterFaces: tied.constraintMasterFaces,
     },
     order,
     solidSolverMethod(payload),
