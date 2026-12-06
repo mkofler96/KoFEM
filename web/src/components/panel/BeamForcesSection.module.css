@@ -80,12 +80,10 @@
   margin: -4px 0 8px;
 }
 
-.tableWrap {
+.table {
+  display: block;
   overflow-x: auto;
   margin-bottom: 8px;
-}
-
-.table {
   border-collapse: collapse;
   font-size: 11px;
   width: 100%;

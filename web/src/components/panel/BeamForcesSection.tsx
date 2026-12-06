@@ -221,42 +221,13 @@ function Diagram({
         {text.alongFrom(face(diagram.startFace))}
       </div>
       <div className={styles.sectionLabel}>{text.atEnds}</div>
-      <div className={chartStyles.tableWrap}>
-        <table className={chartStyles.table}>
-          <caption className={chartStyles.unit}>
-            {text.endUnits(FORCE, MOMENT)}
-          </caption>
-          <thead>
-            <tr>
-              <th />
-              {COLUMNS.map((c) => (
-                <th key={c.key}>{c.symbol}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {(
-              [
-                [diagram.startFace, start, shownStart],
-                [diagram.endFace, end, shownEnd],
-              ] as const
-            ).map(([at, forces, rounded]) => (
-              <tr key={at} data-testid={`beam-forces-end-${at}`}>
-                <th scope="row">{face(at)}</th>
-                {COLUMNS.map((c) => (
-                  <td
-                    key={c.key}
-                    data-testid={`beam-force-${c.symbol}`}
-                    data-value={forces[c.key]}
-                  >
-                    {number(rounded[c.key])}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <EndForcesTable
+        rows={[
+          [face(diagram.startFace), diagram.startFace, start, shownStart],
+          [face(diagram.endFace), diagram.endFace, end, shownEnd],
+        ]}
+        number={number}
+      />
       <p className={`${styles.formNote} ${styles.formNoteFull}`}>
         {text.forcesAxes(
           face(diagram.startFace),
@@ -274,6 +245,76 @@ function Diagram({
         </a>
       </p>
     </div>
+  );
+}
+
+// The section forces at both end faces, in a table that scrolls sideways
+// on a narrow panel.
+function EndForcesTable({
+  rows,
+  number,
+}: {
+  rows: [string, number, SectionForceValues, SectionForceValues][];
+  number: (value: number) => string;
+}) {
+  const text = useT(beamMessages);
+  return (
+    <table className={chartStyles.table}>
+      <caption className={chartStyles.unit}>
+        {text.endUnits(FORCE, MOMENT)}
+      </caption>
+      <thead>
+        <tr>
+          <th />
+          {COLUMNS.map((c) => (
+            <th key={c.key}>{c.symbol}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([label, at, forces, rounded]) => (
+          <EndRow
+            key={at}
+            face={label}
+            testId={`beam-forces-end-${at}`}
+            forces={forces}
+            rounded={rounded}
+            number={number}
+          />
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// The section forces at one end face: the shown values, rounding as zero,
+// with the computed ones in data-value.
+function EndRow({
+  face,
+  testId,
+  forces,
+  rounded,
+  number,
+}: {
+  face: string;
+  testId: string;
+  forces: SectionForceValues;
+  rounded: SectionForceValues;
+  number: (value: number) => string;
+}) {
+  return (
+    <tr data-testid={testId}>
+      <th scope="row">{face}</th>
+      {COLUMNS.map((c) => (
+        <td
+          key={c.key}
+          data-testid={`beam-force-${c.symbol}`}
+          data-value={forces[c.key]}
+        >
+          {number(rounded[c.key])}
+        </td>
+      ))}
+    </tr>
   );
 }
 

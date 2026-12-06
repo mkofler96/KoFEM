@@ -40,6 +40,8 @@ const CLAMP_MOMENT = PUSH * LEVER;
 const solid = winkel["junction-regions"].recipe as unknown as Recipe;
 // Half the bracket's 10 mm thickness: points on its faces at mid-depth.
 const MID_Z = 5;
+// The arms' square section, 10 × 10 mm.
+const SIDE = 10;
 const recipe: Recipe = {
   ...solid,
   discretization: {
@@ -215,7 +217,6 @@ const ARM_AXES: [Vec3, Vec3][] = [
     [95, 100, MID_Z],
   ],
 ];
-const SIDE = 10;
 // Saint-Venant torsion constant of a solid rectangle by its series,
 // J = (c³a/3)·[1 − (192c/(π⁵a)) Σ_{n odd} tanh(nπa/(2c))/n⁵] with a the long
 // and c the short side (the series in
