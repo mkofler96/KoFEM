@@ -77,6 +77,7 @@ nor silently disappear; the page shows a limitation notice (the textbook's
 | Axial bar                   | tip extension δ = P·L/(E·A)            | mechanics of materials        |
 | Bar under pressure          | u = −p·L/E, pressure sign              | mechanics of materials        |
 | Cantilever beam             | tip deflection δ = P·L³/(3·E·I)        | Euler–Bernoulli               |
+| Bimetallic strip            | tip deflection δ = −κ·L²/2, two metals | Timoshenko (1925), bi-metal   |
 | Square beam torsion         | angle of twist θ = T·L/(G·K)           | Saint-Venant torsion (square) |
 | Hollow shaft torsion        | angle of twist θ = T·L/(G·J)           | Saint-Venant torsion          |
 | Plate with a hole           | Kt = 3.14 in a strip, 2a/W = 0.2       | Howland (1930), Peterson's    |

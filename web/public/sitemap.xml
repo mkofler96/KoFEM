@@ -25,6 +25,11 @@
     <image:image><image:loc>https://kofem.org/examples/cantilever-beam.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cantilever-beam/cantilever-beam-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cantilever-beam/cantilever-beam-mesh-convergence.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/cantilever-beam/cantilever-beam-convergence-rate.png</image:loc></image:image>
   </url>
   <url>
+    <loc>https://kofem.org/examples/bimetallic-strip/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/bimetallic-strip.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/bimetallic-strip/bimetallic-strip-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/bimetallic-strip/bimetallic-strip-mesh-convergence.png</image:loc></image:image>
+  </url>
+  <url>
     <loc>https://kofem.org/examples/beam-torsion/</loc>
     <priority>0.6</priority>
     <image:image><image:loc>https://kofem.org/examples/beam-torsion.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-torsion/beam-torsion-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-torsion/beam-torsion-mesh-convergence.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-torsion/beam-torsion-convergence-rate.png</image:loc></image:image>

@@ -11,6 +11,7 @@ import type {
   Property,
   SolverResult,
 } from "../store/modelStore";
+import type { TemperatureLoad } from "../workers/solverTypes";
 import { loadComponents, loadKind } from "../store/boundaryGroups";
 import {
   extremeNode,
@@ -77,6 +78,38 @@ export interface AssumedSupport {
   cadFaceIds: number[];
 }
 
+// A region's material the formula assumes (KOF-544): the CAD solid
+// (Property.id) and the E, ν and α of the material it is made of. α is
+// required when the check assumes a temperature change; absent otherwise, it
+// is not compared.
+export interface AssumedRegion {
+  solid: number;
+  young: number;
+  poisson: number;
+  expansion?: number;
+}
+
+// The material the formula assumes: one E (and ν) for every body, or the
+// material of every region of a model built from several, such as the two
+// layers of a bimetallic strip.
+export type AssumedMaterials =
+  | {
+      young: number;
+      // Required, except on a block migrated from v0.5/v0.6 (`migratedFrom`):
+      // those were bending checks, δ = P·L³ / (3·E·I), independent of ν, so
+      // they assume none and ν is not compared.
+      poisson?: number;
+      // α, as for a region (AssumedRegion).
+      expansion?: number;
+      regions?: never;
+    }
+  | {
+      regions: AssumedRegion[];
+      young?: never;
+      poisson?: never;
+      expansion?: never;
+    };
+
 export interface HandCheck {
   // Catalog key (KOF-555); absent in older files.
   quantityKey?: string;
@@ -91,18 +124,16 @@ export interface HandCheck {
   divideBy?: number;
   probe: HandCheckProbe;
   // The problem the formula was worked out for: every load and every support,
-  // each on whole CAD faces, and the Young's modulus and Poisson's ratio of
-  // every body. Once the model differs in any of them, the hand calculation no
-  // longer describes it and is withheld.
+  // each on whole CAD faces, the material of every body or region, and the
+  // temperature change when the formula depends on one. Once the model differs
+  // in any of them, the hand calculation no longer describes it and is
+  // withheld. A check without `temperature` assumes none and does not compare
+  // it: the checks written before KOF-544 carry none.
   assumes: {
     loads: AssumedLoad[];
     supports: AssumedSupport[];
-    young: number;
-    // Required, except on a block migrated from v0.5/v0.6 (`migratedFrom`):
-    // those were bending checks, δ = P·L³ / (3·E·I), independent of ν, so they
-    // assume none and ν is not compared.
-    poisson?: number;
-  };
+    temperature?: TemperatureLoad;
+  } & AssumedMaterials;
   // Set only on a block migrated from the shape released in v0.5.0 / v0.6.0
   // (migrateLegacyHandCheck). It is kept when the file is saved again, so the
   // migrated block, which assumes no ν, still opens.
@@ -313,6 +344,41 @@ function parseLoad(raw: unknown, i: number): AssumedLoad {
   }
 }
 
+function parseRegions(raw: unknown): AssumedRegion[] {
+  const regions = expectArray(raw, "assumes.regions");
+  if (regions.length === 0)
+    fail("assumes.regions must name at least one region");
+  const seen = new Set<number>();
+  return regions.map((entry, i) => {
+    const field = `assumes.regions[${i}]`;
+    const region = expectObject(entry, field);
+    const solid = region.solid;
+    if (typeof solid !== "number" || !Number.isInteger(solid) || solid < 1)
+      fail(
+        `${field}.solid must be a CAD solid id (an integer ≥ 1), got ${JSON.stringify(solid)}`,
+      );
+    const id = solid as number;
+    if (seen.has(id)) fail(`${field}.solid: region ${id} is named twice`);
+    seen.add(id);
+    return {
+      solid: id,
+      young: expectFinite(region.young, `${field}.young`),
+      poisson: expectFinite(region.poisson, `${field}.poisson`),
+      ...optionalExpansion(region.expansion, `${field}.expansion`),
+    };
+  });
+}
+
+const optionalExpansion = (value: unknown, field: string) =>
+  value === undefined ? {} : { expansion: expectFinite(value, field) };
+
+function parseTemperature(raw: unknown): TemperatureLoad {
+  const temperature = expectObject(raw, "assumes.temperature");
+  return {
+    formula: expectString(temperature.formula, "assumes.temperature.formula"),
+  };
+}
+
 function parseSupport(raw: unknown, i: number): AssumedSupport {
   const field = `assumes.supports[${i}]`;
   const support = expectObject(raw, field);
@@ -409,6 +475,20 @@ export function parseHandCheck(raw: unknown): HandCheck {
       `migratedFrom must be "${LEGACY_SHAPE}" when set, got ${JSON.stringify(check.migratedFrom)}`,
     );
   const migrated = check.migratedFrom === LEGACY_SHAPE;
+  const perRegion = assumes.regions !== undefined;
+  if (
+    perRegion &&
+    (assumes.young !== undefined ||
+      assumes.poisson !== undefined ||
+      assumes.expansion !== undefined)
+  )
+    fail(
+      "assumes names E and ν either once (young, poisson) or per region (regions), not both",
+    );
+  if (perRegion && migrated)
+    fail(
+      `assumes.regions is set, but the block is migrated from ${LEGACY_SHAPE}, which assumes one material`,
+    );
   if (migrated && assumes.poisson !== undefined)
     fail(
       `assumes.poisson is set, but the block is migrated from ${LEGACY_SHAPE}, which assumes no Poisson's ratio`,
@@ -432,12 +512,37 @@ export function parseHandCheck(raw: unknown): HandCheck {
       supports: expectArray(assumes.supports, "assumes.supports").map(
         parseSupport,
       ),
-      young: expectFinite(assumes.young, "assumes.young"),
+      ...(perRegion
+        ? { regions: parseRegions(assumes.regions) }
+        : migrated
+          ? { young: expectFinite(assumes.young, "assumes.young") }
+          : {
+              young: expectFinite(assumes.young, "assumes.young"),
+              poisson: expectFinite(assumes.poisson, "assumes.poisson"),
+              ...optionalExpansion(assumes.expansion, "assumes.expansion"),
+            }),
+      ...(assumes.temperature !== undefined
+        ? { temperature: parseTemperature(assumes.temperature) }
+        : {}),
     },
   };
+  // A temperature change acts through α: a check that assumes one assumes the
+  // α of every material.
+  if (parsed.assumes.temperature !== undefined) {
+    if (parsed.assumes.regions === undefined) {
+      if (parsed.assumes.expansion === undefined)
+        fail(
+          "assumes.expansion must be a finite number when the check assumes a temperature change",
+        );
+    } else
+      parsed.assumes.regions.forEach((region, i) => {
+        if (region.expansion === undefined)
+          fail(
+            `assumes.regions[${i}].expansion must be a finite number when the check assumes a temperature change`,
+          );
+      });
+  }
   if (migrated) parsed.migratedFrom = LEGACY_SHAPE;
-  else
-    parsed.assumes.poisson = expectFinite(assumes.poisson, "assumes.poisson");
   if (check.divideBy !== undefined) {
     const divideBy = expectFinite(check.divideBy, "divideBy");
     if (divideBy <= 0) fail(`divideBy must be greater than 0, got ${divideBy}`);
@@ -500,6 +605,8 @@ export interface HandCheckModel extends CadFacedMesh {
   // How the plot averages a stress at the nodes (KOF-428): the check reads
   // the stress the plot shows.
   averaging: ResultAveraging;
+  // The temperature change the model holds; null: none.
+  temperature: TemperatureLoad | null;
 }
 
 // The current mesh's surface triangles (node ids) and the CAD face of each.
@@ -688,6 +795,50 @@ function readProbe(probe: HandCheckProbe, model: HandCheckModel): number {
   }
 }
 
+// Whether every body is still of the material the check assumes: the one E
+// (and ν) on all of them, or, per region, the E, ν and α of each region's
+// material, with no region more or less than assumed. A shell section derived
+// from a body is the body's region (sourceBodyId).
+function sameMaterials(
+  assumes: AssumedMaterials,
+  model: Pick<HandCheckModel, "materials" | "properties">,
+): boolean {
+  const materialOf = (prop: Property) =>
+    model.materials.find((m) => m.id === prop.materialId);
+  // α is compared only where the check assumes one; a material without α is
+  // then a change.
+  const sameExpansion = (actual?: number, assumed?: number) =>
+    assumed === undefined ||
+    (actual !== undefined && sameValue(actual, assumed));
+  if (assumes.regions === undefined) {
+    const { young, poisson, expansion } = assumes;
+    return model.properties.every((prop) => {
+      const material = materialOf(prop);
+      return (
+        material !== undefined &&
+        sameValue(material.young, young) &&
+        // A migrated v0.5/v0.6 bending check assumes no ν (AssumedMaterials).
+        (poisson === undefined || sameValue(material.poisson, poisson)) &&
+        sameExpansion(material.expansion, expansion)
+      );
+    });
+  }
+  const regions = new Map(assumes.regions.map((r) => [r.solid, r]));
+  const solids = new Set(model.properties.map((p) => p.sourceBodyId ?? p.id));
+  if (solids.size !== regions.size) return false;
+  return model.properties.every((prop) => {
+    const region = regions.get(prop.sourceBodyId ?? prop.id);
+    const material = materialOf(prop);
+    return (
+      region !== undefined &&
+      material !== undefined &&
+      sameValue(material.young, region.young) &&
+      sameValue(material.poisson, region.poisson) &&
+      sameExpansion(material.expansion, region.expansion)
+    );
+  });
+}
+
 // The FE value of the check on the solved field, or "changed" when a load, a
 // support or a body's material (E, and ν unless the check assumes none) no
 // longer is the one the formula assumes.
@@ -709,17 +860,17 @@ export function evaluateHandCheck(
       sameValue(g.value, support.value) &&
       onFaces(g.faces, support.cadFaceIds),
   );
-  const { young, poisson } = check.assumes;
-  const materialUnchanged = model.properties.every((prop) => {
-    const material = model.materials.find((m) => m.id === prop.materialId);
-    return (
-      material !== undefined &&
-      sameValue(material.young, young) &&
-      // A migrated v0.5/v0.6 bending check assumes no ν (HandCheck.assumes).
-      (poisson === undefined || sameValue(material.poisson, poisson))
-    );
-  });
-  if (!loadsUnchanged || !supportsUnchanged || !materialUnchanged)
+  const materialUnchanged = sameMaterials(check.assumes, model);
+  const assumedTemperature = check.assumes.temperature;
+  const temperatureUnchanged =
+    assumedTemperature === undefined ||
+    model.temperature?.formula === assumedTemperature.formula;
+  if (
+    !loadsUnchanged ||
+    !supportsUnchanged ||
+    !materialUnchanged ||
+    !temperatureUnchanged
+  )
     return { kind: "changed" };
   const value = readProbe(check.probe, model);
   return {
