@@ -29,6 +29,7 @@ mod rigid_body;
 mod section;
 mod shell;
 mod shellize;
+mod slab;
 mod statistics;
 mod stiffness;
 mod tie;

@@ -65,6 +65,7 @@ const SCREW_ELEMENTS = 3;
 // hardly depends on the section.
 const SCREW_DIAMETER = 12;
 const SCREW_MATERIAL = STEEL;
+const DISTRIBUTING = 0;
 const DISTRIBUTING_SURFACE = 4;
 const TOLERANCE = 1e-10;
 
@@ -150,8 +151,8 @@ function solve(h) {
     for (const screw of SCREWS) {
       const plate = facets(screw.plateHole);
       const top = areaCentroid(plate, point);
-      const hook = engaged(facets(screw.hookHole), top, point, `${label}, ${screw.name}`);
-      const bottom = areaCentroid(hook, point);
+      const hook = hookGrip(facets(screw.hookHole), top, pool, point);
+      const bottom = hook.centroid;
       const nodes = [];
       for (let e = 0; e <= SCREW_ELEMENTS; e++) {
         const along = e / SCREW_ELEMENTS;
@@ -160,8 +161,8 @@ function solve(h) {
       }
       for (let e = 0; e < SCREW_ELEMENTS; e++) beamElements.push(nodes[e], nodes[e + 1]);
       couplingNodes.push(
-        { ref: nodes[0], nodes: [...new Set(plate.flat())] },
-        { ref: nodes.at(-1), nodes: [...new Set(hook.flat())] },
+        { ref: nodes[0], nodes: [...new Set(plate.flat())], kind: DISTRIBUTING_SURFACE, weights: null },
+        { ref: nodes.at(-1), ...hook },
       );
       screws.push({ ...screw, nodes, length: Math.hypot(...bottom.map((v, c) => v - top[c])) });
     }
@@ -191,10 +192,10 @@ function solve(h) {
     coupled.push(...c.nodes);
     // A surface coupling's weights are the nodes' shares of the face's area,
     // which the solve derives; these placeholders keep one per node.
-    weights.push(...c.nodes.map(() => 1));
+    weights.push(...(c.weights ?? c.nodes.map(() => 1)));
     offsets.push(coupled.length);
   }
-  const kinds = [...coupling.mpc, ...couplingNodes.map(() => DISTRIBUTING_SURFACE)];
+  const kinds = [...coupling.mpc, ...couplingNodes.map((c) => c.kind)];
   const masks = [...coupling.dofMask, ...couplingNodes.map(() => 0b111111)];
 
   const tetCount = model.tets.length / 4;
@@ -490,20 +491,34 @@ function tieSides(mesh) {
   return { verticesA, verticesB };
 }
 
-// The facets of a hook hole's wall within `engagement` of its mouth, the
-// end nearest `entry` (the plate hole's centroid), measured along the hole's
-// axis; all of them without an engagement.
-function engaged(hole, entry, point, label) {
-  if (engagement === null) return hole;
+// How a screw grips its hole in the hook. The whole wall: a surface
+// coupling over its facets, centred on their area centroid. With
+// `--engagement`, the wall from the hole's mouth to that depth, cut exactly
+// through the facets the depth crosses (fem.slabAreaShares): a distributing
+// coupling weighted by the band's area shares, centred on the band's
+// centroid, which lies on the hole's axis however the mesh's facets fall.
+function hookGrip(hole, entry, pool, point) {
+  const nodes = [...new Set(hole.flat())];
+  if (engagement === null)
+    return { nodes, kind: DISTRIBUTING_SURFACE, weights: null, centroid: areaCentroid(hole, point) };
   const centre = areaCentroid(hole, point);
   const length = Math.hypot(...centre.map((v, c) => v - entry[c]));
   const axis = centre.map((v, c) => (v - entry[c]) / length);
   const depth = (node) => point(node).reduce((sum, v, c) => sum + (v - entry[c]) * axis[c], 0);
-  const mouth = Math.min(...hole.flat().map(depth));
-  const band = hole.filter((facet) => facet.every((node) => depth(node) <= mouth + engagement + 1e-9 * length));
-  if (band.length === 0)
-    throw new Error(`${label}: no facet of the hole lies within ${engagement} mm of its mouth; refine the mesh`);
-  return band;
+  const mouth = Math.min(...nodes.map(depth));
+  const shares = fem.slabAreaShares(
+    Float64Array.from(pool),
+    Uint32Array.from(hole.flat()),
+    Float64Array.from(entry),
+    Float64Array.from(axis),
+    mouth,
+    mouth + engagement,
+  );
+  const gripped = nodes.filter((node) => shares[node] > 0);
+  const weights = gripped.map((node) => shares[node]);
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  const centroid = [0, 1, 2].map((c) => gripped.reduce((sum, node, k) => sum + weights[k] * point(node)[c], 0) / total);
+  return { nodes: gripped, kind: DISTRIBUTING, weights, centroid };
 }
 
 function triangleArea([a, b, c]) {

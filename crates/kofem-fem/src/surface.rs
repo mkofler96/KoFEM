@@ -482,3 +482,125 @@ impl QuadPatch {
         cross(tangent_s, tangent_t).map(|component| self.sign * component)
     }
 }
+
+/// Each node's share of the area of the part of a triangulated surface that
+/// lies between two planes: the points x with `depths[0] ≤ (x − origin)·â ≤
+/// depths[1]`, â the unit `axis` — how a screw's engaged length grips the
+/// wall of its hole. A facet the planes cut is clipped to the slab, and each
+/// of its corners gets the clipped area `A_c` times its linear shape function
+/// at the clipped region's centroid c, `A_c·λᵢ(c)`: the integral of the shape
+/// function over the region, the consistent share of a uniform load, so a
+/// facet inside the slab gives A/3 to each corner, like
+/// [`BoundaryFaces::area_shares`]. The shares' total and first moment are
+/// the region's exact area and first moment, whatever the mesh's rings, so
+/// their weighted centroid is the region's. Summed per node, sorted by node,
+/// zero shares left out.
+///
+/// # Errors
+/// [`FemError::CouplingInput`] when the axis has no length, the depths are
+/// not finite and increasing, a facet names a point out of range, or the
+/// slab holds no area of the surface.
+pub fn slab_area_shares(
+    points: &[[f64; 3]],
+    triangles: &[[u32; 3]],
+    origin: [f64; 3],
+    axis: [f64; 3],
+    depths: [f64; 2],
+) -> Result<Vec<(usize, f64)>, FemError> {
+    let refuse = |reason: String| Err(FemError::CouplingInput { reason });
+    let length = dot(axis, axis).sqrt();
+    if !(length.is_finite() && length > 0.0) {
+        return refuse(format!("the slab's axis {axis:?} has no direction"));
+    }
+    let unit = axis.map(|component| component / length);
+    let [near, far] = depths;
+    if !(near.is_finite() && far.is_finite() && near < far) {
+        return refuse(format!(
+            "the slab's depths {near} and {far} must be finite and increasing"
+        ));
+    }
+    let mut shares: BTreeMap<usize, f64> = BTreeMap::new();
+    for (index, triangle) in triangles.iter().enumerate() {
+        let mut corners = [[0.0; 3]; 3];
+        for (corner, &vertex) in corners.iter_mut().zip(triangle) {
+            *corner = *points
+                .get(vertex as usize)
+                .ok_or_else(|| FemError::CouplingInput {
+                    reason: format!(
+                        "triangle {index} references point {vertex}, but there are {} points",
+                        points.len()
+                    ),
+                })?;
+        }
+        let depth = |point: [f64; 3]| dot(sub(point, origin), unit);
+        let mut region = corners.to_vec();
+        region = clip(&region, |point| depth(point) - near);
+        region = clip(&region, |point| far - depth(point));
+        let Some((area, centroid)) = polygon_area_centroid(&region) else {
+            continue;
+        };
+        let Some(weights) = barycentric(&corners, centroid) else {
+            continue;
+        };
+        for (&vertex, weight) in triangle.iter().zip(weights) {
+            *shares.entry(vertex as usize).or_insert(0.0) += area * weight;
+        }
+    }
+    shares.retain(|_, share| *share > 0.0);
+    if shares.is_empty() {
+        return refuse(format!(
+            "the slab from depth {near} to {far} along {axis:?} holds no area of the surface"
+        ));
+    }
+    Ok(shares.into_iter().collect())
+}
+
+/// The part of a convex polygon where `side` ≥ 0 (Sutherland–Hodgman
+/// against one plane; Sutherland & Hodgman, "Reentrant polygon clipping",
+/// CACM 17(1), 1974).
+fn clip(polygon: &[[f64; 3]], side: impl Fn([f64; 3]) -> f64) -> Vec<[f64; 3]> {
+    let mut out = Vec::with_capacity(polygon.len() + 1);
+    for (index, &current) in polygon.iter().enumerate() {
+        let next = polygon[(index + 1) % polygon.len()];
+        let (here, there) = (side(current), side(next));
+        if here >= 0.0 {
+            out.push(current);
+        }
+        if (here >= 0.0) != (there >= 0.0) {
+            let along = here / (here - there);
+            out.push([0, 1, 2].map(|axis| current[axis] + along * (next[axis] - current[axis])));
+        }
+    }
+    out
+}
+
+/// Area and centroid of a flat convex polygon, by a fan of triangles from
+/// its first corner; `None` when it has no area.
+fn polygon_area_centroid(polygon: &[[f64; 3]]) -> Option<(f64, [f64; 3])> {
+    let first = *polygon.first()?;
+    let mut area = 0.0;
+    let mut moment = [0.0; 3];
+    for pair in polygon[1..].windows(2) {
+        let doubled = cross(sub(pair[0], first), sub(pair[1], first));
+        let part = 0.5 * dot(doubled, doubled).sqrt();
+        area += part;
+        for (axis, value) in moment.iter_mut().enumerate() {
+            *value += part * (first[axis] + pair[0][axis] + pair[1][axis]) / 3.0;
+        }
+    }
+    (area > 0.0).then(|| (area, moment.map(|value| value / area)))
+}
+
+/// The linear shape functions of a triangle at a point in its plane (its
+/// barycentric coordinates); `None` for a triangle without area.
+fn barycentric(corners: &[[f64; 3]; 3], point: [f64; 3]) -> Option<[f64; 3]> {
+    let normal = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]));
+    let doubled = dot(normal, normal);
+    if doubled <= 0.0 {
+        return None;
+    }
+    Some([0, 1, 2].map(|corner| {
+        let (first, second) = (corners[(corner + 1) % 3], corners[(corner + 2) % 3]);
+        dot(normal, cross(sub(first, point), sub(second, point))) / doubled
+    }))
+}

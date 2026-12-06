@@ -131,7 +131,7 @@ pub use static_solve::{
     PreparedIc, PreparedStatic, StaticSolution,
 };
 pub use stress::{corner_stress_tensors, stress_tensors, tensor_von_mises, von_mises};
-pub use surface::{BoundaryFaces, SurfaceLoadKind, SurfaceLoadReport};
+pub use surface::{slab_area_shares, BoundaryFaces, SurfaceLoadKind, SurfaceLoadReport};
 pub use tet_quality::{tet_quality, TetQuality};
 pub use thermal::{
     corner_stress_tensors_thermal, thermal_load, thermal_strain_at_centre,
