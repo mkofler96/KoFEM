@@ -543,11 +543,29 @@ fn seam_and_tie_couplings() {
     explicit_model_rebuilds_shell_solid_couplings(&model);
 }
 
+/// Where a body 3 lid sits over the wall's top edge.
+#[derive(Clone, Copy)]
+enum Lid {
+    /// On the edge, meshed onto it: the two share the edge's nodes.
+    Meshed,
+    /// On the edge, meshed on its own grid: it touches the wall, but no node
+    /// of either is a node of the other.
+    OwnGrid,
+    /// 0.5 mm clear of the edge: a separate part.
+    Clear,
+}
+
 /// A block with a 2 mm wall standing on it (both body 1, the wall shelled)
-/// and a body 3 lid over the wall's top edge, either `touching` it (the
-/// mesh joins them) or 0.5 mm clear of it (separate parts).
-fn wall_under_lid(touching: bool) -> kofem_shellize::CoupledModel {
-    let lid = if touching { 40.0 } else { 40.5 };
+/// and a body 3 lid over the wall's top edge.
+fn wall_under_lid(lid: Lid) -> kofem_shellize::CoupledModel {
+    // The own grid starts 0.3 mm early, so none of its nodes meets one of
+    // the wall's (x 19, 20, 21; y every 5 mm), and it is fine enough that
+    // its nodes on the wall's 2 mm top face span a surface.
+    let (base, shift, cells) = match lid {
+        Lid::Meshed => (40.0, 0.0, [40, 4, 2]),
+        Lid::OwnGrid => (40.0, 0.3, [80, 8, 2]),
+        Lid::Clear => (40.5, 0.0, [40, 4, 2]),
+    };
     let mesh = boxes(&[
         BoxSpec {
             min: [0.0, 0.0, 0.0],
@@ -564,9 +582,9 @@ fn wall_under_lid(touching: bool) -> kofem_shellize::CoupledModel {
             face_base: 10,
         },
         BoxSpec {
-            min: [0.0, 0.0, lid],
-            max: [40.0, 20.0, lid + 4.0],
-            cells: [40, 4, 2],
+            min: [-shift, -shift, base],
+            max: [40.0, 20.0, base + 4.0],
+            cells,
             body: 3,
             face_base: 20,
         },
@@ -599,14 +617,22 @@ fn couples_to_lid(model: &kofem_shellize::CoupledModel) -> bool {
     })
 }
 
-/// A wall joins the material the mesh joined it to: its own body's solid
-/// and a part meshed onto it. A separate part beside its edge is not joined
-/// by being near — that takes a declared tie — so a wall does not bond to
-/// a part whose shared interface was opened.
+/// A wall joins the material it touches: its own body's solid, a part
+/// meshed onto it, and a part meshed on its own that lies on the wall. A
+/// separate part beside its edge is not joined by being near — that takes a
+/// declared tie — so a wall does not bond to a part across a gap, or across
+/// the rest of its own body, as a hook screwed under a wall's base plate.
 #[test]
-fn a_wall_seam_joins_only_the_material_it_was_meshed_to() {
-    assert!(couples_to_lid(&wall_under_lid(true)), "meshed-on lid");
-    assert!(!couples_to_lid(&wall_under_lid(false)), "separate lid");
+fn a_wall_seam_joins_only_the_material_it_touches() {
+    assert!(
+        couples_to_lid(&wall_under_lid(Lid::Meshed)),
+        "meshed-on lid"
+    );
+    assert!(
+        couples_to_lid(&wall_under_lid(Lid::OwnGrid)),
+        "lid on its own grid"
+    );
+    assert!(!couples_to_lid(&wall_under_lid(Lid::Clear)), "separate lid");
 }
 
 /// A tie surface picked partly on a wall that becomes a shell: the vertices

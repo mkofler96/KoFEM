@@ -148,14 +148,59 @@ fn domain_couplings(
     Ok((coupling, tie_reports))
 }
 
+/// The pool indices of the solid nodes a wall touches (see
+/// [`build_coupled_model`]): its body's own, and those of another body that
+/// lie on a wall tet's boundary up to rounding — 10⁻⁶ of the thickest wall,
+/// the reach `footprint.rs` gives "on" too.
+fn touched_solid(
+    mesh: &ShellizeMesh,
+    shells: &ShellExtraction,
+    wall_tets: &BTreeSet<usize>,
+    solid_index: &HashMap<usize, usize>,
+) -> Result<Vec<usize>, ShellizeError> {
+    let in_body = |element: usize| Some(mesh.body[element]) == shells.shell_body;
+    let own: HashSet<usize> = (0..mesh.tets.len())
+        .filter(|&element| in_body(element))
+        .flat_map(|element| mesh.tets[element])
+        .collect();
+    let walls: Vec<[usize; 4]> = wall_tets
+        .iter()
+        .filter(|&&element| in_body(element))
+        .map(|&element| mesh.tets[element])
+        .collect();
+    let others: Vec<usize> = solid_index
+        .keys()
+        .copied()
+        .filter(|vertex| !own.contains(vertex))
+        .collect();
+    let reach = 1e-6 * max_of(&shells.thicknesses).unwrap_or(0.0);
+    let on_walls: HashSet<usize> = seam_shell_nodes(
+        &|vertex| mesh.vertices[vertex],
+        &others,
+        &tet_mesh_boundary(&walls),
+        reach,
+    )?
+    .into_iter()
+    .collect();
+    let mut partners: Vec<usize> = solid_index
+        .iter()
+        .filter(|(vertex, _)| own.contains(vertex) || on_walls.contains(vertex))
+        .map(|(_, &index)| index)
+        .collect();
+    partners.sort_unstable();
+    Ok(partners)
+}
+
 /// Assemble the coupled pool (solid nodes, then shell nodes, then reference
 /// points), remap the solid tets — every tet except the shelled body's
 /// `wall_tets` — and the shell facets onto it, and tie the domains.
 ///
-/// A wall's seam reaches only the solid nodes the mesh joined its body to:
-/// the nodes of the shelled body's tets, wall tets included, so its own
-/// retained solid and any part meshed onto it. A separate part near a wall's
-/// edge — one whose shared interface was opened, say — joins only through a
+/// A wall's seam reaches only the solid it touches: the nodes of the shelled
+/// body's tets, wall tets included, so its own retained solid and any part
+/// meshed onto it, and the nodes of another part that lie on a wall tet's
+/// boundary, a part meshed on its own against the wall. A part near a wall
+/// but not on it — across a gap, or across the rest of the wall's own body,
+/// as a hook screwed under a wall's base plate — joins only through a
 /// declared tie.
 ///
 /// # Errors
@@ -222,16 +267,7 @@ pub fn build_coupled_model(
         .iter()
         .map(|tri| tri.map(|node| shell_pool[node]))
         .collect();
-    let seam_partners: Vec<usize> = unique_in_order(
-        mesh.tets
-            .iter()
-            .zip(&mesh.body)
-            .filter(|&(_, &body)| Some(body) == shells.shell_body)
-            .flat_map(|(tet, _)| tet.iter().copied()),
-    )
-    .into_iter()
-    .filter_map(|vertex| solid_index.get(&vertex).copied())
-    .collect();
+    let seam_partners = touched_solid(mesh, shells, wall_tets, &solid_index)?;
 
     let (coupling, tie_reports) = domain_couplings(
         &pool,
