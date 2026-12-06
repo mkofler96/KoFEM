@@ -6,7 +6,7 @@
 // models, options and results are in README.md, "Screwed hook".
 //
 //   cd web && bun ../examples/unvalidated/crane-hook/screwed-crane.mjs \
-//     [--order 1|2] [--model screwed|bonded|solid] [--engagement <mm>] [--pin-arc <deg>] <h mm> [<h mm> …]
+//     [--order 1|2] [--model screwed|rigid|bonded|solid] [--engagement <mm>] [--pin-arc <deg>] <h mm> [<h mm> …]
 //
 // Not run by CI: the hook is not validated (README.md).
 
@@ -69,6 +69,7 @@ const SCREW_ELEMENTS = 3;
 const SCREW_DIAMETER = 12;
 const SCREW_MATERIAL = STEEL;
 const DISTRIBUTING = 0;
+const KINEMATIC = 2;
 const DISTRIBUTING_SURFACE = 4;
 const TOLERANCE = 1e-10;
 
@@ -83,7 +84,9 @@ const option = (name, values) => {
   return value;
 };
 const order = Number(option("--order", ["2", "1"]));
-const kind = option("--model", ["screwed", "bonded", "solid"]);
+const kind = option("--model", ["screwed", "rigid", "bonded", "solid"]);
+// Screwed and rigid, the seat is opened and the screws alone hold the hook.
+const opened = kind === "screwed" || kind === "rigid";
 const measure = (name, unit, fallback) => {
   const at = args.indexOf(name);
   if (at < 0) return fallback;
@@ -102,7 +105,7 @@ if (pinArc > 180) throw new Error(`--pin-arc takes at most 180 degrees, got ${pi
 const sizes = args.map(Number);
 if (sizes.length === 0 || !sizes.every((h) => h > 0))
   throw new Error(
-    "usage: screwed-crane.mjs [--order 1|2] [--model screwed|bonded|solid] [--engagement <mm>] [--pin-arc <deg>] <h mm> [<h mm> …]",
+    "usage: screwed-crane.mjs [--order 1|2] [--model screwed|rigid|bonded|solid] [--engagement <mm>] [--pin-arc <deg>] <h mm> [<h mm> …]",
   );
 
 const engine = await loadEngine();
@@ -112,7 +115,7 @@ for (const h of sizes) console.log(JSON.stringify(solve(h)));
 function solve(h) {
   const label = `${kind}, order ${order}, ${h} mm`;
   const meshed = meshStep(engine, STEP, { maxElementSize: h });
-  const mesh = kind === "screwed" ? openSeat(meshed) : meshed;
+  const mesh = opened ? openSeat(meshed) : meshed;
   // The holder's walls are 0.5 mm; its 5 mm base plate stays solid as in the
   // bonded model (README, Bodies). Opened from the hook, the plate is a free
   // 5 mm wall the default 15 mm limit would shell, screw holes and all.
@@ -120,18 +123,18 @@ function solve(h) {
   const shells = kind === "solid" ? NO_SHELLS : extractThinWallShells(mesh, { maxWall: MAX_WALL });
   if (kind !== "solid" && shells.shellBody !== HOLDER)
     throw new Error(`${label}: the shelled body is ${shells.shellBody}, not the holder`);
-  // Screwed, the hook's seat is opened: its nodes there copy the holder's, and
-  // only declaring it separate keeps the walls from joining it.
+  // Opened, the hook's seat nodes copy the holder's, and only declaring the
+  // hook separate keeps the walls from joining it.
   const model = buildCoupledModel(mesh, shells, shellWallTets(mesh, shells), {
     ties: [{ name: "Pin", ...tieSides(mesh), maxSeparation: Infinity }],
-    separateBodies: kind === "screwed" ? [HOOK] : [],
+    separateBodies: opened ? [HOOK] : [],
   });
   const tetBodyOfPool = poolBodies(model);
-  // Screwed, the shells join the holder's plate, never the hook: the screws
+  // Opened, the shells join the holder's plate, never the hook: the screws
   // are the hook's only connection to the holder. Bonded, the walls' feet are
   // meshed onto the hook too, and their seam rightly reaches it.
   model.coupling.ref.forEach((ref, k) => {
-    if (kind !== "screwed") return;
+    if (!opened) return;
     if (model.coupling.mpc[k] !== 1 && model.coupling.mpc[k] !== 3) return;
     for (let i = model.coupling.offsets[k]; i < model.coupling.offsets[k + 1]; i++)
       if (tetBodyOfPool.get(model.coupling.solid[i])?.has(HOOK))
@@ -177,6 +180,23 @@ function solve(h) {
       );
       screws.push({ ...screw, nodes, length: Math.hypot(...bottom.map((v, c) => v - top[c])) });
     }
+  // Rigid, each screw is one RBE2: a reference node on the screw's axis that
+  // both holes' nodes follow rigidly, as a bolt that does not deform.
+  if (kind === "rigid")
+    for (const screw of SCREWS) {
+      const plate = facets(screw.plateHole);
+      const top = areaCentroid(plate, point);
+      const hook = hookGrip(facets(screw.hookHole), top, pool, point);
+      const bottom = hook.centroid;
+      const ref = pool.length / 3;
+      pool.push(...[0, 1, 2].map((c) => (top[c] + bottom[c]) / 2));
+      const hookNodes = new Set(hook.nodes);
+      const plateNodes = [...new Set(plate.flat())];
+      if (plateNodes.some((node) => hookNodes.has(node)))
+        throw new Error(`${label}: ${screw.name}'s holes share a node: the seat was not opened`);
+      couplingNodes.push({ ref, nodes: [...plateNodes, ...hook.nodes], kind: KINEMATIC, weights: null });
+      screws.push({ ...screw, hookNodes: hook.nodes, axis: unit(top.map((v, c) => v - bottom[c])) });
+    }
 
   // The clamp: every DOF of the shell nodes of face-7 facets, and the
   // translations of solid nodes on face 7 (compare-all-solid.mjs).
@@ -207,7 +227,8 @@ function solve(h) {
     offsets.push(coupled.length);
   }
   const kinds = [...coupling.mpc, ...couplingNodes.map((c) => c.kind)];
-  const masks = [...coupling.dofMask, ...couplingNodes.map(() => 0b111111)];
+  // A solid node has no rotations, so an RBE2 ties the translations only.
+  const masks = [...coupling.dofMask, ...couplingNodes.map((c) => (c.kind === KINEMATIC ? 0b000111 : 0b111111))];
 
   const tetCount = model.tets.length / 4;
   const facetCount = model.triangles.length / 3;
@@ -350,8 +371,23 @@ function solve(h) {
     let maxU = 0;
     for (let n = 0; n < pool.length / 3; n++) maxU = Math.max(maxU, Math.hypot(...u(n)));
 
+    // A rigid screw's force: what its RBE2 exerts on the hook, the reaction at
+    // the hook hole's nodes, along the screw towards the plate.
+    const connectorForces = () => {
+      const held = new Int32Array(6 * (pool.length / 3)).fill(-1);
+      screws.forEach((screw, k) => {
+        for (const node of screw.hookNodes) for (let c = 0; c < 3; c++) held[6 * node + c] = k;
+      });
+      // Per support: force, moment, centroid and the count of held vertices.
+      const REACTION_STRIDE = 10;
+      const summary = mixed.supportReactions(solution, forces, held, screws.length);
+      return screws.map((screw, k) => ({
+        screw: screw.name,
+        tension: round([0, 1, 2].reduce((sum, c) => sum + summary[REACTION_STRIDE * k + c] * screw.axis[c], 0), 1),
+      }));
+    };
     // A screw's axial force: E·A·(stretch)/L, exact for a beam element.
-    const screwForces = screws.map((screw) => {
+    const screwForces = kind === "rigid" ? connectorForces() : screws.map((screw) => {
       const [a, b] = [screw.nodes[0], screw.nodes.at(-1)];
       const axis = point(b).map((v, c) => (v - point(a)[c]) / screw.length);
       const stretch = [0, 1, 2].reduce((s, c) => s + (u(b)[c] - u(a)[c]) * axis[c], 0);
@@ -599,6 +635,11 @@ function roundSection(diameter, poisson) {
   const inertia = (Math.PI * diameter ** 4) / 64;
   const kappa = (6 * (1 + poisson)) / (7 + 6 * poisson);
   return { area, inertia, torsion: 2 * inertia, shearArea: kappa * area };
+}
+
+function unit(v) {
+  const length = Math.hypot(...v);
+  return v.map((x) => x / length);
 }
 
 function round(v, digits) {
