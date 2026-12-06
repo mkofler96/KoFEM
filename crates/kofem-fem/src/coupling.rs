@@ -289,16 +289,36 @@ impl CouplingConstraints {
             // A solid node (a gap tie's) has no rotations: only its translation
             // is tied, and the spin about the patch's line, which the patch
             // cannot measure, is taken as zero — the least-squares fit of least
-            // norm. A point with rotations could be loaded by a moment about
-            // that line, which the patch could not carry.
-            None if !has_rotation[coupling.reference] => line_pseudo_inverse(&offsets, &weights)
-                .ok_or_else(|| {
-                    fail(format!(
-                        "every coupled node sits at one point, so the patch has no extent to \
-                         follow (reference node {})",
+            // norm. That spin moves the node only if it is off the line; then
+            // a force on the node would lose its moment about the line, and
+            // the model would not balance its loads. A point with rotations
+            // could be loaded by a moment about the line itself.
+            None if !has_rotation[coupling.reference] => {
+                let (direction, inverse) =
+                    line_pseudo_inverse(&offsets, &weights).ok_or_else(|| {
+                        fail(format!(
+                            "every coupled node sits at one point, so the patch has no extent \
+                             to follow (reference node {})",
+                            coupling.reference
+                        ))
+                    })?;
+                let lever = sub(origin, centroid);
+                let along = dot(lever, direction);
+                let off = norm(sub(lever, direction.map(|value| value * along)));
+                let extent = offsets
+                    .iter()
+                    .map(|offset| norm(*offset))
+                    .fold(0.0, f64::max);
+                if off > LINE_TOLERANCE * extent {
+                    return Err(fail(format!(
+                        "the coupled nodes lie on one line, {off:.3e} from reference node {}, \
+                         so the patch cannot carry a force's moment about that line — pick \
+                         coupled nodes that span a surface",
                         coupling.reference
-                    ))
-                })?,
+                    )));
+                }
+                inverse
+            }
             None => {
                 return Err(fail(
                     "the coupled nodes lie on one line, so no rotation can be measured from \
@@ -773,11 +793,16 @@ fn multiply(lhs: &[[f64; 3]; 3], rhs: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
     out
 }
 
-/// Pseudo-inverse of the weighted inertia of a patch on one line, about its
-/// centroid: with the scatter `C = Σ wᵢ dᵢ dᵢᵀ = s·a aᵀ` along the unit
-/// direction a, the inertia is `s (I − a aᵀ)` and its pseudo-inverse
-/// `(I − a aᵀ) / s`. `None` when the patch has no extent (s = 0).
-fn line_pseudo_inverse(offsets: &[[f64; 3]], weights: &[f64]) -> Option<[[f64; 3]; 3]> {
+/// How far off a line patch's line, relative to the patch's extent, a
+/// reference node still counts as on it: rounding, not geometry.
+const LINE_TOLERANCE: f64 = 1e-9;
+
+/// The direction of a patch on one line and the pseudo-inverse of its
+/// weighted inertia about its centroid: with the scatter
+/// `C = Σ wᵢ dᵢ dᵢᵀ = s·a aᵀ` along the unit direction a, the inertia is
+/// `s (I − a aᵀ)` and its pseudo-inverse `(I − a aᵀ) / s`. `None` when the
+/// patch has no extent (s = 0).
+fn line_pseudo_inverse(offsets: &[[f64; 3]], weights: &[f64]) -> Option<([f64; 3], [[f64; 3]; 3])> {
     let mut scatter = [[0.0; 3]; 3];
     for (offset, &weight) in offsets.iter().zip(weights) {
         for row in 0..3 {
@@ -801,7 +826,7 @@ fn line_pseudo_inverse(offsets: &[[f64; 3]], weights: &[f64]) -> Option<[[f64; 3
             *value = (identity - direction[row] * direction[column]) / spread;
         }
     }
-    Some(out)
+    Some((direction, out))
 }
 
 /// Inverse of a symmetric positive semi-definite 3×3 matrix, or `None` when
