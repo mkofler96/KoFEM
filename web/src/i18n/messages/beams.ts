@@ -219,6 +219,14 @@ export const beamMessages = defineMessages({
     es: "Este análisis se guardó sin los números de cara CAD, así que KoFEM no puede saber dónde se une una viga a las otras regiones. Vuelve a importar el archivo CAD para mallar vigas.",
     pt: "Esta análise foi salva sem os números das faces CAD, então o KoFEM não consegue saber onde uma viga encontra as outras regiões. Importe o arquivo CAD de novo para gerar a malha de vigas.",
   },
+  noCadFile: {
+    en: "This analysis was opened without its CAD file, so KoFEM cannot check this region as a beam. Import the CAD file again to see and mesh the beam.",
+    de: "Diese Analyse wurde ohne ihre CAD-Datei geöffnet, daher kann KoFEM diesen Bereich nicht als Balken prüfen. Importieren Sie die CAD-Datei erneut, um den Balken zu sehen und zu vernetzen.",
+    fr: "Cette analyse a été ouverte sans son fichier CAO : KoFEM ne peut donc pas vérifier cette région comme poutre. Importez à nouveau le fichier CAO pour voir et mailler la poutre.",
+    it: "Questa analisi è stata aperta senza il suo file CAD, quindi KoFEM non può verificare questa regione come trave. Importa di nuovo il file CAD per vedere la trave e crearne la mesh.",
+    es: "Este análisis se abrió sin su archivo CAD, así que KoFEM no puede comprobar esta región como viga. Vuelve a importar el archivo CAD para ver y mallar la viga.",
+    pt: "Esta análise foi aberta sem o seu arquivo CAD, então o KoFEM não consegue verificar esta região como viga. Importe o arquivo CAD de novo para ver e gerar a malha da viga.",
+  },
   solidStressOnly: {
     en: "Solid regions only: the beams' stress is in the plot, not in these numbers yet.",
     de: "Nur Volumenbereiche: Die Spannung der Balken ist im Plot, aber noch nicht in diesen Zahlen.",

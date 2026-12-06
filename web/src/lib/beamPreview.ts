@@ -46,3 +46,23 @@ export function beamPreview(
     ),
   };
 }
+
+// The regions the engine accepted on one geometry, kept with it: the check is
+// asynchronous, so after an import or a split the regions of the old geometry
+// are still held until the new check answers, and their face ids name faces
+// of the old tessellation.
+export interface FoundRegions {
+  surface: StepTessellation | null;
+  regions: BeamRegion[];
+}
+
+export function previewsOn(
+  found: FoundRegions,
+  surface: StepTessellation | null,
+): (BeamPreview & { region: BeamRegion })[] {
+  if (surface === null || found.surface !== surface) return [];
+  return found.regions.map((region) => ({
+    region,
+    ...beamPreview(region, surface),
+  }));
+}

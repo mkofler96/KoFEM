@@ -142,17 +142,33 @@ const ARM_AXES: [Vec3, Vec3][] = [
   ],
 ];
 const SIDE = 10;
+// Saint-Venant torsion constant of a solid rectangle by its series,
+// J = (c³a/3)·[1 − (192c/(π⁵a)) Σ_{n odd} tanh(nπa/(2c))/n⁵] with a the long
+// and c the short side (the series in
+// <https://en.wikipedia.org/wiki/Torsion_constant>; derived in Timoshenko &
+// Goodier, Theory of Elasticity, §109, a closed book), as
+// crates/kofem-fem/tests/cross_section.rs checks the Rust section solve
+// against it.
+function rectangleTorsion(long: number, short: number): number {
+  let series = 0;
+  for (let k = 0; k < 50; k++) {
+    const n = 2 * k + 1;
+    series += Math.tanh((n * Math.PI * long) / (2 * short)) / n ** 5;
+  }
+  return (
+    ((short ** 3 * long) / 3) *
+    (1 - ((192 * short) / (Math.PI ** 5 * long)) * series)
+  );
+}
+
 // The arms' 10 × 10 mm square section in closed form: A = a², I = a⁴/12 and
-// the torsion constant J = 0.140577 a⁴ (Timoshenko & Goodier, Theory of
-// Elasticity, 2nd ed. 1951, §109, table for b/a = 1; Roark's Formulas for
-// Stress and Strain, table 10.7, case 4). The Rust section solve the beam
-// solve uses (kofem_fem beam_face_section) meets J within 0.1 % on its
-// section mesh (crates/kofem-fem/tests/cross_section.rs).
+// J by the series. The Rust section solve the beam solve uses (kofem_fem
+// beam_face_section) meets J within 0.1 % on its section mesh.
 const SECTION = {
   area: SIDE ** 2,
   iy: SIDE ** 4 / 12,
   iz: SIDE ** 4 / 12,
-  j: 0.140577 * SIDE ** 4,
+  j: rectangleTorsion(SIDE, SIDE),
 };
 
 test("a Beam region shows its axis and section before meshing, and its A, I and J in the Mesh panel after @pipeline", async ({

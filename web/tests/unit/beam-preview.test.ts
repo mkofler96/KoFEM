@@ -6,7 +6,11 @@
 // of its section face on the geometry's display tessellation.
 
 import { expect, test } from "bun:test";
-import { beamPreview, type BeamRegion } from "../../src/lib/beamPreview";
+import {
+  beamPreview,
+  previewsOn,
+  type BeamRegion,
+} from "../../src/lib/beamPreview";
 import type { StepTessellation } from "../../src/store/geometrySlice";
 
 const region: BeamRegion = {
@@ -77,4 +81,14 @@ test("a section face the tessellation does not draw is refused with the reason",
   expect(() => beamPreview({ ...region, sectionFace: 9 }, surface)).toThrow(
     "section face 9 has no triangles",
   );
+});
+
+// Regions found on one geometry are drawn on that geometry only: after an
+// import or a split, the regions of the old one wait for their new check.
+test("regions found on another geometry are not drawn", () => {
+  const found = { surface, regions: [region] };
+  expect(previewsOn(found, surface).map((p) => p.region.body)).toEqual([2]);
+  const next: StepTessellation = { ...surface, faceIds: [1, 1, 2, 2] };
+  expect(previewsOn(found, next)).toEqual([]);
+  expect(previewsOn(found, null)).toEqual([]);
 });

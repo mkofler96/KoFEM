@@ -14,7 +14,7 @@ import { Line } from "@react-three/drei";
 import { useModelStore } from "../../store/modelStore";
 import { isCadBody } from "../../store/geometrySlice";
 import { useBeamCheckRequest } from "../../hooks/useBeamCheck";
-import { beamPreview, type BeamRegion } from "../../lib/beamPreview";
+import { previewsOn, type FoundRegions } from "../../lib/beamPreview";
 
 // BeamLayer's beam colour, so the preview and the beam elements read as one.
 const BEAM_COLOR = "#2b6cb0";
@@ -43,7 +43,10 @@ export function BeamPreviewLayer() {
     )
     .map((p) => p.id)
     .join(",");
-  const [regions, setRegions] = useState<BeamRegion[]>([]);
+  const [found, setFound] = useState<FoundRegions>({
+    surface: null,
+    regions: [],
+  });
   useEffect(() => {
     const bodies = bodiesKey === "" ? [] : bodiesKey.split(",").map(Number);
     let live = true;
@@ -57,20 +60,17 @@ export function BeamPreviewLayer() {
         ),
       ),
     ).then((found) => {
-      if (live) setRegions(found.flat());
+      if (live) setFound({ surface: stepSurface, regions: found.flat() });
     });
     return () => {
       live = false;
     };
-  }, [bodiesKey, check]);
+  }, [bodiesKey, check, stepSurface]);
 
-  const previews = useMemo(() => {
-    if (stepSurface === null || regions.length === 0) return [];
-    return regions.map((region) => ({
-      region,
-      ...beamPreview(region, stepSurface),
-    }));
-  }, [regions, stepSurface]);
+  const previews = useMemo(
+    () => previewsOn(found, stepSurface),
+    [found, stepSurface],
+  );
 
   const hidden = new Set(hiddenBodyIds);
   return (
