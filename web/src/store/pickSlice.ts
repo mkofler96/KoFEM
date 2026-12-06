@@ -79,11 +79,16 @@ export interface PickSlice {
 
   planeBasisPick: PlaneBasisPick | null;
   planeCutDraft: PlaneCutDraft | null;
+  // Why the last click picked nothing (a side face of a Beam body, KOF-552),
+  // for the pick list to show; cleared by the next pick and when the session
+  // ends.
+  pickRefusal: string | null;
 
   setPickMode(mode: PickMode | null, targetGroupId?: number | null): void;
   setPickGeometry(geometry: PickGeometry): void;
   setSelectedFace(face: FaceSelection | null): void;
   setPendingFaces(faces: FaceSelection[]): void;
+  setPickRefusal(message: string | null): void;
   setPickTieSide(side: TieSide): void;
   setCouplingDraft(
     draft: { point: [number, number, number]; nodeIds: number[] } | null,
@@ -107,6 +112,7 @@ type PickSessionState = Pick<
   | "pickTieSide"
   | "tieDraft"
   | "couplingDraft"
+  | "pickRefusal"
 >;
 
 // End the pick session and drop what it gathered.
@@ -119,6 +125,7 @@ function endPickSession(s: PickSessionState): void {
   s.selectedFace = null;
   s.pendingFaces = [];
   s.pickGeometry = "face";
+  s.pickRefusal = null;
 }
 
 // A pick session belongs to the Supports & Loads step ("constraints"): its
@@ -144,6 +151,7 @@ export const createPickSlice: SliceCreator<PickSlice> = (set) => ({
   couplingDraft: null,
   planeBasisPick: null,
   planeCutDraft: null,
+  pickRefusal: null,
 
   setPickMode: (mode: PickMode | null, targetGroupId: number | null = null) =>
     set((s) => {
@@ -189,6 +197,12 @@ export const createPickSlice: SliceCreator<PickSlice> = (set) => ({
   setSelectedFace: (face: FaceSelection | null) =>
     set((s) => {
       s.selectedFace = face;
+      s.pickRefusal = null;
+    }),
+
+  setPickRefusal: (message) =>
+    set((s) => {
+      s.pickRefusal = message;
     }),
 
   setPendingFaces: (faces: FaceSelection[]) =>

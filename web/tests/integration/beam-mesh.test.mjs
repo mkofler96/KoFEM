@@ -26,6 +26,7 @@ import {
 } from "../../src/lib/solve/coupled.ts";
 import { solveCoupledInRust } from "../../src/lib/solve/coupledRust.ts";
 import { routeSolve } from "../../src/lib/solve/route.ts";
+import { nodalResultValues } from "../../src/lib/resultField.ts";
 import { NETGEN_OPTIONS } from "../../src/lib/engineOptions.ts";
 import { TESSELLATION_OPTIONS } from "../support/step-parts.mjs";
 import { faceWhere } from "../support/cad-faces.mjs";
@@ -93,6 +94,7 @@ async function splitBracket() {
 let bracket = null;
 let beams = null;
 let model = null;
+let solved = null;
 
 beforeAll(async () => {
   await loadFem();
@@ -250,5 +252,26 @@ describe("each arm of the split angle bracket set to Beam", () => {
       `top displacement along the load: beams ${top.toFixed(5)} mm, all solid ${ALL_SOLID_TOP.toFixed(5)} mm, ${model.elements.length} elements`,
     );
     expect(Math.abs(top / ALL_SOLID_TOP - 1)).toBeLessThan(0.02);
+    solved = { payload, mapped };
+  });
+
+  test("plots von Mises on the corner and leaves the beam axes without a value", () => {
+    const { payload, mapped } = solved;
+    const values = nodalResultValues(
+      mapped,
+      "Von Mises stress",
+      payload.nodes,
+      payload.elements,
+      payload.properties,
+      "top",
+    );
+    const beamNodes = new Set(
+      payload.elements
+        .filter((e) => e.type === "CBEAM")
+        .flatMap((e) => e.nodeIds),
+    );
+    payload.nodes.forEach((node, i) =>
+      expect(Number.isFinite(values[i])).toBe(!beamNodes.has(node.id)),
+    );
   });
 });

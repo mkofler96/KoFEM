@@ -234,7 +234,15 @@ export function nodalResultValues(
   );
   if (values === null) return null;
   const index = new Map(nodes.map((node, i) => [node.id, i]));
-  for (const element of elements)
+  // A beam's stress lies on its section, which these fields do not plot: its
+  // axis nodes carry the displacements only (KOF-552).
+  const stressField =
+    isContactField(resultType) ||
+    resultType === "Von Mises stress" ||
+    isPlaneField(resultType) ||
+    isStressField(resultType);
+  for (const element of elements) {
+    if (stressField && element.type === "CBEAM") continue;
     for (const id of element.nodeIds) {
       const i = index.get(id);
       if (i === undefined)
@@ -246,6 +254,7 @@ export function nodalResultValues(
           `the plotted field has no value at node ${id}, which element ${element.id} uses — the result is broken`,
         );
     }
+  }
   return values;
 }
 
