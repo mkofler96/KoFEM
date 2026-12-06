@@ -26,6 +26,7 @@ const NUMERICAL_PAGES = [
   "/theory/numerical-methods/elements-and-quadrature/",
   "/theory/numerical-methods/assembly/",
   "/theory/numerical-methods/loads-and-constraints/",
+  "/theory/numerical-methods/symmetry/",
   "/theory/numerical-methods/couplings/",
   "/theory/numerical-methods/linear-solve/",
   "/theory/numerical-methods/multigrid/",
