@@ -5,11 +5,8 @@
 // (cases/bimetallic-strip.mjs), against Timoshenko's bi-metal curvature.
 
 import { bimetalFigure } from "../lib/figures.mjs";
-import { bimetalCurvature } from "../cases/bimetallic-strip.mjs";
+import { bimetalCurvature, MICRO } from "../cases/bimetallic-strip.mjs";
 import { REF } from "./refs.mjs";
-
-// α is listed in 10⁻⁶ /°C (cases/bimetallic-strip.mjs).
-const PER_MILLION = 1e-6;
 
 /** The strip's constants from the case inputs: κ, δ and the stiffness ratio n. */
 export function strip(inp) {
@@ -18,8 +15,8 @@ export function strip(inp) {
     dT = inp("ΔT");
   const E1 = inp("E₁"),
     E2 = inp("E₂");
-  const alpha1 = inp("α₁") * PER_MILLION,
-    alpha2 = inp("α₂") * PER_MILLION;
+  const alpha1 = inp("α₁") * MICRO,
+    alpha2 = inp("α₂") * MICRO;
   const kappa = bimetalCurvature({ t1: t, t2: t, E1, E2, alpha1, alpha2, dT });
   return {
     t,

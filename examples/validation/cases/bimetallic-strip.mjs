@@ -5,17 +5,11 @@
 // and heated uniformly (KOF-544).
 //
 //   Strip of length L along x, width b along z, a steel layer (y from 0 to t)
-//   and a brass layer (y from t to 2t) bonded over the whole length. Clamped
-//   over the end face x = 0 of both layers, heated by ΔT everywhere. The brass
-//   would grow more than the steel; bonded, the pair bends towards the steel
-//   with the uniform curvature of Timoshenko's bi-metal analysis,
-//
-//     κ = 6·Δα·ΔT·(1 + m)² / (h·(3·(1 + m)² + (1 + m·n)·(m² + 1/(m·n)))),
-//     m = t₁/t₂, n = E₁/E₂, h = t₁ + t₂, Δα = α₂ − α₁,
-//
-//   which for two layers of one thickness t is κ = 12·Δα·ΔT / (t·(n + 14 +
-//   1/n)). The clamped strip's free end moves by δ = −κ·L²/2 in y (small
-//   rotations, as the linear solve assumes).
+//   under a brass layer (y from t to 2t), bonded over the whole length,
+//   clamped over the end face x = 0 of both layers and heated by ΔT. The
+//   reference is Timoshenko's bi-metal curvature, δ = −κ·L²/2 at the free end.
+//   The derivation and why the tolerance is 2 % are on the page
+//   (../textbook/bimetallic-strip.mjs).
 //
 // Built as a user builds it in the GUI (lib/recipe.mjs): import the 100 × 2 × 2
 // mm block, split it into two bodies at y = t (the pieces stay regions of one
@@ -23,18 +17,6 @@
 // steel and the upper region brass, clamp both end faces at x = 0, add the
 // temperature change, solve, and read the mean y-displacement of both end
 // faces at x = L in the Results panel's hand check.
-//
-// The tolerance is 2 %. The closed form is beam theory: each layer in uniaxial
-// stress, the cross-section plane. The solid model also carries the stresses
-// across the width that the two layers' different α and ν set up, and the
-// clamp holds the end face's thermal growth across the section. With both,
-// the solid deflects 0.85 % more than the closed form. The difference
-// grows with the width (1.3 % at b = 2t, 2.9 % at b = 5t, where the strip
-// starts to bend as a plate), which is why the strip is as wide as it is
-// thick. The mesh is converged: 1 mm and 0.5 mm quadratic tetrahedra agree to
-// 0.1 % (the page's convergence study). So 2 % holds the model difference
-// with room, while a material mistake leaves it: one E for both layers moves
-// the deflection by 2.7 %, a lost α by 100 %, swapped materials flip its sign.
 //
 // Materials (each cited on the page):
 //   - Steel: structural steel S235 as the app's default material defines it,
@@ -106,8 +88,8 @@ const steelEnd = (x) => ({ at: [x, t / 2, b / 2] });
 const brassEnd = (x) => ({ at: [x, t + t / 2, b / 2] });
 const brassLayer = { at: [L / 2, 2 * t, b / 2] };
 
-// α in 10⁻⁶ /°C, as datasheets give it.
-const PER_MILLION = 1e6;
+// The page lists α in units of 10⁻⁶ /°C, as datasheets give it.
+export const MICRO = 1e-6;
 const inputs = [
   ["L", L, "mm"],
   ["t", t, "mm"],
@@ -115,10 +97,10 @@ const inputs = [
   ["ΔT", dT, "°C"],
   ["E₁", STEEL.young, "MPa"],
   ["ν₁", STEEL.poisson, ""],
-  ["α₁", STEEL.expansion * PER_MILLION, "× 10⁻⁶ /°C"],
+  ["α₁", STEEL.expansion / MICRO, "× 10⁻⁶ /°C"],
   ["E₂", BRASS.young, "MPa"],
   ["ν₂", BRASS.poisson, ""],
-  ["α₂", BRASS.expansion * PER_MILLION, "× 10⁻⁶ /°C"],
+  ["α₂", BRASS.expansion / MICRO, "× 10⁻⁶ /°C"],
 ];
 
 export default {

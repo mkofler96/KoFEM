@@ -453,12 +453,6 @@ function faceRefs(refs, where) {
 }
 
 /**
- * Checks a recipe's shape and throws a precise error on the first problem.
- * The build and the GUI test both call it, so neither guesses a default.
- * @param {string} id
- * @param {Recipe} r
- */
-/**
  * A material as the material form takes it; under a temperature change it
  * needs its expansion coefficient, which the thermal load reads.
  */
@@ -475,6 +469,12 @@ function validateMaterial(m, at, heated) {
     );
 }
 
+/**
+ * Checks a recipe's shape and throws a precise error on the first problem.
+ * The build and the GUI test both call it, so neither guesses a default.
+ * @param {string} id
+ * @param {Recipe} r
+ */
 export function validateRecipe(id, r) {
   const at = `recipe "${id}"`;
   if (!r || typeof r !== "object") throw new Error(`${at}: missing`);

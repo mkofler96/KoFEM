@@ -1095,8 +1095,6 @@ async function checkShellThickness(
   }
 }
 
-// Materials → + Add: the form filled with the material and saved; returns the
-// id of the material it created.
 async function createMaterial(page: Page, material: Material): Promise<number> {
   const before = (await snapshot(page)).materials.map((m) => m.id);
   await addMaterial(page);
@@ -1124,7 +1122,6 @@ async function createMaterial(page: Page, material: Material): Promise<number> {
   return created[0].id;
 }
 
-// Geometry → Body → Material, on one region.
 async function assignMaterial(
   page: Page,
   solid: number,
@@ -1136,8 +1133,6 @@ async function assignMaterial(
     .selectOption(String(materialId));
 }
 
-// The recipe's material on every region, then each region material on the
-// region it names.
 async function setMaterials(page: Page, recipe: Recipe): Promise<void> {
   const shared = await createMaterial(page, recipe.material);
   for (const id of await cadBodyIds(page))

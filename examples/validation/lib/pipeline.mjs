@@ -373,24 +373,38 @@ export async function buildFromRecipe(
       ? p
       : { ...p, maxElementSize: String(regionSizes[p.id]) },
   );
-  // Region materials (KOF-544), picked in Geometry → Body → Material on the
-  // geometry after the splits: material 1 is the recipe's material, every
-  // region material the next one, in recipe order.
-  const regionMaterialIds = {};
-  (recipe.regionMaterials ?? []).forEach((entry, k) => {
+  // The store's material table: the recipe's material, then each region
+  // material (KOF-544) in recipe order, as the Materials panel creates them.
+  const regionMaterials = recipe.regionMaterials ?? [];
+  const materials = [
+    recipe.material,
+    ...regionMaterials.map((entry) => entry.material),
+  ].map((mat, i) => ({
+    id: i + 1,
+    name: mat.name,
+    young: mat.young,
+    poisson: mat.poisson,
+    density: mat.density,
+    ...(mat.expansion === undefined ? {} : { expansion: mat.expansion }),
+    color: MATERIAL_PALETTE[i % MATERIAL_PALETTE.length],
+  }));
+  // Each region material on the region it names, as Geometry → Body →
+  // Material assigns it on the geometry after the splits.
+  const regionMaterialOf = new Map();
+  regionMaterials.forEach((entry, k) => {
     const at = `${where}: regionMaterials[${k}]`;
     const face = resolveOnTessellation(entry.region.at, tess, `${at}.region`);
     const solid = tess.bodyIds[tess.faceIds.indexOf(face)];
-    if (regionMaterialIds[solid] !== undefined)
+    if (regionMaterialOf.has(solid))
       throw new Error(
-        `${at}.region: region ${solid} already has a material (regionMaterials[${regionMaterialIds[solid] - 2}])`,
+        `${at}.region: region ${solid} already has a material ("${regionMaterialOf.get(solid).name}")`,
       );
-    regionMaterialIds[solid] = k + 2;
+    regionMaterialOf.set(solid, materials[k + 1]);
   });
   cadProperties = cadProperties.map((p) =>
-    regionMaterialIds[p.id] === undefined
-      ? p
-      : { ...p, materialId: regionMaterialIds[p.id] },
+    regionMaterialOf.has(p.id)
+      ? { ...p, materialId: regionMaterialOf.get(p.id).id }
+      : p,
   );
   const solidSizes = solidMaxSizes(
     cadProperties.map((p) => p.id),
@@ -486,19 +500,6 @@ export async function buildFromRecipe(
     !nodesOfFace.has(face) && rim.nodesByFace.has(face);
 
   // ── Model: material, bodies, supports, loads (the store's groups) ──────────
-  const m = recipe.material;
-  const materials = [
-    m,
-    ...(recipe.regionMaterials ?? []).map((entry) => entry.material),
-  ].map((mat, i) => ({
-    id: i + 1,
-    name: mat.name,
-    young: mat.young,
-    poisson: mat.poisson,
-    density: mat.density,
-    ...(mat.expansion === undefined ? {} : { expansion: mat.expansion }),
-    color: MATERIAL_PALETTE[i % MATERIAL_PALETTE.length],
-  }));
   let nextFaceEntryId = 1;
   // toFaceEntries: one entry per pick, labelled "Face n" for a whole CAD face
   // on the mesh surface, "Edge n" for the rim a shell collapsed a face to or
