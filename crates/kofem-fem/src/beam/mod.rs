@@ -22,11 +22,13 @@
 
 pub mod cross_section;
 pub mod element;
+pub mod face_section;
 pub mod mesh;
 pub mod section_forces;
 pub mod section_mesh;
 pub mod section_stress;
 pub mod solve;
+pub mod surface_display;
 pub mod surface_stress;
 
 pub use cross_section::{
@@ -34,6 +36,7 @@ pub use cross_section::{
     SecondMoments, ShearAreas,
 };
 pub use element::{beam_axes, beam_stiffness, BeamSection, BEAM_ELEMENT_DOFS};
+pub use face_section::{beam_axis_points, beam_face_section, FaceSection};
 pub use mesh::{beam_ends, BeamEnd, BeamMesh, MAX_BEAM_VERTICES};
 pub use section_forces::{beam_reactions, beam_section_forces, SectionForces};
 pub use section_mesh::CrossSectionMesh;
@@ -42,4 +45,5 @@ pub use solve::{
     assemble_beam_stiffness, beam_constraints, prepare_beam_static, solve_beam_static,
     BeamSolution, BEAM_NODE_DOFS,
 };
+pub use surface_display::{beam_shape, BeamShape, SolvedBeam, SurfaceDisplay};
 pub use surface_stress::{display_volume_shares, BeamRegion, SurfacePoint};

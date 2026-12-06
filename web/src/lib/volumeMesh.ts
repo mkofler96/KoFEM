@@ -31,6 +31,8 @@ import type { PlaneBasis, PlaneBasisMesh } from "./planeBasis";
 import { removedInterfaceIds, type BodyInterface } from "./interfaces";
 import { splitRemovedInterfaces } from "./interfaceSplit";
 import { loadFemModule } from "./femModule";
+import { sharedFacesOf, type BeamBody } from "./beamBodies";
+import { beamMessages } from "../i18n/messages/beams";
 
 // The Mesh settings as typed (the global max and min, each region's own max
 // and the face sizes), validated into sizes a mesh request takes. Throws with
@@ -100,6 +102,9 @@ export type VolumeMeshReply =
   | { kind: "mesh"; mesh: VolumeMesh }
   | { kind: "overlaps"; overlaps: MeshOverlap[] };
 
+const isBeamBody = (p: Property): boolean =>
+  isCadBody(p) && p.discretization === "beam" && !p.suppressed;
+
 // Mesh the geometry at `sizes`. Resets the worker after Netgen ran, on a mesh,
 // an overlap refusal or a failure: Netgen's Ng_Init() installs global C++
 // state in the engine module, and later engine calls get a clean instance. A
@@ -122,6 +127,9 @@ export async function runVolumeMesh(
     .filter((p) => isCadBody(p) && p.suppressed)
     .map((p) => p.id);
   const removed = removedInterfaceIds(interfaces);
+  const beamBodies = properties.some(isBeamBody)
+    ? await meshBeamBodiesFirst(input, new Set(suppressedBodyIds))
+    : [];
   const request = sendToWorker<
     | {
         nodes: Node[];
@@ -157,6 +165,7 @@ export async function runVolumeMesh(
       .map((p) => p.id),
     suppressedBodyIds,
     properties,
+    beamBodies,
   });
   const reply = await request.catch((err: unknown) => {
     if (!(err instanceof WorkerResetError)) resetWorker();
@@ -176,6 +185,36 @@ export async function runVolumeMesh(
       removedInterfaceIds: removed,
     },
   };
+}
+
+// The section meshes run Netgen, so the worker is reset before the volume
+// mesh (KOF-552).
+async function meshBeamBodiesFirst(
+  input: VolumeMeshInput,
+  suppressed: ReadonlySet<number>,
+): Promise<{ body: number; beam: BeamBody; maxSize: number }[]> {
+  const { properties, interfaces, sizes } = input;
+  const beams = properties.filter(isBeamBody);
+  // Without face ids (an analysis saved before them) the joint would be a guess.
+  if (interfaces === null) throw new Error(tr(beamMessages).interfacesUnknown);
+  const request = sendToWorker<{ beams: [number, BeamBody][] }>("beam_bodies", {
+    bytes: input.stepBytes,
+    format: input.geometryFormat,
+    bodies: beams.map((p) => ({
+      body: p.id,
+      sharedFaces: sharedFacesOf(p.id, interfaces, suppressed),
+    })),
+  });
+  const reply = await request.catch((err: unknown) => {
+    if (!(err instanceof WorkerResetError)) resetWorker();
+    throw err;
+  });
+  resetWorker();
+  // A region without a size of its own meshes at the global size.
+  return reply.beams.map(([body, beam]) => {
+    const own = sizes.regions[body];
+    return { body, beam, maxSize: own === undefined ? sizes.max : own };
+  });
 }
 
 export interface PlaneMeshInput {

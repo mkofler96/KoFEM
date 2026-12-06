@@ -45,7 +45,13 @@ function densityOf(
 }
 
 // The mesh stores corners only; the solver adds the quadratic nodes.
-const CORNERS = { CTETRA: 4, CHEXA: 8, CTRIA3: 3, CPLANE3: 3 } as const;
+const CORNERS = {
+  CTETRA: 4,
+  CHEXA: 8,
+  CTRIA3: 3,
+  CPLANE3: 3,
+  CBEAM: 2,
+} as const;
 
 /**
  * The mean element edge length, volume and mass of every body with elements,
@@ -96,6 +102,9 @@ export function meshBodyStatistics(
         throw new Error(text.statisticsUnknownNode(element.id, id));
       return i;
     });
+    // A beam body is listed by its elements and section (MeshPanel), not by
+    // the volume statistics of its elements.
+    if (element.type === "CBEAM") continue;
     const body = solidOf(property);
     if (element.type === "CTETRA") {
       tets.push(...at);
@@ -169,6 +178,8 @@ export function meshMeanEdgeLength(
     facets: [] as number[],
   };
   for (const element of elements) {
+    // A beam element is the axis of a section, not a mesh cell to size.
+    if (element.type === "CBEAM") continue;
     const at = element.nodeIds.map((id) => {
       const i = index.get(id);
       if (i === undefined)

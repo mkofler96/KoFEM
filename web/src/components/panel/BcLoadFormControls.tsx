@@ -16,6 +16,7 @@ import {
   MOMENT_LABELS,
   faceKey,
 } from "./bcFormUtils";
+import { useModelStore } from "../../store/modelStore";
 import { useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
@@ -73,16 +74,28 @@ export function PickedFaceList({
   geometry: PickGeometry;
 }) {
   const text = useT(boundaryMessages);
+  const refusal = useModelStore((s) => s.pickRefusal);
+  const refused = refusal && (
+    <p className={styles.fieldError} data-testid="pick-refusal">
+      {refusal}
+    </p>
+  );
   if (faces.length === 0) {
     const hint: Record<PickGeometry, string> = {
       face: text.pickHintFace,
       edge: text.pickHintEdge,
       point: text.pickHintPoint,
     };
-    return <div className={styles.pickHint}>{hint[geometry]}</div>;
+    return (
+      <>
+        {refused}
+        <div className={styles.pickHint}>{hint[geometry]}</div>
+      </>
+    );
   }
   return (
     <div>
+      {refused}
       {faces.map((face, i) => (
         <div key={faceKey(face)} className={styles.bcFaceRow}>
           <span className={styles.bcFaceName}>{face.label}</span>

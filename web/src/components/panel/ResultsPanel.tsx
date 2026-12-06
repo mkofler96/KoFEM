@@ -35,6 +35,7 @@ import { usePeakLocation } from "../../hooks/usePeakLocation";
 import { useSafetyFactors } from "../../hooks/useSafetyFactors";
 import { useFemModule } from "../../hooks/useFemModule";
 import { formatSafetyFactor, SAFETY_PERCENTILE } from "../../lib/safetyFactor";
+import { beamMessages } from "../../i18n/messages/beams";
 import { DeformScaleControl } from "./DeformScaleControl";
 import { StressAveragingSection } from "./StressAveragingSection";
 import { SectionControls } from "./SectionControls";
@@ -417,6 +418,10 @@ function PercentileRows({
 function SafetyFactorSection() {
   const readings = useSafetyFactors();
   const text = useT(resultsMessages);
+  const beamText = useT(beamMessages);
+  const hasBeams = useModelStore((s) =>
+    s.elements.some((e) => e.type === "CBEAM"),
+  );
   if (readings === null) return null;
   if (readings.kind === "unreadable")
     return (
@@ -428,6 +433,14 @@ function SafetyFactorSection() {
   return (
     <div data-testid="safety-factors">
       <div className={styles.sectionLabel}>{text.safetyFactor}</div>
+      {hasBeams && (
+        <div
+          className={`${styles.formNote} ${styles.formNoteFull}`}
+          data-testid="safety-factor-beams"
+        >
+          {beamText.solidStressOnly}
+        </div>
+      )}
       {readings.rows.map(({ row, label }) => {
         const key = row.propertyId === null ? "model" : String(row.propertyId);
         const entries = [

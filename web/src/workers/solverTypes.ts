@@ -3,6 +3,7 @@
 
 import type { PlaneSolveInput } from "../lib/solve/planeRust.js";
 import type { PlaneBasis } from "../lib/planeBasis.js";
+import type { BeamBody } from "../lib/beamBodies.js";
 import type {
   SplitGeometryOptions,
   BooleanGeometryOptions,
@@ -88,6 +89,8 @@ export interface Property {
   // centroidal axis, its section in `beam`.
   discretization?: "shell" | "solid" | "planeStrain" | "planeStress" | "beam";
   beam?: BeamSection;
+  // The solve derives `beam` from it, for the body's material as it is then.
+  beamBody?: BeamBody;
   // On a mesh-time PSHELL: the CAD body whose thin walls it replaces. Lets the
   // viewport map the derived property back to a body that has a tessellation.
   sourceBodyId?: number;
@@ -185,6 +188,20 @@ export interface VolumeMeshPayload {
   // imprinted shape) and then dropped — see dropSuppressedBodies.
   suppressedBodyIds?: number[];
   properties?: Property[];
+  // Bodies set to Beam (KOF-552), found before Netgen ran.
+  beamBodies?: { body: number; beam: BeamBody; maxSize: number }[];
+}
+// `sharedFaces`: the faces the body shares through interfaces that join it.
+export interface BeamCheckPayload {
+  bytes: Uint8Array;
+  format: string;
+  body: number;
+  sharedFaces: number[];
+}
+export interface BeamBodiesPayload {
+  bytes: Uint8Array;
+  format: string;
+  bodies: { body: number; sharedFaces: number[] }[];
 }
 // The 2D domain of the 2D bodies (KOF-522): their bases, meshed at the Mesh step's
 // sizes — or measured only, to prefill the thickness, at the basis prompt.

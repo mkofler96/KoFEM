@@ -85,7 +85,7 @@ export type FailureClass =
 type PlainCategory = Exclude<ErrorCategory, "numerical_failure">;
 export type DurationBucket =
   "lt_1s" | "1_5s" | "5_15s" | "15_60s" | "1_5min" | "gt_5min";
-export type ModelType = "solid" | "shell" | "mixed" | "plane";
+export type ModelType = "solid" | "shell" | "mixed" | "plane" | "beam";
 export type AnalysisType = "static" | "topology";
 // "other": a file refused for not being STEP or IGES.
 type ImportFormat = CadFormat | "other";
@@ -443,9 +443,10 @@ export function categorizeError(err: unknown): ErrorCategory {
   return classifyFailure(err).error_category;
 }
 
-/** Solid, shell, mixed or 2D, from the element types of a mesh. */
+/** Solid, shell, mixed, 2D or beam, from the element types of a mesh. */
 export function modelType(elements: { type: string }[]): ModelType {
   if (elements.some((e) => e.type === "CPLANE3")) return "plane";
+  if (elements.some((e) => e.type === "CBEAM")) return "beam";
   let shell = false;
   let solid = false;
   for (const e of elements) {

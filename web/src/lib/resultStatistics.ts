@@ -58,6 +58,9 @@ export function packElements(
   const shellOrder: number[] = [];
   let tetNodes = 4;
   elements.forEach((element, e) => {
+    // A beam's stress lies on its section, not on a volume of its own: it
+    // takes no share of the solid's volume (KOF-552).
+    if (element.type === "CBEAM") return;
     const at = element.nodeIds.map((id) => {
       const i = index.get(id);
       if (i === undefined)
@@ -97,39 +100,52 @@ export function packElements(
 /**
  * Values given at each element node in model order (element e's from
  * `offsets[e]` to `offsets[e + 1]`), reordered into `familyOrder`, the order
- * the Rust module takes elements in.
+ * the Rust module takes elements in. An element the family order leaves out
+ * (a beam, KOF-552) is left out here too.
  */
 export function toFamilyOrder(
   values: Float64Array,
   offsets: Uint32Array,
   familyOrder: readonly number[],
 ): Float64Array {
-  const out = new Float64Array(values.length);
+  const total = offsets[offsets.length - 1];
+  if (values.length !== total)
+    throw new Error(
+      `${values.length} element node values, but the elements have ${total} nodes`,
+    );
+  const count = familyOrder.reduce(
+    (n, e) => n + offsets[e + 1] - offsets[e],
+    0,
+  );
+  const out = new Float64Array(count);
   let at = 0;
   for (const e of familyOrder) {
     out.set(values.subarray(offsets[e], offsets[e + 1]), at);
     at += offsets[e + 1] - offsets[e];
   }
-  if (at !== values.length)
-    throw new Error(
-      `${values.length} element node values, but the elements have ${at} nodes`,
-    );
   return out;
 }
 
-/** The inverse of toFamilyOrder. */
+/**
+ * The inverse of toFamilyOrder: values in `familyOrder` back in model order.
+ * An element the family order leaves out has no value (NaN).
+ */
 export function fromFamilyOrder(
   values: Float64Array,
   offsets: Uint32Array,
   familyOrder: readonly number[],
 ): Float64Array {
-  const out = new Float64Array(values.length);
+  const out = new Float64Array(offsets[offsets.length - 1]).fill(Number.NaN);
   let at = 0;
   for (const e of familyOrder) {
     const count = offsets[e + 1] - offsets[e];
     out.set(values.subarray(at, at + count), offsets[e]);
     at += count;
   }
+  if (at !== values.length)
+    throw new Error(
+      `${values.length} values in family order, but its elements have ${at} nodes`,
+    );
   return out;
 }
 
@@ -273,6 +289,8 @@ export function fieldPeakLocation(
     const elementNodes: number[] = [];
     const elementOffsets = [0];
     for (const element of elements) {
+      // A beam's stress lies on its section, not on its axis nodes (KOF-552).
+      if (element.type === "CBEAM") continue;
       elementNodes.push(
         ...indices(text.peakElement(element.id), element.nodeIds),
       );

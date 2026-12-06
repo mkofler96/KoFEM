@@ -228,6 +228,20 @@ export const fileRefusalMessages = defineMessages({
     es: "Archivo de análisis no válido: «planeMesh» debe ser { bodyIds, bases, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }",
     pt: 'Arquivo de análise inválido: "planeMesh" deve ser { bodyIds, bases, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }',
   },
+  beamBody: {
+    en: (body: number) =>
+      `Invalid analysis file: the beam body of property ${body} must be { startFace, endFace, start, end, direction, length, sectionSize, sectionVertices, sectionTriangles }`,
+    de: (body: number) =>
+      `Ungültige Analysedatei: Der Balkenkörper von Eigenschaft ${body} muss { startFace, endFace, start, end, direction, length, sectionSize, sectionVertices, sectionTriangles } sein`,
+    fr: (body: number) =>
+      `Fichier d'analyse invalide : le corps poutre de la propriété ${body} doit être { startFace, endFace, start, end, direction, length, sectionSize, sectionVertices, sectionTriangles }`,
+    it: (body: number) =>
+      `File di analisi non valido: il corpo trave della proprietà ${body} deve essere { startFace, endFace, start, end, direction, length, sectionSize, sectionVertices, sectionTriangles }`,
+    es: (body: number) =>
+      `Archivo de análisis no válido: el cuerpo viga de la propiedad ${body} debe ser { startFace, endFace, start, end, direction, length, sectionSize, sectionVertices, sectionTriangles }`,
+    pt: (body: number) =>
+      `Arquivo de análise inválido: o corpo de viga da propriedade ${body} deve ser { startFace, endFace, start, end, direction, length, sectionSize, sectionVertices, sectionTriangles }`,
+  },
   planeMeshBody: {
     en: (body: number) =>
       `Invalid analysis file: the 2D mesh of body ${body} needs that body to be 2D, with a basis`,
