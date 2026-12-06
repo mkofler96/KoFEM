@@ -638,7 +638,7 @@ fn couples_to_lid(model: &kofem_shellize::CoupledModel) -> bool {
 /// meshed onto it, and a part on nodes of its own that lies on the wall,
 /// whether meshed on its own grid or opened from it. A separate part beside
 /// its edge is not joined by being near — that takes a declared tie — and a
-/// part declared separate is not joined at all, as a hook screwed under a
+/// part declared separate is not joined at all, as a part bolted under a
 /// wall's base plate.
 #[test]
 fn a_wall_seam_joins_only_the_material_it_touches() {

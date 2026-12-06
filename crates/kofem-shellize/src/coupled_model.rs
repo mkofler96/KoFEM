@@ -233,7 +233,7 @@ fn touched_solid(
 /// meshed onto it, and the nodes of another part that lie on a wall tet's
 /// boundary, a part meshed on its own against the wall. A part near a wall
 /// but not on it — across a gap, or across the rest of the wall's own body,
-/// as a hook screwed under a wall's base plate — joins only through a
+/// as a part bolted under a wall's base plate — joins only through a
 /// declared tie.
 ///
 /// # Errors
