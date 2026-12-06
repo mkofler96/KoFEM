@@ -129,7 +129,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Direct stress at D",
+      quantityKey: "directStressD",
       probe: {
         kind: "stress",
         field: "Normal stress σyy",

@@ -35,11 +35,21 @@ const nodes = [
   node(4, 0, 0, 1),
   node(5, 0, 0, -1),
 ];
-// Each tetrahedron's von Mises stress at each of its four nodes.
-const atNodes = (...stresses) =>
-  Float64Array.from(
-    stresses.flatMap((stress) => [stress, stress, stress, stress]),
+// A result saved before stress tensors: one von Mises stress per element.
+const atNodes = (...stresses) => ({
+  displacements: new Float64Array(3 * nodes.length),
+  vonMises: Float64Array.from(stresses),
+});
+// A uniaxial σxx at each element node: its von Mises stress.
+const uniaxial = (stresses) => {
+  const tensors = Float64Array.from(
+    stresses.flatMap((stress) => [stress, 0, 0, 0, 0, 0]),
   );
+  return {
+    displacements: new Float64Array(3 * nodes.length),
+    stress: { top: tensors, middle: tensors, bottom: tensors },
+  };
+};
 const tet = (id, nodeIds, propertyId) => ({
   id,
   type: "CTETRA",
@@ -107,7 +117,7 @@ describe("safetyFactors", () => {
     ];
     // The first tetrahedron at 100 on the shared face and 0 at node 4, the
     // second at 50: averaging the shared face lowers its peak.
-    const stress = Float64Array.from([100, 100, 100, 0, 50, 50, 50, 50]);
+    const stress = uniaxial([100, 100, 100, 0, 50, 50, 50, 50]);
     const maxWith = (averaging) =>
       safetyFactors(stress, nodes, elements, properties, [material(1, 300)], {
         ...DEFAULT_AVERAGING,
@@ -132,6 +142,6 @@ describe("safetyFactors", () => {
         [material(1, 250)],
         DEFAULT_AVERAGING,
       ),
-    ).toThrow(/8 values for 4 element nodes/);
+    ).toThrow(/2 values for 1 elements/);
   });
 });

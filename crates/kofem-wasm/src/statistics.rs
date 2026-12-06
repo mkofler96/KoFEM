@@ -10,7 +10,8 @@
 
 use kofem_fem::{
     AveragingOptions, BoundaryGroup, Condition, CouplingSurface, ElementMesh, NodalAveraging,
-    PeakInput, PickGeometry, SafetyFactor, SafetyInput, SafetyScope, Selection, StatisticsMesh,
+    PeakInput, PickGeometry, SafetyFactor, SafetyInput, SafetyScope, SafetyStress, Selection,
+    StatisticsMesh,
 };
 use wasm_bindgen::prelude::*;
 
@@ -125,9 +126,12 @@ impl SafetyFactorRows {
     }
 }
 
-/// The safety factors against yield of a von Mises field given at each
-/// element's nodes, laid out as in [`element_nodal_field`] and recovered with
-/// the plot's averaging (`method`, `threshold`, `across_bodies`, as there),
+/// The safety factors against yield of the von Mises stress at each
+/// element's nodes, recovered as the plot recovers it with its averaging
+/// (`method`, `threshold`, `across_bodies`, as in [`element_nodal_field`]):
+/// from the stress tensors `top` and, for shells, `bottom` (see
+/// [`element_nodal_von_mises`]), or from `von_mises` values for a saved result
+/// without tensors; exactly one of `top` and `von_mises` is given,
 /// against its max and its volume-weighted `quantile`. `element_bodies` gives each element's
 /// body as an index into `body_materials`, which holds each body's material
 /// id; `yield_materials` and `yield_strengths` list the materials that have a
@@ -148,7 +152,9 @@ pub fn safety_factors(
     hexes: &[u32],
     shell_triangles: &[u32],
     shell_thicknesses: &[f64],
-    von_mises: &[f64],
+    top: Option<Vec<f64>>,
+    bottom: Option<Vec<f64>>,
+    von_mises: Option<Vec<f64>>,
     element_bodies: &[u32],
     body_materials: &[u32],
     yield_materials: &[u32],
@@ -165,6 +171,22 @@ pub fn safety_factors(
             yield_strengths.len()
         )));
     }
+    let given_tensors = top.is_some();
+    let surfaces: Vec<Vec<f64>> = top.into_iter().chain(bottom).collect();
+    let surfaces: Vec<&[f64]> = surfaces.iter().map(Vec::as_slice).collect();
+    let values: Vec<f64>;
+    let stress = match (given_tensors, von_mises) {
+        (true, None) => SafetyStress::Tensors(&surfaces),
+        (false, Some(given)) if surfaces.is_empty() => {
+            values = given;
+            SafetyStress::VonMises(&values)
+        }
+        _ => {
+            return Err(JsError::new(
+                "safety factor: give stress tensors or von Mises values, not both or neither",
+            ))
+        }
+    };
     let yields: Vec<(u32, f64)> = yield_materials
         .iter()
         .copied()
@@ -180,7 +202,7 @@ pub fn safety_factors(
                 shell_triangles,
                 shell_thicknesses,
             },
-            von_mises,
+            stress,
             element_bodies,
             body_materials,
             yield_strengths: &yields,
@@ -405,6 +427,58 @@ pub fn element_nodal_field(
         },
         bodies,
         values,
+        averaging(method, threshold, across_bodies)?,
+    )
+    .map_err(|error| to_js(&error))
+}
+
+/// The plotted von Mises stress at each element's nodes, laid out as in
+/// [`element_nodal_field`], from the stress tensors at the element nodes:
+/// `top` and, for a shell model, `bottom` (`[σxx, σyy, σzz, τxy, τyz, τzx]`
+/// each). Patch recovery fits the components and takes the von Mises stress
+/// of the fitted tensor (KOF-555); the mean and the unaveraged plot average
+/// the von Mises values.
+///
+/// # Errors
+/// The checks of [`kofem_fem::element_nodal_von_mises`].
+#[wasm_bindgen(js_name = elementNodalVonMises)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a flat wasm-bindgen signature: typed arrays in, one call per plotted field"
+)]
+pub fn element_nodal_von_mises(
+    points: &[f64],
+    tets: &[u32],
+    tet_nodes: u32,
+    hexes: &[u32],
+    shell_triangles: &[u32],
+    shell_thicknesses: &[f64],
+    bodies: &[u32],
+    top: &[f64],
+    bottom_tensors: Option<Vec<f64>>,
+    method: &str,
+    threshold: f64,
+    across_bodies: bool,
+) -> Result<Vec<f64>, JsError> {
+    let bottom: Vec<f64>;
+    let surfaces: Vec<&[f64]> = match bottom_tensors {
+        Some(given) => {
+            bottom = given;
+            vec![top, &bottom]
+        }
+        None => vec![top],
+    };
+    kofem_fem::element_nodal_von_mises(
+        &ElementMesh {
+            points,
+            tets,
+            tet_nodes: tet_nodes as usize,
+            hexes,
+            shell_triangles,
+            shell_thicknesses,
+        },
+        bodies,
+        &surfaces,
         averaging(method, threshold, across_bodies)?,
     )
     .map_err(|error| to_js(&error))

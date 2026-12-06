@@ -91,7 +91,7 @@ pub fn nodal_recovery(elements: &ElementMesh<'_>, values: &[f64]) -> Result<Vec<
         .elements
         .iter()
         .zip(values)
-        .map(|(element, &value)| vec![(element.centroid, value)])
+        .map(|(element, &value)| vec![(element.centroid, [value])])
         .collect::<Vec<_>>();
     Ok(model.recover(&samples, |element, _| values[element]))
 }
@@ -112,7 +112,7 @@ pub fn nodal_recovery_corners(
 ) -> Result<Vec<f64>, FemError> {
     let model = Model::new(elements)?;
     let offsets = node_offsets(&model, values)?;
-    let samples = corner_samples(&model, &offsets, values);
+    let samples = corner_samples(&model, &offsets, |at| [values[at]]);
     Ok(model.recover(&samples, |element, k| values[offsets[element] + k]))
 }
 
@@ -178,6 +178,153 @@ pub fn element_nodal_field(
     values: &[f64],
     options: AveragingOptions,
 ) -> Result<Vec<f64>, FemError> {
+    check_averaging(elements, bodies, options)?;
+    let model = Model::with_bodies(elements, (!options.across_bodies).then_some(bodies))?;
+    let offsets = node_offsets(&model, values)?;
+    if options.method == NodalAveraging::None {
+        return Ok(values.to_vec());
+    }
+    let at = |element: usize, k: usize| values[offsets[element] + k];
+    let samples = match options.method {
+        NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => {
+            corner_samples(&model, &offsets, |at| [values[at]])
+        }
+        NodalAveraging::None | NodalAveraging::Mean => Vec::new(),
+    };
+    Ok(settle(
+        &model,
+        &offsets,
+        values,
+        options.threshold,
+        |node, region, members| match options.method {
+            NodalAveraging::Mean => model.group_mean(node, members, &at),
+            NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => model.recovered(
+                node,
+                region,
+                options.method,
+                |group| model.group_mean(node, group, &at),
+                |origin, axes, patch| {
+                    model
+                        .fit(origin, axes, patch, &samples)
+                        .map(|[value]| value)
+                },
+            ),
+            NodalAveraging::None => unreachable!("an unaveraged field returned above"),
+        },
+    ))
+}
+
+/// The plotted von Mises stress at each element's nodes, laid out as in
+/// [`element_nodal_field`], from `surfaces`: one stress tensor
+/// `[σxx, σyy, σzz, τxy, τyz, τzx]` per element node, for a shell's top and
+/// bottom surface (a solid's tensors in both), or one array for all. Each
+/// element node's own value is the larger von Mises stress of its tensors.
+///
+/// Unaveraged or averaged by the mean, the plot is [`element_nodal_field`]
+/// of those values. Where patch recovery applies, it fits each surface's six
+/// components and takes the von Mises stress of the fitted tensor, the larger
+/// of the surfaces' (KOF-555): a fit to the von Mises values, a
+/// non-negative, non-linear function of the components, undershoots where
+/// the stress passes through zero and gives negative stresses. A group
+/// averaged by the mean at the same node (a solid in
+/// [`NodalAveraging::ByElementType`]) takes the mean of its von Mises values.
+/// The threshold compares the elements' own von Mises stresses.
+///
+/// # Errors
+/// As [`element_nodal_field`], for no surface, more than two, or a surface
+/// whose tensor count differs from the element node count.
+pub fn element_nodal_von_mises(
+    elements: &ElementMesh<'_>,
+    bodies: &[u32],
+    surfaces: &[&[f64]],
+    options: AveragingOptions,
+) -> Result<Vec<f64>, FemError> {
+    if surfaces.is_empty() || surfaces.len() > 2 {
+        return Err(invalid(format!(
+            "von Mises stress from one or two surfaces' stress tensors, got {}",
+            surfaces.len()
+        )));
+    }
+    let per_surface = surfaces
+        .iter()
+        .map(|tensors| crate::stress::tensor_von_mises(tensors))
+        .collect::<Result<Vec<_>, _>>()?;
+    let own: Vec<f64> = (0..per_surface[0].len())
+        .map(|at| {
+            per_surface
+                .iter()
+                .map(|values| values[at])
+                .fold(f64::NEG_INFINITY, f64::max)
+        })
+        .collect();
+    if per_surface.iter().any(|values| values.len() != own.len()) {
+        return Err(invalid(
+            "the surfaces hold different numbers of stress tensors".to_owned(),
+        ));
+    }
+    if matches!(options.method, NodalAveraging::None | NodalAveraging::Mean) {
+        return element_nodal_field(elements, bodies, &own, options);
+    }
+    check_averaging(elements, bodies, options)?;
+    let model = Model::with_bodies(elements, (!options.across_bodies).then_some(bodies))?;
+    let offsets = node_offsets(&model, &own).map_err(|_| {
+        invalid(format!(
+            "{} stress tensors for {} element nodes",
+            own.len(),
+            model
+                .elements
+                .iter()
+                .map(|element| element.nodes.len())
+                .sum::<usize>()
+        ))
+    })?;
+    for tensors in surfaces {
+        check_finite("stress tensor", tensors)?;
+    }
+    let samples: Vec<_> = surfaces
+        .iter()
+        .map(|tensors| {
+            corner_samples(&model, &offsets, |at| {
+                std::array::from_fn::<f64, 6, _>(|component| tensors[6 * at + component])
+            })
+        })
+        .collect();
+    Ok(settle(
+        &model,
+        &offsets,
+        &own,
+        options.threshold,
+        |node, region, _| {
+            samples
+                .iter()
+                .zip(&per_surface)
+                .map(|(samples, von_mises)| {
+                    let at = |element: usize, k: usize| von_mises[offsets[element] + k];
+                    model.recovered(
+                        node,
+                        region,
+                        options.method,
+                        |group| model.group_mean(node, group, &at),
+                        |origin, axes, patch| {
+                            model
+                                .fit(origin, axes, patch, samples)
+                                .and_then(|tensor| crate::stress::tensor_von_mises(&tensor).ok())
+                                .map(|values| values[0])
+                        },
+                    )
+                })
+                .fold(f64::NEG_INFINITY, f64::max)
+        },
+    ))
+}
+
+/// The checks of the averaging `options` and the `bodies` of
+/// [`element_nodal_field`].
+fn check_averaging(
+    elements: &ElementMesh<'_>,
+    bodies: &[u32],
+    options: AveragingOptions,
+) -> Result<(), FemError> {
     if !(0.0..=1.0).contains(&options.threshold) {
         return Err(invalid(format!(
             "an averaging threshold is a share from 0 to 1, got {}",
@@ -191,25 +338,26 @@ pub fn element_nodal_field(
             elements.element_count()
         )));
     }
-    let model = Model::with_bodies(elements, (!options.across_bodies).then_some(bodies))?;
-    let offsets = node_offsets(&model, values)?;
-    let at = |element: usize, k: usize| values[offsets[element] + k];
+    Ok(())
+}
+
+/// The field at each element's nodes with each node settled by `value`
+/// (the node, its groups of one body, and their elements) wherever the
+/// elements' own `values` there differ by no more than `threshold` of the
+/// body's range; elsewhere each element keeps its own.
+fn settle(
+    model: &Model<'_>,
+    offsets: &[usize],
+    values: &[f64],
+    threshold: f64,
+    value: impl Fn(u32, &[(Kind, Vec<usize>)], &[usize]) -> f64,
+) -> Vec<f64> {
+    let ranges = body_ranges(model, offsets, values);
     let mut field = values.to_vec();
-    if options.method == NodalAveraging::None {
-        return Ok(field);
-    }
-    let ranges = body_ranges(&model, &offsets, values);
-    let samples = match options.method {
-        NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => {
-            corner_samples(&model, &offsets, values)
-        }
-        NodalAveraging::None | NodalAveraging::Mean => Vec::new(),
-    };
     for node in 0..model.at_node.len() {
         let id = node_id(node);
-        let groups = model.groups_at(id);
         let mut regions: Vec<Region> = Vec::new();
-        for group in groups {
+        for group in model.groups_at(id) {
             let body = model.bodies[group.1[0]];
             match regions.iter_mut().find(|(other, _)| *other == body) {
                 Some((_, members)) => members.push(group),
@@ -221,29 +369,21 @@ pub fn element_nodal_field(
                 .iter()
                 .flat_map(|(_, group)| group.iter().copied())
                 .collect();
-            let own: Vec<f64> = members
+            let own = members
                 .iter()
-                .map(|&element| at(element, model.slot(element, id)))
-                .collect();
-            let spread = own.iter().copied().fold(f64::NEG_INFINITY, f64::max)
-                - own.iter().copied().fold(f64::INFINITY, f64::min);
-            let range = ranges[&body];
-            if spread > options.threshold * range {
+                .map(|&element| values[offsets[element] + model.slot(element, id)]);
+            let spread =
+                own.clone().fold(f64::NEG_INFINITY, f64::max) - own.fold(f64::INFINITY, f64::min);
+            if spread > threshold * ranges[&body] {
                 continue;
             }
-            let value = match options.method {
-                NodalAveraging::Mean => model.group_mean(id, &members, &at),
-                NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => {
-                    model.recovered(id, &region, &samples, &at, options.method)
-                }
-                NodalAveraging::None => unreachable!("an unaveraged field returned above"),
-            };
+            let settled = value(id, &region, &members);
             for &element in &members {
-                field[offsets[element] + model.slot(element, id)] = value;
+                field[offsets[element] + model.slot(element, id)] = settled;
             }
         }
     }
-    Ok(field)
+    field
 }
 
 /// Where each element's node values start in `values`, which must hold one
@@ -288,21 +428,24 @@ fn body_ranges(model: &Model<'_>, offsets: &[usize], values: &[f64]) -> HashMap<
 /// constant field at its centroid, the superconvergent point of a
 /// constant-strain element; any other along the field its corner values
 /// define, at the points of a rule exact for quadratics over it.
-fn corner_samples(
+fn corner_samples<const K: usize>(
     model: &Model<'_>,
     offsets: &[usize],
-    values: &[f64],
-) -> Vec<Vec<([f64; 3], f64)>> {
+    value: impl Fn(usize) -> [f64; K],
+) -> Vec<Vec<([f64; 3], [f64; K])>> {
     model
         .elements
         .iter()
         .zip(offsets)
         .map(|(element, &offset)| {
-            let nodes = &values[offset..offset + element.nodes.len()];
-            if nodes
-                .iter()
-                .all(|&value| value.to_bits() == nodes[0].to_bits())
-            {
+            let nodes: Vec<[f64; K]> = (0..element.nodes.len())
+                .map(|k| value(offset + k))
+                .collect();
+            if nodes.iter().all(|node| {
+                node.iter()
+                    .zip(&nodes[0])
+                    .all(|(value, first)| value.to_bits() == first.to_bits())
+            }) {
                 return vec![(element.centroid, nodes[0])];
             }
             Model::rule(element)
@@ -316,10 +459,12 @@ fn corner_samples(
                             })
                             .sum()
                     });
-                    let value = (0..corners)
-                        .map(|corner| weights[corner] * nodes[corner])
-                        .sum();
-                    (at, value)
+                    let sample = std::array::from_fn(|component| {
+                        (0..corners)
+                            .map(|corner| weights[corner] * nodes[corner][component])
+                            .sum()
+                    });
+                    (at, sample)
                 })
                 .collect()
         })
@@ -756,18 +901,18 @@ impl<'a> Model<'a> {
     /// and Zhang, Remark 3.1), or all on a line or plane. A patch of one
     /// element gives none either: its samples lie on its own field, which
     /// the fit would give back unchanged, without the elements around it.
-    fn fit(
+    fn fit<const K: usize>(
         &self,
         origin: [f64; 3],
         axes: &[[f64; 3]],
         patch: &BTreeSet<usize>,
-        samples: &[Vec<([f64; 3], f64)>],
-    ) -> Option<f64> {
+        samples: &[Vec<([f64; 3], [f64; K])>],
+    ) -> Option<[f64; K]> {
         if patch.len() < 2 {
             return None;
         }
         let terms = axes.len() + 1;
-        let points: Vec<(Vec<f64>, f64, f64)> = patch
+        let points: Vec<(Vec<f64>, [f64; K], f64)> = patch
             .iter()
             .flat_map(|&element| {
                 let share = self.elements[element].volume
@@ -792,19 +937,25 @@ impl<'a> Model<'a> {
         // Coordinates over the patch's reach keep the normal equations well
         // conditioned at any mesh size.
         let mut matrix = vec![vec![0.0; terms]; terms];
-        let mut rhs = vec![0.0; terms];
+        let mut rhs = [(); K].map(|()| vec![0.0; terms]);
         for (along, value, share) in &points {
             let row: Vec<f64> = std::iter::once(1.0)
                 .chain(along.iter().map(|value| value / reach))
                 .collect();
-            for ((cells, entry), &term) in matrix.iter_mut().zip(&mut rhs).zip(&row) {
-                *entry += share * term * value;
+            for (term_index, (cells, &term)) in matrix.iter_mut().zip(&row).enumerate() {
+                for (component, entries) in rhs.iter_mut().enumerate() {
+                    entries[term_index] += share * term * value[component];
+                }
                 for (cell, &other) in cells.iter_mut().zip(&row) {
                     *cell += share * term * other;
                 }
             }
         }
-        solve_spd(&matrix, &rhs).map(|solution| solution[0])
+        let mut fitted = [0.0; K];
+        for (component, entries) in rhs.iter().enumerate() {
+            fitted[component] = solve_spd(&matrix, entries)?[0];
+        }
+        Some(fitted)
     }
 
     /// Every node's recovered value, from each element's `samples` (where,
@@ -812,7 +963,7 @@ impl<'a> Model<'a> {
     /// element uses.
     fn recover(
         &self,
-        samples: &[Vec<([f64; 3], f64)>],
+        samples: &[Vec<([f64; 3], [f64; 1])>],
         at: impl Fn(usize, usize) -> f64,
     ) -> Vec<f64> {
         (0..self.at_node.len())
@@ -824,23 +975,28 @@ impl<'a> Model<'a> {
                 self.recovered(
                     id,
                     &self.groups_at(id),
-                    samples,
-                    &at,
                     NodalAveraging::PatchRecovery,
+                    |group| self.group_mean(id, group, &at),
+                    |origin, axes, patch| {
+                        self.fit(origin, axes, patch, samples).map(|[value]| value)
+                    },
                 )
             })
             .collect()
     }
 
-    /// The value recovered at `node` from `groups`, each group's fit weighed
-    /// by its elements' volume.
+    /// The value recovered at `node` from `groups`, each group's weighed by
+    /// its elements' volume: `fit` over a patch about the node (its origin,
+    /// the group's fitting axes, the patch's elements) where `method`
+    /// patches the group's kind and some patch gives a unique fit, `mean` of
+    /// the group otherwise.
     fn recovered(
         &self,
         node: u32,
         groups: &[(Kind, Vec<usize>)],
-        samples: &[Vec<([f64; 3], f64)>],
-        at: &impl Fn(usize, usize) -> f64,
         method: NodalAveraging,
+        mean: impl Fn(&[usize]) -> f64,
+        fit: impl Fn([f64; 3], &[[f64; 3]], &BTreeSet<usize>) -> Option<f64>,
     ) -> f64 {
         let origin = self.point(node);
         let mut sum = 0.0;
@@ -848,19 +1004,19 @@ impl<'a> Model<'a> {
         for (kind, group) in groups {
             if !method.patches(*kind) {
                 let share = self.volume_of(group);
-                sum += share * self.group_mean(node, group, at);
+                sum += share * mean(group);
                 weight += share;
                 continue;
             }
             let axes = self.axes(*kind, group);
             let mut patch = self.first_patch(node, *kind, group);
             let value = loop {
-                if let Some(value) = self.fit(origin, &axes, &patch, samples) {
+                if let Some(value) = fit(origin, &axes, &patch) {
                     break value;
                 }
                 let grown = self.grow(*kind, &patch);
                 if grown.len() == patch.len() {
-                    break self.group_mean(node, group, at);
+                    break mean(group);
                 }
                 patch = grown;
             };

@@ -78,7 +78,9 @@ export interface AssumedSupport {
 }
 
 export interface HandCheck {
-  // What is compared, e.g. "Tip deflection".
+  // Catalog key (KOF-555); absent in older files.
+  quantityKey?: string;
+  // English text, kept for older readers.
   quantity: string;
   // The hand formula and its value in `unit`, both signed like the probe.
   formula: string;
@@ -107,19 +109,43 @@ export interface HandCheck {
   migratedFrom?: typeof LEGACY_SHAPE;
 }
 
-// What the hand check compares, in the app's language. The file holds it in
-// English as the example's generator wrote it; a quantity without a catalog
-// entry is an error, never English in a translated note.
-export function handCheckQuantity(quantity: string): string {
+type HandCheckQuantityKey = keyof (typeof handCheckMessages)["en"];
+
+// What the hand check compares, in the app's language. A quantity without a
+// catalog entry is an error, never English in a translated note.
+export function handCheckQuantity(
+  check: Pick<HandCheck, "quantity" | "quantityKey">,
+): string {
+  const key =
+    check.quantityKey === undefined
+      ? legacyQuantityKey(check.quantity)
+      : checkedQuantityKey(check.quantityKey);
+  return tr(handCheckMessages)[key];
+}
+
+function checkedQuantityKey(key: string): HandCheckQuantityKey {
+  if (!Object.hasOwn(inLocale(handCheckMessages, "en"), key))
+    throw new Error(
+      `The hand check quantity key "${key}" has no entry in i18n/messages/handCheck.ts`,
+    );
+  return key as HandCheckQuantityKey;
+}
+
+// The legacy path, for a file written before `quantityKey` (KOF-555). Such a
+// file names its quantity only by the English its generator wrote, the
+// catalog's English entry, so the entry is found by that text. Files with the
+// key keep this English as `quantity`, so a release before the key, which
+// reads only `quantity`, still opens them.
+function legacyQuantityKey(quantity: string): HandCheckQuantityKey {
   const english = inLocale(handCheckMessages, "en");
-  const key = (Object.keys(english) as (keyof typeof english)[]).find(
+  const key = (Object.keys(english) as HandCheckQuantityKey[]).find(
     (k) => english[k] === quantity,
   );
   if (key === undefined)
     throw new Error(
       `The hand check quantity "${quantity}" has no entry in i18n/messages/handCheck.ts`,
     );
-  return tr(handCheckMessages)[key];
+  return key;
 }
 
 // The `migratedFrom` value of a block migrated from the v0.5.0 / v0.6.0 shape.
@@ -391,7 +417,11 @@ export function parseHandCheck(raw: unknown): HandCheck {
     fail(
       `unit must be "mm", "rad", "MPa" or "" (dimensionless), got ${JSON.stringify(check.unit)}`,
     );
+  // Key first, as the generators write it, so a re-saved file is unchanged.
   const parsed: HandCheck = {
+    ...(check.quantityKey !== undefined
+      ? { quantityKey: expectString(check.quantityKey, "quantityKey") }
+      : {}),
     quantity: expectString(check.quantity, "quantity"),
     formula: expectString(check.formula, "formula"),
     reference: expectFinite(check.reference, "reference"),

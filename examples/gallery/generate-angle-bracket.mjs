@@ -31,6 +31,7 @@ import {
   buildMeshStats,
 } from "../validation/lib/app-model.mjs";
 import { DATASET_SITE_DIR, writeShowcase } from "../validation/catalog.mjs";
+import { readoutQuantity } from "../validation/lib/recipe.mjs";
 import {
   modelStepPath,
   writeModelStep,
@@ -102,7 +103,7 @@ writeShowcase(
     fe: opened.fe,
     readout: null,
     handCheck: {
-      quantity: recipe.readout.quantity,
+      quantity: readoutQuantity(recipe.readout),
       formula: recipe.readout.formula,
       value: recipe.readout.reference,
       unit: recipe.readout.probe.unit,

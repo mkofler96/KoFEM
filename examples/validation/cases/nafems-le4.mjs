@@ -131,7 +131,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Meridional stress at K",
+      quantityKey: "meridionalStressK",
       probe: {
         kind: "stress",
         field: "Normal stress σzz",

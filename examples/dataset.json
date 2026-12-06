@@ -1,6 +1,6 @@
 {
   "repo": "mkofler96/kofem-examples",
-  "revision": "2cd938516db391a7efe86f4f9c0fc5c92d43cb78",
+  "revision": "7054e1096f47a5feb41680ce7fe5a42b0726af47",
   "files": {
     "README.md": {
       "size": 3399,
@@ -23,48 +23,48 @@
       "sha256": "c48dc2924b891829b540aa738522e7e005cace57fa2056934ec9a25f7dac8e8e"
     },
     "simulations/winkel/fillet-refinement/summary.json": {
-      "size": 543,
-      "sha256": "a1738d212cf9b9cf28d84454d6255746e87f3551e204b9e2367792df368d7334"
+      "size": 544,
+      "sha256": "88ec89873e36e870d761228cff770d08d1f6cf9c93578a1ce609ec4ff6d4ce54"
     },
     "simulations/winkel/fillet-refinement/winkel-fillet-refinement.model.step": {
       "size": 16175,
       "sha256": "c48dc2924b891829b540aa738522e7e005cace57fa2056934ec9a25f7dac8e8e"
     },
     "simulations/winkel/fillet-refinement/winkel-fillet-refinement.vtu": {
-      "size": 902679,
-      "sha256": "2bb7e230934e24194901400476853b3fa47022d06ecbb3b0e71ee693891550e0"
+      "size": 902735,
+      "sha256": "dbc90f253a36cbd6584d7d56d035429526ebda158320f45b09fe7cfd4145301a"
     },
     "simulations/winkel/junction-regions/summary.json": {
       "size": 614,
-      "sha256": "d87e6250f401870bd0ced3030ad943f375cbe4564eea40bbedd0a884e3150a78"
+      "sha256": "b9242d42c133eb69a573153e60a998ddeed4854e1df7716a2b80ea0edfeedc52"
     },
     "simulations/winkel/junction-regions/winkel-junction-regions.model.step": {
       "size": 61433,
       "sha256": "6191fb9fcddcffc45f5b300265c40fe72f6aee2c1c5163aa66ee7e1000d76594"
     },
     "simulations/winkel/junction-regions/winkel-junction-regions.vtu": {
-      "size": 892697,
-      "sha256": "6e0ace3aab9a1dc3aa7f5cec7f859d1179e5b156149c08e5f9044b93fcbac750"
+      "size": 892749,
+      "sha256": "81761e0759548210646725fd69772cf82c7fa0f3b5d4d61e26b6f52744d1c73d"
     },
     "site/angle-bracket.model.step": {
       "size": 16175,
       "sha256": "c48dc2924b891829b540aa738522e7e005cace57fa2056934ec9a25f7dac8e8e"
     },
     "site/angle-bracket.png": {
-      "size": 137643,
-      "sha256": "f2920cb62d16d39b74908f60bdba169c714358a81b8b87ccce542f94d93595a1"
+      "size": 137887,
+      "sha256": "2b48bce0acb05436b58723d489f277cb124d2a09525e0420ec1d8b87835a8084"
     },
     "site/angle-bracket.result.json": {
-      "size": 121444,
-      "sha256": "1474357199f8f479ce201c583ae2ce1437c24414b516be51514a0a8d2ac7ddd1"
+      "size": 121263,
+      "sha256": "00d1256f4a6e9a094ff1acb09e9f4b2dd4cc6d166e6c3547c332ed0de57c578b"
     },
     "site/angle-bracket.step": {
       "size": 16175,
       "sha256": "c48dc2924b891829b540aa738522e7e005cace57fa2056934ec9a25f7dac8e8e"
     },
     "site/angle-bracket.vtu": {
-      "size": 902687,
-      "sha256": "d95955b63c4a1e0c7c69a78d31b1157b8a06e8d89f4ab56d61585e139d7baad5"
+      "size": 902739,
+      "sha256": "1bf4c819569559ddb3262da337515cf8eb4658877e79a162f62aebb031cbaf41"
     }
   }
 }

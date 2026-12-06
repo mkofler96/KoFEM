@@ -23,14 +23,15 @@
 //   CAD faces  every support, load and tie face entry is a whole CAD face
 //              (cadFaceId), so it survives a re-mesh as in the app;
 //   handCheck  its analysis file carries a hand check in the probe shape the
-//              Results panel reads ({ quantity, formula, reference, unit,
-//              probe: { kind, … }, assumes }), whose assumptions name the
-//              material's E and ν (assumes.young, assumes.poisson), so editing
-//              either withholds the check. A topology optimisation (a
-//              recipe with `optimize`) has no closed form: its read-out is the
-//              final compliance the Results panel shows after the run, so its
-//              analysis file instead opens on the Optimize step with the
-//              recipe's settings, and its record publishes that value (fe).
+//              Results panel reads ({ quantityKey, quantity, formula,
+//              reference, unit, probe: { kind, … }, assumes }), whose
+//              assumptions name the material's E and ν (assumes.young,
+//              assumes.poisson), so editing either withholds the check. A
+//              topology optimisation (a recipe with `optimize`) has no closed
+//              form: its read-out is the final compliance the Results panel
+//              shows after the run, so its analysis file instead opens on the
+//              Optimize step with the recipe's settings, and its record
+//              publishes that value (fe).
 //
 //   bun examples/validation/rules.mjs
 //
@@ -197,7 +198,7 @@ function violations(id) {
   if (recipe?.optimize) out.push(...optimizationViolations(id, recipe, setup));
   else if (!hc) out.push(`${id}.vtu has no handCheck`);
   else {
-    const missing = ["quantity", "formula", "unit"].filter(
+    const missing = ["quantityKey", "quantity", "formula", "unit"].filter(
       (key) => typeof hc[key] !== "string",
     );
     if (!Number.isFinite(hc.reference)) missing.push("reference");

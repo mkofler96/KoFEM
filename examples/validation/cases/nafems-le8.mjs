@@ -226,7 +226,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Hoop stress at D",
+      quantityKey: "hoopStressD",
       probe: {
         kind: "stress",
         field: "Normal stress σyy",

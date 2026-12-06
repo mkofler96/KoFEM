@@ -3,9 +3,9 @@
 
 import { defineMessages } from "../messages";
 
-// What an example's hand check compares (KOF-470). The example file holds it
-// in English, as its generator wrote it (examples/validation); the note on the
-// results shows it in the app's language, looked up by that English.
+// What an example's hand check compares (KOF-470), named by the example's
+// recipe and analysis file by key (`quantityKey`, KOF-555). A key is an ID:
+// never rename one. The English is also the example page's wording.
 export const handCheckMessages = defineMessages({
   hoopStressBore: {
     en: "Hoop stress at the bore",

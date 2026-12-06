@@ -10,11 +10,7 @@
 import { useModelStore } from "../../store/modelStore";
 import { reportStats } from "../../wasm/fem/kofem_wasm.js";
 import { loadFemModule } from "../femModule";
-import {
-  elementNodeVonMises,
-  nodeExtremes,
-  plottedField,
-} from "../resultField";
+import { nodeExtremes, plottedField } from "../resultField";
 import { packElements, type PackedElements } from "../resultStatistics";
 import { fieldLegend, reactionLegend } from "../legend";
 import { APP_VERSION } from "../version";
@@ -137,9 +133,7 @@ export async function saveReport(): Promise<void> {
     state.shellSurface,
     state.resultAveraging,
   );
-  const elementNodeStress = elementNodeVonMises(result, elements);
-  if (vonMises === null || elementNodeStress === null)
-    throw new Error(text.noStress);
+  if (vonMises === null) throw new Error(text.noStress);
   const legend = state.reactionsShown
     ? reactionLegend(result, state.reactionsDisplay)
     : (fieldLegend(
@@ -191,7 +185,7 @@ export async function saveReport(): Promise<void> {
       packElements(nodes, elements, solved.properties),
     ),
     safety: safetyFactors(
-      elementNodeStress,
+      result,
       nodes,
       elements,
       solved.properties,

@@ -103,7 +103,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Deflection at M",
+      quantityKey: "deflectionM",
       // M on the z = 0 face: a CAD vertex after the split, so always a mesh
       // node (the mid-thickness point need not be one, and two nodes can lie
       // equally near it). The slab is symmetric about z = t/2, so Uy at

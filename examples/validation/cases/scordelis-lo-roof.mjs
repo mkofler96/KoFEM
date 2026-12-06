@@ -127,7 +127,7 @@ export default {
       },
     ],
     readout: {
-      quantity: "Ux at the middle of the free edge",
+      quantityKey: "uxFreeEdgeMiddle",
       probe: {
         kind: "displacement",
         component: 0,

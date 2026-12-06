@@ -58,7 +58,7 @@ const recipe: Recipe = {
     },
   ],
   readout: {
-    quantity: "Tip displacement",
+    quantityKey: "tipDisplacement",
     probe: {
       kind: "displacement",
       component: 1,
