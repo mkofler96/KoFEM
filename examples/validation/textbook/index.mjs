@@ -24,6 +24,7 @@ import cantileverBeam from "./cantilever-beam.mjs";
 import plateWithHoleShell from "./plate-with-hole-shell.mjs";
 import mbbBeamTopopt from "./mbb-beam-topopt.mjs";
 import angleBracket from "./angle-bracket.mjs";
+import plateWithHoleSymmetry from "./plate-with-hole-symmetry.mjs";
 import surfacePressure from "./surface-pressure.mjs";
 import tiePatchTest from "./tie-patch-test.mjs";
 import tieLameCylinder from "./tie-lame-cylinder.mjs";
@@ -56,6 +57,7 @@ export default new Map([
   ["plate-with-hole-shell", plateWithHoleShell],
   ["mbb-beam-topopt", mbbBeamTopopt],
   ["angle-bracket", angleBracket],
+  ["plate-with-hole-symmetry", plateWithHoleSymmetry],
   ["surface-pressure", surfacePressure],
   ["tie-patch-test", tiePatchTest],
   ["tie-lame-cylinder", tieLameCylinder],

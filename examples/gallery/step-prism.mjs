@@ -839,6 +839,79 @@ export function quarterStripWithHoleStep(
 }
 
 /**
+ * A whole strip −halfLength ≤ x ≤ halfLength, −halfWidth ≤ y ≤ halfWidth with
+ * a central circular through hole of radius holeRadius, from z = 0 to
+ * z = thickness: the strip quarterStripWithHoleStep is a quarter of, held
+ * without symmetry supports. Its side faces are cut into pads of width
+ * padWidth where small supports can hold it: across x = 0 on both long edges
+ * (−d ≤ x ≤ d) and at the middle of both ends (−d ≤ y ≤ 0 and 0 ≤ y ≤ d,
+ * so each end's upper half y ≥ 0 is two whole faces). The hole is four
+ * quarter faces, so its points on the axes are CAD vertices in both models.
+ * Twenty faces, d = padWidth:
+ * 1 y = −b, x ≤ −d; 2 pad y = −b; 3 y = −b, x ≥ d;
+ * 4 x = L, y ≤ −d; 5 pad x = L, y ≤ 0; 6 pad x = L, y ≥ 0; 7 x = L, y ≥ d;
+ * 8 y = b, x ≥ d; 9 pad y = b; 10 y = b, x ≤ −d;
+ * 11 x = −L, y ≥ d; 12 pad x = −L, y ≥ 0; 13 pad x = −L, y ≤ 0;
+ * 14 x = −L, y ≤ −d; 15–18 hole quarters x > 0 > y, x, y < 0, x < 0 < y,
+ * x, y > 0; 19 face z = 0, 20 face z = thickness.
+ *
+ * @param {number} holeRadius  hole radius a (mm)
+ * @param {number} halfWidth   strip half-width b (mm), b > a + padWidth
+ * @param {number} halfLength  strip half-length L (mm), L > a
+ * @param {number} padWidth    pad width d (mm), 0 < d < b − a
+ * @param {number} thickness   plate thickness t along +z (mm)
+ * @param {string} name        product name written into the file
+ * @returns {string} the STEP file text
+ */
+export function stripWithHoleStep(
+  holeRadius,
+  halfWidth,
+  halfLength,
+  padWidth,
+  thickness,
+  name,
+) {
+  const a = holeRadius;
+  const b = halfWidth;
+  const L = halfLength;
+  const d = padWidth;
+  if (!(a > 0 && d > 0 && b > a + d && L > a + d))
+    throw new Error(
+      `strip with a hole needs 0 < holeRadius, 0 < padWidth and holeRadius + padWidth < halfWidth, halfLength, got ${a}, ${d}, ${b}, ${L}`,
+    );
+  return extrudedProfileStep(
+    {
+      outer: [
+        line([-d, -b]),
+        line([d, -b]),
+        line([L, -b]),
+        line([L, -d]),
+        line([L, 0]),
+        line([L, d]),
+        line([L, b]),
+        line([d, b]),
+        line([-d, b]),
+        line([-L, b]),
+        line([-L, d]),
+        line([-L, 0]),
+        line([-L, -d]),
+        line([-L, -b]),
+      ],
+      holes: [
+        [
+          arc([0, -a], [0, 0], false),
+          arc([-a, 0], [0, 0], false),
+          arc([0, a], [0, 0], false),
+          arc([a, 0], [0, 0], false),
+        ],
+      ],
+    },
+    thickness,
+    name,
+  );
+}
+
+/**
  * The NAFEMS LE1 / LE10 elliptic membrane quarter, from z = 0 to z = depth: the
  * region x, y ≥ 0 between the inner ellipse (x/2000)² + (y/1000)² = 1 and the
  * outer ellipse (x/3250)² + (y/2750)² = 1 (mm), with corners A = (0, 1000),

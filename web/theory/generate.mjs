@@ -30,6 +30,7 @@ import planeStressAndPlaneStrain from "./solid-mechanics/plane-stress-and-plane-
 import elementsAndQuadrature from "./numerical-methods/elements-and-quadrature.mjs";
 import assembly from "./numerical-methods/assembly.mjs";
 import loadsAndConstraints from "./numerical-methods/loads-and-constraints.mjs";
+import symmetry from "./numerical-methods/symmetry.mjs";
 import couplings from "./numerical-methods/couplings.mjs";
 import linearSolve from "./numerical-methods/linear-solve.mjs";
 import multigrid from "./numerical-methods/multigrid.mjs";
@@ -58,6 +59,7 @@ const articles = [
   elementsAndQuadrature,
   assembly,
   loadsAndConstraints,
+  symmetry,
   couplings,
   linearSolve,
   multigrid,

@@ -50,6 +50,7 @@ export const topics = [
     "numerical-methods/loads-and-constraints",
     "Loads and constraints",
   ],
+  ["Numerical methods", "numerical-methods/symmetry", "Symmetry conditions"],
   [
     "Numerical methods",
     "numerical-methods/couplings",

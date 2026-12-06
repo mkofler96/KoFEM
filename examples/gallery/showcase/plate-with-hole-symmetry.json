@@ -1,0 +1,239 @@
+{
+  "id": "plate-with-hole-symmetry",
+  "name": "Plate with a hole, full and quarter model",
+  "script": "examples:generate-plate-with-hole-symmetry",
+  "headline": "Kt 3.21 on the quarter, 3.19 on the whole strip, with 3.9 times the unknowns",
+  "inputs": [
+    {
+      "symbol": "a",
+      "value": 10,
+      "unit": "mm"
+    },
+    {
+      "symbol": "b",
+      "value": 50,
+      "unit": "mm"
+    },
+    {
+      "symbol": "L",
+      "value": 150,
+      "unit": "mm"
+    },
+    {
+      "symbol": "t",
+      "value": 1,
+      "unit": "mm"
+    },
+    {
+      "symbol": "d",
+      "value": 1,
+      "unit": "mm"
+    },
+    {
+      "symbol": "E",
+      "value": 210000,
+      "unit": "MPa"
+    },
+    {
+      "symbol": "ν",
+      "value": 0.3,
+      "unit": ""
+    },
+    {
+      "symbol": "σ",
+      "value": 100,
+      "unit": "MPa"
+    }
+  ],
+  "mesh": {
+    "elements": "13,066 quadratic 10-node tetrahedra (P2)",
+    "nodes": 26785,
+    "dofs": 80355,
+    "maxElementSize": 2
+  },
+  "models": {
+    "full": {
+      "elements": 51462,
+      "nodes": 104167,
+      "dofs": 312501,
+      "solveSeconds": 14.636066360000001,
+      "kt": 3.1942909197580374,
+      "ktUpper": 3.190082712164574,
+      "ktLower": 3.1942909197580374
+    },
+    "quarter": {
+      "elements": 13066,
+      "nodes": 26785,
+      "dofs": 80355,
+      "solveSeconds": 3.153894266999996,
+      "kt": 3.212821472599619,
+      "ktUpper": 3.212821472599619,
+      "ktLower": 3.212821472599619
+    },
+    "full-off-centre": {
+      "elements": 51462,
+      "nodes": 104167,
+      "dofs": 312501,
+      "solveSeconds": 15.224516290000008,
+      "kt": 3.798357301062071,
+      "ktUpper": 3.798357301062071,
+      "ktLower": 2.5873263434369473
+    },
+    "quarter-off-centre": {
+      "elements": 13066,
+      "nodes": 26785,
+      "dofs": 80355,
+      "solveSeconds": 3.613095041000008,
+      "kt": 6.425642945199238,
+      "ktUpper": 6.425642945199238,
+      "ktLower": 6.425642945199238
+    }
+  },
+  "points": [
+    {
+      "label": "Hole edge on the load axis",
+      "at": [
+        10,
+        0,
+        1
+      ],
+      "component": "Ux",
+      "full": 0.014973190837827697,
+      "quarter": 0.014969002887504322
+    },
+    {
+      "label": "Hole crown",
+      "at": [
+        0,
+        10,
+        1
+      ],
+      "component": "Uy",
+      "full": -0.00543628315654131,
+      "quarter": -0.005426448863880516
+    },
+    {
+      "label": "Hole crown",
+      "at": [
+        0,
+        10,
+        1
+      ],
+      "component": "Uz",
+      "full": -0.0004539874683570563,
+      "quarter": -0.0004537840761437387
+    },
+    {
+      "label": "End corner",
+      "at": [
+        150,
+        50,
+        1
+      ],
+      "component": "Ux",
+      "full": 0.07378893582373491,
+      "quarter": 0.07379470059939869
+    },
+    {
+      "label": "End corner",
+      "at": [
+        150,
+        50,
+        1
+      ],
+      "component": "Uy",
+      "full": -0.00712896808215674,
+      "quarter": -0.007132925290309729
+    }
+  ],
+  "offCentrePoints": [
+    {
+      "label": "Hole edge on the load axis",
+      "at": [
+        10,
+        0,
+        1
+      ],
+      "component": "Ux",
+      "full": 0.014974165277441547,
+      "quarter": 0.029938005775008644
+    },
+    {
+      "label": "Hole crown",
+      "at": [
+        0,
+        10,
+        1
+      ],
+      "component": "Uy",
+      "full": 0.15743694807467187,
+      "quarter": -0.010852897727761032
+    },
+    {
+      "label": "Hole crown",
+      "at": [
+        0,
+        10,
+        1
+      ],
+      "component": "Uz",
+      "full": -0.000540394117945834,
+      "quarter": -0.0009075681522874774
+    },
+    {
+      "label": "End corner",
+      "at": [
+        150,
+        50,
+        1
+      ],
+      "component": "Ux",
+      "full": 0.1746287413529093,
+      "quarter": 0.14758940119879738
+    },
+    {
+      "label": "End corner",
+      "at": [
+        150,
+        50,
+        1
+      ],
+      "component": "Uy",
+      "full": -0.005299492891035953,
+      "quarter": -0.014265850580619459
+    }
+  ],
+  "tolerance": {
+    "ktPct": 1,
+    "displacementPct": 0.5
+  },
+  "fe": 3.212821472599619,
+  "readout": null,
+  "handCheck": {
+    "quantity": "Stress concentration σmax/σ",
+    "formula": "Howland's Kt for 2a/W = 0.2",
+    "value": 3.14,
+    "unit": ""
+  },
+  "figure": {
+    "field": "vonMises",
+    "unit": "MPa",
+    "min": 6.644832112710571,
+    "max": 321.2821472599619,
+    "deform": 0,
+    "width": 1200,
+    "height": 720
+  },
+  "page": {
+    "summary": "The same strip with a hole solved whole and as a quarter with symmetry supports, and a load that breaks the symmetry.",
+    "model": "A strip of length 2L and width 2b with a central hole of radius a, thickness t; the quarter x, y ≥ 0 of it.",
+    "supports": "Quarter: Ux on the cut x = 0, Uy on the cut y = 0, Uz on the bottom face. Whole strip: Uz on the bottom face, Ux on pads of width d across x = 0 on both long edges, Uy on pads at the middle of both ends.",
+    "loads": "Centred: tension σ on both ends, σ·b·t on the quarter's end. Off-centre: the same total force on each end's upper half.",
+    "measured": "The largest von Mises stress on the hole divided by σ (Kt), and displacements at points both models share.",
+    "mesh": "Netgen, 2 mm, quadratic tetrahedra",
+    "source": "Symmetry of the boundary value problem"
+  },
+  "engine": "engine-5793b47e7466",
+  "fem": "fem-8aa0e3c7a8a6",
+  "generated": "2026-12-06"
+}

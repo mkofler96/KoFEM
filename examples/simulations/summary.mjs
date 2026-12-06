@@ -14,16 +14,22 @@ import winkel, { fillet } from "./winkel.mjs";
 // model-wide peak sits on the clamped edges, where the stress is singular.
 export const MODELS = { winkel: { simulations: winkel, peakFace: fillet } };
 
-// The largest nodal von Mises stress on the nodes of one CAD face.
-function peakOnFace(build, faceRef) {
-  const face = resolveFaceAt(build.stepSurface, faceRef.at);
-  const nodes = new Set(
-    build.surfaceTriangles
-      .filter((_, k) => build.surfaceFaceIds[k] === face)
-      .flat(),
-  );
-  if (nodes.size === 0)
-    throw new Error(`${build.id}: CAD face ${face} has no surface mesh`);
+/**
+ * The largest nodal von Mises stress on the nodes of CAD faces, each named by
+ * a point on it (lib/recipe.mjs resolveFaceAt).
+ */
+export function peakOnFaces(build, faceRefs) {
+  const nodes = new Set();
+  for (const faceRef of faceRefs) {
+    const face = resolveFaceAt(build.stepSurface, faceRef.at);
+    const before = nodes.size;
+    build.surfaceTriangles.forEach((triangle, k) => {
+      if (build.surfaceFaceIds[k] === face)
+        for (const id of triangle) nodes.add(id);
+    });
+    if (nodes.size === before)
+      throw new Error(`${build.id}: CAD face ${face} has no surface mesh`);
+  }
   const vonMises = nodalVonMises(build);
   const index = new Map(build.nodes.map((n, i) => [n.id, i]));
   let peak = -Infinity;
@@ -58,7 +64,7 @@ export async function summaryOf(model, id) {
     },
     peakVonMises: {
       on: "fillet",
-      value: peakOnFace(build, peakFace),
+      value: peakOnFaces(build, [peakFace]),
       unit: "MPa",
     },
   };

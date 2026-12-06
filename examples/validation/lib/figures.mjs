@@ -554,6 +554,155 @@ export function quarterPlateFigure() {
   );
 }
 
+// ── Symmetry: the whole strip and its quarter (KOF-427) ────────────────────
+
+/** Rollers along a cut edge: they hold the displacement normal to it. */
+function cutRollers(x1, y1, x2, y2, count, side) {
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    const t = count === 1 ? 0.5 : k / (count - 1);
+    const x = x1 + (x2 - x1) * t + side[0] * 6;
+    const y = y1 + (y2 - y1) * t + side[1] * 6;
+    out.push(`<circle class="hole" cx="${f(x)}" cy="${f(y)}" r="5"/>`);
+  }
+  out.push(
+    line(
+      x1 + side[0] * 12,
+      y1 + side[1] * 12,
+      x2 + side[0] * 12,
+      y2 + side[1] * 12,
+      "wall",
+    ),
+  );
+  return out.join("");
+}
+
+/**
+ * The whole strip in plan view, to scale in its proportions (L = 3b,
+ * a = b/5), with the pads its supports hold drawn as rollers, and the pull on
+ * both ends: `pull` "centred" (σ over each whole end) or "off-centre" (2σ on
+ * each end's upper half). Arrows run end to end over the loaded length.
+ */
+function wholeStrip(pull) {
+  const px = 50,
+    py = 56,
+    w = 228,
+    h = w / 3,
+    a = h / 10,
+    cx = px + w / 2,
+    cy = py + h / 2;
+  const parts = [
+    `<path class="body" fill-rule="evenodd" d="M${px} ${py}h${w}v${h}h${-w}Z M${cx + a} ${cy}A${a} ${a} 0 1 0 ${cx - a} ${cy}A${a} ${a} 0 1 0 ${cx + a} ${cy}Z"/>`,
+    line(cx, py - 10, cx, py + h + 10, "axis"),
+    line(px - 8, cy, px + w + 8, cy, "axis"),
+    // The pads, short heavy strokes on the edges they lie on, named by the
+    // component they hold: Ux across x = 0 on both long edges, Uy at the
+    // middle of both ends. A roller would say the normal component.
+    line(cx - 4, py, cx + 4, py, "wall"),
+    line(cx - 4, py + h, cx + 4, py + h, "wall"),
+    line(px, cy - 4, px, cy + 4, "wall"),
+    line(px + w, cy - 4, px + w, cy + 4, "wall"),
+  ];
+  // SVG y runs down: the upper half of an end is py ≤ y ≤ cy.
+  const [top, bottom, n, value] =
+    pull === "centred" ? [py, py + h, 6, "σ"] : [py, cy, 3, "2σ"];
+  for (let j = 0; j <= n; j++) {
+    const y = top + ((bottom - top) * j) / n;
+    parts.push(
+      arrow(px + w + 2, y, px + w + 26, y),
+      arrow(px - 2, y, px - 26, y),
+    );
+  }
+  parts.push(
+    sym(px + w + 14, top - 8, value),
+    sym(px - 14, top - 8, value),
+    label(cx + 8, py - 8, math("Ux = 0"), { anchor: "start" }),
+    label(cx + 8, py + h + 16, math("Ux = 0"), { anchor: "start" }),
+    dim(px, py + h + 34, px + w, py + h + 34),
+    sym(cx - 50, py + h + 28, "2L"),
+    triad(px + 4, py - 14),
+  );
+  parts.push(
+    label(px + w - 6, cy + 16, math("Uy = 0"), { anchor: "end" }),
+    label(px + 6, cy + 16, math("Uy = 0"), { anchor: "start" }),
+  );
+  if (pull === "centred")
+    parts.push(
+      line(px + w + 30, py, px + w + 52, py, "ext"),
+      line(px + w + 30, py + h, px + w + 52, py + h, "ext"),
+      dim(px + w + 44, py, px + w + 44, py + h),
+      sym(px + w + 50, cy + 5, "2b", "start"),
+    );
+  return parts;
+}
+
+/**
+ * Left: the whole strip under the centred pull, held by small pads (Ux across
+ * x = 0 on the long edges, Uy at the middle of each end). Right: the quarter
+ * x, y ≥ 0 with symmetry supports on its cuts and its share of the pull.
+ * Uz on the bottom face holds both; a plan view does not show it.
+ */
+export function symmetryStripFigure() {
+  const whole = svg(
+    350,
+    200,
+    "The whole strip with a central hole pulled by σ at both ends, held by small pads: Ux across x = 0 on both long edges, Uy at the middle of each end",
+    wholeStrip("centred").join("\n    "),
+    { cls: "fig half", name: "whole-strip-diagram" },
+  );
+  const px = 76,
+    py = 62,
+    w = 200,
+    h = w / 3,
+    a = h / 5,
+    bottom = py + h;
+  const parts = [
+    `<path class="body" d="M${f(px + a)} ${f(bottom)}H${px + w}V${py}H${px}V${f(bottom - a)}A${f(a)} ${f(a)} 0 0 1 ${f(px + a)} ${f(bottom)}Z"/>`,
+    cutRollers(px, py + 6, px, bottom - a - 6, 3, [-1, 0]),
+    cutRollers(px + a + 8, bottom, px + w - 8, bottom, 8, [0, 1]),
+  ];
+  for (let j = 0; j <= 4; j++) {
+    const y = py + (h * j) / 4;
+    parts.push(arrow(px + w + 2, y, px + w + 26, y));
+  }
+  parts.push(
+    sym(px + w + 32, py + h / 2 + 5, "σ", "start"),
+    label(px - 18, py + (h - a) / 2 + 4, math("Ux = 0"), { anchor: "end" }),
+    label(px + w / 2, bottom + 32, math("Uy = 0")),
+    line(px, py - 4, px, py - 36, "ext"),
+    line(px + w, py - 4, px + w, py - 36, "ext"),
+    dim(px, py - 30, px + w, py - 30),
+    sym(px + w / 2, py - 36, "L"),
+    line(px + w + 30, py, px + w + 56, py, "ext"),
+    line(px + w + 30, bottom, px + w + 56, bottom, "ext"),
+    dim(px + w + 50, py, px + w + 50, bottom),
+    sym(px + w + 56, py + h / 2 + 5, "b", "start"),
+  );
+  const quarter = svg(
+    350,
+    200,
+    "The quarter x, y ≥ 0 of the strip pulled by σ on its end, with symmetry supports: Ux = 0 on the cut x = 0, Uy = 0 on the cut y = 0",
+    parts.join("\n    "),
+    { cls: "fig half", name: "quarter-strip-diagram" },
+  );
+  return `<div class="fig-row">${whole}${quarter}</div>`;
+}
+
+/**
+ * The off-centre pull on the whole strip: 2σ on each end's upper half, the
+ * same total force as the centred pull. Symmetric about x = 0, not about
+ * y = 0.
+ */
+export function offCentrePullFigure() {
+  return svg(
+    350,
+    200,
+    "The whole strip pulled by 2σ on the upper half of each end only, the same total force as the centred pull",
+    wholeStrip("off-centre").join("\n    "),
+    { cls: "fig half", name: "off-centre-pull-diagram" },
+  );
+}
+
 // ── Cook's membrane ──────────────────────────────────────────────────────────
 
 /**

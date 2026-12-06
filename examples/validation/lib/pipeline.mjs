@@ -663,6 +663,9 @@ export async function buildFromRecipe(
       })
     : payload;
   const route = routeSolve(solved);
+  // The solve alone, without import and meshing: what a page comparing two
+  // models of one part reports (KOF-427).
+  const solveStart = performance.now();
   const result =
     route.path === "shell"
       ? await solveShell(payload, where)
@@ -673,6 +676,7 @@ export async function buildFromRecipe(
           : route.path === "plane"
             ? await solvePlane(solved.plane, solved, where)
             : unsupportedRoute(route.path, where);
+  const solveSeconds = (performance.now() - solveStart) / 1000;
   if (result.displacements.length !== 3 * nNodes)
     throw new Error(
       `${where}: the solve returned ${result.displacements.length / 3} displacements for ${nNodes} nodes`,
@@ -721,7 +725,15 @@ export async function buildFromRecipe(
     },
   };
 
-  return { ...model(), handCheck, result, solvePayload: solved, probe, fe };
+  return {
+    ...model(),
+    handCheck,
+    result,
+    solvePayload: solved,
+    probe,
+    fe,
+    solveSeconds,
+  };
 }
 
 // The element type of every body (bodyOf: a body's regions share it), as the
