@@ -156,10 +156,11 @@ export default {
     <ul>
       <li><strong>Elements and materials:</strong> the explicit mixed path accepts
         CTRIA3 shells and CTETRA solids. Other solid element types are rejected.
-        Solid tetrahedra support distinct per-body materials through per-tet
-        attributes. The shell domain still requires one material ID, with
-        per-facet thickness. The legacy solve-time CAD idealisation requires
-        one material per domain; it does not share that per-tet capability.</li>
+        Solid tetrahedra and shell facets each take their own body's material
+        through per-element attributes; shells carry a per-facet thickness. The
+        solve-time idealisation of a body marked Shell selects materials the
+        same way, so each solid body around the shelled one keeps its own
+        material.</li>
       <li><strong>Loads:</strong> face force, traction and pressure become
         <a href="/theory/shells/formulation/#supported-models">nodal forces</a>.
         App moment groups normally become force couples. The coupled packer
