@@ -14,7 +14,7 @@
 // picked.
 
 import { OrthographicCamera, PerspectiveCamera, Vector3 } from "three";
-import type { Camera } from "three";
+import type { Camera, Vector3 as Point } from "three";
 
 export type Projection = "perspective" | "orthographic";
 
@@ -130,4 +130,32 @@ export function switchProjection(
   next.up.copy(camera.up);
   placeCamera(next, target, direction, viewDistance(camera, target), size);
   return next;
+}
+
+/**
+ * How many model units one pixel spans at `point`, square to the view, for a
+ * viewport `heightPx` pixels high. A marker scaled by it keeps its size on
+ * screen at every zoom (KOF-580). Null for a point at or behind a perspective
+ * camera: the camera draws nothing there, at any size.
+ */
+export function worldPerPixel(
+  camera: Camera,
+  point: Point,
+  heightPx: number,
+): number | null {
+  if (!(heightPx > 0))
+    throw new Error(`worldPerPixel: viewport height ${heightPx} px`);
+  if (camera instanceof OrthographicCamera)
+    return (camera.top - camera.bottom) / camera.zoom / heightPx;
+  if (!(camera instanceof PerspectiveCamera))
+    throw new Error(`worldPerPixel: unsupported camera ${camera.type}`);
+  const eye = camera.getWorldPosition(new Vector3());
+  const depth = point
+    .clone()
+    .sub(eye)
+    .dot(camera.getWorldDirection(new Vector3()));
+  if (!(depth > 0)) return null;
+  const viewHeight =
+    (2 * depth * Math.tan((camera.fov * Math.PI) / 360)) / camera.zoom;
+  return viewHeight / heightPx;
 }

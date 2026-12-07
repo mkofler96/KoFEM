@@ -14,6 +14,7 @@ import {
   projectionOf,
   switchProjection,
   viewDistance,
+  worldPerPixel,
   type ProjectionCamera,
 } from "../../src/lib/projection";
 
@@ -203,4 +204,58 @@ test("fitDistance fits the narrower side: the width on a phone held upright", ()
     10 / (halfTan * 0.5),
     9,
   );
+});
+
+// Point markers keep their size on screen at every zoom (KOF-580): a length of
+// worldPerPixel model units at a point, square to the view, spans one pixel.
+function pixelsSpanned(
+  camera: ProjectionCamera,
+  at: Vector3,
+  length: number,
+): number {
+  const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+  const start = onScreen(camera, at);
+  const end = onScreen(camera, at.clone().addScaledVector(right, length));
+  return Math.hypot(
+    ((end.x - start.x) * SIZE.width) / 2,
+    ((end.y - start.y) * SIZE.height) / 2,
+  );
+}
+
+test("worldPerPixel: in perspective, one pixel at the point's depth, at every distance", () => {
+  for (const distance of [2, 20, 200]) {
+    const camera = perspective(target, direction, distance);
+    const off = target.clone().addScaledVector(direction, -0.3 * distance);
+    for (const at of [target, off]) {
+      const unit = worldPerPixel(camera, at, SIZE.height);
+      if (unit === null) throw new Error("the point is behind the camera");
+      expect(pixelsSpanned(camera, at, 10 * unit)).toBeCloseTo(10, 6);
+    }
+  }
+});
+
+test("worldPerPixel: in orthographic, one pixel at every zoom and depth", () => {
+  for (const distance of [2, 20, 200]) {
+    const camera = new OrthographicCamera();
+    camera.up.copy(UP);
+    placeCamera(camera, target, direction, distance, SIZE);
+    const off = target.clone().addScaledVector(direction, 0.4 * distance);
+    for (const at of [target, off]) {
+      const unit = worldPerPixel(camera, at, SIZE.height);
+      if (unit === null) throw new Error("the point is behind the camera");
+      expect(pixelsSpanned(camera, at, 10 * unit)).toBeCloseTo(10, 6);
+    }
+  }
+});
+
+test("worldPerPixel: nothing for a point at or behind a perspective camera, which draws nothing there", () => {
+  const camera = perspective(target, direction, 20);
+  const behind = camera.position.clone().addScaledVector(direction, 1);
+  expect(worldPerPixel(camera, behind, SIZE.height)).toBeNull();
+  expect(worldPerPixel(camera, camera.position, SIZE.height)).toBeNull();
+});
+
+test("worldPerPixel: refuses a viewport without height", () => {
+  const camera = perspective(target, direction, 20);
+  expect(() => worldPerPixel(camera, target, 0)).toThrow(/height/);
 });

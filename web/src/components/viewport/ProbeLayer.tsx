@@ -20,6 +20,7 @@ import { formatHandCheckValue } from "../../lib/handCheck";
 import { resultUnit, type ResultUnit } from "../../lib/resultField";
 import { useT } from "../../i18n/useLocale";
 import { resultsMessages } from "../../i18n/messages/results";
+import { ScreenSized } from "./ScreenSized";
 import styles from "./ProbeLayer.module.css";
 
 type Vec3 = [number, number, number];
@@ -32,6 +33,10 @@ const formatVector = (v: readonly number[]) =>
 // events would otherwise reach and place a probe under it.
 const keepFromModel = (e: SyntheticEvent) => e.stopPropagation();
 
+// The marker's radius on screen, in pixels.
+const MARKER_PIXELS = 5;
+const ORIGIN: Vec3 = [0, 0, 0];
+
 interface MarkerProps {
   testId: string;
   name: string;
@@ -41,7 +46,6 @@ interface MarkerProps {
   value: number;
   unit: ResultUnit;
   deformScale: number;
-  radius: number;
 }
 
 function ProbeMarker({
@@ -53,7 +57,6 @@ function ProbeMarker({
   value,
   unit,
   deformScale,
-  radius,
 }: MarkerProps) {
   const text = useT(resultsMessages);
   const position: Vec3 = [
@@ -68,16 +71,19 @@ function ProbeMarker({
       // skipcq: JS-0455 -- typed React Three Fiber property
       position={position}
     >
-      <mesh
-        // skipcq: JS-0455 -- typed React Three Fiber property
-        raycast={() => null}
-      >
-        <sphereGeometry
+      <ScreenSized position={ORIGIN} pixels={MARKER_PIXELS}>
+        <mesh
+          name={`probe-marker-${testId}`}
           // skipcq: JS-0455 -- typed React Three Fiber property
-          args={[radius, 12, 8]}
-        />
-        <meshBasicMaterial color={color} />
-      </mesh>
+          raycast={() => null}
+        >
+          <sphereGeometry
+            // skipcq: JS-0455 -- typed React Three Fiber property
+            args={[1, 12, 8]}
+          />
+          <meshBasicMaterial color={color} />
+        </mesh>
+      </ScreenSized>
       <Html zIndexRange={[20, 0]}>
         <div
           className={`${styles.label} ${kind === "placed" ? "" : styles[kind]}`}
@@ -101,13 +107,7 @@ function ProbeMarker({
   );
 }
 
-export function ProbeLayer({
-  deformScale,
-  modelSize,
-}: {
-  deformScale: number;
-  modelSize: number;
-}) {
+export function ProbeLayer({ deformScale }: { deformScale: number }) {
   const { placed, extremes } = useProbeReadings();
   const showExtremes = useModelStore((s) => s.showExtremeProbes);
   const resultType = useModelStore((s) => s.resultType);
@@ -115,7 +115,7 @@ export function ProbeLayer({
   const chartShown = useModelStore(refinementChartVisible);
   const text = useT(resultsMessages);
   const unit = resultUnit(resultType);
-  const common = { unit, deformScale, radius: 0.008 * modelSize };
+  const common = { unit, deformScale };
   if (chartShown) return null;
   return (
     <group name="result-probes">
