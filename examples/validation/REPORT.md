@@ -25,8 +25,8 @@ cd web && bun run validate:report
 | Cook's membrane, nearly incompressible | top-corner deflection | 8.0474 mm | converged plane-strain value | -0.34% | 1% | ✅ |
 | Cook's membrane, nearly incompressible, P1 (expected failure) | top-corner deflection | 4.5789 mm | converged plane-strain value | -43.30% | -43.30 ± 2% | ⚠️ as recorded |
 | Tie patch test | largest von Mises stress | 100.00 MPa | σ (uniform) | +0.00% | 0.01% | ✅ |
-| Tied thick-walled cylinder | bore radial displacement u(a) | 0.045620 mm | u(a), Lamé rings tied at r = c | -0.65% | 1% | ✅ |
-| Tied cantilever beam | tip deflection δ | -1.9045 mm | −P/(3·E·I)·((L+g)³ − (L/2+g)³ + (L/2)³) | -0.46% | 1% | ✅ |
+| Tied thick-walled cylinder | bore radial displacement u(a) | 0.045621 mm | u(a), Lamé rings tied at r = c | -0.65% | 1% | ✅ |
+| Tied cantilever beam | tip deflection δ | -1.9131 mm | −P/(3·E·I)·((L+g)³ − (L/2+g)³ + (L/2)³) | -0.01% | 1% | ✅ |
 | Cantilever, half solid and half shell | tip deflection δ | -0.73650 mm | −P·L³ / (3·E·I) | -3.33% | 5% | ✅ |
 | NAFEMS LE1: elliptic membrane | tangential stress σyy at D | 94.226 MPa | NAFEMS LE1 target | +1.65% | 3% | ✅ |
 | NAFEMS LE2: cylindrical shell patch | tangential stress at E, outer surface | 60.850 MPa | NAFEMS LE2 target, 6·m / t² | +1.42% | 3% | ✅ |
