@@ -267,10 +267,10 @@ describe("contact on second-order elements", () => {
           expect(
             Math.abs(pressure - expected / area) / (expected / area),
           ).toBeLessThan(1e-5);
-        const facing = onPlane(nodes, LENGTH).map((id) =>
+        const facingEnd = onPlane(nodes, LENGTH).map((id) =>
           nodes.findIndex((node) => node.id === id),
         );
-        for (const index of facing)
+        for (const index of facingEnd)
           expect(
             Math.abs(result.displacements[3 * index] + (push - GAP) / 2),
           ).toBeLessThan(1e-5 * push);
