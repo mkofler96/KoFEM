@@ -33,9 +33,9 @@
 )]
 
 use kofem_fem::{
-    assemble_stiffness, mortar_weights, node_ties, solve_tied_static, AmgSettings, BoundaryFaces,
-    CgSettings, ElementOrder, FemError, Isotropic, MortarFace, MortarRow, PreconditionerChoice,
-    StoppingRule, SurfaceLoadKind, TetMesh, VertexTies,
+    assemble_stiffness, mortar_weights, node_ties, solve_tied_static, tie_couplings, AmgSettings,
+    BoundaryFaces, CgSettings, Coupling, ElementOrder, FemError, Isotropic, MortarFace, MortarRow,
+    PreconditionerChoice, StoppingRule, SurfaceLoadKind, TetMesh, VertexTies,
 };
 
 const YOUNG: f64 = 210_000.0;
@@ -191,7 +191,12 @@ impl Boxes {
     /// The element faces on the plane `x`, in cyclic order, with the centroid
     /// of the element each bounds.
     fn faces_on(&self, plane: f64) -> Vec<MortarFace> {
-        let on = |vertex: u32| (self.vertices[vertex as usize][0] - plane).abs() < 1e-9;
+        self.faces_where(|point| (point[0] - plane).abs() < 1e-9)
+    }
+
+    /// The element faces whose corners all satisfy `on`, as [`Self::faces_on`].
+    fn faces_where(&self, on_face: impl Fn([f64; 3]) -> bool) -> Vec<MortarFace> {
+        let on = |vertex: u32| on_face(self.vertices[vertex as usize]);
         let centroid = |element: &[u32]| {
             let mut sum = [0.0; 3];
             for &vertex in element {
@@ -251,7 +256,18 @@ impl Boxes {
         }
         let slaves: Vec<u32> = rows.iter().map(|row| row.slave as u32).collect();
         VertexTies::new(self.vertices.len(), &slaves, &offsets, &masters, &weights)
+            .and_then(|ties| self.with_faces_on(ties, &[LENGTH]))
             .expect("valid mortar ties")
+    }
+
+    /// `ties` with the element faces on the planes `planes` as the master
+    /// surfaces of interface 0, as the app passes the master side of a tie.
+    fn with_faces_on(&self, ties: VertexTies, planes: &[f64]) -> Result<VertexTies, FemError> {
+        let faces: Vec<MortarFace> = planes
+            .iter()
+            .flat_map(|&plane| self.faces_on(plane))
+            .collect();
+        with_master_faces(ties, &[(faces, 0)])
     }
 
     /// Box B's vertices on its facing plane.
@@ -301,8 +317,26 @@ impl Boxes {
     fn vertex_ties(&self) -> VertexTies {
         let (slaves, offsets, masters, weights) = self.projection_ties();
         VertexTies::new(self.vertices.len(), &slaves, &offsets, &masters, &weights)
+            .and_then(|ties| self.with_faces_on(ties, &[LENGTH]))
             .expect("valid ties")
     }
+}
+
+/// `ties` with master faces, each list the master side of its interface.
+fn with_master_faces(
+    ties: VertexTies,
+    surfaces: &[(Vec<MortarFace>, u32)],
+) -> Result<VertexTies, FemError> {
+    let all_faces = || surfaces.iter().flat_map(|(faces, _)| faces);
+    let sizes: Vec<u32> = all_faces().map(|face| face.nodes.len() as u32).collect();
+    let corners: Vec<u32> = all_faces()
+        .flat_map(|face| face.nodes.iter().map(|&node| node as u32))
+        .collect();
+    let interfaces: Vec<u32> = surfaces
+        .iter()
+        .flat_map(|(faces, interface)| std::iter::repeat_n(*interface, faces.len()))
+        .collect();
+    ties.with_master_faces(&sizes, &corners, &interfaces)
 }
 
 /// Barycentric weights of (y, z) in a triangle on a plane x = const.
@@ -327,6 +361,70 @@ fn exact(point: [f64; 3]) -> [f64; 3] {
         -POISSON * STRAIN * point[1],
         -POISSON * STRAIN * point[2],
     ]
+}
+
+/// Where a tie coupling puts its node, from the displacements: the master
+/// field at the projection, `Σ wᵢ uᵢ`, carried across the gap g by the least-
+/// squares rotation Θ of all its nodes (equally weighted, about their
+/// centroid c: H Θ = Σ (xᵢ − c) × uᵢ, H = Σ |dᵢ|² I − dᵢ dᵢᵀ).
+fn carried_across(points: &[[f64; 3]], displacements: &[f64], coupling: &Coupling) -> [f64; 3] {
+    let cross = |lhs: [f64; 3], rhs: [f64; 3]| {
+        [
+            lhs[1] * rhs[2] - lhs[2] * rhs[1],
+            lhs[2] * rhs[0] - lhs[0] * rhs[2],
+            lhs[0] * rhs[1] - lhs[1] * rhs[0],
+        ]
+    };
+    let moved = |node: usize| [0, 1, 2].map(|axis| displacements[3 * node + axis]);
+    let mut followed = [0.0; 3];
+    let mut position = [0.0; 3];
+    for (&node, &weight) in coupling.nodes.iter().zip(&coupling.weights) {
+        for axis in 0..3 {
+            followed[axis] += weight * moved(node)[axis];
+            position[axis] += weight * points[node][axis];
+        }
+    }
+    let gap: [f64; 3] =
+        std::array::from_fn(|axis| points[coupling.reference][axis] - position[axis]);
+    let count = coupling.nodes.len() as f64;
+    let mut centroid = [0.0; 3];
+    for &node in &coupling.nodes {
+        for axis in 0..3 {
+            centroid[axis] += points[node][axis] / count;
+        }
+    }
+    let mut inertia = [[0.0; 3]; 3];
+    let mut moment = [0.0; 3];
+    for &node in &coupling.nodes {
+        let offset: [f64; 3] = std::array::from_fn(|axis| points[node][axis] - centroid[axis]);
+        let squared: f64 = offset.iter().map(|value| value * value).sum();
+        for row in 0..3 {
+            for column in 0..3 {
+                let identity = if row == column { squared } else { 0.0 };
+                inertia[row][column] += identity - offset[row] * offset[column];
+            }
+        }
+        let turn = cross(offset, moved(node));
+        for axis in 0..3 {
+            moment[axis] += turn[axis];
+        }
+    }
+    // Cramer's rule on the 3 × 3 system.
+    let determinant = |matrix: [[f64; 3]; 3]| {
+        matrix[0][0] * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
+            - matrix[0][1] * (matrix[1][0] * matrix[2][2] - matrix[1][2] * matrix[2][0])
+            + matrix[0][2] * (matrix[1][0] * matrix[2][1] - matrix[1][1] * matrix[2][0])
+    };
+    let whole = determinant(inertia);
+    let spin: [f64; 3] = std::array::from_fn(|column| {
+        let mut replaced = inertia;
+        for row in 0..3 {
+            replaced[row][column] = moment[row];
+        }
+        determinant(replaced) / whole
+    });
+    let turned = cross(spin, gap);
+    std::array::from_fn(|axis| followed[axis] + turned[axis])
 }
 
 /// Rollers on x = 0, y = 0 and z = 0 (of both boxes), and the far end pulled
@@ -370,20 +468,54 @@ fn malformed_tie_tables_are_refused_with_the_engine_messages() {
     assert!(VertexTies::new(4, &[0], &[0, 3], &[1, 2, 3], &[1.2, -0.4, 0.2]).is_ok());
 }
 
-#[test]
-fn a_tie_cycle_is_refused() {
-    let model = boxes(Shape::Hex, 3);
-    let mesh = model.mesh(ElementOrder::Linear);
-    let stiffness = assemble_stiffness(&mesh);
-    let [first, second] = [model.first_b, model.first_b + 1];
+/// The slave face of matching 2 × 2 hex grids: slave k sits at
+/// (y, z) = (k mod 3, k div 3) cells. These are its two corner cells, as
+/// slave indices: around slave 0, and around slave 8.
+const NEAR_CELL: [usize; 4] = [0, 1, 3, 4];
+const FAR_CELL: [usize; 4] = [4, 5, 7, 8];
+
+/// The matching node-to-node ties of `model` (2 × 2 hex grids), with the
+/// slaves in `retied` tied instead to the centre of a cell of other slaves
+/// (equal weights): a tie whose masters are slaves themselves, on a face of
+/// the slave surface, which measures its rotation.
+fn retied_ties(model: &Boxes, retied: &[(usize, [usize; 4])]) -> (Vec<u32>, VertexTies) {
+    let (slaves, offsets, masters, weights) = model.projection_ties();
+    assert!(offsets.windows(2).all(|pair| pair[1] - pair[0] == 1));
+    let mut table_offsets = vec![0u32];
+    let mut table_masters = Vec::new();
+    let mut table_weights = Vec::new();
+    for (index, (&master, &weight)) in masters.iter().zip(&weights).enumerate() {
+        if let Some((_, cell)) = retied.iter().find(|(slave, _)| *slave == index) {
+            table_masters.extend(cell.iter().map(|&other| slaves[other]));
+            table_weights.extend([0.25; 4]);
+        } else {
+            table_masters.push(master);
+            table_weights.push(weight);
+        }
+        table_offsets.push(table_masters.len() as u32);
+    }
+    // The retied slaves follow the slave surface: it is a master surface too.
     let ties = VertexTies::new(
         model.vertices.len(),
-        &[first as u32, second as u32],
-        &[0, 1, 2],
-        &[second as u32, first as u32],
-        &[1.0, 1.0],
+        &slaves,
+        &table_offsets,
+        &table_masters,
+        &table_weights,
     )
+    .and_then(|ties| model.with_faces_on(ties, &[LENGTH, LENGTH + GAP]))
     .expect("a valid table");
+    (slaves, ties)
+}
+
+#[test]
+fn a_tie_cycle_is_refused() {
+    // Matching 2 × 2 grids, each slave on its twin across the gap — but the
+    // two opposite corners of the slave face tied to the cell around the
+    // other instead: each depends on the other, a cycle.
+    let model = boxes(Shape::Hex, 2);
+    let mesh = model.mesh(ElementOrder::Linear);
+    let stiffness = assemble_stiffness(&mesh);
+    let (_, ties) = retied_ties(&model, &[(0, FAR_CELL), (8, NEAR_CELL)]);
     let (dofs, values) = patch_supports(&model.vertices);
     let error = solve_tied_static(
         &mesh,
@@ -480,26 +612,22 @@ fn quadratic_ties_hold_across_a_non_matching_interface() {
         let model = boxes(shape, 3);
         let mesh = model.mesh(ElementOrder::Quadratic);
         let ties = model.vertex_ties();
-        let fe_ties = node_ties(&mesh, &ties).expect("quadratic ties");
-        let (dofs, _) = patch_supports(mesh.node_coordinates());
+        let (dofs, values) = patch_supports(mesh.node_coordinates());
+        let (couplings, _) = tie_couplings(&mesh, &ties, &dofs, &values).expect("quadratic ties");
+        let points = mesh.node_coordinates();
         for (worst, solution) in patch_test(&model, ElementOrder::Quadratic, &ties) {
             assert!(worst < 0.02, "off the exact field by {worst:e}");
             let displacements = &solution.displacements;
-            for tie in &fe_ties {
+            for coupling in &couplings {
+                let node = coupling.reference;
+                let followed = carried_across(points, displacements, coupling);
                 for axis in 0..3 {
-                    if dofs.contains(&((3 * tie.node + axis) as u32)) {
+                    if dofs.contains(&((3 * node + axis) as u32)) {
                         continue;
                     }
-                    let followed: f64 = tie
-                        .masters
-                        .iter()
-                        .zip(&tie.weights)
-                        .map(|(&master, &weight)| weight * displacements[3 * master + axis])
-                        .sum();
                     assert!(
-                        (followed - displacements[3 * tie.node + axis]).abs() < 1e-12,
-                        "node {} axis {axis} does not follow its master field",
-                        tie.node
+                        (followed[axis] - displacements[3 * node + axis]).abs() < 1e-12,
+                        "node {node} axis {axis} does not follow its master field"
                     );
                 }
             }
@@ -589,25 +717,15 @@ fn quadratic_ties_follow_the_master_field_on_the_whole_surface() {
 #[test]
 fn a_tie_chain_is_substituted_out() {
     // With matching 2 × 2 grids every slave follows one master. Re-tie the
-    // second slave to the first: s0 follows m0 and s1 follows s0, a chain
-    // the elimination must substitute out.
+    // far corner to the cell of slaves around the first: s0 follows m0 and
+    // the far corner follows s0's cell, a chain the elimination must
+    // substitute out.
     let model = boxes(Shape::Hex, 2);
     let mesh = model.mesh(ElementOrder::Linear);
     let stiffness = assemble_stiffness(&mesh);
-    let (slaves, offsets, masters, weights) = model.projection_ties();
-    assert!(offsets.windows(2).all(|pair| pair[1] - pair[0] == 1));
-    let mut chained_masters = masters.clone();
-    chained_masters[1] = slaves[0];
-    let mut chained_weights = weights.clone();
-    chained_weights[1] = 1.0;
-    let ties = VertexTies::new(
-        model.vertices.len(),
-        &slaves,
-        &offsets,
-        &chained_masters,
-        &chained_weights,
-    )
-    .expect("a valid chain");
+    let (slaves, _, masters, _) = model.projection_ties();
+    let last = slaves.len() - 1;
+    let (_, ties) = retied_ties(&model, &[(last, NEAR_CELL)]);
     let (dofs, values) = patch_supports(&model.vertices);
     let solution = solve_tied_static(
         &mesh,
@@ -620,16 +738,27 @@ fn a_tie_chain_is_substituted_out() {
         PreconditionerChoice::SymmetricGaussSeidel,
     )
     .expect("a chain resolves");
-    let moved = |vertex: u32, axis: usize| solution.displacements[3 * vertex as usize + axis];
-    for axis in 0..3 {
-        // s0 follows m0, s1 follows s0 — wherever no roller prescribes them.
-        let s0_free = !dofs.contains(&(3 * slaves[0] + axis as u32));
-        let s1_free = !dofs.contains(&(3 * slaves[1] + axis as u32));
-        if s0_free {
-            assert!((moved(slaves[0], axis) - moved(masters[0], axis)).abs() < 1e-12);
-        }
-        if s1_free {
-            assert!((moved(slaves[1], axis) - moved(slaves[0], axis)).abs() < 1e-12);
+    // s0 follows m0 and the far corner follows s0's cell, each carried
+    // across its gap — wherever no roller prescribes them. The far corner's
+    // chained coupling names slaves, which the elimination substitutes.
+    let (couplings, _) = tie_couplings(&mesh, &ties, &dofs, &values).expect("the chained ties");
+    for (slave, master) in [(slaves[0], masters[0]), (slaves[last], slaves[0])] {
+        let coupling = couplings
+            .iter()
+            .find(|coupling| coupling.reference == slave as usize)
+            .expect("the slave is tied");
+        assert_eq!(coupling.nodes[0], master as usize);
+        let followed = carried_across(&model.vertices, &solution.displacements, coupling);
+        for axis in 0..3 {
+            if dofs.contains(&(3 * slave + axis as u32)) {
+                continue;
+            }
+            let moved = solution.displacements[3 * slave as usize + axis];
+            assert!(
+                (moved - followed[axis]).abs() < 1e-12,
+                "node {slave} axis {axis}: {moved:e}, its master field {:e}",
+                followed[axis]
+            );
         }
     }
 }
@@ -891,4 +1020,265 @@ fn a_face_far_beyond_the_tie_does_not_overflow_the_ring_search() {
     let rows = mortar_weights(&slaves, &masters, 0.1).unwrap();
     let tied: Vec<usize> = rows.iter().map(|row| row.slave).collect();
     assert_eq!(tied, [4, 5, 6, 7]);
+}
+
+/// A small rigid rotation, about an axis that is not along the gap (x), so
+/// a slave node off its projection must move by Θ × gap as well.
+const SPIN: [f64; 3] = [1e-3, 2e-3, -1.5e-3];
+
+fn rigid(point: [f64; 3]) -> [f64; 3] {
+    let arm = [
+        point[0] - LENGTH,
+        point[1] - SIDE / 2.0,
+        point[2] - SIDE / 2.0,
+    ];
+    [
+        SPIN[1] * arm[2] - SPIN[2] * arm[1],
+        SPIN[2] * arm[0] - SPIN[0] * arm[2],
+        SPIN[0] * arm[1] - SPIN[1] * arm[0],
+    ]
+}
+
+/// The gapped boxes with each tie the solve takes: dual mortar weights on
+/// linear elements, the node-to-surface projection on quadratic ones.
+fn gapped_cases() -> Vec<(String, Boxes, ElementOrder, VertexTies)> {
+    let mut cases = Vec::new();
+    for shape in [Shape::Tet, Shape::Hex] {
+        let name = if shape == Shape::Hex { "hexes" } else { "tets" };
+        let model = boxes(shape, 3);
+        let ties = model.mortar_ties();
+        cases.push((format!("linear {name}"), model, ElementOrder::Linear, ties));
+        let model = boxes(shape, 3);
+        let ties = model.vertex_ties();
+        cases.push((
+            format!("quadratic {name}"),
+            model,
+            ElementOrder::Quadratic,
+            ties,
+        ));
+    }
+    cases
+}
+
+#[test]
+fn a_tie_across_a_gap_moves_the_slave_rigidly_with_the_master() {
+    // KOF-556: box A turns rigidly (every node prescribed), box B hangs on
+    // the tie alone. A tie that only interpolates the master's translation
+    // at the projection, u = Σ wᵢ uᵢ, misses Θ × gap: B's facing nodes would
+    // move as their projections do, and B would strain.
+    for (name, model, order, ties) in gapped_cases() {
+        let mesh = model.mesh(order);
+        let stiffness = assemble_stiffness(&mesh);
+        let points = mesh.node_coordinates();
+        let mut dofs = Vec::new();
+        let mut values = Vec::new();
+        for (node, point) in points.iter().enumerate() {
+            if point[0] <= LENGTH + 1e-9 {
+                for axis in 0..3 {
+                    dofs.push((3 * node + axis) as u32);
+                    values.push(rigid(*point)[axis]);
+                }
+            }
+        }
+        let solution = solve_tied_static(
+            &mesh,
+            &stiffness,
+            &ties,
+            &dofs,
+            &values,
+            &vec![0.0; mesh.dof_count()],
+            SETTINGS,
+            PreconditionerChoice::SymmetricGaussSeidel,
+        )
+        .expect("the tied boxes solve");
+        let scale = SPIN.iter().map(|value| value.abs()).fold(0.0, f64::max) * LENGTH;
+        let mut worst: f64 = 0.0;
+        for (node, point) in points.iter().enumerate() {
+            let expected = rigid(*point);
+            for axis in 0..3 {
+                worst = worst.max((solution.displacements[3 * node + axis] - expected[axis]).abs());
+            }
+        }
+        assert!(
+            worst < 1e-8 * scale,
+            "{name}: box B is off the rigid rotation by {:e} of its size",
+            worst / scale
+        );
+    }
+}
+
+#[test]
+fn a_tie_across_a_gap_passes_no_moment_the_loads_do_not_apply() {
+    // KOF-556: box A clamped at x = 0, box B loaded at its far end across
+    // the tie. The clamp's reaction must balance the load, force and moment;
+    // a tie that is not rigid-body invariant passes a couple of its own.
+    const LOAD: [f64; 3] = [30.0, -200.0, 120.0];
+    for (name, model, order, ties) in gapped_cases() {
+        let mesh = model.mesh(order);
+        let stiffness = assemble_stiffness(&mesh);
+        let points = mesh.node_coordinates();
+        let far = 2.0 * LENGTH + GAP;
+        let mut dofs = Vec::new();
+        for (node, point) in points.iter().enumerate() {
+            if point[0].abs() < 1e-9 {
+                dofs.extend((0..3).map(|axis| (3 * node + axis) as u32));
+            }
+        }
+        let loaded: Vec<usize> = (0..points.len())
+            .filter(|&node| (points[node][0] - far).abs() < 1e-9)
+            .collect();
+        let mut forces = vec![0.0; mesh.dof_count()];
+        for &node in &loaded {
+            for axis in 0..3 {
+                forces[3 * node + axis] = LOAD[axis] / loaded.len() as f64;
+            }
+        }
+        let solution = solve_tied_static(
+            &mesh,
+            &stiffness,
+            &ties,
+            &dofs,
+            &vec![0.0; dofs.len()],
+            &forces,
+            SETTINGS,
+            PreconditionerChoice::SymmetricGaussSeidel,
+        )
+        .expect("the tied boxes solve");
+        let mut internal = vec![0.0; mesh.dof_count()];
+        stiffness.mul_vec(&solution.displacements, &mut internal);
+        let (mut force, mut moment) = ([0.0; 3], [0.0; 3]);
+        let mut accumulate = |point: [f64; 3], load: [f64; 3]| {
+            for axis in 0..3 {
+                force[axis] += load[axis];
+            }
+            let turn = [
+                point[1] * load[2] - point[2] * load[1],
+                point[2] * load[0] - point[0] * load[2],
+                point[0] * load[1] - point[1] * load[0],
+            ];
+            for axis in 0..3 {
+                moment[axis] += turn[axis];
+            }
+        };
+        for node in (0..points.len()).filter(|&node| points[node][0].abs() < 1e-9) {
+            let reaction: [f64; 3] =
+                std::array::from_fn(|axis| internal[3 * node + axis] - forces[3 * node + axis]);
+            accumulate(points[node], reaction);
+        }
+        for &node in &loaded {
+            let load: [f64; 3] = std::array::from_fn(|axis| forces[3 * node + axis]);
+            accumulate(points[node], load);
+        }
+        let size = LOAD.iter().map(|value| value.abs()).fold(0.0, f64::max);
+        let worst_force = force.iter().map(|value| value.abs()).fold(0.0, f64::max);
+        let worst_moment = moment.iter().map(|value| value.abs()).fold(0.0, f64::max);
+        assert!(
+            worst_force < 1e-7 * size,
+            "{name}: reaction plus load is {force:?} N"
+        );
+        assert!(
+            worst_moment < 1e-7 * size * far,
+            "{name}: reaction moment plus load moment is {moment:?} N·mm"
+        );
+    }
+}
+
+#[test]
+fn a_tie_across_a_gap_that_cannot_measure_the_rotation_is_refused() {
+    // Matching grids tie node to node: each slave follows one master. Without
+    // the master surface around it, one node cannot measure the rotation the
+    // tie must carry across the gap, and the solve says so rather than drop
+    // the term.
+    let model = boxes(Shape::Hex, 2);
+    let mesh = model.mesh(ElementOrder::Linear);
+    let stiffness = assemble_stiffness(&mesh);
+    let (slaves, offsets, masters, weights) = model.projection_ties();
+    let bare = VertexTies::new(model.vertices.len(), &slaves, &offsets, &masters, &weights)
+        .expect("a valid table");
+    let (dofs, values) = patch_supports(&model.vertices);
+    let error = solve_tied_static(
+        &mesh,
+        &stiffness,
+        &bare,
+        &dofs,
+        &values,
+        &vec![0.0; mesh.dof_count()],
+        SETTINGS,
+        PreconditionerChoice::SymmetricGaussSeidel,
+    )
+    .expect_err("one master node measures no rotation");
+    let message = error.to_string();
+    assert!(
+        message.contains("5.0000e-1 off the master surface") && message.contains("one point"),
+        "{message}"
+    );
+}
+
+#[test]
+fn malformed_master_faces_are_refused() {
+    let model = boxes(Shape::Hex, 2);
+    let ties = || {
+        let (slaves, offsets, masters, weights) = model.projection_ties();
+        VertexTies::new(model.vertices.len(), &slaves, &offsets, &masters, &weights)
+            .expect("a valid table")
+    };
+    let refuse = |sizes: &[u32], corners: &[u32]| match ties().with_master_faces(
+        sizes,
+        corners,
+        &vec![0; sizes.len()],
+    ) {
+        Err(FemError::Tie { reason }) => reason,
+        other => panic!("expected a tie error, got {other:?}"),
+    };
+    assert!(refuse(&[5], &[0, 1, 2, 3, 4]).contains("triangle or a quadrilateral"));
+    assert!(refuse(&[3], &[0, 1]).contains("corners in all"));
+    assert!(refuse(&[3], &[0, 1, 2, 3]).contains("corners in all"));
+    assert!(refuse(&[3], &[0, 1, 9999]).contains("outside the mesh"));
+    assert!(matches!(
+        ties().with_master_faces(&[3], &[0, 1, 2], &[]),
+        Err(FemError::Tie { reason }) if reason.contains("interfaces for 1 master faces")
+    ));
+    // The face between box A's first two cells of the bottom row is inside
+    // the box, no free element face.
+    let inside = ties()
+        .with_master_faces(&[4], &[1, 7, 25, 19], &[0])
+        .expect("well-formed");
+    let mesh = model.mesh(ElementOrder::Linear);
+    let error = node_ties(&mesh, &inside)
+        .and_then(|_| tie_couplings(&mesh, &inside, &[], &[]).map(|_| ()))
+        .expect_err("not a face of the mesh");
+    assert!(
+        error.to_string().contains("not a free element face"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_tie_measures_the_rotation_on_its_own_interface_only() {
+    // Box A's facing plane is the master side of interface 0, its top face
+    // (y = SIDE) the master side of another connection, interface 1. They
+    // meet at an edge. A tie of interface 0 at that edge must measure the
+    // rotation on the facing plane alone: the top face is a side face to it,
+    // and would add the box's strain beside the surface to the rotation.
+    let model = boxes(Shape::Hex, 2);
+    let mesh = model.mesh(ElementOrder::Linear);
+    let (slaves, offsets, masters, weights) = model.projection_ties();
+    let top =
+        model.faces_where(|point| point[0] <= LENGTH + 1e-9 && (point[1] - SIDE).abs() < 1e-9);
+    assert!(!top.is_empty());
+    let ties = VertexTies::new(model.vertices.len(), &slaves, &offsets, &masters, &weights)
+        .and_then(|ties| with_master_faces(ties, &[(model.faces_on(LENGTH), 0), (top, 1)]))
+        .expect("valid ties");
+    let (couplings, _) = tie_couplings(&mesh, &ties, &[], &[]).expect("tie couplings");
+    let points = mesh.node_coordinates();
+    for coupling in &couplings {
+        for &node in &coupling.nodes {
+            assert!(
+                (points[node][0] - LENGTH).abs() < 1e-9,
+                "tied node {} measures its rotation at {:?}, off its master surface",
+                coupling.reference,
+                points[node]
+            );
+        }
+    }
 }

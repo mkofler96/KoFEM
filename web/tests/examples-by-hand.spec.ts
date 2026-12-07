@@ -141,13 +141,16 @@ async function checkBuild(
     expect([...types]).toEqual(["CTETRA"]);
   else if (isPlaneKind(recipe.discretization))
     expect([...types]).toEqual(["CPLANE3"]);
-  else if (recipe.discretization.kind === "mixed")
+  else if (recipe.discretization.kind === "mixed") {
+    const kinds = new Set(recipe.discretization.bodies.map((b) => b.kind));
     expect([...types].sort()).toEqual(
-      recipe.discretization.bodies.some((b) => b.kind === "shell")
-        ? ["CTETRA", "CTRIA3"]
-        : ["CTETRA"],
+      [
+        "CTETRA",
+        ...(kinds.has("beam") ? ["CBEAM"] : []),
+        ...(kinds.has("shell") ? ["CTRIA3"] : []),
+      ].sort(),
     );
-  else expect(types.has("CTRIA3")).toBe(true);
+  } else expect(types.has("CTRIA3")).toBe(true);
   expect(snap.elementOrder).toBe(recipe.mesh.order);
 
   // Every support and load: on whole CAD faces — the ones the recipe names.

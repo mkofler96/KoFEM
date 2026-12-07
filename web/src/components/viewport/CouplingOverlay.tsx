@@ -14,6 +14,7 @@ import { useReferencePointPick } from "./useFacePick";
 import { buildFacePositions } from "./useMeshTopology";
 import type { MeshTopology } from "./useMeshTopology";
 import { FaceOverlay } from "./FaceOverlay";
+import { ScreenSized } from "./ScreenSized";
 import { SELECTION_COLOR } from "./bcOverlayShared";
 
 // Couplings: emerald, matching the panel's coupling dot. A coupling still being
@@ -23,6 +24,11 @@ import { SELECTION_COLOR } from "./bcOverlayShared";
 // the old position — which is the whole comparison the edit is about.
 const COUPLING_COLOR = "#059669";
 const COUPLING_DRAFT_COLOR = "#2563eb";
+// Radii of the reference-point markers on screen, in pixels: larger while a
+// point is being picked, so it is easy to hit.
+const POINT_PIXELS = 10;
+const PICKABLE_POINT_PIXELS = 16;
+const DRAFT_POINT_PIXELS = 12;
 
 interface CouplingOverlayProps {
   topology: MeshTopology;
@@ -50,7 +56,7 @@ export function CouplingOverlay({
     return ids;
   }, [pendingFaces, selectedFace]);
 
-  const { nodeMap, modelSize, boundaryMeshTopo } = topology;
+  const { nodeMap, boundaryMeshTopo } = topology;
 
   // Coupling surface highlights — the surface each coupling grips.
   const couplingFaceHighlights = useMemo(() => {
@@ -170,36 +176,40 @@ export function CouplingOverlay({
               marker is painted UNDER the surface highlights however high its
               renderOrder. Joining the transparent pass is what lets the order
               put the point on top of the surface it belongs to. */}
-          <mesh
-            // skipcq: JS-0455 -- typed React Three Fiber property
+          <ScreenSized
             position={spider.point}
-            // skipcq: JS-0455 -- typed React Three Fiber property
-            renderOrder={5}
-            onClick={
-              pickReferencePoint &&
-              ((event) => {
-                event.stopPropagation();
-                pickReferencePoint(spider.refNodeId);
-              })
-            }
+            pixels={pickReferencePoint ? PICKABLE_POINT_PIXELS : POINT_PIXELS}
           >
-            <sphereGeometry
+            <mesh
+              name="coupling-point"
               // skipcq: JS-0455 -- typed React Three Fiber property
-              args={[modelSize * (pickReferencePoint ? 0.03 : 0.018), 12, 10]}
-            />
-            <meshBasicMaterial
-              color={
-                pickedNodeIds.has(spider.refNodeId)
-                  ? SELECTION_COLOR
-                  : COUPLING_COLOR
+              renderOrder={5}
+              onClick={
+                pickReferencePoint &&
+                ((event) => {
+                  event.stopPropagation();
+                  pickReferencePoint(spider.refNodeId);
+                })
               }
-              // skipcq: JS-0455 -- typed React Three Fiber property
-              depthTest={false}
-              // skipcq: JS-0455 -- typed React Three Fiber property
-              transparent
-              opacity={1}
-            />
-          </mesh>
+            >
+              <sphereGeometry
+                // skipcq: JS-0455 -- typed React Three Fiber property
+                args={[1, 12, 10]}
+              />
+              <meshBasicMaterial
+                color={
+                  pickedNodeIds.has(spider.refNodeId)
+                    ? SELECTION_COLOR
+                    : COUPLING_COLOR
+                }
+                // skipcq: JS-0455 -- typed React Three Fiber property
+                depthTest={false}
+                // skipcq: JS-0455 -- typed React Three Fiber property
+                transparent
+                opacity={1}
+              />
+            </mesh>
+          </ScreenSized>
         </group>
       ))}
 
@@ -230,25 +240,29 @@ export function CouplingOverlay({
               />
             </lineSegments>
           )}
-          <mesh
-            // skipcq: JS-0455 -- typed React Three Fiber property
+          <ScreenSized
             position={couplingDraft.point}
-            // skipcq: JS-0455 -- typed React Three Fiber property
-            renderOrder={6}
+            pixels={DRAFT_POINT_PIXELS}
           >
-            <sphereGeometry
+            <mesh
+              name="coupling-draft-point"
               // skipcq: JS-0455 -- typed React Three Fiber property
-              args={[modelSize * 0.022, 16, 12]}
-            />
-            <meshBasicMaterial
-              color={COUPLING_DRAFT_COLOR}
-              // skipcq: JS-0455 -- typed React Three Fiber property
-              depthTest={false}
-              // skipcq: JS-0455 -- typed React Three Fiber property
-              transparent
-              opacity={1}
-            />
-          </mesh>
+              renderOrder={6}
+            >
+              <sphereGeometry
+                // skipcq: JS-0455 -- typed React Three Fiber property
+                args={[1, 16, 12]}
+              />
+              <meshBasicMaterial
+                color={COUPLING_DRAFT_COLOR}
+                // skipcq: JS-0455 -- typed React Three Fiber property
+                depthTest={false}
+                // skipcq: JS-0455 -- typed React Three Fiber property
+                transparent
+                opacity={1}
+              />
+            </mesh>
+          </ScreenSized>
         </group>
       )}
     </>

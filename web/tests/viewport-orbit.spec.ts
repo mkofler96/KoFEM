@@ -13,6 +13,7 @@ import {
   hoverViewport,
   projectPoint,
   touchViewport,
+  viewportBox,
   wheelViewportAt,
   type Point,
 } from "./fixtures/viewport";
@@ -98,8 +99,7 @@ test("a drag that starts off the model turns about the orbit target", async ({
   page,
 }) => {
   await openBox(page);
-  const canvas = await page.locator("canvas").first().boundingBox();
-  if (!canvas) throw new Error("the viewport canvas is not on the page");
+  const canvas = await viewportBox(page);
   const centre = await screenOf(page, [5, 2, 2]);
   expectSamePixel(centre, {
     x: canvas.x + canvas.width / 2,
@@ -114,19 +114,13 @@ test("a drag that starts off the model turns about the orbit target", async ({
   expectSamePixel(after, centre);
 });
 
-async function canvasBox(page: Page) {
-  const canvas = await page.locator("canvas").first().boundingBox();
-  if (!canvas) throw new Error("the viewport canvas is not on the page");
-  return canvas;
-}
-
 // KOF-404: the drag turned the view only while the cursor was over the
 // canvas, so one drag could not turn the view more than about a full circle.
 test("a drag keeps turning the view after the cursor leaves the viewport", async ({
   page,
 }) => {
   await openBox(page);
-  const canvas = await canvasBox(page);
+  const canvas = await viewportBox(page);
   const pageWidth = page.viewportSize()?.width;
   if (!pageWidth) throw new Error("the page has no viewport size");
 
@@ -152,7 +146,7 @@ test("a drag keeps turning the view after the cursor leaves the viewport", async
 // box centre, where a drag on the background turns: from the front, over the
 // top, to the back, upside down. Starts on the background near the top left.
 async function tiltHalfTurn(page: Page) {
-  const canvas = await canvasBox(page);
+  const canvas = await viewportBox(page);
   const start = { x: canvas.x + 30, y: canvas.y + 30 };
   await dragViewport(
     page,
@@ -204,7 +198,7 @@ test("releasing the button outside the viewport ends the drag", async ({
   page,
 }) => {
   await openBox(page);
-  const canvas = await canvasBox(page);
+  const canvas = await viewportBox(page);
   // Background near the right edge, halfway down; released over the
   // sidebar, left of the canvas.
   const start = {
@@ -238,7 +232,7 @@ test.describe("touch", () => {
     page,
   }) => {
     await openBox(page);
-    const canvas = await canvasBox(page);
+    const canvas = await viewportBox(page);
     const midY = canvas.y + canvas.height / 2;
     const first = { id: 1, x: canvas.x + 30, y: midY };
     const second = { id: 2, x: canvas.x + canvas.width - 30, y: midY };

@@ -47,7 +47,7 @@
               "https://kofem.org/examples/axial-bar/axial-bar-mesh-convergence.png",
               "https://kofem.org/examples/axial-bar/axial-bar-convergence-rate.png"
             ],
-            "dateModified": "2026-12-06",
+            "dateModified": "2026-12-07",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -852,6 +852,13 @@
             <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
             </ul>
           </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
           <details class="docs-group" data-group="nafems">
             <summary>NAFEMS benchmarks</summary>
             <ul>
@@ -933,6 +940,13 @@
             <summary>Shells joined to solids</summary>
             <ul>
             <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
             </ul>
           </details>
           <details class="docs-group" data-group="nafems">
@@ -1079,7 +1093,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 25 mm maximum element size: 2,991 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>911 nodes, 2,733 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-8aa0e3c7a8a6); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-0f2a856ff85e); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
         </table>
       </div>
         <p>The bar is the STEP file a user imports, meshed by Netgen with

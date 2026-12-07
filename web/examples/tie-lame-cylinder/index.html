@@ -45,7 +45,7 @@
               "https://kofem.org/examples/tie-lame-cylinder.png",
               "https://kofem.org/examples/tie-lame-cylinder/tie-lame-cylinder-tie-lame-diagram.png"
             ],
-            "dateModified": "2026-12-06",
+            "dateModified": "2026-12-07",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -850,6 +850,13 @@
             <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
             </ul>
           </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
           <details class="docs-group" data-group="nafems">
             <summary>NAFEMS benchmarks</summary>
             <ul>
@@ -933,6 +940,13 @@
             <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
             </ul>
           </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
           <details class="docs-group" data-group="nafems">
             <summary>NAFEMS benchmarks</summary>
             <ul>
@@ -1008,7 +1022,7 @@
           <tbody>
             <tr>
               <td class="num">0.045918&nbsp;mm</td>
-              <td class="num"><strong data-testid="fe-value">0.045620&nbsp;mm</strong></td>
+              <td class="num"><strong data-testid="fe-value">0.045621&nbsp;mm</strong></td>
               <td class="num">−0.65&nbsp;%<br /><span class="band pass">within ±1&nbsp;%</span></td>
             </tr>
           </tbody>
@@ -1067,7 +1081,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 4 mm maximum element size: 2,862 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>1,088 nodes, 3,264 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-8aa0e3c7a8a6); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-0f2a856ff85e); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
         </table>
       </div>
         <p>A quarter of the cylinder is modelled, with symmetry supports on
@@ -1088,7 +1102,7 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>bore radial displacement u(a)</td></tr>
           <tr><th scope="row">Reference</th><td>u(a), Lamé rings tied at r = c = 0.045918&nbsp;mm <span class="meta">(Timoshenko &amp; Goodier, Theory of Elasticity; Puso (2004))</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>0.045620&nbsp;mm</td></tr>
+          <tr><th scope="row">KoFEM</th><td>0.045621&nbsp;mm</td></tr>
           <tr><th scope="row">Difference</th><td>−0.65&nbsp;% <span class="band pass">within ±1&nbsp;%</span></td></tr>
         </table>
       </div>

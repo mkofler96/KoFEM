@@ -8,7 +8,7 @@
 // camera, placed as Fit View places it, so the user's view does not move.
 
 import { useEffect } from "react";
-import { useThree } from "@react-three/fiber";
+import { useStore, useThree } from "@react-three/fiber";
 import { Box3, Sphere, Vector3, type Camera } from "three";
 import {
   registerFigureCapture,
@@ -76,11 +76,12 @@ function cropped(canvas: HTMLCanvasElement): FigureImage {
 }
 
 export function ReportCapture() {
-  const { camera, gl, scene, get } = useThree();
+  const { camera, gl, scene } = useThree();
+  const store = useStore();
   useEffect(
     () =>
       registerFigureCapture(async (withIsometric) => {
-        await viewSettled(get);
+        await viewSettled(store);
         const draw = (view: Camera) => {
           view.updateMatrixWorld();
           gl.render(scene, view);
@@ -91,7 +92,7 @@ export function ReportCapture() {
         const sphere = new Box3()
           .setFromObject(scene)
           .getBoundingSphere(new Sphere());
-        const { size } = get();
+        const { size } = store.getState();
         const view = camera.clone() as ProjectionCamera;
         view.up.copy(WORLD_UP);
         placeCamera(
@@ -106,7 +107,7 @@ export function ReportCapture() {
         gl.render(scene, camera);
         return { current, isometric };
       }),
-    [camera, gl, scene, get],
+    [camera, gl, scene, store],
   );
   return null;
 }

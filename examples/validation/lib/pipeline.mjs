@@ -55,6 +55,7 @@ import {
   axisOfNormal,
   DEFLECTION_RELATIVE,
   faceDistances,
+  hasBeamBodies,
   hasShellBodies,
   isPlaneRecipe,
   modelSize,
@@ -97,12 +98,22 @@ import { solveShellInRust } from "../../../web/src/lib/solve/shellRust.ts";
 import { optimizeSolidInRust } from "../../../web/src/lib/solve/topOptRust.ts";
 import { modelShellRim } from "../../../web/src/lib/shellRim.ts";
 import {
-  bodyOf,
+  freeBeamEndFaceNodes,
+  meshBeamBodies,
+  sharedFacesOf,
+  withBeamModel,
+  withBeamSections,
+} from "../../../web/src/lib/beamBodies.ts";
+import { beamSurfaces } from "../../../web/src/lib/beamSurface.ts";
+import { detectInterfaces } from "../../../web/src/lib/interfaces.ts";
+import { MIXED_MODEL_ORDER } from "../../../web/src/lib/solve/refusals.ts";
+import {
   propertiesAfterEdit,
   solidMaxSizes,
 } from "../../../web/src/lib/regions.ts";
 import {
   buildCoupledEngineInputs,
+  coupledSupportOwners,
   mapMixedResult,
   mapMixedStress,
 } from "../../../web/src/lib/solve/coupled.ts";
@@ -240,6 +251,10 @@ function resolveOnTessellation(at, tess, where) {
  *                                        optimize receives for this model
  * @property {{spec, divideBy?}} [probe]  the recipe's probe, resolved (static
  *                                        solves only), for evaluateProbe
+ * @property {{body, section, surface}[]} [beams]
+ *                                        each Beam region of a static solve:
+ *                                        its section and its swept surface
+ *                                        with displacement and stress
  * @property {number} fe                  the probe's value (÷ divideBy), or the
  *                                        final compliance of an optimisation
  *                                        (undefined with skipOptimization)
@@ -259,6 +274,12 @@ export async function buildFromRecipe(
   if (shell && recipe.mesh.order !== 1)
     throw new Error(
       `${where}: a shell facet, and a tetrahedron coupled to one, is linear whatever element order the mesh panel shows — give a recipe with a Shell body mesh.order 1`,
+    );
+
+  // The app joins beams to linear tetrahedra only (route.ts routeBeams).
+  if (hasBeamBodies(recipe) && recipe.mesh.order !== MIXED_MODEL_ORDER)
+    throw new Error(
+      `${where}: the app solves beams with tetrahedra of order ${MIXED_MODEL_ORDER} only — give a recipe with a Beam region mesh.order ${MIXED_MODEL_ORDER}`,
     );
 
   // ── Import ──────────────────────────────────────────────────────────────────
@@ -322,11 +343,11 @@ export async function buildFromRecipe(
     cadProperties = propertiesAfterEdit(cadProperties, sources, "regions");
   });
 
-  // ── Element types, body by body (Geometry → Body → Element type) ──────────
+  // ── Element types, region by region (Geometry → Body → Element type) ─────
   const bodyTypes = bodyTypesOf(recipe, tess, cadProperties, where);
   cadProperties = cadProperties.map((p) => ({
     ...p,
-    discretization: bodyTypes.get(bodyOf(p)).kind,
+    discretization: bodyTypes.get(p.id).kind,
   }));
 
   // ── Mesh (the worker's handleVolumeMesh) ───────────────────────────────────
@@ -429,6 +450,8 @@ export async function buildFromRecipe(
         where,
         recipe,
         mesher,
+        stepBytes,
+        tess,
         cadProperties,
         bodyTypes,
         maxElementSize,
@@ -478,6 +501,7 @@ export async function buildFromRecipe(
         // A face a shell collapsed to its rim, or a face a 2D section meets
         // in an edge: picked as an Edge selection.
         if (rimFaces && isRimFace(face)) return face;
+        if (beamEndNodes.has(face)) return face;
         if (surfaceFaceIds === null)
           throw new Error(
             `${label}: CAD face ${face} does not meet the 2D section in an edge, and the section on a cut plane lies on no face`,
@@ -498,6 +522,12 @@ export async function buildFromRecipe(
   const faceNodes = (face) => [...nodesOfFace.get(face)].sort((a, b) => a - b);
   const isRimFace = (face) =>
     !nodesOfFace.has(face) && rim.nodesByFace.has(face);
+  // A Beam region's end face that meets no solid: picked as a face, it is the
+  // beam's end node (the store's freeBeamEndFaceNodes, KOF-552).
+  const beamEndNodes = freeBeamEndFaceNodes(
+    { nodes, elements, surfaceFaceIds },
+    properties,
+  );
 
   // ── Model: material, bodies, supports, loads (the store's groups) ──────────
   let nextFaceEntryId = 1;
@@ -518,7 +548,9 @@ export async function buildFromRecipe(
       nodeIds:
         geometry === "edge"
           ? rim.nodesByFace.get(cadFaceId)
-          : faceNodes(cadFaceId),
+          : beamEndNodes.has(cadFaceId)
+            ? beamEndNodes.get(cadFaceId)
+            : faceNodes(cadFaceId),
       geometry,
       cadFaceId,
     }));
@@ -692,7 +724,11 @@ export async function buildFromRecipe(
     route.path === "shell"
       ? await solveShell(payload, where)
       : route.path === "coupled"
-        ? await solveMixed(payload, route, where)
+        ? await solveMixed(
+            { ...payload, surfaceTriangles, surfaceFaceIds },
+            route,
+            where,
+          )
         : route.path === "solid"
           ? await solveSolid(payload, where)
           : route.path === "plane"
@@ -755,7 +791,25 @@ export async function buildFromRecipe(
     probe,
     fe,
     solveSeconds,
+    beams: solvedBeams({ nodes, elements, properties, materials, result }),
   };
+}
+
+// Each Beam region of a solved build (KOF-553): its section as the solve
+// took it (withBeamSections) and its swept surface with the displacement and
+// stress tensor at every vertex, as the Results view draws it (beamSurfaces).
+// Empty without beams.
+function solvedBeams(model) {
+  const surfaces = beamSurfaces(model.result, model);
+  const sections = withBeamSections(model.properties, model.materials);
+  return surfaces.map((surface) => {
+    const section = sections.find((p) => p.id === surface.body)?.beam;
+    if (section === undefined)
+      throw new Error(
+        `beam region ${surface.body} is drawn on the results but has no section`,
+      );
+    return { body: surface.body, section, surface };
+  });
 }
 
 // The material the hand check assumes: one material's E, ν (and α, when it
@@ -793,17 +847,16 @@ function assumedMaterials(materials, properties) {
   };
 }
 
-// The element type of every body (bodyOf: a body's regions share it), as the
-// user sets it in Geometry → Body → Element type: the recipe's one type for
-// all, or, for a mixed recipe, the type of the body each entry names by a
-// point on one of its faces. Every body must be named exactly once.
+// The element type of every region (CAD solid), as the user sets it in
+// Geometry → Body → Element type: the recipe's one type for all, or, for a
+// mixed recipe, the type of the region each entry names by a point on one of
+// its faces. Every region must be named exactly once.
 function bodyTypesOf(recipe, tess, cadProperties, where) {
   const d = recipe.discretization;
-  const bodies = [...new Set(cadProperties.map(bodyOf))];
   if (d.kind !== "mixed")
     return new Map(
-      bodies.map((b) => [
-        b,
+      cadProperties.map((p) => [
+        p.id,
         d.kind === "shell" ? { kind: d.kind, thickness: d.thickness } : d,
       ]),
     );
@@ -812,25 +865,23 @@ function bodyTypesOf(recipe, tess, cadProperties, where) {
     const at = `${where}.discretization.bodies[${i}]`;
     const face = resolveOnTessellation(entry.body.at, tess, `${at}.body`);
     const solid = tess.bodyIds[tess.faceIds.indexOf(face)];
-    const property = cadProperties.find((p) => p.id === solid);
-    if (!property)
+    if (!cadProperties.some((p) => p.id === solid))
       throw new Error(
         `${at}: CAD face ${face} is on solid ${solid}, which has no body`,
       );
-    const body = bodyOf(property);
-    if (types.has(body))
-      throw new Error(`${at}: Body ${body} already has an element type`);
+    if (types.has(solid))
+      throw new Error(`${at}: region ${solid} already has an element type`);
     types.set(
-      body,
+      solid,
       entry.kind === "shell"
         ? { kind: "shell", thickness: entry.thickness }
-        : { kind: "solid" },
+        : { kind: entry.kind },
     );
   });
-  for (const body of bodies)
-    if (!types.has(body))
+  for (const p of cadProperties)
+    if (!types.has(p.id))
       throw new Error(
-        `${where}: Body ${body} has no element type — a mixed recipe names every body (discretization.bodies)`,
+        `${where}: region ${p.id} has no element type — a mixed recipe names every region (discretization.bodies)`,
       );
   return types;
 }
@@ -842,6 +893,8 @@ function bodyTypesOf(recipe, tess, cadProperties, where) {
 async function meshVolumeLikeTheApp({
   where,
   mesher,
+  stepBytes,
+  tess,
   cadProperties,
   bodyTypes,
   maxElementSize,
@@ -851,11 +904,18 @@ async function meshVolumeLikeTheApp({
 }) {
   const shellBodyIds = new Set(
     cadProperties
-      .filter((p) => bodyTypes.get(bodyOf(p)).kind === "shell")
+      .filter((p) => bodyTypes.get(p.id).kind === "shell")
       .map((p) => p.id),
   );
   const shell = shellBodyIds.size > 0;
   if (shell) await rustFem(); // the thin-wall rule and idealisation run in Rust
+  const beamBodies = await meshBeamBodiesLikeTheApp({
+    where,
+    stepBytes,
+    tess,
+    cadProperties,
+    maxElementSize,
+  });
   const dto = engineCall(
     mesher,
     `${where}: Netgen could not mesh the geometry at max element size ${maxElementSize} mm (min ${minElementSize} mm)`,
@@ -884,7 +944,7 @@ async function meshVolumeLikeTheApp({
   mesher.free_geometry_cache();
   const stored = storedMesh(
     dto,
-    { properties: cadProperties, shellBodyIds },
+    { properties: cadProperties, shellBodyIds, beamBodies },
     () => {},
   );
   if (shell && !stored.properties)
@@ -903,6 +963,47 @@ async function meshVolumeLikeTheApp({
     shellRoutes: stored.shellRoutes,
     planeMesh: null,
   };
+}
+
+// The Mesh step's beam bodies (volumeMesh.ts meshBeamBodiesFirst, KOF-552):
+// the engine checks each Beam region and finds its axis, end faces and
+// section, which Netgen meshes as a 2D face (meshBeamBodies, the worker's
+// handleBeamBodies), in a fresh engine as the worker reset gives it. A region
+// without a size of its own spaces its beam nodes at the global size.
+async function meshBeamBodiesLikeTheApp({
+  where,
+  stepBytes,
+  tess,
+  cadProperties,
+  maxElementSize,
+}) {
+  const beams = cadProperties.filter((p) => p.discretization === "beam");
+  if (beams.length === 0) return [];
+  await rustFem(); // the section mesh and the axis points come from Rust
+  const interfaces = detectInterfaces(tess);
+  if (interfaces === null)
+    throw new Error(`${where}: the tessellation names no CAD faces`);
+  const engine = await freshEngine();
+  engineCall(engine, `${where}: loading the geometry for the beams`, () =>
+    engine.tessellate_step(stepBytes, TESSELLATE),
+  );
+  const meshed = engineCall(engine, `${where}: meshing the beam sections`, () =>
+    meshBeamBodies(
+      engine,
+      beams.map((p) => ({
+        body: p.id,
+        sharedFaces: sharedFacesOf(p.id, interfaces, new Set()),
+      })),
+    ),
+  );
+  return beams.map((p) => ({
+    body: p.id,
+    beam: meshed.get(p.id),
+    maxSize:
+      p.maxElementSize === undefined
+        ? maxElementSize
+        : Number(p.maxElementSize),
+  }));
 }
 
 // A 2D model as the app builds it (KOF-522). The basis prompt measures each
@@ -1136,7 +1237,7 @@ async function solveSolid(payload, where) {
       ...payload,
       nodes: tied.solveNodes,
       elements: tied.tiedElements,
-      constraintTies: tied.constraints,
+      constraintTies: tied.constraintTies,
     },
     elementOrder,
     "amg",
@@ -1191,10 +1292,13 @@ async function solveMixed(payload, route, where) {
     payload.elements,
   ).selected.method;
   const fem = await rustFem();
-  const inputs = buildCoupledEngineInputs(payload, () => {});
-  if (inputs.shellElements.length === 0)
+  // The worker solves a model with beams with their sections and joints
+  // (handleVolumeSolve).
+  const model = withBeamModel(payload);
+  const inputs = buildCoupledEngineInputs(model, () => {});
+  if (inputs.shellElements.length === 0 && inputs.beamElements.length === 0)
     throw new Error(
-      `${where}: the coupled path without shells (an all-solid model with a coupling) is not built here`,
+      `${where}: the coupled path without shells or beams (an all-solid model with a coupling) is not built here`,
     );
   const neverAsk = () => {
     throw new Error(`${where}: the mixed solve reached its iteration limit`);
@@ -1206,14 +1310,19 @@ async function solveMixed(payload, route, where) {
     undefined, // the app sends no cgIterationLimit unless the user set one
     neverAsk,
     () => {},
+    coupledSupportOwners(model, inputs.model),
   );
-  const fields = mapMixedResult(payload, inputs.model, solved);
-  return { ...fields, stress: mapMixedStress(payload, solved) };
+  const fields = mapMixedResult(model, inputs.model, solved);
+  return {
+    ...fields,
+    stress: mapMixedStress(model, solved),
+    reactions: solved.reactions,
+  };
 }
 
 function unsupportedRoute(path, where) {
   throw new Error(
-    `${where}: the app would solve this model on the "${path}" path; only all-solid, all-shell and shell-with-solid recipes are built here`,
+    `${where}: the app would solve this model on the "${path}" path; only all-solid, all-shell, and shell or beam with solid recipes are built here`,
   );
 }
 
@@ -1233,7 +1342,7 @@ function checkShellThickness(properties, cadProperties, bodyTypes, where) {
     );
   for (const s of sections) {
     const source = cadProperties.find((p) => p.id === s.sourceBodyId);
-    const type = source && bodyTypes.get(bodyOf(source));
+    const type = source && bodyTypes.get(source.id);
     if (type?.kind !== "shell")
       throw new Error(
         `${where}: the mesh made a shell section of solid ${s.sourceBodyId}, which is not marked Shell`,

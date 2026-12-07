@@ -56,6 +56,24 @@ export async function settleViewport(page: Page): Promise<void> {
 }
 
 /**
+ * The viewport canvas's box on the page, in client pixels, once the viewport
+ * has settled. Read before that, the box can be the canvas as it was before
+ * R3F gave it its container's size: 300 × 150 at first (KOF-585).
+ */
+export async function viewportBox(page: Page): Promise<{
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}> {
+  await settleViewport(page);
+  // three.js marks the canvas it renders to.
+  const box = await page.locator("canvas[data-engine]").boundingBox();
+  if (!box) throw new Error("the viewport canvas is not on the page");
+  return box;
+}
+
+/**
  * Where a model-space point lands on the page, in client pixels, once the
  * viewport has settled. Null when the point is behind the camera.
  */
@@ -184,6 +202,24 @@ export async function drawnObjects(page: Page, name: string): Promise<number> {
   return page.evaluate(
     (target) =>
       (window as unknown as ViewportWindow).__kofemViewport.drawnObjects(
+        target,
+      ),
+    name,
+  );
+}
+
+/**
+ * The radius on screen, in CSS pixels, of each visible mesh named `name`,
+ * once the viewport has settled: how large a point marker looks.
+ */
+export async function drawnScreenRadii(
+  page: Page,
+  name: string,
+): Promise<number[]> {
+  await settleViewport(page);
+  return page.evaluate(
+    (target) =>
+      (window as unknown as ViewportWindow).__kofemViewport.drawnScreenRadii(
         target,
       ),
     name,

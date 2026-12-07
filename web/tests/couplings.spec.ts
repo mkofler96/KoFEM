@@ -19,7 +19,12 @@ import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { boxHexMesh } from "../../examples/validation/lib/mesh.mjs";
 import { addBoundary } from "./fixtures/tree";
-import { clickModelAt } from "./fixtures/viewport";
+import {
+  clickModelAt,
+  drawnScreenRadii,
+  projectPoint,
+  wheelViewportAt,
+} from "./fixtures/viewport";
 
 interface CouplingGroupState {
   id: number;
@@ -159,6 +164,34 @@ test("a coupling idealises a picked surface to a reference point", async ({
   await expect(
     page.getByText(/kinematic · Ux, Uy, Uz · 9 nodes/),
   ).toBeVisible();
+});
+
+test("the reference point keeps its size on screen when the view zooms in", async ({
+  page,
+}) => {
+  const model = await openConstraintsMode(page);
+  await addBoundary(page, "coupling");
+  await pickFace(page, model.endFace);
+  await page.getByTestId("apply-coupling").click();
+  await expect(page.getByTestId("tree-coupling-1")).toBeVisible();
+
+  const [before] = await drawnScreenRadii(page, "coupling-point");
+  expect(before).toBeGreaterThan(2);
+  const point = await projectPoint(page, [10, 2, 2]);
+  const root = await projectPoint(page, [0, 2, 2]);
+  if (!point || !root) throw new Error("the box is behind the camera");
+  for (let notch = 0; notch < 8; notch++)
+    await wheelViewportAt(page, point, -100);
+  const zoomedPoint = await projectPoint(page, [10, 2, 2]);
+  const zoomedRoot = await projectPoint(page, [0, 2, 2]);
+  if (!zoomedPoint || !zoomedRoot) throw new Error("the box left the view");
+  const span = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    Math.hypot(a.x - b.x, a.y - b.y);
+  expect(span(zoomedPoint, zoomedRoot)).toBeGreaterThan(
+    1.3 * span(point, root),
+  );
+  const [after] = await drawnScreenRadii(page, "coupling-point");
+  expect(after).toBeCloseTo(before, 0);
 });
 
 test("a coupling's kind, DOFs and point are editable, and deleting it removes the reference point", async ({

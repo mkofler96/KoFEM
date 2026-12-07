@@ -40,6 +40,7 @@ const SHELL_PAGES = [
   "/theory/shells/formulation/",
   "/theory/shells/solid-coupling/",
 ];
+const BEAM_PAGES = ["/theory/beams/formulation/"];
 const OPTIMIZATION_PAGES = [
   "/theory/optimization/simp/",
   "/theory/optimization/constraints-and-convergence/",
@@ -57,6 +58,7 @@ const PAGES = [
   ...RESULT_PAGES,
   ...VERIFICATION_PAGES,
   ...SHELL_PAGES,
+  ...BEAM_PAGES,
   ...OPTIMIZATION_PAGES,
 ];
 
@@ -310,6 +312,7 @@ for (const width of [320, 390, 1440]) {
       READING_PAGE,
       ...VERIFICATION_PAGES,
       ...SHELL_PAGES,
+      ...BEAM_PAGES,
       ...OPTIMIZATION_PAGES,
     ]) {
       await page.goto(path);

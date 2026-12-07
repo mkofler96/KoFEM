@@ -69,6 +69,7 @@ export const topics = [
   ["Verification", "verification/strategy", "Verification strategy"],
   ["Shells", "shells/formulation", "Shell formulation"],
   ["Shells", "shells/solid-coupling", "Solid–shell coupling"],
+  ["Beams", "beams/formulation", "Beams"],
   ["Optimization", "optimization/simp", "SIMP"],
   [
     "Optimization",

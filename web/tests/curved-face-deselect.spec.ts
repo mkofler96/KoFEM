@@ -5,7 +5,7 @@ import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { addBoundary } from "./fixtures/tree";
 import { serveUnvalidatedExample } from "./fixtures/unvalidated-examples";
-import { clickViewportAt } from "./fixtures/viewport";
+import { clickViewportAt, viewportBox } from "./fixtures/viewport";
 
 // KOF-211: a face pick with no CAD face behind it is grown by the flood fill,
 // whose region depends on the clicked triangle. A second click on a selected
@@ -115,9 +115,7 @@ test("clicking inside a selected curved region deselects it (KOF-211) @pipeline"
     });
   });
 
-  const canvas = page.locator("canvas").first();
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("viewport canvas has no bounding box");
+  const box = await viewportBox(page);
 
   // Find a click that selects a curved region, clearing flat ones.
   let first: SelectionShape | null = null;

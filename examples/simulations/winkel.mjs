@@ -32,6 +32,14 @@ export const fillet = {
   at: [89 + Math.SQRT1_2, 11 - Math.SQRT1_2, Z],
 };
 
+// The cuts that make the 15 × 15 mm corner a region of its own, and the
+// corner's outer face, below the cut at y = 15.
+const junctionSplits = [
+  { mode: "bodies", origin: [85, 0, 0], normal: [1, 0, 0] },
+  { mode: "bodies", origin: [0, 15, 0], normal: [0, 1, 0] },
+];
+const corner = { at: [100, 7.5, Z] };
+
 function winkelStep() {
   if (!existsSync(STEP))
     throw new Error(
@@ -93,16 +101,47 @@ export default {
       "The body split at x = 85 mm and y = 15 mm into three regions; the 15 × 15 mm junction meshed at 1 mm, the arms at 5 mm, with quadratic tetrahedra.",
     recipe: {
       ...loadCase,
-      splits: [
-        { mode: "bodies", origin: [85, 0, 0], normal: [1, 0, 0] },
-        { mode: "bodies", origin: [0, 15, 0], normal: [0, 1, 0] },
-      ],
+      splits: junctionSplits,
       mesh: {
         maxElementSize: 5,
         minElementSize: 0.1,
         order: 2,
-        // The junction's outer face, below the cut at y = 15.
-        regionSizes: [{ faces: [{ at: [100, 7.5, Z] }], size: 1 }],
+        regionSizes: [{ faces: [corner], size: 1 }],
+      },
+    },
+  },
+  "beam-arms": {
+    title: "Angle bracket, arms as beams",
+    strategy:
+      "The body split at x = 85 mm and y = 15 mm; both arms set to Beam, with a node every 5 mm on their axes; the 15 × 15 mm corner meshed at 2 mm with linear tetrahedra, refined to 0.2 mm on the fillet. The app joins beams to linear tetrahedra.",
+    recipe: {
+      ...loadCase,
+      splits: junctionSplits,
+      discretization: {
+        kind: "mixed",
+        bodies: [
+          { body: { at: [40, 0, Z] }, kind: "beam" },
+          { body: { at: [100, 60, Z] }, kind: "beam" },
+          { body: corner, kind: "solid" },
+        ],
+      },
+      mesh: {
+        maxElementSize: 5,
+        minElementSize: 0.1,
+        order: 1,
+        regionSizes: [{ faces: [corner], size: 2 }],
+        localSizes: [{ faces: [fillet], size: 0.2 }],
+      },
+      // The top face is the upright beam's end face, which the beam's end
+      // node stands for.
+      readout: {
+        ...loadCase.readout,
+        probe: {
+          kind: "displacement",
+          component: 0,
+          at: loadedTop.at,
+          unit: "mm",
+        },
       },
     },
   },
