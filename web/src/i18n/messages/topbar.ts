@@ -171,6 +171,14 @@ export const topbarMessages = defineMessages({
     es: "Teoría",
     pt: "Teoria",
   },
+  notes: {
+    en: "Notes",
+    de: "Notizen",
+    fr: "Notes",
+    it: "Note",
+    es: "Notas",
+    pt: "Notas",
+  },
   confirmLeave: {
     en: "Leave the app? Unsaved changes will be lost — save the current analysis first if you want to keep it.",
     de: "Die App verlassen? Nicht gespeicherte Änderungen gehen verloren – speichern Sie die aktuelle Analyse zuerst, wenn Sie sie behalten möchten.",
