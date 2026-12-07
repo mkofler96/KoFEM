@@ -1194,6 +1194,8 @@ async function optimizeLikeTheApp(where, payload, optimize) {
     surfaceLoads: payload.surfaceLoads,
     tieGroups: payload.tieGroups,
     couplings: payload.couplings,
+    // As useTopOpt sends them, so routeTopOpt refuses a model with contacts.
+    contacts: payload.contacts,
     settings,
   };
   const domain = routeTopOpt(topOptPayload);

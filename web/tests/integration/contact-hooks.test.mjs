@@ -28,6 +28,8 @@ import {
 import "../support/browser-globals.mjs";
 
 const { parseAnalysisFile } = await import("../../src/lib/analysisFile.ts");
+const { topOptContactRefusal } =
+  await import("../../src/lib/solve/refusals.ts");
 
 // Load balance. The plate's only loads are the contact forces of the hook,
 // so its clamp's reaction is the total contact force on it: where the hook
@@ -182,6 +184,31 @@ describe("hanger hook", () => {
     const state = parseAnalysisFile(buildAnalysisFile(solved, "Hanger hook"));
     expect(state.contactGroups).toEqual(solved.contactGroups);
     expect(state.nextContactGroupId).toBe(HANGER_CONTACTS.length + 1);
+  });
+
+  test("optimized with its contacts: refused as the app refuses it", async () => {
+    // The optimizer takes no contact (route.ts routeTopOpt): the recipe's
+    // contacts must reach that refusal, not be left out of the optimized
+    // model.
+    const optimized = {
+      ...hangerHanging,
+      optimize: {
+        objective: "min_compliance",
+        volumeFraction: 0.5,
+        penalty: 3,
+        filterRadius: 1.5,
+        moveLimit: 0.2,
+        maxIterations: 10,
+        tolerance: 0.01,
+      },
+      readout: {
+        quantity: "Final compliance",
+        probe: { kind: "compliance", unit: "N·mm" },
+      },
+    };
+    await expect(
+      buildFromRecipe("hanger-hook/optimized", optimized),
+    ).rejects.toThrow(topOptContactRefusal(hangerHanging.contacts));
   });
 
   test("pulled off the plate with one contact: refused as a rotation about Y", async () => {
