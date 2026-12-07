@@ -93,9 +93,9 @@ fn voxels(
     let mut index_of = std::collections::HashMap::new();
     let mut vertex = |lattice: [usize; 3], vertices: &mut Vec<[f64; 3]>| -> u32 {
         *index_of.entry(lattice).or_insert_with(|| {
-            vertices.push(std::array::from_fn(|axis| {
-                low[axis] + size * lattice[axis] as f64
-            }));
+            let point: [f64; 3] =
+                std::array::from_fn(|axis| low[axis] + size * lattice[axis] as f64);
+            vertices.push(point);
             (vertices.len() - 1) as u32
         })
     };
@@ -103,7 +103,7 @@ fn voxels(
         for iy in 0..counts[1] {
             for iz in 0..counts[2] {
                 let cell = [ix, iy, iz];
-                let centre =
+                let centre: [f64; 3] =
                     std::array::from_fn(|axis| low[axis] + size * (cell[axis] as f64 + 0.5));
                 if !inside(centre) {
                     continue;
@@ -268,7 +268,7 @@ fn tip_deflection(size: f64, order: ElementOrder) -> (f64, f64, usize) {
 #[test]
 fn a_thin_tab_and_slot_joint_bends_within_five_percent_at_order_two() {
     let (quadratic, force, bottom_closed) = tip_deflection(2.0, ElementOrder::Quadratic);
-    let (linear, _, _) = tip_deflection(2.0, ElementOrder::Linear);
+    let (linear, ..) = tip_deflection(2.0, ElementOrder::Linear);
     println!(
         "tab and slot, one cube through 2 mm: order 2 tip {quadratic:.4} mm ({:+.2} %), \
          order 1 tip {linear:.4} mm ({:+.2} %), reference {REFERENCE_TIP} mm; contact force \
