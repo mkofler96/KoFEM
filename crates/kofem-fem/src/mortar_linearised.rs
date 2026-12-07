@@ -772,8 +772,9 @@ fn unit_normal(summed: &[Summed; 3]) -> [Linear; 3] {
 }
 
 /// g̃ = n · (Σₖ Mₖ xₖ − D xⱼ), with
-/// dg̃ = dn · w + n · (Σₖ (dMₖ xₖ + Mₖ dxₖ) − dD xⱼ − D dxⱼ), w the bracket.
-fn weighted_gap(
+/// dg̃ = dn · w + n · (Σₖ (dMₖ xₖ + Mₖ dxₖ) − dD xⱼ − D dxⱼ), w the bracket:
+/// the weighted gap of slave node `slave` along `normal`, at `positions`.
+pub(crate) fn weighted_gap(
     slave: usize,
     diagonal: &Linear,
     masters: &[usize],

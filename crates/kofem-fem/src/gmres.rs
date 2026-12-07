@@ -46,15 +46,18 @@ impl LinearOperator for CsrMatrix {
 
 /// A right preconditioner: z = M⁻¹·v, M approximating the operator.
 pub trait Preconditioning {
-    fn apply(&mut self, input: &[f64], output: &mut [f64]);
+    /// # Errors
+    /// Whatever keeps the preconditioner from applying.
+    fn apply(&mut self, input: &[f64], output: &mut [f64]) -> Result<(), FemError>;
 }
 
 /// No preconditioning: M = I.
 pub struct Identity;
 
 impl Preconditioning for Identity {
-    fn apply(&mut self, input: &[f64], output: &mut [f64]) {
+    fn apply(&mut self, input: &[f64], output: &mut [f64]) -> Result<(), FemError> {
         output.copy_from_slice(input);
+        Ok(())
     }
 }
 
@@ -167,7 +170,8 @@ impl GmresRun {
     ///
     /// # Errors
     /// [`FemError::NonFinite`] when the iteration produces a non-finite
-    /// value; [`FemError::ForceLength`] for vectors of the wrong length.
+    /// value; [`FemError::ForceLength`] for vectors of the wrong length; the
+    /// preconditioner's own error.
     pub fn advance(
         &mut self,
         operator: &mut dyn LinearOperator,
@@ -187,7 +191,7 @@ impl GmresRun {
         let mut product = vec![0.0; size];
         while !self.converged && self.iterations < until {
             let step = self.cycle.columns.len();
-            preconditioner.apply(&self.cycle.basis[step], &mut direction);
+            preconditioner.apply(&self.cycle.basis[step], &mut direction)?;
             operator.apply(&direction, &mut product);
             let estimate = self.cycle.extend(&mut product);
             self.iterations += 1;
@@ -223,7 +227,7 @@ impl GmresRun {
         let size = self.solution.len();
         let combined = self.cycle.combination()?;
         let mut correction = vec![0.0; size];
-        preconditioner.apply(&combined, &mut correction);
+        preconditioner.apply(&combined, &mut correction)?;
         for (value, delta) in self.solution.iter_mut().zip(&correction) {
             *value += delta;
         }

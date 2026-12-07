@@ -37,6 +37,7 @@ pub mod failure_class;
 pub mod field_expression;
 pub mod field_peak;
 pub mod field_statistics;
+pub mod finite_contact;
 pub mod gmres;
 pub mod hyperelastic;
 pub mod incomplete_cholesky;

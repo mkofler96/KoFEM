@@ -524,7 +524,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             .clone();
         let held = self.supports.with_values(|_, _| 0.0);
         self.solver
-            .start(tangent, probe(self.displacements.len()), &held)
+            .start_check(tangent, probe(self.displacements.len()), &held)
             .map_err(|error| self.tangent_failure(error))?;
         self.phase = Phase::Checking { cg_iterations: 0 };
         Ok(())

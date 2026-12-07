@@ -127,10 +127,11 @@ fn full_gmres_needs_no_more_iterations_than_restarted() {
 struct InverseDiagonal(Vec<f64>);
 
 impl Preconditioning for InverseDiagonal {
-    fn apply(&mut self, input: &[f64], output: &mut [f64]) {
+    fn apply(&mut self, input: &[f64], output: &mut [f64]) -> Result<(), FemError> {
         for ((out, value), diagonal) in output.iter_mut().zip(input).zip(&self.0) {
             *out = value / diagonal;
         }
+        Ok(())
     }
 }
 
