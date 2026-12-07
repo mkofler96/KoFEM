@@ -244,11 +244,13 @@ function optimizeSetup(settings) {
 }
 
 // The element types a recipe build makes: Netgen's tetrahedra, the shell
-// facets the app idealises a Shell body into, and the triangles of a 2D
-// model (web/src/lib/analysisFile.ts vtkCellType).
+// facets the app idealises a Shell body into, the beam elements on a Beam
+// region's axis and the triangles of a 2D model
+// (web/src/lib/analysisFile.ts vtkCellType).
 const VTK_CELL = {
   CTETRA: { nodes: 4, type: 10 }, // VTK_TETRA
   CTRIA3: { nodes: 3, type: 5 }, // VTK_TRIANGLE
+  CBEAM: { nodes: 2, type: 3 }, // VTK_LINE
   CPLANE3: { nodes: 3, type: 5 }, // VTK_TRIANGLE
 };
 
@@ -258,7 +260,7 @@ export function buildAnalysisFile(build, title) {
   for (const e of elements)
     if (VTK_CELL[e.type]?.nodes !== e.nodeIds.length)
       throw new Error(
-        `analysis file: element ${e.id} is a ${e.nodeIds.length}-node ${e.type}, not a 4-node tetrahedron, a 3-node shell facet or a 3-node 2D triangle`,
+        `analysis file: element ${e.id} is a ${e.nodeIds.length}-node ${e.type}, not a 4-node tetrahedron, a 3-node shell facet, a 2-node beam or a 3-node 2D triangle`,
       );
   let offset = 0;
   const offsets = elements.map((e) => (offset += e.nodeIds.length));
@@ -354,6 +356,28 @@ function edgeCount(elements, corners) {
 export function buildMeshStats(build) {
   const { order, maxElementSize, minElementSize } = build.meshSettings;
   const types = new Set(build.elements.map((e) => e.type));
+  const count = (type) => build.elements.filter((e) => e.type === type).length;
+  if (types.size === 2 && types.has("CTETRA") && types.has("CBEAM")) {
+    // Beams joined to linear tetrahedra (the app's mixed solve, KOF-552): a
+    // beam node carries six DOFs, a tetrahedron's three.
+    const beamNodes = new Set(
+      build.elements
+        .filter((e) => e.type === "CBEAM")
+        .flatMap((e) => e.nodeIds),
+    );
+    return {
+      order: 1,
+      elementType: "CTETRA+CBEAM",
+      elements: build.elements.length,
+      tetrahedra: count("CTETRA"),
+      beamElements: count("CBEAM"),
+      vertices: build.nodes.length,
+      nodes: build.nodes.length,
+      dofs: 3 * build.nodes.length + 3 * beamNodes.size,
+      maxElementSize,
+      minElementSize,
+    };
+  }
   const mixed = types.size === 2 && types.has("CTETRA") && types.has("CTRIA3");
   if (
     !mixed &&
@@ -361,7 +385,7 @@ export function buildMeshStats(build) {
       !(types.has("CTETRA") || types.has("CTRIA3") || types.has("CPLANE3")))
   )
     throw new Error(
-      `mesh stats: a recipe build is all tetrahedra, all shell facets, shell facets with tetrahedra or all 2D triangles, got ${[...types].join(", ")}`,
+      `mesh stats: a recipe build is all tetrahedra, all shell facets, shell facets or beams with tetrahedra, or all 2D triangles, got ${[...types].join(", ")}`,
     );
   if (mixed) {
     // Shells joined to linear tetrahedra (the coupled solve is linear): a
@@ -371,8 +395,6 @@ export function buildMeshStats(build) {
         .filter((e) => e.type === "CTRIA3")
         .flatMap((e) => e.nodeIds),
     );
-    const count = (type) =>
-      build.elements.filter((e) => e.type === type).length;
     return {
       order: 1,
       elementType: "CTETRA+CTRIA3",

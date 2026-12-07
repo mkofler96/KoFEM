@@ -41,7 +41,7 @@
             "name": "KoFEM examples",
             "description": "Free finite element examples that open and solve in your browser. Each validation case is compared with a known result from theory or the literature.",
             "url": "https://kofem.org/examples/",
-            "dateModified": "2026-12-06",
+            "dateModified": "2026-12-07",
             "hasPart": [
               {
                 "@type": "TechArticle",
@@ -112,6 +112,16 @@
                 "@type": "TechArticle",
                 "headline": "Cantilever, half solid and half shell",
                 "url": "https://kofem.org/examples/mixed-cantilever/"
+              },
+              {
+                "@type": "TechArticle",
+                "headline": "Cantilever beam, rectangular section",
+                "url": "https://kofem.org/examples/beam-cantilever-rectangle/"
+              },
+              {
+                "@type": "TechArticle",
+                "headline": "Cantilever beam, I-section",
+                "url": "https://kofem.org/examples/beam-cantilever-i-section/"
               },
               {
                 "@type": "TechArticle",
@@ -989,6 +999,13 @@
             <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
             </ul>
           </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
           <details class="docs-group" data-group="nafems">
             <summary>NAFEMS benchmarks</summary>
             <ul>
@@ -1072,6 +1089,13 @@
             <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
             </ul>
           </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
           <details class="docs-group" data-group="nafems">
             <summary>NAFEMS benchmarks</summary>
             <ul>
@@ -1124,8 +1148,8 @@
       <p>Problems with a known answer, from theory or the literature. Each page
       derives the answer and compares KoFEM's result with it.</p>
       <p class="meta">
-        29 of 29 benchmarks within their tolerance ·
-        engine engine-5793b47e7466 · 2026-12-06 ·
+        31 of 31 benchmarks within their tolerance ·
+        engine engine-e7febb4548e8 · 2026-12-07 ·
         <a href="/examples/results.json">results.json</a> ·
         <a href="https://github.com/mkofler96/KoFEM/tree/develop/examples">source</a>
       </p>
@@ -1224,6 +1248,21 @@
           <h4><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></h4>
           <p>A shell joined to a solid, carrying shear and bending across the joint, against Euler–Bernoulli theory.</p>
           <p class="meta">Tip deflection δ: −0.73650&nbsp;mm, −3.33&nbsp;% from the reference</p>
+        </li>
+      </ul>
+      <h3 id="beams">Beams</h3>
+      <ul class="examples">
+        <li data-entry="beam-cantilever-rectangle">
+          <a href="/examples/beam-cantilever-rectangle/" tabindex="-1" aria-hidden="true"><img src="/examples/beam-cantilever-rectangle.png" width="1200" height="900" alt="" loading="lazy" /></a>
+          <h4><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></h4>
+          <p>A rectangular cantilever as Timoshenko beam elements: deflection, clamp moment and fibre stress against beam theory.</p>
+          <p class="meta">Beam end deflection δ: −0.20625&nbsp;mm, +0.01&nbsp;% from the reference</p>
+        </li>
+        <li data-entry="beam-cantilever-i-section">
+          <a href="/examples/beam-cantilever-i-section/" tabindex="-1" aria-hidden="true"><img src="/examples/beam-cantilever-i-section.png" width="1200" height="900" alt="" loading="lazy" /></a>
+          <h4><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></h4>
+          <p>An I-section cantilever as Timoshenko beam elements: deflection, clamp moment and flange stress against beam theory.</p>
+          <p class="meta">Beam end deflection δ: −0.84261&nbsp;mm, −0.03&nbsp;% from the reference</p>
         </li>
       </ul>
       <h3 id="nafems">NAFEMS benchmarks</h3>
@@ -1338,8 +1377,8 @@
         <li data-entry="angle-bracket">
           <a href="/examples/angle-bracket/" tabindex="-1" aria-hidden="true"><img src="/examples/angle-bracket.png" width="1200" height="900" alt="" loading="lazy" /></a>
           <h3><a href="/examples/angle-bracket/">Angle bracket, meshing the fillet</a></h3>
-          <p>Two ways to mesh a stress concentration: refine the fillet's face, or give the junction a region of its own.</p>
-          <p class="meta">Peak von Mises on the fillet 151 MPa with the fillet refined, 139 MPa with a 1 mm junction region</p>
+          <p>Three ways to model a stress concentration: refine the fillet's face, give the junction a region of its own, or make the arms beams.</p>
+          <p class="meta">Peak von Mises on the fillet 151 MPa with the fillet refined, 139 MPa with a 1 mm junction region, 137 MPa with beam arms</p>
         </li>
         <li data-entry="plate-with-hole-symmetry">
           <a href="/examples/plate-with-hole-symmetry/" tabindex="-1" aria-hidden="true"><img src="/examples/plate-with-hole-symmetry.png" width="1200" height="720" alt="" loading="lazy" /></a>
@@ -1468,6 +1507,20 @@
               <td class="num" data-label="Reference">−0.76190&nbsp;mm</td>
               <td class="num" data-label="KoFEM">−0.73650&nbsp;mm</td>
               <td class="num" data-label="Difference">−3.33&nbsp;%</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></th>
+              <td class="wide">beam end deflection δ</td>
+              <td class="num" data-label="Reference">−0.20622&nbsp;mm</td>
+              <td class="num" data-label="KoFEM">−0.20625&nbsp;mm</td>
+              <td class="num" data-label="Difference">+0.01&nbsp;%</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></th>
+              <td class="wide">beam end deflection δ</td>
+              <td class="num" data-label="Reference">−0.84289&nbsp;mm</td>
+              <td class="num" data-label="KoFEM">−0.84261&nbsp;mm</td>
+              <td class="num" data-label="Difference">−0.03&nbsp;%</td>
             </tr>
             <tr>
               <th scope="row"><a href="/examples/nafems-le1/">NAFEMS LE1: elliptic membrane</a></th>

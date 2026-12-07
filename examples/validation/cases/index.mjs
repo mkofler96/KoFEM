@@ -23,6 +23,10 @@
 //             by errPct percent (outside tolPct); run.mjs fails when that
 //             error moves more than bandPct points, so the limitation can
 //             neither grow nor disappear unnoticed (KOF-400);
+//   checks    optional (build) => [{ quantity, unit, fe, reference, formula,
+//             tolPct }]: further quantities of the solved build, each against
+//             its own reference and tolerance, published in the results table;
+//             the case fails if one leaves its tolerance;
 //   page      the text on /examples/ and /examples/<id>/ (../lib/page.mjs):
 //             { summary, model, inputs: [[symbol, value, unit]], supports,
 //             loads, measured, source, note? }. The mesh line is written from
@@ -44,6 +48,8 @@ import tiePatchTest from "./tie-patch-test.mjs";
 import tieLameCylinder from "./tie-lame-cylinder.mjs";
 import tieCantilever from "./tie-cantilever.mjs";
 import mixedCantilever from "./mixed-cantilever.mjs";
+import beamCantileverRectangle from "./beam-cantilever-rectangle.mjs";
+import beamCantileverISection from "./beam-cantilever-i-section.mjs";
 import nafemsLe1 from "./nafems-le1.mjs";
 import nafemsLe10 from "./nafems-le10.mjs";
 import nafemsLe11 from "./nafems-le11.mjs";
@@ -70,6 +76,7 @@ const CASE_KEYS = new Set([
   "readout",
   "figure",
   "expectedFailure",
+  "checks",
   "page",
   "recipe",
 ]);
@@ -115,6 +122,8 @@ export function register(c) {
         `${at}: expectedFailure.bandPct must be positive and keep the band outside the tolerance`,
       );
   }
+  if (c.checks !== undefined && typeof c.checks !== "function")
+    throw new Error(`${at}: checks must be a function of the solved build`);
   if (c.page.grid !== undefined || c.page.mesh !== undefined)
     throw new Error(
       `${at}: page.grid / page.mesh are not page fields; the mesh line comes from the case's Netgen mesh`,
@@ -137,6 +146,8 @@ export default [
   tieLameCylinder,
   tieCantilever,
   mixedCantilever,
+  beamCantileverRectangle,
+  beamCantileverISection,
   nafemsLe1,
   nafemsLe2,
   nafemsLe3,

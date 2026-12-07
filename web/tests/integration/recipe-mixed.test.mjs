@@ -80,7 +80,7 @@ const strip = {
 };
 
 describe("a recipe with a body per element type", () => {
-  test("names every body once, by a point on one of its faces", () => {
+  test("names every region once, by a point on one of its faces", () => {
     const missing = {
       ...strip,
       discretization: {
@@ -106,7 +106,7 @@ describe("a recipe with a body per element type", () => {
     ).toThrow(/bodies/);
     // Validated against the geometry when it is built.
     return expect(buildFromRecipe("strip", missing)).rejects.toThrow(
-      /Body 2.*no element type/,
+      /region 2 has no element type/,
     );
   });
 

@@ -46,6 +46,7 @@ published. Renames require redirects and preserved heading anchors.
 | Verification           | `/theory/verification/strategy/`                         | What does each benchmark establish, and what remains unverified?                                           |
 | Shells                 | `/theory/shells/formulation/`                            | How does KoFEM's flat-facet shell represent membrane and bending response?                                 |
 | Shells                 | `/theory/shells/solid-coupling/`                         | How are shell and solid degrees of freedom coupled?                                                        |
+| Beams                  | `/theory/beams/formulation/`                             | How does KoFEM solve a straight region as a beam?                                                          |
 | Optimization           | `/theory/optimization/simp/`                             | How does SIMP turn a solid FEM problem into a density optimization problem?                                |
 | Optimization           | `/theory/optimization/constraints-and-convergence/`      | How do filtering, constraints and convergence shape an optimized design?                                   |
 | Optimization           | `/theory/optimization/interpreting-designs/`             | What does an optimized density field tell you, and what must you check before using it?                    |

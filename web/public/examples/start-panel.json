@@ -77,6 +77,14 @@
           "name": "Cantilever, Half Solid and Half Shell"
         },
         {
+          "id": "beam-cantilever-rectangle",
+          "name": "Cantilever Beam, Rectangular Section"
+        },
+        {
+          "id": "beam-cantilever-i-section",
+          "name": "Cantilever Beam, I-Section"
+        },
+        {
           "id": "scordelis-lo-roof",
           "name": "Scordelis–Lo Roof"
         },

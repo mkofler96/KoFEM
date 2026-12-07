@@ -46,7 +46,7 @@
               "https://kofem.org/examples/nafems-le3/nafems-le3-hemisphere-diagram.png",
               "https://kofem.org/examples/nafems-le3/nafems-le3-mesh-convergence.png"
             ],
-            "dateModified": "2026-12-06",
+            "dateModified": "2026-12-07",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -850,6 +850,13 @@
             <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
             </ul>
           </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
           <details class="docs-group" data-group="nafems" open>
             <summary>NAFEMS benchmarks</summary>
             <ul>
@@ -931,6 +938,13 @@
             <summary>Shells joined to solids</summary>
             <ul>
             <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
+            </ul>
+          </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
             </ul>
           </details>
           <details class="docs-group" data-group="nafems" open>
@@ -1058,7 +1072,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 250 mm maximum element size: 5,500 3-node shell triangles (OPT drilling membrane, DKT bending)</td></tr>
           <tr><th scope="row">Unknowns</th><td>2,860 nodes, 17,160 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-8aa0e3c7a8a6); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-c55a82045670); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
         </table>
       </div>
         <p>A quarter of the hemisphere, its cut meridians held by symmetry,

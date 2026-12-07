@@ -1115,6 +1115,103 @@ export function mixedCantileverFigure() {
 }
 
 /**
+ * The beam cantilevers of examples/validation/lib/beam-cantilever.mjs, side
+ * view along x: the beam region from the clamp at z = 0 to the joint at
+ * z = L, drawn with its centroidal axis (dash-dotted), where the beam
+ * elements lie; the solid cap from L to L + c, whose end face carries the
+ * load P in −y, drawn as a row of arrows over the whole face. The section
+ * (`section`: "rectangle" or "i") on the right, seen along z.
+ */
+export function beamCantileverFigure({ section }) {
+  const x0 = 90,
+    xm = 400,
+    x1 = 440,
+    yc = 96,
+    hh = 22;
+  const top = yc - hh,
+    bot = yc + hh;
+  const faceArrows = [top, yc, bot].map((y) =>
+    arrow(x1 + 14, y - 16, x1 + 14, y),
+  );
+  const parts = [
+    `<rect class="body" x="${x0}" y="${top}" width="${xm - x0}" height="${2 * hh}"/>`,
+    `<rect class="body top" x="${xm}" y="${top}" width="${x1 - xm}" height="${2 * hh}"/>`,
+    line(x0 - 20, yc, xm + 6, yc, "axis"),
+    clamp(x0, top, bot),
+    label((x0 + xm) / 2, top - 10, "beam: elements on the centroidal axis"),
+    label((xm + x1) / 2, bot + 18, "solid cap"),
+    ...faceArrows,
+    sym(x1 + 24, top - 8, "P", "start"),
+    // L and c below.
+    line(x0, bot + 24, x0, bot + 58, "ext"),
+    line(xm, bot + 24, xm, bot + 58, "ext"),
+    line(x1, bot + 4, x1, bot + 58, "ext"),
+    dim(x0, bot + 52, xm, bot + 52),
+    sym((x0 + xm) / 2, bot + 46, "L"),
+    dim(xm, bot + 52, x1, bot + 52),
+    sym((xm + x1) / 2, bot + 46, "c"),
+    triad(30, 204, ["z", "y"]),
+  ];
+  const sx = 570,
+    h = 64,
+    b = 34,
+    ys = yc - h / 2;
+  if (section === "rectangle") {
+    const w = h / 2;
+    parts.push(
+      `<rect class="body" x="${sx - w / 2}" y="${ys}" width="${w}" height="${h}"/>`,
+      dim(sx - w / 2, ys + h + 14, sx + w / 2, ys + h + 14),
+      sym(sx, ys + h + 30, "b"),
+      dim(sx + w / 2 + 14, ys, sx + w / 2 + 14, ys + h),
+      sym(sx + w / 2 + 24, yc + 5, "h", "start"),
+    );
+  } else if (section === "i") {
+    const tf = 6,
+      tw = 5;
+    const outline = [
+      [b / 2, 0],
+      [b / 2, tf],
+      [tw / 2, tf],
+      [tw / 2, h - tf],
+      [b / 2, h - tf],
+      [b / 2, h],
+      [-b / 2, h],
+      [-b / 2, h - tf],
+      [-tw / 2, h - tf],
+      [-tw / 2, tf],
+      [-b / 2, tf],
+      [-b / 2, 0],
+    ].map(([x, y]) => [sx + x, ys + h - y]);
+    parts.push(
+      poly(outline, "body"),
+      dim(sx - b / 2, ys + h + 14, sx + b / 2, ys + h + 14),
+      sym(sx, ys + h + 30, "b"),
+      dim(sx + b / 2 + 14, ys, sx + b / 2 + 14, ys + h),
+      sym(sx + b / 2 + 24, yc + 5, "h", "start"),
+      label(
+        sx - b / 2 - 6,
+        ys + tf,
+        mathText("t") + '<tspan class="sub" dy="4">f</tspan>',
+        { anchor: "end", cls: "sym" },
+      ),
+      label(
+        sx - tw / 2 - 6,
+        yc + 4,
+        mathText("t") + '<tspan class="sub" dy="4">w</tspan>',
+        { anchor: "end", cls: "sym" },
+      ),
+    );
+  } else throw new Error(`beamCantileverFigure: unknown section "${section}"`);
+  parts.push(label(sx, ys - 12, "section"), triad(sx - 60, 204, ["x", "y"]));
+  return svg(
+    660,
+    222,
+    `Cantilever clamped at the left end: a beam of length L on its centroidal axis, joined to a solid cap of length c whose end face carries the downward load P; on the right its ${section === "i" ? "I-section" : "rectangular section"}`,
+    parts.join("\n    "),
+  );
+}
+
+/**
  * The bimetallic strip of examples/validation/cases/bimetallic-strip.mjs, side
  * view: two bonded layers of thickness t, the lower one steel and the upper
  * one brass, clamped over the whole end face of both, heated uniformly by ΔT.

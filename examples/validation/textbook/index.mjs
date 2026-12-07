@@ -31,6 +31,8 @@ import tiePatchTest from "./tie-patch-test.mjs";
 import tieLameCylinder from "./tie-lame-cylinder.mjs";
 import tieCantilever from "./tie-cantilever.mjs";
 import mixedCantilever from "./mixed-cantilever.mjs";
+import beamCantileverRectangle from "./beam-cantilever-rectangle.mjs";
+import beamCantileverISection from "./beam-cantilever-i-section.mjs";
 import nafemsLe1 from "./nafems-le1.mjs";
 import nafemsLe2 from "./nafems-le2.mjs";
 import nafemsLe3 from "./nafems-le3.mjs";
@@ -65,6 +67,8 @@ export default new Map([
   ["tie-lame-cylinder", tieLameCylinder],
   ["tie-cantilever", tieCantilever],
   ["mixed-cantilever", mixedCantilever],
+  ["beam-cantilever-rectangle", beamCantileverRectangle],
+  ["beam-cantilever-i-section", beamCantileverISection],
   ["nafems-le1", nafemsLe1],
   ["nafems-le2", nafemsLe2],
   ["nafems-le3", nafemsLe3],

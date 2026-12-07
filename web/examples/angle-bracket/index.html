@@ -13,18 +13,18 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <title>Meshing a fillet: face refinement or a mesh region | KoFEM</title>
-    <meta name="description" content="An angle bracket with a 1 mm fillet, meshed two ways in KoFEM: refining the fillet's face, or splitting the junction into a region of its own. Runs in your browser." />
+    <meta name="description" content="An angle bracket with a 1 mm fillet, modelled three ways in KoFEM: refining the fillet's face, splitting the junction into a region of its own, or making the arms beams. Runs in your browser." />
     <link rel="canonical" href="https://kofem.org/examples/angle-bracket/" />
     <meta name="robots" content="index, follow" />
 
     <meta property="og:type" content="article" />
     <meta property="og:title" content="Meshing a fillet: face refinement or a mesh region | KoFEM" />
-    <meta property="og:description" content="An angle bracket with a 1 mm fillet, meshed two ways in KoFEM: refining the fillet's face, or splitting the junction into a region of its own. Runs in your browser." />
+    <meta property="og:description" content="An angle bracket with a 1 mm fillet, modelled three ways in KoFEM: refining the fillet's face, splitting the junction into a region of its own, or making the arms beams. Runs in your browser." />
     <meta property="og:url" content="https://kofem.org/examples/angle-bracket/" />
     <meta property="og:image" content="https://kofem.org/examples/angle-bracket.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Meshing a fillet: face refinement or a mesh region | KoFEM" />
-    <meta name="twitter:description" content="An angle bracket with a 1 mm fillet, meshed two ways in KoFEM: refining the fillet's face, or splitting the junction into a region of its own. Runs in your browser." />
+    <meta name="twitter:description" content="An angle bracket with a 1 mm fillet, modelled three ways in KoFEM: refining the fillet's face, splitting the junction into a region of its own, or making the arms beams. Runs in your browser." />
     <meta name="twitter:image" content="https://kofem.org/examples/angle-bracket.png" />
 
     <!-- Self-hosted fonts (SIL OFL) — see public/fonts/README.md -->
@@ -39,7 +39,7 @@
           {
             "@type": "TechArticle",
             "headline": "Angle bracket, meshing the fillet",
-            "description": "An angle bracket with a 1 mm fillet, meshed two ways in KoFEM: refining the fillet's face, or splitting the junction into a region of its own. Runs in your browser.",
+            "description": "An angle bracket with a 1 mm fillet, modelled three ways in KoFEM: refining the fillet's face, splitting the junction into a region of its own, or making the arms beams. Runs in your browser.",
             "url": "https://kofem.org/examples/angle-bracket/",
             "image": [
               "https://kofem.org/examples/angle-bracket.png",
@@ -849,6 +849,13 @@
             <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
             </ul>
           </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
           <details class="docs-group" data-group="nafems">
             <summary>NAFEMS benchmarks</summary>
             <ul>
@@ -932,6 +939,13 @@
             <li><a href="/examples/mixed-cantilever/">Cantilever, half solid and half shell</a></li>
             </ul>
           </details>
+          <details class="docs-group" data-group="beams">
+            <summary>Beams</summary>
+            <ul>
+            <li><a href="/examples/beam-cantilever-rectangle/">Cantilever beam, rectangular section</a></li>
+            <li><a href="/examples/beam-cantilever-i-section/">Cantilever beam, I-section</a></li>
+            </ul>
+          </details>
           <details class="docs-group" data-group="nafems">
             <summary>NAFEMS benchmarks</summary>
             <ul>
@@ -981,8 +995,9 @@
         peaks, and only there. This bracket has a 1&nbsp;mm fillet in its
         inner corner, where the bending stress peaks. KoFEM offers two ways to
         put small elements there: a size on the fillet's face, or a region of
-        its own for the whole junction. The model opens with the fillet
-        refined.</p>
+        its own for the whole junction. Or the arms, which only bend, become
+        beams and only the corner stays solid. The model opens with the
+        fillet refined.</p>
       </div>
       
       <figure class="result result-viewer" data-viewer="/examples/angle-bracket.result.json" data-aspect="1200 / 900">
@@ -1039,29 +1054,34 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 5 mm maximum element size: 14,220 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>21,839 nodes, 65,517 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-89dd4e76c970); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-c55a82045670); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
         </table>
       </div>
-        <p>The bracket is a STEP file in the example dataset. Both meshes
-        start from 5&nbsp;mm quadratic tetrahedra and differ only in where
-        they are fine:</p>
+        <p>The bracket is a STEP file in the example dataset. The two solid
+        meshes start from 5&nbsp;mm quadratic tetrahedra and differ only in
+        where they are fine. The third model keeps the corner solid and
+        makes each arm a row of
+        <a href="/theory/beams/formulation/">beam elements</a> on its axis,
+        joined to the corner's faces:</p>
         <div class="table-wrap">
           <table class="spec">
             <tr><th scope="row">Fillet refined</th><td>5 mm quadratic tetrahedra, refined to 0.2 mm on the inner fillet with a face size. 14,220 elements.</td></tr>
             <tr><th scope="row">Junction region</th><td>The body split at x = 85 mm and y = 15 mm into three regions; the 15 × 15 mm junction meshed at 1 mm, the arms at 5 mm, with quadratic tetrahedra. 13,872 elements.</td></tr>
+            <tr><th scope="row">Beam arms</th><td>The body split at x = 85 mm and y = 15 mm; both arms set to Beam, with a node every 5 mm on their axes; the 15 × 15 mm corner meshed at 2 mm with linear tetrahedra, refined to 0.2 mm on the fillet. The app joins beams to linear tetrahedra. 14,245 elements.</td></tr>
           </table>
         </div>
-        <p>Both are in the <a href="https://huggingface.co/datasets/mkofler96/kofem-examples/tree/main/simulations/winkel">dataset</a>,
+        <p>All three are in the <a href="https://huggingface.co/datasets/mkofler96/kofem-examples/tree/main/simulations/winkel">dataset</a>,
         ready to open in KoFEM.</p>
 
       <h2 id="results">Results</h2>
       <div class="table-wrap">
         <table class="spec">
-          <tr><th scope="row"></th><td><strong>Fillet refined</strong></td><td><strong>Junction region</strong></td></tr>
-          <tr><th scope="row">Elements</th><td>14,220</td><td>13,872</td></tr>
-          <tr><th scope="row">Peak von Mises on the fillet</th><td><strong>150.99&nbsp;MPa</strong></td><td>138.94&nbsp;MPa</td></tr>
-          <tr><th scope="row">Top displacement along the load</th><td>−0.63446&nbsp;mm</td><td>−0.63425&nbsp;mm</td></tr>
-          <tr><th scope="row">Beam theory</th><td colspan="2">−0.65324&nbsp;mm</td></tr>
+          <tr><th scope="row"></th><td><strong>Fillet refined</strong></td><td><strong>Junction region</strong></td><td><strong>Beam arms</strong></td></tr>
+          <tr><th scope="row">Elements</th><td>14,220</td><td>13,872</td><td>14,245</td></tr>
+          <tr><th scope="row">Unknowns</th><td>65,517</td><td>64,830</td><td>9,348</td></tr>
+          <tr><th scope="row">Fillet peak von Mises</th><td>150.99&nbsp;MPa</td><td>138.94&nbsp;MPa</td><td>136.91&nbsp;MPa</td></tr>
+          <tr><th scope="row">Top displacement</th><td>−0.63446&nbsp;mm</td><td>−0.63425&nbsp;mm</td><td>−0.63232&nbsp;mm</td></tr>
+          <tr><th scope="row">Beam theory</th><td colspan="3">−0.65324&nbsp;mm</td></tr>
         </table>
       </div>
 
@@ -1078,6 +1098,15 @@
         spilling into the arms. To resolve one small radius, refine its face.
         A peak stress is only a result once a finer mesh no longer moves
         it.</p>
+        <p>With the arms as beams, the top moves within
+        0.34&nbsp;% of the fillet-refined
+        bracket, with 7 times fewer
+        unknowns. The app joins beams to linear tetrahedra, which need more
+        elements than quadratic ones for the same corner: the element counts
+        are alike, and the fillet's peak reads
+        9&nbsp;% low. The peak stays in the solid
+        corner, where it belongs: a beam's stress comes from its section
+        forces and cannot show a concentration at a joint.</p>
 
       <h2 id="reproduce">Reproduce</h2>
       <p>In the app: <a href="/app/?example=angle-bracket" data-testid="reproduce-open">open the model</a>, with its supports, loads and settings.</p>
