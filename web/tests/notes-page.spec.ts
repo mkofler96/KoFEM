@@ -71,6 +71,43 @@ test.describe("static notes", () => {
     await expect(page).toHaveURL(new RegExp(`${RELEASE}$`));
   });
 
+  test("every release from v0.1.0 to v0.7.0 has its own page, newest first", async ({
+    page,
+  }) => {
+    const versions = [
+      "0.7.0",
+      "0.6.0",
+      "0.5.0",
+      "0.4.0",
+      "0.3.0",
+      "0.2.0",
+      "0.1.0",
+    ];
+    await page.goto("/notes/");
+    await expect(
+      page.getByRole("main").getByRole("heading", { level: 2 }),
+    ).toHaveText(versions.map((version) => `KoFEM ${version}`));
+    const releases = page.getByRole("navigation", {
+      name: "Releases",
+      exact: true,
+    });
+    for (const version of versions) {
+      await releases
+        .getByRole("link", { name: new RegExp(`^v${version} · `) })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`/notes/v${version}/$`));
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        `KoFEM ${version}`,
+      );
+      await expect(
+        page.getByRole("link", { name: "full list of changes" }),
+      ).toHaveAttribute(
+        "href",
+        `https://github.com/mkofler96/KoFEM/blob/v${version}/CHANGELOG.md`,
+      );
+    }
+  });
+
   test("notes pages have canonical metadata and appear in the sitemap", async ({
     page,
   }) => {

@@ -97,17 +97,19 @@ function checkReleases() {
 
 // The contents sidebar: the overview, then each release, which links to its
 // own page, with its articles under it.
+// The articles of a release as a list, or nothing when it has none.
+const noteList = (release, item) =>
+  release.notes.length === 0
+    ? ""
+    : `<ul>${release.notes.map((note) => `<li>${item(note)}</li>`).join("")}</ul>`;
+
 function navigation(ordered, currentPath) {
   const link = (href, label) =>
     `<a href="${href}"${href === currentPath ? ' aria-current="page"' : ""}>${escapeHtml(label)}</a>`;
   return `<ul class="notes-nav"><li>${link("/notes/", "Notes overview")}</li>${ordered
     .map(
       (release) =>
-        `<li>${link(releasePath(release), `v${release.version} · ${dateLabel(release.date, "short")}`)}<ul>${release.notes
-          .map(
-            (note) => `<li>${link(notePath(release, note), note.title)}</li>`,
-          )
-          .join("")}</ul></li>`,
+        `<li>${link(releasePath(release), `v${release.version} · ${dateLabel(release.date, "short")}`)}${noteList(release, (note) => link(notePath(release, note), note.title))}</li>`,
     )
     .join("")}</ul>`;
 }
@@ -164,12 +166,7 @@ function overviewPage(ordered) {
           <h2 id="v${release.version.replaceAll(".", "-")}"><a href="${releasePath(release)}">KoFEM ${release.version}</a></h2>
           <p class="notes-meta">${time(release.date)}</p>
           <p>${escapeHtml(release.summary)}</p>
-          <ul>${release.notes
-            .map(
-              (note) =>
-                `<li><a href="${notePath(release, note)}">${escapeHtml(note.title)}</a></li>`,
-            )
-            .join("")}</ul>
+          ${noteList(release, (note) => `<a href="${notePath(release, note)}">${escapeHtml(note.title)}</a>`)}
         </section>`,
           )
           .join("\n        ")}`,
