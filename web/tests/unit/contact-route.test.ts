@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Contact (KOF-485) is solved on the all-solid path with linear elements: a
-// shell, coupled or auto-shell model, element order 2, and a topology
+// Contact (KOF-485) is solved on the all-solid path, with linear or quadratic
+// elements (KOF-505): a shell, coupled or auto-shell model and a topology
 // optimization refuse a contact by name rather than solve without it.
 
 import { expect, test } from "bun:test";
@@ -95,10 +95,9 @@ test("a body solved as a shell refuses a contact", () => {
   expect(() => routeSolve(model)).toThrow(/contact "Contact1".*solid/i);
 });
 
-test("quadratic elements refuse a contact", () => {
-  expect(() => routeSolve({ ...base, elementOrder: 2 })).toThrow(
-    /contact "Contact1".*linear/i,
-  );
+// Dual mortar contact on second-order faces (KOF-505).
+test("quadratic elements solve a contact on the solid path", () => {
+  expect(routeSolve({ ...base, elementOrder: 2 })).toEqual({ path: "solid" });
 });
 
 test("a topology optimization refuses a contact", () => {

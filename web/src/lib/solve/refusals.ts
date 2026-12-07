@@ -39,22 +39,19 @@ function namedContacts(contacts: ContactDefinition[]): string {
       );
 }
 
-// Contact is solved by the solid solve on linear elements only (KOF-485): its
-// mortar integrals are taken over linear faces, and neither the shell nor the
-// coupled assembler carries its constraints. Null when the route and the
-// element order take the model's contacts.
+// Contact is solved by the solid solve only (KOF-485), on linear or quadratic
+// elements (KOF-505): neither the shell nor the coupled assembler carries its
+// constraints. Null when the route takes the model's contacts.
 export function contactRefusal(
   contacts: ContactDefinition[] | undefined,
   path: "solid" | "shell" | "coupled" | "auto-shell",
-  elementOrder: number,
 ): string | null {
   if (!contacts || contacts.length === 0) return null;
-  const text = tr(refusalMessages);
-  if (path !== "solid")
-    return text.contactNotSolid(namedContacts(contacts), contacts.length);
-  if (elementOrder !== 1)
-    return text.contactOrder(namedContacts(contacts), elementOrder);
-  return null;
+  if (path === "solid") return null;
+  return tr(refusalMessages).contactNotSolid(
+    namedContacts(contacts),
+    contacts.length,
+  );
 }
 
 // Large deformation is solved by the solid solve only (KOF-486), which does

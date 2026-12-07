@@ -1,16 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The thin-wall warning (KOF-274) advises quadratic elements or a shell; a
-// model with contact takes neither, so there it advises the one remedy left,
-// a finer mesh across the wall (KOF-504).
+// The thin-wall warning (KOF-274) advises quadratic elements or a shell; it
+// names only the remedies the model's routing takes (KOF-505): with contact a
+// shell is refused but quadratic elements are not, and where neither is
+// taken it advises a finer mesh across the wall.
 
 import { describe, expect, test } from "bun:test";
 import {
   thinWallFindings,
   thinWallMessage,
+  thinWallRemedies,
   thinWallWarnings,
+  type ThinWallRemedies,
 } from "../../src/lib/solve/thinWall";
+import type { VolumeSolveModel } from "../../src/workers/solverTypes";
 
 const finding = {
   bodyId: 2,
@@ -19,20 +23,90 @@ const finding = {
   curved: false,
 };
 
+const remedies = (quadratic: boolean, shell: boolean): ThinWallRemedies => ({
+  quadratic,
+  shellBodies: new Set(shell ? [finding.bodyId] : []),
+});
+
 describe("the thin-wall warning", () => {
-  test("without contact it advises quadratic elements or a shell", () => {
-    expect(thinWallMessage(finding, false)).toBe(
+  test("with both remedies open it advises quadratic elements or a shell", () => {
+    expect(thinWallMessage(finding, remedies(true, true))).toBe(
       "Thin wall on body 2: about 2.0 linear elements across 3.0 mm — results may be far too stiff. Use quadratic elements (Mesh panel) or set the body to Shell.",
     );
   });
 
-  test("with contact it advises neither, and a finer mesh instead", () => {
-    const message = thinWallMessage(finding, true);
+  test("where a shell is refused it advises quadratic elements only", () => {
+    const message = thinWallMessage(finding, remedies(true, false));
+    expect(message).toBe(
+      "Thin wall on body 2: about 2.0 linear elements across 3.0 mm — results may be far too stiff. Use quadratic elements (Mesh panel).",
+    );
+  });
+
+  test("where quadratic elements are refused it advises a shell only", () => {
+    const message = thinWallMessage(finding, remedies(false, true));
+    expect(message).toContain("Set the body to Shell.");
+    expect(message).not.toMatch(/quadratic/);
+  });
+
+  test("where neither is taken it advises a finer mesh", () => {
+    const message = thinWallMessage(finding, remedies(false, false));
     expect(message).toStartWith(
       "Thin wall on body 2: about 2.0 linear elements across 3.0 mm — results may be far too stiff.",
     );
-    expect(message).not.toMatch(/Use quadratic|set the body to Shell/);
+    expect(message).not.toMatch(/Use quadratic|Set the body to Shell/i);
     expect(message).toContain("refine the mesh across the wall");
+  });
+});
+
+// Two tetrahedra of body 2 meshed on their own, with a contact between them.
+const contactModel: VolumeSolveModel = {
+  kind: "volume",
+  nodes: [
+    { id: 1, x: 0, y: 0, z: 0 },
+    { id: 2, x: 1, y: 0, z: 0 },
+    { id: 3, x: 0, y: 1, z: 0 },
+    { id: 4, x: 0, y: 0, z: 1 },
+    { id: 5, x: 0, y: 0, z: 0 },
+    { id: 6, x: 1, y: 0, z: 0 },
+    { id: 7, x: 0, y: 1, z: 0 },
+    { id: 8, x: 0, y: 0, z: -1 },
+  ],
+  elements: [
+    { id: 1, type: "CTETRA", nodeIds: [1, 2, 3, 4], propertyId: 2 },
+    { id: 2, type: "CTETRA", nodeIds: [5, 6, 7, 8], propertyId: 3 },
+  ],
+  materials: [
+    { id: 1, name: "Steel", young: 210000, poisson: 0.3, density: 7.85e-9 },
+  ],
+  properties: [
+    { id: 2, materialId: 1, discretization: "solid" },
+    { id: 3, materialId: 1, discretization: "solid" },
+  ],
+  constraints: [],
+  loads: [],
+  elementOrder: 1,
+  contacts: [
+    {
+      name: "Contact1",
+      facesA: [{ nodeIds: [1, 2, 3] }],
+      facesB: [{ nodeIds: [5, 6, 7] }],
+    },
+  ],
+};
+
+describe("the remedies a model's routing takes", () => {
+  test("a model with contact takes quadratic elements but no shell", () => {
+    const open = thinWallRemedies(contactModel, [2]);
+    expect(open.quadratic).toBe(true);
+    expect(open.shellBodies.has(2)).toBe(false);
+    expect(thinWallMessage(finding, open)).not.toMatch(/Shell/);
+    expect(thinWallMessage(finding, open)).toContain("Use quadratic elements");
+  });
+
+  test("a model without contact takes both", () => {
+    const open = thinWallRemedies({ ...contactModel, contacts: [] }, [2]);
+    expect(open.quadratic).toBe(true);
+    expect(open.shellBodies.has(2)).toBe(true);
   });
 });
 
@@ -42,22 +116,28 @@ describe("the thin-wall check result", () => {
   // The cause is a defect in KoFEM, which the user cannot fix; what they can
   // act on is that the walls went unchecked and how to stay safe without it.
   test("a failed check says the walls went unchecked and what to do", () => {
-    expect(thinWallWarnings({ status: "failed" }, false)).toEqual([
+    expect(
+      thinWallWarnings({ status: "failed" }, remedies(true, true)),
+    ).toEqual([
       "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. To be safe, use quadratic elements (Mesh panel), and please report this problem.",
     ]);
   });
 
-  test("with contact it advises a finer mesh, which contact allows", () => {
-    const [warning] = thinWallWarnings({ status: "failed" }, true);
+  test("where quadratic elements are refused it advises a finer mesh", () => {
+    const [warning] = thinWallWarnings(
+      { status: "failed" },
+      remedies(false, false),
+    );
     expect(warning).not.toMatch(/use quadratic elements/);
     expect(warning).toContain("refine the mesh across thin walls");
   });
 
   test("a finished check warns once per finding", () => {
+    const open = remedies(true, true);
     expect(
-      thinWallWarnings({ status: "done", findings: [finding] }, false),
-    ).toEqual([thinWallMessage(finding, false)]);
-    expect(thinWallWarnings({ status: "done", findings: [] }, false)).toEqual(
+      thinWallWarnings({ status: "done", findings: [finding] }, open),
+    ).toEqual([thinWallMessage(finding, open)]);
+    expect(thinWallWarnings({ status: "done", findings: [] }, open)).toEqual(
       [],
     );
   });

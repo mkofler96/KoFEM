@@ -84,12 +84,9 @@ export function routeVolume(payload: VolumeSolveModel): VolumeRoute {
   // Only the solid solve applies a temperature change (KOF-449).
   if (payload.temperature && route.path !== "solid")
     throw new Error(temperatureRefusal(route.path));
-  // And only the solid solve, on linear elements, solves contact (KOF-485).
-  const refusal = contactRefusal(
-    payload.contacts,
-    route.path,
-    elementOrderOf(payload),
-  );
+  // And only the solid solve solves contact (KOF-485), at either element
+  // order (KOF-505).
+  const refusal = contactRefusal(payload.contacts, route.path);
   if (refusal !== null) throw new Error(refusal);
   return route;
 }

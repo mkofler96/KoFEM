@@ -214,6 +214,94 @@ fn a_tied_node_cannot_also_follow_a_normal() {
     );
 }
 
+/// The displacements (6 per node) of `model` under `constraints`, with the
+/// patch test's supports and traction.
+fn solution(model: &Stacked, constraints: &[NormalConstraint]) -> Result<Vec<f64>, FemError> {
+    let stiffness = assemble_stiffness(&model.mesh);
+    let (dofs, values) = model.symmetry_supports();
+    let wide_dofs: Vec<u32> = dofs.iter().map(|&dof| widen_dof(dof)).collect();
+    let forces = widen(&model.top_traction(|_, _| TRACTION));
+    let mut prepared = prepare_constrained_static(
+        &model.mesh,
+        &stiffness,
+        &[],
+        constraints,
+        &wide_dofs,
+        &values,
+        &forces,
+        PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+    )?;
+    let (reduced, _) = solve_pcg_with(
+        prepared.prepared.system.as_mut(),
+        &prepared.prepared.rhs,
+        CG,
+    )?;
+    Ok(prepared.reduction.expand(&reduced))
+}
+
+#[test]
+fn a_normal_constraint_may_follow_a_node_under_one() {
+    // A second-order contact node follows the corners of its slave edge
+    // besides its masters (KOF-505). Node B half follows node A, itself
+    // under a constraint with the same normal; that is the same condition
+    // as B following half its masters and half of A's, with half of each
+    // offset, so both give one solution.
+    let model = blocks(Shape::Hex, Shape::Tet);
+    let plain = rows(&model, OFFSET);
+    let [first, second] = [&plain[0], &plain[1]];
+    assert_eq!(first.normal, second.normal);
+    let mut chained = plain.clone();
+    let mut substituted = plain.clone();
+    let halve = |weights: &[f64]| {
+        weights
+            .iter()
+            .map(|weight| 0.5 * weight)
+            .collect::<Vec<_>>()
+    };
+    chained[1].weights = halve(&second.weights);
+    chained[1].weights.push(0.5);
+    chained[1].masters.push(first.node);
+    substituted[1].masters.extend(&first.masters);
+    substituted[1].weights = halve(&second.weights);
+    substituted[1].weights.extend(halve(&first.weights));
+    for constraint in [&mut chained[1], &mut substituted[1]] {
+        constraint.offset = 0.5 * second.offset + 0.5 * first.offset;
+    }
+    // The chain's offset of B is its own half: A's enters through A's row.
+    chained[1].offset = 0.5 * second.offset;
+    let through_chain = solution(&model, &chained).expect("a chain of normal constraints solves");
+    let direct = solution(&model, &substituted).expect("the substituted rows solve");
+    let scale = direct
+        .iter()
+        .fold(0.0_f64, |most, value| most.max(value.abs()));
+    let worst = through_chain
+        .iter()
+        .zip(&direct)
+        .fold(0.0_f64, |most, (chain, plain)| {
+            most.max((chain - plain).abs())
+        });
+    assert!(
+        worst <= 1e-10 * scale,
+        "the chain differs by {worst:e} (scale {scale:e})"
+    );
+}
+
+#[test]
+fn normal_constraints_that_follow_each_other_in_a_cycle_are_refused() {
+    let model = blocks(Shape::Hex, Shape::Hex);
+    let mut constraints = rows(&model, OFFSET);
+    let [first, second] = [constraints[0].node, constraints[1].node];
+    constraints[0].masters.push(second);
+    constraints[0].weights.push(0.0);
+    constraints[1].masters.push(first);
+    constraints[1].weights.push(0.0);
+    let result = solution(&model, &constraints);
+    assert!(
+        matches!(&result, Err(FemError::CouplingInput { reason }) if reason.contains("cycle")),
+        "got {result:?}"
+    );
+}
+
 /// Three DOFs per node to six (translations, then three zero rotations).
 fn widen(values: &[f64]) -> Vec<f64> {
     values
