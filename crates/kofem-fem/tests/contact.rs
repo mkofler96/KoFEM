@@ -587,6 +587,59 @@ fn contact_patch_test_on_second_order_elements_transmits_a_uniform_pressure() {
 }
 
 #[test]
+fn a_contact_from_picked_vertices_solves_on_second_order_elements() {
+    // The app's path: the two sides as picked vertices; the solve finds the
+    // second-order faces, the bodies and the slave side on its own.
+    let model = pressed(Shape::Hex, Shape::Tet);
+    let order2 = quadratic(&model);
+    let on_interface = |upper: bool| -> Vec<u32> {
+        model
+            .vertices
+            .iter()
+            .enumerate()
+            .filter(|&(node, point)| {
+                (point[2] - model.lower_height).abs() < 1e-12
+                    && (node >= model.first_upper) == upper
+            })
+            .map(|(node, _)| node as u32)
+            .collect()
+    };
+    let solver = ContactCg::from_picked_surfaces(
+        &order2.mesh,
+        &[(on_interface(false), on_interface(true))],
+        None,
+        CG,
+        PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+    )
+    .expect("the picked surfaces make a contact");
+    let top = model.lower_height + model.upper.height;
+    let forces = order2.traction(&model, top, TRACTION);
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&order2.mesh)),
+        solver,
+        &order2.mesh,
+        &order2.dofs,
+        &order2.values,
+        &forces,
+        settings(1),
+    )
+    .expect("starts");
+    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {}
+    let state = run.solver().state().expect("settled");
+    assert_eq!(
+        state.nodes.len(),
+        49,
+        "every bottom node of the upper block"
+    );
+    let worst = state
+        .pressure
+        .iter()
+        .map(|pressure| (pressure + TRACTION).abs())
+        .fold(0.0, f64::max);
+    assert!(worst <= 1e-8 * TRACTION.abs(), "pressure error {worst:e}");
+}
+
+#[test]
 fn an_initial_gap_on_second_order_elements_carries_no_force_until_it_closes() {
     let model = stacked(
         Block {

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Contact in the Boundary conditions panel (KOF-485): two picked surfaces
+// Contact in the Boundary conditions panel (KOF-485), on linear or quadratic
+// elements (KOF-505): two picked surfaces
 // that carry load where they touch and separate where they pull apart. A
 // contact is its own kind under + Add, named Contact 1, Contact 2 … like a
 // tie is Tie 1, and the static solve reports its pressure and status as results.
@@ -33,7 +34,10 @@ interface ContactResultState {
 type Store = {
   getState(): {
     contactGroups: ContactGroupState[];
-    result: { contact?: ContactResultState | null } | null;
+    result: {
+      contact?: ContactResultState | null;
+      run?: { elementOrder: number };
+    } | null;
     resultType: string;
     setSelectedFace(face: {
       nodeIds: number[];
@@ -197,11 +201,12 @@ test("a contact needs both surfaces", async ({ page }) => {
 });
 
 // Roller supports, box B's far end pushed 1 mm towards box A across the
-// 0.5 mm gap, a contact between the facing surfaces, solved.
-async function solvePushedAcrossGap(page: Page) {
+// 0.5 mm gap, a contact between the facing surfaces, solved at element order
+// `order`.
+async function solvePushedAcrossGap(page: Page, order = 1) {
   const model = await openConstraintsMode(page);
   await page.evaluate(
-    ({ nodes, farB }) => {
+    ({ nodes, farB, order }) => {
       const constraints: object[] = [];
       for (const node of nodes) {
         if (node.x === 0) constraints.push({ nodeId: node.id, dof: 0 });
@@ -212,9 +217,10 @@ async function solvePushedAcrossGap(page: Page) {
         constraints.push({ nodeId, dof: 0, prescribedValue: -1 });
       (window as unknown as { __kofemStore: Store }).__kofemStore.setState({
         constraints,
+        elementOrder: order,
       });
     },
-    { nodes: model.nodes, farB: model.farB },
+    { nodes: model.nodes, farB: model.farB, order },
   );
   await createContact(page, model);
 
@@ -284,6 +290,44 @@ test("the static solve reports the contact pressure and force", async ({
     .toBe("Contact pressure");
   await page.getByTestId("tree-add-results").click();
   await expect(page.getByTestId("add-plot-contact-status")).toBeVisible();
+});
+
+// At element order 2 (KOF-505) the same two bars: the conditions sit on the
+// 9-node faces, and the facing vertices report the same force at one
+// uniform pressure.
+test("at element order 2 the two bars carry the same force at a uniform pressure", async ({
+  page,
+}) => {
+  const model = await solvePushedAcrossGap(page, 2);
+  const contact = await page.evaluate(() => {
+    const result = (
+      window as unknown as { __kofemStore: Store }
+    ).__kofemStore.getState().result;
+    const found = result?.contact;
+    if (!found) throw new Error("no contact result");
+    return {
+      order: result.run?.elementOrder,
+      nodeIds: found.nodeIds,
+      pressure: Array.from(found.pressure),
+      closed: Array.from(found.closed),
+      force: found.force,
+    };
+  });
+  expect(contact.order).toBe(2);
+  expect(
+    Math.abs(contact.force - EXPECTED_FORCE) / EXPECTED_FORCE,
+  ).toBeLessThan(1e-4);
+  expect([...contact.nodeIds].sort((a, b) => a - b)).toEqual(
+    [...model.facingB].sort((a, b) => a - b),
+  );
+  expect(contact.closed.every((closed) => closed === 1)).toBe(true);
+  const uniform = EXPECTED_FORCE / (SIDE * SIDE);
+  for (const pressure of contact.pressure)
+    expect(Math.abs(pressure - uniform) / uniform).toBeLessThan(1e-4);
+  await page.getByTestId("tree-contact-1").click();
+  await expect(page.getByTestId("contact-summary-1")).toContainText(
+    "16 of 16 nodes touching",
+  );
 });
 
 // The report of a contact model (KOF-504) names the contact, what it

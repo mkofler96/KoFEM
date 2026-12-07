@@ -14,7 +14,8 @@
 //   - once it closes the gap, the boxes are two bars in series: the contact
 //     force is E·A·(push − gap)/(2L), carried as a uniform pressure across
 //     the non-matching interface;
-//   - for tetrahedra and hexahedra, with both preconditioners.
+//   - for tetrahedra and hexahedra, with both preconditioners, on linear and
+//     on second-order elements (KOF-505).
 //
 // With box B unsupported and pushed by a force instead (KOF-501), only the
 // contact holds it, and only along x: it is pressed onto box A across the
@@ -130,8 +131,8 @@ const facing = (nodes, split) => {
 };
 
 // `split`: the facing surfaces as two contacts meeting at y = SIDE / 2;
-// "half": only the half y ≤ SIDE / 2 picked.
-async function solve(elementType, push, method, split = false) {
+// "half": only the half y ≤ SIDE / 2 picked. `order` is the element order.
+async function solve(elementType, push, method, split = false, order = 1) {
   const { nodes, elements } = gappedBoxes(elementType, split ? 4 : 3);
   const constraints = [];
   for (const node of nodes) {
@@ -156,7 +157,7 @@ async function solve(elementType, push, method, split = false) {
       loads: [],
       contacts,
     },
-    1,
+    order,
     method,
     vid,
     vid,
@@ -216,6 +217,63 @@ describe("contact between two boxes across a gap", () => {
         expect(logs.some((line) => line.startsWith("Contact converged"))).toBe(
           true,
         );
+      });
+    }
+});
+
+// On second-order elements (KOF-505) the same bars: the contact conditions
+// sit on every node of the 6-node triangles or 9-node quadrilaterals, and
+// the result reports the facing vertices (the mesh's own nodes), all at the
+// uniform pressure, with the whole force.
+describe("contact on second-order elements", () => {
+  for (const elementType of ["CTETRA", "CHEXA"])
+    for (const method of ["amg", "gauss-seidel"]) {
+      test(`${elementType}, ${method}: no force until the gap closes`, async () => {
+        const { result } = await solve(
+          elementType,
+          0.6 * GAP,
+          method,
+          false,
+          2,
+        );
+        expect(result.contact.closed.every((closed) => closed === 0)).toBe(
+          true,
+        );
+        expect(result.contact.force).toBe(0);
+      });
+
+      test(`${elementType}, ${method}: two bars in series once it closes`, async () => {
+        const push = 2 * GAP;
+        const { nodes, result } = await solve(
+          elementType,
+          push,
+          method,
+          false,
+          2,
+        );
+        const { contact } = result;
+        const area = SIDE * SIDE;
+        const expected = (YOUNG * area * (push - GAP)) / (2 * LENGTH);
+        expect(
+          [...contact.nodeIds].sort((first, second) => first - second),
+        ).toEqual(
+          onPlane(nodes, LENGTH + GAP).sort((first, second) => first - second),
+        );
+        expect(contact.closed.every((closed) => closed === 1)).toBe(true);
+        expect(Math.abs(contact.force - expected) / expected).toBeLessThan(
+          1e-5,
+        );
+        for (const pressure of contact.pressure)
+          expect(
+            Math.abs(pressure - expected / area) / (expected / area),
+          ).toBeLessThan(1e-5);
+        const facing = onPlane(nodes, LENGTH).map((id) =>
+          nodes.findIndex((node) => node.id === id),
+        );
+        for (const index of facing)
+          expect(
+            Math.abs(result.displacements[3 * index] + (push - GAP) / 2),
+          ).toBeLessThan(1e-5 * push);
       });
     }
 });

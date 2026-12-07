@@ -2019,8 +2019,11 @@ fn mean_area(faces: &[MortarFace]) -> f64 {
 /// The piece of the mesh its elements hold together that each vertex is in.
 fn mesh_components(mesh: &TetMesh) -> Vec<usize> {
     let mut sets = DisjointSets::new(mesh.vertex_count());
+    // Corners only: they join an element's body, and the other nodes (edge,
+    // face and centre nodes, transition nodes) are numbered after the
+    // vertices.
     for element in 0..mesh.element_count() {
-        if let Some((&first, rest)) = mesh.element_nodes(element).split_first() {
+        if let Some((&first, rest)) = mesh.element_corners(element).split_first() {
             for &node in rest {
                 sets.join(first as usize, node as usize);
             }
