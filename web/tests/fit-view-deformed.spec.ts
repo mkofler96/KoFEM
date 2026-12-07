@@ -11,7 +11,12 @@
 import { test, expect } from "./coverage";
 import { waitForStore } from "./fixtures/app";
 import type { Page } from "@playwright/test";
-import { drawnPositions, projectPoints, type Point } from "./fixtures/viewport";
+import {
+  drawnPositions,
+  type Point,
+  projectPoints,
+  viewportBox,
+} from "./fixtures/viewport";
 
 function undeformedNodes(page: Page): Promise<Point[]> {
   return page.evaluate(() =>
@@ -51,8 +56,7 @@ async function expectDeformedShapeFramed(page: Page): Promise<void> {
     ...deformed,
     ...(await undeformedNodes(page)),
   ]);
-  const box = await page.locator("canvas").boundingBox();
-  if (!box) throw new Error("the viewport canvas is not on the page");
+  const box = await viewportBox(page);
   const outside = screen.filter(
     (p) =>
       p === null ||

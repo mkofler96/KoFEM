@@ -4,7 +4,11 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { addBoundary, openTree } from "./fixtures/tree";
-import { clickViewportAt, drawnSegments } from "./fixtures/viewport";
+import {
+  clickViewportAt,
+  drawnSegments,
+  viewportBox,
+} from "./fixtures/viewport";
 
 // End-to-end coverage for edge picking (#386): a flat shell sheet is one
 // face-pick region, so grabbing its rim (an edge load or a supported-edge BC)
@@ -69,9 +73,7 @@ function readPickState(page: Page) {
 // flat plate resolves to the boundary edge nearest the hit point, so a handful
 // of spread-out spots reliably lands one without depending on camera framing.
 async function edgePickOnViewport(page: Page): Promise<void> {
-  const canvas = page.locator("canvas").first();
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("viewport canvas has no bounding box");
+  const box = await viewportBox(page);
   const spots: [number, number][] = [
     [0.3, 0.5],
     [0.7, 0.5],
@@ -344,9 +346,7 @@ test("opening Results ends an edge pick, so the deformed surface picks nothing @
   await expect
     .poll(async () => (await readPickState(page)).pickMode)
     .toBeNull();
-  const canvas = page.locator("canvas").first();
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("viewport canvas has no bounding box");
+  const box = await viewportBox(page);
   await clickViewportAt(
     page,
     box.x + box.width * 0.3,

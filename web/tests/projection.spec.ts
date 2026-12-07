@@ -18,6 +18,7 @@ import {
   lookFrom,
   projectPoints,
   viewCamera,
+  viewportBox,
   wheelViewportAt,
   type Point,
 } from "./fixtures/viewport";
@@ -46,8 +47,7 @@ function projectionButton(page: Page, name: "Perspective" | "Orthographic") {
 // The block's corners on screen, and the canvas they must lie in.
 async function cornersOnScreen(page: Page) {
   const screen = await projectPoints(page, CORNERS);
-  const box = await page.locator("canvas").first().boundingBox();
-  if (!box) throw new Error("the viewport canvas is not on the page");
+  const box = await viewportBox(page);
   const points = screen.map((p, i) => {
     if (!p) throw new Error(`corner ${CORNERS[i]} is behind the camera`);
     return p;
