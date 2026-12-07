@@ -1,11 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The Rust solver article (KOF-301). First drafted for PR #534 on 8 November
-// 2026 and rewritten after the migration finished. Its numbers come from the
-// sources it links: PR #534's benchmark report (the first comparison), the
-// v0.7.0 CHANGELOG entry (the switch-over) and benchmarks/solver-speed/
-// (the controlled speed study, PR #625). None was remeasured for the article.
+// Sources: PR #534 benchmark report, CHANGELOG [0.7.0], benchmarks/solver-speed/ (#625).
 
 const GITHUB = "https://github.com/mkofler96/KoFEM";
 

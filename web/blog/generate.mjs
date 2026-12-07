@@ -7,11 +7,11 @@
 //   bun blog/generate.mjs           # write the pages and the sitemap block
 //   bun blog/generate.mjs --check   # fail if a committed file is stale
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderDocsPage } from "../docs-layout.mjs";
-import { sameFile } from "../figure-assets.mjs";
+import { escapeHtml, renderDocsPage } from "../docs-layout.mjs";
+import { withSitemapBlock, writeOrCheck } from "../figure-assets.mjs";
 import { siteFooter, siteHeader } from "../site-layout.mjs";
 import { posts } from "./posts.mjs";
 
@@ -19,13 +19,6 @@ const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = "https://kofem.org";
 const BLOG_DESCRIPTION =
   "Notes on how KoFEM is built: its solver, its numerical methods and how they are checked.";
-
-const escape = (value) =>
-  String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 
 const postPath = (post) => `/blog/${post.slug}/`;
 
@@ -107,15 +100,15 @@ function indexPage(ordered) {
       blogPost: ordered.map(postSchema),
     },
     body: `<header class="blog-heading"><h1>Blog</h1>
-      <p class="lede">${escape(BLOG_DESCRIPTION)}</p></header>
+      <p class="lede">${escapeHtml(BLOG_DESCRIPTION)}</p></header>
       <section class="blog-posts" aria-label="Posts">${ordered
         .map(
           (post) => `
         <article class="blog-entry">
           <p class="blog-meta"><time datetime="${post.date}">${dateLabel(post.date)}</time><span aria-hidden="true"> · </span>${readingMinutes(post)} min read</p>
-          <h2><a href="${postPath(post)}">${escape(post.title)}</a></h2>
-          <p>${escape(post.description)}</p>
-          <a class="blog-read" href="${postPath(post)}" aria-label="Read ${escape(post.title)}">Read article <span aria-hidden="true">→</span></a>
+          <h2><a href="${postPath(post)}">${escapeHtml(post.title)}</a></h2>
+          <p>${escapeHtml(post.description)}</p>
+          <a class="blog-read" href="${postPath(post)}" aria-label="Read ${escapeHtml(post.title)}">Read article <span aria-hidden="true">→</span></a>
         </article>`,
         )
         .join("")}
@@ -131,8 +124,8 @@ function postPage(post) {
     schema: postSchema(post),
     body: `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">KoFEM</a> / <a href="/blog/">Blog</a></nav>
         <article>
-          <header class="blog-heading"><h1>${escape(post.title)}</h1>
-            <p class="blog-meta">${escape(post.author)}<span aria-hidden="true"> · </span><time datetime="${post.date}">${dateLabel(post.date)}</time><span aria-hidden="true"> · </span>${readingMinutes(post)} min read</p>
+          <header class="blog-heading"><h1>${escapeHtml(post.title)}</h1>
+            <p class="blog-meta">${escapeHtml(post.author)}<span aria-hidden="true"> · </span><time datetime="${post.date}">${dateLabel(post.date)}</time><span aria-hidden="true"> · </span>${readingMinutes(post)} min read</p>
           </header>
           ${post.body}
         </article>
@@ -158,26 +151,21 @@ if (
   const check = process.argv.includes("--check");
   const pages = renderBlogPages();
   const sitemapPath = resolve(web, "public/sitemap.xml");
-  const sitemap = readFileSync(sitemapPath, "utf8");
-  const block = `<!-- blog:start -->\n${pages.map(([path]) => `  <url><loc>${SITE}/${path.replace(/index.html$/, "")}</loc></url>`).join("\n")}\n  <!-- blog:end -->`;
-  const nextSitemap = sitemap.includes("<!-- blog:start -->")
-    ? sitemap.replace(/<!-- blog:start -->[\s\S]*?<!-- blog:end -->/, block)
-    : sitemap.replace("</urlset>", `  ${block}\n</urlset>`);
   const outputs = [
     ...pages.map(([path, html]) => [resolve(web, path), html]),
-    [sitemapPath, nextSitemap],
+    [
+      sitemapPath,
+      withSitemapBlock(
+        readFileSync(sitemapPath, "utf8"),
+        "blog",
+        pages.map(
+          ([path]) =>
+            `<url><loc>${SITE}/${path.replace(/index.html$/, "")}</loc></url>`,
+        ),
+      ),
+    ],
   ];
-  for (const [path, output] of outputs) {
-    if (check) {
-      if (!sameFile(path, output))
-        throw new Error(
-          `Stale blog output: ${path}; run bun run blog:generate`,
-        );
-    } else {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, output);
-    }
-  }
+  writeOrCheck(outputs, { check, command: "bun run blog:generate" });
   console.log(
     `${check ? "Checked" : "Generated"} ${pages.length} blog pages and the sitemap block.`,
   );

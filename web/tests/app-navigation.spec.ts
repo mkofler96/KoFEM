@@ -44,7 +44,7 @@ test("the logo links to the home page", async ({ page }) => {
   ).toHaveAttribute("href", "/");
 });
 
-test("the K button opens the site menu: examples and theory", async ({
+test("the K button opens the site menu: examples, theory and blog", async ({
   page,
 }) => {
   await gotoApp(page);
