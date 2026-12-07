@@ -70,6 +70,11 @@ export const GROUPS = [
     ids: ["mixed-cantilever"],
   },
   {
+    id: "beams",
+    name: "Beams",
+    ids: ["beam-cantilever-rectangle", "beam-cantilever-i-section"],
+  },
+  {
     id: "nafems",
     name: "NAFEMS benchmarks",
     namePrefix: "NAFEMS ",

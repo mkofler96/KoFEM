@@ -1,7 +1,7 @@
 {
   "generated": "2026-12-07",
   "engine": "engine-e7febb4548e8",
-  "fem": "fem-ec55f2f197a6",
+  "fem": "fem-c55a82045670",
   "cases": [
     {
       "id": "axial-bar",
@@ -771,8 +771,8 @@
       "reference": 100,
       "referenceLabel": "σ (uniform)",
       "tolPct": 0.01,
-      "fe": 100.00000799385711,
-      "errPct": 0.00000799385711047762,
+      "fe": 100.00000778945648,
+      "errPct": 0.000007789456475393308,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -835,7 +835,7 @@
         "field": "displacement",
         "unit": "mm",
         "min": 0,
-        "max": 0.04829989477493021,
+        "max": 0.0482998947694634,
         "deform": 200,
         "width": 1200,
         "height": 733
@@ -849,8 +849,8 @@
       "reference": 0.04591849751141781,
       "referenceLabel": "u(a), Lamé rings tied at r = c",
       "tolPct": 1,
-      "fe": 0.04562142662428728,
-      "errPct": -0.6469525425056958,
+      "fe": 0.0456197106344201,
+      "errPct": -0.6506895765119891,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -922,8 +922,8 @@
       "figure": {
         "field": "displacement",
         "unit": "mm",
-        "min": 0.02935806818936697,
-        "max": 0.04588673682368006,
+        "min": 0.02935666397770141,
+        "max": 0.04588769951299779,
         "deform": 200,
         "width": 1200,
         "height": 900
@@ -937,8 +937,8 @@
       "reference": -1.9133447619047619,
       "referenceLabel": "−P/(3·E·I)·((L+g)³ − (L/2+g)³ + (L/2)³)",
       "tolPct": 1,
-      "fe": -1.9130671444760123,
-      "errPct": -0.014509535044440794,
+      "fe": -1.9045491375412948,
+      "errPct": -0.4596988759470022,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -993,16 +993,16 @@
       "readout": {
         "field": "Uy",
         "stat": "Min",
-        "value": "-1.913e+0 mm"
+        "value": "-1.905e+0 mm"
       },
       "figure": {
         "field": "displacement",
         "unit": "mm",
         "min": 0,
-        "max": 1.9184899659454167,
+        "max": 1.9099744511852916,
         "deform": 50,
         "width": 1200,
-        "height": 524
+        "height": 523
       }
     },
     {
@@ -1076,6 +1076,249 @@
         "deform": 20,
         "width": 1200,
         "height": 414
+      }
+    },
+    {
+      "id": "beam-cantilever-rectangle",
+      "name": "Cantilever beam, rectangular section",
+      "quantity": "beam end deflection δ",
+      "unit": "mm",
+      "reference": -0.2062190476190476,
+      "referenceLabel": "−[P·L³/(3·E·I) + P·c·L²/(2·E·I) + P·L/(κ·G·A)]",
+      "tolPct": 0.05,
+      "fe": -0.20624831545229536,
+      "errPct": 0.0141925945181432,
+      "pass": true,
+      "checks": [
+        {
+          "key": "deflection",
+          "quantity": "δ with the section's shear area Aₛ",
+          "unit": "mm",
+          "fe": -0.20624831545229536,
+          "reference": -0.2062483154534698,
+          "formula": "−[P·L³/(3·E·I) + P·c·L²/(2·E·I) + P·L/(G·Aₛ)]",
+          "tolPct": 0.00001,
+          "errPct": -5.694346758748102e-10,
+          "pass": true
+        },
+        {
+          "key": "clampMoment",
+          "quantity": "Clamp moment M",
+          "unit": "N·mm",
+          "fe": 20999.999999859825,
+          "reference": 21000,
+          "formula": "P·(L + c)",
+          "tolPct": 0.00001,
+          "errPct": -6.674998162669086e-10,
+          "pass": true
+        },
+        {
+          "key": "fibreStress",
+          "quantity": "Extreme-fibre stress σzz at the clamp",
+          "unit": "MPa",
+          "fe": 31.499999999796675,
+          "reference": 31.5,
+          "formula": "M·e / I",
+          "tolPct": 0.00001,
+          "errPct": -6.454773223854967e-10,
+          "pass": true
+        },
+        {
+          "key": "shearArea",
+          "quantity": "Shear area Aₛ",
+          "unit": "mm²",
+          "fe": 166.58858081700598,
+          "reference": 169.9346405228758,
+          "formula": "κ·A, κ = 10(1 + ν)/(12 + 11ν) (Cowper)",
+          "tolPct": 3,
+          "errPct": -1.9690274423003256,
+          "pass": true
+        }
+      ],
+      "mesh": {
+        "order": 1,
+        "elementType": "CTETRA+CBEAM",
+        "elements": 112,
+        "tetrahedra": 72,
+        "beamElements": 40,
+        "vertices": 79,
+        "nodes": 79,
+        "dofs": 360,
+        "maxElementSize": 5,
+        "minElementSize": 0.5
+      },
+      "picks": {
+        "supports": [
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
+      "inputs": [
+        {
+          "symbol": "L",
+          "value": 200,
+          "unit": "mm"
+        },
+        {
+          "symbol": "c",
+          "value": 10,
+          "unit": "mm"
+        },
+        {
+          "symbol": "b × h",
+          "value": "10 × 20",
+          "unit": "mm"
+        },
+        {
+          "symbol": "E",
+          "value": 210000,
+          "unit": "MPa"
+        },
+        {
+          "symbol": "ν",
+          "value": 0.3,
+          "unit": ""
+        },
+        {
+          "symbol": "P",
+          "value": 100,
+          "unit": "N"
+        }
+      ],
+      "figure": {
+        "field": "vonMises",
+        "unit": "MPa",
+        "min": 0.7694576088042487,
+        "max": 31.500014934590183,
+        "deform": 50,
+        "width": 1200,
+        "height": 900
+      }
+    },
+    {
+      "id": "beam-cantilever-i-section",
+      "name": "Cantilever beam, I-section",
+      "quantity": "beam end deflection δ",
+      "unit": "mm",
+      "reference": -0.8428887624088687,
+      "referenceLabel": "−[P·L³/(3·E·I) + P·c·L²/(2·E·I) + P·L/(κ·G·A)]",
+      "tolPct": 0.05,
+      "fe": -0.8426147964147925,
+      "errPct": -0.03250322062583703,
+      "pass": true,
+      "checks": [
+        {
+          "key": "deflection",
+          "quantity": "δ with the section's shear area Aₛ",
+          "unit": "mm",
+          "fe": -0.8426147964147925,
+          "reference": -0.8426147964136983,
+          "formula": "−[P·L³/(3·E·I) + P·c·L²/(2·E·I) + P·L/(G·Aₛ)]",
+          "tolPct": 0.00001,
+          "errPct": 1.2986192714960558e-10,
+          "pass": true
+        },
+        {
+          "key": "clampMoment",
+          "quantity": "Clamp moment M",
+          "unit": "N·mm",
+          "fe": 1020000.0000013759,
+          "reference": 1020000,
+          "formula": "P·(L + c)",
+          "tolPct": 0.00001,
+          "errPct": 1.3489340085024927e-10,
+          "pass": true
+        },
+        {
+          "key": "fibreStress",
+          "quantity": "Extreme-fibre stress σzz at the clamp",
+          "unit": "MPa",
+          "fe": 25.584189038145038,
+          "reference": 25.58418903806125,
+          "formula": "M·e / I",
+          "tolPct": 0.00001,
+          "errPct": 3.2749601433987977e-10,
+          "pass": true
+        },
+        {
+          "key": "shearArea",
+          "quantity": "Shear area Aₛ",
+          "unit": "mm²",
+          "fe": 551.3523451083263,
+          "reference": 544.7067392142582,
+          "formula": "κ·A, I-section formula (Cowper)",
+          "tolPct": 3,
+          "errPct": 1.2200337200994504,
+          "pass": true
+        }
+      ],
+      "mesh": {
+        "order": 1,
+        "elementType": "CTETRA+CBEAM",
+        "elements": 411,
+        "tetrahedra": 311,
+        "beamElements": 100,
+        "vertices": 262,
+        "nodes": 262,
+        "dofs": 1089,
+        "maxElementSize": 10,
+        "minElementSize": 1
+      },
+      "picks": {
+        "supports": [
+          "face"
+        ],
+        "loads": [
+          "face"
+        ]
+      },
+      "inputs": [
+        {
+          "symbol": "L",
+          "value": 1000,
+          "unit": "mm"
+        },
+        {
+          "symbol": "c",
+          "value": 20,
+          "unit": "mm"
+        },
+        {
+          "symbol": "h × b",
+          "value": "100 × 50",
+          "unit": "mm"
+        },
+        {
+          "symbol": "t_f, t_w",
+          "value": "8, 6",
+          "unit": "mm"
+        },
+        {
+          "symbol": "E",
+          "value": 210000,
+          "unit": "MPa"
+        },
+        {
+          "symbol": "ν",
+          "value": 0.3,
+          "unit": ""
+        },
+        {
+          "symbol": "P",
+          "value": 1000,
+          "unit": "N"
+        }
+      ],
+      "figure": {
+        "field": "vonMises",
+        "unit": "MPa",
+        "min": 0.4214548522379554,
+        "max": 25.588695488974906,
+        "deform": 100,
+        "width": 1200,
+        "height": 900
       }
     },
     {

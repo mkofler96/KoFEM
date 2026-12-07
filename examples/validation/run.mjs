@@ -44,6 +44,7 @@ import {
   consoleRow,
   fmt,
   fmtErr,
+  fmtSmallErr,
   relErrPct,
 } from "./lib/format.mjs";
 import {
@@ -157,8 +158,20 @@ for (const c of selected) runs.push(await runCase(c));
 const rows = runs.map((r) => r.row);
 const seconds = (performance.now() - started) / 1000;
 
+// A case's further checks (cases/index.mjs `checks`), each with its error
+// and whether it is within its own tolerance.
+function checkRows(c, build) {
+  if (!c.checks) return {};
+  return {
+    checks: c.checks(build).map((check) => {
+      const errPct = relErrPct(check.fe, check.reference);
+      return { ...check, errPct, pass: Math.abs(errPct) <= check.tolPct };
+    }),
+  };
+}
+
 // The published row of a case, from its FE value, solved mesh and result.
-function caseRow(c, fe, mesh, result, picks) {
+function caseRow(c, fe, mesh, result, picks, checks) {
   const errPct = relErrPct(fe, c.reference);
   return {
     id: c.id,
@@ -170,7 +183,10 @@ function caseRow(c, fe, mesh, result, picks) {
     tolPct: c.tolPct,
     fe,
     errPct,
-    pass: Math.abs(errPct) <= c.tolPct,
+    pass:
+      Math.abs(errPct) <= c.tolPct &&
+      (checks.checks ?? []).every((check) => check.pass),
+    ...checks,
     mesh,
     picks,
     inputs: c.page.inputs.map(([symbol, value, unit]) => ({
@@ -199,6 +215,7 @@ async function runCase(c) {
     buildMeshStats(build),
     build.result,
     buildPicks(build),
+    checkRows(c, build),
   );
   if (c.expectedFailure) row.expectedFailure = await expectedFailureRow(c);
   return { c, build, row };
@@ -280,6 +297,10 @@ console.log(consoleHeader());
 console.log(CONSOLE_RULE);
 for (const r of rows) {
   console.log(consoleRow(r));
+  for (const check of r.checks ?? [])
+    console.log(
+      `  └ ${check.quantity}: ${fmt(check.fe)} against ${fmt(check.reference)}, ${fmtSmallErr(check.errPct)}% (±${check.tolPct}%) ${check.pass ? "PASS" : "FAIL"}`,
+    );
   const xf = r.expectedFailure;
   if (xf)
     console.log(
@@ -542,6 +563,19 @@ function staleCase(run, published) {
   }
   if (JSON.stringify(r.inputs) !== JSON.stringify(p.inputs))
     out.push(`${r.name}: inputs changed`);
+  const checks = r.checks ?? [];
+  const publishedChecks = p.checks ?? [];
+  if (
+    checks.length !== publishedChecks.length ||
+    checks.some(
+      (check, k) =>
+        check.quantity !== publishedChecks[k].quantity ||
+        check.tolPct !== publishedChecks[k].tolPct ||
+        !close(check.fe, publishedChecks[k].fe) ||
+        !close(check.reference, publishedChecks[k].reference),
+    )
+  )
+    out.push(`${r.name}: its further checks differ from the published ones`);
   if (JSON.stringify(r.readout) !== JSON.stringify(p.readout))
     out.push(
       r.readout
@@ -665,6 +699,10 @@ function markdownReport(rs) {
       const xf = r.expectedFailure;
       return [
         `| ${r.name} | ${r.quantity} | ${fmt(r.fe)}${unit} | ${r.referenceLabel} | ${fmtErr(r.errPct)}% | ${r.tolPct}% | ${r.pass ? "✅" : "❌"} |`,
+        ...(r.checks ?? []).map(
+          (check) =>
+            `| ${r.name} | ${check.quantity} | ${fmt(check.fe)} ${check.unit} | ${check.formula} | ${fmtSmallErr(check.errPct)}% | ${check.tolPct}% | ${check.pass ? "✅" : "❌"} |`,
+        ),
         ...(xf
           ? [
               `| ${r.name}, P${xf.order} (expected failure) | ${r.quantity} | ${fmt(xf.fe)}${unit} | ${r.referenceLabel} | ${fmtErr(xf.errPct)}% | ${fmtErr(xf.recordedErrPct)} ± ${xf.bandPct}% | ${xf.holds ? "⚠️ as recorded" : "❌"} |`,

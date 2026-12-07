@@ -80,6 +80,16 @@
     <image:image><image:loc>https://kofem.org/examples/mixed-cantilever.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mixed-cantilever/mixed-cantilever-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/mixed-cantilever/mixed-cantilever-mesh-convergence.png</image:loc></image:image>
   </url>
   <url>
+    <loc>https://kofem.org/examples/beam-cantilever-rectangle/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/beam-cantilever-rectangle.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-cantilever-rectangle/beam-cantilever-rectangle-diagram.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://kofem.org/examples/beam-cantilever-i-section/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/beam-cantilever-i-section.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/beam-cantilever-i-section/beam-cantilever-i-section-diagram.png</image:loc></image:image>
+  </url>
+  <url>
     <loc>https://kofem.org/examples/nafems-le1/</loc>
     <priority>0.6</priority>
     <image:image><image:loc>https://kofem.org/examples/nafems-le1.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le1/nafems-le1-elliptic-membrane-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/nafems-le1/nafems-le1-mesh-convergence.png</image:loc></image:image>
@@ -201,6 +211,7 @@
   <url><loc>https://kofem.org/theory/verification/strategy/</loc><image:image><image:loc>https://kofem.org/theory/figures/verification-validation.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/shells/formulation/</loc><image:image><image:loc>https://kofem.org/theory/figures/shell-kinematics.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/membrane-bending.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/shells/solid-coupling/</loc><image:image><image:loc>https://kofem.org/theory/figures/solid-shell-transition.png</image:loc></image:image></url>
+  <url><loc>https://kofem.org/theory/beams/formulation/</loc><image:image><image:loc>https://kofem.org/theory/figures/beam-region-joint.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/beam-section.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/optimization/simp/</loc><image:image><image:loc>https://kofem.org/theory/figures/simp-interpolation.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/optimization/constraints-and-convergence/</loc><image:image><image:loc>https://kofem.org/theory/figures/density-filter.png</image:loc></image:image><image:image><image:loc>https://kofem.org/theory/figures/mbb-half-beam-layout.png</image:loc></image:image></url>
   <url><loc>https://kofem.org/theory/optimization/interpreting-designs/</loc></url>

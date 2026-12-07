@@ -17,9 +17,11 @@ import { buildEdgePositions, buildFacePositions } from "./useMeshTopology";
 import type { MeshTopology } from "./useMeshTopology";
 import { FaceOverlay } from "./FaceOverlay";
 import { EdgeOverlay } from "./EdgeOverlay";
+import { ScreenSized } from "./ScreenSized";
 
 // The model tree's accent (--accent), so the lit object reads as the row.
 const HOVER_COLOR = "#1f5fd0";
+const HOVER_POINT_PIXELS = 10;
 
 interface TreeHoverHighlightProps {
   topology: MeshTopology;
@@ -36,7 +38,7 @@ export function TreeHoverHighlight({
   const tie = useShownGroups("tie");
   const contact = useShownGroups("contact");
   const coupling = useShownGroups("coupling");
-  const { boundaryMeshTopo, nodeMap, modelSize } = topology;
+  const { boundaryMeshTopo, nodeMap } = topology;
 
   const drawn = useMemo(() => {
     const hovered = hoveredBoundary({ bc, load, tie, contact, coupling }, item);
@@ -97,7 +99,6 @@ export function TreeHoverHighlight({
   }, [item, bc, load, tie, contact, coupling, boundaryMeshTopo, nodeMap]);
 
   if (showResult || drawn === null) return null;
-  const radius = modelSize * 0.02;
   return (
     <>
       {drawn.faces.map(({ key, positions }) => (
@@ -121,28 +122,31 @@ export function TreeHoverHighlight({
       )}
       {[...drawn.points, ...(drawn.spider ? [drawn.spider.point] : [])].map(
         (point) => (
-          <mesh
+          <ScreenSized
             key={point.join(",")}
-            name="tree-hover-point"
-            // skipcq: JS-0455 -- typed React Three Fiber property
             position={point}
-            // skipcq: JS-0455 -- typed React Three Fiber property
-            renderOrder={7}
+            pixels={HOVER_POINT_PIXELS}
           >
-            <sphereGeometry
+            <mesh
+              name="tree-hover-point"
               // skipcq: JS-0455 -- typed React Three Fiber property
-              args={[radius, 12, 10]}
-            />
-            {/* In the transparent pass, so the order puts it on top. */}
-            <meshBasicMaterial
-              color={HOVER_COLOR}
-              // skipcq: JS-0455 -- typed React Three Fiber property
-              depthTest={false}
-              // skipcq: JS-0455 -- typed React Three Fiber property
-              transparent
-              opacity={1}
-            />
-          </mesh>
+              renderOrder={7}
+            >
+              <sphereGeometry
+                // skipcq: JS-0455 -- typed React Three Fiber property
+                args={[1, 12, 10]}
+              />
+              {/* In the transparent pass, so the order puts it on top. */}
+              <meshBasicMaterial
+                color={HOVER_COLOR}
+                // skipcq: JS-0455 -- typed React Three Fiber property
+                depthTest={false}
+                // skipcq: JS-0455 -- typed React Three Fiber property
+                transparent
+                opacity={1}
+              />
+            </mesh>
+          </ScreenSized>
         ),
       )}
       {drawn.spider && drawn.spider.lines.length > 0 && (

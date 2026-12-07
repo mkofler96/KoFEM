@@ -28,6 +28,16 @@ cd web && bun run validate:report
 | Tied thick-walled cylinder | bore radial displacement u(a) | 0.045621 mm | u(a), Lamé rings tied at r = c | -0.65% | 1% | ✅ |
 | Tied cantilever beam | tip deflection δ | -1.9131 mm | −P/(3·E·I)·((L+g)³ − (L/2+g)³ + (L/2)³) | -0.01% | 1% | ✅ |
 | Cantilever, half solid and half shell | tip deflection δ | -0.73650 mm | −P·L³ / (3·E·I) | -3.33% | 5% | ✅ |
+| Cantilever beam, rectangular section | beam end deflection δ | -0.20625 mm | −[P·L³/(3·E·I) + P·c·L²/(2·E·I) + P·L/(κ·G·A)] | +0.01% | 0.05% | ✅ |
+| Cantilever beam, rectangular section | δ with the section's shear area Aₛ | -0.20625 mm | −[P·L³/(3·E·I) + P·c·L²/(2·E·I) + P·L/(G·Aₛ)] | -5.7e-10% | 0.00001% | ✅ |
+| Cantilever beam, rectangular section | Clamp moment M | 2.1000e+4 N·mm | P·(L + c) | -6.7e-10% | 0.00001% | ✅ |
+| Cantilever beam, rectangular section | Extreme-fibre stress σzz at the clamp | 31.500 MPa | M·e / I | -6.5e-10% | 0.00001% | ✅ |
+| Cantilever beam, rectangular section | Shear area Aₛ | 166.59 mm² | κ·A, κ = 10(1 + ν)/(12 + 11ν) (Cowper) | -1.97% | 3% | ✅ |
+| Cantilever beam, I-section | beam end deflection δ | -0.84261 mm | −[P·L³/(3·E·I) + P·c·L²/(2·E·I) + P·L/(κ·G·A)] | -0.03% | 0.05% | ✅ |
+| Cantilever beam, I-section | δ with the section's shear area Aₛ | -0.84261 mm | −[P·L³/(3·E·I) + P·c·L²/(2·E·I) + P·L/(G·Aₛ)] | +1.3e-10% | 0.00001% | ✅ |
+| Cantilever beam, I-section | Clamp moment M | 1.0200e+6 N·mm | P·(L + c) | +1.3e-10% | 0.00001% | ✅ |
+| Cantilever beam, I-section | Extreme-fibre stress σzz at the clamp | 25.584 MPa | M·e / I | +3.3e-10% | 0.00001% | ✅ |
+| Cantilever beam, I-section | Shear area Aₛ | 551.35 mm² | κ·A, I-section formula (Cowper) | +1.22% | 3% | ✅ |
 | NAFEMS LE1: elliptic membrane | tangential stress σyy at D | 94.226 MPa | NAFEMS LE1 target | +1.65% | 3% | ✅ |
 | NAFEMS LE2: cylindrical shell patch | tangential stress at E, outer surface | 60.850 MPa | NAFEMS LE2 target, 6·m / t² | +1.42% | 3% | ✅ |
 | NAFEMS LE3: hemisphere with point loads | radial displacement at A | 186.72 mm | NAFEMS LE3 target | +0.93% | 2% | ✅ |

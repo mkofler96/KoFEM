@@ -68,3 +68,17 @@ test("the Winkel's junction-regions simulation is Body 1 of three regions, the j
     properties.map((p) => p.maxElementSize ?? null).filter((s) => s !== null),
   ).toEqual(["1"]);
 });
+
+test("the Winkel's beam-arms simulation opens with both arms as beams and the corner solid at 2 mm (KOF-553)", () => {
+  const { properties, elements } = open("simulations/winkel/beam-arms");
+  expect(properties.map((p) => p.discretization)).toEqual([
+    "solid",
+    "beam",
+    "beam",
+  ]);
+  expect(properties.filter((p) => p.beamBody !== undefined)).toHaveLength(2);
+  expect(properties[0].maxElementSize).toBe("2");
+  expect(new Set(elements.map((e) => e.type))).toEqual(
+    new Set(["CTETRA", "CBEAM"]),
+  );
+});

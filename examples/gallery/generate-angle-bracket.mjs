@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Generates the angle bracket example (KOF-526): the example dataset's bracket
-// under one load case, meshed two ways (examples/simulations/winkel.mjs), each
-// built from its recipe as a user builds it in the GUI. The page opens the
-// fillet-refinement model and compares it with the junction-regions one.
+// under one load case, modelled three ways (examples/simulations/winkel.mjs),
+// each built from its recipe as a user builds it in the GUI. The page opens
+// the fillet-refinement model and compares it with the junction-regions one
+// and with the arms as beams (beam-arms, KOF-553).
 //
 // Its files are too large for git, so they go in the example dataset's site/
 // (examples/dataset/site/, examples/README.md), served at /examples/ like
@@ -48,13 +49,14 @@ const F = -recipe.loads[0].components[0];
 
 const strategies = [];
 let opened = null;
-for (const id of ["fillet-refinement", "junction-regions"]) {
+for (const id of ["fillet-refinement", "junction-regions", "beam-arms"]) {
   const { build, summary } = await summaryOf("winkel", id);
   if (id === "fillet-refinement") opened = build;
   strategies.push({
     id,
     strategy: summary.strategy,
     elements: summary.mesh.elements,
+    dofs: buildMeshStats(build).dofs,
     displacement: summary.displacement.value,
     peakVonMises: summary.peakVonMises.value,
   });
@@ -78,13 +80,19 @@ writeFileSync(
 );
 
 const stats = buildMeshStats(opened);
-const [refined, regions] = strategies;
+const [refined, regions, beams] = strategies;
+// KOF-553: the arms as beams move the top as the all-solid bracket does.
+const beamShift = Math.abs(beams.displacement / refined.displacement - 1);
+if (beamShift > 0.02)
+  throw new Error(
+    `${ID}: the beam-arms top displacement ${beams.displacement} mm is ${(beamShift * 100).toFixed(2)} % from fillet-refinement's ${refined.displacement} mm, more than 2 %`,
+  );
 writeShowcase(
   {
     id: ID,
     name: TITLE,
     script: "examples:generate-angle-bracket",
-    headline: `Peak von Mises on the fillet ${refined.peakVonMises.toFixed(0)} MPa with the fillet refined, ${regions.peakVonMises.toFixed(0)} MPa with a 1 mm junction region`,
+    headline: `Peak von Mises on the fillet ${refined.peakVonMises.toFixed(0)} MPa with the fillet refined, ${regions.peakVonMises.toFixed(0)} MPa with a 1 mm junction region, ${beams.peakVonMises.toFixed(0)} MPa with beam arms`,
     inputs: [
       { symbol: "L", value: 100, unit: "mm" },
       { symbol: "a", value: 10, unit: "mm" },
@@ -111,7 +119,7 @@ writeShowcase(
     figure: meta,
     page: {
       summary:
-        "Two ways to mesh a stress concentration: refine the fillet's face, or give the junction a region of its own.",
+        "Three ways to model a stress concentration: refine the fillet's face, give the junction a region of its own, or make the arms beams.",
       model:
         "Two arms of length L and square section a; the inner corner rounded with radius r.",
       supports: "The end of the bottom arm clamped (Ux, Uy, Uz).",

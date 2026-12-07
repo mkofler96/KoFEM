@@ -16,7 +16,7 @@
 // footer and palette are the public site's (web/site-layout.mjs,
 // web/public/site.css); article typography is web/public/case-page.css.
 
-import { fmt } from "./format.mjs";
+import { fmt, fmtSmallErr } from "./format.mjs";
 import { tex, texBlock } from "./tex.mjs";
 import { siteFooter, siteHeader } from "../../../web/site-layout.mjs";
 
@@ -90,6 +90,14 @@ function inputValue(value, unit) {
 
 const errHtml = (e) =>
   `${e > 0 ? "+" : e < 0 ? MINUS : ""}${Math.abs(e).toFixed(2)}&nbsp;%`;
+
+// A check's difference, which may be far below 0.01 %: 6.2 × 10⁻¹¹ %.
+const smallErrHtml = (e) => {
+  const text = fmtSmallErr(e);
+  const [mantissa, exponent] = text.split("e");
+  if (exponent === undefined) return errHtml(e);
+  return `${mantissa.replace("-", MINUS)} × 10<sup>${exponent.replace("-", MINUS)}</sup>&nbsp;%`;
+};
 
 const int = (n) => n.toLocaleString("en-US");
 
@@ -935,6 +943,9 @@ function textContext(e, entries, data, studies) {
     n: numTex,
     num,
     pct: errHtml,
+    // A difference that may be far below 0.01 %, as the results table
+    // writes a check's.
+    pctSmall: smallErrHtml,
     pctAbs: (x, digits = 2) => `${Math.abs(x).toFixed(digits)}&nbsp;%`,
   };
 }
@@ -981,6 +992,9 @@ const ELEMENTS = {
   CTRIA3: {
     1: "3-node shell triangles (OPT drilling membrane, DKT bending)",
   },
+  CBEAM: {
+    1: "2-node Timoshenko beam elements",
+  },
   CPLANE3: {
     1: "linear 3-node 2D triangles (P1)",
     2: "quadratic 6-node 2D triangles (P2)",
@@ -993,6 +1007,8 @@ function meshRows(e) {
   let elements = esc(m.elements);
   if (e.kind === "case" && m.elementType === "CTETRA+CTRIA3")
     elements = `${int(m.tetrahedra)} ${ELEMENTS.CTETRA[1]} joined to ${int(m.shellFacets)} ${ELEMENTS.CTRIA3[1]}`;
+  else if (e.kind === "case" && m.elementType === "CTETRA+CBEAM")
+    elements = `${int(m.beamElements)} ${ELEMENTS.CBEAM[1]} joined to ${int(m.tetrahedra)} ${ELEMENTS.CTETRA[1]}`;
   else if (e.kind === "case") {
     const name = ELEMENTS[m.elementType]?.[m.order];
     if (!name)
@@ -1026,6 +1042,8 @@ function solverText(e, data) {
     return `The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
   if (e.mesh.elementType === "CTETRA+CTRIA3")
     return `The app's coupled shell–solid solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
+  if (e.mesh.elementType === "CTETRA+CBEAM")
+    return `The app's coupled beam–solid solver (conjugate gradients, KoFEM's Rust module, build ${esc(fem)}); geometry, beam axes and sections by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
   if (e.mesh.elementType === "CTRIA3")
     return `The app's shell solver (conjugate gradients, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
   return `The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build ${esc(fem)}); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: ${engine}`;
@@ -1121,6 +1139,13 @@ export function renderExamplePage(
           "Difference",
           `${errHtml(e.errPct)}${e.tolPct === undefined ? "" : ` ${bandText(e)}`}`,
         ],
+        ...(e.checks ?? []).flatMap((check) => [
+          [
+            check.quantity,
+            `${withUnit(num(check.fe), check.unit)} against ${esc(check.formula)} = ${withUnit(num(check.reference), check.unit)}`,
+          ],
+          ["Difference", `${smallErrHtml(check.errPct)} ${bandText(check)}`],
+        ]),
         ...(e.expectedFailure
           ? [
               [

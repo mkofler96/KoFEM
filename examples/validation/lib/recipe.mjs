@@ -376,10 +376,17 @@ export const hasShellBodies = (r) =>
   (r.discretization.kind === "mixed" &&
     r.discretization.bodies.some((b) => b.kind === "shell"));
 
-// A mixed recipe's bodies: each named by a point on one of its faces, Solid or
-// Shell (the element types a mixed 3D model solves; a 2D body is never mixed
-// with a 3D one), a shell with the thickness the app will measure. Whether
-// they name every body of the geometry once is checked when it is built.
+/** Whether any region of the recipe is a Beam (KOF-553). */
+export const hasBeamBodies = (r) =>
+  r.discretization.kind === "mixed" &&
+  r.discretization.bodies.some((b) => b.kind === "beam");
+
+// A mixed recipe's regions: each named by a point on one of its faces, Solid,
+// Shell or Beam (the element types a mixed 3D model solves; a 2D body is
+// never mixed with a 3D one), a shell with the thickness the app will
+// measure. A region is a CAD solid: the Body panel sets the element type of
+// each region of a split body on its own. Whether they name every region of
+// the geometry once is checked when it is built.
 function validateMixedDiscretization(at, d) {
   if (!Array.isArray(d.bodies) || d.bodies.length === 0)
     throw new Error(
@@ -391,12 +398,12 @@ function validateMixedDiscretization(at, d) {
       throw new Error(
         `${w}: names its body by a point on one of its faces, body: { at: [x, y, z] }`,
       );
-    if (b.kind !== "solid" && b.kind !== "shell")
-      throw new Error(`${w}: kind must be "solid" or "shell"`);
+    if (b.kind !== "solid" && b.kind !== "shell" && b.kind !== "beam")
+      throw new Error(`${w}: kind must be "solid", "shell" or "beam"`);
     if (b.kind === "shell" && !(b.thickness > 0))
       throw new Error(`${w}: a shell needs a positive thickness`);
-    if (b.kind === "solid" && b.thickness !== undefined)
-      throw new Error(`${w}: a solid body takes no thickness`);
+    if (b.kind !== "shell" && b.thickness !== undefined)
+      throw new Error(`${w}: a ${b.kind} region takes no thickness`);
   });
 }
 

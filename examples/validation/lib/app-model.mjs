@@ -244,11 +244,13 @@ function optimizeSetup(settings) {
 }
 
 // The element types a recipe build makes: Netgen's tetrahedra, the shell
-// facets the app idealises a Shell body into, and the triangles of a 2D
-// model (web/src/lib/analysisFile.ts vtkCellType).
+// facets the app idealises a Shell body into, the beam elements on a Beam
+// region's axis and the triangles of a 2D model
+// (web/src/lib/analysisFile.ts vtkCellType).
 const VTK_CELL = {
   CTETRA: { nodes: 4, type: 10 }, // VTK_TETRA
   CTRIA3: { nodes: 3, type: 5 }, // VTK_TRIANGLE
+  CBEAM: { nodes: 2, type: 3 }, // VTK_LINE
   CPLANE3: { nodes: 3, type: 5 }, // VTK_TRIANGLE
 };
 
@@ -258,7 +260,7 @@ export function buildAnalysisFile(build, title) {
   for (const e of elements)
     if (VTK_CELL[e.type]?.nodes !== e.nodeIds.length)
       throw new Error(
-        `analysis file: element ${e.id} is a ${e.nodeIds.length}-node ${e.type}, not a 4-node tetrahedron, a 3-node shell facet or a 3-node 2D triangle`,
+        `analysis file: element ${e.id} is a ${e.nodeIds.length}-node ${e.type}, not a 4-node tetrahedron, a 3-node shell facet, a 2-node beam or a 3-node 2D triangle`,
       );
   let offset = 0;
   const offsets = elements.map((e) => (offset += e.nodeIds.length));
@@ -346,6 +348,10 @@ function edgeCount(elements, corners) {
   return edges.size;
 }
 
+// The element types whose nodes carry six DOFs, each with the name its count
+// has in the mesh stats of a build that joins them to tetrahedra.
+const SIX_DOF_ELEMENTS = { CTRIA3: "shellFacets", CBEAM: "beamElements" };
+
 /**
  * Elements, nodes and DOFs of a recipe build — a quadratic tetrahedron or 2D
  * triangle adds a node on every edge, a shell node carries six DOFs, a 2D
@@ -354,34 +360,43 @@ function edgeCount(elements, corners) {
 export function buildMeshStats(build) {
   const { order, maxElementSize, minElementSize } = build.meshSettings;
   const types = new Set(build.elements.map((e) => e.type));
-  const mixed = types.size === 2 && types.has("CTETRA") && types.has("CTRIA3");
+  const sixDof = Object.keys(SIX_DOF_ELEMENTS).filter((type) =>
+    types.has(type),
+  );
+  const mixed =
+    types.has("CTETRA") &&
+    sixDof.length > 0 &&
+    types.size === 1 + sixDof.length;
   if (
     !mixed &&
     (types.size !== 1 ||
       !(types.has("CTETRA") || types.has("CTRIA3") || types.has("CPLANE3")))
   )
     throw new Error(
-      `mesh stats: a recipe build is all tetrahedra, all shell facets, shell facets with tetrahedra or all 2D triangles, got ${[...types].join(", ")}`,
+      `mesh stats: a recipe build is all tetrahedra, all shell facets, shell facets or beams with tetrahedra, or all 2D triangles, got ${[...types].join(", ")}`,
     );
   if (mixed) {
-    // Shells joined to linear tetrahedra (the coupled solve is linear): a
-    // node of a shell facet carries six DOFs, any other three.
-    const shellNodes = new Set(
+    // Shells or beams joined to linear tetrahedra (the coupled solve is
+    // linear): a node of a shell facet or a beam carries six DOFs, any other
+    // three.
+    const sixDofNodes = new Set(
       build.elements
-        .filter((e) => e.type === "CTRIA3")
+        .filter((e) => sixDof.includes(e.type))
         .flatMap((e) => e.nodeIds),
     );
     const count = (type) =>
       build.elements.filter((e) => e.type === type).length;
     return {
       order: 1,
-      elementType: "CTETRA+CTRIA3",
+      elementType: ["CTETRA", ...sixDof].join("+"),
       elements: build.elements.length,
       tetrahedra: count("CTETRA"),
-      shellFacets: count("CTRIA3"),
+      ...Object.fromEntries(
+        sixDof.map((type) => [SIX_DOF_ELEMENTS[type], count(type)]),
+      ),
       vertices: build.nodes.length,
       nodes: build.nodes.length,
-      dofs: 3 * build.nodes.length + 3 * shellNodes.size,
+      dofs: 3 * build.nodes.length + 3 * sixDofNodes.size,
       maxElementSize,
       minElementSize,
     };

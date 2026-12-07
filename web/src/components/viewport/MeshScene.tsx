@@ -284,9 +284,7 @@ export function MeshScene() {
         />
       )}
       {section && <SectionLayer topology={topology} section={section} />}
-      {showField && (
-        <ProbeLayer deformScale={deformScale} modelSize={modelSize} />
-      )}
+      {showField && <ProbeLayer deformScale={deformScale} />}
       {reactionsView && <ReactionArrows modelSize={modelSize} />}
       <BoundaryConditionLayer topology={topology} showResult={showResult} />
       {!showResult && repr !== "geometry" && (

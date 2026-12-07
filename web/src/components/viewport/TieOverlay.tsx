@@ -15,11 +15,13 @@ import { useTiePairs } from "../../hooks/useTiePairs";
 import { buildFacePositions } from "./useMeshTopology";
 import type { MeshTopology } from "./useMeshTopology";
 import { FaceOverlay } from "./FaceOverlay";
+import { ScreenSized } from "./ScreenSized";
 
 // Tie colours: surface A violet, surface B teal, so which face is tied to which
 // is readable at a glance; the links between welded nodes take the A colour.
 const TIE_COLOR_A = "#7c3aed";
 const TIE_COLOR_B = "#0891b2";
+const TIE_NODE_PIXELS = 4;
 
 interface TieOverlayProps {
   topology: MeshTopology;
@@ -39,7 +41,7 @@ export function TieOverlay({ topology, showResult }: TieOverlayProps) {
       tieConstraints: shown.flatMap((link) => link.constraints),
     };
   }, [links, tieGroups]);
-  const { nodeMap, modelSize, boundaryMeshTopo } = topology;
+  const { nodeMap, boundaryMeshTopo } = topology;
 
   // Tie face highlights — the two surfaces of every committed connection, side
   // A and side B in different colours so the pairing is legible. The parked
@@ -160,23 +162,27 @@ export function TieOverlay({ topology, showResult }: TieOverlayProps) {
             />
           </lineSegments>
           {tieLinks.markers.map((marker) => (
-            <mesh
+            <ScreenSized
               key={`tie-node-${marker.key}`}
-              // skipcq: JS-0455 -- typed React Three Fiber property
               position={marker.pos}
-              // skipcq: JS-0455 -- typed React Three Fiber property
-              renderOrder={4}
+              pixels={TIE_NODE_PIXELS}
             >
-              <sphereGeometry
+              <mesh
+                name="tie-node"
                 // skipcq: JS-0455 -- typed React Three Fiber property
-                args={[modelSize * 0.008, 8, 6]}
-              />
-              <meshBasicMaterial
-                color={TIE_COLOR_A}
-                // skipcq: JS-0455 -- typed React Three Fiber property
-                depthTest={false}
-              />
-            </mesh>
+                renderOrder={4}
+              >
+                <sphereGeometry
+                  // skipcq: JS-0455 -- typed React Three Fiber property
+                  args={[1, 8, 6]}
+                />
+                <meshBasicMaterial
+                  color={TIE_COLOR_A}
+                  // skipcq: JS-0455 -- typed React Three Fiber property
+                  depthTest={false}
+                />
+              </mesh>
+            </ScreenSized>
           ))}
         </group>
       )}
