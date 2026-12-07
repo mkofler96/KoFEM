@@ -58,6 +58,13 @@ export interface TieConstraint {
   distance: number;
 }
 
+// The constraint ties of a model, with the master faces they follow (corner
+// node ids, every connection's master side): the solve needs both.
+export interface ConstraintTies {
+  ties: TieConstraint[];
+  masterFaces: number[][];
+}
+
 // One element face on a tied surface: its nodes in cyclic order (3 or 4), their
 // positions, and the centroid of the element it bounds (to orient its normal
 // outwards — the face lists of the elements are not consistently wound).
@@ -388,10 +395,6 @@ const NEGLIGIBLE_WEIGHT = 1e-9;
 // already leads a constraint is never made to follow one, so the constraints of
 // several connections cannot form a cycle (a master may still be an earlier
 // connection's slave — the solver substitutes such chains out).
-//
-// `masterFaces` are the element faces of every connection's master side, as
-// corner node ids: across a gap a tied node also follows the master surface's
-// rotation, which the Rust solver measures on these faces (KOF-556).
 export function tieConstraints(
   nodes: TieNode[],
   elements: TieElement[],

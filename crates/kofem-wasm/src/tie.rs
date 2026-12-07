@@ -17,8 +17,7 @@ use crate::to_js;
 /// over the edges and faces of one interface only). Checked against the mesh
 /// when the solve starts. The master surfaces follow as faces:
 /// `master_face_sizes[f]` (3 or 4) corner vertices each, in
-/// `master_face_corners`; a tie across a gap measures on them the rotation it
-/// carries over (KOF-556).
+/// `master_face_corners` (see `VertexTies::with_master_faces`).
 #[wasm_bindgen]
 pub struct Ties {
     pub(crate) slaves: Vec<u32>,

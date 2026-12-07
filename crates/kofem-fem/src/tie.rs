@@ -24,13 +24,8 @@
 //! are all tied — follow the master field too, at the mean of their
 //! vertices' projections, so the whole surface follows, not just its corners.
 //!
-//! Across a gap the tie also carries the master surface's rotation,
-//! `u_slave = Σ wᵢ · u_masterᵢ + Θ × g`, g the gap from the projection to the
-//! node and Θ the least-squares rotation of the master faces around the
-//! projection ([`crate::coupling::CouplingKind::Tie`]). Interpolation alone
-//! would not follow a rigid turn of the master — it moves the projection,
-//! not the node — and the tie would pass a moment no load applied (KOF-556).
-//! On touching faces g vanishes and the tie is the interpolation.
+//! Across a gap g the tie adds the master faces' rotation, `+ Θ × g` (see
+//! [`crate::coupling::CouplingKind::Tie`]).
 //!
 //! The ties are eliminated as master–slave equations by the coupled solve's
 //! reduction `K_r = TᵀKT` ([`crate::coupled_static`]), so the reduced system
@@ -181,10 +176,8 @@ impl VertexTies {
 
     /// The same ties with the surfaces they follow: face k of the master
     /// surfaces has the `sizes[k]` (3 or 4) corner vertices that follow in
-    /// `corners`. A tie across a gap measures the rotation it carries over
-    /// on these faces around its masters (see [`CouplingKind::Tie`]); without
-    /// them only its masters measure it, which on a corner or an edge of the
-    /// master mesh cannot, and the solve refuses the tie.
+    /// `corners`. A tie across a gap measures Θ on these faces around its
+    /// masters ([`CouplingKind::Tie`]); without them, on its masters alone.
     ///
     /// # Errors
     /// [`FemError::Tie`] for sizes and corners that do not describe one list
@@ -749,13 +742,11 @@ fn rotation_patches(mesh: &TetMesh, ties: &VertexTies) -> Result<RotationPatches
         .into_iter()
         .filter(|face| wanted.contains(&sorted_key(&face.corners)))
         .collect();
-    if faces.len() != wanted.len() {
-        let found: HashSet<Vec<u32>> = faces.iter().map(|face| sorted_key(&face.corners)).collect();
-        if let Some(missing) = wanted.iter().find(|key| !found.contains(*key)) {
-            return Err(tie_error(format!(
-                "the master face with corners {missing:?} is not a free element face of the mesh"
-            )));
-        }
+    let found: HashSet<Vec<u32>> = faces.iter().map(|face| sorted_key(&face.corners)).collect();
+    if let Some(missing) = wanted.iter().find(|key| !found.contains(*key)) {
+        return Err(tie_error(format!(
+            "the master face with corners {missing:?} is not a free element face of the mesh"
+        )));
     }
     let mut faces_of = vec![Vec::new(); mesh.node_count()];
     for (index, face) in faces.iter().enumerate() {

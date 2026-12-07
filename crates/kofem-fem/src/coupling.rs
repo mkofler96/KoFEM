@@ -26,9 +26,8 @@
 //! * Shell footprint: a solid node on the footprint of a shell edge follows
 //!   that edge with Kirchhoff section kinematics, `u = Σ Nᵢ (uᵢ + θᵢ × r)`.
 //! * Tie: a solid node follows the surface it is tied to,
-//!   `u = Σ wᵢ uᵢ + Θ × g` with Σ wᵢ = 1, in its translations: the surface's
-//!   motion at the node's projection, carried across the gap g by the
-//!   surface's rotation Θ (see [`crate::tie`]).
+//!   `u = Σ wᵢ uᵢ + Θ × g` with Σ wᵢ = 1, in its translations (see
+//!   [`CouplingKind::Tie`] and [`crate::tie`]).
 
 use crate::count::{count_as_f64, index_as_u32};
 use crate::extremum::largest;

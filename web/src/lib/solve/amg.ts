@@ -42,7 +42,7 @@ import type {
   SolveRun,
   Ties,
 } from "../../wasm/fem/kofem_wasm.js";
-import type { TieConstraint } from "../tieConstraints.js";
+import type { ConstraintTies } from "../tieConstraints.js";
 import type { ContactDefinition, ContactResult } from "../contact.js";
 import type { SolveRoute } from "./route.js";
 import {
@@ -317,12 +317,9 @@ export interface AmgSolidModel {
   surfaceLoads?: SurfaceLoad[];
   // A temperature change over the model; absent or null: none.
   temperature?: TemperatureLoad | null;
-  // The constraint-tie equations of the model's "mpc" connections
-  // (weldTies), in original node ids; absent or empty when it has none.
-  constraintTies?: TieConstraint[];
-  // Their master faces as corner node ids (weldTies' constraintMasterFaces);
-  // required with constraint ties.
-  constraintMasterFaces?: number[][];
+  // The constraint ties of the model's "mpc" connections and their master
+  // faces (weldTies), in original node ids; absent when it has none.
+  constraintTies?: ConstraintTies;
   // Frictionless contacts; absent or empty when it has none.
   contacts?: ContactDefinition[];
   // Large deformation; absent or null: the linear solve.
@@ -404,7 +401,9 @@ export async function solveSolidInRust(
     if (largeDeformation !== null) {
       const unsupported = [
         ...((model.contacts ?? []).length > 0 ? ["contact"] : []),
-        ...((model.constraintTies ?? []).length > 0 ? ["constraint ties"] : []),
+        ...((model.constraintTies?.ties ?? []).length > 0
+          ? ["constraint ties"]
+          : []),
         ...(model.temperature ? ["a temperature change"] : []),
       ];
       if (unsupported.length > 0)
@@ -457,7 +456,7 @@ export async function solveSolidInRust(
       (nodeId) => refVid(nodeId, "support reaction"),
     );
 
-    const constraintTies = model.constraintTies ?? [];
+    const constraintTies = model.constraintTies;
     // One triple per node: the vertices first, then any edge nodes.
     const readSolution = (solution: ElasticSolution) => {
       const nodal = solution.displacements;
@@ -513,11 +512,11 @@ export async function solveSolidInRust(
         readSolution,
       );
     const start =
-      constraintTies.length === 0
+      constraintTies === undefined || constraintTies.ties.length === 0
         ? (options: SolveOptions) =>
             elastic.startSolve(fixedDofs, fixedValues, forces, options)
         : (options: SolveOptions) => {
-            const ties = rustTies(fem, model, refVid);
+            const ties = rustTies(fem, constraintTies, refVid);
             try {
               const run = elastic.startTiedSolve(
                 ties,
@@ -553,21 +552,13 @@ export async function solveSolidInRust(
   }
 }
 
-// The model's constraint ties for the Rust solve (rustTieTables): their
-// equations and the master faces a tie across a gap measures the master's
-// rotation on.
+// The model's constraint ties for the Rust solve (rustTieTables).
 function rustTies(
   fem: SolidFemModule,
-  model: AmgSolidModel,
+  constraintTies: ConstraintTies,
   refVid: VertexIndexer,
 ): Ties {
-  const constraintTies = model.constraintTies ?? [];
-  const masterFaces = model.constraintMasterFaces;
-  if (constraintTies.length > 0 && masterFaces === undefined)
-    throw new Error(
-      "The constraint ties came without their master faces (weldTies' constraintMasterFaces)",
-    );
-  const tables = rustTieTables(constraintTies, masterFaces ?? [], refVid);
+  const tables = rustTieTables(constraintTies, refVid);
   return new fem.Ties(
     tables.slaves,
     tables.offsets,
@@ -599,7 +590,12 @@ async function solveWithContact<T>(
   log: (line: string) => void,
   read: (solution: ElasticSolution) => T,
 ): Promise<T & { contact: ContactResult }> {
-  const ties = rustTies(fem, model, refVid);
+  const ties = rustTies(
+    fem,
+    // eslint-disable-next-line kofem/no-silent-fallback -- optional by design: a contact model without constraint ties eliminates none
+    model.constraintTies ?? { ties: [], masterFaces: [] },
+    refVid,
+  );
   const pairs = contactPairs(fem, contacts, refVid);
   const options = new fem.SolveOptions(
     RELATIVE_TOLERANCE,

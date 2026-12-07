@@ -18,7 +18,7 @@ import {
 } from "../tie.js";
 import {
   tieConstraints,
-  type TieConstraint,
+  type ConstraintTies,
   type TieWeighting,
 } from "../tieConstraints.js";
 import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
@@ -27,13 +27,11 @@ import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
 // slaves[k] follows masters[offsets[k]..offsets[k+1]) with the matching
 // weights, as part of interface interfaces[k] — one per tie connection, so a
 // quadratic tie extends only over its own connection's edges and faces. The
-// master surfaces follow as faces, masterFaceSizes[f] corners each in
-// masterFaceCorners: across a gap a tied node also follows the master
-// surface's rotation, measured on them (KOF-556). A master that a node-merge
-// tie welded away resolves to its representative through `refVid`.
+// master faces follow, masterFaceSizes[f] corners each in masterFaceCorners
+// (see CouplingKind::Tie in crates/kofem-fem/src/coupling.rs). A master that a
+// node-merge tie welded away resolves to its representative through `refVid`.
 export function rustTieTables(
-  constraints: TieConstraint[],
-  masterFaces: number[][],
+  { ties: constraints, masterFaces }: ConstraintTies,
   refVid: VertexIndexer,
 ): {
   slaves: Uint32Array;
@@ -82,9 +80,7 @@ export function rustTieTables(
 // both, and the equations of the constraint ties (#357), which move nothing.
 export interface TiedSolidModel {
   tie: TieResult;
-  constraints: TieConstraint[];
-  // The constraint ties' master faces, as corner node ids (rustTieTables).
-  constraintMasterFaces: number[][];
+  constraintTies: ConstraintTies;
   solveNodes: Node[];
   tiedElements: Element[];
   vid: VertexIndexer;
@@ -170,8 +166,10 @@ export function weldTies(
     vid(tiedId(tie.repOf, nodeId), context);
   return {
     tie,
-    constraints: constrained.constraints,
-    constraintMasterFaces: constrained.masterFaces,
+    constraintTies: {
+      ties: constrained.constraints,
+      masterFaces: constrained.masterFaces,
+    },
     solveNodes,
     tiedElements,
     vid,

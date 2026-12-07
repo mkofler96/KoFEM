@@ -236,7 +236,69 @@ const properties = [
   { id: 2, materialId: 1 },
 ];
 
-// The solver worker's handleSolidSolve on its Rust path. `drive` pulls box
+// Where a constraint tie puts its node on linear elements (CouplingKind::Tie
+// in crates/kofem-fem/src/coupling.rs): Σ wᵢ uᵢ + Θ × g, with g the node's
+// offset from Σ wᵢ xᵢ and Θ the least-squares rotation, about their centroid
+// and equally weighted, of its masters and the other corners of the master
+// faces at them (H Θ = Σ dᵢ × uᵢ, H = Σ |dᵢ|² I − dᵢ dᵢᵀ).
+function carriedAcross(constraint, masterFaces, position, moved) {
+  const cross = (a, b) => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+  const patch = [...constraint.masterIds];
+  for (const face of masterFaces)
+    if (face.some((id) => constraint.masterIds.includes(id)))
+      for (const id of face)
+        if (id !== constraint.slaveId && !patch.includes(id)) patch.push(id);
+  const followed = [0, 0, 0];
+  const projection = [0, 0, 0];
+  constraint.masterIds.forEach((id, k) => {
+    for (let c = 0; c < 3; c++) {
+      followed[c] += constraint.weights[k] * moved(id)[c];
+      projection[c] += constraint.weights[k] * position(id)[c];
+    }
+  });
+  const slave = position(constraint.slaveId);
+  const gap = [0, 1, 2].map((c) => slave[c] - projection[c]);
+  const centroid = [0, 1, 2].map(
+    (c) => patch.reduce((sum, id) => sum + position(id)[c], 0) / patch.length,
+  );
+  const inertia = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+  const moment = [0, 0, 0];
+  for (const id of patch) {
+    const offset = [0, 1, 2].map((c) => position(id)[c] - centroid[c]);
+    const squared = offset[0] ** 2 + offset[1] ** 2 + offset[2] ** 2;
+    for (let r = 0; r < 3; r++)
+      for (let c = 0; c < 3; c++)
+        inertia[r][c] += (r === c ? squared : 0) - offset[r] * offset[c];
+    const turn = cross(offset, moved(id));
+    for (let c = 0; c < 3; c++) moment[c] += turn[c];
+  }
+  // Cramer's rule on the 3 × 3 system.
+  const det = (m) =>
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+    m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+    m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const whole = det(inertia);
+  const spin = [0, 1, 2].map(
+    (column) =>
+      det(
+        inertia.map((row, r) =>
+          row.map((v, c) => (c === column ? moment[r] : v)),
+        ),
+      ) / whole,
+  );
+  const turned = cross(spin, gap);
+  return [0, 1, 2].map((c) => followed[c] + turned[c]);
+}
+
+// The solver worker's handleSolidSolve on its Rust path.// The solver worker's handleSolidSolve on its Rust path. `drive` pulls box
 // B's far face: "force" by point loads (meaningful on linear elements, where
 // vertex loads are a fair traction), "displacement" by prescribing ux there.
 async function solve(
@@ -258,7 +320,7 @@ async function solve(
   const constraints = [];
   for (const id of onPlane(nodes, 0))
     for (let dof = 0; dof < 3; dof++) constraints.push({ nodeId: id, dof });
-  const fixedSlave = fixSlave ? model.constraints[0].slaveId : null;
+  const fixedSlave = fixSlave ? model.constraintTies.ties[0].slaveId : null;
   if (fixedSlave !== null)
     for (let dof = 0; dof < 3; dof++)
       constraints.push({ nodeId: fixedSlave, dof });
@@ -284,8 +346,7 @@ async function solve(
       properties,
       constraints,
       loads,
-      constraintTies: model.constraints,
-      constraintMasterFaces: model.constraintMasterFaces,
+      constraintTies: model.constraintTies,
     },
     order,
     method,
@@ -298,32 +359,37 @@ async function solve(
   const disp = expandTiedDisplacements(nodes, model, result.displacements);
   const indexOf = new Map(nodes.map((node, i) => [node.id, i]));
   const ux = (id) => disp[3 * indexOf.get(id)];
-  // What a tied node must equal on linear elements: the weighted displacement
-  // of its masters, in x, along the gap. Across it (y, z) the node also
-  // follows the master's rotation times the gap (KOF-556), which
-  // crates/kofem-fem/tests/tie.rs checks. A quadratic face needs its edge
-  // values, which the result does not carry, so order 2 is checked by the
-  // position of the tie alone.
+  // What a tied node must equal on linear elements: the master field at its
+  // projection carried across the gap (carriedAcross). A quadratic face needs
+  // its edge values, which the result does not carry, so order 2 is checked
+  // by the position of the tie alone.
   let worst = 0;
-  if (order === 1)
-    for (const constraint of model.constraints) {
+  if (order === 1) {
+    const position = (id) => {
+      const node = nodes[indexOf.get(id)];
+      return [node.x, node.y, node.z];
+    };
+    const moved = (id) => {
+      const at = 3 * indexOf.get(id);
+      return [disp[at], disp[at + 1], disp[at + 2]];
+    };
+    for (const constraint of model.constraintTies.ties) {
       if (constraint.slaveId === fixedSlave) continue;
-      for (const c of [0]) {
-        const followed = constraint.masterIds.reduce(
-          (sum, id, k) =>
-            sum + constraint.weights[k] * disp[3 * indexOf.get(id) + c],
-          0,
-        );
-        worst = Math.max(
-          worst,
-          Math.abs(disp[3 * indexOf.get(constraint.slaveId) + c] - followed),
-        );
-      }
+      const expected = carriedAcross(
+        constraint,
+        model.constraintTies.masterFaces,
+        position,
+        moved,
+      );
+      const actual = moved(constraint.slaveId);
+      for (let c = 0; c < 3; c++)
+        worst = Math.max(worst, Math.abs(actual[c] - expected[c]));
     }
+  }
   const endUx = endIds.reduce((sum, id) => sum + ux(id), 0) / endIds.length;
   const tieUx =
-    model.constraints.reduce((sum, c) => sum + ux(c.slaveId), 0) /
-    Math.max(1, model.constraints.length);
+    model.constraintTies.ties.reduce((sum, c) => sum + ux(c.slaveId), 0) /
+    Math.max(1, model.constraintTies.ties.length);
   return {
     model,
     nodes,
@@ -426,8 +492,7 @@ describe("the patch test across a non-matching mortar tie", () => {
           constraints,
           loads: [],
           surfaceLoads: [{ type: "traction", force: [STRESS, 0, 0], faces }],
-          constraintTies: model.constraints,
-          constraintMasterFaces: model.constraintMasterFaces,
+          constraintTies: model.constraintTies,
         },
         1,
         "amg",
