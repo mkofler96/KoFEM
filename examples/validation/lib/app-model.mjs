@@ -187,14 +187,20 @@ export function buildAnalysisSetup(build, title) {
     bcGroups: build.bcGroups,
     loadGroups: build.loadGroups,
     tieGroups: build.tieGroups,
-    contactGroups: build.contactGroups,
     couplingGroups: [],
     temperature: build.temperature,
     nextBcGroupId: build.bcGroups.length + 1,
     nextLoadGroupId: build.loadGroups.length + 1,
     nextTieGroupId: build.tieGroups.length + 1,
-    nextContactGroupId: build.contactGroups.length + 1,
     nextCouplingGroupId: 1,
+    // Contacts (KOF-485), only with some, as the app writes them
+    // (serializeAnalysis).
+    ...(build.contactGroups.length > 0
+      ? {
+          contactGroups: build.contactGroups,
+          nextContactGroupId: build.contactGroups.length + 1,
+        }
+      : {}),
     nextFaceEntryId: build.nextFaceEntryId,
     nextMatId: build.materials.length + 1,
     stepSurface: build.stepSurface,
