@@ -1130,7 +1130,7 @@ fn a_tie_across_a_gap_passes_no_moment_the_loads_do_not_apply() {
         let mut internal = vec![0.0; mesh.dof_count()];
         stiffness.mul_vec(&solution.displacements, &mut internal);
         let (mut force, mut moment) = ([0.0; 3], [0.0; 3]);
-        let mut add = |point: [f64; 3], load: [f64; 3]| {
+        let mut accumulate = |point: [f64; 3], load: [f64; 3]| {
             for axis in 0..3 {
                 force[axis] += load[axis];
             }
@@ -1146,10 +1146,10 @@ fn a_tie_across_a_gap_passes_no_moment_the_loads_do_not_apply() {
         for node in (0..points.len()).filter(|&node| points[node][0].abs() < 1e-9) {
             let reaction: [f64; 3] =
                 std::array::from_fn(|axis| internal[3 * node + axis] - forces[3 * node + axis]);
-            add(points[node], reaction);
+            accumulate(points[node], reaction);
         }
         for &node in &loaded {
-            add(
+            accumulate(
                 points[node],
                 std::array::from_fn(|axis| forces[3 * node + axis]),
             );
