@@ -216,6 +216,8 @@ pub(crate) struct Surface {
     faces: Vec<SurfaceFace>,
     /// The faces around each node, sorted.
     node_faces: BTreeMap<usize, Vec<usize>>,
+    /// Each face corner's undeformed position.
+    positions: BTreeMap<usize, [f64; 3]>,
     tolerance: f64,
     largest: f64,
 }
@@ -267,15 +269,18 @@ impl Surface {
             })
             .collect();
         let mut node_faces: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        let mut positions = BTreeMap::new();
         for (index, face) in faces.iter().enumerate() {
-            for &node in &face.face.nodes {
+            for (&node, &point) in face.face.nodes.iter().zip(&face.face.points) {
                 node_faces.entry(node).or_default().push(index);
+                positions.insert(node, point);
             }
         }
         let largest = faces.iter().map(|face| face.size).fold(0.0, f64::max);
         Self {
             faces,
             node_faces,
+            positions,
             tolerance: TOLERANCE * model_size(mesh.vertices()),
             largest,
         }
@@ -410,15 +415,10 @@ impl Surface {
         Ok(pairs)
     }
 
+    /// Where `node`, a corner of a surface face, is on the undeformed
+    /// surface.
     fn start_of(&self, node: usize) -> [f64; 3] {
-        let faces = self.faces_of(node);
-        let face = &self.faces[faces[0]].face;
-        let position = face
-            .nodes
-            .iter()
-            .position(|&each| each == node)
-            .unwrap_or_default();
-        face.points[position]
+        self.positions[&node]
     }
 
     /// The nodes in the surface neighbourhood of `node`: within
