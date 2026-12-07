@@ -1,7 +1,7 @@
 {
   "generated": "2026-12-07",
   "engine": "engine-e7febb4548e8",
-  "fem": "fem-c55a82045670",
+  "fem": "fem-0f2a856ff85e",
   "cases": [
     {
       "id": "axial-bar",
@@ -771,8 +771,8 @@
       "reference": 100,
       "referenceLabel": "σ (uniform)",
       "tolPct": 0.01,
-      "fe": 100.00000778945648,
-      "errPct": 0.000007789456475393308,
+      "fe": 100.00000799385711,
+      "errPct": 0.00000799385711047762,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -835,7 +835,7 @@
         "field": "displacement",
         "unit": "mm",
         "min": 0,
-        "max": 0.0482998947694634,
+        "max": 0.04829989477493021,
         "deform": 200,
         "width": 1200,
         "height": 733
@@ -849,8 +849,8 @@
       "reference": 0.04591849751141781,
       "referenceLabel": "u(a), Lamé rings tied at r = c",
       "tolPct": 1,
-      "fe": 0.0456197106344201,
-      "errPct": -0.6506895765119891,
+      "fe": 0.04562142662428728,
+      "errPct": -0.6469525425056958,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -922,8 +922,8 @@
       "figure": {
         "field": "displacement",
         "unit": "mm",
-        "min": 0.02935666397770141,
-        "max": 0.04588769951299779,
+        "min": 0.02935806818936697,
+        "max": 0.04588673682368006,
         "deform": 200,
         "width": 1200,
         "height": 900
@@ -937,8 +937,8 @@
       "reference": -1.9133447619047619,
       "referenceLabel": "−P/(3·E·I)·((L+g)³ − (L/2+g)³ + (L/2)³)",
       "tolPct": 1,
-      "fe": -1.9045491375412948,
-      "errPct": -0.4596988759470022,
+      "fe": -1.9130671444760123,
+      "errPct": -0.014509535044440794,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -993,16 +993,16 @@
       "readout": {
         "field": "Uy",
         "stat": "Min",
-        "value": "-1.905e+0 mm"
+        "value": "-1.913e+0 mm"
       },
       "figure": {
         "field": "displacement",
         "unit": "mm",
         "min": 0,
-        "max": 1.9099744511852916,
+        "max": 1.9184899659454167,
         "deform": 50,
         "width": 1200,
-        "height": 523
+        "height": 524
       }
     },
     {

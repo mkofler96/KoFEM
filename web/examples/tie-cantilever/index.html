@@ -1000,12 +1000,12 @@
         tied across a gap.</p>
       </div>
       
-      <figure class="result result-viewer" data-viewer="/examples/tie-cantilever.result.json" data-aspect="1200 / 523">
+      <figure class="result result-viewer" data-viewer="/examples/tie-cantilever.result.json" data-aspect="1200 / 524">
         <div class="viewer-stage">
-          <img src="/examples/tie-cantilever.png" width="1200" height="523" alt="Tied cantilever beam: displacement magnitude |u| on the deformed shape, displacements drawn 50 times enlarged" />
+          <img src="/examples/tie-cantilever.png" width="1200" height="524" alt="Tied cantilever beam: displacement magnitude |u| on the deformed shape, displacements drawn 50 times enlarged" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">0.00&nbsp;mm</span><span class="bar" aria-hidden="true"></span><span data-legend="max">1.91&nbsp;mm</span></div>
+        <div class="colorbar"><span data-legend="min">0.00&nbsp;mm</span><span class="bar" aria-hidden="true"></span><span data-legend="max">1.92&nbsp;mm</span></div>
         <figcaption><span data-legend="name">Displacement magnitude |U|</span>, deformed shape, displacements drawn 50 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1022,8 +1022,8 @@
           <tbody>
             <tr>
               <td class="num">−1.9133&nbsp;mm</td>
-              <td class="num"><strong data-testid="fe-value">−1.9045&nbsp;mm</strong></td>
-              <td class="num">−0.46&nbsp;%<br /><span class="band pass">within ±1&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">−1.9131&nbsp;mm</strong></td>
+              <td class="num">−0.01&nbsp;%<br /><span class="band pass">within ±1&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1073,7 +1073,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 25 mm maximum element size: 3,036 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>5,692 nodes, 17,076 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-c55a82045670); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-0f2a856ff85e); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
         </table>
       </div>
         <p>The two halves are separate solids in one STEP file. Netgen meshes
@@ -1089,14 +1089,14 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>tip deflection δ</td></tr>
           <tr><th scope="row">Reference</th><td>−P/(3·E·I)·((L+g)³ − (L/2+g)³ + (L/2)³) = −1.9133&nbsp;mm <span class="meta">(Euler–Bernoulli beam theory)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>−1.9045&nbsp;mm</td></tr>
-          <tr><th scope="row">Difference</th><td>−0.46&nbsp;% <span class="band pass">within ±1&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>−1.9131&nbsp;mm</td></tr>
+          <tr><th scope="row">Difference</th><td>−0.01&nbsp;% <span class="band pass">within ±1&nbsp;%</span></td></tr>
         </table>
       </div>
 
       <h2 id="discussion">Discussion</h2>
         <p>KoFEM's tip deflection differs from the tied beam's by
-        −0.46&nbsp;%, within the ±1&nbsp;% band. The
+        −0.01&nbsp;%, within the ±1&nbsp;% band. The
         <a href="/examples/cantilever-beam/">uncut beam</a> on the same mesh
         reads slightly above Euler–Bernoulli, since the solid also deforms
         in shear; the tied beam reads slightly below, a little stiffer. That
@@ -1111,7 +1111,7 @@
         In the app: <a href="/app/?example=tie-cantilever" data-testid="reproduce-open">open the model</a>,
         then Studies → Static 1 → Run static solve, select the result plot and set Field to
         Uy. Under Min and max, the panel shows
-        <span class="readout" data-testid="app-readout" data-field="Uy" data-stat="Min Uy" data-value="-1.905e+0 mm">Min Uy -1.905e+0 mm</span>.
+        <span class="readout" data-testid="app-readout" data-field="Uy" data-stat="Min Uy" data-value="-1.913e+0 mm">Min Uy -1.913e+0 mm</span>.
       </p>
       <p>Or build it yourself, as this page's number was built:</p>
       <ol class="steps">
