@@ -46,7 +46,7 @@
               "https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-diagram.png",
               "https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-compliance-history.png"
             ],
-            "dateModified": "2026-12-06",
+            "dateModified": "2026-12-07",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -1002,11 +1002,10 @@
       
       <figure class="result result-viewer" data-viewer="/examples/mbb-beam-topopt.result.json" data-aspect="1200 / 384">
         <div class="viewer-stage">
-          <img src="/examples/mbb-beam-topopt.png" width="1200" height="384" alt="MBB beam, topology optimization: element density on the undeformed shape" />
+          <img src="/examples/mbb-beam-topopt.png" width="1200" height="384" alt="MBB beam, topology optimization: the optimized design, its smooth boundary at density 0.5" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">0.502</span><span class="bar" aria-hidden="true"></span><span data-legend="max">1.00</span></div>
-        <figcaption><span data-legend="name">Element density</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
+        <figcaption>Smooth boundary (isosurface) at density 0.5, as the app draws the optimized design. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
       <p class="actions"><a class="button" href="/app/?example=mbb-beam-topopt" data-testid="open-in-app">Open in KoFEM</a><span class="meta">Opens the model in the app, ready to optimize.</span></p>
@@ -1059,15 +1058,15 @@
       
       <div class="table-wrap">
         <table class="spec">
-          <tr><th scope="row">Mesh</th><td>Netgen, 5 mm maximum element size: 7,887 linear 4-node tetrahedra (P1)</td></tr>
-          <tr><th scope="row">Unknowns</th><td>2,225 nodes, 6,675 degrees of freedom</td></tr>
+          <tr><th scope="row">Mesh</th><td>Netgen, 2.5 mm maximum element size: 71,204 linear 4-node tetrahedra (P1)</td></tr>
+          <tr><th scope="row">Unknowns</th><td>15,522 nodes, 46,566 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's topology optimizer (SIMP with MMA, KoFEM's Rust module, build fem-89dd4e76c970); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's topology optimizer (SIMP with MMA, KoFEM's Rust module, build fem-0f2a856ff85e); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
         </table>
       </div>
         <p>The block is a STEP file, cut with the app's split tool so that
         the two supports and the load each sit on their own CAD face. Netgen
-        meshes it at 5&nbsp;mm. The whole beam is
+        meshes it at 2.5&nbsp;mm. The whole beam is
         modelled rather than the symmetric half. The optimizer stops when no
         density changes by more than 0.01 between
         iterations, or after 200. The figure shows
@@ -1076,10 +1075,10 @@
       <h2 id="results">Results</h2>
       <div class="table-wrap">
         <table class="spec">
-          <tr><th scope="row">Iterations</th><td>104, converged (largest density change 9.6389&thinsp;×&thinsp;10<sup>−3</sup>)</td></tr>
-          <tr><th scope="row">Compliance</th><td>192.55&nbsp;N·mm at the start, <strong>47.450&nbsp;N·mm</strong> at the end</td></tr>
+          <tr><th scope="row">Iterations</th><td>93, converged (largest density change 9.9425&thinsp;×&thinsp;10<sup>−3</sup>)</td></tr>
+          <tr><th scope="row">Compliance</th><td>199.50&nbsp;N·mm at the start, <strong>51.662&nbsp;N·mm</strong> at the end</td></tr>
           <tr><th scope="row">Volume</th><td>0.500 of the block (target 0.5)</td></tr>
-          <tr><th scope="row">Elements</th><td>1,814 solid (ρ &gt; 0.9), 1,925 void (ρ &lt; 0.1)</td></tr>
+          <tr><th scope="row">Elements</th><td>16,636 solid (ρ &gt; 0.9), 15,452 void (ρ &lt; 0.1)</td></tr>
         </table>
       </div>
       <figure class="chart">
@@ -1088,7 +1087,7 @@
       </figure>
 
       <h2 id="discussion">Discussion</h2>
-        <p>The compliance falls by 75&nbsp;% from the
+        <p>The compliance falls by 74&nbsp;% from the
         uniform start, most of it in the first iterations, while the volume
         stays at the target. The layout is the one in the literature: a
         chord along the top, a tie along the bottom and diagonals between
@@ -1111,7 +1110,7 @@
         <li>Split the face through (150, 0, 5) with the plane x = 295 mm.</li>
         <li>Split the face through (100, 50, 5) with the plane x = 145 mm.</li>
         <li>Split the face through (200, 50, 5) with the plane x = 155 mm.</li>
-        <li>Mesh with a 5 mm maximum element size, linear elements.</li>
+        <li>Mesh with a 2.5 mm maximum element size, linear elements.</li>
         <li>Material Steel: E = 210000 MPa, ν = 0.3.</li>
         <li>Support “Pin”: Ux, Uy, Uz = 0 on the face through (2.5, 0, 5).</li>
         <li>Support “Roller”: Uy = 0 on the face through (297.5, 0, 5).</li>
