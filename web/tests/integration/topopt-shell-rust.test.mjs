@@ -197,6 +197,7 @@ function wallOnBlock() {
       solid: { young_modulus: 210000, poisson_ratio: 0.3 },
       shell: { young_modulus: 70000, poisson_ratio: 0.33 },
     }),
+    elementOrder: 1,
   };
 }
 

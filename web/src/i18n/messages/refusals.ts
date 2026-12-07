@@ -210,6 +210,20 @@ export const refusalMessages = defineMessages({
     pt: (order: number) =>
       `Modelos com vigas são resolvidos com elementos sólidos lineares ou quadráticos, mas a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear ou Quadrática no painel Malha.`,
   },
+  beamEndAndSolidFaces: {
+    en: (load: string, solidFaces: number) =>
+      `${load} acts on a beam end face and on ${solidFaces} solid face(s). On quadratic elements the two take their load separately: put the beam end face in a load of its own.`,
+    de: (load: string, solidFaces: number) =>
+      `${load} wirkt auf eine Balken-Endfläche und auf ${solidFaces} Volumenfläche(n). Bei quadratischen Elementen nehmen beide ihre Last getrennt auf: Legen Sie die Balken-Endfläche in eine eigene Last.`,
+    fr: (load: string, solidFaces: number) =>
+      `${load} agit sur une face d'extrémité de poutre et sur ${solidFaces} face(s) volumique(s). Avec des éléments quadratiques, les deux reçoivent leur charge séparément : placez la face d'extrémité de poutre dans une charge à part.`,
+    it: (load: string, solidFaces: number) =>
+      `${load} agisce su una faccia d'estremità di trave e su ${solidFaces} facce solide. Con elementi quadratici le due ricevono il carico separatamente: metti la faccia d'estremità della trave in un carico a sé.`,
+    es: (load: string, solidFaces: number) =>
+      `${load} actúa sobre una cara extrema de viga y sobre ${solidFaces} cara(s) sólida(s). Con elementos cuadráticos ambas reciben su carga por separado: pon la cara extrema de la viga en una carga propia.`,
+    pt: (load: string, solidFaces: number) =>
+      `${load} atua sobre uma face de extremidade de viga e sobre ${solidFaces} face(s) sólida(s). Com elementos quadráticos as duas recebem a carga separadamente: coloque a face de extremidade da viga numa carga própria.`,
+  },
   topOptBeams: {
     en: "Topology optimization does not support beam elements yet. Make the beam regions solid to optimize.",
     de: "Die Topologieoptimierung unterstützt noch keine Balkenelemente. Machen Sie die Balkenbereiche zu Volumen, um zu optimieren.",

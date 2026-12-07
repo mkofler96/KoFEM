@@ -6,9 +6,9 @@
 // beams over one node pool, joined by the coupling set the shell idealisation,
 // the beam joints and the user's surface-to-point couplings produce. It reads
 // the arguments { mesh, coupling, bcs, matJson, elementOrder } built by
-// buildCoupledEngineInputs or prepareAutoCoupledSolve. The tests compare its results with the stored
-// results of the same arguments (web/tests/fixtures/engine-solves,
-// coupled-rust.test.mjs).
+// buildCoupledEngineInputs or prepareAutoCoupledSolve. The tests compare its
+// results with the stored results of the same arguments
+// (web/tests/fixtures/engine-solves, coupled-rust.test.mjs).
 //
 // Arguments:
 //   mesh      { vertices, tets, triangles, thicknesses?, attributes?,
@@ -22,12 +22,7 @@
 //               load_vals } — DOF = 6·pool node + component (u, v, w, θx, θy, θz)
 //   matJson   { solid, shell }: each one { young_modulus, poisson_ratio }
 //             or an ARRAY of them selected by the matching attributes
-//   elementOrder  1 (linear) or 2 (quadratic tets, KOF-553). Rust adds one
-//             node per tet edge after the vertices and brings it along with
-//             the supports and couplings, which name vertices. At order 2 the
-//             forces are `pointLoads` and the `poolSurfaceLoads` Rust
-//             integrates over the 6-node faces, in place of `bcs`' loads,
-//             which lump surface loads onto the corners.
+//   elementOrder  1 (linear) or 2 (quadratic tets, KOF-553; see MixedOrder)
 
 import type { ElementStress } from "../stressFields.js";
 import type { SurfaceLoad } from "../../workers/solverTypes.js";
@@ -42,7 +37,7 @@ import {
   type SupportOwners,
 } from "./reactions.js";
 import { release } from "./rustFailure.js";
-import { surfaceLoadValues } from "./amg.js";
+import { surfaceLoadValues } from "./surfaceLoadValues.js";
 
 // The stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10, as for the pure-shell solve
 // (shellRust.ts).
@@ -63,7 +58,20 @@ export interface MixedFemModule {
   Couplings: typeof Couplings;
 }
 
-export interface CoupledEngineArgs {
+// The tetrahedra's order. At order 2 Rust adds one node per tet edge and
+// brings it along with the supports and couplings, which name vertices; the
+// forces are then `pointLoads` and the `poolSurfaceLoads` Rust integrates over
+// the 6-node faces, in place of `bcs`' loads, which lump surface loads onto
+// the corners.
+export type MixedOrder =
+  | { elementOrder: 1 }
+  | {
+      elementOrder: 2;
+      pointLoads: Pick<EngineCoupledBcs, "load_dofs" | "load_vals">;
+      poolSurfaceLoads: SurfaceLoad[];
+    };
+
+export type CoupledEngineArgs = MixedOrder & {
   mesh: {
     vertices: Float64Array;
     tets: Int32Array;
@@ -76,11 +84,7 @@ export interface CoupledEngineArgs {
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
   matJson: string;
-  elementOrder: number;
-  // The loads at order 2 (see the header); a linear model may omit them.
-  pointLoads?: Pick<EngineCoupledBcs, "load_dofs" | "load_vals">;
-  poolSurfaceLoads?: SurfaceLoad[];
-}
+};
 
 export interface CoupledSolveResult {
   // Three translations per pool node.
@@ -220,24 +224,6 @@ function readBcs(
   return { fixedDofs, fixedValues, forces };
 }
 
-function requirePointLoads(
-  args: CoupledEngineArgs,
-): Pick<EngineCoupledBcs, "load_dofs" | "load_vals"> {
-  if (args.pointLoads === undefined)
-    throw new Error(
-      "coupled: a quadratic model needs its point loads apart from its surface loads (pointLoads)",
-    );
-  return args.pointLoads;
-}
-
-function requirePoolSurfaceLoads(args: CoupledEngineArgs): SurfaceLoad[] {
-  if (args.poolSurfaceLoads === undefined)
-    throw new Error(
-      "coupled: a quadratic model needs its surface loads over pool faces (poolSurfaceLoads)",
-    );
-  return args.poolSurfaceLoads;
-}
-
 // One surface load on solid faces, integrated by Rust over the faces of the
 // quadratic tets into `forces` (6 per node).
 function addSolidSurfaceLoad(
@@ -323,10 +309,6 @@ export function createMixedModel(
       `coupled: ${thicknessCount} mesh.thicknesses for ${triangleCount} shell triangles — ` +
         "every shell facet needs its thickness",
     );
-  if (args.elementOrder !== 1 && args.elementOrder !== 2)
-    throw new Error(
-      `coupled: element order ${String(args.elementOrder)} — expected 1 (linear) or 2 (quadratic)`,
-    );
   if (coupling.offsets.length !== coupling.ref.length + 1)
     throw new Error(
       `coupled: ${coupling.ref.length} couplings need ${coupling.ref.length + 1} offsets, ` +
@@ -361,11 +343,11 @@ export function createMixedModel(
       );
     const { fixedDofs, fixedValues, forces } = readBcs(
       bcs,
-      args.elementOrder === 1 ? bcs : requirePointLoads(args),
+      args.elementOrder === 1 ? bcs : args.pointLoads,
       model.dofCount,
     );
     if (args.elementOrder === 2)
-      requirePoolSurfaceLoads(args).forEach((surfaceLoad, index) =>
+      args.poolSurfaceLoads.forEach((surfaceLoad, index) =>
         addSolidSurfaceLoad(model, forces, surfaceLoad, index),
       );
     const couplings = new fem.Couplings(

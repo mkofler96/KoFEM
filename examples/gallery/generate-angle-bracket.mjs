@@ -87,8 +87,6 @@ if (beamShift > 0.02)
   throw new Error(
     `${ID}: the beam-arms top displacement ${beams.displacement} mm is ${(beamShift * 100).toFixed(2)} % from fillet-refinement's ${refined.displacement} mm, more than 2 %`,
   );
-// With far fewer elements, and the corner's quadratic tetrahedra resolve the
-// fillet's peak as the refined mesh does.
 if (beams.elements >= refined.elements / 2)
   throw new Error(
     `${ID}: beam-arms has ${beams.elements} elements, not far fewer than fillet-refinement's ${refined.elements}`,

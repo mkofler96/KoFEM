@@ -146,6 +146,29 @@ export function beamOrderRefusal(elementOrder: number): string | null {
   return tr(refusalMessages).beamOrder(elementOrder);
 }
 
+// A beam end face is one node, the beam's end node, which takes its load
+// whole at every order; a solid face's load reaches a quadratic face's edge
+// nodes only through Rust's integration over the 6-node face. One load over
+// both has no such split at order 2 (a total force would be spread over each
+// kind's area alone), so it is refused there.
+export function beamEndLoadRefusal(
+  surfaceLoads: readonly SurfaceLoad[] | undefined,
+  elementOrder: number,
+): string | null {
+  if (elementOrder === 1) return null;
+  const text = tr(refusalMessages);
+  for (const [index, load] of (surfaceLoads ?? []).entries()) {
+    const beamEnds = load.faces.filter((face) => face.length === 1).length;
+    if (beamEnds === 0 || beamEnds === load.faces.length) continue;
+    const name =
+      load.name !== undefined
+        ? text.namedLoad(load.name)
+        : text.numberedLoad(index + 1);
+    return text.beamEndAndSolidFaces(name, load.faces.length - beamEnds);
+  }
+  return null;
+}
+
 // A coupling is an RBE2/RBE3 constraint, and only the coupled assembler applies
 // one — the pure Kirchhoff shell solver has no couplings, and the coupled
 // assembler needs a solid domain to assemble. An all-shell model therefore

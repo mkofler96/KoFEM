@@ -532,7 +532,7 @@ export interface AutoCoupledSolve {
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
   matJson: string;
-  elementOrder: number;
+  elementOrder: typeof SHELL_MODEL_ORDER;
   // The body (property id) of each pool tet and shell facet, and the pool
   // nodes that carry rotations (shell nodes, reference points): what the
   // rigid-body check reads (lib/solve/rigidBody.ts).

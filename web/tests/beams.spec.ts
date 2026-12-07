@@ -102,8 +102,6 @@ test("the angle bracket with both arms as beams moves its top as the all-solid b
   );
 });
 
-// Beams join quadratic tetrahedra too (KOF-553): the worker builds the Rust
-// mixed model at the mesh's element order.
 test("the angle bracket with beam arms and a quadratic corner moves its top as the all-solid bracket does @pipeline", async ({
   page,
 }) => {

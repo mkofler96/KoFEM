@@ -17,6 +17,7 @@ import { amgUnavailableReason } from "./amg.js";
 import {
   contactRefusal,
   largeDeformationRefusal,
+  beamEndLoadRefusal,
   beamOrderRefusal,
   shellCouplingRefusal,
   solidModelRefusal,
@@ -204,6 +205,8 @@ function routeBeams(
     throw new Error(text.beamOnly);
   const orderRefusal = beamOrderRefusal(elementOrder);
   if (orderRefusal !== null) throw new Error(orderRefusal);
+  const loadRefusal = beamEndLoadRefusal(payload.surfaceLoads, elementOrder);
+  if (loadRefusal !== null) throw new Error(loadRefusal);
   return { path: "coupled" };
 }
 

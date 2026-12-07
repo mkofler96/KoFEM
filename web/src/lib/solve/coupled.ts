@@ -35,6 +35,7 @@ import { buildReferenceCouplings, referencePointIds } from "../coupling.js";
 import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
 import { supportOwners, type SupportOwners } from "./reactions.js";
 import { elementOrderOf } from "./messageDefaults.js";
+import { beamEndLoadRefusal } from "./refusals.js";
 import {
   coupledFixedDofs,
   coupledLoads,
@@ -217,7 +218,7 @@ export interface CoupledEngineInputs {
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
   // The tetrahedra's order: 1 linear, 2 quadratic.
-  elementOrder: number;
+  elementOrder: 1 | 2;
   // The loads of `bcs` again, split for a solver that integrates surface loads
   // itself (the Rust solve of quadratic elements): the point loads, with
   // reference-point moments and the loads on beam end faces, as 6·pool+dof
@@ -392,7 +393,7 @@ export function buildCoupledEngineInputs(
     shellElements.map((element) => element.nodeIds),
     beamEndOf,
   );
-  const elementOrder = elementOrderOf(payload);
+  const elementOrder = tetOrder(elementOrderOf(payload));
   const { onBeamEnds, onSolidFaces } = splitBeamEndLoads(
     surfaceLoads,
     elementOrder,
@@ -459,31 +460,31 @@ export function buildCoupledEngineInputs(
   };
 }
 
-// The surface loads on beam end faces and those on solid faces. A beam end
-// face is one node, the beam's end node, which takes its load whole at every
-// element order; a solid face's load reaches a quadratic face's edge nodes,
-// which only Rust's integration over the 6-node face gives them. One load
-// over both has no such split at order 2 (a total force would be spread over
-// each kind's area alone), so it is refused there.
+// The order of a model's tetrahedra, as the coupled solve takes it.
+function tetOrder(order: number): 1 | 2 {
+  if (order === 1 || order === 2) return order;
+  throw new Error(
+    `mixed solve: element order ${order} — expected 1 (linear) or 2 (quadratic)`,
+  );
+}
+
+// The surface loads on beam end faces and those on solid faces, which a
+// quadratic solve applies apart (beamEndLoadRefusal). At order 1 every load
+// reaches the solve through `bcs` instead.
 function splitBeamEndLoads(
   surfaceLoads: SurfaceLoad[] | undefined,
   elementOrder: number,
 ): { onBeamEnds: SurfaceLoad[]; onSolidFaces: SurfaceLoad[] } {
+  const refusal = beamEndLoadRefusal(surfaceLoads, elementOrder);
+  if (refusal !== null) throw new Error(refusal);
   const onBeamEnds: SurfaceLoad[] = [];
   const onSolidFaces: SurfaceLoad[] = [];
-  (surfaceLoads ?? []).forEach((surfaceLoad, index) => {
+  for (const surfaceLoad of surfaceLoads ?? []) {
     const beamEnds = surfaceLoad.faces.filter((face) => face.length === 1);
     if (beamEnds.length === 0) onSolidFaces.push(surfaceLoad);
     else if (beamEnds.length === surfaceLoad.faces.length)
       onBeamEnds.push(surfaceLoad);
-    else if (elementOrder !== 1)
-      throw new Error(
-        `Surface load ${surfaceLoad.name ?? index + 1} acts on a beam end face and on ` +
-          `${surfaceLoad.faces.length - beamEnds.length} solid face(s). On quadratic ` +
-          "elements each kind takes its load separately: put the beam end face in a load of its own.",
-      );
-    // Lumped onto the corners with the rest of `bcs` at order 1.
-  });
+  }
   return { onBeamEnds, onSolidFaces };
 }
 

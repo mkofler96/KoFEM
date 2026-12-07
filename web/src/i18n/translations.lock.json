@@ -6047,6 +6047,14 @@
     "es": "883069080f66",
     "pt": "047922356c35"
   },
+  "refusals.ts:refusalMessages.beamEndAndSolidFaces": {
+    "en": "fcbda2384d74",
+    "de": "ed9b49b3a6a3",
+    "fr": "4ff197b1f1a8",
+    "it": "d7a4d9f91f5c",
+    "es": "1b1bc4eefda0",
+    "pt": "b593bedb31d0"
+  },
   "refusals.ts:refusalMessages.beamOnly": {
     "en": "1ffe5cf7ebb7",
     "de": "2aa7852cfb8d",
