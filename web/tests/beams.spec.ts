@@ -38,7 +38,7 @@ const recipe: Recipe = {
       { body: { at: [100, 7.5, MID_Z] }, kind: "solid" },
     ],
   },
-  // Beams join linear tetrahedra; the corner at 2 mm, the arms' axes at 5.
+  // The corner at 2 mm, the arms' axes at 5.
   mesh: {
     ...solid.mesh,
     order: 1,
@@ -100,6 +100,21 @@ test("the angle bracket with both arms as beams moves its top as the all-solid b
   await expect(page.getByTestId(/^mesh-beam-/).first()).toContainText(
     "17 beam elements",
   );
+});
+
+// Beams join quadratic tetrahedra too (KOF-553): the worker builds the Rust
+// mixed model at the mesh's element order.
+test("the angle bracket with beam arms and a quadratic corner moves its top as the all-solid bracket does @pipeline", async ({
+  page,
+}) => {
+  await buildByHand(page, { ...recipe, mesh: { ...recipe.mesh, order: 2 } });
+  const snap = await snapshot(page);
+  const top = resolveFace(snap, [95, 100, MID_Z]).cadFaceId;
+  const value = await endDisplacementX(page, top);
+  console.log(
+    `[beams] quadratic corner: top displacement along the load ${value} mm (all solid ${ALL_SOLID_TOP} mm)`,
+  );
+  expect(Math.abs(value / ALL_SOLID_TOP - 1)).toBeLessThan(0.01);
 });
 
 test("the corner of the angle bracket is refused as a beam, with the reason @pipeline", async ({
