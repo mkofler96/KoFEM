@@ -21,7 +21,6 @@ import { ScreenSized } from "./ScreenSized";
 
 // The model tree's accent (--accent), so the lit object reads as the row.
 const HOVER_COLOR = "#1f5fd0";
-// Radius of a hovered point's marker on screen, in pixels.
 const HOVER_POINT_PIXELS = 10;
 
 interface TreeHoverHighlightProps {

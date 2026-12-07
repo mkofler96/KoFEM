@@ -21,7 +21,6 @@ import { ScreenSized } from "./ScreenSized";
 // is readable at a glance; the links between welded nodes take the A colour.
 const TIE_COLOR_A = "#7c3aed";
 const TIE_COLOR_B = "#0891b2";
-// Radius of a tied node's marker on screen, in pixels.
 const TIE_NODE_PIXELS = 4;
 
 interface TieOverlayProps {

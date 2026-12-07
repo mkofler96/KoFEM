@@ -42,8 +42,7 @@ export interface ViewportHooks {
   // their `userData.segments` — an edge highlight's polyline (EdgeOverlay).
   drawnSegments(name: string): number;
   // The radius on screen, in CSS pixels, of each visible mesh named `name`:
-  // its bounding sphere in world space, projected square to the view. How
-  // large a point marker looks (ProbeLayer, CouplingOverlay, TieOverlay).
+  // its bounding sphere in world space, projected square to the view.
   drawnScreenRadii(name: string): number[];
   // The points (x, y, z, …) of the visible lines named `name`, read from
   // their `userData.points`: where a polyline such as a beam's preview axis

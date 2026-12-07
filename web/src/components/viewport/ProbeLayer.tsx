@@ -33,9 +33,7 @@ const formatVector = (v: readonly number[]) =>
 // events would otherwise reach and place a probe under it.
 const keepFromModel = (e: SyntheticEvent) => e.stopPropagation();
 
-// The marker's radius on screen, in pixels.
 const MARKER_PIXELS = 5;
-const ORIGIN: Vec3 = [0, 0, 0];
 
 interface MarkerProps {
   testId: string;
@@ -71,7 +69,7 @@ function ProbeMarker({
       // skipcq: JS-0455 -- typed React Three Fiber property
       position={position}
     >
-      <ScreenSized position={ORIGIN} pixels={MARKER_PIXELS}>
+      <ScreenSized pixels={MARKER_PIXELS}>
         <mesh
           name={`probe-marker-${testId}`}
           // skipcq: JS-0455 -- typed React Three Fiber property
