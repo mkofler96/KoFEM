@@ -596,7 +596,10 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
     /// such a tangent means the model is not held), is the stability limit.
     /// A contact solver's verdict on the model reaches the user as it is.
     fn tangent_failure(&self, error: FemError) -> FemError {
-        if matches!(error, FemError::ContactUnheld { .. }) {
+        if matches!(
+            error,
+            FemError::ContactUnheld { .. } | FemError::ContactPenetration { .. }
+        ) {
             return error;
         }
         let indefinite = matches!(

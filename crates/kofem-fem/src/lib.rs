@@ -37,6 +37,8 @@ pub mod failure_class;
 pub mod field_expression;
 pub mod field_peak;
 pub mod field_statistics;
+pub mod general_contact;
+pub mod grid;
 pub mod hyperelastic;
 pub mod incomplete_cholesky;
 pub mod interface_split;
