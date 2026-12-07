@@ -194,7 +194,8 @@ struct SurfaceFace {
     body: usize,
 }
 
-/// A face at a set of positions.
+/// A face at a set of positions, its corners wound counter-clockwise about
+/// its outward normal.
 struct Placed {
     corners: Vec<[f64; 3]>,
     centroid: [f64; 3],
@@ -309,11 +310,13 @@ impl Surface {
 
     fn placed(&self, index: usize, at: &impl Fn(usize) -> [f64; 3]) -> Option<Placed> {
         let face = &self.faces[index];
-        let corners: Vec<[f64; 3]> = face.face.nodes.iter().map(|&node| at(node)).collect();
-        let mut normal = newell(&corners);
+        let mut corners: Vec<[f64; 3]> = face.face.nodes.iter().map(|&node| at(node)).collect();
+        // Wound counter-clockwise about the outward normal, as `over` reads
+        // the corners.
         if face.inward {
-            normal = normal.map(|value| -value);
+            corners.reverse();
         }
+        let normal = newell(&corners);
         let length = dot(normal, normal).sqrt();
         if length == 0.0 {
             return None;
@@ -696,5 +699,53 @@ impl ParitySets {
 
     fn members(&self) -> Vec<usize> {
         self.parent.keys().copied().collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{over, Surface};
+    use crate::material::Isotropic;
+    use crate::mesh::TetMesh;
+    use crate::surface::BoundaryFaces;
+
+    /// A unit cube as six tetrahedra around its 0–7 diagonal: the boundary
+    /// faces come wound both ways round.
+    fn cube() -> TetMesh {
+        let vertices: Vec<f64> = (0..8_u8)
+            .flat_map(|bits| [bits & 1, (bits >> 1) & 1, bits >> 2].map(f64::from))
+            .collect();
+        let tets = [
+            0, 1, 3, 7, 0, 3, 2, 7, 0, 2, 6, 7, 0, 6, 4, 7, 0, 4, 5, 7, 0, 5, 1, 7,
+        ];
+        let material = Isotropic::new(0, 210_000.0, 0.3).unwrap_or_else(|error| panic!("{error}"));
+        TetMesh::new(&vertices, &tets, &[0; 6], vec![material])
+            .unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    /// Every face, at its own corners, lies over its own centroid, whichever
+    /// way its corners are wound: the crossing check after the solve tests
+    /// points against faces this way.
+    #[test]
+    fn a_face_lies_over_its_own_centroid_whichever_way_it_is_wound() {
+        let mesh = cube();
+        let surface = Surface::new(&mesh, &BoundaryFaces::new(&mesh), |_| false);
+        let points = mesh.vertices();
+        let at = |node: usize| points[node];
+        assert_eq!(surface.faces.len(), 12);
+        assert!(
+            surface.faces.iter().any(|face| face.inward),
+            "the cube has inward-wound faces"
+        );
+        for index in 0..surface.faces.len() {
+            let Some(placed) = surface.placed(index, &at) else {
+                panic!("face {index} is degenerate");
+            };
+            assert!(
+                over(&placed, placed.centroid),
+                "face {index} (inward-wound: {}) does not lie over its centroid",
+                surface.faces[index].inward
+            );
+        }
     }
 }
