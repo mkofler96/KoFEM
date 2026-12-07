@@ -229,6 +229,9 @@ pub struct FiniteContact {
     /// cⱼ of each slave node's gap row, fixed where the node is first
     /// covered, so that the equations are one function of u throughout.
     gap_scales: BTreeMap<usize, f64>,
+    /// The coordinate axis each slave node's tangents are built on, kept
+    /// while it stays well away from the normal.
+    frame_axes: BTreeMap<usize, usize>,
     evaluated: Option<Evaluated>,
     active: Option<ActiveSolve>,
     /// Settles so far; the first records the initial gaps and checks that
@@ -302,6 +305,7 @@ impl FiniteContact {
             preconditioner,
             status: BTreeMap::new(),
             gap_scales: BTreeMap::new(),
+            frame_axes: BTreeMap::new(),
             evaluated: None,
             active: None,
             settles: 0,
@@ -380,7 +384,7 @@ impl FiniteContact {
         closed: &BTreeSet<usize>,
     ) -> Result<(Vec<f64>, CsrMatrix), FemError> {
         let (nodes, _) = self.evaluate(displacements, supports)?;
-        self.record_gap_scales(&nodes, tangent);
+        self.record_node_scales(&nodes, tangent);
         let closed: Vec<bool> = nodes
             .iter()
             .map(|node| closed.contains(&node.node))
@@ -388,7 +392,7 @@ impl FiniteContact {
         let (phi, rows) = condensed(
             &nodes,
             &closed,
-            &self.gap_scales,
+            (&self.gap_scales, &self.frame_axes),
             residual,
             tangent,
             supports,
@@ -396,12 +400,23 @@ impl FiniteContact {
         Ok((phi, CsrMatrix::from_rows(&rows)?))
     }
 
-    /// cⱼ = kⱼ / Dⱼⱼ for each node first covered at this iterate.
-    fn record_gap_scales(&mut self, nodes: &[Contacting], tangent: &CsrMatrix) {
+    /// cⱼ = kⱼ / Dⱼⱼ for each node first covered at this iterate, and the
+    /// axis its tangents are built on: the one least aligned with its
+    /// normal, chosen anew once the normal has turned to within 60° of it
+    /// (|e × n| < ½ would make the tangents ill-defined).
+    fn record_node_scales(&mut self, nodes: &[Contacting], tangent: &CsrMatrix) {
         for node in nodes {
             self.gap_scales
                 .entry(node.node)
                 .or_insert_with(|| node_stiffness(tangent, node.node) / node.diagonal.value);
+            let normal = node.normal_value();
+            let keep = self.frame_axes.get(&node.node).is_some_and(|&axis| {
+                let along = normal[axis];
+                (1.0 - along * along).sqrt() >= 0.5
+            });
+            if !keep {
+                self.frame_axes.insert(node.node, least_aligned(normal));
+            }
         }
     }
 
@@ -635,7 +650,7 @@ impl TangentSolver for FiniteContact {
             self.check_supported(supports)?;
         }
         let (nodes, held) = self.evaluate(displacements, supports)?;
-        self.record_gap_scales(&nodes, tangent);
+        self.record_node_scales(&nodes, tangent);
         let pressure: Vec<f64> = nodes
             .iter()
             .map(|node| {
@@ -687,7 +702,7 @@ impl TangentSolver for FiniteContact {
         let (phi, rows) = condensed(
             &evaluated.nodes,
             &closed,
-            &self.gap_scales,
+            (&self.gap_scales, &self.frame_axes),
             &residual,
             &tangent,
             prescribed,
@@ -710,21 +725,32 @@ impl TangentSolver for FiniteContact {
             rhs[dof] = 0.0;
         }
         let constraints = self.frozen_constraints(evaluated);
-        let scales: Vec<(usize, [f64; 3], f64)> = evaluated
+        let frames: Vec<FrozenFrame> = evaluated
             .nodes
             .iter()
             .zip(&closed)
             .filter(|(_, &closed)| closed)
             .map(|(node, _)| {
                 let scale = gap_scale(&self.gap_scales, node.node)?;
-                Ok((node.node, node.normal_value(), scale * node.diagonal.value))
+                let frame = slave_frame(node, frame_axis(&self.frame_axes, node.node)?, prescribed);
+                Ok(FrozenFrame {
+                    node: node.node,
+                    normal: node.normal_value(),
+                    stiffness: scale * node.diagonal.value,
+                    tangents: frame
+                        .tangents
+                        .iter()
+                        .map(|tangent| tangent.each_ref().map(|component| component.value))
+                        .collect(),
+                    slots: frame.slots,
+                })
             })
             .collect::<Result<_, FemError>>()?;
         let frozen = FrozenContact::new(
             &self.mesh,
             tangent,
             &constraints,
-            scales,
+            frames,
             prescribed,
             self.preconditioner,
         )?;
@@ -869,18 +895,33 @@ fn masked_normal(normal: &[Linear; 3], free: [bool; 3]) -> Option<[Linear; 3]> {
     if free.iter().all(|&axis| axis) {
         return Some(normal.clone());
     }
-    let vector: [f64; 3] =
-        std::array::from_fn(|axis| if free[axis] { normal[axis].value } else { 0.0 });
-    let length = dot(vector, vector).sqrt();
-    if length <= 1e-12 {
+    let masked: [Linear; 3] = std::array::from_fn(|axis| {
+        if free[axis] {
+            normal[axis].clone()
+        } else {
+            Linear::default()
+        }
+    });
+    let values = masked.each_ref().map(|component| component.value);
+    if dot(values, values).sqrt() <= 1e-12 {
         return None;
     }
-    let unit = vector.map(|value| value / length);
-    Some(std::array::from_fn(|row| {
+    Some(normalised(&masked))
+}
+
+/// v/|v| with its derivative (I − u⊗u)·dv/|v|, u = v/|v|.
+fn normalised(vector: &[Linear; 3]) -> [Linear; 3] {
+    let values = vector.each_ref().map(|component| component.value);
+    let length = dot(values, values).sqrt();
+    let unit = values.map(|value| value / length);
+    std::array::from_fn(|row| {
         let mut gradient: BTreeMap<usize, f64> = BTreeMap::new();
-        for column in (0..3).filter(|&column| free[column]) {
+        for (column, component) in vector.iter().enumerate() {
             let projector = f64::from(u8::from(row == column)) - unit[row] * unit[column];
-            for &(dof, derivative) in &normal[column].gradient {
+            if projector == 0.0 {
+                continue;
+            }
+            for &(dof, derivative) in &component.gradient {
                 *gradient.entry(dof).or_default() += projector * derivative / length;
             }
         }
@@ -888,7 +929,110 @@ fn masked_normal(normal: &[Linear; 3], free: [bool; 3]) -> Option<[Linear; 3]> {
             value: unit[row],
             gradient: gradient.into_iter().collect(),
         }
-    }))
+    })
+}
+
+/// Σ factor·value, with its derivative.
+fn combination(terms: &[(f64, &Linear)]) -> Linear {
+    let mut gradient: BTreeMap<usize, f64> = BTreeMap::new();
+    let mut value = 0.0;
+    for &(factor, term) in terms {
+        value += factor * term.value;
+        for &(dof, derivative) in &term.gradient {
+            *gradient.entry(dof).or_default() += factor * derivative;
+        }
+    }
+    Linear {
+        value,
+        gradient: gradient.into_iter().collect(),
+    }
+}
+
+/// a·b with its derivative a·db + b·da.
+fn product(lhs: &Linear, rhs: &Linear) -> Linear {
+    let mut gradient: BTreeMap<usize, f64> = BTreeMap::new();
+    for &(dof, derivative) in &lhs.gradient {
+        *gradient.entry(dof).or_default() += rhs.value * derivative;
+    }
+    for &(dof, derivative) in &rhs.gradient {
+        *gradient.entry(dof).or_default() += lhs.value * derivative;
+    }
+    Linear {
+        value: lhs.value * rhs.value,
+        gradient: gradient.into_iter().collect(),
+    }
+}
+
+/// a × b with its derivative.
+fn cross_linear(lhs: &[Linear; 3], rhs: &[Linear; 3]) -> [Linear; 3] {
+    std::array::from_fn(|axis| {
+        let (next, after) = ((axis + 1) % 3, (axis + 2) % 3);
+        let ahead = product(&lhs[next], &rhs[after]);
+        let behind = product(&lhs[after], &rhs[next]);
+        combination(&[(1.0, &ahead), (-1.0, &behind)])
+    })
+}
+
+/// A coordinate axis as a constant vector.
+fn axis_vector(axis: usize) -> [Linear; 3] {
+    std::array::from_fn(|component| Linear {
+        value: f64::from(u8::from(component == axis)),
+        gradient: Vec::new(),
+    })
+}
+
+/// How a closed slave node's own rows hold its equations: the DOFs its
+/// supports leave free, the first taking the weighted gap and each other one
+/// the balance along a tangent.
+struct SlaveFrame {
+    slots: Vec<usize>,
+    tangents: Vec<[Linear; 3]>,
+}
+
+/// The rows and tangents of `node` (see [`SlaveFrame`]): free of supports,
+/// t₁ = (e × n)/|e × n| on the node's axis e and t₂ = n × t₁; with one
+/// axis supported, the one tangent (e × n)/|e × n| on that axis, which lies
+/// in the free plane; with two, none.
+fn slave_frame(node: &Contacting, axis: usize, supports: &Dirichlet) -> SlaveFrame {
+    let free: Vec<usize> = (0..3)
+        .filter(|&component| supports.value(3 * node.node + component).is_none())
+        .collect();
+    let slots: Vec<usize> = free
+        .iter()
+        .map(|&component| 3 * node.node + component)
+        .collect();
+    let tangents = match free.len() {
+        3 => {
+            let first = normalised(&cross_linear(&axis_vector(axis), &node.normal));
+            let second = cross_linear(&node.normal, &first);
+            vec![first, second]
+        }
+        2 => {
+            let held = (0..3)
+                .find(|component| !free.contains(component))
+                .unwrap_or(axis);
+            vec![normalised(&cross_linear(&axis_vector(held), &node.normal))]
+        }
+        _ => Vec::new(),
+    };
+    SlaveFrame { slots, tangents }
+}
+
+/// The coordinate axis least aligned with `normal`, which the tangents are
+/// built on.
+fn least_aligned(normal: [f64; 3]) -> usize {
+    (0..3)
+        .min_by(|&first, &second| normal[first].abs().total_cmp(&normal[second].abs()))
+        .unwrap_or(0)
+}
+
+fn frame_axis(frame_axes: &BTreeMap<usize, usize>, node: usize) -> Result<usize, FemError> {
+    frame_axes
+        .get(&node)
+        .copied()
+        .ok_or_else(|| FemError::NonlinearInput {
+            reason: format!("slave node {node} has no tangent frame (internal error)"),
+        })
 }
 
 /// kⱼ: the mean of the solid tangent's diagonal over a node's DOFs, the
@@ -905,24 +1049,28 @@ fn node_stiffness(tangent: &CsrMatrix, node: usize) -> f64 {
     }
 }
 
-/// Φ, and A row by row as (column, value) entries.
-type Condensed = (Vec<f64>, Vec<Vec<(usize, f64)>>);
+/// A matrix row by row, as (column, value) entries.
+type Rows = Vec<Vec<(usize, f64)>>;
+
+/// Φ, and A row by row.
+type Condensed = (Vec<f64>, Rows);
 
 /// Φ and the rows of A = −∂Φ/∂u (see the module notes) for the contact
 /// `nodes`, `closed` saying which are, each gap row scaled by its node's
-/// cⱼ in `gap_scales`, at the out-of-balance force
+/// cⱼ in `gap_scales` and its tangents built on its axis in `frame_axes`,
+/// at the out-of-balance force
 /// `residual` and solid tangent `tangent`; at the DOFs `supports`
 /// prescribes, Φ is zero and A's row the identity.
 fn condensed(
     nodes: &[Contacting],
     closed: &[bool],
-    gap_scales: &BTreeMap<usize, f64>,
+    (gap_scales, frame_axes): (&BTreeMap<usize, f64>, &BTreeMap<usize, usize>),
     residual: &[f64],
     tangent: &CsrMatrix,
     supports: &Dirichlet,
 ) -> Result<Condensed, FemError> {
     let count = tangent.rows();
-    let mut rows: Vec<Vec<(usize, f64)>> = (0..count)
+    let mut rows: Rows = (0..count)
         .map(|row| {
             let range = tangent.row_range(row);
             tangent.columns()[range.clone()]
@@ -934,81 +1082,137 @@ fn condensed(
         .collect();
     let mut phi = residual.to_vec();
     for (node, _) in nodes.iter().zip(closed).filter(|(_, &closed)| closed) {
-        let normal = node.normal_value();
-        let diagonal = node.diagonal.value;
-        let pressure = node.pressure(residual);
-        let direction = node.force_direction();
-        for &(dof, value) in &direction {
-            phi[dof] -= pressure * value;
-        }
+        add_pressure_terms(node, residual, tangent, &mut phi, &mut rows);
+    }
+    // The closed slave nodes' own rows replace what the loop above wrote
+    // there.
+    for (node, _) in nodes.iter().zip(closed).filter(|(_, &closed)| closed) {
+        let frame = slave_frame(node, frame_axis(frame_axes, node.node)?, supports);
         let scale = gap_scale(gap_scales, node.node)?;
-        for (axis, component) in normal.iter().enumerate() {
-            phi[3 * node.node + axis] += scale * component * node.weighted_gap.value;
-        }
-        // ∂p = (Σₐ rₐ dnₐ − Σₐ nₐ K_a,·) / D − p dD / D.
-        let mut pressure_gradient: BTreeMap<usize, f64> = BTreeMap::new();
-        for (axis, component) in node.normal.iter().enumerate() {
-            let force = residual[3 * node.node + axis];
-            for &(dof, derivative) in &component.gradient {
-                *pressure_gradient.entry(dof).or_default() += force * derivative / diagonal;
-            }
-            let row = 3 * node.node + axis;
-            let range = tangent.row_range(row);
-            for (&column, &value) in tangent.columns()[range.clone()]
-                .iter()
-                .zip(&tangent.values()[range])
-            {
-                *pressure_gradient.entry(column as usize).or_default() -=
-                    normal[axis] * value / diagonal;
-            }
-        }
-        for &(dof, derivative) in &node.diagonal.gradient {
-            *pressure_gradient.entry(dof).or_default() -= pressure * derivative / diagonal;
-        }
-        // A += G ⊗ ∂p.
-        for &(row, value) in &direction {
-            rows[row].extend(
-                pressure_gradient
-                    .iter()
-                    .map(|(&column, &derivative)| (column, value * derivative)),
-            );
-        }
-        // A += p ∂G: on the slave p (nₐ dD + D dnₐ), on master k
-        // −p (nₐ dMₖ + Mₖ dnₐ).
-        for (axis, component) in node.normal.iter().enumerate() {
-            let row = &mut rows[3 * node.node + axis];
-            for &(dof, derivative) in &node.diagonal.gradient {
-                row.push((dof, pressure * normal[axis] * derivative));
-            }
-            for &(dof, derivative) in &component.gradient {
-                row.push((dof, pressure * diagonal * derivative));
-            }
-            for (&master, value) in node.masters.iter().zip(&node.coupling) {
-                let row = &mut rows[3 * master + axis];
-                for &(dof, derivative) in &value.gradient {
-                    row.push((dof, -pressure * normal[axis] * derivative));
-                }
-                for &(dof, derivative) in &component.gradient {
-                    row.push((dof, -pressure * value.value * derivative));
-                }
-            }
-        }
-        // The gap rows: A −= c (n ⊗ ∂g̃ + g̃ ∂n) on the slave.
-        for (axis, component) in node.normal.iter().enumerate() {
-            let row = &mut rows[3 * node.node + axis];
-            for &(dof, derivative) in &node.weighted_gap.gradient {
-                row.push((dof, -scale * normal[axis] * derivative));
-            }
-            for &(dof, derivative) in &component.gradient {
-                row.push((dof, -scale * node.weighted_gap.value * derivative));
-            }
-        }
+        set_slave_rows(
+            node,
+            &frame,
+            scale,
+            (residual, tangent),
+            &mut phi,
+            &mut rows,
+        );
     }
     for (dof, _) in supports.prescribed() {
         phi[dof] = 0.0;
         rows[dof] = vec![(dof, 1.0)];
     }
     Ok((phi, rows))
+}
+
+/// A closed node's share of Φ = r − p·G and of A outside its own rows:
+/// −p·G on its slave and masters, and A += G ⊗ ∂p + p ∂G.
+fn add_pressure_terms(
+    node: &Contacting,
+    residual: &[f64],
+    tangent: &CsrMatrix,
+    phi: &mut [f64],
+    rows: &mut Rows,
+) {
+    let normal = node.normal_value();
+    let diagonal = node.diagonal.value;
+    let pressure = node.pressure(residual);
+    let direction = node.force_direction();
+    for &(dof, value) in &direction {
+        phi[dof] -= pressure * value;
+    }
+    // ∂p = (Σₐ rₐ dnₐ − Σₐ nₐ K_a,·) / D − p dD / D.
+    let mut pressure_gradient: BTreeMap<usize, f64> = BTreeMap::new();
+    for (axis, component) in node.normal.iter().enumerate() {
+        let force = residual[3 * node.node + axis];
+        for &(dof, derivative) in &component.gradient {
+            *pressure_gradient.entry(dof).or_default() += force * derivative / diagonal;
+        }
+        let row = 3 * node.node + axis;
+        let range = tangent.row_range(row);
+        for (&column, &value) in tangent.columns()[range.clone()]
+            .iter()
+            .zip(&tangent.values()[range])
+        {
+            *pressure_gradient.entry(column as usize).or_default() -=
+                normal[axis] * value / diagonal;
+        }
+    }
+    for &(dof, derivative) in &node.diagonal.gradient {
+        *pressure_gradient.entry(dof).or_default() -= pressure * derivative / diagonal;
+    }
+    // A += G ⊗ ∂p.
+    for &(row, value) in &direction {
+        rows[row].extend(
+            pressure_gradient
+                .iter()
+                .map(|(&column, &derivative)| (column, value * derivative)),
+        );
+    }
+    // A += p ∂G: on the slave p (nₐ dD + D dnₐ), on master k
+    // −p (nₐ dMₖ + Mₖ dnₐ).
+    for (axis, component) in node.normal.iter().enumerate() {
+        let row = &mut rows[3 * node.node + axis];
+        for &(dof, derivative) in &node.diagonal.gradient {
+            row.push((dof, pressure * normal[axis] * derivative));
+        }
+        for &(dof, derivative) in &component.gradient {
+            row.push((dof, pressure * diagonal * derivative));
+        }
+        for (&master, value) in node.masters.iter().zip(&node.coupling) {
+            let row = &mut rows[3 * master + axis];
+            for &(dof, derivative) in &value.gradient {
+                row.push((dof, -pressure * normal[axis] * derivative));
+            }
+            for &(dof, derivative) in &component.gradient {
+                row.push((dof, -pressure * value.value * derivative));
+            }
+        }
+    }
+}
+
+/// A closed slave node's own rows (see [`SlaveFrame`]): the weighted gap,
+/// scaled by `scale`, and the balance along each tangent, with their rows
+/// of A: −c ∂g̃, and −∂(t·r) = −r·∂t + tᵀK.
+fn set_slave_rows(
+    node: &Contacting,
+    frame: &SlaveFrame,
+    scale: f64,
+    (residual, tangent): (&[f64], &CsrMatrix),
+    phi: &mut [f64],
+    rows: &mut Rows,
+) {
+    let own = |axis: usize| residual[3 * node.node + axis];
+    let gap_slot = frame.slots[0];
+    phi[gap_slot] = scale * node.weighted_gap.value;
+    rows[gap_slot] = node
+        .weighted_gap
+        .gradient
+        .iter()
+        .map(|&(dof, derivative)| (dof, -scale * derivative))
+        .collect();
+    for (tangent_vector, &slot) in frame.tangents.iter().zip(&frame.slots[1..]) {
+        phi[slot] = (0..3)
+            .map(|axis| tangent_vector[axis].value * own(axis))
+            .sum();
+        let mut row: Vec<(usize, f64)> = Vec::new();
+        for (axis, component) in tangent_vector.iter().enumerate() {
+            row.extend(
+                component
+                    .gradient
+                    .iter()
+                    .map(|&(dof, derivative)| (dof, -own(axis) * derivative)),
+            );
+            let range = tangent.row_range(3 * node.node + axis);
+            row.extend(
+                tangent.columns()[range.clone()]
+                    .iter()
+                    .zip(&tangent.values()[range])
+                    .map(|(&column, &value)| (column as usize, component.value * value)),
+            );
+        }
+        rows[slot] = row;
+    }
 }
 
 fn gap_scale(gap_scales: &BTreeMap<usize, f64>, node: usize) -> Result<f64, FemError> {
@@ -1018,6 +1222,16 @@ fn gap_scale(gap_scales: &BTreeMap<usize, f64>, node: usize) -> Result<f64, FemE
         .ok_or_else(|| FemError::NonlinearInput {
             reason: format!("slave node {node} has no gap scale (internal error)"),
         })
+}
+
+/// A closed slave node as the preconditioner sees it: its rows (gap first,
+/// then the tangents'), its normal and tangents at the iterate, and kⱼ.
+struct FrozenFrame {
+    node: usize,
+    normal: [f64; 3],
+    stiffness: f64,
+    tangents: Vec<[f64; 3]>,
+    slots: Vec<usize>,
 }
 
 /// The preconditioner of the condensed system (see the module notes): the
@@ -1030,8 +1244,8 @@ struct FrozenContact {
     /// The reduced unknowns the supports and constraints hold.
     held: Vec<bool>,
     stiffness: CsrMatrix,
-    /// Each closed node with its normal and stiffness kⱼ.
-    closed: Vec<(usize, [f64; 3], f64)>,
+    /// Each closed node's rows, normal, tangents and stiffness kⱼ.
+    closed: Vec<FrozenFrame>,
     supported: Vec<bool>,
 }
 
@@ -1040,7 +1254,7 @@ impl FrozenContact {
         mesh: &TetMesh,
         stiffness: CsrMatrix,
         constraints: &[NormalConstraint],
-        closed: Vec<(usize, [f64; 3], f64)>,
+        closed: Vec<FrozenFrame>,
         supports: &Dirichlet,
         preconditioner: PreconditionerChoice,
     ) -> Result<Self, FemError> {
@@ -1084,13 +1298,17 @@ impl Preconditioning for FrozenContact {
         let count = input.len();
         let mut offsets = vec![0.0; count];
         let mut tangential = input.to_vec();
-        for &(node, normal, stiffness) in &self.closed {
-            let along: f64 = (0..3)
-                .map(|axis| normal[axis] * input[3 * node + axis])
-                .sum();
+        for frame in &self.closed {
+            let gap = input[frame.slots[0]];
+            let mut along_tangents = [0.0; 3];
+            for (tangent, &slot) in frame.tangents.iter().zip(&frame.slots[1..]) {
+                for axis in 0..3 {
+                    along_tangents[axis] += tangent[axis] * input[slot];
+                }
+            }
             for axis in 0..3 {
-                offsets[3 * node + axis] = along / stiffness * normal[axis];
-                tangential[3 * node + axis] -= along * normal[axis];
+                offsets[3 * frame.node + axis] = gap / frame.stiffness * frame.normal[axis];
+                tangential[3 * frame.node + axis] = along_tangents[axis];
             }
         }
         let mut pushed = vec![0.0; count];

@@ -14,12 +14,21 @@
 #![allow(
     clippy::expect_used,
     clippy::cast_precision_loss,
-    reason = "test fixtures: small structured surfaces, and a fixture that fails to build should \
-              abort the test"
+    clippy::cast_possible_truncation,
+    reason = "test fixtures: small structured surfaces whose indices fit any integer type, and a \
+              fixture that fails to build should abort the test"
 )]
+
+#[allow(
+    dead_code,
+    reason = "the stacked-blocks fixture serves the contact tests as well; this file uses part \
+              of it"
+)]
+mod stacked;
 
 use kofem_fem::mortar_linearised::{linearised_mortar, Linear, LinearisedSlave};
 use kofem_fem::{mortar_integrals, MortarFace};
+use stacked::{stacked, Block, Shape};
 
 /// A triangulated grid of `cells` over the unit square, mapped by `place`,
 /// its nodes numbered from `first`. Each face is wound so that its normal
@@ -328,6 +337,82 @@ fn the_integrals_are_continuous_across_a_segmentation_change() {
                 value.value,
                 other_value.value
             );
+        }
+    }
+}
+
+/// The facing surfaces of two blocks of tetrahedra over one square, meshed
+/// differently, the upper one moved down by `down` past touching: their
+/// outer edges lie on each other in projection (bodies with flush edges).
+fn flush(down: f64) -> Surfaces {
+    let model = stacked(
+        Block {
+            cells: [2, 2, 1],
+            height: 10.0,
+            shape: Shape::Tet,
+            young: 1.0,
+        },
+        Block {
+            cells: [3, 3, 1],
+            height: 10.0,
+            shape: Shape::Tet,
+            young: 1.0,
+        },
+        0.0,
+    );
+    let mut points = model.vertices.clone();
+    for point in &mut points[model.first_upper..] {
+        point[2] -= down;
+    }
+    let outward = |faces: &[MortarFace]| -> Vec<[usize; 3]> {
+        faces
+            .iter()
+            .map(|face| {
+                let [first, second, third] = [face.nodes[0], face.nodes[1], face.nodes[2]];
+                let edge = |to: usize| -> [f64; 3] {
+                    std::array::from_fn(|axis| face.points[to][axis] - face.points[0][axis])
+                };
+                let (one, two) = (edge(1), edge(2));
+                let up = one[0] * two[1] - one[1] * two[0];
+                let below = face.points[0][2] > face.element_centroid[2];
+                if (up > 0.0) == below {
+                    [first, second, third]
+                } else {
+                    [first, third, second]
+                }
+            })
+            .collect()
+    };
+    (
+        outward(&model.upper_bottom),
+        outward(&model.lower_top),
+        points,
+    )
+}
+
+/// Where the edges lie on each other the clipped polygon's corners are
+/// where the edges meet, not crossings of two edges along each other, whose
+/// position round-off decides: the derivatives stay of the order of the
+/// face's size, touching or overlapping.
+#[test]
+fn flush_edges_have_bounded_derivatives() {
+    for down in [0.0, 0.2, 0.4] {
+        let (slave, master, points) = flush(down);
+        let nodes = linearised_mortar(&slave, &master, &points).expect("valid");
+        assert_eq!(nodes.len(), 16, "every node covered");
+        for node in &nodes {
+            for (name, value) in quantities(node) {
+                let largest = value
+                    .gradient
+                    .iter()
+                    .map(|(_, derivative)| derivative.abs())
+                    .fold(0.0, f64::max);
+                assert!(
+                    largest <= 10.0,
+                    "down {down}: node {} d{name} reaches {largest:e}",
+                    node.slave
+                );
+            }
         }
     }
 }

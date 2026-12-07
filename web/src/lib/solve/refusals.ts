@@ -58,12 +58,15 @@ export function contactRefusal(
 }
 
 // Large deformation is solved by the solid solve only (KOF-486), which does
-// not yet carry a contact, a constraint tie or a temperature change with it.
-// A node-merge tie only joins the mesh, so it solves. Null when the route and
+// not yet carry a constraint tie or a temperature change with it. Its contact
+// (KOF-487) takes the mortar integrals over triangles, so a contact surface
+// holding a whole face of a hexahedron (four of its nodes) is refused. A
+// node-merge tie only joins the mesh, so it solves. Null when the route and
 // the model take it.
 export function largeDeformationRefusal(
   model: {
     largeDeformation?: LargeDeformation | null;
+    elements?: readonly Element[];
     contacts?: ContactDefinition[];
     tieGroups?: TieDefinition[];
     temperature?: TemperatureLoad | null;
@@ -73,11 +76,21 @@ export function largeDeformationRefusal(
   if (!model.largeDeformation) return null;
   const text = tr(refusalMessages);
   if (path !== "solid") return text.largeDeformationNotSolid;
-  const contacts = model.contacts ?? [];
-  if (contacts.length > 0)
-    return text.largeDeformationContacts(
-      namedContacts(contacts),
-      contacts.length,
+  const hexahedra = (model.elements ?? []).filter(
+    (element) => element.type === "CHEXA",
+  );
+  const onHexahedra = (model.contacts ?? []).filter((contact) =>
+    [contact.facesA, contact.facesB].some((side) => {
+      const picked = new Set(side.flatMap((face) => face.nodeIds));
+      return hexahedra.some(
+        (hex) => hex.nodeIds.filter((id) => picked.has(id)).length >= 4,
+      );
+    }),
+  );
+  if (onHexahedra.length > 0)
+    return text.largeDeformationContactHexahedra(
+      namedContacts(onHexahedra),
+      onHexahedra.length,
     );
   const constraintTies = (model.tieGroups ?? []).filter(
     (tie) => tieMethod(tie) === "mpc",

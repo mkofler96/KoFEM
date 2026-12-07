@@ -14,6 +14,8 @@
 //!   uniform contact pressure (Cauchy, on the deformed area) exactly.
 //! * A block slid across another while pressed into it converges
 //!   quadratically once the active set has settled.
+//! * A deep overlap left by a correction that moved a body across its gap
+//!   is pushed apart, also where the two blocks' outer edges lie flush.
 //! * Surfaces of hexahedra, and a body only contact holds, are refused.
 
 #![allow(
@@ -239,7 +241,11 @@ fn pressed_and_slid(model: &Stacked, press: f64, slide: f64) -> (Vec<u32>, Vec<f
 /// The patch test's supports: symmetry planes x = 0 and y = 0, the bottom
 /// on rollers, the upper top pushed down by `press` and free to spread.
 fn patch_supports(model: &Stacked, press: f64) -> (Vec<u32>, Vec<f64>) {
-    let top = model.lower_height + model.upper.height;
+    let top = model
+        .vertices
+        .iter()
+        .map(|point| point[2])
+        .fold(f64::NEG_INFINITY, f64::max);
     let (mut dofs, mut values) = model.symmetry_supports();
     for (node, point) in model.vertices.iter().enumerate() {
         if (point[2] - top).abs() < 1e-12 {
@@ -472,4 +478,51 @@ fn a_body_only_contact_holds_is_refused() {
         matches!(&error, FemError::TangentSolve { reason, .. } | FemError::Contact { reason } if reason.contains("held only by contact")),
         "{error:?}"
     );
+}
+
+/// The first correction of an increment moves a body across its gap without
+/// contact, so it can leave a deep overlap (here a fifth of the upper
+/// block's height) — and the coincident outer edges of the two blocks make
+/// the segmentation degenerate there. The next corrections push it apart
+/// and the patch test's uniform pressure comes out.
+#[test]
+fn a_deep_overlap_left_by_the_first_correction_is_pushed_apart() {
+    let gap = 0.5;
+    let mut model = stacked(
+        Block {
+            cells: [2, 2, 4],
+            height: 10.0,
+            shape: Shape::Tet,
+            young: YOUNG,
+        },
+        Block {
+            cells: [3, 3, 4],
+            height: 10.0,
+            shape: Shape::Tet,
+            young: YOUNG,
+        },
+        gap,
+    );
+    model
+        .mesh
+        .set_material_laws(&[MaterialLaw::NeoHookean, MaterialLaw::NeoHookean])
+        .expect("two materials");
+    // The first of five increments moves the upper block 0.9 down, 0.4 into
+    // the lower one.
+    let (dofs, values) = patch_supports(&model, gap + 4.0);
+    let outcome = run(&model.mesh, &[pair(&model)], (&dofs, &values), 5).expect("converges");
+    let state = &outcome.state;
+    assert!(state.closed.iter().all(|&closed| closed));
+    let mean = state.force() / state.area.iter().sum::<f64>();
+    let spread = state
+        .pressure
+        .iter()
+        .map(|pressure| (pressure - mean).abs())
+        .fold(0.0, f64::max);
+    println!(
+        "deep overlap: first increment's residuals {:?}, pressure {mean:.6}, spread {:.2e}",
+        outcome.history[0],
+        spread / mean
+    );
+    assert!(spread <= 1e-8 * mean, "pressures {:?}", state.pressure);
 }

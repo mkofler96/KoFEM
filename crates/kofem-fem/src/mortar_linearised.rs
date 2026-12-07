@@ -307,9 +307,18 @@ fn barycentric<S: Scalar>(corners: &[Planar<S>; 3], point: Planar<S>) -> [S; 3] 
 }
 
 /// Sutherland–Hodgman: `subject` clipped by the convex, counter-clockwise
-/// `clip`, as [`crate::mortar`] clips; which side a vertex is on is decided
-/// on values.
-fn clip_polygon<S: Scalar>(subject: &[Planar<S>], clip: &[Planar<S>]) -> Vec<Planar<S>> {
+/// `clip`, as [`crate::mortar`] clips, with one difference that keeps the
+/// derivatives finite: a vertex within 10⁻¹⁰ `scale` of a clip edge's
+/// line lies on it — inside, and its own crossing. Edges of two bodies with
+/// flush sides lie on each other in projection, up to round-off; a crossing
+/// of two such edges would be placed by round-off, and its derivative, which
+/// divides by the difference of two round-off distances, would be
+/// meaningless and huge. Which side a vertex is on is decided on values.
+fn clip_polygon<S: Scalar>(
+    subject: &[Planar<S>],
+    clip: &[Planar<S>],
+    scale: f64,
+) -> Vec<Planar<S>> {
     let mut output = subject.to_vec();
     for index in 0..clip.len() {
         if output.is_empty() {
@@ -317,6 +326,11 @@ fn clip_polygon<S: Scalar>(subject: &[Planar<S>], clip: &[Planar<S>]) -> Vec<Pla
         }
         let from_edge = clip[index];
         let to_edge = clip[(index + 1) % clip.len()];
+        let length = (to_edge[0].value() - from_edge[0].value())
+            .hypot(to_edge[1].value() - from_edge[1].value());
+        // A distance d from the line gives a side value of d times the
+        // edge's length.
+        let on_line = 1e-10 * scale * length;
         let side = |point: Planar<S>| {
             (to_edge[0] - from_edge[0]) * (point[1] - from_edge[1])
                 - (to_edge[1] - from_edge[1]) * (point[0] - from_edge[0])
@@ -332,12 +346,13 @@ fn clip_polygon<S: Scalar>(subject: &[Planar<S>], clip: &[Planar<S>]) -> Vec<Pla
         let input = std::mem::take(&mut output);
         for (position, &current) in input.iter().enumerate() {
             let previous = input[(position + input.len() - 1) % input.len()];
-            if side(current).value() >= 0.0 {
-                if side(previous).value() < 0.0 {
+            let (now, before) = (side(current).value(), side(previous).value());
+            if now >= -on_line {
+                if before < -on_line && now > on_line {
                     output.push(crossing(previous, current));
                 }
                 output.push(current);
-            } else if side(previous).value() >= 0.0 {
+            } else if before > on_line {
                 output.push(crossing(previous, current));
             }
         }
@@ -399,7 +414,7 @@ fn pair_coupling<S: Scalar>(
     if twice_area(&clip).value() < 0.0 {
         clip.reverse();
     }
-    let overlap = clip_polygon(&corners, &clip);
+    let overlap = clip_polygon(&corners, &clip, slave_radius);
     if overlap.len() < 3 || twice_area(&overlap).value().abs() / 2.0 < 1e-14 * slave_radius.powi(2)
     {
         return None;
