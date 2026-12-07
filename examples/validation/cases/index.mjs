@@ -101,6 +101,8 @@ export function register(c) {
   if (!(c.tolPct > 0)) throw new Error(`${at}: tolPct must be positive`);
   validateRecipe(c.id, c.recipe);
   const ro = c.recipe.readout;
+  if (ro === undefined)
+    throw new Error(`${at}: a published case needs its recipe's readout`);
   if (c.unit !== ro.probe.unit)
     throw new Error(
       `${at}: unit "${c.unit}" differs from the recipe probe's unit "${ro.probe.unit}"`,

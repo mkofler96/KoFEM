@@ -1,15 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The contact regression cases from GitHub #654 (KOF-590), built from the
-// example dataset's hanger hook as a user builds it in the app:
-// examples/validation/contact-hooks.mjs has the models and what each case
-// compares. The hook is held by contact alone, so a change to contact that
-// stops it carrying its load, lets it sink into the plate or fails a load
-// contact cannot take in the preconditioner fails here.
-//
-// Case 3, the hook interlock, does not solve yet (KOF-594); it joins this
-// file when it does.
+// The contact regression cases from GitHub #654 (KOF-590): what each one
+// checks is in examples/validation/README.md (`contact-hooks.test.mjs`).
 
 import { describe, expect, test } from "bun:test";
 import { buildFromRecipe } from "../../../examples/validation/lib/pipeline.mjs";
@@ -66,7 +59,6 @@ const SLOT_EDGE_PENETRATION = {
   band: 0.005,
 };
 
-// The nodes of a face entry list.
 const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));
 
 // How deep each slave node of `group` lies behind the other side's displaced
@@ -126,7 +118,6 @@ function depthsBehind(build, group, normal) {
   return depths;
 }
 
-// The applied loads' resultant.
 function appliedForce(build) {
   const force = [0, 0, 0];
   for (const { dof, value } of build.solvePayload.loads) force[dof] += value;
@@ -145,7 +136,6 @@ describe("hanger hook", () => {
 
   test("hanging load: the contacts carry it to the clamp", async () => {
     const solved = await build();
-    // One support, the clamp, on the plate.
     const [clamp] = solved.result.reactions.supports;
     const applied = appliedForce(solved);
     expect(applied).toEqual([0, 0, -HANGER_LOAD]);
@@ -219,13 +209,6 @@ describe("hanger hook", () => {
       () => null,
       (err) => err.message,
     );
-    // Refused by the contact solve, naming the body and the motion, not by
-    // the preconditioner. The axis is Y to the precision the message prints;
-    // where the solve's axis is off Y by more than round-off, the message
-    // gives its components instead of the letter (KOF-593).
-    expect(refusal).toStartWith(HANGER_PULLED_REFUSAL);
-    expect(refusal.slice(HANGER_PULLED_REFUSAL.length)).toMatch(
-      /^(Y|\(0, 1, 0\))\. Add a support or connect it to another body\.$/,
-    );
+    expect(refusal).toBe(HANGER_PULLED_REFUSAL);
   });
 });

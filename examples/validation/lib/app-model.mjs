@@ -227,7 +227,9 @@ export function buildAnalysisSetup(build, title) {
       : {}),
     ...(build.optimization
       ? optimizeSetup(build.optimization.settings)
-      : { handCheck: build.handCheck }),
+      : build.handCheck
+        ? { handCheck: build.handCheck }
+        : {}),
   };
 }
 

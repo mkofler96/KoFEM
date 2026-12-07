@@ -762,6 +762,16 @@ export async function buildFromRecipe(
       `${where}: the solve returned ${result.displacements.length / 3} displacements for ${nNodes} nodes`,
     );
 
+  const solvedModel = {
+    ...model(),
+    result,
+    solvePayload: solved,
+    solveSeconds,
+    beams: solvedBeams({ nodes, elements, properties, materials, result }),
+  };
+  if (recipe.readout === undefined)
+    return { ...solvedModel, handCheck: null, probe: null, fe: null };
+
   // ── Read-out ────────────────────────────────────────────────────────────────
   const ro = recipe.readout;
   const probeFaces = ro.probe.faces
@@ -805,16 +815,7 @@ export async function buildFromRecipe(
     },
   };
 
-  return {
-    ...model(),
-    handCheck,
-    result,
-    solvePayload: solved,
-    probe,
-    fe,
-    solveSeconds,
-    beams: solvedBeams({ nodes, elements, properties, materials, result }),
-  };
+  return { ...solvedModel, handCheck, probe, fe };
 }
 
 // Each Beam region of a solved build (KOF-553): its section as the solve

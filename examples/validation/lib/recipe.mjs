@@ -212,7 +212,8 @@
 //                                       none
 // @property {Optimize} [optimize]       a topology optimisation instead of the
 //                                       static solve; read out by "compliance"
-// @property {Readout} readout
+// @property {Readout} [readout]       the hand check; absent: none, for a model
+//                                       its own test checks, not a published one
 
 import {
   isStressField,
@@ -487,12 +488,6 @@ function validateMaterial(m, at, heated) {
     );
 }
 
-/**
- * Checks a recipe's shape and throws a precise error on the first problem.
- * The build and the GUI test both call it, so neither guesses a default.
- * @param {string} id
- * @param {Recipe} r
- */
 // Every key a recipe may have (the Recipe typedef above): a key the pipeline
 // does not build would otherwise be left out of the model without a word.
 const RECIPE_KEYS = new Set([
@@ -511,6 +506,12 @@ const RECIPE_KEYS = new Set([
   "readout",
 ]);
 
+/**
+ * Checks a recipe's shape and throws a precise error on the first problem.
+ * The build and the GUI test both call it, so neither guesses a default.
+ * @param {string} id
+ * @param {Recipe} r
+ */
 export function validateRecipe(id, r) {
   const at = `recipe "${id}"`;
   if (!r || typeof r !== "object") throw new Error(`${at}: missing`);
@@ -670,6 +671,9 @@ export function validateRecipe(id, r) {
     });
   }
   const ro = r.readout;
+  // A model checked by its own test has no hand check; a published example
+  // needs one (cases/index.mjs, simulations/summary.mjs).
+  if (ro === undefined && r.optimize === undefined) return;
   if (r.optimize !== undefined || ro?.probe?.kind === "compliance")
     return validateOptimization(at, r);
   if (
