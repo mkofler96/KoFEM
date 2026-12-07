@@ -943,6 +943,9 @@ function textContext(e, entries, data, studies) {
     n: numTex,
     num,
     pct: errHtml,
+    // A difference that may be far below 0.01 %, as the results table
+    // writes a check's.
+    pctSmall: smallErrHtml,
     pctAbs: (x, digits = 2) => `${Math.abs(x).toFixed(digits)}&nbsp;%`,
   };
 }

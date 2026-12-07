@@ -39,7 +39,7 @@ function beamJoint() {
       ],
       "body",
     ),
-    text([(x0 + xj) / 2, top - 12], "solid: tetrahedra", "lbl", "middle"),
+    text([(x0 + xj) / 2, top - 12], "solid", "lbl", "middle"),
     polygon(
       [
         [xj, top],
@@ -49,18 +49,13 @@ function beamJoint() {
       ],
       "dash",
     ),
-    text(
-      [(xj + x1) / 2, top - 12],
-      "beam region: its CAD shape, drawn on the results",
-      "lbl",
-      "middle",
-    ),
+    text([(xj + x1) / 2, top - 12], "beam", "lbl", "middle"),
     // The beam elements on the centroidal axis.
     line(axisNodes[0], axisNodes[axisNodes.length - 1], "accent"),
     ...axisNodes.slice(1).map((p) => dot(p, 3.4)),
     text(
       [(xj + x1) / 2 + 20, mid + 24],
-      "beam elements on the centroidal axis",
+      "beam elements",
       "accent-text",
       "middle",
     ),
@@ -103,18 +98,7 @@ function faceInset([cx, cy]) {
     ...nodes.map((p) => line([cx, cy], p, "accent2")),
     ...nodes.map((p) => dot(p, 3)),
     circle([cx, cy], 5, "node-open"),
-    text(
-      [cx + halfWidth + 14, cy - 6],
-      "the shared face, seen along the axis:",
-      "accent2-text",
-      "start",
-    ),
-    text(
-      [cx + halfWidth + 14, cy + 12],
-      "a distributing coupling joins the end node to its nodes",
-      "accent2-text",
-      "start",
-    ),
+    text([cx + halfWidth + 14, cy + 5], "joint face", "accent2-text", "start"),
   ];
 }
 

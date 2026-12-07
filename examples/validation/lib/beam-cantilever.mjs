@@ -3,34 +3,15 @@
 
 // A cantilever modelled as a beam (KOF-553), for the validation cases
 // cases/beam-cantilever-rectangle.mjs and cases/beam-cantilever-i-section.mjs.
+// The derivation and the discussion are on the page
+// (textbook/beam-cantilever.mjs).
 //
-//   A prism of the section (a polygon in the xy plane, symmetric about its
-//   centroid in y), extruded along z and split at z = L into the beam region
-//   (0 ≤ z ≤ L) and a short end cap (L ≤ z ≤ L + c). The beam region is set
-//   to Beam: the app puts two-node Timoshenko elements on its centroidal axis
-//   and joins its end at z = L to the cap's face with a distributing
-//   coupling. The cap stays Solid, since the app solves beams joined to
-//   solids; the load P (−y) acts on the cap's free face. The beam's end face
-//   z = 0 is clamped, which holds the beam's end node in translation and
-//   rotation.
-//
-//   The cap is statically determinate: however it deforms, the joint hands
-//   the beam the shear force P and the moment P·c. The element solves a
-//   prismatic Timoshenko beam under end loads exactly (interdependent
-//   interpolation, Felippa IFEM ch. 13), so the beam end deflects by
-//
-//     δ = −[ P·L³/(3·E·I) + P·c·L²/(2·E·I) + P·L/(κ·G·A) ],
-//
-//   the clamp takes the moment M = P·(L + c), and the extreme fibre at the
-//   clamp carries σ = M·e/I, e its distance from the centroid. A and I are
-//   the polygon's, which a triangle mesh of the section integrates exactly.
-//   The shear coefficient κ is Cowper's (1966); KoFEM solves the section's
-//   shear functions for its shear area instead, which differs from κ·A by a
-//   few percent, and the shear term carries well under 3 % of δ. So δ is
-//   checked twice: against the theory with Cowper's κ, to the band that
-//   difference allows, and against the theory with the section's own shear
-//   area, to solver precision. The clamp moment and the fibre stress do not
-//   depend on the shear area and are checked to solver precision.
+// The load enters through a short solid cap at the free end because the app
+// solves beams only joined to solids. The cap is statically determinate, so
+// the beam's end node, the clamp and the fibre stress do not depend on how
+// it deforms. δ is checked twice: against Cowper's shear coefficient, a
+// textbook value KoFEM's shear area differs from by a few percent, and with
+// the section's own shear area, where the element is exact.
 
 import { extrudedProfileStep, line } from "../../gallery/step-prism.mjs";
 import { APP_STEEL } from "./recipe.mjs";
@@ -92,6 +73,7 @@ export function beamCantilever({ id, name, section, L, c, P, size, page }) {
         fibreStress = Math.max(fibreStress, stress[v]);
       return [
         {
+          key: "deflection",
           quantity: "δ with the section's shear area Aₛ",
           unit: "mm",
           fe: build.fe,
@@ -100,6 +82,7 @@ export function beamCantilever({ id, name, section, L, c, P, size, page }) {
           tolPct: SOLVER_PRECISION_PCT,
         },
         {
+          key: "clampMoment",
           quantity: "Clamp moment M",
           unit: "N·mm",
           // The reaction about the beam's end node: −M about x.
@@ -109,6 +92,7 @@ export function beamCantilever({ id, name, section, L, c, P, size, page }) {
           tolPct: SOLVER_PRECISION_PCT,
         },
         {
+          key: "fibreStress",
           quantity: "Extreme-fibre stress σzz at the clamp",
           unit: "MPa",
           fe: fibreStress,
@@ -117,6 +101,7 @@ export function beamCantilever({ id, name, section, L, c, P, size, page }) {
           tolPct: SOLVER_PRECISION_PCT,
         },
         {
+          key: "shearArea",
           quantity: "Shear area Aₛ",
           unit: "mm²",
           fe: shearArea,

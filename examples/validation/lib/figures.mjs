@@ -1138,7 +1138,7 @@ export function beamCantileverFigure({ section }) {
     `<rect class="body top" x="${xm}" y="${top}" width="${x1 - xm}" height="${2 * hh}"/>`,
     line(x0 - 20, yc, xm + 6, yc, "axis"),
     clamp(x0, top, bot),
-    label((x0 + xm) / 2, top - 10, "beam: elements on the centroidal axis"),
+    label((x0 + xm) / 2, top - 10, "beam"),
     label((xm + x1) / 2, bot + 18, "solid cap"),
     ...faceArrows,
     sym(x1 + 24, top - 8, "P", "start"),

@@ -1091,6 +1091,7 @@
       "pass": true,
       "checks": [
         {
+          "key": "deflection",
           "quantity": "δ with the section's shear area Aₛ",
           "unit": "mm",
           "fe": -0.20624831545229536,
@@ -1101,6 +1102,7 @@
           "pass": true
         },
         {
+          "key": "clampMoment",
           "quantity": "Clamp moment M",
           "unit": "N·mm",
           "fe": 20999.999999859825,
@@ -1111,6 +1113,7 @@
           "pass": true
         },
         {
+          "key": "fibreStress",
           "quantity": "Extreme-fibre stress σzz at the clamp",
           "unit": "MPa",
           "fe": 31.499999999796675,
@@ -1121,6 +1124,7 @@
           "pass": true
         },
         {
+          "key": "shearArea",
           "quantity": "Shear area Aₛ",
           "unit": "mm²",
           "fe": 166.58858081700598,
@@ -1206,6 +1210,7 @@
       "pass": true,
       "checks": [
         {
+          "key": "deflection",
           "quantity": "δ with the section's shear area Aₛ",
           "unit": "mm",
           "fe": -0.8426147964147925,
@@ -1216,6 +1221,7 @@
           "pass": true
         },
         {
+          "key": "clampMoment",
           "quantity": "Clamp moment M",
           "unit": "N·mm",
           "fe": 1020000.0000013759,
@@ -1226,6 +1232,7 @@
           "pass": true
         },
         {
+          "key": "fibreStress",
           "quantity": "Extreme-fibre stress σzz at the clamp",
           "unit": "MPa",
           "fe": 25.584189038145038,
@@ -1236,6 +1243,7 @@
           "pass": true
         },
         {
+          "key": "shearArea",
           "quantity": "Shear area Aₛ",
           "unit": "mm²",
           "fe": 551.3523451083263,

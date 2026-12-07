@@ -802,11 +802,14 @@ export async function buildFromRecipe(
 function solvedBeams(model) {
   const surfaces = beamSurfaces(model.result, model);
   const sections = withBeamSections(model.properties, model.materials);
-  return surfaces.map((surface) => ({
-    body: surface.body,
-    section: sections.find((p) => p.id === surface.body).beam,
-    surface,
-  }));
+  return surfaces.map((surface) => {
+    const section = sections.find((p) => p.id === surface.body)?.beam;
+    if (section === undefined)
+      throw new Error(
+        `beam region ${surface.body} is drawn on the results but has no section`,
+      );
+    return { body: surface.body, section, surface };
+  });
 }
 
 // The material the hand check assumes: one material's E, ν (and α, when it

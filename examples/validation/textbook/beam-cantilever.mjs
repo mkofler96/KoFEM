@@ -9,19 +9,11 @@ import { REF } from "./refs.mjs";
 
 const THEORY = "/theory/beams/formulation/";
 
-/** The published check of `row` whose quantity starts with `what`. */
-const checkOf = (row, what) => {
-  const check = row.checks?.find((c) => c.quantity.startsWith(what));
-  if (!check) throw new Error(`${row.id}: no published check "${what}"`);
+/** The published check of `row` named `key` (lib/beam-cantilever.mjs). */
+const checkOf = (row, key) => {
+  const check = row.checks?.find((c) => c.key === key);
+  if (!check) throw new Error(`${row.id}: no published check "${key}"`);
   return check;
-};
-
-// A relative difference too small for the page's two decimals, as a power
-// of ten it stays below.
-const tiny = (errPct) => {
-  const relative = Math.abs(errPct) / 100;
-  if (relative === 0) return "0";
-  return `less than 10<sup>−${Math.floor(-Math.log10(relative))}</sup>`;
 };
 
 /**
@@ -67,21 +59,21 @@ export function beamCantileverPage({ section, sectionName, kappa, other }) {
         areas come from a triangle mesh of the end face. Area and second
         moment are exact for a polygon; the shear area comes from the
         section's shear functions.</p>`,
-    discussion: ({ row, pct, tex }) => {
-      const deflection = checkOf(row, "δ with");
-      const moment = checkOf(row, "Clamp moment");
-      const stress = checkOf(row, "Extreme-fibre");
-      const shearArea = checkOf(row, "Shear area");
+    discussion: ({ row, pct, pctSmall, tex }) => {
+      const deflection = checkOf(row, "deflection");
+      const moment = checkOf(row, "clampMoment");
+      const stress = checkOf(row, "fibreStress");
+      const shearArea = checkOf(row, "shearArea");
       return `
         <p>The deflection differs from beam theory with Cowper's shear
         coefficient by ${pct(row.errPct)}. All of it is the shear area:
         KoFEM's, from the section's shear functions, differs from Cowper's
         ${tex("κ A")} by ${pct(shearArea.errPct)}, and the shear term is a
         small part of ${tex("δ")}. With KoFEM's own shear area in the
-        formula, the deflection
-        agrees to a relative ${tiny(deflection.errPct)}, the clamp moment to
-        ${tiny(moment.errPct)} and the extreme-fibre stress to
-        ${tiny(stress.errPct)}: solver precision. The element interpolates
+        formula, the deflection differs by ${pctSmall(deflection.errPct)},
+        the clamp moment by ${pctSmall(moment.errPct)} and the
+        extreme-fibre stress by ${pctSmall(stress.errPct)}: solver
+        precision. The element interpolates
         the exact Timoshenko solution, so the number of beam elements does
         not change these results.</p>
         <p>The beam stresses are those of beam theory. Where the beam meets

@@ -23,8 +23,8 @@
 //             by errPct percent (outside tolPct); run.mjs fails when that
 //             error moves more than bandPct points, so the limitation can
 //             neither grow nor disappear unnoticed (KOF-400);
-//   checks    optional (build) => [{ quantity, unit, fe, reference, formula,
-//             tolPct }]: further quantities of the solved build, each against
+//   checks    optional (build) => [{ key, quantity, unit, fe, reference,
+//             formula, tolPct }], `key` naming the check for the page text: further quantities of the solved build, each against
 //             its own reference and tolerance, published in the results table;
 //             the case fails if one leaves its tolerance;
 //   page      the text on /examples/ and /examples/<id>/ (../lib/page.mjs):

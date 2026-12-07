@@ -12,10 +12,7 @@ import { buildResultSurface } from "./app-model.mjs";
 import { nodalVonMises } from "./pipeline.mjs";
 import { viewerPayload } from "./viewer.mjs";
 import { ISO_VIEW } from "./render.mjs";
-import {
-  beamSurfaceValues,
-  beamSurfaces,
-} from "../../../web/src/lib/beamSurface.ts";
+import { beamSurfaceValues } from "../../../web/src/lib/beamSurface.ts";
 
 /**
  * The surface of a static build coloured by `fig.field` (displacement unless
@@ -24,9 +21,10 @@ import {
  */
 export function solvedViews(build, id, fig = {}) {
   const field = fig.field ?? "displacement";
-  const { surface: solid, fields } = beamSurfaces(build.result, build).length
-    ? withBeams(build)
-    : meshSurface(build);
+  if (!Array.isArray(build.beams))
+    throw new Error(`${id}: the build is not a static solve with its beams`);
+  const { surface: solid, fields } =
+    build.beams.length > 0 ? withBeams(build) : meshSurface(build);
   const surface = { ...solid, scalars: fields[field] };
   const payload = (deform) =>
     viewerPayload(id, surface, fields, {
@@ -73,7 +71,7 @@ function withBeams(build) {
     }
     triangles.push(index.get(v));
   }
-  for (const beam of beamSurfaces(build.result, build)) {
+  for (const { surface: beam } of build.beams) {
     const first = positions.length / 3;
     const magnitude = beamSurfaceValues(beam, "Displacement (magnitude)");
     const stress = beamSurfaceValues(beam, "Von Mises stress");
