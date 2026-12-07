@@ -5,7 +5,7 @@
 //! mortar weights (`kofem_fem::mortar`).
 
 use kofem_fem::index_as_u32;
-use kofem_fem::{mortar_weights, MortarFace, MortarRow};
+use kofem_fem::{mortar_weights, FemError, MortarFace, MortarRow, VertexTies};
 use wasm_bindgen::prelude::*;
 
 use crate::to_js;
@@ -15,7 +15,8 @@ use crate::to_js;
 /// i ∈ [`offsets[k]`, `offsets[k + 1]`), as part of interface
 /// `interfaces[k]` (its tie connection: on quadratic elements a tie extends
 /// over the edges and faces of one interface only). Checked against the mesh
-/// when the solve starts.
+/// when the solve starts, with the master surfaces they follow
+/// ([`MasterFaces`]).
 #[wasm_bindgen]
 pub struct Ties {
     pub(crate) slaves: Vec<u32>,
@@ -23,6 +24,32 @@ pub struct Ties {
     pub(crate) masters: Vec<u32>,
     pub(crate) weights: Vec<f64>,
     pub(crate) interfaces: Vec<u32>,
+    pub(crate) master_faces: MasterFaces,
+}
+
+/// The master surfaces of constraint ties: face f has `sizes[f]` (3 or 4)
+/// corner vertices, in `corners`, and is the master side of interface
+/// `interfaces[f]` (see `VertexTies::with_master_faces`). Checked against the
+/// mesh when the solve starts.
+#[wasm_bindgen]
+#[derive(Clone)]
+pub struct MasterFaces {
+    sizes: Vec<u32>,
+    corners: Vec<u32>,
+    interfaces: Vec<u32>,
+}
+
+#[wasm_bindgen]
+impl MasterFaces {
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new(sizes: &[u32], corners: &[u32], interfaces: &[u32]) -> MasterFaces {
+        MasterFaces {
+            sizes: sizes.to_vec(),
+            corners: corners.to_vec(),
+            interfaces: interfaces.to_vec(),
+        }
+    }
 }
 
 #[wasm_bindgen]
@@ -35,6 +62,7 @@ impl Ties {
         masters: &[u32],
         weights: &[f64],
         interfaces: &[u32],
+        master_faces: &MasterFaces,
     ) -> Ties {
         Ties {
             slaves: slaves.to_vec(),
@@ -42,6 +70,7 @@ impl Ties {
             masters: masters.to_vec(),
             weights: weights.to_vec(),
             interfaces: interfaces.to_vec(),
+            master_faces: master_faces.clone(),
         }
     }
 
@@ -50,6 +79,27 @@ impl Ties {
     #[must_use]
     pub fn count(&self) -> usize {
         self.slaves.len()
+    }
+}
+
+impl Ties {
+    /// The checked ties over a mesh of `vertex_count` vertices.
+    pub(crate) fn vertex_ties(&self, vertex_count: usize) -> Result<VertexTies, FemError> {
+        VertexTies::new(
+            vertex_count,
+            &self.slaves,
+            &self.offsets,
+            &self.masters,
+            &self.weights,
+        )
+        .and_then(|ties| ties.with_interfaces(&self.interfaces))
+        .and_then(|ties| {
+            ties.with_master_faces(
+                &self.master_faces.sizes,
+                &self.master_faces.corners,
+                &self.master_faces.interfaces,
+            )
+        })
     }
 }
 

@@ -26,7 +26,8 @@
 //! * Shell footprint: a solid node on the footprint of a shell edge follows
 //!   that edge with Kirchhoff section kinematics, `u = Σ Nᵢ (uᵢ + θᵢ × r)`.
 //! * Tie: a solid node follows the surface it is tied to,
-//!   `u = Σ wᵢ uᵢ` with Σ wᵢ = 1, in its translations (see [`crate::tie`]).
+//!   `u = Σ wᵢ uᵢ + Θ × g` with Σ wᵢ = 1, in its translations (see
+//!   [`CouplingKind::Tie`] and [`crate::tie`]).
 
 use crate::count::{count_as_f64, index_as_u32};
 use crate::extremum::largest;
@@ -79,9 +80,16 @@ pub enum CouplingKind {
     ShellFootprint,
     /// Constraint tie: the reference node is a tied (slave) node, and each
     /// translation c with bit c of `dof_mask` set follows the coupled
-    /// (master) nodes, `u_c = Σ wᵢ uᵢ_c`, with the given `weights` (summing
-    /// to one; some may be negative, as dual mortar weights are). Its
-    /// rotations are not tied: a solid node has none.
+    /// (master) nodes, `u = Σ wᵢ uᵢ + Θ × g`, with the given `weights`
+    /// (summing to one; some may be negative, as dual mortar weights are).
+    /// g = x − Σ wᵢ xᵢ is the gap from the master surface to the node; Θ is
+    /// the least-squares rotation of all coupled nodes, equally weighted —
+    /// those with weight zero only measure it, the patch of master surface
+    /// around the projection. Without Θ × g a tie across a gap would not
+    /// follow a rigid turn of the master and would pass a moment no load
+    /// applied (KOF-556); the distributing coupling carries its rotation to
+    /// the reference point the same way (KOF-410). Its rotations are not
+    /// tied: a solid node has none.
     Tie { dof_mask: u8 },
 }
 
@@ -187,7 +195,7 @@ impl CouplingConstraints {
                     constraints.add_shell_footprint(points, coupling, has_rotation, &fail)?;
                 }
                 CouplingKind::Tie { dof_mask } => {
-                    constraints.add_tie(coupling, dof_mask, &fail)?;
+                    constraints.add_tie(points, coupling, dof_mask, &fail)?;
                 }
             }
         }
@@ -535,6 +543,7 @@ impl CouplingConstraints {
     /// The tie (see [`CouplingKind::Tie`]): one row per tied translation.
     fn add_tie(
         &mut self,
+        points: &[[f64; 3]],
         coupling: &Coupling,
         dof_mask: u8,
         fail: &impl Fn(String) -> FemError,
@@ -552,17 +561,26 @@ impl CouplingConstraints {
         if let Some(&weight) = coupling.weights.iter().find(|weight| !weight.is_finite()) {
             return Err(fail(format!("tie weights must be finite, got {weight}")));
         }
+        let carried = tie_rotation(points, coupling, fail)?;
         for component in 0..3 {
             if dof_mask & (1 << component) == 0 {
                 continue;
             }
-            let row = coupling
-                .nodes
-                .iter()
-                .zip(&coupling.weights)
-                .filter(|&(_, &weight)| weight != 0.0)
-                .map(|(&node, &weight)| (DOFS_PER_NODE * node + component, weight))
-                .collect();
+            let mut row = Vec::with_capacity(3 * coupling.nodes.len());
+            for (index, (&node, &weight)) in
+                coupling.nodes.iter().zip(&coupling.weights).enumerate()
+            {
+                for target in 0..3 {
+                    let identity = if target == component { weight } else { 0.0 };
+                    let turn = carried
+                        .as_ref()
+                        .map_or(0.0, |blocks| blocks[index][component][target]);
+                    let value = identity - turn;
+                    if value != 0.0 {
+                        row.push((DOFS_PER_NODE * node + target, value));
+                    }
+                }
+            }
             self.add_row(coupling.reference, component, row)?;
         }
         Ok(())
@@ -752,6 +770,84 @@ fn patch_weights(
         return Err(fail("the weights sum to zero".into()));
     }
     Ok(weights)
+}
+
+/// How far the tied node may sit off its interpolated point, relative to the
+/// patch's extent, and still count as on it: rounding, not a gap.
+const TIE_GAP_TOLERANCE: f64 = 1e-9;
+
+/// The tie's rotation term, `Θ × g = −[g]× Θ` with Θ = H⁻¹ Σ [dᵢ]× uᵢ the
+/// least-squares rotation of the coupled nodes about their centroid, as one
+/// 3×3 block per coupled node (`−[g]× H⁻¹ [dᵢ]×`). `None` when the node sits
+/// on its interpolated point, where the tie is the plain interpolation.
+///
+/// # Errors
+/// A tie across a gap whose coupled nodes cannot measure the rotation that
+/// moves the node: all at one point, or on one line the gap is not along.
+fn tie_rotation(
+    points: &[[f64; 3]],
+    coupling: &Coupling,
+    fail: &impl Fn(String) -> FemError,
+) -> Result<Option<Vec<[[f64; 3]; 3]>>, FemError> {
+    let mut followed = [0.0; 3];
+    for (&node, &weight) in coupling.nodes.iter().zip(&coupling.weights) {
+        for (axis, value) in followed.iter_mut().enumerate() {
+            *value += weight * points[node][axis];
+        }
+    }
+    let gap = sub(points[coupling.reference], followed);
+    let count = count_as_f64(coupling.nodes.len());
+    let mut centroid = [0.0; 3];
+    for &node in &coupling.nodes {
+        for (axis, value) in centroid.iter_mut().enumerate() {
+            *value += points[node][axis] / count;
+        }
+    }
+    let offsets: Vec<[f64; 3]> = coupling
+        .nodes
+        .iter()
+        .map(|&node| sub(points[node], centroid))
+        .collect();
+    let extent = offsets
+        .iter()
+        .map(|offset| norm(*offset))
+        .fold(0.0, f64::max);
+    if norm(gap) <= TIE_GAP_TOLERANCE * extent {
+        return Ok(None);
+    }
+    let equal = vec![1.0; offsets.len()];
+    let inverse = if let Some(inverse) = invert(&inertia(&offsets, &equal)) {
+        inverse
+    } else {
+        // On one line the spin about the line is not measured; it moves the
+        // node only if the gap is not along the line.
+        let (direction, inverse) = line_pseudo_inverse(&offsets, &equal).ok_or_else(|| {
+            fail(format!(
+                "tied node {} is {:.4e} off the master surface, but its master nodes sit at \
+                 one point, so the surface's rotation cannot be carried across the gap",
+                coupling.reference,
+                norm(gap)
+            ))
+        })?;
+        let along = dot(gap, direction);
+        let off = norm(sub(gap, direction.map(|value| value * along)));
+        if off > LINE_TOLERANCE * extent {
+            return Err(fail(format!(
+                "tied node {} is {:.4e} off the master surface, but its master nodes lie \
+                 on one line, so the surface's rotation cannot be carried across the gap",
+                coupling.reference,
+                norm(gap)
+            )));
+        }
+        inverse
+    };
+    let lever = skew(gap);
+    Ok(Some(
+        offsets
+            .iter()
+            .map(|offset| multiply(&lever, &multiply(&inverse, &skew(*offset))))
+            .collect(),
+    ))
 }
 
 fn sub(lhs: [f64; 3], rhs: [f64; 3]) -> [f64; 3] {

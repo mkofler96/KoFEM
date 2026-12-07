@@ -25,8 +25,8 @@ cd web && bun run validate:report
 | Cook's membrane, nearly incompressible | top-corner deflection | 8.0474 mm | converged plane-strain value | -0.34% | 1% | ✅ |
 | Cook's membrane, nearly incompressible, P1 (expected failure) | top-corner deflection | 4.5789 mm | converged plane-strain value | -43.30% | -43.30 ± 2% | ⚠️ as recorded |
 | Tie patch test | largest von Mises stress | 100.00 MPa | σ (uniform) | +0.00% | 0.01% | ✅ |
-| Tied thick-walled cylinder | bore radial displacement u(a) | 0.045620 mm | u(a), Lamé rings tied at r = c | -0.65% | 1% | ✅ |
-| Tied cantilever beam | tip deflection δ | -1.9045 mm | −P/(3·E·I)·((L+g)³ − (L/2+g)³ + (L/2)³) | -0.46% | 1% | ✅ |
+| Tied thick-walled cylinder | bore radial displacement u(a) | 0.045621 mm | u(a), Lamé rings tied at r = c | -0.65% | 1% | ✅ |
+| Tied cantilever beam | tip deflection δ | -1.9131 mm | −P/(3·E·I)·((L+g)³ − (L/2+g)³ + (L/2)³) | -0.01% | 1% | ✅ |
 | Cantilever, half solid and half shell | tip deflection δ | -0.73650 mm | −P·L³ / (3·E·I) | -3.33% | 5% | ✅ |
 | Cantilever beam, rectangular section | beam end deflection δ | -0.20625 mm | −[P·L³/(3·E·I) + P·c·L²/(2·E·I) + P·L/(κ·G·A)] | +0.01% | 0.05% | ✅ |
 | Cantilever beam, rectangular section | δ with the section's shear area Aₛ | -0.20625 mm | −[P·L³/(3·E·I) + P·c·L²/(2·E·I) + P·L/(G·Aₛ)] | -5.7e-10% | 0.00001% | ✅ |

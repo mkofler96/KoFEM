@@ -58,6 +58,20 @@ export interface TieConstraint {
   distance: number;
 }
 
+// One element face of a connection's master side, as corner node ids.
+export interface TieMasterFace {
+  // Name of the connection whose master side it is.
+  tie: string;
+  ids: number[];
+}
+
+// The constraint ties of a model, with the master faces they follow: the
+// solve needs both.
+export interface ConstraintTies {
+  ties: TieConstraint[];
+  masterFaces: TieMasterFace[];
+}
+
 // One element face on a tied surface: its nodes in cyclic order (3 or 4), their
 // positions, and the centroid of the element it bounds (to orient its normal
 // outwards — the face lists of the elements are not consistently wound).
@@ -394,10 +408,15 @@ export function tieConstraints(
   ties: TieDefinition[],
   weighting: TieWeighting,
   taken: ReadonlySet<number> = new Set(),
-): { constraints: TieConstraint[]; reports: ConstraintTieReport[] } {
+): {
+  constraints: TieConstraint[];
+  reports: ConstraintTieReport[];
+  masterFaces: TieMasterFace[];
+} {
   const constraints: TieConstraint[] = [];
   const reports: ConstraintTieReport[] = [];
-  if (ties.length === 0) return { constraints, reports };
+  const masterFaces: TieMasterFace[] = [];
+  if (ties.length === 0) return { constraints, reports, masterFaces };
 
   const nodeById = new Map<number, TieNode>();
   for (const node of nodes) nodeById.set(node.id, node);
@@ -450,6 +469,8 @@ export function tieConstraints(
     else if (trianglesA.length === 0) slaveSide = 0;
     else slaveSide = meanArea(trianglesA) <= meanArea(trianglesB) ? 0 : 1;
     const slaveIds = slaveSide === 0 ? a : b;
+    for (const face of (slaveSide === 0 ? surfaceB : surfaceA).faces)
+      masterFaces.push({ tie: tie.name, ids: face.ids });
     const search = new SurfaceSearch(slaveSide === 0 ? trianglesB : trianglesA);
 
     const limit = tieLimit(tie);
@@ -504,5 +525,5 @@ export function tieConstraints(
       report.maxDistance = Math.max(report.maxDistance, hit.distance);
     }
   }
-  return { constraints, reports };
+  return { constraints, reports, masterFaces };
 }

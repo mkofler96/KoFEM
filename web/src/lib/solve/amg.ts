@@ -40,9 +40,10 @@ import type {
   ElasticSolution,
   SolveOptions,
   SolveRun,
+  MasterFaces,
   Ties,
 } from "../../wasm/fem/kofem_wasm.js";
-import type { TieConstraint } from "../tieConstraints.js";
+import type { ConstraintTies } from "../tieConstraints.js";
 import type { ContactDefinition, ContactResult } from "../contact.js";
 import type { SolveRoute } from "./route.js";
 import {
@@ -299,6 +300,7 @@ export interface FemModule {
 // formula evaluator for a temperature change, and the contact pairs.
 export interface SolidFemModule extends FemModule, ContactFemModule {
   Ties: typeof Ties;
+  MasterFaces: typeof MasterFaces;
   evaluateFieldExpression: EvaluateField;
 }
 
@@ -317,9 +319,9 @@ export interface AmgSolidModel {
   surfaceLoads?: SurfaceLoad[];
   // A temperature change over the model; absent or null: none.
   temperature?: TemperatureLoad | null;
-  // The constraint-tie equations of the model's "mpc" connections
-  // (weldTies), in original node ids; absent or empty when it has none.
-  constraintTies?: TieConstraint[];
+  // The constraint ties of the model's "mpc" connections and their master
+  // faces (weldTies), in original node ids; absent when it has none.
+  constraintTies?: ConstraintTies;
   // Frictionless contacts; absent or empty when it has none.
   contacts?: ContactDefinition[];
   // Large deformation; absent or null: the linear solve.
@@ -401,7 +403,9 @@ export async function solveSolidInRust(
     if (largeDeformation !== null) {
       const unsupported = [
         ...((model.contacts ?? []).length > 0 ? ["contact"] : []),
-        ...((model.constraintTies ?? []).length > 0 ? ["constraint ties"] : []),
+        ...((model.constraintTies?.ties ?? []).length > 0
+          ? ["constraint ties"]
+          : []),
         ...(model.temperature ? ["a temperature change"] : []),
       ];
       if (unsupported.length > 0)
@@ -454,7 +458,7 @@ export async function solveSolidInRust(
       (nodeId) => refVid(nodeId, "support reaction"),
     );
 
-    const constraintTies = model.constraintTies ?? [];
+    const constraintTies = model.constraintTies;
     // One triple per node: the vertices first, then any edge nodes.
     const readSolution = (solution: ElasticSolution) => {
       const nodal = solution.displacements;
@@ -501,7 +505,6 @@ export async function solveSolidInRust(
         elastic,
         model,
         contacts,
-        constraintTies,
         refVid,
         { fixedDofs, fixedValues, forces },
         method,
@@ -511,18 +514,11 @@ export async function solveSolidInRust(
         readSolution,
       );
     const start =
-      constraintTies.length === 0
+      constraintTies === undefined || constraintTies.ties.length === 0
         ? (options: SolveOptions) =>
             elastic.startSolve(fixedDofs, fixedValues, forces, options)
         : (options: SolveOptions) => {
-            const tables = rustTieTables(constraintTies, refVid);
-            const ties = new fem.Ties(
-              tables.slaves,
-              tables.offsets,
-              tables.masters,
-              tables.weights,
-              tables.interfaces,
-            );
+            const ties = rustTies(fem, constraintTies, refVid);
             try {
               const run = elastic.startTiedSolve(
                 ties,
@@ -558,6 +554,32 @@ export async function solveSolidInRust(
   }
 }
 
+// The model's constraint ties for the Rust solve (rustTieTables).
+function rustTies(
+  fem: SolidFemModule,
+  constraintTies: ConstraintTies,
+  refVid: VertexIndexer,
+): Ties {
+  const tables = rustTieTables(constraintTies, refVid);
+  const masterFaces = new fem.MasterFaces(
+    tables.masterFaceSizes,
+    tables.masterFaceCorners,
+    tables.masterFaceInterfaces,
+  );
+  try {
+    return new fem.Ties(
+      tables.slaves,
+      tables.offsets,
+      tables.masters,
+      tables.weights,
+      tables.interfaces,
+      masterFaces,
+    );
+  } finally {
+    release(masterFaces);
+  }
+}
+
 // The contact solve of an assembled solid model (see solveSolidInRust): the
 // constraint ties, if any, eliminated with it; each correction solved by CG
 // with `method` to the solid solve's tolerance.
@@ -566,7 +588,6 @@ async function solveWithContact<T>(
   elastic: ElasticModel,
   model: AmgSolidModel,
   contacts: ContactDefinition[],
-  constraintTies: TieConstraint[],
   refVid: VertexIndexer,
   conditions: {
     fixedDofs: Uint32Array;
@@ -579,13 +600,11 @@ async function solveWithContact<T>(
   log: (line: string) => void,
   read: (solution: ElasticSolution) => T,
 ): Promise<T & { contact: ContactResult }> {
-  const tables = rustTieTables(constraintTies, refVid);
-  const ties = new fem.Ties(
-    tables.slaves,
-    tables.offsets,
-    tables.masters,
-    tables.weights,
-    tables.interfaces,
+  const ties = rustTies(
+    fem,
+    // eslint-disable-next-line kofem/no-silent-fallback -- optional by design: a contact model without constraint ties eliminates none
+    model.constraintTies ?? { ties: [], masterFaces: [] },
+    refVid,
   );
   const pairs = contactPairs(fem, contacts, refVid);
   const options = new fem.SolveOptions(
