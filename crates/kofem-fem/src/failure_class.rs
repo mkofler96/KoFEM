@@ -79,6 +79,7 @@ impl FemError {
             | Self::CoarseNotPositiveDefinite { .. }
             | Self::AxisymmetricNotPositive { .. } => Numerical(SingularMatrix),
             Self::NotConverged { .. }
+            | Self::GmresNotConverged { .. }
             | Self::TangentSolve { .. }
             | Self::AxisymmetricNotConverging { .. } => Numerical(NotConverged),
             Self::NewtonNotConverged { .. } => Numerical(NewtonNotConverged),
