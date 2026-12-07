@@ -40,6 +40,7 @@ import type {
   ElasticSolution,
   SolveOptions,
   SolveRun,
+  MasterFaces,
   Ties,
 } from "../../wasm/fem/kofem_wasm.js";
 import type { ConstraintTies } from "../tieConstraints.js";
@@ -299,6 +300,7 @@ export interface FemModule {
 // formula evaluator for a temperature change, and the contact pairs.
 export interface SolidFemModule extends FemModule, ContactFemModule {
   Ties: typeof Ties;
+  MasterFaces: typeof MasterFaces;
   evaluateFieldExpression: EvaluateField;
 }
 
@@ -559,15 +561,23 @@ function rustTies(
   refVid: VertexIndexer,
 ): Ties {
   const tables = rustTieTables(constraintTies, refVid);
-  return new fem.Ties(
-    tables.slaves,
-    tables.offsets,
-    tables.masters,
-    tables.weights,
-    tables.interfaces,
+  const masterFaces = new fem.MasterFaces(
     tables.masterFaceSizes,
     tables.masterFaceCorners,
+    tables.masterFaceInterfaces,
   );
+  try {
+    return new fem.Ties(
+      tables.slaves,
+      tables.offsets,
+      tables.masters,
+      tables.weights,
+      tables.interfaces,
+      masterFaces,
+    );
+  } finally {
+    release(masterFaces);
+  }
 }
 
 // The contact solve of an assembled solid model (see solveSolidInRust): the

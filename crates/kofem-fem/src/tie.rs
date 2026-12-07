@@ -35,7 +35,7 @@
 //! support is the stronger statement. A master may itself be a slave of
 //! another tie; such chains are substituted out, and a cycle is refused.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::amg::LevelInfo;
 use crate::cg::{solve_pcg_with, CgSettings};
@@ -74,9 +74,10 @@ pub struct VertexTies {
     /// The interface (tie connection) of each tie; all 0 unless set by
     /// [`VertexTies::with_interfaces`].
     interface_of: Vec<u32>,
-    /// The master surfaces, as the corners of their element faces; empty
-    /// unless set by [`VertexTies::with_master_faces`].
-    master_faces: Vec<Vec<usize>>,
+    /// The master surfaces, as the corners of their element faces and the
+    /// interface each belongs to; empty unless set by
+    /// [`VertexTies::with_master_faces`].
+    master_faces: Vec<(Vec<usize>, u32)>,
 }
 
 fn tie_error(reason: String) -> FemError {
@@ -176,13 +177,28 @@ impl VertexTies {
 
     /// The same ties with the surfaces they follow: face k of the master
     /// surfaces has the `sizes[k]` (3 or 4) corner vertices that follow in
-    /// `corners`. A tie across a gap measures Θ on these faces around its
-    /// masters ([`CouplingKind::Tie`]); without them, on its masters alone.
+    /// `corners`, and is the master side of interface `interfaces[k]` (see
+    /// [`VertexTies::with_interfaces`]). A tie across a gap measures Θ on the
+    /// faces of its own interface around its masters ([`CouplingKind::Tie`]);
+    /// without them, on its masters alone.
     ///
     /// # Errors
     /// [`FemError::Tie`] for sizes and corners that do not describe one list
-    /// of triangles and quadrilaterals, or a corner outside the mesh.
-    pub fn with_master_faces(mut self, sizes: &[u32], corners: &[u32]) -> Result<Self, FemError> {
+    /// of triangles and quadrilaterals, a corner outside the mesh, or not one
+    /// interface per face.
+    pub fn with_master_faces(
+        mut self,
+        sizes: &[u32],
+        corners: &[u32],
+        interfaces: &[u32],
+    ) -> Result<Self, FemError> {
+        if interfaces.len() != sizes.len() {
+            return Err(tie_error(format!(
+                "{} interfaces for {} master faces",
+                interfaces.len(),
+                sizes.len()
+            )));
+        }
         let mut faces = Vec::with_capacity(sizes.len());
         let mut start = 0usize;
         for &size in sizes {
@@ -216,7 +232,7 @@ impl VertexTies {
                 corners.len()
             )));
         }
-        self.master_faces = faces;
+        self.master_faces = faces.into_iter().zip(interfaces.iter().copied()).collect();
         Ok(self)
     }
 
@@ -719,12 +735,19 @@ fn distance(lhs: [f64; 3], rhs: [f64; 3]) -> f64 {
 }
 
 /// The master surfaces of a mesh's ties ([`VertexTies::with_master_faces`])
-/// as boundary faces of the mesh, with all their nodes, indexed by every node
-/// of theirs.
+/// as boundary faces of the mesh, with all their nodes and their interface,
+/// indexed by every node of theirs.
 struct RotationPatches {
-    faces: Vec<MasterFace>,
+    faces: Vec<(MasterFace, u32)>,
     /// The master faces holding each node, by node index.
     faces_of: Vec<Vec<usize>>,
+    /// The interface of each tied vertex; the edge and face nodes a quadratic
+    /// tie adds lie on the tied surface of one interface ([`node_ties`]), so
+    /// they take their first vertex's.
+    interface_of_vertex: Vec<Option<u32>>,
+    /// The corners of each edge, then each hex face, of the mesh: the edge and
+    /// face nodes are numbered after the vertices in this order.
+    added_corners: Vec<u32>,
 }
 
 /// The master surfaces of `ties` on `mesh` (see [`RotationPatches`]).
@@ -733,42 +756,77 @@ struct RotationPatches {
 /// [`FemError::Tie`] for a master face that is not a free element face of
 /// the mesh.
 fn rotation_patches(mesh: &TetMesh, ties: &VertexTies) -> Result<RotationPatches, FemError> {
-    let wanted: HashSet<Vec<u32>> = ties
-        .master_faces
-        .iter()
-        .map(|corners| sorted_key(corners))
-        .collect();
-    let faces: Vec<MasterFace> = boundary_faces(mesh)
+    let mut wanted: HashMap<Vec<u32>, u32> = HashMap::new();
+    for (corners, interface) in &ties.master_faces {
+        wanted.insert(sorted_key(corners), *interface);
+    }
+    let faces: Vec<(MasterFace, u32)> = boundary_faces(mesh)
         .into_iter()
-        .filter(|face| wanted.contains(&sorted_key(&face.corners)))
+        .filter_map(|face| {
+            let interface = *wanted.get(&sorted_key(&face.corners))?;
+            Some((face, interface))
+        })
         .collect();
-    let found: HashSet<Vec<u32>> = faces.iter().map(|face| sorted_key(&face.corners)).collect();
-    if let Some(missing) = wanted.iter().find(|key| !found.contains(*key)) {
+    let found: HashSet<Vec<u32>> = faces
+        .iter()
+        .map(|(face, _)| sorted_key(&face.corners))
+        .collect();
+    if let Some(missing) = wanted.keys().find(|key| !found.contains(*key)) {
         return Err(tie_error(format!(
             "the master face with corners {missing:?} is not a free element face of the mesh"
         )));
     }
     let mut faces_of = vec![Vec::new(); mesh.node_count()];
-    for (index, face) in faces.iter().enumerate() {
+    for (index, (face, _)) in faces.iter().enumerate() {
         for &node in &face.nodes {
             faces_of[node].push(index);
         }
     }
-    Ok(RotationPatches { faces, faces_of })
+    let mut interface_of_vertex = vec![None; mesh.vertex_count()];
+    for (tie, &interface) in ties.ties.iter().zip(&ties.interface_of) {
+        interface_of_vertex[tie.node] = Some(interface);
+    }
+    let added_corners = mesh
+        .edges()
+        .iter()
+        .map(|edge| edge[0])
+        .chain(mesh.faces().iter().map(|face| face[0]))
+        .collect();
+    Ok(RotationPatches {
+        faces,
+        faces_of,
+        interface_of_vertex,
+        added_corners,
+    })
 }
 
 impl RotationPatches {
+    /// The interface of tied node `node`: its own as a vertex, its first
+    /// vertex's as an edge or face node.
+    fn interface(&self, node: usize) -> Option<u32> {
+        let vertices = self.interface_of_vertex.len();
+        let vertex = if node < vertices {
+            node
+        } else {
+            self.added_corners[node - vertices] as usize
+        };
+        self.interface_of_vertex[vertex]
+    }
+
     /// The coupled nodes of `tie`'s coupling and their weights: its masters
     /// with their weights, then, with weight zero, the other nodes of the
-    /// master faces around its masters. Those only measure the master
-    /// surface's rotation, which [`CouplingKind::Tie`] carries across a gap:
-    /// the tie's own masters alone may sit at one point or on one line (a
-    /// projection onto a corner or an edge). The faces are the master
-    /// surface's as the caller gives it, not every boundary face at a master:
-    /// a side face would add the body's strain beside the surface to the
-    /// rotation, and a slave-side face would make two slaves where the
-    /// surfaces share nodes measure each other's rotation, a cycle.
+    /// master faces of its interface around its masters. Those only measure
+    /// the master surface's rotation, which [`CouplingKind::Tie`] carries
+    /// across a gap: the tie's own masters alone may sit at one point or on
+    /// one line (a projection onto a corner or an edge). The faces are the
+    /// master surface's as the caller gives it, and its own interface's only,
+    /// not every boundary face at a master: a side face — another
+    /// connection's master face at an edge included — would add the body's
+    /// strain beside the surface to the rotation, and a slave-side face would
+    /// make two slaves where the surfaces share nodes measure each other's
+    /// rotation, a cycle.
     fn around(&self, tie: NodeTie) -> (Vec<usize>, Vec<f64>) {
+        let interface = self.interface(tie.node);
         let NodeTie {
             node,
             mut masters,
@@ -778,7 +836,8 @@ impl RotationPatches {
         let around = (0..named).flat_map(|position| {
             self.faces_of[masters[position]]
                 .iter()
-                .flat_map(|&face| self.faces[face].nodes.iter().copied())
+                .filter(|&&face| Some(self.faces[face].1) == interface)
+                .flat_map(|&face| self.faces[face].0.nodes.iter().copied())
         });
         let others: Vec<usize> = around.collect();
         for other in others {

@@ -60,7 +60,7 @@ pub use shellize::{
     CoupledResult, CouplingInput, ExplicitCoupledResult, ShellSet, ShellTransitionResult,
     ShellizeInput,
 };
-pub use tie::{tie_mortar_weights, MortarSurface, MortarTies, Ties};
+pub use tie::{tie_mortar_weights, MasterFaces, MortarSurface, MortarTies, Ties};
 pub use topology::{TopologyRun, TopologySettings, TopologyStep};
 
 use kofem_fem::contact::ContactCg;

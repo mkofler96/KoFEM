@@ -249,8 +249,11 @@ function carriedAcross(constraint, masterFaces, position, moved) {
   ];
   const patch = [...constraint.masterIds];
   for (const face of masterFaces)
-    if (face.some((id) => constraint.masterIds.includes(id)))
-      for (const id of face)
+    if (
+      face.tie === constraint.tie &&
+      face.ids.some((id) => constraint.masterIds.includes(id))
+    )
+      for (const id of face.ids)
         if (id !== constraint.slaveId && !patch.includes(id)) patch.push(id);
   const followed = [0, 0, 0];
   const projection = [0, 0, 0];

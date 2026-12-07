@@ -58,11 +58,18 @@ export interface TieConstraint {
   distance: number;
 }
 
-// The constraint ties of a model, with the master faces they follow (corner
-// node ids, every connection's master side): the solve needs both.
+// One element face of a connection's master side, as corner node ids.
+export interface TieMasterFace {
+  // Name of the connection whose master side it is.
+  tie: string;
+  ids: number[];
+}
+
+// The constraint ties of a model, with the master faces they follow: the
+// solve needs both.
 export interface ConstraintTies {
   ties: TieConstraint[];
-  masterFaces: number[][];
+  masterFaces: TieMasterFace[];
 }
 
 // One element face on a tied surface: its nodes in cyclic order (3 or 4), their
@@ -404,11 +411,11 @@ export function tieConstraints(
 ): {
   constraints: TieConstraint[];
   reports: ConstraintTieReport[];
-  masterFaces: number[][];
+  masterFaces: TieMasterFace[];
 } {
   const constraints: TieConstraint[] = [];
   const reports: ConstraintTieReport[] = [];
-  const masterFaces: number[][] = [];
+  const masterFaces: TieMasterFace[] = [];
   if (ties.length === 0) return { constraints, reports, masterFaces };
 
   const nodeById = new Map<number, TieNode>();
@@ -463,7 +470,7 @@ export function tieConstraints(
     else slaveSide = meanArea(trianglesA) <= meanArea(trianglesB) ? 0 : 1;
     const slaveIds = slaveSide === 0 ? a : b;
     for (const face of (slaveSide === 0 ? surfaceB : surfaceA).faces)
-      masterFaces.push(face.ids);
+      masterFaces.push({ tie: tie.name, ids: face.ids });
     const search = new SurfaceSearch(slaveSide === 0 ? trianglesB : trianglesA);
 
     const limit = tieLimit(tie);

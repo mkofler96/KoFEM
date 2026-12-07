@@ -191,7 +191,12 @@ impl Boxes {
     /// The element faces on the plane `x`, in cyclic order, with the centroid
     /// of the element each bounds.
     fn faces_on(&self, plane: f64) -> Vec<MortarFace> {
-        let on = |vertex: u32| (self.vertices[vertex as usize][0] - plane).abs() < 1e-9;
+        self.faces_where(|point| (point[0] - plane).abs() < 1e-9)
+    }
+
+    /// The element faces whose corners all satisfy `on`, as [`Self::faces_on`].
+    fn faces_where(&self, on_face: impl Fn([f64; 3]) -> bool) -> Vec<MortarFace> {
+        let on = |vertex: u32| on_face(self.vertices[vertex as usize]);
         let centroid = |element: &[u32]| {
             let mut sum = [0.0; 3];
             for &vertex in element {
@@ -255,19 +260,14 @@ impl Boxes {
             .expect("valid mortar ties")
     }
 
-    /// `ties` with the element faces on the planes `planes` as their master
-    /// surfaces, as the app passes the master side of each tie.
+    /// `ties` with the element faces on the planes `planes` as the master
+    /// surfaces of interface 0, as the app passes the master side of a tie.
     fn with_faces_on(&self, ties: VertexTies, planes: &[f64]) -> Result<VertexTies, FemError> {
         let faces: Vec<MortarFace> = planes
             .iter()
             .flat_map(|&plane| self.faces_on(plane))
             .collect();
-        let sizes: Vec<u32> = faces.iter().map(|face| face.nodes.len() as u32).collect();
-        let corners: Vec<u32> = faces
-            .iter()
-            .flat_map(|face| face.nodes.iter().map(|&node| node as u32))
-            .collect();
-        ties.with_master_faces(&sizes, &corners)
+        with_master_faces(ties, &[(faces, 0)])
     }
 
     /// Box B's vertices on its facing plane.
@@ -320,6 +320,23 @@ impl Boxes {
             .and_then(|ties| self.with_faces_on(ties, &[LENGTH]))
             .expect("valid ties")
     }
+}
+
+/// `ties` with master faces, each list the master side of its interface.
+fn with_master_faces(
+    ties: VertexTies,
+    surfaces: &[(Vec<MortarFace>, u32)],
+) -> Result<VertexTies, FemError> {
+    let all_faces = || surfaces.iter().flat_map(|(faces, _)| faces);
+    let sizes: Vec<u32> = all_faces().map(|face| face.nodes.len() as u32).collect();
+    let corners: Vec<u32> = all_faces()
+        .flat_map(|face| face.nodes.iter().map(|&node| node as u32))
+        .collect();
+    let interfaces: Vec<u32> = surfaces
+        .iter()
+        .flat_map(|(faces, interface)| std::iter::repeat_n(*interface, faces.len()))
+        .collect();
+    ties.with_master_faces(&sizes, &corners, &interfaces)
 }
 
 /// Barycentric weights of (y, z) in a triangle on a plane x = const.
@@ -1149,10 +1166,8 @@ fn a_tie_across_a_gap_passes_no_moment_the_loads_do_not_apply() {
             accumulate(points[node], reaction);
         }
         for &node in &loaded {
-            accumulate(
-                points[node],
-                std::array::from_fn(|axis| forces[3 * node + axis]),
-            );
+            let load: [f64; 3] = std::array::from_fn(|axis| forces[3 * node + axis]);
+            accumulate(points[node], load);
         }
         let size = LOAD.iter().map(|value| value.abs()).fold(0.0, f64::max);
         let worst_force = force.iter().map(|value| value.abs()).fold(0.0, f64::max);
@@ -1207,7 +1222,11 @@ fn malformed_master_faces_are_refused() {
         VertexTies::new(model.vertices.len(), &slaves, &offsets, &masters, &weights)
             .expect("a valid table")
     };
-    let refuse = |sizes: &[u32], corners: &[u32]| match ties().with_master_faces(sizes, corners) {
+    let refuse = |sizes: &[u32], corners: &[u32]| match ties().with_master_faces(
+        sizes,
+        corners,
+        &vec![0; sizes.len()],
+    ) {
         Err(FemError::Tie { reason }) => reason,
         other => panic!("expected a tie error, got {other:?}"),
     };
@@ -1215,10 +1234,14 @@ fn malformed_master_faces_are_refused() {
     assert!(refuse(&[3], &[0, 1]).contains("corners in all"));
     assert!(refuse(&[3], &[0, 1, 2, 3]).contains("corners in all"));
     assert!(refuse(&[3], &[0, 1, 9999]).contains("outside the mesh"));
+    assert!(matches!(
+        ties().with_master_faces(&[3], &[0, 1, 2], &[]),
+        Err(FemError::Tie { reason }) if reason.contains("interfaces for 1 master faces")
+    ));
     // The face between box A's first two cells of the bottom row is inside
     // the box, no free element face.
     let inside = ties()
-        .with_master_faces(&[4], &[1, 7, 25, 19])
+        .with_master_faces(&[4], &[1, 7, 25, 19], &[0])
         .expect("well-formed");
     let mesh = model.mesh(ElementOrder::Linear);
     let error = node_ties(&mesh, &inside)
@@ -1228,4 +1251,34 @@ fn malformed_master_faces_are_refused() {
         error.to_string().contains("not a free element face"),
         "{error}"
     );
+}
+
+#[test]
+fn a_tie_measures_the_rotation_on_its_own_interface_only() {
+    // Box A's facing plane is the master side of interface 0, its top face
+    // (y = SIDE) the master side of another connection, interface 1. They
+    // meet at an edge. A tie of interface 0 at that edge must measure the
+    // rotation on the facing plane alone: the top face is a side face to it,
+    // and would add the box's strain beside the surface to the rotation.
+    let model = boxes(Shape::Hex, 2);
+    let mesh = model.mesh(ElementOrder::Linear);
+    let (slaves, offsets, masters, weights) = model.projection_ties();
+    let top =
+        model.faces_where(|point| point[0] <= LENGTH + 1e-9 && (point[1] - SIDE).abs() < 1e-9);
+    assert!(!top.is_empty());
+    let ties = VertexTies::new(model.vertices.len(), &slaves, &offsets, &masters, &weights)
+        .and_then(|ties| with_master_faces(ties, &[(model.faces_on(LENGTH), 0), (top, 1)]))
+        .expect("valid ties");
+    let (couplings, _) = tie_couplings(&mesh, &ties, &[], &[]).expect("tie couplings");
+    let points = mesh.node_coordinates();
+    for coupling in &couplings {
+        for &node in &coupling.nodes {
+            assert!(
+                (points[node][0] - LENGTH).abs() < 1e-9,
+                "tied node {} measures its rotation at {:?}, off its master surface",
+                coupling.reference,
+                points[node]
+            );
+        }
+    }
 }
