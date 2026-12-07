@@ -224,6 +224,8 @@ pub enum FemError {
          homogeneous stress would be wrong"
     )]
     LaminateStress { triangle: usize },
+    #[error("the laminate facets hold {count} plies in all; ply results index them as u32")]
+    PlyCount { count: usize },
     #[error(
         "triangle {triangle} uses material {material}, but only {count} materials are defined"
     )]
@@ -387,6 +389,21 @@ pub enum SectionError {
          {value}; the shell membrane needs it in (-1, 0.5), as for an isotropic material"
     )]
     QuasiIsotropicPoisson { laminate: usize, value: f64 },
+    #[error("lamina {lamina}: {strength} must be positive and finite, got {value}")]
+    LaminaStrength {
+        lamina: usize,
+        strength: &'static str,
+        value: f64,
+    },
+    #[error(
+        "lamina {lamina} (ply {ply} of triangle {triangle}) has no strengths: failure indices \
+         need Xt, Xc, Yt, Yc and S"
+    )]
+    MissingStrengths {
+        lamina: usize,
+        triangle: usize,
+        ply: usize,
+    },
     #[error("laminate {laminate} has no plies")]
     EmptyLaminate { laminate: usize },
     #[error("laminate {laminate}, ply {ply}: thickness must be positive and finite, got {value}")]

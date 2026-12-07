@@ -29,10 +29,24 @@ type Stiffnesses = [Matrix3; 3];
 /// transverse direction 2, in-plane only (plane stress, no transverse shear).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Lamina {
+    index: usize,
     e1: f64,
     e2: f64,
     nu12: f64,
     g12: f64,
+    strengths: Option<Strengths>,
+}
+
+/// A ply's in-plane strengths in its material axes, all positive
+/// magnitudes: Xt and Xc along the fibre in tension and compression, Yt and
+/// Yc across it, and S in in-plane shear.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Strengths {
+    xt: f64,
+    xc: f64,
+    yt: f64,
+    yc: f64,
+    shear: f64,
 }
 
 impl Lamina {
@@ -63,7 +77,60 @@ impl Lamina {
             }
             .into());
         }
-        Ok(Self { e1, e2, nu12, g12 })
+        Ok(Self {
+            index,
+            e1,
+            e2,
+            nu12,
+            g12,
+            strengths: None,
+        })
+    }
+
+    /// The lamina with its strengths Xt, Xc, Yt, Yc and S (`shear`).
+    ///
+    /// # Errors
+    /// [`SectionError::LaminaStrength`] naming the lamina and the first
+    /// strength that is not positive and finite.
+    pub fn with_strengths(
+        self,
+        xt: f64,
+        xc: f64,
+        yt: f64,
+        yc: f64,
+        shear: f64,
+    ) -> Result<Self, FemError> {
+        for (strength, value) in [("Xt", xt), ("Xc", xc), ("Yt", yt), ("Yc", yc), ("S", shear)] {
+            if !(value.is_finite() && value > 0.0) {
+                return Err(SectionError::LaminaStrength {
+                    lamina: self.index,
+                    strength,
+                    value,
+                }
+                .into());
+            }
+        }
+        Ok(Self {
+            strengths: Some(Strengths {
+                xt,
+                xc,
+                yt,
+                yc,
+                shear,
+            }),
+            ..self
+        })
+    }
+
+    /// The index given to [`Lamina::new`], which errors name.
+    #[must_use]
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    #[must_use]
+    pub fn strengths(&self) -> Option<&Strengths> {
+        self.strengths.as_ref()
     }
 
     /// The plane-stress reduced stiffness Q in the ply axes (Jones eq. 2.61):
@@ -79,6 +146,68 @@ impl Lamina {
             [q12, self.e2 / denominator, 0.0],
             [0.0, 0.0, self.g12],
         ]
+    }
+}
+
+impl Strengths {
+    /// The max-stress failure index of the ply stress [σ1, σ2, τ12]: the
+    /// largest of σ1/Xt or |σ1|/Xc, σ2/Yt or |σ2|/Yc, and |τ12|/S; failure at
+    /// 1 (R. M. Jones, *Mechanics of Composite Materials*, 2nd ed., 1999,
+    /// §2.9, a closed source).
+    #[must_use]
+    pub fn max_stress(&self, [s1, s2, t12]: [f64; 3]) -> f64 {
+        let fibre = if s1 >= 0.0 {
+            s1 / self.xt
+        } else {
+            -s1 / self.xc
+        };
+        let matrix = if s2 >= 0.0 {
+            s2 / self.yt
+        } else {
+            -s2 / self.yc
+        };
+        fibre.max(matrix).max(t12.abs() / self.shear)
+    }
+
+    /// The linear and quadratic parts of the Tsai–Wu polynomial at
+    /// [σ1, σ2, τ12], F = Fᵢσᵢ + Fᵢⱼσᵢσⱼ (S. W. Tsai and E. M. Wu, "A general
+    /// theory of strength for anisotropic materials", AFML-TR-71-12, 1972,
+    /// <https://apps.dtic.mil/sti/pdfs/ADA306350.pdf>; J. Composite Materials
+    /// 5, 1971, 58–80), with F1 = 1/Xt − 1/Xc, F2 = 1/Yt − 1/Yc,
+    /// F11 = 1/(Xt·Xc), F22 = 1/(Yt·Yc), F66 = 1/S² and the interaction
+    /// F12 = −½·√(F11·F22) (the default of S. W. Tsai and H. T. Hahn,
+    /// *Introduction to Composite Materials*, 1980, a closed source), which
+    /// keeps the quadratic part positive definite: |F12| < √(F11·F22).
+    fn tsai_wu_parts(&self, [s1, s2, t12]: [f64; 3]) -> (f64, f64) {
+        let f11 = 1.0 / (self.xt * self.xc);
+        let f22 = 1.0 / (self.yt * self.yc);
+        let f12 = -0.5 * (f11 * f22).sqrt();
+        let linear = (1.0 / self.xt - 1.0 / self.xc) * s1 + (1.0 / self.yt - 1.0 / self.yc) * s2;
+        let quadratic = f11 * s1 * s1
+            + f22 * s2 * s2
+            + 2.0 * f12 * s1 * s2
+            + t12 * t12 / (self.shear * self.shear);
+        (linear, quadratic)
+    }
+
+    /// The Tsai–Wu failure index: the polynomial F at [σ1, σ2, τ12] (see
+    /// [`Strengths::tsai_wu_parts`]); failure at 1. It is not proportional
+    /// to the load, so [`Strengths::tsai_wu_reserve`] gives the margin.
+    #[must_use]
+    pub fn tsai_wu(&self, stress: [f64; 3]) -> f64 {
+        let (linear, quadratic) = self.tsai_wu_parts(stress);
+        linear + quadratic
+    }
+
+    /// The Tsai–Wu reserve factor R: R·σ lies on the failure surface F = 1,
+    /// the positive root of quadratic·R² + linear·R − 1 = 0. Written as
+    /// 2/(linear + √(linear² + 4·quadratic)) it has no cancellation, gives
+    /// 1/linear when the quadratic part vanishes, and is +∞ for zero stress,
+    /// which no load factor brings to failure.
+    #[must_use]
+    pub fn tsai_wu_reserve(&self, stress: [f64; 3]) -> f64 {
+        let (linear, quadratic) = self.tsai_wu_parts(stress);
+        2.0 / (linear + (linear * linear + 4.0 * quadratic).sqrt())
     }
 }
 

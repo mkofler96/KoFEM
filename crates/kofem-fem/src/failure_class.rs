@@ -90,7 +90,7 @@ impl FemError {
             Self::DegenerateTet { .. }
             | Self::DegenerateHex { .. }
             | Self::DegenerateTriangle { .. } => DegenerateElement,
-            Self::TooManyNodes { .. } => ResourceLimit,
+            Self::TooManyNodes { .. } | Self::PlyCount { .. } => ResourceLimit,
             Self::LaminateStress { .. } => UnsupportedModel,
             Self::YoungsModulus { .. }
             | Self::PoissonRatio { .. }
