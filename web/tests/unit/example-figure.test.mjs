@@ -25,22 +25,33 @@ function pixels(png) {
   const raw = inflateSync(Buffer.concat(idat));
   const stride = 4 * width;
   const out = Buffer.alloc(height * stride);
-  const paeth = (a, b, c) => {
-    const p = a + b - c;
-    const pa = Math.abs(p - a),
-      pb = Math.abs(p - b),
-      pc = Math.abs(p - c);
-    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  // PNG's Paeth predictor (PNG specification, section 9.4).
+  const paeth = (left, up, upLeft) => {
+    const estimate = left + up - upLeft;
+    const dLeft = Math.abs(estimate - left),
+      dUp = Math.abs(estimate - up),
+      dUpLeft = Math.abs(estimate - upLeft);
+    return dLeft <= dUp && dLeft <= dUpLeft
+      ? left
+      : dUp <= dUpLeft
+        ? up
+        : upLeft;
   };
   for (let y = 0; y < height; y++) {
     const type = raw[y * (stride + 1)];
     for (let i = 0; i < stride; i++) {
-      const x = raw[y * (stride + 1) + 1 + i];
-      const a = i >= 4 ? out[y * stride + i - 4] : 0;
-      const b = y ? out[(y - 1) * stride + i] : 0;
-      const c = y && i >= 4 ? out[(y - 1) * stride + i - 4] : 0;
-      const pred = [0, a, b, (a + b) >> 1, paeth(a, b, c)][type];
-      out[y * stride + i] = (x + pred) & 0xff;
+      const filtered = raw[y * (stride + 1) + 1 + i];
+      const left = i >= 4 ? out[y * stride + i - 4] : 0;
+      const up = y ? out[(y - 1) * stride + i] : 0;
+      const upLeft = y && i >= 4 ? out[(y - 1) * stride + i - 4] : 0;
+      const predicted = [
+        0,
+        left,
+        up,
+        (left + up) >> 1,
+        paeth(left, up, upLeft),
+      ][type];
+      out[y * stride + i] = (filtered + predicted) & 0xff;
     }
   }
   return { width, height, rgba: out };

@@ -154,11 +154,11 @@ export function renderPng(surface, options) {
         cover[k] = 1;
         const col =
           colour ??
-          contour(
-            l0 * t(scalars[a]) + l1 * t(scalars[b]) + l2 * t(scalars[c]),
-          );
+          contour(l0 * t(scalars[a]) + l1 * t(scalars[b]) + l2 * t(scalars[c]));
         const shade = normals
-          ? lit(unit([0, 1, 2].map((k) => l0 * na[k] + l1 * nb[k] + l2 * nc[k])))
+          ? lit(
+              unit([0, 1, 2].map((k) => l0 * na[k] + l1 * nb[k] + l2 * nc[k])),
+            )
           : flatShade;
         const twoA = Math.abs(area);
         const onEdge = [l0, l1, l2].some(

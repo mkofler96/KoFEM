@@ -120,7 +120,9 @@ describe("the MBB beam example's design", () => {
     const app = weldSurface(
       buildSmoothDensitySurface(build.nodes, build.elements, field, level),
     );
-    const view = JSON.parse(readFileSync(viewerFile(siteDirOf(ID), ID), "utf8"));
+    const view = JSON.parse(
+      readFileSync(viewerFile(siteDirOf(ID), ID), "utf8"),
+    );
     expect(view.triangles).toHaveLength(app.triangles.length);
     expect(view.positions).toHaveLength(app.positions.length);
     // One neutral material colour, no element edges, no field to colour by.
@@ -134,7 +136,9 @@ describe("the MBB beam example's design", () => {
     const record = showcaseRecord(ID);
     const page = readFileSync(PAGE, "utf8");
     expect(page).toContain("Netgen, 2.5 mm maximum element size");
-    expect(page).toContain(`<strong>${record.fe.toPrecision(5)}&nbsp;N·mm</strong> at the end`);
+    expect(page).toContain(
+      `<strong>${record.fe.toPrecision(5)}&nbsp;N·mm</strong> at the end`,
+    );
     expect(page).toContain(`<td>${record.history.length}, converged`);
     expect(page).toMatch(/The run takes about \d+&nbsp;s in the browser/);
   });

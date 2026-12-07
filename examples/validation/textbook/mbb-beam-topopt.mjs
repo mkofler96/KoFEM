@@ -53,10 +53,10 @@ const last = (row) => row.history[row.history.length - 1];
 // record with another mesh or iteration count fails the page until it is
 // measured again.
 const BROWSER_RUN = {
-  seconds: BROWSER_SECONDS,
+  seconds: 142.7,
   maxElementSize: 2.5,
   iterations: 93,
-  where: "BROWSER_WHERE",
+  where: "measured with the app in headless Chromium on a 4-core machine",
 };
 
 function browserRun(row) {
@@ -67,8 +67,9 @@ function browserRun(row) {
     throw new Error(
       `mbb-beam-topopt: the browser run time was measured at ${BROWSER_RUN.maxElementSize} mm and ${BROWSER_RUN.iterations} iterations, the record has ${row.mesh.maxElementSize} mm and ${row.history.length}: measure it again (examples-by-hand.spec.ts)`,
     );
-  return `The run takes about ${Math.round(BROWSER_RUN.seconds)}&nbsp;s in the
-        browser (${BROWSER_RUN.where}).`;
+  const seconds = Math.round(BROWSER_RUN.seconds);
+  return `The run takes about ${seconds}&nbsp;s in the browser
+        (${BROWSER_RUN.where}).`;
 }
 
 export default {

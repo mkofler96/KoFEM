@@ -157,7 +157,10 @@ re-mesh.
 It ships `mbb-beam-topopt.step`, the plain block the page links, and
 `mbb-beam-topopt.model.step`, the block after the four splits, whose CAD faces
 the `.vtu`'s supports and load name. The example opens in the Optimize step,
-ready to run. The run converges 192.6 → 47.4 N·mm in 104 iterations.
+ready to run. The run converges 199.5 → 51.7 N·mm in 93 iterations, about
+143 s in the browser (the time the page states, measured with
+`web/tests/examples-by-hand.spec.ts`; the page fails to build when a regenerated
+record no longer matches the measured run).
 
 The design does not come to rest. Once the truss has formed, the nearly void
 elements beside its members rise together by the move limit and fall back,

@@ -104,7 +104,11 @@ if (nSolid < 0.2 * nTets || nVoid < 0.2 * nTets)
 // nodes, and the boundary of the region where that field is ≥ the threshold.
 // The page draws the app's own triangles, so the two cannot disagree.
 const THRESHOLD = 0.5;
-const field = nodalDensity(build.nodes, build.elements, Float64Array.from(density));
+const field = nodalDensity(
+  build.nodes,
+  build.elements,
+  Float64Array.from(density),
+);
 if (!field)
   throw new Error(
     `${ID}: ${density.length} densities do not match the ${nTets} design elements`,

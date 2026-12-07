@@ -64,17 +64,17 @@ function normalised(payload) {
   const fields = payload.colour
     ? []
     : payload.fields
-    ? payload.fields.map((f) => ({ ...f, ...rangeOf(f.values) }))
-    : [
-        {
-          key: payload.field,
-          name: payload.field,
-          unit: payload.unit,
-          values: payload.values,
-          min: payload.min,
-          max: payload.max,
-        },
-      ];
+      ? payload.fields.map((f) => ({ ...f, ...rangeOf(f.values) }))
+      : [
+          {
+            key: payload.field,
+            name: payload.field,
+            unit: payload.unit,
+            values: payload.values,
+            min: payload.min,
+            max: payload.max,
+          },
+        ];
   return { data, fields };
 }
 

@@ -1069,8 +1069,12 @@
         meshes it at 2.5&nbsp;mm. The whole beam is
         modelled rather than the symmetric half. The optimizer stops when no
         density changes by more than 0.01 between
-        iterations, or after 200. The figure shows
-        the elements with <math><mi>ρ</mi><mo>≥</mo><mn>0.5</mn></math>.</p>
+        iterations, or after 200. The run takes about 143&nbsp;s in the browser
+        (measured with the app in headless Chromium on a 4-core machine).</p>
+        <p>The figure shows the design as the app's smooth view draws it: the
+        element densities are averaged to the nodes, and the surface bounds
+        the region where that field is at least
+        <math><mi>ρ</mi><mo>=</mo><mn>0.5</mn></math>.</p>
 
       <h2 id="results">Results</h2>
       <div class="table-wrap">
@@ -1096,10 +1100,10 @@
         nearly void elements beside the members rise and fall in bursts
         about every 20 iterations, and between bursts the compliance returns
         to the same value within 0.1&nbsp;%.</p>
-        <p>The tetrahedral mesh leaves a ragged surface where the threshold
-        cuts through elements. The layout is the result, not the final part:
-        export it, smooth it and check it with a solve of the solid
-        design.</p>
+        <p>Where the densities are intermediate, mostly near the supports,
+        the threshold decides where the surface runs, so it is rough there.
+        The layout is the result, not the final part: export it as STL and
+        check it with a solve of the solid design.</p>
 
       <h2 id="reproduce">Reproduce</h2>
       <p>In the app: <a href="/app/?example=mbb-beam-topopt" data-testid="reproduce-open">open the model</a>, with its supports, loads and settings.</p>
