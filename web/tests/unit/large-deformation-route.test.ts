@@ -160,6 +160,43 @@ test("a contact on hexahedra refuses large deformation by name", () => {
   ).toThrow(/large deformation.*"Contact1".*tetrahedra/i);
 });
 
+test("a contact over a hexahedron's interior face still solves with large deformation", () => {
+  // The same hexahedron, its x = 3 face now covered by two tetrahedra: that
+  // quad is inside the mesh, so a picked surface through its corners holds
+  // only the tetrahedra's triangles.
+  const cube: Node[] = [0, 1, 2, 3, 4, 5, 6, 7].map((corner) => ({
+    id: 10 + corner,
+    x: 2 + (corner & 1),
+    y: (corner >> 1) & 1,
+    z: (corner >> 2) & 1,
+  }));
+  const apex: Node = { id: 20, x: 4, y: 0.5, z: 0.5 };
+  const hex: Element = {
+    id: 2,
+    type: "CHEXA",
+    nodeIds: [10, 11, 13, 12, 14, 15, 17, 16],
+    propertyId: 1,
+  };
+  const caps: Element[] = [
+    { id: 3, type: "CTETRA", nodeIds: [11, 13, 17, 20], propertyId: 1 },
+    { id: 4, type: "CTETRA", nodeIds: [11, 17, 15, 20], propertyId: 1 },
+  ];
+  expect(
+    routeSolve({
+      ...base,
+      nodes: [...nodes, ...cube, apex],
+      elements: [tet, hex, ...caps],
+      contacts: [
+        {
+          name: "Contact1",
+          facesA: [{ nodeIds: [11, 13, 15, 17, 20] }],
+          facesB: [{ nodeIds: [1, 2, 4] }],
+        },
+      ],
+    }),
+  ).toEqual({ path: "solid" });
+});
+
 test("a constraint tie refuses large deformation, a merged tie does not", () => {
   const tie = (method: TieMethod): TieDefinition => ({
     name: "Tie1",
