@@ -6,27 +6,35 @@
 // pixels across its radius, wherever the camera is. A marker sized in model
 // units instead covers the model when the view zooms in on it.
 //
-// The scale is set before every frame is drawn and when the marker mounts,
-// so a pick never meets a marker at a size the user did not see. A marker at
-// or behind a perspective camera is hidden: the camera draws nothing there.
-// Parents carry no scale: the marker's world scale is its own.
+// Each marker mesh sets the scale itself, just before it is drawn, from the
+// camera that draws it: the viewport's, or the camera the report draws its
+// isometric figure with. Frustum culling runs before that, on the previous
+// scale, so the meshes are not culled; a marker at or behind a perspective
+// camera is clipped by it, whatever its scale. The scale is also set when the
+// marker mounts, so a pick never meets a marker at a size the user did not
+// see. Parents carry no scale: the marker's world scale is its own.
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { useFrame, useThree, type RootState } from "@react-three/fiber";
-import { Vector3, type Group } from "three";
+import { useThree } from "@react-three/fiber";
+import { Mesh, Vector2, Vector3, type Camera, type Group } from "three";
 import { worldPerPixel } from "../../lib/projection";
 
 type Vec3 = [number, number, number];
 
 const at = new Vector3();
+const drawSize = new Vector2();
 
-function fit(group: Group, pixels: number, state: RootState): void {
+function fit(
+  group: Group,
+  pixels: number,
+  camera: Camera,
+  heightPx: number,
+): void {
   group.getWorldPosition(at);
-  const unit = worldPerPixel(state.camera, at, state.size.height);
-  group.visible = unit !== null;
+  const unit = worldPerPixel(camera, at, heightPx);
   if (unit === null) return;
   group.scale.setScalar(pixels * unit);
-  group.updateMatrixWorld();
+  group.updateMatrixWorld(true);
 }
 
 export function ScreenSized({
@@ -40,11 +48,18 @@ export function ScreenSized({
 }) {
   const group = useRef<Group>(null);
   const get = useThree((state) => state.get);
+  // Every commit: the children may have been replaced.
   useLayoutEffect(() => {
-    if (group.current) fit(group.current, pixels, get());
-  }, [pixels, position, get]);
-  useFrame((state) => {
-    if (group.current) fit(group.current, pixels, state);
+    const marker = group.current;
+    if (!marker) return;
+    const { camera, size } = get();
+    fit(marker, pixels, camera, size.height);
+    marker.traverse((object) => {
+      if (!(object instanceof Mesh)) return;
+      object.frustumCulled = false;
+      object.onBeforeRender = (renderer, _scene, drawing) =>
+        fit(marker, pixels, drawing, renderer.getSize(drawSize).y);
+    });
   });
   return (
     <group

@@ -11,10 +11,11 @@
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { test, expect } from "./coverage";
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { openTree, setElementType } from "./fixtures/tree";
 import { gotoExample, startEmptyAnalysis } from "./fixtures/app";
 import { saveReport } from "./fixtures/report";
+import { projectPoint, wheelViewportAt } from "./fixtures/viewport";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIN_STEP = join(here, "../../test_files/fin_two_parts.step");
@@ -121,6 +122,59 @@ test("the cantilever's report states the numbers Results shows @pipeline", async
   // It prints: Chromium's print to PDF takes it.
   const pdf = await report.pdf({ format: "A4" });
   expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
+});
+
+// The height in pixels of the max marker (#dc2626) in the report's isometric
+// figure: the rows that hold a pixel of its colour.
+async function isoMarkerHeight(page: Page, browser: Browser): Promise<number> {
+  const { report } = await saveReport(page, browser);
+  const height = await report
+    .getByTestId("report-figure-iso")
+    .evaluate((img: HTMLImageElement) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const context = canvas.getContext("2d");
+      if (context === null) throw new Error("no 2D context");
+      context.drawImage(img, 0, 0);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      let [top, bottom] = [Infinity, -Infinity];
+      for (let row = 0; row < canvas.height; row++)
+        for (let col = 0; col < canvas.width; col++) {
+          const at = (row * canvas.width + col) * 4;
+          if (
+            Math.abs(data[at] - 220) < 12 &&
+            Math.abs(data[at + 1] - 38) < 14 &&
+            Math.abs(data[at + 2] - 38) < 14
+          ) {
+            top = Math.min(top, row);
+            bottom = Math.max(bottom, row);
+          }
+        }
+      return bottom - top + 1;
+    });
+  await report.context().close();
+  return height;
+}
+
+test("the report's isometric figure draws the max marker at its own size, however the view was zoomed @pipeline", async ({
+  page,
+  browser,
+}) => {
+  await solveExample(page, "axial-bar");
+  await page.getByTestId("plot-field").selectOption("Ux");
+  const fitted = await isoMarkerHeight(page, browser);
+  expect(fitted).toBeGreaterThan(2);
+
+  // Zoom far out: the bar shrinks to a few pixels in the view.
+  const middle = await projectPoint(page, [500, 50, 50]);
+  if (!middle) throw new Error("the bar is behind the camera");
+  for (let notch = 0; notch < 30; notch++)
+    await wheelViewportAt(page, middle, 100);
+
+  expect(
+    Math.abs((await isoMarkerHeight(page, browser)) - fitted),
+  ).toBeLessThanOrEqual(2);
 });
 
 test("a shell model's report names its elements and their thickness @pipeline", async ({
