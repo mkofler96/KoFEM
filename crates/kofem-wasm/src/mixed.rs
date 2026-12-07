@@ -14,16 +14,16 @@ use kofem_fem::{
     assemble_shell_stiffness, assemble_stiffness, corner_stress_tensors, fold_onto_vertices,
     load_on_held_nodes, mixed_residual, prepare_mixed_static, shell_corner_stress_tensors,
     shell_von_mises, summarize_reactions, von_mises, AmgSettings, AppliedPreconditioner, BeamPart,
-    CsrMatrix, ElementOrder, MixedParts, MixedPreconditioner, PcgRun, PreconditionerChoice,
-    PreparedMixed, ShellMesh, ShellPart, StoppingRule, TetMesh,
+    BoundaryFaces, CsrMatrix, ElementOrder, MixedParts, MixedPreconditioner, PcgRun,
+    PreconditionerChoice, PreparedMixed, ShellMesh, ShellPart, StoppingRule, TetMesh,
 };
 use wasm_bindgen::prelude::*;
 
 use crate::beam::parse_sections;
 use crate::stiffness::Loan;
 use crate::{
-    flatten_reactions, parse_materials, shell_surface, to_js, Couplings, ElasticSolution,
-    RunOutput, SolveRun,
+    add_surface_load, flatten_reactions, parse_materials, shell_surface, to_js, Couplings,
+    ElasticSolution, RunOutput, SolveRun, SurfaceLoadInput,
 };
 
 /// A validated mixed model: linear or quadratic tets and, when there are
@@ -39,6 +39,8 @@ pub struct MixedModel {
     /// The shell and the beam stiffness (6 per node), once assembled.
     shell_stiffness: Option<CsrMatrix>,
     beam_stiffness: Option<CsrMatrix>,
+    /// The solid's boundary faces, found on the first surface load.
+    boundary: Option<BoundaryFaces>,
 }
 
 impl MixedModel {
@@ -137,6 +139,7 @@ impl MixedModel {
             shell,
             beam: None,
             solid_stiffness: None,
+            boundary: None,
             shell_stiffness: None,
             beam_stiffness: None,
         })
@@ -219,6 +222,54 @@ impl MixedModel {
     #[must_use]
     pub fn node_coordinates(&self) -> Vec<f64> {
         self.solid.node_coordinates().as_flattened().to_vec()
+    }
+
+    /// Add the work-equivalent nodal forces of one surface load on the
+    /// solid's boundary to `forces` (6 per node: the load's three
+    /// components on every node of the faces, edge nodes of a quadratic
+    /// mesh included), as `ElasticModel.addSurfaceLoad` integrates it.
+    /// `triangles` holds the loaded tet faces as vertex triples; a mixed
+    /// model has no hexahedra. `kind` and `values` as there.
+    ///
+    /// # Errors
+    /// A `forces` array that does not fit, a malformed face list or value
+    /// array, an unknown kind, a face off the solid's boundary or a force
+    /// spread over zero area.
+    #[wasm_bindgen(js_name = addSurfaceLoad)]
+    pub fn add_surface_load(
+        &mut self,
+        forces: &mut [f64],
+        load: usize,
+        triangles: &[u32],
+        kind: &str,
+        values: &[f64],
+    ) -> Result<(), JsError> {
+        if forces.len() != self.dof_count() {
+            return Err(JsError::new(&format!(
+                "surface load {load}: {} forces for {} DOFs (6 per node)",
+                forces.len(),
+                self.dof_count()
+            )));
+        }
+        let mut translations = vec![0.0; 3 * self.solid.node_count()];
+        add_surface_load(
+            &self.solid,
+            &mut self.boundary,
+            &mut translations,
+            SurfaceLoadInput {
+                load,
+                triangles,
+                quadrilaterals: &[],
+                kind,
+                values,
+            },
+        )?;
+        for (node, force) in translations.as_chunks::<3>().0.iter().enumerate() {
+            for (axis, value) in force.iter().enumerate() {
+                forces[SHELL_NODE_DOFS * node + axis] += value;
+            }
+        }
+        Ok(())
     }
 
     /// Assemble the solid, shell and beam stiffness matrices; returns their

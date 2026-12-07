@@ -145,7 +145,8 @@ export async function loadRustSolvers({ log = () => {} } = {}) {
     ) {
       return solveCoupledInRust(
         fem,
-        { mesh, coupling, bcs, matJson },
+        // The stored C++ results are of linear tets.
+        { mesh, coupling, bcs, matJson, elementOrder: 1 },
         preconditioner,
         undefined,
         neverAsk,

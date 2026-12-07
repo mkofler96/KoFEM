@@ -319,70 +319,18 @@ impl ElasticModel {
         kind: &str,
         values: &[f64],
     ) -> Result<(), JsError> {
-        if !triangles.len().is_multiple_of(3) {
-            return Err(JsError::new(&format!(
-                "surface load {load}: {} triangle indices are not vertex triples",
-                triangles.len()
-            )));
-        }
-        if !quadrilaterals.len().is_multiple_of(4) {
-            return Err(JsError::new(&format!(
-                "surface load {load}: {} quadrilateral indices are not vertex quadruples",
-                quadrilaterals.len()
-            )));
-        }
-        let vector = |values: &[f64]| -> Result<[f64; 3], JsError> {
-            <[f64; 3]>::try_from(values).map_err(|_| {
-                JsError::new(&format!(
-                    "surface load {load} ({kind}): expected 3 components, got {}",
-                    values.len()
-                ))
-            })
-        };
-        let parsed = match kind {
-            "pressure" => match values {
-                [pressure] => SurfaceLoadKind::Pressure(*pressure),
-                _ => {
-                    return Err(JsError::new(&format!(
-                        "surface load {load} (pressure): expected 1 value, got {}",
-                        values.len()
-                    )))
-                }
-            },
-            "traction" => SurfaceLoadKind::Traction(vector(values)?),
-            "force" => SurfaceLoadKind::Force(vector(values)?),
-            other => {
-                return Err(JsError::new(&format!(
-                    "surface load {load}: unknown kind \"{other}\"; expected \"pressure\", \
-                     \"traction\" or \"force\""
-                )))
-            }
-        };
-        let vertex_count = self.mesh.vertex_count();
-        if let Some(&vertex) = triangles
-            .iter()
-            .chain(quadrilaterals)
-            .find(|&&vertex| vertex as usize >= vertex_count)
-        {
-            return Err(JsError::new(&format!(
-                "surface load {load}: face vertex {vertex} is out of range (the mesh has \
-                 {vertex_count} vertices)"
-            )));
-        }
-        let boundary = self
-            .boundary
-            .get_or_insert_with(|| BoundaryFaces::new(&self.mesh));
-        boundary
-            .apply(
-                &self.mesh,
+        add_surface_load(
+            &self.mesh,
+            &mut self.boundary,
+            forces,
+            SurfaceLoadInput {
                 load,
-                triangles.as_chunks::<3>().0,
-                quadrilaterals.as_chunks::<4>().0,
-                parsed,
-                forces,
-            )
-            .map_err(|error| to_js(&error))?;
-        Ok(())
+                triangles,
+                quadrilaterals,
+                kind,
+                values,
+            },
+        )
     }
 
     /// Von Mises stress of every element (tets, then hexes), at its centre,
@@ -1251,4 +1199,95 @@ pub(crate) fn shell_surface(name: &str) -> Result<ShellSurface, JsError> {
             "shell surface must be \"top\", \"middle\" or \"bottom\", got {other:?}"
         ))),
     }
+}
+
+/// One surface load as `ElasticModel.addSurfaceLoad` and
+/// `MixedModel.addSurfaceLoad` take it from JavaScript.
+#[derive(Clone, Copy)]
+pub(crate) struct SurfaceLoadInput<'a> {
+    pub load: usize,
+    pub triangles: &'a [u32],
+    pub quadrilaterals: &'a [u32],
+    pub kind: &'a str,
+    pub values: &'a [f64],
+}
+
+/// Add the work-equivalent nodal forces of one surface load to `forces` (3
+/// per node of `mesh`), finding the boundary faces once and keeping them in
+/// `boundary`.
+pub(crate) fn add_surface_load(
+    mesh: &TetMesh,
+    boundary: &mut Option<BoundaryFaces>,
+    forces: &mut [f64],
+    input: SurfaceLoadInput<'_>,
+) -> Result<(), JsError> {
+    let SurfaceLoadInput {
+        load,
+        triangles,
+        quadrilaterals,
+        kind,
+        values,
+    } = input;
+    if !triangles.len().is_multiple_of(3) {
+        return Err(JsError::new(&format!(
+            "surface load {load}: {} triangle indices are not vertex triples",
+            triangles.len()
+        )));
+    }
+    if !quadrilaterals.len().is_multiple_of(4) {
+        return Err(JsError::new(&format!(
+            "surface load {load}: {} quadrilateral indices are not vertex quadruples",
+            quadrilaterals.len()
+        )));
+    }
+    let vector = |values: &[f64]| -> Result<[f64; 3], JsError> {
+        <[f64; 3]>::try_from(values).map_err(|_| {
+            JsError::new(&format!(
+                "surface load {load} ({kind}): expected 3 components, got {}",
+                values.len()
+            ))
+        })
+    };
+    let parsed = match kind {
+        "pressure" => match values {
+            [pressure] => SurfaceLoadKind::Pressure(*pressure),
+            _ => {
+                return Err(JsError::new(&format!(
+                    "surface load {load} (pressure): expected 1 value, got {}",
+                    values.len()
+                )))
+            }
+        },
+        "traction" => SurfaceLoadKind::Traction(vector(values)?),
+        "force" => SurfaceLoadKind::Force(vector(values)?),
+        other => {
+            return Err(JsError::new(&format!(
+                "surface load {load}: unknown kind \"{other}\"; expected \"pressure\", \
+                 \"traction\" or \"force\""
+            )))
+        }
+    };
+    let vertex_count = mesh.vertex_count();
+    if let Some(&vertex) = triangles
+        .iter()
+        .chain(quadrilaterals)
+        .find(|&&vertex| vertex as usize >= vertex_count)
+    {
+        return Err(JsError::new(&format!(
+            "surface load {load}: face vertex {vertex} is out of range (the mesh has \
+             {vertex_count} vertices)"
+        )));
+    }
+    let boundary = boundary.get_or_insert_with(|| BoundaryFaces::new(mesh));
+    boundary
+        .apply(
+            mesh,
+            load,
+            triangles.as_chunks::<3>().0,
+            quadrilaterals.as_chunks::<4>().0,
+            parsed,
+            forces,
+        )
+        .map_err(|error| to_js(&error))?;
+    Ok(())
 }

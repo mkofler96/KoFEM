@@ -461,9 +461,11 @@ export function optimizeCoupledInRust(
   log: (line: string) => void,
   onDensity: (iteration: number, density: Float64Array) => void,
 ): TopOptRunResult {
+  // The coupled optimizer builds its densities on linear tets, as it did
+  // before the mixed solve took quadratic ones (KOF-553).
   const { model, couplings, fixedDofs, fixedValues, forces } = createMixedModel(
     fem,
-    args,
+    { ...args, elementOrder: 1 },
   );
   try {
     return runRust(

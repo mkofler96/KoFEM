@@ -198,17 +198,17 @@ export const refusalMessages = defineMessages({
   },
   beamOrder: {
     en: (order: number) =>
-      `Models with beams solve with linear solid elements only, but element order ${order} is selected. Set Element order to Linear in the Mesh panel.`,
+      `Models with beams solve with linear or quadratic solid elements, but element order ${order} is selected. Set Element order to Linear or Quadratic in the Mesh panel.`,
     de: (order: number) =>
-      `Modelle mit Balken werden nur mit linearen Volumenelementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear.`,
+      `Modelle mit Balken werden mit linearen oder quadratischen Volumenelementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear oder Quadratisch.`,
     fr: (order: number) =>
-      `Les modèles avec poutres se résolvent uniquement avec des éléments volumiques linéaires, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage.`,
+      `Les modèles avec poutres se résolvent avec des éléments volumiques linéaires ou quadratiques, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire ou Quadratique dans le panneau Maillage.`,
     it: (order: number) =>
-      `I modelli con travi si risolvono solo con elementi solidi lineari, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare nel pannello Mesh.`,
+      `I modelli con travi si risolvono con elementi solidi lineari o quadratici, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare o Quadratico nel pannello Mesh.`,
     es: (order: number) =>
-      `Los modelos con vigas se resuelven solo con elementos sólidos lineales, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de los elementos a Lineal en el panel Malla.`,
+      `Los modelos con vigas se resuelven con elementos sólidos lineales o cuadráticos, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de los elementos a Lineal o Cuadrático en el panel Malla.`,
     pt: (order: number) =>
-      `Modelos com vigas são resolvidos apenas com elementos sólidos lineares, mas a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear no painel Malha.`,
+      `Modelos com vigas são resolvidos com elementos sólidos lineares ou quadráticos, mas a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear ou Quadrática no painel Malha.`,
   },
   topOptBeams: {
     en: "Topology optimization does not support beam elements yet. Make the beam regions solid to optimize.",

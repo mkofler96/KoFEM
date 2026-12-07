@@ -10,7 +10,8 @@
 // quadrilateral faces, surface-to-point couplings on linear and quadratic
 // tetrahedra, and constraint (MPC) ties on all of these (KOF-318; only Rust
 // solves them). Shells mixed with tets take the Rust mixed solve
-// (coupledRust.ts, linear tets only) with AMG too. Pure-shell models take the
+// (coupledRust.ts, linear tets only; beams with solids take linear or
+// quadratic tets there) with AMG too. Pure-shell models take the
 // Rust shell solve (shellRust.ts), and bodies solved as shells and couplings
 // AMG cannot take go to the coupled solver, both preconditioned with
 // incomplete Cholesky.
@@ -1124,7 +1125,7 @@ function addSurfaceLoads(
   });
 }
 
-function surfaceLoadValues(
+export function surfaceLoadValues(
   surfaceLoad: SurfaceLoad,
   index: number,
 ): Float64Array {

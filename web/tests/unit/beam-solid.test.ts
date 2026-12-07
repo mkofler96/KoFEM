@@ -119,9 +119,13 @@ test("a model of beams alone is refused with a reason", () => {
   expect(() => routeSolve(model)).toThrow(/beam/i);
 });
 
-test("a beam with quadratic solid elements is refused with a reason", () => {
-  expect(() => routeSolve({ ...base, elementOrder: 2 })).toThrow(
-    /beam.*linear/i,
+test("a beam joined to quadratic tetrahedra routes to the coupled solve", () => {
+  expect(routeSolve({ ...base, elementOrder: 2 })).toEqual({ path: "coupled" });
+});
+
+test("a beam with an element order other than 1 or 2 is refused with a reason", () => {
+  expect(() => routeSolve({ ...base, elementOrder: 3 })).toThrow(
+    /beam.*order 3/i,
   );
 });
 

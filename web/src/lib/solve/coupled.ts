@@ -34,6 +34,7 @@ import {
 import { buildReferenceCouplings, referencePointIds } from "../coupling.js";
 import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
 import { supportOwners, type SupportOwners } from "./reactions.js";
+import { elementOrderOf } from "./messageDefaults.js";
 import {
   coupledFixedDofs,
   coupledLoads,
@@ -215,10 +216,12 @@ export interface CoupledEngineInputs {
   };
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
+  // The tetrahedra's order: 1 linear, 2 quadratic.
+  elementOrder: number;
   // The loads of `bcs` again, split for a solver that integrates surface loads
   // itself (the Rust solve of quadratic elements): the point loads, with
-  // reference-point moments, as 6·pool+dof entries, and the surface loads with
-  // their faces as pool indices.
+  // reference-point moments and the loads on beam end faces, as 6·pool+dof
+  // entries, and the loads on solid faces with their faces as pool indices.
   pointLoads: Pick<EngineCoupledBcs, "load_dofs" | "load_vals">;
   poolSurfaceLoads: SurfaceLoad[];
   matJson: string;
@@ -389,9 +392,14 @@ export function buildCoupledEngineInputs(
     shellElements.map((element) => element.nodeIds),
     beamEndOf,
   );
+  const elementOrder = elementOrderOf(payload);
+  const { onBeamEnds, onSolidFaces } = splitBeamEndLoads(
+    surfaceLoads,
+    elementOrder,
+  );
   const pointLoads = coupledLoads(
     loads,
-    undefined,
+    onBeamEnds,
     poolOf,
     hasRotations,
     nodes,
@@ -399,7 +407,7 @@ export function buildCoupledEngineInputs(
     [],
     beamEndOf,
   );
-  const poolSurfaceLoads = (surfaceLoads ?? []).map((surfaceLoad) => ({
+  const poolSurfaceLoads = onSolidFaces.map((surfaceLoad) => ({
     ...surfaceLoad,
     faces: surfaceLoad.faces.map((face) => face.map(poolOf)),
   }));
@@ -432,6 +440,7 @@ export function buildCoupledEngineInputs(
     },
     coupling: engineCoupling(coupling),
     bcs: engineCoupledBcs(dirichlet, nodalLoads),
+    elementOrder,
     pointLoads: {
       load_dofs: Int32Array.from(pointLoads.load_dofs),
       load_vals: Float64Array.from(pointLoads.load_vals),
@@ -448,6 +457,34 @@ export function buildCoupledEngineInputs(
     couplingCount: coupling.ref.length,
     declaredCouplings: couplings.length,
   };
+}
+
+// The surface loads on beam end faces and those on solid faces. A beam end
+// face is one node, the beam's end node, which takes its load whole at every
+// element order; a solid face's load reaches a quadratic face's edge nodes,
+// which only Rust's integration over the 6-node face gives them. One load
+// over both has no such split at order 2 (a total force would be spread over
+// each kind's area alone), so it is refused there.
+function splitBeamEndLoads(
+  surfaceLoads: SurfaceLoad[] | undefined,
+  elementOrder: number,
+): { onBeamEnds: SurfaceLoad[]; onSolidFaces: SurfaceLoad[] } {
+  const onBeamEnds: SurfaceLoad[] = [];
+  const onSolidFaces: SurfaceLoad[] = [];
+  (surfaceLoads ?? []).forEach((surfaceLoad, index) => {
+    const beamEnds = surfaceLoad.faces.filter((face) => face.length === 1);
+    if (beamEnds.length === 0) onSolidFaces.push(surfaceLoad);
+    else if (beamEnds.length === surfaceLoad.faces.length)
+      onBeamEnds.push(surfaceLoad);
+    else if (elementOrder !== 1)
+      throw new Error(
+        `Surface load ${surfaceLoad.name ?? index + 1} acts on a beam end face and on ` +
+          `${surfaceLoad.faces.length - beamEnds.length} solid face(s). On quadratic ` +
+          "elements each kind takes its load separately: put the beam end face in a load of its own.",
+      );
+    // Lumped onto the corners with the rest of `bcs` at order 1.
+  });
+  return { onBeamEnds, onSolidFaces };
 }
 
 // The owners of a coupled solve built by buildCoupledEngineInputs: each held
