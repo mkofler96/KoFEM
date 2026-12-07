@@ -22,7 +22,8 @@ and the results articles `displacement-and-stress`, `nodal-and-element-results` 
 `interpretation-and-convergence`. The `reading-a-study` introduction connects
 these topics to `verification/axial-bar` and `verification/strategy`. The shell
 extension adds `shells/formulation` and `shells/solid-coupling`, with native plate
-and planar transition evidence. The optimization chapter adds `optimization/simp`,
+and planar transition evidence. The beams chapter adds `beams/formulation`,
+verified by the beam cantilever examples. The optimization chapter adds `optimization/simp`,
 `optimization/constraints-and-convergence` and `optimization/interpreting-designs`,
 with a checked two-bar calculation and recorded WASM benchmark evidence. General FEM introductions can use standalone
 physical models; KoFEM examples and

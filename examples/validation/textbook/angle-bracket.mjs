@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Page text: the angle bracket, two ways to mesh its fillet
-// (examples/gallery/generate-angle-bracket.mjs). Its files are in the example
+// Page text: the angle bracket, two ways to mesh its fillet and its arms as
+// beams (examples/gallery/generate-angle-bracket.mjs). Its files are in the example
 // dataset (examples/README.md).
 
 import { angleBracketFigure } from "../lib/figures.mjs";
@@ -18,14 +18,15 @@ const byId = (row, id) => {
 export default {
   searchTitle: "Meshing a fillet: face refinement or a mesh region",
   description:
-    "An angle bracket with a 1 mm fillet, meshed two ways in KoFEM: refining the fillet's face, or splitting the junction into a region of its own. Runs in your browser.",
+    "An angle bracket with a 1 mm fillet, modelled three ways in KoFEM: refining the fillet's face, splitting the junction into a region of its own, or making the arms beams. Runs in your browser.",
   intro: () => `
         <p>A stress concentration needs small elements where the stress
         peaks, and only there. This bracket has a 1&nbsp;mm fillet in its
         inner corner, where the bending stress peaks. KoFEM offers two ways to
         put small elements there: a size on the fillet's face, or a region of
-        its own for the whole junction. The model opens with the fillet
-        refined.</p>`,
+        its own for the whole junction. Or the arms, which only bend, become
+        beams and only the corner stays solid. The model opens with the
+        fillet refined.</p>`,
   figure: () => angleBracketFigure(),
   theoryTitle: "The hand check",
   theory: ({ tex, texBlock, row }) => `
@@ -41,30 +42,40 @@ export default {
   model: ({ row }) => {
     const refined = byId(row, "fillet-refinement");
     const regions = byId(row, "junction-regions");
+    const beams = byId(row, "beam-arms");
     return `
-        <p>The bracket is a STEP file in the example dataset. Both meshes
-        start from 5&nbsp;mm quadratic tetrahedra and differ only in where
-        they are fine:</p>
+        <p>The bracket is a STEP file in the example dataset. The two solid
+        meshes start from 5&nbsp;mm quadratic tetrahedra and differ only in
+        where they are fine. The third model keeps the corner solid and
+        makes each arm a row of
+        <a href="/theory/beams/formulation/">beam elements</a> on its axis,
+        joined to the corner's faces:</p>
         <div class="table-wrap">
           <table class="spec">
             <tr><th scope="row">Fillet refined</th><td>${refined.strategy} ${refined.elements.toLocaleString("en-US")} elements.</td></tr>
             <tr><th scope="row">Junction region</th><td>${regions.strategy} ${regions.elements.toLocaleString("en-US")} elements.</td></tr>
+            <tr><th scope="row">Beam arms</th><td>${beams.strategy} ${beams.elements.toLocaleString("en-US")} elements.</td></tr>
           </table>
         </div>
-        <p>Both are in the <a href="${DATASET}/tree/main/simulations/winkel">dataset</a>,
+        <p>All three are in the <a href="${DATASET}/tree/main/simulations/winkel">dataset</a>,
         ready to open in KoFEM.</p>`;
   },
   results: ({ row, num }) => {
     const refined = byId(row, "fillet-refinement");
     const regions = byId(row, "junction-regions");
+    const beams = byId(row, "beam-arms");
+    const all = [refined, regions, beams];
+    const cells = (value) => all.map((s) => `<td>${value(s)}</td>`).join("");
+    const int = (n) => n.toLocaleString("en-US");
     return `
       <div class="table-wrap">
         <table class="spec">
-          <tr><th scope="row"></th><td><strong>Fillet refined</strong></td><td><strong>Junction region</strong></td></tr>
-          <tr><th scope="row">Elements</th><td>${refined.elements.toLocaleString("en-US")}</td><td>${regions.elements.toLocaleString("en-US")}</td></tr>
-          <tr><th scope="row">Peak von Mises on the fillet</th><td><strong>${num(refined.peakVonMises)}&nbsp;MPa</strong></td><td>${num(regions.peakVonMises)}&nbsp;MPa</td></tr>
-          <tr><th scope="row">Top displacement along the load</th><td>${num(refined.displacement)}&nbsp;mm</td><td>${num(regions.displacement)}&nbsp;mm</td></tr>
-          <tr><th scope="row">Beam theory</th><td colspan="2">${num(row.handCheck.value)}&nbsp;mm</td></tr>
+          <tr><th scope="row"></th><td><strong>Fillet refined</strong></td><td><strong>Junction region</strong></td><td><strong>Beam arms</strong></td></tr>
+          <tr><th scope="row">Elements</th>${cells((s) => int(s.elements))}</tr>
+          <tr><th scope="row">Unknowns</th>${cells((s) => int(s.dofs))}</tr>
+          <tr><th scope="row">Fillet peak von Mises</th>${cells((s) => `${num(s.peakVonMises)}&nbsp;MPa`)}</tr>
+          <tr><th scope="row">Top displacement</th>${cells((s) => `${num(s.displacement)}&nbsp;mm`)}</tr>
+          <tr><th scope="row">Beam theory</th><td colspan="3">${num(row.handCheck.value)}&nbsp;mm</td></tr>
         </table>
       </div>`;
   },
@@ -73,6 +84,9 @@ export default {
     const regions = byId(row, "junction-regions");
     const shortfall = (1 - regions.peakVonMises / refined.peakVonMises) * 100;
     const offHand = (1 - refined.displacement / row.handCheck.value) * 100;
+    const beams = byId(row, "beam-arms");
+    const beamShift = (beams.displacement / refined.displacement - 1) * 100;
+    const beamShortfall = (1 - beams.peakVonMises / refined.peakVonMises) * 100;
     return `
         <p>Both meshes agree on the displacement, within
         ${offHand.toFixed(0)}&nbsp;% of beam theory: stiffness is a global
@@ -85,7 +99,16 @@ export default {
         a junction with several fillets, or to keep the fine mesh from
         spilling into the arms. To resolve one small radius, refine its face.
         A peak stress is only a result once a finer mesh no longer moves
-        it.</p>`;
+        it.</p>
+        <p>With the arms as beams, the top moves within
+        ${Math.abs(beamShift).toFixed(2)}&nbsp;% of the fillet-refined
+        bracket, with ${(refined.dofs / beams.dofs).toFixed(0)} times fewer
+        unknowns. The app joins beams to linear tetrahedra, which need more
+        elements than quadratic ones for the same corner: the element counts
+        are alike, and the fillet's peak reads
+        ${beamShortfall.toFixed(0)}&nbsp;% low. The peak stays in the solid
+        corner, where it belongs: a beam's stress comes from its section
+        forces and cannot show a concentration at a joint.</p>`;
   },
   references: [
     "W. D. Pilkey, D. F. Pilkey, <cite>Peterson's Stress Concentration Factors</cite>, 3rd ed., Wiley, 2008.",

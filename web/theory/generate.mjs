@@ -39,6 +39,7 @@ import nodalAndElementResults from "./results/nodal-and-element-results.mjs";
 import interpretationAndConvergence from "./results/interpretation-and-convergence.mjs";
 import shellFormulation from "./shells/formulation.mjs";
 import solidCoupling from "./shells/solid-coupling.mjs";
+import beamFormulation from "./beams/formulation.mjs";
 import simp from "./optimization/simp.mjs";
 import constraintsAndConvergence from "./optimization/constraints-and-convergence.mjs";
 import interpretingDesigns from "./optimization/interpreting-designs.mjs";
@@ -70,6 +71,7 @@ const articles = [
   verificationStrategy,
   shellFormulation,
   solidCoupling,
+  beamFormulation,
   simp,
   constraintsAndConvergence,
   interpretingDesigns,

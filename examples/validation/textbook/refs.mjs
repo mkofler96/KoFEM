@@ -39,6 +39,12 @@ export const REF = {
   cmpw: "R. D. Cook, D. S. Malkus, M. E. Plesha and R. J. Witt, <cite>Concepts and Applications of Finite Element Analysis</cite>, 4th ed., Wiley, 2002.",
   batoz:
     "J.-L. Batoz, K.-J. Bathe and L.-W. Ho, “A study of three-node triangular plate bending elements”, <cite>International Journal for Numerical Methods in Engineering</cite> 15 (1980) 1771–1812.",
+  felippaIfem:
+    'C. A. Felippa, <cite>Introduction to Finite Element Methods</cite>, course notes, University of Colorado Boulder, ch. 13 “Advanced one-dimensional elements”: the Timoshenko plane beam with interdependent interpolation, <a href="https://www.colorado.edu/engineering/CAS/courses.d/IFEM.d/">colorado.edu/…/IFEM.d</a>.',
+  sectionproperties:
+    'R. van Leeuwen, <cite>sectionproperties</cite> (MIT licence), theory documentation: warping function, torsion constant, shear functions and shear areas, <a href="https://sectionproperties.readthedocs.io/en/stable/user_guide/theory.html">sectionproperties.readthedocs.io</a>; following W. D. Pilkey, <cite>Analysis and Design of Elastic Beams</cite>, Wiley, 2002 (a closed book).',
+  cowper:
+    'G. R. Cowper, “The shear coefficient in Timoshenko’s beam theory”, <cite>Journal of Applied Mechanics</cite> 33 (1966) 335–340, <a href="https://doi.org/10.1115/1.3625046">doi:10.1115/1.3625046</a> (subscription only): the shear coefficients of the rectangle and the I-section.',
   felippa2003:
     "C. A. Felippa, “A study of optimal membrane triangles with drilling freedoms”, <cite>Computer Methods in Applied Mechanics and Engineering</cite> 192 (2003) 2125–2168.",
   schoeberl:

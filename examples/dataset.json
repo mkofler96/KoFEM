@@ -1,10 +1,10 @@
 {
   "repo": "mkofler96/kofem-examples",
-  "revision": "7054e1096f47a5feb41680ce7fe5a42b0726af47",
+  "revision": "d3cbef546cb12b381770a6153b9e7541e39ecc77",
   "files": {
     "README.md": {
-      "size": 3399,
-      "sha256": "7c0e86a6d76d2b571a2e44f9e8848d7a21e3b451c8bc492c318d0125b16576b2"
+      "size": 3626,
+      "sha256": "06e283fc4dce6ce8428ede2552dc15e9372a2af134000ba6283610237f5ae48b"
     },
     "cad/hanger-hook/hanger-hook.sc": {
       "size": 55399,
@@ -21,6 +21,18 @@
     "cad/winkel/winkel.step": {
       "size": 16175,
       "sha256": "c48dc2924b891829b540aa738522e7e005cace57fa2056934ec9a25f7dac8e8e"
+    },
+    "simulations/winkel/beam-arms/summary.json": {
+      "size": 700,
+      "sha256": "17d63a2745ec5fbc617d43c3f514e6019181bcf9925ae2470c7c2a807b81da15"
+    },
+    "simulations/winkel/beam-arms/winkel-beam-arms.model.step": {
+      "size": 61433,
+      "sha256": "ab2193d62e4ebe7a6780b971b960723882d8833a60fa24238b7f58a980210552"
+    },
+    "simulations/winkel/beam-arms/winkel-beam-arms.vtu": {
+      "size": 939905,
+      "sha256": "287cd3d68172737356c993d028acf92ca0a949a2b8dad57a2ebf53792e52fd87"
     },
     "simulations/winkel/fillet-refinement/summary.json": {
       "size": 544,
