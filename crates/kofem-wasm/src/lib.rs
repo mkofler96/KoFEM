@@ -64,6 +64,7 @@ pub use tie::{tie_mortar_weights, MasterFaces, MortarSurface, MortarTies, Ties};
 pub use topology::{TopologyRun, TopologySettings, TopologyStep};
 
 use kofem_fem::contact::ContactCg;
+use kofem_fem::general_contact::{GeneralContact, DEFAULT_ROUNDS};
 use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonSettings, NewtonStatus};
 use kofem_fem::{
     assemble_stiffness, corner_stress_tensors, fold_onto_vertices, fold_onto_vertices_at,
@@ -788,6 +789,91 @@ impl ElasticModel {
                 cg_iterations: 0,
             },
             preconditioner: preconditioner_name(options.preconditioner).to_owned(),
+            limit: None,
+        })
+    }
+}
+
+#[wasm_bindgen]
+impl ElasticModel {
+    /// Solve with general contact (`kofem_fem::general_contact`): contact
+    /// between and within every solid body wherever their exterior faces
+    /// meet, beside the picked `contacts` (which take precedence), with the
+    /// candidate faces within `limit` (a length; by default 1 % of the
+    /// model's bounding box diagonal) and at most `maxRounds` rounds of
+    /// adding contact after a solve (by default 5). Otherwise as
+    /// `startContactSolve`.
+    ///
+    /// # Errors
+    /// As `startContactSolve`, and a limit that is not a positive length.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the contact solve's inputs plus the general contact settings"
+    )]
+    #[wasm_bindgen(js_name = startGeneralContactSolve)]
+    pub fn start_general_contact_solve(
+        &mut self,
+        contacts: &ContactPairs,
+        ties: &Ties,
+        fixed_dofs: &[u32],
+        fixed_values: &[f64],
+        forces: &[f64],
+        options: &SolveOptions,
+        max_iterations: usize,
+        limit: Option<f64>,
+        max_rounds: Option<usize>,
+    ) -> Result<ContactRun, JsError> {
+        let stiffness =
+            self.stiffness.with(
+                "startGeneralContactSolve",
+                |assembled| Ok(assembled.clone()),
+            )?;
+        let vertex_ties = if ties.slaves.is_empty() {
+            None
+        } else {
+            Some(
+                ties.vertex_ties(self.mesh.vertex_count())
+                    .map_err(|error| to_js(&error))?,
+            )
+        };
+        let settings = GeneralContact::new(
+            limit.unwrap_or_else(|| GeneralContact::default_limit(&self.mesh)),
+            max_rounds.unwrap_or(DEFAULT_ROUNDS),
+        )
+        .map_err(|error| to_js(&error))?;
+        let solver = ContactCg::general(
+            &self.mesh,
+            &contacts.sides,
+            vertex_ties,
+            settings,
+            options.settings,
+            options.preconditioner,
+        )
+        .map_err(|error| to_js(&error))?;
+        let run = NewtonRun::start(
+            LinearElastic::new(stiffness),
+            solver,
+            &self.mesh,
+            fixed_dofs,
+            fixed_values,
+            forces,
+            NewtonSettings {
+                increments: 1,
+                max_iterations,
+                tolerance: options.settings.relative_tolerance,
+            },
+        )
+        .map_err(|error| to_js(&error))?;
+        Ok(ContactRun {
+            run,
+            unheld: None,
+            status: NewtonStatus::Solving {
+                increment: 1,
+                iteration: 1,
+                cg_iterations: 0,
+            },
+            preconditioner: preconditioner_name(options.preconditioner).to_owned(),
+            limit: Some(settings.limit()),
         })
     }
 }

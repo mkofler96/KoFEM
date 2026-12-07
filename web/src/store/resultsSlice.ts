@@ -4,7 +4,11 @@
 // Results slice: solver output, solve settings, and the app's stage
 // transitions (mode navigation).
 
-import { CONTACT_FIELDS, type ContactResult } from "../lib/contact";
+import {
+  CONTACT_FIELDS,
+  isContactLimit,
+  type ContactResult,
+} from "../lib/contact";
 import { PLANE_FIELDS, type PlaneResult } from "../lib/planeResult";
 import type { SliceCreator } from "./modelStore";
 import type { HandCheck } from "../lib/handCheck";
@@ -132,6 +136,12 @@ export interface ResultsSlice {
   // kept while the option is off.
   largeDeformation: boolean;
   loadIncrements: number;
+  // Contact between all bodies (KOF-502): off by default, as it changes the
+  // result of every multi-body model. `contactLimit` is its candidate limit
+  // in mm, null for the default (1 % of the model's diagonal); kept while the
+  // option is off.
+  generalContact: boolean;
+  contactLimit: number | null;
   // Colorbar limits for the displayed field, or null for the field's own
   // min/max. A single stress concentration otherwise takes the whole colour
   // map and flattens everything else to blue, hiding the second-highest
@@ -173,6 +183,8 @@ export interface ResultsSlice {
   setElementOrder(order: number): void;
   setSolverMethod(method: Preconditioner): void;
   setLargeDeformation(on: boolean): void;
+  setGeneralContact(on: boolean): void;
+  setContactLimit(limit: number | null): void;
   // Throws unless `count` is a whole number from 1 to MAX_LOAD_INCREMENTS.
   setLoadIncrements(count: number): void;
   setLegendRange(range: LegendRange | null): void;
@@ -208,6 +220,8 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   solverMethod: null,
   largeDeformation: false,
   loadIncrements: DEFAULT_LOAD_INCREMENTS,
+  generalContact: false,
+  contactLimit: null,
   legendRange: null,
   shellSurface: "top",
   resultAveraging: DEFAULT_AVERAGING,
@@ -255,6 +269,18 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   setLargeDeformation: (on) =>
     set((s) => {
       s.largeDeformation = on;
+    }),
+  setGeneralContact: (on) =>
+    set((s) => {
+      s.generalContact = on;
+    }),
+  setContactLimit: (limit) =>
+    set((s) => {
+      if (limit !== null && !isContactLimit(limit))
+        throw new Error(
+          `the contact search limit must be a positive length, got ${limit}`,
+        );
+      s.contactLimit = limit;
     }),
   setLoadIncrements: (count) =>
     set((s) => {

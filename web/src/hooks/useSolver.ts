@@ -23,7 +23,7 @@ import {
   solverChoice,
 } from "../lib/solve/amg";
 import type { ReactionSummary } from "../lib/solve/reactions";
-import type { ContactResult } from "../lib/contact";
+import { generalContactSetting, type ContactResult } from "../lib/contact";
 import { routeOrRefusal } from "../lib/solve/route";
 import {
   thinWallWarnings,
@@ -88,6 +88,14 @@ export function useSolver() {
   const largeDeformationRun = largeDeformationSetting(
     largeDeformation,
     loadIncrements,
+  );
+  const generalContact = useModelStore((s) => s.generalContact);
+  const setGeneralContact = useModelStore((s) => s.setGeneralContact);
+  const contactLimit = useModelStore((s) => s.contactLimit);
+  const setContactLimit = useModelStore((s) => s.setContactLimit);
+  const generalContactRun = useMemo(
+    () => generalContactSetting(generalContact, contactLimit),
+    [generalContact, contactLimit],
   );
   // Surface mesh + CAD face ids drive auto-shell idealisation of thin bodies
   // in the worker's coupled solve.
@@ -182,6 +190,7 @@ export function useSolver() {
             tieGroups,
             couplings: couplingGroups,
             contacts: contactGroups,
+            generalContact: generalContactRun,
             largeDeformation: largeDeformationRun,
           })
       : nodes.length > 0
@@ -199,6 +208,7 @@ export function useSolver() {
             tieGroups,
             couplings: couplingGroups,
             contacts: contactGroups,
+            generalContact: generalContactRun,
             largeDeformation: largeDeformationRun,
           }
         : null;
@@ -241,6 +251,7 @@ export function useSolver() {
           tieGroups,
           couplings: couplingGroups,
           contacts: contactGroups,
+          generalContact: generalContactRun,
           // A body marked Shell is checked on its idealisation, found from these.
           surfaceTriangles,
           surfaceFaceIds,
@@ -267,6 +278,7 @@ export function useSolver() {
     tieGroups,
     couplingGroups,
     contactGroups,
+    generalContactRun,
     surfaceTriangles,
     surfaceFaceIds,
     routeRefusal,
@@ -310,7 +322,7 @@ export function useSolver() {
     planeMesh,
   ]);
 
-  const hasContact = contactGroups.length > 0;
+  const hasContact = contactGroups.length > 0 || generalContact;
 
   // Linear elements lock on a nearly incompressible material (KOF-400).
   const incompressible = useMemo(
@@ -377,6 +389,8 @@ export function useSolver() {
         surfaceFaceIds,
         largeDeformation,
         loadIncrements,
+        generalContact,
+        contactLimit,
         bcGroups,
         loadGroups,
         planeMesh,
@@ -511,6 +525,10 @@ export function useSolver() {
     setLargeDeformation,
     loadIncrements,
     setLoadIncrements,
+    generalContact,
+    setGeneralContact,
+    contactLimit,
+    setContactLimit,
     solverNote,
     logs,
   };

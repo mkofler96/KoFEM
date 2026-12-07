@@ -16,6 +16,7 @@ import { shellMarkedBodies, requireOneShellBody } from "./autoShell.js";
 import { amgUnavailableReason } from "./amg.js";
 import {
   contactRefusal,
+  generalContactRefusal,
   largeDeformationRefusal,
   MIXED_MODEL_ORDER,
   shellCouplingRefusal,
@@ -25,6 +26,7 @@ import {
   surfaceLoadRefusal,
   temperatureRefusal,
   topOptContactRefusal,
+  topOptGeneralContactRefusal,
   topOptLargeDeformationRefusal,
   topOptTieRefusal,
 } from "./refusals.js";
@@ -69,6 +71,8 @@ export function routeSolve(model: SolveModel): SolveRoute {
 
 // The plane solve applies the plane's supports and loads and nothing else.
 export function routePlane(model: PlaneSolveModel): { path: "plane" } {
+  if (model.generalContact)
+    throw new Error(tr(refusalMessages).planeGeneralContact);
   const conflict = planeConflict(model);
   if (conflict !== null)
     throw new Error(tr(refusalMessages).planeConflict(conflict));
@@ -91,6 +95,13 @@ export function routeVolume(payload: VolumeSolveModel): VolumeRoute {
     elementOrderOf(payload),
   );
   if (refusal !== null) throw new Error(refusal);
+  // Contact between all bodies goes where a picked contact goes (KOF-502).
+  const general = generalContactRefusal(
+    payload.generalContact,
+    route.path,
+    elementOrderOf(payload),
+  );
+  if (general !== null) throw new Error(general);
   return route;
 }
 
@@ -246,6 +257,8 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   // Nor a contact (KOF-485).
   const contactsRefusal = topOptContactRefusal(payload.contacts);
   if (contactsRefusal !== null) throw new Error(contactsRefusal);
+  const generalRefusal = topOptGeneralContactRefusal(payload.generalContact);
+  if (generalRefusal !== null) throw new Error(generalRefusal);
 
   // Nor large deformation: the optimizer is linear (KOF-486).
   const largeDeformation = topOptLargeDeformationRefusal(

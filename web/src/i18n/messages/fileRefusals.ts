@@ -220,6 +220,22 @@ export const fileRefusalMessages = defineMessages({
     pt: (max: number) =>
       `Arquivo de análise inválido: "largeDeformation" deve indicar seus incrementos de carga, um número inteiro de 1 a ${max}`,
   },
+  contactGeneral: {
+    en: 'Invalid analysis file: the contact result\'s "general" must hold the limit, the interface, pair, patch and round counts, the overlaps and the narrow gaps',
+    de: "Ungültige Analysedatei: „general“ im Kontaktergebnis muss die Grenze, die Anzahlen der Kontaktflächen, Paare, Bereiche und Runden, die Überlappungen und die schmalen Spalte enthalten",
+    fr: "Fichier d'analyse invalide : « general » du résultat de contact doit contenir la limite, le nombre d'interfaces, de paires, de zones et de passes, les chevauchements et les jeux étroits",
+    it: "File di analisi non valido: «general» del risultato di contatto deve contenere il limite, il numero di interfacce, coppie, zone e passate, le sovrapposizioni e le fessure strette",
+    es: "Archivo de análisis no válido: «general» del resultado de contacto debe contener el límite, el número de interfaces, pares, zonas y pasadas, los solapes y las holguras estrechas",
+    pt: 'Arquivo de análise inválido: "general" do resultado de contato deve conter o limite, o número de interfaces, pares, zonas e passadas, as sobreposições e as folgas estreitas',
+  },
+  generalContact: {
+    en: 'Invalid analysis file: "generalContact" must give its search limit, a positive length or null',
+    de: "Ungültige Analysedatei: „generalContact“ muss seine Suchgrenze angeben, eine positive Länge oder null",
+    fr: "Fichier d'analyse invalide : « generalContact » doit indiquer sa limite de recherche, une longueur positive ou null",
+    it: "File di analisi non valido: «generalContact» deve indicare il suo limite di ricerca, una lunghezza positiva o null",
+    es: "Archivo de análisis no válido: «generalContact» debe indicar su límite de búsqueda, una longitud positiva o null",
+    pt: 'Arquivo de análise inválido: "generalContact" deve indicar seu limite de busca, um comprimento positivo ou null',
+  },
   planeMesh: {
     en: 'Invalid analysis file: "planeMesh" must be { bodyIds, bases, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }',
     de: "Ungültige Analysedatei: „planeMesh“ muss { bodyIds, bases, frame: { origin, u, v, normal }, edges: [{ a, b, face }] } sein",

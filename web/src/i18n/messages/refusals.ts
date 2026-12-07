@@ -674,6 +674,52 @@ export const refusalMessages = defineMessages({
     es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. El contacto no admite elementos cuadráticos ni láminas: por seguridad, refina la malla a través de las paredes delgadas (panel Malla) e informa de este problema.",
     pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. O contato não aceita elementos quadráticos nem cascas: por segurança, refine a malha através das paredes finas (painel Malha) e comunique este problema.",
   },
+  generalContactNotSolid: {
+    en: "Contact between all bodies is solved on all-solid models only, without shells, bodies solved as shells or couplings. Turn it off in the solver settings, or solve every body as a solid without couplings.",
+    de: "Kontakt zwischen allen Körpern wird nur in reinen Volumenmodellen ohne Schalen, als Schale gerechnete Körper oder Kopplungen gelöst. Schalten Sie ihn in den Solver-Einstellungen aus, oder rechnen Sie alle Körper als Volumen ohne Kopplungen.",
+    fr: "Le contact entre tous les corps n'est résolu que sur des modèles entièrement volumiques, sans coques, corps calculés en coque ni couplages. Désactivez-le dans les paramètres du solveur, ou calculez tous les corps en volume sans couplages.",
+    it: "Il contatto tra tutti i corpi si risolve solo su modelli interamente solidi, senza gusci, corpi calcolati come gusci o accoppiamenti. Disattivalo nelle impostazioni del solutore, oppure calcola tutti i corpi come solidi senza accoppiamenti.",
+    es: "El contacto entre todos los cuerpos solo se resuelve en modelos totalmente sólidos, sin láminas, cuerpos calculados como lámina ni acoplamientos. Desactívalo en los ajustes del solver, o calcula todos los cuerpos como sólidos sin acoplamientos.",
+    pt: "O contato entre todos os corpos só é resolvido em modelos totalmente sólidos, sem cascas, corpos calculados como casca ou acoplamentos. Desative-o nas configurações do solver, ou calcule todos os corpos como sólidos sem acoplamentos.",
+  },
+  generalContactOrder: {
+    en: (order: number) =>
+      `Contact between all bodies is solved with linear elements only, but element order ${order} is selected. Set Element order to Linear in the Mesh panel, or turn contact between all bodies off.`,
+    de: (order: number) =>
+      `Kontakt zwischen allen Körpern wird nur mit linearen Elementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear, oder schalten Sie den Kontakt zwischen allen Körpern aus.`,
+    fr: (order: number) =>
+      `Le contact entre tous les corps se résout uniquement avec des éléments linéaires, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage, ou désactivez le contact entre tous les corps.`,
+    it: (order: number) =>
+      `Il contatto tra tutti i corpi si risolve solo con elementi lineari, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare nel pannello Mesh, oppure disattiva il contatto tra tutti i corpi.`,
+    es: (order: number) =>
+      `El contacto entre todos los cuerpos solo se resuelve con elementos lineales, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de elementos a Lineal en el panel Malla, o desactiva el contacto entre todos los cuerpos.`,
+    pt: (order: number) =>
+      `O contato entre todos os corpos só é resolvido com elementos lineares, mas a ordem de elementos ${order} está selecionada. Defina a ordem de elementos como Linear no painel Malha, ou desative o contato entre todos os corpos.`,
+  },
+  largeDeformationGeneralContact: {
+    en: "Large deformation cannot be combined with contact between all bodies yet. Turn one of them off in the solver settings.",
+    de: "Große Verformungen lassen sich noch nicht mit Kontakt zwischen allen Körpern kombinieren. Schalten Sie eines davon in den Solver-Einstellungen aus.",
+    fr: "Les grandes déformations ne peuvent pas encore être combinées avec le contact entre tous les corps. Désactivez l'un des deux dans les paramètres du solveur.",
+    it: "Le grandi deformazioni non si possono ancora combinare con il contatto tra tutti i corpi. Disattiva uno dei due nelle impostazioni del solutore.",
+    es: "Las grandes deformaciones aún no se pueden combinar con el contacto entre todos los cuerpos. Desactiva uno de los dos en los ajustes del solver.",
+    pt: "Grandes deformações ainda não podem ser combinadas com o contato entre todos os corpos. Desative um deles nas configurações do solver.",
+  },
+  topOptGeneralContact: {
+    en: "Topology optimization does not support contact between all bodies. Turn it off in the solver settings to optimize.",
+    de: "Die Topologieoptimierung unterstützt keinen Kontakt zwischen allen Körpern. Schalten Sie ihn in den Solver-Einstellungen aus, um zu optimieren.",
+    fr: "L'optimisation topologique ne prend pas en charge le contact entre tous les corps. Désactivez-le dans les paramètres du solveur pour optimiser.",
+    it: "L'ottimizzazione topologica non supporta il contatto tra tutti i corpi. Disattivalo nelle impostazioni del solutore per ottimizzare.",
+    es: "La optimización topológica no admite el contacto entre todos los cuerpos. Desactívalo en los ajustes del solver para optimizar.",
+    pt: "A otimização topológica não suporta o contato entre todos os corpos. Desative-o nas configurações do solver para otimizar.",
+  },
+  planeGeneralContact: {
+    en: "A 2D model is solved in its plane alone, so it cannot also have contact between all bodies. Turn it off in the solver settings to solve it in 2D.",
+    de: "Ein 2D-Modell wird allein in seiner Ebene gelöst und kann daher nicht zusätzlich Kontakt zwischen allen Körpern haben. Schalten Sie ihn in den Solver-Einstellungen aus, um es in 2D zu lösen.",
+    fr: "Un modèle 2D est résolu seul dans son plan, il ne peut donc pas avoir aussi le contact entre tous les corps. Désactivez-le dans les paramètres du solveur pour le résoudre en 2D.",
+    it: "Un modello 2D è risolto solo nel suo piano, quindi non può avere anche il contatto tra tutti i corpi. Disattivalo nelle impostazioni del solutore per risolverlo in 2D.",
+    es: "Un modelo 2D se resuelve solo en su plano, así que no puede tener también contacto entre todos los cuerpos. Desactívalo en los ajustes del solver para resolverlo en 2D.",
+    pt: "Um modelo 2D é resolvido apenas no seu plano, por isso não pode ter também contato entre todos os corpos. Desative-o nas configurações do solver para resolvê-lo em 2D.",
+  },
   planeConflict: {
     en: (feature: PlaneConflict) =>
       `A 2D model is solved in its plane alone, so it cannot also have ${{ couplings: "couplings", ties: "ties", contacts: "contacts", temperature: "a temperature change", largeDeformation: "large deformation" }[feature]}. Remove them to solve it in 2D.`,

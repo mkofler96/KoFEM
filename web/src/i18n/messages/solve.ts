@@ -157,6 +157,110 @@ export const solveMessages = defineMessages({
     es: (max: number) => `Introduce un número entero de 1 a ${max}.`,
     pt: (max: number) => `Digite um número inteiro de 1 a ${max}.`,
   },
+  generalContact: {
+    en: "Contact between all bodies",
+    de: "Kontakt zwischen allen Körpern",
+    fr: "Contact entre tous les corps",
+    it: "Contatto tra tutti i corpi",
+    es: "Contacto entre todos los cuerpos",
+    pt: "Contato entre todos os corpos",
+  },
+  generalContactHint: {
+    en: "Solid bodies touch wherever they meet, also a body with itself, without picking contact faces. Frictionless, small sliding. Changes the result of every model with touching parts.",
+    de: "Volumenkörper berühren sich überall, wo sie aufeinandertreffen, auch ein Körper sich selbst, ohne dass Kontaktflächen gewählt werden. Reibungsfrei, kleine Gleitwege. Ändert das Ergebnis jedes Modells mit sich berührenden Teilen.",
+    fr: "Les corps volumiques se touchent partout où ils se rencontrent, y compris un corps avec lui-même, sans choisir de faces de contact. Sans frottement, petits glissements. Modifie le résultat de tout modèle dont des pièces se touchent.",
+    it: "I corpi solidi si toccano ovunque si incontrano, anche un corpo con sé stesso, senza scegliere facce di contatto. Senza attrito, piccoli scorrimenti. Cambia il risultato di ogni modello con parti che si toccano.",
+    es: "Los cuerpos sólidos se tocan dondequiera que se encuentren, también un cuerpo consigo mismo, sin elegir caras de contacto. Sin fricción, pequeños deslizamientos. Cambia el resultado de todo modelo con piezas que se tocan.",
+    pt: "Os corpos sólidos se tocam onde quer que se encontrem, também um corpo consigo mesmo, sem escolher faces de contato. Sem atrito, pequenos deslizamentos. Muda o resultado de todo modelo com peças que se tocam.",
+  },
+  contactLimit: {
+    en: "Search distance (mm)",
+    de: "Suchabstand (mm)",
+    fr: "Distance de recherche (mm)",
+    it: "Distanza di ricerca (mm)",
+    es: "Distancia de búsqueda (mm)",
+    pt: "Distância de busca (mm)",
+  },
+  contactLimitAuto: {
+    en: "Auto: 1 % of the model size",
+    de: "Auto: 1 % der Modellgröße",
+    fr: "Auto : 1 % de la taille du modèle",
+    it: "Auto: 1 % della dimensione del modello",
+    es: "Auto: 1 % del tamaño del modelo",
+    pt: "Auto: 1 % do tamanho do modelo",
+  },
+  contactLimitHint: {
+    en: "Faces closer than this before loading are paired before the solve; faces further apart that meet under the load are paired after it.",
+    de: "Flächen, die vor der Belastung näher als dies liegen, werden vor dem Lösen gepaart; weiter entfernte, die sich unter der Last treffen, danach.",
+    fr: "Les faces plus proches que cela avant chargement sont appariées avant la résolution ; celles plus éloignées qui se rencontrent sous la charge, après.",
+    it: "Le facce più vicine di così prima del carico sono accoppiate prima della soluzione; quelle più lontane che si incontrano sotto il carico, dopo.",
+    es: "Las caras más cercanas que esto antes de cargar se emparejan antes de resolver; las más alejadas que se encuentran bajo la carga, después.",
+    pt: "As faces mais próximas que isso antes do carregamento são pareadas antes da solução; as mais afastadas que se encontram sob a carga, depois.",
+  },
+  contactLimitInvalid: {
+    en: "Enter a positive distance, or leave it empty for Auto.",
+    de: "Geben Sie einen positiven Abstand ein, oder lassen Sie das Feld für Auto leer.",
+    fr: "Saisissez une distance positive, ou laissez vide pour Auto.",
+    it: "Inserisci una distanza positiva, oppure lascia vuoto per Auto.",
+    es: "Introduce una distancia positiva, o déjalo vacío para Auto.",
+    pt: "Digite uma distância positiva, ou deixe vazio para Auto.",
+  },
+  contactTouching: {
+    en: (touching: number, interfaces: number, force: string) =>
+      `${touching} of ${interfaces} interfaces touch, carrying ${force} N.`,
+    de: (touching: number, interfaces: number, force: string) =>
+      `${touching} von ${interfaces} Kontaktflächen berühren sich und tragen ${force} N.`,
+    fr: (touching: number, interfaces: number, force: string) =>
+      `${touching} interfaces sur ${interfaces} se touchent et portent ${force} N.`,
+    it: (touching: number, interfaces: number, force: string) =>
+      `${touching} interfacce su ${interfaces} si toccano e portano ${force} N.`,
+    es: (touching: number, interfaces: number, force: string) =>
+      `${touching} de ${interfaces} interfaces se tocan y transmiten ${force} N.`,
+    pt: (touching: number, interfaces: number, force: string) =>
+      `${touching} de ${interfaces} interfaces se tocam e transmitem ${force} N.`,
+  },
+  contactOverlap: {
+    en: (first: number, second: number, depth: string) =>
+      `Body ${first} and Body ${second} overlap by up to ${depth} mm before loading; the solve pushes them apart.`,
+    de: (first: number, second: number, depth: string) =>
+      `Körper ${first} und Körper ${second} überlappen sich vor der Belastung um bis zu ${depth} mm; die Lösung drückt sie auseinander.`,
+    fr: (first: number, second: number, depth: string) =>
+      `Le corps ${first} et le corps ${second} se chevauchent de jusqu'à ${depth} mm avant chargement ; la résolution les écarte.`,
+    it: (first: number, second: number, depth: string) =>
+      `Il corpo ${first} e il corpo ${second} si sovrappongono fino a ${depth} mm prima del carico; la soluzione li separa.`,
+    es: (first: number, second: number, depth: string) =>
+      `El cuerpo ${first} y el cuerpo ${second} se solapan hasta ${depth} mm antes de cargar; la solución los separa.`,
+    pt: (first: number, second: number, depth: string) =>
+      `O corpo ${first} e o corpo ${second} se sobrepõem em até ${depth} mm antes do carregamento; a solução os afasta.`,
+  },
+  contactNarrowGap: {
+    en: (width: string, at: string, size: string) =>
+      `A gap ${width} mm wide at ${at} is narrower than its elements (${size} mm). Refine the mesh there to resolve it.`,
+    de: (width: string, at: string, size: string) =>
+      `Ein ${width} mm breiter Spalt bei ${at} ist schmaler als seine Elemente (${size} mm). Verfeinern Sie dort das Netz, um ihn aufzulösen.`,
+    fr: (width: string, at: string, size: string) =>
+      `Un jeu de ${width} mm en ${at} est plus étroit que ses éléments (${size} mm). Affinez le maillage à cet endroit pour le résoudre.`,
+    it: (width: string, at: string, size: string) =>
+      `Una fessura larga ${width} mm in ${at} è più stretta dei suoi elementi (${size} mm). Infittisci la mesh lì per risolverla.`,
+    es: (width: string, at: string, size: string) =>
+      `Una holgura de ${width} mm en ${at} es más estrecha que sus elementos (${size} mm). Refina la malla ahí para resolverla.`,
+    pt: (width: string, at: string, size: string) =>
+      `Uma folga de ${width} mm em ${at} é mais estreita que seus elementos (${size} mm). Refine a malha ali para resolvê-la.`,
+  },
+  contactNarrowGapsMore: {
+    en: (count: number) =>
+      `${count} more narrow gaps are listed in the solve log.`,
+    de: (count: number) =>
+      `${count} weitere schmale Spalte stehen im Lösungsprotokoll.`,
+    fr: (count: number) =>
+      `${count} autres jeux étroits figurent dans le journal de résolution.`,
+    it: (count: number) =>
+      `Altre ${count} fessure strette sono elencate nel registro della soluzione.`,
+    es: (count: number) =>
+      `${count} holguras estrechas más figuran en el registro de la solución.`,
+    pt: (count: number) =>
+      `Mais ${count} folgas estreitas estão listadas no registro da solução.`,
+  },
   output: {
     en: "Output",
     de: "Ausgabe",

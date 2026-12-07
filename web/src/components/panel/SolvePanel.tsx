@@ -21,6 +21,8 @@ import { solveMessages } from "../../i18n/messages/solve";
 import { studiesMessages } from "../../i18n/messages/studies";
 import { studyName } from "../../store/studySlice";
 import { FailureBanner } from "./FailureBanner";
+import { GeneralContactSummary } from "./GeneralContactSummary";
+import { isContactLimit } from "../../lib/contact";
 import styles from "./Panel.module.css";
 
 // One static study: the pre-flight check, the solver settings and the run.
@@ -48,9 +50,18 @@ export function SolvePanel({
     setLargeDeformation,
     loadIncrements,
     setLoadIncrements,
+    generalContact,
+    setGeneralContact,
+    contactLimit,
+    setContactLimit,
     solverNote,
     logs,
   } = useSolver();
+  // The search distance as typed: empty for Auto, the store takes a valid one.
+  const [limitDraft, setLimitDraft] = useState<string | null>(null);
+  const limitText =
+    limitDraft ?? (contactLimit === null ? "" : String(contactLimit));
+  const limitValid = limitText === "" || isContactLimit(Number(limitText));
   // The increment count as typed: the store takes it once it is valid.
   const [incrementsDraft, setIncrementsDraft] = useState<string | null>(null);
   const incrementsText = incrementsDraft ?? String(loadIncrements);
@@ -154,6 +165,51 @@ export function SolvePanel({
                 {text.loadIncrementsInvalid(MAX_LOAD_INCREMENTS)}
               </p>
             )}
+          </>
+        )}
+        <label className={styles.formRow} title={text.generalContactHint}>
+          <span className={styles.formLabel}>{text.generalContact}</span>
+          <input
+            type="checkbox"
+            data-testid="general-contact"
+            checked={generalContact}
+            disabled={isRunning}
+            onChange={(e) => setGeneralContact(e.target.checked)}
+          />
+        </label>
+        {generalContact && (
+          <>
+            <div className={styles.formRow} title={text.contactLimitHint}>
+              <span className={styles.formLabel}>{text.contactLimit}</span>
+              <input
+                className={styles.formInput}
+                type="number"
+                data-testid="contact-limit"
+                min={0}
+                step="any"
+                placeholder={text.contactLimitAuto}
+                value={limitText}
+                disabled={isRunning}
+                aria-invalid={!limitValid}
+                onChange={(e) => {
+                  const typed = e.target.value;
+                  setLimitDraft(typed);
+                  if (typed === "") setContactLimit(null);
+                  else if (isContactLimit(Number(typed)))
+                    setContactLimit(Number(typed));
+                }}
+                onBlur={() => setLimitDraft(null)}
+              />
+            </div>
+            {!limitValid && (
+              <p
+                className={styles.formNote}
+                data-testid="contact-limit-invalid"
+              >
+                {text.contactLimitInvalid}
+              </p>
+            )}
+            <GeneralContactSummary />
           </>
         )}
         <div className={styles.statRow}>

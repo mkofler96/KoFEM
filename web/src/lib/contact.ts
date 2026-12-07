@@ -27,6 +27,53 @@ export interface ContactDefinition {
   facesB: { nodeIds: number[] }[];
 }
 
+// General contact (KOF-502): contact between and within every solid body
+// wherever their surfaces meet, with no surface picked. Opt-in, as it changes
+// the result of every multi-body model. `limit`: how close two faces must be
+// before the solve to be paired, in model units (mm); null for the default,
+// 1 % of the model's bounding box diagonal. Faces further apart that pass
+// through each other under the load are paired after the solve.
+export interface GeneralContactSetting {
+  limit: number | null;
+}
+
+// The setting a solve takes from the Solve panel's state: null when off.
+export function generalContactSetting(
+  on: boolean,
+  limit: number | null,
+): GeneralContactSetting | null {
+  return on ? { limit } : null;
+}
+
+// A typed candidate limit the store takes: a positive, finite length.
+export function isContactLimit(value: number): boolean {
+  return Number.isFinite(value) && value > 0;
+}
+
+// What general contact found besides the per-node results.
+export interface GeneralContactReport {
+  // The candidate limit the solve used (model units).
+  limit: number;
+  // Interfaces (contact pairs, picked or found) with a touching node.
+  touchingInterfaces: number;
+  // Candidate face pairs and the patches they formed.
+  candidatePairs: number;
+  patches: number;
+  // Solves added after one where the surfaces passed through each other.
+  rounds: number;
+  // Bodies that overlap before loading: a node id of each body and the
+  // largest overlap between them.
+  overlaps: { nodeIds: [number, number]; depth: number }[];
+  // Gaps narrower than the elements around them, one per patch: a node id
+  // there, the middle of the gap, its width and the element size.
+  narrowGaps: {
+    nodeId: number;
+    point: [number, number, number];
+    width: number;
+    elementSize: number;
+  }[];
+}
+
 // What a contact solve found on the slave side of every contact: one entry
 // per slave node.
 export interface ContactResult {
@@ -43,6 +90,8 @@ export interface ContactResult {
   force: number;
   // Active-set iterations until the touching nodes stopped changing.
   iterations: number;
+  // What general contact found; null when it was off.
+  general: GeneralContactReport | null;
 }
 
 // What one contact carried in a solve: its slave nodes (those on either of

@@ -6,7 +6,7 @@
 // than solve a different model; the panels show the same words before the run.
 
 import { tieMethod, type TieDefinition } from "../tie.js";
-import type { ContactDefinition } from "../contact.js";
+import type { ContactDefinition, GeneralContactSetting } from "../contact.js";
 import type {
   Element,
   LargeDeformation,
@@ -57,6 +57,21 @@ export function contactRefusal(
   return null;
 }
 
+// General contact (KOF-502) is solved where a picked contact is: by the
+// solid solve on linear elements. Null when it is off, or the route and the
+// element order take it.
+export function generalContactRefusal(
+  general: GeneralContactSetting | null | undefined,
+  path: "solid" | "shell" | "coupled" | "auto-shell",
+  elementOrder: number,
+): string | null {
+  if (!general) return null;
+  const text = tr(refusalMessages);
+  if (path !== "solid") return text.generalContactNotSolid;
+  if (elementOrder !== 1) return text.generalContactOrder(elementOrder);
+  return null;
+}
+
 // Large deformation is solved by the solid solve only (KOF-486), which does
 // not yet carry a contact, a constraint tie or a temperature change with it.
 // A node-merge tie only joins the mesh, so it solves. Null when the route and
@@ -65,6 +80,7 @@ export function largeDeformationRefusal(
   model: {
     largeDeformation?: LargeDeformation | null;
     contacts?: ContactDefinition[];
+    generalContact?: GeneralContactSetting | null;
     tieGroups?: TieDefinition[];
     temperature?: TemperatureLoad | null;
   },
@@ -79,6 +95,7 @@ export function largeDeformationRefusal(
       namedContacts(contacts),
       contacts.length,
     );
+  if (model.generalContact) return text.largeDeformationGeneralContact;
   const constraintTies = (model.tieGroups ?? []).filter(
     (tie) => tieMethod(tie) === "mpc",
   );
@@ -107,6 +124,13 @@ export function topOptContactRefusal(
     namedContacts(contacts),
     contacts.length,
   );
+}
+
+// Nor contact between all bodies (KOF-502).
+export function topOptGeneralContactRefusal(
+  general: GeneralContactSetting | null | undefined,
+): string | null {
+  return general ? tr(refusalMessages).topOptGeneralContact : null;
 }
 
 // The topology optimizer applies no tie in any design domain: a tied assembly
