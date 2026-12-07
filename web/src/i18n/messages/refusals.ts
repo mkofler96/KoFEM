@@ -5,7 +5,12 @@ import { defineMessages } from "../messages";
 
 // What a 2D model cannot be combined with (route.ts).
 export type PlaneConflict =
-  "couplings" | "ties" | "contacts" | "temperature" | "largeDeformation";
+  | "couplings"
+  | "ties"
+  | "contacts"
+  | "generalContact"
+  | "temperature"
+  | "largeDeformation";
 
 // Why a solve path or the optimizer refuses a model (lib/solve): a tie, an
 // element order, a load or a temperature change it cannot apply, a body the
@@ -712,26 +717,18 @@ export const refusalMessages = defineMessages({
     es: "La optimización topológica no admite el contacto entre todos los cuerpos. Desactívalo en los ajustes del solver para optimizar.",
     pt: "A otimização topológica não suporta o contato entre todos os corpos. Desative-o nas configurações do solver para otimizar.",
   },
-  planeGeneralContact: {
-    en: "A 2D model is solved in its plane alone, so it cannot also have contact between all bodies. Turn it off in the solver settings to solve it in 2D.",
-    de: "Ein 2D-Modell wird allein in seiner Ebene gelöst und kann daher nicht zusätzlich Kontakt zwischen allen Körpern haben. Schalten Sie ihn in den Solver-Einstellungen aus, um es in 2D zu lösen.",
-    fr: "Un modèle 2D est résolu seul dans son plan, il ne peut donc pas avoir aussi le contact entre tous les corps. Désactivez-le dans les paramètres du solveur pour le résoudre en 2D.",
-    it: "Un modello 2D è risolto solo nel suo piano, quindi non può avere anche il contatto tra tutti i corpi. Disattivalo nelle impostazioni del solutore per risolverlo in 2D.",
-    es: "Un modelo 2D se resuelve solo en su plano, así que no puede tener también contacto entre todos los cuerpos. Desactívalo en los ajustes del solver para resolverlo en 2D.",
-    pt: "Um modelo 2D é resolvido apenas no seu plano, por isso não pode ter também contato entre todos os corpos. Desative-o nas configurações do solver para resolvê-lo em 2D.",
-  },
   planeConflict: {
     en: (feature: PlaneConflict) =>
-      `A 2D model is solved in its plane alone, so it cannot also have ${{ couplings: "couplings", ties: "ties", contacts: "contacts", temperature: "a temperature change", largeDeformation: "large deformation" }[feature]}. Remove them to solve it in 2D.`,
+      `A 2D model is solved in its plane alone, so it cannot also have ${{ couplings: "couplings", ties: "ties", contacts: "contacts", generalContact: "contact between all bodies", temperature: "a temperature change", largeDeformation: "large deformation" }[feature]}. Remove them to solve it in 2D.`,
     de: (feature: PlaneConflict) =>
-      `Ein 2D-Modell wird allein in seiner Ebene gelöst und kann daher nicht zusätzlich ${{ couplings: "Kopplungen", ties: "Verbindungen", contacts: "Kontakte", temperature: "eine Temperaturänderung", largeDeformation: "große Verformungen" }[feature]} haben. Entfernen Sie diese, um es in 2D zu lösen.`,
+      `Ein 2D-Modell wird allein in seiner Ebene gelöst und kann daher nicht zusätzlich ${{ couplings: "Kopplungen", ties: "Verbindungen", contacts: "Kontakte", generalContact: "Kontakt zwischen allen Körpern", temperature: "eine Temperaturänderung", largeDeformation: "große Verformungen" }[feature]} haben. Entfernen Sie diese, um es in 2D zu lösen.`,
     fr: (feature: PlaneConflict) =>
-      `Un modèle 2D est résolu seul dans son plan, il ne peut donc pas avoir aussi ${{ couplings: "des couplages", ties: "des liaisons", contacts: "des contacts", temperature: "une variation de température", largeDeformation: "de grandes déformations" }[feature]}. Supprimez-les pour le résoudre en 2D.`,
+      `Un modèle 2D est résolu seul dans son plan, il ne peut donc pas avoir aussi ${{ couplings: "des couplages", ties: "des liaisons", contacts: "des contacts", generalContact: "le contact entre tous les corps", temperature: "une variation de température", largeDeformation: "de grandes déformations" }[feature]}. Supprimez-les pour le résoudre en 2D.`,
     it: (feature: PlaneConflict) =>
-      `Un modello 2D è risolto solo nel suo piano, quindi non può avere anche ${{ couplings: "accoppiamenti", ties: "vincoli tie", contacts: "contatti", temperature: "una variazione di temperatura", largeDeformation: "grandi deformazioni" }[feature]}. Rimuovili per risolverlo in 2D.`,
+      `Un modello 2D è risolto solo nel suo piano, quindi non può avere anche ${{ couplings: "accoppiamenti", ties: "vincoli tie", contacts: "contatti", generalContact: "il contatto tra tutti i corpi", temperature: "una variazione di temperatura", largeDeformation: "grandi deformazioni" }[feature]}. Rimuovili per risolverlo in 2D.`,
     es: (feature: PlaneConflict) =>
-      `Un modelo 2D se resuelve solo en su plano, así que no puede tener también ${{ couplings: "acoplamientos", ties: "uniones", contacts: "contactos", temperature: "un cambio de temperatura", largeDeformation: "grandes deformaciones" }[feature]}. Elimínalos para resolverlo en 2D.`,
+      `Un modelo 2D se resuelve solo en su plano, así que no puede tener también ${{ couplings: "acoplamientos", ties: "uniones", contacts: "contactos", generalContact: "contacto entre todos los cuerpos", temperature: "un cambio de temperatura", largeDeformation: "grandes deformaciones" }[feature]}. Elimínalos para resolverlo en 2D.`,
     pt: (feature: PlaneConflict) =>
-      `Um modelo 2D é resolvido apenas no seu plano, por isso não pode ter também ${{ couplings: "acoplamentos", ties: "ligações", contacts: "contatos", temperature: "uma variação de temperatura", largeDeformation: "grandes deformações" }[feature]}. Remova-os para resolvê-lo em 2D.`,
+      `Um modelo 2D é resolvido apenas no seu plano, por isso não pode ter também ${{ couplings: "acoplamentos", ties: "ligações", contacts: "contatos", generalContact: "contato entre todos os corpos", temperature: "uma variação de temperatura", largeDeformation: "grandes deformações" }[feature]}. Remova-os para resolvê-lo em 2D.`,
   },
 });

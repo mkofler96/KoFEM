@@ -71,8 +71,6 @@ export function routeSolve(model: SolveModel): SolveRoute {
 
 // The plane solve applies the plane's supports and loads and nothing else.
 export function routePlane(model: PlaneSolveModel): { path: "plane" } {
-  if (model.generalContact)
-    throw new Error(tr(refusalMessages).planeGeneralContact);
   const conflict = planeConflict(model);
   if (conflict !== null)
     throw new Error(tr(refusalMessages).planeConflict(conflict));
@@ -109,6 +107,7 @@ function planeConflict(payload: PlaneSolveModel): PlaneConflict | null {
   if ((payload.couplings ?? []).length > 0) return "couplings";
   if ((payload.tieGroups ?? []).length > 0) return "ties";
   if ((payload.contacts ?? []).length > 0) return "contacts";
+  if (payload.generalContact) return "generalContact";
   if (payload.temperature) return "temperature";
   if (payload.largeDeformation) return "largeDeformation";
   return null;

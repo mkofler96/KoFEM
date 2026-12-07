@@ -221,12 +221,12 @@ export const fileRefusalMessages = defineMessages({
       `Arquivo de análise inválido: "largeDeformation" deve indicar seus incrementos de carga, um número inteiro de 1 a ${max}`,
   },
   contactGeneral: {
-    en: 'Invalid analysis file: the contact result\'s "general" must hold the limit, the interface, pair, patch and round counts, the overlaps and the narrow gaps',
-    de: "Ungültige Analysedatei: „general“ im Kontaktergebnis muss die Grenze, die Anzahlen der Kontaktflächen, Paare, Bereiche und Runden, die Überlappungen und die schmalen Spalte enthalten",
-    fr: "Fichier d'analyse invalide : « general » du résultat de contact doit contenir la limite, le nombre d'interfaces, de paires, de zones et de passes, les chevauchements et les jeux étroits",
-    it: "File di analisi non valido: «general» del risultato di contatto deve contenere il limite, il numero di interfacce, coppie, zone e passate, le sovrapposizioni e le fessure strette",
-    es: "Archivo de análisis no válido: «general» del resultado de contacto debe contener el límite, el número de interfaces, pares, zonas y pasadas, los solapes y las holguras estrechas",
-    pt: 'Arquivo de análise inválido: "general" do resultado de contato deve conter o limite, o número de interfaces, pares, zonas e passadas, as sobreposições e as folgas estreitas',
+    en: 'Invalid analysis file: the contact result\'s "general" must hold the limit, the interface, pair and round counts, the overlaps and the narrow gaps',
+    de: "Ungültige Analysedatei: „general“ im Kontaktergebnis muss die Grenze, die Anzahlen der Kontaktflächen, Paare und Runden, die Überlappungen und die schmalen Spalte enthalten",
+    fr: "Fichier d'analyse invalide : « general » du résultat de contact doit contenir la limite, le nombre d'interfaces, de paires et de passes, les chevauchements et les jeux étroits",
+    it: "File di analisi non valido: «general» del risultato di contatto deve contenere il limite, il numero di interfacce, coppie e passate, le sovrapposizioni e le fessure strette",
+    es: "Archivo de análisis no válido: «general» del resultado de contacto debe contener el límite, el número de interfaces, pares y pasadas, los solapes y las holguras estrechas",
+    pt: 'Arquivo de análise inválido: "general" do resultado de contato deve conter o limite, o número de interfaces, pares e passadas, as sobreposições e as folgas estreitas',
   },
   generalContact: {
     en: 'Invalid analysis file: "generalContact" must give its search limit, a positive length or null',

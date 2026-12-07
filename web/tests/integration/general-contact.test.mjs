@@ -371,7 +371,7 @@ describe("the KOF-478 hook interlock", () => {
     console.log(
       `hook interlock: ${model.elements.length} tets, contact force ${contact.force.toFixed(1)} N, ` +
         `${contact.closed.filter((closed) => closed === 1).length} of ${contact.nodeIds.length} slave nodes touching, ` +
-        `${general.touchingInterfaces} of ${general.patches} interfaces touching, ${general.candidatePairs} candidate pairs, ` +
+        `${general.touchingInterfaces} of ${general.interfaces} interfaces touching, ${general.candidatePairs} candidate pairs, ` +
         `${general.rounds} round(s), crossing ${crossing(result.displacements).toExponential(2)} mm`,
     );
   });

@@ -329,7 +329,7 @@ export interface AmgSolidModel {
   constraintTies?: ConstraintTies;
   // Frictionless contacts; absent or empty when it has none.
   contacts?: ContactDefinition[];
-  // Contact between all bodies (KOF-502); absent or null: off.
+  // Absent or null: off.
   generalContact?: GeneralContactSetting | null;
   // Large deformation; absent or null: the linear solve.
   largeDeformation?: LargeDeformation | null;
@@ -631,7 +631,7 @@ async function solveWithContact<T>(
       : `${METHOD_LABEL[method]} contact solve with contact between all bodies: ${contacts.length} picked contact pair(s), the rest found from the surfaces`,
   );
   try {
-    const { solution, limit } = await runContactSolve(
+    const solution = await runContactSolve(
       elastic,
       pairs,
       ties,
@@ -639,7 +639,8 @@ async function solveWithContact<T>(
       conditions.fixedValues,
       conditions.forces,
       options,
-      general,
+      // The solve takes this over and frees it.
+      general === null ? null : new fem.GeneralContactOptions(general.limit),
       log,
     ).catch((err: unknown) => {
       if (!(err instanceof ContactUnheldError)) throw err;
@@ -657,7 +658,7 @@ async function solveWithContact<T>(
       );
     });
     try {
-      const contact = readContact(solution, model.nodes, limit);
+      const contact = readContact(solution, model.nodes);
       const elasticSolution = solution.elastic;
       try {
         const result = read(elasticSolution);
@@ -699,29 +700,26 @@ async function solveWithContact<T>(
   }
 }
 
-// What contact between all bodies found, for the solve log: the interfaces
-// that touch, the bodies that overlapped before loading and the gaps narrower
-// than their elements (KOF-502).
+// What contact between all bodies found, for the solve log, in numbers: the
+// panel words it (GeneralContactSummary).
 function generalContactLog(
   general: GeneralContactReport,
   model: Pick<AmgSolidModel, "elements" | "properties">,
 ): string[] {
   const body = (nodeId: number) =>
     bodyOfNode(nodeId, model.elements, model.properties);
-  const at = (point: readonly number[]) =>
-    `(${point.map((value) => value.toPrecision(4)).join(", ")})`;
+  const mm = (value: number) => `${value.toPrecision(3)} mm`;
   return [
-    `Contact between all bodies: ${general.candidatePairs} candidate face pair(s) in ${general.patches} interface(s), ${general.touchingInterfaces} touching` +
-      (general.rounds > 0
-        ? `, ${general.rounds} round(s) added after a solve`
-        : ""),
+    `Contact between all bodies: limit ${mm(general.limit)}, ${general.candidatePairs} candidate pairs, ` +
+      `${general.touchingInterfaces} of ${general.interfaces} interfaces touching, ${general.rounds} rounds after a solve, ` +
+      `${general.leftOut} pairs left out`,
     ...general.overlaps.map(({ nodeIds: [first, second], depth }) => {
       const [low, high] = [body(first), body(second)].sort((a, b) => a - b);
-      return `Body ${low} and Body ${high} overlap by up to ${depth.toPrecision(3)} mm before loading; the solve pushes them apart`;
+      return `Overlap before loading: Body ${low} / Body ${high}, ${mm(depth)}`;
     }),
     ...general.narrowGaps.map(
       ({ point, width, elementSize }) =>
-        `A gap ${width.toPrecision(3)} mm wide at ${at(point)} is narrower than the elements there (${elementSize.toPrecision(3)} mm); refine the mesh there to resolve it`,
+        `Narrow gap: ${mm(width)} at (${point.map((value) => value.toPrecision(4)).join(", ")}), elements ${mm(elementSize)}`,
     ),
   ];
 }

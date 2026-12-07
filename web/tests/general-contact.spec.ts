@@ -172,7 +172,10 @@ test("with it on and no contact picked, the bars carry 84 000 N at a uniform 5 2
   // The study's Solve panel, where the option is set, says what it found.
   await openTree(page, "static");
   await expect(page.getByTestId("general-contact-touching")).toHaveText(
-    "1 of 1 interfaces touch, carrying 84,000 N.",
+    "Touching interfaces1 of 1",
+  );
+  await expect(page.getByTestId("general-contact-force")).toHaveText(
+    "Contact force84,000 N",
   );
 });
 

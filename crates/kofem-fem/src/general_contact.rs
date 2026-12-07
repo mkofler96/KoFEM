@@ -37,7 +37,8 @@
 //! and are turned the same way (within 60°) are on the same side. The finer
 //! side of each patch, by mean face area, is its slave. That covers pairs of
 //! bodies and self-contact with one rule, and no face of a patch is both
-//! slave and master; a pair that would make one so is left out. Never both
+//! slave and master; a pair that would make one so is left out and counted
+//! ([`GeneralReport::left_out`]). Never both
 //! sides: two-pass dual mortar over-constrains the interface and makes the
 //! system singular. A node in two patches keeps one condition, as the
 //! contact solver settles any node two contacts share.
@@ -167,8 +168,15 @@ pub struct NarrowGap {
 /// What general contact found.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GeneralReport {
+    /// The candidate limit the search used.
+    pub limit: f64,
+    /// The interfaces of the solve: the picked contacts and the patches.
+    pub interfaces: usize,
     /// The candidate face pairs found, before the solve and after it.
     pub pairs: usize,
+    /// Pairs left out because they would have put a face on both sides of a
+    /// patch.
+    pub left_out: usize,
     /// The patches they form.
     pub patches: usize,
     /// Rounds that added contact after a solve.
@@ -308,24 +316,59 @@ impl Surface {
         self.node_faces.get(&node).map_or(&[], Vec::as_slice)
     }
 
-    fn placed(&self, index: usize, at: &impl Fn(usize) -> [f64; 3]) -> Option<Placed> {
-        let face = &self.faces[index];
-        let mut corners: Vec<[f64; 3]> = face.face.nodes.iter().map(|&node| at(node)).collect();
-        // Wound counter-clockwise about the outward normal, as `over` reads
-        // the corners.
-        if face.inward {
-            corners.reverse();
-        }
-        let normal = newell(&corners);
-        let length = dot(normal, normal).sqrt();
-        if length == 0.0 {
-            return None;
-        }
-        Some(Placed {
-            centroid: centroid(&corners),
-            normal: normal.map(|value| value / length),
-            corners,
+    /// Every face at the positions `at`, wound counter-clockwise about its
+    /// outward normal, as [`over`] reads the corners.
+    ///
+    /// # Errors
+    /// [`FemError::Contact`] for a face the positions collapse to no area:
+    /// it has no normal to search along.
+    fn place(&self, at: &impl Fn(usize) -> [f64; 3]) -> Result<Vec<Placed>, FemError> {
+        self.faces
+            .iter()
+            .map(|face| {
+                let mut corners: Vec<[f64; 3]> =
+                    face.face.nodes.iter().map(|&node| at(node)).collect();
+                if face.inward {
+                    corners.reverse();
+                }
+                let normal = newell(&corners);
+                let length = dot(normal, normal).sqrt();
+                if length == 0.0 {
+                    return Err(FemError::Contact {
+                        reason: format!(
+                            "general contact: the face of nodes {:?} has collapsed to no area \
+                             under the load, so contact cannot be searched along it",
+                            face.face.nodes
+                        ),
+                    });
+                }
+                Ok(Placed {
+                    centroid: centroid(&corners),
+                    normal: normal.map(|value| value / length),
+                    corners,
+                })
+            })
+            .collect()
+    }
+
+    /// A grid of the faces' centroids `placed` that holds every face within
+    /// `reach` of a point in the cells [`Surface::rings`] gives.
+    fn grid(placed: &[Placed], cell: f64) -> Result<SpatialGrid, FemError> {
+        SpatialGrid::new(0..placed.len(), |index| placed[index].centroid, cell).map_err(|error| {
+            FemError::Contact {
+                reason: error.to_string(),
+            }
         })
+    }
+
+    /// How many rings of cells of size `cell` around a point's cell hold
+    /// every point within `reach` of it.
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "a reach of a few face sizes over a cell of one: a handful of rings"
+    )]
+    fn rings(reach: f64, cell: f64) -> i64 {
+        (reach / cell).ceil() as i64
     }
 
     /// The separation of two faces along their normals between their
@@ -337,82 +380,77 @@ impl Surface {
         (dot(first.normal, between) - dot(second.normal, between)) / 2.0
     }
 
-    /// Every candidate pair (see the module notes) at the positions `at`,
-    /// sorted: faces that face each other within `limit`. Two bodies may
-    /// overlap by up to `limit` on the undeformed surfaces, one body never;
-    /// at deformed positions, faces may have passed through each other by
-    /// up to [`CROSSING_DEPTH`] face sizes.
+    /// The furthest apart two faces' centroids can be for [`Surface::accepts`]
+    /// to take them: across, the sum of their sizes; along, the limit or how
+    /// far they may have passed through each other.
+    fn reach(sizes: f64, limit: f64) -> f64 {
+        sizes.hypot(limit.max(CROSSING_DEPTH * sizes))
+    }
+
+    /// Whether faces `first` and `second` are a candidate pair (see the
+    /// module notes) at the positions `placed`, which started at `initial`:
+    /// they face each other within `limit`. Two bodies may overlap by up to
+    /// `limit` on the undeformed surfaces, one body never; at deformed
+    /// positions, faces may have passed through each other by up to
+    /// [`CROSSING_DEPTH`] face sizes.
+    fn accepts(
+        &self,
+        first: usize,
+        second: usize,
+        (placed, initial): (&[Placed], &[Placed]),
+        limit: f64,
+    ) -> bool {
+        let (own, other) = (&placed[first], &placed[second]);
+        if dot(own.normal, other.normal) > FACING {
+            return false;
+        }
+        let separation = Self::separation(own, other);
+        let sizes = self.faces[first].size + self.faces[second].size;
+        if separation > limit || separation < -CROSSING_DEPTH * sizes {
+            return false;
+        }
+        let same_body = self.faces[first].body == self.faces[second].body;
+        let before = Self::separation(&initial[first], &initial[second]);
+        let overlap_allowed = if same_body { self.tolerance } else { limit };
+        if before < -overlap_allowed {
+            return false;
+        }
+        let between: [f64; 3] =
+            std::array::from_fn(|axis| other.centroid[axis] - own.centroid[axis]);
+        let along = dot(own.normal, between);
+        let across: [f64; 3] = std::array::from_fn(|axis| between[axis] - along * own.normal[axis]);
+        if dot(across, across).sqrt() > sizes
+            || dot(between, between).sqrt() > Self::reach(sizes, limit)
+        {
+            return false;
+        }
+        !(same_body && self.neighbours(first, second))
+    }
+
+    /// Every candidate pair at the positions `at`, sorted (see
+    /// [`Surface::accepts`]).
+    ///
+    /// # Errors
+    /// As [`Surface::place`].
     pub(crate) fn candidates(
         &self,
         at: &impl Fn(usize) -> [f64; 3],
         limit: f64,
     ) -> Result<BTreeSet<FacePair>, FemError> {
-        let start = |node: usize| self.start_of(node);
-        let placed: Vec<Option<Placed>> = (0..self.faces.len())
-            .map(|index| self.placed(index, at))
-            .collect();
-        let initial: Vec<Option<Placed>> = (0..self.faces.len())
-            .map(|index| self.placed(index, &start))
-            .collect();
         let mut pairs = BTreeSet::new();
         if self.faces.is_empty() {
             return Ok(pairs);
         }
-        let cell = self.largest + limit;
-        let grid = SpatialGrid::new(
-            (0..self.faces.len()).filter(|&index| placed[index].is_some()),
-            |index| {
-                placed[index]
-                    .as_ref()
-                    .map_or([0.0; 3], |face| face.centroid)
-            },
-            cell,
-        )
-        .map_err(|error| FemError::Contact {
-            reason: error.to_string(),
-        })?;
+        let placed = self.place(at)?;
+        let initial = self.place(&|node| self.start_of(node))?;
+        let cell = self.largest;
+        let grid = Self::grid(&placed, cell)?;
+        let rings = Self::rings(Self::reach(2.0 * self.largest, limit), cell);
         for (first, own) in placed.iter().enumerate() {
-            let Some(own) = own else { continue };
-            for second in grid.candidates(own.centroid, 1, 0) {
-                if second <= first {
-                    continue;
+            for second in grid.candidates(own.centroid, rings, 0) {
+                if second > first && self.accepts(first, second, (&placed, &initial), limit) {
+                    pairs.insert((first, second));
                 }
-                let Some(other) = &placed[second] else {
-                    continue;
-                };
-                if dot(own.normal, other.normal) > FACING {
-                    continue;
-                }
-                let separation = Self::separation(own, other);
-                if separation > limit {
-                    continue;
-                }
-                let (Some(own_start), Some(other_start)) = (&initial[first], &initial[second])
-                else {
-                    continue;
-                };
-                let same_body = self.faces[first].body == self.faces[second].body;
-                let before = Self::separation(own_start, other_start);
-                let overlap_allowed = if same_body { self.tolerance } else { limit };
-                if before < -overlap_allowed {
-                    continue;
-                }
-                let sizes = self.faces[first].size + self.faces[second].size;
-                if separation < -CROSSING_DEPTH * sizes {
-                    continue;
-                }
-                let between: [f64; 3] =
-                    std::array::from_fn(|axis| other.centroid[axis] - own.centroid[axis]);
-                let along = dot(own.normal, between);
-                let across: [f64; 3] =
-                    std::array::from_fn(|axis| between[axis] - along * own.normal[axis]);
-                if dot(across, across).sqrt() > sizes {
-                    continue;
-                }
-                if same_body && self.neighbours(first, second) {
-                    continue;
-                }
-                pairs.insert((first, second));
             }
         }
         Ok(pairs)
@@ -422,6 +460,36 @@ impl Surface {
     /// surface.
     fn start_of(&self, node: usize) -> [f64; 3] {
         self.positions[&node]
+    }
+
+    /// The shortest distances over the surface from `start` to the items
+    /// within `reach`, stepping to an item's `next` items at the distances
+    /// they give (Dijkstra).
+    fn walk<I: IntoIterator<Item = (usize, f64)>>(
+        start: usize,
+        reach: f64,
+        next: impl Fn(usize) -> I,
+    ) -> BTreeMap<usize, f64> {
+        let mut best: BTreeMap<usize, f64> = BTreeMap::new();
+        let mut queue = BinaryHeap::new();
+        best.insert(start, 0.0);
+        queue.push(Reverse((0_u64, start)));
+        while let Some(Reverse((bits, current))) = queue.pop() {
+            let distance = f64::from_bits(bits);
+            if best.get(&current).is_some_and(|&known| known < distance) {
+                continue;
+            }
+            for (following, step) in next(current) {
+                let total = distance + step;
+                if total > reach || best.get(&following).is_some_and(|&known| known <= total) {
+                    continue;
+                }
+                best.insert(following, total);
+                // Non-negative floats order as their bits do.
+                queue.push(Reverse((total.to_bits(), following)));
+            }
+        }
+        best
     }
 
     /// The nodes in the surface neighbourhood of `node`: within
@@ -435,31 +503,16 @@ impl Surface {
                 .iter()
                 .map(|&face| self.faces[face].size)
                 .fold(0.0, f64::max);
-        let mut best: BTreeMap<usize, f64> = BTreeMap::new();
-        let mut queue = BinaryHeap::new();
-        best.insert(node, 0.0);
-        queue.push(Reverse((0_u64, node)));
-        while let Some(Reverse((bits, current))) = queue.pop() {
-            let distance = f64::from_bits(bits);
-            if best.get(&current).is_some_and(|&known| known < distance) {
-                continue;
-            }
+        Self::walk(node, reach, |current| {
             let here = self.start_of(current);
-            for &face in self.faces_of(current) {
-                for &next in &self.faces[face].face.nodes {
-                    let there = self.start_of(next);
-                    let step: [f64; 3] = std::array::from_fn(|axis| there[axis] - here[axis]);
-                    let total = distance + dot(step, step).sqrt();
-                    if total > reach || best.get(&next).is_some_and(|&known| known <= total) {
-                        continue;
-                    }
-                    best.insert(next, total);
-                    // Non-negative floats order as their bits do.
-                    queue.push(Reverse((total.to_bits(), next)));
-                }
-            }
-        }
-        best.into_keys().collect()
+            self.faces_of(current)
+                .iter()
+                .flat_map(|&face| self.faces[face].face.nodes.iter().copied())
+                .map(move |next| (next, distance(here, self.start_of(next))))
+                .collect::<Vec<_>>()
+        })
+        .into_keys()
+        .collect()
     }
 
     /// Whether `second` lies in the surface neighbourhood of `first`: within
@@ -467,43 +520,28 @@ impl Surface {
     /// surface from centroid to centroid across shared corners.
     pub(crate) fn neighbours(&self, first: usize, second: usize) -> bool {
         let reach = NEIGHBOURHOOD * self.faces[first].size.max(self.faces[second].size);
-        let mut best: BTreeMap<usize, f64> = BTreeMap::new();
-        let mut queue = BinaryHeap::new();
-        best.insert(first, 0.0);
-        queue.push(Reverse((0_u64, first)));
-        while let Some(Reverse((bits, current))) = queue.pop() {
-            let distance = f64::from_bits(bits);
-            if current == second {
-                return true;
-            }
-            if best.get(&current).is_some_and(|&known| known < distance) {
-                continue;
-            }
+        Self::walk(first, reach, |current| {
             let here = self.faces[current].centroid;
-            for &node in &self.faces[current].face.nodes {
-                for &next in self.faces_of(node) {
-                    let there = self.faces[next].centroid;
-                    let step: [f64; 3] = std::array::from_fn(|axis| there[axis] - here[axis]);
-                    let total = distance + dot(step, step).sqrt();
-                    if total > reach || best.get(&next).is_some_and(|&known| known <= total) {
-                        continue;
-                    }
-                    best.insert(next, total);
-                    // Non-negative floats order as their bits do.
-                    queue.push(Reverse((total.to_bits(), next)));
-                }
-            }
-        }
-        false
+            self.faces[current]
+                .face
+                .nodes
+                .iter()
+                .flat_map(|&node| self.faces_of(node).iter().copied())
+                .map(move |next| (next, distance(here, self.faces[next].centroid)))
+                .collect::<Vec<_>>()
+        })
+        .contains_key(&second)
     }
 
     /// The patches of `pairs` (see the module notes), slave side first, in
-    /// the order of their first face.
-    pub(crate) fn patches(&self, pairs: &BTreeSet<FacePair>) -> Vec<Patch> {
+    /// the order of their first face, and how many pairs were left out
+    /// because they would have put a face on both sides of a patch.
+    pub(crate) fn patches(&self, pairs: &BTreeSet<FacePair>) -> (Vec<Patch>, usize) {
         let mut sets = ParitySets::default();
-        for &(first, second) in pairs {
-            sets.join(first, second, true);
-        }
+        let left_out = pairs
+            .iter()
+            .filter(|&&(first, second)| !sets.join(first, second, true))
+            .count();
         let involved: Vec<usize> = sets.members();
         let member: BTreeSet<usize> = involved.iter().copied().collect();
         for &face in &involved {
@@ -514,6 +552,9 @@ impl Surface {
                         && self.faces[other].body == self.faces[face].body
                         && dot(self.faces[other].normal, self.faces[face].normal) >= SAME_SIDE
                     {
+                        // Neighbours turned alike join one side to keep a
+                        // surface whole. Where the pairs already put them on
+                        // opposite sides, they stay there: no pair is lost.
                         sets.join(face, other, false);
                     }
                 }
@@ -526,7 +567,6 @@ impl Surface {
         }
         let mut patches: Vec<Patch> = groups
             .into_values()
-            .filter(|[first, second]| !first.is_empty() && !second.is_empty())
             .map(|[first, second]| {
                 let mean = |faces: &[usize]| {
                     faces.iter().map(|&face| self.faces[face].area).sum::<f64>()
@@ -547,46 +587,36 @@ impl Surface {
             })
             .collect();
         patches.sort_by_key(|[slave, master]| slave[0].min(master[0]));
-        patches
+        (patches, left_out)
     }
 
     /// The nodes that crossed a face during the solve (see the module
     /// notes), at the positions `at`, outside the patches `sides` (face →
     /// patch and side), with the pairs of each node's faces turned toward
     /// the face it crossed.
+    ///
+    /// # Errors
+    /// As [`Surface::place`].
     pub(crate) fn penetrations(
         &self,
         at: &impl Fn(usize) -> [f64; 3],
         sides: &BTreeMap<usize, (usize, usize)>,
     ) -> Result<Vec<Penetration>, FemError> {
-        let start = |node: usize| self.start_of(node);
-        let placed: Vec<Option<Placed>> = (0..self.faces.len())
-            .map(|index| self.placed(index, at))
-            .collect();
         if self.faces.is_empty() {
             return Ok(Vec::new());
         }
-        let grid = SpatialGrid::new(
-            (0..self.faces.len()).filter(|&index| placed[index].is_some()),
-            |index| {
-                placed[index]
-                    .as_ref()
-                    .map_or([0.0; 3], |face| face.centroid)
-            },
-            CROSSING_DEPTH * self.largest,
-        )
-        .map_err(|error| FemError::Contact {
-            reason: error.to_string(),
-        })?;
+        let placed = self.place(at)?;
+        let cell = self.largest;
+        let grid = Self::grid(&placed, cell)?;
+        // A point over a face, at most the crossing depth behind it.
+        let rings = Self::rings(self.largest.hypot(CROSSING_DEPTH * self.largest), cell);
         let mut found = Vec::new();
         for (&node, own_faces) in &self.node_faces {
             let point = at(node);
-            let before = start(node);
+            let before = self.start_of(node);
             let mut deepest: Option<Penetration> = None;
-            for face in grid.candidates(point, 1, 0) {
-                let Some(placed_face) = &placed[face] else {
-                    continue;
-                };
+            for face in grid.candidates(point, rings, 0) {
+                let placed_face = &placed[face];
                 let surface = &self.faces[face];
                 if surface.face.nodes.contains(&node) {
                     continue;
@@ -620,9 +650,8 @@ impl Surface {
                     .iter()
                     .copied()
                     .filter(|&own| {
-                        placed[own].as_ref().is_some_and(|own_placed| {
-                            dot(own_placed.normal, placed_face.normal) <= FACING
-                        }) && (self.faces[own].body != surface.body || !self.neighbours(own, face))
+                        dot(placed[own].normal, placed_face.normal) <= FACING
+                            && (self.faces[own].body != surface.body || !self.neighbours(own, face))
                     })
                     .map(|own| (own.min(face), own.max(face)))
                     .collect();
@@ -639,6 +668,12 @@ impl Surface {
     }
 }
 
+/// The distance between two points.
+fn distance(first: [f64; 3], second: [f64; 3]) -> f64 {
+    let step: [f64; 3] = std::array::from_fn(|axis| second[axis] - first[axis]);
+    dot(step, step).sqrt()
+}
+
 /// Whether `point` lies over the face, seen along its normal: on the inner
 /// side of every edge, an edge itself included up to [`EDGE_TOLERANCE`].
 fn over(face: &Placed, point: [f64; 3]) -> bool {
@@ -652,9 +687,9 @@ fn over(face: &Placed, point: [f64; 3]) -> bool {
     })
 }
 
-/// Disjoint sets whose members also carry a side: joining two members on
-/// opposite sides (`opposite`) or the same side, unless the sets they are in
-/// already put them the other way, which leaves the sets as they are.
+/// Disjoint sets whose members also carry a side: two members joined on
+/// opposite sides or the same side, unless the sets they are in already put
+/// them the other way.
 #[derive(Default)]
 struct ParitySets {
     /// Each member's parent and its side relative to it.
@@ -682,11 +717,14 @@ impl ParitySets {
         (current, odd)
     }
 
-    fn join(&mut self, first: usize, second: usize, opposite: bool) {
+    /// Join `first` and `second`, on opposite sides or the same side;
+    /// returns whether the sets hold them that way, which they do not when
+    /// they already put them the other way.
+    fn join(&mut self, first: usize, second: usize, opposite: bool) -> bool {
         let (first_root, first_odd) = self.find(first);
         let (second_root, second_odd) = self.find(second);
         if first_root == second_root {
-            return;
+            return first_odd ^ second_odd == opposite;
         }
         let (child, parent) = if first_root < second_root {
             (second_root, first_root)
@@ -695,6 +733,7 @@ impl ParitySets {
         };
         self.parent
             .insert(child, (parent, first_odd ^ second_odd ^ opposite));
+        true
     }
 
     fn members(&self) -> Vec<usize> {
@@ -704,7 +743,10 @@ impl ParitySets {
 
 #[cfg(test)]
 mod tests {
-    use super::{over, Surface};
+    use std::collections::BTreeSet;
+
+    use super::{over, FacePair, Surface};
+    use crate::error::FemError;
     use crate::material::Isotropic;
     use crate::mesh::TetMesh;
     use crate::surface::BoundaryFaces;
@@ -723,6 +765,96 @@ mod tests {
             .unwrap_or_else(|error| panic!("{error}"))
     }
 
+    /// Two unit cubes from `origin`, the second `shift` across and 0.005
+    /// above the first: their facing faces lie side by side at up to about
+    /// two face sizes.
+    fn cubes(origin: f64, shift: f64) -> TetMesh {
+        let corner = |bits: u8, dx: f64, dz: f64| {
+            [
+                origin + f64::from(bits & 1) + dx,
+                origin + f64::from((bits >> 1) & 1),
+                origin + f64::from(bits >> 2) + dz,
+            ]
+        };
+        let vertices: Vec<f64> = (0..8_u8)
+            .flat_map(|bits| corner(bits, 0.0, 0.0))
+            .chain((0..8_u8).flat_map(|bits| corner(bits, shift, 1.005)))
+            .collect();
+        let kuhn = [
+            0, 1, 3, 7, 0, 3, 2, 7, 0, 2, 6, 7, 0, 6, 4, 7, 0, 4, 5, 7, 0, 5, 1, 7,
+        ];
+        let tets: Vec<u32> = kuhn
+            .iter()
+            .chain(&kuhn.map(|vertex| vertex + 8))
+            .copied()
+            .collect();
+        let material = Isotropic::new(0, 210_000.0, 0.3).unwrap_or_else(|error| panic!("{error}"));
+        TetMesh::new(&vertices, &tets, &[0; 12], vec![material])
+            .unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    /// The grid search finds every pair the acceptance test takes, wherever
+    /// the grid lines fall: the same pairs as testing every two faces.
+    #[test]
+    fn the_search_finds_every_pair_it_accepts() {
+        let cases = (0..80_u8).flat_map(|step| (0..12_u8).map(move |offset| (step, offset)));
+        for (step, offset) in cases {
+            let shift = 0.05 * f64::from(step) - 2.0;
+            let mesh = cubes(0.123 * f64::from(offset), shift);
+            let surface = Surface::new(&mesh, &BoundaryFaces::new(&mesh), |_| false);
+            let points = mesh.vertices();
+            let at = |node: usize| points[node];
+            let limit = 0.01;
+            let found = surface
+                .candidates(&at, limit)
+                .unwrap_or_else(|error| panic!("{error}"));
+            let placed = surface.place(&at).unwrap_or_else(|error| panic!("{error}"));
+            let count = surface.faces.len();
+            let every: BTreeSet<FacePair> = (0..count)
+                .flat_map(|first| (first + 1..count).map(move |second| (first, second)))
+                .filter(|&(first, second)| {
+                    surface.accepts(first, second, (&placed, &placed), limit)
+                })
+                .collect();
+            assert_eq!(found, every, "shift {shift}, offset {offset}");
+        }
+    }
+
+    /// Three faces paired with each other in a cycle cannot sit on two
+    /// sides: the pair that would put a face on both is left out, and
+    /// counted.
+    #[test]
+    fn a_pair_that_would_put_a_face_on_both_sides_is_counted() {
+        let mesh = cube();
+        let surface = Surface::new(&mesh, &BoundaryFaces::new(&mesh), |_| false);
+        let pairs: BTreeSet<FacePair> = [(0, 1), (1, 2), (0, 2)].into_iter().collect();
+        let (patches, left_out) = surface.patches(&pairs);
+        assert_eq!(left_out, 1);
+        assert_eq!(patches.len(), 1);
+    }
+
+    /// A face the load collapses to a point is refused by name, not left
+    /// out of the search.
+    #[test]
+    fn a_collapsed_face_is_refused() {
+        let mesh = cube();
+        let surface = Surface::new(&mesh, &BoundaryFaces::new(&mesh), |_| false);
+        let points = mesh.vertices();
+        let collapsed = surface.faces[0].face.nodes.clone();
+        let at = |node: usize| {
+            if collapsed.contains(&node) {
+                points[collapsed[0]]
+            } else {
+                points[node]
+            }
+        };
+        let error = surface.candidates(&at, 0.01).err();
+        assert!(
+            matches!(&error, Some(FemError::Contact { reason }) if reason.contains("collapsed")),
+            "{error:?}"
+        );
+    }
+
     /// Every face, at its own corners, lies over its own centroid, whichever
     /// way its corners are wound: the crossing check after the solve tests
     /// points against faces this way.
@@ -737,12 +869,10 @@ mod tests {
             surface.faces.iter().any(|face| face.inward),
             "the cube has inward-wound faces"
         );
-        for index in 0..surface.faces.len() {
-            let Some(placed) = surface.placed(index, &at) else {
-                panic!("face {index} is degenerate");
-            };
+        let placed = surface.place(&at).unwrap_or_else(|error| panic!("{error}"));
+        for (index, placed) in placed.iter().enumerate() {
             assert!(
-                over(&placed, placed.centroid),
+                over(placed, placed.centroid),
                 "face {index} (inward-wound: {}) does not lie over its centroid",
                 surface.faces[index].inward
             );

@@ -179,7 +179,7 @@ export function SolvePanel({
         </label>
         {generalContact && (
           <>
-            <div className={styles.formRow} title={text.contactLimitHint}>
+            <div className={styles.formRow}>
               <span className={styles.formLabel}>{text.contactLimit}</span>
               <input
                 className={styles.formInput}

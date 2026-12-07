@@ -161,8 +161,6 @@ export interface AnalysisState {
   // The Solve panel's large-deformation option and its load increments.
   largeDeformation: boolean;
   loadIncrements: number;
-  // The Solve panel's contact between all bodies and its search limit (mm,
-  // null for the default).
   generalContact: boolean;
   contactLimit: number | null;
   // The closed-form check a gallery example carries (lib/handCheck), or null.
@@ -245,8 +243,7 @@ interface KofemFieldDataV1 {
   // Written only while on (KOF-486), so files without it are unchanged; such
   // a file reopens with the option off and the default increments.
   largeDeformation?: LargeDeformation;
-  // Written only while on (KOF-502), so files without it are unchanged; such
-  // a file reopens with the option off and the default limit.
+  // Written only while on (KOF-502), so files without it are unchanged.
   generalContact?: GeneralContactSetting;
   // Only gallery examples carry one.
   handCheck?: HandCheck;
@@ -385,9 +382,10 @@ function restoredGeneralReport(
     typeof report === "object" &&
     report !== null &&
     finite(report.limit) &&
+    whole(report.interfaces) &&
     whole(report.touchingInterfaces) &&
     whole(report.candidatePairs) &&
-    whole(report.patches) &&
+    whole(report.leftOut) &&
     whole(report.rounds) &&
     Array.isArray(report.overlaps) &&
     report.overlaps.every(

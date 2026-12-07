@@ -136,10 +136,8 @@ export interface ResultsSlice {
   // kept while the option is off.
   largeDeformation: boolean;
   loadIncrements: number;
-  // Contact between all bodies (KOF-502): off by default, as it changes the
-  // result of every multi-body model. `contactLimit` is its candidate limit
-  // in mm, null for the default (1 % of the model's diagonal); kept while the
-  // option is off.
+  // Contact between all bodies (lib/contact GeneralContactSetting); the
+  // limit is kept while it is off.
   generalContact: boolean;
   contactLimit: number | null;
   // Colorbar limits for the displayed field, or null for the field's own

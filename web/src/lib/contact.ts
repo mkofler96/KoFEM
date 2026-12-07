@@ -54,18 +54,20 @@ export function isContactLimit(value: number): boolean {
 export interface GeneralContactReport {
   // The candidate limit the solve used (model units).
   limit: number;
-  // Interfaces (contact pairs, picked or found) with a touching node.
+  // Interfaces (picked contacts and found patches), and how many touch.
+  interfaces: number;
   touchingInterfaces: number;
-  // Candidate face pairs and the patches they formed.
+  // Candidate face pairs, and those left out because they would have put a
+  // face on both sides of an interface.
   candidatePairs: number;
-  patches: number;
+  leftOut: number;
   // Solves added after one where the surfaces passed through each other.
   rounds: number;
   // Bodies that overlap before loading: a node id of each body and the
   // largest overlap between them.
   overlaps: { nodeIds: [number, number]; depth: number }[];
-  // Gaps narrower than the elements around them, one per patch: a node id
-  // there, the middle of the gap, its width and the element size.
+  // Gaps narrower than the elements around them, one per interface: a node
+  // id there, the middle of the gap, its width and the element size.
   narrowGaps: {
     nodeId: number;
     point: [number, number, number];

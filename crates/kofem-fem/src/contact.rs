@@ -339,10 +339,7 @@ impl ContactInterface {
                     .map(|integrals| {
                         integrals
                             .into_iter()
-                            .map(|integral| SlaveNode {
-                                pair: index,
-                                ..SlaveNode::from(integral)
-                            })
+                            .map(|integral| SlaveNode::new(integral, index))
                             .collect()
                     })
                     .map_err(|error| fail(&error.to_string()))
@@ -376,8 +373,9 @@ impl ContactInterface {
     }
 }
 
-impl From<SlaveIntegrals> for SlaveNode {
-    fn from(integrals: SlaveIntegrals) -> Self {
+impl SlaveNode {
+    /// Slave node `integrals.slave` of contact pair `pair`.
+    fn new(integrals: SlaveIntegrals, pair: usize) -> Self {
         Self {
             node: integrals.slave,
             normal: integrals.normal,
@@ -388,7 +386,7 @@ impl From<SlaveIntegrals> for SlaveNode {
                 .collect(),
             masters: integrals.masters,
             area: integrals.diagonal,
-            pair: 0,
+            pair,
         }
     }
 }
@@ -933,7 +931,7 @@ impl ContactCg {
         });
         let points = mesh.vertices();
         let candidates = surface.candidates(&|node| points[node], settings.limit())?;
-        let patches = surface.patches(&candidates);
+        let (patches, left_out) = surface.patches(&candidates);
         let mut general = General {
             settings,
             surface,
@@ -945,7 +943,10 @@ impl ContactCg {
         let interface = general.interface(mesh)?;
         let (overlaps, narrow_gaps) = general.initial_report(&interface, points);
         general.report = GeneralReport {
+            limit: settings.limit(),
+            interfaces: general.picked.len() + general.patches.len(),
             pairs: general.candidates.len(),
+            left_out,
             patches: general.patches.len(),
             rounds: 0,
             overlaps,
@@ -1004,10 +1005,13 @@ impl ContactCg {
         if general.candidates.len() == before {
             return Err(refusal);
         }
-        general.patches = general.surface.patches(&general.candidates);
+        let (patches, left_out) = general.surface.patches(&general.candidates);
+        general.patches = patches;
         general.report.rounds += 1;
         general.report.pairs = general.candidates.len();
+        general.report.left_out = left_out;
         general.report.patches = general.patches.len();
+        general.report.interfaces = general.picked.len() + general.patches.len();
         self.interface = general.interface(&self.mesh)?;
         Ok(true)
     }

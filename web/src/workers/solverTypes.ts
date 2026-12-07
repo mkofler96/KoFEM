@@ -260,8 +260,7 @@ export interface VolumeModelData extends ModelBase {
   // all-solid path with linear elements only (routeSolve refuses the rest).
   // Absent/empty = no contact.
   contacts?: ContactDefinition[];
-  // Contact between all bodies (KOF-502); absent or null: off. Solved where
-  // a picked contact is (routeSolve refuses the rest).
+  // Absent or null: off.
   generalContact?: GeneralContactSetting | null;
   // Large deformation; absent or null: the linear solve. Only the solid path
   // solves it (routeSolve refuses the rest).

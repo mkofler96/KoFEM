@@ -13,13 +13,14 @@ import type {
   ContactRun,
   ContactSolution,
   ElasticModel,
+  GeneralContactOptions,
   SolveOptions,
   Ties,
 } from "../../wasm/fem/kofem_wasm.js";
 import type {
   ContactDefinition,
   ContactResult,
-  GeneralContactSetting,
+  GeneralContactReport,
 } from "../contact.js";
 import type { VertexIndexer } from "../solveMeshPacking.js";
 import type { Node } from "../../workers/solverTypes.js";
@@ -27,6 +28,7 @@ import { release } from "./rustFailure.js";
 
 export interface ContactFemModule {
   ContactPairs: typeof ContactPairs;
+  GeneralContactOptions: typeof GeneralContactOptions;
 }
 
 // The active set settles in a handful of iterations; one still changing
@@ -93,12 +95,11 @@ export function contactPairs(
 }
 
 // Solve `elastic` (assembled) with contact over `pairs` and the ties `ties`
-// (an empty table for none), and with `general` contact between all bodies
-// (KOF-502) when it is given; `options` sets each correction's tolerance,
-// preconditioner and CG budget. Returns the solution, which the caller frees,
-// and general contact's candidate limit (null without it). Throws a
-// ContactUnheldError for a body only contact holds that its load drives in a
-// motion nothing holds.
+// (an empty table for none), and with contact between all bodies (KOF-502)
+// when `general` is given, which the solve takes over; `options` sets each
+// correction's tolerance, preconditioner and CG budget. The caller frees the
+// solution. Throws a ContactUnheldError for a body only contact holds that
+// its load drives in a motion nothing holds.
 export async function runContactSolve(
   elastic: ElasticModel,
   pairs: ContactPairs,
@@ -107,38 +108,21 @@ export async function runContactSolve(
   fixedValues: Float64Array,
   forces: Float64Array,
   options: SolveOptions,
-  general: GeneralContactSetting | null,
+  general: GeneralContactOptions | null,
   log: (line: string) => void,
-): Promise<{ solution: ContactSolution; limit: number | null }> {
-  const run =
-    general === null
-      ? elastic.startContactSolve(
-          pairs,
-          ties,
-          fixedDofs,
-          fixedValues,
-          forces,
-          options,
-          ACTIVE_SET_LIMIT,
-        )
-      : elastic.startGeneralContactSolve(
-          pairs,
-          ties,
-          fixedDofs,
-          fixedValues,
-          forces,
-          options,
-          ACTIVE_SET_LIMIT,
-          general.limit,
-          null,
-        );
+): Promise<ContactSolution> {
+  const run = elastic.startContactSolve(
+    pairs,
+    ties,
+    fixedDofs,
+    fixedValues,
+    forces,
+    options,
+    ACTIVE_SET_LIMIT,
+    general,
+  );
   let finished = false;
   try {
-    const limit = run.limit ?? null;
-    if (limit !== null)
-      log(
-        `Contact between all bodies: faces within ${limit.toPrecision(3)} mm of each other are candidates`,
-      );
     let rounds = 0;
     let lastYield = performance.now();
     for (;;) {
@@ -150,12 +134,13 @@ export async function runContactSolve(
       }
       if (converged) {
         finished = true;
-        return { solution: run.finish(), limit };
+        return run.finish();
       }
-      if (run.rounds > rounds) {
-        rounds = run.rounds;
+      const round = run.rounds;
+      if (round !== undefined && round > rounds) {
+        rounds = round;
         log(
-          `Contact between all bodies: surfaces passed through each other outside the candidates — pairing them and solving again (round ${rounds})`,
+          `Contact between all bodies, round ${round}: surfaces passed through each other, pairing them and solving again`,
         );
       }
       if (run.cgIterations === 0)
@@ -178,42 +163,45 @@ export async function runContactSolve(
 export function readContact(
   solution: ContactSolution,
   nodes: readonly Node[],
-  limit: number | null,
 ): ContactResult {
   const id = (vertex: number) => nodes[vertex].id;
-  const overlapVertices = solution.overlapVertices;
-  const depths = solution.overlapDepths;
-  const narrowVertices = solution.narrowGapVertices;
-  const points = solution.narrowGapPoints;
-  const widths = solution.narrowGapWidths;
-  const sizes = solution.narrowGapElementSizes;
-  const general =
-    limit === null
-      ? null
-      : {
-          limit,
-          touchingInterfaces: solution.touchingInterfaces,
-          candidatePairs: solution.candidatePairs,
-          patches: solution.patches,
-          rounds: solution.rounds,
-          overlaps: Array.from(depths, (depth, index) => ({
-            nodeIds: [
-              id(overlapVertices[2 * index]),
-              id(overlapVertices[2 * index + 1]),
-            ] as [number, number],
-            depth,
-          })),
-          narrowGaps: Array.from(narrowVertices, (vertex, index) => ({
-            nodeId: id(vertex),
-            point: [
-              points[3 * index],
-              points[3 * index + 1],
-              points[3 * index + 2],
-            ] as [number, number, number],
-            width: widths[index],
-            elementSize: sizes[index],
-          })),
-        };
+  const report = solution.general;
+  let general: GeneralContactReport | null = null;
+  if (report !== undefined)
+    try {
+      const overlapVertices = report.overlapVertices;
+      const narrowVertices = report.narrowGapVertices;
+      const points = report.narrowGapPoints;
+      const widths = report.narrowGapWidths;
+      const sizes = report.narrowGapElementSizes;
+      general = {
+        limit: report.limit,
+        interfaces: report.interfaces,
+        touchingInterfaces: report.touchingInterfaces,
+        candidatePairs: report.candidatePairs,
+        leftOut: report.leftOut,
+        rounds: report.rounds,
+        overlaps: Array.from(report.overlapDepths, (depth, index) => ({
+          nodeIds: [
+            id(overlapVertices[2 * index]),
+            id(overlapVertices[2 * index + 1]),
+          ] as [number, number],
+          depth,
+        })),
+        narrowGaps: Array.from(narrowVertices, (vertex, index) => ({
+          nodeId: id(vertex),
+          point: [
+            points[3 * index],
+            points[3 * index + 1],
+            points[3 * index + 2],
+          ] as [number, number, number],
+          width: widths[index],
+          elementSize: sizes[index],
+        })),
+      };
+    } finally {
+      release(report);
+    }
   return {
     general,
     nodeIds: Array.from(solution.nodes, id),
