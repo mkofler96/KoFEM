@@ -111,6 +111,17 @@ pub enum FemError {
         target: f64,
     },
     #[error(
+        "GMRES broke down after {iterations} iterations: the system is singular — the model is \
+         probably not fully held"
+    )]
+    GmresSingular { iterations: usize },
+    #[error("matrix entry ({row}, {column}) lies outside the {count} × {count} matrix")]
+    MatrixEntry {
+        row: usize,
+        column: usize,
+        count: usize,
+    },
+    #[error(
         "surface load {load}: {unmatched} of the {selected} selected face(s) are not on the \
          mesh boundary, so they would carry no load and the rest would carry it all — a \
          stale face selection after a remesh?"

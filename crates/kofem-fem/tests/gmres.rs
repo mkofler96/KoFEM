@@ -227,3 +227,26 @@ fn an_unfinished_run_has_no_solution() {
         Err(FemError::GmresNotConverged { iterations: 2, .. })
     ));
 }
+
+#[test]
+fn a_singular_operator_is_reported_as_singular() {
+    let mut matrix = CsrMatrix::from_rows(&[vec![(0, 0.0)], vec![(1, 0.0)]]).expect("a 2 × 2 zero");
+    let rhs = vec![1.0, 2.0];
+    let mut run = GmresRun::start(&matrix, &rhs, settings(10)).expect("valid");
+    assert!(matches!(
+        run.advance(&mut matrix, &mut Identity, &rhs, 10),
+        Err(FemError::GmresSingular { iterations: 1 })
+    ));
+}
+
+#[test]
+fn a_matrix_entry_outside_the_matrix_is_refused() {
+    assert!(matches!(
+        CsrMatrix::from_rows(&[vec![(0, 1.0)], vec![(5, 1.0)]]),
+        Err(FemError::MatrixEntry {
+            row: 1,
+            column: 5,
+            count: 2
+        })
+    ));
+}

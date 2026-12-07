@@ -66,6 +66,7 @@
 //! A. Popp, M. W. Gee, W. A. Wall, IJNME 79 (2009) 1354–1391; S. Hüeber,
 //! B. I. Wohlmuth, CMAME 194 (2005) 3147–3166.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::amg::Preconditioner;
@@ -384,7 +385,7 @@ impl FiniteContact {
         closed: &BTreeSet<usize>,
     ) -> Result<(Vec<f64>, CsrMatrix), FemError> {
         let (nodes, _) = self.evaluate(displacements, supports)?;
-        self.record_node_scales(&nodes, tangent);
+        self.record_node_scales(&nodes, tangent)?;
         let closed: Vec<bool> = nodes
             .iter()
             .map(|node| closed.contains(&node.node))
@@ -404,11 +405,15 @@ impl FiniteContact {
     /// axis its tangents are built on: the one least aligned with its
     /// normal, chosen anew once the normal has turned to within 60° of it
     /// (|e × n| < ½ would make the tangents ill-defined).
-    fn record_node_scales(&mut self, nodes: &[Contacting], tangent: &CsrMatrix) {
+    fn record_node_scales(
+        &mut self,
+        nodes: &[Contacting],
+        tangent: &CsrMatrix,
+    ) -> Result<(), FemError> {
         for node in nodes {
-            self.gap_scales
-                .entry(node.node)
-                .or_insert_with(|| node_stiffness(tangent, node.node) / node.diagonal.value);
+            if let Entry::Vacant(entry) = self.gap_scales.entry(node.node) {
+                entry.insert(node_stiffness(tangent, node.node)? / node.diagonal.value);
+            }
             let normal = node.normal_value();
             let keep = self.frame_axes.get(&node.node).is_some_and(|&axis| {
                 let along = normal[axis];
@@ -418,6 +423,7 @@ impl FiniteContact {
                 self.frame_axes.insert(node.node, least_aligned(normal));
             }
         }
+        Ok(())
     }
 
     fn is_closed(&self, node: usize) -> bool {
@@ -650,7 +656,7 @@ impl TangentSolver for FiniteContact {
             self.check_supported(supports)?;
         }
         let (nodes, held) = self.evaluate(displacements, supports)?;
-        self.record_node_scales(&nodes, tangent);
+        self.record_node_scales(&nodes, tangent)?;
         let pressure: Vec<f64> = nodes
             .iter()
             .map(|node| {
@@ -1036,16 +1042,23 @@ fn frame_axis(frame_axes: &BTreeMap<usize, usize>, node: usize) -> Result<usize,
 }
 
 /// kⱼ: the mean of the solid tangent's diagonal over a node's DOFs, the
-/// scale that turns its gap row into a force (1 where it has none).
-fn node_stiffness(tangent: &CsrMatrix, node: usize) -> f64 {
+/// scale that turns its gap row into a force.
+///
+/// # Errors
+/// [`FemError::Contact`] for a node without stiffness: no element holds it,
+/// so it cannot be on a contact surface.
+fn node_stiffness(tangent: &CsrMatrix, node: usize) -> Result<f64, FemError> {
     let mean = (0..3)
         .map(|axis| tangent.diagonal(3 * node + axis).abs())
         .sum::<f64>()
         / 3.0;
-    if mean > 0.0 {
-        mean
+    if mean > 0.0 && mean.is_finite() {
+        Ok(mean)
     } else {
-        1.0
+        Err(contact_error(format!(
+            "contact node {node} has no stiffness (tangent diagonal {mean}) — is it on an \
+             element?"
+        )))
     }
 }
 

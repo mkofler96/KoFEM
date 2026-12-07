@@ -416,3 +416,12 @@ fn flush_edges_have_bounded_derivatives() {
         }
     }
 }
+
+#[test]
+fn a_contact_without_master_faces_is_refused() {
+    let (slave, _, points) = warped();
+    assert!(matches!(
+        linearised_mortar(&slave, &[], &points),
+        Err(kofem_fem::FemError::Contact { .. })
+    ));
+}

@@ -512,7 +512,7 @@ struct MasterGrid {
 impl MasterGrid {
     fn new(frames: Vec<Frame>, extent: f64) -> Self {
         let max_radius = frames.iter().map(|frame| frame.radius).fold(0.0, f64::max);
-        let cell = (2.0 * max_radius).max(1e-9);
+        let cell = 2.0 * max_radius;
         let mut grid = Self {
             frames,
             cell,
@@ -632,8 +632,8 @@ fn dofs_of<const N: usize>(nodes: &[usize]) -> [usize; N] {
 /// master surface covers less than half of gets none.
 ///
 /// # Errors
-/// [`FemError::Contact`] for a face node outside `positions`, or a face of
-/// zero area.
+/// [`FemError::Contact`] for no master face, a face node outside
+/// `positions`, or a face of zero area.
 pub fn linearised_mortar(
     slave_faces: &[[usize; 3]],
     master_faces: &[[usize; 3]],
@@ -652,7 +652,14 @@ pub fn linearised_mortar(
             ),
         });
     }
+    if master_faces.is_empty() {
+        return Err(FemError::Contact {
+            reason: String::from("the master surface of a contact has no faces"),
+        });
+    }
     let corners_of = |face: &[usize; 3]| face.map(|node| positions[node]);
+    // Every master face has a positive size (zero-area faces are refused
+    // here), so the search grid's cells do too.
     let master_frames = master_faces
         .iter()
         .map(|face| frame(corners_of(face), *face))

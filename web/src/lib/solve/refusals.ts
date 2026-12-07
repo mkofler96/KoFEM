@@ -66,7 +66,7 @@ export function contactRefusal(
 export function largeDeformationRefusal(
   model: {
     largeDeformation?: LargeDeformation | null;
-    elements?: readonly Element[];
+    elements: readonly Element[];
     contacts?: ContactDefinition[];
     tieGroups?: TieDefinition[];
     temperature?: TemperatureLoad | null;
@@ -76,7 +76,7 @@ export function largeDeformationRefusal(
   if (!model.largeDeformation) return null;
   const text = tr(refusalMessages);
   if (path !== "solid") return text.largeDeformationNotSolid;
-  const quads = boundaryQuads(model.elements ?? []);
+  const quads = boundaryQuads(model.elements);
   const onHexahedra = (model.contacts ?? []).filter((contact) =>
     [contact.facesA, contact.facesB].some((side) => {
       const picked = new Set(side.flatMap((face) => face.nodeIds));

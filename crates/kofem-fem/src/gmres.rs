@@ -170,8 +170,9 @@ impl GmresRun {
     ///
     /// # Errors
     /// [`FemError::NonFinite`] when the iteration produces a non-finite
-    /// value; [`FemError::ForceLength`] for vectors of the wrong length; the
-    /// preconditioner's own error.
+    /// value; [`FemError::ForceLength`] for vectors of the wrong length;
+    /// [`FemError::GmresSingular`] for an operator singular on the Krylov
+    /// space; the preconditioner's own error.
     pub fn advance(
         &mut self,
         operator: &mut dyn LinearOperator,
@@ -376,9 +377,7 @@ impl Cycle {
             if diagonal == 0.0 {
                 // Only an exactly singular operator gets here: the Krylov
                 // space has no direction that reduces the residual.
-                return Err(FemError::InvalidSettings {
-                    reason: "the operator is singular on the Krylov space",
-                });
+                return Err(FemError::GmresSingular { iterations: steps });
             }
             coefficients[row] = value / diagonal;
         }

@@ -79,7 +79,7 @@ impl CsrMatrix {
     /// segmentation.
     ///
     /// # Errors
-    /// [`FemError::InvalidSettings`] for a column outside the square matrix.
+    /// [`FemError::MatrixEntry`] for a column outside the square matrix.
     pub fn from_rows(rows: &[Vec<(usize, f64)>]) -> Result<Self, FemError> {
         let count = rows.len();
         let mut row_start = Vec::with_capacity(count + 1);
@@ -91,10 +91,8 @@ impl CsrMatrix {
             let mut sorted = entries.clone();
             sorted.push((row, 0.0));
             sorted.sort_unstable_by_key(|&(column, _)| column);
-            if sorted.last().is_some_and(|&(column, _)| column >= count) {
-                return Err(FemError::InvalidSettings {
-                    reason: "a matrix entry lies outside the square matrix",
-                });
+            if let Some(&(column, _)) = sorted.last().filter(|&&(column, _)| column >= count) {
+                return Err(FemError::MatrixEntry { row, column, count });
             }
             let start = columns.len();
             for (column, value) in sorted {
@@ -112,8 +110,10 @@ impl CsrMatrix {
             let offset =
                 columns[start..]
                     .binary_search(&target)
-                    .map_err(|_| FemError::InvalidSettings {
-                        reason: "a matrix row lost its diagonal",
+                    .map_err(|_| FemError::MatrixEntry {
+                        row,
+                        column: row,
+                        count,
                     })?;
             diagonal_at.push(start + offset);
             row_start.push(columns.len());
