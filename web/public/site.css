@@ -26,6 +26,21 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* "Skip to content": hidden until it has keyboard focus. */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 8px 16px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
 .site-navigation {
   position: sticky;
   top: 0;

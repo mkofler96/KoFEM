@@ -2,20 +2,6 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 
 /* Theory uses the examples' shared docs layout; only article-specific rules live here. */
-.skip-link {
-  position: fixed;
-  top: -100px;
-  left: 16px;
-  z-index: 100;
-  padding: 8px 16px;
-  color: var(--text);
-  background: var(--bg);
-}
-
-.skip-link:focus {
-  top: 8px;
-}
-
 .theory-docs main {
   overflow-wrap: anywhere;
 }

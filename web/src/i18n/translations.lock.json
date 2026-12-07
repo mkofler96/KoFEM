@@ -10855,14 +10855,6 @@
     "es": "bc6db7c92956",
     "pt": "dfac9913212f"
   },
-  "topbar.ts:topbarMessages.blog": {
-    "en": "c3ecfce05388",
-    "de": "c3ecfce05388",
-    "fr": "c3ecfce05388",
-    "it": "c3ecfce05388",
-    "es": "c3ecfce05388",
-    "pt": "c3ecfce05388"
-  },
   "topbar.ts:topbarMessages.confirmLeave": {
     "en": "7f3918e4340d",
     "de": "fd0ad5aa39e9",
@@ -10950,6 +10942,14 @@
     "it": "0c1451483b5f",
     "es": "f3d6a436b68b",
     "pt": "4072324d1255"
+  },
+  "topbar.ts:topbarMessages.notes": {
+    "en": "8feab5e61362",
+    "de": "56d99c8f7751",
+    "fr": "8feab5e61362",
+    "it": "109127b4d325",
+    "es": "76916c514bbe",
+    "pt": "76916c514bbe"
   },
   "topbar.ts:topbarMessages.saveAnalysis": {
     "en": "ebda30bbe580",

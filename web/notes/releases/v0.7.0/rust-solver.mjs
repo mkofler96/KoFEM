@@ -6,7 +6,7 @@
 const GITHUB = "https://github.com/mkofler96/KoFEM";
 
 export default {
-  slug: "rewriting-kofem-solver-in-rust",
+  slug: "rust-solver",
   title: "Rewriting KoFEM’s finite-element solver in Rust",
   description:
     "How KoFEM moved every solve from C++ and MFEM to Rust: how the new solver was checked against the old one, where the speed-up came from, and what it solves now.",
@@ -41,12 +41,12 @@ after the mesh is Rust.</p>
 mesh, supports and loads to Rust, and Rust returns the displacements and stresses.
 The two WebAssembly modules exchange typed arrays.</p>
 
-    <figure class="blog-pipeline">
+    <figure class="notes-pipeline">
       <div role="group" aria-label="Pipeline from CAD and mesh through typed arrays to finite elements">
         <div><strong>CAD and mesh</strong><small>C++ · OCCT · Netgen</small></div>
-        <span class="blog-arrow" aria-hidden="true">→</span>
+        <span class="notes-arrow" aria-hidden="true">→</span>
         <div><strong>Typed arrays</strong><small>TypeScript worker</small></div>
-        <span class="blog-arrow" aria-hidden="true">→</span>
+        <span class="notes-arrow" aria-hidden="true">→</span>
         <div><strong>Finite elements</strong><small>Rust · WebAssembly</small></div>
       </div>
       <figcaption>The module boundary the app has run on since v0.7.0.</figcaption>

@@ -3,24 +3,47 @@
 
 import { test, expect } from "./coverage";
 
-const ARTICLE = "/blog/rewriting-kofem-solver-in-rust/";
+const RELEASE = "/notes/v0.7.0/";
+const ARTICLE = "/notes/v0.7.0/rust-solver/";
 const TITLE = "Rewriting KoFEM’s finite-element solver in Rust";
 
-test.describe("static blog", () => {
+test.describe("static notes", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("read the first post from the public navigation without JavaScript", async ({
+  test("read a release's highlights from the public navigation without JavaScript", async ({
     page,
   }) => {
     await page.goto("/");
     await page
       .getByRole("banner")
-      .getByRole("link", { name: "Blog", exact: true })
+      .getByRole("link", { name: "Notes", exact: true })
       .click();
-    await expect(page).toHaveURL(/\/blog\/$/);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Blog");
-    await expect(page.locator("main time")).toHaveText("7 December 2026");
-    await page.getByRole("link", { name: TITLE, exact: true }).click();
+    await expect(page).toHaveURL(/\/notes\/$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Engineering notes",
+    );
+    const releases = page.getByRole("navigation", {
+      name: "Releases",
+      exact: true,
+    });
+    await releases.getByRole("link", { name: "v0.7.0 · Nov 2026" }).click();
+    await expect(page).toHaveURL(new RegExp(`${RELEASE}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "KoFEM 0.7.0",
+    );
+    await expect(page.locator("main time").first()).toHaveText(
+      "15 November 2026",
+    );
+    await expect(
+      page.getByRole("link", { name: "full list of changes" }),
+    ).toHaveAttribute(
+      "href",
+      "https://github.com/mkofler96/KoFEM/blob/v0.7.0/CHANGELOG.md",
+    );
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: TITLE, exact: true })
+      .click();
     await expect(page).toHaveURL(new RegExp(`${ARTICLE}$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(TITLE);
     await expect(
@@ -30,17 +53,33 @@ test.describe("static blog", () => {
       page.getByRole("row", { name: /Assembly.*8\.5×.*7\.3.*9\.9/ }),
     ).toBeVisible();
     await expect(
-      page.getByRole("banner").getByRole("link", { name: "Blog", exact: true }),
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: "Notes", exact: true }),
     ).toHaveAttribute("aria-current", "page");
-    await page.getByRole("link", { name: "← All posts" }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Blog");
+    await expect(
+      page
+        .getByRole("navigation", { name: "Releases", exact: true })
+        .getByRole("link", {
+          name: TITLE,
+        }),
+    ).toHaveAttribute("aria-current", "page");
+    await page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("link", { name: "v0.7.0" })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`${RELEASE}$`));
   });
 
-  test("blog pages have canonical metadata and appear in the sitemap", async ({
+  test("notes pages have canonical metadata and appear in the sitemap", async ({
     page,
   }) => {
     const sitemap = await (await page.request.get("/sitemap.xml")).text();
-    for (const path of ["/blog/", ARTICLE]) {
+    for (const [path, type] of [
+      ["/notes/", "CollectionPage"],
+      [RELEASE, "TechArticle"],
+      [ARTICLE, "TechArticle"],
+    ]) {
       const response = await page.goto(path);
       expect(response?.status()).toBe(200);
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
@@ -57,15 +96,15 @@ test.describe("static blog", () => {
           .locator('script[type="application/ld+json"]')
           .textContent())!,
       );
-      expect(schema["@type"]).toBe(path === ARTICLE ? "BlogPosting" : "Blog");
+      expect(schema["@type"]).toBe(type);
       expect(schema.url).toBe(`https://kofem.org${path}`);
     }
   });
 
   for (const width of [320, 390]) {
-    test(`blog can be read on a ${width}px screen`, async ({ page }) => {
+    test(`notes can be read on a ${width}px screen`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
-      for (const path of ["/blog/", ARTICLE]) {
+      for (const path of ["/notes/", RELEASE, ARTICLE]) {
         await page.goto(path);
         expect(
           await page.evaluate(
@@ -75,14 +114,21 @@ test.describe("static blog", () => {
         await expect(
           page
             .getByRole("banner")
-            .getByRole("link", { name: "Blog", exact: true }),
+            .getByRole("link", { name: "Notes", exact: true }),
         ).toBeInViewport();
       }
+      // The sidebar becomes a menu at the top of the article.
+      await page.getByText("Notes contents").click();
+      await expect(
+        page
+          .getByRole("navigation", { name: "Releases (mobile)" })
+          .getByRole("link", { name: "v0.7.0 · Nov 2026" }),
+      ).toBeVisible();
+      // A table wider than the screen scrolls inside its own region, by
+      // keyboard too, so its last column can be reached.
       const comparison = page.getByRole("region", {
         name: /Benchmark comparison/,
       });
-      // A table wider than the screen scrolls inside its own region, by
-      // keyboard too, so its last column can be reached.
       await comparison.focus();
       await comparison.press("End");
       await expect(
@@ -92,7 +138,7 @@ test.describe("static blog", () => {
   }
 });
 
-test("the blog remembers the reader's theme across public pages", async ({
+test("the notes remember the reader's theme across public pages", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -101,25 +147,25 @@ test("the blog remembers the reader's theme across public pages", async ({
   await page.getByRole("button", { name: "Switch to the dark theme" }).click();
   await page
     .getByRole("banner")
-    .getByRole("link", { name: "Blog", exact: true })
+    .getByRole("link", { name: "Notes", exact: true })
     .click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByRole("link", { name: TITLE, exact: true }).click();
+  await page.goto(ARTICLE);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.getByRole("button", { name: "Switch to the light theme" }).click();
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
   expect(errors).toEqual([]);
 });
 
-test("blog URLs redirect to their canonical paths and unknown posts return 404", async ({
+test("notes URLs redirect to their canonical paths and unknown notes return 404", async ({
   request,
 }) => {
-  for (const path of ["/blog", ARTICLE.slice(0, -1)]) {
+  for (const path of ["/notes", RELEASE.slice(0, -1), ARTICLE.slice(0, -1)]) {
     const response = await request.get(`${path}?from=navigation`, {
       maxRedirects: 0,
     });
     expect(response.status()).toBe(301);
     expect(response.headers().location).toBe(`${path}/?from=navigation`);
   }
-  expect((await request.get("/blog/missing-post/")).status()).toBe(404);
+  expect((await request.get("/notes/v0.7.0/missing-note/")).status()).toBe(404);
 });

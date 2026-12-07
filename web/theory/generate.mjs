@@ -6,10 +6,11 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   RESULT_VIEWER_HEAD,
+  docsFrame,
   escapeHtml,
+  headingList,
   renderDocsPage,
 } from "../docs-layout.mjs";
-import { siteHeader, siteFooter } from "../site-layout.mjs";
 import { topics, topicAnchor, articleUrl } from "./content.mjs";
 import { figures, figureFiles, figureUrl } from "./figures/index.mjs";
 import {
@@ -126,27 +127,18 @@ function navigation(slug) {
       .join("")}`;
 }
 
-function contents(sectionList) {
-  return `<ul>${sectionList.map(([id, title]) => `<li><a href="#${id}">${escapeHtml(title)}</a></li>`).join("")}</ul>`;
-}
-
 function frame(slug, sectionList, body) {
-  const list = navigation(slug);
   const currentTopic = topics.find((topic) => topic.slug === slug);
-  return `<a class="skip-link" href="#main-content">Skip to content</a>
-    ${siteHeader("theory", { themeSwitch: true })}
-    <div class="docs theory-docs">
-      <nav class="docs-nav" aria-label="Theory topics">${list}</nav>
-      <main id="main-content" tabindex="-1">
-        <details class="docs-menu"><summary>Theory contents</summary><div>
-          <nav aria-label="Theory topics (mobile)">${list}</nav>
-          <button type="button" class="theme-toggle" hidden>Dark theme</button>
-        </div></details>
-        <nav class="crumbs" aria-label="Breadcrumb"><a href="/">KoFEM</a> / ${slug === null ? "Theory" : `<a href="/theory/">Theory</a> / ${escapeHtml(currentTopic.section)} / ${escapeHtml(currentTopic.title)}`}</nav>
-        ${body}
-      </main>
-      <nav class="docs-toc" aria-label="On this page"><p>On this page</p>${contents(sectionList)}</nav>
-    </div>${siteFooter()}`;
+  return docsFrame({
+    section: "theory",
+    className: "theory-docs",
+    navLabel: "Theory topics",
+    menuLabel: "Theory contents",
+    nav: navigation(slug),
+    crumbs: `<a href="/">KoFEM</a> / ${slug === null ? "Theory" : `<a href="/theory/">Theory</a> / ${escapeHtml(currentTopic.section)} / ${escapeHtml(currentTopic.title)}`}`,
+    body,
+    toc: sectionList,
+  });
 }
 
 // A search result shows the <title>; `searchTitle` leads it with the phrase
@@ -267,7 +259,7 @@ export function renderTheoryPages() {
           topic.slug,
           article.sections,
           `<h1>${escapeHtml(topic.title)}</h1>
-        <details class="article-contents"><summary>On this page</summary>${contents(article.sections)}</details>
+        <details class="article-contents"><summary>On this page</summary>${headingList(article.sections)}</details>
         ${bindMathPunctuation(resolveTopicLinks(article.body))}${pager}`,
         ),
       }),

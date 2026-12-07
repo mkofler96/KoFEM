@@ -29,7 +29,7 @@ const htmlEntry = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 // The static pages (index.html, 404.html, privacy/index.html, and examples/index.html
 // plus one examples/<id>/index.html per example, which
-// examples/validation/run.mjs --report generates, and the theory and blog
+// examples/validation/run.mjs --report generates, and the theory and notes
 // pages their generate.mjs writes) are fully static — Vite
 // emits them byte-for-byte, they import no hashed assets. Feeding them as extra
 // MPA rollup inputs is flaky (in some environments rollup crosses the
@@ -51,9 +51,9 @@ const STATIC_PAGES = [
   ...readdirSync(htmlEntry("./theory/"), { recursive: true })
     .filter((entry) => String(entry).endsWith("index.html"))
     .map((entry) => `theory/${entry}`),
-  ...readdirSync(htmlEntry("./blog/"), { recursive: true })
+  ...readdirSync(htmlEntry("./notes/"), { recursive: true })
     .filter((entry) => String(entry).endsWith("index.html"))
-    .map((entry) => `blog/${entry}`),
+    .map((entry) => `notes/${entry}`),
 ];
 
 // The files each example is opened and drawn from live outside web/, with
@@ -188,7 +188,7 @@ const slashRedirect = (path: string): string | null =>
   /^\/examples\/[\w-]+$/.test(path) ||
   STATIC_PAGES.some(
     (page) =>
-      (page.startsWith("theory/") || page.startsWith("blog/")) &&
+      (page.startsWith("theory/") || page.startsWith("notes/")) &&
       path === `/${page.replace(/\/index\.html$/, "")}`,
   )
     ? `${path}/`

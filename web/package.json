@@ -36,7 +36,7 @@
     "capture:readme": "playwright test -c playwright.capture.config.ts example-load.spec.ts",
     "capture:og": "playwright test -c playwright.capture.config.ts og-image-capture.spec.ts",
     "theory:generate": "bun theory/generate.mjs",
-    "blog:generate": "bun blog/generate.mjs",
+    "notes:generate": "bun notes/generate.mjs",
     "i18n:lock": "bun scripts/i18n-lock.ts"
   },
   "packageManager": "bun",

@@ -6,7 +6,7 @@
 // (components/topbar/SiteMenu.tsx) all read this list, so they do not drift.
 
 export type SitePage = {
-  readonly section: "home" | "examples" | "theory" | "blog";
+  readonly section: "home" | "examples" | "theory" | "notes";
   readonly href: string;
   readonly label: string;
 };
@@ -15,7 +15,7 @@ export const SITE_PAGES: readonly SitePage[] = [
   { section: "home", href: "/", label: "Home" },
   { section: "examples", href: "/examples/", label: "Examples" },
   { section: "theory", href: "/theory/", label: "Theory" },
-  { section: "blog", href: "/blog/", label: "Blog" },
+  { section: "notes", href: "/notes/", label: "Notes" },
 ];
 
 // The Theory Guide article on plane stress and plane strain (KOF-524), which

@@ -44,7 +44,7 @@ test("the logo links to the home page", async ({ page }) => {
   ).toHaveAttribute("href", "/");
 });
 
-test("the K button opens the site menu: examples, theory and blog", async ({
+test("the K button opens the site menu: examples, theory and notes", async ({
   page,
 }) => {
   await gotoApp(page);
@@ -65,8 +65,8 @@ test("the K button opens the site menu: examples, theory and blog", async ({
     menu.getByRole("menuitem", { name: "Theory", exact: true }),
   ).toHaveAttribute("href", "/theory/");
   await expect(
-    menu.getByRole("menuitem", { name: "Blog", exact: true }),
-  ).toHaveAttribute("href", "/blog/");
+    menu.getByRole("menuitem", { name: "Notes", exact: true }),
+  ).toHaveAttribute("href", "/notes/");
   // Home is the logo's job.
   await expect(menu.getByRole("menuitem")).toHaveCount(3);
   // Opened without an example: no way back to one.

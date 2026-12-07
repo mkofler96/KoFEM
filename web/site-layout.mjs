@@ -56,8 +56,8 @@ export function injectSiteLayout(html, path = "/") {
     ? "examples"
     : path.startsWith("/theory/")
       ? "theory"
-      : path.startsWith("/blog/")
-        ? "blog"
+      : path.startsWith("/notes/")
+        ? "notes"
         : "";
   return html
     .replace("<!-- site-header -->", siteHeader(current))
