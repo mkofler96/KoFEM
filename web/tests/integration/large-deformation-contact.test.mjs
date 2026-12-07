@@ -100,84 +100,89 @@ function uniaxial() {
   return { lateral, sigmaXX };
 }
 
-for (const method of ["amg", "gauss-seidel"])
-  test(`two boxes pressed a fifth of their length carry the uniaxial force, ${method}`, async () => {
-    const { nodes, elements } = gappedBoxes();
-    const push = GAP + 2 * LENGTH * (1 - STRETCH);
-    const constraints = [];
-    for (const node of nodes) {
-      if (node.x === 0) constraints.push({ nodeId: node.id, dof: 0, group: 0 });
-      if (node.y === 0) constraints.push({ nodeId: node.id, dof: 1, group: 0 });
-      if (node.z === 0) constraints.push({ nodeId: node.id, dof: 2, group: 0 });
-      if (Math.abs(node.x - (2 * LENGTH + GAP)) < 1e-9)
-        constraints.push({
-          nodeId: node.id,
-          dof: 0,
-          group: 1,
-          prescribedValue: -push,
-        });
-    }
-    const logs = [];
-    const vid = buildVertexIndexer(nodes);
-    const result = await solveSolidInRust(
-      fem,
-      {
-        nodes,
-        elements,
-        loads: [],
-        materials: [
-          {
-            id: 1,
-            name: "Rubber",
-            young: YOUNG,
-            poisson: POISSON,
-            density: 1e-9,
-            law: "neoHookean",
-          },
-        ],
-        properties: [
-          { id: 1, materialId: 1 },
-          { id: 2, materialId: 1 },
-        ],
-        constraints,
-        contacts: [
-          {
-            name: "Contact1",
-            facesA: [{ nodeIds: onPlane(nodes, LENGTH) }],
-            facesB: [{ nodeIds: onPlane(nodes, LENGTH + GAP) }],
-          },
-        ],
-        largeDeformation: { increments: 10 },
-      },
-      1,
-      method,
-      vid,
-      vid,
-      undefined,
-      neverAsk,
-      (line) => logs.push(line),
-    );
-    const { lateral, sigmaXX } = uniaxial();
-    const force = -sigmaXX * lateral * lateral * SIDE * SIDE;
-    const contact = result.contact;
-    expect(contact).not.toBeNull();
-    expect(contact.closed.every((closed) => closed === 1)).toBe(true);
-    // The contact passes on the pushed end's reaction, the closed-form force.
-    expect(Math.abs(contact.force - force) / force).toBeLessThan(1e-6);
+// Push box B a fifth of the bars' length past the gap with `method` and
+// check the force, the pressures and the spread against the closed form.
+async function pressedBoxes(method) {
+  const { nodes, elements } = gappedBoxes();
+  const push = GAP + 2 * LENGTH * (1 - STRETCH);
+  const constraints = [];
+  for (const node of nodes) {
+    if (node.x === 0) constraints.push({ nodeId: node.id, dof: 0, group: 0 });
+    if (node.y === 0) constraints.push({ nodeId: node.id, dof: 1, group: 0 });
+    if (node.z === 0) constraints.push({ nodeId: node.id, dof: 2, group: 0 });
+    if (Math.abs(node.x - (2 * LENGTH + GAP)) < 1e-9)
+      constraints.push({
+        nodeId: node.id,
+        dof: 0,
+        group: 1,
+        prescribedValue: -push,
+      });
+  }
+  const logs = [];
+  const vid = buildVertexIndexer(nodes);
+  const result = await solveSolidInRust(
+    fem,
+    {
+      nodes,
+      elements,
+      loads: [],
+      materials: [
+        {
+          id: 1,
+          name: "Rubber",
+          young: YOUNG,
+          poisson: POISSON,
+          density: 1e-9,
+          law: "neoHookean",
+        },
+      ],
+      properties: [
+        { id: 1, materialId: 1 },
+        { id: 2, materialId: 1 },
+      ],
+      constraints,
+      contacts: [
+        {
+          name: "Contact1",
+          facesA: [{ nodeIds: onPlane(nodes, LENGTH) }],
+          facesB: [{ nodeIds: onPlane(nodes, LENGTH + GAP) }],
+        },
+      ],
+      largeDeformation: { increments: 10 },
+    },
+    1,
+    method,
+    vid,
+    vid,
+    undefined,
+    neverAsk,
+    (line) => logs.push(line),
+  );
+  const { lateral, sigmaXX } = uniaxial();
+  const force = -sigmaXX * lateral * lateral * SIDE * SIDE;
+  const contact = result.contact;
+  expect(contact).not.toBeNull();
+  expect(contact.closed.every((closed) => closed === 1)).toBe(true);
+  // The contact passes on the pushed end's reaction, the closed-form force.
+  expect(Math.abs(contact.force - force) / force).toBeLessThan(1e-6);
+  expect(
+    Math.abs(result.reactions.supports[1].force[0] + force) / force,
+  ).toBeLessThan(1e-6);
+  // A uniform Cauchy pressure on the spread interface.
+  for (const pressure of contact.pressure)
+    expect(Math.abs(pressure + sigmaXX) / -sigmaXX).toBeLessThan(1e-6);
+  // Both boxes spread by the uniaxial lateral stretch.
+  nodes.forEach((node, index) => {
     expect(
-      Math.abs(result.reactions.supports[1].force[0] + force) / force,
-    ).toBeLessThan(1e-6);
-    // A uniform Cauchy pressure on the spread interface.
-    for (const pressure of contact.pressure)
-      expect(Math.abs(pressure + sigmaXX) / -sigmaXX).toBeLessThan(1e-6);
-    // Both boxes spread by the uniaxial lateral stretch.
-    nodes.forEach((node, index) => {
-      expect(
-        Math.abs(result.displacements[3 * index + 1] - (lateral - 1) * node.y),
-      ).toBeLessThan(1e-6 * SIDE);
-    });
-    expect(
-      logs.some((line) => line.startsWith("Large deformation converged")),
-    ).toBe(true);
-    expect(logs.some((line) => /slave nodes touching/.test(line))).toBe(true);
+      Math.abs(result.displacements[3 * index + 1] - (lateral - 1) * node.y),
+    ).toBeLessThan(1e-6 * SIDE);
   });
+  expect(
+    logs.some((line) => line.startsWith("Large deformation converged")),
+  ).toBe(true);
+  expect(logs.some((line) => /slave nodes touching/.test(line))).toBe(true);
+}
+
+for (const method of ["amg", "gauss-seidel"])
+  test(`two boxes pressed a fifth of their length carry the uniaxial force, ${method}`, () =>
+    pressedBoxes(method));

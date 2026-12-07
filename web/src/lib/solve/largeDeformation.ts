@@ -106,13 +106,15 @@ export async function runLargeDeformationSolve(
         finished = true;
         return run.finish();
       }
-      if (run.iterated)
+      if (run.iterated) {
+        const touching =
+          pairs === null
+            ? ""
+            : `, ${run.closedNodes} of ${run.slaveNodes} slave nodes touching`;
         log(
-          `Increment ${run.increment}/${run.increments} (load factor ${(run.increment / run.increments).toFixed(3)}), Newton iteration ${run.iteration}: residual ${run.relativeResidual.toExponential(2)}` +
-            (pairs === null
-              ? ""
-              : `, ${run.closedNodes} of ${run.slaveNodes} slave nodes touching`),
+          `Increment ${run.increment}/${run.increments} (load factor ${(run.increment / run.increments).toFixed(3)}), Newton iteration ${run.iteration}: residual ${run.relativeResidual.toExponential(2)}${touching}`,
         );
+      }
       if (performance.now() - lastYield >= YIELD_AFTER_MS) {
         await new Promise((resolve) => setTimeout(resolve, 0));
         lastYield = performance.now();

@@ -103,8 +103,8 @@ function twoGappedBoxes() {
 async function openPushedBoxes(page: Page) {
   const model = twoGappedBoxes();
   await page.goto("/app/");
-  await page.waitForFunction(
-    () => !!(window as unknown as { __kofemStore?: unknown }).__kofemStore,
+  await page.waitForFunction(() =>
+    Boolean((window as unknown as { __kofemStore?: unknown }).__kofemStore),
   );
   const push = GAP + 2 * LENGTH * (1 - STRETCH);
   await page.evaluate(

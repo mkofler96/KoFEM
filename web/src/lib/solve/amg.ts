@@ -413,12 +413,13 @@ export async function solveSolidInRust(
         );
       // The Newton solve assembles its own tangent each iteration.
       const contactCount = (model.contacts ?? []).length;
+      const contactNote =
+        contactCount > 0
+          ? `, ${contactCount} contact pair(s) on the deformed geometry, each correction solved by GMRES`
+          : "";
       log(
         `${METHOD_LABEL[method]} large-deformation solve: ${model.nodes.length} nodes, ${describeSolidElements(tetCount, hexCount)} (order ${elementOrder}), ` +
-          `${elastic.dofCount} unknowns, ${largeDeformationLawNames(bodyLaws(model))} over ${largeDeformation.increments} load increments` +
-          (contactCount > 0
-            ? `, ${contactCount} contact pair(s) on the deformed geometry, each correction solved by GMRES`
-            : ""),
+          `${elastic.dofCount} unknowns, ${largeDeformationLawNames(bodyLaws(model))} over ${largeDeformation.increments} load increments${contactNote}`,
       );
     } else {
       const nonzeros = elastic.assemble();
