@@ -31,9 +31,10 @@ body {
   top: 0;
   z-index: 50;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   padding: max(28px, env(safe-area-inset-top)) 5.5vw 28px;
   background: var(--bg);
   font-family: var(--sans);

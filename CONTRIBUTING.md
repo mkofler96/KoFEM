@@ -131,6 +131,12 @@ in `web/docs-layout.mjs`, plus `web/public/theory.css`. Edit the sources in
 generated HTML and sitemap. `just test-web theory` checks that they match their
 sources and that the navigation follows `docs/theory/content-map.md`.
 
+Blog pages at `/blog/` use the same reading styles and theme, plus
+`web/public/blog.css`. Write a post as a module in `web/blog/posts/`, list it
+in `web/blog/posts.mjs`, then run `cd web && bun run blog:generate` and commit
+the generated HTML and sitemap. `just test-web blog` checks that they match
+their sources. [docs/blog/README.md](docs/blog/README.md) has the details.
+
 ## Pull requests
 
 - The PR template asks you to confirm, per changed code path, that missing or
