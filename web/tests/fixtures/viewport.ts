@@ -191,6 +191,24 @@ export async function drawnObjects(page: Page, name: string): Promise<number> {
 }
 
 /**
+ * The radius on screen, in CSS pixels, of each visible mesh named `name`,
+ * once the viewport has settled: how large a point marker looks.
+ */
+export async function drawnScreenRadii(
+  page: Page,
+  name: string,
+): Promise<number[]> {
+  await settleViewport(page);
+  return page.evaluate(
+    (target) =>
+      (window as unknown as ViewportWindow).__kofemViewport.drawnScreenRadii(
+        target,
+      ),
+    name,
+  );
+}
+
+/**
  * How many line segments the viewport draws in its visible objects named
  * `name`, once it has settled — what an edge highlight shows on screen.
  */

@@ -11,7 +11,14 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { openTree } from "./fixtures/tree";
-import { clickModelAt, lookFrom, type Point } from "./fixtures/viewport";
+import {
+  clickModelAt,
+  drawnScreenRadii,
+  lookFrom,
+  projectPoint,
+  wheelViewportAt,
+  type Point,
+} from "./fixtures/viewport";
 
 async function solveExample(page: Page, id: string): Promise<void> {
   await page.goto(`/app/?example=${id}`);
@@ -115,6 +122,32 @@ test("min and max probes mark where the plotted field peaks @pipeline", async ({
   await expect(page.getByTestId("probe-row-max")).toBeVisible();
   await page.getByTestId("probe-extremes").check();
   await expect(page.getByTestId("probe-label-max")).toBeVisible();
+});
+
+test("the min and max markers keep their size on screen when the view zooms in @pipeline", async ({
+  page,
+}) => {
+  await solveExample(page, "axial-bar");
+  await showUndeformed(page);
+  await lookFrom(page, [0, 1, 0]);
+  const [before] = await drawnScreenRadii(page, "probe-marker-max");
+  expect(before).toBeGreaterThan(2);
+  const tip = await projectPoint(page, onTop(1000));
+  const root = await projectPoint(page, onTop(0));
+  if (!tip || !root) throw new Error("the bar is behind the camera");
+
+  // Zoom in on the loaded end, where the max sits: the bar grows on screen,
+  // its marker does not.
+  for (let notch = 0; notch < 8; notch++)
+    await wheelViewportAt(page, tip, -100);
+  const zoomedTip = await projectPoint(page, onTop(1000));
+  const zoomedRoot = await projectPoint(page, onTop(0));
+  if (!zoomedTip || !zoomedRoot) throw new Error("the bar left the view");
+  expect(Math.abs(zoomedTip.x - zoomedRoot.x)).toBeGreaterThan(
+    1.3 * Math.abs(tip.x - root.x),
+  );
+  const [after] = await drawnScreenRadii(page, "probe-marker-max");
+  expect(after).toBeCloseTo(before, 0);
 });
 
 test("von Mises lists its 95th and 99th percentile by volume next to the max @pipeline", async ({

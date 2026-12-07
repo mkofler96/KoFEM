@@ -41,6 +41,9 @@ export interface ViewportHooks {
   // How many line segments the visible objects named `name` draw, read from
   // their `userData.segments` — an edge highlight's polyline (EdgeOverlay).
   drawnSegments(name: string): number;
+  // The radius on screen, in CSS pixels, of each visible mesh named `name`:
+  // its bounding sphere in world space, projected square to the view.
+  drawnScreenRadii(name: string): number[];
   // The points (x, y, z, …) of the visible lines named `name`, read from
   // their `userData.points`: where a polyline such as a beam's preview axis
   // is drawn (BeamPreviewLayer).
@@ -134,6 +137,37 @@ export function ViewportTestHooks() {
           total += segments;
         });
         return total;
+      },
+      drawnScreenRadii(name) {
+        const view = camera.clone();
+        view.updateMatrixWorld();
+        const right = new Vector3(1, 0, 0).applyQuaternion(view.quaternion);
+        const rect = gl.domElement.getBoundingClientRect();
+        const radii: number[] = [];
+        scene.traverseVisible((object) => {
+          if (object.name !== name || !(object instanceof Mesh)) return;
+          object.updateWorldMatrix(true, false);
+          const geometry = object.geometry as BufferGeometry;
+          geometry.computeBoundingSphere();
+          const sphere = geometry.boundingSphere;
+          if (!sphere)
+            throw new Error(`drawnScreenRadii: ${name} has no bounding sphere`);
+          const world = sphere.clone().applyMatrix4(object.matrixWorld);
+          const centre = world.center.clone().project(view);
+          const edge = world.center
+            .clone()
+            .addScaledVector(right, world.radius)
+            .project(view);
+          radii.push(
+            Math.hypot(
+              ((edge.x - centre.x) / 2) * rect.width,
+              ((edge.y - centre.y) / 2) * rect.height,
+            ),
+          );
+        });
+        if (radii.length === 0)
+          throw new Error(`drawnScreenRadii: no visible mesh ${name}`);
+        return radii;
       },
       drawnLinePoints(name) {
         const out: number[] = [];
