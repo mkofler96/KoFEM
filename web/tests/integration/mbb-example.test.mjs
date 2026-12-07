@@ -88,8 +88,6 @@ describe("the MBB beam example", () => {
   });
 });
 
-// KOF-315: the page shows the optimized design as the app's smooth surface,
-// optimized on a mesh twice as fine as before.
 describe("the MBB beam example's design", () => {
   test("is optimized on a 2.5 mm mesh with every optimizer setting unchanged", () => {
     const recipe = recipes[ID];

@@ -47,16 +47,13 @@ function historyChart(history) {
 const last = (row) => row.history[row.history.length - 1];
 
 // The optimization's run time in the browser, measured with the app (KOF-315):
-// web/tests/examples-by-hand.spec.ts builds the example by hand and clicks
-// Run optimization, and its log gives the time from that click to the run
-// summary. A page shows it only for the run it was measured on: a regenerated
-// record with another mesh or iteration count fails the page until it is
-// measured again.
+// the "optimize" stage that web/tests/examples-by-hand.spec.ts logs, in
+// headless Chromium on a 4-core machine. A regenerated record with another
+// mesh or iteration count fails the page until it is measured again.
 const BROWSER_RUN = {
   seconds: 142.7,
   maxElementSize: 2.5,
   iterations: 93,
-  where: "measured with the app in headless Chromium on a 4-core machine",
 };
 
 function browserRun(row) {
@@ -68,8 +65,7 @@ function browserRun(row) {
       `mbb-beam-topopt: the browser run time was measured at ${BROWSER_RUN.maxElementSize} mm and ${BROWSER_RUN.iterations} iterations, the record has ${row.mesh.maxElementSize} mm and ${row.history.length}: measure it again (examples-by-hand.spec.ts)`,
     );
   const seconds = Math.round(BROWSER_RUN.seconds);
-  return `The run takes about ${seconds}&nbsp;s in the browser
-        (${BROWSER_RUN.where}).`;
+  return `The run takes about ${seconds}&nbsp;s in the browser.`;
 }
 
 export default {
@@ -104,17 +100,13 @@ export default {
         iteration.</p>
         <p>There is no closed-form answer to compare with. The check is that
         the run converges and that the layout matches the published one.</p>`,
-  model: ({ row, tex }) => `
+  model: ({ row }) => `
         <p>The block is a STEP file, cut with the app's split tool so that
         the two supports and the load each sit on their own CAD face. Netgen
         meshes it at ${row.mesh.maxElementSize}&nbsp;mm. The whole beam is
         modelled rather than the symmetric half. The optimizer stops when no
         density changes by more than ${row.settings.tolerance} between
-        iterations, or after ${row.settings.maxIterations}. ${browserRun(row)}</p>
-        <p>The figure shows the design as the app's smooth view draws it: the
-        element densities are averaged to the nodes, and the surface bounds
-        the region where that field is at least
-        ${tex(`ρ = ${row.settings.threshold}`)}.</p>`,
+        iterations, or after ${row.settings.maxIterations}. ${browserRun(row)}</p>`,
   results: ({ row, num }) => {
     const first = row.history[0];
     const end = last(row);

@@ -48,6 +48,19 @@ function contour(t) {
   return [f(0), f(8), f(4)];
 }
 
+/**
+ * The contour colour at barycentric (l0, l1, l2) of the triangle (a, b, c),
+ * with the scalars mapped over `range`.
+ */
+function contourOf(scalars, range) {
+  if (!range) throw new Error("a figure coloured by scalars needs a range");
+  const [lo, hi] = range;
+  if (!(hi > lo)) throw new Error(`figure range [${lo}, ${hi}] is empty`);
+  const t = (s) => (s - lo) / (hi - lo);
+  return (l0, l1, l2, a, b, c) =>
+    contour(l0 * t(scalars[a]) + l1 * t(scalars[b]) + l2 * t(scalars[c]));
+}
+
 export function renderPng(surface, options) {
   const { positions, displacements, scalars, triangles, normals, colour } =
     surface;
@@ -59,8 +72,7 @@ export function renderPng(surface, options) {
     throw new Error(
       `${normals.length / 3} normals for ${n} vertices; a figure's normals are per vertex`,
     );
-  const [lo, hi] = range ?? [0, 1];
-  if (!(hi > lo)) throw new Error(`figure range [${lo}, ${hi}] is empty`);
+  const colourAt = colour ? () => colour : contourOf(scalars, range);
 
   // Orthographic camera looking along `view`.
   const w = unit(view.map((c) => -c)); // towards the viewer
@@ -107,7 +119,6 @@ export function renderPng(surface, options) {
   const cover = new Uint8Array(W * H);
   const light = unit([0.35, 0.55, 1]); // in camera space, from the upper left
   const lineWidth = 0.9 * SS;
-  const t = (s) => (s - lo) / (hi - lo);
 
   for (let f = 0; f < triangles.length / 3; f++) {
     const a = triangles[3 * f],
@@ -152,9 +163,7 @@ export function renderPng(surface, options) {
         if (z <= depth[k]) continue;
         depth[k] = z;
         cover[k] = 1;
-        const col =
-          colour ??
-          contour(l0 * t(scalars[a]) + l1 * t(scalars[b]) + l2 * t(scalars[c]));
+        const col = colourAt(l0, l1, l2, a, b, c);
         const shade = normals
           ? lit(
               unit([0, 1, 2].map((k) => l0 * na[k] + l1 * nb[k] + l2 * nc[k])),

@@ -97,8 +97,6 @@ test("the view turns and switches between the solved fields", async ({
 test("an optimized design shows its smooth surface in one colour, with no field", async ({
   page,
 }) => {
-  // KOF-315: the design is the app's smooth boundary at the threshold, so
-  // there is no field to switch and no colour bar to read.
   await page.goto("/examples/mbb-beam-topopt/");
   const figure = figureOf(page);
   await readyView(page);

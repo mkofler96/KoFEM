@@ -8,7 +8,10 @@
 
 import { describe, expect, test } from "bun:test";
 import { inflateSync } from "node:zlib";
-import { designFigure } from "../../../examples/validation/lib/render.mjs";
+import {
+  designFigure,
+  renderPng,
+} from "../../../examples/validation/lib/render.mjs";
 
 /** RGBA pixels of a PNG written by renderPng (8-bit RGBA, one IDAT). */
 function pixels(png) {
@@ -98,5 +101,22 @@ describe("designFigure", () => {
     expect(grey(Math.round(width * 0.25))).toBeLessThan(
       grey(Math.round(width * 0.45)),
     );
+  });
+});
+
+describe("renderPng", () => {
+  test("refuses a scalar-coloured figure without a range", () => {
+    const { positions, triangles } = square(facing);
+    expect(() =>
+      renderPng(
+        {
+          positions,
+          displacements: positions.map(() => 0),
+          scalars: [0, 1, 2, 3],
+          triangles,
+        },
+        { width: 120, view: VIEW, deformScale: 0 },
+      ),
+    ).toThrow(/needs a range/);
   });
 });
