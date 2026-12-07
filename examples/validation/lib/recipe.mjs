@@ -127,6 +127,16 @@
 // @property {number} [searchDistance]   mm, extent "region" only, positive
 // @property {"mpc" | "merge"} method    constraint (MPC) or node merge
 //
+// @typedef {object} Contact             a frictionless contact between two
+//                                       surfaces (Boundary conditions → + Add →
+//                                       Contact): every face of A, then every
+//                                       face of B, picked as for a tie. The
+//                                       solve finds where they touch; nothing
+//                                       else is set. Linear elements only.
+// @property {string} name
+// @property {FaceRef[]} facesA
+// @property {FaceRef[]} facesB
+//
 // @typedef {object} Probe               what the Results panel's hand check reads
 //   One of:
 //   { kind: "displacement", component: 0|1|2, faces: FaceRef[] }
@@ -193,6 +203,7 @@
 // @property {Support[]} supports
 // @property {Load[]} loads
 // @property {Tie[]} [ties]              absent: the model has no tie
+// @property {Contact[]} [contacts]      absent: the model has no contact
 // @property {{ formula: string }} [temperature]
 //                                       a temperature change ΔT (°C) over the
 //                                       model, a formula in x, y, z (mm), as
@@ -482,9 +493,30 @@ function validateMaterial(m, at, heated) {
  * @param {string} id
  * @param {Recipe} r
  */
+// Every key a recipe may have (the Recipe typedef above): a key the pipeline
+// does not build would otherwise be left out of the model without a word.
+const RECIPE_KEYS = new Set([
+  "step",
+  "splits",
+  "discretization",
+  "mesh",
+  "material",
+  "regionMaterials",
+  "supports",
+  "loads",
+  "ties",
+  "contacts",
+  "temperature",
+  "optimize",
+  "readout",
+]);
+
 export function validateRecipe(id, r) {
   const at = `recipe "${id}"`;
   if (!r || typeof r !== "object") throw new Error(`${at}: missing`);
+  const unknown = Object.keys(r).filter((key) => !RECIPE_KEYS.has(key));
+  if (unknown.length > 0)
+    throw new Error(`${at}: unknown key ${unknown.join(", ")}`);
   if (typeof r.step !== "function")
     throw new Error(`${at}: step must be a function returning STEP text`);
   if (!Array.isArray(r.splits))
@@ -617,6 +649,24 @@ export function validateRecipe(id, r) {
         throw new Error(`${w}: a full tie takes no searchDistance`);
       if (t.method !== "mpc" && t.method !== "merge")
         throw new Error(`${w}: method must be "mpc" or "merge"`);
+    });
+  }
+  if (r.contacts !== undefined) {
+    if (!Array.isArray(r.contacts))
+      throw new Error(`${at}: contacts must be an array (absent for none)`);
+    r.contacts.forEach((c, i) => {
+      const w = `${at}.contacts[${i}]`;
+      if (typeof c?.name !== "string" || !c.name)
+        throw new Error(`${w}: needs a name`);
+      faceRefs(c.facesA, `${w}.facesA`);
+      faceRefs(c.facesB, `${w}.facesB`);
+      const extra = Object.keys(c).filter(
+        (key) => !["name", "facesA", "facesB"].includes(key),
+      );
+      if (extra.length > 0)
+        throw new Error(
+          `${w}: a contact has nothing to set but its name and faces, got ${extra.join(", ")}`,
+        );
     });
   }
   const ro = r.readout;

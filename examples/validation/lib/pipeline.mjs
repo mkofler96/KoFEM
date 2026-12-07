@@ -82,6 +82,10 @@ import {
   weldTies,
 } from "../../../web/src/lib/solve/solid.ts";
 import { constraintTieCount } from "../../../web/src/lib/tie.ts";
+import {
+  modelRigidBodyInput,
+  unheldBodiesMessage,
+} from "../../../web/src/lib/solve/rigidBody.ts";
 import { tieWeighting } from "../../../web/src/lib/solve/tieMortar.ts";
 import {
   DEFAULT_AVERAGING,
@@ -621,6 +625,22 @@ export async function buildFromRecipe(
     };
   });
 
+  // Contacts as the Contact panel makes them (contactSlice
+  // createContactGroup): the two picked surfaces as face entries, numbered on
+  // their own.
+  const contactGroups = (recipe.contacts ?? []).map((c, i) => ({
+    id: i + 1,
+    name: c.name,
+    facesA: entries(
+      resolve(c.facesA, `${where}.contacts[${i}].facesA`),
+      `${where}.contacts[${i}].facesA`,
+    ),
+    facesB: entries(
+      resolve(c.facesB, `${where}.contacts[${i}].facesB`),
+      `${where}.contacts[${i}].facesB`,
+    ),
+  }));
+
   const elementOrder = recipe.mesh.order;
   const payload = {
     kind: "volume",
@@ -638,6 +658,7 @@ export async function buildFromRecipe(
       : null,
     tieGroups,
     couplings: [],
+    contacts: contactGroups,
     elementOrder,
     // Unchosen, as the app holds it until the user picks a solver: the solve
     // takes the first method the model runs (solverChoice).
@@ -673,6 +694,7 @@ export async function buildFromRecipe(
     bcGroups,
     loadGroups,
     tieGroups,
+    contactGroups,
     temperature: payload.temperature,
     nextFaceEntryId,
   });
@@ -710,7 +732,7 @@ export async function buildFromRecipe(
         bcGroups,
         loadGroups,
         couplingGroups: [],
-        contactGroups: [],
+        contactGroups,
         surfaceTriangles,
         surfaceFaceIds,
         largeDeformation: false,
@@ -1217,8 +1239,16 @@ async function solveSolid(payload, where) {
     throw new Error(
       `${where}: the app would not use AMG for this model (${reason})`,
     );
-  const log = () => {};
   const fem = await rustFem();
+  // The worker's handleVolumeSolve refuses a body its supports (and
+  // contacts) leave free to slide or spin before the solve.
+  const unheld = unheldBodiesMessage(
+    fem,
+    modelRigidBodyInput(payload),
+    properties,
+  );
+  if (unheld !== null) throw new Error(unheld);
+  const log = () => {};
   const tied = weldTies(
     nodes,
     elements,
@@ -1251,6 +1281,8 @@ async function solveSolid(payload, where) {
     displacements: expandTiedDisplacements(nodes, tied, solved.displacements),
     vonMises: solved.vonMises,
     stress: solved.stress,
+    reactions: solved.reactions,
+    contact: solved.contact,
   };
 }
 

@@ -1,0 +1,204 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The contact regression cases from GitHub #654 (KOF-590), built from the
+// example dataset's hanger hook as a user builds it in the app:
+// examples/validation/contact-hooks.mjs has the models and what each case
+// compares. The hook is held by contact alone, so a change to contact that
+// stops it carrying its load, lets it sink into the plate or fails a load
+// contact cannot take in the preconditioner fails here.
+//
+// Case 3, the hook interlock, does not solve yet (KOF-594); it joins this
+// file when it does.
+
+import { describe, expect, test } from "bun:test";
+import { buildFromRecipe } from "../../../examples/validation/lib/pipeline.mjs";
+import { buildAnalysisFile } from "../../../examples/validation/lib/app-model.mjs";
+import {
+  HANGER_CONTACTS,
+  HANGER_GAP,
+  HANGER_LOAD,
+  HANGER_PULLED_REFUSAL,
+  hangerHanging,
+  hangerPulled,
+} from "../../../examples/validation/contact-hooks.mjs";
+
+// lib/analysisFile reaches the model store, which reads the window and its
+// storage when it is created.
+import "../support/browser-globals.mjs";
+
+const { parseAnalysisFile } = await import("../../src/lib/analysisFile.ts");
+
+// Load balance. The plate's only loads are the contact forces of the hook,
+// so its clamp's reaction is the total contact force on it: where the hook
+// is held by contact alone, that force must equal the load. Its vertical
+// component is the vertical contact force; the horizontal ones must vanish.
+// The CG stops at a force residual ‖f − K·u‖ of 1e-6 of ‖f‖
+// (RELATIVE_TOLERANCE in web/src/lib/solve/amg.ts), and the out-of-balance it
+// leaves in the plate's resultant was at most 1.4e-6 of the load on 0.5, 0.6
+// and 0.8 mm meshes. 1e-4 of the load is two orders above that, and a
+// contact that let part of the load bypass it (into the weak springs that
+// hold a body only contact supports) or lost a touching node would leave
+// far more.
+const BALANCE = 1e-4;
+
+// No penetration: no node lies behind the displaced surface it faces by more
+// than 1 % of the contact's initial gap (3 µm of the 0.3 mm). The dual mortar
+// condition closes a touching node's weighted gap, an average over the
+// surface around it, so the gap at the node itself is not exactly zero; on
+// the 0.6 mm mesh every node but the slot edge below stays in front of its
+// surface (the closest 2.2 µm away). A node that slipped through the
+// condition would sit up to a whole gap behind it.
+const PENETRATION_OF_GAP = 0.01;
+
+// A known limitation (KOF-591), recorded as the validation cases record one
+// (expectedFailure): the plate's slot edge behind the hook tip, x = 0 and
+// z = 11, is on two picked contacts and is held by the slot-floor one only,
+// so it enters the hook tip by 0.048 mm on this mesh. The check fails when
+// that depth moves by more than `band`, so the limitation can neither grow
+// nor disappear unnoticed; the fix for KOF-591 removes this entry.
+const SLOT_EDGE_PENETRATION = {
+  contact: "Hook tip on plate back",
+  on: (node) => Math.abs(node.x) < 1e-9 && Math.abs(node.z - 11) < 1e-9,
+  depth: 0.048,
+  band: 0.005,
+};
+
+// The nodes of a face entry list.
+const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));
+
+// How deep each slave node of `group` lies behind the other side's displaced
+// surface, along `normal` (side B's outward normal, pointing at side A), in
+// mm: positive behind, negative in front. Only nodes over the other side's
+// surface are measured. The contact surfaces are flat, so the node and the
+// displaced triangles are compared in the plane across `normal`.
+function depthsBehind(build, group, normal) {
+  const { nodes, surfaceTriangles, surfaceFaceIds, result } = build;
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  const displaced = (id) => {
+    const i = index.get(id);
+    const shift = result.displacements;
+    return [
+      nodes[i].x + shift[3 * i],
+      nodes[i].y + shift[3 * i + 1],
+      nodes[i].z + shift[3 * i + 2],
+    ];
+  };
+  const n = normal.findIndex((c) => Math.abs(c) > 0.5);
+  const [s, t] = [0, 1, 2].filter((axis) => axis !== n);
+  const slaves = new Set(result.contact.nodeIds);
+  const depths = [];
+  for (const [own, other, toward] of [
+    [group.facesA, group.facesB, normal[n]],
+    [group.facesB, group.facesA, -normal[n]],
+  ]) {
+    const otherFaces = new Set(other.map((face) => face.cadFaceId));
+    const triangles = surfaceTriangles
+      .filter((_, k) => otherFaces.has(surfaceFaceIds[k]))
+      .map((triangle) => triangle.map(displaced));
+    for (const id of nodesOf(own)) {
+      if (!slaves.has(id)) continue;
+      const point = displaced(id);
+      for (const [a, b, c] of triangles) {
+        const det =
+          (b[s] - a[s]) * (c[t] - a[t]) - (c[s] - a[s]) * (b[t] - a[t]);
+        const l1 =
+          ((point[s] - a[s]) * (c[t] - a[t]) -
+            (c[s] - a[s]) * (point[t] - a[t])) /
+          det;
+        const l2 =
+          ((b[s] - a[s]) * (point[t] - a[t]) -
+            (point[s] - a[s]) * (b[t] - a[t])) /
+          det;
+        const l0 = 1 - l1 - l2;
+        if (Math.min(l0, l1, l2) < -1e-9) continue;
+        const surface = l0 * a[n] + l1 * b[n] + l2 * c[n];
+        depths.push({
+          node: nodes[index.get(id)],
+          depth: -toward * (point[n] - surface),
+        });
+        break;
+      }
+    }
+  }
+  return depths;
+}
+
+// The applied loads' resultant.
+function appliedForce(build) {
+  const force = [0, 0, 0];
+  for (const { dof, value } of build.solvePayload.loads) force[dof] += value;
+  for (const load of build.solvePayload.surfaceLoads) {
+    if (load.type !== "force")
+      throw new Error(`a ${load.type} load: only forces are summed here`);
+    for (let k = 0; k < 3; k++) force[k] += load.force[k];
+  }
+  return force;
+}
+
+describe("hanger hook", () => {
+  let hanging = null;
+  const build = () =>
+    (hanging ??= buildFromRecipe("hanger-hook/hanging", hangerHanging));
+
+  test("hanging load: the contacts carry it to the clamp", async () => {
+    const solved = await build();
+    // One support, the clamp, on the plate.
+    const [clamp] = solved.result.reactions.supports;
+    const applied = appliedForce(solved);
+    expect(applied).toEqual([0, 0, -HANGER_LOAD]);
+    for (let k = 0; k < 3; k++)
+      expect(Math.abs(clamp.force[k] + applied[k]) / HANGER_LOAD).toBeLessThan(
+        BALANCE,
+      );
+  });
+
+  test("hanging load: no node penetrates the surface it faces", async () => {
+    const solved = await build();
+    const limitation = [];
+    for (const { name, normal } of HANGER_CONTACTS) {
+      const group = solved.contactGroups.find((g) => g.name === name);
+      const depths = depthsBehind(solved, group, normal);
+      expect(depths.length).toBeGreaterThan(0);
+      for (const { node, depth } of depths) {
+        if (
+          name === SLOT_EDGE_PENETRATION.contact &&
+          SLOT_EDGE_PENETRATION.on(node)
+        ) {
+          limitation.push(depth);
+          continue;
+        }
+        expect(depth).toBeLessThan(PENETRATION_OF_GAP * HANGER_GAP);
+      }
+    }
+    expect(limitation.length).toBeGreaterThan(0);
+    expect(
+      Math.abs(Math.max(...limitation) - SLOT_EDGE_PENETRATION.depth),
+    ).toBeLessThan(SLOT_EDGE_PENETRATION.band);
+  });
+
+  test("hanging load: the analysis file opens with its contacts", async () => {
+    const solved = await build();
+    const state = parseAnalysisFile(buildAnalysisFile(solved, "Hanger hook"));
+    expect(state.contactGroups).toEqual(solved.contactGroups);
+    expect(state.nextContactGroupId).toBe(HANGER_CONTACTS.length + 1);
+  });
+
+  test("pulled off the plate with one contact: refused as a rotation about Y", async () => {
+    const refusal = await buildFromRecipe(
+      "hanger-hook/pulled",
+      hangerPulled,
+    ).then(
+      () => null,
+      (err) => err.message,
+    );
+    // Refused by the contact solve, naming the body and the motion, not by
+    // the preconditioner. The axis is Y to the precision the message prints;
+    // where the solve's axis is off Y by more than round-off, the message
+    // gives its components instead of the letter (KOF-593).
+    expect(refusal).toStartWith(HANGER_PULLED_REFUSAL);
+    expect(refusal.slice(HANGER_PULLED_REFUSAL.length)).toMatch(
+      /^(Y|\(0, 1, 0\))\. Add a support or connect it to another body\.$/,
+    );
+  });
+});
