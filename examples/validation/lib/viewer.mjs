@@ -87,3 +87,74 @@ export function viewerPayload(id, surface, fields, figure) {
     }) + "\n"
   );
 }
+
+// ── An optimized design ───────────────────────────────────────────────────────
+//
+// A topology optimization's page shows the design as the app's "Smooth
+// boundary (isosurface)" view draws it (KOF-315): the surface of
+// web/src/lib/densityField.ts buildSmoothDensitySurface, one colour, no
+// element edges and no field.
+
+const NORMAL_DIGITS = 3;
+
+/**
+ * The app's smooth surface (a triangle soup: three vertices, a normal per
+ * vertex and a colour per vertex for every triangle) as an indexed surface.
+ * Two triangles share a vertex where the position and the normal agree, so
+ * the isosurface stays smooth across its triangles and keeps its crease where
+ * it meets a flat cap of the design domain's boundary. Throws on a surface of
+ * more than one colour: a design is drawn in one.
+ *
+ * @returns {{ positions: number[], normals: number[], triangles: number[], colour: number[] }}
+ */
+export function weldSurface(surface) {
+  const { positions: soup, normals: soupNormals, colors } = surface;
+  const colours = new Set();
+  for (let i = 0; i < colors.length; i += 3)
+    colours.add(`${colors[i]},${colors[i + 1]},${colors[i + 2]}`);
+  if (colours.size !== 1)
+    throw new Error(
+      `design surface has ${colours.size} colours, expected one: ${[...colours].slice(0, 3).join(" | ")}`,
+    );
+  const index = new Map();
+  const positions = [];
+  const normals = [];
+  const triangles = [];
+  for (let v = 0; v < soup.length / 3; v++) {
+    const p = [0, 1, 2].map((k) => round(soup[3 * v + k], 7));
+    const n = [0, 1, 2].map((k) => round(soupNormals[3 * v + k], 7));
+    const key = `${p.join(",")}|${n.map((c) => c.toFixed(NORMAL_DIGITS)).join(",")}`;
+    let at = index.get(key);
+    if (at === undefined) {
+      at = positions.length / 3;
+      index.set(key, at);
+      positions.push(...p);
+      normals.push(...n);
+    }
+    triangles.push(at);
+  }
+  return {
+    positions,
+    normals,
+    triangles,
+    colour: [colors[0], colors[1], colors[2]].map((c) => round(c, 5)),
+  };
+}
+
+/**
+ * The view's payload of a design (weldSurface's result): the surface in its
+ * one colour, without element edges, undeformed, seen along `view`.
+ */
+export function designPayload(id, design, view) {
+  return (
+    JSON.stringify({
+      id,
+      deformScale: 0,
+      view: { direction: view },
+      positions: design.positions,
+      triangles: design.triangles,
+      edges: [],
+      colour: design.colour,
+    }) + "\n"
+  );
+}

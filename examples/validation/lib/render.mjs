@@ -12,10 +12,12 @@
 // flat xyz arrays, one scalar per vertex and vertex-index triples. `edgeMask`
 // has one entry per triangle; bit i set means the edge opposite vertex i is an
 // element edge (a quad split in two has one diagonal that is not). Without it
-// every triangle edge is drawn.
+// every triangle edge is drawn. A surface drawn in one colour (an optimized
+// design, designFigure) has `colour: [r, g, b]` in place of `scalars`, and may
+// carry `normals`, one per vertex, which then shade it smoothly.
 //
 // options: { width, view: [x, y, z] (direction the camera looks along),
-//            up: [x, y, z], deformScale, range: [min, max],
+//            up: [x, y, z], deformScale, range: [min, max] (with scalars),
 //            focus?: { center: [x, y, z], half, aspect } }
 // Without `focus` the whole model is framed; with it, a square of half-width
 // `half` (model units) about `center`, at height/width `aspect`.
@@ -47,10 +49,17 @@ function contour(t) {
 }
 
 export function renderPng(surface, options) {
-  const { positions, displacements, scalars, triangles } = surface;
+  const { positions, displacements, scalars, triangles, normals, colour } =
+    surface;
   const { width, view, up = [0, 1, 0], deformScale, range, focus } = options;
   const n = positions.length / 3;
-  const [lo, hi] = range;
+  if ((colour === undefined) === (scalars === undefined))
+    throw new Error("a figure is coloured by scalars or by one colour");
+  if (normals && normals.length !== positions.length)
+    throw new Error(
+      `${normals.length / 3} normals for ${n} vertices; a figure's normals are per vertex`,
+    );
+  const [lo, hi] = range ?? [0, 1];
   if (!(hi > lo)) throw new Error(`figure range [${lo}, ${hi}] is empty`);
 
   // Orthographic camera looking along `view`.
@@ -108,10 +117,16 @@ export function renderPng(surface, options) {
     const area =
       (sx[b] - sx[a]) * (sy[c] - sy[a]) - (sx[c] - sx[a]) * (sy[b] - sy[a]);
     if (Math.abs(area) < 1e-9) continue;
-    // Flat shading from the deformed face normal, lit from both sides.
+    // Flat shading from the deformed face normal, lit from both sides; with
+    // vertex normals, from the normal interpolated at each pixel.
     const nrm = unit(cross(sub(P[b][3], P[a][3]), sub(P[c][3], P[a][3])));
-    const nCam = [dot(nrm, u), dot(nrm, v), dot(nrm, w)];
-    const shade = 0.62 + 0.38 * Math.abs(dot(nCam, light));
+    const lit = (m) =>
+      0.62 + 0.38 * Math.abs(dot([dot(m, u), dot(m, v), dot(m, w)], light));
+    const flatShade = lit(nrm);
+    const vertexNormal = (i) => [0, 1, 2].map((k) => normals[3 * i + k]);
+    const na = normals && vertexNormal(a),
+      nb = normals && vertexNormal(b),
+      nc = normals && vertexNormal(c);
     // Distance (px) from a point to each edge = λ_i · 2|area| / |edge_i|.
     const len = [
       Math.hypot(sx[c] - sx[b], sy[c] - sy[b]),
@@ -137,9 +152,14 @@ export function renderPng(surface, options) {
         if (z <= depth[k]) continue;
         depth[k] = z;
         cover[k] = 1;
-        const col = contour(
-          l0 * t(scalars[a]) + l1 * t(scalars[b]) + l2 * t(scalars[c]),
-        );
+        const col =
+          colour ??
+          contour(
+            l0 * t(scalars[a]) + l1 * t(scalars[b]) + l2 * t(scalars[c]),
+          );
+        const shade = normals
+          ? lit(unit([0, 1, 2].map((k) => l0 * na[k] + l1 * nb[k] + l2 * nc[k])))
+          : flatShade;
         const twoA = Math.abs(area);
         const onEdge = [l0, l1, l2].some(
           (l, i) => mask & (1 << i) && (l * twoA) / len[i] < lineWidth,
@@ -312,4 +332,38 @@ export function resultFigure(
     png,
     meta: { field, unit, min, max, deform: scale, ...pngSize(png) },
   };
+}
+
+/**
+ * A linear colour component as sRGB: the transfer function of IEC 61966-2-1,
+ * as CSS Color Module Level 4 gives it in its sample code
+ * (https://www.w3.org/TR/css-color-4/#color-conversion-code, gam_sRGB).
+ */
+export function linearToSrgb(c) {
+  return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+}
+
+/**
+ * The figure of an optimized design (KOF-315): the surface the app's "Smooth
+ * boundary (isosurface)" view draws (lib/viewer.mjs weldSurface), undeformed,
+ * in its one colour, shaded by its vertex normals and without element edges.
+ * Its caption names no field and has no colour bar.
+ */
+export function designFigure(design, { view = ISO_VIEW, width = 1200 }) {
+  const { positions, normals, triangles } = design;
+  // The app's colours are three.js's linear working colours, which it shows
+  // through the sRGB transfer function; the PNG holds sRGB values.
+  const colour = design.colour.map(linearToSrgb);
+  const png = renderPng(
+    {
+      positions,
+      displacements: positions.map(() => 0),
+      normals,
+      triangles,
+      colour,
+      edgeMask: new Uint8Array(triangles.length / 3),
+    },
+    { width, view, deformScale: 0 },
+  );
+  return { png, meta: { kind: "design", deform: 0, ...pngSize(png) } };
 }

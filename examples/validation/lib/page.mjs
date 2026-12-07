@@ -248,6 +248,7 @@ function fieldRange(fig) {
  */
 function resultFigure(e) {
   const fig = e.figure;
+  if (fig.kind === "design") return designFigure(e);
   const name = FIELDS[fig.field]?.name;
   if (!name)
     throw new Error(`${e.id}: no name for figure field "${fig.field}"`);
@@ -263,6 +264,26 @@ function resultFigure(e) {
         </div>
         <div class="colorbar">${fieldRange(fig)}</div>
         <figcaption><span data-legend="name">${esc(name)}</span>, ${esc(shape)}. The result of running the model that Open in KoFEM loads.</figcaption>
+      </figure>`;
+}
+
+/**
+ * An optimized design's figure (KOF-315): the surface the app's Smooth
+ * boundary view draws, in one colour, so there is no colour bar to read.
+ */
+function designFigure(e) {
+  const fig = e.figure;
+  const level = e.settings?.threshold;
+  if (typeof level !== "number")
+    throw new Error(`${e.id}: a design figure needs settings.threshold`);
+  const view = `Smooth boundary (isosurface) at density ${level}`;
+  return `
+      <figure class="result result-viewer" data-viewer="${viewerUrl(e.id)}" data-aspect="${fig.width} / ${fig.height}">
+        <div class="viewer-stage">
+          <img src="${imagePath(e.id)}" width="${fig.width}" height="${fig.height}" alt="${esc(`${e.name}: the optimized design, its smooth boundary at density ${level}`)}" />
+          <p class="viewer-hint" hidden></p>
+        </div>
+        <figcaption>${esc(view)}, as the app draws the optimized design. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>`;
 }
 

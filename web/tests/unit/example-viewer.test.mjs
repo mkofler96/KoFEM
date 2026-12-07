@@ -8,8 +8,10 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  designPayload,
   viewerPayload,
   viewerUrl,
+  weldSurface,
 } from "../../../examples/validation/lib/viewer.mjs";
 
 // Two triangles over four of five nodes; node 2 is interior to the mesh.
@@ -114,5 +116,72 @@ describe("viewerPayload", () => {
 
   test("is served next to the page's figure", () => {
     expect(viewerUrl("plate")).toBe("/examples/plate.result.json");
+  });
+});
+
+// An optimized design is drawn as the app draws it (KOF-315): the triangles of
+// web/src/lib/densityField.ts buildSmoothDensitySurface, each with its own
+// three vertices, a normal per vertex and one colour.
+describe("weldSurface", () => {
+  // Two triangles of a smooth (shared normal) patch, and one flat cap
+  // triangle that meets the patch at (1, 0, 0) under another normal.
+  const up = [0, 0, 1];
+  const side = [0, -1, 0];
+  const soup = {
+    positions: Float32Array.from([
+      ...[0, 0, 0, 1, 0, 0, 1, 1, 0],
+      ...[0, 0, 0, 1, 1, 0, 0, 1, 0],
+      ...[1, 0, 0, 0, 0, 0, 0.5, 0, -1],
+    ]),
+    normals: Float32Array.from([
+      ...up, ...up, ...up,
+      ...up, ...up, ...up,
+      ...side, ...side, ...side,
+    ]),
+    colors: new Float32Array(27).fill(0.3),
+    triangleCount: 3,
+  };
+
+  test("shares a vertex between triangles with the same position and normal", () => {
+    const welded = weldSurface(soup);
+    expect(welded.positions).toEqual([
+      0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0.5, 0, -1,
+    ]);
+    expect(welded.triangles).toEqual([0, 1, 2, 0, 2, 3, 4, 5, 6]);
+    expect(welded.normals.slice(12, 15)).toEqual(side);
+  });
+
+  test("keeps the surface's one colour", () => {
+    expect(weldSurface(soup).colour).toEqual([0.3, 0.3, 0.3]);
+  });
+
+  test("refuses a surface of more than one colour", () => {
+    const colors = soup.colors.slice();
+    colors[26] = 0.9;
+    expect(() => weldSurface({ ...soup, colors })).toThrow(
+      /2 colours, expected one/,
+    );
+  });
+});
+
+describe("designPayload", () => {
+  const design = {
+    positions: [0, 0, 0, 1, 0, 0, 1, 1, 0],
+    normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+    triangles: [0, 1, 2],
+    colour: [0.3, 0.3, 0.3],
+  };
+  const payload = JSON.parse(designPayload("mbb", design, [-0.3, -0.25, -1]));
+
+  test("draws the surface in its one colour, with no element edges and no field", () => {
+    expect(payload).toEqual({
+      id: "mbb",
+      deformScale: 0,
+      view: { direction: [-0.3, -0.25, -1] },
+      positions: [0, 0, 0, 1, 0, 0, 1, 1, 0],
+      triangles: [0, 1, 2],
+      edges: [],
+      colour: [0.3, 0.3, 0.3],
+    });
   });
 });

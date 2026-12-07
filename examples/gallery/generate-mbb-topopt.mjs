@@ -18,9 +18,10 @@
 //                                settings. It opens in the Optimize step, ready
 //                                to run;
 //   mbb-beam-topopt.png        — the figure on /examples/mbb-beam-topopt/: the
-//                                OPTIMIZED design, the boundary of every tet
-//                                with density ≥ 0.5;
-//   mbb-beam-topopt.result.json — the same design for the page's interactive
+//                                OPTIMIZED design as the app's "Smooth boundary
+//                                (isosurface)" view draws it, the boundary of
+//                                nodal density ≥ 0.5, in one colour (KOF-315);
+//   mbb-beam-topopt.result.json — the same surface for the page's interactive
 //                                3D view (validation/lib/viewer.mjs);
 //   showcase/mbb-beam-topopt.json — the numbers on that page: settings, the
 //                                compliance history, the mesh, and `fe`, the
@@ -50,8 +51,16 @@ import recipes from "./recipes/index.mjs";
 import { F, H, L, LOAD_PAD, PAD, T } from "./recipes/mbb-beam-topopt.mjs";
 import { buildFromRecipe } from "../validation/lib/pipeline.mjs";
 import { buildAnalysisFile } from "../validation/lib/app-model.mjs";
-import { resultFigure } from "../validation/lib/render.mjs";
-import { viewerFile, viewerPayload } from "../validation/lib/viewer.mjs";
+import { designFigure } from "../validation/lib/render.mjs";
+import {
+  designPayload,
+  viewerFile,
+  weldSurface,
+} from "../validation/lib/viewer.mjs";
+import {
+  buildSmoothDensitySurface,
+  nodalDensity,
+} from "../../web/src/lib/densityField.ts";
 import { writeShowcase } from "../validation/catalog.mjs";
 import {
   modelStepPath,
@@ -89,69 +98,28 @@ if (nSolid < 0.2 * nTets || nVoid < 0.2 * nTets)
     `no clear topology emerged (${nSolid} solid, ${nVoid} void of ${nTets})`,
   );
 
-// ── The figure: the boundary of the solid (ρ ≥ 0.5) design ────────────────────
-// A tet face is on the boundary of the thresholded design when exactly one solid
-// tet owns it. Vertex colour is the mean density of the solid tets meeting at
-// that vertex, which reads as a smooth field rather than per-tet speckle.
+// ── The figure: the design as the app draws it ─────────────────────────────────
+// The app's smooth view (web/src/lib/densityField.ts, the Results panel's
+// "Smooth boundary (isosurface)"): the element densities averaged to the
+// nodes, and the boundary of the region where that field is ≥ the threshold.
+// The page draws the app's own triangles, so the two cannot disagree.
 const THRESHOLD = 0.5;
-const TET_FACES = [
-  [0, 2, 1],
-  [0, 1, 3],
-  [0, 3, 2],
-  [1, 2, 3],
-];
-const owners = new Map();
-const densitySum = new Map();
-build.elements.forEach(({ nodeIds }, e) => {
-  if (density[e] < THRESHOLD) return;
-  for (const v of nodeIds) {
-    const acc = densitySum.get(v) ?? [0, 0];
-    densitySum.set(v, [acc[0] + density[e], acc[1] + 1]);
-  }
-  for (const def of TET_FACES) {
-    const face = def.map((i) => nodeIds[i]);
-    const key = [...face].sort((a, b) => a - b).join(",");
-    const entry = owners.get(key);
-    if (entry) entry.count++;
-    else owners.set(key, { face, count: 1 });
-  }
-});
-const positions = [];
-const magnitudes = [];
-const triangles = [];
-const local = new Map();
-for (const { face, count } of owners.values()) {
-  if (count !== 1) continue;
-  for (const v of face) {
-    if (!local.has(v)) {
-      local.set(v, positions.length / 3);
-      const n = build.nodes[v];
-      positions.push(n.x, n.y, n.z);
-      const [sum, k] = densitySum.get(v);
-      magnitudes.push(sum / k);
-    }
-    triangles.push(local.get(v));
-  }
-}
+const field = nodalDensity(build.nodes, build.elements, Float64Array.from(density));
+if (!field)
+  throw new Error(
+    `${ID}: ${density.length} densities do not match the ${nTets} design elements`,
+  );
+const surface = buildSmoothDensitySurface(
+  build.nodes,
+  build.elements,
+  field,
+  THRESHOLD,
+);
+if (!surface) throw new Error(`${ID}: no material at density ≥ ${THRESHOLD}`);
+const design = weldSurface(surface);
 const VIEW = [-0.3, -0.25, -1];
-const { png, meta: figure } = resultFigure(
-  {
-    positions,
-    displacements: positions.map(() => 0),
-    scalars: magnitudes,
-    triangles,
-  },
-  { field: "density", unit: "", view: VIEW, deform: false },
-);
-writeFileSync(
-  viewerFile(outDir, ID),
-  viewerPayload(
-    ID,
-    { positions, triangles },
-    { density: magnitudes },
-    { field: "density", deform: 0, view: VIEW },
-  ),
-);
+const { png, meta: figure } = designFigure(design, { view: VIEW });
+writeFileSync(viewerFile(outDir, ID), designPayload(ID, design, VIEW));
 
 writeFileSync(join(outDir, `${ID}.step`), build.stepText);
 writeModelStep(modelStepPath(outDir, ID), build.stepBytes);
