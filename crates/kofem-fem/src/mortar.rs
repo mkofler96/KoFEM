@@ -93,8 +93,12 @@
 //! accessible copy was found.
 //!
 //! The overlap integrands reach degree 4 on linear and 6-node faces, which
-//! the degree-5 triangle rule integrates exactly; a 9-node face's
-//! biquadratic functions reach degree 8 and take a collapsed Gauss rule.
+//! the degree-5 triangle rule integrates exactly; a 9-node parallelogram's
+//! biquadratic functions reach degree 8 and take a collapsed Gauss rule. A
+//! 9-node face that is no parallelogram has a bilinear map, so its shape
+//! functions are no polynomials over the plane and no fixed rule is exact:
+//! its overlaps are split until the integrals agree to round-off
+//! ([`adaptive`]), which keeps the patch test on distorted faces too.
 //!
 //! Ties ([`mortar_weights`]) keep linear faces: on quadratic elements they
 //! use the node-to-surface projection ([`crate::tie`]) until their rows
@@ -754,6 +758,201 @@ fn collapsed_rule() -> Vec<[f64; 4]> {
     rule
 }
 
+/// Whether a face of `kind` with 2-D `corners` is a 9-node quadrilateral that
+/// is no parallelogram: its bilinear map has a twist c₀ − c₁ + c₂ − c₃ beyond
+/// round-off of `size`.
+fn twisted(kind: FaceKind, corners: &[Point2], size: f64) -> bool {
+    kind == FaceKind::Quad9
+        && (0..2).any(|axis| {
+            (corners[0][axis] - corners[1][axis] + corners[2][axis] - corners[3][axis]).abs()
+                > 1e-12 * size
+        })
+}
+
+/// The rounded operations in one term of [`sampled`]: the weight times the
+/// area times ψⱼ (one rounding past its own sum, which `psi_scale` covers)
+/// times Nₖ, itself a product of 1-D quadratics at coordinates a Newton
+/// inversion of the bilinear map gives to a few ε.
+const TERM_ROUNDINGS: f64 = 16.0;
+
+/// Deepest split of an overlap triangle in [`adaptive`]: 4⁸ pieces.
+const ADAPTIVE_DEPTH: usize = 8;
+
+/// The dual functions ψⱼ of `slave`, Σᵢ |Aⱼᵢ Ñᵢ| (the scale of their
+/// round-off) and the shape functions of `master` (corners `master_corners`
+/// in the slave's plane) at `point`, or None where the faces are more than
+/// `gap_limit` apart there.
+fn sample(
+    slave: &SlaveFace,
+    master: &FaceFrame<'_>,
+    master_corners: &[Point2],
+    gap_limit: f64,
+    point: Point2,
+) -> Option<Sample> {
+    let shape = shape_at(slave.kind, &slave.corners, point);
+    let slave_shape = if slave.kind.is_second_order() {
+        slave_shape_at(slave.kind, &slave.corners, point)
+    } else {
+        shape.clone()
+    };
+    let master_shape = shape_at(master.kind, master_corners, point);
+    let on_slave = combine(&slave.points, &shape);
+    let on_master = combine(&master.points, &master_shape);
+    if norm(sub(on_master, on_slave)) > gap_limit {
+        return None;
+    }
+    let terms = |coefficients: &Vec<f64>| {
+        coefficients
+            .iter()
+            .zip(&slave_shape)
+            .map(|(coefficient, shape)| coefficient * shape)
+            .collect::<Vec<f64>>()
+    };
+    Some(Sample {
+        psi: slave
+            .coefficients
+            .iter()
+            .map(|coefficients| terms(coefficients).into_iter().sum())
+            .collect(),
+        psi_scale: slave
+            .coefficients
+            .iter()
+            .map(|coefficients| terms(coefficients).into_iter().map(f64::abs).sum())
+            .collect(),
+        master: master_shape,
+    })
+}
+
+/// The dual and master functions at one point of an overlap.
+struct Sample {
+    /// ψⱼ for each slave node.
+    psi: Vec<f64>,
+    /// Σᵢ |Aⱼᵢ Ñᵢ|: the terms ψⱼ sums, the scale of its round-off.
+    psi_scale: Vec<f64>,
+    /// Nₖ for each master node.
+    master: Vec<f64>,
+}
+
+/// ∫ ψⱼ Nₖ over `triangle` of `area` by the collapsed rule, row-major over the slave
+/// nodes, `width` master nodes a row, into `values`, and the integral of the
+/// magnitudes of its terms into `magnitudes` (the scale of its round-off);
+/// `at` samples the functions at a point.
+fn sampled(
+    at: &impl Fn(Point2) -> Option<Sample>,
+    (triangle, area): ([Point2; 3], f64),
+    width: usize,
+    values: &mut Vec<f64>,
+    magnitudes: &mut Vec<f64>,
+) {
+    let [p0, p1, p2] = triangle;
+    values.clear();
+    magnitudes.clear();
+    for [l0, l1, l2, weight] in collapsed_rule() {
+        let point = [
+            l0 * p0[0] + l1 * p1[0] + l2 * p2[0],
+            l0 * p0[1] + l1 * p1[1] + l2 * p2[1],
+        ];
+        let Some(sample) = at(point) else {
+            continue;
+        };
+        if values.is_empty() {
+            values.resize(sample.psi.len() * width, 0.0);
+            magnitudes.resize(sample.psi.len() * width, 0.0);
+        }
+        let measure = weight * area;
+        for (row, (&value, &scale)) in sample.psi.iter().zip(&sample.psi_scale).enumerate() {
+            for (column, &master) in sample.master.iter().enumerate() {
+                values[row * width + column] += measure * value * master;
+                magnitudes[row * width + column] += measure * scale * master.abs();
+            }
+        }
+    }
+}
+
+/// Element-wise `sum += part`, growing `sum` to fit.
+fn accumulate_into(sum: &mut Vec<f64>, part: &[f64]) {
+    if sum.len() < part.len() {
+        sum.resize(part.len(), 0.0);
+    }
+    for (total, value) in sum.iter_mut().zip(part) {
+        *total += value;
+    }
+}
+
+/// ∫ ψⱼ Nₖ over `triangle` of `area` to round-off: the collapsed rule over
+/// it and over its four midpoint children until every entry agrees to the
+/// round-off of its sum, splitting where it does not. None when a piece
+/// [`ADAPTIVE_DEPTH`] deep still disagrees. Each child has a quarter of the
+/// area exactly; recomputed from a tiny piece's corners, the area would lose
+/// digits to their coordinates and keep the halves from agreeing.
+fn adaptive(
+    at: &impl Fn(Point2) -> Option<Sample>,
+    (triangle, area): ([Point2; 3], f64),
+    width: usize,
+    depth: usize,
+) -> Option<Vec<f64>> {
+    let [p0, p1, p2] = triangle;
+    let mid = |first: Point2, second: Point2| {
+        [
+            f64::midpoint(first[0], second[0]),
+            f64::midpoint(first[1], second[1]),
+        ]
+    };
+    let [m01, m12, m20] = [mid(p0, p1), mid(p1, p2), mid(p2, p0)];
+    let children = [
+        [p0, m01, m20],
+        [m01, p1, m12],
+        [m20, m12, p2],
+        [m01, m12, m20],
+    ];
+    let (mut whole, mut whole_magnitude) = (Vec::new(), Vec::new());
+    sampled(
+        at,
+        (triangle, area),
+        width,
+        &mut whole,
+        &mut whole_magnitude,
+    );
+    let (mut parts, mut magnitude) = (Vec::new(), Vec::new());
+    let (mut piece, mut piece_magnitude) = (Vec::new(), Vec::new());
+    for child in children {
+        sampled(
+            at,
+            (child, area / 4.0),
+            width,
+            &mut piece,
+            &mut piece_magnitude,
+        );
+        accumulate_into(&mut parts, &piece);
+        accumulate_into(&mut magnitude, &piece_magnitude);
+    }
+    accumulate_into(&mut whole, &vec![0.0; parts.len()]);
+    // A sum of n terms, each rounded TERM_ROUNDINGS times, carries up to
+    // n·TERM_ROUNDINGS·ε of their magnitude in round-off.
+    let terms = count_as_f64(4 * collapsed_rule().len());
+    let agree = whole
+        .iter()
+        .zip(&parts)
+        .zip(&magnitude)
+        .all(|((first, second), scale)| {
+            (first - second).abs() <= terms * TERM_ROUNDINGS * f64::EPSILON * scale
+        });
+    if agree {
+        return Some(parts);
+    }
+    if depth == ADAPTIVE_DEPTH {
+        return None;
+    }
+    let mut total: Vec<f64> = Vec::new();
+    for child in children {
+        accumulate_into(
+            &mut total,
+            &adaptive(at, (child, area / 4.0), width, depth + 1)?,
+        );
+    }
+    Some(total)
+}
+
 /// Master faces binned by centroid, for the ring search around a slave face.
 struct FaceGrid {
     cell: f64,
@@ -920,17 +1119,27 @@ impl MortarSums {
         master: &FaceFrame<'_>,
         master_corners: &[Point2],
         gap_limit: f64,
-    ) {
+    ) -> Result<(), FemError> {
         let mut clip = master_corners.to_vec();
         if signed_area(&clip) < 0.0 {
             clip.reverse();
         }
         let overlap = clip_polygon(&slave.corners, &clip);
         if overlap.len() < 3 || signed_area(&overlap).abs() < 1e-14 * slave_radius.powi(2) {
-            return;
+            return Ok(());
+        }
+        let at = |point: Point2| sample(slave, master, master_corners, gap_limit, point);
+        // A 9-node face that is no parallelogram has a bilinear map, so its
+        // shape functions are no polynomials over the plane and no fixed rule
+        // integrates them exactly: those overlaps are integrated adaptively.
+        if twisted(slave.kind, &slave.corners, slave_radius)
+            || twisted(master.kind, master_corners, slave_radius)
+        {
+            return self.add_adaptive(slave, master, &overlap, &at);
         }
         // Degree 5 holds the products of linear, bilinear and 6-node
-        // functions (at most degree 4); a 9-node face's reach degree 8.
+        // functions (at most degree 4); a 9-node parallelogram's reach
+        // degree 8.
         let collapsed;
         let rule: &[[f64; 4]] = if slave.kind == FaceKind::Quad9 || master.kind == FaceKind::Quad9 {
             collapsed = collapsed_rule();
@@ -946,25 +1155,16 @@ impl MortarSums {
                     l0 * p0[0] + l1 * p1[0] + l2 * p2[0],
                     l0 * p0[1] + l1 * p1[1] + l2 * p2[1],
                 ];
-                let shape = shape_at(slave.kind, &slave.corners, quadrature);
-                let slave_shape = if slave.kind.is_second_order() {
-                    slave_shape_at(slave.kind, &slave.corners, quadrature)
-                } else {
-                    shape.clone()
-                };
-                let master_shape = shape_at(master.kind, master_corners, quadrature);
-                let on_slave = combine(&slave.points, &shape);
-                let on_master = combine(&master.points, &master_shape);
-                if norm(sub(on_master, on_slave)) > gap_limit {
+                let Some(Sample {
+                    psi,
+                    master: master_shape,
+                    ..
+                }) = at(quadrature)
+                else {
                     continue;
-                }
+                };
                 let measure = weight * area;
-                for (coefficients, &slave_node) in slave.coefficients.iter().zip(&slave.nodes) {
-                    let psi: f64 = coefficients
-                        .iter()
-                        .zip(&slave_shape)
-                        .map(|(coefficient, shape)| coefficient * shape)
-                        .sum();
+                for (&psi, &slave_node) in psi.iter().zip(&slave.nodes) {
                     let row = self.coupling.entry(slave_node).or_default();
                     for (&master_node, &shape) in master.nodes.iter().zip(&master_shape) {
                         *row.entry(master_node).or_default() += measure * psi * shape;
@@ -972,6 +1172,43 @@ impl MortarSums {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Add the integrals over `overlap` of a 9-node face that is no
+    /// parallelogram (see [`adaptive`]): its bilinear map makes the shape
+    /// functions no polynomials over the plane, so no fixed rule integrates
+    /// them exactly.
+    fn add_adaptive(
+        &mut self,
+        slave: &SlaveFace,
+        master: &FaceFrame<'_>,
+        overlap: &[Point2],
+        at: &impl Fn(Point2) -> Option<Sample>,
+    ) -> Result<(), FemError> {
+        let width = master.nodes.len();
+        let mut total = vec![0.0; slave.nodes.len() * width];
+        for corner in 1..overlap.len() - 1 {
+            let triangle = [overlap[0], overlap[corner], overlap[corner + 1]];
+            let area = signed_area(&triangle).abs();
+            let part = adaptive(at, (triangle, area), width, 0).ok_or_else(|| FemError::Tie {
+                reason: format!(
+                    "the mortar integrals over the overlap of the slave face of nodes {:?} with \
+                     the master face of nodes {:?} did not converge",
+                    slave.nodes, master.nodes
+                ),
+            })?;
+            for (sum, value) in total.iter_mut().zip(part) {
+                *sum += value;
+            }
+        }
+        for (row_values, &slave_node) in total.chunks(width).zip(&slave.nodes) {
+            let row = self.coupling.entry(slave_node).or_default();
+            for (&master_node, &value) in master.nodes.iter().zip(row_values) {
+                *row.entry(master_node).or_default() += value;
+            }
+        }
+        Ok(())
     }
 
     /// The slave basis of a second-order face's corner and edge nodes (see
@@ -997,6 +1234,14 @@ impl MortarSums {
                 spread.insert(edge, ALPHA);
             }
         }
+    }
+
+    /// The position of a node of a slave or master face in `positions`;
+    /// every one was recorded before the integrals were summed.
+    fn position(positions: &HashMap<usize, [f64; 3]>, node: usize) -> Result<[f64; 3], FemError> {
+        positions.get(&node).copied().ok_or_else(|| FemError::Tie {
+            reason: format!("node {node} of the mortar integrals has no position (internal error)"),
+        })
     }
 
     /// The integrals of every slave node the master surface covers enough
@@ -1039,13 +1284,17 @@ impl MortarSums {
             );
             let mut own = [0.0; 3];
             for &(node, coefficient) in &slave_basis {
-                let point = self.position_of.get(&node).copied().unwrap_or_default();
-                own = add(own, scale(point, coefficient));
+                own = add(
+                    own,
+                    scale(Self::position(&self.position_of, node)?, coefficient),
+                );
             }
             let mut followed = scale(own, -diagonal);
-            for (master, &value) in &row {
-                let point = self.position_of.get(master).copied().unwrap_or_default();
-                followed = add(followed, scale(point, value));
+            for (&master, &value) in &row {
+                followed = add(
+                    followed,
+                    scale(Self::position(&self.position_of, master)?, value),
+                );
             }
             let (masters, coupling) = row.into_iter().unzip();
             nodes.push(SlaveIntegrals {
@@ -1209,7 +1458,7 @@ pub fn mortar_integrals(
                 .iter()
                 .map(|&point| in_plane(&frame, point))
                 .collect();
-            sums.add_overlap(&slave, frame.radius, master, &master_corners, gap_limit);
+            sums.add_overlap(&slave, frame.radius, master, &master_corners, gap_limit)?;
         }
     }
     sums.into_integrals()

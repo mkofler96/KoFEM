@@ -17,6 +17,7 @@ import type {
   VolumeSolveModel,
 } from "../../workers/solverTypes.js";
 import { routeSolve } from "./route.js";
+import { ModelRefusal, type RefusalKind } from "./refusals.js";
 import { tr } from "../../i18n/useLocale.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
 
@@ -140,23 +141,22 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
   return findings;
 }
 
-// The remedies for a thin wall that the model's routing takes (KOF-505):
-// quadratic elements for the whole model, a shell per body. A remedy is
-// refused when routing the model with it throws where the model as it stands
-// does not, or throws something else, so a refusal the model already has is
-// not counted against the remedy.
+// The remedies for a thin wall that the model's routing takes: quadratic
+// elements for the whole model, a shell per body. A remedy is refused when
+// routing the model with it brings a refusal of another kind than the model
+// already has; one the model already has is no reason against the remedy.
 export interface ThinWallRemedies {
   quadratic: boolean;
   shellBodies: ReadonlySet<number>;
 }
 
-function routingRefusal(model: VolumeSolveModel): string | null {
+function refusalKind(model: VolumeSolveModel): RefusalKind | null {
   try {
     routeSolve(model);
     return null;
   } catch (err) {
-    if (!(err instanceof Error)) throw err;
-    return err.message;
+    if (!(err instanceof ModelRefusal)) throw err;
+    return err.kind;
   }
 }
 
@@ -164,10 +164,10 @@ export function thinWallRemedies(
   model: VolumeSolveModel,
   bodyIds: readonly number[],
 ): ThinWallRemedies {
-  const current = routingRefusal(model);
+  const current = refusalKind(model);
   const takes = (changed: VolumeSolveModel) => {
-    const refusal = routingRefusal(changed);
-    return refusal === null || refusal === current;
+    const kind = refusalKind(changed);
+    return kind === null || kind === current;
   };
   const shellBodies = new Set(
     bodyIds.filter((bodyId) =>
@@ -184,7 +184,6 @@ export function thinWallRemedies(
   return { quadratic: takes({ ...model, elementOrder: 2 }), shellBodies };
 }
 
-// The warning for one thin wall, naming only the remedies the model takes.
 export function thinWallMessage(
   finding: ThinWallFinding,
   remedies: ThinWallRemedies,

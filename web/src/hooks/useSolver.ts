@@ -311,8 +311,7 @@ export function useSolver() {
     planeMesh,
   ]);
 
-  // The thin-wall warnings name only the remedies the model's routing takes
-  // (KOF-505). Only a volume model is checked for thin walls.
+  // The thin-wall warnings name only the remedies the model's routing takes.
   const thinWallNotes = useMemo(() => {
     if (panelModel === null || panelModel.kind !== "volume") return [];
     const bodies =

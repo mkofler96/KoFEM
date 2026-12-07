@@ -378,3 +378,95 @@ fn a_curved_or_malformed_second_order_face_is_refused() {
         "got {result:?}"
     );
 }
+
+/// A planar quadrilateral that is no parallelogram (Codex's case on PR #760):
+/// corners (0, 0), (1, 0), (0.2, 1), (0, 1), with its 9-node face's edge and
+/// centre nodes, at height `height`, numbered from `first`.
+fn trapezoid(height: f64, first: usize, below: bool) -> MortarFace {
+    let corners = [[0.0, 0.0], [1.0, 0.0], [0.2, 1.0], [0.0, 1.0]];
+    let at = |planar: [f64; 2]| [planar[0], planar[1], height];
+    let side = if below { -1.0 } else { 1.0 };
+    let mut face = MortarFace::linear(
+        (first..first + 4).collect(),
+        corners.iter().map(|&corner| at(corner)).collect(),
+        [0.3, 0.5, height + side],
+    );
+    let mut second: Vec<[f64; 3]> = (0..4)
+        .map(|edge| {
+            let [start, end] = [corners[edge], corners[(edge + 1) % 4]];
+            at([
+                f64::midpoint(start[0], end[0]),
+                f64::midpoint(start[1], end[1]),
+            ])
+        })
+        .collect();
+    second.push(at([0.3, 0.5]));
+    face.second_order = (first + 4..first + 9).collect();
+    face.second_order_points = second;
+    face
+}
+
+/// The trapezoid split along its diagonal from corner 0 to corner 2 into two
+/// 6-node triangles, numbered from `first`.
+fn trapezoid_triangles(height: f64, first: usize) -> Vec<MortarFace> {
+    let quad = trapezoid(height, first, false);
+    let point = |node: usize| {
+        let local = node - first;
+        if local < 4 {
+            quad.points[local]
+        } else if local < 9 {
+            quad.second_order_points[local - 4]
+        } else {
+            // The diagonal's midpoint, node first + 9.
+            let [start, end] = [quad.points[0], quad.points[2]];
+            std::array::from_fn(|axis| f64::midpoint(start[axis], end[axis]))
+        }
+    };
+    let triangle = |corners: [usize; 3], edges: [usize; 3]| {
+        let mut face = MortarFace::linear(
+            corners.iter().map(|&local| first + local).collect(),
+            corners.iter().map(|&local| point(first + local)).collect(),
+            [0.3, 0.5, height + 1.0],
+        );
+        face.second_order = edges.iter().map(|&local| first + local).collect();
+        face.second_order_points = edges.iter().map(|&local| point(first + local)).collect();
+        face
+    };
+    vec![
+        triangle([0, 1, 2], [4, 5, 9]),
+        triangle([0, 2, 3], [9, 6, 7]),
+    ]
+}
+
+#[test]
+fn a_nine_node_face_that_is_no_parallelogram_passes_the_patch_test() {
+    let slave = vec![trapezoid(0.0, 0, true)];
+    for (label, master) in [
+        ("matched", vec![trapezoid(GAP, 100, false)]),
+        (
+            "against two 6-node triangles",
+            trapezoid_triangles(GAP, 100),
+        ),
+    ] {
+        let integrals = mortar_integrals(&slave, &master, f64::INFINITY).expect("integrals");
+        let mut at = positions(&slave);
+        at.extend(positions(&master));
+        assert_eq!(integrals.len(), 9, "{label}: every slave node");
+        for node in &integrals {
+            assert!(
+                (node.coverage - 1.0).abs() < 1e-11,
+                "{label}: node {} coverage {}",
+                node.slave,
+                node.coverage
+            );
+            for (name, field) in [("x", 0), ("y", 1)] {
+                let (master_side, slave_side) = both_sides(node, &at, &|point| point[field]);
+                assert!(
+                    (master_side - slave_side).abs() < 1e-11,
+                    "{label}: node {} field {name}: Σ M f = {master_side}, D f̃ = {slave_side}",
+                    node.slave
+                );
+            }
+        }
+    }
+}

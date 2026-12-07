@@ -17,6 +17,42 @@ import { faceKey, loadableFaceKeys } from "../../store/boundaryRebuild.js";
 import { tr } from "../../i18n/useLocale.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
 
+// What refuses a model, beside the words for it: a caller that routes a
+// changed model (the thin-wall remedies) tells a refusal of its own from the
+// model's by its kind, not by comparing text.
+export type RefusalKind =
+  | "plane-conflict"
+  | "surface-load"
+  | "large-deformation"
+  | "temperature"
+  | "contact"
+  | "shell-coupling"
+  | "shell-order"
+  | "shell-tie"
+  | "solid-model"
+  | "several-shell-bodies"
+  | "beam-shell"
+  | "beam-only"
+  | "beam-order"
+  | "top-opt-plane"
+  | "top-opt-beams"
+  | "top-opt-ties"
+  | "top-opt-contacts"
+  | "top-opt-large-deformation"
+  | "top-opt-shell-not-idealised"
+  | "top-opt-level-set-shells"
+  | "top-opt-level-set-couplings";
+
+export class ModelRefusal extends Error {
+  constructor(
+    readonly kind: RefusalKind,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ModelRefusal";
+  }
+}
+
 // `tie "Tie1"`, or `2 ties ("Tie1", "Pin")`.
 function namedTies(ties: TieDefinition[]): string {
   const text = tr(refusalMessages);
@@ -39,9 +75,9 @@ function namedContacts(contacts: ContactDefinition[]): string {
       );
 }
 
-// Contact is solved by the solid solve only (KOF-485), on linear or quadratic
-// elements (KOF-505): neither the shell nor the coupled assembler carries its
-// constraints. Null when the route takes the model's contacts.
+// Contact is solved by the solid solve only (KOF-485): neither the shell nor
+// the coupled assembler carries its constraints. Null when the route takes the
+// model's contacts.
 export function contactRefusal(
   contacts: ContactDefinition[] | undefined,
   path: "solid" | "shell" | "coupled" | "auto-shell",

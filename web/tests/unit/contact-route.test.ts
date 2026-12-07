@@ -14,6 +14,7 @@ import type {
 } from "../../src/workers/solverTypes";
 import type { ContactDefinition } from "../../src/lib/contact";
 import { routeSolve, routeTopOpt } from "../../src/lib/solve/route";
+import { ModelRefusal } from "../../src/lib/solve/refusals";
 
 const nodes: Node[] = [
   { id: 1, x: 0, y: 0, z: 0 },
@@ -83,6 +84,25 @@ test("a model with a coupling refuses a contact", () => {
     ] as unknown as VolumeSolveModel["couplings"],
   };
   expect(() => routeSolve(model)).toThrow(/contact "Contact1".*solid/i);
+});
+
+// The refusal says what refuses the model, not only in words: the thin-wall
+// warning tells a remedy's own refusal from the model's by its kind.
+test("the refusal of a contact on the shell path is a contact refusal", () => {
+  const model: VolumeSolveModel = {
+    ...base,
+    properties: [
+      { id: 1, materialId: 1, discretization: "shell", thickness: 1 },
+    ],
+  };
+  let caught: unknown = null;
+  try {
+    routeSolve(model);
+  } catch (err) {
+    caught = err;
+  }
+  expect(caught).toBeInstanceOf(ModelRefusal);
+  expect((caught as ModelRefusal).kind).toBe("contact");
 });
 
 test("a body solved as a shell refuses a contact", () => {
