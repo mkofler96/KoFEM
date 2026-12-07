@@ -258,8 +258,15 @@ export interface Snapshot {
     materialId: number;
     // The body a region belongs to (lib/regions); absent on a body.
     body?: number;
-    // A Beam body's end faces, once a mesh made it a beam (KOF-552).
-    beamBody?: { startFace: number; endFace: number };
+    // A Beam body's end faces and the centroids its axis runs between,
+    // once a mesh made it a beam (KOF-552).
+    beamBody?: {
+      startFace: number;
+      endFace: number;
+      start: Point;
+      end: Point;
+      length: number;
+    };
   }[];
   materials: { id: number; young: number; poisson: number }[];
   bcGroups: {
@@ -1486,16 +1493,44 @@ export interface FaceCheck {
   onMesh: boolean;
 }
 
+// The node a pick on a Beam body's free end face gives: the beam's end node,
+// at the face's centroid (lib/beamBodies freeBeamEndFaceNodes). Null for a
+// face that is no beam's end, or one a solid's mesh covers (the joint).
+function beamEndNode(snap: Snapshot, cadFaceId: number): number | null {
+  if (snap.surfaceFaceIds.includes(cadFaceId)) return null;
+  for (const { beamBody: beam } of snap.properties) {
+    if (beam === undefined) continue;
+    const at =
+      beam.startFace === cadFaceId
+        ? beam.start
+        : beam.endFace === cadFaceId
+          ? beam.end
+          : null;
+    if (at === null) continue;
+    const node = snap.nodes.find(
+      (n) =>
+        Math.hypot(n.x - at[0], n.y - at[1], n.z - at[2]) <= 1e-6 * beam.length,
+    );
+    if (node === undefined)
+      throw new Error(`no beam node at the centroid of CAD face ${cadFaceId}`);
+    return node.id;
+  }
+  return null;
+}
+
 export function groupFaces(snap: Snapshot, faces: StoreFace[]): FaceCheck[] {
   const rim = faces.some((f) => f.geometry === "edge")
     ? snapshotRim(snap)
     : null;
   return faces.map((f) => {
     if (f.cadFaceId === undefined) return { cadFaceId: null, onMesh: false };
+    const beamEnd = beamEndNode(snap, f.cadFaceId);
     const expected = (
       rim && f.geometry === "edge"
         ? (rim.nodesByFace.get(f.cadFaceId) ?? [])
-        : nodesOfFaces(snap, [f.cadFaceId]).map((i) => snap.nodes[i].id)
+        : beamEnd !== null
+          ? [beamEnd]
+          : nodesOfFaces(snap, [f.cadFaceId]).map((i) => snap.nodes[i].id)
     ).join(",");
     return {
       cadFaceId: f.cadFaceId,
