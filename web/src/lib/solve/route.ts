@@ -18,7 +18,8 @@ import {
   contactRefusal,
   ModelRefusal,
   largeDeformationRefusal,
-  MIXED_MODEL_ORDER,
+  beamEndLoadRefusal,
+  beamOrderRefusal,
   shellCouplingRefusal,
   solidModelRefusal,
   shellOrderRefusal,
@@ -136,7 +137,7 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
   const elementOrder = elementOrderOf(payload);
   if (payload.elements.some((e) => e.type === "CBEAM"))
     return routeBeams(payload, nShells, elementOrder);
-  // A shell or mixed model refuses any order but MIXED_MODEL_ORDER rather
+  // A shell or mixed model refuses any order but SHELL_MODEL_ORDER rather
   // than solve at another behind the user's back.
   const orderRefusal = shellOrderRefusal(elementOrder);
   if (nShells > 0) {
@@ -195,11 +196,11 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
   return { path: "solid" };
 }
 
-// Beams join solids in the Rust mixed solve (KOF-550). The solve also takes
-// beams beside shells, but the app does not build that model yet; a
-// beam-only model has its own solve (BeamModel) that the app does not run
-// yet. Both, and any order but MIXED_MODEL_ORDER, are refused rather than
-// solved as something else.
+// Beams join linear or quadratic solids in the Rust mixed solve (KOF-550,
+// KOF-553). The solve also takes beams beside shells, but the app does not
+// build that model yet; a beam-only model has its own solve (BeamModel) that
+// the app does not run yet. Both, and any other order, are refused rather
+// than solved as something else.
 function routeBeams(
   payload: VolumeSolveModel,
   nShells: number,
@@ -210,8 +211,11 @@ function routeBeams(
     throw new ModelRefusal("beam-shell", text.beamShell);
   if (payload.elements.every((e) => e.type === "CBEAM"))
     throw new ModelRefusal("beam-only", text.beamOnly);
-  if (elementOrder !== MIXED_MODEL_ORDER)
-    throw new ModelRefusal("beam-order", text.beamOrder(elementOrder));
+  const orderRefusal = beamOrderRefusal(elementOrder);
+  if (orderRefusal !== null) throw new ModelRefusal("beam-order", orderRefusal);
+  const loadRefusal = beamEndLoadRefusal(payload.surfaceLoads, elementOrder);
+  if (loadRefusal !== null)
+    throw new ModelRefusal("beam-end-load", loadRefusal);
   return { path: "coupled" };
 }
 

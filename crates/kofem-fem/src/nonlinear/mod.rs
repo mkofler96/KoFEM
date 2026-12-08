@@ -18,7 +18,8 @@ mod newton;
 mod tangent;
 
 pub use newton::{
-    solve_newton, IncrementReport, NewtonRun, NewtonSettings, NewtonSolution, NewtonStatus,
+    solve_newton, IncrementReport, NewtonOrigin, NewtonRun, NewtonSettings, NewtonSolution,
+    NewtonStatus,
 };
 pub use tangent::{DirichletCg, Settled, SolveProgress, TangentSolver};
 

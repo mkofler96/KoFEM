@@ -76,7 +76,9 @@
 //! slave surfaces whose normals agree (one surface picked as two contacts)
 //! takes both shares as one condition, summing the areas and weighting the
 //! masters by area, as one contact over both would; at a corner it keeps the
-//! larger share. A slave node that is also among another's masters keeps
+//! larger share; either way the condition belongs to the pair of the larger
+//! share ([`ContactState::pairs`]), so each node's force is counted in one
+//! contact. A slave node that is also among another's masters keeps
 //! its condition, and the other follows its remaining masters instead, their
 //! weights scaled back to sum to one so a rigid motion still closes no gap;
 //! one left with too little of its weight gives up its condition. The nodes
@@ -254,6 +256,11 @@ fn polygon_area(points: &[[f64; 3]]) -> f64 {
 #[derive(Debug, Clone)]
 struct SlaveNode {
     node: usize,
+    /// The pair whose condition the node holds: where shares of one
+    /// surface merged, the pair of the largest single share.
+    pair: usize,
+    /// The area of that pair's share (Dⱼⱼ before any merge).
+    share: f64,
     normal: [f64; 3],
     masters: Vec<usize>,
     /// D⁻¹M.
@@ -382,7 +389,12 @@ impl ContactInterface {
             }
             let nodes = |slave: &[MortarFace], master: &[MortarFace]| {
                 mortar_integrals(slave, master, f64::INFINITY)
-                    .map(|integrals| integrals.into_iter().map(SlaveNode::from).collect())
+                    .map(|integrals| {
+                        integrals
+                            .into_iter()
+                            .map(|node| SlaveNode::of_pair(index, node))
+                            .collect()
+                    })
                     .map_err(|error| fail(&error.to_string()))
             };
             let preferred: Vec<SlaveNode> = nodes(&pair.slave, &pair.master)?;
@@ -413,10 +425,13 @@ impl ContactInterface {
     }
 }
 
-impl From<SlaveIntegrals> for SlaveNode {
-    fn from(integrals: SlaveIntegrals) -> Self {
+impl SlaveNode {
+    /// The slave node of pair `pair` with the mortar integrals `integrals`.
+    fn of_pair(pair: usize, integrals: SlaveIntegrals) -> Self {
         Self {
             node: integrals.slave,
+            pair,
+            share: integrals.diagonal,
             normal: integrals.normal,
             weights: integrals
                 .coupling
@@ -466,6 +481,10 @@ pub struct ContactState {
     pub closed: Vec<bool>,
     /// The area each node's pressure acts on (Dⱼⱼ).
     pub area: Vec<f64>,
+    /// The pair each node's condition belongs to, as an index into the pairs
+    /// given; from their count on, pairs the contacts grew into (see the
+    /// module notes). A node two pairs share is named once.
+    pub pairs: Vec<usize>,
     /// Slave nodes a support holds along their whole normal; they keep the
     /// support and carry no contact condition.
     pub held: Vec<usize>,
@@ -859,6 +878,11 @@ impl ContactCg {
                 .nodes
                 .iter()
                 .map(|active| setup.slaves[active.index].area)
+                .collect(),
+            pairs: setup
+                .nodes
+                .iter()
+                .map(|active| setup.slaves[active.index].pair)
                 .collect(),
             held: setup.held.clone(),
             shared: setup.shared.clone(),
@@ -1610,7 +1634,8 @@ fn settle_shared_nodes(chosen: Vec<SlaveNode>) -> (Vec<SlaveNode>, Vec<usize>) {
 }
 
 /// One node's two shares of one surface as one condition: the areas summed,
-/// the normal and the master weights averaged by area.
+/// the normal and the master weights averaged by area, held by the pair of
+/// the largest single share either had (`first` may already be a merge).
 fn merged(first: &SlaveNode, second: &SlaveNode) -> SlaveNode {
     let area = first.area + second.area;
     let mut weights: BTreeMap<usize, f64> = BTreeMap::new();
@@ -1622,6 +1647,11 @@ fn merged(first: &SlaveNode, second: &SlaveNode) -> SlaveNode {
     let weighted: [f64; 3] = std::array::from_fn(|axis| {
         first.area * first.normal[axis] + second.area * second.normal[axis]
     });
+    let larger = if second.share > first.share {
+        second
+    } else {
+        first
+    };
     // Both shares hold the same node, so the same slave basis; the spread
     // reaches the edges of both surfaces.
     let mut spread = first.spread.clone();
@@ -1632,6 +1662,8 @@ fn merged(first: &SlaveNode, second: &SlaveNode) -> SlaveNode {
     }
     SlaveNode {
         node: first.node,
+        pair: larger.pair,
+        share: larger.share,
         normal: normalized(weighted),
         masters: weights.keys().copied().collect(),
         weights: weights.values().copied().collect(),

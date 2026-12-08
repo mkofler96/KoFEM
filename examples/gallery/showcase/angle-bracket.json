@@ -2,7 +2,7 @@
   "id": "angle-bracket",
   "name": "Angle bracket, meshing the fillet",
   "script": "examples:generate-angle-bracket",
-  "headline": "Peak von Mises on the fillet 151 MPa with the fillet refined, 139 MPa with a 1 mm junction region, 137 MPa with beam arms",
+  "headline": "Peak von Mises on the fillet 151 MPa with the fillet refined, 139 MPa with a 1 mm junction region, 152 MPa with beam arms",
   "inputs": [
     {
       "symbol": "L",
@@ -60,11 +60,11 @@
     },
     {
       "id": "beam-arms",
-      "strategy": "The body split at x = 85 mm and y = 15 mm; both arms set to Beam, with a node every 5 mm on their axes; the 15 × 15 mm corner meshed at 2 mm with linear tetrahedra, refined to 0.2 mm on the fillet. The app joins beams to linear tetrahedra.",
-      "elements": 14245,
-      "dofs": 9348,
-      "displacement": -0.6323160818323271,
-      "peakVonMises": 136.9107944488991
+      "strategy": "The body split at x = 85 mm and y = 15 mm; both arms set to Beam, with a node every 5 mm on their axes; the 15 × 15 mm corner meshed at 2 mm with quadratic tetrahedra, refined to 0.4 mm on the fillet.",
+      "elements": 5278,
+      "dofs": 24957,
+      "displacement": -0.636757804652654,
+      "peakVonMises": 151.54790998170117
     }
   ],
   "fe": -0.6344635966353317,
@@ -94,6 +94,6 @@
     "source": "Beam theory hand check"
   },
   "engine": "engine-e7febb4548e8",
-  "fem": "fem-c55a82045670",
-  "generated": "2026-12-06"
+  "fem": "fem-c54f47edb80f",
+  "generated": "2026-12-07"
 }

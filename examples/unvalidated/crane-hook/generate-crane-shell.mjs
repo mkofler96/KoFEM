@@ -212,6 +212,7 @@ const r = await solveCoupledInRust(
       load_dofs: Int32Array.from(load_dofs),
       load_vals: Float64Array.from(load_vals),
     },
+    elementOrder: 1,
     matJson: JSON.stringify({
       solid: SOLID_MATERIALS,
       shell: SOLID_MATERIALS[SHELL_MATERIAL - 1],

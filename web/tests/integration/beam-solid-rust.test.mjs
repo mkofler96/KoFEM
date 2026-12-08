@@ -166,18 +166,20 @@ function cantilever(offset = 0) {
 
 async function solve(model) {
   const inputs = buildCoupledEngineInputs(model, silent);
+  const log = [];
   const result = await solveCoupledInRust(
     fem,
     inputs,
     "amg",
     undefined,
     neverAsk,
-    silent,
+    (line) => log.push(line),
     coupledSupportOwners(model, inputs.model),
   );
   return {
     inputs,
     result,
+    log,
     mapped: mapMixedResult(model, inputs.model, result),
   };
 }
@@ -322,4 +324,130 @@ test("a beam end off the centroid of the solid face is refused", async () => {
   const { model, beamNodes } = cantilever(0.5);
   model.loads = [{ nodeId: beamNodes.at(-1), dof: 1, value: 100 }];
   await expect(solve(model)).rejects.toThrow(/off the beam axis/);
+});
+
+// The same cantilever on quadratic tetrahedra (KOF-553): the app builds the
+// Rust mixed model at the model's element order, and the solid's edge nodes
+// follow its clamp and the beam joint in Rust (coupled_static.rs).
+// Timoshenko's tip deflection of the 100 mm cantilever, F L³/(3EI) +
+// F L/(κGA) with κ = 5/6 (Timoshenko & Gere, Mechanics of Materials, §9.11),
+// is the reference: a 15 mm solid root of quadratic tetrahedra bends as the
+// beam does, where linear tetrahedra are too stiff in bending.
+describe("A beam joined to quadratic tetrahedra", () => {
+  const SHEAR = 100;
+  const young = 210_000;
+  const shearModulus = young / (2 * 1.3);
+  const timoshenko =
+    (SHEAR * LENGTH ** 3) / (3 * young * SECTION.iy) +
+    (SHEAR * LENGTH) / ((5 / 6) * shearModulus * SECTION.area);
+
+  function quadratic(model) {
+    return { ...model, elementOrder: 2 };
+  }
+
+  test("routes to the coupled solve", () => {
+    const { model } = cantilever();
+    expect(routeSolve(quadratic(model))).toEqual({ path: "coupled" });
+  });
+
+  test("the tip deflects as Timoshenko's cantilever, closer than on linear tetrahedra", async () => {
+    const tipDeflection = async (order) => {
+      const { model, beamNodes } = cantilever();
+      const tip = beamNodes.at(-1);
+      model.loads = [{ nodeId: tip, dof: 1, value: SHEAR }];
+      const { mapped, result } = await solve({ ...model, elementOrder: order });
+      const [clamp] = result.reactions.supports;
+      const tipNode = model.nodes[tip - 1];
+      expectBalanced(
+        clamp,
+        [tipNode.x, tipNode.y, tipNode.z],
+        [0, SHEAR, 0],
+        [0, 0, 0],
+      );
+      // One displacement per store node: the edge nodes stay inside the solve.
+      expect(mapped.displacements.length).toBe(3 * model.nodes.length);
+      return mapped.displacements[3 * (tip - 1) + 1];
+    };
+    const linear = await tipDeflection(1);
+    const quadraticTip = await tipDeflection(2);
+    const error = (value) => Math.abs(value - timoshenko) / timoshenko;
+    expect(error(quadraticTip)).toBeLessThan(0.01);
+    expect(error(quadraticTip)).toBeLessThan(error(linear));
+  });
+
+  test("a force on a solid face reaches the quadratic faces whole", async () => {
+    // The beam clamped at x = 0, the solid at the tip loaded on its end face.
+    const { model, beamNodes, solidOn } = beamSolid({
+      solidAt: LENGTH - SOLID,
+      beam: [0, LENGTH - SOLID],
+    });
+    const end = beamNodes[0];
+    model.constraints = [0, 1, 2].map((dof) => ({
+      nodeId: end,
+      dof,
+      group: 0,
+    }));
+    const tipFace = new Set(solidOn(LENGTH));
+    const faces = model.elements
+      .filter((element) => element.type === "CTETRA")
+      .flatMap((element) =>
+        [0, 1, 2, 3]
+          .map((skip) => element.nodeIds.filter((_, k) => k !== skip))
+          .filter((face) => face.every((nodeId) => tipFace.has(nodeId))),
+      );
+    model.surfaceLoads = [{ type: "force", faces, force: [0, SHEAR, 0] }];
+    const { inputs, result, mapped, log } = await solve(quadratic(model));
+    expect(log.some((line) => line.includes("(order 2)"))).toBe(true);
+    // Rust integrates the load over the 6-node faces, not the app's corners.
+    expect(inputs.poolSurfaceLoads).toHaveLength(1);
+    expect(inputs.pointLoads.load_dofs).toHaveLength(0);
+    const [clamp] = result.reactions.supports;
+    expectBalanced(
+      clamp,
+      [LENGTH, SIDE / 2, SIDE / 2],
+      [0, SHEAR, 0],
+      [0, 0, 0],
+    );
+    const tip = mapped.displacements[3 * ([...tipFace][0] - 1) + 1];
+    expect(Math.abs(tip - timoshenko) / timoshenko).toBeLessThan(0.02);
+  });
+
+  test("a load on a beam end face is the force at the end node", async () => {
+    const { model, beamNodes } = cantilever();
+    const tip = beamNodes.at(-1);
+    model.surfaceLoads = [
+      { type: "force", faces: [[tip]], force: [0, SHEAR, 0] },
+    ];
+    const { inputs, mapped } = await solve(quadratic(model));
+    expect(inputs.poolSurfaceLoads).toHaveLength(0);
+    const pool = inputs.model.poolOfVertex.get(tip - 1);
+    expect(inputs.pointLoads.load_dofs).toEqual(
+      Int32Array.from([6 * pool + 1]),
+    );
+    expect(inputs.pointLoads.load_vals).toEqual(Float64Array.from([SHEAR]));
+    const deflection = mapped.displacements[3 * (tip - 1) + 1];
+    expect(Math.abs(deflection - timoshenko) / timoshenko).toBeLessThan(0.01);
+  });
+
+  test("one load on a beam end face and a solid face is refused", async () => {
+    const { model, beamNodes, solidOn } = cantilever();
+    const tip = beamNodes.at(-1);
+    const root = solidOn(0);
+    const face = model.elements
+      .filter((element) => element.type === "CTETRA")
+      .flatMap((element) =>
+        [0, 1, 2, 3].map((skip) =>
+          element.nodeIds.filter((_, k) => k !== skip),
+        ),
+      )
+      .find((candidate) => candidate.every((nodeId) => root.includes(nodeId)));
+    model.constraints = [];
+    model.loads = [];
+    model.surfaceLoads = [
+      { type: "force", faces: [[tip], face], force: [0, SHEAR, 0] },
+    ];
+    await expect(solve(quadratic(model))).rejects.toThrow(
+      /beam end face.*solid face/i,
+    );
+  });
 });

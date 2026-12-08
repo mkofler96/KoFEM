@@ -576,6 +576,14 @@ export const fileRefusalMessages = defineMessages({
     es: "Archivo de análisis no válido: el resultado de contacto marca un nodo en contacto con un valor distinto de 0 o 1",
     pt: "Arquivo de análise inválido: o resultado de contato marca um nó em contato com um valor diferente de 0 ou 1",
   },
+  contactIndex: {
+    en: "Invalid analysis file: the contact result names a contact for a node that is not a whole number of 0 or more",
+    de: "Ungültige Analysedatei: das Kontaktergebnis nennt für einen Knoten einen Kontakt, der keine ganze Zahl ab 0 ist",
+    fr: "Fichier d'analyse invalide : le résultat de contact attribue à un nœud un contact qui n'est pas un entier positif ou nul",
+    it: "File di analisi non valido: il risultato di contatto assegna a un nodo un contatto che non è un numero intero da 0 in su",
+    es: "Archivo de análisis no válido: el resultado de contacto asigna a un nodo un contacto que no es un número entero de 0 o más",
+    pt: "Arquivo de análise inválido: o resultado de contato atribui a um nó um contato que não é um número inteiro de 0 ou mais",
+  },
   contactNoForce: {
     en: "Invalid analysis file: the contact result has no force or iteration count",
     de: "Ungültige Analysedatei: das Kontaktergebnis hat keine Kraft oder Iterationszahl",

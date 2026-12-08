@@ -1751,6 +1751,14 @@
     "es": "fea2d7c1dc87",
     "pt": "c76a37b8f195"
   },
+  "fileRefusals.ts:fileRefusalMessages.contactIndex": {
+    "en": "873974f11a31",
+    "de": "88ffef08cac1",
+    "fr": "bf87c190826f",
+    "it": "bf2f71cd031f",
+    "es": "4c3ec5609fc3",
+    "pt": "8ad346cdd399"
+  },
   "fileRefusals.ts:fileRefusalMessages.contactLength": {
     "en": "5ca3f2f75fb1",
     "de": "b56fbe126460",
@@ -6047,6 +6055,14 @@
     "es": "883069080f66",
     "pt": "047922356c35"
   },
+  "refusals.ts:refusalMessages.beamEndAndSolidFaces": {
+    "en": "fcbda2384d74",
+    "de": "ed9b49b3a6a3",
+    "fr": "4ff197b1f1a8",
+    "it": "d7a4d9f91f5c",
+    "es": "1b1bc4eefda0",
+    "pt": "b593bedb31d0"
+  },
   "refusals.ts:refusalMessages.beamOnly": {
     "en": "1ffe5cf7ebb7",
     "de": "2aa7852cfb8d",
@@ -6056,12 +6072,12 @@
     "pt": "e097bea0d611"
   },
   "refusals.ts:refusalMessages.beamOrder": {
-    "en": "e051d7613801",
-    "de": "b2d394e72f60",
-    "fr": "51e970526002",
-    "it": "a02b4c46fc0a",
-    "es": "37a21267b91e",
-    "pt": "dc6663e22255"
+    "en": "4d127e351a3b",
+    "de": "14ec35c07602",
+    "fr": "2edb749ab019",
+    "it": "4ca78c086757",
+    "es": "28e16a22f328",
+    "pt": "01208c4bc5b5"
   },
   "refusals.ts:refusalMessages.beamShell": {
     "en": "845f8d171f10",
@@ -6127,13 +6143,21 @@
     "es": "4a6178a1ce05",
     "pt": "a569939162db"
   },
-  "refusals.ts:refusalMessages.largeDeformationContacts": {
-    "en": "5ad42a029b94",
-    "de": "874f3280f036",
-    "fr": "cbb2886ee773",
-    "it": "3be14c8c7418",
-    "es": "63150b1c83a9",
-    "pt": "d1df3541f236"
+  "refusals.ts:refusalMessages.largeDeformationContactHexahedra": {
+    "en": "711140727a78",
+    "de": "3dc088f628b1",
+    "fr": "a3dc85b82734",
+    "it": "bd99b6be6118",
+    "es": "1a5358a632b6",
+    "pt": "295d32b7980d"
+  },
+  "refusals.ts:refusalMessages.largeDeformationContactOrder": {
+    "en": "c735e93fe557",
+    "de": "c293dbc58fe9",
+    "fr": "1efd960c769e",
+    "it": "95348b21205e",
+    "es": "be2b1323935d",
+    "pt": "499726e6fdf1"
   },
   "refusals.ts:refusalMessages.largeDeformationNotSolid": {
     "en": "abf1de6727a2",

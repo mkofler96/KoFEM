@@ -66,6 +66,11 @@ impl FailureClass {
 
 impl FemError {
     #[must_use]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one arm per error variant, with no wildcard, so that a new variant cannot go \
+                  unclassified"
+    )]
     pub fn class(&self) -> FailureClass {
         use FailureClass::{
             DegenerateElement, Internal, InvalidInput, Numerical, ResourceLimit, UnsupportedModel,
@@ -76,9 +81,11 @@ impl FemError {
         };
         match self {
             Self::NotPositiveDefinite { .. }
+            | Self::GmresSingular { .. }
             | Self::CoarseNotPositiveDefinite { .. }
             | Self::AxisymmetricNotPositive { .. } => Numerical(SingularMatrix),
             Self::NotConverged { .. }
+            | Self::GmresNotConverged { .. }
             | Self::TangentSolve { .. }
             | Self::AxisymmetricNotConverging { .. } => Numerical(NotConverged),
             Self::NewtonNotConverged { .. } => Numerical(NewtonNotConverged),
@@ -90,7 +97,7 @@ impl FemError {
             Self::DegenerateTet { .. }
             | Self::DegenerateHex { .. }
             | Self::DegenerateTriangle { .. } => DegenerateElement,
-            Self::TooManyNodes { .. } => ResourceLimit,
+            Self::TooManyNodes { .. } | Self::PlyCount { .. } => ResourceLimit,
             Self::LaminateStress { .. } => UnsupportedModel,
             Self::YoungsModulus { .. }
             | Self::PoissonRatio { .. }
@@ -137,6 +144,7 @@ impl FemError {
             | Self::ReportField { .. }
             | Self::BoundarySummary { .. }
             | Self::ReducedSystem
+            | Self::MatrixEntry { .. }
             | Self::DofOutOfRange { .. }
             | Self::ConstraintValueCount { .. }
             | Self::ForceLength { .. }

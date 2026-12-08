@@ -106,7 +106,7 @@ pub fn shell_corner_stress_tensors(
         .collect()
 }
 
-fn check_length(mesh: &ShellMesh, dofs: &[f64]) -> Result<(), FemError> {
+pub(crate) fn check_length(mesh: &ShellMesh, dofs: &[f64]) -> Result<(), FemError> {
     let count = SHELL_NODE_DOFS * mesh.vertex_count();
     if dofs.len() == count {
         Ok(())
@@ -121,9 +121,7 @@ fn check_length(mesh: &ShellMesh, dofs: &[f64]) -> Result<(), FemError> {
 /// A facet's membrane strain and DKT curvature at a point, in its own frame,
 /// with its plane-stress law and half thickness.
 struct FacetStrain {
-    axes: [[f64; 3]; 3],
-    membrane: [f64; 3],
-    curvature: [f64; 3],
+    strain: FacetKinematics,
     law: [[f64; 3]; 3],
     half: f64,
 }
@@ -138,20 +136,78 @@ impl FacetStrain {
         Self::at(mesh, axes, dofs, triangle, [1.0 / 3.0, 1.0 / 3.0])
     }
 
-    /// The strains at the facet's parametric point (ξ, η): both the OPT
-    /// membrane strain and the DKT curvature vary over the facet.
     fn at(
         mesh: &ShellMesh,
         axes: &[[[f64; 3]; 3]],
         dofs: &[f64],
         triangle: usize,
-        [xi, eta]: [f64; 2],
+        point: [f64; 2],
     ) -> Result<Self, FemError> {
-        // Ply stresses follow the laminate (KOF-435); one isotropic law
-        // through a laminate's thickness would be wrong.
+        // Ply stresses follow the laminate (`shell_ply_stresses`); one
+        // isotropic law through a laminate's thickness would be wrong.
         let material = mesh
             .material(triangle)
             .ok_or(FemError::LaminateStress { triangle })?;
+        let poisson = material.poisson();
+        Ok(Self {
+            strain: FacetKinematics::at(mesh, axes, dofs, triangle, point),
+            law: constitutive(material.young() / (1.0 - poisson * poisson), poisson),
+            half: 0.5 * mesh.thickness(triangle),
+        })
+    }
+
+    /// The stress on `surface`, rotated into global axes:
+    /// σ = sx·e1⊗e1 + sy·e2⊗e2 + txy·(e1⊗e2 + e2⊗e1).
+    fn global_tensor(&self, surface: ShellSurface) -> [f64; 6] {
+        let depth = match surface {
+            ShellSurface::Top => self.half,
+            ShellSurface::Middle => 0.0,
+            ShellSurface::Bottom => -self.half,
+        };
+        let [sx, sy, txy] = self.stress_at(depth);
+        let [e1, e2, _] = self.strain.axes;
+        let entry = |i: usize, j: usize| {
+            sx * e1[i] * e1[j] + sy * e2[i] * e2[j] + txy * (e1[i] * e2[j] + e2[i] * e1[j])
+        };
+        [
+            entry(0, 0),
+            entry(1, 1),
+            entry(2, 2),
+            entry(0, 1),
+            entry(1, 2),
+            entry(2, 0),
+        ]
+    }
+
+    /// The plane stress [σx, σy, τxy] at height `depth` along the facet
+    /// normal: `σ(z) = D·(ε_m + z·κ)`.
+    fn stress_at(&self, depth: f64) -> [f64; 3] {
+        let strain: [f64; 3] =
+            std::array::from_fn(|i| self.strain.membrane[i] + depth * self.strain.curvature[i]);
+        apply(&self.law, &strain)
+    }
+}
+
+/// A facet's membrane strain ε⁰ and DKT curvature κ at a point, in its own
+/// frame (e1, e2, normal), whatever its section: ε(z) = ε⁰ + z·κ with z
+/// along the normal.
+pub(crate) struct FacetKinematics {
+    pub axes: [[f64; 3]; 3],
+    pub membrane: [f64; 3],
+    pub curvature: [f64; 3],
+}
+
+impl FacetKinematics {
+    /// The strains at the facet's parametric point (ξ, η): both the OPT
+    /// membrane strain and the DKT curvature vary over the facet. `dofs` must
+    /// hold 6 per vertex ([`check_length`]).
+    pub(crate) fn at(
+        mesh: &ShellMesh,
+        axes: &[[[f64; 3]; 3]],
+        dofs: &[f64],
+        triangle: usize,
+        [xi, eta]: [f64; 2],
+    ) -> Self {
         let drilling_axes = &axes[triangle];
         let nodes = mesh.triangles()[triangle];
         let corners = mesh.corners(triangle);
@@ -183,45 +239,11 @@ impl FacetStrain {
             bending_dofs[3 * local + 1] = dot(e1, rotation);
             bending_dofs[3 * local + 2] = dot(e2, rotation);
         }
-        let poisson = material.poisson();
-        Ok(Self {
+        Self {
             axes: frame.axes,
             membrane: OptMembrane::new(&frame).strain(&membrane_dofs, [1.0 - xi - eta, xi, eta]),
             curvature: apply(&dkt_curvature_b(&frame, xi, eta), &bending_dofs),
-            law: constitutive(material.young() / (1.0 - poisson * poisson), poisson),
-            half: 0.5 * mesh.thickness(triangle),
-        })
-    }
-
-    /// The stress on `surface`, rotated into global axes:
-    /// σ = sx·e1⊗e1 + sy·e2⊗e2 + txy·(e1⊗e2 + e2⊗e1).
-    fn global_tensor(&self, surface: ShellSurface) -> [f64; 6] {
-        let depth = match surface {
-            ShellSurface::Top => self.half,
-            ShellSurface::Middle => 0.0,
-            ShellSurface::Bottom => -self.half,
-        };
-        let [sx, sy, txy] = self.stress_at(depth);
-        let [e1, e2, _] = self.axes;
-        let entry = |i: usize, j: usize| {
-            sx * e1[i] * e1[j] + sy * e2[i] * e2[j] + txy * (e1[i] * e2[j] + e2[i] * e1[j])
-        };
-        [
-            entry(0, 0),
-            entry(1, 1),
-            entry(2, 2),
-            entry(0, 1),
-            entry(1, 2),
-            entry(2, 0),
-        ]
-    }
-
-    /// The plane stress [σx, σy, τxy] at height `depth` along the facet
-    /// normal: `σ(z) = D·(ε_m + z·κ)`.
-    fn stress_at(&self, depth: f64) -> [f64; 3] {
-        let strain: [f64; 3] =
-            std::array::from_fn(|i| self.membrane[i] + depth * self.curvature[i]);
-        apply(&self.law, &strain)
+        }
     }
 }
 

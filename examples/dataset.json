@@ -1,6 +1,6 @@
 {
   "repo": "mkofler96/kofem-examples",
-  "revision": "d3cbef546cb12b381770a6153b9e7541e39ecc77",
+  "revision": "dd3c3b5678660b68915259a5858c409c4211a8d4",
   "files": {
     "README.md": {
       "size": 3626,
@@ -23,16 +23,16 @@
       "sha256": "c48dc2924b891829b540aa738522e7e005cace57fa2056934ec9a25f7dac8e8e"
     },
     "simulations/winkel/beam-arms/summary.json": {
-      "size": 700,
-      "sha256": "17d63a2745ec5fbc617d43c3f514e6019181bcf9925ae2470c7c2a807b81da15"
+      "size": 660,
+      "sha256": "6a28803ed7893c9be8b8e418145de017306ac412e66dd2681ca98eef667d35ba"
     },
     "simulations/winkel/beam-arms/winkel-beam-arms.model.step": {
       "size": 61433,
       "sha256": "ab2193d62e4ebe7a6780b971b960723882d8833a60fa24238b7f58a980210552"
     },
     "simulations/winkel/beam-arms/winkel-beam-arms.vtu": {
-      "size": 939905,
-      "sha256": "287cd3d68172737356c993d028acf92ca0a949a2b8dad57a2ebf53792e52fd87"
+      "size": 371956,
+      "sha256": "393df90f63ad34a62e4908d43b7700d5c71e6ad731fa28be832faee66bb4cb91"
     },
     "simulations/winkel/fillet-refinement/summary.json": {
       "size": 544,
