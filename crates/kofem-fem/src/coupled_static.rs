@@ -69,6 +69,7 @@ use crate::mesh::{cross, dot, sub, TetMesh};
 use crate::shell::{ShellMesh, SHELL_NODE_DOFS};
 use crate::sparse::CsrMatrix;
 use crate::static_solve::{extend_to_boundary_nodes, PreconditionerChoice, PreparedStatic};
+use crate::strong_components::{dense_inverse, solve_components, Combination};
 use crate::surface::BoundaryFaces;
 use crate::LevelInfo;
 
@@ -84,10 +85,13 @@ const NO_SLOT: u32 = u32::MAX;
 ///
 /// The reduction gives the node Wohlmuth's rotated basis: its block holds
 /// the displacement along n (held, and given by the equation) and along two
-/// tangents (free unknowns). A support on the node may act only along a
-/// coordinate axis orthogonal to n; it then holds that tangent. An active
-/// contact node is such a constraint ([`crate::contact`]), its offset the
-/// gap still open.
+/// tangents (free unknowns). A node may carry two or three constraints whose
+/// normals are independent (a contact node on two surfaces at an edge): its
+/// block then holds the span of the normals, given by the equations
+/// together, and one tangent or none. A support on the node may act only
+/// along a coordinate axis orthogonal to every normal; it then holds that
+/// tangent. An active contact node is such a constraint
+/// ([`crate::contact`]), its offset the gap still open.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NormalConstraint {
     pub node: usize,
@@ -95,6 +99,35 @@ pub struct NormalConstraint {
     pub masters: Vec<usize>,
     pub weights: Vec<f64>,
     pub offset: f64,
+}
+
+/// A linear combination of reduced unknowns plus an offset.
+#[derive(Debug, Clone)]
+struct Affine {
+    terms: BTreeMap<usize, f64>,
+    offset: f64,
+}
+
+impl Combination for Affine {
+    fn zero() -> Self {
+        Self {
+            terms: BTreeMap::new(),
+            offset: 0.0,
+        }
+    }
+
+    fn add_scaled(&mut self, factor: f64, other: &Self) {
+        for (&slot, &value) in &other.terms {
+            *self.terms.entry(slot).or_default() += factor * value;
+        }
+        self.offset += factor * other.offset;
+    }
+}
+
+/// `vector` scaled to unit length.
+fn unit(vector: [f64; 3]) -> [f64; 3] {
+    let length = dot(vector, vector).sqrt();
+    vector.map(|component| component / length)
 }
 
 /// One translation DOF of a node under a [`NormalConstraint`] in reduced
@@ -126,13 +159,26 @@ pub struct CoupledReduction {
     frames: BTreeMap<usize, Frame>,
 }
 
-/// Wohlmuth's rotated basis at a node under a normal constraint: the unit
-/// normal and two tangents, and for each tangent the coordinate axis it is,
-/// with its sign, where a support holds that axis.
-#[derive(Debug, Clone, Copy)]
+/// Wohlmuth's rotated basis at a node under normal constraints: an
+/// orthonormal basis whose first `held` axes span the constraints' normals
+/// and whose others are tangents, and for each tangent the coordinate axis
+/// it is, with its sign, where a support holds that axis.
+#[derive(Debug, Clone)]
 struct Frame {
     axes: [[f64; 3]; 3],
-    supported_tangents: [Option<(usize, f64)>; 2],
+    /// How many normal constraints the node carries (1 to 3): the first
+    /// `held` axes are held, and given by the constraints.
+    held: usize,
+    /// The constraints on the node, as indices into the constraints given,
+    /// in their order.
+    constraints: Vec<usize>,
+    /// The dual basis of the constraints' unit normals nₐ: the bₐ in their
+    /// span with n꜀ · bₐ = 1 for c = a and 0 otherwise, so
+    /// u = Σₐ bₐ (nₐ · u) + tangents.
+    duals: Vec<[f64; 3]>,
+    /// Per axis: the coordinate axis a support holds along it, and its sign;
+    /// `None` on the held axes.
+    supported: [Option<(usize, f64)>; 3],
 }
 
 /// What a support on a translation of a node under a normal constraint
@@ -214,9 +260,9 @@ impl CoupledReduction {
     }
 
     /// Reduced unknowns back on the full DOFs they stand for (6 per node):
-    /// an independent DOF's own value; on a node under a normal constraint,
-    /// its tangential components turned back into x, y, z (the normal one is
-    /// held); zero on a dependent DOF.
+    /// an independent DOF's own value; on a node under normal constraints,
+    /// its tangential components turned back into x, y, z (those along the
+    /// normals are held); zero on a dependent DOF.
     #[must_use]
     pub fn place(&self, reduced: &[f64]) -> Vec<f64> {
         let mut out = vec![0.0; self.slot_of.len()];
@@ -227,7 +273,7 @@ impl CoupledReduction {
         }
         for (&node, frame) in &self.frames {
             let first = DOFS_PER_NODE * node;
-            for tangent in 1..3 {
+            for tangent in frame.held..3 {
                 let value = reduced[self.slot_of[first + tangent] as usize];
                 for axis in 0..3 {
                     out[first + axis] += frame.axes[tangent][axis] * value;
@@ -793,9 +839,10 @@ fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemE
 ///
 /// # Errors
 /// As [`prepare_coupled_static`], plus a normal constraint on a node a
-/// coupling makes dependent, constrained twice, with a zero normal, or
-/// following a node that is constrained itself, and a support along a
-/// constrained node's normal ([`FemError::ConstraintOnCoupledDof`]).
+/// coupling makes dependent, with a zero normal, or on a node whose normals
+/// are not independent, constraints that follow each other round a cycle
+/// that leaves them undetermined, and a support along a constrained node's
+/// normal ([`FemError::ConstraintOnCoupledDof`]).
 #[allow(
     clippy::too_many_arguments,
     reason = "the coupled load case's parts plus the normal constraints"
@@ -1236,7 +1283,7 @@ impl CoupledReduction {
     /// quadratic mesh the couplings reach the edge nodes first (see the
     /// module notes).
     ///
-    /// Each node under a normal constraint keeps its translation block, in
+    /// Each node under normal constraints keeps its translation block, in
     /// the frame of [`frame_of`] (`supported` flags the full DOFs a support
     /// holds), and follows its masters through their own terms.
     fn new(
@@ -1317,79 +1364,106 @@ impl CoupledReduction {
         Ok((reduction, blocks))
     }
 
-    /// The rows of the translation DOFs of every node under a normal
-    /// constraint, in the reduced unknowns of its own frame and its masters'
-    /// terms:
+    /// The rows of the translation DOFs of every node under normal
+    /// constraints, in the reduced unknowns of its own frame and its masters'
+    /// terms. Each constraint gives its node's displacement along its normal,
+    /// yₐ = nₐ · u = Σₖ wₖ nₐ · uₖ + offset, and with the dual basis bₐ of the
+    /// node's normals
     ///
     /// ```text
-    /// u = t₁·u[t₁] + t₂·u[t₂] + n · (Σₖ wₖ n · u_k + offset).
+    /// u = Σₐ bₐ yₐ + Σₜ t · u[t]   (t the frame's tangents).
     /// ```
     ///
-    /// A master may be under a normal constraint itself (a second-order
-    /// contact node follows the corners of its slave edge, [`crate::mortar`]):
-    /// its row is then taken first and enters with its offset. Masters that
-    /// follow each other round a cycle are refused.
+    /// A master may be under normal constraints itself (a second-order
+    /// contact node follows the corners of its slave edge, [`crate::mortar`];
+    /// a contact node on two surfaces follows the other surface's slave
+    /// nodes): its yₐ enter the equation. Constraints that follow each other
+    /// round a cycle are solved together ([`crate::strong_components`]); a
+    /// cycle that leaves them undetermined is refused.
     fn normal_rows(
         &self,
         normal_constraints: &[NormalConstraint],
     ) -> Result<BTreeMap<usize, OffsetRow>, FemError> {
-        let fail = |reason: String| FemError::CouplingInput { reason };
-        let index_of: BTreeMap<usize, usize> = normal_constraints
-            .iter()
-            .enumerate()
-            .map(|(index, constraint)| (constraint.node, index))
-            .collect();
+        for constraint in normal_constraints {
+            self.check_constraint(constraint)?;
+        }
+        // Each equation yᵢ − Σ꜀ (wₖ nᵢ · b꜀) y꜀ = (terms of the masters under
+        // no constraint, and of the constrained masters' tangents) + offset.
+        let mut equations: Vec<Vec<(usize, f64)>> = Vec::with_capacity(normal_constraints.len());
+        let mut known: Vec<Affine> = Vec::with_capacity(normal_constraints.len());
+        for (index, constraint) in normal_constraints.iter().enumerate() {
+            let normal = unit(constraint.normal);
+            let mut row = vec![(index, 1.0)];
+            let mut terms: BTreeMap<usize, f64> = BTreeMap::new();
+            for (&master, &weight) in constraint.masters.iter().zip(&constraint.weights) {
+                let Some(frame) = self.frames.get(&master) else {
+                    for (axis, &component) in normal.iter().enumerate() {
+                        self.for_each_term(DOFS_PER_NODE * master + axis, |slot, value| {
+                            *terms.entry(slot).or_default() += weight * component * value;
+                        });
+                    }
+                    continue;
+                };
+                for tangent in frame.held..3 {
+                    let slot = self.slot_of[DOFS_PER_NODE * master + tangent] as usize;
+                    *terms.entry(slot).or_default() += weight * dot(normal, frame.axes[tangent]);
+                }
+                for (&followed, dual) in frame.constraints.iter().zip(&frame.duals) {
+                    row.push((followed, -weight * dot(normal, *dual)));
+                }
+            }
+            equations.push(row);
+            known.push(Affine {
+                terms,
+                offset: constraint.offset,
+            });
+        }
+        let along = solve_components(&equations, &known).map_err(|component| {
+            let nodes: Vec<usize> = component
+                .iter()
+                .map(|&index| normal_constraints[index].node)
+                .collect();
+            FemError::CouplingInput {
+                reason: format!(
+                    "the normal constraints of nodes {nodes:?} follow each other round a cycle \
+                     that leaves them undetermined — two of them hold the same motion"
+                ),
+            }
+        })?;
         let mut rows = BTreeMap::new();
-        // Depth-first over the masters under a constraint: each row after
-        // those it follows; `on_path` holds the constraints being resolved.
-        let mut done = vec![false; normal_constraints.len()];
-        let mut on_path = vec![false; normal_constraints.len()];
-        for start in 0..normal_constraints.len() {
-            let mut stack = vec![(start, false)];
-            while let Some((index, expanded)) = stack.pop() {
-                if done[index] {
-                    continue;
+        for (&node, frame) in &self.frames {
+            let first = DOFS_PER_NODE * node;
+            for axis in 0..3 {
+                let mut row = Affine::zero();
+                for (&index, dual) in frame.constraints.iter().zip(&frame.duals) {
+                    row.add_scaled(dual[axis], &along[index]);
                 }
-                if expanded {
-                    on_path[index] = false;
-                    done[index] = true;
-                    self.normal_row(&normal_constraints[index], &mut rows)?;
-                    continue;
+                for tangent in frame.held..3 {
+                    let slot = self.slot_of[first + tangent] as usize;
+                    *row.terms.entry(slot).or_default() += frame.axes[tangent][axis];
                 }
-                on_path[index] = true;
-                stack.push((index, true));
-                let constraint = &normal_constraints[index];
-                for &master in &constraint.masters {
-                    let Some(&followed) = index_of.get(&master) else {
-                        continue;
-                    };
-                    if on_path[followed] {
-                        return Err(fail(format!(
-                            "node {} follows node {master} along its normal, which follows it \
-                             back round a cycle of normal constraints",
-                            constraint.node
-                        )));
-                    }
-                    if !done[followed] {
-                        stack.push((followed, false));
-                    }
-                }
+                rows.insert(
+                    first + axis,
+                    OffsetRow {
+                        terms: row
+                            .terms
+                            .into_iter()
+                            .filter(|&(_, coefficient)| coefficient != 0.0)
+                            .collect(),
+                        offset: row.offset,
+                    },
+                );
             }
         }
         Ok(rows)
     }
 
-    /// The rows of one node under `constraint` into `rows`, which hold those
-    /// of every master under a normal constraint already.
-    fn normal_row(
-        &self,
-        constraint: &NormalConstraint,
-        rows: &mut BTreeMap<usize, OffsetRow>,
-    ) -> Result<(), FemError> {
+    /// Refuse a constraint whose weights do not match its masters, with a
+    /// non-finite weight or offset, or with a master that is the node itself
+    /// or outside the model.
+    fn check_constraint(&self, constraint: &NormalConstraint) -> Result<(), FemError> {
         let fail = |reason: String| FemError::CouplingInput { reason };
         let node = constraint.node;
-        let frame = self.frames[&node].axes;
-        let normal = frame[0];
         if constraint.masters.len() != constraint.weights.len() {
             return Err(fail(format!(
                 "the normal constraint of node {node} has {} masters but {} weights",
@@ -1404,10 +1478,7 @@ impl CoupledReduction {
                 "the normal constraint of node {node} has a non-finite weight or offset"
             )));
         }
-        // n · u_k in reduced unknowns, over every master k.
-        let mut along_normal: BTreeMap<usize, f64> = BTreeMap::new();
-        let mut offset = constraint.offset;
-        for (&master, &weight) in constraint.masters.iter().zip(&constraint.weights) {
+        for &master in &constraint.masters {
             if master == node {
                 return Err(fail(format!("node {node} follows itself along its normal")));
             }
@@ -1416,46 +1487,6 @@ impl CoupledReduction {
                     "node {node} follows node {master} along its normal, which is out of range"
                 )));
             }
-            for (axis, &component) in normal.iter().enumerate() {
-                let dof = DOFS_PER_NODE * master + axis;
-                if self.frames.contains_key(&master) {
-                    let row = rows.get(&dof).ok_or_else(|| {
-                        fail(format!(
-                            "node {node} follows node {master} along its normal before node \
-                             {master}'s own constraint is resolved (internal error)"
-                        ))
-                    })?;
-                    for &(slot, coefficient) in &row.terms {
-                        *along_normal.entry(slot).or_default() += weight * component * coefficient;
-                    }
-                    offset += weight * component * row.offset;
-                } else {
-                    self.for_each_term(dof, |slot, coefficient| {
-                        *along_normal.entry(slot).or_default() += weight * component * coefficient;
-                    });
-                }
-            }
-        }
-        let first = DOFS_PER_NODE * node;
-        let [_, tangent_slot, bitangent_slot] =
-            [0, 1, 2].map(|position| self.slot_of[first + position] as usize);
-        for axis in 0..3 {
-            let mut terms: BTreeMap<usize, f64> = BTreeMap::new();
-            for (&slot, &value) in &along_normal {
-                *terms.entry(slot).or_default() += normal[axis] * value;
-            }
-            *terms.entry(tangent_slot).or_default() += frame[1][axis];
-            *terms.entry(bitangent_slot).or_default() += frame[2][axis];
-            rows.insert(
-                first + axis,
-                OffsetRow {
-                    terms: terms
-                        .into_iter()
-                        .filter(|&(_, coefficient)| coefficient != 0.0)
-                        .collect(),
-                    offset: normal[axis] * offset,
-                },
-            );
         }
         Ok(())
     }
@@ -1471,10 +1502,10 @@ impl CoupledReduction {
             return FramedSupport::Unframed;
         }
         frame
-            .supported_tangents
+            .supported
             .iter()
-            .zip(1..)
-            .find_map(|(held, tangent)| match *held {
+            .enumerate()
+            .find_map(|(tangent, held)| match *held {
                 Some((held_axis, sign)) if held_axis == axis => Some(FramedSupport::Tangent {
                     slot: self.slot_of[DOFS_PER_NODE * node + tangent] as usize,
                     sign,
@@ -1485,26 +1516,27 @@ impl CoupledReduction {
     }
 }
 
-/// The frame (n, t₁, t₂) of each node under a normal constraint: n the unit
-/// normal; t₁ the first coordinate axis a support holds that is orthogonal to
-/// n, else the axis least aligned with n made orthogonal to it; t₂ = n × t₁,
-/// which is ±the second such axis where a support holds two (n is then the
-/// third axis). A support along an axis with a normal component gets no
-/// tangent: [`reduced_constraints`] refuses it.
+/// Normals of one node whose Gram–Schmidt remainder is below this fraction
+/// of a unit vector are not independent: round-off apart, one lies in the
+/// span of the others.
+const DEPENDENT_NORMALS: f64 = 1e-9;
+
+/// The frame of each node under normal constraints ([`frame_of`]).
 ///
 /// # Errors
-/// A node constrained twice, outside the mesh, with a zero or non-finite
-/// normal, or one a coupling makes dependent.
+/// A node outside the mesh, with a zero or non-finite normal, with more
+/// constraints than three or normals that are not independent, or one a
+/// coupling makes dependent.
 fn constraint_frames(
     constraints: &CouplingConstraints,
     normal_constraints: &[NormalConstraint],
     supported: &[bool],
 ) -> Result<BTreeMap<usize, Frame>, FemError> {
     let nodes = supported.len() / DOFS_PER_NODE;
-    let mut frames = BTreeMap::new();
-    for constraint in normal_constraints {
+    let fail = |reason: String| FemError::CouplingInput { reason };
+    let mut of_node: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (index, constraint) in normal_constraints.iter().enumerate() {
         let node = constraint.node;
-        let fail = |reason: String| FemError::CouplingInput { reason };
         if node >= nodes {
             return Err(fail(format!(
                 "node {node} of a normal constraint is out of range (the model has {nodes} nodes)"
@@ -1523,43 +1555,122 @@ fn constraint_frames(
                 constraint.normal
             )));
         }
-        let normal = constraint.normal.map(|component| component / length);
-        let axis_vector = |axis: usize| {
-            let mut vector = [0.0; 3];
-            vector[axis] = 1.0;
-            vector
-        };
-        let held: Vec<usize> = (0..3)
-            .filter(|&axis| supported[DOFS_PER_NODE * node + axis] && normal[axis] == 0.0)
-            .collect();
-        let tangent = if let Some(&axis) = held.first() {
-            axis_vector(axis)
-        } else {
-            let axis = (0..3)
-                .min_by(|&first, &second| normal[first].abs().total_cmp(&normal[second].abs()))
-                .unwrap_or(0);
-            let raw = axis_vector(axis);
-            let along = dot(raw, normal);
-            let projected = sub(raw, normal.map(|component| along * component));
-            let size = dot(projected, projected).sqrt();
-            projected.map(|component| component / size)
-        };
-        let bitangent = cross(normal, tangent);
-        let supported_tangents = [
-            held.first().map(|&axis| (axis, 1.0)),
-            held.get(1).map(|&axis| (axis, bitangent[axis].signum())),
-        ];
-        let frame = Frame {
-            axes: [normal, tangent, bitangent],
-            supported_tangents,
-        };
-        if frames.insert(node, frame).is_some() {
-            return Err(fail(format!(
-                "node {node} has two normal constraints — it can follow one surface only"
-            )));
-        }
+        of_node.entry(node).or_default().push(index);
     }
-    Ok(frames)
+    of_node
+        .into_iter()
+        .map(|(node, indices)| {
+            if indices.len() > 3 {
+                return Err(fail(format!(
+                    "node {node} has {} normal constraints — a node can follow at most three \
+                     independent normals",
+                    indices.len()
+                )));
+            }
+            let normals: Vec<[f64; 3]> = indices
+                .iter()
+                .map(|&index| unit(normal_constraints[index].normal))
+                .collect();
+            let held = &supported[DOFS_PER_NODE * node..DOFS_PER_NODE * node + 3];
+            let frame = frame_of(&normals, held, indices).ok_or_else(|| {
+                fail(format!(
+                    "node {node} has normal constraints along directions that are not \
+                     independent ({normals:?}) — it can follow one condition per direction"
+                ))
+            })?;
+            Ok((node, frame))
+        })
+        .collect()
+}
+
+/// The frame of a node under the constraints `constraints` with the unit
+/// `normals`, `supported` flagging the translations a support holds; `None`
+/// where the normals are not independent. With one normal n, (n, t₁, t₂):
+/// t₁ the first coordinate axis a support holds that is orthogonal to n,
+/// else the axis least aligned with n made orthogonal to it; t₂ = n × t₁,
+/// which is ±the second such axis where a support holds two (n is then the
+/// third axis). With two, the normals made orthonormal and their cross
+/// product, the tangent, which is the supported axis where a support holds
+/// one orthogonal to both normals; with three, the normals made orthonormal.
+/// A support along an axis with a normal component gets no tangent:
+/// [`reduced_constraints`] refuses it.
+fn frame_of(normals: &[[f64; 3]], supported: &[bool], constraints: Vec<usize>) -> Option<Frame> {
+    let axis_vector = |axis: usize| {
+        let mut vector = [0.0; 3];
+        vector[axis] = 1.0;
+        vector
+    };
+    let mut span: Vec<[f64; 3]> = Vec::new();
+    for normal in normals {
+        let mut rest = *normal;
+        for axis in &span {
+            let along = dot(rest, *axis);
+            rest = sub(rest, axis.map(|component| along * component));
+        }
+        let size = dot(rest, rest).sqrt();
+        if size <= DEPENDENT_NORMALS {
+            return None;
+        }
+        span.push(rest.map(|component| component / size));
+    }
+    let held: Vec<usize> = (0..3)
+        .filter(|&axis| supported[axis] && normals.iter().all(|normal| normal[axis] == 0.0))
+        .collect();
+    let mut supported_axes = [None; 3];
+    let axes = match span.as_slice() {
+        [normal] => {
+            let normal = *normal;
+            let tangent = if let Some(&axis) = held.first() {
+                axis_vector(axis)
+            } else {
+                let axis = (0..3)
+                    .min_by(|&first, &second| normal[first].abs().total_cmp(&normal[second].abs()))
+                    .unwrap_or(0);
+                let raw = axis_vector(axis);
+                let along = dot(raw, normal);
+                unit(sub(raw, normal.map(|component| along * component)))
+            };
+            let bitangent = cross(normal, tangent);
+            supported_axes[1] = held.first().map(|&axis| (axis, 1.0));
+            supported_axes[2] = held.get(1).map(|&axis| (axis, bitangent[axis].signum()));
+            [normal, tangent, bitangent]
+        }
+        [first, second] => {
+            let tangent = if let Some(&axis) = held.first() {
+                supported_axes[2] = Some((axis, 1.0));
+                axis_vector(axis)
+            } else {
+                cross(*first, *second)
+            };
+            [*first, *second, tangent]
+        }
+        [first, second, third] => [*first, *second, *third],
+        _ => return None,
+    };
+    // The dual basis bₐ = Σ꜀ (G⁻¹)ₐ꜀ n꜀ of the normals' Gram matrix G.
+    let gram: Vec<Vec<f64>> = normals
+        .iter()
+        .map(|first| normals.iter().map(|second| dot(*first, *second)).collect())
+        .collect();
+    let duals = dense_inverse(&gram)?
+        .iter()
+        .map(|row| {
+            let mut dual = [0.0; 3];
+            for (factor, normal) in row.iter().zip(normals) {
+                for axis in 0..3 {
+                    dual[axis] += factor * normal[axis];
+                }
+            }
+            dual
+        })
+        .collect();
+    Some(Frame {
+        axes,
+        held: span.len(),
+        constraints,
+        duals,
+        supported: supported_axes,
+    })
 }
 
 /// `f_r = Tᵀf`. A moment on a node without rotations has nowhere to act.
@@ -1679,10 +1790,12 @@ fn reduced_constraints(
             prescribed[slot] = Some(0.0);
         }
     }
-    // The normal component of a node under a normal constraint is its
-    // equation's.
-    for &node in reduction.frames.keys() {
-        prescribed[reduction.slot_of[DOFS_PER_NODE * node] as usize] = Some(0.0);
+    // The normal components of a node under normal constraints are their
+    // equations'.
+    for (&node, frame) in &reduction.frames {
+        for held in 0..frame.held {
+            prescribed[reduction.slot_of[DOFS_PER_NODE * node + held] as usize] = Some(0.0);
+        }
     }
     Ok(prescribed)
 }

@@ -17,6 +17,9 @@
 //! each block: uniaxial compression, with the upper block shifted down by
 //! the offset and the blocks sliding freely against each other as their
 //! Poisson expansions differ.
+//!
+//! A node may follow a node under a constraint itself, round a cycle too,
+//! and may carry two constraints with independent normals.
 
 #![allow(
     clippy::expect_used,
@@ -271,33 +274,159 @@ fn a_normal_constraint_may_follow_a_node_under_one() {
     chained[1].offset = 0.5 * second.offset;
     let through_chain = solution(&model, &chained).expect("a chain of normal constraints solves");
     let direct = solution(&model, &substituted).expect("the substituted rows solve");
-    let scale = direct
-        .iter()
-        .fold(0.0_f64, |most, value| most.max(value.abs()));
-    let worst = through_chain
-        .iter()
-        .zip(&direct)
-        .fold(0.0_f64, |most, (chain, plain)| {
-            most.max((chain - plain).abs())
-        });
+    let (worst, scale) = difference(&through_chain, &direct);
     assert!(
         worst <= 1e-10 * scale,
         "the chain differs by {worst:e} (scale {scale:e})"
     );
 }
 
+/// The largest difference between two solutions, and the larger's scale.
+fn difference(first: &[f64], second: &[f64]) -> (f64, f64) {
+    let scale = second
+        .iter()
+        .fold(0.0_f64, |most, value| most.max(value.abs()));
+    let worst = first
+        .iter()
+        .zip(second)
+        .fold(0.0_f64, |most, (one, other)| most.max((one - other).abs()));
+    (worst, scale)
+}
+
 #[test]
-fn normal_constraints_that_follow_each_other_in_a_cycle_are_refused() {
+fn normal_constraints_that_follow_each_other_in_a_cycle_are_solved_together() {
+    // A contact node on two surfaces follows the other surface's slave
+    // nodes, which follow it back (KOF-591). Nodes A and B along one normal,
+    // each following half its own masters, half the other and half the
+    // offset: together, yA = ⅔ FA + ⅓ FB + offset and yB = ⅓ FA + ⅔ FB +
+    // offset (F the masters' sums), the substituted rows.
+    let model = blocks(Shape::Hex, Shape::Tet);
+    let plain = rows(&model, OFFSET);
+    let [first, second] = [&plain[0], &plain[1]];
+    assert_eq!(first.normal, second.normal);
+    let scaled = |weights: &[f64], factor: f64| {
+        weights
+            .iter()
+            .map(|weight| factor * weight)
+            .collect::<Vec<_>>()
+    };
+    let mut cycle = plain.clone();
+    for (index, other) in [(0, second.node), (1, first.node)] {
+        let constraint = &mut cycle[index];
+        constraint.weights = scaled(&constraint.weights, 0.5);
+        constraint.masters.push(other);
+        constraint.weights.push(0.5);
+        constraint.offset = 0.5 * OFFSET;
+    }
+    let mut substituted = plain.clone();
+    for (index, own, other) in [(0, first, second), (1, second, first)] {
+        let constraint = &mut substituted[index];
+        constraint.masters = own.masters.clone();
+        constraint.masters.extend(&other.masters);
+        constraint.weights = scaled(&own.weights, 2.0 / 3.0);
+        constraint.weights.extend(scaled(&other.weights, 1.0 / 3.0));
+    }
+    let together = solution(&model, &cycle).expect("a cycle of normal constraints solves");
+    let direct = solution(&model, &substituted).expect("the substituted rows solve");
+    let (worst, scale) = difference(&together, &direct);
+    assert!(
+        worst <= 1e-10 * scale,
+        "the cycle differs by {worst:e} (scale {scale:e})"
+    );
+}
+
+#[test]
+fn normal_constraints_that_hold_one_motion_round_a_cycle_are_refused() {
+    // A follows B and B follows A, fully: the two hold one motion and leave
+    // the pair's common motion undetermined.
     let model = blocks(Shape::Hex, Shape::Hex);
     let mut constraints = rows(&model, OFFSET);
     let [first, second] = [constraints[0].node, constraints[1].node];
-    constraints[0].masters.push(second);
-    constraints[0].weights.push(0.0);
-    constraints[1].masters.push(first);
-    constraints[1].weights.push(0.0);
+    constraints[0].masters = vec![second];
+    constraints[0].weights = vec![1.0];
+    constraints[1].masters = vec![first];
+    constraints[1].weights = vec![1.0];
     let result = solution(&model, &constraints);
     assert!(
         matches!(&result, Err(FemError::CouplingInput { reason }) if reason.contains("cycle")),
+        "got {result:?}"
+    );
+}
+
+/// The displacement along `normal` (unit) of node `node`, from 6 per node.
+fn along(solution: &[f64], node: usize, normal: [f64; 3]) -> f64 {
+    (0..3)
+        .map(|axis| normal[axis] * solution[6 * node + axis])
+        .sum()
+}
+
+#[test]
+fn a_node_may_follow_two_independent_normals() {
+    // A contact node on two surfaces at an edge holds a condition on each
+    // (KOF-591). A bottom node of the upper block inside the square follows
+    // the lower block along z and, along a normal 45° from it, stays at a
+    // fixed displacement: both hold, and it is free along the third
+    // direction.
+    let model = blocks(Shape::Hex, Shape::Tet);
+    let mut constraints = rows(&model, OFFSET);
+    let inner = constraints
+        .iter()
+        .position(|constraint| {
+            let [along_x, along_y, _] = model.vertices[constraint.node];
+            along_x > 0.1 && along_x < 0.9 && along_y > 0.1 && along_y < 0.9
+        })
+        .expect("a bottom node of the upper block inside the square");
+    let first = constraints[inner].clone();
+    let slanted = [
+        std::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        std::f64::consts::FRAC_1_SQRT_2,
+    ];
+    let fixed = -3e-4;
+    constraints.push(NormalConstraint {
+        node: first.node,
+        normal: slanted,
+        masters: Vec::new(),
+        weights: Vec::new(),
+        offset: fixed,
+    });
+    let solved = solution(&model, &constraints).expect("two normals on one node solve");
+    let length = first
+        .normal
+        .iter()
+        .map(|value| value * value)
+        .sum::<f64>()
+        .sqrt();
+    let normal = first.normal.map(|component| component / length);
+    let followed: f64 = first
+        .masters
+        .iter()
+        .zip(&first.weights)
+        .map(|(&master, weight)| weight * along(&solved, master, normal))
+        .sum();
+    let scale = fixed.abs();
+    let own = along(&solved, first.node, normal);
+    assert!(
+        (own - followed - OFFSET).abs() <= 1e-10 * scale,
+        "along the first normal {own:e}, its masters {followed:e} + {OFFSET:e}"
+    );
+    let slant = along(&solved, first.node, slanted);
+    assert!(
+        (slant - fixed).abs() <= 1e-10 * scale,
+        "along the second normal {slant:e}, held at {fixed:e}"
+    );
+}
+
+#[test]
+fn normal_constraints_along_one_direction_on_one_node_are_refused() {
+    let model = blocks(Shape::Hex, Shape::Hex);
+    let mut constraints = rows(&model, OFFSET);
+    let mut twice = constraints[5].clone();
+    twice.normal = twice.normal.map(|component| 2.0 * component);
+    constraints.push(twice);
+    let result = solution(&model, &constraints);
+    assert!(
+        matches!(&result, Err(FemError::CouplingInput { reason }) if reason.contains("not independent")),
         "got {result:?}"
     );
 }
