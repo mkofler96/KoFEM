@@ -5,6 +5,7 @@
 // checks is in examples/validation/README.md (`contact-hooks.test.mjs`).
 
 import { describe, expect, test } from "bun:test";
+import { contactSummaryOf } from "../../src/lib/contact.ts";
 import { buildFromRecipe } from "../../../examples/validation/lib/pipeline.mjs";
 import { buildAnalysisFile } from "../../../examples/validation/lib/app-model.mjs";
 import {
@@ -143,6 +144,32 @@ describe("hanger hook", () => {
       expect(Math.abs(clamp.force[k] + applied[k]) / HANGER_LOAD).toBeLessThan(
         BALANCE,
       );
+  });
+
+  test("hanging load: each contact carries its share, and they add up", async () => {
+    const solved = await build();
+    const { contact } = solved.result;
+    const [floor, front, back] = HANGER_CONTACTS.map(({ name }) =>
+      contactSummaryOf(
+        solved.contactGroups.findIndex((g) => g.name === name),
+        contact,
+      ),
+    );
+    // The slot floor is the only contact whose normal is vertical, so it
+    // carries the whole hanging load; the two wall contacts form the couple
+    // of the offset load and, with no load along X, cancel.
+    expect(Math.abs(floor.force - HANGER_LOAD) / HANGER_LOAD).toBeLessThan(
+      BALANCE,
+    );
+    expect(Math.abs(front.force - back.force) / HANGER_LOAD).toBeLessThan(
+      BALANCE,
+    );
+    // Each node counts in one contact (KOF-592), so the three are the total
+    // force's own per-node sum in another order: equal to round-off.
+    expect(
+      Math.abs(floor.force + front.force + back.force - contact.force) /
+        contact.force,
+    ).toBeLessThan(1e-12);
   });
 
   test("hanging load: no node penetrates the surface it faces", async () => {
