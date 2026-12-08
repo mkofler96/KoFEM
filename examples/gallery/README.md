@@ -163,6 +163,11 @@ ready to run. The run converges 199.5 → 51.7 N·mm in 93 iterations, about
 machine. The page fails to build when a regenerated record no longer matches
 the measured run.
 
+The C++ optimizer's results were computed on the earlier 5 mm mesh. They are
+kept with that model, `mbb-beam-topopt-oracle` in
+`examples/validation/oracle-models.mjs`, which the oracle checks and nothing
+publishes; the page's example has no C++ result.
+
 The design does not come to rest. Once the truss has formed, the nearly void
 elements beside its members rise together by the move limit and fall back,
 about every 20 iterations, and the run meets its tolerance in a quiet stretch
