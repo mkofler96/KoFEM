@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Contact (KOF-485) is solved on the all-solid path with linear elements: a
-// shell, coupled or auto-shell model, element order 2, and a topology
+// Contact (KOF-485) is solved on the all-solid path, with linear or quadratic
+// elements (KOF-505): a shell, coupled or auto-shell model and a topology
 // optimization refuse a contact by name rather than solve without it.
 
 import { expect, test } from "bun:test";
@@ -14,6 +14,7 @@ import type {
 } from "../../src/workers/solverTypes";
 import type { ContactDefinition } from "../../src/lib/contact";
 import { routeSolve, routeTopOpt } from "../../src/lib/solve/route";
+import { ModelRefusal } from "../../src/lib/solve/refusals";
 
 const nodes: Node[] = [
   { id: 1, x: 0, y: 0, z: 0 },
@@ -85,6 +86,25 @@ test("a model with a coupling refuses a contact", () => {
   expect(() => routeSolve(model)).toThrow(/contact "Contact1".*solid/i);
 });
 
+// The refusal says what refuses the model, not only in words: the thin-wall
+// warning tells a remedy's own refusal from the model's by its kind.
+test("the refusal of a contact on the shell path is a contact refusal", () => {
+  const model: VolumeSolveModel = {
+    ...base,
+    properties: [
+      { id: 1, materialId: 1, discretization: "shell", thickness: 1 },
+    ],
+  };
+  let caught: unknown = null;
+  try {
+    routeSolve(model);
+  } catch (err) {
+    caught = err;
+  }
+  expect(caught).toBeInstanceOf(ModelRefusal);
+  expect((caught as ModelRefusal).kind).toBe("contact");
+});
+
 test("a body solved as a shell refuses a contact", () => {
   const model: VolumeSolveModel = {
     ...base,
@@ -95,10 +115,9 @@ test("a body solved as a shell refuses a contact", () => {
   expect(() => routeSolve(model)).toThrow(/contact "Contact1".*solid/i);
 });
 
-test("quadratic elements refuse a contact", () => {
-  expect(() => routeSolve({ ...base, elementOrder: 2 })).toThrow(
-    /contact "Contact1".*linear/i,
-  );
+// Dual mortar contact on second-order faces (KOF-505).
+test("quadratic elements solve a contact on the solid path", () => {
+  expect(routeSolve({ ...base, elementOrder: 2 })).toEqual({ path: "solid" });
 });
 
 test("a topology optimization refuses a contact", () => {

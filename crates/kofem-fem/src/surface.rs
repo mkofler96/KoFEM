@@ -180,11 +180,23 @@ impl BoundaryFaces {
 
     /// The boundary faces whose corners all lie on a surface (`on` says
     /// which vertices do), as mortar faces with the centroid of the element
-    /// each bounds.
+    /// each bounds; on a quadratic mesh with their second-order nodes (a
+    /// 6-node triangle, a 9-node quadrilateral).
     #[must_use]
     pub fn mortar_faces(&self, mesh: &TetMesh, on: impl Fn(u32) -> bool) -> Vec<MortarFace> {
         let points = mesh.vertices();
         let point = |vertex: u32| points[vertex as usize];
+        let quadratic = mesh.order() == ElementOrder::Quadratic;
+        let node_points = mesh.node_coordinates();
+        let second_order = |nodes: &[u32]| -> (Vec<usize>, Vec<[f64; 3]>) {
+            if !quadratic {
+                return (Vec::new(), Vec::new());
+            }
+            nodes
+                .iter()
+                .map(|&node| (node as usize, node_points[node as usize]))
+                .unzip()
+        };
         let mut faces = Vec::new();
         for face in &self.triangles {
             if !face.corners.iter().all(|&corner| on(corner)) {
@@ -203,20 +215,28 @@ impl BoundaryFaces {
                     .sum::<f64>()
                     / 4.0
             });
+            // `loaded` holds the edge nodes as (0, 1), (1, 2), (0, 2): edge
+            // i from corner i to corner i + 1.
+            let (second_order, second_order_points) = second_order(&face.loaded);
             faces.push(MortarFace {
                 nodes: face.corners.iter().map(|&corner| corner as usize).collect(),
                 points: face.corners.iter().map(|&corner| point(corner)).collect(),
                 element_centroid,
+                second_order,
+                second_order_points,
             });
         }
         for face in &self.quads {
             if !face.corners.iter().all(|&corner| on(corner)) {
                 continue;
             }
+            let (second_order, second_order_points) = second_order(&face.nodes[4..]);
             faces.push(MortarFace {
                 nodes: face.corners.iter().map(|&corner| corner as usize).collect(),
                 points: face.corners.iter().map(|&corner| point(corner)).collect(),
                 element_centroid: face.inside,
+                second_order,
+                second_order_points,
             });
         }
         faces

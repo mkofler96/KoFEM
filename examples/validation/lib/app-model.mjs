@@ -386,9 +386,12 @@ export function buildMeshStats(build) {
       `mesh stats: a recipe build is all tetrahedra, all shell facets, shell facets or beams with tetrahedra, or all 2D triangles, got ${[...types].join(", ")}`,
     );
   if (mixed) {
-    // Shells or beams joined to linear tetrahedra (the coupled solve is
-    // linear): a node of a shell facet or a beam carries six DOFs, any other
-    // three.
+    // Shells or beams joined to tetrahedra, linear beside shells, linear or
+    // quadratic beside beams: a node of a shell facet or a beam carries six
+    // DOFs, any other three, and a quadratic tetrahedron adds a node on
+    // every edge.
+    const tets = build.elements.filter((e) => e.type === "CTETRA");
+    const edgeNodes = order === 2 ? edgeCount(tets, 4) : 0;
     const sixDofNodes = new Set(
       build.elements
         .filter((e) => sixDof.includes(e.type))
@@ -397,7 +400,7 @@ export function buildMeshStats(build) {
     const count = (type) =>
       build.elements.filter((e) => e.type === type).length;
     return {
-      order: 1,
+      order,
       elementType: ["CTETRA", ...sixDof].join("+"),
       elements: build.elements.length,
       tetrahedra: count("CTETRA"),
@@ -405,8 +408,8 @@ export function buildMeshStats(build) {
         sixDof.map((type) => [SIX_DOF_ELEMENTS[type], count(type)]),
       ),
       vertices: build.nodes.length,
-      nodes: build.nodes.length,
-      dofs: 3 * build.nodes.length + 3 * sixDofNodes.size,
+      nodes: build.nodes.length + edgeNodes,
+      dofs: 3 * (build.nodes.length + edgeNodes) + 3 * sixDofNodes.size,
       maxElementSize,
       minElementSize,
     };

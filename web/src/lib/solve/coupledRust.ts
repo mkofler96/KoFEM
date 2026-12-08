@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Mixed solid + shell static solve through the Rust finite-element module
-// (crates/kofem-wasm MixedModel, KOF-308): linear tets and Kirchhoff shell
-// facets over one node pool, joined by the coupling set the shell idealisation
-// and the user's surface-to-point couplings produce. It reads the arguments
-// { mesh, coupling, bcs, matJson } built by buildCoupledEngineInputs or
-// prepareAutoCoupledSolve. The tests compare its results with the stored
-// results of the same arguments (web/tests/fixtures/engine-solves,
-// coupled-rust.test.mjs).
+// (crates/kofem-wasm MixedModel, KOF-308): tets and Kirchhoff shell facets or
+// beams over one node pool, joined by the coupling set the shell idealisation,
+// the beam joints and the user's surface-to-point couplings produce. It reads
+// the arguments { mesh, coupling, bcs, matJson, elementOrder } built by
+// buildCoupledEngineInputs or prepareAutoCoupledSolve. The tests compare its
+// results with the stored results of the same arguments
+// (web/tests/fixtures/engine-solves, coupled-rust.test.mjs).
 //
 // Arguments:
 //   mesh      { vertices, tets, triangles, thicknesses?, attributes?,
@@ -22,8 +22,10 @@
 //               load_vals } — DOF = 6·pool node + component (u, v, w, θx, θy, θz)
 //   matJson   { solid, shell }: each one { young_modulus, poisson_ratio }
 //             or an ARRAY of them selected by the matching attributes
+//   elementOrder  1 (linear) or 2 (quadratic tets, KOF-553; see MixedOrder)
 
 import type { ElementStress } from "../stressFields.js";
+import type { SurfaceLoad } from "../../workers/solverTypes.js";
 import type { BeamArrays } from "./beams.js";
 import type { Couplings, MixedModel } from "../../wasm/fem/kofem_wasm.js";
 import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
@@ -34,8 +36,8 @@ import {
   type ReactionSummary,
   type SupportOwners,
 } from "./reactions.js";
-import { MIXED_MODEL_ORDER } from "./refusals.js";
 import { release } from "./rustFailure.js";
+import { surfaceLoadValues } from "./surfaceLoadValues.js";
 
 // The stopping rule: ‖f − K·u‖ / ‖f‖ below 1e-10, as for the pure-shell solve
 // (shellRust.ts).
@@ -56,7 +58,20 @@ export interface MixedFemModule {
   Couplings: typeof Couplings;
 }
 
-export interface CoupledEngineArgs {
+// The tetrahedra's order. At order 2 Rust adds one node per tet edge and
+// brings it along with the supports and couplings, which name vertices; the
+// forces are then `pointLoads` and the `poolSurfaceLoads` Rust integrates over
+// the 6-node faces, in place of `bcs`' loads, which lump surface loads onto
+// the corners.
+export type MixedOrder =
+  | { elementOrder: 1 }
+  | {
+      elementOrder: 2;
+      pointLoads: Pick<EngineCoupledBcs, "load_dofs" | "load_vals">;
+      poolSurfaceLoads: SurfaceLoad[];
+    };
+
+export type CoupledEngineArgs = MixedOrder & {
   mesh: {
     vertices: Float64Array;
     tets: Int32Array;
@@ -69,7 +84,7 @@ export interface CoupledEngineArgs {
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
   matJson: string;
-}
+};
 
 export interface CoupledSolveResult {
   // Three translations per pool node.
@@ -170,16 +185,21 @@ function requireIndices(
 }
 
 // The supports and loads as the Rust solve takes them: one list of
-// prescribed DOFs (fixed ones at zero) and a dense force vector.
-function readBcs(bcs: EngineCoupledBcs, dofCount: number) {
+// prescribed DOFs (fixed ones at zero) and a dense force vector of `dofCount`
+// entries, from `loads` (at order 2 the point loads alone).
+function readBcs(
+  bcs: EngineCoupledBcs,
+  loads: Pick<EngineCoupledBcs, "load_dofs" | "load_vals">,
+  dofCount: number,
+) {
   if (bcs.prescribed_dofs.length !== bcs.prescribed_vals.length)
     throw new Error(
       `coupled: ${bcs.prescribed_dofs.length} bcs.prescribed_dofs but ` +
         `${bcs.prescribed_vals.length} bcs.prescribed_vals — one value per prescribed DOF`,
     );
-  if (bcs.load_dofs.length !== bcs.load_vals.length)
+  if (loads.load_dofs.length !== loads.load_vals.length)
     throw new Error(
-      `coupled: ${bcs.load_dofs.length} bcs.load_dofs but ${bcs.load_vals.length} bcs.load_vals`,
+      `coupled: ${loads.load_dofs.length} load DOFs but ${loads.load_vals.length} load values`,
     );
   const fixedDofs = requireIndices(
     Int32Array.from([...bcs.fixed_dofs, ...bcs.prescribed_dofs]),
@@ -191,17 +211,43 @@ function readBcs(bcs: EngineCoupledBcs, dofCount: number) {
     ...bcs.prescribed_vals,
   ]);
   const forces = new Float64Array(dofCount);
-  bcs.load_dofs.forEach((dof, index) => {
+  loads.load_dofs.forEach((dof, index) => {
     if (dof < 0 || dof >= dofCount)
       throw new Error(
         `coupled: load DOF ${dof} is out of range [0, ${dofCount})`,
       );
     forces[dof] += requireNumber(
-      bcs.load_vals[index],
+      loads.load_vals[index],
       `coupled: load value ${index}`,
     );
   });
   return { fixedDofs, fixedValues, forces };
+}
+
+// One surface load on solid faces, integrated by Rust over the faces of the
+// quadratic tets into `forces` (6 per node).
+function addSolidSurfaceLoad(
+  model: MixedModel,
+  forces: Float64Array,
+  surfaceLoad: SurfaceLoad,
+  index: number,
+): void {
+  const triangles: number[] = [];
+  surfaceLoad.faces.forEach((face, faceIndex) => {
+    if (face.length !== 3)
+      throw new Error(
+        `coupled: surface load ${index}, face ${faceIndex} has ${face.length} nodes — ` +
+          "a load on quadratic tetrahedra acts on their triangular faces",
+      );
+    triangles.push(...face);
+  });
+  model.addSurfaceLoad(
+    forces,
+    index,
+    Uint32Array.from(triangles),
+    surfaceLoad.type,
+    surfaceLoadValues(surfaceLoad, index),
+  );
 }
 
 // A mixed model read from the arguments, not yet assembled, with its couplings,
@@ -278,7 +324,7 @@ export function createMixedModel(
     mesh.thicknesses === undefined ? new Float64Array(0) : mesh.thicknesses,
     triangleCount > 0 ? shell.materialOf : new Uint32Array(0),
     shell.pairs,
-    MIXED_MODEL_ORDER,
+    args.elementOrder,
   );
   try {
     const { beams } = mesh;
@@ -295,7 +341,15 @@ export function createMixedModel(
         beams.materialOf,
         beams.materials,
       );
-    const { fixedDofs, fixedValues, forces } = readBcs(bcs, model.dofCount);
+    const { fixedDofs, fixedValues, forces } = readBcs(
+      bcs,
+      args.elementOrder === 1 ? bcs : args.pointLoads,
+      model.dofCount,
+    );
+    if (args.elementOrder === 2)
+      args.poolSurfaceLoads.forEach((surfaceLoad, index) =>
+        addSolidSurfaceLoad(model, forces, surfaceLoad, index),
+      );
     const couplings = new fem.Couplings(
       requireIndices(coupling.ref, "coupling.ref", nodeCount),
       requireIndices(
@@ -346,7 +400,7 @@ export async function solveCoupledInRust(
     const started = performance.now();
     const nonzeros = model.assemble();
     log(
-      `[coupled] Rust solve: ${nodeCount} nodes, ${tetCount} tets ` +
+      `[coupled] Rust solve: ${nodeCount} nodes, ${tetCount} tets (order ${args.elementOrder}) ` +
         `(${solid.count} material${solid.count === 1 ? "" : "s"}), ${triangleCount} shell facets, ` +
         (mesh.beams === undefined
           ? ""
@@ -385,9 +439,17 @@ export async function solveCoupledInRust(
       const solution = run.finish();
       try {
         const dofs = solution.displacements;
+        // One triple per node: the pool vertices, then on a quadratic mesh
+        // its edge nodes, which no caller names.
         const result = {
-          displacements: Float64Array.from(model.translations(dofs)),
-          rotations: Float64Array.from(model.rotations(dofs)),
+          displacements: Float64Array.from(model.translations(dofs)).slice(
+            0,
+            3 * nodeCount,
+          ),
+          rotations: Float64Array.from(model.rotations(dofs)).slice(
+            0,
+            3 * nodeCount,
+          ),
           von_mises_tets: Float64Array.from(model.vonMisesTets(dofs)),
           von_mises_tris: Float64Array.from(model.vonMisesTris(dofs)),
           stress_tets: model.stressTensorsTets(dofs),

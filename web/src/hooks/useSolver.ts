@@ -26,6 +26,7 @@ import type { ReactionSummary } from "../lib/solve/reactions";
 import type { ContactResult } from "../lib/contact";
 import { routeOrRefusal } from "../lib/solve/route";
 import {
+  thinWallRemedies,
   thinWallWarnings,
   type ThinWallCheck,
   type ThinWallFinding,
@@ -310,7 +311,15 @@ export function useSolver() {
     planeMesh,
   ]);
 
-  const hasContact = contactGroups.length > 0;
+  // The thin-wall warnings name only the remedies the model's routing takes.
+  const thinWallNotes = useMemo(() => {
+    if (panelModel === null || panelModel.kind !== "volume") return [];
+    const bodies =
+      thinWalls.status === "done"
+        ? thinWalls.findings.map((finding) => finding.bodyId)
+        : [];
+    return thinWallWarnings(thinWalls, thinWallRemedies(panelModel, bodies));
+  }, [panelModel, thinWalls]);
 
   // Linear elements lock on a nearly incompressible material (KOF-400).
   const incompressible = useMemo(
@@ -346,7 +355,7 @@ export function useSolver() {
             elementOrder,
             largeDeformation: largeDeformationRun,
             warnings: [
-              ...thinWallWarnings(thinWalls, hasContact),
+              ...thinWallNotes,
               ...incompressible.map(incompressibleMessage),
             ],
             materials,
@@ -485,9 +494,7 @@ export function useSolver() {
             ? text.temperatureDrives
             : text.nothingDrives,
     ],
-    ...thinWallWarnings(thinWalls, hasContact).map(
-      (warning): [boolean, string] => [false, warning],
-    ),
+    ...thinWallNotes.map((warning): [boolean, string] => [false, warning]),
     ...incompressible.map((f): [boolean, string] => [
       false,
       incompressibleMessage(f),

@@ -86,7 +86,7 @@ export default {
     const offHand = (1 - refined.displacement / row.handCheck.value) * 100;
     const beams = byId(row, "beam-arms");
     const beamShift = (beams.displacement / refined.displacement - 1) * 100;
-    const beamShortfall = (1 - beams.peakVonMises / refined.peakVonMises) * 100;
+    const beamPeakShift = (beams.peakVonMises / refined.peakVonMises - 1) * 100;
     return `
         <p>Both meshes agree on the displacement, within
         ${offHand.toFixed(0)}&nbsp;% of beam theory: stiffness is a global
@@ -100,15 +100,18 @@ export default {
         spilling into the arms. To resolve one small radius, refine its face.
         A peak stress is only a result once a finer mesh no longer moves
         it.</p>
-        <p>With the arms as beams, the top moves within
-        ${Math.abs(beamShift).toFixed(2)}&nbsp;% of the fillet-refined
-        bracket, with ${(refined.dofs / beams.dofs).toFixed(0)} times fewer
-        unknowns. The app joins beams to linear tetrahedra, which need more
-        elements than quadratic ones for the same corner: the element counts
-        are alike, and the fillet's peak reads
-        ${beamShortfall.toFixed(0)}&nbsp;% low. The peak stays in the solid
-        corner, where it belongs: a beam's stress comes from its section
-        forces and cannot show a concentration at a joint.</p>`;
+        <p>With the arms as beams and the corner as quadratic tetrahedra,
+        the top moves within ${Math.abs(beamShift).toFixed(2)}&nbsp;% of the
+        fillet-refined bracket with
+        ${(refined.elements / beams.elements).toFixed(1)} times fewer
+        elements (${beams.elements.toLocaleString("en-US")} against
+        ${refined.elements.toLocaleString("en-US")}), and the fillet's peak
+        reads ${beams.peakVonMises.toFixed(1)}&nbsp;MPa against
+        ${refined.peakVonMises.toFixed(1)}&nbsp;MPa
+        (${beamPeakShift >= 0 ? "+" : "−"}${Math.abs(beamPeakShift).toFixed(1)}&nbsp;%).
+        The peak stays in the solid corner, where it belongs: a beam's stress
+        comes from its section forces and cannot show a concentration at a
+        joint.</p>`;
   },
   references: [
     "W. D. Pilkey, D. F. Pilkey, <cite>Peterson's Stress Concentration Factors</cite>, 3rd ed., Wiley, 2008.",

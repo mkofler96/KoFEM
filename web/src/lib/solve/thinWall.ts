@@ -10,7 +10,14 @@
 import { detectCurvedWalls, detectPlanarWalls } from "../shellize.js";
 import { buildVertexIndexer } from "../solveMeshPacking.js";
 import { buildShellizeMesh } from "./autoShell.js";
-import type { Element, Node, Property } from "../../workers/solverTypes.js";
+import type {
+  Element,
+  Node,
+  Property,
+  VolumeSolveModel,
+} from "../../workers/solverTypes.js";
+import { routeSolve } from "./route.js";
+import { ModelRefusal, type RefusalKind } from "./refusals.js";
 import { tr } from "../../i18n/useLocale.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
 
@@ -134,14 +141,63 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
   return findings;
 }
 
-// A model with contact takes neither of the usual remedies, quadratic
-// elements or a shell, so its warning names the one it can use.
+// The remedies for a thin wall that the model's routing takes: quadratic
+// elements for the whole model, a shell per body. A remedy is refused when
+// routing the model with it brings a refusal of another kind than the model
+// already has; one the model already has is no reason against the remedy.
+export interface ThinWallRemedies {
+  quadratic: boolean;
+  shellBodies: ReadonlySet<number>;
+}
+
+function refusalKind(model: VolumeSolveModel): RefusalKind | null {
+  try {
+    routeSolve(model);
+    return null;
+  } catch (err) {
+    if (!(err instanceof ModelRefusal)) throw err;
+    return err.kind;
+  }
+}
+
+export function thinWallRemedies(
+  model: VolumeSolveModel,
+  bodyIds: readonly number[],
+): ThinWallRemedies {
+  const current = refusalKind(model);
+  const takes = (changed: VolumeSolveModel) => {
+    const kind = refusalKind(changed);
+    return kind === null || kind === current;
+  };
+  const shellBodies = new Set(
+    bodyIds.filter((bodyId) =>
+      takes({
+        ...model,
+        properties: model.properties.map((property) =>
+          property.id === bodyId
+            ? { ...property, discretization: "shell" as const }
+            : property,
+        ),
+      }),
+    ),
+  );
+  return { quadratic: takes({ ...model, elementOrder: 2 }), shellBodies };
+}
+
 export function thinWallMessage(
   finding: ThinWallFinding,
-  hasContact: boolean,
+  remedies: ThinWallRemedies,
 ): string {
   const text = tr(refusalMessages);
-  return (hasContact ? text.thinWallContact : text.thinWall)(
+  const shell = remedies.shellBodies.has(finding.bodyId);
+  const message = remedies.quadratic
+    ? shell
+      ? text.thinWall
+      : text.thinWallQuadratic
+    : shell
+      ? text.thinWallShell
+      : text.thinWallRefine;
+  return message(
     finding.bodyId,
     finding.elementsThrough.toFixed(1),
     finding.thickness.toFixed(1),
@@ -152,13 +208,15 @@ export function thinWallMessage(
 // says the walls went unchecked and how to stay safe without the check.
 export function thinWallWarnings(
   check: ThinWallCheck,
-  hasContact: boolean,
+  remedies: ThinWallRemedies,
 ): string[] {
   if (check.status === "failed") {
     const text = tr(refusalMessages);
     return [
-      hasContact ? text.thinWallCheckFailedContact : text.thinWallCheckFailed,
+      remedies.quadratic
+        ? text.thinWallCheckFailed
+        : text.thinWallCheckFailedRefine,
     ];
   }
-  return check.findings.map((finding) => thinWallMessage(finding, hasContact));
+  return check.findings.map((finding) => thinWallMessage(finding, remedies));
 }

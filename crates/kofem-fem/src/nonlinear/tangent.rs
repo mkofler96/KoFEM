@@ -80,6 +80,25 @@ pub trait TangentSolver {
         prescribed: &Dirichlet,
     ) -> Result<(), FemError>;
 
+    /// Set up the stability check of a converged increment: a solve with
+    /// `tangent` and the load `probe` that breaks down
+    /// ([`FemError::NotPositiveDefinite`]) when the tangent, held by the
+    /// supports and the solver's own constraints, is not positive definite.
+    /// By default the correction solve itself, which a CG solve makes such a
+    /// check; a solver whose correction solve cannot break down (GMRES)
+    /// checks with a solve that can.
+    ///
+    /// # Errors
+    /// As [`TangentSolver::start`].
+    fn start_check(
+        &mut self,
+        tangent: CsrMatrix,
+        probe: Vec<f64>,
+        held: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.start(tangent, probe, held)
+    }
+
     /// Run at most `budget` more iterations of the started solve.
     ///
     /// # Errors

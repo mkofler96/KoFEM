@@ -210,6 +210,8 @@ impl Boxes {
             points: ids.iter().map(|&id| self.vertices[id as usize]).collect(),
             nodes: ids.iter().map(|&id| id as usize).collect(),
             element_centroid: centroid(element),
+            second_order: Vec::new(),
+            second_order_points: Vec::new(),
         };
         let mut faces = Vec::new();
         for tet in self.tets.chunks(4) {
@@ -1014,6 +1016,8 @@ fn a_face_far_beyond_the_tie_does_not_overflow_the_ring_search() {
             .map(|[across, along]| [across + offset, along, 0.0])
             .to_vec(),
         element_centroid: [offset + 0.5, 0.5, side],
+        second_order: Vec::new(),
+        second_order_points: Vec::new(),
     };
     let masters = [square(0.0, -0.5, 0)];
     let slaves = [square(0.0, 0.5, 4), square(4e9, 0.5, 8)];

@@ -139,7 +139,7 @@ test("Large deformation is refused on a body solved as a shell and by the optimi
   ).toHaveText(
     required(
       largeDeformationRefusal(
-        { largeDeformation: { increments: 10 } },
+        { largeDeformation: { increments: 10 }, elements: [] },
         "auto-shell",
       ),
     ),

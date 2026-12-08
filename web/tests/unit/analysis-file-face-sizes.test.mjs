@@ -8,6 +8,7 @@
 import { beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import "../support/browser-globals.mjs";
+import { editMeta } from "../support/analysis-meta.mjs";
 
 const { parseAnalysisFile, serializeAnalysis } =
   await import("../../src/lib/analysisFile.ts");
@@ -39,17 +40,7 @@ function withMeta(change) {
     faceSizes: FACE_SIZES,
     meshSizes: MESH_SIZES,
   });
-  const match = saved.match(/(Name="KoFEM"[^>]*>)([\s\S]*?)(<\/DataArray>)/);
-  const bytes = Buffer.from(match[2].trim(), "base64");
-  const meta = JSON.parse(bytes.subarray(4).toString("utf8"));
-  change(meta);
-  const json = Buffer.from(JSON.stringify(meta), "utf8");
-  const header = Buffer.alloc(4);
-  header.writeUInt32LE(json.length, 0);
-  return saved.replace(
-    match[0],
-    `${match[1]}\n${Buffer.concat([header, json]).toString("base64")}\n${match[3]}`,
-  );
+  return editMeta(saved, change);
 }
 
 test("a file without face sizes loads with none and saves unchanged", () => {

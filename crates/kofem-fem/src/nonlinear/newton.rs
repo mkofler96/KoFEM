@@ -81,6 +81,18 @@ pub enum NewtonStatus {
     Converged,
 }
 
+/// Where a [`NewtonRun`] starts from ([`NewtonRun::start_from`]): the
+/// state a previous solve converged to. The load factor then moves the
+/// forces and the prescribed displacements from these values to the new
+/// ones, as a load path in steps.
+#[derive(Debug, Clone, Copy)]
+pub struct NewtonOrigin<'a> {
+    /// Displacement per DOF at load factor 0.
+    pub displacements: &'a [f64],
+    /// Force per DOF at load factor 0.
+    pub forces: &'a [f64],
+}
+
 /// How one load increment converged.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IncrementReport {
@@ -138,6 +150,10 @@ pub struct NewtonRun<P, S> {
     /// increment moves it.
     supports_move: bool,
     forces: Vec<f64>,
+    /// The displacements and forces at load factor 0 (zero for a solve
+    /// from rest).
+    origin: Vec<f64>,
+    origin_forces: Vec<f64>,
     displacements: Vec<f64>,
     internal_force: Vec<f64>,
     /// The out-of-balance force less every constraint reaction, at the
@@ -181,6 +197,55 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         forces: &[f64],
         settings: NewtonSettings,
     ) -> Result<Self, FemError> {
+        let rest = vec![0.0; mesh.dof_count()];
+        Self::start_from(
+            problem,
+            solver,
+            mesh,
+            (fixed_dofs, fixed_values, forces),
+            settings,
+            NewtonOrigin {
+                displacements: &rest,
+                forces: &rest,
+            },
+        )
+    }
+
+    /// [`NewtonRun::start`] from `origin` instead of rest: increment n of N
+    /// takes the forces and prescribed displacements `load` (the fixed
+    /// DOFs, their values and the forces) the fraction n/N of the way from
+    /// the origin's, and the iteration starts at the origin's displacements.
+    /// `problem` and `solver` are those of the run that reached the origin,
+    /// or new ones.
+    ///
+    /// # Errors
+    /// As [`NewtonRun::start`], and an origin whose vectors do not have one
+    /// entry per DOF or are not finite.
+    pub fn start_from(
+        problem: P,
+        solver: S,
+        mesh: &TetMesh,
+        (fixed_dofs, fixed_values, forces): (&[u32], &[f64], &[f64]),
+        settings: NewtonSettings,
+        origin: NewtonOrigin<'_>,
+    ) -> Result<Self, FemError> {
+        let dof_count = mesh.dof_count();
+        for (vector, what) in [
+            (origin.displacements, "origin displacement"),
+            (origin.forces, "origin force"),
+        ] {
+            if vector.len() != dof_count {
+                return Err(FemError::NonlinearInput {
+                    reason: format!(
+                        "the {what}s have {} entries, but the mesh {dof_count} DOFs",
+                        vector.len()
+                    ),
+                });
+            }
+            if let Some(&value) = vector.iter().find(|value| !value.is_finite()) {
+                return Err(FemError::NonFinite { what, value });
+            }
+        }
         if settings.increments == 0 || settings.max_iterations == 0 {
             return Err(FemError::NonlinearInput {
                 reason: String::from(
@@ -197,7 +262,6 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             });
         }
         let supports = static_constraints(mesh, fixed_dofs, fixed_values, forces)?;
-        let dof_count = mesh.dof_count();
         let tangent = problem.tangent_pattern();
         if tangent.rows() != dof_count {
             return Err(FemError::NonlinearInput {
@@ -207,7 +271,9 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                 ),
             });
         }
-        let supports_move = supports.prescribed().any(|(_, value)| value != 0.0);
+        let supports_move = supports
+            .prescribed()
+            .any(|(dof, value)| value - origin.displacements[dof] != 0.0);
         let mut run = Self {
             problem,
             solver,
@@ -215,7 +281,9 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             supports,
             supports_move,
             forces: forces.to_vec(),
-            displacements: vec![0.0; dof_count],
+            origin: origin.displacements.to_vec(),
+            origin_forces: origin.forces.to_vec(),
+            displacements: origin.displacements.to_vec(),
             internal_force: Vec::new(),
             free_residual: Vec::new(),
             constraints_pending: false,
@@ -347,28 +415,48 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         &self.solver
     }
 
-    /// The converged solution.
+    /// The converged solution, with the problem and the solver back to
+    /// continue along a load path ([`NewtonRun::start_from`]) with the
+    /// solver's state, such as a contact's active set.
     ///
     /// # Errors
     /// [`FemError::NewtonUnfinished`] before the last increment has converged.
-    pub fn into_solution(self) -> Result<NewtonSolution, FemError> {
+    pub fn into_parts(self) -> Result<(NewtonSolution, P, S), FemError> {
         if !matches!(self.phase, Phase::Done) {
             return Err(FemError::NewtonUnfinished {
                 increment: self.increment,
                 iteration: self.iteration,
             });
         }
-        Ok(NewtonSolution {
-            displacements: self.displacements,
-            internal_force: self.internal_force,
-            relative_residual: self.relative_residual,
-            increments: self.reports,
-            unused_vertices: self.unused_vertices,
-        })
+        Ok((
+            NewtonSolution {
+                displacements: self.displacements,
+                internal_force: self.internal_force,
+                relative_residual: self.relative_residual,
+                increments: self.reports,
+                unused_vertices: self.unused_vertices,
+            },
+            self.problem,
+            self.solver,
+        ))
+    }
+
+    /// The converged solution.
+    ///
+    /// # Errors
+    /// [`FemError::NewtonUnfinished`] before the last increment has converged.
+    pub fn into_solution(self) -> Result<NewtonSolution, FemError> {
+        self.into_parts().map(|(solution, _, _)| solution)
     }
 
     fn load_factor(&self) -> f64 {
         f64::from(self.increment) / f64::from(self.settings.increments)
+    }
+
+    /// The increment's value of a prescribed displacement or force whose
+    /// final value is `value` and whose value at the origin is `from`.
+    fn ramped(&self, from: f64, value: f64) -> f64 {
+        from + self.load_factor() * (value - from)
     }
 
     fn begin_increment(&mut self) -> Result<(), FemError> {
@@ -399,7 +487,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         let factor = self.load_factor();
         let mut prescribed = vec![0.0; self.displacements.len()];
         for (dof, value) in self.supports.prescribed() {
-            prescribed[dof] = factor * value;
+            prescribed[dof] = factor * (value - self.origin[dof]);
         }
         let mut force = vec![0.0; prescribed.len()];
         tangent.mul_vec(&prescribed, &mut force);
@@ -449,14 +537,15 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         Ok(())
     }
 
-    /// λ·f − `f_int` on the free DOFs, zero on the supported ones.
+    /// The increment's forces less `f_int` on the free DOFs, zero on the
+    /// supported ones.
     fn out_of_balance(&self) -> Vec<f64> {
-        let factor = self.load_factor();
         let mut residual: Vec<f64> = self
             .forces
             .iter()
+            .zip(&self.origin_forces)
             .zip(&self.internal_force)
-            .map(|(force, internal)| factor * force - internal)
+            .map(|((&force, &from), internal)| self.ramped(from, force) - internal)
             .collect();
         for (dof, _) in self.supports.prescribed() {
             residual[dof] = 0.0;
@@ -466,7 +555,6 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
 
     /// See [`NewtonSettings::tolerance`].
     fn measure_residual(&self) -> f64 {
-        let factor = self.load_factor();
         let norm = |values: &mut dyn Iterator<Item = f64>| {
             values.map(|value| value * value).sum::<f64>().sqrt()
         };
@@ -475,9 +563,10 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             &mut self
                 .forces
                 .iter()
+                .zip(&self.origin_forces)
                 .enumerate()
                 .filter(|(dof, _)| self.supports.value(*dof).is_none())
-                .map(|(_, force)| factor * force),
+                .map(|(_, (&force, &from))| self.ramped(from, force)),
         );
         let internal = norm(&mut self.internal_force.iter().copied());
         let scale = free_load
@@ -493,11 +582,9 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
     }
 
     fn start_correction(&mut self) -> Result<(), FemError> {
-        let factor = self.load_factor();
-        let displacements = &self.displacements;
-        let prescribed = self
-            .supports
-            .with_values(|dof, value| factor * value - displacements[dof]);
+        let prescribed = self.supports.with_values(|dof, value| {
+            self.ramped(self.origin[dof], value) - self.displacements[dof]
+        });
         let tangent = self
             .tangent
             .take()
@@ -524,7 +611,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             .clone();
         let held = self.supports.with_values(|_, _| 0.0);
         self.solver
-            .start(tangent, probe(self.displacements.len()), &held)
+            .start_check(tangent, probe(self.displacements.len()), &held)
             .map_err(|error| self.tangent_failure(error))?;
         self.phase = Phase::Checking { cg_iterations: 0 };
         Ok(())
@@ -545,9 +632,13 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             *value += delta;
         }
         // Exactly the increment's values, free of the rounding in u + Δu.
-        let factor = self.load_factor();
-        for (dof, value) in self.supports.prescribed() {
-            self.displacements[dof] = factor * value;
+        let targets: Vec<(usize, f64)> = self
+            .supports
+            .prescribed()
+            .map(|(dof, value)| (dof, self.ramped(self.origin[dof], value)))
+            .collect();
+        for (dof, value) in targets {
+            self.displacements[dof] = value;
         }
         self.tangent = Some(tangent);
         self.iteration += 1;

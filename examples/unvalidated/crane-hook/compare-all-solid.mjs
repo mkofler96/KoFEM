@@ -180,6 +180,7 @@ async function solve(h, kind) {
         load_dofs: Int32Array.from(loadDofs),
         load_vals: Float64Array.from(loadValues),
       },
+      elementOrder: 1,
       matJson: JSON.stringify({ solid: [STEEL, ALUMINIUM], shell: STEEL }),
     },
     "amg",

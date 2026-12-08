@@ -3,9 +3,10 @@
 
 // Large deformation (KOF-486) is solved on the all-solid path: a shell,
 // coupled or auto-shell model and a topology optimization refuse it by name,
-// as does a solid model with what its solve does not carry yet (a contact, a
-// constraint tie, a temperature change), rather than solve a linear model
-// behind the user's back.
+// as does a solid model with what its solve does not carry yet (a constraint
+// tie, a temperature change, a contact on hexahedra), rather than solve a
+// linear model behind the user's back. A contact on tetrahedra solves with it
+// (KOF-487).
 
 import { expect, test } from "bun:test";
 import type {
@@ -113,8 +114,8 @@ test("a model with a coupling refuses large deformation", () => {
   ).toThrow(/large deformation.*solid/i);
 });
 
-test("a contact refuses large deformation", () => {
-  expect(() =>
+test("a contact solves with large deformation on the solid path", () => {
+  expect(
     routeSolve({
       ...base,
       contacts: [
@@ -125,7 +126,94 @@ test("a contact refuses large deformation", () => {
         },
       ],
     }),
-  ).toThrow(/large deformation.*"Contact1"/i);
+  ).toEqual({ path: "solid" });
+});
+
+// Contact solves at element order 2 (KOF-505), but its large-deformation
+// mortar integrals are taken over linear triangles (KOF-487): that model is
+// refused by name before the solve, not inside it.
+test("a contact at element order 2 refuses large deformation by name", () => {
+  expect(() =>
+    routeSolve({
+      ...base,
+      elementOrder: 2,
+      contacts: [
+        {
+          name: "Contact1",
+          facesA: [{ nodeIds: [1, 2, 3] }],
+          facesB: [{ nodeIds: [1, 2, 4] }],
+        },
+      ],
+    }),
+  ).toThrow(/linear elements.*contact "Contact1"/i);
+});
+
+test("a contact on hexahedra refuses large deformation by name", () => {
+  // A unit hexahedron beside the tetrahedron, its x = 1 face picked whole
+  // (with a node of the tetrahedron's surface, as a picked CAD face has).
+  const cube: Node[] = [0, 1, 2, 3, 4, 5, 6, 7].map((corner) => ({
+    id: 10 + corner,
+    x: 2 + (corner & 1),
+    y: (corner >> 1) & 1,
+    z: (corner >> 2) & 1,
+  }));
+  const hex: Element = {
+    id: 2,
+    type: "CHEXA",
+    nodeIds: [10, 11, 13, 12, 14, 15, 17, 16],
+    propertyId: 1,
+  };
+  expect(() =>
+    routeSolve({
+      ...base,
+      nodes: [...nodes, ...cube],
+      elements: [tet, hex],
+      contacts: [
+        {
+          name: "Contact1",
+          facesA: [{ nodeIds: [11, 13, 15, 17, 2] }],
+          facesB: [{ nodeIds: [1, 2, 4] }],
+        },
+      ],
+    }),
+  ).toThrow(/large deformation.*"Contact1".*tetrahedra/i);
+});
+
+test("a contact over a hexahedron's interior face still solves with large deformation", () => {
+  // The same hexahedron, its x = 3 face now covered by two tetrahedra: that
+  // quad is inside the mesh, so a picked surface through its corners holds
+  // only the tetrahedra's triangles.
+  const cube: Node[] = [0, 1, 2, 3, 4, 5, 6, 7].map((corner) => ({
+    id: 10 + corner,
+    x: 2 + (corner & 1),
+    y: (corner >> 1) & 1,
+    z: (corner >> 2) & 1,
+  }));
+  const apex: Node = { id: 20, x: 4, y: 0.5, z: 0.5 };
+  const hex: Element = {
+    id: 2,
+    type: "CHEXA",
+    nodeIds: [10, 11, 13, 12, 14, 15, 17, 16],
+    propertyId: 1,
+  };
+  const caps: Element[] = [
+    { id: 3, type: "CTETRA", nodeIds: [11, 13, 17, 20], propertyId: 1 },
+    { id: 4, type: "CTETRA", nodeIds: [11, 17, 15, 20], propertyId: 1 },
+  ];
+  expect(
+    routeSolve({
+      ...base,
+      nodes: [...nodes, ...cube, apex],
+      elements: [tet, hex, ...caps],
+      contacts: [
+        {
+          name: "Contact1",
+          facesA: [{ nodeIds: [11, 13, 15, 17, 20] }],
+          facesB: [{ nodeIds: [1, 2, 4] }],
+        },
+      ],
+    }),
+  ).toEqual({ path: "solid" });
 });
 
 test("a constraint tie refuses large deformation, a merged tie does not", () => {

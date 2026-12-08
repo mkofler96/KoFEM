@@ -15,7 +15,45 @@ import type {
 } from "../../workers/solverTypes.js";
 import { faceKey, loadableFaceKeys } from "../../store/boundaryRebuild.js";
 import { tr } from "../../i18n/useLocale.js";
+import { elementOrderOf } from "./messageDefaults.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
+
+// What refuses a model, beside the words for it: a caller that routes a
+// changed model (the thin-wall remedies) tells a refusal of its own from the
+// model's by its kind, not by comparing text.
+export type RefusalKind =
+  | "plane-conflict"
+  | "surface-load"
+  | "large-deformation"
+  | "temperature"
+  | "contact"
+  | "shell-coupling"
+  | "shell-order"
+  | "shell-tie"
+  | "solid-model"
+  | "several-shell-bodies"
+  | "beam-shell"
+  | "beam-only"
+  | "beam-order"
+  | "beam-end-load"
+  | "top-opt-plane"
+  | "top-opt-beams"
+  | "top-opt-ties"
+  | "top-opt-contacts"
+  | "top-opt-large-deformation"
+  | "top-opt-shell-not-idealised"
+  | "top-opt-level-set-shells"
+  | "top-opt-level-set-couplings";
+
+export class ModelRefusal extends Error {
+  constructor(
+    readonly kind: RefusalKind,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ModelRefusal";
+  }
+}
 
 // `tie "Tie1"`, or `2 ties ("Tie1", "Pin")`.
 function namedTies(ties: TieDefinition[]): string {
@@ -39,31 +77,32 @@ function namedContacts(contacts: ContactDefinition[]): string {
       );
 }
 
-// Contact is solved by the solid solve on linear elements only (KOF-485): its
-// mortar integrals are taken over linear faces, and neither the shell nor the
-// coupled assembler carries its constraints. Null when the route and the
-// element order take the model's contacts.
+// Contact is solved by the solid solve only (KOF-485): neither the shell nor
+// the coupled assembler carries its constraints. Null when the route takes the
+// model's contacts.
 export function contactRefusal(
   contacts: ContactDefinition[] | undefined,
   path: "solid" | "shell" | "coupled" | "auto-shell",
-  elementOrder: number,
 ): string | null {
   if (!contacts || contacts.length === 0) return null;
-  const text = tr(refusalMessages);
-  if (path !== "solid")
-    return text.contactNotSolid(namedContacts(contacts), contacts.length);
-  if (elementOrder !== 1)
-    return text.contactOrder(namedContacts(contacts), elementOrder);
-  return null;
+  if (path === "solid") return null;
+  return tr(refusalMessages).contactNotSolid(
+    namedContacts(contacts),
+    contacts.length,
+  );
 }
 
 // Large deformation is solved by the solid solve only (KOF-486), which does
-// not yet carry a contact, a constraint tie or a temperature change with it.
-// A node-merge tie only joins the mesh, so it solves. Null when the route and
+// not yet carry a constraint tie or a temperature change with it. Its contact
+// (KOF-487) takes the mortar integrals over triangles, so a contact surface
+// holding a whole boundary face of a hexahedron is refused. A
+// node-merge tie only joins the mesh, so it solves. Null when the route and
 // the model take it.
 export function largeDeformationRefusal(
   model: {
     largeDeformation?: LargeDeformation | null;
+    elements: readonly Element[];
+    elementOrder?: number;
     contacts?: ContactDefinition[];
     tieGroups?: TieDefinition[];
     temperature?: TemperatureLoad | null;
@@ -73,9 +112,22 @@ export function largeDeformationRefusal(
   if (!model.largeDeformation) return null;
   const text = tr(refusalMessages);
   if (path !== "solid") return text.largeDeformationNotSolid;
+  const quads = boundaryQuads(model.elements);
+  const onHexahedra = (model.contacts ?? []).filter((contact) =>
+    [contact.facesA, contact.facesB].some((side) => {
+      const picked = new Set(side.flatMap((face) => face.nodeIds));
+      return quads.some((quad) => quad.every((id) => picked.has(id)));
+    }),
+  );
+  if (onHexahedra.length > 0)
+    return text.largeDeformationContactHexahedra(
+      namedContacts(onHexahedra),
+      onHexahedra.length,
+    );
+  // Its mortar integrals are taken over linear triangles (KOF-487).
   const contacts = model.contacts ?? [];
-  if (contacts.length > 0)
-    return text.largeDeformationContacts(
+  if (contacts.length > 0 && elementOrderOf(model) !== 1)
+    return text.largeDeformationContactOrder(
       namedContacts(contacts),
       contacts.length,
     );
@@ -89,6 +141,44 @@ export function largeDeformationRefusal(
     );
   if (model.temperature) return text.largeDeformationTemperature;
   return null;
+}
+
+// The corner faces of a CHEXA, by corner index.
+const HEXAHEDRON_FACES = [
+  [0, 1, 2, 3],
+  [4, 5, 6, 7],
+  [0, 1, 5, 4],
+  [1, 2, 6, 5],
+  [2, 3, 7, 6],
+  [3, 0, 4, 7],
+];
+
+// The hexahedra's quadrilateral faces on the mesh boundary, as corner ids: a
+// face no other hexahedron shares and no tetrahedron's face lies on (a
+// hexahedron joined to tetrahedra meets them across two triangles).
+function boundaryQuads(elements: readonly Element[]): number[][] {
+  const faces = new Map<string, { corners: number[]; count: number }>();
+  for (const element of elements) {
+    if (element.type !== "CHEXA") continue;
+    for (const face of HEXAHEDRON_FACES) {
+      const corners = face.map((corner) => element.nodeIds[corner]);
+      const key = [...corners].sort((a, b) => a - b).join(",");
+      const known = faces.get(key);
+      if (known) known.count += 1;
+      else faces.set(key, { corners, count: 1 });
+    }
+  }
+  const tetrahedra = elements.filter((element) => element.type === "CTETRA");
+  return [...faces.values()]
+    .filter(({ count }) => count === 1)
+    .map(({ corners }) => corners)
+    .filter((corners) => {
+      const quad = new Set(corners);
+      return !tetrahedra.some(
+        (tet) =>
+          tet.nodeIds.slice(0, 4).filter((id) => quad.has(id)).length === 3,
+      );
+    });
 }
 
 // The topology optimizer is linear: it refuses large deformation.
@@ -127,15 +217,46 @@ export function shellTieRefusal(
   return tr(refusalMessages).shellTies(namedTies(ties), ties.length);
 }
 
-// The element order of every model with shells or beams: routeSolve refuses
-// any other, and createMixedModel (coupledRust.ts) builds the Rust mixed
-// model at it. The Rust mixed solve takes quadratic tetrahedra beside shells
-// and beams, but the app's shell idealisation does not build that model yet.
-export const MIXED_MODEL_ORDER = 1;
+// The element order of every model with shells: routeSolve refuses any
+// other. The Rust mixed solve takes quadratic tetrahedra beside shells, but
+// the shell paths build their loads, and the auto-shell path its model, for
+// linear tetrahedra only (buildCoupledEngineInputs, prepareAutoCoupledSolve).
+export const SHELL_MODEL_ORDER = 1;
 
 export function shellOrderRefusal(elementOrder: number): string | null {
-  if (elementOrder === MIXED_MODEL_ORDER) return null;
+  if (elementOrder === SHELL_MODEL_ORDER) return null;
   return tr(refusalMessages).shellOrder(elementOrder);
+}
+
+// A model with beams and solids solves on linear or quadratic tetrahedra
+// (KOF-553): the Rust mixed solve brings the edge nodes of a quadratic solid
+// along with its supports and the beam joints (coupled_static.rs).
+export function beamOrderRefusal(elementOrder: number): string | null {
+  if (elementOrder === 1 || elementOrder === 2) return null;
+  return tr(refusalMessages).beamOrder(elementOrder);
+}
+
+// A beam end face is one node, the beam's end node, which takes its load
+// whole at every order; a solid face's load reaches a quadratic face's edge
+// nodes only through Rust's integration over the 6-node face. One load over
+// both has no such split at order 2 (a total force would be spread over each
+// kind's area alone), so it is refused there.
+export function beamEndLoadRefusal(
+  surfaceLoads: readonly SurfaceLoad[] | undefined,
+  elementOrder: number,
+): string | null {
+  if (elementOrder === 1) return null;
+  const text = tr(refusalMessages);
+  for (const [index, load] of (surfaceLoads ?? []).entries()) {
+    const beamEnds = load.faces.filter((face) => face.length === 1).length;
+    if (beamEnds === 0 || beamEnds === load.faces.length) continue;
+    const name =
+      load.name !== undefined
+        ? text.namedLoad(load.name)
+        : text.numberedLoad(index + 1);
+    return text.beamEndAndSolidFaces(name, load.faces.length - beamEnds);
+  }
+  return null;
 }
 
 // A coupling is an RBE2/RBE3 constraint, and only the coupled assembler applies

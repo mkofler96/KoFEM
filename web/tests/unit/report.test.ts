@@ -720,6 +720,7 @@ const contactResult: ContactResult = {
   gap: new Float64Array([0, 0.1, 0, 0, 0]),
   closed: new Uint8Array([1, 0, 1, 1, 1]),
   area: new Float64Array([2, 2, 1, 1, 1]),
+  contactIndex: new Uint32Array([0, 0, 1, 1, 1]),
   force: 16,
   iterations: 3,
 };

@@ -42,7 +42,11 @@ import {
 import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
 import { tr } from "../../i18n/useLocale.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
-import { shellTieRefusal } from "./refusals.js";
+import {
+  ModelRefusal,
+  SHELL_MODEL_ORDER,
+  shellTieRefusal,
+} from "./refusals.js";
 import { supportOwners, type SupportOwners } from "./reactions.js";
 import { curvedWallPressures } from "./wallPressure.js";
 import {
@@ -108,7 +112,8 @@ export function shellMarkedBodies(properties: Property[]): Property[] {
 // Marking a second would leave it solid behind the user's back — refuse instead.
 export function requireOneShellBody(shellBodyIds: Set<number>): void {
   if (shellBodyIds.size > 1)
-    throw new Error(
+    throw new ModelRefusal(
+      "several-shell-bodies",
       tr(refusalMessages).severalShellBodies([...shellBodyIds].join(", ")),
     );
 }
@@ -532,6 +537,7 @@ export interface AutoCoupledSolve {
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
   matJson: string;
+  elementOrder: typeof SHELL_MODEL_ORDER;
   // The body (property id) of each pool tet and shell facet, and the pool
   // nodes that carry rotations (shell nodes, reference points): what the
   // rigid-body check reads (lib/solve/rigidBody.ts).
@@ -716,6 +722,8 @@ export function prepareAutoCoupledSolve(
     coupling: engineCoupling(coupling),
     bcs: engineCoupledBcs(dirichlet, nodalLoads),
     matJson: JSON.stringify(mat),
+    // routeSolve refuses any other order on a model with a Shell body.
+    elementOrder: SHELL_MODEL_ORDER,
     tetBodies,
     triangleBodies,
     rotationalPool: [...model.shellPool, ...refPoolIndices],
