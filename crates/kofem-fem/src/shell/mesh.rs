@@ -305,6 +305,19 @@ impl ShellMesh {
         }
     }
 
+    /// The laminate of a laminate facet with its material angle: the
+    /// laminate's x axis at that angle (radians) from the facet's e1,
+    /// right-handed about the facet normal. A homogeneous facet has none.
+    #[must_use]
+    pub fn laminate(&self, triangle: usize) -> Option<(&Laminate, f64)> {
+        match self.sections[triangle] {
+            FacetSection::Homogeneous { .. } => None,
+            FacetSection::Laminate { laminate, angle } => {
+                Some((&self.laminates[laminate as usize], angle))
+            }
+        }
+    }
+
     /// Whether any facet carries a laminate.
     #[must_use]
     pub fn has_laminates(&self) -> bool {
