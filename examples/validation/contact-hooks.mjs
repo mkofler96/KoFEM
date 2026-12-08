@@ -124,11 +124,10 @@ export const hangerPulled = {
   contacts: contactsOf([HANGER_CONTACTS[2]]),
 };
 
-// The refusal as the solve words it today. The axis is Y, a hair off on
-// this mesh, so it is printed by its components; the fix for KOF-593 makes
-// it "Y".
+// The refusal as the solve words it: the axis is Y, a hair off on this mesh,
+// and named as Y since its printed components are that axis (KOF-593).
 export const HANGER_PULLED_REFUSAL =
-  "Body 1 is held only by contact, which cannot stop it: its load would make it rotate about (0, 1, 0). Add a support or connect it to another body.";
+  "Body 1 is held only by contact, which cannot stop it: its load would make it rotate about Y. Add a support or connect it to another body.";
 
 // ── Hook interlock (cad/hook-interlock/) ─────────────────────────────────────
 // P1, the clip: a 1 mm plate (z ∈ [3, 4], x ∈ [1.2, 11.2], y ∈ [−6, 6]) with an
