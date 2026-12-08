@@ -63,6 +63,7 @@ pub mod shell;
 pub mod sparse;
 pub mod static_solve;
 pub mod stress;
+mod strong_components;
 pub mod surface;
 pub mod tet_quality;
 pub mod thermal;

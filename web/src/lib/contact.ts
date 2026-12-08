@@ -77,7 +77,8 @@ export interface GeneralContactReport {
 }
 
 // What a contact solve found on the slave side of every contact: one entry
-// per slave node.
+// per contact condition. A node holds one, or on an edge two contacts share
+// one in each (KOF-591), so it can be named twice.
 export interface ContactResult {
   nodeIds: number[];
   // Contact pressure (force per area, ≥ 0 pressing).

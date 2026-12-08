@@ -79,22 +79,33 @@
 //! holds keeps the support, as a tied node does.
 //!
 //! The slave surface should be the finer one: each slave node gets one
-//! condition, so a coarse slave surface lets a fine master surface's nodes
-//! through between its own.
+//! condition per surface, so a coarse slave surface lets a fine master
+//! surface's nodes through between its own.
 //!
-//! Each node carries one condition and is one side of contact only, so where
-//! two contacts meet at an edge its nodes are settled first: a node on two
-//! slave surfaces whose normals agree (one surface picked as two contacts)
-//! takes both shares as one condition, summing the areas and weighting the
-//! masters by area, as one contact over both would; at a corner it keeps the
-//! larger share; either way the condition belongs to the pair of the larger
-//! share ([`ContactState::pairs`]), so each node's force is counted in one
-//! contact. A slave node that is also among another's masters keeps
-//! its condition, and the other follows its remaining masters instead, their
-//! weights scaled back to sum to one so a rigid motion still closes no gap;
-//! one left with too little of its weight gives up its condition. The nodes
-//! these steps touched are reported ([`ContactState::shared`]); the same face
-//! in two contacts would count its area twice and is refused.
+//! Where two contacts meet at an edge its nodes are settled first, one
+//! condition per surface a node lies on. A node on two slave surfaces whose
+//! normals agree (one surface picked as two contacts) takes both shares as
+//! one condition, summing the areas and weighting the masters by area, as
+//! one contact over both would; the condition belongs to the pair of the
+//! larger share ([`ContactState::pairs`]), so its force is counted in one
+//! contact. At a corner, where the normals are independent, the node keeps a
+//! condition on each surface. A slave node that is also among another pair's
+//! masters, on a surface at a corner to its own (a convex edge the other
+//! body presses on), gets that pair's condition taken the other way round:
+//! the master side as the slave, the node held against the other pair's
+//! slave surface, which it would otherwise pass between that surface's
+//! nodes. That condition follows the pair's slave nodes, so they in turn
+//! stop following the node: where the meshes match, a slave node opposite
+//! the edge would otherwise hold the same gap as the edge's condition, and
+//! the two would leave each other undetermined. On one surface with its own,
+//! the node keeps only its condition. Either way, a pair that stops
+//! following a node follows its remaining masters instead, their weights
+//! scaled back to sum to one so a rigid motion still closes no gap; one left
+//! with too little of its weight gives up its condition, and the edge's own
+//! condition holds that part of the surface. A node's conditions each have
+//! their own gap, active state and pressure. The nodes these steps touched are reported
+//! ([`ContactState::shared`]); the same face in two contacts would count its
+//! area twice and is refused.
 //!
 //! A contact made from picked surfaces ([`ContactCg::from_picked_surfaces`])
 //! holds its two bodies wherever they meet, not only on the faces picked.
@@ -128,7 +139,6 @@
 //! methods for convex quadratic programming", Math. Program. 159 (2016)
 //! 469–508, <https://arxiv.org/abs/1503.08349>.
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::amg::Preconditioner;
@@ -153,6 +163,7 @@ use crate::rigid_body::{
 };
 use crate::sparse::CsrMatrix;
 use crate::static_solve::PreconditionerChoice;
+use crate::strong_components::{dual_basis, orthonormal_span, solve_components};
 use crate::surface::BoundaryFaces;
 use crate::tie::{tie_couplings, translations, TieReport, VertexTies};
 
@@ -189,7 +200,9 @@ const EDGE_TOLERANCE: f64 = 1e-6;
 const SEARCH_FACES: f64 = 2.0;
 
 /// Two slave normals of one node at most this far apart (cos 10°) are one
-/// surface picked as two contacts; further apart, the node is a corner.
+/// surface picked as two contacts; further apart, the node is a corner. A
+/// normal at least this angle from the span of a node's other normals is
+/// independent of them, and gets a condition of its own.
 const SAME_SURFACE: f64 = 0.984_807_753;
 
 /// A slave node that keeps less than this share of its master weights once
@@ -281,6 +294,12 @@ struct SlaveNode {
     pair: usize,
     /// The area of that pair's share (Dⱼⱼ before any merge).
     share: f64,
+    /// Every pair whose share the condition holds: `pair`, and on a merged
+    /// condition the pairs of the other shares.
+    covers: Vec<usize>,
+    /// Whether the condition is its pair's taken the other way round: the
+    /// pair's master side as the slave, at an edge two contacts share.
+    reversed: bool,
     normal: [f64; 3],
     masters: Vec<usize>,
     /// D⁻¹M.
@@ -468,6 +487,8 @@ impl SlaveNode {
             node: integrals.slave,
             pair,
             share: integrals.diagonal,
+            covers: vec![pair],
+            reversed: false,
             normal: integrals.normal,
             weights: integrals
                 .coupling
@@ -503,10 +524,14 @@ impl std::fmt::Display for UnheldMotion {
     }
 }
 
-/// The contact state at the last iterate the solver settled.
+/// The contact state at the last iterate the solver settled, one entry per
+/// contact condition: a node holds one per surface it is a slave of, so a
+/// node on an edge two contacts share can be named twice (see the module
+/// notes).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContactState {
-    /// The slave nodes in contact condition, sorted by pair, then node.
+    /// The node of each contact condition, node by node, in the order the
+    /// pairs first reach them.
     pub nodes: Vec<usize>,
     /// Contact pressure per node (force per area, ≥ 0 pressing); zero on an
     /// open node.
@@ -519,14 +544,15 @@ pub struct ContactState {
     pub area: Vec<f64>,
     /// The pair each node's condition belongs to, as an index into the pairs
     /// given; from their count on, pairs the contacts grew into (see the
-    /// module notes). A node two pairs share is named once.
+    /// module notes). A condition two pairs' shares merged into is named
+    /// once.
     pub pairs: Vec<usize>,
     /// Slave nodes a support holds along their whole normal; they keep the
     /// support and carry no contact condition.
     pub held: Vec<usize>,
-    /// Nodes on an edge two contacts share (see the module notes): slave
-    /// nodes another contact no longer follows, and nodes that gave up a
-    /// condition there.
+    /// Nodes on an edge two contacts share (see the module notes): nodes
+    /// with a condition in each, slave nodes another contact no longer
+    /// follows, and nodes that gave up a condition there.
     pub shared: Vec<usize>,
     /// Outer faces the contacts grew over where their bodies overlapped
     /// outside the picked surfaces.
@@ -1448,6 +1474,8 @@ impl ContactCg {
                 .map(|slave| slave.node)
         };
         let mut chosen: Vec<SlaveNode> = Vec::new();
+        // The way round each pair is not taken: the master side as the slave.
+        let mut other_way: BTreeMap<usize, &[SlaveNode]> = BTreeMap::new();
         let mut faces_of: BTreeMap<&[usize], usize> = BTreeMap::new();
         let first_found = self.interface.first_found;
         for (index, ways) in self.interface.pairs.iter().enumerate() {
@@ -1474,6 +1502,7 @@ impl ContactCg {
                 }
             }
             chosen.extend(ways[way].iter().cloned());
+            other_way.insert(index, &ways[1 - way]);
         }
         // A picked contact takes precedence over general contact at a node
         // both make a slave.
@@ -1483,7 +1512,11 @@ impl ContactCg {
             .map(|slave| slave.node)
             .collect();
         chosen.retain(|slave| slave.pair < first_found || !picked.contains(&slave.node));
-        Ok(settle_shared_nodes(chosen))
+        Ok(settle_shared_nodes(chosen, |pair, node| {
+            other_way
+                .get(&pair)
+                .and_then(|side| side.iter().find(|slave| slave.node == node))
+        }))
     }
 
     fn running(&mut self) -> Result<&mut ActiveSolve, FemError> {
@@ -1502,16 +1535,19 @@ impl Setup {
     /// grown set has settled, so nothing drifts along a free motion while it
     /// does.
     fn carry_over(&mut self, previous: &Setup, displacements: &[f64]) {
-        let before: BTreeMap<usize, bool> = previous
+        let before: BTreeMap<(usize, usize), bool> = previous
             .nodes
             .iter()
-            .map(|active| (previous.slaves[active.index].node, active.closed))
+            .map(|active| {
+                let slave = &previous.slaves[active.index];
+                ((slave.node, slave.pair), active.closed)
+            })
             .collect();
         for active in &mut self.nodes {
             let slave = &self.slaves[active.index];
             active.gap = active.initial_gap + slave.gap_change(active.normal, displacements);
             active.closed = before
-                .get(&slave.node)
+                .get(&(slave.node, slave.pair))
                 .copied()
                 .unwrap_or(active.gap <= 0.0);
         }
@@ -1522,27 +1558,13 @@ impl Setup {
     /// residual `wide` (6 per node) less the reactions of the closed nodes
     /// and the ties, back on 3 DOFs per node (see the module notes).
     fn measure(&mut self, displacements: &[f64], wide: &[f64]) -> Result<Vec<f64>, FemError> {
-        // The force along each closed node's normal, gathered over the ties.
+        // The force on each node, gathered over the ties.
         let gathered = self.tie_reduction.place(&self.tie_reduction.reduce(wide)?);
+        let forces = self.closed_forces(&gathered)?;
         let mut reactions = vec![0.0; wide.len()];
-        for active in &mut self.nodes {
+        for (active, force) in self.nodes.iter_mut().zip(forces) {
             let slave = &self.slaves[active.index];
-            // The force doing work against ũⱼ: Σᵢ Qᵢⱼ rᵢ.
-            let along = (0..3)
-                .map(|axis| {
-                    let mut spread = 0.0;
-                    for &(node, coefficient) in &slave.spread {
-                        spread += coefficient * gathered[DOFS_PER_NODE * node + axis];
-                    }
-                    active.normal[axis] * spread
-                })
-                .sum::<f64>();
-            active.pressure = if active.closed {
-                along / slave.area
-            } else {
-                0.0
-            };
-            let force = active.pressure * slave.area;
+            active.pressure = force / slave.area;
             for axis in 0..3 {
                 let push = force * active.normal[axis];
                 for &(node, coefficient) in &slave.basis {
@@ -1566,6 +1588,106 @@ impl Setup {
             }
         }
         Ok(translations(&self.tie_reduction.place(&reduced)))
+    }
+
+    /// The normal force Pᵢ = pᵢ Dᵢᵢ of every slave condition (zero on an open
+    /// one) that the force `gathered` (6 per node) on the nodes leaves. A
+    /// closed condition k pushes with Pₖ Rₖ: Rₖ = τₖⱼ nₖ on node j of its slave
+    /// basis and −wₖⱼ nₖ on master j. Condition i is measured where it holds
+    /// the node's own displacement ũᵢ, Vᵢ: column i of Q (the slave spread)
+    /// along its direction dᵢ ([`Setup::directions`]), so that Vᵢ · Rₖ is 1
+    /// for k = i and 0 for the node's other conditions. Where a node is also
+    /// a master of another condition (an edge two contacts share), that
+    /// condition's push reaches Vᵢ too, so the forces solve
+    /// Σₖ (Vᵢ · Rₖ) Pₖ = Vᵢ · gathered together.
+    fn closed_forces(&self, gathered: &[f64]) -> Result<Vec<f64>, FemError> {
+        let closed: Vec<usize> = (0..self.nodes.len())
+            .filter(|&index| self.nodes[index].closed)
+            .collect();
+        let directions = self.directions(&closed)?;
+        // Each closed condition's push Rₖ, by node.
+        let mut pushes: BTreeMap<usize, Vec<(usize, [f64; 3])>> = BTreeMap::new();
+        for (position, &index) in closed.iter().enumerate() {
+            let active = &self.nodes[index];
+            let slave = &self.slaves[active.index];
+            let on_basis = slave.basis.iter().copied();
+            let on_masters = slave
+                .masters
+                .iter()
+                .zip(&slave.weights)
+                .map(|(&master, &weight)| (master, -weight));
+            for (node, coefficient) in on_basis.chain(on_masters) {
+                pushes
+                    .entry(node)
+                    .or_default()
+                    .push((position, active.normal.map(|value| coefficient * value)));
+            }
+        }
+        let mut measured = vec![0.0; closed.len()];
+        let mut equations: Vec<Vec<(usize, f64)>> = Vec::with_capacity(closed.len());
+        for (position, &index) in closed.iter().enumerate() {
+            let slave = &self.slaves[self.nodes[index].index];
+            let direction = directions[position];
+            let mut row: BTreeMap<usize, f64> = BTreeMap::new();
+            for &(node, coefficient) in &slave.spread {
+                measured[position] += coefficient
+                    * (0..3)
+                        .map(|axis| direction[axis] * gathered[DOFS_PER_NODE * node + axis])
+                        .sum::<f64>();
+                for &(other, push) in pushes.get(&node).map_or(&[][..], Vec::as_slice) {
+                    *row.entry(other).or_default() += coefficient * dot(direction, push);
+                }
+            }
+            equations.push(row.into_iter().collect());
+        }
+        let solved = solve_components(&equations, &measured).map_err(|component| {
+            let nodes: Vec<usize> = component
+                .iter()
+                .map(|&position| self.slaves[self.nodes[closed[position]].index].node)
+                .collect();
+            contact_error(format!(
+                "the contact forces of nodes {nodes:?} cannot be told apart: their conditions \
+                 hold the same motion (internal error)"
+            ))
+        })?;
+        let mut forces = vec![0.0; self.nodes.len()];
+        for (&index, force) in closed.iter().zip(solved) {
+            forces[index] = force;
+        }
+        Ok(forces)
+    }
+
+    /// The direction dᵢ each of the `closed` conditions (indices into the
+    /// nodes) is measured along: its normal on a node with one closed
+    /// condition; on one with several, the dual basis of their normals, so
+    /// that nₖ · dᵢ is 1 for k = i and 0 for the node's other conditions.
+    ///
+    /// # Errors
+    /// [`FemError::Contact`] where a node's closed conditions act along
+    /// directions that are not independent.
+    fn directions(&self, closed: &[usize]) -> Result<Vec<[f64; 3]>, FemError> {
+        let mut of_node: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (position, &index) in closed.iter().enumerate() {
+            let slave = &self.slaves[self.nodes[index].index];
+            of_node.entry(slave.node).or_default().push(position);
+        }
+        let mut directions = vec![[0.0; 3]; closed.len()];
+        for (&node, positions) in &of_node {
+            let normals: Vec<[f64; 3]> = positions
+                .iter()
+                .map(|&position| self.nodes[closed[position]].normal)
+                .collect();
+            let duals = dual_basis(&normals).ok_or_else(|| {
+                contact_error(format!(
+                    "the closed contact conditions of node {node} act along directions that are \
+                     not independent ({normals:?}) — a support holds the rest of their normals"
+                ))
+            })?;
+            for (dual, &position) in duals.into_iter().zip(positions) {
+                directions[position] = dual;
+            }
+        }
+        Ok(directions)
     }
 
     /// Open the closed nodes that pull and close the open nodes that
@@ -2040,71 +2162,153 @@ impl TangentSolver for ContactCg {
     }
 }
 
-/// Give each node one contact condition and one side (see the module notes):
-/// merge a node's slave shares where their normals agree, else keep the
-/// larger; then take every slave node out of the others' masters, the
-/// remaining weights scaled back to sum to one, dropping the condition of a
-/// node that keeps less than [`KEPT_WEIGHT`] of them. Returns the kept slave
-/// nodes in their first order, and the nodes these steps touched, sorted.
-fn settle_shared_nodes(chosen: Vec<SlaveNode>) -> (Vec<SlaveNode>, Vec<usize>) {
+/// Settle the nodes where contacts meet (see the module notes): merge a
+/// node's slave shares where their normals agree, and keep a share whose
+/// normal is independent of the others' as a condition of its own (a
+/// corner). A slave node among another pair's masters whose normal there
+/// is independent of its own conditions gets that pair's condition the other
+/// way round, `other_way(pair, node)`, which follows the pair's slave nodes.
+/// Every other condition stops following slave nodes, the remaining weights
+/// scaled back to sum to one, dropping a condition that keeps less than
+/// [`KEPT_WEIGHT`] of them, so no two conditions follow each other. Returns the slave conditions, node by node in their first order,
+/// and the nodes these steps touched, sorted.
+fn settle_shared_nodes<'a>(
+    chosen: Vec<SlaveNode>,
+    other_way: impl Fn(usize, usize) -> Option<&'a SlaveNode>,
+) -> (Vec<SlaveNode>, Vec<usize>) {
     let mut shared = BTreeSet::new();
     let mut order: Vec<usize> = Vec::new();
-    let mut by_node: BTreeMap<usize, SlaveNode> = BTreeMap::new();
-    for slave in chosen {
-        match by_node.entry(slave.node) {
-            Entry::Vacant(entry) => {
-                order.push(slave.node);
-                entry.insert(slave);
-            }
-            Entry::Occupied(mut entry) => {
-                let kept = entry.get_mut();
-                if dot(kept.normal, slave.normal) >= SAME_SURFACE {
-                    *kept = merged(kept, &slave);
-                } else {
-                    shared.insert(slave.node);
-                    if slave.area > kept.area {
-                        *kept = slave;
-                    }
-                }
+    // A slave node among a pair's masters, before any merge: (node, pair).
+    let slave_nodes: BTreeSet<usize> = chosen.iter().map(|slave| slave.node).collect();
+    let mut among_masters: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for slave in &chosen {
+        for &master in &slave.masters {
+            if slave_nodes.contains(&master) {
+                among_masters.insert((master, slave.pair));
             }
         }
     }
-    let slave_nodes: BTreeSet<usize> = by_node.keys().copied().collect();
-    let mut unfollowable = Vec::new();
-    for slave in by_node.values_mut() {
-        let (masters, weights): (Vec<usize>, Vec<f64>) = slave
-            .masters
-            .iter()
-            .zip(&slave.weights)
-            .filter(|&(master, _)| !slave_nodes.contains(master))
-            .map(|(&master, &weight)| (master, weight))
-            .unzip();
-        if masters.len() == slave.masters.len() {
-            continue;
+    let mut by_node: BTreeMap<usize, Vec<SlaveNode>> = BTreeMap::new();
+    for slave in chosen {
+        let node = slave.node;
+        let conditions = by_node.entry(node).or_insert_with(|| {
+            order.push(node);
+            Vec::new()
+        });
+        if !add_condition(conditions, slave) {
+            shared.insert(node);
         }
-        shared.extend(
-            slave
+    }
+    for (node, pair) in among_masters {
+        let Some(reversed) = other_way(pair, node) else {
+            continue;
+        };
+        let Some(conditions) = by_node.get_mut(&node) else {
+            continue;
+        };
+        if independent_of(conditions, reversed.normal) {
+            conditions.push(SlaveNode {
+                reversed: true,
+                ..reversed.clone()
+            });
+            shared.insert(node);
+        }
+    }
+    // The (node, pair) of every condition the preferred way round.
+    let holds: BTreeSet<(usize, usize)> = by_node
+        .iter()
+        .flat_map(|(&node, conditions)| {
+            conditions
+                .iter()
+                .filter(|condition| !condition.reversed)
+                .flat_map(move |condition| condition.covers.iter().map(move |&pair| (node, pair)))
+        })
+        .collect();
+    let mut kept_conditions: BTreeMap<usize, Vec<SlaveNode>> = BTreeMap::new();
+    for (node, conditions) in by_node {
+        let mut kept = Vec::new();
+        for mut slave in conditions {
+            let followed = |master: usize| {
+                !slave_nodes.contains(&master)
+                    || slave.reversed
+                        && slave
+                            .covers
+                            .iter()
+                            .any(|&pair| holds.contains(&(master, pair)))
+            };
+            let (masters, weights): (Vec<usize>, Vec<f64>) = slave
                 .masters
                 .iter()
-                .filter(|master| slave_nodes.contains(master)),
-        );
-        let kept: f64 = weights.iter().sum();
-        if kept < KEPT_WEIGHT {
-            unfollowable.push(slave.node);
-            continue;
+                .zip(&slave.weights)
+                .filter(|&(&master, _)| followed(master))
+                .map(|(&master, &weight)| (master, weight))
+                .unzip();
+            if masters.len() < slave.masters.len() {
+                shared.extend(slave.masters.iter().filter(|&&master| !followed(master)));
+                let remaining: f64 = weights.iter().sum();
+                if remaining < KEPT_WEIGHT {
+                    shared.insert(node);
+                    continue;
+                }
+                slave.masters = masters;
+                slave.weights = weights.iter().map(|weight| weight / remaining).collect();
+            }
+            kept.push(slave);
         }
-        slave.masters = masters;
-        slave.weights = weights.iter().map(|weight| weight / kept).collect();
-    }
-    for node in unfollowable {
-        by_node.remove(&node);
-        shared.insert(node);
+        kept_conditions.insert(node, kept);
     }
     let slaves = order
         .into_iter()
-        .filter_map(|node| by_node.remove(&node))
+        .filter_map(|node| kept_conditions.remove(&node))
+        .flatten()
         .collect();
     (slaves, shared.into_iter().collect())
+}
+
+/// Add the share `slave` to its node's `conditions`: merged into one whose
+/// normal agrees, else as a condition of its own where its normal is
+/// independent of theirs, else in place of the condition it is closest to
+/// if it is the larger share. Returns whether it was merged or the first,
+/// which leaves the node one condition per surface.
+fn add_condition(conditions: &mut Vec<SlaveNode>, slave: SlaveNode) -> bool {
+    if conditions.is_empty() {
+        conditions.push(slave);
+        return true;
+    }
+    if let Some(same) = conditions
+        .iter_mut()
+        .find(|condition| dot(condition.normal, slave.normal) >= SAME_SURFACE)
+    {
+        *same = merged(same, &slave);
+        return true;
+    }
+    if independent_of(conditions, slave.normal) {
+        conditions.push(slave);
+        return false;
+    }
+    if let Some(closest) = conditions.iter_mut().max_by(|first, second| {
+        dot(first.normal, slave.normal).total_cmp(&dot(second.normal, slave.normal))
+    }) {
+        if slave.area > closest.area {
+            *closest = slave;
+        }
+    }
+    false
+}
+
+/// Whether a node with `conditions` can hold one more with the unit
+/// `normal`: it has fewer than three, and each normal, `normal` last, is at
+/// least [`SAME_SURFACE`]'s angle away from the span of those before it.
+fn independent_of(conditions: &[SlaveNode], normal: [f64; 3]) -> bool {
+    if conditions.len() >= 3 {
+        return false;
+    }
+    let normals: Vec<[f64; 3]> = conditions
+        .iter()
+        .map(|condition| condition.normal)
+        .chain([normal])
+        .collect();
+    orthonormal_span(&normals, (1.0 - SAME_SURFACE * SAME_SURFACE).sqrt()).is_some()
 }
 
 /// One node's two shares of one surface as one condition: the areas summed,
@@ -2134,10 +2338,18 @@ fn merged(first: &SlaveNode, second: &SlaveNode) -> SlaveNode {
             spread.push((node, coefficient));
         }
     }
+    let mut covers = first.covers.clone();
+    for &pair in &second.covers {
+        if !covers.contains(&pair) {
+            covers.push(pair);
+        }
+    }
     SlaveNode {
         node: first.node,
         pair: larger.pair,
         share: larger.share,
+        covers,
+        reversed: first.reversed || second.reversed,
         normal: normalized(weighted),
         masters: weights.keys().copied().collect(),
         weights: weights.values().copied().collect(),

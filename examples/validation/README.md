@@ -255,9 +255,9 @@ facing surfaces picked as a contact.
 
 | Case | Model                                                         | Checked                                                                                                                                                                                                                             |
 | ---- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Hanger hook, 1000 N hanging from the pin hole, three contacts | The clamp's reaction, the force the contacts carry to the plate, equals the load within 1e-4; no node lies behind the surface it faces by more than 1 % of the 0.3 mm gap, except the slot edge (KOF-591), whose depth is recorded  |
+| 1    | Hanger hook, 1000 N hanging from the pin hole, three contacts | The clamp's reaction, the force the contacts carry to the plate, equals the load within 1e-4; no node lies behind the surface it faces by more than 1 % of the 0.3 mm gap, except the slot edge (KOF-597), whose depth is recorded  |
 | 2    | The same hook pulled off the plate along +X, one contact      | Refused by the contact solve as a rotation about Y, not in the preconditioner                                                                                                                                                       |
-| 3    | Hook interlock, 100 N hanging from the clip, three contacts   | As case 1 on the 0.4 mm mesh: the slot floors carry the load, the wall's front and back its couple; no node behind the surface it faces by more than 1 % of the 0.2 mm gap, except the slot edge (KOF-591), whose depth is recorded |
+| 3    | Hook interlock, 100 N hanging from the clip, three contacts   | As case 1 on the 0.4 mm mesh: the slot floors carry the load, the wall's front and back its couple; no node behind the surface it faces by more than 1 % of the 0.2 mm gap, except the slot edge (KOF-597), whose depth is recorded |
 
 ```bash
 just test-web contact-hooks

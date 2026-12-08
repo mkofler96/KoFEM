@@ -124,8 +124,8 @@ export const hangerPulled = {
   contacts: contactsOf([HANGER_CONTACTS[2]]),
 };
 
-// The refusal as the solve words it. The solve finds the axis Y to
-// round-off on this mesh (KOF-593 covers an axis a hair off it).
+// The refusal as the solve words it: the axis is Y, a hair off on this mesh,
+// and named as Y since its printed components are that axis (KOF-593).
 export const HANGER_PULLED_REFUSAL =
   "Body 1 is held only by contact, which cannot stop it: its load would make it rotate about Y. Add a support or connect it to another body.";
 

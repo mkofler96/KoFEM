@@ -676,10 +676,10 @@ fn a_filleted_slot_does_not_touch_at_its_bottom() {
 }
 
 /// A fine block in the corner of two coarse ones, pressed down and into the
-/// wall: its corner edge is in both patches, constrained once, and both
-/// interfaces carry load.
+/// wall: its corner edge is in both patches and holds a condition in each,
+/// one per surface (KOF-591), and both interfaces carry load.
 #[test]
-fn a_node_in_two_patches_is_constrained_once() {
+fn a_node_in_two_patches_holds_a_condition_in_each() {
     let model = bricks(&[
         // The floor.
         Brick {
@@ -726,25 +726,38 @@ fn a_node_in_two_patches_is_constrained_once() {
         (&dofs, &values),
         &vec![0.0; 3 * model.vertices.len()],
     );
-    let mut nodes = outcome.state.nodes.clone();
-    nodes.sort_unstable();
-    nodes.dedup();
-    assert_eq!(
-        nodes.len(),
-        outcome.state.nodes.len(),
-        "one condition per node"
-    );
     assert_eq!(outcome.state.touching_interfaces(), 2);
     let edge = block.clone().filter(|&node| {
         let point = model.vertices[node];
         (point[0] - 1.0).abs() < 1e-12 && (point[2] - 0.5).abs() < 1e-12
     });
     for node in edge {
-        assert!(
-            outcome.state.nodes.contains(&node) || outcome.state.shared.contains(&node),
-            "corner node {node} is in a patch"
+        let mut pairs: Vec<usize> = outcome
+            .state
+            .nodes
+            .iter()
+            .zip(&outcome.state.pairs)
+            .filter(|&(&own, _)| own == node)
+            .map(|(_, &pair)| pair)
+            .collect();
+        pairs.dedup();
+        assert_eq!(
+            pairs.len(),
+            2,
+            "corner node {node} holds a condition in each patch: {pairs:?}"
         );
     }
+    let mut conditions: Vec<(usize, usize)> = outcome
+        .state
+        .nodes
+        .iter()
+        .copied()
+        .zip(outcome.state.pairs.iter().copied())
+        .collect();
+    let count = conditions.len();
+    conditions.sort_unstable();
+    conditions.dedup();
+    assert_eq!(conditions.len(), count, "one condition per node and patch");
 }
 
 /// Two blocks 0.05 apart, meshed in 0.25 cells: the gap is narrower than

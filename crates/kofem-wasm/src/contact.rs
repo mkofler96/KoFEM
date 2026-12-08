@@ -168,7 +168,8 @@ impl ContactRun {
         }
     }
 
-    /// Closed (touching) slave nodes in the current active set.
+    /// Closed (touching) contact conditions in the current active set: one
+    /// per slave node, or one per contact on an edge two contacts share.
     #[wasm_bindgen(getter, js_name = closedNodes)]
     #[must_use]
     pub fn closed_nodes(&self) -> usize {
@@ -177,7 +178,8 @@ impl ContactRun {
         })
     }
 
-    /// Slave nodes under a contact condition.
+    /// Contact conditions: one per slave node, or one per contact on an edge
+    /// two contacts share.
     #[wasm_bindgen(getter, js_name = slaveNodes)]
     #[must_use]
     pub fn slave_nodes(&self) -> usize {

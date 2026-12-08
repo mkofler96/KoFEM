@@ -674,7 +674,7 @@ async function solveWithContact<T>(
         const seconds = (performance.now() - started) / 1000;
         log(
           `Contact converged: ${contact.iterations} active-set iterations, ${elasticSolution.iterations} CG iterations, ` +
-            `${touching} of ${contact.nodeIds.length} slave nodes touching, contact force ${contact.force.toExponential(3)}, ${seconds.toFixed(2)} s`,
+            `${touching} of ${contact.nodeIds.length} contact conditions touching, contact force ${contact.force.toExponential(3)}, ${seconds.toFixed(2)} s`,
         );
         if (solution.heldNodes > 0)
           log(
