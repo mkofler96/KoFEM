@@ -388,7 +388,7 @@ function restoredContactResult(
   if (
     !saved.contactIndex.every((index) => Number.isInteger(index) && index >= 0)
   )
-    throw new Error(refuse.contactNoList("contactIndex"));
+    throw new Error(refuse.contactIndex);
   if (!Number.isFinite(saved.force) || !Number.isInteger(saved.iterations))
     throw new Error(refuse.contactNoForce);
   return {

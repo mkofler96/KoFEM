@@ -39,10 +39,8 @@ export interface ContactResult {
   closed: Uint8Array;
   // The area each node's pressure acts on.
   area: Float64Array;
-  // The contact each node's condition belongs to, as an index into the
-  // solve's contacts; from their count on, contacts the solve grew where
-  // bodies met outside the picked surfaces. A node on an edge two contacts
-  // share holds one condition and is named once.
+  // Index of the contact holding each node's condition; grown contacts
+  // follow the picked ones.
   contactIndex: Uint32Array;
   // Total normal force across every contact.
   force: number;
@@ -52,8 +50,7 @@ export interface ContactResult {
 
 // What the contact at `index` in the solve's contacts carried: its slave
 // nodes, how many of them touch, the normal force over them and the highest
-// pressure on any of them. Each node counts in the one contact whose
-// condition it holds, so the contacts' forces add up to the total.
+// pressure on any of them.
 export function contactSummaryOf(
   index: number,
   result: ContactResult,

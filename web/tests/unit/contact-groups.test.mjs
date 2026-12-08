@@ -156,7 +156,9 @@ describe("a contact result in a saved analysis file", () => {
       ...plain,
       contact: { ...solved, contactIndex: [0, 0.5] },
     });
-    expect(() => parseAnalysisFile(text)).toThrow(/"contactIndex"/);
+    expect(() => parseAnalysisFile(text)).toThrow(
+      /not a whole number of 0 or more/,
+    );
   });
 
   test("a contact result naming a node the mesh lacks is refused", () => {
