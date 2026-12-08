@@ -559,15 +559,15 @@ export function bodyOfNode(
 
 const AXIS_NAMES = ["X", "Y", "Z"];
 
-// "X" for a coordinate axis (the check reports those exactly), the rounded
-// components otherwise.
+// "X" where the components, at the two decimals a message prints, are a
+// coordinate axis (KOF-593); the rounded components otherwise.
 function directionName(direction: Vec3): string {
-  const axis = direction.findIndex((component) => component === 1);
-  if (axis >= 0 && direction.every((c, k) => k === axis || c === 0))
-    return AXIS_NAMES[axis];
   const rounded = direction.map(
     (component) => Number(component.toFixed(2)) + 0,
   );
+  const axis = rounded.findIndex((component) => component === 1);
+  if (axis >= 0 && rounded.every((c, k) => k === axis || c === 0))
+    return AXIS_NAMES[axis];
   return `(${rounded.join(", ")})`;
 }
 

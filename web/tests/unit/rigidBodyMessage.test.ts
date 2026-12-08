@@ -6,6 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  contactUnheldMessage,
   freeMotionMessage,
   type LooseComponent,
 } from "../../src/lib/solve/rigidBody";
@@ -51,6 +52,24 @@ describe("freeMotionMessage", () => {
     const diagonal: [number, number, number] = [Math.SQRT1_2, Math.SQRT1_2, 0];
     expect(freeMotionMessage([loose([1], [], [diagonal])], bodies)).toBe(
       "Body 1 can still rotate about (0.71, 0.71, 0). " +
+        "Add a support or connect it to another body.",
+    );
+  });
+
+  test("names an axis the printed components are, though the check reports it a hair off (KOF-593)", () => {
+    // The hanger hook's unheld axis on a 0.6 mm mesh: a coordinate axis to
+    // 1.4e-8, not to the check's round-off, and (0, 1, 0) at two decimals.
+    const nearlyY: [number, number, number] = [1.16e-4, 0.99999999, 0];
+    expect(freeMotionMessage([loose([1], [], [nearlyY])], bodies)).toBe(
+      "Body 1 can still rotate about Y. " +
+        "Add a support or connect it to another body.",
+    );
+  });
+
+  test("keeps the components of a direction that prints off the axis", () => {
+    const tilted: [number, number, number] = [0.006, 0.99998, 0];
+    expect(freeMotionMessage([loose([1], [tilted], [])], bodies)).toBe(
+      "Body 1 can still move along (0.01, 1, 0). " +
         "Add a support or connect it to another body.",
     );
   });
@@ -108,5 +127,22 @@ describe("freeMotionMessage", () => {
     expect(() =>
       freeMotionMessage([loose([9], [ALONG_X], [])], bodies),
     ).toThrow(/9/);
+  });
+});
+
+describe("contactUnheldMessage", () => {
+  const elements = [{ nodeIds: [0, 1, 2, 3], propertyId: 1 }];
+
+  test("names the axis the hanger hook would turn about (KOF-593)", () => {
+    expect(
+      contactUnheldMessage(
+        { nodeId: 2, direction: [1.16e-4, 0.99999999, 0], turns: true },
+        elements,
+        bodies,
+      ),
+    ).toBe(
+      "Body 1 is held only by contact, which cannot stop it: its load would " +
+        "make it rotate about Y. Add a support or connect it to another body.",
+    );
   });
 });
