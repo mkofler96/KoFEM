@@ -126,7 +126,7 @@ fn mortar_faces(faces: &[[usize; 3]], points: &[[f64; 3]]) -> Vec<MortarFace> {
                 first[2] * second[0] - first[0] * second[2],
                 first[0] * second[1] - first[1] * second[0],
             ];
-            let element_centroid = std::array::from_fn(|axis| {
+            let element_centroid: [f64; 3] = std::array::from_fn(|axis| {
                 (corners[0][axis] + corners[1][axis] + corners[2][axis]) / 3.0 - normal[axis]
             });
             MortarFace::linear(nodes.to_vec(), corners, element_centroid)
