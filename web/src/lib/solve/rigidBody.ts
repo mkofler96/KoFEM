@@ -531,15 +531,17 @@ function bodyNumber(properties: Property[], propertyId: number): number {
 
 const AXIS_NAMES = ["X", "Y", "Z"];
 
-// "X" for a coordinate axis (the check reports those exactly), the rounded
-// components otherwise.
+// The components to the two decimals a message prints, "X" where they are a
+// coordinate axis. The checks snap a direction to an axis only to round-off;
+// one a load on an uneven mesh tilts by 1e-4 still prints as that axis, so it
+// is named as one (KOF-593).
 function directionName(direction: Vec3): string {
-  const axis = direction.findIndex((component) => component === 1);
-  if (axis >= 0 && direction.every((c, k) => k === axis || c === 0))
-    return AXIS_NAMES[axis];
   const rounded = direction.map(
     (component) => Number(component.toFixed(2)) + 0,
   );
+  const axis = rounded.findIndex((component) => component === 1);
+  if (axis >= 0 && rounded.every((c, k) => k === axis || c === 0))
+    return AXIS_NAMES[axis];
   return `(${rounded.join(", ")})`;
 }
 
