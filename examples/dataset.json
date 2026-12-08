@@ -1,10 +1,10 @@
 {
   "repo": "mkofler96/kofem-examples",
-  "revision": "dd3c3b5678660b68915259a5858c409c4211a8d4",
+  "revision": "aade6602b26ffc7134ae81d899335ec0f8eda7b0",
   "files": {
     "README.md": {
-      "size": 3626,
-      "sha256": "06e283fc4dce6ce8428ede2552dc15e9372a2af134000ba6283610237f5ae48b"
+      "size": 3527,
+      "sha256": "38c738dbcd3fcc99bc30761c79bf177d99fdc3cd6d9cd2558973219bf8eb0651"
     },
     "cad/hanger-hook/hanger-hook.sc": {
       "size": 55399,
@@ -13,6 +13,10 @@
     "cad/hanger-hook/hanger-hook.step": {
       "size": 60082,
       "sha256": "217c3883954925299af5da26b5f6f113d2cbcca6d78ff45d6a99de3e9b3c914b"
+    },
+    "cad/hook-interlock/hook-interlock.step": {
+      "size": 82912,
+      "sha256": "a9d58c80fe29cea1a0bf2c50e7f2d6e29dd742212f4481a2c4b3185d2255150b"
     },
     "cad/winkel/winkel.sc": {
       "size": 17032,

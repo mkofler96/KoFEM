@@ -46,6 +46,8 @@ export function peakOnFaces(build, faceRefs) {
 export async function summaryOf(model, id) {
   const { simulations, peakFace } = MODELS[model];
   const simulation = simulations[id];
+  if (simulation.recipe.readout === undefined)
+    throw new Error(`${model}/${id}: a dataset simulation needs a readout`);
   const build = await buildFromRecipe(`${model}/${id}`, simulation.recipe);
   const summary = {
     title: simulation.title,
