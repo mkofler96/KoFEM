@@ -734,6 +734,56 @@ fn a_merged_node_belongs_to_one_contact() {
     );
 }
 
+/// Three contacts over one surface meeting at its centre node, with one,
+/// one and two of the four faces around it: the node's merged condition
+/// belongs to the contact of the largest single share, the third, not to the
+/// first whose share was summed with the second's.
+#[test]
+fn a_node_three_contacts_share_belongs_to_the_largest_single_share() {
+    let split = split();
+    let model = &split.model;
+    // The quadrant of a face's centroid about (0.5, 0.5): the first two
+    // contacts take one quadrant each, the third the other two.
+    let group = |face: &MortarFace| -> usize {
+        let count = face.points.len() as f64;
+        let mean = |axis: usize| face.points.iter().map(|point| point[axis]).sum::<f64>() / count;
+        match (mean(0) < 0.5, mean(1) < 0.5) {
+            (true, true) => 0,
+            (false, true) => 1,
+            _ => 2,
+        }
+    };
+    let of = |faces: &[MortarFace], index: usize| -> Vec<MortarFace> {
+        faces
+            .iter()
+            .filter(|face| group(face) == index)
+            .cloned()
+            .collect()
+    };
+    let pairs: Vec<ContactPair> = (0..3)
+        .map(|index| ContactPair {
+            slave: of(&model.upper_bottom, index),
+            master: of(&model.lower_top, index),
+        })
+        .collect();
+    let outcome = solve_pairs(model, &pairs);
+    let state = &outcome.state;
+    let centre = state
+        .nodes
+        .iter()
+        .position(|&node| {
+            let [along_x, along_y, _] = model.vertices[node];
+            (along_x - 0.5).abs() < 1e-12 && (along_y - 0.5).abs() < 1e-12
+        })
+        .expect("the centre node is a slave node");
+    assert_eq!(state.pairs[centre], 2, "the centre node's contact");
+    let forces = force_by_pair(state, 3);
+    assert!(
+        (forces.iter().sum::<f64>() + TRACTION).abs() <= 1e-8 * TRACTION.abs(),
+        "pair forces {forces:?} add up to the load"
+    );
+}
+
 /// Grid lines over [0, `extent`]: uniform steps of `fine` up to `uniform`,
 /// then each step `growth` times the last.
 fn graded(fine: f64, uniform: f64, extent: f64, growth: f64) -> Vec<f64> {

@@ -256,8 +256,11 @@ fn polygon_area(points: &[[f64; 3]]) -> f64 {
 #[derive(Debug, Clone)]
 struct SlaveNode {
     node: usize,
-    /// The pair whose condition the node holds.
+    /// The pair whose condition the node holds: where shares of one
+    /// surface merged, the pair of the largest single share.
     pair: usize,
+    /// The area of that pair's share (Dⱼⱼ before any merge).
+    share: f64,
     normal: [f64; 3],
     masters: Vec<usize>,
     /// D⁻¹M.
@@ -362,6 +365,7 @@ impl SlaveNode {
         Self {
             node: integrals.slave,
             pair,
+            share: integrals.diagonal,
             normal: integrals.normal,
             weights: integrals
                 .coupling
@@ -1571,7 +1575,7 @@ fn settle_shared_nodes(chosen: Vec<SlaveNode>) -> (Vec<SlaveNode>, Vec<usize>) {
 
 /// One node's two shares of one surface as one condition: the areas summed,
 /// the normal and the master weights averaged by area, held by the pair of
-/// the larger share.
+/// the largest single share either had (`first` may already be a merge).
 fn merged(first: &SlaveNode, second: &SlaveNode) -> SlaveNode {
     let area = first.area + second.area;
     let mut weights: BTreeMap<usize, f64> = BTreeMap::new();
@@ -1583,13 +1587,15 @@ fn merged(first: &SlaveNode, second: &SlaveNode) -> SlaveNode {
     let weighted: [f64; 3] = std::array::from_fn(|axis| {
         first.area * first.normal[axis] + second.area * second.normal[axis]
     });
+    let larger = if second.share > first.share {
+        second
+    } else {
+        first
+    };
     SlaveNode {
         node: first.node,
-        pair: if second.area > first.area {
-            second.pair
-        } else {
-            first.pair
-        },
+        pair: larger.pair,
+        share: larger.share,
         normal: normalized(weighted),
         masters: weights.keys().copied().collect(),
         weights: weights.values().copied().collect(),
