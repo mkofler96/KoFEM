@@ -56,7 +56,8 @@ const PENETRATION_OF_GAP = 0.01;
 // as it slides about 0.08 mm down the plate, which accounts for 0.008 mm.
 // Against the points they were paired with, the edge nodes lie at most
 // 0.004 mm behind. The check fails when the depth moves by more than `band`,
-// so the limitation can neither grow nor disappear unnoticed.
+// so the limitation can neither grow nor disappear unnoticed; the fix for
+// KOF-597 removes this entry.
 const SLOT_EDGE_PENETRATION = {
   contact: "Hook tip on plate back",
   on: (node) => Math.abs(node.x) < 1e-9 && Math.abs(node.z - 11) < 1e-9,
