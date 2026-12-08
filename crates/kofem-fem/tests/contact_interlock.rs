@@ -284,9 +284,11 @@ fn sorted(values: impl Iterator<Item = f64>) -> Vec<f64> {
     values
 }
 
-#[test]
-fn the_hook_interlock_turns_onto_its_three_contacts_without_passing_through() {
-    let model = interlock(0.5);
+/// The interlock on a grid no coarser than `step` mm: solved to
+/// convergence, the load carried to the clamp, no slave node through its
+/// master surface and no closed node pulling.
+fn turns_onto_its_contacts(step: f64) {
+    let model = interlock(step);
     let (dofs, values) = model.clamp();
     let forces = model.load();
     let solver = ContactCg::from_picked_surfaces(
@@ -316,14 +318,11 @@ fn the_hook_interlock_turns_onto_its_three_contacts_without_passing_through() {
         },
     )
     .expect("starts");
-    // Before the fix, an iterate under a passing active set swung the clip
-    // a millimetre into the bracket's base, and the contacts grew there:
-    // "contact pair 3: no node of either surface lies opposite the other".
     while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {}
     let (solution, _, solver) = run.into_parts().expect("converged");
     let state = solver.state().expect("settled");
     println!(
-        "interlock: {:?} active-set iterations, {} of {} slave nodes touching, contact force \
+        "interlock on {step} mm: {:?} active-set iterations, {} of {} slave nodes touching, contact force \
          {:.3}, {} faces grown",
         solution
             .increments
@@ -371,4 +370,21 @@ fn the_hook_interlock_turns_onto_its_three_contacts_without_passing_through() {
         "a closed node pulls"
     );
     assert!(deepest < GAP, "the clip came to rest on its contacts");
+}
+
+/// Before KOF-594, an iterate under a passing active set swung the clip a
+/// millimetre into the bracket's base, the contacts grew there, and the
+/// solve failed: "contact pair 4: no node of either surface lies opposite
+/// the other — the two surfaces do not face each other".
+#[test]
+fn the_hook_interlock_does_not_grow_a_contact_whose_faces_do_not_face() {
+    turns_onto_its_contacts(0.8);
+}
+
+/// Before KOF-594, the active set on this grid settled after swings that
+/// grew the contacts over 927 faces where the bodies never meet, with a
+/// contact force of 6.6e7 N for the 100 N load.
+#[test]
+fn the_hook_interlock_carries_its_load_without_contacts_grown_by_a_swing() {
+    turns_onto_its_contacts(1.0);
 }
