@@ -42,9 +42,6 @@ const CG: CgSettings = CgSettings {
     stopping: StoppingRule::ResidualNorm,
 };
 
-/// The initial gap of both contacts.
-const GAP: f64 = 0.1;
-
 /// The deepest a node may lie behind the surface it faces, as a fraction of
 /// the gap.
 const PENETRATION_OF_GAP: f64 = 0.01;
@@ -75,12 +72,48 @@ struct Model {
     vertices: Vec<[f64; 3]>,
     block: std::ops::Range<usize>,
     hook: std::ops::Range<usize>,
+    /// The gap of both contacts: the tip's front at x = −gap, the arm's
+    /// underside at z = 2 + gap.
+    gap: f64,
+    /// Where the arm ends, its end face moved.
+    arm_end: f64,
 }
 
 /// The block x, y ∈ [0, 1], z ∈ [0, 2] in cubes of 0.25, and the hook, 100
 /// times stiffer, in cubes of 0.2: its tip x ∈ [−0.5, −0.1], z ∈ [0.5, 2.1],
-/// its arm x ∈ [−0.5, 1.1], z ∈ [2.1, 2.5], both y ∈ [0, 1].
+/// its arm x ∈ [−0.5, 1.1], z ∈ [2.1, 2.5], both y ∈ [0, 1]. The edge lies
+/// between two of the tip's nodes.
 fn block_and_hook() -> Model {
+    model(
+        Grid {
+            origin: [-0.5, 0.0, 0.5],
+            step: [0.2; 3],
+            cells: [8, 5, 10],
+            keep: |[ix, _, iz]| ix < 2 || iz >= 8,
+        },
+        0.1,
+    )
+}
+
+/// As [`block_and_hook`], the hook in cubes of 0.25 on the block's grid
+/// lines and 0.25 away: tip x ∈ [−0.75, −0.25], z ∈ [0.5, 2.25], arm x ∈
+/// [−0.75, 1.25], z ∈ [2.25, 2.75]. Each edge node lies opposite a tip node
+/// and an arm node.
+fn matching_block_and_hook() -> Model {
+    model(
+        Grid {
+            origin: [-0.75, 0.0, 0.5],
+            step: [0.25; 3],
+            cells: [8, 4, 9],
+            keep: |[ix, _, iz]| ix < 2 || iz >= 7,
+        },
+        0.25,
+    )
+}
+
+/// The block in cubes of 0.25 and `hook`, `gap` from it.
+fn model(hook: Grid, gap: f64) -> Model {
+    let arm_end = hook.origin[0] + hook.step[0] * hook.cells[0] as f64;
     let grids = [
         Grid {
             origin: [0.0, 0.0, 0.0],
@@ -88,12 +121,7 @@ fn block_and_hook() -> Model {
             cells: [4, 4, 8],
             keep: |_| true,
         },
-        Grid {
-            origin: [-0.5, 0.0, 0.5],
-            step: [0.2; 3],
-            cells: [8, 5, 10],
-            keep: |[ix, _, iz]| ix < 2 || iz >= 8,
-        },
+        hook,
     ];
     let mut vertices: Vec<[f64; 3]> = Vec::new();
     let mut tets: Vec<u32> = Vec::new();
@@ -153,6 +181,8 @@ fn block_and_hook() -> Model {
         vertices,
         block: ranges[0].clone(),
         hook: ranges[1].clone(),
+        gap,
+        arm_end,
     }
 }
 
@@ -184,14 +214,14 @@ struct Contacts {
 /// block's back.
 fn contacts(model: &Model, tip_slave: bool) -> Contacts {
     let boundary = BoundaryFaces::new(&model.mesh);
-    let tip = faces_on(model, &boundary, &model.hook, 0, -0.1);
+    let tip = faces_on(model, &boundary, &model.hook, 0, -model.gap);
     let back = faces_on(model, &boundary, &model.block, 0, 0.0);
     let (slave, master) = if tip_slave { (tip, back) } else { (back, tip) };
     Contacts {
         pairs: vec![
             ContactPair {
                 slave: faces_on(model, &boundary, &model.block, 2, 2.0),
-                master: faces_on(model, &boundary, &model.hook, 2, 2.1),
+                master: faces_on(model, &boundary, &model.hook, 2, 2.0 + model.gap),
             },
             ContactPair { slave, master },
         ],
@@ -204,14 +234,14 @@ struct Outcome {
     state: ContactState,
 }
 
-/// The block clamped at its bottom, the arm's end x = 1.1 moved by `moved`.
+/// The block clamped at its bottom, the arm's end moved by `moved`.
 fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3]) -> Outcome {
     let mut dofs = Vec::new();
     let mut values = Vec::new();
     for (node, point) in model.vertices.iter().enumerate() {
         let held = if model.block.contains(&node) && point[2] == 0.0 {
             Some([0.0; 3])
-        } else if model.hook.contains(&node) && (point[0] - 1.1).abs() < 1e-12 {
+        } else if model.hook.contains(&node) && (point[0] - model.arm_end).abs() < 1e-12 {
             Some(moved)
         } else {
             None
@@ -335,15 +365,16 @@ fn deepest(
 /// the gap across the back, so the tip presses hard on the block's edge.
 const MOVED: [f64; 3] = [0.3, 0.0, -0.15];
 
-/// Solve the block and hook with `contacts`, check that both contacts carry
-/// load, and refuse a node `measured` accepts more than
-/// [`PENETRATION_OF_GAP`] behind the surface it faces.
+/// Solve the block and hook with `contacts`, the arm's end `moved`, check
+/// that both contacts carry load, and refuse a node `measured` accepts more
+/// than [`PENETRATION_OF_GAP`] behind the surface it faces.
 fn assert_no_node_behind(
     model: &Model,
     contacts: &Contacts,
+    moved: [f64; 3],
     measured: impl Fn(usize) -> bool,
 ) -> Outcome {
-    let outcome = solve(model, contacts, MOVED);
+    let outcome = solve(model, contacts, moved);
     let state = &outcome.state;
     for pair in 0..2 {
         assert!(
@@ -357,10 +388,10 @@ fn assert_no_node_behind(
     println!(
         "deepest: node {node} at {:?} of contact {pair}, {depth:e} behind ({:.2} % of the gap)",
         model.vertices[node],
-        100.0 * depth / GAP
+        100.0 * depth / model.gap
     );
     assert!(
-        depth <= PENETRATION_OF_GAP * GAP,
+        depth <= PENETRATION_OF_GAP * model.gap,
         "node {node} at {:?} lies {depth:e} behind the surface it faces in contact {pair}",
         model.vertices[node]
     );
@@ -398,7 +429,7 @@ fn conditions_of(state: &ContactState, node: usize) -> Vec<usize> {
 fn a_master_corner_on_a_shared_edge_stays_out_of_the_other_contacts_slave_face() {
     let model = block_and_hook();
     let contacts = contacts(&model, true);
-    let outcome = assert_no_node_behind(&model, &contacts, |_| true);
+    let outcome = assert_no_node_behind(&model, &contacts, MOVED, |_| true);
     for node in edge(&model) {
         assert_eq!(
             conditions_of(&outcome.state, node),
@@ -419,7 +450,8 @@ fn a_node_on_two_slave_surfaces_at_a_corner_holds_a_condition_on_each() {
     let model = block_and_hook();
     let contacts = contacts(&model, false);
     let edge_nodes = edge(&model);
-    let outcome = assert_no_node_behind(&model, &contacts, |node| edge_nodes.contains(&node));
+    let outcome =
+        assert_no_node_behind(&model, &contacts, MOVED, |node| edge_nodes.contains(&node));
     for node in edge(&model) {
         assert_eq!(
             conditions_of(&outcome.state, node),
@@ -428,4 +460,15 @@ fn a_node_on_two_slave_surfaces_at_a_corner_holds_a_condition_on_each() {
             model.vertices[node]
         );
     }
+}
+
+/// Where the meshes match, each edge node lies opposite a tip node, which
+/// already holds the gap between the two: the edge's condition the other way
+/// round would hold the same motion. The solve still converges, and no node
+/// enters the other body.
+#[test]
+fn a_shared_edge_opposite_the_other_contacts_slave_nodes_still_solves() {
+    let model = matching_block_and_hook();
+    let contacts = contacts(&model, true);
+    assert_no_node_behind(&model, &contacts, [0.4, 0.0, -0.3], |_| true);
 }

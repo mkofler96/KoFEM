@@ -83,14 +83,16 @@
 //! body presses on), gets that pair's condition taken the other way round:
 //! the master side as the slave, the node held against the other pair's
 //! slave surface, which it would otherwise pass between that surface's
-//! nodes. It stays among that pair's masters, so the node and the slave
-//! nodes around it follow each other, and the reduction solves them
-//! together ([`crate::coupled_static`]). On one surface with its own, the
-//! node keeps only its condition, and the other pair follows its remaining
-//! masters instead, their weights scaled back to sum to one so a rigid
-//! motion still closes no gap; one left with too little of its weight gives
-//! up its condition. A node's conditions each have their own gap, active
-//! state and pressure. The nodes these steps touched are reported
+//! nodes. That condition follows the pair's slave nodes, so they in turn
+//! stop following the node: where the meshes match, a slave node opposite
+//! the edge would otherwise hold the same gap as the edge's condition, and
+//! the two would leave each other undetermined. On one surface with its own,
+//! the node keeps only its condition. Either way, a pair that stops
+//! following a node follows its remaining masters instead, their weights
+//! scaled back to sum to one so a rigid motion still closes no gap; one left
+//! with too little of its weight gives up its condition, and the edge's own
+//! condition holds that part of the surface. A node's conditions each have
+//! their own gap, active state and pressure. The nodes these steps touched are reported
 //! ([`ContactState::shared`]); the same face in two contacts would count its
 //! area twice and is refused.
 //!
@@ -278,6 +280,9 @@ struct SlaveNode {
     /// Every pair whose share the condition holds: `pair`, and on a merged
     /// condition the pairs of the other shares.
     covers: Vec<usize>,
+    /// Whether the condition is its pair's taken the other way round: the
+    /// pair's master side as the slave, at an edge two contacts share.
+    reversed: bool,
     normal: [f64; 3],
     masters: Vec<usize>,
     /// D⁻¹M.
@@ -466,6 +471,7 @@ impl SlaveNode {
             pair,
             share: integrals.diagonal,
             covers: vec![pair],
+            reversed: false,
             normal: integrals.normal,
             weights: integrals
                 .coupling
@@ -2071,11 +2077,10 @@ impl TangentSolver for ContactCg {
 /// normal is independent of the others' as a condition of its own (a
 /// corner). A slave node among another pair's masters whose normal there
 /// is independent of its own conditions gets that pair's condition the other
-/// way round, `other_way(pair, node)`, and stays among the pair's masters;
-/// any other slave node is taken out of the masters of every condition of a
-/// pair it holds no condition of, the remaining weights scaled back to sum
-/// to one, dropping a condition that keeps less than [`KEPT_WEIGHT`] of
-/// them. Returns the slave conditions, node by node in their first order,
+/// way round, `other_way(pair, node)`, which follows the pair's slave nodes.
+/// Every other condition stops following slave nodes, the remaining weights
+/// scaled back to sum to one, dropping a condition that keeps less than
+/// [`KEPT_WEIGHT`] of them, so no two conditions follow each other. Returns the slave conditions, node by node in their first order,
 /// and the nodes these steps touched, sorted.
 fn settle_shared_nodes<'a>(
     chosen: Vec<SlaveNode>,
@@ -2112,15 +2117,20 @@ fn settle_shared_nodes<'a>(
             continue;
         };
         if independent_of(conditions, reversed.normal) {
-            conditions.push(reversed.clone());
+            conditions.push(SlaveNode {
+                reversed: true,
+                ..reversed.clone()
+            });
             shared.insert(node);
         }
     }
+    // The (node, pair) of every condition the preferred way round.
     let holds: BTreeSet<(usize, usize)> = by_node
         .iter()
         .flat_map(|(&node, conditions)| {
             conditions
                 .iter()
+                .filter(|condition| !condition.reversed)
                 .flat_map(move |condition| condition.covers.iter().map(move |&pair| (node, pair)))
         })
         .collect();
@@ -2130,10 +2140,11 @@ fn settle_shared_nodes<'a>(
         for mut slave in conditions {
             let followed = |master: usize| {
                 !slave_nodes.contains(&master)
-                    || slave
-                        .covers
-                        .iter()
-                        .any(|&pair| holds.contains(&(master, pair)))
+                    || slave.reversed
+                        && slave
+                            .covers
+                            .iter()
+                            .any(|&pair| holds.contains(&(master, pair)))
             };
             let (masters, weights): (Vec<usize>, Vec<f64>) = slave
                 .masters
@@ -2248,6 +2259,7 @@ fn merged(first: &SlaveNode, second: &SlaveNode) -> SlaveNode {
         pair: larger.pair,
         share: larger.share,
         covers,
+        reversed: first.reversed || second.reversed,
         normal: normalized(weighted),
         masters: weights.keys().copied().collect(),
         weights: weights.values().copied().collect(),
