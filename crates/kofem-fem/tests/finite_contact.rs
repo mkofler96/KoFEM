@@ -17,6 +17,7 @@
 //! * A deep overlap left by a correction that moved a body across its gap
 //!   is pushed apart, also where the two blocks' outer edges lie flush.
 //! * Surfaces of hexahedra, and a body only contact holds, are refused.
+//! * The state names the pair each node's condition belongs to.
 
 #![allow(
     clippy::expect_used,
@@ -41,7 +42,9 @@ use kofem_fem::finite_contact::FiniteContact;
 use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::TotalLagrangian;
 use kofem_fem::nonlinear::{NewtonRun, NewtonSettings, NewtonStatus, NonlinearProblem};
-use kofem_fem::{AmgSettings, CsrMatrix, FemError, MaterialLaw, PreconditionerChoice, TetMesh};
+use kofem_fem::{
+    AmgSettings, CsrMatrix, FemError, MaterialLaw, MortarFace, PreconditionerChoice, TetMesh,
+};
 use stacked::{stacked, Block, Shape, Stacked};
 
 const GMRES: GmresSettings = GmresSettings {
@@ -433,6 +436,51 @@ fn newton_converges_quadratically_once_the_active_set_has_settled() {
         outcome.gmres_iterations
     );
     assert!(outcome.state.closed.iter().any(|&closed| closed));
+}
+
+/// The faces of `faces` whose corners all lie in `inside` along x.
+fn strip(faces: &[MortarFace], inside: impl Fn(f64) -> bool) -> Vec<MortarFace> {
+    faces
+        .iter()
+        .filter(|face| face.points.iter().all(|point| inside(point[0])))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn the_state_names_the_pair_of_each_node() {
+    // Two pairs on separate strips, x ≤ 1/3 and x ≥ 2/3 of the lower top,
+    // with the upper bottom's strips x ≤ 1/4 and x ≥ 3/4 inside them, so no
+    // node is on two contact sides.
+    let model = blocks([3, 3, 2], [4, 4, 1], 0.0);
+    let left = |along_x: f64| along_x <= 1.0 / 3.0 + 1e-12;
+    let right = |along_x: f64| along_x >= 2.0 / 3.0 - 1e-12;
+    let pairs = [
+        ContactPair {
+            slave: strip(&model.upper_bottom, |along_x| along_x <= 0.25 + 1e-12),
+            master: strip(&model.lower_top, left),
+        },
+        ContactPair {
+            slave: strip(&model.upper_bottom, |along_x| along_x >= 0.75 - 1e-12),
+            master: strip(&model.lower_top, right),
+        },
+    ];
+    let (dofs, values) = pressed_and_slid(&model, 0.05, 0.0);
+    let outcome = run(&model.mesh, &pairs, (&dofs, &values), 2).expect("converges");
+    let state = &outcome.state;
+    assert_eq!(state.pairs.len(), state.nodes.len());
+    let expected: Vec<usize> = state
+        .nodes
+        .iter()
+        .map(|&node| usize::from(model.vertices[node][0] > 0.5))
+        .collect();
+    assert_eq!(state.pairs, expected, "nodes {:?}", state.nodes);
+    assert_eq!(
+        expected.iter().filter(|&&pair| pair == 0).count(),
+        10,
+        "the two columns of five slave nodes at x ≤ 1/4"
+    );
+    assert_eq!(expected.iter().filter(|&&pair| pair == 1).count(), 10);
 }
 
 #[test]

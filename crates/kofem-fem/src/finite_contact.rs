@@ -143,6 +143,7 @@ struct NodeStatus {
 #[derive(Debug, Clone)]
 struct Contacting {
     node: usize,
+    pair: usize,
     diagonal: Linear,
     masters: Vec<usize>,
     coupling: Vec<Linear>,
@@ -354,6 +355,7 @@ impl FiniteContact {
                 .iter()
                 .map(|node| node.diagonal.value)
                 .collect(),
+            pairs: evaluated.nodes.iter().map(|node| node.pair).collect(),
             held: evaluated.held.clone(),
             shared: Vec::new(),
             grown_faces: 0,
@@ -449,7 +451,7 @@ impl FiniteContact {
             .collect();
         let mut nodes = Vec::new();
         let mut held = Vec::new();
-        for pair in &self.pairs {
+        for (index, pair) in self.pairs.iter().enumerate() {
             for slave in linearised_mortar(&pair.slave, &pair.master, &positions)? {
                 let mask: [bool; 3] =
                     std::array::from_fn(|axis| supports.value(3 * slave.slave + axis).is_none());
@@ -467,6 +469,7 @@ impl FiniteContact {
                 );
                 nodes.push(Contacting {
                     node: slave.slave,
+                    pair: index,
                     diagonal: slave.diagonal,
                     masters: slave.masters,
                     coupling: slave.coupling,
