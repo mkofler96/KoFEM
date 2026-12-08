@@ -321,7 +321,7 @@ fn normal_constraints_that_follow_each_other_in_a_cycle_are_solved_together() {
     let mut substituted = plain.clone();
     for (index, own, other) in [(0, first, second), (1, second, first)] {
         let constraint = &mut substituted[index];
-        constraint.masters = own.masters.clone();
+        constraint.masters.clone_from(&own.masters);
         constraint.masters.extend(&other.masters);
         constraint.weights = scaled(&own.weights, 2.0 / 3.0);
         constraint.weights.extend(scaled(&other.weights, 1.0 / 3.0));
