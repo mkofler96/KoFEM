@@ -127,6 +127,16 @@
 // @property {number} [searchDistance]   mm, extent "region" only, positive
 // @property {"mpc" | "merge"} method    constraint (MPC) or node merge
 //
+// @typedef {object} Contact             a frictionless contact between two
+//                                       surfaces (Boundary conditions → + Add →
+//                                       Contact): every face of A, then every
+//                                       face of B, picked as for a tie. The
+//                                       solve finds where they touch; nothing
+//                                       else is set. Linear elements only.
+// @property {string} name
+// @property {FaceRef[]} facesA
+// @property {FaceRef[]} facesB
+//
 // @typedef {object} Probe               what the Results panel's hand check reads
 //   One of:
 //   { kind: "displacement", component: 0|1|2, faces: FaceRef[] }
@@ -193,6 +203,7 @@
 // @property {Support[]} supports
 // @property {Load[]} loads
 // @property {Tie[]} [ties]              absent: the model has no tie
+// @property {Contact[]} [contacts]      absent: the model has no contact
 // @property {{ formula: string }} [temperature]
 //                                       a temperature change ΔT (°C) over the
 //                                       model, a formula in x, y, z (mm), as
@@ -201,7 +212,8 @@
 //                                       none
 // @property {Optimize} [optimize]       a topology optimisation instead of the
 //                                       static solve; read out by "compliance"
-// @property {Readout} readout
+// @property {Readout} [readout]       the hand check; absent: none, for a model
+//                                       its own test checks, not a published one
 
 import {
   isStressField,
@@ -476,6 +488,24 @@ function validateMaterial(m, at, heated) {
     );
 }
 
+// Every key a recipe may have (the Recipe typedef above): a key the pipeline
+// does not build would otherwise be left out of the model without a word.
+const RECIPE_KEYS = new Set([
+  "step",
+  "splits",
+  "discretization",
+  "mesh",
+  "material",
+  "regionMaterials",
+  "supports",
+  "loads",
+  "ties",
+  "contacts",
+  "temperature",
+  "optimize",
+  "readout",
+]);
+
 /**
  * Checks a recipe's shape and throws a precise error on the first problem.
  * The build and the GUI test both call it, so neither guesses a default.
@@ -485,6 +515,9 @@ function validateMaterial(m, at, heated) {
 export function validateRecipe(id, r) {
   const at = `recipe "${id}"`;
   if (!r || typeof r !== "object") throw new Error(`${at}: missing`);
+  const unknown = Object.keys(r).filter((key) => !RECIPE_KEYS.has(key));
+  if (unknown.length > 0)
+    throw new Error(`${at}: unknown key ${unknown.join(", ")}`);
   if (typeof r.step !== "function")
     throw new Error(`${at}: step must be a function returning STEP text`);
   if (!Array.isArray(r.splits))
@@ -619,7 +652,28 @@ export function validateRecipe(id, r) {
         throw new Error(`${w}: method must be "mpc" or "merge"`);
     });
   }
+  if (r.contacts !== undefined) {
+    if (!Array.isArray(r.contacts))
+      throw new Error(`${at}: contacts must be an array (absent for none)`);
+    r.contacts.forEach((c, i) => {
+      const w = `${at}.contacts[${i}]`;
+      if (typeof c?.name !== "string" || !c.name)
+        throw new Error(`${w}: needs a name`);
+      faceRefs(c.facesA, `${w}.facesA`);
+      faceRefs(c.facesB, `${w}.facesB`);
+      const extra = Object.keys(c).filter(
+        (key) => !["name", "facesA", "facesB"].includes(key),
+      );
+      if (extra.length > 0)
+        throw new Error(
+          `${w}: a contact has nothing to set but its name and faces, got ${extra.join(", ")}`,
+        );
+    });
+  }
   const ro = r.readout;
+  // A model checked by its own test has no hand check; a published example
+  // needs one (cases/index.mjs, simulations/summary.mjs).
+  if (ro === undefined && r.optimize === undefined) return;
   if (r.optimize !== undefined || ro?.probe?.kind === "compliance")
     return validateOptimization(at, r);
   if (

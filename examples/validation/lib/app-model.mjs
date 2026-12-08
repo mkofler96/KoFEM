@@ -193,6 +193,14 @@ export function buildAnalysisSetup(build, title) {
     nextLoadGroupId: build.loadGroups.length + 1,
     nextTieGroupId: build.tieGroups.length + 1,
     nextCouplingGroupId: 1,
+    // Contacts (KOF-485), only with some, as the app writes them
+    // (serializeAnalysis).
+    ...(build.contactGroups.length > 0
+      ? {
+          contactGroups: build.contactGroups,
+          nextContactGroupId: build.contactGroups.length + 1,
+        }
+      : {}),
     nextFaceEntryId: build.nextFaceEntryId,
     nextMatId: build.materials.length + 1,
     stepSurface: build.stepSurface,
@@ -219,7 +227,9 @@ export function buildAnalysisSetup(build, title) {
       : {}),
     ...(build.optimization
       ? optimizeSetup(build.optimization.settings)
-      : { handCheck: build.handCheck }),
+      : build.handCheck
+        ? { handCheck: build.handCheck }
+        : {}),
   };
 }
 
