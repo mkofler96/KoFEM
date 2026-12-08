@@ -340,6 +340,17 @@ pub enum FemError {
     #[error("contact: {reason}")]
     Contact { reason: String },
     #[error(
+        "general contact: after {rounds} round(s) of adding contact where the deformed surfaces \
+         pass through each other, node {node} still passes {depth:e} through a surface — the \
+         gap closes by more than small sliding follows; refine the mesh there, or pick the \
+         contact"
+    )]
+    ContactPenetration {
+        rounds: usize,
+        node: usize,
+        depth: f64,
+    },
+    #[error(
         "contact: the body with node {node} is held only by contact, and its load would {motion} \
          where no contact or support holds it — add a support"
     )]

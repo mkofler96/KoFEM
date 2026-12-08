@@ -98,7 +98,7 @@ impl FemError {
             | Self::DegenerateHex { .. }
             | Self::DegenerateTriangle { .. } => DegenerateElement,
             Self::TooManyNodes { .. } | Self::PlyCount { .. } => ResourceLimit,
-            Self::LaminateStress { .. } => UnsupportedModel,
+            Self::LaminateStress { .. } | Self::ContactPenetration { .. } => UnsupportedModel,
             Self::YoungsModulus { .. }
             | Self::PoissonRatio { .. }
             | Self::EmptyMesh

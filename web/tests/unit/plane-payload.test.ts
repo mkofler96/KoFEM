@@ -178,6 +178,7 @@ describe("solvePayload of a 2D model", () => {
     expect(Object.keys(payload).sort()).toEqual([
       "contacts",
       "couplings",
+      "generalContact",
       "kind",
       "largeDeformation",
       "materials",

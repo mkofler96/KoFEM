@@ -98,3 +98,12 @@ pub enum ShellizeError {
     #[error("coupling set is malformed: {reason}")]
     MalformedCoupling { reason: &'static str },
 }
+
+impl From<kofem_fem::grid::CellSizeError> for ShellizeError {
+    fn from(error: kofem_fem::grid::CellSizeError) -> Self {
+        Self::NotPositive {
+            what: error.what,
+            value: error.value,
+        }
+    }
+}
