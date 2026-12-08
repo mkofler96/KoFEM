@@ -731,11 +731,16 @@ struct Split {
 }
 
 fn split() -> Split {
+    split_over(Shape::Hex)
+}
+
+/// [`split`] over a lower block of `lower` elements.
+fn split_over(lower: Shape) -> Split {
     let model = stacked(
         Block {
             cells: [2, 2, 2],
             height: 1.0,
-            shape: Shape::Hex,
+            shape: lower,
             young: 70_000.0,
         },
         Block {
@@ -1844,6 +1849,43 @@ fn solve_picked(model: &Stacked, sides: &[(Vec<u32>, Vec<u32>)]) -> ContactState
 #[test]
 fn a_contact_grows_over_faces_where_the_bodies_overlap() {
     let split = split();
+    let state = solve_picked(
+        &split.model,
+        &[(
+            vertices_of(&split.upper_left),
+            vertices_of(&split.lower_left),
+        )],
+    );
+    assert!(state.grown_faces > 0, "the contact grew");
+    assert_eq!(
+        state.nodes.len(),
+        25,
+        "every bottom node of the upper block"
+    );
+    assert!(
+        state.closed.iter().all(|&closed| closed),
+        "every node closed"
+    );
+    let worst = state
+        .pressure
+        .iter()
+        .map(|pressure| (pressure - (-TRACTION)).abs())
+        .fold(0.0, f64::max);
+    assert!(
+        worst <= 1e-8 * TRACTION.abs(),
+        "pressure error {worst:e} (pressures {:?})",
+        state.pressure
+    );
+}
+
+/// [`a_contact_grows_over_faces_where_the_bodies_overlap`] over a lower
+/// block of tetrahedra, whose outer faces come wound both ways round. A
+/// regression guard for growth on tetrahedra: the overlap is also reached
+/// through outward-wound faces, so it does not tell the winding apart (the
+/// unit test in `contact.rs` does).
+#[test]
+fn a_contact_grows_over_tetrahedral_faces_wound_either_way() {
+    let split = split_over(Shape::Tet);
     let state = solve_picked(
         &split.model,
         &[(
