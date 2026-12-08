@@ -26,13 +26,25 @@
 //! an elimination in Wohlmuth's rotated basis, a [`NormalConstraint`] with
 //! the gap still open as its offset, which keeps the system symmetric
 //! positive definite for CG and multigrid — and an open node is free. After
-//! each solve a closed node whose pressure pulls opens, and an open node
-//! whose gap went negative closes. With the gap held on closed nodes and the
-//! pressure zero on open ones, this is the active set update
-//! `pⱼ − c·gⱼ > 0` for every c > 0: no penalty or complementarity constant
-//! enters. The solve has converged when the set stops changing and the
-//! residual is within tolerance. The first set closes the nodes that touch
-//! at the start (gⱼ ≤ 0).
+//! a solve a closed node whose pressure pulls opens. With the gap held on
+//! closed nodes and the pressure zero on open ones, this is the active set
+//! update `pⱼ − c·gⱼ > 0` for every c > 0: no penalty or complementarity
+//! constant enters. The solve has converged when the set stops changing and
+//! the residual is within tolerance. The first set closes the nodes that
+//! touch at the start (gⱼ ≤ 0).
+//!
+//! An open node is never pushed through its master surface: a correction
+//! that would push one through stops where the first open node meets it,
+//! and the nodes it stops at close, as the primal active-set method for a
+//! convex quadratic programme limits its step at the first blocking
+//! constraint (Forsgren, Gill & Wong 2016, §3). Frictionless small-sliding
+//! contact on a linear material is such a programme: the strain energy less
+//! the load's work, least under gⱼ ≥ 0. A shortened correction ends out of
+//! balance, so its pressures say nothing, and no node opens until a
+//! correction has gone its whole way. Without this the update may cycle: on
+//! a body held by a few nodes, a set that leaves it nearly free swings it
+//! far through the other surface, every node it passed closes, most of
+//! them pull, they open together, and the swing returns.
 //!
 //! A body its supports and ties leave loose may still be held by contact,
 //! but not before its gap has closed, and frictionless contact never holds
@@ -41,9 +53,8 @@
 //! every DOF, a fraction [`STABILISATION`] of its mean tangent diagonal, as
 //! weak springs in commercial codes do: the system stays positive definite,
 //! and a motion nothing holds is held at zero rather than left to drift on
-//! round-off. The first set closes every node where such a body faces the
-//! other surface, so the first correction moves it across its gap instead of
-//! far along the springs, and the update opens the nodes that pull.
+//! round-off. Such a body moves across its gap as far as the first node
+//! that meets the other surface, not far along the springs.
 //!
 //! While the set changes, the springs' force is part of the balance. Once a
 //! correction has been solved under a set that it leaves unchanged, the
@@ -98,10 +109,14 @@
 //!
 //! A contact made from picked surfaces ([`ContactCg::from_picked_surfaces`])
 //! holds its two bodies wherever they meet, not only on the faces picked.
-//! After each correction, a boundary node of one body found behind an outer
-//! face of the other, by more than [`OVERLAP_TOLERANCE`] of the model size
-//! and less than the face's size, and not already on a contact with that
-//! face, makes the contacts grow. Only a node with a face of its own turned
+//! After a correction that leaves the active set as it was solved with, a
+//! boundary node of one body found behind an outer face of the other, by
+//! more than [`OVERLAP_TOLERANCE`] of the model size and less than the
+//! face's size, and not already on a contact with that face, makes the
+//! contacts grow. Only such an iterate counts: one on its way to another set
+//! says nothing about where the bodies meet, and a contact grown there could
+//! pair faces that do not face each other on the undeformed geometry, where
+//! the mortar integrals are taken. Only a node with a face of its own turned
 //! toward the face it is behind counts ([`FACING`]), not one round the other
 //! body's edge. The surface around the node that faces the other body joins
 //! its side, and the surface around the face it passed the other side, each
@@ -120,7 +135,9 @@
 //! for non-linear multibody contact problems", CMAME 194 (2005) 3147–3166;
 //! A. Popp, M. W. Gee, W. A. Wall, "A finite deformation mortar contact
 //! formulation using a primal–dual active set strategy", IJNME 79 (2009)
-//! 1354–1391.
+//! 1354–1391; A. Forsgren, P. E. Gill, E. Wong, "Primal and dual active-set
+//! methods for convex quadratic programming", Math. Program. 159 (2016)
+//! 469–508, <https://arxiv.org/abs/1503.08349>.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -625,6 +642,13 @@ struct Setup {
     spring_force: Vec<f64>,
     /// Whether the springs have left the balance (see the module notes).
     released: bool,
+    /// The largest displacement at the last settled iterate, which scales
+    /// the tolerance on a gap.
+    reach: f64,
+    /// Whether the last correction stopped where an open node met its
+    /// master surface ([`Setup::shorten`]): its iterate is not balanced,
+    /// so its pressures say nothing about which nodes pull.
+    shortened: bool,
 }
 
 /// A piece of the mesh the supports and ties leave free to move rigidly.
@@ -735,6 +759,9 @@ struct ActiveSolve {
     run: PcgRun,
     reduction: CoupledReduction,
     tangent: CsrMatrix,
+    /// A stability check's probe solve, whose result no iterate takes: it
+    /// is not shortened ([`Setup::shorten`]) and closes no node.
+    probe: bool,
 }
 
 /// The correction solve of a Newton run with contact (see the module notes):
@@ -1275,9 +1302,8 @@ impl ContactCg {
     }
 
     /// The ties as couplings, the slave normals as the supports leave them,
-    /// the initial gaps and the first active set: the nodes that touch, and
-    /// every node where a loose body faces the other surface, which closes
-    /// that body's gap in the first correction (see the module notes).
+    /// the initial gaps and the first active set: the nodes that touch (see
+    /// the module notes).
     fn set_up(&self, supports: &Dirichlet) -> Result<Setup, FemError> {
         let (fixed_dofs, fixed_values): (Vec<u32>, Vec<f64>) = supports
             .prescribed()
@@ -1290,11 +1316,6 @@ impl ContactCg {
         let (slaves, shared) = self.slave_sides(supports)?;
         let wide_dofs: Vec<u32> = fixed_dofs.iter().map(|&dof| widen_dof(dof)).collect();
         let loose = self.loose_bodies(&wide_dofs)?;
-        let on_loose = |node: usize| {
-            loose
-                .iter()
-                .any(|body| body.nodes.binary_search(&node).is_ok())
-        };
         let points = self.mesh.node_coordinates();
         let mut nodes = Vec::new();
         let mut held = Vec::new();
@@ -1330,9 +1351,7 @@ impl ContactCg {
                 index,
                 normal,
                 initial_gap,
-                closed: initial_gap <= 0.0
-                    || on_loose(slave.node)
-                    || slave.masters.iter().any(|&master| on_loose(master)),
+                closed: initial_gap <= 0.0,
                 gap: initial_gap,
                 pressure: 0.0,
             });
@@ -1353,6 +1372,8 @@ impl ContactCg {
             load_scale: 0.0,
             spring_force: vec![0.0; self.mesh.dof_count()],
             released: false,
+            reach: 0.0,
+            shortened: false,
         })
     }
 
@@ -1673,11 +1694,11 @@ impl Setup {
     /// penetrate. Below `tolerance` (the solve's) times the largest
     /// displacement or pressure, a gap or a pressure carries no sign.
     fn update_active_set(&mut self, tolerance: f64, displacements: &[f64]) -> Update {
-        let gap_tolerance = tolerance
-            * displacements
-                .iter()
-                .map(|value| value.abs())
-                .fold(0.0, f64::max);
+        self.reach = displacements
+            .iter()
+            .map(|value| value.abs())
+            .fold(0.0, f64::max);
+        let gap_tolerance = tolerance * self.reach;
         let pressure_tolerance = tolerance
             * self
                 .nodes
@@ -1688,10 +1709,13 @@ impl Setup {
             .nodes
             .iter()
             .any(|active| active.closed && active.gap.abs() > gap_tolerance);
-        let mut flipped = false;
+        // After a shortened correction only the nodes it stopped at changed,
+        // closed by [`Setup::shorten`]; none opens before a balanced iterate.
+        let mut flipped = std::mem::take(&mut self.shortened);
+        let opening = !flipped;
         for active in &mut self.nodes {
             let flip = if active.closed {
-                active.pressure < -pressure_tolerance
+                opening && active.pressure < -pressure_tolerance
             } else {
                 active.gap < -gap_tolerance
             };
@@ -1702,6 +1726,47 @@ impl Setup {
             }
         }
         Update { flipped, overlap }
+    }
+
+    /// Shorten `correction` (3 per node) to where the first open node meets
+    /// its master surface, and close the nodes that stop it (see the module
+    /// notes). Beyond `tolerance` times the displacement, a node crosses.
+    fn shorten(&mut self, correction: &mut [f64], tolerance: f64) {
+        let largest = correction
+            .iter()
+            .map(|value| value.abs())
+            .fold(0.0, f64::max);
+        let gap_tolerance = tolerance * (self.reach + largest);
+        let changes: Vec<Option<f64>> = self
+            .nodes
+            .iter()
+            .map(|active| {
+                let change = self.slaves[active.index].gap_change(active.normal, correction);
+                (!active.closed && change < 0.0 && active.gap + change < -gap_tolerance)
+                    .then_some(change)
+            })
+            .collect();
+        let step = self
+            .nodes
+            .iter()
+            .zip(&changes)
+            .filter_map(|(active, change)| change.map(|change| active.gap.max(0.0) / -change))
+            .fold(1.0, f64::min);
+        if step >= 1.0 {
+            return;
+        }
+        for value in correction.iter_mut() {
+            *value *= step;
+        }
+        let reached = tolerance * (self.reach + step * largest);
+        for (active, change) in self.nodes.iter_mut().zip(&changes) {
+            if let Some(change) = change {
+                if active.gap + step * change <= reached {
+                    active.closed = true;
+                }
+            }
+        }
+        self.shortened = true;
     }
 
     /// The loose bodies' spring force at `displacements` (3 per node), zero
@@ -1900,8 +1965,7 @@ impl TangentSolver for ContactCg {
                 count,
             });
         }
-        let grew = self.corrections > 0 && self.grow(displacements)?;
-        if grew || self.setup.is_none() {
+        if self.setup.is_none() {
             let mut setup = self.set_up(supports)?;
             if let Some(previous) = self.setup.take() {
                 setup.carry_over(&previous, displacements);
@@ -1964,13 +2028,17 @@ impl TangentSolver for ContactCg {
         }
         let settled = Settled {
             residual: free,
-            pending: update.flipped || update.overlap || release || grew,
+            pending: update.flipped || update.overlap || release,
             load,
         };
         // Once the set has converged at this iterate, the deformed surfaces
-        // are checked for crossings general contact has not yet covered.
+        // are checked for crossings the contacts do not yet cover: picked
+        // contacts grow, general contact pairs more (see the module notes).
         let converged_set = !(update.flipped || update.overlap);
-        if converged_set && self.corrections > 0 && self.extend_general(displacements)? {
+        if converged_set
+            && self.corrections > 0
+            && (self.grow(displacements)? || self.extend_general(displacements)?)
+        {
             let mut setup = self.set_up(supports)?;
             if let Some(previous) = self.setup.take() {
                 setup.carry_over(&previous, displacements);
@@ -2036,7 +2104,19 @@ impl TangentSolver for ContactCg {
             run,
             reduction,
             tangent,
+            probe: false,
         });
+        Ok(())
+    }
+
+    fn start_check(
+        &mut self,
+        tangent: CsrMatrix,
+        probe: Vec<f64>,
+        held: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.start(tangent, probe, held)?;
+        self.running()?.probe = true;
         Ok(())
     }
 
@@ -2062,13 +2142,23 @@ impl TangentSolver for ContactCg {
             run,
             reduction,
             tangent,
+            probe,
             ..
         } = self.active.take().ok_or_else(|| FemError::NonlinearInput {
             reason: String::from("no tangent solve has been started"),
         })?;
         let (reduced, _outcome) = run.into_solution()?;
         self.corrections += 1;
-        Ok((translations(&reduction.expand(&reduced)), tangent))
+        let mut correction = translations(&reduction.expand(&reduced));
+        if !probe {
+            let Some(setup) = self.setup.as_mut() else {
+                return Err(FemError::NonlinearInput {
+                    reason: String::from("the contact set-up is missing (internal error)"),
+                });
+            };
+            setup.shorten(&mut correction, self.cg.relative_tolerance);
+        }
+        Ok((correction, tangent))
     }
 }
 

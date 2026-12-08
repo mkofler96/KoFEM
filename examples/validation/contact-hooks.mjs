@@ -141,6 +141,7 @@ export const HANGER_PULLED_REFUSAL =
 // 100 N: the clip's 1 mm plate, a 9 mm cantilever from its upright, then
 // bends about 0.1 mm, well inside the 2 mm it clears the bracket's base by.
 export const INTERLOCK_LOAD = 100; // N
+export const INTERLOCK_GAP = 0.2; // mm, every gap between clip and bracket
 
 const bracket = {
   base: { at: [8, 0, 0] },
@@ -178,8 +179,8 @@ export const INTERLOCK_CONTACTS = [
 
 /**
  * Case 3: the clip hangs in the bracket, a −Z force on its plate, the bracket
- * clamped at its base. It does not solve yet: on this mesh the contact solve
- * fails on a contact pair it grew (KOF-594), so no test runs it.
+ * clamped at its base. Held by contact alone across its gaps, the clip turns
+ * until its upright bears on the wall's front and its hook tips on the back.
  */
 export const interlockHanging = {
   step: datasetStep("hook-interlock"),
