@@ -199,17 +199,17 @@ fn faces_on(points: &[[f64; 3]], tets: &[u32], on: impl Fn(usize) -> bool) -> Ve
                 .map(|corner| tet[corner] as usize)
                 .collect();
             if nodes.iter().all(|&node| on(node)) {
-                let element_centroid = std::array::from_fn(|axis| {
+                let element_centroid: [f64; 3] = std::array::from_fn(|axis| {
                     tet.iter()
                         .map(|&node| points[node as usize][axis])
                         .sum::<f64>()
                         / 4.0
                 });
-                faces.push(MortarFace {
-                    points: nodes.iter().map(|&node| points[node]).collect(),
-                    nodes,
+                faces.push(MortarFace::linear(
+                    nodes.clone(),
+                    nodes.iter().map(|&node| points[node]).collect(),
                     element_centroid,
-                });
+                ));
             }
         }
     }

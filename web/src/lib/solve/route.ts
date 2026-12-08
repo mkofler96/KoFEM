@@ -17,6 +17,7 @@ import { amgUnavailableReason } from "./amg.js";
 import {
   contactRefusal,
   generalContactRefusal,
+  ModelRefusal,
   largeDeformationRefusal,
   beamEndLoadRefusal,
   beamOrderRefusal,
@@ -74,7 +75,10 @@ export function routeSolve(model: SolveModel): SolveRoute {
 export function routePlane(model: PlaneSolveModel): { path: "plane" } {
   const conflict = planeConflict(model);
   if (conflict !== null)
-    throw new Error(tr(refusalMessages).planeConflict(conflict));
+    throw new ModelRefusal(
+      "plane-conflict",
+      tr(refusalMessages).planeConflict(conflict),
+    );
   return { path: "plane" };
 }
 
@@ -83,24 +87,22 @@ export function routeVolume(payload: VolumeSolveModel): VolumeRoute {
   // Large deformation is solved on the solid path alone (KOF-486); checked
   // first, as its refusal names the setting to turn off.
   const largeDeformation = largeDeformationRefusal(payload, route.path);
-  if (largeDeformation !== null) throw new Error(largeDeformation);
+  if (largeDeformation !== null)
+    throw new ModelRefusal("large-deformation", largeDeformation);
   // Only the solid solve applies a temperature change (KOF-449).
   if (payload.temperature && route.path !== "solid")
-    throw new Error(temperatureRefusal(route.path));
-  // And only the solid solve, on linear elements, solves contact (KOF-485).
-  const refusal = contactRefusal(
-    payload.contacts,
-    route.path,
-    elementOrderOf(payload),
-  );
-  if (refusal !== null) throw new Error(refusal);
-  // Contact between all bodies goes where a picked contact goes (KOF-502).
+    throw new ModelRefusal("temperature", temperatureRefusal(route.path));
+  // And only the solid solve solves contact (KOF-485).
+  const refusal = contactRefusal(payload.contacts, route.path);
+  if (refusal !== null) throw new ModelRefusal("contact", refusal);
+  // Contact between all bodies goes where a picked contact goes, on linear
+  // elements only (KOF-502).
   const general = generalContactRefusal(
     payload.generalContact,
     route.path,
     elementOrderOf(payload),
   );
-  if (general !== null) throw new Error(general);
+  if (general !== null) throw new ModelRefusal("general-contact", general);
   return route;
 }
 
@@ -135,7 +137,7 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
     payload.elements,
     payload.surfaceLoads,
   );
-  if (loadRefusal !== null) throw new Error(loadRefusal);
+  if (loadRefusal !== null) throw new ModelRefusal("surface-load", loadRefusal);
   // Shell models route away from the all-solid path. A model that is ALL CTRIA3
   // solves via the Kirchhoff shell solver; a model that MIXES CTRIA3 shells with
   // solid elements solves via the coupled solid-shell solver (the shells are
@@ -153,12 +155,16 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
     // An all-shell model cannot carry a coupling; say so, rather than solve
     // it as if the coupling were not there.
     if (nShells === payload.elements.length && nCouplings > 0)
-      throw new Error(shellCouplingRefusal(nCouplings));
-    if (orderRefusal !== null) throw new Error(orderRefusal);
+      throw new ModelRefusal(
+        "shell-coupling",
+        shellCouplingRefusal(nCouplings),
+      );
+    if (orderRefusal !== null)
+      throw new ModelRefusal("shell-order", orderRefusal);
     if (nShells < payload.elements.length) return { path: "coupled" };
     // The coupled assembler joins ties; the pure shell solver has none.
     const tieRefusal = shellTieRefusal(payload.tieGroups);
-    if (tieRefusal !== null) throw new Error(tieRefusal);
+    if (tieRefusal !== null) throw new ModelRefusal("shell-tie", tieRefusal);
     return { path: "shell" };
   }
   // An all-solid model that declares a surface-to-point coupling still needs
@@ -172,7 +178,8 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
       elementOrder,
       couplingCount: nCouplings,
     });
-    if (reason !== null) throw new Error(solidModelRefusal(reason));
+    if (reason !== null)
+      throw new ModelRefusal("solid-model", solidModelRefusal(reason));
     return { path: "coupled" };
   }
 
@@ -185,7 +192,8 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
   );
   if (shellBodyIds.size > 0) {
     requireOneShellBody(shellBodyIds);
-    if (orderRefusal !== null) throw new Error(orderRefusal);
+    if (orderRefusal !== null)
+      throw new ModelRefusal("shell-order", orderRefusal);
     return { path: "auto-shell", shellBodyIds };
   }
   const reason = amgUnavailableReason({
@@ -194,7 +202,8 @@ function routeModel(payload: VolumeSolveModel): VolumeRoute {
     elementOrder,
     couplingCount: 0,
   });
-  if (reason !== null) throw new Error(solidModelRefusal(reason));
+  if (reason !== null)
+    throw new ModelRefusal("solid-model", solidModelRefusal(reason));
   return { path: "solid" };
 }
 
@@ -210,13 +219,14 @@ function routeBeams(
 ): VolumeRoute {
   const text = tr(refusalMessages);
   if (nShells > 0 || shellMarkedBodies(payload.properties).length > 0)
-    throw new Error(text.beamShell);
+    throw new ModelRefusal("beam-shell", text.beamShell);
   if (payload.elements.every((e) => e.type === "CBEAM"))
-    throw new Error(text.beamOnly);
+    throw new ModelRefusal("beam-only", text.beamOnly);
   const orderRefusal = beamOrderRefusal(elementOrder);
-  if (orderRefusal !== null) throw new Error(orderRefusal);
+  if (orderRefusal !== null) throw new ModelRefusal("beam-order", orderRefusal);
   const loadRefusal = beamEndLoadRefusal(payload.surfaceLoads, elementOrder);
-  if (loadRefusal !== null) throw new Error(loadRefusal);
+  if (loadRefusal !== null)
+    throw new ModelRefusal("beam-end-load", loadRefusal);
   return { path: "coupled" };
 }
 
@@ -239,34 +249,38 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
 
   // No optimizer takes a 2D model's triangles (KOF-522); they are no solid.
   if (elements.some((e) => e.type === "CPLANE3"))
-    throw new Error(tr(planeMessages).topOptRefusal);
+    throw new ModelRefusal("top-opt-plane", tr(planeMessages).topOptRefusal);
   // Nor a beam (KOF-550).
   if (elements.some((e) => e.type === "CBEAM"))
-    throw new Error(tr(refusalMessages).topOptBeams);
+    throw new ModelRefusal("top-opt-beams", tr(refusalMessages).topOptBeams);
 
   // A load no path can apply in full is refused here as by the solve (KOF-411).
   const loadRefusal = surfaceLoadRefusal(elements, payload.surfaceLoads);
-  if (loadRefusal !== null) throw new Error(loadRefusal);
+  if (loadRefusal !== null) throw new ModelRefusal("surface-load", loadRefusal);
 
   // No optimizer applies a temperature change (KOF-449).
-  if (payload.temperature) throw new Error(temperatureRefusal("optimization"));
+  if (payload.temperature)
+    throw new ModelRefusal("temperature", temperatureRefusal("optimization"));
 
   // No optimizer applies a tie (any design domain): a tied assembly would be
   // optimized as separate parts.
   const tieRefusal = topOptTieRefusal(payload.tieGroups);
-  if (tieRefusal !== null) throw new Error(tieRefusal);
+  if (tieRefusal !== null) throw new ModelRefusal("top-opt-ties", tieRefusal);
 
   // Nor a contact (KOF-485).
   const contactsRefusal = topOptContactRefusal(payload.contacts);
-  if (contactsRefusal !== null) throw new Error(contactsRefusal);
+  if (contactsRefusal !== null)
+    throw new ModelRefusal("top-opt-contacts", contactsRefusal);
   const generalRefusal = topOptGeneralContactRefusal(payload.generalContact);
-  if (generalRefusal !== null) throw new Error(generalRefusal);
+  if (generalRefusal !== null)
+    throw new ModelRefusal("top-opt-general-contact", generalRefusal);
 
   // Nor large deformation: the optimizer is linear (KOF-486).
   const largeDeformation = topOptLargeDeformationRefusal(
     payload.largeDeformation,
   );
-  if (largeDeformation !== null) throw new Error(largeDeformation);
+  if (largeDeformation !== null)
+    throw new ModelRefusal("top-opt-large-deformation", largeDeformation);
 
   // A body marked "Shell" that has NOT been idealised into shell (CTRIA3)
   // elements would be turned into a mid-surface mesh only at solve time — the
@@ -275,7 +289,8 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   // front (#397), so ask for that rather than optimize the wrong model.
   const shellBodies = shellMarkedBodies(properties);
   if (shellBodies.length > 0 && shellElements.length === 0)
-    throw new Error(
+    throw new ModelRefusal(
+      "top-opt-shell-not-idealised",
       tr(refusalMessages).topOptShellNotIdealised(shellBodies.length),
     );
 
@@ -283,16 +298,21 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   // with shells or with a coupling routes to the shell/coupled entries (which
   // refuse it too), so say so before building their inputs.
   if (settings.method === "level_set" && shellElements.length > 0)
-    throw new Error(
+    throw new ModelRefusal(
+      "top-opt-level-set-shells",
       tr(refusalMessages).topOptLevelSetShells(shellElements.length),
     );
   if (settings.method === "level_set" && couplings.length > 0)
-    throw new Error(
+    throw new ModelRefusal(
+      "top-opt-level-set-couplings",
       tr(refusalMessages).topOptLevelSetCouplings(couplings.length),
     );
 
   if (solidElements.length === 0 && couplings.length > 0)
-    throw new Error(shellCouplingRefusal(couplings.length));
+    throw new ModelRefusal(
+      "shell-coupling",
+      shellCouplingRefusal(couplings.length),
+    );
   if (solidElements.length === 0) return "shell";
   if (shellElements.length > 0 || couplings.length > 0) return "coupled";
   return "solid";

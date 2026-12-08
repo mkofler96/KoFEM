@@ -15,7 +15,47 @@ import type {
 } from "../../workers/solverTypes.js";
 import { faceKey, loadableFaceKeys } from "../../store/boundaryRebuild.js";
 import { tr } from "../../i18n/useLocale.js";
+import { elementOrderOf } from "./messageDefaults.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
+
+// What refuses a model, beside the words for it: a caller that routes a
+// changed model (the thin-wall remedies) tells a refusal of its own from the
+// model's by its kind, not by comparing text.
+export type RefusalKind =
+  | "plane-conflict"
+  | "surface-load"
+  | "large-deformation"
+  | "temperature"
+  | "contact"
+  | "general-contact"
+  | "shell-coupling"
+  | "shell-order"
+  | "shell-tie"
+  | "solid-model"
+  | "several-shell-bodies"
+  | "beam-shell"
+  | "beam-only"
+  | "beam-order"
+  | "beam-end-load"
+  | "top-opt-plane"
+  | "top-opt-beams"
+  | "top-opt-ties"
+  | "top-opt-contacts"
+  | "top-opt-general-contact"
+  | "top-opt-large-deformation"
+  | "top-opt-shell-not-idealised"
+  | "top-opt-level-set-shells"
+  | "top-opt-level-set-couplings";
+
+export class ModelRefusal extends Error {
+  constructor(
+    readonly kind: RefusalKind,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ModelRefusal";
+  }
+}
 
 // `tie "Tie1"`, or `2 ties ("Tie1", "Pin")`.
 function namedTies(ties: TieDefinition[]): string {
@@ -39,27 +79,25 @@ function namedContacts(contacts: ContactDefinition[]): string {
       );
 }
 
-// Contact is solved by the solid solve on linear elements only (KOF-485): its
-// mortar integrals are taken over linear faces, and neither the shell nor the
-// coupled assembler carries its constraints. Null when the route and the
-// element order take the model's contacts.
+// Contact is solved by the solid solve only (KOF-485): neither the shell nor
+// the coupled assembler carries its constraints. Null when the route takes the
+// model's contacts.
 export function contactRefusal(
   contacts: ContactDefinition[] | undefined,
   path: "solid" | "shell" | "coupled" | "auto-shell",
-  elementOrder: number,
 ): string | null {
   if (!contacts || contacts.length === 0) return null;
-  const text = tr(refusalMessages);
-  if (path !== "solid")
-    return text.contactNotSolid(namedContacts(contacts), contacts.length);
-  if (elementOrder !== 1)
-    return text.contactOrder(namedContacts(contacts), elementOrder);
-  return null;
+  if (path === "solid") return null;
+  return tr(refusalMessages).contactNotSolid(
+    namedContacts(contacts),
+    contacts.length,
+  );
 }
 
-// General contact (KOF-502) is solved where a picked contact is: by the
-// solid solve on linear elements. Null when it is off, or the route and the
-// element order take it.
+// General contact (KOF-502) is solved by the solid solve, as a picked
+// contact is, but on linear elements only: its search and crossing check
+// read linear faces. Null when it is off, or the route and the element order
+// take it.
 export function generalContactRefusal(
   general: GeneralContactSetting | null | undefined,
   path: "solid" | "shell" | "coupled" | "auto-shell",
@@ -82,6 +120,7 @@ export function largeDeformationRefusal(
   model: {
     largeDeformation?: LargeDeformation | null;
     elements: readonly Element[];
+    elementOrder?: number;
     contacts?: ContactDefinition[];
     generalContact?: GeneralContactSetting | null;
     tieGroups?: TieDefinition[];
@@ -103,6 +142,13 @@ export function largeDeformationRefusal(
     return text.largeDeformationContactHexahedra(
       namedContacts(onHexahedra),
       onHexahedra.length,
+    );
+  // Its mortar integrals are taken over linear triangles (KOF-487).
+  const contacts = model.contacts ?? [];
+  if (contacts.length > 0 && elementOrderOf(model) !== 1)
+    return text.largeDeformationContactOrder(
+      namedContacts(contacts),
+      contacts.length,
     );
   if (model.generalContact) return text.largeDeformationGeneralContact;
   const constraintTies = (model.tieGroups ?? []).filter(

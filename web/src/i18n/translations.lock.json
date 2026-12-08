@@ -6135,14 +6135,6 @@
     "es": "4df34eee7edb",
     "pt": "f81f651c060e"
   },
-  "refusals.ts:refusalMessages.contactOrder": {
-    "en": "91376b43a6f6",
-    "de": "f189847f7034",
-    "fr": "24eac8f71dbc",
-    "it": "ac3aedf7011d",
-    "es": "233737ec8d97",
-    "pt": "34ec17a0d816"
-  },
   "refusals.ts:refusalMessages.edgeLoadOnIdealisedShell": {
     "en": "185732554b7e",
     "de": "b5e29291f733",
@@ -6190,6 +6182,14 @@
     "it": "bd99b6be6118",
     "es": "1a5358a632b6",
     "pt": "295d32b7980d"
+  },
+  "refusals.ts:refusalMessages.largeDeformationContactOrder": {
+    "en": "c735e93fe557",
+    "de": "c293dbc58fe9",
+    "fr": "1efd960c769e",
+    "it": "95348b21205e",
+    "es": "be2b1323935d",
+    "pt": "499726e6fdf1"
   },
   "refusals.ts:refusalMessages.largeDeformationGeneralContact": {
     "en": "764e6dee8b63",
@@ -6495,21 +6495,37 @@
     "es": "ea3dc73319a7",
     "pt": "e64134fd16f4"
   },
-  "refusals.ts:refusalMessages.thinWallCheckFailedContact": {
-    "en": "e312f23b0f60",
-    "de": "ee5d87580605",
-    "fr": "b912e6a89dc4",
-    "it": "ceca3873e3e8",
-    "es": "7ed45fb585ec",
-    "pt": "5bc71b7fa52f"
+  "refusals.ts:refusalMessages.thinWallCheckFailedRefine": {
+    "en": "7c885e237a4a",
+    "de": "bfac368d54b4",
+    "fr": "f94d3ce77815",
+    "it": "03296294bff1",
+    "es": "26913d3e9f6c",
+    "pt": "073fda78c9a2"
   },
-  "refusals.ts:refusalMessages.thinWallContact": {
-    "en": "dce68d105010",
-    "de": "8c4e0ddb904e",
-    "fr": "2d406ad08c72",
-    "it": "859238bae92e",
-    "es": "2f3dcc3bef57",
-    "pt": "049e07291e05"
+  "refusals.ts:refusalMessages.thinWallQuadratic": {
+    "en": "0f3a74204daa",
+    "de": "b09d5a59ce3d",
+    "fr": "712893e3600e",
+    "it": "da0241805e54",
+    "es": "b5e6b9595118",
+    "pt": "94791bd8f666"
+  },
+  "refusals.ts:refusalMessages.thinWallRefine": {
+    "en": "89fb187f8b13",
+    "de": "1e2e683bbf6c",
+    "fr": "5e2dc993f9ba",
+    "it": "5420861b6f65",
+    "es": "5cd025b786f1",
+    "pt": "5a9ea9f80887"
+  },
+  "refusals.ts:refusalMessages.thinWallShell": {
+    "en": "c8b06e490664",
+    "de": "16fbf5b7cdad",
+    "fr": "77d16eee2550",
+    "it": "afed62a56b9e",
+    "es": "295aeabfc452",
+    "pt": "ac31ebedecc6"
   },
   "refusals.ts:refusalMessages.topOptBeams": {
     "en": "94d955b929c6",

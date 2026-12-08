@@ -173,6 +173,8 @@ impl MortarSurface {
                 nodes: face_nodes.iter().map(|&node| node as usize).collect(),
                 points: face_points,
                 element_centroid: centres[index],
+                second_order: Vec::new(),
+                second_order_points: Vec::new(),
             });
         }
         Ok(MortarSurface { faces })

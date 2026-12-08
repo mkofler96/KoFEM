@@ -95,6 +95,7 @@ impl ElasticModel {
             },
             increments,
             preconditioner: preconditioner_name(options.preconditioner).to_owned(),
+            vertex_count: self.mesh.vertex_count(),
         })
     }
 
@@ -158,6 +159,7 @@ impl ElasticModel {
             },
             increments,
             preconditioner: preconditioner_name(options.preconditioner).to_owned(),
+            vertex_count: self.mesh.vertex_count(),
         })
     }
 
@@ -226,6 +228,8 @@ pub struct LargeDeformationRun {
     status: NewtonStatus,
     increments: u32,
     preconditioner: String,
+    /// The mesh's vertices: the nodes the app has, numbered first.
+    vertex_count: usize,
 }
 
 #[wasm_bindgen]
@@ -349,6 +353,7 @@ impl LargeDeformationRun {
             },
             iterations,
             contact,
+            vertex_count: self.vertex_count,
         })
     }
 }
@@ -359,6 +364,7 @@ pub struct LargeDeformationSolution {
     elastic: ElasticSolution,
     iterations: usize,
     contact: Option<ContactState>,
+    vertex_count: usize,
 }
 
 #[wasm_bindgen]
@@ -387,8 +393,13 @@ impl LargeDeformationSolution {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn contact(&self) -> Option<ContactSolution> {
-        self.contact
-            .as_ref()
-            .map(|state| ContactSolution::new(self.elastic.clone(), state.clone(), self.iterations))
+        self.contact.as_ref().map(|state| {
+            ContactSolution::new(
+                self.elastic.clone(),
+                state.clone(),
+                self.iterations,
+                self.vertex_count,
+            )
+        })
     }
 }

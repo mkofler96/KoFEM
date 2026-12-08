@@ -1324,74 +1324,140 @@ impl CoupledReduction {
     /// ```text
     /// u = t₁·u[t₁] + t₂·u[t₂] + n · (Σₖ wₖ n · u_k + offset).
     /// ```
+    ///
+    /// A master may be under a normal constraint itself (a second-order
+    /// contact node follows the corners of its slave edge, [`crate::mortar`]):
+    /// its row is then taken first and enters with its offset. Masters that
+    /// follow each other round a cycle are refused.
     fn normal_rows(
         &self,
         normal_constraints: &[NormalConstraint],
     ) -> Result<BTreeMap<usize, OffsetRow>, FemError> {
+        let fail = |reason: String| FemError::CouplingInput { reason };
+        let index_of: BTreeMap<usize, usize> = normal_constraints
+            .iter()
+            .enumerate()
+            .map(|(index, constraint)| (constraint.node, index))
+            .collect();
         let mut rows = BTreeMap::new();
-        for constraint in normal_constraints {
-            let fail = |reason: String| FemError::CouplingInput { reason };
-            let node = constraint.node;
-            let frame = self.frames[&node].axes;
-            let normal = frame[0];
-            if constraint.masters.len() != constraint.weights.len() {
+        // Depth-first over the masters under a constraint: each row after
+        // those it follows; `on_path` holds the constraints being resolved.
+        let mut done = vec![false; normal_constraints.len()];
+        let mut on_path = vec![false; normal_constraints.len()];
+        for start in 0..normal_constraints.len() {
+            let mut stack = vec![(start, false)];
+            while let Some((index, expanded)) = stack.pop() {
+                if done[index] {
+                    continue;
+                }
+                if expanded {
+                    on_path[index] = false;
+                    done[index] = true;
+                    self.normal_row(&normal_constraints[index], &mut rows)?;
+                    continue;
+                }
+                on_path[index] = true;
+                stack.push((index, true));
+                let constraint = &normal_constraints[index];
+                for &master in &constraint.masters {
+                    let Some(&followed) = index_of.get(&master) else {
+                        continue;
+                    };
+                    if on_path[followed] {
+                        return Err(fail(format!(
+                            "node {} follows node {master} along its normal, which follows it \
+                             back round a cycle of normal constraints",
+                            constraint.node
+                        )));
+                    }
+                    if !done[followed] {
+                        stack.push((followed, false));
+                    }
+                }
+            }
+        }
+        Ok(rows)
+    }
+
+    /// The rows of one node under `constraint` into `rows`, which hold those
+    /// of every master under a normal constraint already.
+    fn normal_row(
+        &self,
+        constraint: &NormalConstraint,
+        rows: &mut BTreeMap<usize, OffsetRow>,
+    ) -> Result<(), FemError> {
+        let fail = |reason: String| FemError::CouplingInput { reason };
+        let node = constraint.node;
+        let frame = self.frames[&node].axes;
+        let normal = frame[0];
+        if constraint.masters.len() != constraint.weights.len() {
+            return Err(fail(format!(
+                "the normal constraint of node {node} has {} masters but {} weights",
+                constraint.masters.len(),
+                constraint.weights.len()
+            )));
+        }
+        if !constraint.offset.is_finite()
+            || constraint.weights.iter().any(|weight| !weight.is_finite())
+        {
+            return Err(fail(format!(
+                "the normal constraint of node {node} has a non-finite weight or offset"
+            )));
+        }
+        // n · u_k in reduced unknowns, over every master k.
+        let mut along_normal: BTreeMap<usize, f64> = BTreeMap::new();
+        let mut offset = constraint.offset;
+        for (&master, &weight) in constraint.masters.iter().zip(&constraint.weights) {
+            if master == node {
+                return Err(fail(format!("node {node} follows itself along its normal")));
+            }
+            if master >= self.slot_of.len() / DOFS_PER_NODE {
                 return Err(fail(format!(
-                    "the normal constraint of node {node} has {} masters but {} weights",
-                    constraint.masters.len(),
-                    constraint.weights.len()
+                    "node {node} follows node {master} along its normal, which is out of range"
                 )));
             }
-            if !constraint.offset.is_finite()
-                || constraint.weights.iter().any(|weight| !weight.is_finite())
-            {
-                return Err(fail(format!(
-                    "the normal constraint of node {node} has a non-finite weight or offset"
-                )));
-            }
-            // n · u_k in reduced unknowns, over every master k.
-            let mut along_normal: BTreeMap<usize, f64> = BTreeMap::new();
-            for (&master, &weight) in constraint.masters.iter().zip(&constraint.weights) {
-                if master == node || self.frames.contains_key(&master) {
-                    return Err(fail(format!(
-                        "node {node} follows node {master} along its normal, but node {master} \
-                         follows a normal itself — a node is either side of a normal constraint, \
-                         not both"
-                    )));
-                }
-                if master >= self.slot_of.len() / DOFS_PER_NODE {
-                    return Err(fail(format!(
-                        "node {node} follows node {master} along its normal, which is out of range"
-                    )));
-                }
-                for (axis, &component) in normal.iter().enumerate() {
-                    self.for_each_term(DOFS_PER_NODE * master + axis, |slot, coefficient| {
+            for (axis, &component) in normal.iter().enumerate() {
+                let dof = DOFS_PER_NODE * master + axis;
+                if self.frames.contains_key(&master) {
+                    let row = rows.get(&dof).ok_or_else(|| {
+                        fail(format!(
+                            "node {node} follows node {master} along its normal before node \
+                             {master}'s own constraint is resolved (internal error)"
+                        ))
+                    })?;
+                    for &(slot, coefficient) in &row.terms {
+                        *along_normal.entry(slot).or_default() += weight * component * coefficient;
+                    }
+                    offset += weight * component * row.offset;
+                } else {
+                    self.for_each_term(dof, |slot, coefficient| {
                         *along_normal.entry(slot).or_default() += weight * component * coefficient;
                     });
                 }
             }
-            let first = DOFS_PER_NODE * node;
-            let [_, tangent_slot, bitangent_slot] =
-                [0, 1, 2].map(|position| self.slot_of[first + position] as usize);
-            for axis in 0..3 {
-                let mut terms: BTreeMap<usize, f64> = BTreeMap::new();
-                for (&slot, &value) in &along_normal {
-                    *terms.entry(slot).or_default() += normal[axis] * value;
-                }
-                *terms.entry(tangent_slot).or_default() += frame[1][axis];
-                *terms.entry(bitangent_slot).or_default() += frame[2][axis];
-                rows.insert(
-                    first + axis,
-                    OffsetRow {
-                        terms: terms
-                            .into_iter()
-                            .filter(|&(_, coefficient)| coefficient != 0.0)
-                            .collect(),
-                        offset: normal[axis] * constraint.offset,
-                    },
-                );
-            }
         }
-        Ok(rows)
+        let first = DOFS_PER_NODE * node;
+        let [_, tangent_slot, bitangent_slot] =
+            [0, 1, 2].map(|position| self.slot_of[first + position] as usize);
+        for axis in 0..3 {
+            let mut terms: BTreeMap<usize, f64> = BTreeMap::new();
+            for (&slot, &value) in &along_normal {
+                *terms.entry(slot).or_default() += normal[axis] * value;
+            }
+            *terms.entry(tangent_slot).or_default() += frame[1][axis];
+            *terms.entry(bitangent_slot).or_default() += frame[2][axis];
+            rows.insert(
+                first + axis,
+                OffsetRow {
+                    terms: terms
+                        .into_iter()
+                        .filter(|&(_, coefficient)| coefficient != 0.0)
+                        .collect(),
+                    offset: normal[axis] * offset,
+                },
+            );
+        }
+        Ok(())
     }
 
     /// What a support on full DOF `dof` holds if the DOF is a translation of

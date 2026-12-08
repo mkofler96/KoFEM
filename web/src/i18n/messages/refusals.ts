@@ -91,20 +91,6 @@ export const refusalMessages = defineMessages({
     pt: (contacts: string, count: number) =>
       `O contato só é resolvido em modelos totalmente sólidos, sem cascas, corpos calculados como casca ou acoplamentos, mas este modelo tem ${contacts}. ${count === 1 ? "Exclua-o" : "Exclua-os"}, ou calcule todos os corpos como sólidos sem acoplamentos.`,
   },
-  contactOrder: {
-    en: (contacts: string, order: number) =>
-      `Contact is solved with linear elements only, but this model has ${contacts} and element order ${order} is selected. Set Element order to Linear in the Mesh panel.`,
-    de: (contacts: string, order: number) =>
-      `Kontakt wird nur mit linearen Elementen gelöst, dieses Modell hat aber ${contacts}, und gewählt ist Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear.`,
-    fr: (contacts: string, order: number) =>
-      `Le contact se résout uniquement avec des éléments linéaires, mais ce modèle a ${contacts} et l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage.`,
-    it: (contacts: string, order: number) =>
-      `Il contatto si risolve solo con elementi lineari, ma questo modello ha ${contacts} ed è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare nel pannello Mesh.`,
-    es: (contacts: string, order: number) =>
-      `El contacto se resuelve solo con elementos lineales, pero este modelo tiene ${contacts} y está seleccionado el orden de elementos ${order}. Ajusta el orden de los elementos a Lineal en el panel Malla.`,
-    pt: (contacts: string, order: number) =>
-      `O contato é resolvido apenas com elementos lineares, mas este modelo tem ${contacts} e a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear no painel Malha.`,
-  },
   largeDeformationNotSolid: {
     en: "Large deformation is solved on all-solid models only, without shells, bodies solved as shells or couplings. Turn off Large deformation in the solver settings, or solve every body as a solid without couplings.",
     de: "Große Verformungen werden nur in reinen Volumenmodellen ohne Schalen, als Schale gerechnete Körper oder Kopplungen gelöst. Schalten Sie Große Verformungen in den Löser-Einstellungen aus, oder rechnen Sie alle Körper als Volumen ohne Kopplungen.",
@@ -112,6 +98,20 @@ export const refusalMessages = defineMessages({
     it: "Le grandi deformazioni si risolvono solo su modelli interamente solidi, senza gusci, corpi calcolati come gusci o accoppiamenti. Disattiva Grandi deformazioni nelle impostazioni del solutore, oppure calcola tutti i corpi come solidi senza accoppiamenti.",
     es: "Las grandes deformaciones solo se resuelven en modelos totalmente sólidos, sin láminas, cuerpos calculados como lámina ni acoplamientos. Desactiva Grandes deformaciones en los ajustes del solucionador, o calcula todos los cuerpos como sólidos sin acoplamientos.",
     pt: "Grandes deformações são resolvidas apenas em modelos totalmente sólidos, sem cascas, corpos calculados como casca ou acoplamentos. Desative Grandes deformações nas configurações do solucionador, ou calcule todos os corpos como sólidos sem acoplamentos.",
+  },
+  largeDeformationContactOrder: {
+    en: (contacts: string, count: number) =>
+      `Large deformation with contact is solved on linear elements only, but this model has ${contacts} and quadratic elements. Set Element order to Linear in the Mesh panel, delete ${count === 1 ? "the contact" : "the contacts"}, or turn off Large deformation.`,
+    de: (contacts: string, count: number) =>
+      `Große Verformungen mit Kontakt werden nur mit linearen Elementen gelöst, dieses Modell hat aber ${contacts} und quadratische Elemente. Stellen Sie im Netz-Bereich die Elementordnung auf Linear, löschen Sie ${count === 1 ? "den Kontakt" : "die Kontakte"}, oder schalten Sie Große Verformungen aus.`,
+    fr: (contacts: string, count: number) =>
+      `Les grandes déformations avec contact ne se résolvent qu'avec des éléments linéaires, mais ce modèle a ${contacts} et des éléments quadratiques. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage, supprimez ${count === 1 ? "le contact" : "les contacts"}, ou désactivez Grandes déformations.`,
+    it: (contacts: string, count: number) =>
+      `Le grandi deformazioni con contatto si risolvono solo con elementi lineari, ma questo modello ha ${contacts} ed elementi quadratici. Imposta l'ordine degli elementi su Lineare nel pannello Mesh, elimina ${count === 1 ? "il contatto" : "i contatti"}, oppure disattiva Grandi deformazioni.`,
+    es: (contacts: string, count: number) =>
+      `Las grandes deformaciones con contacto solo se resuelven con elementos lineales, pero este modelo tiene ${contacts} y elementos cuadráticos. Ajusta el orden de los elementos a Lineal en el panel Malla, elimina ${count === 1 ? "el contacto" : "los contactos"}, o desactiva Grandes deformaciones.`,
+    pt: (contacts: string, count: number) =>
+      `Grandes deformações com contato são resolvidas apenas com elementos lineares, mas este modelo tem ${contacts} e elementos quadráticos. Defina a ordem dos elementos como Linear no painel Malha, exclua ${count === 1 ? "o contato" : "os contatos"}, ou desative Grandes deformações.`,
   },
   largeDeformationContactHexahedra: {
     en: (contacts: string, count: number) =>
@@ -659,21 +659,50 @@ export const refusalMessages = defineMessages({
     pt: (body: number, across: string, thickness: string) =>
       `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha) ou mude o corpo para Casca.`,
   },
-  // Contact refuses quadratic elements and shells (KOF-504), so the one
-  // remedy left is a finer mesh.
-  thinWallContact: {
+  // The model refuses a shell (contact, KOF-505), so only quadratic elements.
+  thinWallQuadratic: {
     en: (body: number, across: string, thickness: string) =>
-      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Contact takes neither quadratic elements nor shells: refine the mesh across the wall (Mesh panel).`,
+      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Use quadratic elements (Mesh panel).`,
     de: (body: number, across: string, thickness: string) =>
-      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Kontakt erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie das Netz über die Wand (Netz-Bereich).`,
+      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente (Netz-Bereich).`,
     fr: (body: number, across: string, thickness: string) =>
-      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Le contact n'accepte ni éléments quadratiques ni coques : affinez le maillage dans l'épaisseur de la paroi (panneau Maillage).`,
+      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques (panneau Maillage).`,
     it: (body: number, across: string, thickness: string) =>
-      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Il contatto non accetta né elementi quadratici né gusci: infittisci la mesh attraverso la parete (pannello Mesh).`,
+      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici (pannello Mesh).`,
     es: (body: number, across: string, thickness: string) =>
-      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. El contacto no admite elementos cuadráticos ni láminas: refina la malla a través de la pared (panel Malla).`,
+      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos (panel Malla).`,
     pt: (body: number, across: string, thickness: string) =>
-      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. O contato não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`,
+      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha).`,
+  },
+  // The model refuses quadratic elements, so only a shell.
+  thinWallShell: {
+    en: (body: number, across: string, thickness: string) =>
+      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Set the body to Shell.`,
+    de: (body: number, across: string, thickness: string) =>
+      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Setzen Sie den Körper auf Schale.`,
+    fr: (body: number, across: string, thickness: string) =>
+      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Passez le corps en Coque.`,
+    it: (body: number, across: string, thickness: string) =>
+      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Imposta il corpo su Guscio.`,
+    es: (body: number, across: string, thickness: string) =>
+      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Cambia el cuerpo a Lámina.`,
+    pt: (body: number, across: string, thickness: string) =>
+      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Mude o corpo para Casca.`,
+  },
+  // The model refuses both, so the one remedy left is a finer mesh.
+  thinWallRefine: {
+    en: (body: number, across: string, thickness: string) =>
+      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. This model takes neither quadratic elements nor shells: refine the mesh across the wall (Mesh panel).`,
+    de: (body: number, across: string, thickness: string) =>
+      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Dieses Modell erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie das Netz über die Wand (Netz-Bereich).`,
+    fr: (body: number, across: string, thickness: string) =>
+      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Ce modèle n'accepte ni éléments quadratiques ni coques : affinez le maillage dans l'épaisseur de la paroi (panneau Maillage).`,
+    it: (body: number, across: string, thickness: string) =>
+      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Questo modello non accetta né elementi quadratici né gusci: infittisci la mesh attraverso la parete (pannello Mesh).`,
+    es: (body: number, across: string, thickness: string) =>
+      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Este modelo no admite elementos cuadráticos ni láminas: refina la malla a través de la pared (panel Malla).`,
+    pt: (body: number, across: string, thickness: string) =>
+      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Este modelo não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`,
   },
   // The check failing is a defect in KoFEM, not in the model, so the user is
   // told what to do without the check rather than why it failed.
@@ -685,13 +714,14 @@ export const refusalMessages = defineMessages({
     es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. Por seguridad, usa elementos cuadráticos (panel Malla) e informa de este problema.",
     pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. Por segurança, use elementos quadráticos (painel Malha) e comunique este problema.",
   },
-  thinWallCheckFailedContact: {
-    en: "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. Contact takes neither quadratic elements nor shells: to be safe, refine the mesh across thin walls (Mesh panel), and please report this problem.",
-    de: "Die Wanddicke konnte nicht geprüft werden, daher würde eine für lineare Elemente zu dünne Wand nicht gemeldet. Kontakt erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie zur Sicherheit das Netz über dünne Wände (Netz-Bereich) und melden Sie bitte dieses Problem.",
-    fr: "L'épaisseur des parois n'a pas pu être vérifiée : une paroi trop mince pour des éléments linéaires ne serait pas signalée. Le contact n'accepte ni éléments quadratiques ni coques : par sécurité, affinez le maillage dans l'épaisseur des parois minces (panneau Maillage) et signalez ce problème.",
-    it: "Non è stato possibile controllare lo spessore delle pareti, quindi una parete troppo sottile per elementi lineari non verrebbe segnalata. Il contatto non accetta né elementi quadratici né gusci: per sicurezza infittisci la mesh attraverso le pareti sottili (pannello Mesh) e segnala questo problema.",
-    es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. El contacto no admite elementos cuadráticos ni láminas: por seguridad, refina la malla a través de las paredes delgadas (panel Malla) e informa de este problema.",
-    pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. O contato não aceita elementos quadráticos nem cascas: por segurança, refine a malha através das paredes finas (painel Malha) e comunique este problema.",
+  // Quadratic elements are refused, so the safe choice is a finer mesh.
+  thinWallCheckFailedRefine: {
+    en: "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. This model takes no quadratic elements: to be safe, refine the mesh across thin walls (Mesh panel), and please report this problem.",
+    de: "Die Wanddicke konnte nicht geprüft werden, daher würde eine für lineare Elemente zu dünne Wand nicht gemeldet. Dieses Modell erlaubt keine quadratischen Elemente: Verfeinern Sie zur Sicherheit das Netz über dünne Wände (Netz-Bereich) und melden Sie bitte dieses Problem.",
+    fr: "L'épaisseur des parois n'a pas pu être vérifiée : une paroi trop mince pour des éléments linéaires ne serait pas signalée. Ce modèle n'accepte pas d'éléments quadratiques : par sécurité, affinez le maillage dans l'épaisseur des parois minces (panneau Maillage) et signalez ce problème.",
+    it: "Non è stato possibile controllare lo spessore delle pareti, quindi una parete troppo sottile per elementi lineari non verrebbe segnalata. Questo modello non accetta elementi quadratici: per sicurezza infittisci la mesh attraverso le pareti sottili (pannello Mesh) e segnala questo problema.",
+    es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. Este modelo no admite elementos cuadráticos: por seguridad, refina la malla a través de las paredes delgadas (panel Malla) e informa de este problema.",
+    pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. Este modelo não aceita elementos quadráticos: por segurança, refine a malha através das paredes finas (painel Malha) e comunique este problema.",
   },
   generalContactNotSolid: {
     en: "Contact between all bodies is solved on all-solid models only, without shells, bodies solved as shells or couplings. Turn it off in the solver settings, or solve every body as a solid without couplings.",
