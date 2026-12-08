@@ -10,7 +10,8 @@
 // quadrilateral faces, surface-to-point couplings on linear and quadratic
 // tetrahedra, and constraint (MPC) ties on all of these (KOF-318; only Rust
 // solves them). Shells mixed with tets take the Rust mixed solve
-// (coupledRust.ts, linear tets only) with AMG too. Pure-shell models take the
+// (coupledRust.ts, linear tets only; beams with solids take linear or
+// quadratic tets there) with AMG too. Pure-shell models take the
 // Rust shell solve (shellRust.ts), and bodies solved as shells and couplings
 // AMG cannot take go to the coupled solver, both preconditioned with
 // incomplete Cholesky.
@@ -69,6 +70,7 @@ import {
   type SupportOwners,
 } from "./reactions.js";
 import { release } from "./rustFailure.js";
+import { surfaceLoadValues } from "./surfaceLoadValues.js";
 import {
   ContactUnheldError,
   contactPairs,
@@ -1122,37 +1124,4 @@ function addSurfaceLoads(
       surfaceLoadValues(surfaceLoad, index),
     );
   });
-}
-
-function surfaceLoadValues(
-  surfaceLoad: SurfaceLoad,
-  index: number,
-): Float64Array {
-  // Area scales come only from a shell's CAD mid-surface, whose facets the
-  // solid solve never takes.
-  if (surfaceLoad.areaScales)
-    throw new Error(
-      `Surface load ${index} scales the area of shell facets, which the solid solve cannot load`,
-    );
-  if (surfaceLoad.type === "pressure") {
-    if (surfaceLoad.pressure === undefined)
-      throw new Error(`Surface load ${index} (pressure) has no pressure value`);
-    return Float64Array.of(surfaceLoad.pressure);
-  }
-  const force: unknown = surfaceLoad.force;
-  if (force === undefined)
-    throw new Error(
-      `Surface load ${index} (${surfaceLoad.type}) has no force vector`,
-    );
-  // Exactly three finite numbers: Float64Array.from would read the string
-  // "123" as [1, 2, 3] and an object with a length as NaNs.
-  if (
-    !Array.isArray(force) ||
-    force.length !== 3 ||
-    !force.every((value) => typeof value === "number" && Number.isFinite(value))
-  )
-    throw new Error(
-      `Surface load ${index} (${surfaceLoad.type}): the force vector must be three finite numbers, got ${JSON.stringify(force)}`,
-    );
-  return Float64Array.from(force as number[]);
 }

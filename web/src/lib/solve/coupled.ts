@@ -34,6 +34,8 @@ import {
 import { buildReferenceCouplings, referencePointIds } from "../coupling.js";
 import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
 import { supportOwners, type SupportOwners } from "./reactions.js";
+import { elementOrderOf } from "./messageDefaults.js";
+import { beamEndLoadRefusal } from "./refusals.js";
 import {
   coupledFixedDofs,
   coupledLoads,
@@ -215,10 +217,12 @@ export interface CoupledEngineInputs {
   };
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
+  // The tetrahedra's order: 1 linear, 2 quadratic.
+  elementOrder: 1 | 2;
   // The loads of `bcs` again, split for a solver that integrates surface loads
   // itself (the Rust solve of quadratic elements): the point loads, with
-  // reference-point moments, as 6·pool+dof entries, and the surface loads with
-  // their faces as pool indices.
+  // reference-point moments and the loads on beam end faces, as 6·pool+dof
+  // entries, and the loads on solid faces with their faces as pool indices.
   pointLoads: Pick<EngineCoupledBcs, "load_dofs" | "load_vals">;
   poolSurfaceLoads: SurfaceLoad[];
   matJson: string;
@@ -389,9 +393,14 @@ export function buildCoupledEngineInputs(
     shellElements.map((element) => element.nodeIds),
     beamEndOf,
   );
+  const elementOrder = tetOrder(elementOrderOf(payload));
+  const { onBeamEnds, onSolidFaces } = splitBeamEndLoads(
+    surfaceLoads,
+    elementOrder,
+  );
   const pointLoads = coupledLoads(
     loads,
-    undefined,
+    onBeamEnds,
     poolOf,
     hasRotations,
     nodes,
@@ -399,7 +408,7 @@ export function buildCoupledEngineInputs(
     [],
     beamEndOf,
   );
-  const poolSurfaceLoads = (surfaceLoads ?? []).map((surfaceLoad) => ({
+  const poolSurfaceLoads = onSolidFaces.map((surfaceLoad) => ({
     ...surfaceLoad,
     faces: surfaceLoad.faces.map((face) => face.map(poolOf)),
   }));
@@ -432,6 +441,7 @@ export function buildCoupledEngineInputs(
     },
     coupling: engineCoupling(coupling),
     bcs: engineCoupledBcs(dirichlet, nodalLoads),
+    elementOrder,
     pointLoads: {
       load_dofs: Int32Array.from(pointLoads.load_dofs),
       load_vals: Float64Array.from(pointLoads.load_vals),
@@ -448,6 +458,34 @@ export function buildCoupledEngineInputs(
     couplingCount: coupling.ref.length,
     declaredCouplings: couplings.length,
   };
+}
+
+// The order of a model's tetrahedra, as the coupled solve takes it.
+function tetOrder(order: number): 1 | 2 {
+  if (order === 1 || order === 2) return order;
+  throw new Error(
+    `mixed solve: element order ${order} — expected 1 (linear) or 2 (quadratic)`,
+  );
+}
+
+// The surface loads on beam end faces and those on solid faces, which a
+// quadratic solve applies apart (beamEndLoadRefusal). At order 1 every load
+// reaches the solve through `bcs` instead.
+function splitBeamEndLoads(
+  surfaceLoads: SurfaceLoad[] | undefined,
+  elementOrder: number,
+): { onBeamEnds: SurfaceLoad[]; onSolidFaces: SurfaceLoad[] } {
+  const refusal = beamEndLoadRefusal(surfaceLoads, elementOrder);
+  if (refusal !== null) throw new Error(refusal);
+  const onBeamEnds: SurfaceLoad[] = [];
+  const onSolidFaces: SurfaceLoad[] = [];
+  for (const surfaceLoad of surfaceLoads ?? []) {
+    const beamEnds = surfaceLoad.faces.filter((face) => face.length === 1);
+    if (beamEnds.length === 0) onSolidFaces.push(surfaceLoad);
+    else if (beamEnds.length === surfaceLoad.faces.length)
+      onBeamEnds.push(surfaceLoad);
+  }
+  return { onBeamEnds, onSolidFaces };
 }
 
 // The owners of a coupled solve built by buildCoupledEngineInputs: each held

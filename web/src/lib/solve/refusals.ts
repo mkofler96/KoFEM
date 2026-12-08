@@ -127,15 +127,46 @@ export function shellTieRefusal(
   return tr(refusalMessages).shellTies(namedTies(ties), ties.length);
 }
 
-// The element order of every model with shells or beams: routeSolve refuses
-// any other, and createMixedModel (coupledRust.ts) builds the Rust mixed
-// model at it. The Rust mixed solve takes quadratic tetrahedra beside shells
-// and beams, but the app's shell idealisation does not build that model yet.
-export const MIXED_MODEL_ORDER = 1;
+// The element order of every model with shells: routeSolve refuses any
+// other. The Rust mixed solve takes quadratic tetrahedra beside shells, but
+// the shell paths build their loads, and the auto-shell path its model, for
+// linear tetrahedra only (buildCoupledEngineInputs, prepareAutoCoupledSolve).
+export const SHELL_MODEL_ORDER = 1;
 
 export function shellOrderRefusal(elementOrder: number): string | null {
-  if (elementOrder === MIXED_MODEL_ORDER) return null;
+  if (elementOrder === SHELL_MODEL_ORDER) return null;
   return tr(refusalMessages).shellOrder(elementOrder);
+}
+
+// A model with beams and solids solves on linear or quadratic tetrahedra
+// (KOF-553): the Rust mixed solve brings the edge nodes of a quadratic solid
+// along with its supports and the beam joints (coupled_static.rs).
+export function beamOrderRefusal(elementOrder: number): string | null {
+  if (elementOrder === 1 || elementOrder === 2) return null;
+  return tr(refusalMessages).beamOrder(elementOrder);
+}
+
+// A beam end face is one node, the beam's end node, which takes its load
+// whole at every order; a solid face's load reaches a quadratic face's edge
+// nodes only through Rust's integration over the 6-node face. One load over
+// both has no such split at order 2 (a total force would be spread over each
+// kind's area alone), so it is refused there.
+export function beamEndLoadRefusal(
+  surfaceLoads: readonly SurfaceLoad[] | undefined,
+  elementOrder: number,
+): string | null {
+  if (elementOrder === 1) return null;
+  const text = tr(refusalMessages);
+  for (const [index, load] of (surfaceLoads ?? []).entries()) {
+    const beamEnds = load.faces.filter((face) => face.length === 1).length;
+    if (beamEnds === 0 || beamEnds === load.faces.length) continue;
+    const name =
+      load.name !== undefined
+        ? text.namedLoad(load.name)
+        : text.numberedLoad(index + 1);
+    return text.beamEndAndSolidFaces(name, load.faces.length - beamEnds);
+  }
+  return null;
 }
 
 // A coupling is an RBE2/RBE3 constraint, and only the coupled assembler applies

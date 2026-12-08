@@ -113,7 +113,7 @@ export default {
   "beam-arms": {
     title: "Angle bracket, arms as beams",
     strategy:
-      "The body split at x = 85 mm and y = 15 mm; both arms set to Beam, with a node every 5 mm on their axes; the 15 × 15 mm corner meshed at 2 mm with linear tetrahedra, refined to 0.2 mm on the fillet. The app joins beams to linear tetrahedra.",
+      "The body split at x = 85 mm and y = 15 mm; both arms set to Beam, with a node every 5 mm on their axes; the 15 × 15 mm corner meshed at 2 mm with quadratic tetrahedra, refined to 0.4 mm on the fillet.",
     recipe: {
       ...loadCase,
       splits: junctionSplits,
@@ -128,9 +128,9 @@ export default {
       mesh: {
         maxElementSize: 5,
         minElementSize: 0.1,
-        order: 1,
+        order: 2,
         regionSizes: [{ faces: [corner], size: 2 }],
-        localSizes: [{ faces: [fillet], size: 0.2 }],
+        localSizes: [{ faces: [fillet], size: 0.4 }],
       },
       // The top face is the upright beam's end face, which the beam's end
       // node stands for.

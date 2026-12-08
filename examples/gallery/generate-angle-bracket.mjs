@@ -87,6 +87,15 @@ if (beamShift > 0.02)
   throw new Error(
     `${ID}: the beam-arms top displacement ${beams.displacement} mm is ${(beamShift * 100).toFixed(2)} % from fillet-refinement's ${refined.displacement} mm, more than 2 %`,
   );
+if (beams.elements >= refined.elements / 2)
+  throw new Error(
+    `${ID}: beam-arms has ${beams.elements} elements, not far fewer than fillet-refinement's ${refined.elements}`,
+  );
+const beamPeakShift = Math.abs(beams.peakVonMises / refined.peakVonMises - 1);
+if (beamPeakShift > 0.02)
+  throw new Error(
+    `${ID}: the beam-arms fillet peak ${beams.peakVonMises} MPa is ${(beamPeakShift * 100).toFixed(2)} % from fillet-refinement's ${refined.peakVonMises} MPa, more than 2 %`,
+  );
 writeShowcase(
   {
     id: ID,
