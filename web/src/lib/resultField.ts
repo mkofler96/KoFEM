@@ -500,7 +500,10 @@ export function fieldRange(field: PlottedField): ResultRange | null {
 }
 
 // A contact field over the mesh nodes: the slave nodes' pressure or touching
-// status, zero on every other node. Null for a result without contact.
+// status, zero on every other node. A node on an edge two contacts share
+// holds a condition in each: it shows the larger value, so the higher
+// pressure, and touching where either touches. Null for a result without
+// contact.
 function nodeContactField(
   result: SolverResult,
   field: ContactField,
@@ -510,14 +513,17 @@ function nodeContactField(
   if (!contact) return null;
   const indexOf = new Map(nodes.map((node, index) => [node.id, index]));
   const values = new Float64Array(nodes.length);
+  const seen = new Uint8Array(nodes.length);
   contact.nodeIds.forEach((id, k) => {
     const index = indexOf.get(id);
     if (index === undefined)
       throw new Error(
         `contact result names node ${id}, which the mesh does not have — the result belongs to a different mesh`,
       );
-    values[index] =
+    const value =
       field === "Contact pressure" ? contact.pressure[k] : contact.closed[k];
+    values[index] = seen[index] ? Math.max(values[index], value) : value;
+    seen[index] = 1;
   });
   return values;
 }
