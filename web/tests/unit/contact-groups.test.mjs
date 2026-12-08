@@ -223,6 +223,28 @@ describe("a contact result as a field over the mesh", () => {
     expect(Array.from(values ?? [])).toEqual([0, 0, 1]);
   });
 
+  const shared = {
+    displacements: new Float64Array(9),
+    contact: {
+      nodeIds: [8, 8, 9, 9],
+      pressure: Float64Array.from([30, 0, 0, 4]),
+      gap: Float64Array.from([0, 0.1, 0.2, 0]),
+      closed: Uint8Array.from([1, 0, 0, 1]),
+      force: 3,
+      iterations: 2,
+    },
+  };
+
+  test("a node with two conditions shows the larger pressure", () => {
+    const values = contactField(shared, "Contact pressure", nodes);
+    expect(Array.from(values ?? [])).toEqual([0, 30, 4]);
+  });
+
+  test("a node with two conditions touches where either touches", () => {
+    const values = contactField(shared, "Contact status", nodes);
+    expect(Array.from(values ?? [])).toEqual([0, 1, 1]);
+  });
+
   test("a result without contact has no contact field", () => {
     const plain = { displacements: new Float64Array(9) };
     expect(contactField(plain, "Contact pressure", nodes)).toBeNull();

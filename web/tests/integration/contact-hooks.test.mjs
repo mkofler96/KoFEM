@@ -47,17 +47,16 @@ const BALANCE = 1e-4;
 // that slipped through the condition would sit up to a whole gap behind it.
 const PENETRATION_OF_GAP = 0.01;
 
-// A known limitation (KOF-591), recorded as the validation cases record one
+// A known limitation, recorded as the validation cases record one
 // (expectedFailure): the plate's slot edge behind the hook tip, x = 0 and
-// z = 11, is on two picked contacts and is held by the slot-floor one only,
-// so it enters the hook tip by 0.048 mm on this mesh. The check fails when
-// that depth moves by more than `band`, so the limitation can neither grow
-// nor disappear unnoticed; the fix for KOF-591 removes this entry.
+// z = 11, enters the tip by this depth while the contact is small sliding.
+// The check fails when the depth moves by more than `band`, so it can
+// neither grow nor disappear unnoticed; the fix for KOF-597 removes it.
 const SLOT_EDGE_PENETRATION = {
   contact: "Hook tip on plate back",
   on: (node) => Math.abs(node.x) < 1e-9 && Math.abs(node.z - 11) < 1e-9,
-  depth: 0.048,
-  band: 0.005,
+  depth: 0.013,
+  band: 0.002,
 };
 
 const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));
