@@ -1,0 +1,431 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Two contacts that share an edge (KOF-591), and the other body pressed onto
+//! the block exactly there.
+//!
+//! The block stands clamped at z = 0. A hook 100 times stiffer hangs over
+//! it: its arm over the block's top, its tip down the block's back, each 0.1
+//! from the block. The arm's end is moved towards the block and down, so the
+//! arm presses on the top and the tip on the back. The block's top edge at
+//! the back, x = 0 and z = 2, is a convex corner between the two contacts.
+//!
+//! * The block's top is the slave side of the top contact and the tip the
+//!   slave side of the tip contact: the edge is a slave node of one and a
+//!   master node of the other, between two of the tip's slave nodes.
+//! * Both of the block's faces are slave sides: the edge is a slave node of
+//!   both contacts.
+//!
+//! Either way no node may end up behind the surface it faces by more than
+//! 1 % of the gap. Before each edge node held a condition in both contacts,
+//! the edge entered the tip by 2.1 % of the gap in the first case and the
+//! arm by 11.8 % in the second.
+
+#![allow(
+    clippy::expect_used,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "test fixtures: small structured meshes whose indices fit any integer type, \
+              and a fixture that fails to build should abort the test"
+)]
+
+use kofem_fem::contact::{ContactCg, ContactInterface, ContactPair, ContactState};
+use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonSettings, NewtonStatus};
+use kofem_fem::{
+    assemble_stiffness, AmgSettings, BoundaryFaces, CgSettings, Isotropic, MortarFace,
+    PreconditionerChoice, StoppingRule, TetMesh,
+};
+
+const CG: CgSettings = CgSettings {
+    relative_tolerance: 1e-12,
+    max_iterations: 20_000,
+    stopping: StoppingRule::ResidualNorm,
+};
+
+/// The initial gap of both contacts.
+const GAP: f64 = 0.1;
+
+/// The deepest a node may lie behind the surface it faces, as a fraction of
+/// the gap.
+const PENETRATION_OF_GAP: f64 = 0.01;
+
+/// A cube as six tetrahedra around its 0–7 diagonal (cube-corner bits: bit0
+/// x, bit1 y, bit2 z).
+const KUHN: [[usize; 4]; 6] = [
+    [0, 1, 3, 7],
+    [0, 3, 2, 7],
+    [0, 2, 6, 7],
+    [0, 6, 4, 7],
+    [0, 4, 5, 7],
+    [0, 5, 1, 7],
+];
+
+/// One body on a grid of cubes of side `step` from `origin`, `cells` per
+/// axis, keeping the cells `keep` accepts (by cell index).
+struct Grid {
+    origin: [f64; 3],
+    step: [f64; 3],
+    cells: [usize; 3],
+    keep: fn([usize; 3]) -> bool,
+}
+
+/// The block and the hook as one mesh, and the vertices of each body.
+struct Model {
+    mesh: TetMesh,
+    vertices: Vec<[f64; 3]>,
+    block: std::ops::Range<usize>,
+    hook: std::ops::Range<usize>,
+}
+
+/// The block x, y ∈ [0, 1], z ∈ [0, 2] in cubes of 0.25, and the hook, 100
+/// times stiffer, in cubes of 0.2: its tip x ∈ [−0.5, −0.1], z ∈ [0.5, 2.1],
+/// its arm x ∈ [−0.5, 1.1], z ∈ [2.1, 2.5], both y ∈ [0, 1].
+fn block_and_hook() -> Model {
+    let grids = [
+        Grid {
+            origin: [0.0, 0.0, 0.0],
+            step: [0.25; 3],
+            cells: [4, 4, 8],
+            keep: |_| true,
+        },
+        Grid {
+            origin: [-0.5, 0.0, 0.5],
+            step: [0.2; 3],
+            cells: [8, 5, 10],
+            keep: |[ix, _, iz]| ix < 2 || iz >= 8,
+        },
+    ];
+    let mut vertices: Vec<[f64; 3]> = Vec::new();
+    let mut tets: Vec<u32> = Vec::new();
+    let mut materials: Vec<u32> = Vec::new();
+    let mut ranges = Vec::new();
+    for (material, grid) in grids.iter().enumerate() {
+        let first = vertices.len();
+        let [nx, ny, nz] = grid.cells;
+        let mut index_of = vec![u32::MAX; (nx + 1) * (ny + 1) * (nz + 1)];
+        let at = |ix: usize, iy: usize, iz: usize| ix + (nx + 1) * (iy + (ny + 1) * iz);
+        for iz in 0..nz {
+            for iy in 0..ny {
+                for ix in 0..nx {
+                    if !(grid.keep)([ix, iy, iz]) {
+                        continue;
+                    }
+                    let mut corners = [0_u32; 8];
+                    for (bits, corner) in corners.iter_mut().enumerate() {
+                        let [cx, cy, cz] = [
+                            ix + (bits & 1),
+                            iy + ((bits >> 1) & 1),
+                            iz + ((bits >> 2) & 1),
+                        ];
+                        let slot = &mut index_of[at(cx, cy, cz)];
+                        if *slot == u32::MAX {
+                            *slot = vertices.len() as u32;
+                            vertices.push([
+                                grid.origin[0] + grid.step[0] * cx as f64,
+                                grid.origin[1] + grid.step[1] * cy as f64,
+                                grid.origin[2] + grid.step[2] * cz as f64,
+                            ]);
+                        }
+                        *corner = *slot;
+                    }
+                    for tet in KUHN {
+                        tets.extend(tet.map(|bits| corners[bits]));
+                        materials.push(material as u32);
+                    }
+                }
+            }
+        }
+        ranges.push(first..vertices.len());
+    }
+    let flat: Vec<f64> = vertices.iter().flatten().copied().collect();
+    let mesh = TetMesh::new(
+        &flat,
+        &tets,
+        &materials,
+        vec![
+            Isotropic::new(0, 70_000.0, 0.3).expect("valid material"),
+            Isotropic::new(1, 7_000_000.0, 0.3).expect("valid material"),
+        ],
+    )
+    .expect("a valid mesh");
+    Model {
+        mesh,
+        vertices,
+        block: ranges[0].clone(),
+        hook: ranges[1].clone(),
+    }
+}
+
+/// The boundary faces of the vertices in `body` on the plane where
+/// coordinate `axis` is `value`.
+fn faces_on(
+    model: &Model,
+    boundary: &BoundaryFaces,
+    body: &std::ops::Range<usize>,
+    axis: usize,
+    value: f64,
+) -> Vec<MortarFace> {
+    let faces = boundary.mortar_faces(&model.mesh, |vertex| {
+        let vertex = vertex as usize;
+        body.contains(&vertex) && (model.vertices[vertex][axis] - value).abs() < 1e-12
+    });
+    assert!(!faces.is_empty(), "faces on axis {axis} = {value}");
+    faces
+}
+
+/// The two contacts and the axis each one's surfaces lie across.
+struct Contacts {
+    pairs: Vec<ContactPair>,
+    axes: Vec<usize>,
+}
+
+/// The block's top (slave) on the arm's underside, and the tip on the
+/// block's back: the tip's front the slave side where `tip_slave`, else the
+/// block's back.
+fn contacts(model: &Model, tip_slave: bool) -> Contacts {
+    let boundary = BoundaryFaces::new(&model.mesh);
+    let tip = faces_on(model, &boundary, &model.hook, 0, -0.1);
+    let back = faces_on(model, &boundary, &model.block, 0, 0.0);
+    let (slave, master) = if tip_slave { (tip, back) } else { (back, tip) };
+    Contacts {
+        pairs: vec![
+            ContactPair {
+                slave: faces_on(model, &boundary, &model.block, 2, 2.0),
+                master: faces_on(model, &boundary, &model.hook, 2, 2.1),
+            },
+            ContactPair { slave, master },
+        ],
+        axes: vec![2, 0],
+    }
+}
+
+struct Outcome {
+    displacements: Vec<f64>,
+    state: ContactState,
+}
+
+/// The block clamped at its bottom, the arm's end x = 1.1 moved by `moved`.
+fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3]) -> Outcome {
+    let mut dofs = Vec::new();
+    let mut values = Vec::new();
+    for (node, point) in model.vertices.iter().enumerate() {
+        let held = if model.block.contains(&node) && point[2] == 0.0 {
+            Some([0.0; 3])
+        } else if model.hook.contains(&node) && (point[0] - 1.1).abs() < 1e-12 {
+            Some(moved)
+        } else {
+            None
+        };
+        if let Some(value) = held {
+            for (axis, component) in value.into_iter().enumerate() {
+                dofs.push((3 * node + axis) as u32);
+                values.push(component);
+            }
+        }
+    }
+    let forces = vec![0.0; 3 * model.vertices.len()];
+    let interface =
+        ContactInterface::new(&model.mesh, &contacts.pairs).expect("a valid contact interface");
+    let solver = ContactCg::new(
+        &model.mesh,
+        interface,
+        None,
+        CG,
+        PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+    );
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&model.mesh)),
+        solver,
+        &model.mesh,
+        &dofs,
+        &values,
+        &forces,
+        NewtonSettings {
+            increments: 1,
+            max_iterations: 40,
+            tolerance: 1e-9,
+        },
+    )
+    .expect("starts");
+    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {}
+    let state = run.solver().state().expect("settled");
+    let solution = run.into_solution().expect("finished");
+    Outcome {
+        displacements: solution.displacements,
+        state,
+    }
+}
+
+/// How far behind `faces` (flat, across `axis`) `node` lies once both are
+/// displaced, measured along `axis` into the faces' body; `None` where the
+/// node is not over any face. The solve is small sliding: each node holds
+/// against the point of the other surface it faced at the start, carried
+/// with that point's displacement. That is the point compared here, so the
+/// tilt of the bent block times the hook's sliding is not counted as depth.
+fn depth_behind(
+    model: &Model,
+    displacements: &[f64],
+    faces: &[MortarFace],
+    axis: usize,
+    node: usize,
+) -> Option<f64> {
+    let [first, second] = match axis {
+        0 => [1, 2],
+        1 => [2, 0],
+        _ => [0, 1],
+    };
+    let point = model.vertices[node];
+    for face in faces {
+        // The node's barycentric coordinates in the face, across `axis`.
+        let in_plane = |at: [f64; 3]| [at[first], at[second]];
+        let [origin, to_b, to_c] = [0, 1, 2].map(|corner| in_plane(face.points[corner]));
+        let [edge_b, edge_c, offset] =
+            [to_b, to_c, in_plane(point)].map(|at| [at[0] - origin[0], at[1] - origin[1]]);
+        let det = edge_b[0] * edge_c[1] - edge_c[0] * edge_b[1];
+        let along_b = (offset[0] * edge_c[1] - edge_c[0] * offset[1]) / det;
+        let along_c = (edge_b[0] * offset[1] - offset[0] * edge_b[1]) / det;
+        let weights = [1.0 - along_b - along_c, along_b, along_c];
+        if weights.iter().copied().fold(f64::INFINITY, f64::min) < -1e-9 {
+            continue;
+        }
+        let surface: f64 = weights
+            .iter()
+            .zip(&face.nodes)
+            .map(|(weight, &corner)| {
+                weight * (model.vertices[corner][axis] + displacements[3 * corner + axis])
+            })
+            .sum();
+        let moved = point[axis] + displacements[3 * node + axis];
+        // Into the faces' body: towards their elements.
+        let inward = (face.element_centroid[axis] - face.points[0][axis]).signum();
+        return Some(inward * (moved - surface));
+    }
+    None
+}
+
+/// The deepest of the nodes `measured` accepts, on either side of each pair,
+/// behind the other side, as (depth, node, pair).
+fn deepest(
+    model: &Model,
+    contacts: &Contacts,
+    outcome: &Outcome,
+    measured: impl Fn(usize) -> bool,
+) -> (f64, usize, usize) {
+    let mut worst = (f64::NEG_INFINITY, usize::MAX, usize::MAX);
+    for (index, (pair, &axis)) in contacts.pairs.iter().zip(&contacts.axes).enumerate() {
+        for (own, other) in [(&pair.slave, &pair.master), (&pair.master, &pair.slave)] {
+            let nodes: std::collections::BTreeSet<usize> = own
+                .iter()
+                .flat_map(|face| face.nodes.iter().copied())
+                .collect();
+            for node in nodes.into_iter().filter(|&node| measured(node)) {
+                if let Some(depth) = depth_behind(model, &outcome.displacements, other, axis, node)
+                {
+                    if depth > worst.0 {
+                        worst = (depth, node, index);
+                    }
+                }
+            }
+        }
+    }
+    worst
+}
+
+/// The arm's end moved 0.3 towards the block and 0.15 down: three times
+/// the gap across the back, so the tip presses hard on the block's edge.
+const MOVED: [f64; 3] = [0.3, 0.0, -0.15];
+
+/// Solve the block and hook with `contacts`, check that both contacts carry
+/// load, and refuse a node `measured` accepts more than
+/// [`PENETRATION_OF_GAP`] behind the surface it faces.
+fn assert_no_node_behind(
+    model: &Model,
+    contacts: &Contacts,
+    measured: impl Fn(usize) -> bool,
+) -> Outcome {
+    let outcome = solve(model, contacts, MOVED);
+    let state = &outcome.state;
+    for pair in 0..2 {
+        assert!(
+            state.force_of(pair) > 0.0,
+            "contact {pair} carries load: forces {} and {}",
+            state.force_of(0),
+            state.force_of(1)
+        );
+    }
+    let (depth, node, pair) = deepest(model, contacts, &outcome, measured);
+    println!(
+        "deepest: node {node} at {:?} of contact {pair}, {depth:e} behind ({:.2} % of the gap)",
+        model.vertices[node],
+        100.0 * depth / GAP
+    );
+    assert!(
+        depth <= PENETRATION_OF_GAP * GAP,
+        "node {node} at {:?} lies {depth:e} behind the surface it faces in contact {pair}",
+        model.vertices[node]
+    );
+    outcome
+}
+
+/// The nodes of the block's edge x = 0, z = 2.
+fn edge(model: &Model) -> Vec<usize> {
+    model
+        .block
+        .clone()
+        .filter(|&node| {
+            let [along_x, _, along_z] = model.vertices[node];
+            along_x == 0.0 && (along_z - 2.0).abs() < 1e-12
+        })
+        .collect()
+}
+
+/// The contacts holding a condition on `node`, in the state's order.
+fn conditions_of(state: &ContactState, node: usize) -> Vec<usize> {
+    state
+        .nodes
+        .iter()
+        .zip(&state.pairs)
+        .filter(|&(&own, _)| own == node)
+        .map(|(_, &pair)| pair)
+        .collect()
+}
+
+/// The block's convex edge, a slave node of the top contact and a master
+/// node of the tip contact, holds a condition against the tip as well, from
+/// the tip contact's integrals the other way round, and stays in front of
+/// the tip it is pushed into.
+#[test]
+fn a_master_corner_on_a_shared_edge_stays_out_of_the_other_contacts_slave_face() {
+    let model = block_and_hook();
+    let contacts = contacts(&model, true);
+    let outcome = assert_no_node_behind(&model, &contacts, |_| true);
+    for node in edge(&model) {
+        assert_eq!(
+            conditions_of(&outcome.state, node),
+            vec![0, 1],
+            "node {node} at {:?} holds a condition in each contact",
+            model.vertices[node]
+        );
+    }
+}
+
+/// A node on the slave sides of both contacts, at their corner, holds a
+/// condition in each rather than only the larger share's, and stays out of
+/// both. Only the edge is measured: the block's back is the coarser side
+/// here, so the tip's lower end, a master corner of one contact alone,
+/// passes between its slave nodes (the slave side should be the finer one).
+#[test]
+fn a_node_on_two_slave_surfaces_at_a_corner_holds_a_condition_on_each() {
+    let model = block_and_hook();
+    let contacts = contacts(&model, false);
+    let edge_nodes = edge(&model);
+    let outcome = assert_no_node_behind(&model, &contacts, |node| edge_nodes.contains(&node));
+    for node in edge(&model) {
+        assert_eq!(
+            conditions_of(&outcome.state, node),
+            vec![0, 1],
+            "node {node} at {:?} holds a condition in each contact",
+            model.vertices[node]
+        );
+    }
+}
