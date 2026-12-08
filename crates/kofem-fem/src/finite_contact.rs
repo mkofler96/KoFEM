@@ -143,7 +143,6 @@ struct NodeStatus {
 #[derive(Debug, Clone)]
 struct Contacting {
     node: usize,
-    /// The index of the pair whose integrals these are.
     pair: usize,
     diagonal: Linear,
     masters: Vec<usize>,
