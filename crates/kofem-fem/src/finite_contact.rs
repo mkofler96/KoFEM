@@ -143,7 +143,6 @@ struct NodeStatus {
 #[derive(Debug, Clone)]
 struct Contacting {
     node: usize,
-    /// The contact pair the condition comes from, an index into the pairs.
     pair: usize,
     diagonal: Linear,
     masters: Vec<usize>,
