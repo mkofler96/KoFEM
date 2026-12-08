@@ -144,7 +144,7 @@ use crate::rigid_body::{
 };
 use crate::sparse::CsrMatrix;
 use crate::static_solve::PreconditionerChoice;
-use crate::strong_components::{dense_inverse, solve_components};
+use crate::strong_components::{dual_basis, orthonormal_span, solve_components};
 use crate::surface::BoundaryFaces;
 use crate::tie::{tie_couplings, translations, TieReport, VertexTies};
 
@@ -1650,22 +1650,14 @@ impl Setup {
                 .iter()
                 .map(|&position| self.nodes[closed[position]].normal)
                 .collect();
-            let gram: Vec<Vec<f64>> = normals
-                .iter()
-                .map(|first| normals.iter().map(|second| dot(*first, *second)).collect())
-                .collect();
-            let inverse = dense_inverse(&gram).ok_or_else(|| {
+            let duals = dual_basis(&normals).ok_or_else(|| {
                 contact_error(format!(
                     "the closed contact conditions of node {node} act along directions that are \
                      not independent ({normals:?}) — a support holds the rest of their normals"
                 ))
             })?;
-            for (row, &position) in inverse.iter().zip(positions) {
-                for (factor, normal) in row.iter().zip(&normals) {
-                    for axis in 0..3 {
-                        directions[position][axis] += factor * normal[axis];
-                    }
-                }
+            for (dual, &position) in duals.into_iter().zip(positions) {
+                directions[position] = dual;
             }
         }
         Ok(directions)
@@ -2203,32 +2195,19 @@ fn add_condition(conditions: &mut Vec<SlaveNode>, slave: SlaveNode) -> bool {
     false
 }
 
-/// Whether `normal` (unit) is at least [`SAME_SURFACE`]'s angle away from
-/// the span of the normals of `conditions`, of which there are fewer than
-/// three: a node can then hold one more condition.
+/// Whether a node with `conditions` can hold one more with the unit
+/// `normal`: it has fewer than three, and each normal, `normal` last, is at
+/// least [`SAME_SURFACE`]'s angle away from the span of those before it.
 fn independent_of(conditions: &[SlaveNode], normal: [f64; 3]) -> bool {
     if conditions.len() >= 3 {
         return false;
     }
-    let mut span: Vec<[f64; 3]> = Vec::new();
-    for condition in conditions {
-        let mut rest = condition.normal;
-        for axis in &span {
-            let along = dot(rest, *axis);
-            rest = std::array::from_fn(|component| rest[component] - along * axis[component]);
-        }
-        let size = dot(rest, rest).sqrt();
-        if size > 0.0 {
-            span.push(rest.map(|component| component / size));
-        }
-    }
-    let mut rest = normal;
-    for axis in &span {
-        let along = dot(rest, *axis);
-        rest = std::array::from_fn(|component| rest[component] - along * axis[component]);
-    }
-    let away = dot(rest, rest).sqrt();
-    away * away >= 1.0 - SAME_SURFACE * SAME_SURFACE
+    let normals: Vec<[f64; 3]> = conditions
+        .iter()
+        .map(|condition| condition.normal)
+        .chain([normal])
+        .collect();
+    orthonormal_span(&normals, (1.0 - SAME_SURFACE * SAME_SURFACE).sqrt()).is_some()
 }
 
 /// One node's two shares of one surface as one condition: the areas summed,

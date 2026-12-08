@@ -8,6 +8,10 @@
 //! where every component comes after those it follows, each is solved as
 //! one small dense system once what it follows is known.
 //!
+//! The bases of a node's normals that the contact reduction and the contact
+//! forces both use, [`orthonormal_span`] and [`dual_basis`], are here too, so
+//! the two cannot disagree on them.
+//!
 //! The components are found by Tarjan's algorithm (R. Tarjan, "Depth-first
 //! search and linear graph algorithms", SIAM J. Comput. 1 (1972) 146–160),
 //! here without recursion.
@@ -208,6 +212,55 @@ pub(crate) fn dense_inverse(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     Some(work.into_iter().map(|row| row[size..].to_vec()).collect())
 }
 
+/// The orthonormal basis of the span of `vectors` (Gram–Schmidt, in order),
+/// or `None` where one of them lies within `least` (a fraction of its own
+/// length) of the span of those before it.
+pub(crate) fn orthonormal_span(vectors: &[[f64; 3]], least: f64) -> Option<Vec<[f64; 3]>> {
+    let mut span: Vec<[f64; 3]> = Vec::with_capacity(vectors.len());
+    for vector in vectors {
+        let length = dot(*vector, *vector).sqrt();
+        let mut rest = *vector;
+        for axis in &span {
+            let along = dot(rest, *axis);
+            rest = std::array::from_fn(|component| rest[component] - along * axis[component]);
+        }
+        let size = dot(rest, rest).sqrt();
+        if size.is_nan() || size <= least * length {
+            return None;
+        }
+        span.push(rest.map(|component| component / size));
+    }
+    Some(span)
+}
+
+/// The dual basis of `vectors` in their span: the bₐ with v꜀ · bₐ = 1 for
+/// c = a and 0 otherwise, bₐ = Σ꜀ (G⁻¹)ₐ꜀ v꜀ with G the Gram matrix; `None`
+/// where G is singular.
+pub(crate) fn dual_basis(vectors: &[[f64; 3]]) -> Option<Vec<[f64; 3]>> {
+    let gram: Vec<Vec<f64>> = vectors
+        .iter()
+        .map(|first| vectors.iter().map(|second| dot(*first, *second)).collect())
+        .collect();
+    Some(
+        dense_inverse(&gram)?
+            .iter()
+            .map(|row| {
+                let mut dual = [0.0; 3];
+                for (factor, vector) in row.iter().zip(vectors) {
+                    for (value, component) in dual.iter_mut().zip(vector) {
+                        *value += factor * component;
+                    }
+                }
+                dual
+            })
+            .collect(),
+    )
+}
+
+fn dot(lhs: [f64; 3], rhs: [f64; 3]) -> f64 {
+    lhs[0] * rhs[0] + lhs[1] * rhs[1] + lhs[2] * rhs[2]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,6 +287,20 @@ mod tests {
         }
         let singular = vec![vec![(0, 1.0), (1, -1.0)], vec![(1, 1.0), (0, -1.0)]];
         assert_eq!(solve_components(&singular, &[0.0, 0.0]), Err(vec![0, 1]));
+    }
+
+    #[test]
+    fn normals_at_an_angle_have_a_dual_basis_and_parallel_ones_no_span() {
+        let normals = [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0]];
+        let duals = dual_basis(&normals).expect("independent");
+        for (index, dual) in duals.iter().enumerate() {
+            for (other, normal) in normals.iter().enumerate() {
+                let expected = if index == other { 1.0 } else { 0.0 };
+                assert!((dot(*dual, *normal) - expected).abs() < 1e-12);
+            }
+        }
+        assert!(orthonormal_span(&normals, 0.5).is_some());
+        assert!(orthonormal_span(&[[0.0, 0.0, 1.0], [0.0, 0.0, -2.0]], 1e-9).is_none());
     }
 
     #[test]

@@ -49,15 +49,9 @@ const PENETRATION_OF_GAP = 0.01;
 
 // A known limitation, recorded as the validation cases record one
 // (expectedFailure): the plate's slot edge behind the hook tip, x = 0 and
-// z = 11. Each edge node holds a condition against the tip as well as
-// against the arm (KOF-591), which took it from 0.048 mm to 0.013 mm into
-// the tip. What is left is small sliding: the contact pairs each node with
-// the point of the tip it faced before loading, and the hook leans 0.11 rad
-// as it slides about 0.08 mm down the plate, which accounts for 0.008 mm.
-// Against the points they were paired with, the edge nodes lie at most
-// 0.004 mm behind. The check fails when the depth moves by more than `band`,
-// so the limitation can neither grow nor disappear unnoticed; the fix for
-// KOF-597 removes this entry.
+// z = 11, enters the tip by this depth while the contact is small sliding.
+// The check fails when the depth moves by more than `band`, so it can
+// neither grow nor disappear unnoticed; the fix for KOF-597 removes it.
 const SLOT_EDGE_PENETRATION = {
   contact: "Hook tip on plate back",
   on: (node) => Math.abs(node.x) < 1e-9 && Math.abs(node.z - 11) < 1e-9,

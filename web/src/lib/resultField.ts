@@ -500,10 +500,8 @@ export function fieldRange(field: PlottedField): ResultRange | null {
 }
 
 // A contact field over the mesh nodes: the slave nodes' pressure or touching
-// status, zero on every other node. A node on an edge two contacts share
-// holds a condition in each: it shows the larger value, so the higher
-// pressure, and touching where either touches. Null for a result without
-// contact.
+// status, zero on every other node. A node with several conditions shows the
+// largest value. Null for a result without contact.
 function nodeContactField(
   result: SolverResult,
   field: ContactField,

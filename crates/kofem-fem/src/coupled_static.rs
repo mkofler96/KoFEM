@@ -69,7 +69,7 @@ use crate::mesh::{cross, dot, sub, TetMesh};
 use crate::shell::{ShellMesh, SHELL_NODE_DOFS};
 use crate::sparse::CsrMatrix;
 use crate::static_solve::{extend_to_boundary_nodes, PreconditionerChoice, PreparedStatic};
-use crate::strong_components::{dense_inverse, solve_components, Combination};
+use crate::strong_components::{dual_basis, orthonormal_span, solve_components, Combination};
 use crate::surface::BoundaryFaces;
 use crate::LevelInfo;
 
@@ -1600,19 +1600,7 @@ fn frame_of(normals: &[[f64; 3]], supported: &[bool], constraints: Vec<usize>) -
         vector[axis] = 1.0;
         vector
     };
-    let mut span: Vec<[f64; 3]> = Vec::new();
-    for normal in normals {
-        let mut rest = *normal;
-        for axis in &span {
-            let along = dot(rest, *axis);
-            rest = sub(rest, axis.map(|component| along * component));
-        }
-        let size = dot(rest, rest).sqrt();
-        if size <= DEPENDENT_NORMALS {
-            return None;
-        }
-        span.push(rest.map(|component| component / size));
-    }
+    let span = orthonormal_span(normals, DEPENDENT_NORMALS)?;
     let held: Vec<usize> = (0..3)
         .filter(|&axis| supported[axis] && normals.iter().all(|normal| normal[axis] == 0.0))
         .collect();
@@ -1647,23 +1635,7 @@ fn frame_of(normals: &[[f64; 3]], supported: &[bool], constraints: Vec<usize>) -
         [first, second, third] => [*first, *second, *third],
         _ => return None,
     };
-    // The dual basis bₐ = Σ꜀ (G⁻¹)ₐ꜀ n꜀ of the normals' Gram matrix G.
-    let gram: Vec<Vec<f64>> = normals
-        .iter()
-        .map(|first| normals.iter().map(|second| dot(*first, *second)).collect())
-        .collect();
-    let duals = dense_inverse(&gram)?
-        .iter()
-        .map(|row| {
-            let mut dual = [0.0; 3];
-            for (factor, normal) in row.iter().zip(normals) {
-                for axis in 0..3 {
-                    dual[axis] += factor * normal[axis];
-                }
-            }
-            dual
-        })
-        .collect();
+    let duals = dual_basis(normals)?;
     Some(Frame {
         axes,
         held: span.len(),

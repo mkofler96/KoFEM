@@ -223,9 +223,6 @@ describe("a contact result as a field over the mesh", () => {
     expect(Array.from(values ?? [])).toEqual([0, 0, 1]);
   });
 
-  // A node on an edge two contacts share holds a condition in each
-  // (KOF-591): the field shows the larger pressure, and touching where
-  // either touches, whichever comes last.
   const shared = {
     displacements: new Float64Array(9),
     contact: {
