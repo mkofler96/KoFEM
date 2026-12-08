@@ -1879,8 +1879,10 @@ fn a_contact_grows_over_faces_where_the_bodies_overlap() {
 }
 
 /// [`a_contact_grows_over_faces_where_the_bodies_overlap`] over a lower
-/// block of tetrahedra, whose outer faces come wound both ways round: the
-/// contact grows over every one of them.
+/// block of tetrahedra, whose outer faces come wound both ways round. A
+/// regression guard for growth on tetrahedra: the overlap is also reached
+/// through outward-wound faces, so it does not tell the winding apart (the
+/// unit test in `contact.rs` does).
 #[test]
 fn a_contact_grows_over_tetrahedral_faces_wound_either_way() {
     let split = split_over(Shape::Tet);
