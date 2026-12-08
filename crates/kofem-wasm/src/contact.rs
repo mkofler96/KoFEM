@@ -52,6 +52,8 @@ pub struct ContactRun {
     pub(crate) unheld: Option<(usize, UnheldMotion)>,
     pub(crate) status: NewtonStatus,
     pub(crate) preconditioner: String,
+    /// The mesh's vertices: the nodes the app has, numbered first.
+    pub(crate) vertex_count: usize,
 }
 
 #[wasm_bindgen]
@@ -196,27 +198,52 @@ impl ContactRun {
             },
             state,
             iterations,
+            vertex_count: self.vertex_count,
         })
     }
 }
 
 /// A converged contact solve: the displacements, and the pressure and gap of
+/// every slave vertex. On second-order elements the edge, face and centre
+/// nodes carry conditions too (`kofem_fem::mortar`); the app has no node
+/// for them, so the per-node data are the vertices', while `force` sums
 /// every slave node.
 #[wasm_bindgen]
 pub struct ContactSolution {
     elastic: ElasticSolution,
     state: ContactState,
     iterations: usize,
+    vertex_count: usize,
+}
+
+impl ContactSolution {
+    /// `values`, one per slave node of the state, at the slave vertices.
+    fn at_vertices<T: Copy>(&self, values: &[T]) -> Vec<T> {
+        self.state
+            .nodes
+            .iter()
+            .zip(values)
+            .filter(|&(&node, _)| node < self.vertex_count)
+            .map(|(_, &value)| value)
+            .collect()
+    }
 }
 
 impl ContactSolution {
     /// The solution `elastic` with its contact `state`, reached in
-    /// `iterations` Newton (active-set) iterations.
-    pub(crate) fn new(elastic: ElasticSolution, state: ContactState, iterations: usize) -> Self {
+    /// `iterations` Newton (active-set) iterations, on a mesh of
+    /// `vertex_count` vertices.
+    pub(crate) fn new(
+        elastic: ElasticSolution,
+        state: ContactState,
+        iterations: usize,
+        vertex_count: usize,
+    ) -> Self {
         Self {
             elastic,
             state,
             iterations,
+            vertex_count,
         }
     }
 }
@@ -244,10 +271,9 @@ impl ContactSolution {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn nodes(&self) -> Vec<u32> {
-        self.state
-            .nodes
-            .iter()
-            .map(|&node| index_as_u32(node))
+        self.at_vertices(&self.state.nodes)
+            .into_iter()
+            .map(index_as_u32)
             .collect()
     }
 
@@ -255,24 +281,23 @@ impl ContactSolution {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn pressure(&self) -> Vec<f64> {
-        self.state.pressure.clone()
+        self.at_vertices(&self.state.pressure)
     }
 
     /// Gap per slave vertex along its normal (≥ 0 apart).
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn gap(&self) -> Vec<f64> {
-        self.state.gap.clone()
+        self.at_vertices(&self.state.gap)
     }
 
     /// 1 where a slave vertex is closed (touching), 0 where open.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn closed(&self) -> Vec<u8> {
-        self.state
-            .closed
-            .iter()
-            .map(|&closed| u8::from(closed))
+        self.at_vertices(&self.state.closed)
+            .into_iter()
+            .map(u8::from)
             .collect()
     }
 
@@ -280,7 +305,7 @@ impl ContactSolution {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn area(&self) -> Vec<f64> {
-        self.state.area.clone()
+        self.at_vertices(&self.state.area)
     }
 
     /// The contact pair each slave vertex's condition belongs to, as an
@@ -289,14 +314,13 @@ impl ContactSolution {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn pairs(&self) -> Vec<u32> {
-        self.state
-            .pairs
-            .iter()
-            .map(|&pair| index_as_u32(pair))
+        self.at_vertices(&self.state.pairs)
+            .into_iter()
+            .map(index_as_u32)
             .collect()
     }
 
-    /// The total normal force the contact carries.
+    /// The total normal force the contact carries, over every slave node.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn force(&self) -> f64 {

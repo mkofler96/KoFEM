@@ -129,6 +129,25 @@ test("a contact solves with large deformation on the solid path", () => {
   ).toEqual({ path: "solid" });
 });
 
+// Contact solves at element order 2 (KOF-505), but its large-deformation
+// mortar integrals are taken over linear triangles (KOF-487): that model is
+// refused by name before the solve, not inside it.
+test("a contact at element order 2 refuses large deformation by name", () => {
+  expect(() =>
+    routeSolve({
+      ...base,
+      elementOrder: 2,
+      contacts: [
+        {
+          name: "Contact1",
+          facesA: [{ nodeIds: [1, 2, 3] }],
+          facesB: [{ nodeIds: [1, 2, 4] }],
+        },
+      ],
+    }),
+  ).toThrow(/linear elements.*contact "Contact1"/i);
+});
+
 test("a contact on hexahedra refuses large deformation by name", () => {
   // A unit hexahedron beside the tetrahedron, its x = 1 face picked whole
   // (with a node of the tetrahedron's surface, as a picked CAD face has).

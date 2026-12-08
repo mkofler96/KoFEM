@@ -667,7 +667,8 @@ impl ElasticModel {
 #[wasm_bindgen]
 impl ElasticModel {
     /// Solve with frictionless contact between the surface pairs `contacts`
-    /// (`kofem_fem::contact`), on linear elements, with the constraint ties
+    /// (`kofem_fem::contact`), on linear or quadratic elements, with the
+    /// constraint ties
     /// `ties` (an empty table for none) and constraints and forces as for
     /// `startSolve`, 3 per node. Returns a run the caller advances in
     /// steps; each correction solve stops at the options' tolerance and fails
@@ -677,7 +678,7 @@ impl ElasticModel {
     ///
     /// # Errors
     /// Missing assembly, a contact pair whose sides name no boundary face or
-    /// do not face each other, a quadratic model, malformed ties,
+    /// do not face each other, malformed ties,
     /// constraints or forces, or a zero iteration limit.
     #[allow(
         clippy::too_many_arguments,
@@ -736,6 +737,7 @@ impl ElasticModel {
                 cg_iterations: 0,
             },
             preconditioner: preconditioner_name(options.preconditioner).to_owned(),
+            vertex_count: self.mesh.vertex_count(),
         })
     }
 }

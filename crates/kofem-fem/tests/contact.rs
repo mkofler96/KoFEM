@@ -34,7 +34,8 @@ use kofem_fem::contact::{ContactCg, ContactInterface, ContactPair, ContactState,
 use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonSettings, NewtonStatus};
 use kofem_fem::{
     assemble_stiffness, mortar_weights, AmgSettings, BoundaryFaces, CgSettings, ElementOrder,
-    FemError, Isotropic, MortarFace, PreconditionerChoice, StoppingRule, TetMesh, VertexTies,
+    FemError, Isotropic, MortarFace, PreconditionerChoice, StoppingRule, SurfaceLoadKind, TetMesh,
+    VertexTies,
 };
 use stacked::{stacked, symmetry_supports, tower, traction_on, Block, Shape, Stacked, POISSON};
 
@@ -437,26 +438,253 @@ fn a_degenerate_contact_face_is_refused() {
     assert!(result.is_err(), "a zero-area face is refused");
 }
 
-#[test]
-fn contact_on_quadratic_elements_is_refused() {
-    let model = pressed(Shape::Hex, Shape::Hex);
-    let quadratic = model
+/// A stacked model at element order 2: its quadratic mesh, the facing
+/// surfaces as second-order faces (6-node triangles, 9-node
+/// quadrilaterals), symmetry supports on every node and the consistent
+/// nodal forces of a uniform traction along z on the upper block's top.
+struct Quadratic {
+    mesh: TetMesh,
+    upper_bottom: Vec<MortarFace>,
+    lower_top: Vec<MortarFace>,
+    dofs: Vec<u32>,
+    values: Vec<f64>,
+}
+
+fn quadratic(model: &Stacked) -> Quadratic {
+    let mesh = model
         .mesh
         .clone()
         .with_order(ElementOrder::Quadratic)
         .expect("fits");
-    let result = ContactInterface::new(
-        &quadratic,
-        &[ContactPair {
-            slave: model.upper_bottom.clone(),
-            master: model.lower_top.clone(),
-        }],
+    let boundary = BoundaryFaces::new(&mesh);
+    let on = |height: f64, upper: bool| {
+        let vertices = &model.vertices;
+        let first_upper = model.first_upper;
+        move |vertex: u32| {
+            let index = vertex as usize;
+            (vertices[index][2] - height).abs() < 1e-12 && (index >= first_upper) == upper
+        }
+    };
+    let base = model.vertices[model.first_upper][2];
+    let (dofs, values) = symmetry_supports(mesh.node_coordinates());
+    Quadratic {
+        upper_bottom: boundary.mortar_faces(&mesh, on(base, true)),
+        lower_top: boundary.mortar_faces(&mesh, on(model.lower_height, false)),
+        mesh,
+        dofs,
+        values,
+    }
+}
+
+impl Quadratic {
+    fn interface(&self) -> ContactInterface {
+        ContactInterface::new(
+            &self.mesh,
+            &[ContactPair {
+                slave: self.upper_bottom.clone(),
+                master: self.lower_top.clone(),
+            }],
+        )
+        .expect("a valid contact interface")
+    }
+
+    /// The consistent nodal forces of a uniform traction `traction` along z
+    /// on the plane z = `height` of `model`'s upper block.
+    fn traction(&self, model: &Stacked, height: f64, traction: f64) -> Vec<f64> {
+        let boundary = BoundaryFaces::new(&self.mesh);
+        let top = boundary.mortar_faces(&self.mesh, |vertex| {
+            let index = vertex as usize;
+            index >= model.first_upper && (model.vertices[index][2] - height).abs() < 1e-12
+        });
+        let corners = |face: &MortarFace| -> Vec<u32> {
+            face.nodes.iter().map(|&node| node as u32).collect()
+        };
+        let triangles: Vec<[u32; 3]> = top
+            .iter()
+            .filter(|face| face.nodes.len() == 3)
+            .map(|face| corners(face).try_into().expect("three corners"))
+            .collect();
+        let quads: Vec<[u32; 4]> = top
+            .iter()
+            .filter(|face| face.nodes.len() == 4)
+            .map(|face| corners(face).try_into().expect("four corners"))
+            .collect();
+        let mut forces = vec![0.0; self.mesh.dof_count()];
+        boundary
+            .apply(
+                &self.mesh,
+                0,
+                &triangles,
+                &quads,
+                SurfaceLoadKind::Traction([0.0, 0.0, traction]),
+                &mut forces,
+            )
+            .expect("a load on the top");
+        forces
+    }
+}
+
+#[test]
+fn contact_patch_test_on_second_order_elements_transmits_a_uniform_pressure() {
+    for (lower, upper) in [
+        (Shape::Tet, Shape::Tet),
+        (Shape::Hex, Shape::Tet),
+        (Shape::Tet, Shape::Hex),
+        (Shape::Hex, Shape::Hex),
+    ] {
+        let model = pressed(lower, upper);
+        let order2 = quadratic(&model);
+        let top = model.lower_height + model.upper.height;
+        let forces = order2.traction(&model, top, TRACTION);
+        for preconditioner in preconditioners() {
+            let outcome = solve(
+                &order2.mesh,
+                order2.interface(),
+                &order2.dofs,
+                &order2.values,
+                &forces,
+                1,
+                preconditioner,
+            );
+            let state = &outcome.state;
+            // A 3 × 3 grid of quadratic faces has 7 × 7 nodes.
+            assert_eq!(
+                state.nodes.len(),
+                49,
+                "every bottom node of the upper block"
+            );
+            assert!(
+                state.closed.iter().all(|&closed| closed),
+                "{lower:?} below {upper:?}: every node closed"
+            );
+            assert!(
+                state.area.iter().all(|&area| area > 0.0),
+                "{lower:?} below {upper:?}: a positive area at every node"
+            );
+            let worst = state
+                .pressure
+                .iter()
+                .map(|pressure| (pressure - (-TRACTION)).abs())
+                .fold(0.0, f64::max);
+            assert!(
+                worst <= 1e-8 * TRACTION.abs(),
+                "{lower:?} below {upper:?}: pressure error {worst:e} (pressures {:?})",
+                state.pressure
+            );
+            assert!(
+                (state.force() + TRACTION).abs() <= 1e-9 * TRACTION.abs(),
+                "{lower:?} below {upper:?}: contact force {} on the unit square",
+                state.force()
+            );
+            println!(
+                "order-2 patch {lower:?} below {upper:?} {preconditioner:?}: max |p − σ|/σ = \
+                 {:.2e}, active-set iterations {:?}",
+                worst / TRACTION.abs(),
+                outcome.iterations
+            );
+        }
+    }
+}
+
+#[test]
+fn a_contact_from_picked_vertices_solves_on_second_order_elements() {
+    // The app's path: the two sides as picked vertices; the solve finds the
+    // second-order faces, the bodies and the slave side on its own.
+    let model = pressed(Shape::Hex, Shape::Tet);
+    let order2 = quadratic(&model);
+    let on_interface = |upper: bool| -> Vec<u32> {
+        model
+            .vertices
+            .iter()
+            .enumerate()
+            .filter(|&(node, point)| {
+                (point[2] - model.lower_height).abs() < 1e-12
+                    && (node >= model.first_upper) == upper
+            })
+            .map(|(node, _)| node as u32)
+            .collect()
+    };
+    let solver = ContactCg::from_picked_surfaces(
+        &order2.mesh,
+        &[(on_interface(false), on_interface(true))],
+        None,
+        CG,
+        PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+    )
+    .expect("the picked surfaces make a contact");
+    let top = model.lower_height + model.upper.height;
+    let forces = order2.traction(&model, top, TRACTION);
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&order2.mesh)),
+        solver,
+        &order2.mesh,
+        &order2.dofs,
+        &order2.values,
+        &forces,
+        settings(1),
+    )
+    .expect("starts");
+    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {}
+    let state = run.solver().state().expect("settled");
+    assert_eq!(
+        state.nodes.len(),
+        49,
+        "every bottom node of the upper block"
     );
-    assert!(
-        matches!(result, Err(FemError::Contact { .. })),
-        "got {:?}",
-        result.err()
+    let worst = state
+        .pressure
+        .iter()
+        .map(|pressure| (pressure + TRACTION).abs())
+        .fold(0.0, f64::max);
+    assert!(worst <= 1e-8 * TRACTION.abs(), "pressure error {worst:e}");
+}
+
+#[test]
+fn an_initial_gap_on_second_order_elements_carries_no_force_until_it_closes() {
+    let model = stacked(
+        Block {
+            cells: [2, 2, 2],
+            height: 1.0,
+            shape: Shape::Hex,
+            young: 70_000.0,
+        },
+        Block {
+            cells: [3, 3, 2],
+            height: 0.5,
+            shape: Shape::Tet,
+            young: 210_000.0,
+        },
+        GAP,
     );
+    let order2 = quadratic(&model);
+    let compliance =
+        model.lower.height / model.lower.young + model.upper.height / model.upper.young;
+    let top = model.lower_height + GAP + model.upper.height;
+    for push in [0.5 * GAP, 3.0 * GAP] {
+        let (mut dofs, mut values) = (order2.dofs.clone(), order2.values.clone());
+        for (node, point) in order2.mesh.node_coordinates().iter().enumerate() {
+            if (point[2] - top).abs() < 1e-12 {
+                dofs.push(3 * node as u32 + 2);
+                values.push(-push);
+            }
+        }
+        let outcome = solve(
+            &order2.mesh,
+            order2.interface(),
+            &dofs,
+            &values,
+            &vec![0.0; order2.mesh.dof_count()],
+            1,
+            PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+        );
+        let force = outcome.state.force();
+        let expected = (push - GAP).max(0.0) / compliance;
+        assert!(
+            (force - expected).abs() <= 1e-8 * expected.max(1.0),
+            "push {push:e}: force {force}, expected {expected}"
+        );
+        println!("order 2, gap {GAP:e}, push {push:e}: contact force {force:.6e} (expected {expected:.6e})");
+    }
 }
 
 #[test]
@@ -904,6 +1132,8 @@ fn hertz() -> Hertz {
                         nodes: face.iter().map(|&id| id as usize).collect(),
                         points,
                         element_centroid: centroid,
+                        second_order: Vec::new(),
+                        second_order_points: Vec::new(),
                     };
                     if upper {
                         curved.push(mortar);
