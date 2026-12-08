@@ -45,7 +45,12 @@ import type {
   Ties,
 } from "../../wasm/fem/kofem_wasm.js";
 import type { ConstraintTies } from "../tieConstraints.js";
-import type { ContactDefinition, ContactResult } from "../contact.js";
+import type {
+  ContactDefinition,
+  ContactResult,
+  GeneralContactReport,
+  GeneralContactSetting,
+} from "../contact.js";
 import type { SolveRoute } from "./route.js";
 import {
   groupDirichlet,
@@ -78,7 +83,7 @@ import {
   runContactSolve,
   type ContactFemModule,
 } from "./contactRun.js";
-import { contactUnheldMessage } from "./rigidBody.js";
+import { bodyOfNode, contactUnheldMessage } from "./rigidBody.js";
 import {
   largeDeformationLawNames,
   runLargeDeformationSolve,
@@ -326,6 +331,8 @@ export interface AmgSolidModel {
   constraintTies?: ConstraintTies;
   // Frictionless contacts; absent or empty when it has none.
   contacts?: ContactDefinition[];
+  // Absent or null: off.
+  generalContact?: GeneralContactSetting | null;
   // Large deformation; absent or null: the linear solve.
   largeDeformation?: LargeDeformation | null;
 }
@@ -404,6 +411,7 @@ export async function solveSolidInRust(
     const largeDeformation = model.largeDeformation ?? null;
     if (largeDeformation !== null) {
       const unsupported = [
+        ...(model.generalContact ? ["contact between all bodies"] : []),
         ...((model.constraintTies?.ties ?? []).length > 0
           ? ["constraint ties"]
           : []),
@@ -504,12 +512,13 @@ export async function solveSolidInRust(
       );
     }
     const contacts = model.contacts ?? [];
-    if (contacts.length > 0)
+    const general = model.generalContact ?? null;
+    if (contacts.length > 0 || general !== null)
       return await solveWithContact(
         fem,
         elastic,
         model,
-        contacts,
+        { contacts, general },
         refVid,
         { fixedDofs, fixedValues, forces },
         method,
@@ -592,7 +601,10 @@ async function solveWithContact<T>(
   fem: SolidFemModule,
   elastic: ElasticModel,
   model: AmgSolidModel,
-  contacts: ContactDefinition[],
+  {
+    contacts,
+    general,
+  }: { contacts: ContactDefinition[]; general: GeneralContactSetting | null },
   refVid: VertexIndexer,
   conditions: {
     fixedDofs: Uint32Array;
@@ -619,7 +631,9 @@ async function solveWithContact<T>(
     "residual",
   );
   log(
-    `${METHOD_LABEL[method]} contact solve: ${contacts.length} contact pair(s), each touching node found by the active set`,
+    general === null
+      ? `${METHOD_LABEL[method]} contact solve: ${contacts.length} contact pair(s), each touching node found by the active set`
+      : `${METHOD_LABEL[method]} contact solve with contact between all bodies: ${contacts.length} picked contact pair(s), the rest found from the surfaces`,
   );
   try {
     const solution = await runContactSolve(
@@ -630,6 +644,8 @@ async function solveWithContact<T>(
       conditions.fixedValues,
       conditions.forces,
       options,
+      // The solve takes this over and frees it.
+      general === null ? null : new fem.GeneralContactOptions(general.limit),
       log,
     ).catch((err: unknown) => {
       if (!(err instanceof ContactUnheldError)) throw err;
@@ -672,6 +688,9 @@ async function solveWithContact<T>(
           log(
             `${solution.sharedNodes} node(s) on an edge two contacts share — each keeps one contact role there`,
           );
+        if (contact.general !== null)
+          for (const line of generalContactLog(contact.general, model))
+            log(line);
         return { ...result, contact };
       } finally {
         release(elasticSolution);
@@ -684,6 +703,30 @@ async function solveWithContact<T>(
     release(pairs);
     release(ties);
   }
+}
+
+// What contact between all bodies found, for the solve log, in numbers: the
+// panel words it (GeneralContactSummary).
+function generalContactLog(
+  general: GeneralContactReport,
+  model: Pick<AmgSolidModel, "elements" | "properties">,
+): string[] {
+  const body = (nodeId: number) =>
+    bodyOfNode(nodeId, model.elements, model.properties);
+  const mm = (value: number) => `${value.toPrecision(3)} mm`;
+  return [
+    `Contact between all bodies: limit ${mm(general.limit)}, ${general.candidatePairs} candidate pairs, ` +
+      `${general.touchingInterfaces} of ${general.interfaces} interfaces touching, ${general.rounds} rounds after a solve, ` +
+      `${general.leftOut} pairs left out`,
+    ...general.overlaps.map(({ nodeIds: [first, second], depth }) => {
+      const [low, high] = [body(first), body(second)].sort((a, b) => a - b);
+      return `Overlap before loading: Body ${low} / Body ${high}, ${mm(depth)}`;
+    }),
+    ...general.narrowGaps.map(
+      ({ point, width, elementSize }) =>
+        `Narrow gap: ${mm(width)} at (${point.map((value) => value.toPrecision(4)).join(", ")}), elements ${mm(elementSize)}`,
+    ),
+  ];
 }
 
 // The large-deformation solve of a solid model (see solveSolidInRust): each

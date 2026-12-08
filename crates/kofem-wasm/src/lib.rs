@@ -40,7 +40,9 @@ pub use boundary_summary::{
     force_summary, moment_summary, pressure_summary, section_edge_length, selected_area,
     ForceSummary, MomentSummary, PressureSummary, SelectedArea,
 };
-pub use contact::{ContactPairs, ContactRun, ContactSolution};
+pub use contact::{
+    ContactPairs, ContactRun, ContactSolution, GeneralContactOptions, GeneralContactReport,
+};
 pub use convergence::{
     clamped_free_wedge_exponent, extrapolate_to_zero_size, fit_convergence_rate,
     relative_element_sizes, ConvergenceRate, ZeroSizeExtrapolation,
@@ -670,11 +672,14 @@ impl ElasticModel {
     /// (`kofem_fem::contact`), on linear or quadratic elements, with the
     /// constraint ties
     /// `ties` (an empty table for none) and constraints and forces as for
-    /// `startSolve`, 3 per node. Returns a run the caller advances in
-    /// steps; each correction solve stops at the options' tolerance and fails
-    /// after their iteration budget, and the active set must settle within
-    /// `max_iterations` iterations. The out-of-balance force is held to the
-    /// same tolerance as each correction.
+    /// `startSolve`, 3 per node. With `general`, also contact between and
+    /// within every solid body wherever their surfaces meet
+    /// (`kofem_fem::general_contact`), the picked pairs taking precedence.
+    /// Returns a run the caller advances in steps; each correction solve
+    /// stops at the options' tolerance and fails after their iteration
+    /// budget, and the active set must settle within `max_iterations`
+    /// iterations. The out-of-balance force is held to the same tolerance as
+    /// each correction.
     ///
     /// # Errors
     /// Missing assembly, a contact pair whose sides name no boundary face or
@@ -694,6 +699,7 @@ impl ElasticModel {
         forces: &[f64],
         options: &SolveOptions,
         max_iterations: usize,
+        general: Option<GeneralContactOptions>,
     ) -> Result<ContactRun, JsError> {
         let stiffness = self
             .stiffness
@@ -706,13 +712,25 @@ impl ElasticModel {
                     .map_err(|error| to_js(&error))?,
             )
         };
-        let solver = ContactCg::from_picked_surfaces(
-            &self.mesh,
-            &contacts.sides,
-            vertex_ties,
-            options.settings,
-            options.preconditioner,
-        )
+        let solver = match general {
+            None => ContactCg::from_picked_surfaces(
+                &self.mesh,
+                &contacts.sides,
+                vertex_ties,
+                options.settings,
+                options.preconditioner,
+            ),
+            Some(general) => general.settings(&self.mesh).and_then(|settings| {
+                ContactCg::general(
+                    &self.mesh,
+                    &contacts.sides,
+                    vertex_ties,
+                    settings,
+                    options.settings,
+                    options.preconditioner,
+                )
+            }),
+        }
         .map_err(|error| to_js(&error))?;
         let run = NewtonRun::start(
             LinearElastic::new(stiffness),

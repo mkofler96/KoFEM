@@ -8,6 +8,7 @@ import { SHELL_SURFACES, type ElementStress } from "../lib/stressFields";
 import createModule, { EngineLoadError } from "../wasm/pkg/kofem_wasm.js";
 import {
   ContactPairs,
+  GeneralContactOptions,
   Couplings,
   ElasticModel,
   freeRigidMotions,
@@ -930,6 +931,7 @@ async function handleSolidSolve(id: number, payload: VolumeSolvePayload) {
       Ties,
       MasterFaces,
       ContactPairs,
+      GeneralContactOptions,
       evaluateFieldExpression,
     },
     {

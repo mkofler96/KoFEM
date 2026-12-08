@@ -108,6 +108,22 @@ describe("the remedies a model's routing takes", () => {
     expect(open.quadratic).toBe(true);
     expect(open.shellBodies.has(2)).toBe(true);
   });
+
+  // Contact between all bodies solves on linear elements and solids only
+  // (KOF-502), so neither remedy is open and the warning advises a finer mesh.
+  test("a model with contact between all bodies takes neither", () => {
+    const open = thinWallRemedies(
+      {
+        ...contactModel,
+        contacts: [],
+        generalContact: { limit: null },
+      },
+      [2],
+    );
+    expect(open.quadratic).toBe(false);
+    expect(open.shellBodies.has(2)).toBe(false);
+    expect(thinWallMessage(finding, open)).toContain("refine");
+  });
 });
 
 // A check that failed must not read as "no thin walls" (KOF-567): the user

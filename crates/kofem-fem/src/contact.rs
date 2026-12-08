@@ -124,6 +124,9 @@ use crate::coupled_static::{
 };
 use crate::coupling::{Coupling, DOFS_PER_NODE};
 use crate::error::FemError;
+use crate::general_contact::{
+    FacePair, GeneralContact, GeneralReport, InitialOverlap, NarrowGap, Patch, Surface,
+};
 use crate::mesh::{cross, ElementOrder, TetMesh};
 use crate::mortar::{mortar_integrals, MortarFace, SlaveIntegrals};
 use crate::nonlinear::{Settled, SolveProgress, TangentSolver};
@@ -334,6 +337,10 @@ pub struct ContactInterface {
     pairs: Vec<[Vec<SlaveNode>; 2]>,
     /// The faces of each way round's slave side, each as its sorted nodes.
     slave_faces: Vec<[Vec<Vec<usize>>; 2]>,
+    /// The first pair general contact found ([`crate::general_contact`]);
+    /// those before it were picked. A found pair may face nothing: its
+    /// faces were candidates, not a contact the user asked for.
+    first_found: usize,
 }
 
 impl ContactInterface {
@@ -350,6 +357,17 @@ impl ContactInterface {
         if pairs.is_empty() {
             return Err(contact_error("no contact pair is given".into()));
         }
+        Self::with_found(mesh, pairs, pairs.len())
+    }
+
+    /// [`ContactInterface::new`] where the pairs from `first_found` on were
+    /// found by general contact: there may be none, and one whose surfaces
+    /// face nothing carries no node.
+    pub(crate) fn with_found(
+        mesh: &TetMesh,
+        pairs: &[ContactPair],
+        first_found: usize,
+    ) -> Result<Self, FemError> {
         let quadratic = mesh.order() == ElementOrder::Quadratic;
         let nodes_in_mesh = mesh.node_count();
         let mut both_ways = Vec::with_capacity(pairs.len());
@@ -399,7 +417,7 @@ impl ContactInterface {
             };
             let preferred: Vec<SlaveNode> = nodes(&pair.slave, &pair.master)?;
             let reversed: Vec<SlaveNode> = nodes(&pair.master, &pair.slave)?;
-            if preferred.is_empty() && reversed.is_empty() {
+            if preferred.is_empty() && reversed.is_empty() && index < first_found {
                 return Err(fail(
                     "no node of either surface lies opposite the other — the two surfaces do \
                      not face each other",
@@ -421,6 +439,7 @@ impl ContactInterface {
         Ok(Self {
             pairs: both_ways,
             slave_faces,
+            first_found,
         })
     }
 }
@@ -507,6 +526,36 @@ impl ContactState {
             .iter()
             .zip(&self.area)
             .map(|(pressure, area)| pressure * area)
+            .sum()
+    }
+
+    /// The interfaces (contact pairs) with a closed node, in order.
+    #[must_use]
+    pub fn interfaces_touching(&self) -> Vec<usize> {
+        let touching: BTreeSet<usize> = self
+            .pairs
+            .iter()
+            .zip(&self.closed)
+            .filter(|(_, &closed)| closed)
+            .map(|(&pair, _)| pair)
+            .collect();
+        touching.into_iter().collect()
+    }
+
+    /// How many interfaces have a closed node.
+    #[must_use]
+    pub fn touching_interfaces(&self) -> usize {
+        self.interfaces_touching().len()
+    }
+
+    /// The normal force interface `pair` carries.
+    #[must_use]
+    pub fn force_of(&self, pair: usize) -> f64 {
+        self.pairs
+            .iter()
+            .zip(self.pressure.iter().zip(&self.area))
+            .filter(|(&own, _)| own == pair)
+            .map(|(_, (pressure, area))| pressure * area)
             .sum()
     }
 }
@@ -677,6 +726,168 @@ pub struct ContactCg {
     corrections: usize,
     /// For a contact from picked surfaces, what it needs to grow.
     growth: Option<Growth>,
+    /// For general contact, what it needs to add contact after a solve.
+    general: Option<General>,
+}
+
+/// General contact as it stands (see [`crate::general_contact`]): the picked
+/// contacts, which come first, and the candidate pairs and patches found.
+struct General {
+    settings: GeneralContact,
+    surface: Surface,
+    picked: Vec<ContactPair>,
+    candidates: BTreeSet<FacePair>,
+    patches: Vec<Patch>,
+    report: GeneralReport,
+}
+
+impl General {
+    /// The picked pairs, then a pair per patch.
+    fn pairs(&self) -> Vec<ContactPair> {
+        let faces = |indices: &[usize]| -> Vec<MortarFace> {
+            indices
+                .iter()
+                .map(|&index| self.surface.face(index).clone())
+                .collect()
+        };
+        self.picked
+            .iter()
+            .cloned()
+            .chain(self.patches.iter().map(|[slave, master]| ContactPair {
+                slave: faces(slave),
+                master: faces(master),
+            }))
+            .collect()
+    }
+
+    /// The interface of [`General::pairs`], each found slave node following
+    /// no master in its own surface neighbourhood (see
+    /// [`crate::general_contact`]).
+    fn interface(&self, mesh: &TetMesh) -> Result<ContactInterface, FemError> {
+        let mut interface = ContactInterface::with_found(mesh, &self.pairs(), self.picked.len())?;
+        let first_found = interface.first_found;
+        for ways in &mut interface.pairs[first_found..] {
+            for way in ways.iter_mut() {
+                way.retain_mut(|slave| {
+                    let near = self.surface.neighbourhood(slave.node);
+                    let (masters, weights): (Vec<usize>, Vec<f64>) = slave
+                        .masters
+                        .iter()
+                        .zip(&slave.weights)
+                        .filter(|(master, _)| !near.contains(master))
+                        .map(|(&master, &weight)| (master, weight))
+                        .unzip();
+                    if masters.len() == slave.masters.len() {
+                        return true;
+                    }
+                    let kept: f64 = weights.iter().sum();
+                    if kept < KEPT_WEIGHT {
+                        return false;
+                    }
+                    slave.masters = masters;
+                    slave.weights = weights.iter().map(|weight| weight / kept).collect();
+                    true
+                });
+            }
+        }
+        Ok(interface)
+    }
+
+    /// Each patch face's patch and side (0 slave, 1 master).
+    fn sides(&self) -> BTreeMap<usize, (usize, usize)> {
+        let mut sides = BTreeMap::new();
+        for (patch, faces) in self.patches.iter().enumerate() {
+            for (side, indices) in faces.iter().enumerate() {
+                for &face in indices {
+                    sides.insert(face, (patch, side));
+                }
+            }
+        }
+        sides
+    }
+
+    /// The bodies that overlap before loading and the gaps narrower than
+    /// their elements, from the slave nodes of the found pairs of
+    /// `interface` on the undeformed geometry `points`.
+    fn initial_report(
+        &self,
+        interface: &ContactInterface,
+        points: &[[f64; 3]],
+    ) -> (Vec<InitialOverlap>, Vec<NarrowGap>) {
+        let surface = &self.surface;
+        let tolerance = surface.tolerance();
+        let body_of = |node: usize| {
+            surface
+                .faces_of(node)
+                .first()
+                .map(|&face| surface.body(face))
+        };
+        let mut overlaps: BTreeMap<[usize; 2], InitialOverlap> = BTreeMap::new();
+        let mut narrow: Vec<NarrowGap> = Vec::new();
+        for ways in &interface.pairs[interface.first_found..] {
+            let Some(slaves) = ways.iter().find(|way| !way.is_empty()) else {
+                continue;
+            };
+            let mut narrowest: Option<NarrowGap> = None;
+            for slave in slaves {
+                let mut followed = [0.0; 3];
+                for (&master, &weight) in slave.masters.iter().zip(&slave.weights) {
+                    for (axis, value) in followed.iter_mut().enumerate() {
+                        *value += weight * points[master][axis];
+                    }
+                }
+                let own = points[slave.node];
+                let gap: f64 = (0..3)
+                    .map(|axis| slave.normal[axis] * (followed[axis] - own[axis]))
+                    .sum();
+                let Some(&master) = slave
+                    .masters
+                    .iter()
+                    .zip(&slave.weights)
+                    .max_by(|first, second| first.1.total_cmp(second.1))
+                    .map(|(master, _)| master)
+                else {
+                    continue;
+                };
+                if gap < -tolerance {
+                    let (Some(first), Some(second)) = (body_of(slave.node), body_of(master)) else {
+                        continue;
+                    };
+                    if first == second {
+                        continue;
+                    }
+                    let key = [first.min(second), first.max(second)];
+                    let deeper = overlaps.get(&key).is_none_or(|known| -gap > known.depth);
+                    if deeper {
+                        overlaps.insert(
+                            key,
+                            InitialOverlap {
+                                nodes: [slave.node, master],
+                                depth: -gap,
+                            },
+                        );
+                    }
+                } else if gap > tolerance {
+                    let faces = surface.faces_of(slave.node);
+                    let element_size = faces.iter().map(|&face| surface.size(face)).sum::<f64>()
+                        / count_as_f64(faces.len());
+                    let narrower = narrowest.as_ref().is_none_or(|known| gap < known.width);
+                    if gap < element_size && narrower {
+                        narrowest = Some(NarrowGap {
+                            node: slave.node,
+                            point: std::array::from_fn(|axis| {
+                                own[axis] + slave.normal[axis] * gap / 2.0
+                            }),
+                            width: gap,
+                            element_size,
+                        });
+                    }
+                }
+            }
+            narrow.extend(narrowest);
+        }
+        (overlaps.into_values().collect(), narrow)
+    }
 }
 
 /// The picked surfaces of each contact pair and the outer faces of their
@@ -731,7 +942,153 @@ impl ContactCg {
             active: None,
             corrections: 0,
             growth: None,
+            general: None,
         }
+    }
+
+    /// General contact (see [`crate::general_contact`]): contact between and
+    /// within every solid body of `mesh` wherever their exterior faces meet,
+    /// beside the picked contacts `picked` (each side given by its
+    /// vertices, as for [`ContactCg::from_picked_surfaces`], which take
+    /// precedence and do not grow). Ties and settings as for
+    /// [`ContactCg::new`].
+    ///
+    /// # Errors
+    /// [`FemError::Contact`] for a quadratic mesh, or where
+    /// [`ContactPair::between`] or [`ContactInterface::new`] refuse a picked
+    /// contact.
+    pub fn general(
+        mesh: &TetMesh,
+        picked: &[(Vec<u32>, Vec<u32>)],
+        ties: Option<VertexTies>,
+        settings: GeneralContact,
+        cg: CgSettings,
+        preconditioner: PreconditionerChoice,
+    ) -> Result<Self, FemError> {
+        if mesh.order() != ElementOrder::Linear {
+            return Err(contact_error(
+                "contact needs linear elements: the mortar integrals are taken over linear \
+                 faces"
+                    .into(),
+            ));
+        }
+        let boundary = BoundaryFaces::new(mesh);
+        let picked_pairs = picked
+            .iter()
+            .enumerate()
+            .map(|(index, (first, second))| {
+                ContactPair::between(mesh, &boundary, first, second).map_err(|error| match error {
+                    FemError::Contact { reason } => {
+                        contact_error(format!("contact pair {index}: {reason}"))
+                    }
+                    other => other,
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let sorted = |nodes: &[usize]| {
+            let mut key = nodes.to_vec();
+            key.sort_unstable();
+            key
+        };
+        let picked_faces: BTreeSet<Vec<usize>> = picked_pairs
+            .iter()
+            .flat_map(|pair| pair.slave.iter().chain(&pair.master))
+            .map(|face| sorted(&face.nodes))
+            .collect();
+        let tie_nodes: BTreeSet<usize> = ties
+            .iter()
+            .flat_map(VertexTies::ties)
+            .flat_map(|tie| std::iter::once(tie.node).chain(tie.masters.iter().copied()))
+            .collect();
+        let surface = Surface::new(mesh, &boundary, |nodes| {
+            nodes.iter().any(|node| tie_nodes.contains(node))
+                || picked_faces.contains(&sorted(nodes))
+        });
+        let points = mesh.vertices();
+        let candidates = surface.candidates(&|node| points[node], settings.limit())?;
+        let (patches, left_out) = surface.patches(&candidates);
+        let mut general = General {
+            settings,
+            surface,
+            picked: picked_pairs,
+            candidates,
+            patches,
+            report: GeneralReport::default(),
+        };
+        let interface = general.interface(mesh)?;
+        let (overlaps, narrow_gaps) = general.initial_report(&interface, points);
+        general.report = GeneralReport {
+            limit: settings.limit(),
+            interfaces: general.picked.len() + general.patches.len(),
+            pairs: general.candidates.len(),
+            left_out,
+            patches: general.patches.len(),
+            rounds: 0,
+            overlaps,
+            narrow_gaps,
+        };
+        let mut solver = Self::new(mesh, interface, ties, cg, preconditioner);
+        solver.general = Some(general);
+        Ok(solver)
+    }
+
+    /// What general contact found so far; `None` without it.
+    #[must_use]
+    pub fn general_report(&self) -> Option<&GeneralReport> {
+        self.general.as_ref().map(|general| &general.report)
+    }
+
+    /// After a solve under an active set that it left unchanged: add the
+    /// faces where the deformed surfaces at `displacements` pass through
+    /// each other outside the patches, and set up the mortar integrals anew
+    /// (see [`crate::general_contact`]). Returns whether any were added.
+    ///
+    /// # Errors
+    /// [`FemError::ContactPenetration`] once the rounds are used up, or when
+    /// a crossing persists that adding faces does not cover.
+    fn extend_general(&mut self, displacements: &[f64]) -> Result<bool, FemError> {
+        let Some(general) = self.general.as_mut() else {
+            return Ok(false);
+        };
+        let points = self.mesh.vertices();
+        let at = |node: usize| -> [f64; 3] {
+            std::array::from_fn(|axis| points[node][axis] + displacements[3 * node + axis])
+        };
+        let found = general.surface.penetrations(&at, &general.sides())?;
+        let Some(deepest) = found
+            .iter()
+            .max_by(|first, second| first.depth.total_cmp(&second.depth))
+        else {
+            return Ok(false);
+        };
+        let refusal = FemError::ContactPenetration {
+            rounds: general.report.rounds,
+            node: deepest.node,
+            depth: deepest.depth,
+        };
+        if general.report.rounds >= general.settings.max_rounds() {
+            return Err(refusal);
+        }
+        let mut added = general.surface.candidates(&at, general.settings.limit())?;
+        added.extend(
+            found
+                .iter()
+                .flat_map(|crossing| crossing.pairs.iter().copied()),
+        );
+        let before = general.candidates.len();
+        general.candidates.extend(added);
+        if general.candidates.len() == before {
+            return Err(refusal);
+        }
+        let (patches, left_out) = general.surface.patches(&general.candidates);
+        general.patches = patches;
+        general.report.rounds += 1;
+        general.report.pairs = general.candidates.len();
+        general.report.left_out = left_out;
+        general.report.patches = general.patches.len();
+        general.report.interfaces = general.picked.len() + general.patches.len();
+        self.interface = general.interface(&self.mesh)?;
+        Ok(true)
     }
 
     /// A contact solve over pairs of picked surfaces, each side given by its
@@ -1071,7 +1428,11 @@ impl ContactCg {
         };
         let mut chosen: Vec<SlaveNode> = Vec::new();
         let mut faces_of: BTreeMap<&[usize], usize> = BTreeMap::new();
+        let first_found = self.interface.first_found;
         for (index, ways) in self.interface.pairs.iter().enumerate() {
+            if index >= first_found && ways.iter().all(Vec::is_empty) {
+                continue;
+            }
             let way = (0..2)
                 .filter(|&way| !ways[way].is_empty())
                 .find(|&way| stuck(&ways[way]).is_none())
@@ -1093,6 +1454,14 @@ impl ContactCg {
             }
             chosen.extend(ways[way].iter().cloned());
         }
+        // A picked contact takes precedence over general contact at a node
+        // both make a slave.
+        let picked: BTreeSet<usize> = chosen
+            .iter()
+            .filter(|slave| slave.pair < first_found)
+            .map(|slave| slave.node)
+            .collect();
+        chosen.retain(|slave| slave.pair < first_found || !picked.contains(&slave.node));
         Ok(settle_shared_nodes(chosen))
     }
 
@@ -1471,11 +1840,26 @@ impl TangentSolver for ContactCg {
             )?;
             release = true;
         }
-        Ok(Settled {
+        let settled = Settled {
             residual: free,
             pending: update.flipped || update.overlap || release || grew,
             load,
-        })
+        };
+        // Once the set has converged at this iterate, the deformed surfaces
+        // are checked for crossings general contact has not yet covered.
+        let converged_set = !(update.flipped || update.overlap);
+        if converged_set && self.corrections > 0 && self.extend_general(displacements)? {
+            let mut setup = self.set_up(supports)?;
+            if let Some(previous) = self.setup.take() {
+                setup.carry_over(&previous, displacements);
+            }
+            self.setup = Some(setup);
+            return Ok(Settled {
+                pending: true,
+                ..settled
+            });
+        }
+        Ok(settled)
     }
 
     fn start(
@@ -2049,7 +2433,7 @@ fn mean_area(faces: &[MortarFace]) -> f64 {
 }
 
 /// The piece of the mesh its elements hold together that each vertex is in.
-fn mesh_components(mesh: &TetMesh) -> Vec<usize> {
+pub(crate) fn mesh_components(mesh: &TetMesh) -> Vec<usize> {
     let mut sets = DisjointSets::new(mesh.vertex_count());
     // Corners only: they join an element's body, and the other nodes (edge,
     // face and centre nodes, transition nodes) are numbered after the
@@ -2067,7 +2451,7 @@ fn mesh_components(mesh: &TetMesh) -> Vec<usize> {
 }
 
 /// The diagonal of the bounding box of `points`; 1 for a degenerate one.
-fn model_size(points: &[[f64; 3]]) -> f64 {
+pub(crate) fn model_size(points: &[[f64; 3]]) -> f64 {
     let mut low = [f64::INFINITY; 3];
     let mut high = [f64::NEG_INFINITY; 3];
     for point in points {
@@ -2086,7 +2470,7 @@ fn model_size(points: &[[f64; 3]]) -> f64 {
 }
 
 /// Twice the area vector of a polygon (Newell).
-fn newell(points: &[[f64; 3]]) -> [f64; 3] {
+pub(crate) fn newell(points: &[[f64; 3]]) -> [f64; 3] {
     let mut normal = [0.0; 3];
     for (index, current) in points.iter().enumerate() {
         let next = points[(index + 1) % points.len()];
@@ -2097,7 +2481,7 @@ fn newell(points: &[[f64; 3]]) -> [f64; 3] {
     normal
 }
 
-fn centroid(points: &[[f64; 3]]) -> [f64; 3] {
+pub(crate) fn centroid(points: &[[f64; 3]]) -> [f64; 3] {
     let count = count_as_f64(points.len());
     std::array::from_fn(|axis| points.iter().map(|point| point[axis]).sum::<f64>() / count)
 }
@@ -2120,6 +2504,6 @@ fn norm(values: &[f64]) -> f64 {
     values.iter().map(|value| value * value).sum::<f64>().sqrt()
 }
 
-fn dot(lhs: [f64; 3], rhs: [f64; 3]) -> f64 {
+pub(crate) fn dot(lhs: [f64; 3], rhs: [f64; 3]) -> f64 {
     lhs[0] * rhs[0] + lhs[1] * rhs[1] + lhs[2] * rhs[2]
 }

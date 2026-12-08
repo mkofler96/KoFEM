@@ -21,7 +21,12 @@ import {
   uniformStress,
   type ElementStress,
 } from "./stressFields";
-import type { ContactResult } from "./contact";
+import {
+  isContactLimit,
+  type ContactResult,
+  type GeneralContactReport,
+  type GeneralContactSetting,
+} from "./contact";
 import type {
   AppMode,
   ContactGroup,
@@ -156,6 +161,8 @@ export interface AnalysisState {
   // The Solve panel's large-deformation option and its load increments.
   largeDeformation: boolean;
   loadIncrements: number;
+  generalContact: boolean;
+  contactLimit: number | null;
   // The closed-form check a gallery example carries (lib/handCheck), or null.
   handCheck: HandCheck | null;
   // Element sizes on selected CAD faces (KOF-394); empty for none.
@@ -236,6 +243,8 @@ interface KofemFieldDataV1 {
   // Written only while on (KOF-486), so files without it are unchanged; such
   // a file reopens with the option off and the default increments.
   largeDeformation?: LargeDeformation;
+  // Written only while on (KOF-502), so files without it are unchanged.
+  generalContact?: GeneralContactSetting;
   // Only gallery examples carry one.
   handCheck?: HandCheck;
   // Written only when there are some (KOF-394), so files without face sizes
@@ -340,6 +349,9 @@ interface SavedContactResult {
   contactIndex: number[];
   force: number;
   iterations: number;
+  // What contact between all bodies found (KOF-502); written only with it,
+  // so a result without it saves as before.
+  general?: GeneralContactReport;
 }
 
 function savedContactResult(contact: ContactResult): SavedContactResult {
@@ -352,7 +364,51 @@ function savedContactResult(contact: ContactResult): SavedContactResult {
     contactIndex: Array.from(contact.contactIndex),
     force: contact.force,
     iterations: contact.iterations,
+    ...(contact.general ? { general: contact.general } : {}),
   };
+}
+
+// A saved general contact report, checked: its counts are whole numbers, its
+// lengths finite and its node ids in the mesh.
+function restoredGeneralReport(
+  saved: unknown,
+  nodeIds: Set<number>,
+): GeneralContactReport {
+  const refuse = tr(fileRefusalMessages);
+  const report = saved as Partial<GeneralContactReport> | null;
+  const whole = (value: unknown) => Number.isInteger(value);
+  const finite = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value);
+  const known = (id: unknown) => typeof id === "number" && nodeIds.has(id);
+  const valid =
+    typeof report === "object" &&
+    report !== null &&
+    finite(report.limit) &&
+    whole(report.interfaces) &&
+    whole(report.touchingInterfaces) &&
+    whole(report.candidatePairs) &&
+    whole(report.leftOut) &&
+    whole(report.rounds) &&
+    Array.isArray(report.overlaps) &&
+    report.overlaps.every(
+      (overlap) =>
+        Array.isArray(overlap.nodeIds) &&
+        overlap.nodeIds.length === 2 &&
+        overlap.nodeIds.every(known) &&
+        finite(overlap.depth),
+    ) &&
+    Array.isArray(report.narrowGaps) &&
+    report.narrowGaps.every(
+      (narrow) =>
+        known(narrow.nodeId) &&
+        Array.isArray(narrow.point) &&
+        narrow.point.length === 3 &&
+        narrow.point.every(finite) &&
+        finite(narrow.width) &&
+        finite(narrow.elementSize),
+    );
+  if (!valid) throw new Error(refuse.contactGeneral);
+  return report as GeneralContactReport;
 }
 
 function restoredContactResult(
@@ -400,6 +456,10 @@ function restoredContactResult(
     contactIndex: Uint32Array.from(saved.contactIndex),
     force: saved.force,
     iterations: saved.iterations,
+    general:
+      saved.general === undefined
+        ? null
+        : restoredGeneralReport(saved.general, nodeIds),
   };
 }
 
@@ -489,6 +549,9 @@ export function serializeAnalysis(state: AnalysisState): string {
     elementOrder: state.elementOrder,
     ...(state.largeDeformation
       ? { largeDeformation: { increments: state.loadIncrements } }
+      : {}),
+    ...(state.generalContact
+      ? { generalContact: { limit: state.contactLimit } }
       : {}),
     ...(state.handCheck ? { handCheck: state.handCheck } : {}),
     // A model that never had a contact saves as it did before contact
@@ -715,6 +778,16 @@ function checkLargeDeformation(value: unknown): void {
     );
 }
 
+function checkGeneralContact(value: unknown): void {
+  const limit =
+    typeof value === "object" && value !== null && "limit" in value
+      ? (value as { limit: unknown }).limit
+      : undefined;
+  const valid =
+    limit === null || (typeof limit === "number" && isContactLimit(limit));
+  if (!valid) throw new Error(tr(fileRefusalMessages).generalContact);
+}
+
 // A material's yield strength (KOF-496) is optional, but one given is a
 // positive number of MPa.
 function checkYieldStrengths(materials: Record<string, unknown>[]): void {
@@ -918,6 +991,8 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
   if (meta.meshSizes !== undefined) checkMeshSizes(meta.meshSizes);
   if (meta.largeDeformation !== undefined)
     checkLargeDeformation(meta.largeDeformation);
+  if (meta.generalContact !== undefined)
+    checkGeneralContact(meta.generalContact);
 
   // Ties postdate the first analysis files, so absence is legitimate — but a
   // present entry of the wrong shape is not.
@@ -1203,6 +1278,11 @@ export function parseAnalysisFile(text: string): AnalysisState {
     loadIncrements:
       // eslint-disable-next-line kofem/no-silent-fallback -- a file without large deformation was solved with it off; the count matters only once the user turns it on, and starts at the app's default as in a new analysis
       meta.largeDeformation?.increments ?? DEFAULT_LOAD_INCREMENTS,
+    generalContact: meta.generalContact !== undefined,
+    // A file without the option reopens with the default limit, as a new
+    // analysis starts.
+    contactLimit:
+      meta.generalContact === undefined ? null : meta.generalContact.limit,
     // Only gallery examples carry a hand check.
     handCheck: meta.handCheck ?? null,
     faceSizes: meta.faceSizes ?? [],

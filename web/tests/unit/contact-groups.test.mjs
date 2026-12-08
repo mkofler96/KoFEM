@@ -123,6 +123,7 @@ describe("a contact result in a saved analysis file", () => {
     contactIndex: Uint32Array.from([0, 0]),
     force: 6.25,
     iterations: 3,
+    general: null,
   };
   const saved = (result) =>
     serializeAnalysis({

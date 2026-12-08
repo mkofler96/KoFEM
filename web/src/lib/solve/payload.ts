@@ -14,6 +14,7 @@ import type {
 } from "../../workers/solverTypes";
 import type { PlaneSolveInput } from "./planeRust";
 import { largeDeformationSetting } from "./largeDeformation";
+import { generalContactSetting } from "../contact";
 import { planeSolveInput } from "./planePayload";
 import { volumeMeshOf2DRefusal } from "../planeModel";
 
@@ -36,6 +37,8 @@ export type SolveSource = Pick<
   | "surfaceFaceIds"
   | "largeDeformation"
   | "loadIncrements"
+  | "generalContact"
+  | "contactLimit"
   | "bcGroups"
   | "loadGroups"
   | "planeMesh"
@@ -68,6 +71,7 @@ export function planeSolveModel(
     tieGroups: context.tieGroups,
     couplings: context.couplings,
     contacts: context.contacts,
+    generalContact: context.generalContact,
     largeDeformation: context.largeDeformation,
     plane,
   };
@@ -82,6 +86,7 @@ function planePayload(s: SolveSource): PlaneSolvePayload {
       tieGroups: s.tieGroups,
       couplings: s.couplingGroups,
       contacts: s.contactGroups,
+      generalContact: generalContactSetting(s.generalContact, s.contactLimit),
       largeDeformation: largeDeformationSetting(
         s.largeDeformation,
         s.loadIncrements,
@@ -107,6 +112,7 @@ function threeDimensional(s: SolveSource): VolumeSolvePayload {
     tieGroups: s.tieGroups,
     couplings: s.couplingGroups,
     contacts: s.contactGroups,
+    generalContact: generalContactSetting(s.generalContact, s.contactLimit),
     // Surface mesh + CAD face ids drive auto-shell idealisation of thin
     // bodies in the worker's coupled solve.
     surfaceTriangles: s.surfaceTriangles,

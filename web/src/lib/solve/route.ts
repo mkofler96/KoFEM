@@ -16,6 +16,7 @@ import { shellMarkedBodies, requireOneShellBody } from "./autoShell.js";
 import { amgUnavailableReason } from "./amg.js";
 import {
   contactRefusal,
+  generalContactRefusal,
   ModelRefusal,
   largeDeformationRefusal,
   beamEndLoadRefusal,
@@ -27,6 +28,7 @@ import {
   surfaceLoadRefusal,
   temperatureRefusal,
   topOptContactRefusal,
+  topOptGeneralContactRefusal,
   topOptLargeDeformationRefusal,
   topOptTieRefusal,
 } from "./refusals.js";
@@ -93,6 +95,14 @@ export function routeVolume(payload: VolumeSolveModel): VolumeRoute {
   // And only the solid solve solves contact (KOF-485).
   const refusal = contactRefusal(payload.contacts, route.path);
   if (refusal !== null) throw new ModelRefusal("contact", refusal);
+  // Contact between all bodies goes where a picked contact goes, on linear
+  // elements only (KOF-502).
+  const general = generalContactRefusal(
+    payload.generalContact,
+    route.path,
+    elementOrderOf(payload),
+  );
+  if (general !== null) throw new ModelRefusal("general-contact", general);
   return route;
 }
 
@@ -100,6 +110,7 @@ function planeConflict(payload: PlaneSolveModel): PlaneConflict | null {
   if ((payload.couplings ?? []).length > 0) return "couplings";
   if ((payload.tieGroups ?? []).length > 0) return "ties";
   if ((payload.contacts ?? []).length > 0) return "contacts";
+  if (payload.generalContact) return "generalContact";
   if (payload.temperature) return "temperature";
   if (payload.largeDeformation) return "largeDeformation";
   return null;
@@ -260,6 +271,9 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   const contactsRefusal = topOptContactRefusal(payload.contacts);
   if (contactsRefusal !== null)
     throw new ModelRefusal("top-opt-contacts", contactsRefusal);
+  const generalRefusal = topOptGeneralContactRefusal(payload.generalContact);
+  if (generalRefusal !== null)
+    throw new ModelRefusal("top-opt-general-contact", generalRefusal);
 
   // Nor large deformation: the optimizer is linear (KOF-486).
   const largeDeformation = topOptLargeDeformationRefusal(

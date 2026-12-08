@@ -6,7 +6,7 @@
 // than solve a different model; the panels show the same words before the run.
 
 import { tieMethod, type TieDefinition } from "../tie.js";
-import type { ContactDefinition } from "../contact.js";
+import type { ContactDefinition, GeneralContactSetting } from "../contact.js";
 import type {
   Element,
   LargeDeformation,
@@ -27,6 +27,7 @@ export type RefusalKind =
   | "large-deformation"
   | "temperature"
   | "contact"
+  | "general-contact"
   | "shell-coupling"
   | "shell-order"
   | "shell-tie"
@@ -40,6 +41,7 @@ export type RefusalKind =
   | "top-opt-beams"
   | "top-opt-ties"
   | "top-opt-contacts"
+  | "top-opt-general-contact"
   | "top-opt-large-deformation"
   | "top-opt-shell-not-idealised"
   | "top-opt-level-set-shells"
@@ -92,6 +94,22 @@ export function contactRefusal(
   );
 }
 
+// General contact (KOF-502) is solved by the solid solve, as a picked
+// contact is, but on linear elements only: its search and crossing check
+// read linear faces. Null when it is off, or the route and the element order
+// take it.
+export function generalContactRefusal(
+  general: GeneralContactSetting | null | undefined,
+  path: "solid" | "shell" | "coupled" | "auto-shell",
+  elementOrder: number,
+): string | null {
+  if (!general) return null;
+  const text = tr(refusalMessages);
+  if (path !== "solid") return text.generalContactNotSolid;
+  if (elementOrder !== 1) return text.generalContactOrder(elementOrder);
+  return null;
+}
+
 // Large deformation is solved by the solid solve only (KOF-486), which does
 // not yet carry a constraint tie or a temperature change with it. Its contact
 // (KOF-487) takes the mortar integrals over triangles, so a contact surface
@@ -104,6 +122,7 @@ export function largeDeformationRefusal(
     elements: readonly Element[];
     elementOrder?: number;
     contacts?: ContactDefinition[];
+    generalContact?: GeneralContactSetting | null;
     tieGroups?: TieDefinition[];
     temperature?: TemperatureLoad | null;
   },
@@ -131,6 +150,7 @@ export function largeDeformationRefusal(
       namedContacts(contacts),
       contacts.length,
     );
+  if (model.generalContact) return text.largeDeformationGeneralContact;
   const constraintTies = (model.tieGroups ?? []).filter(
     (tie) => tieMethod(tie) === "mpc",
   );
@@ -197,6 +217,13 @@ export function topOptContactRefusal(
     namedContacts(contacts),
     contacts.length,
   );
+}
+
+// Nor contact between all bodies (KOF-502).
+export function topOptGeneralContactRefusal(
+  general: GeneralContactSetting | null | undefined,
+): string | null {
+  return general ? tr(refusalMessages).topOptGeneralContact : null;
 }
 
 // The topology optimizer applies no tie in any design domain: a tied assembly
