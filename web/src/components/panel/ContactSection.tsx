@@ -99,9 +99,7 @@ export function ContactSection({
     endPick();
   }
 
-  // What the last solve found at the contact at `index`; nothing before a
-  // solve. A solve clears its result when a contact changes, so the indices
-  // are the solve's.
+  // A contact change clears the result, so indices match the solve.
   function summary(group: ContactGroup, index: number) {
     if (contactResult === null) return null;
     const { touching, total, force } = contactSummaryOf(index, contactResult);
