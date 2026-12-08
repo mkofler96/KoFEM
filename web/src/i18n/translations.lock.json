@@ -6143,13 +6143,13 @@
     "es": "4a6178a1ce05",
     "pt": "a569939162db"
   },
-  "refusals.ts:refusalMessages.largeDeformationContacts": {
-    "en": "5ad42a029b94",
-    "de": "874f3280f036",
-    "fr": "cbb2886ee773",
-    "it": "3be14c8c7418",
-    "es": "63150b1c83a9",
-    "pt": "d1df3541f236"
+  "refusals.ts:refusalMessages.largeDeformationContactHexahedra": {
+    "en": "711140727a78",
+    "de": "3dc088f628b1",
+    "fr": "a3dc85b82734",
+    "it": "bd99b6be6118",
+    "es": "1a5358a632b6",
+    "pt": "295d32b7980d"
   },
   "refusals.ts:refusalMessages.largeDeformationNotSolid": {
     "en": "abf1de6727a2",

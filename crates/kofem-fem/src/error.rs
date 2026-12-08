@@ -99,8 +99,28 @@ pub enum FemError {
         relative_residual: f64,
         target: f64,
     },
-    #[error("CG settings are invalid: {reason}")]
+    #[error("solver settings are invalid: {reason}")]
     InvalidSettings { reason: &'static str },
+    #[error(
+        "GMRES did not converge: relative residual {relative_residual:e} after {iterations} \
+         iterations (target {target:e})"
+    )]
+    GmresNotConverged {
+        iterations: usize,
+        relative_residual: f64,
+        target: f64,
+    },
+    #[error(
+        "GMRES broke down after {iterations} iterations: the system is singular — the model is \
+         probably not fully held"
+    )]
+    GmresSingular { iterations: usize },
+    #[error("matrix entry ({row}, {column}) lies outside the {count} × {count} matrix")]
+    MatrixEntry {
+        row: usize,
+        column: usize,
+        count: usize,
+    },
     #[error(
         "surface load {load}: {unmatched} of the {selected} selected face(s) are not on the \
          mesh boundary, so they would carry no load and the rest would carry it all — a \

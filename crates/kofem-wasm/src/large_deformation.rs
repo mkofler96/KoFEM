@@ -2,16 +2,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Browser bindings for large deformation (`kofem_fem::hyperelastic`): the
-//! total-Lagrangian solve, each material with its own law (KOF-503), as a run
-//! the worker advances in steps, one Newton iteration at a time, and the
+//! total-Lagrangian solve, each material with its own law (KOF-503), with or
+//! without frictionless contact (`kofem_fem::finite_contact`, KOF-487), as a
+//! run the worker advances in steps, one Newton iteration at a time, and the
 //! Cauchy stress of its solution.
 
+use kofem_fem::contact::ContactState;
+use kofem_fem::finite_contact::FiniteContact;
+use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::{cauchy_corner_stress_tensors, cauchy_von_mises, TotalLagrangian};
-use kofem_fem::nonlinear::{DirichletCg, NewtonRun, NewtonSettings, NewtonStatus};
-use kofem_fem::MaterialLaw;
+use kofem_fem::nonlinear::{DirichletCg, NewtonRun, NewtonSettings, NewtonSolution, NewtonStatus};
+use kofem_fem::{FemError, MaterialLaw};
 use wasm_bindgen::prelude::*;
 
+use crate::contact::{ContactPairs, ContactSolution};
 use crate::{preconditioner_name, to_js, ElasticModel, ElasticSolution, SolveOptions};
+
+/// Krylov vectors per GMRES cycle in the contact solve (KOF-487: on the
+/// ironing benchmark 30 converges as fast as unrestarted GMRES).
+const GMRES_RESTART: usize = 30;
 
 #[wasm_bindgen]
 impl ElasticModel {
@@ -78,7 +87,70 @@ impl ElasticModel {
         )
         .map_err(|error| to_js(&error))?;
         Ok(LargeDeformationRun {
-            run,
+            run: Driver::Plain(Box::new(run)),
+            status: NewtonStatus::Solving {
+                increment: 1,
+                iteration: 1,
+                cg_iterations: 0,
+            },
+            increments,
+            preconditioner: preconditioner_name(options.preconditioner).to_owned(),
+        })
+    }
+
+    /// `startLargeDeformationSolve` with frictionless contact over
+    /// `contacts`: the mortar integrals taken on the deformed geometry at
+    /// every Newton iteration, each correction solved by GMRES to the
+    /// options' tolerance within their iteration budget, preconditioned by
+    /// their preconditioner. Contact surfaces must be triangles of linear
+    /// tetrahedra, and the supports must hold every body.
+    ///
+    /// # Errors
+    /// As `startLargeDeformationSolve`, and a contact pair whose sides name
+    /// no boundary face, are not triangles, or share a node with another
+    /// pair.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the large-deformation solve's inputs plus the contact pairs"
+    )]
+    #[wasm_bindgen(js_name = startLargeDeformationContactSolve)]
+    pub fn start_large_deformation_contact_solve(
+        &self,
+        contacts: &ContactPairs,
+        fixed_dofs: &[u32],
+        fixed_values: &[f64],
+        forces: &[f64],
+        options: &SolveOptions,
+        increments: u32,
+        max_iterations: usize,
+    ) -> Result<LargeDeformationRun, JsError> {
+        let solver = FiniteContact::from_picked_surfaces(
+            &self.mesh,
+            &contacts.sides,
+            GmresSettings {
+                relative_tolerance: options.settings.relative_tolerance,
+                restart: GMRES_RESTART,
+                max_iterations: options.settings.max_iterations,
+            },
+            options.preconditioner,
+        )
+        .map_err(|error| to_js(&error))?;
+        let run = NewtonRun::start(
+            TotalLagrangian::new(&self.mesh),
+            solver,
+            &self.mesh,
+            fixed_dofs,
+            fixed_values,
+            forces,
+            NewtonSettings {
+                increments,
+                max_iterations,
+                tolerance: options.settings.relative_tolerance,
+            },
+        )
+        .map_err(|error| to_js(&error))?;
+        Ok(LargeDeformationRun {
+            run: Driver::Contact(Box::new(run)),
             status: NewtonStatus::Solving {
                 increment: 1,
                 iteration: 1,
@@ -113,11 +185,44 @@ impl ElasticModel {
     }
 }
 
+/// The Newton run of a large-deformation solve, without or with contact.
+enum Driver {
+    Plain(Box<NewtonRun<TotalLagrangian, DirichletCg>>),
+    Contact(Box<NewtonRun<TotalLagrangian, FiniteContact>>),
+}
+
+impl Driver {
+    fn advance(&mut self, budget: usize) -> Result<NewtonStatus, FemError> {
+        match self {
+            Self::Plain(run) => run.advance(budget),
+            Self::Contact(run) => run.advance(budget),
+        }
+    }
+
+    fn contact_state(&self) -> Option<ContactState> {
+        match self {
+            Self::Plain(_) => None,
+            Self::Contact(run) => run.solver().state(),
+        }
+    }
+
+    fn into_solution(self) -> Result<(NewtonSolution, Option<ContactState>), FemError> {
+        match self {
+            Self::Plain(run) => Ok((run.into_solution()?, None)),
+            Self::Contact(run) => {
+                let state = run.solver().state();
+                Ok((run.into_solution()?, state))
+            }
+        }
+    }
+}
+
 /// A large-deformation solve in progress (from
-/// `ElasticModel.startLargeDeformationSolve`).
+/// `ElasticModel.startLargeDeformationSolve` or
+/// `startLargeDeformationContactSolve`).
 #[wasm_bindgen]
 pub struct LargeDeformationRun {
-    run: NewtonRun<TotalLagrangian, DirichletCg>,
+    run: Driver,
     status: NewtonStatus,
     increments: u32,
     preconditioner: String,
@@ -195,12 +300,32 @@ impl LargeDeformationRun {
         self.preconditioner.clone()
     }
 
+    /// Closed (touching) slave nodes in the current active set; 0 without
+    /// contact.
+    #[wasm_bindgen(getter, js_name = closedNodes)]
+    #[must_use]
+    pub fn closed_nodes(&self) -> usize {
+        self.run.contact_state().map_or(0, |state| {
+            state.closed.iter().filter(|&&closed| closed).count()
+        })
+    }
+
+    /// Slave nodes the master surface covers at the current iterate; 0
+    /// without contact.
+    #[wasm_bindgen(getter, js_name = slaveNodes)]
+    #[must_use]
+    pub fn slave_nodes(&self) -> usize {
+        self.run
+            .contact_state()
+            .map_or(0, |state| state.nodes.len())
+    }
+
     /// The solution, once converged. Consumes the run.
     ///
     /// # Errors
     /// The run has not converged.
     pub fn finish(self) -> Result<LargeDeformationSolution, JsError> {
-        let solution = self.run.into_solution().map_err(|error| to_js(&error))?;
+        let (solution, contact) = self.run.into_solution().map_err(|error| to_js(&error))?;
         let iterations = solution
             .increments
             .iter()
@@ -223,6 +348,7 @@ impl LargeDeformationRun {
                 internal_force: Some(solution.internal_force),
             },
             iterations,
+            contact,
         })
     }
 }
@@ -232,6 +358,7 @@ impl LargeDeformationRun {
 pub struct LargeDeformationSolution {
     elastic: ElasticSolution,
     iterations: usize,
+    contact: Option<ContactState>,
 }
 
 #[wasm_bindgen]
@@ -252,5 +379,16 @@ impl LargeDeformationSolution {
     #[must_use]
     pub fn iterations(&self) -> usize {
         self.iterations
+    }
+
+    /// The contact at the solution — pressures (force per deformed area),
+    /// gaps and status of every slave node — for a solve with contact;
+    /// undefined without.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn contact(&self) -> Option<ContactSolution> {
+        self.contact
+            .as_ref()
+            .map(|state| ContactSolution::new(self.elastic.clone(), state.clone(), self.iterations))
     }
 }

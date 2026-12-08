@@ -209,6 +209,18 @@ pub struct ContactSolution {
     iterations: usize,
 }
 
+impl ContactSolution {
+    /// The solution `elastic` with its contact `state`, reached in
+    /// `iterations` Newton (active-set) iterations.
+    pub(crate) fn new(elastic: ElasticSolution, state: ContactState, iterations: usize) -> Self {
+        Self {
+            elastic,
+            state,
+            iterations,
+        }
+    }
+}
+
 #[wasm_bindgen]
 impl ContactSolution {
     /// The displacements as a solid solve's solution, for stresses and
@@ -220,7 +232,8 @@ impl ContactSolution {
         self.elastic.clone()
     }
 
-    /// Active-set iterations until the set stopped changing.
+    /// Active-set iterations until the set stopped changing; under large
+    /// deformation, the Newton iterations of every increment.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn iterations(&self) -> usize {

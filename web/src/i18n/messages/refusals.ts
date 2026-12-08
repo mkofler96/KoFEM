@@ -108,19 +108,19 @@ export const refusalMessages = defineMessages({
     es: "Las grandes deformaciones solo se resuelven en modelos totalmente sólidos, sin láminas, cuerpos calculados como lámina ni acoplamientos. Desactiva Grandes deformaciones en los ajustes del solucionador, o calcula todos los cuerpos como sólidos sin acoplamientos.",
     pt: "Grandes deformações são resolvidas apenas em modelos totalmente sólidos, sem cascas, corpos calculados como casca ou acoplamentos. Desative Grandes deformações nas configurações do solucionador, ou calcule todos os corpos como sólidos sem acoplamentos.",
   },
-  largeDeformationContacts: {
+  largeDeformationContactHexahedra: {
     en: (contacts: string, count: number) =>
-      `Large deformation cannot be combined with contact yet, but this model has ${contacts}. Turn off Large deformation in the solver settings, or delete ${count === 1 ? "it" : "them"}.`,
+      `Large deformation with contact needs tetrahedra on the contact surfaces, but ${contacts} ${count === 1 ? "lies" : "lie"} on hexahedra. Mesh those bodies with tetrahedra, or turn off Large deformation in the solver settings.`,
     de: (contacts: string, count: number) =>
-      `Große Verformungen lassen sich noch nicht mit Kontakt kombinieren, dieses Modell hat aber ${contacts}. Schalten Sie Große Verformungen in den Löser-Einstellungen aus, oder löschen Sie ${count === 1 ? "ihn" : "diese"}.`,
+      `Große Verformungen mit Kontakt brauchen Tetraeder an den Kontaktflächen, aber ${contacts} ${count === 1 ? "liegt" : "liegen"} auf Hexaedern. Vernetzen Sie diese Körper mit Tetraedern, oder schalten Sie Große Verformungen in den Löser-Einstellungen aus.`,
     fr: (contacts: string, count: number) =>
-      `Les grandes déformations ne se combinent pas encore avec le contact, mais ce modèle a ${contacts}. Désactivez Grandes déformations dans les paramètres du solveur, ou supprimez-${count === 1 ? "le" : "les"}.`,
+      `Les grandes déformations avec contact demandent des tétraèdres sur les surfaces de contact, mais ${contacts} ${count === 1 ? "repose" : "reposent"} sur des hexaèdres. Maillez ces corps en tétraèdres, ou désactivez Grandes déformations dans les paramètres du solveur.`,
     it: (contacts: string, count: number) =>
-      `Le grandi deformazioni non si combinano ancora con il contatto, ma questo modello ha ${contacts}. Disattiva Grandi deformazioni nelle impostazioni del solutore, oppure ${count === 1 ? "eliminalo" : "eliminali"}.`,
+      `Le grandi deformazioni con contatto richiedono tetraedri sulle superfici di contatto, ma ${contacts} ${count === 1 ? "giace" : "giacciono"} su esaedri. Esegui la mesh di quei corpi con tetraedri, oppure disattiva Grandi deformazioni nelle impostazioni del solutore.`,
     es: (contacts: string, count: number) =>
-      `Las grandes deformaciones aún no se combinan con el contacto, pero este modelo tiene ${contacts}. Desactiva Grandes deformaciones en los ajustes del solucionador, o ${count === 1 ? "elimínalo" : "elimínalos"}.`,
+      `Las grandes deformaciones con contacto necesitan tetraedros en las superficies de contacto, pero ${contacts} ${count === 1 ? "está" : "están"} sobre hexaedros. Malla esos cuerpos con tetraedros, o desactiva Grandes deformaciones en los ajustes del solucionador.`,
     pt: (contacts: string, count: number) =>
-      `Grandes deformações ainda não se combinam com contato, mas este modelo tem ${contacts}. Desative Grandes deformações nas configurações do solucionador, ou ${count === 1 ? "exclua-o" : "exclua-os"}.`,
+      `Grandes deformações com contato precisam de tetraedros nas superfícies de contato, mas ${contacts} ${count === 1 ? "está" : "estão"} sobre hexaedros. Gere a malha desses corpos com tetraedros, ou desative Grandes deformações nas configurações do solucionador.`,
   },
   largeDeformationTies: {
     en: (ties: string, count: number) =>

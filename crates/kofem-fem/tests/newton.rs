@@ -18,8 +18,8 @@
 mod support;
 
 use kofem_fem::nonlinear::{
-    solve_newton, DirichletCg, LinearElastic, NewtonRun, NewtonSettings, NewtonSolution,
-    NewtonStatus, NonlinearProblem,
+    solve_newton, DirichletCg, LinearElastic, NewtonOrigin, NewtonRun, NewtonSettings,
+    NewtonSolution, NewtonStatus, NonlinearProblem,
 };
 use kofem_fem::{
     assemble_stiffness, solve_static, AmgSettings, CgSettings, CsrMatrix, ElementOrder, FemError,
@@ -662,4 +662,74 @@ fn an_increment_converged_without_iterating_reports_its_residual() {
         "relative residual {:e}, expected {OFF_BALANCE:e}",
         solution.relative_residual
     );
+}
+
+/// A load path in two runs: the first takes the manufactured problem's
+/// loads half way, the second continues from its converged state
+/// ([`NewtonRun::start_from`]) with the problem and solver it hands back,
+/// and lands on the exact answer, as one run does.
+#[test]
+fn a_run_continued_from_a_converged_state_reaches_the_exact_answer() {
+    let model = manufactured();
+    let half = |values: &[f64]| values.iter().map(|value| 0.5 * value).collect::<Vec<_>>();
+    let mut first = NewtonRun::start(
+        model.problem,
+        DirichletCg::new(&model.mesh, CG, GS),
+        &model.mesh,
+        &model.case.fixed_dofs,
+        &half(&model.case.fixed_values),
+        &half(&model.case.forces),
+        settings(2),
+    )
+    .expect("valid input");
+    while first.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {}
+    let (midway, problem, solver) = first.into_parts().expect("finished");
+    let forces_midway = half(&model.case.forces);
+    let mut second = NewtonRun::start_from(
+        problem,
+        solver,
+        &model.mesh,
+        (
+            &model.case.fixed_dofs,
+            &model.case.fixed_values,
+            &model.case.forces,
+        ),
+        settings(2),
+        NewtonOrigin {
+            displacements: &midway.displacements,
+            forces: &forces_midway,
+        },
+    )
+    .expect("valid input");
+    while second.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {}
+    let end = second.into_solution().expect("finished");
+    let difference = relative_difference(&end.displacements, &model.exact);
+    println!("continued run vs exact answer: relative difference {difference:.3e}");
+    assert!(difference <= 1e-8, "{difference:e}");
+    assert!(
+        relative_difference(&midway.displacements, &model.exact) > 0.1,
+        "the first run stops half way"
+    );
+}
+
+#[test]
+fn an_origin_of_the_wrong_length_is_refused() {
+    let model = manufactured();
+    let short = vec![0.0; 3];
+    let refused = NewtonRun::start_from(
+        model.problem,
+        DirichletCg::new(&model.mesh, CG, GS),
+        &model.mesh,
+        (
+            &model.case.fixed_dofs,
+            &model.case.fixed_values,
+            &model.case.forces,
+        ),
+        settings(1),
+        NewtonOrigin {
+            displacements: &short,
+            forces: &short,
+        },
+    );
+    assert!(matches!(refused, Err(FemError::NonlinearInput { .. })));
 }
