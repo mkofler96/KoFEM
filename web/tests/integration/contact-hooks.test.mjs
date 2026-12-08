@@ -13,8 +13,12 @@ import {
   HANGER_GAP,
   HANGER_LOAD,
   HANGER_PULLED_REFUSAL,
+  INTERLOCK_CONTACTS,
+  INTERLOCK_GAP,
+  INTERLOCK_LOAD,
   hangerHanging,
   hangerPulled,
+  interlockHanging,
 } from "../../../examples/validation/contact-hooks.mjs";
 
 // lib/analysisFile reaches the model store, which reads the window and its
@@ -53,11 +57,21 @@ const PENETRATION_OF_GAP = 0.01;
 // so it enters the hook tip by 0.048 mm on this mesh. The check fails when
 // that depth moves by more than `band`, so the limitation can neither grow
 // nor disappear unnoticed; the fix for KOF-591 removes this entry.
-const SLOT_EDGE_PENETRATION = {
+const HANGER_SLOT_EDGE = {
   contact: "Hook tip on plate back",
   on: (node) => Math.abs(node.x) < 1e-9 && Math.abs(node.z - 11) < 1e-9,
   depth: 0.048,
   band: 0.005,
+};
+
+// The same limitation on the hook interlock: the slot floor's edge on the
+// wall's back, x = 0 and z = 10, enters the hook tip by 0.009 mm on its
+// 0.4 mm mesh. The band is the check's own, 1 % of the gap.
+const INTERLOCK_SLOT_EDGE = {
+  contact: "Hook tips on wall back",
+  on: (node) => Math.abs(node.x) < 1e-9 && Math.abs(node.z - 10) < 1e-9,
+  depth: 0.009,
+  band: 0.002,
 };
 
 const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));
@@ -119,6 +133,29 @@ function depthsBehind(build, group, normal) {
   return depths;
 }
 
+// No node of `contacts` behind the surface it faces by more than
+// PENETRATION_OF_GAP of `gap`, but on the slot edge `edge`, whose deepest
+// node stays within its band of the depth recorded.
+function expectNoPenetration(solved, contacts, gap, edge) {
+  const limitation = [];
+  for (const { name, normal } of contacts) {
+    const group = solved.contactGroups.find((g) => g.name === name);
+    const depths = depthsBehind(solved, group, normal);
+    expect(depths.length).toBeGreaterThan(0);
+    for (const { node, depth } of depths) {
+      if (name === edge.contact && edge.on(node)) {
+        limitation.push(depth);
+        continue;
+      }
+      expect(depth).toBeLessThan(PENETRATION_OF_GAP * gap);
+    }
+  }
+  expect(limitation.length).toBeGreaterThan(0);
+  expect(Math.abs(Math.max(...limitation) - edge.depth)).toBeLessThan(
+    edge.band,
+  );
+}
+
 function appliedForce(build) {
   const force = [0, 0, 0];
   for (const { dof, value } of build.solvePayload.loads) force[dof] += value;
@@ -174,26 +211,7 @@ describe("hanger hook", () => {
 
   test("hanging load: no node penetrates the surface it faces", async () => {
     const solved = await build();
-    const limitation = [];
-    for (const { name, normal } of HANGER_CONTACTS) {
-      const group = solved.contactGroups.find((g) => g.name === name);
-      const depths = depthsBehind(solved, group, normal);
-      expect(depths.length).toBeGreaterThan(0);
-      for (const { node, depth } of depths) {
-        if (
-          name === SLOT_EDGE_PENETRATION.contact &&
-          SLOT_EDGE_PENETRATION.on(node)
-        ) {
-          limitation.push(depth);
-          continue;
-        }
-        expect(depth).toBeLessThan(PENETRATION_OF_GAP * HANGER_GAP);
-      }
-    }
-    expect(limitation.length).toBeGreaterThan(0);
-    expect(
-      Math.abs(Math.max(...limitation) - SLOT_EDGE_PENETRATION.depth),
-    ).toBeLessThan(SLOT_EDGE_PENETRATION.band);
+    expectNoPenetration(solved, HANGER_CONTACTS, HANGER_GAP, HANGER_SLOT_EDGE);
   });
 
   test("hanging load: the analysis file opens with its contacts", async () => {
@@ -237,5 +255,58 @@ describe("hanger hook", () => {
       (err) => err.message,
     );
     expect(refusal).toBe(HANGER_PULLED_REFUSAL);
+  });
+});
+
+describe("hook interlock", () => {
+  let hanging = null;
+  const build = () =>
+    (hanging ??= buildFromRecipe("hook-interlock/hanging", interlockHanging));
+
+  test("hanging load: the contacts carry it to the clamp", async () => {
+    const solved = await build();
+    const [clamp] = solved.result.reactions.supports;
+    const applied = appliedForce(solved);
+    expect(applied).toEqual([0, 0, -INTERLOCK_LOAD]);
+    for (let k = 0; k < 3; k++)
+      expect(
+        Math.abs(clamp.force[k] + applied[k]) / INTERLOCK_LOAD,
+      ).toBeLessThan(BALANCE);
+  });
+
+  test("hanging load: each contact carries its share, and they add up", async () => {
+    const solved = await build();
+    const { contact } = solved.result;
+    const [floors, front, back] = INTERLOCK_CONTACTS.map(({ name }) =>
+      contactSummaryOf(
+        solved.contactGroups.findIndex((g) => g.name === name),
+        contact,
+      ),
+    );
+    // As on the hanger hook: the slot floors are the only contact whose
+    // normal is vertical, so they carry the whole load, and the upright on
+    // the wall's front and the hook tips on its back form the couple of
+    // the load's offset from the hooks.
+    expect(
+      Math.abs(floors.force - INTERLOCK_LOAD) / INTERLOCK_LOAD,
+    ).toBeLessThan(BALANCE);
+    expect(front.force).toBeGreaterThan(0);
+    expect(Math.abs(front.force - back.force) / INTERLOCK_LOAD).toBeLessThan(
+      BALANCE,
+    );
+    expect(
+      Math.abs(floors.force + front.force + back.force - contact.force) /
+        contact.force,
+    ).toBeLessThan(1e-12);
+  });
+
+  test("hanging load: no node penetrates the surface it faces", async () => {
+    const solved = await build();
+    expectNoPenetration(
+      solved,
+      INTERLOCK_CONTACTS,
+      INTERLOCK_GAP,
+      INTERLOCK_SLOT_EDGE,
+    );
   });
 });

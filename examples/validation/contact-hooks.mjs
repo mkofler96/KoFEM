@@ -124,11 +124,10 @@ export const hangerPulled = {
   contacts: contactsOf([HANGER_CONTACTS[2]]),
 };
 
-// The refusal as the solve words it today. The axis is Y, a hair off on
-// this mesh, so it is printed by its components; the fix for KOF-593 makes
-// it "Y".
+// The refusal as the solve words it. The solve finds the axis Y to
+// round-off on this mesh (KOF-593 covers an axis a hair off it).
 export const HANGER_PULLED_REFUSAL =
-  "Body 1 is held only by contact, which cannot stop it: its load would make it rotate about (0, 1, 0). Add a support or connect it to another body.";
+  "Body 1 is held only by contact, which cannot stop it: its load would make it rotate about Y. Add a support or connect it to another body.";
 
 // ── Hook interlock (cad/hook-interlock/) ─────────────────────────────────────
 // P1, the clip: a 1 mm plate (z ∈ [3, 4], x ∈ [1.2, 11.2], y ∈ [−6, 6]) with an
@@ -142,6 +141,7 @@ export const HANGER_PULLED_REFUSAL =
 // 100 N: the clip's 1 mm plate, a 9 mm cantilever from its upright, then
 // bends about 0.1 mm, well inside the 2 mm it clears the bracket's base by.
 export const INTERLOCK_LOAD = 100; // N
+export const INTERLOCK_GAP = 0.2; // mm, every gap between clip and bracket
 
 const bracket = {
   base: { at: [8, 0, 0] },
@@ -179,8 +179,8 @@ export const INTERLOCK_CONTACTS = [
 
 /**
  * Case 3: the clip hangs in the bracket, a −Z force on its plate, the bracket
- * clamped at its base. It does not solve yet: on this mesh the contact solve
- * fails on a contact pair it grew (KOF-594), so no test runs it.
+ * clamped at its base. Held by contact alone across its gaps, the clip turns
+ * until its upright bears on the wall's front and its hook tips on the back.
  */
 export const interlockHanging = {
   step: datasetStep("hook-interlock"),
