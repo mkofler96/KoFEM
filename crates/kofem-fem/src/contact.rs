@@ -1703,11 +1703,13 @@ impl OuterFace {
     /// How far `point` is behind the face at the positions `at`, if it lies
     /// over the face (its projection inside it); positive behind.
     fn depth_behind(&self, point: [f64; 3], at: &impl Fn(usize) -> [f64; 3]) -> Option<f64> {
-        let corners: Vec<[f64; 3]> = self.face.nodes.iter().map(|&node| at(node)).collect();
-        let mut normal = newell(&corners);
+        let mut corners: Vec<[f64; 3]> = self.face.nodes.iter().map(|&node| at(node)).collect();
+        // Wound counter-clockwise about the outward normal, as the test
+        // below reads the corners.
         if self.inward {
-            normal = normal.map(|component| -component);
+            corners.reverse();
         }
+        let normal = newell(&corners);
         let length = dot(normal, normal).sqrt();
         if length == 0.0 {
             return None;
@@ -2122,4 +2124,57 @@ fn norm(values: &[f64]) -> f64 {
 
 fn dot(lhs: [f64; 3], rhs: [f64; 3]) -> f64 {
     lhs[0] * rhs[0] + lhs[1] * rhs[1] + lhs[2] * rhs[2]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OuterFace;
+    use crate::material::Isotropic;
+    use crate::mesh::TetMesh;
+    use crate::surface::BoundaryFaces;
+
+    /// A unit cube as six tetrahedra around its 0–7 diagonal: the boundary
+    /// faces come wound both ways round.
+    fn cube() -> TetMesh {
+        let vertices: Vec<f64> = (0..8_u8)
+            .flat_map(|bits| [bits & 1, (bits >> 1) & 1, bits >> 2].map(f64::from))
+            .collect();
+        let tets = [
+            0, 1, 3, 7, 0, 3, 2, 7, 0, 2, 6, 7, 0, 6, 4, 7, 0, 4, 5, 7, 0, 5, 1, 7,
+        ];
+        let material = Isotropic::new(0, 210_000.0, 0.3).unwrap_or_else(|error| panic!("{error}"));
+        TetMesh::new(&vertices, &tets, &[0; 6], vec![material])
+            .unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    /// A point just behind the centroid of an outer face lies over it,
+    /// whichever way the face's corners are wound: the growth of a picked
+    /// contact finds overlaps this way.
+    #[test]
+    fn a_point_behind_a_face_lies_over_it_whichever_way_it_is_wound() {
+        let mesh = cube();
+        let faces: Vec<OuterFace> = BoundaryFaces::new(&mesh)
+            .mortar_faces(&mesh, |_| true)
+            .into_iter()
+            .map(OuterFace::from)
+            .collect();
+        assert_eq!(faces.len(), 12);
+        assert!(
+            faces.iter().any(|face| face.inward),
+            "the cube has inward-wound faces"
+        );
+        let points = mesh.vertices();
+        let at = |node: usize| points[node];
+        for (index, face) in faces.iter().enumerate() {
+            let center = super::centroid(&face.face.points);
+            let behind: [f64; 3] =
+                std::array::from_fn(|axis| center[axis] - 0.01 * face.normal[axis]);
+            let depth = face.depth_behind(behind, &at);
+            assert!(
+                depth.is_some_and(|depth| (depth - 0.01).abs() < 1e-12),
+                "face {index} (inward-wound: {}): depth {depth:?}",
+                face.inward
+            );
+        }
+    }
 }
