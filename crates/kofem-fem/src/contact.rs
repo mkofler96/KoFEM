@@ -733,6 +733,9 @@ struct ActiveSolve {
     run: PcgRun,
     reduction: CoupledReduction,
     tangent: CsrMatrix,
+    /// A stability check's probe solve, whose result no iterate takes: it
+    /// is not shortened ([`Setup::shorten`]) and closes no node.
+    probe: bool,
 }
 
 /// The correction solve of a Newton run with contact (see the module notes):
@@ -1979,7 +1982,19 @@ impl TangentSolver for ContactCg {
             run,
             reduction,
             tangent,
+            probe: false,
         });
+        Ok(())
+    }
+
+    fn start_check(
+        &mut self,
+        tangent: CsrMatrix,
+        probe: Vec<f64>,
+        held: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.start(tangent, probe, held)?;
+        self.running()?.probe = true;
         Ok(())
     }
 
@@ -2005,6 +2020,7 @@ impl TangentSolver for ContactCg {
             run,
             reduction,
             tangent,
+            probe,
             ..
         } = self.active.take().ok_or_else(|| FemError::NonlinearInput {
             reason: String::from("no tangent solve has been started"),
@@ -2012,7 +2028,12 @@ impl TangentSolver for ContactCg {
         let (reduced, _outcome) = run.into_solution()?;
         self.corrections += 1;
         let mut correction = translations(&reduction.expand(&reduced));
-        if let Some(setup) = self.setup.as_mut() {
+        if !probe {
+            let Some(setup) = self.setup.as_mut() else {
+                return Err(FemError::NonlinearInput {
+                    reason: String::from("the contact set-up is missing (internal error)"),
+                });
+            };
             setup.shorten(&mut correction, self.cg.relative_tolerance);
         }
         Ok((correction, tangent))

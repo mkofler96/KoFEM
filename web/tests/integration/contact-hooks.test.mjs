@@ -66,12 +66,12 @@ const HANGER_SLOT_EDGE = {
 
 // The same limitation on the hook interlock: the slot floor's edge on the
 // wall's back, x = 0 and z = 10, enters the hook tip by 0.009 mm on its
-// 0.4 mm mesh. The band is the check's own, 1 % of the gap.
+// 0.4 mm mesh.
 const INTERLOCK_SLOT_EDGE = {
   contact: "Hook tips on wall back",
   on: (node) => Math.abs(node.x) < 1e-9 && Math.abs(node.z - 10) < 1e-9,
   depth: 0.009,
-  band: 0.002,
+  band: PENETRATION_OF_GAP * INTERLOCK_GAP,
 };
 
 const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));

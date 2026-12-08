@@ -9,11 +9,7 @@
 //! nearly free.
 //!
 //! The solve converges with the load carried to the clamp, no slave node
-//! through its master surface and no closed node pulling. Before KOF-594 it
-//! failed on this model as on the real one: an iterate under a passing
-//! active set swung the clip into the bracket's base, the contacts grew
-//! there, and the grown pair's faces, a millimetre apart on the undeformed
-//! geometry, did not face each other.
+//! through its master surface and no closed node pulling.
 
 #![allow(
     clippy::expect_used,
@@ -372,18 +368,13 @@ fn turns_onto_its_contacts(step: f64) {
     assert!(deepest < GAP, "the clip came to rest on its contacts");
 }
 
-/// Before KOF-594, an iterate under a passing active set swung the clip a
-/// millimetre into the bracket's base, the contacts grew there, and the
-/// solve failed: "contact pair 4: no node of either surface lies opposite
-/// the other — the two surfaces do not face each other".
+/// Contacts grow only between faces that face each other.
 #[test]
 fn the_hook_interlock_does_not_grow_a_contact_whose_faces_do_not_face() {
     turns_onto_its_contacts(0.8);
 }
 
-/// Before KOF-594, the active set on this grid settled after swings that
-/// grew the contacts over 927 faces where the bodies never meet, with a
-/// contact force of 6.6e7 N for the 100 N load.
+/// The contacts do not grow where the bodies never meet.
 #[test]
 fn the_hook_interlock_carries_its_load_without_contacts_grown_by_a_swing() {
     turns_onto_its_contacts(1.0);
