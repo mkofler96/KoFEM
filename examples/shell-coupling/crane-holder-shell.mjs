@@ -145,6 +145,7 @@ try {
         load_dofs: Int32Array.from(load_dofs),
         load_vals: Float64Array.from(load_vals),
       },
+      elementOrder: 1,
       matJson: JSON.stringify({ solid: STEEL, shell: STEEL }),
     },
     "amg",

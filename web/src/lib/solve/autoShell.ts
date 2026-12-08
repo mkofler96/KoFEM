@@ -42,7 +42,7 @@ import {
 import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
 import { tr } from "../../i18n/useLocale.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
-import { shellTieRefusal } from "./refusals.js";
+import { SHELL_MODEL_ORDER, shellTieRefusal } from "./refusals.js";
 import { supportOwners, type SupportOwners } from "./reactions.js";
 import { curvedWallPressures } from "./wallPressure.js";
 import {
@@ -532,6 +532,7 @@ export interface AutoCoupledSolve {
   coupling: EngineCoupling;
   bcs: EngineCoupledBcs;
   matJson: string;
+  elementOrder: typeof SHELL_MODEL_ORDER;
   // The body (property id) of each pool tet and shell facet, and the pool
   // nodes that carry rotations (shell nodes, reference points): what the
   // rigid-body check reads (lib/solve/rigidBody.ts).
@@ -716,6 +717,8 @@ export function prepareAutoCoupledSolve(
     coupling: engineCoupling(coupling),
     bcs: engineCoupledBcs(dirichlet, nodalLoads),
     matJson: JSON.stringify(mat),
+    // routeSolve refuses any other order on a model with a Shell body.
+    elementOrder: SHELL_MODEL_ORDER,
     tetBodies,
     triangleBodies,
     rotationalPool: [...model.shellPool, ...refPoolIndices],

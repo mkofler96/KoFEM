@@ -10,6 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import "../support/browser-globals.mjs";
+import { editMeta } from "../support/analysis-meta.mjs";
 
 const { carryGroupsToMesh } = await import("../../src/lib/remeshGroups.ts");
 const { parseAnalysisFile, serializeAnalysis } =
@@ -119,6 +120,7 @@ describe("a contact result in a saved analysis file", () => {
     gap: Float64Array.from([0, 0.25]),
     closed: Uint8Array.from([1, 0]),
     area: Float64Array.from([0.5, 0.5]),
+    contactIndex: Uint32Array.from([0, 0]),
     force: 6.25,
     iterations: 3,
     general: null,
@@ -132,7 +134,7 @@ describe("a contact result in a saved analysis file", () => {
       result,
     });
 
-  test("the pressure, gap, touching nodes and force come back", () => {
+  test("the pressure, gap, touching nodes, contact of each node and force come back", () => {
     const opened = parseAnalysisFile(saved({ ...plain, contact: solved }));
     expect(opened.resultType).toBe("Contact pressure");
     expect(opened.result?.contact).toEqual(solved);
@@ -141,6 +143,23 @@ describe("a contact result in a saved analysis file", () => {
   test("a solve without contact saves none", () => {
     const opened = parseAnalysisFile(saved(plain));
     expect(opened.result?.contact).toBeUndefined();
+  });
+
+  test("a contact result without the contact of each node is refused (KOF-592)", () => {
+    const text = editMeta(saved({ ...plain, contact: solved }), (meta) => {
+      delete meta.contactResult.contactIndex;
+    });
+    expect(() => parseAnalysisFile(text)).toThrow(/"contactIndex"/);
+  });
+
+  test("a contact index that is not a whole number is refused (KOF-592)", () => {
+    const text = saved({
+      ...plain,
+      contact: { ...solved, contactIndex: [0, 0.5] },
+    });
+    expect(() => parseAnalysisFile(text)).toThrow(
+      /not a whole number of 0 or more/,
+    );
   });
 
   test("a contact result naming a node the mesh lacks is refused", () => {

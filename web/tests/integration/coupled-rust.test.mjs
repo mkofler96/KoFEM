@@ -529,6 +529,8 @@ function junctionArgs(candidate, axis) {
           weights.map((value) => (100 * value) / sum),
         ),
       },
+      // The C++ oracle solves linear tets.
+      elementOrder: 1,
       matJson: JSON.stringify({
         solid: [
           { young_modulus: 210000, poisson_ratio: 0.3 },

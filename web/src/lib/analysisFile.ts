@@ -346,6 +346,7 @@ interface SavedContactResult {
   gap: number[];
   closed: number[];
   area: number[];
+  contactIndex: number[];
   force: number;
   iterations: number;
   // What contact between all bodies found (KOF-502); written only with it,
@@ -360,6 +361,7 @@ function savedContactResult(contact: ContactResult): SavedContactResult {
     gap: Array.from(contact.gap),
     closed: Array.from(contact.closed),
     area: Array.from(contact.area),
+    contactIndex: Array.from(contact.contactIndex),
     force: contact.force,
     iterations: contact.iterations,
     ...(contact.general ? { general: contact.general } : {}),
@@ -416,7 +418,14 @@ function restoredContactResult(
   const refuse = tr(fileRefusalMessages);
   if (typeof saved !== "object" || saved === null)
     throw new Error(refuse.contactNotObject);
-  const lists = ["nodeIds", "pressure", "gap", "closed", "area"] as const;
+  const lists = [
+    "nodeIds",
+    "pressure",
+    "gap",
+    "closed",
+    "area",
+    "contactIndex",
+  ] as const;
   for (const name of lists)
     if (
       !Array.isArray(saved[name]) ||
@@ -432,6 +441,10 @@ function restoredContactResult(
     throw new Error(refuse.contactUnknownNode(unknown));
   if (saved.closed.some((closed) => closed !== 0 && closed !== 1))
     throw new Error(refuse.contactClosed);
+  if (
+    !saved.contactIndex.every((index) => Number.isInteger(index) && index >= 0)
+  )
+    throw new Error(refuse.contactIndex);
   if (!Number.isFinite(saved.force) || !Number.isInteger(saved.iterations))
     throw new Error(refuse.contactNoForce);
   return {
@@ -440,6 +453,7 @@ function restoredContactResult(
     gap: Float64Array.from(saved.gap),
     closed: Uint8Array.from(saved.closed),
     area: Float64Array.from(saved.area),
+    contactIndex: Uint32Array.from(saved.contactIndex),
     force: saved.force,
     iterations: saved.iterations,
     general:

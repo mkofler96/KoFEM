@@ -106,7 +106,7 @@ import {
 } from "../../../web/src/lib/beamBodies.ts";
 import { beamSurfaces } from "../../../web/src/lib/beamSurface.ts";
 import { detectInterfaces } from "../../../web/src/lib/interfaces.ts";
-import { MIXED_MODEL_ORDER } from "../../../web/src/lib/solve/refusals.ts";
+import { beamOrderRefusal } from "../../../web/src/lib/solve/refusals.ts";
 import {
   propertiesAfterEdit,
   solidMaxSizes,
@@ -276,11 +276,12 @@ export async function buildFromRecipe(
       `${where}: a shell facet, and a tetrahedron coupled to one, is linear whatever element order the mesh panel shows — give a recipe with a Shell body mesh.order 1`,
     );
 
-  // The app joins beams to linear tetrahedra only (route.ts routeBeams).
-  if (hasBeamBodies(recipe) && recipe.mesh.order !== MIXED_MODEL_ORDER)
-    throw new Error(
-      `${where}: the app solves beams with tetrahedra of order ${MIXED_MODEL_ORDER} only — give a recipe with a Beam region mesh.order ${MIXED_MODEL_ORDER}`,
-    );
+  // The app joins beams to linear or quadratic tetrahedra (route.ts
+  // routeBeams).
+  const beamOrder = hasBeamBodies(recipe)
+    ? beamOrderRefusal(recipe.mesh.order)
+    : null;
+  if (beamOrder !== null) throw new Error(`${where}: ${beamOrder}`);
 
   // ── Import ──────────────────────────────────────────────────────────────────
   const stepText = recipe.step();

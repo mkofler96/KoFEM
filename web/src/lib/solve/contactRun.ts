@@ -209,6 +209,7 @@ export function readContact(
     gap: solution.gap,
     closed: solution.closed,
     area: solution.area,
+    contactIndex: solution.pairs,
     force: solution.force,
     iterations: solution.iterations,
   };

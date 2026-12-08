@@ -88,6 +88,9 @@ export interface ContactResult {
   closed: Uint8Array;
   // The area each node's pressure acts on.
   area: Float64Array;
+  // Index of the contact holding each node's condition; grown contacts
+  // follow the picked ones.
+  contactIndex: Uint32Array;
   // Total normal force across every contact.
   force: number;
   // Active-set iterations until the touching nodes stopped changing.
@@ -96,26 +99,23 @@ export interface ContactResult {
   general: GeneralContactReport | null;
 }
 
-// What one contact carried in a solve: its slave nodes (those on either of
-// its surfaces), how many of them touch, the normal force over them and the
-// highest pressure on any of them.
+// What the contact at `index` in the solve's contacts carried: its slave
+// nodes, how many of them touch, the normal force over them and the highest
+// pressure on any of them.
 export function contactSummaryOf(
-  contact: ContactDefinition,
+  index: number,
   result: ContactResult,
 ): { touching: number; total: number; force: number; peak: number } {
-  const onContact = new Set<number>();
-  for (const face of [...contact.facesA, ...contact.facesB])
-    for (const id of face.nodeIds) onContact.add(id);
   let touching = 0;
   let total = 0;
   let force = 0;
   let peak = 0;
-  result.nodeIds.forEach((id, index) => {
-    if (!onContact.has(id)) return;
+  result.contactIndex.forEach((contact, node) => {
+    if (contact !== index) return;
     total++;
-    touching += result.closed[index];
-    force += result.pressure[index] * result.area[index];
-    peak = Math.max(peak, result.pressure[index]);
+    touching += result.closed[node];
+    force += result.pressure[node] * result.area[node];
+    peak = Math.max(peak, result.pressure[node]);
   });
   return { touching, total, force, peak };
 }

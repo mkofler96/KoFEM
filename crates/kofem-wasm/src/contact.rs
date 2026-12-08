@@ -260,6 +260,19 @@ pub struct ContactSolution {
     general: Option<GeneralContactReport>,
 }
 
+impl ContactSolution {
+    /// The solution `elastic` with its contact `state` over picked contacts
+    /// only, reached in `iterations` Newton (active-set) iterations.
+    pub(crate) fn new(elastic: ElasticSolution, state: ContactState, iterations: usize) -> Self {
+        Self {
+            elastic,
+            state,
+            iterations,
+            general: None,
+        }
+    }
+}
+
 #[wasm_bindgen]
 impl ContactSolution {
     /// The displacements as a solid solve's solution, for stresses and
@@ -271,7 +284,8 @@ impl ContactSolution {
         self.elastic.clone()
     }
 
-    /// Active-set iterations until the set stopped changing.
+    /// Active-set iterations until the set stopped changing; under large
+    /// deformation, the Newton iterations of every increment.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn iterations(&self) -> usize {
@@ -319,6 +333,19 @@ impl ContactSolution {
     #[must_use]
     pub fn area(&self) -> Vec<f64> {
         self.state.area.clone()
+    }
+
+    /// The contact pair each slave vertex's condition belongs to, as an
+    /// index into the pairs given; from their count on, pairs the contacts
+    /// grew into.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn pairs(&self) -> Vec<u32> {
+        self.state
+            .pairs
+            .iter()
+            .map(|&pair| index_as_u32(pair))
+            .collect()
     }
 
     /// The total normal force the contact carries.

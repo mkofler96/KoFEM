@@ -113,19 +113,19 @@ export const refusalMessages = defineMessages({
     es: "Las grandes deformaciones solo se resuelven en modelos totalmente sólidos, sin láminas, cuerpos calculados como lámina ni acoplamientos. Desactiva Grandes deformaciones en los ajustes del solucionador, o calcula todos los cuerpos como sólidos sin acoplamientos.",
     pt: "Grandes deformações são resolvidas apenas em modelos totalmente sólidos, sem cascas, corpos calculados como casca ou acoplamentos. Desative Grandes deformações nas configurações do solucionador, ou calcule todos os corpos como sólidos sem acoplamentos.",
   },
-  largeDeformationContacts: {
+  largeDeformationContactHexahedra: {
     en: (contacts: string, count: number) =>
-      `Large deformation cannot be combined with contact yet, but this model has ${contacts}. Turn off Large deformation in the solver settings, or delete ${count === 1 ? "it" : "them"}.`,
+      `Large deformation with contact needs tetrahedra on the contact surfaces, but ${contacts} ${count === 1 ? "lies" : "lie"} on hexahedra. Mesh those bodies with tetrahedra, or turn off Large deformation in the solver settings.`,
     de: (contacts: string, count: number) =>
-      `Große Verformungen lassen sich noch nicht mit Kontakt kombinieren, dieses Modell hat aber ${contacts}. Schalten Sie Große Verformungen in den Löser-Einstellungen aus, oder löschen Sie ${count === 1 ? "ihn" : "diese"}.`,
+      `Große Verformungen mit Kontakt brauchen Tetraeder an den Kontaktflächen, aber ${contacts} ${count === 1 ? "liegt" : "liegen"} auf Hexaedern. Vernetzen Sie diese Körper mit Tetraedern, oder schalten Sie Große Verformungen in den Löser-Einstellungen aus.`,
     fr: (contacts: string, count: number) =>
-      `Les grandes déformations ne se combinent pas encore avec le contact, mais ce modèle a ${contacts}. Désactivez Grandes déformations dans les paramètres du solveur, ou supprimez-${count === 1 ? "le" : "les"}.`,
+      `Les grandes déformations avec contact demandent des tétraèdres sur les surfaces de contact, mais ${contacts} ${count === 1 ? "repose" : "reposent"} sur des hexaèdres. Maillez ces corps en tétraèdres, ou désactivez Grandes déformations dans les paramètres du solveur.`,
     it: (contacts: string, count: number) =>
-      `Le grandi deformazioni non si combinano ancora con il contatto, ma questo modello ha ${contacts}. Disattiva Grandi deformazioni nelle impostazioni del solutore, oppure ${count === 1 ? "eliminalo" : "eliminali"}.`,
+      `Le grandi deformazioni con contatto richiedono tetraedri sulle superfici di contatto, ma ${contacts} ${count === 1 ? "giace" : "giacciono"} su esaedri. Esegui la mesh di quei corpi con tetraedri, oppure disattiva Grandi deformazioni nelle impostazioni del solutore.`,
     es: (contacts: string, count: number) =>
-      `Las grandes deformaciones aún no se combinan con el contacto, pero este modelo tiene ${contacts}. Desactiva Grandes deformaciones en los ajustes del solucionador, o ${count === 1 ? "elimínalo" : "elimínalos"}.`,
+      `Las grandes deformaciones con contacto necesitan tetraedros en las superficies de contacto, pero ${contacts} ${count === 1 ? "está" : "están"} sobre hexaedros. Malla esos cuerpos con tetraedros, o desactiva Grandes deformaciones en los ajustes del solucionador.`,
     pt: (contacts: string, count: number) =>
-      `Grandes deformações ainda não se combinam com contato, mas este modelo tem ${contacts}. Desative Grandes deformações nas configurações do solucionador, ou ${count === 1 ? "exclua-o" : "exclua-os"}.`,
+      `Grandes deformações com contato precisam de tetraedros nas superfícies de contato, mas ${contacts} ${count === 1 ? "está" : "estão"} sobre hexaedros. Gere a malha desses corpos com tetraedros, ou desative Grandes deformações nas configurações do solucionador.`,
   },
   largeDeformationTies: {
     en: (ties: string, count: number) =>
@@ -203,17 +203,31 @@ export const refusalMessages = defineMessages({
   },
   beamOrder: {
     en: (order: number) =>
-      `Models with beams solve with linear solid elements only, but element order ${order} is selected. Set Element order to Linear in the Mesh panel.`,
+      `Models with beams solve with linear or quadratic solid elements, but element order ${order} is selected. Set Element order to Linear or Quadratic in the Mesh panel.`,
     de: (order: number) =>
-      `Modelle mit Balken werden nur mit linearen Volumenelementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear.`,
+      `Modelle mit Balken werden mit linearen oder quadratischen Volumenelementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear oder Quadratisch.`,
     fr: (order: number) =>
-      `Les modèles avec poutres se résolvent uniquement avec des éléments volumiques linéaires, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage.`,
+      `Les modèles avec poutres se résolvent avec des éléments volumiques linéaires ou quadratiques, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire ou Quadratique dans le panneau Maillage.`,
     it: (order: number) =>
-      `I modelli con travi si risolvono solo con elementi solidi lineari, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare nel pannello Mesh.`,
+      `I modelli con travi si risolvono con elementi solidi lineari o quadratici, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare o Quadratico nel pannello Mesh.`,
     es: (order: number) =>
-      `Los modelos con vigas se resuelven solo con elementos sólidos lineales, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de los elementos a Lineal en el panel Malla.`,
+      `Los modelos con vigas se resuelven con elementos sólidos lineales o cuadráticos, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de los elementos a Lineal o Cuadrático en el panel Malla.`,
     pt: (order: number) =>
-      `Modelos com vigas são resolvidos apenas com elementos sólidos lineares, mas a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear no painel Malha.`,
+      `Modelos com vigas são resolvidos com elementos sólidos lineares ou quadráticos, mas a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear ou Quadrática no painel Malha.`,
+  },
+  beamEndAndSolidFaces: {
+    en: (load: string, solidFaces: number) =>
+      `${load} acts on a beam end face and on ${solidFaces} solid face(s). On quadratic elements the two take their load separately: put the beam end face in a load of its own.`,
+    de: (load: string, solidFaces: number) =>
+      `${load} wirkt auf eine Balken-Endfläche und auf ${solidFaces} Volumenfläche(n). Bei quadratischen Elementen nehmen beide ihre Last getrennt auf: Legen Sie die Balken-Endfläche in eine eigene Last.`,
+    fr: (load: string, solidFaces: number) =>
+      `${load} agit sur une face d'extrémité de poutre et sur ${solidFaces} face(s) volumique(s). Avec des éléments quadratiques, les deux reçoivent leur charge séparément : placez la face d'extrémité de poutre dans une charge à part.`,
+    it: (load: string, solidFaces: number) =>
+      `${load} agisce su una faccia d'estremità di trave e su ${solidFaces} facce solide. Con elementi quadratici le due ricevono il carico separatamente: metti la faccia d'estremità della trave in un carico a sé.`,
+    es: (load: string, solidFaces: number) =>
+      `${load} actúa sobre una cara extrema de viga y sobre ${solidFaces} cara(s) sólida(s). Con elementos cuadráticos ambas reciben su carga por separado: pon la cara extrema de la viga en una carga propia.`,
+    pt: (load: string, solidFaces: number) =>
+      `${load} atua sobre uma face de extremidade de viga e sobre ${solidFaces} face(s) sólida(s). Com elementos quadráticos as duas recebem a carga separadamente: coloque a face de extremidade da viga numa carga própria.`,
   },
   topOptBeams: {
     en: "Topology optimization does not support beam elements yet. Make the beam regions solid to optimize.",
