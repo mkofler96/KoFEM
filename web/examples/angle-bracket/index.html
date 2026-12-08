@@ -45,7 +45,7 @@
               "https://kofem.org/examples/angle-bracket.png",
               "https://kofem.org/examples/angle-bracket/angle-bracket-diagram.png"
             ],
-            "dateModified": "2026-12-06",
+            "dateModified": "2026-12-07",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -791,6 +791,7 @@
       <nav class="site-links" aria-label="Main navigation">
         <a href="/examples/" aria-current="page">Examples</a>
         <a href="/theory/">Theory</a>
+        <a href="/notes/">Notes</a>
         <details class="site-more">
           <summary>More</summary>
           <div>
@@ -1054,7 +1055,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 5 mm maximum element size: 14,220 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>21,839 nodes, 65,517 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-c55a82045670); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-c54f47edb80f); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-e7febb4548e8</td></tr>
         </table>
       </div>
         <p>The bracket is a STEP file in the example dataset. The two solid
@@ -1067,7 +1068,7 @@
           <table class="spec">
             <tr><th scope="row">Fillet refined</th><td>5 mm quadratic tetrahedra, refined to 0.2 mm on the inner fillet with a face size. 14,220 elements.</td></tr>
             <tr><th scope="row">Junction region</th><td>The body split at x = 85 mm and y = 15 mm into three regions; the 15 × 15 mm junction meshed at 1 mm, the arms at 5 mm, with quadratic tetrahedra. 13,872 elements.</td></tr>
-            <tr><th scope="row">Beam arms</th><td>The body split at x = 85 mm and y = 15 mm; both arms set to Beam, with a node every 5 mm on their axes; the 15 × 15 mm corner meshed at 2 mm with linear tetrahedra, refined to 0.2 mm on the fillet. The app joins beams to linear tetrahedra. 14,245 elements.</td></tr>
+            <tr><th scope="row">Beam arms</th><td>The body split at x = 85 mm and y = 15 mm; both arms set to Beam, with a node every 5 mm on their axes; the 15 × 15 mm corner meshed at 2 mm with quadratic tetrahedra, refined to 0.4 mm on the fillet. 5,278 elements.</td></tr>
           </table>
         </div>
         <p>All three are in the <a href="https://huggingface.co/datasets/mkofler96/kofem-examples/tree/main/simulations/winkel">dataset</a>,
@@ -1077,10 +1078,10 @@
       <div class="table-wrap">
         <table class="spec">
           <tr><th scope="row"></th><td><strong>Fillet refined</strong></td><td><strong>Junction region</strong></td><td><strong>Beam arms</strong></td></tr>
-          <tr><th scope="row">Elements</th><td>14,220</td><td>13,872</td><td>14,245</td></tr>
-          <tr><th scope="row">Unknowns</th><td>65,517</td><td>64,830</td><td>9,348</td></tr>
-          <tr><th scope="row">Fillet peak von Mises</th><td>150.99&nbsp;MPa</td><td>138.94&nbsp;MPa</td><td>136.91&nbsp;MPa</td></tr>
-          <tr><th scope="row">Top displacement</th><td>−0.63446&nbsp;mm</td><td>−0.63425&nbsp;mm</td><td>−0.63232&nbsp;mm</td></tr>
+          <tr><th scope="row">Elements</th><td>14,220</td><td>13,872</td><td>5,278</td></tr>
+          <tr><th scope="row">Unknowns</th><td>65,517</td><td>64,830</td><td>24,957</td></tr>
+          <tr><th scope="row">Fillet peak von Mises</th><td>150.99&nbsp;MPa</td><td>138.94&nbsp;MPa</td><td>151.55&nbsp;MPa</td></tr>
+          <tr><th scope="row">Top displacement</th><td>−0.63446&nbsp;mm</td><td>−0.63425&nbsp;mm</td><td>−0.63676&nbsp;mm</td></tr>
           <tr><th scope="row">Beam theory</th><td colspan="3">−0.65324&nbsp;mm</td></tr>
         </table>
       </div>
@@ -1098,15 +1099,18 @@
         spilling into the arms. To resolve one small radius, refine its face.
         A peak stress is only a result once a finer mesh no longer moves
         it.</p>
-        <p>With the arms as beams, the top moves within
-        0.34&nbsp;% of the fillet-refined
-        bracket, with 7 times fewer
-        unknowns. The app joins beams to linear tetrahedra, which need more
-        elements than quadratic ones for the same corner: the element counts
-        are alike, and the fillet's peak reads
-        9&nbsp;% low. The peak stays in the solid
-        corner, where it belongs: a beam's stress comes from its section
-        forces and cannot show a concentration at a joint.</p>
+        <p>With the arms as beams and the corner as quadratic tetrahedra,
+        the top moves within 0.36&nbsp;% of the
+        fillet-refined bracket with
+        2.7 times fewer
+        elements (5,278 against
+        14,220), and the fillet's peak
+        reads 151.5&nbsp;MPa against
+        151.0&nbsp;MPa
+        (+0.4&nbsp;%).
+        The peak stays in the solid corner, where it belongs: a beam's stress
+        comes from its section forces and cannot show a concentration at a
+        joint.</p>
 
       <h2 id="reproduce">Reproduce</h2>
       <p>In the app: <a href="/app/?example=angle-bracket" data-testid="reproduce-open">open the model</a>, with its supports, loads and settings.</p>
@@ -1155,6 +1159,7 @@
         <a href="/">Home</a>
         <a href="/examples/">Examples</a>
         <a href="/theory/">Theory</a>
+        <a href="/notes/">Notes</a>
         <a href="/privacy/">Privacy</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>

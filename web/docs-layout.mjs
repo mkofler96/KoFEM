@@ -3,10 +3,12 @@
 
 // Shared reading layout, typography, MathML font and theme for Examples and Theory.
 import { readFileSync } from "node:fs";
+import { siteFooter, siteHeader } from "./site-layout.mjs";
 
 const SITE = "https://kofem.org";
 
-const esc = (s) =>
+/** `value` as HTML text or a double-quoted attribute value. */
+export const escapeHtml = (s) =>
   String(s)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -1069,19 +1071,19 @@ export function renderDocsPage({
     <link rel="icon" type="image/svg+xml" href="/kofem_logo.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
-    <title>${esc(title)}</title>
-    <meta name="description" content="${esc(description)}" />
+    <title>${escapeHtml(title)}</title>
+    <meta name="description" content="${escapeHtml(description)}" />
     <link rel="canonical" href="${url}" />
     <meta name="robots" content="index, follow" />
 
     <meta property="og:type" content="article" />
-    <meta property="og:title" content="${esc(title)}" />
-    <meta property="og:description" content="${esc(description)}" />
+    <meta property="og:title" content="${escapeHtml(title)}" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
     <meta property="og:url" content="${url}" />
     <meta property="og:image" content="${img}" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="${esc(title)}" />
-    <meta name="twitter:description" content="${esc(description)}" />
+    <meta name="twitter:title" content="${escapeHtml(title)}" />
+    <meta name="twitter:description" content="${escapeHtml(description)}" />
     <meta name="twitter:image" content="${img}" />
 
     <!-- Self-hosted fonts (SIL OFL) — see public/fonts/README.md -->
@@ -1114,4 +1116,40 @@ ${JSON.stringify(jsonLd, null, 2)
   </body>
 </html>
 `;
+}
+
+/** Links to an article's headings, given as [id, title] pairs. */
+export const headingList = (toc) =>
+  `<ul>${toc.map(([id, title]) => `<li><a href="#${id}">${escapeHtml(title)}</a></li>`).join("")}</ul>`;
+
+/**
+ * The three-column reading frame of a site section: its contents on the left
+ * (a menu above the article on narrow screens), the article, and the article's
+ * headings on the right. `nav` is the contents list's HTML, `crumbs` the
+ * breadcrumb's, and `toc` the [id, title] pairs of the article's headings.
+ */
+export function docsFrame({
+  section,
+  className,
+  navLabel,
+  menuLabel,
+  nav,
+  crumbs,
+  body,
+  toc,
+}) {
+  return `<a class="skip-link" href="#main-content">Skip to content</a>
+    ${siteHeader(section, { themeSwitch: true })}
+    <div class="docs ${className}">
+      <nav class="docs-nav" aria-label="${navLabel}">${nav}</nav>
+      <main id="main-content" tabindex="-1">
+        <details class="docs-menu"><summary>${menuLabel}</summary><div>
+          <nav aria-label="${navLabel} (mobile)">${nav}</nav>
+          <button type="button" class="theme-toggle" hidden>Dark theme</button>
+        </div></details>
+        <nav class="crumbs" aria-label="Breadcrumb">${crumbs}</nav>
+        ${body}
+      </main>
+      <nav class="docs-toc" aria-label="On this page"><p>On this page</p>${headingList(toc)}</nav>
+    </div>${siteFooter()}`;
 }

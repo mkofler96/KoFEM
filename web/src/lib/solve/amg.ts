@@ -10,7 +10,8 @@
 // quadrilateral faces, surface-to-point couplings on linear and quadratic
 // tetrahedra, and constraint (MPC) ties on all of these (KOF-318; only Rust
 // solves them). Shells mixed with tets take the Rust mixed solve
-// (coupledRust.ts, linear tets only) with AMG too. Pure-shell models take the
+// (coupledRust.ts, linear tets only; beams with solids take linear or
+// quadratic tets there) with AMG too. Pure-shell models take the
 // Rust shell solve (shellRust.ts), and bodies solved as shells and couplings
 // AMG cannot take go to the coupled solver, both preconditioned with
 // incomplete Cholesky.
@@ -44,7 +45,12 @@ import type {
   Ties,
 } from "../../wasm/fem/kofem_wasm.js";
 import type { ConstraintTies } from "../tieConstraints.js";
-import type { ContactDefinition, ContactResult } from "../contact.js";
+import type {
+  ContactDefinition,
+  ContactResult,
+  GeneralContactReport,
+  GeneralContactSetting,
+} from "../contact.js";
 import type { SolveRoute } from "./route.js";
 import {
   groupDirichlet,
@@ -69,6 +75,7 @@ import {
   type SupportOwners,
 } from "./reactions.js";
 import { release } from "./rustFailure.js";
+import { surfaceLoadValues } from "./surfaceLoadValues.js";
 import {
   ContactUnheldError,
   contactPairs,
@@ -76,7 +83,7 @@ import {
   runContactSolve,
   type ContactFemModule,
 } from "./contactRun.js";
-import { contactUnheldMessage } from "./rigidBody.js";
+import { bodyOfNode, contactUnheldMessage } from "./rigidBody.js";
 import {
   largeDeformationLawNames,
   runLargeDeformationSolve,
@@ -324,6 +331,8 @@ export interface AmgSolidModel {
   constraintTies?: ConstraintTies;
   // Frictionless contacts; absent or empty when it has none.
   contacts?: ContactDefinition[];
+  // Absent or null: off.
+  generalContact?: GeneralContactSetting | null;
   // Large deformation; absent or null: the linear solve.
   largeDeformation?: LargeDeformation | null;
 }
@@ -359,8 +368,8 @@ const RELATIVE_TOLERANCE = 1e-6;
 // which also returns the contact pressure and status of every slave node.
 // `model.largeDeformation` makes it a total-Lagrangian solve over load
 // increments, each material under its own law, whose stresses are Cauchy
-// stresses; routeSolve has refused it with a contact, a constraint tie or a
-// temperature change.
+// stresses, its contacts taken on the deformed geometry (linear tetrahedra);
+// routeSolve has refused it with a constraint tie or a temperature change.
 export async function solveSolidInRust(
   fem: SolidFemModule,
   model: AmgSolidModel,
@@ -402,7 +411,7 @@ export async function solveSolidInRust(
     const largeDeformation = model.largeDeformation ?? null;
     if (largeDeformation !== null) {
       const unsupported = [
-        ...((model.contacts ?? []).length > 0 ? ["contact"] : []),
+        ...(model.generalContact ? ["contact between all bodies"] : []),
         ...((model.constraintTies?.ties ?? []).length > 0
           ? ["constraint ties"]
           : []),
@@ -413,9 +422,14 @@ export async function solveSolidInRust(
           `The large-deformation solve does not take ${unsupported.join(", ")}.`,
         );
       // The Newton solve assembles its own tangent each iteration.
+      const contactCount = (model.contacts ?? []).length;
+      const contactNote =
+        contactCount > 0
+          ? `, ${contactCount} contact pair(s) on the deformed geometry, each correction solved by GMRES`
+          : "";
       log(
         `${METHOD_LABEL[method]} large-deformation solve: ${model.nodes.length} nodes, ${describeSolidElements(tetCount, hexCount)} (order ${elementOrder}), ` +
-          `${elastic.dofCount} unknowns, ${largeDeformationLawNames(bodyLaws(model))} over ${largeDeformation.increments} load increments`,
+          `${elastic.dofCount} unknowns, ${largeDeformationLawNames(bodyLaws(model))} over ${largeDeformation.increments} load increments${contactNote}`,
       );
     } else {
       const nonzeros = elastic.assemble();
@@ -481,8 +495,8 @@ export async function solveSolidInRust(
         fem,
         elastic,
         { fixedDofs, fixedValues, forces },
-        largeDeformation.increments,
-        method,
+        { increments: largeDeformation.increments, method },
+        { contacts: model.contacts ?? [], nodes: model.nodes, refVid },
         cgBudget(iterationLimit),
         started,
         log,
@@ -493,18 +507,18 @@ export async function solveSolidInRust(
             vonMises: elastic.cauchyVonMises(nodal),
             stress: uniformStress(elastic.cauchyStressTensors(nodal)),
             reactions: readReactions(elastic, solution, forces, supports),
-            contact: null,
           };
         },
       );
     }
     const contacts = model.contacts ?? [];
-    if (contacts.length > 0)
+    const general = model.generalContact ?? null;
+    if (contacts.length > 0 || general !== null)
       return await solveWithContact(
         fem,
         elastic,
         model,
-        contacts,
+        { contacts, general },
         refVid,
         { fixedDofs, fixedValues, forces },
         method,
@@ -587,7 +601,10 @@ async function solveWithContact<T>(
   fem: SolidFemModule,
   elastic: ElasticModel,
   model: AmgSolidModel,
-  contacts: ContactDefinition[],
+  {
+    contacts,
+    general,
+  }: { contacts: ContactDefinition[]; general: GeneralContactSetting | null },
   refVid: VertexIndexer,
   conditions: {
     fixedDofs: Uint32Array;
@@ -614,7 +631,9 @@ async function solveWithContact<T>(
     "residual",
   );
   log(
-    `${METHOD_LABEL[method]} contact solve: ${contacts.length} contact pair(s), each touching node found by the active set`,
+    general === null
+      ? `${METHOD_LABEL[method]} contact solve: ${contacts.length} contact pair(s), each touching node found by the active set`
+      : `${METHOD_LABEL[method]} contact solve with contact between all bodies: ${contacts.length} picked contact pair(s), the rest found from the surfaces`,
   );
   try {
     const solution = await runContactSolve(
@@ -625,6 +644,8 @@ async function solveWithContact<T>(
       conditions.fixedValues,
       conditions.forces,
       options,
+      // The solve takes this over and frees it.
+      general === null ? null : new fem.GeneralContactOptions(general.limit),
       log,
     ).catch((err: unknown) => {
       if (!(err instanceof ContactUnheldError)) throw err;
@@ -653,7 +674,7 @@ async function solveWithContact<T>(
         const seconds = (performance.now() - started) / 1000;
         log(
           `Contact converged: ${contact.iterations} active-set iterations, ${elasticSolution.iterations} CG iterations, ` +
-            `${touching} of ${contact.nodeIds.length} slave nodes touching, contact force ${contact.force.toExponential(3)}, ${seconds.toFixed(2)} s`,
+            `${touching} of ${contact.nodeIds.length} contact conditions touching, contact force ${contact.force.toExponential(3)}, ${seconds.toFixed(2)} s`,
         );
         if (solution.heldNodes > 0)
           log(
@@ -667,6 +688,9 @@ async function solveWithContact<T>(
           log(
             `${solution.sharedNodes} node(s) on an edge two contacts share — each keeps one contact role there`,
           );
+        if (contact.general !== null)
+          for (const line of generalContactLog(contact.general, model))
+            log(line);
         return { ...result, contact };
       } finally {
         release(elasticSolution);
@@ -681,30 +705,65 @@ async function solveWithContact<T>(
   }
 }
 
+// What contact between all bodies found, for the solve log, in numbers: the
+// panel words it (GeneralContactSummary).
+function generalContactLog(
+  general: GeneralContactReport,
+  model: Pick<AmgSolidModel, "elements" | "properties">,
+): string[] {
+  const body = (nodeId: number) =>
+    bodyOfNode(nodeId, model.elements, model.properties);
+  const mm = (value: number) => `${value.toPrecision(3)} mm`;
+  return [
+    `Contact between all bodies: limit ${mm(general.limit)}, ${general.candidatePairs} candidate pairs, ` +
+      `${general.touchingInterfaces} of ${general.interfaces} interfaces touching, ${general.rounds} rounds after a solve, ` +
+      `${general.leftOut} pairs left out`,
+    ...general.overlaps.map(({ nodeIds: [first, second], depth }) => {
+      const [low, high] = [body(first), body(second)].sort((a, b) => a - b);
+      return `Overlap before loading: Body ${low} / Body ${high}, ${mm(depth)}`;
+    }),
+    ...general.narrowGaps.map(
+      ({ point, width, elementSize }) =>
+        `Narrow gap: ${mm(width)} at (${point.map((value) => value.toPrecision(4)).join(", ")}), elements ${mm(elementSize)}`,
+    ),
+  ];
+}
+
 // The large-deformation solve of a solid model (see solveSolidInRust): each
-// Newton correction solved by CG with `method` to the solid solve's
-// tolerance, which also bounds the out-of-balance force.
+// Newton correction solved with `method` to the solid solve's tolerance,
+// which also bounds the out-of-balance force — by CG, or with contacts by
+// GMRES, the mortar integrals taken on the deformed geometry.
 async function solveLargeDeformation<T>(
-  fem: FemModule,
+  fem: SolidFemModule,
   elastic: ElasticModel,
   conditions: {
     fixedDofs: Uint32Array;
     fixedValues: Float64Array;
     forces: Float64Array;
   },
-  increments: number,
-  method: SolverMethod,
+  { increments, method }: { increments: number; method: SolverMethod },
+  {
+    contacts,
+    nodes,
+    refVid,
+  }: {
+    contacts: readonly ContactDefinition[];
+    nodes: readonly Node[];
+    refVid: VertexIndexer;
+  },
   budget: number,
   started: number,
   log: (line: string) => void,
   read: (solution: ElasticSolution) => T,
-): Promise<T> {
+): Promise<T & { contact: ContactResult | null }> {
   const options = new fem.SolveOptions(
     RELATIVE_TOLERANCE,
     budget,
     method,
     "residual",
   );
+  const pairs =
+    contacts.length > 0 ? contactPairs(fem, contacts, refVid) : null;
   try {
     const solution = await runLargeDeformationSolve(
       elastic,
@@ -713,18 +772,40 @@ async function solveLargeDeformation<T>(
       conditions.forces,
       options,
       increments,
+      pairs,
       log,
     );
     try {
+      const contactSolution = solution.contact;
+      const contact =
+        contactSolution === undefined
+          ? null
+          : (() => {
+              try {
+                return readContact(contactSolution, nodes);
+              } finally {
+                release(contactSolution);
+              }
+            })();
       const elasticSolution = solution.elastic;
       try {
         const result = read(elasticSolution);
         const seconds = (performance.now() - started) / 1000;
+        const solver = contact === null ? "CG" : "GMRES";
         log(
           `Large deformation converged: ${increments} load increments, ${solution.iterations} Newton iterations, ` +
-            `${elasticSolution.iterations} CG iterations, each increment checked stable, ${seconds.toFixed(2)} s`,
+            `${elasticSolution.iterations} ${solver} iterations, each increment checked stable, ${seconds.toFixed(2)} s`,
         );
-        return result;
+        if (contact !== null) {
+          const touching = contact.closed.reduce(
+            (sum, closed) => sum + closed,
+            0,
+          );
+          log(
+            `Contact on the deformed geometry: ${touching} of ${contact.nodeIds.length} slave nodes touching, contact force ${contact.force.toExponential(3)}`,
+          );
+        }
+        return { ...result, contact };
       } finally {
         release(elasticSolution);
       }
@@ -733,6 +814,7 @@ async function solveLargeDeformation<T>(
     }
   } finally {
     release(options);
+    if (pairs !== null) release(pairs);
   }
 }
 
@@ -1122,37 +1204,4 @@ function addSurfaceLoads(
       surfaceLoadValues(surfaceLoad, index),
     );
   });
-}
-
-function surfaceLoadValues(
-  surfaceLoad: SurfaceLoad,
-  index: number,
-): Float64Array {
-  // Area scales come only from a shell's CAD mid-surface, whose facets the
-  // solid solve never takes.
-  if (surfaceLoad.areaScales)
-    throw new Error(
-      `Surface load ${index} scales the area of shell facets, which the solid solve cannot load`,
-    );
-  if (surfaceLoad.type === "pressure") {
-    if (surfaceLoad.pressure === undefined)
-      throw new Error(`Surface load ${index} (pressure) has no pressure value`);
-    return Float64Array.of(surfaceLoad.pressure);
-  }
-  const force: unknown = surfaceLoad.force;
-  if (force === undefined)
-    throw new Error(
-      `Surface load ${index} (${surfaceLoad.type}) has no force vector`,
-    );
-  // Exactly three finite numbers: Float64Array.from would read the string
-  // "123" as [1, 2, 3] and an object with a length as NaNs.
-  if (
-    !Array.isArray(force) ||
-    force.length !== 3 ||
-    !force.every((value) => typeof value === "number" && Number.isFinite(value))
-  )
-    throw new Error(
-      `Surface load ${index} (${surfaceLoad.type}): the force vector must be three finite numbers, got ${JSON.stringify(force)}`,
-    );
-  return Float64Array.from(force as number[]);
 }

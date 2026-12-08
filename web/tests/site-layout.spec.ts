@@ -11,6 +11,9 @@ const PAGES = [
   "/theory/",
   "/theory/foundations/what-is-fem/",
   "/theory/foundations/consistent-units/",
+  "/notes/",
+  "/notes/v0.7.0/",
+  "/notes/v0.7.0/rust-solver/",
 ];
 
 test.use({ javaScriptEnabled: false });
@@ -31,6 +34,12 @@ test("public pages share navigation and typography without JavaScript", async ({
     await expect(
       header.getByRole("link", { name: "Theory", exact: true }),
     ).toHaveAttribute("href", "/theory/");
+    await expect(
+      header.getByRole("link", { name: "Notes", exact: true }),
+    ).toHaveAttribute("href", "/notes/");
+    await expect(
+      header.locator(".site-links > a:not([class]), .site-more > summary"),
+    ).toHaveText(["Examples", "Theory", "Notes", "More"]);
     const solver = header.getByRole("link", { name: /Start Solver/ });
     await expect(solver).toHaveAttribute("href", "/app/");
     await header.getByText("More", { exact: true }).click();

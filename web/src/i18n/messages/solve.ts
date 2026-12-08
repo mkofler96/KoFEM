@@ -157,6 +157,106 @@ export const solveMessages = defineMessages({
     es: (max: number) => `Introduce un número entero de 1 a ${max}.`,
     pt: (max: number) => `Digite um número inteiro de 1 a ${max}.`,
   },
+  generalContact: {
+    en: "Contact between all bodies",
+    de: "Kontakt zwischen allen Körpern",
+    fr: "Contact entre tous les corps",
+    it: "Contatto tra tutti i corpi",
+    es: "Contacto entre todos los cuerpos",
+    pt: "Contato entre todos os corpos",
+  },
+  generalContactHint: {
+    en: "Solid bodies touch wherever they meet, no faces picked.",
+    de: "Volumenkörper berühren sich, wo sie aufeinandertreffen, ohne gewählte Flächen.",
+    fr: "Les corps volumiques se touchent là où ils se rencontrent, sans faces choisies.",
+    it: "I corpi solidi si toccano dove si incontrano, senza facce scelte.",
+    es: "Los cuerpos sólidos se tocan donde se encuentran, sin caras elegidas.",
+    pt: "Os corpos sólidos se tocam onde se encontram, sem faces escolhidas.",
+  },
+  contactLimit: {
+    en: "Search distance (mm)",
+    de: "Suchabstand (mm)",
+    fr: "Distance de recherche (mm)",
+    it: "Distanza di ricerca (mm)",
+    es: "Distancia de búsqueda (mm)",
+    pt: "Distância de busca (mm)",
+  },
+  contactLimitAuto: {
+    en: "Auto",
+    de: "Auto",
+    fr: "Auto",
+    it: "Auto",
+    es: "Auto",
+    pt: "Auto",
+  },
+  contactLimitInvalid: {
+    en: "Enter a positive distance, or leave it empty for Auto.",
+    de: "Geben Sie einen positiven Abstand ein, oder lassen Sie das Feld für Auto leer.",
+    fr: "Saisissez une distance positive, ou laissez vide pour Auto.",
+    it: "Inserisci una distanza positiva, oppure lascia vuoto per Auto.",
+    es: "Introduce una distancia positiva, o déjalo vacío para Auto.",
+    pt: "Digite uma distância positiva, ou deixe vazio para Auto.",
+  },
+  contactTouching: {
+    en: "Touching interfaces",
+    de: "Berührende Kontaktflächen",
+    fr: "Interfaces en contact",
+    it: "Interfacce a contatto",
+    es: "Interfaces en contacto",
+    pt: "Interfaces em contato",
+  },
+  contactTouchingValue: {
+    en: (touching: number, interfaces: number) =>
+      `${touching} of ${interfaces}`,
+    de: (touching: number, interfaces: number) =>
+      `${touching} von ${interfaces}`,
+    fr: (touching: number, interfaces: number) =>
+      `${touching} sur ${interfaces}`,
+    it: (touching: number, interfaces: number) =>
+      `${touching} su ${interfaces}`,
+    es: (touching: number, interfaces: number) =>
+      `${touching} de ${interfaces}`,
+    pt: (touching: number, interfaces: number) =>
+      `${touching} de ${interfaces}`,
+  },
+  contactForce: {
+    en: "Contact force",
+    de: "Kontaktkraft",
+    fr: "Force de contact",
+    it: "Forza di contatto",
+    es: "Fuerza de contacto",
+    pt: "Força de contato",
+  },
+  contactOverlap: {
+    en: (first: number, second: number) =>
+      `Overlap, Body ${first} / Body ${second}`,
+    de: (first: number, second: number) =>
+      `Überlappung, Körper ${first} / Körper ${second}`,
+    fr: (first: number, second: number) =>
+      `Chevauchement, corps ${first} / corps ${second}`,
+    it: (first: number, second: number) =>
+      `Sovrapposizione, corpo ${first} / corpo ${second}`,
+    es: (first: number, second: number) =>
+      `Solape, cuerpo ${first} / cuerpo ${second}`,
+    pt: (first: number, second: number) =>
+      `Sobreposição, corpo ${first} / corpo ${second}`,
+  },
+  contactNarrowGap: {
+    en: "Gap narrower than its elements",
+    de: "Spalt schmaler als seine Elemente",
+    fr: "Jeu plus étroit que ses éléments",
+    it: "Fessura più stretta dei suoi elementi",
+    es: "Holgura más estrecha que sus elementos",
+    pt: "Folga mais estreita que seus elementos",
+  },
+  contactLeftOut: {
+    en: "Face pairs left out",
+    de: "Ausgelassene Flächenpaare",
+    fr: "Paires de faces écartées",
+    it: "Coppie di facce escluse",
+    es: "Pares de caras omitidos",
+    pt: "Pares de faces omitidos",
+  },
   output: {
     en: "Output",
     de: "Ausgabe",

@@ -39,12 +39,14 @@ import {
 import { passiveElements, roleOf } from "../lib/regions";
 import {
   topOptContactRefusal,
+  topOptGeneralContactRefusal,
   topOptLargeDeformationRefusal,
   topOptTieRefusal,
 } from "../lib/solve/refusals";
 import { prescribedValueOf } from "../lib/solve/messageDefaults";
 import { failureNotice, plainNotice } from "../lib/solve/failureAdvice";
 import { largeDeformationSetting } from "../lib/solve/largeDeformation";
+import { generalContactSetting } from "../lib/contact";
 import { tr, useT } from "../i18n/useLocale";
 import { optimizeMessages } from "../i18n/messages/optimize";
 import { solveMessages } from "../i18n/messages/solve";
@@ -212,6 +214,8 @@ export function useTopOpt() {
   const couplingGroups = useModelStore((s) => s.couplingGroups);
   // No optimizer solves contact either (KOF-485).
   const contactGroups = useModelStore((s) => s.contactGroups);
+  const generalContact = useModelStore((s) => s.generalContact);
+  const contactLimit = useModelStore((s) => s.contactLimit);
   const largeDeformation = useModelStore((s) => s.largeDeformation);
   const loadIncrements = useModelStore((s) => s.loadIncrements);
   const largeDeformationRun = largeDeformationSetting(
@@ -284,7 +288,11 @@ export function useTopOpt() {
   // No optimizer applies a tie: the worker refuses a tied model (routeTopOpt)
   // with the same words, so say so before the run.
   const tieRefusal = topOptTieRefusal(tieGroups);
-  const contactRefusal = topOptContactRefusal(contactGroups);
+  const contactRefusal =
+    topOptContactRefusal(contactGroups) ??
+    topOptGeneralContactRefusal(
+      generalContactSetting(generalContact, contactLimit),
+    );
   const largeDeformationRefusal =
     topOptLargeDeformationRefusal(largeDeformationRun);
   const allOk =
@@ -347,6 +355,7 @@ export function useTopOpt() {
       tieGroups,
       couplings: couplingGroups,
       contacts: contactGroups,
+      generalContact: generalContactSetting(generalContact, contactLimit),
       largeDeformation: largeDeformationRun,
       settings: { ...settings, passive: passiveElements(elements, properties) },
     })

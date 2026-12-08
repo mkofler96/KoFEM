@@ -27,8 +27,58 @@ export interface ContactDefinition {
   facesB: { nodeIds: number[] }[];
 }
 
+// General contact (KOF-502): contact between and within every solid body
+// wherever their surfaces meet, with no surface picked. Opt-in, as it changes
+// the result of every multi-body model. `limit`: how close two faces must be
+// before the solve to be paired, in model units (mm); null for the default,
+// 1 % of the model's bounding box diagonal. Faces further apart that pass
+// through each other under the load are paired after the solve.
+export interface GeneralContactSetting {
+  limit: number | null;
+}
+
+// The setting a solve takes from the Solve panel's state: null when off.
+export function generalContactSetting(
+  on: boolean,
+  limit: number | null,
+): GeneralContactSetting | null {
+  return on ? { limit } : null;
+}
+
+// A typed candidate limit the store takes: a positive, finite length.
+export function isContactLimit(value: number): boolean {
+  return Number.isFinite(value) && value > 0;
+}
+
+// What general contact found besides the per-node results.
+export interface GeneralContactReport {
+  // The candidate limit the solve used (model units).
+  limit: number;
+  // Interfaces (picked contacts and found patches), and how many touch.
+  interfaces: number;
+  touchingInterfaces: number;
+  // Candidate face pairs, and those left out because they would have put a
+  // face on both sides of an interface.
+  candidatePairs: number;
+  leftOut: number;
+  // Solves added after one where the surfaces passed through each other.
+  rounds: number;
+  // Bodies that overlap before loading: a node id of each body and the
+  // largest overlap between them.
+  overlaps: { nodeIds: [number, number]; depth: number }[];
+  // Gaps narrower than the elements around them, one per interface: a node
+  // id there, the middle of the gap, its width and the element size.
+  narrowGaps: {
+    nodeId: number;
+    point: [number, number, number];
+    width: number;
+    elementSize: number;
+  }[];
+}
+
 // What a contact solve found on the slave side of every contact: one entry
-// per slave node.
+// per contact condition. A node holds one, or on an edge two contacts share
+// one in each (KOF-591), so it can be named twice.
 export interface ContactResult {
   nodeIds: number[];
   // Contact pressure (force per area, ≥ 0 pressing).
@@ -39,32 +89,34 @@ export interface ContactResult {
   closed: Uint8Array;
   // The area each node's pressure acts on.
   area: Float64Array;
+  // Index of the contact holding each node's condition; grown contacts
+  // follow the picked ones.
+  contactIndex: Uint32Array;
   // Total normal force across every contact.
   force: number;
   // Active-set iterations until the touching nodes stopped changing.
   iterations: number;
+  // What general contact found; null when it was off.
+  general: GeneralContactReport | null;
 }
 
-// What one contact carried in a solve: its slave nodes (those on either of
-// its surfaces), how many of them touch, the normal force over them and the
-// highest pressure on any of them.
+// What the contact at `index` in the solve's contacts carried: its slave
+// nodes, how many of them touch, the normal force over them and the highest
+// pressure on any of them.
 export function contactSummaryOf(
-  contact: ContactDefinition,
+  index: number,
   result: ContactResult,
 ): { touching: number; total: number; force: number; peak: number } {
-  const onContact = new Set<number>();
-  for (const face of [...contact.facesA, ...contact.facesB])
-    for (const id of face.nodeIds) onContact.add(id);
   let touching = 0;
   let total = 0;
   let force = 0;
   let peak = 0;
-  result.nodeIds.forEach((id, index) => {
-    if (!onContact.has(id)) return;
+  result.contactIndex.forEach((contact, node) => {
+    if (contact !== index) return;
     total++;
-    touching += result.closed[index];
-    force += result.pressure[index] * result.area[index];
-    peak = Math.max(peak, result.pressure[index]);
+    touching += result.closed[node];
+    force += result.pressure[node] * result.area[node];
+    peak = Math.max(peak, result.pressure[node]);
   });
   return { touching, total, force, peak };
 }

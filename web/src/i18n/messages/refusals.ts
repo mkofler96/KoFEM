@@ -5,7 +5,12 @@ import { defineMessages } from "../messages";
 
 // What a 2D model cannot be combined with (route.ts).
 export type PlaneConflict =
-  "couplings" | "ties" | "contacts" | "temperature" | "largeDeformation";
+  | "couplings"
+  | "ties"
+  | "contacts"
+  | "generalContact"
+  | "temperature"
+  | "largeDeformation";
 
 // Why a solve path or the optimizer refuses a model (lib/solve): a tie, an
 // element order, a load or a temperature change it cannot apply, a body the
@@ -86,20 +91,6 @@ export const refusalMessages = defineMessages({
     pt: (contacts: string, count: number) =>
       `O contato só é resolvido em modelos totalmente sólidos, sem cascas, corpos calculados como casca ou acoplamentos, mas este modelo tem ${contacts}. ${count === 1 ? "Exclua-o" : "Exclua-os"}, ou calcule todos os corpos como sólidos sem acoplamentos.`,
   },
-  contactOrder: {
-    en: (contacts: string, order: number) =>
-      `Contact is solved with linear elements only, but this model has ${contacts} and element order ${order} is selected. Set Element order to Linear in the Mesh panel.`,
-    de: (contacts: string, order: number) =>
-      `Kontakt wird nur mit linearen Elementen gelöst, dieses Modell hat aber ${contacts}, und gewählt ist Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear.`,
-    fr: (contacts: string, order: number) =>
-      `Le contact se résout uniquement avec des éléments linéaires, mais ce modèle a ${contacts} et l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage.`,
-    it: (contacts: string, order: number) =>
-      `Il contatto si risolve solo con elementi lineari, ma questo modello ha ${contacts} ed è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare nel pannello Mesh.`,
-    es: (contacts: string, order: number) =>
-      `El contacto se resuelve solo con elementos lineales, pero este modelo tiene ${contacts} y está seleccionado el orden de elementos ${order}. Ajusta el orden de los elementos a Lineal en el panel Malla.`,
-    pt: (contacts: string, order: number) =>
-      `O contato é resolvido apenas com elementos lineares, mas este modelo tem ${contacts} e a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear no painel Malha.`,
-  },
   largeDeformationNotSolid: {
     en: "Large deformation is solved on all-solid models only, without shells, bodies solved as shells or couplings. Turn off Large deformation in the solver settings, or solve every body as a solid without couplings.",
     de: "Große Verformungen werden nur in reinen Volumenmodellen ohne Schalen, als Schale gerechnete Körper oder Kopplungen gelöst. Schalten Sie Große Verformungen in den Löser-Einstellungen aus, oder rechnen Sie alle Körper als Volumen ohne Kopplungen.",
@@ -108,19 +99,33 @@ export const refusalMessages = defineMessages({
     es: "Las grandes deformaciones solo se resuelven en modelos totalmente sólidos, sin láminas, cuerpos calculados como lámina ni acoplamientos. Desactiva Grandes deformaciones en los ajustes del solucionador, o calcula todos los cuerpos como sólidos sin acoplamientos.",
     pt: "Grandes deformações são resolvidas apenas em modelos totalmente sólidos, sem cascas, corpos calculados como casca ou acoplamentos. Desative Grandes deformações nas configurações do solucionador, ou calcule todos os corpos como sólidos sem acoplamentos.",
   },
-  largeDeformationContacts: {
+  largeDeformationContactOrder: {
     en: (contacts: string, count: number) =>
-      `Large deformation cannot be combined with contact yet, but this model has ${contacts}. Turn off Large deformation in the solver settings, or delete ${count === 1 ? "it" : "them"}.`,
+      `Large deformation with contact is solved on linear elements only, but this model has ${contacts} and quadratic elements. Set Element order to Linear in the Mesh panel, delete ${count === 1 ? "the contact" : "the contacts"}, or turn off Large deformation.`,
     de: (contacts: string, count: number) =>
-      `Große Verformungen lassen sich noch nicht mit Kontakt kombinieren, dieses Modell hat aber ${contacts}. Schalten Sie Große Verformungen in den Löser-Einstellungen aus, oder löschen Sie ${count === 1 ? "ihn" : "diese"}.`,
+      `Große Verformungen mit Kontakt werden nur mit linearen Elementen gelöst, dieses Modell hat aber ${contacts} und quadratische Elemente. Stellen Sie im Netz-Bereich die Elementordnung auf Linear, löschen Sie ${count === 1 ? "den Kontakt" : "die Kontakte"}, oder schalten Sie Große Verformungen aus.`,
     fr: (contacts: string, count: number) =>
-      `Les grandes déformations ne se combinent pas encore avec le contact, mais ce modèle a ${contacts}. Désactivez Grandes déformations dans les paramètres du solveur, ou supprimez-${count === 1 ? "le" : "les"}.`,
+      `Les grandes déformations avec contact ne se résolvent qu'avec des éléments linéaires, mais ce modèle a ${contacts} et des éléments quadratiques. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage, supprimez ${count === 1 ? "le contact" : "les contacts"}, ou désactivez Grandes déformations.`,
     it: (contacts: string, count: number) =>
-      `Le grandi deformazioni non si combinano ancora con il contatto, ma questo modello ha ${contacts}. Disattiva Grandi deformazioni nelle impostazioni del solutore, oppure ${count === 1 ? "eliminalo" : "eliminali"}.`,
+      `Le grandi deformazioni con contatto si risolvono solo con elementi lineari, ma questo modello ha ${contacts} ed elementi quadratici. Imposta l'ordine degli elementi su Lineare nel pannello Mesh, elimina ${count === 1 ? "il contatto" : "i contatti"}, oppure disattiva Grandi deformazioni.`,
     es: (contacts: string, count: number) =>
-      `Las grandes deformaciones aún no se combinan con el contacto, pero este modelo tiene ${contacts}. Desactiva Grandes deformaciones en los ajustes del solucionador, o ${count === 1 ? "elimínalo" : "elimínalos"}.`,
+      `Las grandes deformaciones con contacto solo se resuelven con elementos lineales, pero este modelo tiene ${contacts} y elementos cuadráticos. Ajusta el orden de los elementos a Lineal en el panel Malla, elimina ${count === 1 ? "el contacto" : "los contactos"}, o desactiva Grandes deformaciones.`,
     pt: (contacts: string, count: number) =>
-      `Grandes deformações ainda não se combinam com contato, mas este modelo tem ${contacts}. Desative Grandes deformações nas configurações do solucionador, ou ${count === 1 ? "exclua-o" : "exclua-os"}.`,
+      `Grandes deformações com contato são resolvidas apenas com elementos lineares, mas este modelo tem ${contacts} e elementos quadráticos. Defina a ordem dos elementos como Linear no painel Malha, exclua ${count === 1 ? "o contato" : "os contatos"}, ou desative Grandes deformações.`,
+  },
+  largeDeformationContactHexahedra: {
+    en: (contacts: string, count: number) =>
+      `Large deformation with contact needs tetrahedra on the contact surfaces, but ${contacts} ${count === 1 ? "lies" : "lie"} on hexahedra. Mesh those bodies with tetrahedra, or turn off Large deformation in the solver settings.`,
+    de: (contacts: string, count: number) =>
+      `Große Verformungen mit Kontakt brauchen Tetraeder an den Kontaktflächen, aber ${contacts} ${count === 1 ? "liegt" : "liegen"} auf Hexaedern. Vernetzen Sie diese Körper mit Tetraedern, oder schalten Sie Große Verformungen in den Löser-Einstellungen aus.`,
+    fr: (contacts: string, count: number) =>
+      `Les grandes déformations avec contact demandent des tétraèdres sur les surfaces de contact, mais ${contacts} ${count === 1 ? "repose" : "reposent"} sur des hexaèdres. Maillez ces corps en tétraèdres, ou désactivez Grandes déformations dans les paramètres du solveur.`,
+    it: (contacts: string, count: number) =>
+      `Le grandi deformazioni con contatto richiedono tetraedri sulle superfici di contatto, ma ${contacts} ${count === 1 ? "giace" : "giacciono"} su esaedri. Esegui la mesh di quei corpi con tetraedri, oppure disattiva Grandi deformazioni nelle impostazioni del solutore.`,
+    es: (contacts: string, count: number) =>
+      `Las grandes deformaciones con contacto necesitan tetraedros en las superficies de contacto, pero ${contacts} ${count === 1 ? "está" : "están"} sobre hexaedros. Malla esos cuerpos con tetraedros, o desactiva Grandes deformaciones en los ajustes del solucionador.`,
+    pt: (contacts: string, count: number) =>
+      `Grandes deformações com contato precisam de tetraedros nas superfícies de contato, mas ${contacts} ${count === 1 ? "está" : "estão"} sobre hexaedros. Gere a malha desses corpos com tetraedros, ou desative Grandes deformações nas configurações do solucionador.`,
   },
   largeDeformationTies: {
     en: (ties: string, count: number) =>
@@ -198,17 +203,31 @@ export const refusalMessages = defineMessages({
   },
   beamOrder: {
     en: (order: number) =>
-      `Models with beams solve with linear solid elements only, but element order ${order} is selected. Set Element order to Linear in the Mesh panel.`,
+      `Models with beams solve with linear or quadratic solid elements, but element order ${order} is selected. Set Element order to Linear or Quadratic in the Mesh panel.`,
     de: (order: number) =>
-      `Modelle mit Balken werden nur mit linearen Volumenelementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear.`,
+      `Modelle mit Balken werden mit linearen oder quadratischen Volumenelementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear oder Quadratisch.`,
     fr: (order: number) =>
-      `Les modèles avec poutres se résolvent uniquement avec des éléments volumiques linéaires, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage.`,
+      `Les modèles avec poutres se résolvent avec des éléments volumiques linéaires ou quadratiques, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire ou Quadratique dans le panneau Maillage.`,
     it: (order: number) =>
-      `I modelli con travi si risolvono solo con elementi solidi lineari, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare nel pannello Mesh.`,
+      `I modelli con travi si risolvono con elementi solidi lineari o quadratici, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare o Quadratico nel pannello Mesh.`,
     es: (order: number) =>
-      `Los modelos con vigas se resuelven solo con elementos sólidos lineales, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de los elementos a Lineal en el panel Malla.`,
+      `Los modelos con vigas se resuelven con elementos sólidos lineales o cuadráticos, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de los elementos a Lineal o Cuadrático en el panel Malla.`,
     pt: (order: number) =>
-      `Modelos com vigas são resolvidos apenas com elementos sólidos lineares, mas a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear no painel Malha.`,
+      `Modelos com vigas são resolvidos com elementos sólidos lineares ou quadráticos, mas a ordem de elementos ${order} está selecionada. Defina a ordem dos elementos como Linear ou Quadrática no painel Malha.`,
+  },
+  beamEndAndSolidFaces: {
+    en: (load: string, solidFaces: number) =>
+      `${load} acts on a beam end face and on ${solidFaces} solid face(s). On quadratic elements the two take their load separately: put the beam end face in a load of its own.`,
+    de: (load: string, solidFaces: number) =>
+      `${load} wirkt auf eine Balken-Endfläche und auf ${solidFaces} Volumenfläche(n). Bei quadratischen Elementen nehmen beide ihre Last getrennt auf: Legen Sie die Balken-Endfläche in eine eigene Last.`,
+    fr: (load: string, solidFaces: number) =>
+      `${load} agit sur une face d'extrémité de poutre et sur ${solidFaces} face(s) volumique(s). Avec des éléments quadratiques, les deux reçoivent leur charge séparément : placez la face d'extrémité de poutre dans une charge à part.`,
+    it: (load: string, solidFaces: number) =>
+      `${load} agisce su una faccia d'estremità di trave e su ${solidFaces} facce solide. Con elementi quadratici le due ricevono il carico separatamente: metti la faccia d'estremità della trave in un carico a sé.`,
+    es: (load: string, solidFaces: number) =>
+      `${load} actúa sobre una cara extrema de viga y sobre ${solidFaces} cara(s) sólida(s). Con elementos cuadráticos ambas reciben su carga por separado: pon la cara extrema de la viga en una carga propia.`,
+    pt: (load: string, solidFaces: number) =>
+      `${load} atua sobre uma face de extremidade de viga e sobre ${solidFaces} face(s) sólida(s). Com elementos quadráticos as duas recebem a carga separadamente: coloque a face de extremidade da viga numa carga própria.`,
   },
   topOptBeams: {
     en: "Topology optimization does not support beam elements yet. Make the beam regions solid to optimize.",
@@ -640,21 +659,50 @@ export const refusalMessages = defineMessages({
     pt: (body: number, across: string, thickness: string) =>
       `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha) ou mude o corpo para Casca.`,
   },
-  // Contact refuses quadratic elements and shells (KOF-504), so the one
-  // remedy left is a finer mesh.
-  thinWallContact: {
+  // The model refuses a shell (contact, KOF-505), so only quadratic elements.
+  thinWallQuadratic: {
     en: (body: number, across: string, thickness: string) =>
-      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Contact takes neither quadratic elements nor shells: refine the mesh across the wall (Mesh panel).`,
+      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Use quadratic elements (Mesh panel).`,
     de: (body: number, across: string, thickness: string) =>
-      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Kontakt erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie das Netz über die Wand (Netz-Bereich).`,
+      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente (Netz-Bereich).`,
     fr: (body: number, across: string, thickness: string) =>
-      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Le contact n'accepte ni éléments quadratiques ni coques : affinez le maillage dans l'épaisseur de la paroi (panneau Maillage).`,
+      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques (panneau Maillage).`,
     it: (body: number, across: string, thickness: string) =>
-      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Il contatto non accetta né elementi quadratici né gusci: infittisci la mesh attraverso la parete (pannello Mesh).`,
+      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici (pannello Mesh).`,
     es: (body: number, across: string, thickness: string) =>
-      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. El contacto no admite elementos cuadráticos ni láminas: refina la malla a través de la pared (panel Malla).`,
+      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos (panel Malla).`,
     pt: (body: number, across: string, thickness: string) =>
-      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. O contato não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`,
+      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha).`,
+  },
+  // The model refuses quadratic elements, so only a shell.
+  thinWallShell: {
+    en: (body: number, across: string, thickness: string) =>
+      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Set the body to Shell.`,
+    de: (body: number, across: string, thickness: string) =>
+      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Setzen Sie den Körper auf Schale.`,
+    fr: (body: number, across: string, thickness: string) =>
+      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Passez le corps en Coque.`,
+    it: (body: number, across: string, thickness: string) =>
+      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Imposta il corpo su Guscio.`,
+    es: (body: number, across: string, thickness: string) =>
+      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Cambia el cuerpo a Lámina.`,
+    pt: (body: number, across: string, thickness: string) =>
+      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Mude o corpo para Casca.`,
+  },
+  // The model refuses both, so the one remedy left is a finer mesh.
+  thinWallRefine: {
+    en: (body: number, across: string, thickness: string) =>
+      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. This model takes neither quadratic elements nor shells: refine the mesh across the wall (Mesh panel).`,
+    de: (body: number, across: string, thickness: string) =>
+      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Dieses Modell erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie das Netz über die Wand (Netz-Bereich).`,
+    fr: (body: number, across: string, thickness: string) =>
+      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Ce modèle n'accepte ni éléments quadratiques ni coques : affinez le maillage dans l'épaisseur de la paroi (panneau Maillage).`,
+    it: (body: number, across: string, thickness: string) =>
+      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Questo modello non accetta né elementi quadratici né gusci: infittisci la mesh attraverso la parete (pannello Mesh).`,
+    es: (body: number, across: string, thickness: string) =>
+      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Este modelo no admite elementos cuadráticos ni láminas: refina la malla a través de la pared (panel Malla).`,
+    pt: (body: number, across: string, thickness: string) =>
+      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Este modelo não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`,
   },
   // The check failing is a defect in KoFEM, not in the model, so the user is
   // told what to do without the check rather than why it failed.
@@ -666,26 +714,65 @@ export const refusalMessages = defineMessages({
     es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. Por seguridad, usa elementos cuadráticos (panel Malla) e informa de este problema.",
     pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. Por segurança, use elementos quadráticos (painel Malha) e comunique este problema.",
   },
-  thinWallCheckFailedContact: {
-    en: "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. Contact takes neither quadratic elements nor shells: to be safe, refine the mesh across thin walls (Mesh panel), and please report this problem.",
-    de: "Die Wanddicke konnte nicht geprüft werden, daher würde eine für lineare Elemente zu dünne Wand nicht gemeldet. Kontakt erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie zur Sicherheit das Netz über dünne Wände (Netz-Bereich) und melden Sie bitte dieses Problem.",
-    fr: "L'épaisseur des parois n'a pas pu être vérifiée : une paroi trop mince pour des éléments linéaires ne serait pas signalée. Le contact n'accepte ni éléments quadratiques ni coques : par sécurité, affinez le maillage dans l'épaisseur des parois minces (panneau Maillage) et signalez ce problème.",
-    it: "Non è stato possibile controllare lo spessore delle pareti, quindi una parete troppo sottile per elementi lineari non verrebbe segnalata. Il contatto non accetta né elementi quadratici né gusci: per sicurezza infittisci la mesh attraverso le pareti sottili (pannello Mesh) e segnala questo problema.",
-    es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. El contacto no admite elementos cuadráticos ni láminas: por seguridad, refina la malla a través de las paredes delgadas (panel Malla) e informa de este problema.",
-    pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. O contato não aceita elementos quadráticos nem cascas: por segurança, refine a malha através das paredes finas (painel Malha) e comunique este problema.",
+  // Quadratic elements are refused, so the safe choice is a finer mesh.
+  thinWallCheckFailedRefine: {
+    en: "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. This model takes no quadratic elements: to be safe, refine the mesh across thin walls (Mesh panel), and please report this problem.",
+    de: "Die Wanddicke konnte nicht geprüft werden, daher würde eine für lineare Elemente zu dünne Wand nicht gemeldet. Dieses Modell erlaubt keine quadratischen Elemente: Verfeinern Sie zur Sicherheit das Netz über dünne Wände (Netz-Bereich) und melden Sie bitte dieses Problem.",
+    fr: "L'épaisseur des parois n'a pas pu être vérifiée : une paroi trop mince pour des éléments linéaires ne serait pas signalée. Ce modèle n'accepte pas d'éléments quadratiques : par sécurité, affinez le maillage dans l'épaisseur des parois minces (panneau Maillage) et signalez ce problème.",
+    it: "Non è stato possibile controllare lo spessore delle pareti, quindi una parete troppo sottile per elementi lineari non verrebbe segnalata. Questo modello non accetta elementi quadratici: per sicurezza infittisci la mesh attraverso le pareti sottili (pannello Mesh) e segnala questo problema.",
+    es: "No se pudo comprobar el espesor de las paredes, así que una pared demasiado delgada para elementos lineales no se señalaría. Este modelo no admite elementos cuadráticos: por seguridad, refina la malla a través de las paredes delgadas (panel Malla) e informa de este problema.",
+    pt: "Não foi possível verificar a espessura das paredes, por isso uma parede demasiado fina para elementos lineares não seria assinalada. Este modelo não aceita elementos quadráticos: por segurança, refine a malha através das paredes finas (painel Malha) e comunique este problema.",
+  },
+  generalContactNotSolid: {
+    en: "Contact between all bodies is solved on all-solid models only, without shells, bodies solved as shells or couplings. Turn it off in the solver settings, or solve every body as a solid without couplings.",
+    de: "Kontakt zwischen allen Körpern wird nur in reinen Volumenmodellen ohne Schalen, als Schale gerechnete Körper oder Kopplungen gelöst. Schalten Sie ihn in den Solver-Einstellungen aus, oder rechnen Sie alle Körper als Volumen ohne Kopplungen.",
+    fr: "Le contact entre tous les corps n'est résolu que sur des modèles entièrement volumiques, sans coques, corps calculés en coque ni couplages. Désactivez-le dans les paramètres du solveur, ou calculez tous les corps en volume sans couplages.",
+    it: "Il contatto tra tutti i corpi si risolve solo su modelli interamente solidi, senza gusci, corpi calcolati come gusci o accoppiamenti. Disattivalo nelle impostazioni del solutore, oppure calcola tutti i corpi come solidi senza accoppiamenti.",
+    es: "El contacto entre todos los cuerpos solo se resuelve en modelos totalmente sólidos, sin láminas, cuerpos calculados como lámina ni acoplamientos. Desactívalo en los ajustes del solver, o calcula todos los cuerpos como sólidos sin acoplamientos.",
+    pt: "O contato entre todos os corpos só é resolvido em modelos totalmente sólidos, sem cascas, corpos calculados como casca ou acoplamentos. Desative-o nas configurações do solver, ou calcule todos os corpos como sólidos sem acoplamentos.",
+  },
+  generalContactOrder: {
+    en: (order: number) =>
+      `Contact between all bodies is solved with linear elements only, but element order ${order} is selected. Set Element order to Linear in the Mesh panel, or turn contact between all bodies off.`,
+    de: (order: number) =>
+      `Kontakt zwischen allen Körpern wird nur mit linearen Elementen gelöst, gewählt ist aber Elementordnung ${order}. Stellen Sie im Netz-Bereich die Elementordnung auf Linear, oder schalten Sie den Kontakt zwischen allen Körpern aus.`,
+    fr: (order: number) =>
+      `Le contact entre tous les corps se résout uniquement avec des éléments linéaires, mais l'ordre d'éléments ${order} est sélectionné. Réglez l'ordre des éléments sur Linéaire dans le panneau Maillage, ou désactivez le contact entre tous les corps.`,
+    it: (order: number) =>
+      `Il contatto tra tutti i corpi si risolve solo con elementi lineari, ma è selezionato l'ordine degli elementi ${order}. Imposta l'ordine degli elementi su Lineare nel pannello Mesh, oppure disattiva il contatto tra tutti i corpi.`,
+    es: (order: number) =>
+      `El contacto entre todos los cuerpos solo se resuelve con elementos lineales, pero está seleccionado el orden de elementos ${order}. Ajusta el orden de elementos a Lineal en el panel Malla, o desactiva el contacto entre todos los cuerpos.`,
+    pt: (order: number) =>
+      `O contato entre todos os corpos só é resolvido com elementos lineares, mas a ordem de elementos ${order} está selecionada. Defina a ordem de elementos como Linear no painel Malha, ou desative o contato entre todos os corpos.`,
+  },
+  largeDeformationGeneralContact: {
+    en: "Large deformation cannot be combined with contact between all bodies yet. Turn one of them off in the solver settings.",
+    de: "Große Verformungen lassen sich noch nicht mit Kontakt zwischen allen Körpern kombinieren. Schalten Sie eines davon in den Solver-Einstellungen aus.",
+    fr: "Les grandes déformations ne peuvent pas encore être combinées avec le contact entre tous les corps. Désactivez l'un des deux dans les paramètres du solveur.",
+    it: "Le grandi deformazioni non si possono ancora combinare con il contatto tra tutti i corpi. Disattiva uno dei due nelle impostazioni del solutore.",
+    es: "Las grandes deformaciones aún no se pueden combinar con el contacto entre todos los cuerpos. Desactiva uno de los dos en los ajustes del solver.",
+    pt: "Grandes deformações ainda não podem ser combinadas com o contato entre todos os corpos. Desative um deles nas configurações do solver.",
+  },
+  topOptGeneralContact: {
+    en: "Topology optimization does not support contact between all bodies. Turn it off in the solver settings to optimize.",
+    de: "Die Topologieoptimierung unterstützt keinen Kontakt zwischen allen Körpern. Schalten Sie ihn in den Solver-Einstellungen aus, um zu optimieren.",
+    fr: "L'optimisation topologique ne prend pas en charge le contact entre tous les corps. Désactivez-le dans les paramètres du solveur pour optimiser.",
+    it: "L'ottimizzazione topologica non supporta il contatto tra tutti i corpi. Disattivalo nelle impostazioni del solutore per ottimizzare.",
+    es: "La optimización topológica no admite el contacto entre todos los cuerpos. Desactívalo en los ajustes del solver para optimizar.",
+    pt: "A otimização topológica não suporta o contato entre todos os corpos. Desative-o nas configurações do solver para otimizar.",
   },
   planeConflict: {
     en: (feature: PlaneConflict) =>
-      `A 2D model is solved in its plane alone, so it cannot also have ${{ couplings: "couplings", ties: "ties", contacts: "contacts", temperature: "a temperature change", largeDeformation: "large deformation" }[feature]}. Remove them to solve it in 2D.`,
+      `A 2D model is solved in its plane alone, so it cannot also have ${{ couplings: "couplings", ties: "ties", contacts: "contacts", generalContact: "contact between all bodies", temperature: "a temperature change", largeDeformation: "large deformation" }[feature]}. Remove them to solve it in 2D.`,
     de: (feature: PlaneConflict) =>
-      `Ein 2D-Modell wird allein in seiner Ebene gelöst und kann daher nicht zusätzlich ${{ couplings: "Kopplungen", ties: "Verbindungen", contacts: "Kontakte", temperature: "eine Temperaturänderung", largeDeformation: "große Verformungen" }[feature]} haben. Entfernen Sie diese, um es in 2D zu lösen.`,
+      `Ein 2D-Modell wird allein in seiner Ebene gelöst und kann daher nicht zusätzlich ${{ couplings: "Kopplungen", ties: "Verbindungen", contacts: "Kontakte", generalContact: "Kontakt zwischen allen Körpern", temperature: "eine Temperaturänderung", largeDeformation: "große Verformungen" }[feature]} haben. Entfernen Sie diese, um es in 2D zu lösen.`,
     fr: (feature: PlaneConflict) =>
-      `Un modèle 2D est résolu seul dans son plan, il ne peut donc pas avoir aussi ${{ couplings: "des couplages", ties: "des liaisons", contacts: "des contacts", temperature: "une variation de température", largeDeformation: "de grandes déformations" }[feature]}. Supprimez-les pour le résoudre en 2D.`,
+      `Un modèle 2D est résolu seul dans son plan, il ne peut donc pas avoir aussi ${{ couplings: "des couplages", ties: "des liaisons", contacts: "des contacts", generalContact: "le contact entre tous les corps", temperature: "une variation de température", largeDeformation: "de grandes déformations" }[feature]}. Supprimez-les pour le résoudre en 2D.`,
     it: (feature: PlaneConflict) =>
-      `Un modello 2D è risolto solo nel suo piano, quindi non può avere anche ${{ couplings: "accoppiamenti", ties: "vincoli tie", contacts: "contatti", temperature: "una variazione di temperatura", largeDeformation: "grandi deformazioni" }[feature]}. Rimuovili per risolverlo in 2D.`,
+      `Un modello 2D è risolto solo nel suo piano, quindi non può avere anche ${{ couplings: "accoppiamenti", ties: "vincoli tie", contacts: "contatti", generalContact: "il contatto tra tutti i corpi", temperature: "una variazione di temperatura", largeDeformation: "grandi deformazioni" }[feature]}. Rimuovili per risolverlo in 2D.`,
     es: (feature: PlaneConflict) =>
-      `Un modelo 2D se resuelve solo en su plano, así que no puede tener también ${{ couplings: "acoplamientos", ties: "uniones", contacts: "contactos", temperature: "un cambio de temperatura", largeDeformation: "grandes deformaciones" }[feature]}. Elimínalos para resolverlo en 2D.`,
+      `Un modelo 2D se resuelve solo en su plano, así que no puede tener también ${{ couplings: "acoplamientos", ties: "uniones", contacts: "contactos", generalContact: "contacto entre todos los cuerpos", temperature: "un cambio de temperatura", largeDeformation: "grandes deformaciones" }[feature]}. Elimínalos para resolverlo en 2D.`,
     pt: (feature: PlaneConflict) =>
-      `Um modelo 2D é resolvido apenas no seu plano, por isso não pode ter também ${{ couplings: "acoplamentos", ties: "ligações", contacts: "contatos", temperature: "uma variação de temperatura", largeDeformation: "grandes deformações" }[feature]}. Remova-os para resolvê-lo em 2D.`,
+      `Um modelo 2D é resolvido apenas no seu plano, por isso não pode ter também ${{ couplings: "acoplamentos", ties: "ligações", contacts: "contatos", generalContact: "contato entre todos os corpos", temperature: "uma variação de temperatura", largeDeformation: "grandes deformações" }[feature]}. Remova-os para resolvê-lo em 2D.`,
   },
 });

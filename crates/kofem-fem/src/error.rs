@@ -99,8 +99,28 @@ pub enum FemError {
         relative_residual: f64,
         target: f64,
     },
-    #[error("CG settings are invalid: {reason}")]
+    #[error("solver settings are invalid: {reason}")]
     InvalidSettings { reason: &'static str },
+    #[error(
+        "GMRES did not converge: relative residual {relative_residual:e} after {iterations} \
+         iterations (target {target:e})"
+    )]
+    GmresNotConverged {
+        iterations: usize,
+        relative_residual: f64,
+        target: f64,
+    },
+    #[error(
+        "GMRES broke down after {iterations} iterations: the system is singular — the model is \
+         probably not fully held"
+    )]
+    GmresSingular { iterations: usize },
+    #[error("matrix entry ({row}, {column}) lies outside the {count} × {count} matrix")]
+    MatrixEntry {
+        row: usize,
+        column: usize,
+        count: usize,
+    },
     #[error(
         "surface load {load}: {unmatched} of the {selected} selected face(s) are not on the \
          mesh boundary, so they would carry no load and the rest would carry it all — a \
@@ -224,6 +244,8 @@ pub enum FemError {
          homogeneous stress would be wrong"
     )]
     LaminateStress { triangle: usize },
+    #[error("the laminate facets hold {count} plies in all; ply results index them as u32")]
+    PlyCount { count: usize },
     #[error(
         "triangle {triangle} uses material {material}, but only {count} materials are defined"
     )]
@@ -318,6 +340,17 @@ pub enum FemError {
     #[error("contact: {reason}")]
     Contact { reason: String },
     #[error(
+        "general contact: after {rounds} round(s) of adding contact where the deformed surfaces \
+         pass through each other, node {node} still passes {depth:e} through a surface — the \
+         gap closes by more than small sliding follows; refine the mesh there, or pick the \
+         contact"
+    )]
+    ContactPenetration {
+        rounds: usize,
+        node: usize,
+        depth: f64,
+    },
+    #[error(
         "contact: the body with node {node} is held only by contact, and its load would {motion} \
          where no contact or support holds it — add a support"
     )]
@@ -387,6 +420,21 @@ pub enum SectionError {
          {value}; the shell membrane needs it in (-1, 0.5), as for an isotropic material"
     )]
     QuasiIsotropicPoisson { laminate: usize, value: f64 },
+    #[error("lamina {lamina}: {strength} must be positive and finite, got {value}")]
+    LaminaStrength {
+        lamina: usize,
+        strength: &'static str,
+        value: f64,
+    },
+    #[error(
+        "lamina {lamina} (ply {ply} of triangle {triangle}) has no strengths: failure indices \
+         need Xt, Xc, Yt, Yc and S"
+    )]
+    MissingStrengths {
+        lamina: usize,
+        triangle: usize,
+        ply: usize,
+    },
     #[error("laminate {laminate} has no plies")]
     EmptyLaminate { laminate: usize },
     #[error("laminate {laminate}, ply {ply}: thickness must be positive and finite, got {value}")]

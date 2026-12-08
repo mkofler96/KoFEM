@@ -214,6 +214,8 @@ fn element_faces_on(
         points: ids.iter().map(|&id| vertices[id as usize]).collect(),
         nodes: ids.iter().map(|&id| id as usize).collect(),
         element_centroid: centroid(element),
+        second_order: Vec::new(),
+        second_order_points: Vec::new(),
     };
     let mut faces = Vec::new();
     for tet in tets.chunks(4) {

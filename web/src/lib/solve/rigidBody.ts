@@ -50,7 +50,7 @@ import {
   referencePointIds,
   type CouplingDefinition,
 } from "../coupling.js";
-import type { ContactDefinition } from "../contact.js";
+import type { ContactDefinition, GeneralContactSetting } from "../contact.js";
 import { buildVertexIndexer } from "../solveMeshPacking.js";
 import { release } from "./rustFailure.js";
 import { tr } from "../../i18n/useLocale.js";
@@ -213,12 +213,16 @@ function supportDof(constraint: Constraint, vertex: number): number {
 // The rigid-body input of a store model: its elements, the supports, a link
 // per tie (each node of one side moves with the other side) and per coupling
 // (the coupled nodes move with the reference point on its DOFs), and per
-// contact the surfaces holding each other along their normal.
+// contact the surfaces holding each other along their normal. Contact between
+// all bodies (KOF-502) may hold any solid body wherever it meets another, so
+// it puts every solid node on a contact: as for a picked contact, the contact
+// solve holds such a body or refuses it by name.
 export function modelRigidBodyInput(
   model: Pick<VolumeSolveModel, "nodes" | "elements" | "constraints"> & {
     tieGroups?: TieDefinition[];
     couplings?: CouplingDefinition[];
     contacts?: ContactDefinition[];
+    generalContact?: GeneralContactSetting | null;
   },
 ): RigidBodyInput {
   const { nodes, elements, constraints } = model;
@@ -264,6 +268,14 @@ export function modelRigidBodyInput(
       ),
     ];
     input.contact(side(contact.facesA), side(contact.facesB));
+  }
+  if (model.generalContact) {
+    const solid = new Set<number>();
+    for (const element of elements)
+      if (element.type !== "CTRIA3")
+        for (const id of element.nodeIds)
+          solid.add(vid(id, `Element ${element.id}`));
+    input.contact([...solid], []);
   }
   const fixed = constraints.map((constraint) =>
     supportDof(constraint, vid(constraint.nodeId, "Support")),
@@ -529,17 +541,33 @@ function bodyNumber(properties: Property[], propertyId: number): number {
   return property.body ?? property.id;
 }
 
+// The body number of the body node `nodeId` belongs to, as the user calls it.
+export function bodyOfNode(
+  nodeId: number,
+  elements: readonly Pick<Element, "nodeIds" | "propertyId">[],
+  properties: Property[],
+): number {
+  const element = elements.find((candidate) =>
+    candidate.nodeIds.includes(nodeId),
+  );
+  if (!element)
+    throw new Error(
+      `Node ${nodeId} is in no element — the model is inconsistent`,
+    );
+  return bodyNumber(properties, element.propertyId);
+}
+
 const AXIS_NAMES = ["X", "Y", "Z"];
 
-// "X" for a coordinate axis (the check reports those exactly), the rounded
-// components otherwise.
+// "X" where the components, at the two decimals a message prints, are a
+// coordinate axis (KOF-593); the rounded components otherwise.
 function directionName(direction: Vec3): string {
-  const axis = direction.findIndex((component) => component === 1);
-  if (axis >= 0 && direction.every((c, k) => k === axis || c === 0))
-    return AXIS_NAMES[axis];
   const rounded = direction.map(
     (component) => Number(component.toFixed(2)) + 0,
   );
+  const axis = rounded.findIndex((component) => component === 1);
+  if (axis >= 0 && rounded.every((c, k) => k === axis || c === 0))
+    return AXIS_NAMES[axis];
   return `(${rounded.join(", ")})`;
 }
 

@@ -82,6 +82,10 @@ import {
   weldTies,
 } from "../../../web/src/lib/solve/solid.ts";
 import { constraintTieCount } from "../../../web/src/lib/tie.ts";
+import {
+  modelRigidBodyInput,
+  unheldBodiesMessage,
+} from "../../../web/src/lib/solve/rigidBody.ts";
 import { tieWeighting } from "../../../web/src/lib/solve/tieMortar.ts";
 import {
   DEFAULT_AVERAGING,
@@ -106,7 +110,7 @@ import {
 } from "../../../web/src/lib/beamBodies.ts";
 import { beamSurfaces } from "../../../web/src/lib/beamSurface.ts";
 import { detectInterfaces } from "../../../web/src/lib/interfaces.ts";
-import { MIXED_MODEL_ORDER } from "../../../web/src/lib/solve/refusals.ts";
+import { beamOrderRefusal } from "../../../web/src/lib/solve/refusals.ts";
 import {
   propertiesAfterEdit,
   solidMaxSizes,
@@ -276,11 +280,12 @@ export async function buildFromRecipe(
       `${where}: a shell facet, and a tetrahedron coupled to one, is linear whatever element order the mesh panel shows — give a recipe with a Shell body mesh.order 1`,
     );
 
-  // The app joins beams to linear tetrahedra only (route.ts routeBeams).
-  if (hasBeamBodies(recipe) && recipe.mesh.order !== MIXED_MODEL_ORDER)
-    throw new Error(
-      `${where}: the app solves beams with tetrahedra of order ${MIXED_MODEL_ORDER} only — give a recipe with a Beam region mesh.order ${MIXED_MODEL_ORDER}`,
-    );
+  // The app joins beams to linear or quadratic tetrahedra (route.ts
+  // routeBeams).
+  const beamOrder = hasBeamBodies(recipe)
+    ? beamOrderRefusal(recipe.mesh.order)
+    : null;
+  if (beamOrder !== null) throw new Error(`${where}: ${beamOrder}`);
 
   // ── Import ──────────────────────────────────────────────────────────────────
   const stepText = recipe.step();
@@ -621,6 +626,22 @@ export async function buildFromRecipe(
     };
   });
 
+  // Contacts as the Contact panel makes them (contactSlice
+  // createContactGroup): the two picked surfaces as face entries, numbered on
+  // their own.
+  const contactGroups = (recipe.contacts ?? []).map((c, i) => ({
+    id: i + 1,
+    name: c.name,
+    facesA: entries(
+      resolve(c.facesA, `${where}.contacts[${i}].facesA`),
+      `${where}.contacts[${i}].facesA`,
+    ),
+    facesB: entries(
+      resolve(c.facesB, `${where}.contacts[${i}].facesB`),
+      `${where}.contacts[${i}].facesB`,
+    ),
+  }));
+
   const elementOrder = recipe.mesh.order;
   const payload = {
     kind: "volume",
@@ -638,6 +659,7 @@ export async function buildFromRecipe(
       : null,
     tieGroups,
     couplings: [],
+    contacts: contactGroups,
     elementOrder,
     // Unchosen, as the app holds it until the user picks a solver: the solve
     // takes the first method the model runs (solverChoice).
@@ -673,6 +695,7 @@ export async function buildFromRecipe(
     bcGroups,
     loadGroups,
     tieGroups,
+    contactGroups,
     temperature: payload.temperature,
     nextFaceEntryId,
   });
@@ -710,7 +733,7 @@ export async function buildFromRecipe(
         bcGroups,
         loadGroups,
         couplingGroups: [],
-        contactGroups: [],
+        contactGroups,
         surfaceTriangles,
         surfaceFaceIds,
         largeDeformation: false,
@@ -739,6 +762,16 @@ export async function buildFromRecipe(
     throw new Error(
       `${where}: the solve returned ${result.displacements.length / 3} displacements for ${nNodes} nodes`,
     );
+
+  const solvedModel = {
+    ...model(),
+    result,
+    solvePayload: solved,
+    solveSeconds,
+    beams: solvedBeams({ nodes, elements, properties, materials, result }),
+  };
+  if (recipe.readout === undefined)
+    return { ...solvedModel, handCheck: null, probe: null, fe: null };
 
   // ── Read-out ────────────────────────────────────────────────────────────────
   const ro = recipe.readout;
@@ -783,16 +816,7 @@ export async function buildFromRecipe(
     },
   };
 
-  return {
-    ...model(),
-    handCheck,
-    result,
-    solvePayload: solved,
-    probe,
-    fe,
-    solveSeconds,
-    beams: solvedBeams({ nodes, elements, properties, materials, result }),
-  };
+  return { ...solvedModel, handCheck, probe, fe };
 }
 
 // Each Beam region of a solved build (KOF-553): its section as the solve
@@ -1172,6 +1196,8 @@ async function optimizeLikeTheApp(where, payload, optimize) {
     surfaceLoads: payload.surfaceLoads,
     tieGroups: payload.tieGroups,
     couplings: payload.couplings,
+    // As useTopOpt sends them, so routeTopOpt refuses a model with contacts.
+    contacts: payload.contacts,
     settings,
   };
   const domain = routeTopOpt(topOptPayload);
@@ -1217,8 +1243,16 @@ async function solveSolid(payload, where) {
     throw new Error(
       `${where}: the app would not use AMG for this model (${reason})`,
     );
-  const log = () => {};
   const fem = await rustFem();
+  // The worker's handleVolumeSolve refuses a body its supports (and
+  // contacts) leave free to slide or spin before the solve.
+  const unheld = unheldBodiesMessage(
+    fem,
+    modelRigidBodyInput(payload),
+    properties,
+  );
+  if (unheld !== null) throw new Error(unheld);
+  const log = () => {};
   const tied = weldTies(
     nodes,
     elements,
@@ -1251,6 +1285,8 @@ async function solveSolid(payload, where) {
     displacements: expandTiedDisplacements(nodes, tied, solved.displacements),
     vonMises: solved.vonMises,
     stress: solved.stress,
+    reactions: solved.reactions,
+    contact: solved.contact,
   };
 }
 

@@ -6,9 +6,11 @@
 //! in steps, one active-set iteration at a time.
 
 use kofem_fem::contact::{ContactCg, ContactState, UnheldMotion};
+use kofem_fem::general_contact::{GeneralContact, GeneralReport, DEFAULT_ROUNDS};
 use kofem_fem::index_as_u32;
 use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonStatus};
 use kofem_fem::FemError;
+use kofem_fem::TetMesh;
 use wasm_bindgen::prelude::*;
 
 use crate::{to_js, ElasticSolution};
@@ -43,6 +45,34 @@ impl ContactPairs {
     }
 }
 
+/// Contact between all bodies for `ElasticModel.startContactSolve`: faces
+/// within `limit` (a length) of each other are paired before the solve; by
+/// default 1 % of the model's bounding box diagonal.
+#[wasm_bindgen]
+pub struct GeneralContactOptions {
+    limit: Option<f64>,
+}
+
+#[wasm_bindgen]
+impl GeneralContactOptions {
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new(limit: Option<f64>) -> GeneralContactOptions {
+        GeneralContactOptions { limit }
+    }
+}
+
+impl GeneralContactOptions {
+    /// The settings on `mesh`.
+    pub(crate) fn settings(&self, mesh: &TetMesh) -> Result<GeneralContact, FemError> {
+        let limit = match self.limit {
+            Some(limit) => limit,
+            None => GeneralContact::default_limit(mesh),
+        };
+        GeneralContact::new(limit, DEFAULT_ROUNDS)
+    }
+}
+
 /// A contact solve in progress (from `ElasticModel.startContactSolve`).
 #[wasm_bindgen]
 pub struct ContactRun {
@@ -52,6 +82,8 @@ pub struct ContactRun {
     pub(crate) unheld: Option<(usize, UnheldMotion)>,
     pub(crate) status: NewtonStatus,
     pub(crate) preconditioner: String,
+    /// The mesh's vertices: the nodes the app has, numbered first.
+    pub(crate) vertex_count: usize,
 }
 
 #[wasm_bindgen]
@@ -136,7 +168,8 @@ impl ContactRun {
         }
     }
 
-    /// Closed (touching) slave nodes in the current active set.
+    /// Closed (touching) contact conditions in the current active set: one
+    /// per slave node, or one per contact on an edge two contacts share.
     #[wasm_bindgen(getter, js_name = closedNodes)]
     #[must_use]
     pub fn closed_nodes(&self) -> usize {
@@ -145,7 +178,8 @@ impl ContactRun {
         })
     }
 
-    /// Slave nodes under a contact condition.
+    /// Contact conditions: one per slave node, or one per contact on an edge
+    /// two contacts share.
     #[wasm_bindgen(getter, js_name = slaveNodes)]
     #[must_use]
     pub fn slave_nodes(&self) -> usize {
@@ -153,6 +187,17 @@ impl ContactRun {
             .solver()
             .state()
             .map_or(0, |state| state.nodes.len())
+    }
+
+    /// Rounds general contact has added contact after a solve so far;
+    /// undefined without general contact.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn rounds(&self) -> Option<usize> {
+        self.run
+            .solver()
+            .general_report()
+            .map(|report| report.rounds)
     }
 
     /// The preconditioner, in words for the solve log.
@@ -172,6 +217,14 @@ impl ContactRun {
             .solver()
             .state()
             .ok_or_else(|| JsError::new("contact: the solve has not started"))?;
+        let general = self
+            .run
+            .solver()
+            .general_report()
+            .map(|report| GeneralContactReport {
+                report: report.clone(),
+                touching_interfaces: state.touching_interfaces(),
+            });
         let solution = self.run.into_solution().map_err(|error| to_js(&error))?;
         let iterations = solution
             .increments
@@ -184,6 +237,7 @@ impl ContactRun {
             .map(|increment| increment.cg_iterations)
             .sum();
         Ok(ContactSolution {
+            general,
             elastic: ElasticSolution {
                 full_dofs: solution.displacements.clone(),
                 displacements: solution.displacements,
@@ -196,17 +250,56 @@ impl ContactRun {
             },
             state,
             iterations,
+            vertex_count: self.vertex_count,
         })
     }
 }
 
 /// A converged contact solve: the displacements, and the pressure and gap of
+/// every slave vertex. On second-order elements the edge, face and centre
+/// nodes carry conditions too (`kofem_fem::mortar`); the app has no node
+/// for them, so the per-node data are the vertices', while `force` sums
 /// every slave node.
 #[wasm_bindgen]
 pub struct ContactSolution {
     elastic: ElasticSolution,
     state: ContactState,
     iterations: usize,
+    vertex_count: usize,
+    general: Option<GeneralContactReport>,
+}
+
+impl ContactSolution {
+    /// `values`, one per slave node of the state, at the slave vertices.
+    fn at_vertices<T: Copy>(&self, values: &[T]) -> Vec<T> {
+        self.state
+            .nodes
+            .iter()
+            .zip(values)
+            .filter(|&(&node, _)| node < self.vertex_count)
+            .map(|(_, &value)| value)
+            .collect()
+    }
+}
+
+impl ContactSolution {
+    /// The solution `elastic` with its contact `state` over picked contacts
+    /// only, reached in `iterations` Newton (active-set) iterations, on a
+    /// mesh of `vertex_count` vertices.
+    pub(crate) fn new(
+        elastic: ElasticSolution,
+        state: ContactState,
+        iterations: usize,
+        vertex_count: usize,
+    ) -> Self {
+        Self {
+            elastic,
+            state,
+            iterations,
+            vertex_count,
+            general: None,
+        }
+    }
 }
 
 #[wasm_bindgen]
@@ -220,7 +313,8 @@ impl ContactSolution {
         self.elastic.clone()
     }
 
-    /// Active-set iterations until the set stopped changing.
+    /// Active-set iterations until the set stopped changing; under large
+    /// deformation, the Newton iterations of every increment.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn iterations(&self) -> usize {
@@ -231,10 +325,9 @@ impl ContactSolution {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn nodes(&self) -> Vec<u32> {
-        self.state
-            .nodes
-            .iter()
-            .map(|&node| index_as_u32(node))
+        self.at_vertices(&self.state.nodes)
+            .into_iter()
+            .map(index_as_u32)
             .collect()
     }
 
@@ -242,24 +335,23 @@ impl ContactSolution {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn pressure(&self) -> Vec<f64> {
-        self.state.pressure.clone()
+        self.at_vertices(&self.state.pressure)
     }
 
     /// Gap per slave vertex along its normal (≥ 0 apart).
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn gap(&self) -> Vec<f64> {
-        self.state.gap.clone()
+        self.at_vertices(&self.state.gap)
     }
 
     /// 1 where a slave vertex is closed (touching), 0 where open.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn closed(&self) -> Vec<u8> {
-        self.state
-            .closed
-            .iter()
-            .map(|&closed| u8::from(closed))
+        self.at_vertices(&self.state.closed)
+            .into_iter()
+            .map(u8::from)
             .collect()
     }
 
@@ -267,10 +359,22 @@ impl ContactSolution {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn area(&self) -> Vec<f64> {
-        self.state.area.clone()
+        self.at_vertices(&self.state.area)
     }
 
-    /// The total normal force the contact carries.
+    /// The contact pair each slave vertex's condition belongs to, as an
+    /// index into the pairs given; from their count on, pairs the contacts
+    /// grew into.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn pairs(&self) -> Vec<u32> {
+        self.at_vertices(&self.state.pairs)
+            .into_iter()
+            .map(index_as_u32)
+            .collect()
+    }
+
+    /// The total normal force the contact carries, over every slave node.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn force(&self) -> f64 {
@@ -306,5 +410,133 @@ impl ContactSolution {
     #[must_use]
     pub fn tied_nodes(&self) -> usize {
         self.state.ties.tied_nodes
+    }
+
+    /// What contact between all bodies found; undefined without it.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn general(&self) -> Option<GeneralContactReport> {
+        self.general.clone()
+    }
+}
+
+/// What contact between all bodies found in a converged solve.
+#[wasm_bindgen]
+#[derive(Clone)]
+pub struct GeneralContactReport {
+    report: GeneralReport,
+    touching_interfaces: usize,
+}
+
+#[wasm_bindgen]
+impl GeneralContactReport {
+    /// The candidate limit the search used (a length).
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn limit(&self) -> f64 {
+        self.report.limit
+    }
+
+    /// The interfaces of the solve, picked and found, and how many touch.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn interfaces(&self) -> usize {
+        self.report.interfaces
+    }
+
+    #[wasm_bindgen(getter, js_name = touchingInterfaces)]
+    #[must_use]
+    pub fn touching_interfaces(&self) -> usize {
+        self.touching_interfaces
+    }
+
+    /// The candidate face pairs found, and those left out because they would
+    /// have put a face on both sides of an interface.
+    #[wasm_bindgen(getter, js_name = candidatePairs)]
+    #[must_use]
+    pub fn candidate_pairs(&self) -> usize {
+        self.report.pairs
+    }
+
+    #[wasm_bindgen(getter, js_name = leftOut)]
+    #[must_use]
+    pub fn left_out(&self) -> usize {
+        self.report.left_out
+    }
+
+    /// Rounds that added contact where the deformed surfaces passed through
+    /// each other.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn rounds(&self) -> usize {
+        self.report.rounds
+    }
+
+    /// Bodies that overlap before loading: per pair of bodies, a vertex of
+    /// each (2 per overlap).
+    #[wasm_bindgen(getter, js_name = overlapVertices)]
+    #[must_use]
+    pub fn overlap_vertices(&self) -> Vec<u32> {
+        self.report
+            .overlaps
+            .iter()
+            .flat_map(|overlap| overlap.nodes.map(index_as_u32))
+            .collect()
+    }
+
+    /// The largest overlap of each pair of bodies.
+    #[wasm_bindgen(getter, js_name = overlapDepths)]
+    #[must_use]
+    pub fn overlap_depths(&self) -> Vec<f64> {
+        self.report
+            .overlaps
+            .iter()
+            .map(|overlap| overlap.depth)
+            .collect()
+    }
+
+    /// Gaps narrower than their elements, one per interface: a slave vertex
+    /// at the narrowest.
+    #[wasm_bindgen(getter, js_name = narrowGapVertices)]
+    #[must_use]
+    pub fn narrow_gap_vertices(&self) -> Vec<u32> {
+        self.report
+            .narrow_gaps
+            .iter()
+            .map(|gap| index_as_u32(gap.node))
+            .collect()
+    }
+
+    /// The middle of each narrow gap, 3 per gap.
+    #[wasm_bindgen(getter, js_name = narrowGapPoints)]
+    #[must_use]
+    pub fn narrow_gap_points(&self) -> Vec<f64> {
+        self.report
+            .narrow_gaps
+            .iter()
+            .flat_map(|gap| gap.point)
+            .collect()
+    }
+
+    /// Each narrow gap's width.
+    #[wasm_bindgen(getter, js_name = narrowGapWidths)]
+    #[must_use]
+    pub fn narrow_gap_widths(&self) -> Vec<f64> {
+        self.report
+            .narrow_gaps
+            .iter()
+            .map(|gap| gap.width)
+            .collect()
+    }
+
+    /// The size of the elements around each narrow gap.
+    #[wasm_bindgen(getter, js_name = narrowGapElementSizes)]
+    #[must_use]
+    pub fn narrow_gap_element_sizes(&self) -> Vec<f64> {
+        self.report
+            .narrow_gaps
+            .iter()
+            .map(|gap| gap.element_size)
+            .collect()
     }
 }

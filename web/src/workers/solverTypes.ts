@@ -11,7 +11,10 @@ import type {
 } from "../wasm/pkg/kofem_wasm.js";
 import type { TopOptSettings } from "../lib/solve/contracts.js";
 import type { TieDefinition } from "../lib/tie.js";
-import type { ContactDefinition } from "../lib/contact.js";
+import type {
+  ContactDefinition,
+  GeneralContactSetting,
+} from "../lib/contact.js";
 import type { CouplingDefinition } from "../lib/coupling.js";
 import type { Preconditioner } from "../lib/solve/amg.js";
 import type { MaterialLaw } from "../lib/materialLaw.js";
@@ -257,6 +260,8 @@ export interface VolumeModelData extends ModelBase {
   // all-solid path with linear elements only (routeSolve refuses the rest).
   // Absent/empty = no contact.
   contacts?: ContactDefinition[];
+  // Absent or null: off.
+  generalContact?: GeneralContactSetting | null;
   // Large deformation; absent or null: the linear solve. Only the solid path
   // solves it (routeSolve refuses the rest).
   largeDeformation?: LargeDeformation | null;
@@ -281,6 +286,7 @@ export interface PlaneSolveModel extends ModelBase {
   tieGroups?: TieDefinition[];
   couplings?: CouplingDefinition[];
   contacts?: ContactDefinition[];
+  generalContact?: GeneralContactSetting | null;
   largeDeformation?: LargeDeformation | null;
 }
 
@@ -321,8 +327,9 @@ export interface TopOptPayload {
   surfaceLoads?: SurfaceLoad[];
   tieGroups?: TieDefinition[];
   couplings?: CouplingDefinition[];
-  // Contacts; the optimizer refuses them.
+  // Contacts; the optimizer refuses them, and contact between all bodies.
   contacts?: ContactDefinition[];
+  generalContact?: GeneralContactSetting | null;
   // A temperature change; the optimizer refuses one.
   temperature?: TemperatureLoad | null;
   // Large deformation; the optimizer, which is linear, refuses it.

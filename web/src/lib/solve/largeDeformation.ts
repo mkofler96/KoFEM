@@ -3,13 +3,15 @@
 
 // Large deformation (KOF-486): the solid solve in a total-Lagrangian
 // formulation, each material under its own law (KOF-503,
-// crates/kofem-fem/src/hyperelastic), the loads applied over load
-// increments, each solved by Newton's method in the Rust module
+// crates/kofem-fem/src/hyperelastic), with or without frictionless contact
+// (KOF-487, crates/kofem-fem/src/finite_contact.rs), the loads applied over
+// load increments, each solved by Newton's method in the Rust module
 // (crates/kofem-wasm LargeDeformationRun). This drives the run
 // to convergence, logging each Newton iteration as it finishes and handing
 // control back to the worker's event loop now and then.
 
 import type {
+  ContactPairs,
   ElasticModel,
   LargeDeformationSolution,
   SolveOptions,
@@ -62,10 +64,10 @@ const CG_STEP = 50;
 const YIELD_AFTER_MS = 200;
 
 // Solve `elastic` with large deformation over `increments` load increments,
-// each material under the law set on `elastic`;
-// `options` sets each correction's tolerance, preconditioner and CG budget,
-// and the tolerance of the out-of-balance force. The caller frees the
-// solution.
+// each material under the law set on `elastic`, with contact over `pairs`
+// (null for none); `options` sets each correction's tolerance,
+// preconditioner and iteration budget (CG, or GMRES with contact), and the
+// tolerance of the out-of-balance force. The caller frees the solution.
 export async function runLargeDeformationSolve(
   elastic: ElasticModel,
   fixedDofs: Uint32Array,
@@ -73,16 +75,28 @@ export async function runLargeDeformationSolve(
   forces: Float64Array,
   options: SolveOptions,
   increments: number,
+  pairs: ContactPairs | null,
   log: (line: string) => void,
 ): Promise<LargeDeformationSolution> {
-  const run = elastic.startLargeDeformationSolve(
-    fixedDofs,
-    fixedValues,
-    forces,
-    options,
-    increments,
-    NEWTON_ITERATION_LIMIT,
-  );
+  const run =
+    pairs === null
+      ? elastic.startLargeDeformationSolve(
+          fixedDofs,
+          fixedValues,
+          forces,
+          options,
+          increments,
+          NEWTON_ITERATION_LIMIT,
+        )
+      : elastic.startLargeDeformationContactSolve(
+          pairs,
+          fixedDofs,
+          fixedValues,
+          forces,
+          options,
+          increments,
+          NEWTON_ITERATION_LIMIT,
+        );
   let finished = false;
   try {
     let lastYield = performance.now();
@@ -92,10 +106,15 @@ export async function runLargeDeformationSolve(
         finished = true;
         return run.finish();
       }
-      if (run.iterated)
+      if (run.iterated) {
+        const touching =
+          pairs === null
+            ? ""
+            : `, ${run.closedNodes} of ${run.slaveNodes} slave nodes touching`;
         log(
-          `Increment ${run.increment}/${run.increments} (load factor ${(run.increment / run.increments).toFixed(3)}), Newton iteration ${run.iteration}: residual ${run.relativeResidual.toExponential(2)}`,
+          `Increment ${run.increment}/${run.increments} (load factor ${(run.increment / run.increments).toFixed(3)}), Newton iteration ${run.iteration}: residual ${run.relativeResidual.toExponential(2)}${touching}`,
         );
+      }
       if (performance.now() - lastYield >= YIELD_AFTER_MS) {
         await new Promise((resolve) => setTimeout(resolve, 0));
         lastYield = performance.now();

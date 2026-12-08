@@ -57,6 +57,8 @@ fn grid(cells: [usize; 2], size: f64, height: f64, first: usize, below: bool) ->
                         .collect(),
                     points,
                     element_centroid: centroid,
+                    second_order: Vec::new(),
+                    second_order_points: Vec::new(),
                 }
             };
             if (i + j) % 2 == 0 {
@@ -152,6 +154,8 @@ fn a_nodal_normal_averages_the_faces_around_the_node() {
             nodes: nodes.to_vec(),
             points,
             element_centroid: [side * 0.5 * cos, 0.5, -1.0],
+            second_order: Vec::new(),
+            second_order_points: Vec::new(),
         }
     };
     let slave = vec![roof(1.0, [0, 1, 2, 3]), roof(-1.0, [0, 4, 5, 3])];

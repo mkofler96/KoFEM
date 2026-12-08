@@ -4,7 +4,7 @@
 // KOF-312: a thin-walled tube meshed with linear elements gets the thin-wall
 // pre-flight warning. A tube has no opposite planar faces, so only the
 // curved-wall pass finds it. Shell collapses curved walls too (KOF-448), so
-// the advice offers it as for a flat wall.
+// the advice offers it as for a flat wall, unless the model refuses a shell.
 
 import { test, expect } from "./coverage";
 import { annulusStep } from "../../examples/gallery/step-prism.mjs";
@@ -41,6 +41,59 @@ test("a thin tube with linear elements gets the thin-wall warning, with the Shel
   await expect(warning).toContainText(
     "Use quadratic elements (Mesh panel) or set the body to Shell.",
   );
+});
+
+// KOF-505: a model with contact solves with quadratic elements but not with
+// a shell, so its thin-wall warning advises quadratic elements alone.
+test("with a contact, the thin-wall warning advises quadratic elements, not Shell @pipeline", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  await startEmptyAnalysis(page);
+  await page.locator('input[type="file"][accept=".stp,.step"]').setInputFiles({
+    name: "thin-tube.step",
+    mimeType: "application/octet-stream",
+    buffer: TUBE,
+  });
+  await page.getByRole("button", { name: /Generate mesh/ }).click();
+  await expect(page.getByTestId("mesh-summary")).toBeVisible();
+  // A contact between the bore and the outside, as the picked faces store it.
+  await page.evaluate(() => {
+    const store = (
+      window as Window & {
+        __kofemStore?: {
+          getState(): { nodes: { id: number; x: number; y: number }[] };
+          setState(patch: object): void;
+        };
+      }
+    ).__kofemStore;
+    if (!store) throw new Error("the model store is not exposed");
+    const at = (radius: number) =>
+      store
+        .getState()
+        .nodes.filter(
+          (node) => Math.abs(Math.hypot(node.x, node.y) - radius) < 1e-6,
+        )
+        .map((node) => node.id);
+    store.setState({
+      contactGroups: [
+        {
+          id: 1,
+          name: "Contact 1",
+          facesA: [{ id: 1, label: "Bore", nodeIds: at(20) }],
+          facesB: [{ id: 2, label: "Outside", nodeIds: at(22) }],
+        },
+      ],
+    });
+  });
+
+  await openTree(page, "static");
+  const warning = page
+    .getByTestId("check-fail")
+    .filter({ hasText: "Thin wall on body 1" });
+  await expect(warning).toHaveCount(1);
+  await expect(warning).toContainText("Use quadratic elements (Mesh panel).");
+  await expect(warning).not.toContainText("Shell");
 });
 
 // KOF-567: a thin-wall check that fails is a warning that says so, not an
