@@ -379,10 +379,10 @@ function contactOutcome(input: ReportInput): ReportContact | null {
   return {
     force: solved.force,
     iterations: solved.iterations,
-    rows: input.contactGroups.map((group) => ({
+    rows: input.contactGroups.map((group, index) => ({
       id: group.id,
       name: group.name,
-      ...contactSummaryOf(group, solved),
+      ...contactSummaryOf(index, solved),
     })),
     figure: input.contactFigure,
   };

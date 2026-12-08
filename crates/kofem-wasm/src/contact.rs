@@ -270,6 +270,19 @@ impl ContactSolution {
         self.state.area.clone()
     }
 
+    /// The contact pair each slave vertex's condition belongs to, as an
+    /// index into the pairs given; from their count on, pairs the contacts
+    /// grew into.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn pairs(&self) -> Vec<u32> {
+        self.state
+            .pairs
+            .iter()
+            .map(|&pair| index_as_u32(pair))
+            .collect()
+    }
+
     /// The total normal force the contact carries.
     #[wasm_bindgen(getter)]
     #[must_use]

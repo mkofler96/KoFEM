@@ -639,6 +639,101 @@ fn crossed_contacts_at_a_shared_edge_carry_the_load() {
     );
 }
 
+/// The force each pair carries, Σ pⱼ Dⱼⱼ over the nodes whose condition it
+/// holds.
+fn force_by_pair(state: &ContactState, pairs: usize) -> Vec<f64> {
+    let mut forces = vec![0.0; pairs];
+    for (index, &pair) in state.pairs.iter().enumerate() {
+        forces[pair] += state.pressure[index] * state.area[index];
+    }
+    forces
+}
+
+/// Where two crossed contacts share a line (KOF-592), each node's condition
+/// belongs to one contact: the line's nodes to the contact they stay slave
+/// nodes of, every other node to the contact whose slave side it is on. Each
+/// node is counted once, so the contacts' forces add up to the total.
+#[test]
+fn crossed_contacts_name_the_contact_of_each_node() {
+    let split = split();
+    let outcome = solve_pairs(
+        &split.model,
+        &[
+            ContactPair {
+                slave: split.upper_left.clone(),
+                master: split.lower_left.clone(),
+            },
+            ContactPair {
+                slave: split.lower_right.clone(),
+                master: split.upper_right.clone(),
+            },
+        ],
+    );
+    let state = &outcome.state;
+    assert_eq!(state.pairs.len(), state.nodes.len(), "one pair per node");
+    let on =
+        |faces: &[MortarFace], node: usize| faces.iter().any(|face| face.nodes.contains(&node));
+    for (&node, &pair) in state.nodes.iter().zip(&state.pairs) {
+        let expected = [&split.upper_left, &split.lower_right]
+            .iter()
+            .position(|side| on(side, node));
+        assert_eq!(
+            Some(pair),
+            expected,
+            "node {node} at {:?}",
+            split.model.vertices[node]
+        );
+    }
+    let forces = force_by_pair(state, 2);
+    assert!(
+        (forces.iter().sum::<f64>() - state.force()).abs() <= 1e-12 * state.force().abs(),
+        "pair forces {forces:?} add up to the total {}",
+        state.force()
+    );
+    assert!(
+        forces.iter().all(|&force| force > 0.0),
+        "both contacts carry load: {forces:?}"
+    );
+}
+
+/// One surface picked as two contacts: a node on the line between them takes
+/// both shares as one condition, which belongs to the contact of the larger
+/// share. Every node is named once, so the forces add up to the total.
+#[test]
+fn a_merged_node_belongs_to_one_contact() {
+    let split = split();
+    let outcome = solve_pairs(
+        &split.model,
+        &[
+            ContactPair {
+                slave: split.upper_left.clone(),
+                master: split.lower_left.clone(),
+            },
+            ContactPair {
+                slave: split.upper_right.clone(),
+                master: split.lower_right.clone(),
+            },
+        ],
+    );
+    let state = &outcome.state;
+    assert_eq!(state.pairs.len(), state.nodes.len(), "one pair per node");
+    let on =
+        |faces: &[MortarFace], node: usize| faces.iter().any(|face| face.nodes.contains(&node));
+    for (&node, &pair) in state.nodes.iter().zip(&state.pairs) {
+        let sides = [&split.upper_left, &split.upper_right];
+        assert!(
+            on(sides[pair], node),
+            "node {node} at {:?} named for pair {pair}, whose slave side it is not on",
+            split.model.vertices[node]
+        );
+    }
+    let forces = force_by_pair(state, 2);
+    assert!(
+        (forces.iter().sum::<f64>() + TRACTION).abs() <= 1e-8 * TRACTION.abs(),
+        "pair forces {forces:?} add up to the load"
+    );
+}
+
 /// Grid lines over [0, `extent`]: uniform steps of `fine` up to `uniform`,
 /// then each step `growth` times the last.
 fn graded(fine: f64, uniform: f64, extent: f64, growth: f64) -> Vec<f64> {

@@ -21,6 +21,7 @@
 // gap all the same, and a load across the contact is refused by name.
 
 import { beforeAll, describe, expect, test } from "bun:test";
+import { contactSummaryOf } from "../../src/lib/contact.ts";
 import { solveSolidInRust } from "../../src/lib/solve/amg.ts";
 import { buildVertexIndexer } from "../../src/lib/solveMeshPacking.ts";
 import { boxHexMesh } from "../../../examples/validation/lib/mesh.mjs";
@@ -340,6 +341,43 @@ test("two contacts meeting at an edge act as one", async () => {
     expect(
       Math.abs(pressure - expected / area) / (expected / area),
     ).toBeLessThan(1e-5);
+});
+
+// The nodes on the line the two contacts share hold one condition, of one
+// contact (KOF-592): the Contact panel and the report count each node once,
+// so the two contacts' forces add up to the total.
+test("two contacts meeting at an edge count each node once", async () => {
+  const { result } = await solve("CHEXA", 2 * GAP, "amg", true);
+  const { contact } = result;
+  expect(contact.contactIndex).toHaveLength(contact.nodeIds.length);
+  expect(contact.contactIndex.every((index) => index <= 1)).toBe(true);
+  const [first, second] = [0, 1].map((index) =>
+    contactSummaryOf(index, contact),
+  );
+  expect(first.total + second.total).toBe(contact.nodeIds.length);
+  expect(first.force > 0 && second.force > 0).toBe(true);
+  expect(
+    Math.abs(first.force + second.force - contact.force) / contact.force,
+  ).toBeLessThan(1e-12);
+});
+
+// Where the bodies meet outside the one contact picked, the solve grows a
+// contact of its own, indexed after the picked ones (KOF-592): the picked
+// contact keeps its own nodes, and with the grown one the forces add up to
+// the total.
+test("a contact the solve grew is indexed after the picked ones", async () => {
+  const { result } = await solve("CHEXA", 2 * GAP, "amg", "half");
+  const { contact } = result;
+  const indices = new Set(contact.contactIndex);
+  expect([...indices].sort()).toEqual([0, 1]);
+  const [picked, grown] = [0, 1].map((index) =>
+    contactSummaryOf(index, contact),
+  );
+  expect(picked.total + grown.total).toBe(25);
+  expect(picked.force > 0 && grown.force > 0).toBe(true);
+  expect(
+    Math.abs(picked.force + grown.force - contact.force) / contact.force,
+  ).toBeLessThan(1e-12);
 });
 
 // Only half of the facing surfaces picked: the other half would pass through

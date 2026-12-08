@@ -99,10 +99,12 @@ export function ContactSection({
     endPick();
   }
 
-  // What the last solve found at `group`; nothing before a solve.
-  function summary(group: ContactGroup) {
+  // What the last solve found at the contact at `index`; nothing before a
+  // solve. A solve clears its result when a contact changes, so the indices
+  // are the solve's.
+  function summary(group: ContactGroup, index: number) {
     if (contactResult === null) return null;
-    const { touching, total, force } = contactSummaryOf(group, contactResult);
+    const { touching, total, force } = contactSummaryOf(index, contactResult);
     return (
       <div
         className={styles.contactSummary}
@@ -193,7 +195,7 @@ export function ContactSection({
         </div>
       )}
 
-      {contactGroups.map((group) =>
+      {contactGroups.map((group, index) =>
         !showsItem(focus, group.id) ? null : (
           <div className={styles.bcGroup} key={group.id}>
             <div className={styles.bcGroupHeader}>
@@ -217,7 +219,7 @@ export function ContactSection({
               </div>
             </div>
 
-            {summary(group)}
+            {summary(group, index)}
 
             {(["a", "b"] as const).map((side) => (
               <div key={side}>
