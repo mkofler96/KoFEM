@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { test, expect } from "./coverage";
+import { releases } from "../notes/releases.mjs";
 
 const RELEASE = "/notes/v0.7.0/";
 const ARTICLE = "/notes/v0.7.0/rust-solver/";
@@ -71,22 +72,30 @@ test.describe("static notes", () => {
     await expect(page).toHaveURL(new RegExp(`${RELEASE}$`));
   });
 
-  test("the upcoming release is listed first and links each highlight to where it can be tried", async ({
+  // The page stays valid when the release PR sets the date: whether it says
+  // "Not released yet" follows the release metadata. The upcoming rendering
+  // itself is checked on fixtures in tests/integration/notes.test.mjs.
+  test("the v0.8.0 notes say whether it is released and link each highlight to where it can be tried", async ({
     page,
   }) => {
+    const v080 = releases.find((release) => release.version === "0.8.0");
+    if (!v080) throw new Error("no v0.8.0 notes");
+    const upcoming = v080.date === null;
     await page.goto("/notes/");
     await page
       .getByRole("navigation", { name: "Releases", exact: true })
-      .getByRole("link", { name: "v0.8.0 · upcoming" })
+      .getByRole("link", { name: /^v0\.8\.0 · / })
       .click();
     await expect(page).toHaveURL(/\/notes\/v0\.8\.0\/$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "KoFEM 0.8.0",
     );
-    await expect(page.getByText("Not released yet")).toBeVisible();
+    await expect(page.getByText("Not released yet")).toHaveCount(
+      upcoming ? 1 : 0,
+    );
     await expect(
       page.getByRole("link", { name: "full list of changes" }),
-    ).toHaveCount(0);
+    ).toHaveCount(upcoming ? 0 : 1);
     for (const [name, href] of [
       ["Beams", "/theory/beams/formulation/"],
       [
