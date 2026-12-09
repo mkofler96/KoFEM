@@ -39,8 +39,7 @@ import {
   type BooleanGeometryPayload,
   type RepairHingesPayload,
   type SplitConeTipsPayload,
-  type RemoveFacesPayload,
-  type HealFacesPayload,
+  type RepairFacesPayload,
   type VolumeMeshPayload,
   type PlaneBasisPayload,
   type BeamCheckPayload,
@@ -1190,19 +1189,11 @@ function dispatchRequest({
         );
       }
       return null;
-    case "remove_faces":
+    case "repair_faces":
       {
-        const { faceIds } = payload as RemoveFacesPayload;
-        handleShapeEdit(id, payload as RemoveFacesPayload, () =>
-          m().remove_faces(JSON.stringify({ faceIds })),
-        );
-      }
-      return null;
-    case "heal_faces":
-      {
-        const { faceIds, maxWidth } = payload as HealFacesPayload;
-        handleShapeEdit(id, payload as HealFacesPayload, () =>
-          m().heal_faces(JSON.stringify({ faceIds, maxWidth })),
+        const { faceIds, maxWidth } = payload as RepairFacesPayload;
+        handleShapeEdit(id, payload as RepairFacesPayload, () =>
+          m().repair_faces(JSON.stringify({ faceIds, maxWidth })),
         );
       }
       return null;

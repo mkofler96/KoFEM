@@ -105,10 +105,10 @@ export function soupOutline(positions: ArrayLike<number>): Float32Array {
 }
 
 // The unmeshed faces narrower than the minimum element size (mm, as field
-// text): detail below what the mesh resolves anyway, so removing them is offered.
-// A wider face failed because the elements are too coarse for it; removing it
+// text): detail below what the mesh resolves anyway, so repairing them is offered.
+// A wider face failed because the elements are too coarse for it; repairing it
 // would change the part, so a smaller element size is the fix there.
-export function removableUnmeshedFaces(
+export function repairableUnmeshedFaces(
   overlaps: MeshOverlap[],
   minElementSize: string,
 ): number[] {

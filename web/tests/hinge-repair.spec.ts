@@ -161,29 +161,12 @@ test("a face too narrow to mesh is named instead of volume-filled @pipeline", as
     page.getByRole("button").filter({ hasText: "Regenerate mesh" }),
   ).toHaveCount(0);
 
-  // Narrower than the 0.5 mm minimum element size: removal is offered, with
-  // the accuracy note, and the part meshes after it.
-  await expect(page.getByTestId("unmeshed-remove-note")).toContainText(
+  // Narrower than the 0.5 mm minimum element size: repair is offered, with
+  // the accuracy note, and the part is still one body that meshes after it.
+  await expect(page.getByTestId("unmeshed-repair-note")).toContainText(
     "fix it in CAD",
   );
-  await page.getByTestId("unmeshed-remove").click();
-  await expect.poll(async () => (await geometryCounts(page)).edits).toBe(1);
-  await expect(page.getByTestId("mesh-overlap-card")).toHaveCount(0);
-  await mesh(page);
-  await expectMeshed(page);
-});
-
-// Removing a sliver extends the faces around it, which a fillet can't do;
-// healing collapses it onto one of its edges instead (KOF-600).
-test("healing a face too narrow to mesh lets the part mesh @pipeline", async ({
-  page,
-}) => {
-  await importStep(page, SLIVER_RING);
-  await setSizes(page, "5", "0.5");
-  await mesh(page);
-  await expect(page.getByTestId("unmeshed-warning")).toBeVisible();
-
-  await page.getByTestId("unmeshed-heal").click();
+  await page.getByTestId("unmeshed-repair").click();
   await expect.poll(async () => (await geometryCounts(page)).edits).toBe(1);
   expect((await geometryCounts(page)).bodies).toBe(1);
   await expect(page.getByTestId("mesh-overlap-card")).toHaveCount(0);
@@ -191,7 +174,7 @@ test("healing a face too narrow to mesh lets the part mesh @pipeline", async ({
   await expectMeshed(page);
 });
 
-test("a face wider than the minimum element size is not offered for removal or healing @pipeline", async ({
+test("a face wider than the minimum element size is not offered for repair @pipeline", async ({
   page,
 }) => {
   await importStep(page, SLIVER_RING);
@@ -200,8 +183,7 @@ test("a face wider than the minimum element size is not offered for removal or h
   await expect(page.getByTestId("unmeshed-warning")).toContainText(
     "Try a smaller element size",
   );
-  await expect(page.getByTestId("unmeshed-remove")).toHaveCount(0);
-  await expect(page.getByTestId("unmeshed-heal")).toHaveCount(0);
+  await expect(page.getByTestId("unmeshed-repair")).toHaveCount(0);
 });
 
 // OCCT stored this part's contact as an edge the two faces share. Cutting through

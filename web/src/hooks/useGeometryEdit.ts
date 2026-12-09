@@ -166,23 +166,13 @@ export function useGeometryEdit() {
     return run("split_cone_tips", { faceIds });
   }
 
-  // Remove the faces a failed mesh could not mesh, closing the gap with the
-  // faces around them. Changes the shape slightly: the card says so.
-  function removeFaces(faceIds: number[]): Promise<boolean> {
-    if (!stepBytes) {
-      setSplitError(tr(geometryMessages).noFileToRemoveFaces);
-      return Promise.resolve(false);
-    }
-    return run("remove_faces", { faceIds });
-  }
-
   // maxWidth in mm
-  function healFaces(faceIds: number[], maxWidth: number): Promise<boolean> {
+  function repairFaces(faceIds: number[], maxWidth: number): Promise<boolean> {
     if (!stepBytes) {
-      setSplitError(tr(geometryMessages).noFileToHealFaces);
+      setSplitError(tr(geometryMessages).noFileToRepairFaces);
       return Promise.resolve(false);
     }
-    return run("heal_faces", { faceIds, maxWidth });
+    return run("repair_faces", { faceIds, maxWidth });
   }
 
   // `bodySources` maps the edited model's bodies back to the old ones when the
@@ -194,8 +184,7 @@ export function useGeometryEdit() {
       | "boolean_geometry"
       | "repair_hinges"
       | "split_cone_tips"
-      | "remove_faces"
-      | "heal_faces",
+      | "repair_faces",
     edit: Record<string, unknown>,
     bodySources?: (reply: Reply) => number[],
     piecesAs?: "regions" | "bodies",
@@ -252,8 +241,7 @@ export function useGeometryEdit() {
     combine,
     repairHinges,
     splitConeTips,
-    removeFaces,
-    healFaces,
+    repairFaces,
     undo,
     isSplitting,
     splitError,

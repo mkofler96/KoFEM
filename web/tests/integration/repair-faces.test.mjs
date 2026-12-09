@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Healing faces Netgen cannot mesh (KOF-600). A sliver where fillets meet is
-// too narrow for any element, and remove_faces can't close it: defeaturing
-// extends the faces around the gap, and a fillet doesn't extend. heal_faces
-// collapses the sliver onto one of its long edges instead, the way Netgen's
-// OCCGeometry::HealGeometry fixes strip faces (OCCT ShapeFix_FixSmallFace).
+// Repairing faces Netgen cannot mesh (KOF-600). A sliver where fillets meet is
+// too narrow for any element, and removing it can't close the gap: defeaturing
+// extends the faces around it, and a fillet doesn't extend. repair_faces
+// collapses such a strip onto one of its long edges instead, the way Netgen's
+// OCCGeometry::HealGeometry fixes strip faces (OCCT ShapeFix_FixSmallFace), and
+// removes the narrow faces that aren't strips.
 //
 // tube_sliver_ring.step is tube.stp with two face splits 0.01 mm apart across
 // its outer cylinder: a 0.01 mm ring between two wide cylinder faces.
@@ -66,6 +67,7 @@ describe("a sliver Netgen cannot mesh is healed, and the part meshes", () => {
   let before = null;
   let healed = null;
   let remeshed = null;
+  let method = null;
 
   beforeAll(async () => {
     const engine = await loadEngine();
@@ -80,11 +82,16 @@ describe("a sliver Netgen cannot mesh is healed, and the part meshes", () => {
       );
     ring = Array.from(failed.overlaps[0].faceIds)[0];
 
-    const { bytes } = engine.heal_faces(
+    const repair = engine.repair_faces(
       JSON.stringify({ faceIds: [ring], maxWidth: MAX_WIDTH }),
     );
-    healed = engine.tessellate_step(bytes, TESSELLATION);
+    method = { healed: [...repair.healed], removed: [...repair.removed] };
+    healed = engine.tessellate_step(repair.bytes, TESSELLATION);
     remeshed = engine.generate_fem_mesh(OPTIONS);
+  });
+
+  test("the ring is a strip, so it is healed", () => {
+    expect(method).toEqual({ healed: [ring], removed: [] });
   });
 
   test("the ring is gone and every other face stays", () => {
@@ -177,14 +184,15 @@ describe("slivers side by side", () => {
 
     load(step);
     healedOne = load(
-      engine.heal_faces(
+      engine.repair_faces(
         JSON.stringify({ faceIds: [rings[0]], maxWidth: MAX_WIDTH }),
       ).bytes,
     );
     load(step);
     healed = load(
-      engine.heal_faces(JSON.stringify({ faceIds: rings, maxWidth: MAX_WIDTH }))
-        .bytes,
+      engine.repair_faces(
+        JSON.stringify({ faceIds: rings, maxWidth: MAX_WIDTH }),
+      ).bytes,
     );
     remeshed = engine.generate_fem_mesh(OPTIONS);
   });
@@ -242,8 +250,9 @@ describe("a strip whose edge runs past its circle's period", () => {
       );
     const ring = Array.from(failed.overlaps[0].faceIds);
     healed = engine.tessellate_step(
-      engine.heal_faces(JSON.stringify({ faceIds: ring, maxWidth: MAX_WIDTH }))
-        .bytes,
+      engine.repair_faces(
+        JSON.stringify({ faceIds: ring, maxWidth: MAX_WIDTH }),
+      ).bytes,
       TESSELLATION,
     );
     remeshed = engine.generate_fem_mesh(OPTIONS);
@@ -320,7 +329,7 @@ describe("strips shorter than the width limit", () => {
     before = tessellation;
     pieces = narrowOuterFaces(before, 2 * RING);
     healed = load(
-      engine.heal_faces(
+      engine.repair_faces(
         JSON.stringify({ faceIds: pieces, maxWidth: MAX_WIDTH }),
       ).bytes,
     );
@@ -343,7 +352,7 @@ describe("strips shorter than the width limit", () => {
   });
 });
 
-describe("heal_faces refuses what it cannot heal", () => {
+describe("repair_faces refuses what it cannot repair", () => {
   let engine = null;
   let bytes = null;
 
@@ -355,7 +364,7 @@ describe("heal_faces refuses what it cannot heal", () => {
   function refusal(opts) {
     engine.tessellate_step(bytes, TESSELLATION);
     try {
-      engine.heal_faces(JSON.stringify(opts));
+      engine.repair_faces(JSON.stringify(opts));
     } catch (error) {
       return message(engine, error);
     }
@@ -375,10 +384,140 @@ describe("heal_faces refuses what it cannot heal", () => {
   });
 
   test("a face wider than the limit, named with its width", () => {
-    // Face 2 is the outer cylinder below the ring, 24 mm wide: healing it
-    // would collapse millimetres of the part, so it is refused, not flattened.
+    // Face 2 is the outer cylinder below the ring, 24 mm wide: repairing it
+    // would change millimetres of the part, so it is refused, not flattened.
     const why = refusal({ faceIds: [2], maxWidth: MAX_WIDTH });
     expect(why).toContain("Face 2");
     expect(why).toMatch(/\d+(\.\d+)? mm wide/);
+  });
+});
+
+// two_boxes.stp is two 20 x 10 x 10 mm boxes side by side. A cut through a
+// corner of the first box's top face at a slight angle leaves a wedge, 0.9 mm
+// at its base: narrow on average, but not a strip, since its base is wider
+// than the limit. Two cuts 0.01 mm apart across the second box's top face
+// leave a strip. One repair removes the wedge and heals the strip.
+describe("a wedge and a strip: the wedge is removed, the strip healed", () => {
+  const BASE = 0.9; // mm
+  const STRIP = 0.01; // mm
+  let wedge = null;
+  let strip = null;
+  let before = null;
+  let method = null;
+  let repaired = null;
+  let remeshed = null;
+
+  beforeAll(async () => {
+    const engine = await loadEngine();
+    const load = (bytes) => engine.tessellate_step(bytes, TESSELLATION);
+    const split = (origin, normal, faceId) =>
+      load(
+        engine.split_geometry(
+          JSON.stringify({ mode: "faces", origin, normal, faceIds: [faceId] }),
+        ).bytes,
+      );
+    // Faces of the top (z = 10) with their x and y extents.
+    const topFaces = (tessellation) => {
+      const { vertices, triangles, triangleFaceIds } = tessellation;
+      const extent = new Map();
+      for (let tri = 0; tri < triangleFaceIds.length; tri++) {
+        const face = triangleFaceIds[tri];
+        const bounds = extent.get(face) ?? {
+          z: Infinity,
+          x: [Infinity, -Infinity],
+          y: [Infinity, -Infinity],
+        };
+        for (let corner = 0; corner < 3; corner++) {
+          const at = 3 * triangles[3 * tri + corner];
+          bounds.z = Math.min(bounds.z, vertices[at + 2]);
+          bounds.x = [
+            Math.min(bounds.x[0], vertices[at]),
+            Math.max(bounds.x[1], vertices[at]),
+          ];
+          bounds.y = [
+            Math.min(bounds.y[0], vertices[at + 1]),
+            Math.max(bounds.y[1], vertices[at + 1]),
+          ];
+        }
+        extent.set(face, bounds);
+      }
+      return [...extent].filter(([, bounds]) => Math.abs(bounds.z - 10) < 1e-6);
+    };
+    const only = (faces, what) => {
+      if (faces.length !== 1)
+        throw new Error(`expected one ${what}, found ${faces.length}`);
+      return faces[0][0];
+    };
+
+    let tessellation = load(
+      new Uint8Array(
+        readFileSync(
+          new URL("../../../test_files/two_boxes.stp", import.meta.url),
+        ),
+      ),
+    );
+    const angle = Math.atan(BASE / 20);
+    tessellation = split(
+      [0, 0, 10],
+      [-Math.sin(angle), Math.cos(angle), 0],
+      only(
+        topFaces(tessellation).filter(([, bounds]) => bounds.x[1] < 20 + 1e-6),
+        "top face of the first box",
+      ),
+    );
+    for (const y of [5, 5 + STRIP])
+      tessellation = split(
+        [30, y, 10],
+        [0, 1, 0],
+        only(
+          topFaces(tessellation).filter(
+            ([, bounds]) =>
+              bounds.x[0] > 20 - 1e-6 && bounds.y[0] < y && bounds.y[1] > y,
+          ),
+          `top face of the second box across y = ${y}`,
+        ),
+      );
+    before = tessellation;
+    const tops = topFaces(tessellation);
+    wedge = only(
+      tops.filter(
+        ([, bounds]) => bounds.x[1] < 20 + 1e-6 && bounds.y[1] < BASE + 1e-3,
+      ),
+      "wedge",
+    );
+    strip = only(
+      tops.filter(([, bounds]) => bounds.y[1] - bounds.y[0] < STRIP + 1e-6),
+      "strip",
+    );
+
+    const repair = engine.repair_faces(
+      JSON.stringify({ faceIds: [wedge, strip], maxWidth: MAX_WIDTH }),
+    );
+    method = { healed: [...repair.healed], removed: [...repair.removed] };
+    repaired = load(repair.bytes);
+    remeshed = engine.generate_fem_mesh(OPTIONS);
+  });
+
+  test("the strip is healed and the wedge removed", () => {
+    expect(method).toEqual({ healed: [strip], removed: [wedge] });
+  });
+
+  test("both are gone and every other face stays", () => {
+    expect(new Set(repaired.triangleFaceIds).size).toBe(
+      new Set(before.triangleFaceIds).size - 2,
+    );
+  });
+
+  test("the boxes are still two bodies", () => {
+    expect(repaired.bodyCount).toBe(2);
+  });
+
+  test("the volume is unchanged: both faces lay flat in the top", () => {
+    expect(Math.abs(volume(repaired) - volume(before))).toBeLessThan(1e-3);
+  });
+
+  test("the boxes mesh after the repair", () => {
+    expect("overlaps" in remeshed).toBe(false);
+    expect(remeshed.tetrahedra.length).toBeGreaterThan(0);
   });
 });

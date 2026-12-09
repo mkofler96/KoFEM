@@ -10,7 +10,7 @@ import {
   defaultRepairWidth,
   hingeRepairs,
   narrowestUnmeshedWidth,
-  removableUnmeshedFaces,
+  repairableUnmeshedFaces,
   soupOutline,
   unmeshedFaces,
 } from "../../src/lib/meshOverlaps.ts";
@@ -119,27 +119,27 @@ describe("unmeshed faces", () => {
   });
 });
 
-describe("removable unmeshed faces", () => {
-  // Only faces narrower than the minimum element size are offered for removal:
+describe("repairable unmeshed faces", () => {
+  // Only faces narrower than the minimum element size are offered for repair:
   // a wider face needs smaller elements, not a different shape.
   const wide = { ...unmeshed, faceIds: new Int32Array([6]), width: 7.3 };
 
   test("only faces narrower than the minimum element size are offered", () => {
     expect(
-      removableUnmeshedFaces([unmeshed, unmeshedToo, wide, hinge], "0.12"),
+      repairableUnmeshedFaces([unmeshed, unmeshedToo, wide, hinge], "0.12"),
     ).toEqual([60, 113]);
   });
 
   test("a wider face offers nothing", () => {
-    expect(removableUnmeshedFaces([wide], "2")).toEqual([]);
+    expect(repairableUnmeshedFaces([wide], "2")).toEqual([]);
   });
 
   test("a blank minimum element size offers nothing", () => {
-    expect(removableUnmeshedFaces([unmeshed], "")).toEqual([]);
+    expect(repairableUnmeshedFaces([unmeshed], "")).toEqual([]);
   });
 
   test("a zero minimum element size offers nothing", () => {
-    expect(removableUnmeshedFaces([unmeshed], "0")).toEqual([]);
+    expect(repairableUnmeshedFaces([unmeshed], "0")).toEqual([]);
   });
 });
 
