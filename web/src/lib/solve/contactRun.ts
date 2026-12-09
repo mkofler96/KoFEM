@@ -10,7 +10,6 @@
 
 import type {
   ContactPairs,
-  ContactRun,
   ContactSolution,
   ElasticModel,
   GeneralContactOptions,
@@ -60,9 +59,17 @@ export class ContactUnheldError extends Error {
   }
 }
 
+// What a run that can refuse a body only contact holds reports after it has:
+// ContactRun, and LargeDeformationRun with contact.
+export interface UnheldReport {
+  readonly unheldNode: number | undefined;
+  readonly unheldDirection: Float64Array | undefined;
+  readonly unheldTurns: boolean;
+}
+
 // `err`, thrown by `run.advance`, as a ContactUnheldError where the run says
 // it refused a body only contact holds.
-function unheldOr(run: ContactRun, err: unknown): unknown {
+export function unheldOr(run: UnheldReport, err: unknown): unknown {
   const vertex = run.unheldNode;
   const direction = run.unheldDirection;
   if (vertex === undefined || direction === undefined) return err;

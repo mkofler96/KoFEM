@@ -208,6 +208,13 @@
 //                                       displaced surfaces, as the Solve
 //                                       panel's Finite sliding sets it;
 //                                       absent: small sliding
+// @property {{ increments: number }} [largeDeformation]
+//                                       solved with large deformation over
+//                                       that many load increments, every
+//                                       material linear elastic (St. Venant–
+//                                       Kirchhoff), as the Solve panel's
+//                                       Large deformation sets it; absent:
+//                                       small deformation
 // @property {{ formula: string }} [temperature]
 //                                       a temperature change ΔT (°C) over the
 //                                       model, a formula in x, y, z (mm), as
@@ -506,6 +513,7 @@ const RECIPE_KEYS = new Set([
   "ties",
   "contacts",
   "contactSliding",
+  "largeDeformation",
   "temperature",
   "optimize",
   "readout",
@@ -599,6 +607,17 @@ export function validateRecipe(id, r) {
     );
   if (r.contactSliding !== undefined && !(r.contacts?.length > 0))
     throw new Error(`${at}: contactSliding needs contacts`);
+  if (r.largeDeformation !== undefined) {
+    const increments = r.largeDeformation?.increments;
+    if (!Number.isInteger(increments) || increments < 1 || increments > 100)
+      throw new Error(
+        `${at}: largeDeformation.increments must be a whole number from 1 to 100, as the Solve panel takes it`,
+      );
+    if (r.contactSliding !== undefined)
+      throw new Error(
+        `${at}: contactSliding is for small deformation; large deformation always slides finitely`,
+      );
+  }
   if (!Array.isArray(r.supports) || r.supports.length === 0)
     throw new Error(`${at}: needs at least one support`);
   r.supports.forEach((s, i) => {

@@ -82,6 +82,10 @@ const hangerBase = {
   discretization: { kind: "solid" },
   mesh: { maxElementSize: 0.6, minElementSize: 0.06, order: 1 },
   material: APP_STEEL,
+  // Large deformation takes the contact on the deformed surfaces, so the
+  // plate's slot edge behind the hook tip stays out of the tip as the hook
+  // turns onto its contacts (KOF-597).
+  largeDeformation: { increments: 2 },
   supports: [
     {
       name: "Plate clamped",
@@ -188,6 +192,8 @@ export const interlockHanging = {
   discretization: { kind: "solid" },
   mesh: { maxElementSize: 0.4, minElementSize: 0.04, order: 1 },
   material: APP_STEEL,
+  // As the hanger hook's, for the slot floors' edges behind the hook tips.
+  largeDeformation: { increments: 2 },
   supports: [
     {
       name: "Bracket clamped",

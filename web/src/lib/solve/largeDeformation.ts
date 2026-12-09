@@ -19,6 +19,7 @@ import type {
 import type { MaterialLaw } from "../materialLaw.js";
 import type { LargeDeformation } from "../../workers/solverTypes.js";
 import { release } from "./rustFailure.js";
+import { unheldOr } from "./contactRun.js";
 
 // The load increments a new analysis starts with.
 export const DEFAULT_LOAD_INCREMENTS = 10;
@@ -68,6 +69,8 @@ const YIELD_AFTER_MS = 200;
 // (null for none); `options` sets each correction's tolerance,
 // preconditioner and iteration budget (CG, or GMRES with contact), and the
 // tolerance of the out-of-balance force. The caller frees the solution.
+// Throws a ContactUnheldError for a body only contact holds that its load
+// drives in a motion nothing holds.
 export async function runLargeDeformationSolve(
   elastic: ElasticModel,
   fixedDofs: Uint32Array,
@@ -101,7 +104,12 @@ export async function runLargeDeformationSolve(
   try {
     let lastYield = performance.now();
     for (;;) {
-      const converged = run.advance(CG_STEP);
+      let converged: boolean;
+      try {
+        converged = run.advance(CG_STEP);
+      } catch (err) {
+        throw unheldOr(run, err);
+      }
       if (converged) {
         finished = true;
         return run.finish();

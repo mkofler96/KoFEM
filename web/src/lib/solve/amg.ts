@@ -498,7 +498,7 @@ export async function solveSolidInRust(
         elastic,
         { fixedDofs, fixedValues, forces },
         { increments: largeDeformation.increments, method },
-        { contacts: model.contacts ?? [], nodes: model.nodes, refVid },
+        { contacts: model.contacts ?? [], model, refVid },
         cgBudget(iterationLimit),
         started,
         log,
@@ -654,21 +654,7 @@ async function solveWithContact<T>(
       // The solve takes this over and frees it.
       general === null ? null : new fem.GeneralContactOptions(general.limit),
       log,
-    ).catch((err: unknown) => {
-      if (!(err instanceof ContactUnheldError)) throw err;
-      throw new Error(
-        contactUnheldMessage(
-          {
-            nodeId: model.nodes[err.vertex].id,
-            direction: err.direction,
-            turns: err.turns,
-          },
-          model.elements,
-          model.properties,
-        ),
-        { cause: err },
-      );
-    });
+    ).catch(refuseUnheld(model));
     try {
       const contact = readContact(solution, model.nodes);
       const elasticSolution = solution.elastic;
@@ -736,6 +722,28 @@ function generalContactLog(
   ];
 }
 
+// A ContactUnheldError as the refusal the app words for it, naming the body
+// of `model` and the motion its load drives it in; any other error as it is.
+function refuseUnheld(
+  model: Pick<AmgSolidModel, "nodes" | "elements" | "properties">,
+): (err: unknown) => never {
+  return (err) => {
+    if (!(err instanceof ContactUnheldError)) throw err;
+    throw new Error(
+      contactUnheldMessage(
+        {
+          nodeId: model.nodes[err.vertex].id,
+          direction: err.direction,
+          turns: err.turns,
+        },
+        model.elements,
+        model.properties,
+      ),
+      { cause: err },
+    );
+  };
+}
+
 // The large-deformation solve of a solid model (see solveSolidInRust): each
 // Newton correction solved with `method` to the solid solve's tolerance,
 // which also bounds the out-of-balance force — by CG, or with contacts by
@@ -751,11 +759,11 @@ async function solveLargeDeformation<T>(
   { increments, method }: { increments: number; method: SolverMethod },
   {
     contacts,
-    nodes,
+    model,
     refVid,
   }: {
     contacts: readonly ContactDefinition[];
-    nodes: readonly Node[];
+    model: Pick<AmgSolidModel, "nodes" | "elements" | "properties">;
     refVid: VertexIndexer;
   },
   budget: number,
@@ -781,7 +789,7 @@ async function solveLargeDeformation<T>(
       increments,
       pairs,
       log,
-    );
+    ).catch(refuseUnheld(model));
     try {
       const contactSolution = solution.contact;
       const contact =
@@ -789,7 +797,7 @@ async function solveLargeDeformation<T>(
           ? null
           : (() => {
               try {
-                return readContact(contactSolution, nodes);
+                return readContact(contactSolution, model.nodes);
               } finally {
                 release(contactSolution);
               }

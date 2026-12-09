@@ -45,10 +45,11 @@ const BALANCE = 1e-4;
 // No penetration: no node lies behind the displaced surface it faces by more
 // than 1 % of the contact's initial gap (3 µm of the 0.3 mm). The dual mortar
 // condition closes a touching node's weighted gap, an average over the
-// surface around it, so the gap at the node itself is not exactly zero; on
-// the 0.6 mm mesh the deepest node, but for the slot edge below, is a
-// touching tip node 0.65 µm behind its surface, a fifth of the band. A node
-// that slipped through the condition would sit up to a whole gap behind it.
+// surface around it, so the gap at the node itself is not exactly zero. A
+// node that slipped through the condition would sit up to a whole gap behind
+// it. The models solve with large deformation, the contact taken on the
+// deformed surfaces, so the plate's slot edge behind the hook tip, which
+// entered the tip under small sliding (KOF-597), is held like every node.
 const PENETRATION_OF_GAP = 0.01;
 
 const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));

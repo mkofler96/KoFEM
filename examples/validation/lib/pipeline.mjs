@@ -411,6 +411,8 @@ export async function buildFromRecipe(
     young: mat.young,
     poisson: mat.poisson,
     density: mat.density,
+    // The law the Materials panel gives a new material (materialSlice).
+    law: "linearElastic",
     ...(mat.expansion === undefined ? {} : { expansion: mat.expansion }),
     color: MATERIAL_PALETTE[i % MATERIAL_PALETTE.length],
   }));
@@ -662,6 +664,10 @@ export async function buildFromRecipe(
     contacts: contactGroups,
     // Finite sliding as the Solve panel sets it (KOF-597).
     ...(recipe.contactSliding === "finite" ? { finiteSliding: true } : {}),
+    // Large deformation as the Solve panel sets it (largeDeformationSetting).
+    largeDeformation: recipe.largeDeformation
+      ? { increments: recipe.largeDeformation.increments }
+      : null,
     elementOrder,
     // Unchosen, as the app holds it until the user picks a solver: the solve
     // takes the first method the model runs (solverChoice).

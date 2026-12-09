@@ -7,10 +7,11 @@
 //! run the worker advances in steps, one Newton iteration at a time, and the
 //! Cauchy stress of its solution.
 
-use kofem_fem::contact::ContactState;
+use kofem_fem::contact::{ContactState, UnheldMotion};
 use kofem_fem::finite_contact::FiniteContact;
 use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::{cauchy_corner_stress_tensors, cauchy_von_mises, TotalLagrangian};
+use kofem_fem::index_as_u32;
 use kofem_fem::nonlinear::{DirichletCg, NewtonRun, NewtonSettings, NewtonSolution, NewtonStatus};
 use kofem_fem::{FemError, MaterialLaw};
 use wasm_bindgen::prelude::*;
@@ -88,6 +89,7 @@ impl ElasticModel {
         .map_err(|error| to_js(&error))?;
         Ok(LargeDeformationRun {
             run: Driver::Plain(Box::new(run)),
+            unheld: None,
             status: NewtonStatus::Solving {
                 increment: 1,
                 iteration: 1,
@@ -104,12 +106,14 @@ impl ElasticModel {
     /// every Newton iteration, each correction solved by GMRES to the
     /// options' tolerance within their iteration budget, preconditioned by
     /// their preconditioner. Contact surfaces must be triangles of linear
-    /// tetrahedra, and the supports must hold every body.
+    /// tetrahedra. A body only contact holds is carried across its gaps as
+    /// in the linear contact solve; one its load drives in a motion contact
+    /// cannot hold is refused (`unheldNode`).
     ///
     /// # Errors
     /// As `startLargeDeformationSolve`, and a contact pair whose sides name
-    /// no boundary face, are not triangles, or share a node with another
-    /// pair.
+    /// no boundary face, are not triangles, or share a node with each
+    /// other.
     #[allow(
         clippy::too_many_arguments,
         reason = "the large-deformation solve's inputs plus the contact pairs"
@@ -152,6 +156,7 @@ impl ElasticModel {
         .map_err(|error| to_js(&error))?;
         Ok(LargeDeformationRun {
             run: Driver::Contact(Box::new(run)),
+            unheld: None,
             status: NewtonStatus::Solving {
                 increment: 1,
                 iteration: 1,
@@ -225,6 +230,9 @@ impl Driver {
 #[wasm_bindgen]
 pub struct LargeDeformationRun {
     run: Driver,
+    /// Why the solve was refused, when a body only contact holds is loaded
+    /// in a motion nothing holds.
+    unheld: Option<(usize, UnheldMotion)>,
     status: NewtonStatus,
     increments: u32,
     preconditioner: String,
@@ -241,10 +249,44 @@ impl LargeDeformationRun {
     /// # Errors
     /// A correction solve that fails, an increment that does not converge
     /// within the iteration limit, an element turned inside out, or a
-    /// tangent that is no longer positive definite (the model buckles).
+    /// tangent that is no longer positive definite (the model buckles), or a
+    /// body only contact holds that its load drives in a motion nothing
+    /// holds (then `unheldNode` names it).
     pub fn advance(&mut self, budget: usize) -> Result<bool, JsError> {
-        self.status = self.run.advance(budget).map_err(|error| to_js(&error))?;
+        self.status = match self.run.advance(budget) {
+            Ok(status) => status,
+            Err(error) => {
+                if let FemError::ContactUnheld { node, motion } = error {
+                    self.unheld = Some((node, motion));
+                }
+                return Err(to_js(&error));
+            }
+        };
         Ok(self.status == NewtonStatus::Converged)
+    }
+
+    /// After `advance` refused a body only contact holds: a vertex of it.
+    #[wasm_bindgen(getter, js_name = unheldNode)]
+    #[must_use]
+    pub fn unheld_node(&self) -> Option<u32> {
+        self.unheld.map(|(node, _)| index_as_u32(node))
+    }
+
+    /// The motion its load drives it in: a line, or with `unheldTurns` an
+    /// axis, both as [`UnheldMotion`] gives them.
+    #[wasm_bindgen(getter, js_name = unheldDirection)]
+    #[must_use]
+    pub fn unheld_direction(&self) -> Option<Vec<f64>> {
+        self.unheld.map(|(_, motion)| match motion {
+            UnheldMotion::Along(direction) | UnheldMotion::About(direction) => direction.to_vec(),
+        })
+    }
+
+    /// Whether that motion turns about the axis rather than moving along it.
+    #[wasm_bindgen(getter, js_name = unheldTurns)]
+    #[must_use]
+    pub fn unheld_turns(&self) -> bool {
+        matches!(self.unheld, Some((_, UnheldMotion::About(_))))
     }
 
     /// The load increment being solved, from 1.
