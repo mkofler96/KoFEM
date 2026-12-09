@@ -43,7 +43,6 @@ test("an upcoming release is listed first and claims no release date", () => {
   expect(upcoming).toContain("Not released yet");
   expect(upcoming).not.toContain("Released <time");
   expect(upcoming).not.toContain("datePublished");
-  // The tag the changelog link names does not exist before the release.
   expect(upcoming).not.toContain("blob/v0.8.0/CHANGELOG.md");
 
   const released = pageAt(pages, "notes/v0.7.0/index.html");

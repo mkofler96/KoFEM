@@ -4,8 +4,6 @@
 // Sources: the v0.8.0 release plan (KOF-586), the PRs merged into develop
 // since v0.7.0 (#592–#767), the gate B record of results that changed since
 // v0.7.0 (KOF-587) and examples/validation/REPORT.md.
-//
-// The date stays null until the release PR sets it (docs/notes/README.md).
 
 export default {
   version: "0.8.0",

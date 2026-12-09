@@ -61,7 +61,6 @@ describe("site capabilities", () => {
     }
   });
 
-  // v0.8.0 ships beam elements; the release notes and the homepage say so alike.
   test("the capabilities name beams", () => {
     expect(
       CAPABILITIES.some((capability) =>

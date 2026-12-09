@@ -48,7 +48,6 @@ const time = (date) => `<time datetime="${date}">${dateLabel(date)}</time>`;
 // A release whose date is null is the upcoming one: its page is written
 // before the release, and the release PR sets the date (docs/notes/README.md).
 const upcoming = (release) => release.date === null;
-const UPCOMING = "Not released yet: this is what the next release brings.";
 
 // The [id, title] of every <h2> in an article, for its "On this page" list.
 function headings(where, html) {
@@ -194,11 +193,10 @@ function releasePage(ordered, release) {
     crumbs: `<a href="/">KoFEM</a> / <a href="/notes/">Notes</a> / v${release.version}`,
     schema: articleSchema(`KoFEM ${release.version}`, release.date),
     body: `<h1>KoFEM ${release.version}</h1>
-        <p class="notes-meta">${upcoming(release) ? UPCOMING : `Released ${time(release.date)}`}</p>
+        <p class="notes-meta">${upcoming(release) ? "Not released yet" : `Released ${time(release.date)}`}</p>
         <p class="lede">${escapeHtml(release.summary)}</p>
         ${release.body}
         ${
-          // The changelog section and its tag are written by the release PR.
           upcoming(release)
             ? ""
             : `<p class="notes-changelog">Fixes and smaller changes are in the <a href="${GITHUB}/blob/v${release.version}/CHANGELOG.md">full list of changes</a>.</p>`

@@ -32,7 +32,9 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     title: "Shells, beams and mixed models",
-    detail: ["Thin walls as shells, straight bars as beams, joined to solids."],
+    detail: [
+      "Thin walls as shells, alone or with solids; straight bars as beams joined to solids.",
+    ],
   },
   {
     title: "2D plane stress and plane strain",
