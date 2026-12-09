@@ -867,18 +867,8 @@ val heal_faces(const std::string& opts_json) {
                 "Fix it in CAD and re-import.");
     }
 
-    // A strip is a face along its two longest edges, which stay within
-    // max_width of each other and whose ends pair up within it, the rest of
-    // its edges, its ends, no longer than max_width: collapsing it moves no
-    // point further than that. Healing replaces both long edges by one of
-    // them, so the faces either side meet, and drops the strip: the strip step
-    // of ShapeFix_FixSmallFace, which Netgen's OCCGeometry::HealGeometry runs
-    // (libsrc/occ/occgeom.cpp, v6.2.2401). Its Perform heals every face of the
-    // shape narrower than its precision; this runs the step on the faces asked
-    // for only, so no other face changes. The faces share one history, so a
-    // strip next to one healed before it is checked with the edge it now has:
-    // two 0.01 mm rings side by side become one 0.02 mm strip after the first,
-    // still within max_width.
+    // Strip step of ShapeFix_FixSmallFace (Netgen HealGeometry, libsrc/occ/occgeom.cpp
+    // v6.2.2401), limited to the requested faces.
     Handle(ShapeBuild_ReShape) history = new ShapeBuild_ReShape;
     Handle(ShapeFix_FixSmallFace) fix = new ShapeFix_FixSmallFace;
     fix->SetContext(history);
@@ -904,10 +894,12 @@ val heal_faces(const std::string& opts_json) {
             throw std::runtime_error(why + "the two edges along it are up to " + mm(gap) +
                                      " mm apart, more than " + mm(max_width) + " mm." +
                                      fix_in_cad);
-        if (!ends_pair_up(edges[0], edges[1], max_width) ||
-            !fix->ReplaceInCaseOfStrip(face, edges[0], edges[1], max_width))
+        if (!ends_pair_up(edges[0], edges[1], max_width))
             throw std::runtime_error(why + "the ends of the two edges along it are more than " +
                                      mm(max_width) + " mm apart." + fix_in_cad);
+        if (!fix->ReplaceInCaseOfStrip(face, edges[0], edges[1], max_width))
+            throw std::runtime_error(why + "OCCT couldn't merge the two edges along it." +
+                                     fix_in_cad);
         fix->RemoveFacesInCaseOfStrip(face);
         kept.push_back(edges[0]);
     }
@@ -916,15 +908,8 @@ val heal_faces(const std::string& opts_json) {
     // ShapeFix_FixSmallFace::FixStripFace does after its strips.
     fix->Init(history->Apply(shape));
     const TopoDS_Shape healed = fix->FixShape();
-    // The merged edge has the 3D curve of one long edge, so on the face beside
-    // the other it lies up to the strip's width off the surface, while its
-    // tolerance comes from how far apart the ends were, nothing where a sliver
-    // tapers to a point. FixShape (ShapeFix_Face) measures the gap only against
-    // the curves on surfaces an edge stores, and OCCT stores none on a plane
-    // (BRep_Tool::CurveOnSurface projects onto it each time): beside a plane the
-    // tolerance stays short and BRepCheck finds the edge off it. Making each
-    // merged edge same-parameter on every face that holds it measures the gap
-    // there and raises the tolerance to cover it.
+    // FixShape leaves the tolerance short beside planes (no stored pcurve);
+    // FixSameParameter measures the real gap.
     TopTools_IndexedDataMapOfShapeListOfShape faces_of_edge;
     TopExp::MapShapesAndAncestors(healed, TopAbs_EDGE, TopAbs_FACE, faces_of_edge);
     ShapeFix_Edge edge_fix;

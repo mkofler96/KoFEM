@@ -91,13 +91,9 @@ std::vector<KofemSurfaceTriangle> kofem_overlapping_surface_elements(void* mesh)
 // Netgen (Ng_Meshing_Parameters::Transfer_Parameters). Returns the 1-based OCC
 // faces Netgen gave up on: it reports them only on stdout and keeps whatever it
 // made of them, so the caller has to look. When every face meshed, Netgen has
-// already optimised the mesh once.
-//
-// This is the first half of nglib's Ng_OCC_GenerateSurfaceMesh, which then
-// optimises the mesh again whatever failed. On a part with thousands of faces
-// that second pass over a mesh with failed faces took most of the attempt, and
-// the engine discards such a mesh (KOF-600). So the caller decides: it runs
-// kofem_optimize_surface_mesh when it will use the mesh.
+// already optimised the mesh once. The first half of nglib's
+// Ng_OCC_GenerateSurfaceMesh; the caller runs kofem_optimize_surface_mesh only
+// when it will use the mesh (KOF-600).
 std::vector<int> kofem_generate_surface_mesh(void* geom, void* mesh);
 
 // The second half of nglib's Ng_OCC_GenerateSurfaceMesh: optimise the surface

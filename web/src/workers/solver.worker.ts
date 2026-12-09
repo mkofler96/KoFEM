@@ -321,105 +321,29 @@ function handleParseStep(id: number, payload: ParseStepPayload) {
   });
 }
 
-// ── split_geometry ────────────────────────────────────────────────────────────
+// ── shape edits ───────────────────────────────────────────────────────────────
 
-// Split faces or bodies of the current geometry with a plane. The face/body ids
-// in `split` were read off the store's tessellation of `bytes`, so the shape is
-// always reloaded from exactly those bytes first — whatever this worker last
-// held (an earlier import, an example's file) is not trusted to match. The
-// engine hands the edit back as STEP bytes, which become the geometry: they are
-// loaded straight away, so the reply carries both the new file and its view.
-function handleSplitGeometry(id: number, payload: SplitGeometryPayload) {
-  reloadForEdit(payload.bytes, payload.format);
-  const { bytes, bodySources } = m().split_geometry(
-    JSON.stringify(payload.split),
-  );
-  geometryLoaded = false; // split_geometry released the pre-edit shape
+// The face/body ids of an edit were read off the store's tessellation of
+// `source.bytes`, so the shape is reloaded from exactly those bytes first:
+// whatever this worker last held is not trusted to match. The engine hands the
+// edit back as STEP bytes and releases the pre-edit shape; the bytes are loaded
+// straight away, so the reply carries both the new file and its view.
+function handleShapeEdit(
+  id: number,
+  source: { bytes: Uint8Array; format: string },
+  edit: () => { bytes: Uint8Array; bodySources?: number[] },
+) {
+  reloadForEdit(source.bytes, source.format);
+  const result = edit();
+  geometryLoaded = false;
   self.postMessage({
     id,
     ok: true,
-    bytes,
-    bodySources,
-    ...loadGeometry(bytes, "step"),
+    ...result,
+    ...loadGeometry(result.bytes, "step"),
   });
 }
 
-// Combine bodies with a Boolean — the same reload / edit / reload round trip as
-// a split, with body ids read off the store's tessellation of `bytes`.
-function handleBooleanGeometry(id: number, payload: BooleanGeometryPayload) {
-  reloadForEdit(payload.bytes, payload.format);
-  const { bytes } = m().boolean_geometry(JSON.stringify(payload.boolean));
-  geometryLoaded = false; // boolean_geometry released the pre-edit shape
-  self.postMessage({
-    id,
-    ok: true,
-    bytes,
-    ...loadGeometry(bytes, "step"),
-  });
-}
-
-// Remove hinges a failed mesh reported — the same round trip as a split.
-function handleRepairHinges(id: number, payload: RepairHingesPayload) {
-  reloadForEdit(payload.bytes, payload.format);
-  const { bytes, bodySources } = m().repair_hinges(
-    JSON.stringify(payload.repair),
-  );
-  geometryLoaded = false; // repair_hinges released the pre-edit shape
-  self.postMessage({
-    id,
-    ok: true,
-    bytes,
-    bodySources,
-    ...loadGeometry(bytes, "step"),
-  });
-}
-
-// Divide cone tips a failed mesh reported — the same round trip as a split.
-function handleSplitConeTips(id: number, payload: SplitConeTipsPayload) {
-  reloadForEdit(payload.bytes, payload.format);
-  const { bytes } = m().split_cone_tips(
-    JSON.stringify({ faceIds: payload.faceIds }),
-  );
-  geometryLoaded = false; // split_cone_tips released the pre-edit shape
-  self.postMessage({
-    id,
-    ok: true,
-    bytes,
-    ...loadGeometry(bytes, "step"),
-  });
-}
-
-// Remove faces a failed mesh could not mesh — the same round trip as a split.
-function handleRemoveFaces(id: number, payload: RemoveFacesPayload) {
-  reloadForEdit(payload.bytes, payload.format);
-  const { bytes } = m().remove_faces(
-    JSON.stringify({ faceIds: payload.faceIds }),
-  );
-  geometryLoaded = false; // remove_faces released the pre-edit shape
-  self.postMessage({
-    id,
-    ok: true,
-    bytes,
-    ...loadGeometry(bytes, "step"),
-  });
-}
-
-// Heal faces a failed mesh could not mesh — the same round trip as a split.
-function handleHealFaces(id: number, payload: HealFacesPayload) {
-  reloadForEdit(payload.bytes, payload.format);
-  const { bytes } = m().heal_faces(
-    JSON.stringify({ faceIds: payload.faceIds, maxWidth: payload.maxWidth }),
-  );
-  geometryLoaded = false; // heal_faces released the pre-edit shape
-  self.postMessage({
-    id,
-    ok: true,
-    bytes,
-    ...loadGeometry(bytes, "step"),
-  });
-}
-
-// Load exactly the bytes an edit's ids were read from into the engine.
 function reloadForEdit(bytes: Uint8Array, format: string) {
   m().tessellate_step(
     bytes,
@@ -1235,22 +1159,52 @@ function dispatchRequest({
       handleParseStep(id, payload as ParseStepPayload);
       return null;
     case "split_geometry":
-      handleSplitGeometry(id, payload as SplitGeometryPayload);
+      {
+        const { split } = payload as SplitGeometryPayload;
+        handleShapeEdit(id, payload as SplitGeometryPayload, () =>
+          m().split_geometry(JSON.stringify(split)),
+        );
+      }
       return null;
     case "boolean_geometry":
-      handleBooleanGeometry(id, payload as BooleanGeometryPayload);
+      {
+        const { boolean } = payload as BooleanGeometryPayload;
+        handleShapeEdit(id, payload as BooleanGeometryPayload, () =>
+          m().boolean_geometry(JSON.stringify(boolean)),
+        );
+      }
       return null;
     case "repair_hinges":
-      handleRepairHinges(id, payload as RepairHingesPayload);
+      {
+        const { repair } = payload as RepairHingesPayload;
+        handleShapeEdit(id, payload as RepairHingesPayload, () =>
+          m().repair_hinges(JSON.stringify(repair)),
+        );
+      }
       return null;
     case "split_cone_tips":
-      handleSplitConeTips(id, payload as SplitConeTipsPayload);
+      {
+        const { faceIds } = payload as SplitConeTipsPayload;
+        handleShapeEdit(id, payload as SplitConeTipsPayload, () =>
+          m().split_cone_tips(JSON.stringify({ faceIds })),
+        );
+      }
       return null;
     case "remove_faces":
-      handleRemoveFaces(id, payload as RemoveFacesPayload);
+      {
+        const { faceIds } = payload as RemoveFacesPayload;
+        handleShapeEdit(id, payload as RemoveFacesPayload, () =>
+          m().remove_faces(JSON.stringify({ faceIds })),
+        );
+      }
       return null;
     case "heal_faces":
-      handleHealFaces(id, payload as HealFacesPayload);
+      {
+        const { faceIds, maxWidth } = payload as HealFacesPayload;
+        handleShapeEdit(id, payload as HealFacesPayload, () =>
+          m().heal_faces(JSON.stringify({ faceIds, maxWidth })),
+        );
+      }
       return null;
     case "volume_mesh":
       handleVolumeMesh(id, payload as VolumeMeshPayload);

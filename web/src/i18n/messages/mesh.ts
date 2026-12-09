@@ -390,12 +390,12 @@ export const meshMessages = defineMessages({
         : `Reparar ${faces} faces estreitas`,
   },
   healNarrowFacesTip: {
-    en: "Collapse each face onto one of its edges. Works where removing can't, such as between fillets.",
-    de: "Lässt jede Fläche auf eine ihrer Kanten zusammenfallen. Funktioniert, wo Entfernen nicht geht, etwa zwischen Verrundungen.",
-    fr: "Réduit chaque face à l'une de ses arêtes. Fonctionne là où le retrait échoue, par exemple entre des congés.",
-    it: "Fa collassare ogni faccia su uno dei suoi spigoli. Funziona dove la rimozione non riesce, ad esempio tra raccordi.",
-    es: "Colapsa cada cara sobre una de sus aristas. Funciona donde quitar no puede, como entre redondeos.",
-    pt: "Colapsa cada face sobre uma de suas arestas. Funciona onde remover não consegue, como entre arredondamentos.",
+    en: "Collapse each face onto an edge.",
+    de: "Lässt jede Fläche auf eine Kante zusammenfallen.",
+    fr: "Réduit chaque face à une arête.",
+    it: "Fa collassare ogni faccia su uno spigolo.",
+    es: "Colapsa cada cara sobre una arista.",
+    pt: "Colapsa cada face sobre uma aresta.",
   },
   removeNarrowFacesTip: {
     en: "Extend the surrounding faces to close the gap.",

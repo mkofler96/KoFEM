@@ -172,11 +172,10 @@ export interface RemoveFacesPayload {
   faceIds: number[];
 }
 export interface HealFacesPayload {
-  // The current geometry file and its format — reloaded before healing.
   bytes: Uint8Array;
   format: string;
   faceIds: number[];
-  // The widest face healing may collapse (mm): the minimum element size.
+  // mm
   maxWidth: number;
 }
 export interface VolumeMeshPayload {

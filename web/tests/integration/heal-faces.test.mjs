@@ -138,8 +138,10 @@ function outerCylinderAbove(tessellation, from) {
 }
 
 // Two rings side by side share an edge. Healing one moves that edge onto the
-// other ring, which then spans both widths (KOF-600; 1 of 14 fillet slivers of
-// the part that started this sat next to another).
+// other ring, which then spans both widths: the engine checks the second ring
+// with the edge it has after the first heal, and the doubled width still has
+// to be within maxWidth (KOF-600; 1 of 14 fillet slivers of the part that
+// started this sat next to another).
 describe("slivers side by side", () => {
   let rings = null;
   let before = null;

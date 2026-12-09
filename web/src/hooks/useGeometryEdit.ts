@@ -176,9 +176,7 @@ export function useGeometryEdit() {
     return run("remove_faces", { faceIds });
   }
 
-  // Heal the faces a failed mesh could not mesh by collapsing each onto one
-  // of its edges, where removing them can't close the gap (between fillets).
-  // `maxWidth` (mm) is the widest face the engine may collapse.
+  // maxWidth in mm
   function healFaces(faceIds: number[], maxWidth: number): Promise<boolean> {
     if (!stepBytes) {
       setSplitError(tr(geometryMessages).noFileToHealFaces);
