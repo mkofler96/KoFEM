@@ -15,7 +15,9 @@
 // only in the Rust solver (KOF-318), so those cases are checked against their
 // closed-form reference by run.mjs alone, and are listed here as such.
 //
-// An entry whose model an example no longer builds is kept as `retired`, with
+// A stored result whose example moved on to another model is kept with that
+// model in oracle-models.mjs, which nothing publishes. An entry whose model no
+// example or kept model builds is kept as `retired`, with
 // the reason and the mesh it was computed on: the C++ solvers are gone, so it
 // cannot be recomputed, and run.mjs checks the example against its reference.
 //
@@ -32,8 +34,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import cases from "./cases/index.mjs";
-import galleryRecipes from "../gallery/recipes/index.mjs";
+import { ORACLE_EXAMPLES } from "./oracle-models.mjs";
 import { ADDED_AFTER_CPP, planOracle } from "./lib/oracle-plan.mjs";
 import { buildFromRecipe } from "./lib/pipeline.mjs";
 import { routeSolve } from "../../web/src/lib/solve/route.ts";
@@ -202,13 +203,7 @@ const { values: flags } = parseArgs({
 
 // The whole record is matched against every example even for one example, so
 // a renamed or removed example fails whichever is run.
-const plans = planOracle(
-  [
-    ...cases.map((c) => ({ id: c.id, recipe: c.recipe })),
-    ...Object.entries(galleryRecipes).map(([id, recipe]) => ({ id, recipe })),
-  ],
-  stored.examples,
-);
+const plans = planOracle(ORACLE_EXAMPLES, stored.examples);
 const selected =
   flags.example === undefined
     ? plans

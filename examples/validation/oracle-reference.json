@@ -139,7 +139,7 @@
       "oracle": "none — MPC ties are Rust-only (KOF-318); closed form in run.mjs"
     },
     {
-      "id": "mbb-beam-topopt (SIMP)",
+      "id": "mbb-beam-topopt-oracle (SIMP)",
       "nodes": 2225,
       "elements": 7887,
       "order": 1,
@@ -152,7 +152,7 @@
       }
     },
     {
-      "id": "mbb-beam-topopt (level set)",
+      "id": "mbb-beam-topopt-oracle (level set)",
       "nodes": 2225,
       "elements": 7887,
       "order": 1,

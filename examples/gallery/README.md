@@ -137,7 +137,7 @@ from its recipe, `recipes/mbb-beam-topopt.mjs`, through
    bottom face at x = 5, then its long piece at x = 295 (the pin and roller
    pads); the top face at x = 145, then its right piece at x = 155 (the 10 mm
    load pad).
-3. **Mesh** at a 5 mm max element size (the app's mesher options → ~8k tets).
+3. **Mesh** at a 2.5 mm max element size (the app's mesher options → ~71k tets).
 4. **Constraints**: the left pad Ux Uy Uz, the right pad Uy; **Load**: Fy = −1000 N
    on the mid-span pad.
 5. **Optimize**: volume fraction 0.5, p = 3, r_min = 10 mm, at most 200
@@ -145,7 +145,10 @@ from its recipe, `recipes/mbb-beam-topopt.mjs`, through
    does not converge or no topology emerges.
 
 The page's number is the final compliance, which the Results panel's run
-summary shows after the run. An optimum has no closed form, so there is no
+summary shows after the run. The figure and the 3D view show the design as the
+app's "Smooth boundary (isosurface)" view draws it, in one colour and without
+element edges: the generator calls that view's own code
+(`web/src/lib/densityField.ts`), so the page and the app cannot disagree. An optimum has no closed form, so there is no
 reference to compare with; `web/tests/examples-by-hand.spec.ts` walks the
 recipe with real clicks and must get the published value.
 `web/tests/mbb-by-hand.spec.ts` checks that the supports and the load survive a
@@ -154,7 +157,16 @@ re-mesh.
 It ships `mbb-beam-topopt.step`, the plain block the page links, and
 `mbb-beam-topopt.model.step`, the block after the four splits, whose CAD faces
 the `.vtu`'s supports and load name. The example opens in the Optimize step,
-ready to run. The run converges 192.6 → 47.4 N·mm in 104 iterations.
+ready to run. The run converges 199.5 → 51.7 N·mm in 93 iterations, about
+143 s in the browser: the time the page states, the "optimize" stage that
+`web/tests/examples-by-hand.spec.ts` logs, in headless Chromium on a 4-core
+machine. The page fails to build when a regenerated record no longer matches
+the measured run.
+
+The C++ optimizer's results were computed on the earlier 5 mm mesh. They are
+kept with that model, `mbb-beam-topopt-oracle` in
+`examples/validation/oracle-models.mjs`, which the oracle checks and nothing
+publishes; the page's example has no C++ result.
 
 The design does not come to rest. Once the truss has formed, the nearly void
 elements beside its members rise together by the move limit and fall back,

@@ -9,9 +9,10 @@
 // image with a model to rotate and zoom. Without JavaScript or WebGL, the
 // static figure simply stays.
 //
-// Two payloads: a Theory model's, with one field (`values`, `field`, `unit`,
-// `min`, `max`, `edges`), and an example page's (examples/validation/lib/
-// viewer.mjs), with several `fields` to switch between. A figure with
+// Three payloads: a Theory model's, with one field (`values`, `field`, `unit`,
+// `min`, `max`, `edges`), an example page's (examples/validation/lib/
+// viewer.mjs), with several `fields` to switch between, and an optimized
+// design's, drawn in its one `colour` with no field and no edges. A figure with
 // data-aspect gets a canvas of those proportions, so the view takes the
 // figure's place without moving the page; elements with data-legend="min",
 // "max" and "name" in the figure follow the field shown.
@@ -60,18 +61,20 @@ function normalised(payload) {
     displacements: payload.displacements ?? payload.positions.map(() => 0),
     edges: payload.edges ?? edgesOf(payload.triangles),
   };
-  const fields = payload.fields
-    ? payload.fields.map((f) => ({ ...f, ...rangeOf(f.values) }))
-    : [
-        {
-          key: payload.field,
-          name: payload.field,
-          unit: payload.unit,
-          values: payload.values,
-          min: payload.min,
-          max: payload.max,
-        },
-      ];
+  const fields = payload.colour
+    ? []
+    : payload.fields
+      ? payload.fields.map((f) => ({ ...f, ...rangeOf(f.values) }))
+      : [
+          {
+            key: payload.field,
+            name: payload.field,
+            unit: payload.unit,
+            values: payload.values,
+            min: payload.min,
+            max: payload.max,
+          },
+        ];
   return { data, fields };
 }
 
@@ -115,12 +118,13 @@ function surfaceMesh(data, points, section) {
 function buildScene(THREE, data, section) {
   const points = deformed(data);
   const mesh = surfaceMesh(data, points, section);
-  const n = mesh.values.length;
+  const n = mesh.positions.length / 3;
   const colour = new Float32Array(3 * n);
   const range = data.max - data.min || 1;
   const c = new THREE.Color();
   for (let i = 0; i < n; i++) {
-    contour(THREE, (mesh.values[i] - data.min) / range, c);
+    if (data.colour) c.setRGB(...data.colour);
+    else contour(THREE, (mesh.values[i] - data.min) / range, c);
     colour[3 * i] = c.r;
     colour[3 * i + 1] = c.g;
     colour[3 * i + 2] = c.b;
@@ -289,12 +293,11 @@ async function mount(figure, THREE, OrbitControls) {
     throw new Error(`${figure.dataset.viewer}: HTTP ${response.status}`);
   const { data, fields } = normalised(await response.json());
   let field = fields[0];
-  const shown = () => ({
-    ...data,
-    values: field.values,
-    min: field.min,
-    max: field.max,
-  });
+  // A design has no field: its one colour is in `data`.
+  const shown = () =>
+    field
+      ? { ...data, values: field.values, min: field.min, max: field.max }
+      : data;
   const stage = figure.querySelector(".viewer-stage");
   const image = stage.querySelector("img");
 

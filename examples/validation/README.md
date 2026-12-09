@@ -39,6 +39,12 @@ computed for it before its solvers were removed (KOF-309), stored in
 C++ result and is listed as such, and a stored result no example produces any
 more (an example renamed or removed) is an error. Rename or remove the stored
 entry together with its example; never write new values into it.
+When an example moves on to another model (a finer mesh, other settings), its
+stored result stays with the model it was computed on: that model goes in
+`oracle-models.mjs`, which the oracle checks and nothing publishes (no page,
+no start-panel tile, no files), and the stored entry is renamed to it. The MBB
+beam's C++ results live there as `mbb-beam-topopt-oracle`, the 5 mm model;
+the page's example optimizes at 2.5 mm and has none (KOF-315).
 
 The MBB showcase's record is written by its own generator, so to regenerate
 everything run it before the report:

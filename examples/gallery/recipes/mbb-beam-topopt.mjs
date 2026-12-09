@@ -12,7 +12,7 @@
 //      x = 295 (the pin and roller pads); the top face at x = 145, then its
 //      right piece at x = 155 (the 10 mm load pad). Each split's face is named
 //      by a point on the piece it cuts, after the splits before it.
-//   3. Mesh with a 5 mm max element size, linear tetrahedra.
+//   3. Mesh with a 2.5 mm max element size, linear tetrahedra.
 //   4. Supports: the left pad Ux Uy Uz, the right pad Uy only (a roller).
 //      Load: Fy = −1000 N on the mid-span pad.
 //   5. Optimize: minimum compliance, volume fraction 0.5, p = 3, r_min = 10 mm,
@@ -64,9 +64,10 @@ export default {
     cutAtX(top((2 * L) / 3), L / 2 + LOAD_PAD / 2), // its piece x ∈ [145, 300]
   ],
   discretization: { kind: "solid" },
-  // Two tetrahedra through the thickness, ~8k elements: about half a second
-  // per optimizer iteration in the browser.
-  mesh: { maxElementSize: 5, order: 1 },
+  // Four element sizes through the thickness, ~71k elements (KOF-315). The
+  // 10 mm filter radius, not the mesh, sets the member width; the finer mesh
+  // lets the smooth boundary follow the members.
+  mesh: { maxElementSize: 2.5, order: 1 },
   material: APP_STEEL,
   supports: [
     { name: "Pin", faces: [pinPad], dofs: [0, 1, 2], value: 0 },
@@ -95,8 +96,8 @@ export default {
     // round-off and with the mesh: it came between iterations 81 and 110 on
     // five meshes of 4.8 to 5.2 mm, so the cap leaves room for four more.
     // The compliance is the same in every stretch within 0.1 % (14 of them in
-    // 400 iterations). A smaller move limit, a larger filter radius or a
-    // finer mesh does not stop the bursts.
+    // 400 iterations, at 5 mm). A smaller move limit, a larger filter radius
+    // or a finer mesh does not stop the bursts.
     maxIterations: 200,
     tolerance: 0.01,
   },

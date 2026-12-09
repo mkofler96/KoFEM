@@ -7,14 +7,30 @@
 // meet its tolerance well inside the iteration cap, and the published record
 // is that run.
 
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, test } from "bun:test";
 import recipes from "../../../examples/gallery/recipes/index.mjs";
-import { showcaseRecord } from "../../../examples/validation/catalog.mjs";
+import {
+  showcaseRecord,
+  siteDirOf,
+} from "../../../examples/validation/catalog.mjs";
 import { buildFromRecipe } from "../../../examples/validation/lib/pipeline.mjs";
+import {
+  viewerFile,
+  weldSurface,
+} from "../../../examples/validation/lib/viewer.mjs";
 import { optimizeSolidInRust } from "../../src/lib/solve/topOptRust.ts";
+import {
+  buildSmoothDensitySurface,
+  nodalDensity,
+} from "../../src/lib/densityField.ts";
 import { loadFem } from "../support/wasm.mjs";
 
 const ID = "mbb-beam-topopt";
+const here = dirname(fileURLToPath(import.meta.url));
+const PAGE = join(here, "../../examples", ID, "index.html");
 
 // Drops what the optimizer reports while it runs.
 const ignore = () => undefined;
@@ -69,5 +85,59 @@ describe("the MBB beam example", () => {
     // The record names the build of the Rust module that optimized it, which
     // the page's solver line cites.
     expect(record.fem).toMatch(/^fem-[0-9a-f]{12}$/);
+  });
+});
+
+describe("the MBB beam example's design", () => {
+  test("is optimized on a 2.5 mm mesh with every optimizer setting unchanged", () => {
+    const recipe = recipes[ID];
+    expect(recipe.mesh).toEqual({ maxElementSize: 2.5, order: 1 });
+    // The filter, not the mesh, sets the member width: r_min stays 10 mm.
+    expect(recipe.optimize).toEqual({
+      objective: "min_compliance",
+      volumeFraction: 0.5,
+      penalty: 3,
+      filterRadius: 10,
+      moveLimit: 0.2,
+      maxIterations: 200,
+      tolerance: 0.01,
+    });
+    expect(showcaseRecord(ID).mesh.maxElementSize).toBe(2.5);
+  });
+
+  test("is drawn on the page as the app's smooth surface at the threshold", () => {
+    const record = showcaseRecord(ID);
+    const level = record.settings.threshold;
+    expect(level).toBe(0.5);
+    // What the app's "Smooth boundary (isosurface)" view draws for this run.
+    const field = nodalDensity(
+      build.nodes,
+      build.elements,
+      Float64Array.from(build.optimization.density),
+    );
+    const app = weldSurface(
+      buildSmoothDensitySurface(build.nodes, build.elements, field, level),
+    );
+    const view = JSON.parse(
+      readFileSync(viewerFile(siteDirOf(ID), ID), "utf8"),
+    );
+    expect(view.triangles).toHaveLength(app.triangles.length);
+    expect(view.positions).toHaveLength(app.positions.length);
+    // One neutral material colour, no element edges, no field to colour by.
+    expect(view.colour).toEqual(app.colour);
+    expect(view.edges).toEqual([]);
+    expect(view.fields).toBeUndefined();
+    expect(record.figure.kind).toBe("design");
+  });
+
+  test("states the mesh, the compliance, the iterations and the run time in the browser", () => {
+    const record = showcaseRecord(ID);
+    const page = readFileSync(PAGE, "utf8");
+    expect(page).toContain("Netgen, 2.5 mm maximum element size");
+    expect(page).toContain(
+      `<strong>${record.fe.toPrecision(5)}&nbsp;N·mm</strong> at the end`,
+    );
+    expect(page).toContain(`<td>${record.history.length}, converged`);
+    expect(page).toMatch(/The run takes about \d+&nbsp;s in the browser/);
   });
 });

@@ -46,6 +46,28 @@ function historyChart(history) {
 
 const last = (row) => row.history[row.history.length - 1];
 
+// The optimization's run time in the browser, measured with the app (KOF-315):
+// the "optimize" stage that web/tests/examples-by-hand.spec.ts logs, in
+// headless Chromium on a 4-core machine. A regenerated record with another
+// mesh or iteration count fails the page until it is measured again.
+const BROWSER_RUN = {
+  seconds: 142.7,
+  maxElementSize: 2.5,
+  iterations: 93,
+};
+
+function browserRun(row) {
+  if (
+    row.mesh.maxElementSize !== BROWSER_RUN.maxElementSize ||
+    row.history.length !== BROWSER_RUN.iterations
+  )
+    throw new Error(
+      `mbb-beam-topopt: the browser run time was measured at ${BROWSER_RUN.maxElementSize} mm and ${BROWSER_RUN.iterations} iterations, the record has ${row.mesh.maxElementSize} mm and ${row.history.length}: measure it again (examples-by-hand.spec.ts)`,
+    );
+  const seconds = Math.round(BROWSER_RUN.seconds);
+  return `The run takes about ${seconds}&nbsp;s in the browser.`;
+}
+
 export default {
   searchTitle: "MBB beam topology optimization with SIMP",
   description:
@@ -78,14 +100,13 @@ export default {
         iteration.</p>
         <p>There is no closed-form answer to compare with. The check is that
         the run converges and that the layout matches the published one.</p>`,
-  model: ({ row, tex }) => `
+  model: ({ row }) => `
         <p>The block is a STEP file, cut with the app's split tool so that
         the two supports and the load each sit on their own CAD face. Netgen
         meshes it at ${row.mesh.maxElementSize}&nbsp;mm. The whole beam is
         modelled rather than the symmetric half. The optimizer stops when no
         density changes by more than ${row.settings.tolerance} between
-        iterations, or after ${row.settings.maxIterations}. The figure shows
-        the elements with ${tex(`ρ ≥ ${row.settings.threshold}`)}.</p>`,
+        iterations, or after ${row.settings.maxIterations}. ${browserRun(row)}</p>`,
   results: ({ row, num }) => {
     const first = row.history[0];
     const end = last(row);
@@ -116,10 +137,10 @@ export default {
         nearly void elements beside the members rise and fall in bursts
         about every 20 iterations, and between bursts the compliance returns
         to the same value within 0.1&nbsp;%.</p>
-        <p>The tetrahedral mesh leaves a ragged surface where the threshold
-        cuts through elements. The layout is the result, not the final part:
-        export it, smooth it and check it with a solve of the solid
-        design.</p>`;
+        <p>Where the densities are intermediate, mostly near the supports,
+        the threshold decides where the surface runs, so it is rough there.
+        The layout is the result, not the final part: export it as STL and
+        check it with a solve of the solid design.</p>`;
   },
   references: [REF.bendsoe, REF.sigmund99, REF.andreassen, REF.svanberg],
 };
