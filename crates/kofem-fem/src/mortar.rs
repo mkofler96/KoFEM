@@ -1373,33 +1373,22 @@ pub fn mortar_weights(
         .collect())
 }
 
-/// The mortar integrals ([`SlaveIntegrals`]) of every slave node on the
-/// slave faces, over the master faces within `limit` of them (infinity for
-/// the whole surface), sorted by slave node. A node whose multiplier support
-/// the master surface covers less than half of gets none.
-///
-/// # Errors
-/// [`FemError::Tie`] for a negative search distance, or a face that is not a
-/// triangle or quadrilateral, has zero area, or whose integrals are not
-/// finite.
-pub fn mortar_integrals(
-    slave_faces: &[MortarFace],
-    master_faces: &[MortarFace],
-    limit: f64,
-) -> Result<Vec<SlaveIntegrals>, FemError> {
-    if limit.is_nan() || limit < 0.0 {
-        return Err(FemError::Tie {
-            reason: format!("the tie search distance must be non-negative, got {limit}"),
-        });
-    }
-    let surface = MasterSurface::new(master_faces, slave_faces)?;
-    let mut sums = MortarSums::default();
-    for master in &surface.frames {
-        for (&node, &point) in master.nodes.iter().zip(&master.points) {
-            sums.position_of.insert(node, point);
-        }
-    }
-    for original in slave_faces {
+/// A slave face in its own frame, its corners counter-clockwise there, with
+/// its dual basis and each node's ∫ Ñⱼ.
+struct OrientedSlave<'a> {
+    frame: FaceFrame<'a>,
+    corners: Vec<Point2>,
+    corner_nodes: Vec<usize>,
+    second_nodes: Vec<usize>,
+    /// The corner nodes, then the second-order ones.
+    nodes: Vec<usize>,
+    points: Vec<[f64; 3]>,
+    coefficients: Vec<Vec<f64>>,
+    integrals: Vec<f64>,
+}
+
+impl<'a> OrientedSlave<'a> {
+    fn of(original: &'a MortarFace) -> Result<Self, FemError> {
         let frame = frame_of(original)?;
         let mut corners: Vec<Point2> = original
             .points
@@ -1433,6 +1422,79 @@ pub fn mortar_integrals(
             .copied()
             .collect();
         let (coefficients, integrals) = dual_basis(frame.kind, &corners)?;
+        Ok(Self {
+            frame,
+            corners,
+            corner_nodes,
+            second_nodes,
+            nodes,
+            points,
+            coefficients,
+            integrals,
+        })
+    }
+}
+
+/// The unit outward normal of the surface `faces` at each of their nodes,
+/// as [`mortar_integrals`] gives a slave node's ([`SlaveIntegrals::normal`]):
+/// the face normals around it weighted by ∫ Ñⱼ. It depends on the faces
+/// alone, not on a master surface.
+///
+/// # Errors
+/// [`FemError::Tie`] for a face that is not a triangle or quadrilateral or
+/// has zero area.
+pub fn nodal_normals(faces: &[MortarFace]) -> Result<BTreeMap<usize, [f64; 3]>, FemError> {
+    let mut sums: BTreeMap<usize, [f64; 3]> = BTreeMap::new();
+    for face in faces {
+        let oriented = OrientedSlave::of(face)?;
+        for (&node, &integral) in oriented.nodes.iter().zip(&oriented.integrals) {
+            let normal = sums.entry(node).or_default();
+            *normal = add(*normal, scale(oriented.frame.normal, integral));
+        }
+    }
+    Ok(sums
+        .into_iter()
+        .map(|(node, normal)| (node, unit(normal)))
+        .collect())
+}
+
+/// The mortar integrals ([`SlaveIntegrals`]) of every slave node on the
+/// slave faces, over the master faces within `limit` of them (infinity for
+/// the whole surface), sorted by slave node. A node whose multiplier support
+/// the master surface covers less than half of gets none.
+///
+/// # Errors
+/// [`FemError::Tie`] for a negative search distance, or a face that is not a
+/// triangle or quadrilateral, has zero area, or whose integrals are not
+/// finite.
+pub fn mortar_integrals(
+    slave_faces: &[MortarFace],
+    master_faces: &[MortarFace],
+    limit: f64,
+) -> Result<Vec<SlaveIntegrals>, FemError> {
+    if limit.is_nan() || limit < 0.0 {
+        return Err(FemError::Tie {
+            reason: format!("the tie search distance must be non-negative, got {limit}"),
+        });
+    }
+    let surface = MasterSurface::new(master_faces, slave_faces)?;
+    let mut sums = MortarSums::default();
+    for master in &surface.frames {
+        for (&node, &point) in master.nodes.iter().zip(&master.points) {
+            sums.position_of.insert(node, point);
+        }
+    }
+    for original in slave_faces {
+        let OrientedSlave {
+            frame,
+            corners,
+            corner_nodes,
+            second_nodes,
+            nodes,
+            points,
+            coefficients,
+            integrals,
+        } = OrientedSlave::of(original)?;
         for ((&node, &integral), &point) in nodes.iter().zip(&integrals).zip(&points) {
             *sums.integral_of.entry(node).or_default() += integral;
             let normal = sums.normal_of.entry(node).or_default();

@@ -3,8 +3,9 @@
 
 // Frictionless contact between two picked surfaces (KOF-485): the surfaces
 // are not connected, carry load where they touch under the load, and
-// separate where they pull apart. Small sliding on linear-elastic solids,
-// solved in Rust by dual mortar contact with a primal–dual active set
+// separate where they pull apart, and may slide along each other. On
+// linear-elastic solids the mortar integrals are taken anew on the displaced
+// surfaces after each correction; solved in Rust by dual mortar contact with a primal–dual active set
 // (crates/kofem-fem/src/contact.rs). The solve makes the finer surface the
 // slave side.
 

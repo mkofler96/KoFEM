@@ -16,10 +16,14 @@
 //! * Both of the block's faces are slave sides: the edge is a slave node of
 //!   both contacts.
 //!
-//! Either way no node may end up behind the surface it faces by more than
-//! 1 % of the gap. Before each edge node held a condition in both contacts,
-//! the edge entered the tip by 2.1 % of the gap in the first case and the
-//! arm by 11.8 % in the second.
+//! Either way no node may end up behind the displaced surface it lies over
+//! by more than 1 % of the gap. Before each edge node held a condition in
+//! both contacts, the edge entered the tip by 2.1 % of the gap in the first
+//! case and the arm by 11.8 % in the second, each against the point it faced
+//! at the start. Measured on the displaced surfaces, before the integrals
+//! were taken on them (KOF-597), the tip's lower end entered the block by
+//! 22.6 % of the gap where the block bends under it, and by 36.1 % on the
+//! matching meshes.
 
 #![allow(
     clippy::expect_used,
@@ -288,10 +292,9 @@ fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3]) -> Outcome {
 
 /// How far behind `faces` (flat, across `axis`) `node` lies once both are
 /// displaced, measured along `axis` into the faces' body; `None` where the
-/// node is not over any face. The solve is small sliding: each node holds
-/// against the point of the other surface it faced at the start, carried
-/// with that point's displacement. That is the point compared here, so the
-/// tilt of the bent block times the hook's sliding is not counted as depth.
+/// node is not over any displaced face. The node is compared with the point
+/// of the displaced surface it lies over, not the one it faced at the start:
+/// the tilt of the bent block times the hook's sliding counts as depth.
 fn depth_behind(
     model: &Model,
     displacements: &[f64],
@@ -304,11 +307,17 @@ fn depth_behind(
         1 => [2, 0],
         _ => [0, 1],
     };
-    let point = model.vertices[node];
+    let moved = |vertex: usize| -> [f64; 3] {
+        std::array::from_fn(|along| {
+            model.vertices[vertex][along] + displacements[3 * vertex + along]
+        })
+    };
+    let point = moved(node);
     for face in faces {
-        // The node's barycentric coordinates in the face, across `axis`.
+        // The node's barycentric coordinates in the displaced face, across
+        // `axis`.
         let in_plane = |at: [f64; 3]| [at[first], at[second]];
-        let [origin, to_b, to_c] = [0, 1, 2].map(|corner| in_plane(face.points[corner]));
+        let [origin, to_b, to_c] = [0, 1, 2].map(|corner| in_plane(moved(face.nodes[corner])));
         let [edge_b, edge_c, offset] =
             [to_b, to_c, in_plane(point)].map(|at| [at[0] - origin[0], at[1] - origin[1]]);
         let det = edge_b[0] * edge_c[1] - edge_c[0] * edge_b[1];
@@ -321,14 +330,11 @@ fn depth_behind(
         let surface: f64 = weights
             .iter()
             .zip(&face.nodes)
-            .map(|(weight, &corner)| {
-                weight * (model.vertices[corner][axis] + displacements[3 * corner + axis])
-            })
+            .map(|(weight, &corner)| weight * moved(corner)[axis])
             .sum();
-        let moved = point[axis] + displacements[3 * node + axis];
         // Into the faces' body: towards their elements.
         let inward = (face.element_centroid[axis] - face.points[0][axis]).signum();
-        return Some(inward * (moved - surface));
+        return Some(inward * (point[axis] - surface));
     }
     None
 }
@@ -424,7 +430,10 @@ fn conditions_of(state: &ContactState, node: usize) -> Vec<usize> {
 /// The block's convex edge, a slave node of the top contact and a master
 /// node of the tip contact, holds a condition against the tip as well, from
 /// the tip contact's integrals the other way round, and stays in front of
-/// the tip it is pushed into.
+/// the tip it is pushed into. Pressed into the hook's inner corner, the edge
+/// ends up under the corner, where the arm's underside covers less than half
+/// of each edge node's share of the top: the deformed surfaces leave it the
+/// tip's condition alone, and it stays out of the arm all the same.
 #[test]
 fn a_master_corner_on_a_shared_edge_stays_out_of_the_other_contacts_slave_face() {
     let model = block_and_hook();
@@ -433,8 +442,8 @@ fn a_master_corner_on_a_shared_edge_stays_out_of_the_other_contacts_slave_face()
     for node in edge(&model) {
         assert_eq!(
             conditions_of(&outcome.state, node),
-            vec![0, 1],
-            "node {node} at {:?} holds a condition in each contact",
+            vec![1],
+            "node {node} at {:?} holds a condition against the tip",
             model.vertices[node]
         );
     }

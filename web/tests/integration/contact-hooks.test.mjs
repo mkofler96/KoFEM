@@ -51,28 +51,6 @@ const BALANCE = 1e-4;
 // that slipped through the condition would sit up to a whole gap behind it.
 const PENETRATION_OF_GAP = 0.01;
 
-// A known limitation, recorded as the validation cases record one
-// (expectedFailure): the plate's slot edge behind the hook tip, x = 0 and
-// z = 11, enters the tip by this depth while the contact is small sliding.
-// The check fails when the depth moves by more than `band`, so it can
-// neither grow nor disappear unnoticed; the fix for KOF-597 removes it.
-const HANGER_SLOT_EDGE = {
-  contact: "Hook tip on plate back",
-  on: (node) => Math.abs(node.x) < 1e-9 && Math.abs(node.z - 11) < 1e-9,
-  depth: 0.013,
-  band: 0.002,
-};
-
-// The same limitation on the hook interlock, whose clip tilts onto its
-// contacts: the slot floor's edge on the wall's back, x = 0 and z = 10,
-// enters the hook tip by 0.009 mm on its 0.4 mm mesh.
-const INTERLOCK_SLOT_EDGE = {
-  contact: "Hook tips on wall back",
-  on: (node) => Math.abs(node.x) < 1e-9 && Math.abs(node.z - 10) < 1e-9,
-  depth: 0.009,
-  band: PENETRATION_OF_GAP * INTERLOCK_GAP,
-};
-
 const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));
 
 // How deep each slave node of `group` lies behind the other side's displaced
@@ -133,26 +111,15 @@ function depthsBehind(build, group, normal) {
 }
 
 // No node of `contacts` behind the surface it faces by more than
-// PENETRATION_OF_GAP of `gap`, but on the slot edge `edge`, whose deepest
-// node stays within its band of the depth recorded.
-function expectNoPenetration(solved, contacts, gap, edge) {
-  const limitation = [];
+// PENETRATION_OF_GAP of `gap`.
+function expectNoPenetration(solved, contacts, gap) {
   for (const { name, normal } of contacts) {
     const group = solved.contactGroups.find((g) => g.name === name);
     const depths = depthsBehind(solved, group, normal);
     expect(depths.length).toBeGreaterThan(0);
-    for (const { node, depth } of depths) {
-      if (name === edge.contact && edge.on(node)) {
-        limitation.push(depth);
-        continue;
-      }
+    for (const { depth } of depths)
       expect(depth).toBeLessThan(PENETRATION_OF_GAP * gap);
-    }
   }
-  expect(limitation.length).toBeGreaterThan(0);
-  expect(Math.abs(Math.max(...limitation) - edge.depth)).toBeLessThan(
-    edge.band,
-  );
 }
 
 function appliedForce(build) {
@@ -210,7 +177,7 @@ describe("hanger hook", () => {
 
   test("hanging load: no node penetrates the surface it faces", async () => {
     const solved = await build();
-    expectNoPenetration(solved, HANGER_CONTACTS, HANGER_GAP, HANGER_SLOT_EDGE);
+    expectNoPenetration(solved, HANGER_CONTACTS, HANGER_GAP);
   });
 
   test("hanging load: the analysis file opens with its contacts", async () => {
@@ -301,11 +268,6 @@ describe("hook interlock", () => {
 
   test("hanging load: no node penetrates the surface it faces", async () => {
     const solved = await build();
-    expectNoPenetration(
-      solved,
-      INTERLOCK_CONTACTS,
-      INTERLOCK_GAP,
-      INTERLOCK_SLOT_EDGE,
-    );
+    expectNoPenetration(solved, INTERLOCK_CONTACTS, INTERLOCK_GAP);
   });
 });

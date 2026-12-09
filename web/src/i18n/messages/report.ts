@@ -476,12 +476,12 @@ export const reportMessages = defineMessages({
     pt: "Iterações do conjunto ativo",
   },
   contactNote: {
-    en: "Frictionless contact, small sliding. Nodes are counted on the finer surface of each contact, where the solve measures the pressure.",
-    de: "Reibungsfreier Kontakt, kleine Gleitwege. Gezählt werden die Knoten der feiner vernetzten Fläche jedes Kontakts, an denen die Berechnung den Druck ermittelt.",
-    fr: "Contact sans frottement, petits glissements. Les nœuds sont comptés sur la surface la plus finement maillée de chaque contact, où le calcul mesure la pression.",
-    it: "Contatto senza attrito, piccoli scorrimenti. I nodi sono contati sulla superficie più fine di ogni contatto, dove il calcolo misura la pressione.",
-    es: "Contacto sin fricción, deslizamiento pequeño. Los nodos se cuentan en la superficie más fina de cada contacto, donde el cálculo mide la presión.",
-    pt: "Contato sem atrito, pequeno deslizamento. Os nós são contados na superfície mais fina de cada contato, onde o cálculo mede a pressão.",
+    en: "Frictionless contact; the surfaces may slide along each other. Nodes are counted on the finer surface of each contact, where the solve measures the pressure.",
+    de: "Reibungsfreier Kontakt; die Flächen dürfen aneinander entlanggleiten. Gezählt werden die Knoten der feiner vernetzten Fläche jedes Kontakts, an denen die Berechnung den Druck ermittelt.",
+    fr: "Contact sans frottement ; les surfaces peuvent glisser l'une sur l'autre. Les nœuds sont comptés sur la surface la plus finement maillée de chaque contact, où le calcul mesure la pression.",
+    it: "Contatto senza attrito; le superfici possono scorrere l'una sull'altra. I nodi sono contati sulla superficie più fine di ogni contatto, dove il calcolo misura la pressione.",
+    es: "Contacto sin fricción; las superficies pueden deslizarse una sobre otra. Los nodos se cuentan en la superficie más fina de cada contacto, donde el cálculo mide la presión.",
+    pt: "Contato sem atrito; as superfícies podem deslizar uma sobre a outra. Os nós são contados na superfície mais fina de cada contato, onde o cálculo mede a pressão.",
   },
   contactPressureCaption: {
     en: "Contact pressure on the contact surfaces.",

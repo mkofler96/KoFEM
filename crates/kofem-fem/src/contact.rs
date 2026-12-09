@@ -1,19 +1,33 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Frictionless dual mortar contact between solid surfaces, small sliding:
-//! two surfaces that are not connected carry load where they touch and
-//! separate where they pull apart.
+//! Frictionless dual mortar contact between solid surfaces of a linear
+//! material: two surfaces that are not connected carry load where they touch
+//! and separate where they pull apart, and may slide along each other.
 //!
-//! The mortar integrals ([`crate::mortar`]) are taken once, on the
-//! undeformed geometry: per slave node j its weight Dⱼⱼ, its masters' weights
-//! wⱼₖ = Mⱼₖ / Dⱼⱼ, its normal nⱼ and its gap
+//! The mortar integrals ([`crate::mortar`]) are taken on the surfaces as the
+//! iterate displaces them: per slave node j its weight Dⱼⱼ, its masters'
+//! weights wⱼₖ = Mⱼₖ / Dⱼⱼ, its normal nⱼ and its gap
 //!
 //! ```text
 //! gⱼ(u) = nⱼ · (Σₖ wⱼₖ (xₖ + uₖ) − (xⱼ + uⱼ)),
 //! ```
 //!
-//! the weighted gap g̃ⱼ over Dⱼⱼ, positive where the surfaces are apart. The
+//! the weighted gap g̃ⱼ over Dⱼⱼ, positive where the surfaces are apart.
+//! Within a correction they are held, so each correction is a linear solve;
+//! after it they are taken anew on the surfaces it moved
+//! ([`ContactInterface::deformed`]). A condition keeps its state from one
+//! iterate's integrals to the next; one the moved surfaces add starts closed
+//! where it overlaps. Each node is so held against the points
+//! of the other surface it faces at the solution, not those it faced at the
+//! start: taken once on the undeformed geometry (small sliding), a node that
+//! slides a distance s along a surface turning by θ ends up about s·θ inside
+//! it. How the integrals change with u is left out of the corrections, unlike
+//! under large deformation ([`crate::finite_contact`]), so the corrections
+//! approach the displacements their own integrals hold at a linear rate,
+//! where the surfaces slide, rather than quadratically. The strains stay
+//! small: a body that turns far is still stretched by the linear material.
+//! The
 //! contact conditions are, with pⱼ ≥ 0 the contact pressure (the dual
 //! multiplier, a force per area),
 //!
@@ -115,8 +129,8 @@
 //! face's size, and not already on a contact with that face, makes the
 //! contacts grow. Only such an iterate counts: one on its way to another set
 //! says nothing about where the bodies meet, and a contact grown there could
-//! pair faces that do not face each other on the undeformed geometry, where
-//! the mortar integrals are taken. Only a node with a face of its own turned
+//! pair faces that do not face each other where the bodies come to rest.
+//! Only a node with a face of its own turned
 //! toward the face it is behind counts ([`FACING`]), not one round the other
 //! body's edge. The surface around the node that faces the other body joins
 //! its side, and the surface around the face it passed the other side, each
@@ -155,7 +169,7 @@ use crate::general_contact::{
     FacePair, GeneralContact, GeneralReport, InitialOverlap, NarrowGap, Patch, Surface,
 };
 use crate::mesh::{cross, ElementOrder, TetMesh};
-use crate::mortar::{mortar_integrals, MortarFace, SlaveIntegrals};
+use crate::mortar::{mortar_integrals, nodal_normals, MortarFace, SlaveIntegrals};
 use crate::nonlinear::{Settled, SolveProgress, TangentSolver};
 use crate::rigid_body::{
     free_rigid_motions, line_direction, normalized, DisjointSets, RigidBodyModel, RigidLink,
@@ -370,6 +384,12 @@ impl SlaveNode {
 /// (see [`ContactCg`]).
 #[derive(Debug, Clone)]
 pub struct ContactInterface {
+    /// The pairs on the undeformed geometry, from which the integrals are
+    /// taken anew on the deformed surfaces ([`ContactInterface::deformed`]).
+    source: Vec<ContactPair>,
+    /// Each pair's undeformed nodal normals of its slave side and, for the
+    /// other way round, of its master side.
+    normals: Vec<[BTreeMap<usize, [f64; 3]>; 2]>,
     pairs: Vec<[Vec<SlaveNode>; 2]>,
     /// The faces of each way round's slave side, each as its sorted nodes.
     slave_faces: Vec<[Vec<Vec<usize>>; 2]>,
@@ -403,6 +423,112 @@ impl ContactInterface {
         mesh: &TetMesh,
         pairs: &[ContactPair],
         first_found: usize,
+    ) -> Result<Self, FemError> {
+        let mut interface = Self::integrals(mesh, pairs, first_found, first_found)?;
+        interface.normals = pairs
+            .iter()
+            .enumerate()
+            .map(|(index, pair)| {
+                let normals = |faces: &[MortarFace]| {
+                    nodal_normals(faces)
+                        .map_err(|error| contact_error(format!("contact pair {index}: {error}")))
+                };
+                Ok([normals(&pair.slave)?, normals(&pair.master)?])
+            })
+            .collect::<Result<_, FemError>>()?;
+        interface.source = pairs.to_vec();
+        Ok(interface)
+    }
+
+    /// The same pairs' integrals taken on the surfaces displaced by
+    /// `displacements` (3 per node): which points of the other surface each
+    /// node faces, and the weights, follow the surfaces as they slide. Each
+    /// node keeps its normal on the undeformed surface, as every direction of
+    /// a linear solve stays the undeformed one: the contact pushes along it,
+    /// and a frictionless contact pushes a body no way it can slide (see the
+    /// module notes). Each face keeps its element's side: its
+    /// element centroid moves with the mean displacement of its corners,
+    /// which keeps it on that side while the face turns less than a right
+    /// angle. A picked pair may face nothing here: its surfaces faced each
+    /// other at the start and have slid apart.
+    ///
+    /// # Errors
+    /// [`FemError::Contact`] for a degenerate displaced face, or a
+    /// displacement field of another length than the mesh's.
+    pub(crate) fn deformed(&self, mesh: &TetMesh, displacements: &[f64]) -> Result<Self, FemError> {
+        if displacements.len() != 3 * mesh.node_count() {
+            return Err(contact_error(format!(
+                "{} displacements for {} nodes (internal error)",
+                displacements.len(),
+                mesh.node_count()
+            )));
+        }
+        let moved = |node: usize, point: [f64; 3]| -> [f64; 3] {
+            std::array::from_fn(|axis| point[axis] + displacements[3 * node + axis])
+        };
+        let deform = |face: &MortarFace| -> MortarFace {
+            let points: Vec<[f64; 3]> = face
+                .nodes
+                .iter()
+                .zip(&face.points)
+                .map(|(&node, &point)| moved(node, point))
+                .collect();
+            let shift: [f64; 3] = std::array::from_fn(|axis| {
+                face.nodes
+                    .iter()
+                    .map(|&node| displacements[3 * node + axis])
+                    .sum::<f64>()
+                    / count_as_f64(face.nodes.len())
+            });
+            MortarFace {
+                nodes: face.nodes.clone(),
+                points,
+                element_centroid: std::array::from_fn(|axis| {
+                    face.element_centroid[axis] + shift[axis]
+                }),
+                second_order: face.second_order.clone(),
+                second_order_points: face
+                    .second_order
+                    .iter()
+                    .zip(&face.second_order_points)
+                    .map(|(&node, &point)| moved(node, point))
+                    .collect(),
+            }
+        };
+        let pairs: Vec<ContactPair> = self
+            .source
+            .iter()
+            .map(|pair| ContactPair {
+                slave: pair.slave.iter().map(deform).collect(),
+                master: pair.master.iter().map(deform).collect(),
+            })
+            .collect();
+        let mut interface = Self::integrals(mesh, &pairs, self.first_found, 0)?;
+        for (index, (ways, normals)) in interface.pairs.iter_mut().zip(&self.normals).enumerate() {
+            for (way, normals) in ways.iter_mut().zip(normals) {
+                for slave in way {
+                    slave.normal = *normals.get(&slave.node).ok_or_else(|| {
+                        contact_error(format!(
+                            "contact pair {index}: node {} has no undeformed normal (internal \
+                             error)",
+                            slave.node
+                        ))
+                    })?;
+                }
+            }
+        }
+        interface.source.clone_from(&self.source);
+        interface.normals.clone_from(&self.normals);
+        Ok(interface)
+    }
+
+    /// The integrals of `pairs`, the pairs before `first_found` picked;
+    /// those before `facing` must have a node opposite the other surface.
+    fn integrals(
+        mesh: &TetMesh,
+        pairs: &[ContactPair],
+        first_found: usize,
+        facing: usize,
     ) -> Result<Self, FemError> {
         let quadratic = mesh.order() == ElementOrder::Quadratic;
         let nodes_in_mesh = mesh.node_count();
@@ -453,7 +579,7 @@ impl ContactInterface {
             };
             let preferred: Vec<SlaveNode> = nodes(&pair.slave, &pair.master)?;
             let reversed: Vec<SlaveNode> = nodes(&pair.master, &pair.slave)?;
-            if preferred.is_empty() && reversed.is_empty() && index < first_found {
+            if preferred.is_empty() && reversed.is_empty() && index < facing {
                 return Err(fail(
                     "no node of either surface lies opposite the other — the two surfaces do \
                      not face each other",
@@ -473,6 +599,8 @@ impl ContactInterface {
             slave_faces.push([keys(&pair.slave), keys(&pair.master)]);
         }
         Ok(Self {
+            source: Vec::new(),
+            normals: Vec::new(),
             pairs: both_ways,
             slave_faces,
             first_found,
@@ -781,6 +909,9 @@ pub struct ContactCg {
     growth: Option<Growth>,
     /// For general contact, what it needs to add contact after a solve.
     general: Option<General>,
+    /// Whether the last settle left its active set as it was solved with:
+    /// the next iterate is taken on the surfaces as it displaces them.
+    retake: bool,
 }
 
 /// General contact as it stands (see [`crate::general_contact`]): the picked
@@ -817,7 +948,13 @@ impl General {
     /// no master in its own surface neighbourhood (see
     /// [`crate::general_contact`]).
     fn interface(&self, mesh: &TetMesh) -> Result<ContactInterface, FemError> {
-        let mut interface = ContactInterface::with_found(mesh, &self.pairs(), self.picked.len())?;
+        let interface = ContactInterface::with_found(mesh, &self.pairs(), self.picked.len())?;
+        Ok(self.restrict(interface))
+    }
+
+    /// `interface` with each found slave node's masters near it on the
+    /// surface left out (see [`crate::general_contact`]).
+    fn restrict(&self, mut interface: ContactInterface) -> ContactInterface {
         let first_found = interface.first_found;
         for ways in &mut interface.pairs[first_found..] {
             for way in ways.iter_mut() {
@@ -843,7 +980,7 @@ impl General {
                 });
             }
         }
-        Ok(interface)
+        interface
     }
 
     /// Each patch face's patch and side (0 slave, 1 master).
@@ -996,6 +1133,7 @@ impl ContactCg {
             corrections: 0,
             growth: None,
             general: None,
+            retake: false,
         }
     }
 
@@ -1316,46 +1454,7 @@ impl ContactCg {
         let (slaves, shared) = self.slave_sides(supports)?;
         let wide_dofs: Vec<u32> = fixed_dofs.iter().map(|&dof| widen_dof(dof)).collect();
         let loose = self.loose_bodies(&wide_dofs)?;
-        let points = self.mesh.node_coordinates();
-        let mut nodes = Vec::new();
-        let mut held = Vec::new();
-        for (index, slave) in slaves.iter().enumerate() {
-            let mut normal = slave.normal;
-            for (axis, component) in normal.iter_mut().enumerate() {
-                if supports.value(3 * slave.node + axis).is_some() {
-                    *component = 0.0;
-                }
-            }
-            let length = dot(normal, normal).sqrt();
-            if length == 0.0 {
-                held.push(slave.node);
-                continue;
-            }
-            let normal = normal.map(|component| component / length);
-            let mut followed = [0.0; 3];
-            for (&master, &weight) in slave.masters.iter().zip(&slave.weights) {
-                for (axis, value) in followed.iter_mut().enumerate() {
-                    *value += weight * points[master][axis];
-                }
-            }
-            let mut own = [0.0; 3];
-            for &(node, coefficient) in &slave.basis {
-                for (axis, value) in own.iter_mut().enumerate() {
-                    *value += coefficient * points[node][axis];
-                }
-            }
-            let initial_gap = (0..3)
-                .map(|axis| normal[axis] * (followed[axis] - own[axis]))
-                .sum::<f64>();
-            nodes.push(ActiveNode {
-                index,
-                normal,
-                initial_gap,
-                closed: initial_gap <= 0.0,
-                gap: initial_gap,
-                pressure: 0.0,
-            });
-        }
+        let (nodes, held) = active_nodes(&slaves, supports, self.mesh.node_coordinates());
         let (tie_reduction, tie_held) =
             constrained_reduction(&self.mesh, &couplings, &[], &wide_dofs, &fixed_values)?;
         Ok(Setup {
@@ -1479,7 +1578,9 @@ impl ContactCg {
         let mut faces_of: BTreeMap<&[usize], usize> = BTreeMap::new();
         let first_found = self.interface.first_found;
         for (index, ways) in self.interface.pairs.iter().enumerate() {
-            if index >= first_found && ways.iter().all(Vec::is_empty) {
+            // A found pair may face nothing, and on the deformed surfaces a
+            // picked one that has slid off the other.
+            if ways.iter().all(Vec::is_empty) {
                 continue;
             }
             let way = (0..2)
@@ -1519,6 +1620,17 @@ impl ContactCg {
         }))
     }
 
+    /// Take the mortar integrals anew on the surfaces displaced by
+    /// `displacements` (see the module notes).
+    fn retake(&mut self, displacements: &[f64]) -> Result<(), FemError> {
+        let interface = self.interface.deformed(&self.mesh, displacements)?;
+        self.interface = match &self.general {
+            Some(general) => general.restrict(interface),
+            None => interface,
+        };
+        Ok(())
+    }
+
     fn running(&mut self) -> Result<&mut ActiveSolve, FemError> {
         self.active
             .as_mut()
@@ -1552,6 +1664,39 @@ impl Setup {
                 .unwrap_or(active.gap <= 0.0);
         }
         self.load_scale = previous.load_scale;
+    }
+
+    /// Hold the slave conditions `slaves` instead, the same contacts' taken
+    /// on the deformed surfaces, with their `nodes` and `held` nodes
+    /// ([`active_nodes`]) and `shared` nodes: a condition the set had keeps
+    /// its state, a new one starts closed where it overlaps at
+    /// `displacements`. The springs and the loose bodies' history stay: the
+    /// set is the one solved with, on surfaces that moved a little.
+    fn take_conditions(
+        &mut self,
+        slaves: Vec<SlaveNode>,
+        shared: Vec<usize>,
+        (nodes, held): (Vec<ActiveNode>, Vec<usize>),
+        displacements: &[f64],
+    ) {
+        let key = |slave: &SlaveNode| (slave.node, slave.pair, slave.reversed);
+        let before: BTreeMap<(usize, usize, bool), bool> = self
+            .nodes
+            .iter()
+            .map(|active| (key(&self.slaves[active.index]), active.closed))
+            .collect();
+        self.slaves = slaves;
+        self.shared = shared;
+        self.held = held;
+        self.nodes = nodes;
+        for active in &mut self.nodes {
+            let slave = &self.slaves[active.index];
+            active.gap = active.initial_gap + slave.gap_change(active.normal, displacements);
+            active.closed = before
+                .get(&key(slave))
+                .copied()
+                .unwrap_or(active.gap <= 0.0);
+        }
     }
 
     /// The pressure and gap of every slave node at `displacements`, and the
@@ -1972,6 +2117,16 @@ impl TangentSolver for ContactCg {
             }
             self.setup = Some(setup);
         }
+        // Each condition holds against the points of the other surface the
+        // node faces at this iterate, not those it faced at the start.
+        if std::mem::take(&mut self.retake) {
+            self.retake(displacements)?;
+            let (slaves, shared) = self.slave_sides(supports)?;
+            let conditions = active_nodes(&slaves, supports, self.mesh.node_coordinates());
+            if let Some(setup) = self.setup.as_mut() {
+                setup.take_conditions(slaves, shared, conditions, displacements);
+            }
+        }
         let Some(setup) = self.setup.as_mut() else {
             return Err(FemError::NonlinearInput {
                 reason: String::from("the contact set-up is missing (internal error)"),
@@ -2039,6 +2194,7 @@ impl TangentSolver for ContactCg {
             && self.corrections > 0
             && (self.grow(displacements)? || self.extend_general(displacements)?)
         {
+            self.retake(displacements)?;
             let mut setup = self.set_up(supports)?;
             if let Some(previous) = self.setup.take() {
                 setup.carry_over(&previous, displacements);
@@ -2049,6 +2205,7 @@ impl TangentSolver for ContactCg {
                 ..settled
             });
         }
+        self.retake = self.corrections > 0;
         Ok(settled)
     }
 
@@ -2160,6 +2317,57 @@ impl TangentSolver for ContactCg {
         }
         Ok((correction, tangent))
     }
+}
+
+/// Each slave condition's normal as the supports leave it, its gap at zero
+/// displacement and whether it starts closed (it touches), on the mesh's
+/// `points`; and the slave nodes whose whole normal a support holds, which
+/// carry no condition.
+fn active_nodes(
+    slaves: &[SlaveNode],
+    supports: &Dirichlet,
+    points: &[[f64; 3]],
+) -> (Vec<ActiveNode>, Vec<usize>) {
+    let mut nodes = Vec::new();
+    let mut held = Vec::new();
+    for (index, slave) in slaves.iter().enumerate() {
+        let mut normal = slave.normal;
+        for (axis, component) in normal.iter_mut().enumerate() {
+            if supports.value(3 * slave.node + axis).is_some() {
+                *component = 0.0;
+            }
+        }
+        let length = dot(normal, normal).sqrt();
+        if length == 0.0 {
+            held.push(slave.node);
+            continue;
+        }
+        let normal = normal.map(|component| component / length);
+        let mut followed = [0.0; 3];
+        for (&master, &weight) in slave.masters.iter().zip(&slave.weights) {
+            for (axis, value) in followed.iter_mut().enumerate() {
+                *value += weight * points[master][axis];
+            }
+        }
+        let mut own = [0.0; 3];
+        for &(node, coefficient) in &slave.basis {
+            for (axis, value) in own.iter_mut().enumerate() {
+                *value += coefficient * points[node][axis];
+            }
+        }
+        let initial_gap = (0..3)
+            .map(|axis| normal[axis] * (followed[axis] - own[axis]))
+            .sum::<f64>();
+        nodes.push(ActiveNode {
+            index,
+            normal,
+            initial_gap,
+            closed: initial_gap <= 0.0,
+            gap: initial_gap,
+            pressure: 0.0,
+        });
+    }
+    (nodes, held)
 }
 
 /// Settle the nodes where contacts meet (see the module notes): merge a
