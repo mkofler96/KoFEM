@@ -173,6 +173,22 @@ export const solveMessages = defineMessages({
     es: "Los cuerpos sólidos se tocan donde se encuentran, sin caras elegidas.",
     pt: "Os corpos sólidos se tocam onde se encontram, sem faces escolhidas.",
   },
+  finiteSliding: {
+    en: "Finite sliding",
+    de: "Endliches Gleiten",
+    fr: "Glissement fini",
+    it: "Scorrimento finito",
+    es: "Deslizamiento finito",
+    pt: "Deslizamento finito",
+  },
+  finiteSlidingHint: {
+    en: "Contacts follow the surfaces as they slide far along each other. Slower.",
+    de: "Kontakte folgen den Flächen, wenn sie weit aneinander entlanggleiten. Langsamer.",
+    fr: "Les contacts suivent les surfaces quand elles glissent loin l'une sur l'autre. Plus lent.",
+    it: "I contatti seguono le superfici quando scorrono a lungo l'una sull'altra. Più lento.",
+    es: "Los contactos siguen las superficies cuando se deslizan mucho una sobre otra. Más lento.",
+    pt: "Os contatos acompanham as superfícies quando deslizam muito uma sobre a outra. Mais lento.",
+  },
   contactLimit: {
     en: "Search distance (mm)",
     de: "Suchabstand (mm)",

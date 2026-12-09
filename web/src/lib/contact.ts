@@ -3,11 +3,13 @@
 
 // Frictionless contact between two picked surfaces (KOF-485): the surfaces
 // are not connected, carry load where they touch under the load, and
-// separate where they pull apart, and may slide along each other. On
-// linear-elastic solids the mortar integrals are taken anew on the displaced
-// surfaces after each correction; solved in Rust by dual mortar contact with a primal–dual active set
-// (crates/kofem-fem/src/contact.rs). The solve makes the finer surface the
-// slave side.
+// separate where they pull apart, and may slide along each other. Solved in
+// Rust by dual mortar contact with a primal–dual active set
+// (crates/kofem-fem/src/contact.rs); a linear solve pairs the surfaces once
+// before loading, or anew on the displaced surfaces with finite sliding
+// (KOF-597), and a large-deformation solve on the deformed surfaces
+// (crates/kofem-fem/src/finite_contact.rs). The solve makes the finer
+// surface the slave side.
 
 // The result fields of a contact solve: the pressure on the slave nodes, and
 // whether each touches (1) or is apart (0). Zero on every other node, where

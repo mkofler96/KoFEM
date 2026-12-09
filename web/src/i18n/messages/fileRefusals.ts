@@ -236,6 +236,14 @@ export const fileRefusalMessages = defineMessages({
     es: "Archivo de análisis no válido: «generalContact» debe indicar su límite de búsqueda, una longitud positiva o null",
     pt: 'Arquivo de análise inválido: "generalContact" deve indicar seu limite de busca, um comprimento positivo ou null',
   },
+  contactSliding: {
+    en: 'Invalid analysis file: "contactSliding" must be "finite", or be left out for small sliding',
+    de: "Ungültige Analysedatei: „contactSliding“ muss „finite“ sein oder für kleines Gleiten fehlen",
+    fr: "Fichier d'analyse invalide : « contactSliding » doit valoir « finite », ou être omis pour le petit glissement",
+    it: "File di analisi non valido: «contactSliding» deve essere «finite», oppure mancare per lo scorrimento piccolo",
+    es: "Archivo de análisis no válido: «contactSliding» debe ser «finite», u omitirse para deslizamiento pequeño",
+    pt: 'Arquivo de análise inválido: "contactSliding" deve ser "finite", ou ser omitido para deslizamento pequeno',
+  },
   planeMesh: {
     en: 'Invalid analysis file: "planeMesh" must be { bodyIds, bases, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }',
     de: "Ungültige Analysedatei: „planeMesh“ muss { bodyIds, bases, frame: { origin, u, v, normal }, edges: [{ a, b, face }] } sein",

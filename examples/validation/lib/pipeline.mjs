@@ -660,6 +660,8 @@ export async function buildFromRecipe(
     tieGroups,
     couplings: [],
     contacts: contactGroups,
+    // Finite sliding as the Solve panel sets it (KOF-597).
+    ...(recipe.contactSliding === "finite" ? { finiteSliding: true } : {}),
     elementOrder,
     // Unchosen, as the app holds it until the user picks a solver: the solve
     // takes the first method the model runs (solverChoice).

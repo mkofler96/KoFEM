@@ -95,7 +95,8 @@ export function contactPairs(
 }
 
 // Solve `elastic` (assembled) with contact over `pairs` and the ties `ties`
-// (an empty table for none), and with contact between all bodies (KOF-502)
+// (an empty table for none), paired anew on the displaced surfaces where
+// `finiteSliding` (KOF-597), and with contact between all bodies (KOF-502)
 // when `general` is given, which the solve takes over; `options` sets each
 // correction's tolerance, preconditioner and CG budget. The caller frees the
 // solution. Throws a ContactUnheldError for a body only contact holds that
@@ -108,6 +109,7 @@ export async function runContactSolve(
   fixedValues: Float64Array,
   forces: Float64Array,
   options: SolveOptions,
+  finiteSliding: boolean,
   general: GeneralContactOptions | null,
   log: (line: string) => void,
 ): Promise<ContactSolution> {
@@ -119,6 +121,7 @@ export async function runContactSolve(
     forces,
     options,
     ACTIVE_SET_LIMIT,
+    finiteSliding,
     general,
   );
   let finished = false;

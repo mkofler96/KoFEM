@@ -1799,6 +1799,14 @@
     "es": "e8264578da23",
     "pt": "3758e8f148c1"
   },
+  "fileRefusals.ts:fileRefusalMessages.contactSliding": {
+    "en": "57689146ed52",
+    "de": "65c7c6944352",
+    "fr": "1b069cc19dee",
+    "it": "33460bd47dc9",
+    "es": "4b4a016b9bd8",
+    "pt": "3caa523c19d1"
+  },
   "fileRefusals.ts:fileRefusalMessages.contactUnknownNode": {
     "en": "b2324fb1a00a",
     "de": "006d2ef08dd3",
@@ -6751,6 +6759,14 @@
     "es": "097108656ec7",
     "pt": "6ecbd8c71e1b"
   },
+  "report.ts:reportMessages.contactSliding": {
+    "en": "1a2d9187ea01",
+    "de": "0a04d8b8bd8d",
+    "fr": "b2dc07e73cb7",
+    "it": "85c640397d05",
+    "es": "4c925df08c35",
+    "pt": "e7e503836073"
+  },
   "report.ts:reportMessages.contacts": {
     "en": "d40115205f0a",
     "de": "c41216354c9b",
@@ -6886,6 +6902,14 @@
     "it": "0a86774143f8",
     "es": "8ff3b9cf6b47",
     "pt": "cbcfe551bed9"
+  },
+  "report.ts:reportMessages.finiteSliding": {
+    "en": "dcad82e945ea",
+    "de": "0cc1f0e18e15",
+    "fr": "02ee6ce8e89a",
+    "it": "753f6209faf4",
+    "es": "fbcea1f79ea9",
+    "pt": "16f93b55ddbb"
   },
   "report.ts:reportMessages.footer": {
     "en": "4664df3ce3ba",
@@ -7582,6 +7606,14 @@
     "it": "a702b109754f",
     "es": "2a59c2e2b26d",
     "pt": "7bb40a204eb4"
+  },
+  "report.ts:reportMessages.smallSliding": {
+    "en": "00c4eef05b78",
+    "de": "3a42b0837b68",
+    "fr": "7439f84f6b06",
+    "it": "936d4568f442",
+    "es": "1e1f588b58ce",
+    "pt": "9abd10827dbd"
   },
   "report.ts:reportMessages.solidHexes": {
     "en": "a08399179cb8",
@@ -10046,6 +10078,22 @@
     "it": "093baaf25bb8",
     "es": "8cd2bc04845a",
     "pt": "1903c0fcec51"
+  },
+  "solve.ts:solveMessages.finiteSliding": {
+    "en": "55eb5764933e",
+    "de": "aab1f88437e8",
+    "fr": "ae5e169eaf5f",
+    "it": "99bf4104e9ab",
+    "es": "693846f6dce2",
+    "pt": "c31f438fdecf"
+  },
+  "solve.ts:solveMessages.finiteSlidingHint": {
+    "en": "00c945cbfe7f",
+    "de": "15d63cf07149",
+    "fr": "39837df424e6",
+    "it": "ded89cadcaee",
+    "es": "974a543b1882",
+    "pt": "b1274c1d993c"
   },
   "solve.ts:solveMessages.gaussSeidelShells": {
     "en": "ed5b34d75225",

@@ -204,6 +204,10 @@
 // @property {Load[]} loads
 // @property {Tie[]} [ties]              absent: the model has no tie
 // @property {Contact[]} [contacts]      absent: the model has no contact
+// @property {"finite"} [contactSliding] the contacts paired anew on the
+//                                       displaced surfaces, as the Solve
+//                                       panel's Finite sliding sets it;
+//                                       absent: small sliding
 // @property {{ formula: string }} [temperature]
 //                                       a temperature change ΔT (°C) over the
 //                                       model, a formula in x, y, z (mm), as
@@ -501,6 +505,7 @@ const RECIPE_KEYS = new Set([
   "loads",
   "ties",
   "contacts",
+  "contactSliding",
   "temperature",
   "optimize",
   "readout",
@@ -588,6 +593,12 @@ export function validateRecipe(id, r) {
       names.add(entry.material.name);
     });
   }
+  if (r.contactSliding !== undefined && r.contactSliding !== "finite")
+    throw new Error(
+      `${at}: contactSliding must be "finite" (absent for small sliding)`,
+    );
+  if (r.contactSliding !== undefined && !(r.contacts?.length > 0))
+    throw new Error(`${at}: contactSliding needs contacts`);
   if (!Array.isArray(r.supports) || r.supports.length === 0)
     throw new Error(`${at}: needs at least one support`);
   r.supports.forEach((s, i) => {

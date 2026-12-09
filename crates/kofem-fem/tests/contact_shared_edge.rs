@@ -16,14 +16,18 @@
 //! * Both of the block's faces are slave sides: the edge is a slave node of
 //!   both contacts.
 //!
-//! Either way no node may end up behind the displaced surface it lies over
-//! by more than 1 % of the gap. Before each edge node held a condition in
-//! both contacts, the edge entered the tip by 2.1 % of the gap in the first
-//! case and the arm by 11.8 % in the second, each against the point it faced
-//! at the start. Measured on the displaced surfaces, before the integrals
-//! were taken on them (KOF-597), the tip's lower end entered the block by
-//! 22.6 % of the gap where the block bends under it, and by 36.1 % on the
-//! matching meshes.
+//! Either way no node may end up behind the surface it faces by more than
+//! 1 % of the gap. Before each edge node held a condition in both contacts,
+//! the edge entered the tip by 2.1 % of the gap in the first case and the
+//! arm by 11.8 % in the second.
+//!
+//! Small sliding holds each node against the point of the other surface it
+//! faced at the start, so that is the point its depth is measured from. The
+//! hook slides down the block's back while the block bends under it, so
+//! measured against the displaced surface it lies over, the tip's lower end
+//! is 22.6 % of the gap inside the block (36.1 % on the matching meshes).
+//! Under finite sliding (KOF-597) each node is measured that way, and held
+//! within the same 1 %.
 
 #![allow(
     clippy::expect_used,
@@ -33,7 +37,7 @@
               and a fixture that fails to build should abort the test"
 )]
 
-use kofem_fem::contact::{ContactCg, ContactInterface, ContactPair, ContactState};
+use kofem_fem::contact::{ContactCg, ContactInterface, ContactPair, ContactState, Sliding};
 use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonSettings, NewtonStatus};
 use kofem_fem::{
     assemble_stiffness, AmgSettings, BoundaryFaces, CgSettings, Isotropic, MortarFace,
@@ -239,7 +243,7 @@ struct Outcome {
 }
 
 /// The block clamped at its bottom, the arm's end moved by `moved`.
-fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3]) -> Outcome {
+fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3], sliding: Sliding) -> Outcome {
     let mut dofs = Vec::new();
     let mut values = Vec::new();
     for (node, point) in model.vertices.iter().enumerate() {
@@ -266,7 +270,8 @@ fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3]) -> Outcome {
         None,
         CG,
         PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
-    );
+    )
+    .with_sliding(sliding);
     let mut run = NewtonRun::start(
         LinearElastic::new(assemble_stiffness(&model.mesh)),
         solver,
@@ -292,15 +297,18 @@ fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3]) -> Outcome {
 
 /// How far behind `faces` (flat, across `axis`) `node` lies once both are
 /// displaced, measured along `axis` into the faces' body; `None` where the
-/// node is not over any displaced face. The node is compared with the point
-/// of the displaced surface it lies over, not the one it faced at the start:
-/// the tilt of the bent block times the hook's sliding counts as depth.
+/// node is not over any face. Under small sliding each node holds against
+/// the point of the other surface it faced at the start, carried with that
+/// point's displacement, and that is the point compared: the tilt of the
+/// bent block times the hook's sliding is not counted as depth. Under finite
+/// sliding the point compared is the one of the displaced surface the
+/// displaced node lies over.
 fn depth_behind(
     model: &Model,
     displacements: &[f64],
-    faces: &[MortarFace],
-    axis: usize,
+    (faces, axis): (&[MortarFace], usize),
     node: usize,
+    sliding: Sliding,
 ) -> Option<f64> {
     let [first, second] = match axis {
         0 => [1, 2],
@@ -312,12 +320,18 @@ fn depth_behind(
             model.vertices[vertex][along] + displacements[3 * vertex + along]
         })
     };
-    let point = moved(node);
+    let point = match sliding {
+        Sliding::Small => model.vertices[node],
+        Sliding::Finite => moved(node),
+    };
     for face in faces {
-        // The node's barycentric coordinates in the displaced face, across
-        // `axis`.
+        // The node's barycentric coordinates in the face, across `axis`.
         let in_plane = |at: [f64; 3]| [at[first], at[second]];
-        let [origin, to_b, to_c] = [0, 1, 2].map(|corner| in_plane(moved(face.nodes[corner])));
+        let corner_at = |corner: usize| match sliding {
+            Sliding::Small => face.points[corner],
+            Sliding::Finite => moved(face.nodes[corner]),
+        };
+        let [origin, to_b, to_c] = [0, 1, 2].map(|corner| in_plane(corner_at(corner)));
         let [edge_b, edge_c, offset] =
             [to_b, to_c, in_plane(point)].map(|at| [at[0] - origin[0], at[1] - origin[1]]);
         let det = edge_b[0] * edge_c[1] - edge_c[0] * edge_b[1];
@@ -334,7 +348,7 @@ fn depth_behind(
             .sum();
         // Into the faces' body: towards their elements.
         let inward = (face.element_centroid[axis] - face.points[0][axis]).signum();
-        return Some(inward * (point[axis] - surface));
+        return Some(inward * (moved(node)[axis] - surface));
     }
     None
 }
@@ -346,6 +360,7 @@ fn deepest(
     contacts: &Contacts,
     outcome: &Outcome,
     measured: impl Fn(usize) -> bool,
+    sliding: Sliding,
 ) -> (f64, usize, usize) {
     let mut worst = (f64::NEG_INFINITY, usize::MAX, usize::MAX);
     for (index, (pair, &axis)) in contacts.pairs.iter().zip(&contacts.axes).enumerate() {
@@ -355,7 +370,8 @@ fn deepest(
                 .flat_map(|face| face.nodes.iter().copied())
                 .collect();
             for node in nodes.into_iter().filter(|&node| measured(node)) {
-                if let Some(depth) = depth_behind(model, &outcome.displacements, other, axis, node)
+                if let Some(depth) =
+                    depth_behind(model, &outcome.displacements, (other, axis), node, sliding)
                 {
                     if depth > worst.0 {
                         worst = (depth, node, index);
@@ -377,10 +393,10 @@ const MOVED: [f64; 3] = [0.3, 0.0, -0.15];
 fn assert_no_node_behind(
     model: &Model,
     contacts: &Contacts,
-    moved: [f64; 3],
+    (moved, sliding): ([f64; 3], Sliding),
     measured: impl Fn(usize) -> bool,
 ) -> Outcome {
-    let outcome = solve(model, contacts, moved);
+    let outcome = solve(model, contacts, moved, sliding);
     let state = &outcome.state;
     for pair in 0..2 {
         assert!(
@@ -390,7 +406,7 @@ fn assert_no_node_behind(
             state.force_of(1)
         );
     }
-    let (depth, node, pair) = deepest(model, contacts, &outcome, measured);
+    let (depth, node, pair) = deepest(model, contacts, &outcome, measured, sliding);
     println!(
         "deepest: node {node} at {:?} of contact {pair}, {depth:e} behind ({:.2} % of the gap)",
         model.vertices[node],
@@ -430,20 +446,17 @@ fn conditions_of(state: &ContactState, node: usize) -> Vec<usize> {
 /// The block's convex edge, a slave node of the top contact and a master
 /// node of the tip contact, holds a condition against the tip as well, from
 /// the tip contact's integrals the other way round, and stays in front of
-/// the tip it is pushed into. Pressed into the hook's inner corner, the edge
-/// ends up under the corner, where the arm's underside covers less than half
-/// of each edge node's share of the top: the deformed surfaces leave it the
-/// tip's condition alone, and it stays out of the arm all the same.
+/// the tip it is pushed into.
 #[test]
 fn a_master_corner_on_a_shared_edge_stays_out_of_the_other_contacts_slave_face() {
     let model = block_and_hook();
     let contacts = contacts(&model, true);
-    let outcome = assert_no_node_behind(&model, &contacts, MOVED, |_| true);
+    let outcome = assert_no_node_behind(&model, &contacts, (MOVED, Sliding::Small), |_| true);
     for node in edge(&model) {
         assert_eq!(
             conditions_of(&outcome.state, node),
-            vec![1],
-            "node {node} at {:?} holds a condition against the tip",
+            vec![0, 1],
+            "node {node} at {:?} holds a condition in each contact",
             model.vertices[node]
         );
     }
@@ -459,8 +472,9 @@ fn a_node_on_two_slave_surfaces_at_a_corner_holds_a_condition_on_each() {
     let model = block_and_hook();
     let contacts = contacts(&model, false);
     let edge_nodes = edge(&model);
-    let outcome =
-        assert_no_node_behind(&model, &contacts, MOVED, |node| edge_nodes.contains(&node));
+    let outcome = assert_no_node_behind(&model, &contacts, (MOVED, Sliding::Small), |node| {
+        edge_nodes.contains(&node)
+    });
     for node in edge(&model) {
         assert_eq!(
             conditions_of(&outcome.state, node),
@@ -479,5 +493,58 @@ fn a_node_on_two_slave_surfaces_at_a_corner_holds_a_condition_on_each() {
 fn a_shared_edge_opposite_the_other_contacts_slave_nodes_still_solves() {
     let model = matching_block_and_hook();
     let contacts = contacts(&model, true);
-    assert_no_node_behind(&model, &contacts, [0.4, 0.0, -0.3], |_| true);
+    assert_no_node_behind(
+        &model,
+        &contacts,
+        ([0.4, 0.0, -0.3], Sliding::Small),
+        |_| true,
+    );
+}
+
+/// Under finite sliding no node, the tip's lower end included, ends up
+/// behind the displaced surface it lies over (KOF-597): each is held against
+/// the points it faces once the hook has slid down the bent block. Pressed
+/// into the hook's inner corner, the block's edge ends up under the corner,
+/// where the arm covers less than half of each edge node's share of the
+/// top, so the edge holds the tip's condition alone.
+#[test]
+fn under_finite_sliding_no_node_ends_up_behind_the_displaced_surface() {
+    let model = block_and_hook();
+    let contacts = contacts(&model, true);
+    let outcome = assert_no_node_behind(&model, &contacts, (MOVED, Sliding::Finite), |_| true);
+    for node in edge(&model) {
+        assert_eq!(
+            conditions_of(&outcome.state, node),
+            vec![1],
+            "node {node} at {:?} holds a condition against the tip",
+            model.vertices[node]
+        );
+    }
+}
+
+/// The same with both of the block's faces as slave sides; only the edge is
+/// measured, as under small sliding (the block's back is the coarser side).
+#[test]
+fn under_finite_sliding_a_node_on_two_slave_surfaces_stays_out_of_both() {
+    let model = block_and_hook();
+    let edge_nodes = edge(&model);
+    assert_no_node_behind(
+        &model,
+        &contacts(&model, false),
+        (MOVED, Sliding::Finite),
+        |node| edge_nodes.contains(&node),
+    );
+}
+
+/// On matching meshes, where the tip's lower end entered the block by
+/// 36.1 % of the gap under small sliding.
+#[test]
+fn under_finite_sliding_matching_meshes_stay_apart() {
+    let model = matching_block_and_hook();
+    assert_no_node_behind(
+        &model,
+        &contacts(&model, true),
+        ([0.4, 0.0, -0.3], Sliding::Finite),
+        |_| true,
+    );
 }

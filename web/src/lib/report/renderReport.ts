@@ -581,6 +581,22 @@ function pathLabel(path: SolveRun["path"], contact: boolean): string {
   }[path];
 }
 
+// How far a contact solve let the surfaces slide (KOF-597): large
+// deformation always pairs them on the deformed surfaces. None without
+// contact.
+function contactSlidingRow(run: SolveRun, contact: boolean): KvRow[] {
+  if (!contact) return [];
+  const text = tr(reportMessages);
+  const finite = run.largeDeformation !== null || run.finiteSliding;
+  return [
+    [
+      text.contactSliding,
+      escapeHtml(finite ? text.finiteSliding : text.smallSliding),
+      ` data-testid="report-contact-sliding" data-sliding="${finite ? "finite" : "small"}"`,
+    ],
+  ];
+}
+
 function meshSolverSection(doc: ReportDocument, numbering: Numbering): string {
   const text = tr(reportMessages);
   const rows: KvRow[] = [
@@ -617,6 +633,7 @@ function meshSolverSection(doc: ReportDocument, numbering: Numbering): string {
             : text.largeDeformation(run.largeDeformation.increments),
         ),
       ],
+      ...contactSlidingRow(run, doc.contact !== null),
       [
         text.preconditioner,
         escapeHtml(preconditionerLabel(run.preconditioner)),

@@ -262,6 +262,10 @@ export interface VolumeModelData extends ModelBase {
   contacts?: ContactDefinition[];
   // Absent or null: off.
   generalContact?: GeneralContactSetting | null;
+  // The linear contact solve pairs the contacts anew on the displaced
+  // surfaces (KOF-597); absent or false: once, on the undeformed geometry.
+  // A large-deformation solve always pairs them on the deformed surfaces.
+  finiteSliding?: boolean;
   // Large deformation; absent or null: the linear solve. Only the solid path
   // solves it (routeSolve refuses the rest).
   largeDeformation?: LargeDeformation | null;

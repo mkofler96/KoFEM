@@ -333,6 +333,8 @@ export interface AmgSolidModel {
   contacts?: ContactDefinition[];
   // Absent or null: off.
   generalContact?: GeneralContactSetting | null;
+  // Absent or false: the contacts paired once, on the undeformed geometry.
+  finiteSliding?: boolean;
   // Large deformation; absent or null: the linear solve.
   largeDeformation?: LargeDeformation | null;
 }
@@ -630,10 +632,14 @@ async function solveWithContact<T>(
     method,
     "residual",
   );
+  const finiteSliding = model.finiteSliding === true;
   log(
-    general === null
+    (general === null
       ? `${METHOD_LABEL[method]} contact solve: ${contacts.length} contact pair(s), each touching node found by the active set`
-      : `${METHOD_LABEL[method]} contact solve with contact between all bodies: ${contacts.length} picked contact pair(s), the rest found from the surfaces`,
+      : `${METHOD_LABEL[method]} contact solve with contact between all bodies: ${contacts.length} picked contact pair(s), the rest found from the surfaces`) +
+      (finiteSliding
+        ? ", paired anew on the displaced surfaces (finite sliding)"
+        : ""),
   );
   try {
     const solution = await runContactSolve(
@@ -644,6 +650,7 @@ async function solveWithContact<T>(
       conditions.fixedValues,
       conditions.forces,
       options,
+      finiteSliding,
       // The solve takes this over and frees it.
       general === null ? null : new fem.GeneralContactOptions(general.limit),
       log,

@@ -163,6 +163,9 @@ export interface AnalysisState {
   loadIncrements: number;
   generalContact: boolean;
   contactLimit: number | null;
+  // Contacts paired anew on the displaced surfaces (KOF-597) rather than once
+  // on the undeformed geometry.
+  finiteSliding: boolean;
   // The closed-form check a gallery example carries (lib/handCheck), or null.
   handCheck: HandCheck | null;
   // Element sizes on selected CAD faces (KOF-394); empty for none.
@@ -245,6 +248,9 @@ interface KofemFieldDataV1 {
   largeDeformation?: LargeDeformation;
   // Written only while on (KOF-502), so files without it are unchanged.
   generalContact?: GeneralContactSetting;
+  // Written only for finite sliding (KOF-597); a file without it reopens
+  // with small sliding, the default it was solved with.
+  contactSliding?: "finite";
   // Only gallery examples carry one.
   handCheck?: HandCheck;
   // Written only when there are some (KOF-394), so files without face sizes
@@ -553,6 +559,7 @@ export function serializeAnalysis(state: AnalysisState): string {
     ...(state.generalContact
       ? { generalContact: { limit: state.contactLimit } }
       : {}),
+    ...(state.finiteSliding ? { contactSliding: "finite" as const } : {}),
     ...(state.handCheck ? { handCheck: state.handCheck } : {}),
     // A model that never had a contact saves as it did before contact
     // existed (KOF-485).
@@ -788,6 +795,11 @@ function checkGeneralContact(value: unknown): void {
   if (!valid) throw new Error(tr(fileRefusalMessages).generalContact);
 }
 
+function checkContactSliding(value: unknown): void {
+  if (value !== "finite")
+    throw new Error(tr(fileRefusalMessages).contactSliding);
+}
+
 // A material's yield strength (KOF-496) is optional, but one given is a
 // positive number of MPa.
 function checkYieldStrengths(materials: Record<string, unknown>[]): void {
@@ -993,6 +1005,8 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
     checkLargeDeformation(meta.largeDeformation);
   if (meta.generalContact !== undefined)
     checkGeneralContact(meta.generalContact);
+  if (meta.contactSliding !== undefined)
+    checkContactSliding(meta.contactSliding);
 
   // Ties postdate the first analysis files, so absence is legitimate — but a
   // present entry of the wrong shape is not.
@@ -1283,6 +1297,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
     // analysis starts.
     contactLimit:
       meta.generalContact === undefined ? null : meta.generalContact.limit,
+    finiteSliding: meta.contactSliding === "finite",
     // Only gallery examples carry a hand check.
     handCheck: meta.handCheck ?? null,
     faceSizes: meta.faceSizes ?? [],

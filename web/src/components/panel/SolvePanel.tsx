@@ -54,6 +54,9 @@ export function SolvePanel({
     setGeneralContact,
     contactLimit,
     setContactLimit,
+    slidingApplies,
+    finiteSliding,
+    setFiniteSliding,
     solverNote,
     logs,
   } = useSolver();
@@ -211,6 +214,18 @@ export function SolvePanel({
             )}
             <GeneralContactSummary />
           </>
+        )}
+        {slidingApplies && (
+          <label className={styles.formRow} title={text.finiteSlidingHint}>
+            <span className={styles.formLabel}>{text.finiteSliding}</span>
+            <input
+              type="checkbox"
+              data-testid="finite-sliding"
+              checked={finiteSliding}
+              disabled={isRunning}
+              onChange={(e) => setFiniteSliding(e.target.checked)}
+            />
+          </label>
         )}
         <div className={styles.statRow}>
           <span className={styles.statKey}>{text.output}</span>

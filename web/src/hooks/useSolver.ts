@@ -94,6 +94,8 @@ export function useSolver() {
   const setGeneralContact = useModelStore((s) => s.setGeneralContact);
   const contactLimit = useModelStore((s) => s.contactLimit);
   const setContactLimit = useModelStore((s) => s.setContactLimit);
+  const finiteSliding = useModelStore((s) => s.finiteSliding);
+  const setFiniteSliding = useModelStore((s) => s.setFiniteSliding);
   const generalContactRun = useMemo(
     () => generalContactSetting(generalContact, contactLimit),
     [generalContact, contactLimit],
@@ -366,6 +368,7 @@ export function useSolver() {
             preconditioner: choice.selected.method,
             elementOrder,
             largeDeformation: largeDeformationRun,
+            finiteSliding,
             warnings: [
               ...thinWallNotes,
               ...incompressible.map(incompressibleMessage),
@@ -400,6 +403,7 @@ export function useSolver() {
         loadIncrements,
         generalContact,
         contactLimit,
+        finiteSliding,
         bcGroups,
         loadGroups,
         planeMesh,
@@ -536,6 +540,12 @@ export function useSolver() {
     setGeneralContact,
     contactLimit,
     setContactLimit,
+    // Finite sliding applies to a linear solve with contact: large
+    // deformation always pairs on the deformed surfaces.
+    slidingApplies:
+      !largeDeformation && (contactGroups.length > 0 || generalContact),
+    finiteSliding,
+    setFiniteSliding,
     solverNote,
     logs,
   };

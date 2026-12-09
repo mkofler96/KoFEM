@@ -1435,26 +1435,44 @@ impl<'a> OrientedSlave<'a> {
     }
 }
 
-/// The unit outward normal of the surface `faces` at each of their nodes,
-/// as [`mortar_integrals`] gives a slave node's ([`SlaveIntegrals::normal`]):
-/// the face normals around it weighted by ∫ Ñⱼ. It depends on the faces
-/// alone, not on a master surface.
+/// A node of a surface on its own, without a master surface.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NodalIntegral {
+    /// The unit outward normal, as [`mortar_integrals`] gives a slave node's
+    /// ([`SlaveIntegrals::normal`]): the face normals around it weighted by
+    /// ∫ Ñⱼ.
+    pub normal: [f64; 3],
+    /// ∫ Ñⱼ over the faces: the node's whole support, which a master
+    /// surface covering all of it gives as Dⱼⱼ.
+    pub integral: f64,
+}
+
+/// The [`NodalIntegral`] of every node of the surface `faces`.
 ///
 /// # Errors
 /// [`FemError::Tie`] for a face that is not a triangle or quadrilateral or
 /// has zero area.
-pub fn nodal_normals(faces: &[MortarFace]) -> Result<BTreeMap<usize, [f64; 3]>, FemError> {
-    let mut sums: BTreeMap<usize, [f64; 3]> = BTreeMap::new();
+pub fn nodal_integrals(faces: &[MortarFace]) -> Result<BTreeMap<usize, NodalIntegral>, FemError> {
+    let mut sums: BTreeMap<usize, ([f64; 3], f64)> = BTreeMap::new();
     for face in faces {
         let oriented = OrientedSlave::of(face)?;
         for (&node, &integral) in oriented.nodes.iter().zip(&oriented.integrals) {
-            let normal = sums.entry(node).or_default();
+            let (normal, total) = sums.entry(node).or_default();
             *normal = add(*normal, scale(oriented.frame.normal, integral));
+            *total += integral;
         }
     }
     Ok(sums
         .into_iter()
-        .map(|(node, normal)| (node, unit(normal)))
+        .map(|(node, (normal, integral))| {
+            (
+                node,
+                NodalIntegral {
+                    normal: unit(normal),
+                    integral,
+                },
+            )
+        })
         .collect())
 }
 
