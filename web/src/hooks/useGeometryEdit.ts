@@ -176,6 +176,17 @@ export function useGeometryEdit() {
     return run("remove_faces", { faceIds });
   }
 
+  // Heal the faces a failed mesh could not mesh by collapsing each onto one
+  // of its edges, where removing them can't close the gap (between fillets).
+  // `maxWidth` (mm) is the widest face the engine may collapse.
+  function healFaces(faceIds: number[], maxWidth: number): Promise<boolean> {
+    if (!stepBytes) {
+      setSplitError(tr(geometryMessages).noFileToHealFaces);
+      return Promise.resolve(false);
+    }
+    return run("heal_faces", { faceIds, maxWidth });
+  }
+
   // `bodySources` maps the edited model's bodies back to the old ones when the
   // edit knows it (a Boolean, a hinge repair), so their settings survive the
   // renumbering.
@@ -185,7 +196,8 @@ export function useGeometryEdit() {
       | "boolean_geometry"
       | "repair_hinges"
       | "split_cone_tips"
-      | "remove_faces",
+      | "remove_faces"
+      | "heal_faces",
     edit: Record<string, unknown>,
     bodySources?: (reply: Reply) => number[],
     piecesAs?: "regions" | "bodies",
@@ -243,6 +255,7 @@ export function useGeometryEdit() {
     repairHinges,
     splitConeTips,
     removeFaces,
+    healFaces,
     undo,
     isSplitting,
     splitError,

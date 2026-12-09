@@ -105,12 +105,6 @@ struct Verdict {
     double section_size = 0.0;
 };
 
-std::string mm(double value) {
-    std::array<char, 32> text{};
-    std::snprintf(text.data(), text.size(), "%.4g", value);
-    return text.data();
-}
-
 std::string surface_description(GeomAbs_SurfaceType type) {
     switch (type) {
         case GeomAbs_Sphere: return "a sphere";

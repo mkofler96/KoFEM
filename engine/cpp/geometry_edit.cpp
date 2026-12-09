@@ -23,6 +23,7 @@
 
 #include "cad_io.h"
 #include "geometry_cache.h"
+#include "geometry_tolerance.h"
 #include "json_util.h"
 #include "mesh_overlap.h"
 #include "wasm_util.h"
@@ -35,12 +36,15 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Section.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
@@ -49,13 +53,19 @@
 #include <Geom_Surface.hxx>
 #include <IFSelect_ReturnStatus.hxx>
 #include <STEPControl_Writer.hxx>
+#include <ShapeBuild_ReShape.hxx>
+#include <ShapeFix_Edge.hxx>
+#include <ShapeFix_FixSmallFace.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopTools_ListOfShape.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
@@ -77,6 +87,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 using emscripten::val;
@@ -647,6 +658,71 @@ RepairedShape repair_hinge_lines(const TopoDS_Shape& shape, const std::string& o
     return {out, body_sources};
 }
 
+double edge_length(const TopoDS_Edge& edge) {
+    GProp_GProps props;
+    BRepGProp::LinearProperties(edge, props);
+    return props.Mass();
+}
+
+// The largest distance from a point of `from` to the edge `to`, sampled at the
+// 11 parameters ShapeAnalysis_CheckSmallFace::CheckStripEdges samples, but
+// over the edge's own range, measured to the bounded edge. CheckStripEdges
+// (OCCT 7.8.0) clips the range to the curve's [First, Last], which cuts an
+// arc running past its circle's period, here [5.59, 7.16] rad, at 2π.
+double furthest_from(const TopoDS_Edge& from, const TopoDS_Edge& to) {
+    const BRepAdaptor_Curve curve(from);
+    constexpr int intervals = 10;
+    const double step = (curve.LastParameter() - curve.FirstParameter()) / intervals;
+    double furthest = 0.0;
+    for (int i = 0; i <= intervals; ++i) {
+        const TopoDS_Vertex point =
+            BRepBuilderAPI_MakeVertex(curve.Value(curve.FirstParameter() + i * step)).Vertex();
+        BRepExtrema_DistShapeShape distance(point, to);
+        if (!distance.IsDone())
+            throw std::runtime_error("heal_faces: couldn't measure how far apart two edges are");
+        furthest = std::max(furthest, distance.Value());
+    }
+    return furthest;
+}
+
+// The edges of `face`, each once (a seam is in the face's wire twice) and as
+// the face holds them, longest first; degenerated edges, which are points,
+// left out.
+std::vector<TopoDS_Edge> edges_longest_first(const TopoDS_Face& face) {
+    TopTools_IndexedMapOfShape seen;
+    std::vector<std::pair<double, TopoDS_Edge>> edges;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+        if (seen.Contains(edge))
+            continue;
+        seen.Add(edge);
+        if (!BRep_Tool::Degenerated(edge))
+            edges.emplace_back(edge_length(edge), edge);
+    }
+    std::stable_sort(edges.begin(), edges.end(),
+                     [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<TopoDS_Edge> sorted;
+    sorted.reserve(edges.size());
+    for (const auto& [length, edge] : edges)
+        sorted.push_back(edge);
+    return sorted;
+}
+
+// Whether the ends of two edges pair up within `distance`: each end of one
+// with an end of the other, the same vertex counting as no distance.
+bool ends_pair_up(const TopoDS_Edge& a, const TopoDS_Edge& b, double distance) {
+    TopoDS_Vertex a1;
+    TopoDS_Vertex a2;
+    TopoDS_Vertex b1;
+    TopoDS_Vertex b2;
+    TopExp::Vertices(a, a1, a2);
+    TopExp::Vertices(b, b1, b2);
+    auto near = [distance](const TopoDS_Vertex& p, const TopoDS_Vertex& q) {
+        return p.IsSame(q) || BRep_Tool::Pnt(p).Distance(BRep_Tool::Pnt(q)) <= distance;
+    };
+    return (near(a1, b1) && near(a2, b2)) || (near(a1, b2) && near(a2, b1));
+}
+
 }  // namespace
 
 val split_cone_tips(const std::string& opts_json) {
@@ -760,6 +836,129 @@ val remove_faces(const std::string& opts_json) {
     (void)fflush(stdout);
 
     const std::vector<uint8_t> bytes = step_bytes(edited);
+    // As for a split: the edit lives in the returned file from here on.
+    free_geometry_cache();
+
+    val result = val::object();
+    result.set("bytes", uint8_array(bytes));
+    return result;
+}
+
+val heal_faces(const std::string& opts_json) {
+    const val opts = parse_json(opts_json);
+    const std::vector<int> face_ids = id_list(opts, "faceIds");
+    if (face_ids.empty())
+        throw std::runtime_error("heal_faces: no faces given");
+    const double max_width = jdouble(opts, "maxWidth", 0.0);
+    if (!(max_width > 0.0))
+        throw std::runtime_error("heal_faces: maxWidth must be a positive width in mm");
+    const TopoDS_Shape& shape = cached_shape();
+    TopTools_IndexedMapOfShape faces;
+    TopExp::MapShapes(shape, TopAbs_FACE, faces);
+    require_unique_in_range("heal_faces", face_ids, faces.Extent(), "face");
+
+    for (const int id : face_ids) {
+        const double width = face_width(TopoDS::Face(faces(id)));
+        if (width > max_width)
+            throw std::runtime_error(
+                "Face " + std::to_string(id) + " is " + mm(width) + " mm wide, wider than the " +
+                mm(max_width) +
+                " mm a face may be to be healed: healing would change the part by that much. "
+                "Fix it in CAD and re-import.");
+    }
+
+    // A strip is a face along its two longest edges, which stay within
+    // max_width of each other and whose ends pair up within it, the rest of
+    // its edges, its ends, no longer than max_width: collapsing it moves no
+    // point further than that. Healing replaces both long edges by one of
+    // them, so the faces either side meet, and drops the strip: the strip step
+    // of ShapeFix_FixSmallFace, which Netgen's OCCGeometry::HealGeometry runs
+    // (libsrc/occ/occgeom.cpp, v6.2.2401). Its Perform heals every face of the
+    // shape narrower than its precision; this runs the step on the faces asked
+    // for only, so no other face changes. The faces share one history, so a
+    // strip next to one healed before it is checked with the edge it now has:
+    // two 0.01 mm rings side by side become one 0.02 mm strip after the first,
+    // still within max_width.
+    Handle(ShapeBuild_ReShape) history = new ShapeBuild_ReShape;
+    Handle(ShapeFix_FixSmallFace) fix = new ShapeFix_FixSmallFace;
+    fix->SetContext(history);
+    fix->SetPrecision(max_width);
+    fix->SetMaxTolerance(max_width);
+    fix->Init(shape);
+    std::vector<TopoDS_Edge> kept;
+    for (const int id : face_ids) {
+        TopoDS_Face face = TopoDS::Face(history->Apply(faces(id)));
+        std::vector<TopoDS_Edge> edges = edges_longest_first(face);
+        const std::string why = "Face " + std::to_string(id) + " couldn't be healed: ";
+        const std::string fix_in_cad = " Fix it in CAD and re-import.";
+        if (edges.size() < 2)
+            throw std::runtime_error(why + "it has fewer than two edges to collapse it along." +
+                                     fix_in_cad);
+        if (edges.size() > 2 && edge_length(edges[2]) > max_width)
+            throw std::runtime_error(why + "besides the two edges along it, it has an edge of " +
+                                     mm(edge_length(edges[2])) + " mm, longer than " +
+                                     mm(max_width) + " mm." + fix_in_cad);
+        const double gap = std::max(furthest_from(edges[0], edges[1]),
+                                    furthest_from(edges[1], edges[0]));
+        if (gap > max_width)
+            throw std::runtime_error(why + "the two edges along it are up to " + mm(gap) +
+                                     " mm apart, more than " + mm(max_width) + " mm." +
+                                     fix_in_cad);
+        if (!ends_pair_up(edges[0], edges[1], max_width) ||
+            !fix->ReplaceInCaseOfStrip(face, edges[0], edges[1], max_width))
+            throw std::runtime_error(why + "the ends of the two edges along it are more than " +
+                                     mm(max_width) + " mm apart." + fix_in_cad);
+        fix->RemoveFacesInCaseOfStrip(face);
+        kept.push_back(edges[0]);
+    }
+    // The replaced edges have no curves on the faces they now bound yet:
+    // FixShape rebuilds each face's wires with ShapeFix_Face, as
+    // ShapeFix_FixSmallFace::FixStripFace does after its strips.
+    fix->Init(history->Apply(shape));
+    const TopoDS_Shape healed = fix->FixShape();
+    // The merged edge has the 3D curve of one long edge, so on the face beside
+    // the other it lies up to the strip's width off the surface, while its
+    // tolerance comes from how far apart the ends were, nothing where a sliver
+    // tapers to a point. FixShape (ShapeFix_Face) measures the gap only against
+    // the curves on surfaces an edge stores, and OCCT stores none on a plane
+    // (BRep_Tool::CurveOnSurface projects onto it each time): beside a plane the
+    // tolerance stays short and BRepCheck finds the edge off it. Making each
+    // merged edge same-parameter on every face that holds it measures the gap
+    // there and raises the tolerance to cover it.
+    TopTools_IndexedDataMapOfShapeListOfShape faces_of_edge;
+    TopExp::MapShapesAndAncestors(healed, TopAbs_EDGE, TopAbs_FACE, faces_of_edge);
+    ShapeFix_Edge edge_fix;
+    for (const TopoDS_Edge& replaced : kept)
+        for (TopExp_Explorer e(history->Apply(replaced), TopAbs_EDGE); e.More(); e.Next()) {
+            const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+            if (!faces_of_edge.Contains(edge))
+                throw std::runtime_error("heal_faces: a merged edge is missing from the healed shape");
+            for (const TopoDS_Shape& beside : faces_of_edge.FindFromKey(edge)) {
+                edge_fix.FixSameParameter(edge, TopoDS::Face(beside));
+                edge_fix.FixVertexTolerance(edge, TopoDS::Face(beside));
+            }
+            if (BRep_Tool::Tolerance(edge) > max_width)
+                throw std::runtime_error("Healing the faces would leave an edge up to " +
+                                         mm(BRep_Tool::Tolerance(edge)) +
+                                         " mm off a face beside it, more than " + mm(max_width) +
+                                         " mm. Fix the faces in CAD and re-import.");
+        }
+    TopTools_IndexedMapOfShape solids_before;
+    TopExp::MapShapes(shape, TopAbs_SOLID, solids_before);
+    TopTools_IndexedMapOfShape solids_after;
+    TopExp::MapShapes(healed, TopAbs_SOLID, solids_after);
+    if (solids_after.Extent() != solids_before.Extent())
+        throw std::runtime_error("Healing the faces changed the number of bodies from " +
+                                 std::to_string(solids_before.Extent()) + " to " +
+                                 std::to_string(solids_after.Extent()) +
+                                 ". Fix the faces in CAD and re-import.");
+    if (!BRepCheck_Analyzer(healed).IsValid())
+        throw std::runtime_error(
+            "Healing the faces left invalid geometry. Fix them in CAD and re-import.");
+    (void)printf("[occt] healed %d face(s)\n", (int)face_ids.size());
+    (void)fflush(stdout);
+
+    const std::vector<uint8_t> bytes = step_bytes(healed);
     // As for a split: the edit lives in the returned file from here on.
     free_geometry_cache();
 

@@ -2735,6 +2735,14 @@
     "es": "4ba51a5d6b41",
     "pt": "136dc54eed2c"
   },
+  "geometry.ts:geometryMessages.noFileToHealFaces": {
+    "en": "947223108a49",
+    "de": "42f4293c8c4d",
+    "fr": "0f24475a7a5b",
+    "it": "ff92f4cbaf74",
+    "es": "cc56bc45f846",
+    "pt": "9a93a996d196"
+  },
   "geometry.ts:geometryMessages.noFileToRemoveFaces": {
     "en": "ab77d76892b3",
     "de": "e8853e1e369b",
@@ -3878,6 +3886,22 @@
     "it": "3be8edb120a1",
     "es": "a118d70f63ea",
     "pt": "5adfabae54e1"
+  },
+  "mesh.ts:meshMessages.healNarrowFaces": {
+    "en": "b27f980d1e44",
+    "de": "a7e580ea3ec7",
+    "fr": "b75352e2d794",
+    "it": "caef317daeac",
+    "es": "795e38c9dd30",
+    "pt": "01c2457b7eab"
+  },
+  "mesh.ts:meshMessages.healNarrowFacesTip": {
+    "en": "ce9234658520",
+    "de": "f051a8435aa9",
+    "fr": "7cbf6c0ffccc",
+    "it": "d0ec367c3a14",
+    "es": "e741a642a833",
+    "pt": "8f168240af1b"
   },
   "mesh.ts:meshMessages.hingeWarning": {
     "en": "24a9fbaa0827",

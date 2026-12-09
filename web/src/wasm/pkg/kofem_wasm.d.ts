@@ -287,6 +287,14 @@ export interface KofemModule {
    *  can't be closed. Releases the cached shape, like split_geometry.
    *  @param opts_json JSON-stringified `{ faceIds: number[] }`. */
   remove_faces(opts_json: string): { bytes: Uint8Array }
+  /** Heal "unmeshed" faces reported by generate_fem_mesh that remove_faces
+   *  can't close, slivers between fillets, by collapsing each onto one edge
+   *  (OCCT ShapeFix_FixSmallFace, as Netgen's HealGeometry). No other face is
+   *  healed. Throws, naming the face, when one is wider than `maxWidth` or
+   *  isn't a strip within it. Releases the cached shape, like split_geometry.
+   *  @param opts_json JSON-stringified `{ faceIds: number[], maxWidth: number }`
+   *                   (`maxWidth` in mm). */
+  heal_faces(opts_json: string): { bytes: Uint8Array }
   /** The 2D domain of one or more bodies in one plane and its triangle mesh
    *  (engine/cpp/plane_basis.h). */
   plane_basis(opts_json: string): PlaneBasisArrays

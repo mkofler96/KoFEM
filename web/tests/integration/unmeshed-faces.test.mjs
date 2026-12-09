@@ -136,6 +136,15 @@ describe("a face Netgen cannot mesh is reported, not volume-filled", () => {
     expect(Array.from(overlaps[0].faceIds)).toEqual([ring]);
   });
 
+  // nglib's Ng_OCC_GenerateSurfaceMesh optimises the surface mesh even after a
+  // face failed, and the mesh is discarded anyway: on a 3,422-face part that
+  // was 11 of 16 minutes (KOF-600). Netgen's own pipeline returns first.
+  test("the surface mesh is not optimised once a face failed", () => {
+    expect(log).toContain(
+      "[netgen] step 3/4: 1 face could not be meshed; skipping the surface optimisation",
+    );
+  });
+
   test("its width is the ring's height", () => {
     expect(overlaps[0].width).toBeDefined();
     expect(Math.abs(overlaps[0].width - RING)).toBeLessThan(1e-4);

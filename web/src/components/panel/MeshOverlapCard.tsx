@@ -34,6 +34,7 @@ export function MeshOverlapCard({
     repairHinges,
     splitConeTips,
     removeFaces,
+    healFaces,
     isSplitting,
     splitError,
     setSplitError,
@@ -142,6 +143,17 @@ export function MeshOverlapCard({
           {removable.length > 0 && (
             <>
               <div className={styles.formBtns}>
+                <button
+                  className={styles.outlineBtn}
+                  data-testid="unmeshed-heal"
+                  disabled={busy}
+                  title={text.healNarrowFacesTip}
+                  onClick={() =>
+                    healFaces(removable, parseFloat(minElementSize))
+                  }
+                >
+                  {text.healNarrowFaces(removable.length)}
+                </button>
                 <button
                   className={styles.outlineBtn}
                   data-testid="unmeshed-remove"

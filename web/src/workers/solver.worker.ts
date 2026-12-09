@@ -40,6 +40,7 @@ import {
   type RepairHingesPayload,
   type SplitConeTipsPayload,
   type RemoveFacesPayload,
+  type HealFacesPayload,
   type VolumeMeshPayload,
   type PlaneBasisPayload,
   type BeamCheckPayload,
@@ -395,6 +396,21 @@ function handleRemoveFaces(id: number, payload: RemoveFacesPayload) {
     JSON.stringify({ faceIds: payload.faceIds }),
   );
   geometryLoaded = false; // remove_faces released the pre-edit shape
+  self.postMessage({
+    id,
+    ok: true,
+    bytes,
+    ...loadGeometry(bytes, "step"),
+  });
+}
+
+// Heal faces a failed mesh could not mesh — the same round trip as a split.
+function handleHealFaces(id: number, payload: HealFacesPayload) {
+  reloadForEdit(payload.bytes, payload.format);
+  const { bytes } = m().heal_faces(
+    JSON.stringify({ faceIds: payload.faceIds, maxWidth: payload.maxWidth }),
+  );
+  geometryLoaded = false; // heal_faces released the pre-edit shape
   self.postMessage({
     id,
     ok: true,
@@ -1232,6 +1248,9 @@ function dispatchRequest({
       return null;
     case "remove_faces":
       handleRemoveFaces(id, payload as RemoveFacesPayload);
+      return null;
+    case "heal_faces":
+      handleHealFaces(id, payload as HealFacesPayload);
       return null;
     case "volume_mesh":
       handleVolumeMesh(id, payload as VolumeMeshPayload);

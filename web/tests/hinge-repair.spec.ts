@@ -173,7 +173,25 @@ test("a face too narrow to mesh is named instead of volume-filled @pipeline", as
   await expectMeshed(page);
 });
 
-test("a face wider than the minimum element size is not offered for removal @pipeline", async ({
+// Removing a sliver extends the faces around it, which a fillet can't do;
+// healing collapses it onto one of its edges instead (KOF-600).
+test("healing a face too narrow to mesh lets the part mesh @pipeline", async ({
+  page,
+}) => {
+  await importStep(page, SLIVER_RING);
+  await setSizes(page, "5", "0.5");
+  await mesh(page);
+  await expect(page.getByTestId("unmeshed-warning")).toBeVisible();
+
+  await page.getByTestId("unmeshed-heal").click();
+  await expect.poll(async () => (await geometryCounts(page)).edits).toBe(1);
+  expect((await geometryCounts(page)).bodies).toBe(1);
+  await expect(page.getByTestId("mesh-overlap-card")).toHaveCount(0);
+  await mesh(page);
+  await expectMeshed(page);
+});
+
+test("a face wider than the minimum element size is not offered for removal or healing @pipeline", async ({
   page,
 }) => {
   await importStep(page, SLIVER_RING);
@@ -183,6 +201,7 @@ test("a face wider than the minimum element size is not offered for removal @pip
     "Try a smaller element size",
   );
   await expect(page.getByTestId("unmeshed-remove")).toHaveCount(0);
+  await expect(page.getByTestId("unmeshed-heal")).toHaveCount(0);
 });
 
 // OCCT stored this part's contact as an edge the two faces share. Cutting through

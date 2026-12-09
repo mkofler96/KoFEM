@@ -369,6 +369,34 @@ export const meshMessages = defineMessages({
         ? "Remover face estreita"
         : `Remover ${faces} faces estreitas`,
   },
+  healNarrowFaces: {
+    en: (faces: number) =>
+      faces === 1 ? "Heal narrow face" : `Heal ${faces} narrow faces`,
+    de: (faces: number) =>
+      faces === 1 ? "Schmale Fläche heilen" : `${faces} schmale Flächen heilen`,
+    fr: (faces: number) =>
+      faces === 1
+        ? "Réparer la face étroite"
+        : `Réparer ${faces} faces étroites`,
+    it: (faces: number) =>
+      faces === 1 ? "Ripara faccia stretta" : `Ripara ${faces} facce strette`,
+    es: (faces: number) =>
+      faces === 1
+        ? "Reparar cara estrecha"
+        : `Reparar ${faces} caras estrechas`,
+    pt: (faces: number) =>
+      faces === 1
+        ? "Reparar face estreita"
+        : `Reparar ${faces} faces estreitas`,
+  },
+  healNarrowFacesTip: {
+    en: "Collapse each face onto one of its edges. Works where removing can't, such as between fillets.",
+    de: "Lässt jede Fläche auf eine ihrer Kanten zusammenfallen. Funktioniert, wo Entfernen nicht geht, etwa zwischen Verrundungen.",
+    fr: "Réduit chaque face à l'une de ses arêtes. Fonctionne là où le retrait échoue, par exemple entre des congés.",
+    it: "Fa collassare ogni faccia su uno dei suoi spigoli. Funziona dove la rimozione non riesce, ad esempio tra raccordi.",
+    es: "Colapsa cada cara sobre una de sus aristas. Funciona donde quitar no puede, como entre redondeos.",
+    pt: "Colapsa cada face sobre uma de suas arestas. Funciona onde remover não consegue, como entre arredondamentos.",
+  },
   removeNarrowFacesTip: {
     en: "Extend the surrounding faces to close the gap.",
     de: "Verlängert die umliegenden Flächen, um die Lücke zu schließen.",

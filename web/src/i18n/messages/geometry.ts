@@ -833,6 +833,14 @@ export const geometryMessages = defineMessages({
     es: "No se pueden quitar las caras: el archivo de geometría no está disponible (un análisis guardado no lo incluye). Vuelve a importar el archivo STEP para editar su geometría.",
     pt: "Não é possível remover as faces: o arquivo de geometria não está disponível (uma análise salva não contém nenhum). Importe o arquivo STEP novamente para editar a geometria.",
   },
+  noFileToHealFaces: {
+    en: "Cannot heal the faces: the geometry file is not available (a saved analysis carries none). Re-import the STEP file to edit its geometry.",
+    de: "Flächen können nicht geheilt werden: Die Geometriedatei ist nicht verfügbar (eine gespeicherte Analyse enthält keine). Importieren Sie die STEP-Datei erneut, um ihre Geometrie zu bearbeiten.",
+    fr: "Impossible de réparer les faces : le fichier de géométrie n'est pas disponible (une analyse enregistrée n'en contient pas). Réimportez le fichier STEP pour modifier sa géométrie.",
+    it: "Impossibile riparare le facce: il file di geometria non è disponibile (un'analisi salvata non lo contiene). Importa di nuovo il file STEP per modificarne la geometria.",
+    es: "No se pueden reparar las caras: el archivo de geometría no está disponible (un análisis guardado no lo incluye). Vuelve a importar el archivo STEP para editar su geometría.",
+    pt: "Não é possível reparar as faces: o arquivo de geometria não está disponível (uma análise salva não contém nenhum). Importe o arquivo STEP novamente para editar a geometria.",
+  },
   sharedFaces: {
     en: "Shared faces",
     de: "Gemeinsame Flächen",

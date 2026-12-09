@@ -115,3 +115,20 @@ emscripten::val split_cone_tips(const std::string& opts_json);
 // the cached shape, exactly like split_geometry. Throws when OCCT cannot close
 // the gap or leaves invalid geometry, so the user knows to fix it in CAD.
 emscripten::val remove_faces(const std::string& opts_json);
+
+// Heal faces that a failed mesh reported as unmeshed, slivers where defeaturing
+// can't close the gap (a fillet doesn't extend), by collapsing each strip onto
+// one of its two long edges, the strip step of Netgen's
+// OCCGeometry::HealGeometry (OCCT ShapeFix_FixSmallFace). Only the faces asked
+// for change, and their neighbours where they meet; the shape moves by at most
+// maxWidth, and the bodies and their order stay the same.
+//
+// opts_json:
+//   { "faceIds": [..],    1-based ids, at least one.
+//     "maxWidth": w }     mm; a face wider than this, or whose long edges are
+//                         further apart, is refused, not healed.
+//
+// Returns { bytes: Uint8Array } (STEP AP214 of the edited shape) and releases
+// the cached shape, exactly like split_geometry. Throws, naming the face, when
+// a face is too wide or isn't healed, or when healing leaves invalid geometry.
+emscripten::val heal_faces(const std::string& opts_json);
