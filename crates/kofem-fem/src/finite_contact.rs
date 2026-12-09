@@ -15,8 +15,8 @@
 //!
 //! The dual basis makes D diagonal, so the multipliers are condensed: a
 //! closed node's pressure is its share of the out-of-balance force r along
-//! its normal, pⱼ = nⱼ · rⱼ / Dⱼⱼ, and the unknowns are the displacements
-//! alone. The equations at an iterate are
+//! its normal, pⱼ = nⱼ · rⱼ / Dⱼⱼ (where contacts meet, see below), and the
+//! unknowns are the displacements alone. The equations at an iterate are
 //!
 //! ```text
 //! Φ(u) = r(u) − Σⱼ pⱼ(u) Gⱼ(u) + Σⱼ eⱼ ⊗ nⱼ cⱼ g̃ⱼ(u) = 0 ,
@@ -54,11 +54,43 @@
 //! normal loses its components along those axes, as in stage 1, and a node
 //! whose whole normal a support holds carries no condition.
 //!
+//! Where contacts meet, the nodes are settled at every iterate as small
+//! sliding settles them ([`crate::contact`]): a node's slave shares merge
+//! where their normals agree and stay conditions of their own at a corner
+//! (independent normals), each with its pressure from the node's balance
+//! along the normals' dual basis; a slave node among another contact's
+//! masters at a corner gets that contact's condition the other way round,
+//! which follows the other contact's slave nodes; every other condition
+//! stops following slave nodes, their weight handed to its remaining
+//! masters with the coefficients of the undeformed surface. A condition the
+//! other way round pushes on slave nodes of the other contact, so the
+//! pressures of conditions so linked are solved together, and the
+//! tangential balance of such a slave node holds those pushes too.
+//!
+//! A body the supports leave free to move rigidly, which only contact may
+//! hold, gets the weak springs of small sliding ([`crate::contact`]): they
+//! keep the first corrections finite, carry the body across its gap, and
+//! leave the balance once a correction has been applied, after which a body
+//! whose out-of-balance resultant does not fall, under an unchanged active
+//! set, is refused. Two things differ under large deformation. The tangent
+//! of a deformed body on a rigid rotation is that rotation applied to its
+//! internal force, so a rotation the contact does not hold can have negative
+//! stiffness while the body is out of balance; each body's springs add what
+//! the tangent lacks along its rigid motions
+//! ([`crate::loose_body::LooseBody::set_deficit`]), so the frozen system the
+//! correction is preconditioned with stays positive definite. And a body
+//! nothing holds slides off before its active set settles: a correction
+//! that, shortened, would still carry a loose body further than its own size
+//! is refused before it is applied, since the springs move a held body by
+//! no more than what they carry, far below that. A correction is shortened,
+//! as in small sliding, to where the first open node meets its master
+//! surface, its gap moved to first order; the nodes that stop it close,
+//! and none opens before a balanced iterate.
+//!
 //! What this solve does not do: contact surfaces must be triangles (linear
 //! tetrahedra); a contact acts on the surfaces given and does not grow; a
-//! node is on one side of one contact; every body must be held by its
-//! supports — a body that only contact holds is refused, its weak springs
-//! being a small-sliding feature.
+//! node is not on both sides of one contact; a loose body must meet its
+//! contact within its own size.
 //!
 //! References: A. Popp, M. Gitterle, M. W. Gee, W. A. Wall, "A dual mortar
 //! approach for 3D finite deformation contact with consistent
@@ -72,8 +104,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::amg::Preconditioner;
 use crate::cg::{PcgRun, PcgStatus, StoppingRule};
 use crate::constraints::Dirichlet;
-use crate::contact::{ContactPair, ContactState};
-use crate::count::index_as_u32;
+use crate::contact::{handover, ContactPair, ContactState, KEPT_WEIGHT, SAME_SURFACE};
+use crate::count::{count_as_f64, index_as_u32};
 use crate::coupled_static::{
     constrained_reduction, prepare_constrained_static, CoupledReduction, NormalConstraint,
     PreparedMixed,
@@ -81,13 +113,17 @@ use crate::coupled_static::{
 use crate::coupling::DOFS_PER_NODE;
 use crate::error::FemError;
 use crate::gmres::{GmresRun, GmresSettings, GmresStatus, Preconditioning};
+use crate::loose_body::{
+    check_held, loose_bodies, springs_at, stabilised, GapRow, HeldCondition, LooseBody,
+    RESULTANT_FLOOR,
+};
 use crate::mesh::{ElementOrder, TetMesh};
 use crate::mortar::MortarFace;
-use crate::mortar_linearised::{linearised_mortar, weighted_gap, Linear};
+use crate::mortar_linearised::{linearised_mortar, weighted_gap, Linear, LinearisedSlave};
 use crate::nonlinear::{Settled, SolveProgress, TangentSolver};
-use crate::rigid_body::{free_rigid_motions, RigidBodyModel};
 use crate::sparse::CsrMatrix;
 use crate::static_solve::PreconditionerChoice;
+use crate::strong_components::orthonormal_span;
 use crate::surface::BoundaryFaces;
 use crate::tie::{translations, TieReport};
 
@@ -130,7 +166,23 @@ fn wound(faces: &[MortarFace], side: &str) -> Result<Vec<[usize; 3]>, FemError> 
         .collect()
 }
 
-/// A slave node's state across iterates.
+/// Every condition at an iterate, the nodes a support holds along a whole
+/// normal, and the nodes where contacts meet ([`FiniteContact::evaluate`]).
+type Evaluation = (Vec<Contacting>, Vec<usize>, Vec<usize>);
+
+/// The unit normals of a node's closed conditions and the inverse of their
+/// Gram matrix ([`normal_gram`]).
+type NormalGram = (Vec<[f64; 3]>, Vec<Vec<f64>>);
+
+/// A closed condition's pressure and the pressure's derivative, by DOF.
+type PressureTerm = (f64, BTreeMap<usize, f64>);
+
+/// A condition: its slave node, its pair, and whether it is the pair's
+/// condition the other way round, the pair's master side as the slave (see
+/// the module notes).
+type ConditionKey = (usize, usize, bool);
+
+/// A condition's state across iterates.
 #[derive(Debug, Clone, Copy)]
 struct NodeStatus {
     closed: bool,
@@ -138,12 +190,17 @@ struct NodeStatus {
     initial_gap: f64,
 }
 
-/// One slave node's integrals at an iterate, its normal as the supports
+/// One condition's integrals at an iterate, its normal as the supports
 /// leave it.
 #[derive(Debug, Clone)]
 struct Contacting {
     node: usize,
     pair: usize,
+    /// Whether the condition is its pair's the other way round.
+    reversed: bool,
+    /// The pairs whose shares of the node it holds: its own, and another
+    /// whose slave surface it was merged with.
+    covers: Vec<usize>,
     diagonal: Linear,
     masters: Vec<usize>,
     coupling: Vec<Linear>,
@@ -153,6 +210,28 @@ struct Contacting {
 }
 
 impl Contacting {
+    /// A pair's integrals of one slave node, before its gap is taken.
+    fn share(slave: LinearisedSlave, pair: usize, reversed: bool) -> Self {
+        Self {
+            node: slave.slave,
+            pair,
+            reversed,
+            covers: vec![pair],
+            diagonal: slave.diagonal,
+            masters: slave.masters,
+            coupling: slave.coupling,
+            normal: slave.normal,
+            weighted_gap: Linear {
+                value: 0.0,
+                gradient: Vec::new(),
+            },
+        }
+    }
+
+    fn key(&self) -> ConditionKey {
+        (self.node, self.pair, self.reversed)
+    }
+
     /// The gap as a length, g̃ⱼ / Dⱼⱼ.
     fn gap(&self) -> f64 {
         self.weighted_gap.value / self.diagonal.value
@@ -160,15 +239,6 @@ impl Contacting {
 
     fn normal_value(&self) -> [f64; 3] {
         self.normal.each_ref().map(|component| component.value)
-    }
-
-    /// pⱼ = nⱼ · rⱼ / Dⱼⱼ.
-    fn pressure(&self, residual: &[f64]) -> f64 {
-        let normal = self.normal_value();
-        (0..3)
-            .map(|axis| normal[axis] * residual[3 * self.node + axis])
-            .sum::<f64>()
-            / self.diagonal.value
     }
 
     /// Gⱼ as (DOF, value) pairs: Dⱼⱼ nⱼ on the slave, −Mⱼₖ nⱼ on each master.
@@ -192,8 +262,13 @@ struct Evaluated {
     nodes: Vec<Contacting>,
     /// Slave nodes a support holds along their whole normal.
     held: Vec<usize>,
-    /// Pressure per node of `nodes`, zero where open.
+    /// Pressure per condition of `nodes`, zero where open.
     pressure: Vec<f64>,
+    /// The nodes where contacts meet, whose shares were settled.
+    shared: Vec<usize>,
+    /// The node positions at the iterate, where the loose bodies are
+    /// (empty without loose bodies).
+    positions: Vec<[f64; 3]>,
 }
 
 /// The correction solve in progress, or the stability check.
@@ -227,20 +302,48 @@ pub struct FiniteContact {
     pairs: Vec<WoundPair>,
     gmres: GmresSettings,
     preconditioner: PreconditionerChoice,
-    status: BTreeMap<usize, NodeStatus>,
+    status: BTreeMap<ConditionKey, NodeStatus>,
     /// cⱼ of each slave node's gap row, fixed where the node is first
     /// covered, so that the equations are one function of u throughout.
-    gap_scales: BTreeMap<usize, f64>,
+    gap_scales: BTreeMap<ConditionKey, f64>,
     /// The coordinate axis each slave node's tangents are built on, kept
     /// while it stays well away from the normal.
-    frame_axes: BTreeMap<usize, usize>,
+    frame_axes: BTreeMap<ConditionKey, usize>,
     evaluated: Option<Evaluated>,
     active: Option<ActiveSolve>,
-    /// Settles so far; the first records the initial gaps and checks that
-    /// the supports hold every body.
+    /// Settles so far; the first records the initial gaps and finds the
+    /// bodies the supports leave loose.
     settles: usize,
     /// GMRES iterations of the last correction.
     last_iterations: usize,
+    /// Bodies the supports leave free to move rigidly, which only contact
+    /// may hold (see the module notes).
+    loose: Vec<LooseBody>,
+    /// The loose bodies' spring force at the last settle while it is part
+    /// of the balance; zero once released.
+    spring_force: Vec<f64>,
+    /// Whether the springs have left the balance.
+    released: bool,
+    /// Settles in a row whose active set the correction before left as it
+    /// was solved with.
+    steady: usize,
+    /// The largest load the iterates have seen, Σ|r|, which scales the
+    /// round-off floor of the unheld check.
+    load_scale: f64,
+    /// Corrections applied so far.
+    corrections: usize,
+    /// Whether a stability check has closed an increment since the last
+    /// settle: the next one is under a new load.
+    checked: bool,
+    /// The largest displacement at the last settle, which scales the gap
+    /// tolerance.
+    reach: f64,
+    /// Whether the last correction stopped where an open node met its
+    /// master surface: its iterate is not balanced, so its pressures say
+    /// nothing about which nodes pull.
+    shortened: bool,
+    /// The fraction of the last correction applied ([`Self::shorten`]).
+    applied: f64,
 }
 
 impl FiniteContact {
@@ -269,7 +372,6 @@ impl FiniteContact {
             return Err(contact_error("no contact pair is given".into()));
         }
         let mut wound_pairs = Vec::with_capacity(pairs.len());
-        let mut side_of: BTreeMap<usize, (usize, &str)> = BTreeMap::new();
         for (index, pair) in pairs.iter().enumerate() {
             if pair.slave.is_empty() || pair.master.is_empty() {
                 return Err(contact_error(format!(
@@ -280,23 +382,21 @@ impl FiniteContact {
                 slave: wound(&pair.slave, "slave")?,
                 master: wound(&pair.master, "master")?,
             };
-            for (faces, name) in [(&pair.slave, "slave"), (&pair.master, "master")] {
-                let nodes: BTreeSet<usize> = faces.iter().flatten().copied().collect();
-                for node in nodes {
-                    if node >= mesh.node_count() {
-                        return Err(contact_error(format!(
-                            "contact pair {index}: face node {node} is outside the mesh"
-                        )));
-                    }
-                    if let Some((other, other_side)) = side_of.insert(node, (index, name)) {
-                        return Err(contact_error(format!(
-                            "node {node} is on the {other_side} side of contact pair {other} and \
-                             the {name} side of contact pair {index} — under large deformation \
-                             a node can be on one contact side only; join the surfaces into one \
-                             contact"
-                        )));
-                    }
-                }
+            let sides: [BTreeSet<usize>; 2] =
+                [&pair.slave, &pair.master].map(|faces| faces.iter().flatten().copied().collect());
+            if let Some(&node) = sides[0]
+                .union(&sides[1])
+                .find(|&&node| node >= mesh.node_count())
+            {
+                return Err(contact_error(format!(
+                    "contact pair {index}: face node {node} is outside the mesh"
+                )));
+            }
+            if let Some(node) = sides[0].intersection(&sides[1]).next() {
+                return Err(contact_error(format!(
+                    "node {node} is on both sides of contact pair {index}: a pair's surfaces \
+                     must lie on different parts of the bodies"
+                )));
             }
             wound_pairs.push(pair);
         }
@@ -312,6 +412,16 @@ impl FiniteContact {
             active: None,
             settles: 0,
             last_iterations: 0,
+            loose: Vec::new(),
+            spring_force: Vec::new(),
+            released: false,
+            steady: 0,
+            load_scale: 0.0,
+            corrections: 0,
+            checked: false,
+            reach: 0.0,
+            shortened: false,
+            applied: 1.0,
         })
     }
 
@@ -348,7 +458,7 @@ impl FiniteContact {
             closed: evaluated
                 .nodes
                 .iter()
-                .map(|node| self.is_closed(node.node))
+                .map(|node| self.is_closed(node.key()))
                 .collect(),
             area: evaluated
                 .nodes
@@ -357,7 +467,7 @@ impl FiniteContact {
                 .collect(),
             pairs: evaluated.nodes.iter().map(|node| node.pair).collect(),
             held: evaluated.held.clone(),
-            shared: Vec::new(),
+            shared: evaluated.shared.clone(),
             grown_faces: 0,
             ties: TieReport::default(),
         })
@@ -370,7 +480,8 @@ impl FiniteContact {
     }
 
     /// The condensed equations Φ and their derivative A = −∂Φ/∂u at
-    /// `displacements` with the nodes `closed` closed, the out-of-balance
+    /// `displacements` with every condition of the nodes `closed` closed,
+    /// the out-of-balance
     /// force `residual` and the solid tangent `tangent` there (see the
     /// module notes). Φ is zero and A an identity row at the DOFs `supports`
     /// prescribes. For checking the linearisation; a solve builds the same
@@ -386,7 +497,7 @@ impl FiniteContact {
         supports: &Dirichlet,
         closed: &BTreeSet<usize>,
     ) -> Result<(Vec<f64>, CsrMatrix), FemError> {
-        let (nodes, _) = self.evaluate(displacements, supports)?;
+        let (nodes, _, _) = self.evaluate(displacements, supports)?;
         self.record_node_scales(&nodes, tangent)?;
         let closed: Vec<bool> = nodes
             .iter()
@@ -413,112 +524,361 @@ impl FiniteContact {
         tangent: &CsrMatrix,
     ) -> Result<(), FemError> {
         for node in nodes {
-            if let Entry::Vacant(entry) = self.gap_scales.entry(node.node) {
+            if let Entry::Vacant(entry) = self.gap_scales.entry(node.key()) {
                 entry.insert(node_stiffness(tangent, node.node)? / node.diagonal.value);
             }
             let normal = node.normal_value();
-            let keep = self.frame_axes.get(&node.node).is_some_and(|&axis| {
+            let keep = self.frame_axes.get(&node.key()).is_some_and(|&axis| {
                 let along = normal[axis];
                 (1.0 - along * along).sqrt() >= 0.5
             });
             if !keep {
-                self.frame_axes.insert(node.node, least_aligned(normal));
+                self.frame_axes.insert(node.key(), least_aligned(normal));
             }
         }
         Ok(())
     }
 
-    fn is_closed(&self, node: usize) -> bool {
-        self.status.get(&node).is_some_and(|status| status.closed)
+    fn is_closed(&self, key: ConditionKey) -> bool {
+        self.status.get(&key).is_some_and(|status| status.closed)
     }
 
-    /// Every slave node's integrals at `displacements`, normals as the
-    /// supports leave them, and the nodes a support holds along their whole
-    /// normal.
+    /// Every condition's integrals at `displacements`, normals as the
+    /// supports leave them, sorted by key; the nodes a support holds along
+    /// a whole normal; and the nodes where contacts meet (see the module
+    /// notes).
     fn evaluate(
         &self,
         displacements: &[f64],
         supports: &Dirichlet,
+    ) -> Result<Evaluation, FemError> {
+        let positions = self.positions(displacements);
+        let mut pieces = Vec::new();
+        for (index, pair) in self.pairs.iter().enumerate() {
+            for slave in linearised_mortar(&pair.slave, &pair.master, &positions)? {
+                pieces.push(Contacting::share(slave, index, false));
+            }
+        }
+        let (conditions, meeting) = self.settle_shared(pieces, &positions)?;
+        let mut nodes = Vec::new();
+        let mut held = Vec::new();
+        for mut condition in conditions {
+            let mask: [bool; 3] =
+                std::array::from_fn(|axis| supports.value(3 * condition.node + axis).is_none());
+            let Some(normal) = masked_normal(&condition.normal, mask) else {
+                held.push(condition.node);
+                continue;
+            };
+            condition.weighted_gap = weighted_gap(
+                condition.node,
+                &condition.diagonal,
+                &condition.masters,
+                &condition.coupling,
+                &normal,
+                &positions,
+            );
+            condition.normal = normal;
+            nodes.push(condition);
+        }
+        nodes.sort_by_key(Contacting::key);
+        held.sort_unstable();
+        held.dedup();
+        Ok((nodes, held, meeting))
+    }
+
+    /// Settle the nodes where contacts meet, as small sliding does (see
+    /// the module notes): a node's slave shares merged where their normals
+    /// agree and kept apart at a corner; a slave node among another pair's
+    /// masters given that pair's condition the other way round where its
+    /// normal is independent of the node's own; and every condition
+    /// following only nodes no other condition holds, the weight of the
+    /// rest handed to its remaining masters at the undeformed points, so
+    /// that an affine motion of the master surface moves no gap. Returns the
+    /// conditions and the nodes these steps touched, sorted.
+    fn settle_shared(
+        &self,
+        shares: Vec<Contacting>,
+        positions: &[[f64; 3]],
     ) -> Result<(Vec<Contacting>, Vec<usize>), FemError> {
-        let positions: Vec<[f64; 3]> = self
-            .mesh
+        let slave_nodes: BTreeSet<usize> = shares.iter().map(|share| share.node).collect();
+        let among_masters: BTreeSet<(usize, usize)> = shares
+            .iter()
+            .flat_map(|share| {
+                share
+                    .masters
+                    .iter()
+                    .filter(|master| slave_nodes.contains(master))
+                    .map(move |&master| (master, share.pair))
+            })
+            .collect();
+        let mut touched = BTreeSet::new();
+        let mut by_node: BTreeMap<usize, Vec<Contacting>> = BTreeMap::new();
+        for share in shares {
+            let node = share.node;
+            if !add_share(by_node.entry(node).or_default(), share) {
+                touched.insert(node);
+            }
+        }
+        let reversed_pairs: BTreeSet<usize> = among_masters.iter().map(|&(_, pair)| pair).collect();
+        for pair in reversed_pairs {
+            let wound = &self.pairs[pair];
+            for slave in linearised_mortar(&wound.master, &wound.slave, positions)? {
+                if !among_masters.contains(&(slave.slave, pair)) {
+                    continue;
+                }
+                let reversed = Contacting::share(slave, pair, true);
+                if let Some(conditions) = by_node.get_mut(&reversed.node) {
+                    if independent_of(conditions, reversed.normal_value()) {
+                        touched.insert(reversed.node);
+                        conditions.push(reversed);
+                    }
+                }
+            }
+        }
+        // The (node, pair) of every condition the preferred way round.
+        let holds: BTreeSet<(usize, usize)> = by_node
+            .iter()
+            .flat_map(|(&node, conditions)| {
+                conditions
+                    .iter()
+                    .filter(|condition| !condition.reversed)
+                    .flat_map(move |condition| {
+                        condition.covers.iter().map(move |&pair| (node, pair))
+                    })
+            })
+            .collect();
+        let points = self.mesh.node_coordinates();
+        let mut settled = Vec::new();
+        for (node, conditions) in by_node {
+            for mut condition in conditions {
+                let followed: Vec<bool> = condition
+                    .masters
+                    .iter()
+                    .map(|master| {
+                        !slave_nodes.contains(master)
+                            || condition.reversed
+                                && condition
+                                    .covers
+                                    .iter()
+                                    .any(|&pair| holds.contains(&(*master, pair)))
+                    })
+                    .collect();
+                if followed.iter().all(|&kept| kept) {
+                    settled.push(condition);
+                    continue;
+                }
+                touched.extend(
+                    condition
+                        .masters
+                        .iter()
+                        .zip(&followed)
+                        .filter(|(_, &kept)| !kept)
+                        .map(|(&master, _)| master),
+                );
+                if follow_only(&mut condition, &followed, points) {
+                    settled.push(condition);
+                } else {
+                    touched.insert(node);
+                }
+            }
+        }
+        Ok((settled, touched.into_iter().collect()))
+    }
+
+    /// The bodies `supports` leave free to move rigidly, which only contact
+    /// may hold.
+    fn find_loose(&self, supports: &Dirichlet) -> Result<Vec<LooseBody>, FemError> {
+        let fixed_dofs: Vec<u32> = supports
+            .prescribed()
+            .map(|(dof, _)| index_as_u32(wide_dof(dof)))
+            .collect();
+        loose_bodies(&self.mesh, &[], &fixed_dofs)
+    }
+
+    /// The node positions at `displacements`.
+    fn positions(&self, displacements: &[f64]) -> Vec<[f64; 3]> {
+        self.mesh
             .node_coordinates()
             .iter()
             .enumerate()
             .map(|(node, point)| {
                 std::array::from_fn(|axis| point[axis] + displacements[3 * node + axis])
             })
+            .collect()
+    }
+
+    /// `residual` less the loose bodies' spring force while it is part of
+    /// the balance.
+    fn balance(&self, residual: &[f64]) -> Vec<f64> {
+        if self.spring_force.is_empty() {
+            return residual.to_vec();
+        }
+        residual
+            .iter()
+            .zip(&self.spring_force)
+            .map(|(force, spring)| force - spring)
+            .collect()
+    }
+
+    /// The closed conditions' pressures out of `balance` and what it leaves
+    /// out of balance, zero at the supports.
+    fn pressures(
+        &self,
+        nodes: &[Contacting],
+        balance: &[f64],
+        supports: &Dirichlet,
+    ) -> Result<(Vec<f64>, Vec<f64>), FemError> {
+        let closed: Vec<bool> = nodes
+            .iter()
+            .map(|node| self.is_closed(node.key()))
             .collect();
-        let mut nodes = Vec::new();
-        let mut held = Vec::new();
-        for (index, pair) in self.pairs.iter().enumerate() {
-            for slave in linearised_mortar(&pair.slave, &pair.master, &positions)? {
-                let mask: [bool; 3] =
-                    std::array::from_fn(|axis| supports.value(3 * slave.slave + axis).is_none());
-                let Some(normal) = masked_normal(&slave.normal, mask) else {
-                    held.push(slave.slave);
-                    continue;
-                };
-                let weighted_gap = weighted_gap(
-                    slave.slave,
-                    &slave.diagonal,
-                    &slave.masters,
-                    &slave.coupling,
-                    &normal,
-                    &positions,
-                );
-                nodes.push(Contacting {
-                    node: slave.slave,
-                    pair: index,
-                    diagonal: slave.diagonal,
-                    masters: slave.masters,
-                    coupling: slave.coupling,
-                    normal,
-                    weighted_gap,
+        let pressure = ClosedPressures::new(nodes, &closed)?.values(nodes, balance);
+        let mut free = balance.to_vec();
+        for (node, &pressure) in nodes.iter().zip(&pressure) {
+            if pressure != 0.0 {
+                for (dof, value) in node.force_direction() {
+                    free[dof] -= pressure * value;
+                }
+            }
+        }
+        for (dof, _) in supports.prescribed() {
+            free[dof] = 0.0;
+        }
+        Ok((pressure, free))
+    }
+
+    /// Each closed node's condition as what holds a loose body: its normal,
+    /// on the slave node with weight one and on its masters with Mⱼₖ/Dⱼⱼ.
+    fn conditions(&self, nodes: &[Contacting]) -> Vec<HeldCondition> {
+        nodes
+            .iter()
+            .filter(|node| self.is_closed(node.key()))
+            .map(|node| {
+                let weighted = std::iter::once((node.node, 1.0))
+                    .chain(
+                        node.masters
+                            .iter()
+                            .zip(&node.coupling)
+                            .map(|(&master, value)| (master, value.value / node.diagonal.value)),
+                    )
+                    .collect();
+                (weighted, node.normal_value())
+            })
+            .collect()
+    }
+
+    /// Refuse a loose body that `correction`, shortened, would carry further
+    /// than its own size (see the module notes).
+    fn check_flight(&self, correction: &[f64]) -> Result<(), FemError> {
+        let evaluated = self.evaluated()?;
+        for body in &self.loose {
+            if let Some(motion) = body.flight(correction, &evaluated.positions) {
+                return Err(FemError::ContactUnheld {
+                    node: body.nodes[0],
+                    motion,
                 });
             }
         }
-        nodes.sort_by_key(|node| node.node);
-        held.sort_unstable();
-        Ok((nodes, held))
+        Ok(())
     }
 
-    /// Refuse a body the supports leave free to move rigidly: only contact
-    /// would hold it, which this solve does not stabilise.
-    fn check_supported(&self, supports: &Dirichlet) -> Result<(), FemError> {
-        let positions: Vec<f64> = self.mesh.vertices().iter().flatten().copied().collect();
-        let mut element_offsets = vec![0];
-        let mut element_nodes = Vec::new();
-        for element in 0..self.mesh.element_count() {
-            element_nodes.extend_from_slice(self.mesh.element_nodes(element));
-            element_offsets.push(index_as_u32(element_nodes.len()));
-        }
-        let element_labels: Vec<u32> = (0..self.mesh.element_count()).map(index_as_u32).collect();
-        let fixed_dofs: Vec<u32> = supports
-            .prescribed()
-            .map(|(dof, _)| index_as_u32(wide_dof(dof)))
+    /// Each closed node's gap row, as a loose body's springs see it.
+    fn gap_rows(&self, nodes: &[Contacting]) -> Result<Vec<GapRow>, FemError> {
+        nodes
+            .iter()
+            .filter(|node| self.is_closed(node.key()))
+            .map(|node| {
+                let weighted = std::iter::once((node.node, 1.0))
+                    .chain(
+                        node.masters
+                            .iter()
+                            .zip(&node.coupling)
+                            .map(|(&master, value)| (master, -value.value / node.diagonal.value)),
+                    )
+                    .collect();
+                let stiffness = gap_scale(&self.gap_scales, node.key())? * node.diagonal.value;
+                Ok((weighted, node.normal_value(), stiffness))
+            })
+            .collect()
+    }
+
+    /// Refuse a loose body nothing holds ([`check_held`]): what holds it is
+    /// each closed node's pressure along its normal, on the slave node and
+    /// its masters, and the supports, all at the deformed `positions`.
+    fn check_held(
+        &mut self,
+        nodes: &[Contacting],
+        free: &[f64],
+        positions: &[[f64; 3]],
+        supports: &Dirichlet,
+        round_off: (&CsrMatrix, &[f64]),
+    ) -> Result<(), FemError> {
+        let conditions = self.conditions(nodes);
+        let floor = RESULTANT_FLOOR * self.gmres.relative_tolerance * self.load_scale;
+        check_held(
+            &mut self.loose,
+            free,
+            positions,
+            (&conditions, supports),
+            round_off,
+            floor,
+        )
+    }
+
+    /// Shorten `correction` to where the first open node meets its master
+    /// surface, its gap gⱼ = g̃ⱼ/Dⱼⱼ moved by the correction to first order,
+    /// and close the nodes that stop it (see the module notes). Beyond the
+    /// GMRES tolerance times the displacement, a node crosses.
+    fn shorten(&mut self, correction: &mut [f64]) -> Result<(), FemError> {
+        let evaluated = self.evaluated()?;
+        let displacements_scale = self.reach;
+        let largest = correction
+            .iter()
+            .map(|value| value.abs())
+            .fold(0.0, f64::max);
+        let tolerance = self.gmres.relative_tolerance;
+        let gap_tolerance = tolerance * (displacements_scale + largest);
+        let changes: Vec<Option<(ConditionKey, f64, f64)>> = evaluated
+            .nodes
+            .iter()
+            .map(|node| {
+                if self.is_closed(node.key()) {
+                    return None;
+                }
+                let along = |value: &Linear| {
+                    value
+                        .gradient
+                        .iter()
+                        .map(|&(dof, derivative)| derivative * correction[dof])
+                        .sum::<f64>()
+                };
+                let gap = node.gap();
+                let change =
+                    (along(&node.weighted_gap) - gap * along(&node.diagonal)) / node.diagonal.value;
+                (change < 0.0 && gap + change < -gap_tolerance).then_some((node.key(), gap, change))
+            })
             .collect();
-        let motions = free_rigid_motions(&RigidBodyModel {
-            positions: &positions,
-            element_offsets: &element_offsets,
-            element_nodes: &element_nodes,
-            element_labels: &element_labels,
-            rotational_nodes: &[],
-            links: &[],
-            contacts: &[],
-            fixed_dofs: &fixed_dofs,
-        })?;
-        if let Some(motion) = motions.first() {
-            let node = motion
-                .labels
-                .first()
-                .map_or(0, |&element| self.mesh.element_nodes(element as usize)[0]);
-            return Err(contact_error(format!(
-                "the body of node {node} is held only by contact — a large-deformation solve \
-                 with contact needs supports that hold every body; support it, or solve \
-                 without large deformation"
-            )));
+        let step = changes
+            .iter()
+            .flatten()
+            .map(|&(_, gap, change)| gap.max(0.0) / -change)
+            .fold(1.0, f64::min);
+        if step >= 1.0 {
+            return Ok(());
         }
+        self.applied = step;
+        for value in correction.iter_mut() {
+            *value *= step;
+        }
+        let reached = tolerance * (displacements_scale + step * largest);
+        for &(key, gap, change) in changes.iter().flatten() {
+            if gap + step * change <= reached {
+                if let Some(status) = self.status.get_mut(&key) {
+                    status.closed = true;
+                }
+            }
+        }
+        self.shortened = true;
         Ok(())
     }
 
@@ -527,7 +887,7 @@ impl FiniteContact {
         evaluated
             .nodes
             .iter()
-            .filter(|node| self.is_closed(node.node))
+            .filter(|node| self.is_closed(node.key()))
             .map(|node| NormalConstraint {
                 node: node.node,
                 normal: node.normal_value(),
@@ -561,18 +921,21 @@ impl FiniteContact {
         displacements: &[f64],
     ) -> (bool, bool) {
         let tolerance = self.gmres.relative_tolerance;
-        let gap_tolerance = tolerance
-            * displacements
-                .iter()
-                .map(|value| value.abs())
-                .fold(0.0, f64::max);
+        self.reach = displacements
+            .iter()
+            .map(|value| value.abs())
+            .fold(0.0, f64::max);
+        let gap_tolerance = tolerance * self.reach;
         let pressure_tolerance =
             tolerance * pressure.iter().map(|value| value.abs()).fold(0.0, f64::max);
         let first = self.settles == 0;
-        let covered: BTreeSet<usize> = nodes.iter().map(|node| node.node).collect();
-        let mut flipped = false;
-        for (node, status) in &mut self.status {
-            if status.closed && !covered.contains(node) {
+        let covered: BTreeSet<ConditionKey> = nodes.iter().map(Contacting::key).collect();
+        // After a shortened correction only the nodes it stopped at changed,
+        // closed by [`Self::shorten`]; none opens before a balanced iterate.
+        let mut flipped = std::mem::take(&mut self.shortened);
+        let opening = !flipped;
+        for (key, status) in &mut self.status {
+            if status.closed && !covered.contains(key) {
                 status.closed = false;
                 flipped = true;
             }
@@ -580,10 +943,10 @@ impl FiniteContact {
         let mut overlap = false;
         for (node, &pressure) in nodes.iter().zip(pressure) {
             let gap = node.gap();
-            match self.status.get_mut(&node.node) {
+            match self.status.get_mut(&node.key()) {
                 None => {
                     self.status.insert(
-                        node.node,
+                        node.key(),
                         NodeStatus {
                             closed: gap <= 0.0,
                             initial_gap: if first { gap } else { 0.0 },
@@ -594,7 +957,7 @@ impl FiniteContact {
                 }
                 Some(status) => {
                     let flip = if status.closed {
-                        pressure < -pressure_tolerance
+                        opening && pressure < -pressure_tolerance
                     } else {
                         gap < -gap_tolerance
                     };
@@ -616,12 +979,12 @@ impl FiniteContact {
         let count = tangent.rows();
         let mut imposed = vec![0.0; count];
         for node in nodes {
-            let Some(status) = self.status.get(&node.node) else {
+            let Some(status) = self.status.get(&node.key()) else {
                 continue;
             };
             if status.closed && status.initial_gap < 0.0 {
                 for (axis, component) in node.normal_value().iter().enumerate() {
-                    imposed[3 * node.node + axis] = component * status.initial_gap;
+                    imposed[3 * node.node + axis] += component * status.initial_gap;
                 }
             }
         }
@@ -656,42 +1019,91 @@ impl TangentSolver for FiniteContact {
             });
         }
         if self.settles == 0 {
-            self.check_supported(supports)?;
+            self.loose = self.find_loose(supports)?;
         }
-        let (nodes, held) = self.evaluate(displacements, supports)?;
+        self.load_scale = self
+            .load_scale
+            .max(residual.iter().map(|value| value.abs()).sum());
+        if !self.released {
+            self.spring_force = springs_at(&self.loose, displacements, tangent, supports);
+        }
+        let (nodes, held, shared) = self.evaluate(displacements, supports)?;
         self.record_node_scales(&nodes, tangent)?;
-        let pressure: Vec<f64> = nodes
-            .iter()
-            .map(|node| {
-                if self.is_closed(node.node) {
-                    node.pressure(&residual)
-                } else {
-                    0.0
-                }
-            })
-            .collect();
-        let mut free = residual;
-        for (node, &pressure) in nodes.iter().zip(&pressure) {
-            if pressure != 0.0 {
-                for (dof, value) in node.force_direction() {
-                    free[dof] -= pressure * value;
-                }
+        let balance = self.balance(&residual);
+        let (mut pressure, mut free) = self.pressures(&nodes, &balance, supports)?;
+        let (flipped, overlap) = self.update_active_set(&nodes, &pressure, displacements);
+        if !self.loose.is_empty() {
+            // The springs cover what the tangent lacks along the motions the
+            // set the next correction is solved with leaves free.
+            let positions = self.positions(displacements);
+            let rows = self.gap_rows(&nodes)?;
+            for body in &mut self.loose {
+                body.set_deficit(tangent, &positions, (&rows, supports));
+            }
+            if !self.released {
+                self.spring_force = springs_at(&self.loose, displacements, tangent, supports);
+                (pressure, free) = self.pressures(&nodes, &self.balance(&residual), supports)?;
             }
         }
-        for (dof, _) in supports.prescribed() {
-            free[dof] = 0.0;
-        }
-        let (flipped, overlap) = self.update_active_set(&nodes, &pressure, displacements);
         let load = self.imposed_load(&nodes, tangent, supports);
+        self.load_scale = self.load_scale.max(load);
+        // Only an iterate balanced under the set it was solved with tells a
+        // held body from one nothing holds: one that changes the set or
+        // closes an overlap is on its way, and so is the first of an
+        // increment, under its new load.
+        let new_load = std::mem::take(&mut self.checked);
+        self.steady = if flipped || overlap || new_load {
+            0
+        } else {
+            self.steady + 1
+        };
+        let mut release = false;
+        if !self.loose.is_empty() {
+            let positions = self.positions(displacements);
+            if self.steady == 0 {
+                for body in &mut self.loose {
+                    body.resultant = None;
+                }
+            } else if self.released {
+                self.check_held(
+                    &nodes,
+                    &free,
+                    &positions,
+                    supports,
+                    (tangent, displacements),
+                )?;
+            } else if self.corrections > 0 {
+                // The springs' share is still in this iterate and its
+                // reactions: the next corrections take it out.
+                self.released = true;
+                self.spring_force.fill(0.0);
+                (pressure, free) = self.pressures(&nodes, &residual, supports)?;
+                self.check_held(
+                    &nodes,
+                    &free,
+                    &positions,
+                    supports,
+                    (tangent, displacements),
+                )?;
+                release = true;
+            }
+        }
         self.settles += 1;
+        let positions = if self.loose.is_empty() {
+            Vec::new()
+        } else {
+            self.positions(displacements)
+        };
         self.evaluated = Some(Evaluated {
             nodes,
             held,
             pressure,
+            shared,
+            positions,
         });
         Ok(Settled {
             residual: free,
-            pending: flipped || overlap,
+            pending: flipped || overlap || release,
             load,
         })
     }
@@ -706,13 +1118,14 @@ impl TangentSolver for FiniteContact {
         let closed: Vec<bool> = evaluated
             .nodes
             .iter()
-            .map(|node| self.is_closed(node.node))
+            .map(|node| self.is_closed(node.key()))
             .collect();
+        let tangent = stabilised(&self.loose, &tangent).unwrap_or(tangent);
         let (phi, rows) = condensed(
             &evaluated.nodes,
             &closed,
             (&self.gap_scales, &self.frame_axes),
-            &residual,
+            &self.balance(&residual),
             &tangent,
             prescribed,
         )?;
@@ -734,18 +1147,25 @@ impl TangentSolver for FiniteContact {
             rhs[dof] = 0.0;
         }
         let constraints = self.frozen_constraints(evaluated);
-        let frames: Vec<FrozenFrame> = evaluated
-            .nodes
+        let frames: Vec<FrozenFrame> = closed_groups(&evaluated.nodes, &closed)
             .iter()
-            .zip(&closed)
-            .filter(|(_, &closed)| closed)
-            .map(|(node, _)| {
-                let scale = gap_scale(&self.gap_scales, node.node)?;
-                let frame = slave_frame(node, frame_axis(&self.frame_axes, node.node)?, prescribed);
+            .map(|group| {
+                let conditions: Vec<&Contacting> =
+                    group.iter().map(|&index| &evaluated.nodes[index]).collect();
+                let frame = node_frame(&conditions, &self.frame_axes, prescribed)?;
                 Ok(FrozenFrame {
-                    node: node.node,
-                    normal: node.normal_value(),
-                    stiffness: scale * node.diagonal.value,
+                    node: conditions[0].node,
+                    normals: conditions
+                        .iter()
+                        .map(|condition| condition.normal_value())
+                        .collect(),
+                    stiffnesses: conditions
+                        .iter()
+                        .map(|condition| {
+                            Ok(gap_scale(&self.gap_scales, condition.key())?
+                                * condition.diagonal.value)
+                        })
+                        .collect::<Result<_, FemError>>()?,
                     tangents: frame
                         .tangents
                         .iter()
@@ -782,6 +1202,7 @@ impl TangentSolver for FiniteContact {
     ) -> Result<(), FemError> {
         let evaluated = self.evaluated()?;
         let constraints = self.frozen_constraints(evaluated);
+        let tangent = stabilised(&self.loose, &tangent).unwrap_or(tangent);
         let (dofs, values): (Vec<u32>, Vec<f64>) = held
             .prescribed()
             .map(|(dof, value)| (index_as_u32(wide_dof(dof)), value))
@@ -790,6 +1211,7 @@ impl TangentSolver for FiniteContact {
         for (dof, _) in held.prescribed() {
             load[dof] = 0.0;
         }
+        self.checked = true;
         let PreparedMixed { mut prepared, .. } = prepare_constrained_static(
             &self.mesh,
             &tangent,
@@ -880,19 +1302,28 @@ impl TangentSolver for FiniteContact {
                 } = *correction;
                 let (solution, iterations) = run.into_solution()?;
                 self.last_iterations = iterations;
-                let correction = solution
+                self.corrections += 1;
+                self.applied = 1.0;
+                let mut correction: Vec<f64> = solution
                     .iter()
                     .zip(&prescribed)
                     .map(|(free, fixed)| free + fixed)
                     .collect();
+                self.shorten(&mut correction)?;
+                self.check_flight(&correction)?;
                 Ok((correction, frozen.stiffness))
             }
             ActiveSolve::Check(check) => {
                 let StabilityCheck { run, tangent, .. } = *check;
                 run.into_solution()?;
+                self.applied = 1.0;
                 Ok((vec![0.0; tangent.rows()], tangent))
             }
         }
+    }
+
+    fn applied_fraction(&self) -> f64 {
+        self.applied
     }
 }
 
@@ -1035,13 +1466,636 @@ fn least_aligned(normal: [f64; 3]) -> usize {
         .unwrap_or(0)
 }
 
-fn frame_axis(frame_axes: &BTreeMap<usize, usize>, node: usize) -> Result<usize, FemError> {
+fn frame_axis(
+    frame_axes: &BTreeMap<ConditionKey, usize>,
+    key: ConditionKey,
+) -> Result<usize, FemError> {
     frame_axes
-        .get(&node)
+        .get(&key)
         .copied()
         .ok_or_else(|| FemError::NonlinearInput {
-            reason: format!("slave node {node} has no tangent frame (internal error)"),
+            reason: format!("slave node {} has no tangent frame (internal error)", key.0),
         })
+}
+
+/// The rows and tangents of a node with the closed `conditions` (see
+/// [`SlaveFrame`]): with one, as [`slave_frame`]; with several, their gap
+/// rows on the first of the node's free DOFs, and on the rest the tangent
+/// across both normals where two conditions leave a free direction.
+///
+/// # Errors
+/// [`FemError::Contact`] for more closed conditions than the supports leave
+/// the node free directions.
+fn node_frame(
+    conditions: &[&Contacting],
+    frame_axes: &BTreeMap<ConditionKey, usize>,
+    supports: &Dirichlet,
+) -> Result<SlaveFrame, FemError> {
+    let first = conditions[0];
+    if conditions.len() == 1 {
+        return Ok(slave_frame(
+            first,
+            frame_axis(frame_axes, first.key())?,
+            supports,
+        ));
+    }
+    let slots: Vec<usize> = (0..3)
+        .filter(|&component| supports.value(3 * first.node + component).is_none())
+        .map(|component| 3 * first.node + component)
+        .collect();
+    if conditions.len() > slots.len() {
+        return Err(contact_error(format!(
+            "node {} holds {} contact conditions but its supports leave it {} free directions",
+            first.node,
+            conditions.len(),
+            slots.len()
+        )));
+    }
+    let tangents = if conditions.len() == 2 && slots.len() == 3 {
+        vec![normalised(&cross_linear(
+            &conditions[0].normal,
+            &conditions[1].normal,
+        ))]
+    } else {
+        Vec::new()
+    };
+    Ok(SlaveFrame { slots, tangents })
+}
+
+/// The closed conditions of each node, as indices into `nodes` (sorted by
+/// key, so by node), node by node.
+fn closed_groups(nodes: &[Contacting], closed: &[bool]) -> Vec<Vec<usize>> {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (index, node) in nodes.iter().enumerate() {
+        if !closed[index] {
+            continue;
+        }
+        match groups.last_mut() {
+            Some(group) if nodes[group[0]].node == node.node => group.push(index),
+            _ => groups.push(vec![index]),
+        }
+    }
+    groups
+}
+
+/// The normals' Gram matrix H, Hₐᵦ = nₐ · nᵦ, of a node's closed conditions
+/// and its inverse.
+///
+/// # Errors
+/// [`FemError::Contact`] where the supports have left the normals dependent.
+fn normal_gram(conditions: &[&Contacting]) -> Result<NormalGram, FemError> {
+    let normals: Vec<[f64; 3]> = conditions
+        .iter()
+        .map(|condition| condition.normal_value())
+        .collect();
+    let gram: Vec<Vec<f64>> = normals
+        .iter()
+        .map(|lhs| normals.iter().map(|rhs| dot(*lhs, *rhs)).collect())
+        .collect();
+    let inverse = small_inverse(&gram).ok_or_else(|| {
+        contact_error(format!(
+            "the supports at node {} leave its contact normals dependent",
+            conditions[0].node
+        ))
+    })?;
+    Ok((normals, inverse))
+}
+
+/// Linked conditions (indices into the nodes) and the inverse of their S.
+type LinkedSet = (Vec<usize>, Vec<Vec<f64>>);
+
+/// The root of `index`'s set in the union–find forest `root` (a parent per
+/// member, a root its own), with `index` hung on it directly.
+fn set_root(root: &mut BTreeMap<usize, usize>, index: usize) -> usize {
+    let mut at = index;
+    while let Some(&up) = root.get(&at) {
+        if up == at {
+            break;
+        }
+        at = up;
+    }
+    root.insert(index, at);
+    at
+}
+
+/// The closed conditions' pressures, solved together: on a slave node j
+/// that is also a master of other closed conditions (an edge two contacts
+/// share, held the other way round), their pushes reach j too. Each closed
+/// condition a of j is measured along its dual direction dₐ (dₐ · nᵦ = δₐᵦ
+/// over j's closed normals, dₐ = Σᵦ (H⁻¹)ₐᵦ nᵦ), where it holds j's
+/// balance: dₐ · (rⱼ − Σₖ pₖ Gₖⱼ) = 0, with Gₖⱼ = Dₖ nₖ on k's slave node and
+/// −Mₖⱼ nₖ on k's masters. So S p = b with Sₐₐ = Dₐ,
+/// Sₐₖ = −Mₖⱼ (dₐ · nₖ) and bₐ = dₐ · rⱼ, one small system per set of
+/// conditions so linked; without a link pₐ = dₐ · rⱼ / Dₐ. The small-sliding
+/// contact solves its forces the same way (`ContactCg`'s `closed_forces`).
+struct ClosedPressures {
+    groups: Vec<Vec<usize>>,
+    /// The group of each closed slave node.
+    group_of: BTreeMap<usize, usize>,
+    /// dₐ of each closed condition, by index into the nodes.
+    duals: BTreeMap<usize, [f64; 3]>,
+    /// Each link: (a, k, position of a's node among k's masters).
+    links: Vec<(usize, usize, usize)>,
+    /// Each linked set of conditions with the inverse of its S; a condition
+    /// in none stands alone.
+    components: Vec<LinkedSet>,
+}
+
+impl ClosedPressures {
+    /// # Errors
+    /// [`FemError::Contact`] where the supports leave a node's normals
+    /// dependent, or where linked conditions hold the same motion.
+    fn new(nodes: &[Contacting], closed: &[bool]) -> Result<Self, FemError> {
+        let groups = closed_groups(nodes, closed);
+        let mut group_of = BTreeMap::new();
+        let mut duals = BTreeMap::new();
+        for (position, group) in groups.iter().enumerate() {
+            group_of.insert(nodes[group[0]].node, position);
+            let conditions: Vec<&Contacting> = group.iter().map(|&index| &nodes[index]).collect();
+            let (normals, inverse) = normal_gram(&conditions)?;
+            for (&index, row) in group.iter().zip(&inverse) {
+                let dual: [f64; 3] = std::array::from_fn(|axis| {
+                    row.iter()
+                        .zip(&normals)
+                        .map(|(entry, normal)| entry * normal[axis])
+                        .sum()
+                });
+                duals.insert(index, dual);
+            }
+        }
+        let mut links = Vec::new();
+        for group in &groups {
+            for &pushing in group {
+                for (position, master) in nodes[pushing].masters.iter().enumerate() {
+                    if let Some(&reached) = group_of.get(master) {
+                        links.extend(
+                            groups[reached]
+                                .iter()
+                                .map(|&index| (index, pushing, position)),
+                        );
+                    }
+                }
+            }
+        }
+        let components = Self::components(nodes, &links, &duals)?;
+        Ok(Self {
+            groups,
+            group_of,
+            duals,
+            links,
+            components,
+        })
+    }
+
+    /// The linked sets of conditions and the inverses of their S.
+    fn components(
+        nodes: &[Contacting],
+        links: &[(usize, usize, usize)],
+        duals: &BTreeMap<usize, [f64; 3]>,
+    ) -> Result<Vec<LinkedSet>, FemError> {
+        let mut root: BTreeMap<usize, usize> = BTreeMap::new();
+        for &(measured, pushing, _) in links {
+            root.entry(measured).or_insert(measured);
+            root.entry(pushing).or_insert(pushing);
+            let (lhs, rhs) = (set_root(&mut root, measured), set_root(&mut root, pushing));
+            root.insert(lhs, rhs);
+        }
+        let mut members: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        let linked: Vec<usize> = root.keys().copied().collect();
+        for index in linked {
+            let top = set_root(&mut root, index);
+            members.entry(top).or_default().push(index);
+        }
+        members
+            .into_values()
+            .map(|component| {
+                let place: BTreeMap<usize, usize> = component
+                    .iter()
+                    .enumerate()
+                    .map(|(position, &index)| (index, position))
+                    .collect();
+                let mut matrix = vec![vec![0.0; component.len()]; component.len()];
+                for (position, &index) in component.iter().enumerate() {
+                    matrix[position][position] = nodes[index].diagonal.value;
+                }
+                for &(measured, pushing, master) in links {
+                    if let (Some(&row), Some(&column)) = (place.get(&measured), place.get(&pushing))
+                    {
+                        matrix[row][column] -= nodes[pushing].coupling[master].value
+                            * dot(duals[&measured], nodes[pushing].normal_value());
+                    }
+                }
+                let inverse = small_inverse(&matrix).ok_or_else(|| {
+                    let held: Vec<usize> =
+                        component.iter().map(|&index| nodes[index].node).collect();
+                    contact_error(format!(
+                        "the contact pressures of nodes {held:?} cannot be told apart: their \
+                         conditions hold the same motion (internal error)"
+                    ))
+                })?;
+                Ok((component, inverse))
+            })
+            .collect()
+    }
+
+    /// The pressure of each condition (zero where open) out of `residual`.
+    fn values(&self, nodes: &[Contacting], residual: &[f64]) -> Vec<f64> {
+        let mut pressure = vec![0.0; nodes.len()];
+        for (&index, dual) in &self.duals {
+            let node = nodes[index].node;
+            let measured: f64 = (0..3)
+                .map(|axis| dual[axis] * residual[3 * node + axis])
+                .sum();
+            pressure[index] = measured / nodes[index].diagonal.value;
+        }
+        for (component, inverse) in &self.components {
+            let measured: Vec<f64> = component
+                .iter()
+                .map(|&index| pressure[index] * nodes[index].diagonal.value)
+                .collect();
+            for (&index, row) in component.iter().zip(inverse) {
+                pressure[index] = row
+                    .iter()
+                    .zip(&measured)
+                    .map(|(entry, value)| entry * value)
+                    .sum();
+            }
+        }
+        pressure
+    }
+
+    /// Each closed condition's pressure and its derivative, by index into
+    /// the nodes. Differentiating Dₐ pₐ = dₐ · r̃ⱼ, with r̃ⱼ = rⱼ +
+    /// Σₖ pₖ Mₖⱼ nₖ the force the node's own conditions hold, gives
+    /// S ∂p = Dₐ ∂p̃ₐ + Σₖ pₖ ((dₐ · nₖ) ∂Mₖⱼ + Mₖⱼ dₐ · ∂nₖ), where ∂p̃ₐ is the
+    /// derivative [`group_pressure_terms`] takes at r̃ⱼ with ∂r̃ⱼ = −Kⱼ.
+    ///
+    /// # Errors
+    /// As [`normal_gram`].
+    fn terms(
+        &self,
+        nodes: &[Contacting],
+        residual: &[f64],
+        tangent: &CsrMatrix,
+    ) -> Result<BTreeMap<usize, PressureTerm>, FemError> {
+        let pressure = self.values(nodes, residual);
+        let mut held: BTreeMap<usize, [f64; 3]> = self
+            .group_of
+            .keys()
+            .map(|&node| {
+                (
+                    node,
+                    [
+                        residual[3 * node],
+                        residual[3 * node + 1],
+                        residual[3 * node + 2],
+                    ],
+                )
+            })
+            .collect();
+        for group in &self.groups {
+            for &pushing in group {
+                let normal = nodes[pushing].normal_value();
+                for (master, coupling) in
+                    nodes[pushing].masters.iter().zip(&nodes[pushing].coupling)
+                {
+                    if let Some(force) = held.get_mut(master) {
+                        for axis in 0..3 {
+                            force[axis] += pressure[pushing] * coupling.value * normal[axis];
+                        }
+                    }
+                }
+            }
+        }
+        let mut terms: BTreeMap<usize, PressureTerm> = BTreeMap::new();
+        for group in &self.groups {
+            let force = held[&nodes[group[0]].node];
+            for (&index, (_, gradient)) in group
+                .iter()
+                .zip(group_pressure_terms(nodes, group, force, tangent)?)
+            {
+                let diagonal = nodes[index].diagonal.value;
+                let scaled = gradient
+                    .into_iter()
+                    .map(|(dof, value)| (dof, diagonal * value))
+                    .collect();
+                terms.insert(index, (pressure[index], scaled));
+            }
+        }
+        for &(measured, pushing, master) in &self.links {
+            let dual = self.duals[&measured];
+            let pushing_node = &nodes[pushing];
+            let coupling = &pushing_node.coupling[master];
+            let along = dot(dual, pushing_node.normal_value());
+            let gradient = &mut terms
+                .get_mut(&measured)
+                .ok_or_else(|| {
+                    contact_error(String::from(
+                        "a linked condition has no pressure (internal error)",
+                    ))
+                })?
+                .1;
+            for &(dof, derivative) in &coupling.gradient {
+                *gradient.entry(dof).or_default() += pressure[pushing] * along * derivative;
+            }
+            for (axis, component) in pushing_node.normal.iter().enumerate() {
+                for &(dof, derivative) in &component.gradient {
+                    *gradient.entry(dof).or_default() +=
+                        pressure[pushing] * coupling.value * dual[axis] * derivative;
+                }
+            }
+        }
+        // ∂p = S⁻¹ (the right-hand sides above); alone, S = Dₐ.
+        let mut solved: BTreeMap<usize, PressureTerm> = BTreeMap::new();
+        for (component, inverse) in &self.components {
+            for (&index, row) in component.iter().zip(inverse) {
+                let mut gradient: BTreeMap<usize, f64> = BTreeMap::new();
+                for (entry, other) in row.iter().zip(component) {
+                    for (&dof, &value) in &terms[other].1 {
+                        *gradient.entry(dof).or_default() += entry * value;
+                    }
+                }
+                solved.insert(index, (pressure[index], gradient));
+            }
+        }
+        for (index, (_, gradient)) in &mut terms {
+            if let Some((_, linked)) = solved.remove(index) {
+                *gradient = linked;
+            } else {
+                let diagonal = nodes[*index].diagonal.value;
+                for derivative in gradient.values_mut() {
+                    *derivative /= diagonal;
+                }
+            }
+        }
+        Ok(terms)
+    }
+}
+
+/// Each closed condition of `group` with its pressure and the pressure's
+/// derivative ∂p: from H q = b, bₐ = nₐ · rⱼ, ∂q = H⁻¹ (∂b − ∂H q) with
+/// ∂bₐ = rⱼ · ∂nₐ − nₐ · Kⱼ (r = f − f₍int₎) and ∂Hₐᵦ = ∂nₐ · nᵦ + nₐ · ∂nᵦ;
+/// then pₐ = qₐ / Dₐ, ∂pₐ = ∂qₐ / Dₐ − pₐ ∂Dₐ / Dₐ.
+///
+/// # Errors
+/// As [`normal_gram`].
+fn group_pressure_terms(
+    nodes: &[Contacting],
+    group: &[usize],
+    force: [f64; 3],
+    tangent: &CsrMatrix,
+) -> Result<Vec<PressureTerm>, FemError> {
+    let conditions: Vec<&Contacting> = group.iter().map(|&index| &nodes[index]).collect();
+    let node = conditions[0].node;
+    let (normals, inverse) = normal_gram(&conditions)?;
+    let along: Vec<f64> = normals.iter().map(|normal| dot(*normal, force)).collect();
+    let shares: Vec<f64> = inverse
+        .iter()
+        .map(|row| {
+            row.iter()
+                .zip(&along)
+                .map(|(entry, value)| entry * value)
+                .sum()
+        })
+        .collect();
+    // Σᵦ nᵦ qᵦ, which ∂nₐ meets in ∂H q.
+    let carried: [f64; 3] = std::array::from_fn(|axis| {
+        normals
+            .iter()
+            .zip(&shares)
+            .map(|(normal, share)| normal[axis] * share)
+            .sum()
+    });
+    // ∂bₐ − (∂H q)ₐ for each condition.
+    let rhs: Vec<BTreeMap<usize, f64>> = conditions
+        .iter()
+        .zip(&normals)
+        .map(|(condition, normal)| {
+            let mut gradient: BTreeMap<usize, f64> = BTreeMap::new();
+            for (axis, component) in condition.normal.iter().enumerate() {
+                for &(dof, derivative) in &component.gradient {
+                    *gradient.entry(dof).or_default() += (force[axis] - carried[axis]) * derivative;
+                }
+                let range = tangent.row_range(3 * node + axis);
+                for (&column, &value) in tangent.columns()[range.clone()]
+                    .iter()
+                    .zip(&tangent.values()[range])
+                {
+                    *gradient.entry(column as usize).or_default() -= normal[axis] * value;
+                }
+            }
+            // −nₐ · Σᵦ qᵦ ∂nᵦ.
+            for (other, &share) in conditions.iter().zip(&shares) {
+                for (axis, component) in other.normal.iter().enumerate() {
+                    for &(dof, derivative) in &component.gradient {
+                        *gradient.entry(dof).or_default() -= normal[axis] * share * derivative;
+                    }
+                }
+            }
+            gradient
+        })
+        .collect();
+    Ok(conditions
+        .iter()
+        .enumerate()
+        .map(|(row, condition)| {
+            let diagonal = condition.diagonal.value;
+            let pressure = shares[row] / diagonal;
+            let mut gradient: BTreeMap<usize, f64> = BTreeMap::new();
+            for (entry, part) in inverse[row].iter().zip(&rhs) {
+                for (&dof, &value) in part {
+                    *gradient.entry(dof).or_default() += entry * value / diagonal;
+                }
+            }
+            for &(dof, derivative) in &condition.diagonal.gradient {
+                *gradient.entry(dof).or_default() -= pressure * derivative / diagonal;
+            }
+            (pressure, gradient)
+        })
+        .collect())
+}
+
+/// The inverse of the small square `matrix` by Gauss–Jordan elimination
+/// with partial pivoting; `None` where it is singular to round-off.
+fn small_inverse(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
+    let size = matrix.len();
+    let scale = matrix
+        .iter()
+        .flatten()
+        .map(|value| value.abs())
+        .fold(0.0, f64::max);
+    let mut work: Vec<Vec<f64>> = matrix
+        .iter()
+        .enumerate()
+        .map(|(row, values)| {
+            let mut extended = values.clone();
+            extended.extend((0..size).map(|col| if col == row { 1.0 } else { 0.0 }));
+            extended
+        })
+        .collect();
+    for col in 0..size {
+        let pivot = (col..size)
+            .max_by(|&lhs, &rhs| work[lhs][col].abs().total_cmp(&work[rhs][col].abs()))?;
+        if work[pivot][col].abs() <= f64::EPSILON * scale * count_as_f64(size) {
+            return None;
+        }
+        work.swap(col, pivot);
+        let lead = work[col][col];
+        for value in &mut work[col] {
+            *value /= lead;
+        }
+        let pivot_row = work[col].clone();
+        for (row, values) in work.iter_mut().enumerate() {
+            if row == col {
+                continue;
+            }
+            let factor = values[col];
+            for (value, &lead) in values.iter_mut().zip(&pivot_row) {
+                *value -= factor * lead;
+            }
+        }
+    }
+    Some(work.into_iter().map(|row| row[size..].to_vec()).collect())
+}
+
+/// Add a pair's share of a node to its `conditions`: merged into one whose
+/// normal agrees, else as a condition of its own where its normal is
+/// independent of theirs, else in place of the condition it is closest to
+/// if it is the larger share. Returns whether it was merged or the first.
+fn add_share(conditions: &mut Vec<Contacting>, share: Contacting) -> bool {
+    if conditions.is_empty() {
+        conditions.push(share);
+        return true;
+    }
+    let normal = share.normal_value();
+    if let Some(same) = conditions
+        .iter_mut()
+        .find(|condition| dot(condition.normal_value(), normal) >= SAME_SURFACE)
+    {
+        *same = merged(same, &share);
+        return true;
+    }
+    if independent_of(conditions, normal) {
+        conditions.push(share);
+        return false;
+    }
+    if let Some(closest) = conditions.iter_mut().max_by(|first, second| {
+        dot(first.normal_value(), normal).total_cmp(&dot(second.normal_value(), normal))
+    }) {
+        if share.diagonal.value > closest.diagonal.value {
+            *closest = share;
+        }
+    }
+    false
+}
+
+/// Whether a node with `conditions` can hold one more with the unit
+/// `normal`: it has fewer than three, and each normal, `normal` last, is at
+/// least [`SAME_SURFACE`]'s angle away from the span of those before it.
+fn independent_of(conditions: &[Contacting], normal: [f64; 3]) -> bool {
+    if conditions.len() >= 3 {
+        return false;
+    }
+    let normals: Vec<[f64; 3]> = conditions
+        .iter()
+        .map(Contacting::normal_value)
+        .chain([normal])
+        .collect();
+    orthonormal_span(&normals, (1.0 - SAME_SURFACE * SAME_SURFACE).sqrt()).is_some()
+}
+
+/// One node's two shares of one surface as one condition, as one contact
+/// over both would integrate it: D and each master's M summed, the normal
+/// the D-weighted mean of theirs, held by the pair of the larger share.
+fn merged(first: &Contacting, second: &Contacting) -> Contacting {
+    let diagonal = combination(&[(1.0, &first.diagonal), (1.0, &second.diagonal)]);
+    let mut coupling: BTreeMap<usize, Linear> = BTreeMap::new();
+    for share in [first, second] {
+        for (&master, value) in share.masters.iter().zip(&share.coupling) {
+            let summed = match coupling.get(&master) {
+                Some(before) => combination(&[(1.0, before), (1.0, value)]),
+                None => value.clone(),
+            };
+            coupling.insert(master, summed);
+        }
+    }
+    let weighted: [Linear; 3] = std::array::from_fn(|axis| {
+        combination(&[
+            (1.0, &product(&first.diagonal, &first.normal[axis])),
+            (1.0, &product(&second.diagonal, &second.normal[axis])),
+        ])
+    });
+    let larger = if second.diagonal.value > first.diagonal.value {
+        second
+    } else {
+        first
+    };
+    let mut covers: Vec<usize> = first.covers.iter().chain(&second.covers).copied().collect();
+    covers.sort_unstable();
+    covers.dedup();
+    Contacting {
+        node: first.node,
+        pair: larger.pair,
+        reversed: false,
+        covers,
+        diagonal,
+        masters: coupling.keys().copied().collect(),
+        coupling: coupling.into_values().collect(),
+        normal: normalised(&weighted),
+        weighted_gap: larger.weighted_gap.clone(),
+    }
+}
+
+/// Let `condition` follow only the masters `followed` marks, each other
+/// master's Mⱼₖ handed to them as the combination of them that has its
+/// place at the undeformed `points` ([`handover`]); its coefficients do not
+/// depend on the displacement, so the derivative is the same combination.
+/// Returns whether the condition stays: not where the kept masters hold
+/// less than [`KEPT_WEIGHT`] of the weights.
+fn follow_only(condition: &mut Contacting, followed: &[bool], points: &[[f64; 3]]) -> bool {
+    let total: f64 = condition.coupling.iter().map(|value| value.value).sum();
+    let held: f64 = condition
+        .coupling
+        .iter()
+        .zip(followed)
+        .filter(|(_, &kept)| kept)
+        .map(|(value, _)| value.value)
+        .sum();
+    let kept: Vec<usize> = condition
+        .masters
+        .iter()
+        .zip(followed)
+        .filter(|(_, &kept)| kept)
+        .map(|(&master, _)| master)
+        .collect();
+    if kept.is_empty() || held < KEPT_WEIGHT * total {
+        return false;
+    }
+    let (kept_values, left_values): (Vec<_>, Vec<_>) = condition
+        .masters
+        .iter()
+        .zip(&condition.coupling)
+        .zip(followed)
+        .partition(|(_, &kept)| kept);
+    let left: Vec<usize> = left_values.iter().map(|((&master, _), _)| master).collect();
+    let coefficients = handover(condition.normal_value(), &kept, &left, points);
+    let coupling: Vec<Linear> = kept_values
+        .iter()
+        .enumerate()
+        .map(|(column, ((_, value), _))| {
+            let mut terms: Vec<(f64, &Linear)> = vec![(1.0, *value)];
+            terms.extend(
+                left_values
+                    .iter()
+                    .zip(&coefficients)
+                    .map(|(((_, dropped), _), combination)| (combination[column], *dropped)),
+            );
+            combination(&terms)
+        })
+        .collect();
+    condition.masters = kept;
+    condition.coupling = coupling;
+    true
 }
 
 /// kⱼ: the mean of the solid tangent's diagonal over a node's DOFs, the
@@ -1080,7 +2134,7 @@ type Condensed = (Vec<f64>, Rows);
 fn condensed(
     nodes: &[Contacting],
     closed: &[bool],
-    (gap_scales, frame_axes): (&BTreeMap<usize, f64>, &BTreeMap<usize, usize>),
+    (gap_scales, frame_axes): (&BTreeMap<ConditionKey, f64>, &BTreeMap<ConditionKey, usize>),
     residual: &[f64],
     tangent: &CsrMatrix,
     supports: &Dirichlet,
@@ -1097,22 +2151,21 @@ fn condensed(
         })
         .collect();
     let mut phi = residual.to_vec();
-    for (node, _) in nodes.iter().zip(closed).filter(|(_, &closed)| closed) {
-        add_pressure_terms(node, residual, tangent, &mut phi, &mut rows);
+    let pressures = ClosedPressures::new(nodes, closed)?;
+    for (index, (pressure, gradient)) in pressures.terms(nodes, residual, tangent)? {
+        add_pressure_terms(&nodes[index], pressure, &gradient, &mut phi, &mut rows);
     }
+    let groups = pressures.groups;
     // The closed slave nodes' own rows replace what the loop above wrote
     // there.
-    for (node, _) in nodes.iter().zip(closed).filter(|(_, &closed)| closed) {
-        let frame = slave_frame(node, frame_axis(frame_axes, node.node)?, supports);
-        let scale = gap_scale(gap_scales, node.node)?;
-        set_slave_rows(
-            node,
-            &frame,
-            scale,
-            (residual, tangent),
-            &mut phi,
-            &mut rows,
-        );
+    for group in &groups {
+        let conditions: Vec<&Contacting> = group.iter().map(|&index| &nodes[index]).collect();
+        let frame = node_frame(&conditions, frame_axes, supports)?;
+        let scales: Vec<f64> = conditions
+            .iter()
+            .map(|condition| gap_scale(gap_scales, condition.key()))
+            .collect::<Result<_, _>>()?;
+        set_slave_rows(&conditions, &frame, &scales, &mut phi, &mut rows);
     }
     for (dof, _) in supports.prescribed() {
         phi[dof] = 0.0;
@@ -1121,41 +2174,21 @@ fn condensed(
     Ok((phi, rows))
 }
 
-/// A closed node's share of Φ = r − p·G and of A outside its own rows:
-/// −p·G on its slave and masters, and A += G ⊗ ∂p + p ∂G.
+/// A closed condition's share of Φ = r − p·G and of A outside its own
+/// rows, its pressure p and ∂p given: −p·G on its slave and masters, and
+/// A += G ⊗ ∂p + p ∂G.
 fn add_pressure_terms(
     node: &Contacting,
-    residual: &[f64],
-    tangent: &CsrMatrix,
+    pressure: f64,
+    pressure_gradient: &BTreeMap<usize, f64>,
     phi: &mut [f64],
     rows: &mut Rows,
 ) {
     let normal = node.normal_value();
     let diagonal = node.diagonal.value;
-    let pressure = node.pressure(residual);
     let direction = node.force_direction();
     for &(dof, value) in &direction {
         phi[dof] -= pressure * value;
-    }
-    // ∂p = (Σₐ rₐ dnₐ − Σₐ nₐ K_a,·) / D − p dD / D.
-    let mut pressure_gradient: BTreeMap<usize, f64> = BTreeMap::new();
-    for (axis, component) in node.normal.iter().enumerate() {
-        let force = residual[3 * node.node + axis];
-        for &(dof, derivative) in &component.gradient {
-            *pressure_gradient.entry(dof).or_default() += force * derivative / diagonal;
-        }
-        let row = 3 * node.node + axis;
-        let range = tangent.row_range(row);
-        for (&column, &value) in tangent.columns()[range.clone()]
-            .iter()
-            .zip(&tangent.values()[range])
-        {
-            *pressure_gradient.entry(column as usize).or_default() -=
-                normal[axis] * value / diagonal;
-        }
-    }
-    for &(dof, derivative) in &node.diagonal.gradient {
-        *pressure_gradient.entry(dof).or_default() -= pressure * derivative / diagonal;
     }
     // A += G ⊗ ∂p.
     for &(row, value) in &direction {
@@ -1187,29 +2220,35 @@ fn add_pressure_terms(
     }
 }
 
-/// A closed slave node's own rows (see [`SlaveFrame`]): the weighted gap,
-/// scaled by `scale`, and the balance along each tangent, with their rows
-/// of A: −c ∂g̃, and −∂(t·r) = −r·∂t + tᵀK.
+/// A node's own rows (see [`SlaveFrame`]) for its closed `conditions`: each
+/// one's weighted gap, scaled by its scale in `scales`, and the balance Φⱼ
+/// along each tangent, with their rows of A: −c ∂g̃, and −∂(t·Φⱼ) =
+/// −Φⱼ·∂t + tᵀAⱼ. Φⱼ and Aⱼ are what `phi` and `rows` hold on the node
+/// before: r less every closed condition's push, its own (normal to the
+/// tangents) and those of conditions it is a master of.
 fn set_slave_rows(
-    node: &Contacting,
+    conditions: &[&Contacting],
     frame: &SlaveFrame,
-    scale: f64,
-    (residual, tangent): (&[f64], &CsrMatrix),
+    scales: &[f64],
     phi: &mut [f64],
     rows: &mut Rows,
 ) {
-    let own = |axis: usize| residual[3 * node.node + axis];
-    let gap_slot = frame.slots[0];
-    phi[gap_slot] = scale * node.weighted_gap.value;
-    rows[gap_slot] = node
-        .weighted_gap
-        .gradient
-        .iter()
-        .map(|&(dof, derivative)| (dof, -scale * derivative))
-        .collect();
-    for (tangent_vector, &slot) in frame.tangents.iter().zip(&frame.slots[1..]) {
+    let node = conditions[0].node;
+    let balance: [f64; 3] = std::array::from_fn(|axis| phi[3 * node + axis]);
+    let balance_rows: [Vec<(usize, f64)>; 3] =
+        std::array::from_fn(|axis| rows[3 * node + axis].clone());
+    for ((condition, &scale), &slot) in conditions.iter().zip(scales).zip(&frame.slots) {
+        phi[slot] = scale * condition.weighted_gap.value;
+        rows[slot] = condition
+            .weighted_gap
+            .gradient
+            .iter()
+            .map(|&(dof, derivative)| (dof, -scale * derivative))
+            .collect();
+    }
+    for (tangent_vector, &slot) in frame.tangents.iter().zip(&frame.slots[conditions.len()..]) {
         phi[slot] = (0..3)
-            .map(|axis| tangent_vector[axis].value * own(axis))
+            .map(|axis| tangent_vector[axis].value * balance[axis])
             .sum();
         let mut row: Vec<(usize, f64)> = Vec::new();
         for (axis, component) in tangent_vector.iter().enumerate() {
@@ -1217,26 +2256,24 @@ fn set_slave_rows(
                 component
                     .gradient
                     .iter()
-                    .map(|&(dof, derivative)| (dof, -own(axis) * derivative)),
+                    .map(|&(dof, derivative)| (dof, -balance[axis] * derivative)),
             );
-            let range = tangent.row_range(3 * node.node + axis);
             row.extend(
-                tangent.columns()[range.clone()]
+                balance_rows[axis]
                     .iter()
-                    .zip(&tangent.values()[range])
-                    .map(|(&column, &value)| (column as usize, component.value * value)),
+                    .map(|&(column, value)| (column, component.value * value)),
             );
         }
         rows[slot] = row;
     }
 }
 
-fn gap_scale(gap_scales: &BTreeMap<usize, f64>, node: usize) -> Result<f64, FemError> {
+fn gap_scale(gap_scales: &BTreeMap<ConditionKey, f64>, key: ConditionKey) -> Result<f64, FemError> {
     gap_scales
-        .get(&node)
+        .get(&key)
         .copied()
         .ok_or_else(|| FemError::NonlinearInput {
-            reason: format!("slave node {node} has no gap scale (internal error)"),
+            reason: format!("slave node {} has no gap scale (internal error)", key.0),
         })
 }
 
@@ -1244,8 +2281,10 @@ fn gap_scale(gap_scales: &BTreeMap<usize, f64>, node: usize) -> Result<f64, FemE
 /// then the tangents'), its normal and tangents at the iterate, and kⱼ.
 struct FrozenFrame {
     node: usize,
-    normal: [f64; 3],
-    stiffness: f64,
+    /// The normal and stiffness kⱼ of each closed condition, on the first
+    /// slots in that order.
+    normals: Vec<[f64; 3]>,
+    stiffnesses: Vec<f64>,
     tangents: Vec<[f64; 3]>,
     slots: Vec<usize>,
 }
@@ -1260,7 +2299,7 @@ struct FrozenContact {
     /// The reduced unknowns the supports and constraints hold.
     held: Vec<bool>,
     stiffness: CsrMatrix,
-    /// Each closed node's rows, normal, tangents and stiffness kⱼ.
+    /// Each node's rows, normals, tangents and stiffnesses kⱼ.
     closed: Vec<FrozenFrame>,
     supported: Vec<bool>,
 }
@@ -1315,15 +2354,44 @@ impl Preconditioning for FrozenContact {
         let mut offsets = vec![0.0; count];
         let mut tangential = input.to_vec();
         for frame in &self.closed {
-            let gap = input[frame.slots[0]];
+            // The offset δ with nₐ · δ = gₐ / kₐ on each closed condition.
+            let count = frame.normals.len();
+            let wanted: Vec<f64> = frame.slots[..count]
+                .iter()
+                .zip(&frame.stiffnesses)
+                .map(|(&slot, stiffness)| input[slot] / stiffness)
+                .collect();
+            let gram: Vec<Vec<f64>> = frame
+                .normals
+                .iter()
+                .map(|lhs| frame.normals.iter().map(|rhs| dot(*lhs, *rhs)).collect())
+                .collect();
+            let inverse = small_inverse(&gram).ok_or_else(|| {
+                contact_error(format!(
+                    "the contact normals at node {} are dependent",
+                    frame.node
+                ))
+            })?;
             let mut along_tangents = [0.0; 3];
-            for (tangent, &slot) in frame.tangents.iter().zip(&frame.slots[1..]) {
+            for (tangent, &slot) in frame.tangents.iter().zip(&frame.slots[count..]) {
                 for axis in 0..3 {
                     along_tangents[axis] += tangent[axis] * input[slot];
                 }
             }
             for axis in 0..3 {
-                offsets[3 * frame.node + axis] = gap / frame.stiffness * frame.normal[axis];
+                offsets[3 * frame.node + axis] = frame
+                    .normals
+                    .iter()
+                    .zip(&inverse)
+                    .map(|(normal, row)| {
+                        normal[axis]
+                            * row
+                                .iter()
+                                .zip(&wanted)
+                                .map(|(entry, value)| entry * value)
+                                .sum::<f64>()
+                    })
+                    .sum();
                 tangential[3 * frame.node + axis] = along_tangents[axis];
             }
         }

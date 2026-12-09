@@ -8,6 +8,8 @@
 //!   on the true residual ‖b − A·x‖ / ‖b‖, with and without restarts.
 //! * An exact preconditioner solves in one iteration.
 //! * Stepping the run in small budgets gives the same iterate as one go.
+//! * A system whose solution makes the tolerance unattainable in floating
+//!   point stops once its residual is rounding noise.
 //! * Invalid settings and an unfinished run are refused.
 
 #![allow(
@@ -169,6 +171,84 @@ fn stepping_in_small_budgets_gives_the_same_iterate() {
         run_to_end(&mut matrix, &mut Identity, &rhs, settings(10), 3);
     assert_eq!(whole_iterations, stepped_iterations);
     assert_eq!(whole, stepped);
+}
+
+/// A free chain of springs of uneven stiffness, each node also on a weak
+/// spring `weak` times its diagonal to the ground: K + weak·diag(K), nearly
+/// singular along the translation of the whole chain.
+fn weakly_grounded_chain(size: usize, weak: f64) -> CsrMatrix {
+    let stiffness = |link: usize| 1.0 + 0.37 * ((link * 7) % 11) as f64 / 3.0;
+    let mut rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); size];
+    for link in 0..size - 1 {
+        let value = stiffness(link);
+        for (node, other) in [(link, link + 1), (link + 1, link)] {
+            rows[node].push((node, value));
+            rows[node].push((other, -value));
+        }
+    }
+    for row in &mut rows {
+        let diagonal: f64 = row
+            .iter()
+            .filter(|&&(_, value)| value > 0.0)
+            .map(|&(_, value)| value)
+            .sum();
+        row.push((row[0].0, weak * diagonal));
+    }
+    // Merge each row's repeated diagonal entries.
+    let rows: Vec<Vec<(usize, f64)>> = rows
+        .into_iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let mut merged: Vec<(usize, f64)> = Vec::new();
+            for (column, value) in row {
+                match merged.iter_mut().find(|(at, _)| *at == column) {
+                    Some((_, sum)) => *sum += value,
+                    None => merged.push((column, value)),
+                }
+            }
+            merged.sort_by_key(|&(column, _)| column);
+            debug_assert!(merged.iter().any(|&(column, _)| column == index));
+            merged
+        })
+        .collect();
+    CsrMatrix::from_rows(&rows).expect("a valid chain matrix")
+}
+
+#[test]
+fn a_tolerance_rounding_cannot_reach_stops_at_rounding_noise() {
+    let size = 40;
+    let weak = 1e-9;
+    let mut matrix = weakly_grounded_chain(size, weak);
+    let diagonal: Vec<f64> = (0..size).map(|row| matrix.diagonal(row)).collect();
+    let rhs: Vec<f64> = (0..size)
+        .map(|index| 1.0 + 0.01 * (index as f64).sin())
+        .collect();
+    let settings = GmresSettings {
+        relative_tolerance: 1e-14,
+        restart: 100,
+        max_iterations: 2_000,
+    };
+    let (solution, _) = run_to_end(
+        &mut matrix,
+        &mut InverseDiagonal(diagonal),
+        &rhs,
+        settings,
+        2_000,
+    );
+    // Summed over the chain the springs between nodes cancel, so the
+    // weak springs alone carry the load's sum: Σᵢ wᵢ xᵢ = Σᵢ bᵢ, wᵢ the row
+    // sums of the matrix.
+    let carried: f64 = (0..size)
+        .map(|row| {
+            let row_sum: f64 = matrix.row_range(row).map(|at| matrix.values()[at]).sum();
+            row_sum * solution[row]
+        })
+        .sum();
+    let load: f64 = rhs.iter().sum();
+    assert!(
+        (carried / load - 1.0).abs() <= 1e-6,
+        "the weak springs carry {carried:e} of the load {load:e}"
+    );
 }
 
 #[test]

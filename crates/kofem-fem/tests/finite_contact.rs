@@ -16,7 +16,10 @@
 //!   quadratically once the active set has settled.
 //! * A deep overlap left by a correction that moved a body across its gap
 //!   is pushed apart, also where the two blocks' outer edges lie flush.
-//! * Surfaces of hexahedra, and a body only contact holds, are refused.
+//! * A body only contact holds is pressed on across a gap without drifting
+//!   (weak springs, as under small deformation), and a load along the
+//!   contact that nothing holds is refused with its motion.
+//! * Surfaces of hexahedra are refused.
 //! * The state names the pair each node's condition belongs to.
 
 #![allow(
@@ -37,7 +40,7 @@ mod stacked;
 use std::collections::BTreeSet;
 
 use kofem_fem::constraints::Dirichlet;
-use kofem_fem::contact::{ContactPair, ContactState};
+use kofem_fem::contact::{ContactPair, ContactState, UnheldMotion};
 use kofem_fem::finite_contact::FiniteContact;
 use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::TotalLagrangian;
@@ -45,7 +48,7 @@ use kofem_fem::nonlinear::{NewtonRun, NewtonSettings, NewtonStatus, NonlinearPro
 use kofem_fem::{
     AmgSettings, CsrMatrix, FemError, MaterialLaw, MortarFace, PreconditionerChoice, TetMesh,
 };
-use stacked::{stacked, Block, Shape, Stacked};
+use stacked::{stacked, symmetry_supports, Block, Shape, Stacked};
 
 const GMRES: GmresSettings = GmresSettings {
     relative_tolerance: 1e-12,
@@ -273,7 +276,24 @@ struct Run {
 fn run(
     mesh: &TetMesh,
     pairs: &[ContactPair],
+    supports: (&[u32], &[f64]),
+    increments: u32,
+) -> Result<Run, FemError> {
+    run_loaded(
+        mesh,
+        pairs,
+        supports,
+        &vec![0.0; mesh.dof_count()],
+        increments,
+    )
+}
+
+/// [`run`] with the nodal `forces` (3 per node).
+fn run_loaded(
+    mesh: &TetMesh,
+    pairs: &[ContactPair],
     (dofs, values): (&[u32], &[f64]),
+    forces: &[f64],
     increments: u32,
 ) -> Result<Run, FemError> {
     let solver = FiniteContact::new(mesh, pairs, GMRES, multigrid())?;
@@ -283,7 +303,7 @@ fn run(
         mesh,
         dofs,
         values,
-        &vec![0.0; mesh.dof_count()],
+        forces,
         NewtonSettings {
             increments,
             max_iterations: 30,
@@ -508,23 +528,76 @@ fn contact_surfaces_of_hexahedra_are_refused() {
     );
 }
 
+/// The upper block `gap` above the lower one with no support of its own:
+/// only the contact can hold it, and only along z. The lower block is held
+/// by symmetry supports.
+fn resting(gap: f64) -> (Stacked, Vec<u32>, Vec<f64>) {
+    let model = blocks([2, 2, 2], [3, 3, 2], gap);
+    let (dofs, values) = symmetry_supports(&model.vertices[..model.first_upper]);
+    (model, dofs, values)
+}
+
+/// The upper block's top loaded by a uniform dead traction per undeformed
+/// area, `lateral` along x and `vertical` along z.
+fn top_load(model: &Stacked, lateral: f64, vertical: f64) -> Vec<f64> {
+    let mut forces = model.top_traction(|_, _| vertical);
+    let along_x = model.top_traction(|_, _| lateral);
+    for node in 0..model.vertices.len() {
+        forces[3 * node] = along_x[3 * node + 2];
+    }
+    forces
+}
+
+/// Pressed down across its gap, a body only contact holds comes to rest on
+/// the other: the weak springs keep the first corrections finite, every
+/// node closes, the contact carries the whole load and the block does not
+/// drift along the surface it could slide on.
 #[test]
-fn a_body_only_contact_holds_is_refused() {
-    let model = blocks([2, 2, 1], [3, 3, 1], 0.0);
-    // The lower block held, the upper one only pushed by a force.
-    let (dofs, values): (Vec<u32>, Vec<f64>) = model
-        .vertices
-        .iter()
-        .enumerate()
-        .filter(|(_, point)| point[2] == 0.0)
-        .flat_map(|(node, _)| (0..3).map(move |axis| ((3 * node + axis) as u32, 0.0)))
-        .unzip();
-    let error = run(&model.mesh, &[pair(&model)], (&dofs, &values), 1)
+fn a_body_only_contact_holds_is_pressed_on_across_a_gap() {
+    let traction = -2.0;
+    let (model, dofs, values) = resting(0.05);
+    let forces = top_load(&model, 0.0, traction);
+    let outcome =
+        run_loaded(&model.mesh, &[pair(&model)], (&dofs, &values), &forces, 2).expect("converges");
+    let state = &outcome.state;
+    assert!(
+        state.closed.iter().all(|&closed| closed),
+        "every node closed"
+    );
+    // The top is 1 × 1: the dead load is the traction.
+    assert!(
+        (state.force() + traction).abs() <= 1e-8 * traction.abs(),
+        "contact force {} carries the load {}",
+        state.force(),
+        -traction
+    );
+    // A 2 % compression spreads the block by about ν · 2 % of its width.
+    let slide = (model.first_upper..model.vertices.len())
+        .flat_map(|node| [0, 1].map(|axis| outcome.displacements[3 * node + axis]))
+        .map(f64::abs)
+        .fold(0.0, f64::max);
+    assert!(slide <= 0.01, "slid {slide:e}");
+}
+
+/// A load along the contact that nothing holds is refused, and named: the
+/// block slides off the other, pivoting on the corner it last touched, so
+/// its motion is mostly along the load.
+#[test]
+fn a_load_along_the_contact_that_nothing_holds_is_refused() {
+    let (model, dofs, values) = resting(0.05);
+    let forces = top_load(&model, 0.5, -2.0);
+    let error = run_loaded(&model.mesh, &[pair(&model)], (&dofs, &values), &forces, 1)
         .err()
         .expect("refused");
     assert!(
-        matches!(&error, FemError::TangentSolve { reason, .. } | FemError::Contact { reason } if reason.contains("held only by contact")),
-        "{error:?}"
+        matches!(
+            error,
+            FemError::ContactUnheld {
+                node,
+                motion: UnheldMotion::Along(direction),
+            } if node >= model.first_upper && direction[0].abs() >= 0.95
+        ),
+        "refused along x at a node of the upper block, got {error:?}"
     );
 }
 

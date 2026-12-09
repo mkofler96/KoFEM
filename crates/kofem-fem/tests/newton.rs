@@ -4,8 +4,9 @@
 //! The Newton driver: linear elasticity through it matches the linear solve on
 //! every element type, load increments do not change a linear answer, a
 //! nonlinear problem with a known solution converges quadratically, a
-//! non-converging increment is refused by name, and stepping the driver in
-//! small CG budgets changes nothing.
+//! non-converging increment is refused by name, stepping the driver in small
+//! CG budgets changes nothing, and a correction its solver shortens moves
+//! the supports only as far as the rest of the model.
 
 #![allow(
     clippy::expect_used,
@@ -19,11 +20,11 @@ mod support;
 
 use kofem_fem::nonlinear::{
     solve_newton, DirichletCg, LinearElastic, NewtonOrigin, NewtonRun, NewtonSettings,
-    NewtonSolution, NewtonStatus, NonlinearProblem,
+    NewtonSolution, NewtonStatus, NonlinearProblem, Settled, SolveProgress, TangentSolver,
 };
 use kofem_fem::{
-    assemble_stiffness, solve_static, AmgSettings, CgSettings, CsrMatrix, ElementOrder, FemError,
-    Isotropic, PreconditionerChoice, StoppingRule, TetMesh,
+    assemble_stiffness, solve_static, AmgSettings, CgSettings, CsrMatrix, Dirichlet, ElementOrder,
+    FemError, Isotropic, PreconditionerChoice, StoppingRule, TetMesh,
 };
 
 const CG: CgSettings = CgSettings {
@@ -732,4 +733,128 @@ fn an_origin_of_the_wrong_length_is_refused() {
         },
     );
     assert!(matches!(refused, Err(FemError::NonlinearInput { .. })));
+}
+
+/// A tangent solver that halves its first correction, as a contact solve
+/// shortens one at the first node it would carry through the other surface.
+struct HalvingFirst {
+    inner: DirichletCg,
+    halved: bool,
+    fraction: f64,
+}
+
+impl TangentSolver for HalvingFirst {
+    fn settle(
+        &mut self,
+        displacements: &[f64],
+        residual: Vec<f64>,
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Settled, FemError> {
+        self.inner
+            .settle(displacements, residual, tangent, supports)
+    }
+
+    fn start(
+        &mut self,
+        tangent: CsrMatrix,
+        residual: Vec<f64>,
+        prescribed: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start(tangent, residual, prescribed)
+    }
+
+    fn start_check(
+        &mut self,
+        tangent: CsrMatrix,
+        probe: Vec<f64>,
+        held: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start_check(tangent, probe, held)
+    }
+
+    fn advance(&mut self, budget: usize) -> Result<SolveProgress, FemError> {
+        self.inner.advance(budget)
+    }
+
+    fn finish(&mut self) -> Result<(Vec<f64>, CsrMatrix), FemError> {
+        let (mut correction, tangent) = self.inner.finish()?;
+        self.fraction = if std::mem::replace(&mut self.halved, true) {
+            1.0
+        } else {
+            0.5
+        };
+        for value in &mut correction {
+            *value *= self.fraction;
+        }
+        Ok((correction, tangent))
+    }
+
+    fn applied_fraction(&self) -> f64 {
+        self.fraction
+    }
+}
+
+/// A shortened correction moves the supports half-way with the rest of the
+/// model rather than all the way, which on a large-deformation solve would
+/// leave the elements next to them crushed; the next correction moves them
+/// the rest of the way, and the solve still ends on the linear answer with
+/// every support exactly where it is prescribed.
+#[test]
+fn a_shortened_correction_moves_the_supports_only_as_far_as_the_rest() {
+    let mesh = tet_mesh(ElementOrder::Linear);
+    let case = load_case(&mesh);
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&mesh)),
+        HalvingFirst {
+            inner: DirichletCg::new(&mesh, CG, GS),
+            halved: false,
+            fraction: 1.0,
+        },
+        &mesh,
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        settings(1),
+    )
+    .expect("starts");
+    let moved: Vec<(usize, f64)> = case
+        .fixed_dofs
+        .iter()
+        .zip(&case.fixed_values)
+        .filter(|(_, &value)| value != 0.0)
+        .map(|(&dof, &value)| (dof as usize, value))
+        .collect();
+    assert!(!moved.is_empty(), "a support moves");
+    let mut first = true;
+    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {
+        if first {
+            if let Some(&(dof, value)) = moved.first() {
+                assert_eq!(
+                    run.displacements()[dof],
+                    0.5 * value,
+                    "the support half-way after the halved correction"
+                );
+            }
+            first = false;
+        }
+    }
+    let solution = run.into_solution().expect("finished");
+    for &(dof, value) in &moved {
+        assert_eq!(
+            solution.displacements[dof], value,
+            "support {dof} on target"
+        );
+    }
+    let linear = solve_static(
+        &mesh,
+        &assemble_stiffness(&mesh),
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        CG,
+        GS,
+    )
+    .expect("linear solve");
+    assert!(relative_difference(&solution.displacements, &linear.displacements) <= 1e-9);
 }

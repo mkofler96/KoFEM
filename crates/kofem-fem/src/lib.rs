@@ -44,6 +44,7 @@ pub mod grid;
 pub mod hyperelastic;
 pub mod incomplete_cholesky;
 pub mod interface_split;
+mod loose_body;
 pub mod material;
 pub mod mesh;
 pub mod mesh_outline;

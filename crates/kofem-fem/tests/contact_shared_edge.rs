@@ -27,7 +27,8 @@
 //! measured against the displaced surface it lies over, the tip's lower end
 //! is 22.6 % of the gap inside the block (36.1 % on the matching meshes).
 //! Under finite sliding (KOF-597) each node is measured that way, and held
-//! within the same 1 %.
+//! within the same 1 %, and so it is under large deformation, where the
+//! contact is taken on the deformed surfaces at every iterate.
 
 #![allow(
     clippy::expect_used,
@@ -37,8 +38,17 @@
               and a fixture that fails to build should abort the test"
 )]
 
+use std::collections::BTreeSet;
+
+use kofem_fem::constraints::Dirichlet;
 use kofem_fem::contact::{ContactCg, ContactInterface, ContactPair, ContactState, Sliding};
-use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonSettings, NewtonStatus};
+use kofem_fem::finite_contact::FiniteContact;
+use kofem_fem::gmres::GmresSettings;
+use kofem_fem::hyperelastic::TotalLagrangian;
+use kofem_fem::nonlinear::{
+    LinearElastic, NewtonRun, NewtonSettings, NewtonSolution, NewtonStatus, NonlinearProblem,
+    TangentSolver,
+};
 use kofem_fem::{
     assemble_stiffness, AmgSettings, BoundaryFaces, CgSettings, Isotropic, MortarFace,
     PreconditionerChoice, StoppingRule, TetMesh,
@@ -49,6 +59,30 @@ const CG: CgSettings = CgSettings {
     max_iterations: 20_000,
     stopping: StoppingRule::ResidualNorm,
 };
+
+const GMRES: GmresSettings = GmresSettings {
+    relative_tolerance: 1e-12,
+    restart: 30,
+    max_iterations: 5_000,
+};
+
+/// How the solve treats the motion: small deformation with small or finite
+/// sliding, or large deformation, whose contact always slides finitely.
+#[derive(Debug, Clone, Copy)]
+enum Kinematics {
+    Small(Sliding),
+    Large,
+}
+
+impl Kinematics {
+    /// The point each node's depth is measured from (see [`depth_behind`]).
+    fn sliding(self) -> Sliding {
+        match self {
+            Self::Small(sliding) => sliding,
+            Self::Large => Sliding::Finite,
+        }
+    }
+}
 
 /// The deepest a node may lie behind the surface it faces, as a fraction of
 /// the gap.
@@ -243,7 +277,7 @@ struct Outcome {
 }
 
 /// The block clamped at its bottom, the arm's end moved by `moved`.
-fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3], sliding: Sliding) -> Outcome {
+fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3], kinematics: Kinematics) -> Outcome {
     let mut dofs = Vec::new();
     let mut values = Vec::new();
     for (node, point) in model.vertices.iter().enumerate() {
@@ -262,37 +296,70 @@ fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3], sliding: Sliding) 
         }
     }
     let forces = vec![0.0; 3 * model.vertices.len()];
-    let interface =
-        ContactInterface::new(&model.mesh, &contacts.pairs).expect("a valid contact interface");
-    let solver = ContactCg::new(
-        &model.mesh,
-        interface,
-        None,
-        CG,
-        PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
-    )
-    .with_sliding(sliding);
-    let mut run = NewtonRun::start(
-        LinearElastic::new(assemble_stiffness(&model.mesh)),
-        solver,
-        &model.mesh,
-        &dofs,
-        &values,
-        &forces,
-        NewtonSettings {
-            increments: 1,
-            max_iterations: 40,
-            tolerance: 1e-9,
-        },
-    )
-    .expect("starts");
-    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {}
-    let state = run.solver().state().expect("settled");
-    let solution = run.into_solution().expect("finished");
+    let multigrid = PreconditionerChoice::SmoothedAggregation(AmgSettings::default());
+    let (solution, state) = match kinematics {
+        Kinematics::Small(sliding) => {
+            let interface = ContactInterface::new(&model.mesh, &contacts.pairs)
+                .expect("a valid contact interface");
+            let solver =
+                ContactCg::new(&model.mesh, interface, None, CG, multigrid).with_sliding(sliding);
+            run_to_end(
+                NewtonRun::start(
+                    LinearElastic::new(assemble_stiffness(&model.mesh)),
+                    solver,
+                    &model.mesh,
+                    &dofs,
+                    &values,
+                    &forces,
+                    NewtonSettings {
+                        increments: 1,
+                        max_iterations: 40,
+                        tolerance: 1e-9,
+                    },
+                )
+                .expect("starts"),
+                |solver: &ContactCg| solver.state(),
+            )
+        }
+        Kinematics::Large => {
+            let solver = FiniteContact::new(&model.mesh, &contacts.pairs, GMRES, multigrid)
+                .expect("valid contacts");
+            run_to_end(
+                NewtonRun::start(
+                    TotalLagrangian::new(&model.mesh),
+                    solver,
+                    &model.mesh,
+                    &dofs,
+                    &values,
+                    &forces,
+                    NewtonSettings {
+                        increments: 3,
+                        max_iterations: 40,
+                        tolerance: 1e-9,
+                    },
+                )
+                .expect("starts"),
+                FiniteContact::state,
+            )
+        }
+    };
     Outcome {
         displacements: solution.displacements,
         state,
     }
+}
+
+/// `run` to its end, and the contact state its solver reports.
+fn run_to_end<P, S: TangentSolver>(
+    mut run: NewtonRun<P, S>,
+    state: impl Fn(&S) -> Option<ContactState>,
+) -> (NewtonSolution, ContactState)
+where
+    P: NonlinearProblem,
+{
+    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {}
+    let state = state(run.solver()).expect("settled");
+    (run.into_solution().expect("finished"), state)
 }
 
 /// How far behind `faces` (flat, across `axis`) `node` lies once both are
@@ -393,10 +460,11 @@ const MOVED: [f64; 3] = [0.3, 0.0, -0.15];
 fn assert_no_node_behind(
     model: &Model,
     contacts: &Contacts,
-    (moved, sliding): ([f64; 3], Sliding),
+    (moved, kinematics): ([f64; 3], Kinematics),
     measured: impl Fn(usize) -> bool,
 ) -> Outcome {
-    let outcome = solve(model, contacts, moved, sliding);
+    let outcome = solve(model, contacts, moved, kinematics);
+    let sliding = kinematics.sliding();
     let state = &outcome.state;
     for pair in 0..2 {
         assert!(
@@ -451,7 +519,12 @@ fn conditions_of(state: &ContactState, node: usize) -> Vec<usize> {
 fn a_master_corner_on_a_shared_edge_stays_out_of_the_other_contacts_slave_face() {
     let model = block_and_hook();
     let contacts = contacts(&model, true);
-    let outcome = assert_no_node_behind(&model, &contacts, (MOVED, Sliding::Small), |_| true);
+    let outcome = assert_no_node_behind(
+        &model,
+        &contacts,
+        (MOVED, Kinematics::Small(Sliding::Small)),
+        |_| true,
+    );
     for node in edge(&model) {
         assert_eq!(
             conditions_of(&outcome.state, node),
@@ -472,9 +545,12 @@ fn a_node_on_two_slave_surfaces_at_a_corner_holds_a_condition_on_each() {
     let model = block_and_hook();
     let contacts = contacts(&model, false);
     let edge_nodes = edge(&model);
-    let outcome = assert_no_node_behind(&model, &contacts, (MOVED, Sliding::Small), |node| {
-        edge_nodes.contains(&node)
-    });
+    let outcome = assert_no_node_behind(
+        &model,
+        &contacts,
+        (MOVED, Kinematics::Small(Sliding::Small)),
+        |node| edge_nodes.contains(&node),
+    );
     for node in edge(&model) {
         assert_eq!(
             conditions_of(&outcome.state, node),
@@ -496,7 +572,7 @@ fn a_shared_edge_opposite_the_other_contacts_slave_nodes_still_solves() {
     assert_no_node_behind(
         &model,
         &contacts,
-        ([0.4, 0.0, -0.3], Sliding::Small),
+        ([0.4, 0.0, -0.3], Kinematics::Small(Sliding::Small)),
         |_| true,
     );
 }
@@ -511,7 +587,12 @@ fn a_shared_edge_opposite_the_other_contacts_slave_nodes_still_solves() {
 fn under_finite_sliding_no_node_ends_up_behind_the_displaced_surface() {
     let model = block_and_hook();
     let contacts = contacts(&model, true);
-    let outcome = assert_no_node_behind(&model, &contacts, (MOVED, Sliding::Finite), |_| true);
+    let outcome = assert_no_node_behind(
+        &model,
+        &contacts,
+        (MOVED, Kinematics::Small(Sliding::Finite)),
+        |_| true,
+    );
     for node in edge(&model) {
         assert_eq!(
             conditions_of(&outcome.state, node),
@@ -531,7 +612,7 @@ fn under_finite_sliding_a_node_on_two_slave_surfaces_stays_out_of_both() {
     assert_no_node_behind(
         &model,
         &contacts(&model, false),
-        (MOVED, Sliding::Finite),
+        (MOVED, Kinematics::Small(Sliding::Finite)),
         |node| edge_nodes.contains(&node),
     );
 }
@@ -544,7 +625,146 @@ fn under_finite_sliding_matching_meshes_stay_apart() {
     assert_no_node_behind(
         &model,
         &contacts(&model, true),
-        ([0.4, 0.0, -0.3], Sliding::Finite),
+        ([0.4, 0.0, -0.3], Kinematics::Small(Sliding::Finite)),
         |_| true,
     );
+}
+
+/// Under large deformation the block's convex edge, a slave node of the top
+/// contact and a master node of the tip contact, stays in front of the tip
+/// it is pushed into, and no other node ends up behind the deformed surface
+/// it lies over.
+#[test]
+fn under_large_deformation_a_master_corner_on_a_shared_edge_stays_out() {
+    let model = block_and_hook();
+    assert_no_node_behind(
+        &model,
+        &contacts(&model, true),
+        (MOVED, Kinematics::Large),
+        |_| true,
+    );
+}
+
+/// Under large deformation a node on the slave sides of both contacts, at
+/// their corner, stays out of both; only the edge is measured, as under
+/// small deformation (the block's back is the coarser side).
+#[test]
+fn under_large_deformation_a_node_on_two_slave_surfaces_stays_out_of_both() {
+    let model = block_and_hook();
+    let edge_nodes = edge(&model);
+    assert_no_node_behind(
+        &model,
+        &contacts(&model, false),
+        (MOVED, Kinematics::Large),
+        |node| edge_nodes.contains(&node),
+    );
+}
+
+/// Under large deformation the condensed equations' derivative matches
+/// central differences where the block's edge and the hook's inner corner
+/// each hold a condition the other way round, whose pushes reach the other
+/// contact's slave nodes: the pressures so linked are solved together, and
+/// so is their derivative. The hook is moved into both of the block's faces
+/// and both bodies warped; the columns checked are the DOFs near the edge.
+#[test]
+fn under_large_deformation_linked_pressures_have_their_exact_derivative() {
+    let model = block_and_hook();
+    let contacts = contacts(&model, true);
+    let mesh = &model.mesh;
+    let mut dofs = Vec::new();
+    let mut values = Vec::new();
+    let mut state = vec![0.0; mesh.dof_count()];
+    for (node, point) in model.vertices.iter().enumerate() {
+        let [across, along, up] = *point;
+        let warp = [
+            0.01 * (3.0 * along + up).sin(),
+            0.008 * (2.0 * across - up).cos(),
+            0.006 * (4.0 * across * along).sin(),
+        ];
+        let slide = if model.hook.contains(&node) {
+            [0.115, 0.013, -0.108]
+        } else {
+            [0.0; 3]
+        };
+        for axis in 0..3 {
+            state[3 * node + axis] = warp[axis] + slide[axis];
+        }
+        let held = (model.block.contains(&node) && up == 0.0)
+            || (model.hook.contains(&node) && (across - model.arm_end).abs() < 1e-12);
+        if held {
+            for axis in 0..3 {
+                dofs.push((3 * node + axis) as u32);
+                values.push(state[3 * node + axis]);
+            }
+        }
+    }
+    let supports = Dirichlet::new(mesh.dof_count(), &dofs, &values).expect("supports");
+    let multigrid = PreconditionerChoice::SmoothedAggregation(AmgSettings::default());
+    let mut contact =
+        FiniteContact::new(mesh, &contacts.pairs, GMRES, multigrid).expect("valid contacts");
+    let residual_at = |state: &[f64]| {
+        let mut problem = TotalLagrangian::new(mesh);
+        let mut tangent = problem.tangent_pattern();
+        let force = problem
+            .internal_force_and_tangent(state, &mut tangent)
+            .expect("a valid state");
+        let mut residual: Vec<f64> = force.iter().map(|value| -value).collect();
+        for (dof, _) in supports.prescribed() {
+            residual[dof] = 0.0;
+        }
+        (residual, tangent)
+    };
+    let closed: BTreeSet<usize> = contacts
+        .pairs
+        .iter()
+        .flat_map(|pair| pair.slave.iter().flat_map(|face| face.nodes.clone()))
+        .chain(edge(&model))
+        .collect();
+    let (residual, tangent) = residual_at(&state);
+    let (_, matrix) = contact
+        .condensed_system(&state, &residual, &tangent, &supports, &closed)
+        .expect("valid integrals");
+    let near_edge = |node: usize| {
+        let [across, _, up] = model.vertices[node];
+        across.abs() <= 0.25 && (up - 2.05).abs() <= 0.3
+    };
+    let step = 1e-7;
+    let mut checked = 0;
+    for column in 0..mesh.dof_count() {
+        if supports.value(column).is_some() || !near_edge(column / 3) {
+            continue;
+        }
+        let mut shifted = |sign: f64| {
+            let mut moved = state.clone();
+            moved[column] += sign * step;
+            let (residual, tangent) = residual_at(&moved);
+            contact
+                .condensed_system(&moved, &residual, &tangent, &supports, &closed)
+                .expect("valid integrals")
+                .0
+        };
+        let (ahead, behind) = (shifted(1.0), shifted(-1.0));
+        let scale = (0..mesh.dof_count())
+            .map(|row| {
+                matrix
+                    .find(row, column)
+                    .map_or(0.0, |at| matrix.values()[at].abs())
+            })
+            .fold(0.0, f64::max);
+        for row in 0..mesh.dof_count() {
+            if supports.value(row).is_some() {
+                continue;
+            }
+            let analytic = matrix
+                .find(row, column)
+                .map_or(0.0, |at| matrix.values()[at]);
+            let difference = -(ahead[row] - behind[row]) / (2.0 * step);
+            assert!(
+                (analytic - difference).abs() <= 1e-5 * scale,
+                "A[{row}, {column}] = {analytic}, central difference {difference}"
+            );
+        }
+        checked += 1;
+    }
+    assert!(checked > 0, "DOFs near the edge");
 }

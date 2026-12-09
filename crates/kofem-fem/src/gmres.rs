@@ -15,15 +15,32 @@
 //! formed with one more application of M⁻¹ rather than by storing M⁻¹·vⱼ,
 //! which would double the memory.
 //!
+//! The run also stops, converged, once the true residual is rounding noise:
+//! every component |rᵢ| within γᵢ·(|b| + |A|·|x|)ᵢ, the bound on the
+//! rounding error of forming bᵢ − (A·x)ᵢ in floating point, γᵢ = nᵢu/(1 −
+//! nᵢu) with nᵢ the row's entries plus one and u the unit round-off. Then x
+//! solves A·x = b exactly for coefficients and loads perturbed by no more
+//! than that relative to their size, the componentwise backward error of
+//! Oettli and Prager, and further iterations would chase noise. It matters
+//! where the tolerance is out of reach: a body held only by weak springs
+//! moves far, and the rounding error of A·x grows with the motion.
+//!
 //! Like [`crate::PcgRun`], a [`GmresRun`] advances in steps the caller
 //! drives; the operator and preconditioner are passed to every call, so the
 //! caller owns them.
 //!
-//! Reference: Y. Saad, *Iterative Methods for Sparse Linear Systems*, 2nd
+//! References: Y. Saad, *Iterative Methods for Sparse Linear Systems*, 2nd
 //! ed., SIAM 2003, Algorithm 6.11 (GMRES with Givens rotations, §6.5.3) and
 //! Algorithm 9.5 (right-preconditioned GMRES, §9.3.2); openly at
-//! <https://www-users.cse.umn.edu/~saad/IterMethBook_2ndEd.pdf>.
+//! <https://www-users.cse.umn.edu/~saad/IterMethBook_2ndEd.pdf>. R. Barrett
+//! et al., *Templates for the Solution of Linear Systems*, SIAM 1994, §4.2
+//! (stopping on the componentwise backward error, after W. Oettli and
+//! W. Prager, Numer. Math. 6 (1964) 405–409); openly at
+//! <https://www.netlib.org/templates/templates.pdf>. N. J. Higham, *Accuracy
+//! and Stability of Numerical Algorithms*, 2nd ed., SIAM 2002, §3.1 (the
+//! bound γₙ on an inner product's rounding error; not openly available).
 
+use crate::count::count_as_f64;
 use crate::error::FemError;
 use crate::sparse::CsrMatrix;
 
@@ -32,6 +49,10 @@ pub trait LinearOperator {
     /// The length of x and y.
     fn rows(&self) -> usize;
     fn apply(&mut self, input: &[f64], output: &mut [f64]);
+    /// The bound on the rounding error of each component of b − A·x formed
+    /// in floating point, x = `solution` and b = `rhs` (see the module
+    /// notes).
+    fn rounding_bound(&self, solution: &[f64], rhs: &[f64], output: &mut [f64]);
 }
 
 impl LinearOperator for CsrMatrix {
@@ -41,6 +62,19 @@ impl LinearOperator for CsrMatrix {
 
     fn apply(&mut self, input: &[f64], output: &mut [f64]) {
         self.mul_vec(input, output);
+    }
+
+    fn rounding_bound(&self, solution: &[f64], rhs: &[f64], output: &mut [f64]) {
+        let round_off = f64::EPSILON / 2.0;
+        for (row, bound) in output.iter_mut().enumerate() {
+            let range = self.row_range(row);
+            let terms = count_as_f64(range.len() + 1);
+            let magnitude: f64 = range
+                .map(|at| (self.values()[at] * solution[self.columns()[at] as usize]).abs())
+                .sum();
+            let gamma = terms * round_off / (1.0 - terms * round_off);
+            *bound = gamma * (rhs[row].abs() + magnitude);
+        }
     }
 }
 
@@ -247,7 +281,13 @@ impl GmresRun {
                 value: self.relative_residual,
             });
         }
-        if self.relative_residual <= self.settings.relative_tolerance || residual_norm == 0.0 {
+        let mut bound = vec![0.0; size];
+        operator.rounding_bound(&self.solution, rhs, &mut bound);
+        let noise = residual
+            .iter()
+            .zip(&bound)
+            .all(|(value, bound)| value.abs() <= *bound);
+        if self.relative_residual <= self.settings.relative_tolerance || noise {
             self.converged = true;
             self.cycle = Cycle::empty();
         } else {

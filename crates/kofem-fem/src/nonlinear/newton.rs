@@ -170,6 +170,9 @@ pub struct NewtonRun<P, S> {
     /// Whether the current increment, converged, has passed its stability
     /// check.
     checked: bool,
+    /// The last increment whose support values a correction moved the
+    /// supports all the way to (zero before any).
+    supports_reached: u32,
     /// `None` while the solver holds it.
     tangent: Option<CsrMatrix>,
     increment: u32,
@@ -290,6 +293,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             prescribed_load: 0.0,
             constraint_load: 0.0,
             checked: false,
+            supports_reached: 0,
             tangent: Some(tangent),
             increment: 1,
             iteration: 0,
@@ -504,8 +508,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
     /// constraints are settled and the out-of-balance force is
     /// within tolerance.
     fn increment_converged(&self) -> bool {
-        let supports_pending = self.iteration == 0 && self.supports_move;
-        !supports_pending
+        (!self.supports_move || self.supports_reached == self.increment)
             && !self.constraints_pending
             && self.relative_residual <= self.settings.tolerance
     }
@@ -628,17 +631,34 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                 count: self.displacements.len(),
             });
         }
+        // The supports move by the fraction of the motion asked of them
+        // that the solver applied: all of it lands exactly on the
+        // increment's values, free of the rounding in u + Δu; less — a
+        // contact solve shortens a correction at the first node it would
+        // carry through the other surface — keeps them with the rest of the
+        // model, and the next correction moves them on.
+        let fraction = self.solver.applied_fraction();
+        let supported: Vec<(usize, f64)> = self
+            .supports
+            .prescribed()
+            .map(|(dof, value)| {
+                let target = self.ramped(self.origin[dof], value);
+                let moved = if fraction < 1.0 {
+                    self.displacements[dof] + fraction * (target - self.displacements[dof])
+                } else {
+                    target
+                };
+                (dof, moved)
+            })
+            .collect();
         for (value, delta) in self.displacements.iter_mut().zip(&correction) {
             *value += delta;
         }
-        // Exactly the increment's values, free of the rounding in u + Δu.
-        let targets: Vec<(usize, f64)> = self
-            .supports
-            .prescribed()
-            .map(|(dof, value)| (dof, self.ramped(self.origin[dof], value)))
-            .collect();
-        for (dof, value) in targets {
-            self.displacements[dof] = value;
+        for (dof, moved) in supported {
+            self.displacements[dof] = moved;
+        }
+        if fraction >= 1.0 {
+            self.supports_reached = self.increment;
         }
         self.tangent = Some(tangent);
         self.iteration += 1;

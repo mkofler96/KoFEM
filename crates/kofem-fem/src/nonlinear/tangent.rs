@@ -111,6 +111,16 @@ pub trait TangentSolver {
     /// # Errors
     /// No solve started, or the started one not yet converged.
     fn finish(&mut self) -> Result<(Vec<f64>, CsrMatrix), FemError>;
+
+    /// The fraction of the solved correction the last [`TangentSolver::finish`]
+    /// returned: below one where the solver shortened it, as a contact solve
+    /// does at the first node it would carry through the other surface. The
+    /// supports move by that fraction of the motion asked of them, with the
+    /// rest of the model; one that applies every correction in full keeps
+    /// this one.
+    fn applied_fraction(&self) -> f64 {
+        1.0
+    }
 }
 
 /// The solid solve's linear method: symmetric Dirichlet elimination, then CG
