@@ -82,10 +82,6 @@ const hangerBase = {
   discretization: { kind: "solid" },
   mesh: { maxElementSize: 0.6, minElementSize: 0.06, order: 1 },
   material: APP_STEEL,
-  // Large deformation takes the contact on the deformed surfaces, so the
-  // plate's slot edge behind the hook tip stays out of the tip as the hook
-  // turns onto its contacts (KOF-597).
-  largeDeformation: { increments: 2 },
   supports: [
     {
       name: "Plate clamped",
@@ -99,6 +95,10 @@ const hangerBase = {
 /** Case 1: the hook hangs from the plate, a −Z force on its pin hole. */
 export const hangerHanging = {
   ...hangerBase,
+  // Finite sliding pairs the contacts anew on the displaced surfaces, so the
+  // plate's slot edge behind the hook tip stays out of the tip as the hook
+  // turns onto its contacts (KOF-597).
+  contactSliding: "finite",
   loads: [
     {
       name: "Hanging load",
@@ -193,7 +193,7 @@ export const interlockHanging = {
   mesh: { maxElementSize: 0.4, minElementSize: 0.04, order: 1 },
   material: APP_STEEL,
   // As the hanger hook's, for the slot floors' edges behind the hook tips.
-  largeDeformation: { increments: 2 },
+  contactSliding: "finite",
   supports: [
     {
       name: "Bracket clamped",

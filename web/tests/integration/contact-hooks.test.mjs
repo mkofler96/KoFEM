@@ -47,9 +47,10 @@ const BALANCE = 1e-4;
 // condition closes a touching node's weighted gap, an average over the
 // surface around it, so the gap at the node itself is not exactly zero. A
 // node that slipped through the condition would sit up to a whole gap behind
-// it. The models solve with large deformation, the contact taken on the
-// deformed surfaces, so the plate's slot edge behind the hook tip, which
-// entered the tip under small sliding (KOF-597), is held like every node.
+// it. The hanging models solve with finite sliding, the contacts paired anew
+// on the displaced surfaces, so the plate's slot edge behind the hook tip,
+// which entered the tip under small sliding (KOF-597), is held like every
+// node.
 const PENETRATION_OF_GAP = 0.01;
 
 const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));
