@@ -286,12 +286,12 @@ fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3]) -> Outcome {
     }
 }
 
-/// How far behind `faces` (flat, across `axis`) `node` lies once both are
-/// displaced, measured along `axis` into the faces' body; `None` where the
-/// node is not over any face. The solve is small sliding: each node holds
-/// against the point of the other surface it faced at the start, carried
-/// with that point's displacement. That is the point compared here, so the
-/// tilt of the bent block times the hook's sliding is not counted as depth.
+/// How far behind `faces` (flat before loading, across `axis`) `node` lies
+/// once both are displaced, measured along `axis` into the faces' body;
+/// `None` where the node is not over any face. Node and faces are compared
+/// where they are after the solve, in the plane across `axis`: the contact
+/// pairs each node with the point of the other surface it faces on the
+/// deformed geometry.
 fn depth_behind(
     model: &Model,
     displacements: &[f64],
@@ -304,11 +304,14 @@ fn depth_behind(
         1 => [2, 0],
         _ => [0, 1],
     };
-    let point = model.vertices[node];
+    let at = |vertex: usize| -> [f64; 3] {
+        std::array::from_fn(|axis| model.vertices[vertex][axis] + displacements[3 * vertex + axis])
+    };
+    let point = at(node);
     for face in faces {
         // The node's barycentric coordinates in the face, across `axis`.
         let in_plane = |at: [f64; 3]| [at[first], at[second]];
-        let [origin, to_b, to_c] = [0, 1, 2].map(|corner| in_plane(face.points[corner]));
+        let [origin, to_b, to_c] = [0, 1, 2].map(|corner| in_plane(at(face.nodes[corner])));
         let [edge_b, edge_c, offset] =
             [to_b, to_c, in_plane(point)].map(|at| [at[0] - origin[0], at[1] - origin[1]]);
         let det = edge_b[0] * edge_c[1] - edge_c[0] * edge_b[1];
@@ -321,14 +324,11 @@ fn depth_behind(
         let surface: f64 = weights
             .iter()
             .zip(&face.nodes)
-            .map(|(weight, &corner)| {
-                weight * (model.vertices[corner][axis] + displacements[3 * corner + axis])
-            })
+            .map(|(weight, &corner)| weight * at(corner)[axis])
             .sum();
-        let moved = point[axis] + displacements[3 * node + axis];
         // Into the faces' body: towards their elements.
         let inward = (face.element_centroid[axis] - face.points[0][axis]).signum();
-        return Some(inward * (moved - surface));
+        return Some(inward * (point[axis] - surface));
     }
     None
 }

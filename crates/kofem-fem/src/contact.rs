@@ -5,7 +5,7 @@
 //! two surfaces that are not connected carry load where they touch and
 //! separate where they pull apart.
 //!
-//! The mortar integrals ([`crate::mortar`]) are taken once, on the
+//! The mortar integrals ([`crate::mortar`]) are first taken on the
 //! undeformed geometry: per slave node j its weight Dⱼⱼ, its masters' weights
 //! wⱼₖ = Mⱼₖ / Dⱼⱼ, its normal nⱼ and its gap
 //!
@@ -107,6 +107,23 @@
 //! ([`ContactState::shared`]); the same face in two contacts would count its
 //! area twice and is refused.
 //!
+//! Held to the integrals of the undeformed geometry, each slave node would
+//! stay paired with the points of the master surface it faced before
+//! loading. Where a surface slides along one that turns, those points slide
+//! away from the node, out of the plane across it: a slide s under a turn θ
+//! leaves the node about s·θ behind the surface it now faces. So once a
+//! correction leaves the active set as it was solved with, the integrals
+//! are taken anew on the deformed geometry, every face's points moved with
+//! its nodes; the gap stays the one formula above, x + u being the deformed
+//! position, with the new wⱼₖ and nⱼ. Where that moves a gap — a closed
+//! node's from zero, or an open node's below it — by more than
+//! [`OVERLAP_TOLERANCE`] of the model size, the solve goes on with the new
+//! integrals, each node keeping its state, until they hold every node where
+//! it is. The solid stays linear: only where the contact holds a node is
+//! taken from the deformed geometry, as Popp et al. (2009) take the whole
+//! mortar coupling there, but without its linearisation, which
+//! [`crate::finite_contact`] adds for large deformation.
+//!
 //! A contact made from picked surfaces ([`ContactCg::from_picked_surfaces`])
 //! holds its two bodies wherever they meet, not only on the faces picked.
 //! After a correction that leaves the active set as it was solved with, a
@@ -115,8 +132,7 @@
 //! face's size, and not already on a contact with that face, makes the
 //! contacts grow. Only such an iterate counts: one on its way to another set
 //! says nothing about where the bodies meet, and a contact grown there could
-//! pair faces that do not face each other on the undeformed geometry, where
-//! the mortar integrals are taken. Only a node with a face of its own turned
+//! pair faces that do not face each other. Only a node with a face of its own turned
 //! toward the face it is behind counts ([`FACING`]), not one round the other
 //! body's edge. The surface around the node that faces the other body joins
 //! its side, and the surface around the face it passed the other side, each
@@ -127,9 +143,10 @@
 //! starts a contact of its own, so one contact does not mix surfaces turned
 //! different ways, and no face ends up in two. Faces whose corners all lie on
 //! a grown side join it, so it has no holes. The mortar integrals are then
-//! taken anew; slave nodes keep their state and new ones start closed where
-//! they overlap, the springs come back into the balance until the set has
-//! settled again, and the iterations go on from the displacements reached.
+//! taken anew, on the deformed geometry; slave nodes keep their state and
+//! new ones start closed where they overlap, the springs come back into the
+//! balance until the set has settled again, and the iterations go on from
+//! the displacements reached.
 //!
 //! References: S. Hüeber, B. I. Wohlmuth, "A primal–dual active set strategy
 //! for non-linear multibody contact problems", CMAME 194 (2005) 3147–3166;
@@ -370,6 +387,9 @@ impl SlaveNode {
 /// (see [`ContactCg`]).
 #[derive(Debug, Clone)]
 pub struct ContactInterface {
+    /// The pairs given, on the undeformed geometry: the integrals are taken
+    /// anew from them on the deformed one ([`ContactInterface::at`]).
+    given: Vec<ContactPair>,
     pairs: Vec<[Vec<SlaveNode>; 2]>,
     /// The faces of each way round's slave side, each as its sorted nodes.
     slave_faces: Vec<[Vec<Vec<usize>>; 2]>,
@@ -473,10 +493,70 @@ impl ContactInterface {
             slave_faces.push([keys(&pair.slave), keys(&pair.master)]);
         }
         Ok(Self {
+            given: pairs.to_vec(),
             pairs: both_ways,
             slave_faces,
             first_found,
         })
+    }
+
+    /// The same pairs with their mortar integrals taken on the geometry
+    /// deformed by `displacements` (3 per node): each face's points moved
+    /// with its nodes. The element centroid, which only tells a face's
+    /// outside, moves with the face's mean displacement, so the face keeps
+    /// its side.
+    ///
+    /// # Errors
+    /// As [`ContactInterface::new`], for the deformed faces.
+    fn at(&self, mesh: &TetMesh, displacements: &[f64]) -> Result<Self, FemError> {
+        let moved = |node: usize, point: [f64; 3]| -> [f64; 3] {
+            std::array::from_fn(|axis| point[axis] + displacements[3 * node + axis])
+        };
+        let deformed = |faces: &[MortarFace]| -> Vec<MortarFace> {
+            faces
+                .iter()
+                .map(|face| {
+                    let count = count_as_f64(face.nodes.len());
+                    let shift: [f64; 3] = std::array::from_fn(|axis| {
+                        face.nodes
+                            .iter()
+                            .map(|&node| displacements[3 * node + axis])
+                            .sum::<f64>()
+                            / count
+                    });
+                    MortarFace {
+                        nodes: face.nodes.clone(),
+                        points: face
+                            .nodes
+                            .iter()
+                            .zip(&face.points)
+                            .map(|(&node, &point)| moved(node, point))
+                            .collect(),
+                        element_centroid: std::array::from_fn(|axis| {
+                            face.element_centroid[axis] + shift[axis]
+                        }),
+                        second_order: face.second_order.clone(),
+                        second_order_points: face
+                            .second_order
+                            .iter()
+                            .zip(&face.second_order_points)
+                            .map(|(&node, &point)| moved(node, point))
+                            .collect(),
+                    }
+                })
+                .collect()
+        };
+        let pairs: Vec<ContactPair> = self
+            .given
+            .iter()
+            .map(|pair| ContactPair {
+                slave: deformed(&pair.slave),
+                master: deformed(&pair.master),
+            })
+            .collect();
+        let mut interface = Self::with_found(mesh, &pairs, self.first_found)?;
+        interface.given.clone_from(&self.given);
+        Ok(interface)
     }
 }
 
@@ -818,6 +898,13 @@ impl General {
     /// [`crate::general_contact`]).
     fn interface(&self, mesh: &TetMesh) -> Result<ContactInterface, FemError> {
         let mut interface = ContactInterface::with_found(mesh, &self.pairs(), self.picked.len())?;
+        self.keep_apart(&mut interface);
+        Ok(interface)
+    }
+
+    /// Each found slave node of `interface` made to follow no master in its
+    /// own surface neighbourhood.
+    fn keep_apart(&self, interface: &mut ContactInterface) {
         let first_found = interface.first_found;
         for ways in &mut interface.pairs[first_found..] {
             for way in ways.iter_mut() {
@@ -843,7 +930,6 @@ impl General {
                 });
             }
         }
-        Ok(interface)
     }
 
     /// Each patch face's patch and side (0 slave, 1 master).
@@ -1519,6 +1605,43 @@ impl ContactCg {
         }))
     }
 
+    /// Take the mortar integrals anew on the geometry at `displacements`, a
+    /// settled iterate, and set up from them, each slave node keeping its
+    /// state (see the module notes). They are kept, and the iterate is
+    /// pending, where the contacts `grew` or where they move a gap: a
+    /// closed node's from zero, or an open node's below it, by more than
+    /// [`OVERLAP_TOLERANCE`] of the model size. Otherwise the integrals in
+    /// use already hold each node against the point it faces.
+    ///
+    /// # Errors
+    /// As [`ContactInterface::new`] and [`ContactCg::set_up`].
+    fn pair_anew(
+        &mut self,
+        displacements: &[f64],
+        supports: &Dirichlet,
+        grew: bool,
+    ) -> Result<bool, FemError> {
+        let mut interface = self.interface.at(&self.mesh, displacements)?;
+        if let Some(general) = &self.general {
+            general.keep_apart(&mut interface);
+        }
+        let before = std::mem::replace(&mut self.interface, interface);
+        let mut setup = self.set_up(supports)?;
+        let previous = self.setup.take().ok_or_else(|| FemError::NonlinearInput {
+            reason: String::from("the contact set-up is missing (internal error)"),
+        })?;
+        setup.carry_over(&previous, displacements);
+        let tolerance = OVERLAP_TOLERANCE * model_size(self.mesh.vertices());
+        if grew || setup.moved(tolerance) {
+            self.setup = Some(setup);
+            Ok(true)
+        } else {
+            self.interface = before;
+            self.setup = Some(previous);
+            Ok(false)
+        }
+    }
+
     fn running(&mut self) -> Result<&mut ActiveSolve, FemError> {
         self.active
             .as_mut()
@@ -1529,11 +1652,11 @@ impl ContactCg {
 }
 
 impl Setup {
-    /// Continue from `previous`, the set-up before the contacts grew: a slave
-    /// node it had keeps its state, a new one starts closed where it overlaps
-    /// at `displacements`. The springs come back into the balance until the
-    /// grown set has settled, so nothing drifts along a free motion while it
-    /// does.
+    /// Continue from `previous`, the set-up before the contacts grew or were
+    /// paired anew: a slave node it had keeps its state, a new one starts
+    /// closed where it overlaps at `displacements`. The springs come back into
+    /// the balance until the new set has settled, so nothing drifts along a
+    /// free motion while it does.
     fn carry_over(&mut self, previous: &Setup, displacements: &[f64]) {
         let before: BTreeMap<(usize, usize), bool> = previous
             .nodes
@@ -1552,6 +1675,19 @@ impl Setup {
                 .unwrap_or(active.gap <= 0.0);
         }
         self.load_scale = previous.load_scale;
+    }
+
+    /// Whether a closed node's gap is further than `tolerance` from zero, or
+    /// an open node's below −`tolerance`: the set-up holds a node elsewhere
+    /// than where its gap is now.
+    fn moved(&self, tolerance: f64) -> bool {
+        self.nodes.iter().any(|active| {
+            if active.closed {
+                active.gap.abs() > tolerance
+            } else {
+                active.gap < -tolerance
+            }
+        })
     }
 
     /// The pressure and gap of every slave node at `displacements`, and the
@@ -2032,22 +2168,18 @@ impl TangentSolver for ContactCg {
             load,
         };
         // Once the set has converged at this iterate, the deformed surfaces
-        // are checked for crossings the contacts do not yet cover: picked
-        // contacts grow, general contact pairs more (see the module notes).
+        // are checked for crossings the contacts do not yet cover (picked
+        // contacts grow, general contact pairs more; see the module notes) and
+        // the mortar integrals are taken anew on the deformed geometry.
         let converged_set = !(update.flipped || update.overlap);
-        if converged_set
-            && self.corrections > 0
-            && (self.grow(displacements)? || self.extend_general(displacements)?)
-        {
-            let mut setup = self.set_up(supports)?;
-            if let Some(previous) = self.setup.take() {
-                setup.carry_over(&previous, displacements);
+        if converged_set && self.corrections > 0 {
+            let grew = self.grow(displacements)? || self.extend_general(displacements)?;
+            if self.pair_anew(displacements, supports, grew)? {
+                return Ok(Settled {
+                    pending: true,
+                    ..settled
+                });
             }
-            self.setup = Some(setup);
-            return Ok(Settled {
-                pending: true,
-                ..settled
-            });
         }
         Ok(settled)
     }
