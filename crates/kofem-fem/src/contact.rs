@@ -558,6 +558,22 @@ impl ContactInterface {
         interface.given.clone_from(&self.given);
         Ok(interface)
     }
+
+    /// Keep each slave node of `previous` that these integrals leave out,
+    /// with the integrals it had there: pair by pair, each way round.
+    fn keep_from(&mut self, previous: &Self) {
+        for (ways, before) in self.pairs.iter_mut().zip(&previous.pairs) {
+            for (way, kept) in ways.iter_mut().zip(before) {
+                let present: BTreeSet<usize> = way.iter().map(|slave| slave.node).collect();
+                way.extend(
+                    kept.iter()
+                        .filter(|slave| !present.contains(&slave.node))
+                        .cloned(),
+                );
+                way.sort_by_key(|slave| slave.node);
+            }
+        }
+    }
 }
 
 impl SlaveNode {
@@ -1625,6 +1641,7 @@ impl ContactCg {
         if let Some(general) = &self.general {
             general.keep_apart(&mut interface);
         }
+        interface.keep_from(&self.interface);
         let before = std::mem::replace(&mut self.interface, interface);
         let mut setup = self.set_up(supports)?;
         let previous = self.setup.take().ok_or_else(|| FemError::NonlinearInput {
