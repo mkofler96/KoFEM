@@ -31,8 +31,8 @@ export const CAPABILITIES: readonly Capability[] = [
     detail: ["Mesh CAD parts with linear or quadratic tetrahedra."],
   },
   {
-    title: "Shells and mixed models",
-    detail: ["Thin walls as shells, alone or joined to solids."],
+    title: "Shells, beams and mixed models",
+    detail: ["Thin walls as shells, straight bars as beams, joined to solids."],
   },
   {
     title: "2D plane stress and plane strain",
@@ -166,6 +166,11 @@ const LLMS_PAGES: readonly { name: string; path: string; about: string }[] = [
     name: "Theory Guide",
     path: "/theory/",
     about: "the formulations, elements and solvers KoFEM uses",
+  },
+  {
+    name: "Notes",
+    path: "/notes/",
+    about: "what changed in each release, and articles on how KoFEM is built",
   },
   {
     name: "Privacy",

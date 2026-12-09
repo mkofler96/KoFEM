@@ -71,6 +71,42 @@ test.describe("static notes", () => {
     await expect(page).toHaveURL(new RegExp(`${RELEASE}$`));
   });
 
+  test("the upcoming release is listed first and links each highlight to where it can be tried", async ({
+    page,
+  }) => {
+    await page.goto("/notes/");
+    await page
+      .getByRole("navigation", { name: "Releases", exact: true })
+      .getByRole("link", { name: "v0.8.0 · upcoming" })
+      .click();
+    await expect(page).toHaveURL(/\/notes\/v0\.8\.0\/$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "KoFEM 0.8.0",
+    );
+    await expect(page.getByText("Not released yet")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "full list of changes" }),
+    ).toHaveCount(0);
+    for (const [name, href] of [
+      ["Beams", "/theory/beams/formulation/"],
+      [
+        "plane stress or plane strain",
+        "/theory/solid-mechanics/plane-stress-and-plane-strain/",
+      ],
+      ["Scordelis–Lo roof", "/examples/scordelis-lo-roof/"],
+      ["patch-recovered", "/theory/results/nodal-and-element-results/"],
+    ] as const)
+      await expect(
+        page.getByRole("main").getByRole("link", { name, exact: true }),
+      ).toHaveAttribute("href", href);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Results that changed" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Known limitations" }),
+    ).toBeVisible();
+  });
+
   test("every release from v0.1.0 to v0.7.0 has its own page, newest first", async ({
     page,
   }) => {
@@ -86,7 +122,7 @@ test.describe("static notes", () => {
     await page.goto("/notes/");
     await expect(
       page.getByRole("main").getByRole("heading", { level: 2 }),
-    ).toHaveText(versions.map((version) => `KoFEM ${version}`));
+    ).toHaveText(["0.8.0", ...versions].map((version) => `KoFEM ${version}`));
     const releases = page.getByRole("navigation", {
       name: "Releases",
       exact: true,

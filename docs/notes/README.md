@@ -14,7 +14,11 @@ belong to. They use the Theory Guide's three-column layout and theme, plus
 ## Adding a release
 
 1. Write `web/notes/releases/v<version>.mjs`: `version`, release `date`
-   (`YYYY-MM-DD`), a one-sentence `summary` and an HTML `body`.
+   (`YYYY-MM-DD`), a one-sentence `summary` and an HTML `body`. The next
+   release's page can be written before it ships, with `date: null`: it is
+   listed first, says it is not released yet and has no changelog link. The
+   release PR sets the date; `just test-web notes` fails while the version in
+   `web/package.json` has notes without one.
 2. List it in `web/notes/releases.mjs`.
 3. Run `cd web && bun run notes:generate` and commit the generated HTML and
    the sitemap's notes block.

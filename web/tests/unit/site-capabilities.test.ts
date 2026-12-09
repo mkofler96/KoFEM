@@ -61,6 +61,19 @@ describe("site capabilities", () => {
     }
   });
 
+  // v0.8.0 ships beam elements; the release notes and the homepage say so alike.
+  test("the capabilities name beams", () => {
+    expect(
+      CAPABILITIES.some((capability) =>
+        /\bbeams?\b/i.test(`${capability.title} ${capabilityText(capability)}`),
+      ),
+    ).toBe(true);
+  });
+
+  test("llms.txt links the release notes", () => {
+    expect(llmsTxt()).toContain("(https://kofem.org/notes/)");
+  });
+
   test("llms.txt opens with the title and summary and lists every capability", () => {
     const text = llmsTxt();
     expect(text.startsWith(`# KoFEM\n\n> ${SITE_SUMMARY}\n`)).toBe(true);
