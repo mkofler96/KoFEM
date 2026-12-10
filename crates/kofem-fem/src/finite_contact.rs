@@ -207,6 +207,16 @@ fn wound(faces: &[MortarFace], side: &str) -> Result<Vec<[usize; 3]>, FemError> 
         .collect()
 }
 
+/// How far past its radius a damped correction's rigid reach may lie and
+/// be taken ([`FiniteContact::damp_rigid_motions`]). The radius, a contact
+/// edge, bounds how far Newton's model follows the mortar integrals; it is
+/// not a length the step must meet exactly, and the shift that damps the
+/// step only approaches it as the solves repeat. MINPACK's `lmpar` takes a
+/// Levenberg–Marquardt step whose length is within this fraction of the
+/// trust radius, |‖p‖ − Δ| ≤ 0.1 Δ (`p1`;
+/// <https://www.netlib.org/minpack/lmpar.f>).
+const TRUST_SLACK: f64 = 0.1;
+
 /// Every condition at an iterate, the nodes a support holds along a whole
 /// normal, and the nodes where contacts meet ([`FiniteContact::evaluate`]).
 type Evaluation = (Vec<Contacting>, Vec<usize>, Vec<usize>);
@@ -1435,8 +1445,8 @@ impl FiniteContact {
 
     /// Raise the shift of each loose body whose rigid part of the solution
     /// `solved` ([`LooseBody::rigid_reach`]) moves a node of it further than
-    /// the shortest contact edge, by what would shorten that motion to the
-    /// edge were the shift all that held it, as the body's damping still
+    /// the shortest contact edge, past [`TRUST_SLACK`], by what would shorten
+    /// that motion to the edge were the shift all that held it, as the body's damping still
     /// to add to the operator ([`LooseBody::damp`]); returns whether any
     /// was raised.
     ///
@@ -1469,7 +1479,7 @@ impl FiniteContact {
         let mut raised = false;
         for body in &mut self.loose {
             let reach = body.rigid_reach(solved, &positions);
-            if reach <= self.shortest_edge {
+            if reach <= (1.0 + TRUST_SLACK) * self.shortest_edge {
                 continue;
             }
             let added = body.spring(tangent) * (reach / self.shortest_edge - 1.0);
@@ -1909,11 +1919,10 @@ impl TangentSolver for FiniteContact {
                 self.last = Some(system);
                 if !self.loose.is_empty() {
                     let positions = &self.evaluated()?.positions;
-                    if self
-                        .loose
-                        .iter()
-                        .any(|body| body.rigid_reach(&correction, positions) > self.shortest_edge)
-                    {
+                    if self.loose.iter().any(|body| {
+                        body.rigid_reach(&correction, positions)
+                            > (1.0 + TRUST_SLACK) * self.shortest_edge
+                    }) {
                         return Ok(None);
                     }
                 }
