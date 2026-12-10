@@ -187,6 +187,20 @@ export const reportMessages = defineMessages({
     pt: (plane: string, depth: string) =>
       `2D estado plano de deformação, triângulos em ${plane}, profundidade ${depth} mm`,
   },
+  beamBody: {
+    en: (area: string, iy: string, iz: string, j: string) =>
+      `Beam, 2-node Timoshenko, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
+    de: (area: string, iy: string, iz: string, j: string) =>
+      `Balken, 2-Knoten-Timoshenko, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
+    fr: (area: string, iy: string, iz: string, j: string) =>
+      `Poutre, Timoshenko à 2 nœuds, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
+    it: (area: string, iy: string, iz: string, j: string) =>
+      `Trave, Timoshenko a 2 nodi, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
+    es: (area: string, iy: string, iz: string, j: string) =>
+      `Viga, Timoshenko de 2 nodos, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
+    pt: (area: string, iy: string, iz: string, j: string) =>
+      `Viga, Timoshenko de 2 nós, A ${area} mm², Iy ${iy} mm⁴, Iz ${iz} mm⁴, J ${j} mm⁴`,
+  },
   shellAtSolve: {
     en: "Shell, idealised at solve time; its thickness is measured in the solve and not recorded here",
     de: "Schale, beim Lösen idealisiert; ihre Dicke wird beim Lösen gemessen und hier nicht festgehalten",

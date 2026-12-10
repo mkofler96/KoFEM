@@ -20,6 +20,7 @@ import {
   type Recipe,
 } from "./fixtures/recipe";
 import { openBody, openTree } from "./fixtures/tree";
+import { saveReport } from "./fixtures/report";
 import { drawnLinePoints, drawnSegments } from "./fixtures/viewport";
 
 // examples/dataset/simulations/winkel/fillet-refinement/summary.json.
@@ -100,6 +101,47 @@ test("the angle bracket with both arms as beams moves its top as the all-solid b
   await expect(page.getByTestId(/^mesh-beam-/).first()).toContainText(
     "17 beam elements",
   );
+});
+
+test("the report lists each beam arm with its section, and says its stress numbers cover the corner only @pipeline", async ({
+  page,
+  browser,
+}) => {
+  await buildByHand(page, recipe);
+  await openTree(page, "mesh");
+  const rows = page.getByTestId(/^mesh-beam-/);
+  await expect(rows).toHaveCount(2);
+  const shown = await rows.evaluateAll((all) =>
+    all.map((row) => ({
+      id: Number(row.getAttribute("data-testid")?.replace("mesh-beam-", "")),
+      area: Number(
+        row
+          .querySelector("[data-testid='beam-section-area']")
+          ?.getAttribute("data-value"),
+      ),
+      j: Number(
+        row
+          .querySelector("[data-testid='beam-section-j']")
+          ?.getAttribute("data-value"),
+      ),
+    })),
+  );
+
+  const { report } = await saveReport(page, browser);
+  const fourDigits = (value: number) => String(Number(value.toPrecision(4)));
+  for (const { id, area, j } of shown) {
+    expect(area).toBeGreaterThan(0);
+    const row = report.getByTestId(`report-body-${id}`);
+    await expect(row).toHaveAttribute("data-element", "beam");
+    await expect(row).toContainText("Beam, 2-node Timoshenko");
+    await expect(row).toContainText(`A ${fourDigits(area)} mm²`);
+    await expect(row).toContainText(`J ${fourDigits(j)} mm⁴`);
+    await expect(row).toContainText("17");
+  }
+  await expect(report.getByTestId("report-solid-stress-only")).toHaveText(
+    "Solid regions only: the beams' stress is in the plot, not in these numbers yet.",
+  );
+  await report.context().close();
 });
 
 test("the angle bracket with beam arms and a quadratic corner moves its top as the all-solid bracket does @pipeline", async ({

@@ -28,7 +28,7 @@ import {
 } from "../../store/boundaryGroups";
 import { contactSummaryOf } from "../contact";
 import { tieMethod } from "../tie";
-import type { TemperatureLoad } from "../../workers/solverTypes";
+import type { BeamSection, TemperatureLoad } from "../../workers/solverTypes";
 import type { ReactionSummary, Vec3 } from "../solve/reactions";
 import type { Legend } from "../legend";
 import type { FigureImage, ReportFigures } from "./figures";
@@ -57,6 +57,9 @@ export interface ReportInput {
   elements: Element[];
   properties: Property[];
   materials: Material[];
+  // Each Beam body's section, by property id, as the solve took it from the
+  // body's section face and material (lib/beamBodies).
+  beamSections: ReadonlyMap<number, BeamSection>;
   bcGroups: NamedBcGroup[];
   loadGroups: NamedLoadGroup[];
   tieGroups: TieGroup[];
@@ -139,7 +142,7 @@ export interface ReportRefinement {
   verdict: string;
 }
 
-export type ElementFamily = "solid" | "shell" | "mixed" | "plane";
+export type ElementFamily = "solid" | "shell" | "mixed" | "plane" | "beam";
 
 export interface BodyRow {
   propertyId: number;
@@ -182,6 +185,9 @@ export interface ReportDocument {
   date: string;
   version: string;
   bodies: BodyRow[];
+  // The stress numbers and safety factors are taken over the solid and shell
+  // elements; a beam's stress lies on its section (lib/resultStatistics).
+  solidStressOnly: boolean;
   supports: SupportRow[];
   loads: LoadRow[];
   ties: TieRow[];
@@ -240,6 +246,28 @@ function bodyRows(input: ReportInput, run: SolveRun | null): BodyRow[] {
         throw new Error(
           `report: property ${propertyId} uses material ${property.materialId}, which the model does not have`,
         );
+      const count = [...byType.values()].reduce((a, b) => a + b, 0);
+      if (byType.has("CBEAM")) {
+        const section = input.beamSections.get(propertyId);
+        if (section === undefined)
+          throw new Error(
+            `report: the beam elements of property ${propertyId} have no section`,
+          );
+        return {
+          propertyId,
+          name: elementBodyName(properties, property),
+          material,
+          family: "beam" as const,
+          thickness: null,
+          elementType: text.beamBody(
+            reportNumber(section.area),
+            reportNumber(section.iy),
+            reportNumber(section.iz),
+            reportNumber(section.torsionConstant),
+          ),
+          elementCount: count,
+        };
+      }
       const types: string[] = [];
       let thickness: number | null = null;
       // A 2D body: its idealisation, its plane and its thickness or depth.
@@ -263,7 +291,7 @@ function bodyRows(input: ReportInput, run: SolveRun | null): BodyRow[] {
           family: "plane" as const,
           thickness,
           elementType: types.join("; "),
-          elementCount: [...byType.values()].reduce((a, b) => a + b, 0),
+          elementCount: count,
         };
       }
       if (byType.has("CTRIA3")) {
@@ -298,7 +326,7 @@ function bodyRows(input: ReportInput, run: SolveRun | null): BodyRow[] {
         family,
         thickness,
         elementType: types.join("; "),
-        elementCount: [...byType.values()].reduce((a, b) => a + b, 0),
+        elementCount: count,
       };
     });
 }
@@ -406,6 +434,7 @@ export function buildReport(input: ReportInput): ReportDocument {
     date: input.createdAt,
     version: input.version,
     bodies: bodyRows(input, run),
+    solidStressOnly: input.elements.some((e) => e.type === "CBEAM"),
     supports: input.bcGroups.map((group) => ({
       name: group.name,
       faces: group.faces.map((face) => face.label),
