@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <new>
 #include <stdexcept>
 #include <string>
@@ -46,6 +47,13 @@ public:
     double s0, s1;
     GProp_GProps props;
 };
+}  // namespace netgen
+
+// The parameters nglib meshes with. Netgen's headers don't declare them
+// (libsrc/meshing/global.hpp has the declaration commented out), so nglib
+// declares them itself, as here (nglib/nglib.cpp, v6.2.2401).
+namespace netgen {
+extern MeshingParameters mparam;
 }  // namespace netgen
 
 void* kofem_occ_geometry_from_shape(const TopoDS_Shape& shape) {
@@ -168,12 +176,13 @@ std::vector<KofemSurfaceTriangle> kofem_overlapping_surface_elements(void* mesh)
     return out;
 }
 
-std::vector<int> kofem_unmeshed_faces(void* geom) {
-    const auto* geometry = static_cast<const netgen::OCCGeometry*>(geom);
+namespace {
+// The faces whose surface mesh Netgen gave up on.
+std::vector<int> unmeshed_faces(const netgen::OCCGeometry* geometry) {
     // OCCGeometry::MeshFace sets the status to -1 when both its parameter-space
     // and plane-space attempts fail, and to 1 when one succeeds.
     if (geometry->facemeshstatus.Size() != geometry->fmap.Extent())
-        throw std::runtime_error("kofem_unmeshed_faces: Netgen holds a mesh status for " +
+        throw std::runtime_error("unmeshed_faces: Netgen holds a mesh status for " +
                                  std::to_string(geometry->facemeshstatus.Size()) +
                                  " faces, but the geometry has " +
                                  std::to_string(geometry->fmap.Extent()));
@@ -182,6 +191,29 @@ std::vector<int> kofem_unmeshed_faces(void* geom) {
         if (geometry->facemeshstatus[i] == -1)
             failed.push_back(i + 1);
     return failed;
+}
+}  // namespace
+
+std::vector<int> kofem_generate_surface_mesh(void* geom, void* mesh) {
+    auto* geometry = static_cast<netgen::OCCGeometry*>(geom);
+    auto* netgen_mesh = static_cast<netgen::Mesh*>(mesh);
+    // As in nglib: the mesh refers to the geometry, which the caller owns.
+    netgen_mesh->SetGeometry(std::shared_ptr<netgen::NetgenGeometry>(
+        geometry, [](netgen::NetgenGeometry*) {}));
+    // MeshSurface optimises the mesh itself when every face meshed, and stops
+    // before that when one failed (libsrc/meshing/basegeom.cpp, v6.2.2401).
+    geometry->MeshSurface(*netgen_mesh, netgen::mparam);
+    return unmeshed_faces(geometry);
+}
+
+void kofem_optimize_surface_mesh(void* geom, void* mesh) {
+    auto* geometry = static_cast<netgen::OCCGeometry*>(geom);
+    auto* netgen_mesh = static_cast<netgen::Mesh*>(mesh);
+    // What nglib's Ng_OCC_GenerateSurfaceMesh does after MeshSurface
+    // (nglib/nglib_occ.cpp, v6.2.2401). OptimizeSurface ends with
+    // Mesh::Compress.
+    geometry->OptimizeSurface(*netgen_mesh, netgen::mparam);
+    netgen_mesh->CalcSurfacesOfNode();
 }
 
 void kofem_delete_mesh(void* mesh) {

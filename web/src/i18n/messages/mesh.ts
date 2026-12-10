@@ -349,35 +349,29 @@ export const meshMessages = defineMessages({
     es: "Prueba un tamaño de elemento más pequeño.",
     pt: "Tente um tamanho de elemento menor.",
   },
-  removeNarrowFaces: {
+  repairNarrowFaces: {
     en: (faces: number) =>
-      faces === 1 ? "Remove narrow face" : `Remove ${faces} narrow faces`,
+      faces === 1 ? "Repair narrow face" : `Repair ${faces} narrow faces`,
     de: (faces: number) =>
       faces === 1
-        ? "Schmale Fläche entfernen"
-        : `${faces} schmale Flächen entfernen`,
+        ? "Schmale Fläche reparieren"
+        : `${faces} schmale Flächen reparieren`,
     fr: (faces: number) =>
       faces === 1
-        ? "Retirer la face étroite"
-        : `Retirer ${faces} faces étroites`,
+        ? "Réparer la face étroite"
+        : `Réparer ${faces} faces étroites`,
     it: (faces: number) =>
-      faces === 1 ? "Rimuovi faccia stretta" : `Rimuovi ${faces} facce strette`,
+      faces === 1 ? "Ripara faccia stretta" : `Ripara ${faces} facce strette`,
     es: (faces: number) =>
-      faces === 1 ? "Quitar cara estrecha" : `Quitar ${faces} caras estrechas`,
+      faces === 1
+        ? "Reparar cara estrecha"
+        : `Reparar ${faces} caras estrechas`,
     pt: (faces: number) =>
       faces === 1
-        ? "Remover face estreita"
-        : `Remover ${faces} faces estreitas`,
+        ? "Reparar face estreita"
+        : `Reparar ${faces} faces estreitas`,
   },
-  removeNarrowFacesTip: {
-    en: "Extend the surrounding faces to close the gap.",
-    de: "Verlängert die umliegenden Flächen, um die Lücke zu schließen.",
-    fr: "Prolonge les faces voisines pour combler l'espace.",
-    it: "Estende le facce circostanti per chiudere la fessura.",
-    es: "Extiende las caras de alrededor para cerrar el hueco.",
-    pt: "Estende as faces ao redor para fechar a fenda.",
-  },
-  removeNarrowFacesNote: {
+  repairNarrowFacesNote: {
     en: "Changes the shape by about the face width, which can affect results right next to it. If that detail matters, fix it in CAD.",
     de: "Ändert die Form etwa um die Flächenbreite, was Ergebnisse direkt daneben beeinflussen kann. Ist dieses Detail wichtig, beheben Sie es im CAD.",
     fr: "Modifie la forme d'environ la largeur de la face, ce qui peut influencer les résultats juste à côté. Si ce détail compte, corrigez-le dans la CAO.",

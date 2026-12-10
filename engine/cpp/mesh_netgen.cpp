@@ -37,6 +37,7 @@
 #include <climits>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <memory>
 #include <new>
@@ -78,6 +79,9 @@ namespace nglib {
         int    invert_tets; int invert_trigs;
         int    check_overlap; int check_overlapping_boundary;
         Ng_Meshing_Parameters();
+        // Copies these parameters into Netgen's global netgen::mparam, which
+        // kofem_generate_surface_mesh meshes with.
+        void Transfer_Parameters();
     };
 
     extern void      Ng_Init();
@@ -101,13 +105,14 @@ static_assert(std::is_same_v<decltype(nglib::Ng_GetSurfaceElement),
 
 // OCC meshing API (Netgen v6.2.2401, nglib/nglib_occ.cpp, namespace nglib).
 // Ng_OCC_GenerateMesh does not exist — meshing is split into four steps:
-// SetLocalMeshSize → GenerateEdgeMesh → GenerateSurfaceMesh → GenerateVolumeMesh.
+// SetLocalMeshSize → GenerateEdgeMesh → surface mesh → GenerateVolumeMesh. The
+// surface mesh is kofem_generate_surface_mesh rather than nglib's
+// Ng_OCC_GenerateSurfaceMesh (netgen_glue.h says why).
 namespace nglib {
 #ifdef KOFEM_NETGEN_OCC
     using Ng_OCC_Geometry = void*;
     extern Ng_Result         Ng_OCC_SetLocalMeshSize(Ng_OCC_Geometry*, Ng_Mesh*, Ng_Meshing_Parameters*);
     extern Ng_Result         Ng_OCC_GenerateEdgeMesh(Ng_OCC_Geometry*, Ng_Mesh*, Ng_Meshing_Parameters*);
-    extern Ng_Result         Ng_OCC_GenerateSurfaceMesh(Ng_OCC_Geometry*, Ng_Mesh*, Ng_Meshing_Parameters*);
 #endif
 }
 
@@ -282,9 +287,15 @@ std::vector<int> whole_shape_ids(const std::vector<TopoDS_Shape>& netgen_order,
 }
 
 // Steps 1–3 of Netgen's OCC pipeline: the size field from CAD curvature, the
-// edge mesh, the surface mesh.
-void mesh_edges_and_surfaces(nglib::Ng_OCC_Geometry* geom, nglib::Ng_Mesh* mesh,
-                             nglib::Ng_Meshing_Parameters* mp, const char* label, int steps)
+// edge mesh, the surface mesh. Returns the 1-based Netgen faces the surface
+// mesher gave up on: Netgen keeps whatever it made of them and carries on.
+// `blocks_mesh` says whether a failed face means there will be no mesh. The
+// surface mesh is optimised only when none does: optimising one the caller
+// will discard took most of a failed attempt on a large part (KOF-600).
+std::vector<int> mesh_edges_and_surfaces(nglib::Ng_OCC_Geometry* geom, nglib::Ng_Mesh* mesh,
+                                         nglib::Ng_Meshing_Parameters* mp, const char* label,
+                                         int steps,
+                                         const std::function<bool(int)>& blocks_mesh)
 {
     printf("[netgen] %s 1/%d: computing local mesh size from CAD curvature (maxh=%.2f)\n",
            label, steps, mp->maxh);
@@ -304,19 +315,28 @@ void mesh_edges_and_surfaces(nglib::Ng_OCC_Geometry* geom, nglib::Ng_Mesh* mesh,
     printf("[netgen] %s 3/%d: meshing surfaces (optsteps_2d=%d)\n", label, steps, mp->optsteps_2d);
     fflush(stdout);
     log_mem("generate_fem_mesh: step 3 GenerateSurfaceMesh");
-    res = nglib::Ng_OCC_GenerateSurfaceMesh(geom, mesh, mp);
-    // nglib also returns NG_ERROR when the surface mesh added no node to the
-    // edge mesh, which a face one element across rightly does: its triangles
-    // join edge nodes only. With surface elements present that is a mesh;
-    // faces Netgen gave up on are found by kofem_unmeshed_faces.
-    const bool no_new_nodes_only = res == nglib::NG_ERROR && nglib::Ng_GetNSE(mesh) > 0;
-    if (res != nglib::NG_OK && !no_new_nodes_only)
-        throw std::runtime_error(
-            "Ng_OCC_GenerateSurfaceMesh failed (code " + std::to_string((int)res) + ")");
+    mp->Transfer_Parameters();
+    std::vector<int> failed =
+        kofem_generate_surface_mesh(static_cast<void*>(geom), static_cast<void*>(mesh));
+    const auto blocking =
+        static_cast<int>(std::count_if(failed.begin(), failed.end(), blocks_mesh));
+    if (blocking == 0) {
+        kofem_optimize_surface_mesh(static_cast<void*>(geom), static_cast<void*>(mesh));
+    } else {
+        printf("[netgen] %s 3/%d: %d face%s could not be meshed; skipping the surface "
+               "optimisation\n",
+               label, steps, blocking, blocking == 1 ? "" : "s");
+        fflush(stdout);
+    }
+    // A face one element across adds no node to the edge mesh, so only a
+    // surface mesh without elements is no mesh.
+    if (nglib::Ng_GetNSE(mesh) == 0)
+        throw std::runtime_error("Netgen's surface mesh has no elements");
     printf("[netgen] %s 3/%d: surface mesh done — %d surface nodes\n", label, steps,
            nglib::Ng_GetNP(mesh));
     fflush(stdout);
     log_mem("generate_fem_mesh: step 3 done");
+    return failed;
 }
 
 std::vector<double> mesh_points(nglib::Ng_Mesh* mesh)
@@ -385,8 +405,6 @@ val mesh_solids(const TopoDS_Shape& shape, const TopoDS_Shape& part, const MeshO
     NetgenMeshPtr mesh(nglib::Ng_NewMesh());
     if (!mesh)
         throw std::runtime_error("Ng_NewMesh returned null");
-    mesh_edges_and_surfaces(geom.get(), mesh.get(), &mp, "step", 4);
-
     // Netgen returns NG_OK even when it gave up on faces ("NOT ALL FACES HAVE
     // BEEN MESHED"), keeping their half-made or overfilled elements. The volume
     // fill must not run on that: it throws "Illegal position in Geomsearch" and
@@ -396,16 +414,23 @@ val mesh_solids(const TopoDS_Shape& shape, const TopoDS_Shape& part, const MeshO
     // A face narrower than OCCT's own tolerance is not a feature but noise a
     // Boolean left behind (hinge "connect" leaves ~1e-9 mm ones); the volume
     // fill closes over it, so it is logged and meshing goes on.
+    auto width_of = [&](int netgen_face) {
+        return face_width(TopoDS::Face(shape_faces(whole_face(netgen_face))));
+    };
+    auto blocks_mesh = [&](int netgen_face) {
+        return width_of(netgen_face) >= Precision::Confusion();
+    };
+    const std::vector<int> failed =
+        mesh_edges_and_surfaces(geom.get(), mesh.get(), &mp, "step", 4, blocks_mesh);
     std::vector<int> unmeshed;
-    for (const int netgen_face : kofem_unmeshed_faces(static_cast<void*>(geom.get()))) {
+    for (const int netgen_face : failed) {
         const int id = whole_face(netgen_face);
-        const double width = face_width(TopoDS::Face(shape_faces(id)));
-        if (width >= Precision::Confusion()) {
+        if (blocks_mesh(netgen_face)) {
             unmeshed.push_back(id);
             continue;
         }
         printf("[netgen] face %d could not be meshed, but it is %.2g mm wide — below the "
-               "geometry tolerance, so the volume fill goes on\n", id, width);
+               "geometry tolerance, so the volume fill goes on\n", id, width_of(netgen_face));
         fflush(stdout);
     }
     if (!unmeshed.empty()) {
@@ -511,7 +536,7 @@ val mesh_solids(const TopoDS_Shape& shape, const TopoDS_Shape& part, const MeshO
 
     // Surface elements — boundary triangles from the Netgen surface mesh.
     // Netgen records the owning CAD face of every surface element it generates
-    // during Ng_OCC_GenerateSurfaceMesh; kofem_surface_element_face_index reads
+    // during the surface mesh; kofem_surface_element_face_index reads
     // that index (1-based) straight from the mesh, in the meshed part's face
     // order, which whole_face turns into the whole shape's face id.
     int nse = nglib::Ng_GetNSE(mesh.get());
@@ -857,7 +882,9 @@ FacesSurfaceMesh mesh_faces(const TopoDS_Shape& meshed, const TopTools_IndexedMa
     NetgenMeshPtr mesh(nglib::Ng_NewMesh());
     if (!mesh)
         throw std::runtime_error("Ng_NewMesh returned null");
-    mesh_edges_and_surfaces(geom.get(), mesh.get(), &mp, label, 3);
+    // Every face this surface mesh leaves out is reported: none is filled over.
+    const std::vector<int> failed = mesh_edges_and_surfaces(geom.get(), mesh.get(), &mp, label, 3,
+                                                            [](int) { return true; });
 
     FacesSurfaceMesh out;
     const std::vector<TopoDS_Shape> netgen_edges =
@@ -865,7 +892,7 @@ FacesSurfaceMesh mesh_faces(const TopoDS_Shape& meshed, const TopTools_IndexedMa
     for (const KofemEdgeSegment& segment : kofem_edge_segments(static_cast<void*>(mesh.get())))
         out.segments.push_back({{segment.points[0] - 1, segment.points[1] - 1},
                                 netgen_edges.at(static_cast<size_t>(segment.edge - 1))});
-    for (const int netgen_face : kofem_unmeshed_faces(static_cast<void*>(geom.get())))
+    for (const int netgen_face : failed)
         out.unmeshed.push_back(face_of_netgen_face.at(static_cast<size_t>(netgen_face - 1)));
     out.vertices = mesh_points(mesh.get());
     const int nse = nglib::Ng_GetNSE(mesh.get());

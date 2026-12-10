@@ -9,7 +9,7 @@ import {
   hingeRepairs,
   defaultRepairWidth,
   narrowestUnmeshedWidth,
-  removableUnmeshedFaces,
+  repairableUnmeshedFaces,
   unmeshedFaces,
 } from "../../lib/meshOverlaps";
 import type { RepairHingesOptions } from "../../wasm/pkg/kofem_wasm";
@@ -33,7 +33,7 @@ export function MeshOverlapCard({
   const {
     repairHinges,
     splitConeTips,
-    removeFaces,
+    repairFaces,
     isSplitting,
     splitError,
     setSplitError,
@@ -48,7 +48,7 @@ export function MeshOverlapCard({
   const coneFaces = coneTipFaces(overlaps);
   const cones = overlaps.filter((overlap) => overlap.kind === "cone").length;
   const unmeshed = unmeshedFaces(overlaps).length;
-  const removable = removableUnmeshedFaces(overlaps, minElementSize);
+  const repairable = repairableUnmeshedFaces(overlaps, minElementSize);
   const narrowest = narrowestUnmeshedWidth(overlaps);
   const others = overlaps.filter(
     (overlap) => overlap.kind === "surface",
@@ -134,26 +134,27 @@ export function MeshOverlapCard({
               {narrowest !== null &&
                 text.unmeshedWidth(unmeshed, formatWidth(narrowest))}
               .{" "}
-              {removable.length === unmeshed
+              {repairable.length === unmeshed
                 ? text.narrowerThanMin(unmeshed)
                 : text.trySmallerSize}
             </span>
           </div>
-          {removable.length > 0 && (
+          {repairable.length > 0 && (
             <>
               <div className={styles.formBtns}>
                 <button
                   className={styles.outlineBtn}
-                  data-testid="unmeshed-remove"
+                  data-testid="unmeshed-repair"
                   disabled={busy}
-                  title={text.removeNarrowFacesTip}
-                  onClick={() => removeFaces(removable)}
+                  onClick={() =>
+                    repairFaces(repairable, parseFloat(minElementSize))
+                  }
                 >
-                  {text.removeNarrowFaces(removable.length)}
+                  {text.repairNarrowFaces(repairable.length)}
                 </button>
               </div>
-              <div className={styles.hint} data-testid="unmeshed-remove-note">
-                {text.removeNarrowFacesNote}
+              <div className={styles.hint} data-testid="unmeshed-repair-note">
+                {text.repairNarrowFacesNote}
               </div>
             </>
           )}

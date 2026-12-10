@@ -53,7 +53,7 @@ EMSCRIPTEN_BINDINGS(kofem) {
     emscripten::function("boolean_geometry",       &boolean_geometry);
     emscripten::function("repair_hinges",          &repair_hinges);
     emscripten::function("split_cone_tips",        &split_cone_tips);
-    emscripten::function("remove_faces",           &remove_faces);
+    emscripten::function("repair_faces",           &repair_faces);
     emscripten::function("cad_face_properties",    &cad_face_properties);
     emscripten::function("plane_basis",            &plane_basis);
     emscripten::function("beam_region",            &beam_region);

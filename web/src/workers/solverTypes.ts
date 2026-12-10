@@ -165,11 +165,12 @@ export interface SplitConeTipsPayload {
   format: string;
   faceIds: number[];
 }
-export interface RemoveFacesPayload {
-  // The current geometry file and its format — reloaded before the removal.
+export interface RepairFacesPayload {
   bytes: Uint8Array;
   format: string;
   faceIds: number[];
+  // mm
+  maxWidth: number;
 }
 export interface VolumeMeshPayload {
   bytes?: Uint8Array;

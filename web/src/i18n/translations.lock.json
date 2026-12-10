@@ -2735,14 +2735,6 @@
     "es": "4ba51a5d6b41",
     "pt": "136dc54eed2c"
   },
-  "geometry.ts:geometryMessages.noFileToRemoveFaces": {
-    "en": "ab77d76892b3",
-    "de": "e8853e1e369b",
-    "fr": "05c25950778c",
-    "it": "1b5a68560cb6",
-    "es": "2aa04d3fa9a1",
-    "pt": "8cb23505ee7f"
-  },
   "geometry.ts:geometryMessages.noFileToRepair": {
     "en": "d92a2d46c5e1",
     "de": "b06e47a59977",
@@ -2750,6 +2742,14 @@
     "it": "347d30750ce9",
     "es": "007aa2fd2942",
     "pt": "5415856bfbd7"
+  },
+  "geometry.ts:geometryMessages.noFileToRepairFaces": {
+    "en": "1bc8f04945df",
+    "de": "91e32cf52ca9",
+    "fr": "0f24475a7a5b",
+    "it": "ff92f4cbaf74",
+    "es": "cc56bc45f846",
+    "pt": "9a93a996d196"
   },
   "geometry.ts:geometryMessages.noFileToSplit": {
     "en": "b610a4f4aebd",
@@ -4327,30 +4327,6 @@
     "es": "5cae9def1630",
     "pt": "fb25519a65c6"
   },
-  "mesh.ts:meshMessages.removeNarrowFaces": {
-    "en": "03c15ad6a1c8",
-    "de": "a6035f8dfc57",
-    "fr": "ae453386557a",
-    "it": "72f310f1768d",
-    "es": "cff36e5623ae",
-    "pt": "1ad949f2f557"
-  },
-  "mesh.ts:meshMessages.removeNarrowFacesNote": {
-    "en": "ee32988f317f",
-    "de": "0c45199f3df8",
-    "fr": "dfd14965d194",
-    "it": "0a7e78f55972",
-    "es": "40dfc1b3d013",
-    "pt": "de8ded9c8737"
-  },
-  "mesh.ts:meshMessages.removeNarrowFacesTip": {
-    "en": "bb82ae018ac9",
-    "de": "d5ae25319bae",
-    "fr": "b57fb20e8f4d",
-    "it": "7a1a03de823e",
-    "es": "cb4466fa8362",
-    "pt": "c1d69079cdac"
-  },
   "mesh.ts:meshMessages.removedAfterMesh": {
     "en": "3e7214b06cf5",
     "de": "2992fcb8761e",
@@ -4366,6 +4342,22 @@
     "it": "feca5a971928",
     "es": "7e11adc45b99",
     "pt": "54c9eec8d0e3"
+  },
+  "mesh.ts:meshMessages.repairNarrowFaces": {
+    "en": "5e705d999764",
+    "de": "f6ef070219cf",
+    "fr": "b75352e2d794",
+    "it": "caef317daeac",
+    "es": "795e38c9dd30",
+    "pt": "01c2457b7eab"
+  },
+  "mesh.ts:meshMessages.repairNarrowFacesNote": {
+    "en": "ee32988f317f",
+    "de": "0c45199f3df8",
+    "fr": "dfd14965d194",
+    "it": "0a7e78f55972",
+    "es": "40dfc1b3d013",
+    "pt": "de8ded9c8737"
   },
   "mesh.ts:meshMessages.repairWidth": {
     "en": "d0eaf83af60e",

@@ -281,12 +281,19 @@ export interface KofemModule {
    *  shape, like split_geometry.
    *  @param opts_json JSON-stringified `{ faceIds: number[] }`. */
   split_cone_tips(opts_json: string): { bytes: Uint8Array }
-  /** Remove "unmeshed" faces reported by generate_fem_mesh by extending the faces
-   *  around them (OCCT defeaturing) and return the edited geometry as STEP AP214
-   *  bytes. The shape changes by about the faces' width. Throws when the gap
-   *  can't be closed. Releases the cached shape, like split_geometry.
-   *  @param opts_json JSON-stringified `{ faceIds: number[] }`. */
-  remove_faces(opts_json: string): { bytes: Uint8Array }
+  /** Repair "unmeshed" faces reported by generate_fem_mesh: a strip is
+   *  collapsed onto one of its two long edges (OCCT ShapeFix_FixSmallFace, as
+   *  Netgen's HealGeometry), any other face removed by extending the faces
+   *  around it (OCCT defeaturing). `healed` and `removed` list the faces each
+   *  way repaired. Throws, naming the face, when one is wider than `maxWidth`
+   *  or can't be repaired. Releases the cached shape, like split_geometry.
+   *  @param opts_json JSON-stringified `{ faceIds: number[], maxWidth: number }`
+   *                   (`maxWidth` in mm). */
+  repair_faces(opts_json: string): {
+    bytes: Uint8Array
+    healed: number[]
+    removed: number[]
+  }
   /** The 2D domain of one or more bodies in one plane and its triangle mesh
    *  (engine/cpp/plane_basis.h). */
   plane_basis(opts_json: string): PlaneBasisArrays
