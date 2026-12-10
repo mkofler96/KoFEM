@@ -38,6 +38,14 @@ pub(crate) const STALLED: f64 = 0.5;
 /// nothing about a motion.
 pub(crate) const RESULTANT_FLOOR: f64 = 10.0;
 
+/// A correction's least-squares rigid motion over a body: the centroid of
+/// its nodes, the velocity there and the angular velocity.
+struct RigidFit {
+    centroid: [f64; 3],
+    velocity: [f64; 3],
+    spin: [f64; 3],
+}
+
 /// A piece of the mesh the supports and ties leave free to move rigidly.
 pub(crate) struct LooseBody {
     /// Its nodes, sorted.
@@ -154,7 +162,7 @@ impl LooseBody {
     /// Both are affine in the springs. With R the rigid motions, H the
     /// symmetric part of a system on them and S what a unit spring adds, the
     /// deficit is −λ, λ the least eigenvalue of H v = λ S v over the two, or
-    /// zero where neither is negative.
+    /// zero where the body's own spring keeps both positive ([`deficit`]).
     ///
     /// The tangent of a deformed body on a rigid rotation W is W applied to
     /// its internal force (the nodal forces turn with the body), and in the
@@ -282,7 +290,7 @@ impl LooseBody {
         let least = least_ritz_value(&operator, &operator_springs, &moved)
             .ok_or_else(no_stiffness)?
             .min(least_ritz_value(&frozen, &frozen_springs, &[]).ok_or_else(no_stiffness)?);
-        self.deficit = (-least).max(0.0);
+        self.deficit = deficit(least, self.stabilisation(tangent));
         Ok(())
     }
 
@@ -324,6 +332,36 @@ impl LooseBody {
     /// angular velocity × size) when it moves one of them more than the
     /// body's size.
     pub(crate) fn flight(&self, correction: &[f64], points: &[[f64; 3]]) -> Option<UnheldMotion> {
+        let RigidFit {
+            centroid,
+            velocity,
+            spin,
+        } = self.rigid_fit(correction, points)?;
+        let reach = self
+            .nodes
+            .iter()
+            .map(|&node| {
+                let arm: [f64; 3] = std::array::from_fn(|axis| points[node][axis] - centroid[axis]);
+                let turn = cross(spin, arm);
+                let moved: [f64; 3] = std::array::from_fn(|axis| velocity[axis] + turn[axis]);
+                dot(moved, moved).sqrt()
+            })
+            .fold(0.0, f64::max);
+        (reach > self.size).then(|| {
+            LooseBody::motion([
+                velocity[0],
+                velocity[1],
+                velocity[2],
+                spin[0] * self.size,
+                spin[1] * self.size,
+                spin[2] * self.size,
+            ])
+        })
+    }
+
+    /// The least-squares rigid motion of `correction` (3 per node) over the
+    /// body's nodes at `points`; `None` where the nodes lie on one line.
+    fn rigid_fit(&self, correction: &[f64], points: &[[f64; 3]]) -> Option<RigidFit> {
         let count = count_as_f64(self.nodes.len());
         let mut centroid = [0.0; 3];
         let mut velocity = [0.0; 3];
@@ -355,26 +393,54 @@ impl LooseBody {
             }
         }
         let spin = solve_symmetric(&inertia, turning)?;
-        let reach = self
-            .nodes
-            .iter()
-            .map(|&node| {
-                let arm: [f64; 3] = std::array::from_fn(|axis| points[node][axis] - centroid[axis]);
-                let turn = cross(spin, arm);
-                let moved: [f64; 3] = std::array::from_fn(|axis| velocity[axis] + turn[axis]);
-                dot(moved, moved).sqrt()
-            })
-            .fold(0.0, f64::max);
-        (reach > self.size).then(|| {
-            LooseBody::motion([
-                velocity[0],
-                velocity[1],
-                velocity[2],
-                spin[0] * self.size,
-                spin[1] * self.size,
-                spin[2] * self.size,
-            ])
+        Some(RigidFit {
+            centroid,
+            velocity,
+            spin,
         })
+    }
+
+    /// Add to `moved`, the displacements `step` times `correction` leads to
+    /// along the straight line from the nodes at `points`, what turns the
+    /// body by the rotation of angle vector φ = `step` · ω itself, ω the
+    /// correction's least-squares rotation, rather than along its tangent
+    /// ω × a: (R(φ) − I)·a − φ × a for each node at arm a from the
+    /// centroid, R(φ) by Rodrigues' formula. The two agree to first order
+    /// in φ, so the step is Newton's still, but the straight line stretches
+    /// the body by about |φ|²/2, which its stress would then carry into the
+    /// next tangent. That is a retraction of the step onto the body's rigid
+    /// motions (P.-A. Absil, R. Mahony, R. Sepulchre, *Optimization
+    /// Algorithms on Matrix Manifolds*, Princeton University Press 2008,
+    /// §4.1). DOFs a support holds are the driver's to place.
+    pub(crate) fn turn(
+        &self,
+        correction: &[f64],
+        points: &[[f64; 3]],
+        step: f64,
+        moved: &mut [f64],
+    ) {
+        let Some(RigidFit { centroid, spin, .. }) = self.rigid_fit(correction, points) else {
+            return;
+        };
+        let angle_vector = spin.map(|value| step * value);
+        let angle = dot(angle_vector, angle_vector).sqrt();
+        if angle == 0.0 {
+            return;
+        }
+        // R(φ)·a = a + (sin θ/θ) φ × a + (2 sin²(θ/2)/θ²) φ × (φ × a), with
+        // θ = |φ|: written on φ × a, the rounding stays a fraction of the
+        // step however small it is.
+        let tangential = (angle.sin() - angle) / angle;
+        let half_sine = (0.5 * angle).sin();
+        let inward = 2.0 * half_sine * half_sine / (angle * angle);
+        for &node in &self.nodes {
+            let arm: [f64; 3] = std::array::from_fn(|axis| points[node][axis] - centroid[axis]);
+            let tangent = cross(angle_vector, arm);
+            let inner = cross(angle_vector, tangent);
+            for axis in 0..3 {
+                moved[3 * node + axis] += tangential * tangent[axis] + inward * inner[axis];
+            }
+        }
     }
 
     /// The fields of the body's six rigid motions at `points`, zero on the
@@ -552,6 +618,23 @@ fn least_ritz_value(
             .into_iter()
             .fold(f64::INFINITY, f64::min),
     )
+}
+
+/// The shift that keeps a body's system positive, from the `least`
+/// eigenvalue of its bare system per unit spring: none where the body's
+/// own `stabilisation` already makes it positive, as in Cholesky with an
+/// added multiple of the identity, which adds nothing to a matrix it can
+/// factor (Nocedal & Wright, *Numerical Optimization*, 2nd ed.,
+/// Algorithm 3.3, closed); otherwise −`least`, which lifts the least
+/// eigenvalue back to the stabilisation. A shift where none is needed
+/// would stay on at the balance, where it exerts no force but slows each
+/// of Newton's steps along the body's free motions.
+fn deficit(least: f64, stabilisation: f64) -> f64 {
+    if least + stabilisation > 0.0 {
+        0.0
+    } else {
+        -least
+    }
 }
 
 /// The symmetric part of the square `matrix`.
@@ -867,6 +950,18 @@ mod tests {
         assert!((held - 2.0).abs() < 1e-12, "{held}");
         let none = least_ritz_value(&stiffness, &gram, &gram).expect("positive gram");
         assert_eq!(none, f64::INFINITY);
+    }
+
+    /// The shift is Cholesky's added multiple of the identity: none where
+    /// the body's own spring keeps the system positive, however negative
+    /// the bare system is, so Newton's step there is exact; where it does
+    /// not, as much as lifts the least eigenvalue back to the spring.
+    #[test]
+    fn the_deficit_shifts_only_a_system_the_spring_leaves_indefinite() {
+        assert_eq!(deficit(-0.4, 1.0), 0.0);
+        assert_eq!(deficit(0.3, 1.0), 0.0);
+        assert_eq!(deficit(-1.0, 1.0), 1.0);
+        assert_eq!(deficit(-2.5, 1.0), 2.5);
     }
 
     /// A gram matrix other than I: K = [[0, 0], [0, 4]], N = diag(1, 4), the

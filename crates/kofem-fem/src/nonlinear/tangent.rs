@@ -140,15 +140,25 @@ pub trait TangentSolver {
     }
 
     /// The second-order correction the started solve found, one entry per
-    /// DOF.
+    /// DOF; `None` where the solver declines it as a step not worth
+    /// measuring, as a contact solve does one that would carry a loose body
+    /// further than its own size, and the line search takes over.
     ///
     /// # Errors
     /// No second-order solve started, or the started one not yet
     /// converged.
-    fn finish_second_order(&mut self) -> Result<Vec<f64>, FemError> {
+    fn finish_second_order(&mut self) -> Result<Option<Vec<f64>>, FemError> {
         Err(FemError::NonlinearInput {
             reason: String::from("no second-order correction has been started"),
         })
+    }
+
+    /// The displacements `step` times `correction` from `base` leads to,
+    /// where the solver moves part of the model along a curve rather than a
+    /// straight line; `None` where it moves all of it along the line
+    /// (base + step · correction).
+    fn retract(&self, _base: &[f64], _correction: &[f64], _step: f64) -> Option<Vec<f64>> {
+        None
     }
 
     /// Set up the stability check of a converged increment: a solve with

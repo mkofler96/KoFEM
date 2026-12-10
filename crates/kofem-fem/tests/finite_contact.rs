@@ -833,3 +833,69 @@ fn the_line_search_measures_the_condensed_equations_with_the_set_solved_with() {
         "slope {slope}, expected {expected}"
     );
 }
+
+/// A correction's rigid rotation of a body only contact holds is applied
+/// as the rotation itself, not along its tangent line, which would stretch
+/// the body by half the angle squared: distances between the body's nodes
+/// stay as they were, and the rest of the model moves along the line.
+#[test]
+fn a_loose_body_turns_by_the_rotation_a_correction_asks_for() {
+    let (model, dofs, values) = resting(0.05);
+    let mesh = &model.mesh;
+    let supports = Dirichlet::new(mesh.dof_count(), &dofs, &values).expect("supports");
+    let mut contact =
+        FiniteContact::new(mesh, &[pair(&model)], GMRES, multigrid()).expect("a valid pair");
+    let start = vec![0.0; mesh.dof_count()];
+    let (residual, tangent) = residual_at(&mut TotalLagrangian::new(mesh), &start, &supports);
+    contact
+        .settle(&start, residual, &tangent, &supports)
+        .expect("settles");
+    let upper = model.first_upper..model.vertices.len();
+    let count = upper.len() as f64;
+    let centre: [f64; 3] = std::array::from_fn(|axis| {
+        upper
+            .clone()
+            .map(|node| model.vertices[node][axis])
+            .sum::<f64>()
+            / count
+    });
+    // A quarter-radian turn about z and a small one about x, as the
+    // linearised rotation ω × (x − c).
+    let spin = [0.05, 0.0, 0.25];
+    let mut correction = vec![0.0; mesh.dof_count()];
+    for node in upper.clone() {
+        let arm: [f64; 3] = std::array::from_fn(|axis| model.vertices[node][axis] - centre[axis]);
+        let turn = [
+            spin[1] * arm[2] - spin[2] * arm[1],
+            spin[2] * arm[0] - spin[0] * arm[2],
+            spin[0] * arm[1] - spin[1] * arm[0],
+        ];
+        correction[3 * node..3 * node + 3].copy_from_slice(&turn);
+    }
+    let moved = contact
+        .retract(&start, &correction, 1.0)
+        .expect("a loose body turns along its rotation");
+    let at = |node: usize| -> [f64; 3] {
+        std::array::from_fn(|axis| model.vertices[node][axis] + moved[3 * node + axis])
+    };
+    let distance = |lhs: [f64; 3], rhs: [f64; 3]| -> f64 {
+        (0..3)
+            .map(|axis| (lhs[axis] - rhs[axis]).powi(2))
+            .sum::<f64>()
+            .sqrt()
+    };
+    let mut worst: f64 = 0.0;
+    for first in upper.clone() {
+        for second in upper.clone().filter(|&node| node > first) {
+            let before = distance(model.vertices[first], model.vertices[second]);
+            worst = worst.max((distance(at(first), at(second)) - before).abs() / before);
+        }
+    }
+    assert!(worst <= 1e-12, "a distance changed by {worst:e} of itself");
+    assert!(
+        moved[..3 * model.first_upper]
+            .iter()
+            .all(|&value| value == 0.0),
+        "the held block stays"
+    );
+}

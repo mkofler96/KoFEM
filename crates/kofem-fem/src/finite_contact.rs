@@ -84,9 +84,10 @@
 //! round-off floor. The tangent
 //! of a deformed body on a rigid rotation is that rotation applied to its
 //! internal force, so a rotation the contact does not hold can have negative
-//! stiffness while the body is out of balance; each body's springs shift the
-//! operator by what it lacks along the rigid motions the closed gaps leave
-//! free, and the frozen system by what it lacks along all of them
+//! stiffness while the body is out of balance; where the body's own spring
+//! does not keep them positive, each body's springs shift the operator by
+//! what it lacks along the rigid motions the closed gaps leave free, and
+//! the frozen system by what it lacks along all of them
 //! ([`crate::loose_body::LooseBody::set_deficit`]), raised where the
 //! frozen system still proves not positive definite
 //! ([`crate::loose_body::LooseBody::raise`]). That shift is the
@@ -98,7 +99,11 @@
 //! `TwoLevel`). And a body nothing holds slides off before its active set
 //! settles: a correction that would carry a loose body further than its
 //! own size is refused before it is applied, since the springs move a held
-//! body by no more than what they carry, far below that.
+//! body by no more than what they carry, far below that. A correction turns
+//! a loose body by its least-squares rotation exactly, not along the
+//! rotation's tangent, which would stretch the body by the square of the
+//! angle and carry that stress into the next tangent
+//! ([`crate::loose_body::LooseBody::turn`]).
 //!
 //! Each correction solves the contact problem linearised at the iterate
 //! with its gaps as inequalities: it heads for the solution under the
@@ -409,6 +414,12 @@ pub struct FiniteContact {
     /// Whether the last correction closed nodes on its way
     /// ([`Self::block`]).
     closed_on_way: bool,
+    /// The nodes the solves of the correction under way have opened, each
+    /// at most once ([`FiniteContact::pulling`]).
+    opened_on_way: BTreeSet<ConditionKey>,
+    /// Each closed node's pressure as the last correction predicts it,
+    /// which the next settle opens it by ([`FiniteContact::pulling`]).
+    predicted: BTreeMap<ConditionKey, f64>,
     /// The conditions closed in the set the last correction was solved
     /// with, which its line search measures with
     /// ([`TangentSolver::imbalance`]): the set the last settle left, and
@@ -496,6 +507,8 @@ impl FiniteContact {
             checked: false,
             reach: 0.0,
             closed_on_way: false,
+            opened_on_way: BTreeSet::new(),
+            predicted: BTreeMap::new(),
             solved_imbalance: None,
             held: BTreeSet::new(),
         })
@@ -1186,10 +1199,12 @@ impl FiniteContact {
     /// from no step, it heads for the solution with the nodes closed so
     /// far, stops where an open node meets its surface, closes it, and
     /// solves again from there, until the solution with the closed nodes
-    /// leaves every open node open. Every stop closes at least one node and
-    /// none opens, so it ends; the correction is the last solution, and
-    /// Newton's step for the set it ends with. Which nodes pull is left to
-    /// the next settle. (J. Nocedal, S. J. Wright, "Numerical Optimization",
+    /// leaves every open node open; then it opens the closed nodes that
+    /// solution leaves pulling ([`FiniteContact::pulling`]) and solves again.
+    /// Every stop closes at least one node, and a node opens at most once
+    /// in a correction, so it ends; the correction is the last solution,
+    /// and Newton's step for the set it ends with. (J. Nocedal, S. J.
+    /// Wright, "Numerical Optimization",
     /// 2nd ed., Springer 2006, §16.5, not openly available; the same method
     /// is written out openly as the active-set method at
     /// <https://en.wikipedia.org/wiki/Active-set_method>.) The steps stop
@@ -1237,12 +1252,53 @@ impl FiniteContact {
         if step >= 1.0 {
             return Ok(None);
         }
-        let meeting = candidates
+        let meeting: Vec<ConditionKey> = candidates
             .iter()
             .filter(|&&(_, reached, toward)| reached + step * toward <= gap_tolerance)
             .map(|&(key, _, _)| key)
             .collect();
         Ok(Some((step, meeting)))
+    }
+
+    /// The closed nodes the solution `solved` of the linearised problem
+    /// leaves pulling, beyond the tolerance the settle opens a node at
+    /// ([`FiniteContact::update_active_set`]), that no solve of this
+    /// correction has opened before: their pressures recovered as the
+    /// settle recovers them, from the out-of-balance force `balance` less
+    /// what the step moves it by under `tangent`, r − K·Δu, which is their
+    /// pressure to first order where it changes sign. The supports'
+    /// `motion` holds their DOFs out of it.
+    fn pulling(
+        &self,
+        balance: &[f64],
+        tangent: &CsrMatrix,
+        solved: &[f64],
+        motion: &Dirichlet,
+    ) -> Result<(Vec<ConditionKey>, BTreeMap<ConditionKey, f64>), FemError> {
+        let evaluated = self.evaluated()?;
+        let mut moved = vec![0.0; solved.len()];
+        tangent.mul_vec(solved, &mut moved);
+        let left: Vec<f64> = balance
+            .iter()
+            .zip(&moved)
+            .map(|(force, shift)| force - shift)
+            .collect();
+        let (pressure, _) = self.pressures(&evaluated.nodes, &left, motion)?;
+        let tolerance = self.gmres.relative_tolerance
+            * pressure.iter().map(|value| value.abs()).fold(0.0, f64::max);
+        let predicted: BTreeMap<ConditionKey, f64> = evaluated
+            .nodes
+            .iter()
+            .zip(&pressure)
+            .filter(|(node, _)| self.is_closed(node.key()))
+            .map(|(node, &pressure)| (node.key(), pressure))
+            .collect();
+        let pulling = predicted
+            .iter()
+            .filter(|&(key, &pressure)| pressure < -tolerance && !self.opened_on_way.contains(key))
+            .map(|(&key, _)| key)
+            .collect();
+        Ok((pulling, predicted))
     }
 
     /// Where the solve just converged met a node on its way
@@ -1276,27 +1332,40 @@ impl FiniteContact {
             .map(|(free, fixed)| free + fixed)
             .collect();
         let iterations = iterations + spent;
-        let Some((step, meeting)) = self.block(&taken, &solved)? else {
-            self.active = Some(ActiveSolve::Solved(Box::new(Solved {
-                system,
-                correction: solved,
-                iterations,
-                balance,
-                motion,
-            })));
-            return Ok(false);
-        };
-        for key in meeting {
-            if let Some(status) = self.status.get_mut(&key) {
-                status.closed = true;
+        let taken = if let Some((step, meeting)) = self.block(&taken, &solved)? {
+            for key in meeting {
+                if let Some(status) = self.status.get_mut(&key) {
+                    status.closed = true;
+                }
             }
-        }
+            taken
+                .iter()
+                .zip(&solved)
+                .map(|(from, to)| from + step * (to - from))
+                .collect()
+        } else {
+            let (pulling, predicted) =
+                self.pulling(&balance, &system.frozen.stiffness, &solved, &motion)?;
+            if pulling.is_empty() {
+                self.predicted = predicted;
+                self.active = Some(ActiveSolve::Solved(Box::new(Solved {
+                    system,
+                    correction: solved,
+                    iterations,
+                    balance,
+                    motion,
+                })));
+                return Ok(false);
+            }
+            for key in pulling {
+                if let Some(status) = self.status.get_mut(&key) {
+                    status.closed = false;
+                }
+                self.opened_on_way.insert(key);
+            }
+            solved
+        };
         self.closed_on_way = true;
-        let taken: Vec<f64> = taken
-            .iter()
-            .zip(&solved)
-            .map(|(from, to)| from + step * (to - from))
-            .collect();
         let next = self.correction_solve(
             system.frozen.stiffness,
             balance,
@@ -1338,11 +1407,16 @@ impl FiniteContact {
     /// Open the closed nodes that pull, close the open nodes that overlap,
     /// and take in the nodes newly covered; returns (set changed, a closed
     /// node still overlapping). Below `tolerance` times the largest
-    /// displacement or pressure, a gap or pressure carries no sign.
+    /// displacement or pressure, a gap or pressure carries no sign. A closed
+    /// node pulls by the `predicted` pressure the last correction left it
+    /// ([`FiniteContact::pulling`]) where it has one, else by its `pressure`
+    /// at the iterate: the active set follows the multipliers of the step,
+    /// as the primal–dual active set method does (Hüeber & Wohlmuth 2005,
+    /// see the module notes), not the ones its second-order error leaves.
     fn update_active_set(
         &mut self,
         nodes: &[Contacting],
-        pressure: &[f64],
+        (pressure, predicted): (&[f64], &BTreeMap<ConditionKey, f64>),
         displacements: &[f64],
     ) -> (bool, bool) {
         let tolerance = self.gmres.relative_tolerance;
@@ -1379,6 +1453,7 @@ impl FiniteContact {
                 }
                 Some(status) => {
                     let flip = if status.closed {
+                        let pressure = predicted.get(&node.key()).copied().unwrap_or(pressure);
                         pressure < -pressure_tolerance
                     } else {
                         gap < -gap_tolerance
@@ -1452,7 +1527,13 @@ impl TangentSolver for FiniteContact {
         self.record_node_scales(&nodes, tangent)?;
         let balance = self.balance(&residual);
         let (mut pressure, mut free) = self.pressures(&nodes, &balance, supports)?;
-        let (flipped, overlap) = self.update_active_set(&nodes, &pressure, displacements);
+        let mut predicted = std::mem::take(&mut self.predicted);
+        if self.checked {
+            // Under a new load, the last correction predicted nothing.
+            predicted.clear();
+        }
+        let (flipped, overlap) =
+            self.update_active_set(&nodes, (&pressure, &predicted), displacements);
         if !self.loose.is_empty() {
             // The springs cover what the operator the next correction is
             // solved with lacks along each body's rigid motions.
@@ -1578,14 +1659,19 @@ impl TangentSolver for FiniteContact {
         Ok(true)
     }
 
-    fn finish_second_order(&mut self) -> Result<Vec<f64>, FemError> {
+    /// Declines a second-order correction that would carry a loose body
+    /// further than its own size: the correction it adds to was not refused
+    /// so, so the second-order model has failed there, not the contact.
+    fn finish_second_order(&mut self) -> Result<Option<Vec<f64>>, FemError> {
         match self.active.take() {
             Some(ActiveSolve::SecondOrder(second)) => {
                 let SystemSolve { system, run, .. } = *second;
                 let (correction, _) = run.into_solution()?;
-                self.check_flight(&correction)?;
                 self.last = Some(system);
-                Ok(correction)
+                if self.check_flight(&correction).is_err() {
+                    return Ok(None);
+                }
+                Ok(Some(correction))
             }
             other => {
                 self.active = other;
@@ -1608,6 +1694,7 @@ impl TangentSolver for FiniteContact {
         let tangent = stabilised(&self.loose, &tangent).unwrap_or(tangent);
         let balance = self.balance(&residual);
         let taken = vec![0.0; balance.len()];
+        self.opened_on_way.clear();
         let correction = self.correction_solve(tangent, balance, prescribed.clone(), (taken, 0))?;
         self.last = None;
         self.active = Some(ActiveSolve::Correction(Box::new(correction)));
@@ -1752,6 +1839,24 @@ impl TangentSolver for FiniteContact {
 
     fn solved_imbalance(&self) -> Option<f64> {
         self.solved_imbalance
+    }
+
+    /// Turns each loose body by the rotation the correction asks of it
+    /// ([`LooseBody::turn`]), from where the nodes stand at `base`.
+    fn retract(&self, base: &[f64], correction: &[f64], step: f64) -> Option<Vec<f64>> {
+        if self.loose.is_empty() {
+            return None;
+        }
+        let points = self.positions(base);
+        let mut moved: Vec<f64> = base
+            .iter()
+            .zip(correction)
+            .map(|(from, delta)| from + step * delta)
+            .collect();
+        for body in &self.loose {
+            body.turn(correction, &points, step, &mut moved);
+        }
+        Some(moved)
     }
 }
 

@@ -13,7 +13,9 @@
 //! correction applied in the fraction a backtracking line search on the
 //! length of what its solve balances accepts ([`NewtonRun::search_step`]):
 //! all of it where the model is near-linear over the step, less where it is
-//! not. Any other solver's corrections are applied in full
+//! not, measured against an average of the increment's earlier lengths so
+//! that one step may raise it while far below where the increment started.
+//! Any other solver's corrections are applied in full
 //! ([`TangentSolver::imbalance`]).
 //!
 //! A problem whose tangent varies with the displacement can lose stability
@@ -54,6 +56,34 @@ const SECOND_ORDER_ROUNDS: u32 = 4;
 /// `kappa_soc`, there on the constraint violation (see
 /// [`NewtonRun::start_second_order`]).
 const SECOND_ORDER_DECREASE: f64 = 0.99;
+
+/// The weight η of the earlier merits in the reference a step is measured
+/// against ([`Merits`]): 0.85, the value of Zhang and Hager's experiments.
+/// η = 0 would be the monotone rule, η = 1 the mean of every merit so far.
+const NONMONOTONE_WEIGHT: f64 = 0.85;
+
+/// The merits |Φ|² a correction's steps are measured with: `start`, where
+/// it starts, which sets the slope, and `reference`, what a step must lower
+/// enough, the Zhang–Hager average of the increment's merits so far, never
+/// below `start` (see [`NewtonRun::search_step`]).
+#[derive(Debug, Clone, Copy)]
+struct Merits {
+    start: f64,
+    reference: f64,
+}
+
+/// The running reference of the nonmonotone line search over one increment
+/// (H. Zhang, W. W. Hager, "A nonmonotone line search technique and its
+/// application to unconstrained optimization", SIAM J. Optim. 14 (2004)
+/// 1043–1056, author's copy
+/// <https://people.clas.ufl.edu/hager/files/nonmonotone.pdf>): C₀ = f₀,
+/// Q₀ = 1, then Qₖ = η·Qₖ₋₁ + 1 and Cₖ = (η·Qₖ₋₁·Cₖ₋₁ + fₖ)/Qₖ, fₖ the
+/// merit each correction starts from.
+#[derive(Debug, Clone, Copy)]
+struct Average {
+    value: f64,
+    weight: f64,
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct NewtonSettings {
@@ -176,14 +206,14 @@ struct SecondOrder {
     correction: Vec<f64>,
     /// The correction plus the second-order corrections so far.
     combined: Vec<f64>,
-    /// |Φ|² at `base`.
-    start: f64,
     /// |Φ|² at the correction's full step.
     full: f64,
     /// |Φ|² where the second-order correction being solved was measured.
     last: f64,
     /// Second-order corrections solved so far.
     rounds: u32,
+    /// What the correction's steps are measured with.
+    merits: Merits,
 }
 
 /// A trial point of the line search, measured by its |Φ|², or refused by
@@ -194,10 +224,10 @@ enum Trial {
 }
 
 /// Whether a step `step` along a correction the solver applied `applied`
-/// of, which led from |Φ|² `start` to `value`, lowered it enough
-/// (Armijo's rule, [`NewtonRun::search_step`]).
-fn sufficient(start: f64, (applied, step): (f64, f64), value: f64) -> bool {
-    value <= start - 2.0 * SUFFICIENT_DECREASE * applied * step * start
+/// of, which led to |Φ|² `value`, lowered the `merits` enough (Armijo's
+/// rule against the nonmonotone reference, [`NewtonRun::search_step`]).
+fn sufficient(merits: Merits, (applied, step): (f64, f64), value: f64) -> bool {
+    value <= merits.reference - 2.0 * SUFFICIENT_DECREASE * applied * step * merits.start
 }
 
 /// A Newton solve in progress (see the module documentation).
@@ -229,6 +259,9 @@ pub struct NewtonRun<P, S> {
     supports_share: f64,
     /// The correction second-order corrections are being tried on.
     second_order: Option<SecondOrder>,
+    /// The line search's reference over the current increment; `None`
+    /// before its first correction.
+    average: Option<Average>,
     /// Whether the solver's constraints are unsettled at the current iterate.
     constraints_pending: bool,
     /// ‖(K·λ·`u_s`)`_free`‖ of the current increment (see
@@ -362,6 +395,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             imbalance: None,
             supports_share: 0.0,
             second_order: None,
+            average: None,
             constraints_pending: false,
             prescribed_load: 0.0,
             constraint_load: 0.0,
@@ -563,6 +597,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         self.prescribed_load = self.measure_prescribed_load()?;
         self.constraint_load = 0.0;
         self.checked = false;
+        self.average = None;
         self.settle()
     }
 
@@ -751,9 +786,10 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             .solver
             .solved_imbalance()
             .map_or(settled, |solved| solved + self.supports_share);
+        let merits = self.merits(start);
         let full = self.trial(&base, &correction, (applied, 1.0))?;
         if let Trial::Measured(value) = full {
-            if sufficient(start, (applied, 1.0), value) {
+            if sufficient(merits, (applied, 1.0), value) {
                 self.finish_iteration(applied)?;
                 return Ok(true);
             }
@@ -762,7 +798,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                     combined: correction.clone(),
                     base,
                     correction,
-                    start,
+                    merits,
                     full: value,
                     last: value,
                     rounds: 0,
@@ -771,7 +807,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                 return Ok(false);
             }
         }
-        let step = self.search_step(&base, &correction, (applied, start), full)?;
+        let step = self.search_step(&base, &correction, (applied, merits), full)?;
         self.finish_iteration(applied * step)?;
         Ok(true)
     }
@@ -828,6 +864,9 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             .ok_or_else(|| FemError::NonlinearInput {
                 reason: String::from("a second-order correction without its correction"),
             })?;
+        let Some(delta) = delta else {
+            return self.search_after_second_order(&tried);
+        };
         if delta.len() != tried.combined.len() {
             return Err(FemError::DisplacementLength {
                 len: delta.len(),
@@ -838,7 +877,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             *sum += value;
         }
         if let Trial::Measured(value) = self.trial(&tried.base, &tried.combined, (1.0, 1.0))? {
-            if sufficient(tried.start, (1.0, 1.0), value) {
+            if sufficient(tried.merits, (1.0, 1.0), value) {
                 self.finish_iteration(1.0)?;
                 return Ok(true);
             }
@@ -853,10 +892,16 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                 return Ok(false);
             }
         }
+        self.search_after_second_order(&tried)
+    }
+
+    /// The line search on the correction a second-order correction set out
+    /// from, where that did not lead to an accepted point.
+    fn search_after_second_order(&mut self, tried: &SecondOrder) -> Result<bool, FemError> {
         let step = self.search_step(
             &tried.base,
             &tried.correction,
-            (1.0, tried.start),
+            (1.0, tried.merits),
             Trial::Measured(tried.full),
         )?;
         self.finish_iteration(step)?;
@@ -918,8 +963,12 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         (applied, step): (f64, f64),
     ) -> Result<(), FemError> {
         let fraction = applied * step;
-        for ((value, from), delta) in self.displacements.iter_mut().zip(base).zip(correction) {
-            *value = from + step * delta;
+        if let Some(moved) = self.solver.retract(base, correction, step) {
+            self.displacements = moved;
+        } else {
+            for ((value, from), delta) in self.displacements.iter_mut().zip(base).zip(correction) {
+                *value = from + step * delta;
+            }
         }
         let supported: Vec<(usize, f64)> = self
             .supports
@@ -940,6 +989,32 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         self.evaluate()
     }
 
+    /// Take |Φ|² `start` of the next correction into the increment's
+    /// running reference ([`Average`]) and return what its steps are
+    /// measured with. The reference never asks more than the monotone rule:
+    /// each correction's merit is measured under the set it is solved with,
+    /// which can put it above the average of the earlier ones.
+    fn merits(&mut self, start: f64) -> Merits {
+        let average = match self.average {
+            None => Average {
+                value: start,
+                weight: 1.0,
+            },
+            Some(Average { value, weight }) => {
+                let carried = NONMONOTONE_WEIGHT * weight;
+                Average {
+                    value: (carried * value + start) / (carried + 1.0),
+                    weight: carried + 1.0,
+                }
+            }
+        };
+        self.average = Some(average);
+        Merits {
+            start,
+            reference: average.value.max(start),
+        }
+    }
+
     /// Apply the fraction of `correction` the line search accepts, the
     /// solver having applied `applied` of its own correction, and return
     /// that fraction, evaluated at the point it leads to. Only for a solver
@@ -953,14 +1028,23 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
     /// which the correction lowers at the rate −2·`applied`·|Φ|² from there:
     /// the tangent is −∂Φ/∂u, whether or not it is symmetric, so the
     /// correction descends where an energy may not. A step α is accepted
-    /// once |Φ(α)|² ≤ (1 − 2·[`SUFFICIENT_DECREASE`]·`applied`·α)·|Φ(0)|²,
+    /// once |Φ(α)|² ≤ C − 2·[`SUFFICIENT_DECREASE`]·`applied`·α·|Φ(0)|²,
     /// Armijo's rule (L. Armijo, "Minimization of functions having Lipschitz
     /// continuous first partial derivatives", Pacific J. Math. 16 (1966) 1–3,
     /// <https://msp.org/pjm/1966/16-1/p01.xhtml>; as written out at
-    /// <https://en.wikipedia.org/wiki/Backtracking_line_search>) on ½|Φ|².
-    /// Newton's full step passes where the model is near-linear over it, and
-    /// is cut back where it is not: one that carries a loose body past
-    /// where its contact holds it, or closes a gap only to first order.
+    /// <https://en.wikipedia.org/wiki/Backtracking_line_search>) on ½|Φ|²,
+    /// with C the nonmonotone reference of `merits` ([`Merits`], [`Average`])
+    /// in place of |Φ(0)|². Newton's full step passes where the model is
+    /// near-linear over it, and is cut back where it is not: one that
+    /// carries a loose body past where its contact holds it, or closes a gap
+    /// only to first order. The mortar integrals are only piecewise smooth:
+    /// where a node slides across an edge of the other surface's
+    /// segmentation, Φ has a kink, and a step across it can raise |Φ| for
+    /// one iteration before the next step, on the far side, removes it.
+    /// Measured against |Φ(0)|² alone, such a step would be cut back to the
+    /// kink at every iteration, each closer, and never cross; against the
+    /// average of the increment's merits it is taken while |Φ| stays far
+    /// below where the increment stood.
     ///
     /// The search only cuts back: a correction is Newton's step or one a
     /// contact solve shortened, and neither may be lengthened. The next
@@ -976,15 +1060,16 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         &mut self,
         base: &[f64],
         correction: &[f64],
-        (applied, start): (f64, f64),
+        (applied, merits): (f64, Merits),
         first: Trial,
     ) -> Result<f64, FemError> {
+        let start = merits.start;
         let slope = -2.0 * applied * start;
         let mut step = 1.0_f64;
         let mut trial = first;
         loop {
             if let Trial::Measured(value) = trial {
-                if sufficient(start, (applied, step), value) {
+                if sufficient(merits, (applied, step), value) {
                     return Ok(step);
                 }
             }
