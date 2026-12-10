@@ -1164,3 +1164,53 @@ fn a_body_a_light_load_drives_along_the_contact_slides_onto_what_holds_it() {
         );
     }
 }
+
+/// A block in a shallow groove, its slope 0.02, pushed sideways by a
+/// twentieth of what the slope holds, F = 0.05 · s · W, and held along the
+/// groove on its face at y = 0: the push needs a pressure difference
+/// between the flanks of F/s, which takes a shift or tilt far beyond the
+/// elastic displacements, and the block is carried onto the flank that
+/// holds it rather than refused before it gets there (KOF-604).
+#[test]
+fn a_block_a_shallow_groove_holds_is_carried_onto_its_flank() {
+    let slope = 0.02;
+    let model = blocks([2, 2, 2], [3, 3, 2], 0.05);
+    let first = model.first_upper;
+    let lower_height = model.lower_height;
+    let model = moved(model, |node, point| {
+        let rise = slope * (point[0] - 0.5).abs();
+        let share = if node >= first {
+            1.0
+        } else {
+            point[2] / lower_height
+        };
+        [point[0], point[1], point[2] + share * rise]
+    });
+    let (mut dofs, mut values) = symmetry_supports(&model.vertices[..first]);
+    for (node, point) in model.vertices.iter().enumerate().skip(first) {
+        if point[1] == 0.0 {
+            dofs.push(3 * node as u32 + 1);
+            values.push(0.0);
+        }
+    }
+    let (lateral, vertical) = (0.002, -2.0);
+    let forces = top_load(&model, lateral, vertical);
+    let outcome = run_loaded(&model.mesh, &[pair(&model)], (&dofs, &values), &forces, 1)
+        .expect("held by the groove");
+    let state = &outcome.state;
+    let load: [f64; 3] = std::array::from_fn(|axis| forces.iter().skip(axis).step_by(3).sum());
+    // The slave nodes are the upper block's: a condition pushes its node
+    // with −pressure · area · normal.
+    let carried: [f64; 3] = std::array::from_fn(|axis| {
+        (0..state.nodes.len())
+            .map(|index| -state.pressure[index] * state.area[index] * state.normal[index][axis])
+            .sum()
+    });
+    // Along y the symmetry plane holds the block as well.
+    for axis in [0, 2] {
+        assert!(
+            (carried[axis] + load[axis]).abs() <= 1e-8 * vertical.abs(),
+            "contact force {carried:?} against the load {load:?}"
+        );
+    }
+}
