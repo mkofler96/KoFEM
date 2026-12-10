@@ -692,6 +692,37 @@ fn a_tilted_block_comes_to_rest_in_iterations_independent_of_its_mesh() {
     );
 }
 
+/// A tilted block pressed near its high end lands on its low edge first and
+/// pivots down onto the rest, which lifts the low edge off again: within one
+/// correction, the solve closes the nodes its step carries through the
+/// other surface and then opens the closed nodes its solution leaves
+/// pulling, so its contact settles in the two corrections the closing alone
+/// takes, on either mesh.
+#[test]
+fn a_block_pivoting_off_the_edge_it_landed_on_settles_in_two_corrections() {
+    for cells in [[3, 3, 2], [6, 6, 2]] {
+        let model = tilted(blocks([2, 2, 2], cells, 0.02), 0.05);
+        let (dofs, values) = symmetry_supports(&model.vertices);
+        let forces = model.top_traction(|along, _| if along >= 0.75 { -2.0 } else { 0.0 });
+        let outcome = run_loaded(&model.mesh, &[pair(&model)], (&dofs, &values), &forces, 1)
+            .expect("comes to rest");
+        let state = &outcome.state;
+        assert!(
+            state.closed.iter().any(|&closed| !closed) && state.closed.iter().any(|&closed| closed),
+            "part of the bottom closed, part open"
+        );
+        let changes = outcome.history[0]
+            .iter()
+            .filter(|&&(_, changed)| changed)
+            .count();
+        assert!(
+            changes <= 2,
+            "{cells:?}: the set changed in {changes} iterations, {:?}",
+            outcome.history[0]
+        );
+    }
+}
+
 /// The first correction of an increment moves a body across its gap without
 /// contact, so it can leave a deep overlap (here a fifth of the upper
 /// block's height) — and the coincident outer edges of the two blocks make

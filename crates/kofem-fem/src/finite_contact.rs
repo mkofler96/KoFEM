@@ -417,9 +417,6 @@ pub struct FiniteContact {
     /// The nodes the solves of the correction under way have opened, each
     /// at most once ([`FiniteContact::pulling`]).
     opened_on_way: BTreeSet<ConditionKey>,
-    /// Each closed node's pressure as the last correction predicts it,
-    /// which the next settle opens it by ([`FiniteContact::pulling`]).
-    predicted: BTreeMap<ConditionKey, f64>,
     /// The conditions closed in the set the last correction was solved
     /// with, which its line search measures with
     /// ([`TangentSolver::imbalance`]): the set the last settle left, and
@@ -508,7 +505,6 @@ impl FiniteContact {
             reach: 0.0,
             closed_on_way: false,
             opened_on_way: BTreeSet::new(),
-            predicted: BTreeMap::new(),
             solved_imbalance: None,
             held: BTreeSet::new(),
         })
@@ -1274,7 +1270,7 @@ impl FiniteContact {
         tangent: &CsrMatrix,
         solved: &[f64],
         motion: &Dirichlet,
-    ) -> Result<(Vec<ConditionKey>, BTreeMap<ConditionKey, f64>), FemError> {
+    ) -> Result<Vec<ConditionKey>, FemError> {
         let evaluated = self.evaluated()?;
         let mut moved = vec![0.0; solved.len()];
         tangent.mul_vec(solved, &mut moved);
@@ -1286,19 +1282,17 @@ impl FiniteContact {
         let (pressure, _) = self.pressures(&evaluated.nodes, &left, motion)?;
         let tolerance = self.gmres.relative_tolerance
             * pressure.iter().map(|value| value.abs()).fold(0.0, f64::max);
-        let predicted: BTreeMap<ConditionKey, f64> = evaluated
+        Ok(evaluated
             .nodes
             .iter()
             .zip(&pressure)
-            .filter(|(node, _)| self.is_closed(node.key()))
-            .map(|(node, &pressure)| (node.key(), pressure))
-            .collect();
-        let pulling = predicted
-            .iter()
-            .filter(|&(key, &pressure)| pressure < -tolerance && !self.opened_on_way.contains(key))
-            .map(|(&key, _)| key)
-            .collect();
-        Ok((pulling, predicted))
+            .filter(|&(node, &pressure)| {
+                self.is_closed(node.key())
+                    && pressure < -tolerance
+                    && !self.opened_on_way.contains(&node.key())
+            })
+            .map(|(node, _)| node.key())
+            .collect())
     }
 
     /// Where the solve just converged met a node on its way
@@ -1344,10 +1338,8 @@ impl FiniteContact {
                 .map(|(from, to)| from + step * (to - from))
                 .collect()
         } else {
-            let (pulling, predicted) =
-                self.pulling(&balance, &system.frozen.stiffness, &solved, &motion)?;
+            let pulling = self.pulling(&balance, &system.frozen.stiffness, &solved, &motion)?;
             if pulling.is_empty() {
-                self.predicted = predicted;
                 self.active = Some(ActiveSolve::Solved(Box::new(Solved {
                     system,
                     correction: solved,
@@ -1407,16 +1399,11 @@ impl FiniteContact {
     /// Open the closed nodes that pull, close the open nodes that overlap,
     /// and take in the nodes newly covered; returns (set changed, a closed
     /// node still overlapping). Below `tolerance` times the largest
-    /// displacement or pressure, a gap or pressure carries no sign. A closed
-    /// node pulls by the `predicted` pressure the last correction left it
-    /// ([`FiniteContact::pulling`]) where it has one, else by its `pressure`
-    /// at the iterate: the active set follows the multipliers of the step,
-    /// as the primal–dual active set method does (Hüeber & Wohlmuth 2005,
-    /// see the module notes), not the ones its second-order error leaves.
+    /// displacement or pressure, a gap or pressure carries no sign.
     fn update_active_set(
         &mut self,
         nodes: &[Contacting],
-        (pressure, predicted): (&[f64], &BTreeMap<ConditionKey, f64>),
+        pressure: &[f64],
         displacements: &[f64],
     ) -> (bool, bool) {
         let tolerance = self.gmres.relative_tolerance;
@@ -1453,7 +1440,6 @@ impl FiniteContact {
                 }
                 Some(status) => {
                     let flip = if status.closed {
-                        let pressure = predicted.get(&node.key()).copied().unwrap_or(pressure);
                         pressure < -pressure_tolerance
                     } else {
                         gap < -gap_tolerance
@@ -1527,13 +1513,7 @@ impl TangentSolver for FiniteContact {
         self.record_node_scales(&nodes, tangent)?;
         let balance = self.balance(&residual);
         let (mut pressure, mut free) = self.pressures(&nodes, &balance, supports)?;
-        let mut predicted = std::mem::take(&mut self.predicted);
-        if self.checked {
-            // Under a new load, the last correction predicted nothing.
-            predicted.clear();
-        }
-        let (flipped, overlap) =
-            self.update_active_set(&nodes, (&pressure, &predicted), displacements);
+        let (flipped, overlap) = self.update_active_set(&nodes, &pressure, displacements);
         if !self.loose.is_empty() {
             // The springs cover what the operator the next correction is
             // solved with lacks along each body's rigid motions.
