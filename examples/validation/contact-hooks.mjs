@@ -214,7 +214,9 @@ export const interlockHanging = {
   mesh: { maxElementSize: 0.4, minElementSize: 0.04, order: 1 },
   material: APP_STEEL,
   // As the hanger hook's, for the slot floors' edges behind the hook tips.
-  largeDeformation: { increments: 2 },
+  // In two increments, the solve after the clip's springs are released in
+  // the second stalls GMRES's restarts (KOF-603); four keep that solve small.
+  largeDeformation: { increments: 4 },
   supports: [
     {
       name: "Bracket clamped",

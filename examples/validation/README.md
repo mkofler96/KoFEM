@@ -252,8 +252,9 @@ KOF-590): a hook held on a plate by nothing but frictionless contact.
 `cad/hanger-hook/` and `cad/hook-interlock/` as a user builds them in the
 app: linear tetrahedra, the plate clamped, the hook unsupported, each pair of
 facing surfaces picked as a contact. The hanging cases solve with large
-deformation in two increments, the hooks turned onto their contacts as far as
-they go and the contacts paired anew on the displaced surfaces (KOF-597).
+deformation, the hanger hook in two increments and the interlock in four
+(KOF-603), the hooks turned onto their contacts as far as they go and the
+contacts paired anew on the displaced surfaces (KOF-597).
 
 | Case | Model                                                         | Checked                                                                                                                                                                                                   |
 | ---- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
