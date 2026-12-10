@@ -25,6 +25,7 @@ import {
   type Extrapolator,
 } from "../../src/lib/refinementStudy";
 import type { DensityResult } from "../../src/store/topOptSlice";
+import type { BeamSection } from "../../src/workers/solverTypes";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -78,7 +79,8 @@ const element = (
 ): Element => ({
   id,
   type,
-  nodeIds: type === "CTRIA3" ? [1, 2, 3] : [1, 2, 3, 4],
+  nodeIds:
+    type === "CTRIA3" ? [1, 2, 3] : type === "CBEAM" ? [1, 2] : [1, 2, 3, 4],
   propertyId,
 });
 
@@ -87,6 +89,7 @@ function input(
   properties: Property[],
   elements: Element[],
   given: SolverResult | null,
+  beamSections: ReadonlyMap<number, BeamSection> = new Map(),
 ): ReportInput {
   const solved =
     given?.run && given.run.properties.length === 0
@@ -100,6 +103,7 @@ function input(
     elements,
     properties,
     materials: [steel],
+    beamSections,
     bcGroups: [
       {
         id: 1,
@@ -248,6 +252,87 @@ describe("the report's bodies", () => {
     expect(strain.bodies[0].elementType).toBe(
       "2D plane strain, triangles in Plane z = 2.5 mm, depth 40 mm",
     );
+  });
+
+  // A 10 × 20 mm rectangle: A = 200 mm², Iy = 20·10³/12, Iz = 10·20³/12.
+  const rectangle: BeamSection = {
+    area: 200,
+    iy: 1666.6667,
+    iz: 6666.6667,
+    iyz: 0,
+    torsionConstant: 4577.4,
+    shearAreas: [166.7, 166.7],
+    sectionY: [0, 1, 0],
+  };
+
+  test("a beam body states its section's A, I and J (KOF-602)", () => {
+    const doc = buildReport(
+      input(
+        [
+          { id: 1, materialId: 1 },
+          { id: 2, materialId: 1, discretization: "beam" },
+        ],
+        [
+          element(1, "CTETRA", 1),
+          element(2, "CBEAM", 2),
+          element(3, "CBEAM", 2),
+        ],
+        result(run("coupled")),
+        new Map([[2, rectangle]]),
+      ),
+    );
+    expect(doc.bodies[1]).toMatchObject({
+      propertyId: 2,
+      family: "beam",
+      thickness: null,
+      elementType:
+        "Beam, 2-node Timoshenko, A 200 mm², Iy 1667 mm⁴, Iz 6667 mm⁴, J 4577 mm⁴",
+      elementCount: 2,
+    });
+    expect(renderReport(doc)).toContain(
+      'data-testid="report-body-2" data-element="beam"',
+    );
+  });
+
+  test("a beam body without its section is refused, not printed blank (KOF-602)", () => {
+    expect(() =>
+      buildReport(
+        input(
+          [{ id: 2, materialId: 1, discretization: "beam" }],
+          [element(1, "CBEAM", 2)],
+          result(run("coupled")),
+        ),
+      ),
+    ).toThrow(/beam elements of property 2 have no section/);
+  });
+
+  test("a model with beams says its stress numbers cover the solid regions only (KOF-602)", () => {
+    const html = renderReport(
+      buildReport(
+        input(
+          [
+            { id: 1, materialId: 1 },
+            { id: 2, materialId: 1, discretization: "beam" },
+          ],
+          [element(1, "CTETRA", 1), element(2, "CBEAM", 2)],
+          result(run("coupled")),
+          new Map([[2, rectangle]]),
+        ),
+      ),
+    );
+    expect(html).toContain(
+      'data-testid="report-solid-stress-only">Solid regions only: the beams&#39; stress is in the plot, not in these numbers yet.',
+    );
+    const solid = renderReport(
+      buildReport(
+        input(
+          [{ id: 1, materialId: 1 }],
+          [element(1, "CTETRA", 1)],
+          result(run("solid")),
+        ),
+      ),
+    );
+    expect(solid).not.toContain("report-solid-stress-only");
   });
 
   test("a body marked Shell on a solid mesh says it is idealised in the solve", () => {

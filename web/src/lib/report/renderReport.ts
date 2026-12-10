@@ -42,6 +42,7 @@ import { materialsMessages } from "../../i18n/messages/materials";
 import type { MaterialLaw } from "../materialLaw";
 import { resultsMessages } from "../../i18n/messages/results";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { beamMessages } from "../../i18n/messages/beams";
 
 const STYLE = `
 :root{--a:#16181d;--chart:#26667f;--rl:#c9ced6;--lb:#f3f4f6;--f:"STIX Two Text","Times New Roman",serif;--hf:Caladea,Cambria,serif;--n:"KoFEM Math","Latin Modern Math",serif;color-scheme:light}
@@ -244,8 +245,11 @@ function keyResults(doc: ReportDocument): string {
       ` data-testid="report-balance" data-balanced="${balance.balanced}"`,
     ]);
   }
+  const solidOnly = doc.solidStressOnly
+    ? `<p class="note" data-testid="report-solid-stress-only">${escapeHtml(tr(beamMessages).solidStressOnly)}</p>`
+    : "";
   return block(
-    `${heading(text.results)}${kv(rows)}<p class="note">${escapeHtml(text.resultsNote)}</p>`,
+    `${heading(text.results)}${kv(rows)}<p class="note">${escapeHtml(text.resultsNote)}</p>${solidOnly}`,
   );
 }
 

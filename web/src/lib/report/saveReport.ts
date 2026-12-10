@@ -8,6 +8,7 @@
 // saved, never what it says.
 
 import { beamSurfaces } from "../beamSurface";
+import { beamSections } from "../beamBodies";
 import { useModelStore } from "../../store/modelStore";
 import { reportStats } from "../../wasm/fem/kofem_wasm.js";
 import { loadFemModule } from "../femModule";
@@ -173,6 +174,7 @@ export async function saveReport(): Promise<void> {
     elements,
     properties: state.properties,
     materials: state.materials,
+    beamSections: beamSections(solved.properties, solved.materials),
     bcGroups: state.bcGroups,
     loadGroups: state.loadGroups,
     tieGroups: state.tieGroups,
