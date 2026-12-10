@@ -362,6 +362,19 @@ impl ContactSolution {
         self.at_vertices(&self.state.area)
     }
 
+    /// The unit direction each slave vertex's condition holds it along, 3
+    /// per vertex: the outward normal of the vertex's own surface, less what
+    /// a support holds. The condition pushes the vertex with
+    /// −pressure·area·normal.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn normal(&self) -> Vec<f64> {
+        self.at_vertices(&self.state.normal)
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
     /// The contact pair each slave vertex's condition belongs to, as an
     /// index into the pairs given; from their count on, pairs the contacts
     /// grew into.

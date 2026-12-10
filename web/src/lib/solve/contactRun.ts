@@ -220,6 +220,7 @@ export function readContact(
     closed: solution.closed,
     area: solution.area,
     contactIndex: solution.pairs,
+    normal: solution.normal,
     force: solution.force,
     iterations: solution.iterations,
   };

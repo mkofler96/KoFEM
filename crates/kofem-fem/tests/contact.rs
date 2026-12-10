@@ -921,6 +921,46 @@ fn crossed_contacts_at_a_shared_edge_carry_the_load() {
     );
 }
 
+/// Each condition's normal is its own node's outward normal: across crossed
+/// contacts, the upper block's slave nodes are pushed up along their
+/// downward normals and the lower block's down along their upward ones, so
+/// the forces −pⱼ Dⱼⱼ nⱼ on the upper block's nodes, less those on the lower
+/// block's, are the load the interface carries.
+#[test]
+fn crossed_contacts_give_each_condition_its_own_nodes_normal() {
+    let split = split();
+    let outcome = solve_pairs(
+        &split.model,
+        &[
+            ContactPair {
+                slave: split.upper_left.clone(),
+                master: split.lower_left.clone(),
+            },
+            ContactPair {
+                slave: split.lower_right.clone(),
+                master: split.upper_right.clone(),
+            },
+        ],
+    );
+    let state = &outcome.state;
+    let mut on_upper = [0.0; 3];
+    for (index, (&node, normal)) in state.nodes.iter().zip(&state.normal).enumerate() {
+        let upper = node >= split.model.first_upper;
+        let outward = if upper { -1.0 } else { 1.0 };
+        assert_eq!(*normal, [0.0, 0.0, outward], "node {node}");
+        let sign = if upper { -1.0 } else { 1.0 };
+        for axis in 0..3 {
+            on_upper[axis] += sign * state.pressure[index] * state.area[index] * normal[axis];
+        }
+    }
+    assert!(
+        on_upper[0].abs() + on_upper[1].abs() <= 1e-12
+            && (on_upper[2] + TRACTION).abs() <= 1e-8 * TRACTION.abs(),
+        "force on the upper block {on_upper:?} against the load {}",
+        -TRACTION
+    );
+}
+
 /// The force each pair carries, Σ pⱼ Dⱼⱼ over the nodes whose condition it
 /// holds.
 fn force_by_pair(state: &ContactState, pairs: usize) -> Vec<f64> {

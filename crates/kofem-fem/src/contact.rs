@@ -831,6 +831,12 @@ pub struct ContactState {
     pub closed: Vec<bool>,
     /// The area each node's pressure acts on (Dⱼⱼ).
     pub area: Vec<f64>,
+    /// The unit direction each condition holds its node along: the outward
+    /// normal of the node's own surface, less the components a support
+    /// holds. The condition pushes its node with −pⱼ Dⱼⱼ nⱼ and the other
+    /// surface with the opposite, so these give the force each contact
+    /// carries as a vector where its normals turn.
+    pub normal: Vec<[f64; 3]>,
     /// The pair each node's condition belongs to, as an index into the pairs
     /// given; from their count on, pairs the contacts grew into (see the
     /// module notes). A condition two pairs' shares merged into is named
@@ -1495,6 +1501,7 @@ impl ContactCg {
                 .iter()
                 .map(|active| setup.slaves[active.index].area)
                 .collect(),
+            normal: setup.nodes.iter().map(|active| active.normal).collect(),
             pairs: setup
                 .nodes
                 .iter()

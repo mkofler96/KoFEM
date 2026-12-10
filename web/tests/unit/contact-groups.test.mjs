@@ -121,6 +121,7 @@ describe("a contact result in a saved analysis file", () => {
     closed: Uint8Array.from([1, 0]),
     area: Float64Array.from([0.5, 0.5]),
     contactIndex: Uint32Array.from([0, 0]),
+    normal: Float64Array.from([0, 0, -1, 0.6, 0, -0.8]),
     force: 6.25,
     iterations: 3,
     general: null,
@@ -134,7 +135,7 @@ describe("a contact result in a saved analysis file", () => {
       result,
     });
 
-  test("the pressure, gap, touching nodes, contact of each node and force come back", () => {
+  test("the pressure, gap, touching nodes, contact and normal of each node and force come back", () => {
     const opened = parseAnalysisFile(saved({ ...plain, contact: solved }));
     expect(opened.resultType).toBe("Contact pressure");
     expect(opened.result?.contact).toEqual(solved);
@@ -150,6 +151,21 @@ describe("a contact result in a saved analysis file", () => {
       delete meta.contactResult.contactIndex;
     });
     expect(() => parseAnalysisFile(text)).toThrow(/"contactIndex"/);
+  });
+
+  test("a contact result without the normal of each node is refused (KOF-597)", () => {
+    const text = editMeta(saved({ ...plain, contact: solved }), (meta) => {
+      delete meta.contactResult.normal;
+    });
+    expect(() => parseAnalysisFile(text)).toThrow(/"normal"/);
+  });
+
+  test("a normal list without three components per node is refused (KOF-597)", () => {
+    const text = saved({
+      ...plain,
+      contact: { ...solved, normal: Float64Array.from([0, 0, -1, 0.6, 0]) },
+    });
+    expect(() => parseAnalysisFile(text)).toThrow(/5 normal components for 2/);
   });
 
   test("a contact index that is not a whole number is refused (KOF-592)", () => {

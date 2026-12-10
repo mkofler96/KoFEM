@@ -95,6 +95,12 @@ export interface ContactResult {
   // Index of the contact holding each node's condition; grown contacts
   // follow the picked ones.
   contactIndex: Uint32Array;
+  // The unit direction each node's condition holds it along, 3 per node:
+  // the outward normal of the node's own surface, less what a support
+  // holds. The condition pushes its node with −pressure·area·normal and the
+  // other surface with the opposite; under large deformation, on the
+  // deformed geometry.
+  normal: Float64Array;
   // Total normal force across every contact.
   force: number;
   // Active-set iterations until the touching nodes stopped changing.

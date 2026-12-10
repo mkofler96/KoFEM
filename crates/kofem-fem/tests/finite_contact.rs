@@ -613,10 +613,37 @@ fn a_load_along_the_contact_that_nothing_holds_is_refused() {
 
 /// `model` with its upper block's bottom tilted: each upper node raised by
 /// `slope` times its x, so the gap grows from `x = 0` to `x = 1`.
-fn tilted(mut model: Stacked, slope: f64) -> Stacked {
+fn tilted(model: Stacked, slope: f64) -> Stacked {
     let first = model.first_upper;
-    for point in &mut model.vertices[first..] {
-        point[2] += slope * point[0];
+    moved(model, |node, point| {
+        if node >= first {
+            [point[0], point[1], point[2] + slope * point[0]]
+        } else {
+            point
+        }
+    })
+}
+
+/// The rotation by `angle` about the y axis.
+fn turning(angle: f64) -> [[f64; 3]; 3] {
+    let (sine, cosine) = angle.sin_cos();
+    [[cosine, 0.0, sine], [0.0, 1.0, 0.0], [-sine, 0.0, cosine]]
+}
+
+fn rotate(rotation: &[[f64; 3]; 3], vector: [f64; 3]) -> [f64; 3] {
+    rotation.map(|row| {
+        row.iter()
+            .zip(vector)
+            .map(|(entry, value)| entry * value)
+            .sum()
+    })
+}
+
+/// `model` with every node moved to `place(node, point)`, meshed anew.
+fn moved(mut model: Stacked, place: impl Fn(usize, [f64; 3]) -> [f64; 3]) -> Stacked {
+    let first = model.first_upper;
+    for (node, point) in model.vertices.iter_mut().enumerate() {
+        *point = place(node, *point);
     }
     let flat: Vec<f64> = model.vertices.iter().flatten().copied().collect();
     let tets: Vec<u32> = model.mesh.tets().iter().flatten().copied().collect();
@@ -635,7 +662,7 @@ fn tilted(mut model: Stacked, slope: f64) -> Stacked {
             Isotropic::new(1, YOUNG, POISSON).expect("valid material"),
         ],
     )
-    .expect("a valid tilted mesh");
+    .expect("a valid moved mesh");
     model
         .mesh
         .set_material_laws(&[MaterialLaw::NeoHookean, MaterialLaw::NeoHookean])
@@ -644,14 +671,70 @@ fn tilted(mut model: Stacked, slope: f64) -> Stacked {
         .upper_bottom
         .iter_mut()
         .chain(model.upper_top.iter_mut())
+        .chain(model.lower_top.iter_mut())
     {
         face.points = face
             .nodes
             .iter()
             .map(|&node| model.vertices[node])
             .collect();
+        let element = model
+            .mesh
+            .tets()
+            .iter()
+            .find(|tet| face.nodes.iter().all(|node| tet.contains(&(*node as u32))))
+            .expect("each face bounds a tetrahedron");
+        face.element_centroid = std::array::from_fn(|axis| {
+            element
+                .iter()
+                .map(|&node| model.vertices[node as usize][axis])
+                .sum::<f64>()
+                / 4.0
+        });
     }
     model
+}
+
+/// The state gives each condition the outward unit normal of its node's own
+/// surface on the deformed geometry, so the forces −pⱼ Dⱼⱼ nⱼ the
+/// conditions exert balance the load on a body only contact holds, pressed
+/// across a contact turned away from the axes.
+#[test]
+fn the_forces_along_the_conditions_normals_balance_the_load_of_a_turned_contact() {
+    let rotation = turning(0.3);
+    let model = moved(blocks([2, 2, 2], [3, 3, 2], 0.05), |_, point| {
+        rotate(&rotation, point)
+    });
+    let dofs: Vec<u32> = (0..3 * model.first_upper as u32).collect();
+    let values = vec![0.0; dofs.len()];
+    let pressing = top_load(&model, 0.0, -2.0);
+    let forces: Vec<f64> = pressing
+        .chunks(3)
+        .flat_map(|force| rotate(&rotation, [0.0, 0.0, force[2]]))
+        .collect();
+    let outcome =
+        run_loaded(&model.mesh, &[pair(&model)], (&dofs, &values), &forces, 2).expect("converges");
+    let state = &outcome.state;
+    assert!(
+        state.closed.iter().all(|&closed| closed),
+        "every node closed"
+    );
+    let load: [f64; 3] = std::array::from_fn(|axis| forces.iter().skip(axis).step_by(3).sum());
+    let mut contact = [0.0; 3];
+    for (index, normal) in state.normal.iter().enumerate() {
+        let length = normal.iter().map(|value| value * value).sum::<f64>().sqrt();
+        assert!((length - 1.0).abs() <= 1e-12, "normal {normal:?}");
+        for axis in 0..3 {
+            contact[axis] -= state.pressure[index] * state.area[index] * normal[axis];
+        }
+    }
+    let size = load.iter().map(|value| value * value).sum::<f64>().sqrt();
+    for axis in 0..3 {
+        assert!(
+            (contact[axis] + load[axis]).abs() <= 1e-8 * size,
+            "contact force {contact:?} against the load {load:?}"
+        );
+    }
 }
 
 /// Newton iterations for the tilted upper block of `upper_cells` to come

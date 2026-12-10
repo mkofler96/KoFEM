@@ -353,6 +353,8 @@ interface SavedContactResult {
   closed: number[];
   area: number[];
   contactIndex: number[];
+  // 3 per node.
+  normal: number[];
   force: number;
   iterations: number;
   // What contact between all bodies found (KOF-502); written only with it,
@@ -368,6 +370,7 @@ function savedContactResult(contact: ContactResult): SavedContactResult {
     closed: Array.from(contact.closed),
     area: Array.from(contact.area),
     contactIndex: Array.from(contact.contactIndex),
+    normal: Array.from(contact.normal),
     force: contact.force,
     iterations: contact.iterations,
     ...(contact.general ? { general: contact.general } : {}),
@@ -431,6 +434,7 @@ function restoredContactResult(
     "closed",
     "area",
     "contactIndex",
+    "normal",
   ] as const;
   for (const name of lists)
     if (
@@ -440,8 +444,12 @@ function restoredContactResult(
       throw new Error(refuse.contactNoList(name));
   const count = saved.nodeIds.length;
   for (const name of lists)
-    if (saved[name].length !== count)
+    if (name !== "normal" && saved[name].length !== count)
       throw new Error(refuse.contactLength(saved[name].length, name, count));
+  if (saved.normal.length !== 3 * count)
+    throw new Error(
+      refuse.contactLength(saved.normal.length, "normal components", count),
+    );
   const unknown = saved.nodeIds.find((id) => !nodeIds.has(id));
   if (unknown !== undefined)
     throw new Error(refuse.contactUnknownNode(unknown));
@@ -460,6 +468,7 @@ function restoredContactResult(
     closed: Uint8Array.from(saved.closed),
     area: Float64Array.from(saved.area),
     contactIndex: Uint32Array.from(saved.contactIndex),
+    normal: Float64Array.from(saved.normal),
     force: saved.force,
     iterations: saved.iterations,
     general:

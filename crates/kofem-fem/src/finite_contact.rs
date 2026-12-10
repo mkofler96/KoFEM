@@ -550,6 +550,11 @@ impl FiniteContact {
                 .iter()
                 .map(|node| node.diagonal.value)
                 .collect(),
+            normal: evaluated
+                .nodes
+                .iter()
+                .map(Contacting::normal_value)
+                .collect(),
             pairs: evaluated.nodes.iter().map(|node| node.pair).collect(),
             held: evaluated.held.clone(),
             shared: evaluated.shared.clone(),
