@@ -36,7 +36,7 @@ type Store = {
     contactGroups: ContactGroupState[];
     result: {
       contact?: ContactResultState | null;
-      run?: { elementOrder: number };
+      run?: { elementOrder: number; finiteSliding: boolean };
     } | null;
     resultType: string;
     setSelectedFace(face: {
@@ -202,8 +202,12 @@ test("a contact needs both surfaces", async ({ page }) => {
 
 // Roller supports, box B's far end pushed 1 mm towards box A across the
 // 0.5 mm gap, a contact between the facing surfaces, solved at element order
-// `order`.
-async function solvePushedAcrossGap(page: Page, order = 1) {
+// `order`, with finite sliding where `finiteSliding` (KOF-597).
+async function solvePushedAcrossGap(
+  page: Page,
+  order = 1,
+  finiteSliding = false,
+) {
   const model = await openConstraintsMode(page);
   await page.evaluate(
     ({ nodes, farB, order }) => {
@@ -225,6 +229,7 @@ async function solvePushedAcrossGap(page: Page, order = 1) {
   await createContact(page, model);
 
   await openTree(page, "static");
+  if (finiteSliding) await page.getByTestId("finite-sliding").check();
   await page.getByRole("button", { name: /Run static solve/ }).click();
   await expect
     .poll(() =>
@@ -327,6 +332,43 @@ test("at element order 2 the two bars carry the same force at a uniform pressure
   await page.getByTestId("tree-contact-1").click();
   await expect(page.getByTestId("contact-summary-1")).toContainText(
     "16 of 16 nodes touching",
+  );
+});
+
+// Finite sliding (KOF-597) is offered for a linear solve with contact, and
+// pairs the contacts anew on the displaced surfaces: the bars, which do not
+// slide, carry the same force, and the solve and its report say how the
+// contact was paired.
+test("a linear contact solve with finite sliding records it and carries the same force", async ({
+  page,
+  browser,
+}) => {
+  await solvePushedAcrossGap(page, 1, true);
+  const solved = await page.evaluate(() => {
+    const result = (
+      window as unknown as { __kofemStore: Store }
+    ).__kofemStore.getState().result;
+    return {
+      finiteSliding: result?.run?.finiteSliding ?? null,
+      force: result?.contact?.force ?? null,
+    };
+  });
+  expect(solved.finiteSliding).toBe(true);
+  if (solved.force === null) throw new Error("no contact result");
+  expect(Math.abs(solved.force - EXPECTED_FORCE) / EXPECTED_FORCE).toBeLessThan(
+    1e-4,
+  );
+  await openTree(page, "static");
+  await expect(page.getByTestId("finite-sliding")).toBeChecked();
+  // Large deformation always pairs on the deformed surfaces: no option.
+  await page.getByTestId("large-deformation").check();
+  await expect(page.getByTestId("finite-sliding")).toHaveCount(0);
+  await page.getByTestId("large-deformation").uncheck();
+
+  const { report } = await saveReport(page, browser);
+  await expect(report.getByTestId("report-contact-sliding")).toHaveAttribute(
+    "data-sliding",
+    "finite",
   );
 });
 
