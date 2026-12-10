@@ -73,15 +73,22 @@
 //! are released once a correction has been applied, after which a body
 //! whose out-of-balance resultant does not fall, under an unchanged active
 //! set, is refused. Four things differ under large deformation. Released,
-//! the springs stay in the balance, anchored at the iterate they are
-//! released at (once in each increment), and the unheld check measures
-//! without them: they stay in the operator, which needs them along the
-//! motions the contact holds weakly or not at all, and a correction solved
-//! with springs the balance lacks takes the springs' step along such a
-//! motion, not Newton's, so that each next correction asks for about the
-//! same again. Anchored, they carry their stiffness times the body's
-//! motion since its release, which the unheld check keeps below its
-//! round-off floor. The tangent
+//! the springs stay in the balance the corrections are solved for,
+//! anchored at the iterate they are released at (once in each increment):
+//! they stay in the operator, which needs them along the motions the
+//! contact holds weakly or not at all, and a correction solved with springs
+//! the balance lacks takes the springs' step along such a motion, not
+//! Newton's, so that each next correction asks for about the same again.
+//! The balance a settle reports, which the driver tests and the unheld
+//! check measures, is without them: anchored, they carry their stiffness
+//! times the body's motion since, which a solution leaves to nothing. So
+//! once released they are anchored again at each iterate where they hold
+//! more of what is left than the balance with them does: each anchoring
+//! starts a proximal-point step, the springs the proximal term
+//! (N. Parikh, S. Boyd, "Proximal Algorithms", Foundations and Trends in
+//! Optimization 1(3), 2014, §4.1, author copy at
+//! <https://web.stanford.edu/~boyd/papers/prox_algs.html>), taken once its
+//! own balance is below the springs' share. The tangent
 //! of a deformed body on a rigid rotation is that rotation applied to its
 //! internal force, so a rotation the contact does not hold can have negative
 //! stiffness while the body is out of balance; where the body's own spring
@@ -389,11 +396,12 @@ pub struct FiniteContact {
     /// may hold (see the module notes).
     loose: Vec<LooseBody>,
     /// The loose bodies' spring force at the last settle, anchored at
-    /// `anchor`; part of the balance throughout.
+    /// `anchor`; part of the balance the corrections are solved for, not of
+    /// the one a settle reports.
     spring_force: Vec<f64>,
     /// Where the springs are anchored: the undeformed state until the first
-    /// release, then the iterate of the last one (empty for the undeformed
-    /// state).
+    /// release, then the iterate they were last anchored at (empty for the
+    /// undeformed state).
     anchor: Vec<f64>,
     /// Whether the springs have been released in this increment.
     released: bool,
@@ -1517,7 +1525,14 @@ impl TangentSolver for FiniteContact {
         let (nodes, held, shared) = self.evaluate(displacements, supports)?;
         self.record_node_scales(&nodes, tangent)?;
         let balance = self.balance(&residual);
-        let (mut pressure, mut free) = self.pressures(&nodes, &balance, supports)?;
+        let (mut pressure, sprung) = self.pressures(&nodes, &balance, supports)?;
+        // What the settle reports and the driver tests: the springs hold
+        // nothing at a solution.
+        let (unsprung_pressure, free) = if self.loose.is_empty() {
+            (pressure.clone(), sprung.clone())
+        } else {
+            self.pressures(&nodes, &residual, supports)?
+        };
         let (flipped, overlap) = self.update_active_set(&nodes, &pressure, displacements);
         if !self.loose.is_empty() {
             // The springs cover what the operator the next correction is
@@ -1551,22 +1566,14 @@ impl TangentSolver for FiniteContact {
             } else if self.released {
                 // What is out of balance without the springs: a body they
                 // alone hold keeps it.
-                let (_, unsprung) = self.pressures(&nodes, &residual, supports)?;
                 self.check_held(
                     &nodes,
-                    &unsprung,
+                    &free,
                     &positions,
                     supports,
                     (tangent, displacements),
                 )?;
             } else if self.corrections > 0 {
-                // The springs' share is still in this iterate and its
-                // reactions: anchored here, the next corrections take it
-                // out.
-                self.released = true;
-                self.anchor = displacements.to_vec();
-                self.spring_force.fill(0.0);
-                (pressure, free) = self.pressures(&nodes, &residual, supports)?;
                 self.check_held(
                     &nodes,
                     &free,
@@ -1576,6 +1583,16 @@ impl TangentSolver for FiniteContact {
                 )?;
                 release = true;
             }
+        }
+        // Anchored here, the springs carry nothing: the next corrections
+        // take out the share they held. Once released, they are anchored
+        // again wherever they hold more of what is left than the balance
+        // with them does.
+        if release || (self.released && distance(&free, &sprung) > norm(&sprung)) {
+            self.released = true;
+            self.anchor = displacements.to_vec();
+            self.spring_force.fill(0.0);
+            pressure = unsprung_pressure;
         }
         self.settles += 1;
         let positions = if self.loose.is_empty() {
@@ -1598,7 +1615,7 @@ impl TangentSolver for FiniteContact {
             .collect();
         Ok(Settled {
             residual: free,
-            pending: flipped || overlap || release,
+            pending: flipped || overlap,
             load,
         })
     }
@@ -3112,6 +3129,20 @@ impl RigidCoarse {
 /// x · y.
 fn inner(lhs: &[f64], rhs: &[f64]) -> f64 {
     lhs.iter().zip(rhs).map(|(left, right)| left * right).sum()
+}
+
+/// ‖x‖.
+fn norm(values: &[f64]) -> f64 {
+    inner(values, values).sqrt()
+}
+
+/// ‖x − y‖.
+fn distance(lhs: &[f64], rhs: &[f64]) -> f64 {
+    lhs.iter()
+        .zip(rhs)
+        .map(|(left, right)| (left - right).powi(2))
+        .sum::<f64>()
+        .sqrt()
 }
 
 /// The condensed operator, shared with the preconditioner's coarse level.

@@ -1013,3 +1013,35 @@ fn a_loose_body_turns_by_the_rotation_a_correction_asks_for() {
         "the held block stays"
     );
 }
+
+/// The weak springs that keep a loose body's corrections finite hold
+/// nothing at a solution: the balance a settle reports, which the driver
+/// tests, is the load less the contact's reactions alone. Moved along the
+/// contact with its gap still open, a block keeps its whole load out of
+/// balance, however far its springs are stretched.
+#[test]
+fn the_weak_springs_hold_none_of_the_load_in_the_balance_a_settle_reports() {
+    let (model, dofs, values) = resting(0.05);
+    let mesh = &model.mesh;
+    let supports = Dirichlet::new(mesh.dof_count(), &dofs, &values).expect("supports");
+    let mut contact =
+        FiniteContact::new(mesh, &[pair(&model)], GMRES, multigrid()).expect("a valid pair");
+    let mut slid = vec![0.0; mesh.dof_count()];
+    for node in model.first_upper..model.vertices.len() {
+        slid[3 * node] = 0.1;
+    }
+    let (mut residual, tangent) = residual_at(&mut TotalLagrangian::new(mesh), &slid, &supports);
+    for (force, load) in residual.iter_mut().zip(top_load(&model, 0.5, 0.0)) {
+        *force += load;
+    }
+    let settled = contact
+        .settle(&slid, residual.clone(), &tangent, &supports)
+        .expect("settles");
+    let worst = settled
+        .residual
+        .iter()
+        .zip(&residual)
+        .map(|(reported, force)| (reported - force).abs())
+        .fold(0.0, f64::max);
+    assert!(worst <= 1e-12, "the springs took {worst:e} off the load");
+}

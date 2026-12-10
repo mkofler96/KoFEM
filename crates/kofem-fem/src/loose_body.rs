@@ -125,8 +125,8 @@ impl LooseBody {
     /// The weak spring on each of the body's DOFs for `tangent`, anchored at
     /// the undeformed state: [`STABILISATION`] of its mean diagonal. Its
     /// force is in the balance until the springs are released; under large
-    /// deformation it stays there, anchored again where they are released
-    /// (see the [`crate::finite_contact`] module notes).
+    /// deformation it stays in the one the corrections are solved for,
+    /// anchored again as the [`crate::finite_contact`] module notes say.
     pub(crate) fn stabilisation(&self, tangent: &CsrMatrix) -> f64 {
         let diagonal: f64 = self
             .nodes
