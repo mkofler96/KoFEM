@@ -8,7 +8,7 @@
 // saved, never what it says.
 
 import { beamSurfaces } from "../beamSurface";
-import { beamSectionOfBody } from "../beamBodies";
+import { beamSections } from "../beamBodies";
 import { useModelStore } from "../../store/modelStore";
 import { reportStats } from "../../wasm/fem/kofem_wasm.js";
 import { loadFemModule } from "../femModule";
@@ -32,8 +32,6 @@ import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { resultFieldMessages } from "../../i18n/messages/results";
 import { downloadName } from "../downloadName";
-import type { Material, Property } from "../../store/modelStore";
-import type { BeamSection } from "../../workers/solverTypes";
 
 // The report's numbers from the nodal fields the app draws.
 function stats(
@@ -52,25 +50,6 @@ function stats(
     mesh.thicknesses,
   );
   return { maxDisplacement, maxVonMises, p99VonMises };
-}
-
-// Each Beam body's section as the solve took it: from the materials it was
-// solved with.
-function beamSectionsOf(model: {
-  properties: Property[];
-  materials: Material[];
-}): Map<number, BeamSection> {
-  const sections = new Map<number, BeamSection>();
-  for (const property of model.properties) {
-    if (property.beamBody === undefined) continue;
-    const material = model.materials.find((m) => m.id === property.materialId);
-    if (material === undefined)
-      throw new Error(
-        `report: beam body ${property.id} names material ${property.materialId}, which the solve did not have`,
-      );
-    sections.set(property.id, beamSectionOfBody(property.beamBody, material));
-  }
-  return sections;
 }
 
 export const reportFileName = (modelName: string): string =>
@@ -195,7 +174,7 @@ export async function saveReport(): Promise<void> {
     elements,
     properties: state.properties,
     materials: state.materials,
-    beamSections: beamSectionsOf(solved),
+    beamSections: beamSections(solved.properties, solved.materials),
     bcGroups: state.bcGroups,
     loadGroups: state.loadGroups,
     tieGroups: state.tieGroups,

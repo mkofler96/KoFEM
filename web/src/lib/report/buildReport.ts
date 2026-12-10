@@ -57,8 +57,6 @@ export interface ReportInput {
   elements: Element[];
   properties: Property[];
   materials: Material[];
-  // Each Beam body's section, by property id, as the solve took it from the
-  // body's section face and material (lib/beamBodies).
   beamSections: ReadonlyMap<number, BeamSection>;
   bcGroups: NamedBcGroup[];
   loadGroups: NamedLoadGroup[];
@@ -185,8 +183,6 @@ export interface ReportDocument {
   date: string;
   version: string;
   bodies: BodyRow[];
-  // The stress numbers and safety factors are taken over the solid and shell
-  // elements; a beam's stress lies on its section (lib/resultStatistics).
   solidStressOnly: boolean;
   supports: SupportRow[];
   loads: LoadRow[];

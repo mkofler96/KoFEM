@@ -127,6 +127,7 @@ test("the report lists each beam arm with its section, and says its stress numbe
     })),
   );
 
+  const { elements } = await snapshot(page);
   const { report } = await saveReport(page, browser);
   const fourDigits = (value: number) => String(Number(value.toPrecision(4)));
   for (const { id, area, j } of shown) {
@@ -136,7 +137,13 @@ test("the report lists each beam arm with its section, and says its stress numbe
     await expect(row).toContainText("Beam, 2-node Timoshenko");
     await expect(row).toContainText(`A ${fourDigits(area)} mm²`);
     await expect(row).toContainText(`J ${fourDigits(j)} mm⁴`);
-    await expect(row).toContainText("17");
+    // The bodies table's last column: the body's element count.
+    await expect(row.locator("td").last()).toHaveText(
+      String(
+        elements.filter((e) => e.type === "CBEAM" && e.propertyId === id)
+          .length,
+      ),
+    );
   }
   await expect(report.getByTestId("report-solid-stress-only")).toHaveText(
     "Solid regions only: the beams' stress is in the plot, not in these numbers yet.",

@@ -349,19 +349,31 @@ function solveSection(
   };
 }
 
-export function withBeamSections<P extends Property>(
-  properties: readonly P[],
-  materials: readonly Material[],
-): P[] {
-  return properties.map((property) => {
-    const beam = property.beamBody;
-    if (beam === undefined) return property;
+export function beamSections(
+  properties: readonly Property[],
+  materials: readonly Pick<Material, "id" | "poisson">[],
+): Map<number, BeamSection> {
+  const sections = new Map<number, BeamSection>();
+  for (const property of properties) {
+    if (property.beamBody === undefined) continue;
     const material = materials.find((m) => m.id === property.materialId);
     if (material === undefined)
       throw new Error(
         `beam body ${property.id} names material ${property.materialId}, which the model does not have`,
       );
-    return { ...property, beam: beamSectionOfBody(beam, material) };
+    sections.set(property.id, beamSectionOfBody(property.beamBody, material));
+  }
+  return sections;
+}
+
+export function withBeamSections<P extends Property>(
+  properties: readonly P[],
+  materials: readonly Material[],
+): P[] {
+  const sections = beamSections(properties, materials);
+  return properties.map((property) => {
+    const beam = sections.get(property.id);
+    return beam === undefined ? property : { ...property, beam };
   });
 }
 

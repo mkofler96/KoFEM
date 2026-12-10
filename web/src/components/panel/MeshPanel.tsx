@@ -26,7 +26,7 @@ import { useIntlTag, useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "./Panel.module.css";
 import { beamMessages } from "../../i18n/messages/beams";
-import { beamSectionOfBody } from "../../lib/beamBodies";
+import { beamSections } from "../../lib/beamBodies";
 import { useFemModule } from "../../hooks/useFemModule";
 import { MODEL_UNITS } from "../../lib/modelUnits";
 
@@ -439,23 +439,10 @@ function BeamBodies() {
       }),
     [properties, elements],
   );
-  const sections = useMemo(() => {
-    if (!fem.ready) return null;
-    return new Map(
-      rows.map(({ id }) => {
-        const property = properties.find((p) => p.id === id);
-        const beam = property?.beamBody;
-        if (property === undefined || beam === undefined)
-          throw new Error(`beam body ${id} is not in the model`);
-        const material = materials.find((m) => m.id === property.materialId);
-        if (material === undefined)
-          throw new Error(
-            `beam body ${id} names material ${property.materialId}, which the model does not have`,
-          );
-        return [id, beamSectionOfBody(beam, material)] as const;
-      }),
-    );
-  }, [fem.ready, rows, properties, materials]);
+  const sections = useMemo(
+    () => (fem.ready ? beamSections(properties, materials) : null),
+    [fem.ready, properties, materials],
+  );
   if (rows.length === 0) return null;
   const area = `${MODEL_UNITS.length}²`;
   const moment = `${MODEL_UNITS.length}⁴`;
