@@ -286,6 +286,11 @@ pub enum FemError {
         target: f64,
     },
     #[error(
+        "Newton increment {increment}, iteration {iteration}: no step along the correction \
+         lowers the out-of-balance force, down to steps that differ by rounding alone"
+    )]
+    LineSearchCollapsed { increment: u32, iteration: usize },
+    #[error(
         "Newton increment {increment}, iteration {iteration}: the tangent solve failed: {reason}"
     )]
     TangentSolve {

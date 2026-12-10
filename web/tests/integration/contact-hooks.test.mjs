@@ -47,10 +47,10 @@ const BALANCE = 1e-4;
 // condition closes a touching node's weighted gap, an average over the
 // surface around it, so the gap at the node itself is not exactly zero. A
 // node that slipped through the condition would sit up to a whole gap behind
-// it. The hanging models solve with finite sliding, the contacts paired anew
-// on the displaced surfaces, so the plate's slot edge behind the hook tip,
-// which entered the tip under small sliding (KOF-597), is held like every
-// node.
+// it. The hanging models solve with large deformation, the contacts paired
+// anew on the displaced surfaces, so the plate's slot edge behind the hook
+// tip, which entered the tip under small sliding (KOF-597), is held like
+// every node.
 const PENETRATION_OF_GAP = 0.01;
 
 const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));
@@ -245,7 +245,7 @@ describe("hook interlock", () => {
   test("hanging load: each contact carries its share, and they add up", async () => {
     const solved = await build();
     const { contact } = solved.result;
-    const [floors, front, back] = INTERLOCK_CONTACTS.map(({ name }) =>
+    const [floors, front, back, ...sides] = INTERLOCK_CONTACTS.map(({ name }) =>
       contactSummaryOf(
         solved.contactGroups.findIndex((g) => g.name === name),
         contact,
@@ -262,9 +262,11 @@ describe("hook interlock", () => {
     expect(Math.abs(front.force - back.force) / INTERLOCK_LOAD).toBeLessThan(
       BALANCE,
     );
+    const sideForce = sides.reduce((sum, side) => sum + side.force, 0);
     expect(
-      Math.abs(floors.force + front.force + back.force - contact.force) /
-        contact.force,
+      Math.abs(
+        floors.force + front.force + back.force + sideForce - contact.force,
+      ) / contact.force,
     ).toBeLessThan(1e-12);
   });
 

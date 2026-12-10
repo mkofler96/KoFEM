@@ -68,6 +68,33 @@ pub trait TangentSolver {
         supports: &Dirichlet,
     ) -> Result<Settled, FemError>;
 
+    /// |Φ|², Φ what the correction's linear solve drives to zero, at the
+    /// iterate `displacements` with out-of-balance force `residual` (zero at
+    /// the `supports`) and tangent `tangent`, the constraints' set held as
+    /// the last [`TangentSolver::settle`] left it: the out-of-balance force
+    /// less the reactions of the solver's constraints, and their violation
+    /// on the rows that hold them. The tangent solved with is −∂Φ/∂u, so a
+    /// correction lowers |Φ|² at the rate −2|Φ|² from where it starts: the
+    /// driver's line search measures its trial points with it.
+    ///
+    /// `None` where the solver has no constraints a correction can carry
+    /// the model past, so that its corrections are Newton's steps on a
+    /// smooth system, which the driver takes in full. A monotone measure
+    /// would cut back steps that converge: under a large rotation a full
+    /// step stretches what it turns, and |Φ|² rises by orders of magnitude
+    /// before the next steps take the stretch out; the load increments
+    /// are what keep those steps within reach of the solution.
+    ///
+    /// # Errors
+    /// Constraints that cannot be evaluated at the iterate.
+    fn imbalance(
+        &self,
+        displacements: &[f64],
+        residual: &[f64],
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Option<f64>, FemError>;
+
     /// Set up the solve. `residual` has one entry per DOF; its entries at the
     /// prescribed DOFs carry no meaning.
     ///
@@ -79,6 +106,50 @@ pub trait TangentSolver {
         residual: Vec<f64>,
         prescribed: &Dirichlet,
     ) -> Result<(), FemError>;
+
+    /// |Φ|² where the correction [`TangentSolver::finish`] returned starts,
+    /// measured as [`TangentSolver::imbalance`] measures it but with the
+    /// set the correction ended with, where its solve changed the set the
+    /// settle left: a contact solve closes on the way the nodes its step
+    /// would carry through the other surface. `None` where it kept the set.
+    fn solved_imbalance(&self) -> Option<f64> {
+        None
+    }
+
+    /// Start the solve of a second-order correction
+    /// ([`super::NewtonRun`]'s line search) at the iterate `displacements`
+    /// the last correction leads to in full, with out-of-balance force
+    /// `residual` (zero at the `supports`, all of whose motion is made) and
+    /// tangent `tangent` there: the system that correction was solved with,
+    /// held as it was, solved again for Φ at the iterate, measured as
+    /// [`TangentSolver::imbalance`] measures it. [`TangentSolver::advance`]
+    /// runs it and [`TangentSolver::finish_second_order`] returns it.
+    /// Returns whether it started: a solver that keeps no such system
+    /// starts none, and the driver cuts the correction back instead.
+    ///
+    /// # Errors
+    /// Constraints that cannot be evaluated at the iterate.
+    fn start_second_order(
+        &mut self,
+        _displacements: &[f64],
+        _residual: &[f64],
+        _tangent: &CsrMatrix,
+        _supports: &Dirichlet,
+    ) -> Result<bool, FemError> {
+        Ok(false)
+    }
+
+    /// The second-order correction the started solve found, one entry per
+    /// DOF.
+    ///
+    /// # Errors
+    /// No second-order solve started, or the started one not yet
+    /// converged.
+    fn finish_second_order(&mut self) -> Result<Vec<f64>, FemError> {
+        Err(FemError::NonlinearInput {
+            reason: String::from("no second-order correction has been started"),
+        })
+    }
 
     /// Set up the stability check of a converged increment: a solve with
     /// `tangent` and the load `probe` that breaks down
@@ -175,6 +246,18 @@ impl TangentSolver for DirichletCg {
             pending: false,
             load: 0.0,
         })
+    }
+
+    /// Its only constraints are the supports, which the driver moves to
+    /// their values exactly.
+    fn imbalance(
+        &self,
+        _displacements: &[f64],
+        _residual: &[f64],
+        _tangent: &CsrMatrix,
+        _supports: &Dirichlet,
+    ) -> Result<Option<f64>, FemError> {
+        Ok(None)
     }
 
     fn start(

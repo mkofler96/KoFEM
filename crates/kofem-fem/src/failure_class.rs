@@ -88,7 +88,9 @@ impl FemError {
             | Self::GmresNotConverged { .. }
             | Self::TangentSolve { .. }
             | Self::AxisymmetricNotConverging { .. } => Numerical(NotConverged),
-            Self::NewtonNotConverged { .. } => Numerical(NewtonNotConverged),
+            Self::NewtonNotConverged { .. } | Self::LineSearchCollapsed { .. } => {
+                Numerical(NewtonNotConverged)
+            }
             Self::TangentNotPositiveDefinite { .. } => Numerical(UnstableTangent),
             Self::InvertedElement { .. } => Numerical(InvertedElement),
             Self::StretchBeyondLaw { .. } => Numerical(MaterialLimit),

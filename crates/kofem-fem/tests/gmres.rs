@@ -7,6 +7,10 @@
 //! * A non-symmetric convection–diffusion system is solved to the tolerance
 //!   on the true residual ‖b − A·x‖ / ‖b‖, with and without restarts.
 //! * An exact preconditioner solves in one iteration.
+//! * The iterate is formed from the preconditioned vectors the Arnoldi
+//!   steps used, so a preconditioner whose output differs between
+//!   applications, as rounding amplified by it does, still reaches the
+//!   tolerance on the true residual.
 //! * Stepping the run in small budgets gives the same iterate as one go.
 //! * A system whose solution makes the tolerance unattainable in floating
 //!   point stops once its residual is rounding noise.
@@ -159,6 +163,38 @@ fn an_exact_preconditioner_solves_in_one_iteration() {
     for ((value, load), diagonal) in solution.iter().zip(&rhs).zip(&diagonal) {
         assert!((value - load / diagonal).abs() <= 1e-12 * (load / diagonal).abs());
     }
+}
+
+/// A preconditioner that is not linear in its input, as one whose rounding
+/// it amplifies is not: a unit vector, as every Arnoldi basis vector is,
+/// comes back as it is, any other vector doubled.
+struct UnitOnly;
+
+impl Preconditioning for UnitOnly {
+    fn apply(&mut self, input: &[f64], output: &mut [f64]) -> Result<(), FemError> {
+        let length = input.iter().map(|value| value * value).sum::<f64>().sqrt();
+        let factor = if (length - 1.0).abs() <= 1e-12 {
+            1.0
+        } else {
+            2.0
+        };
+        for (out, value) in output.iter_mut().zip(input) {
+            *out = factor * value;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn a_preconditioner_that_differs_between_applications_still_converges() {
+    let mut matrix = convection_diffusion(12, 10.0);
+    let rhs = load(matrix.rows());
+    let (solution, iterations) = run_to_end(&mut matrix, &mut UnitOnly, &rhs, settings(20), 10_000);
+    let reached = residual_norm(&matrix, &solution, &rhs);
+    assert!(
+        reached <= 1e-10,
+        "true relative residual {reached:e} after {iterations} iterations"
+    );
 }
 
 #[test]

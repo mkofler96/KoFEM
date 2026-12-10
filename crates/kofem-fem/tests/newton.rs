@@ -755,6 +755,17 @@ impl TangentSolver for HalvingFirst {
             .settle(displacements, residual, tangent, supports)
     }
 
+    fn imbalance(
+        &self,
+        displacements: &[f64],
+        residual: &[f64],
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Option<f64>, FemError> {
+        self.inner
+            .imbalance(displacements, residual, tangent, supports)
+    }
+
     fn start(
         &mut self,
         tangent: CsrMatrix,

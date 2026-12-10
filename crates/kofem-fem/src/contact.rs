@@ -347,16 +347,7 @@ impl SlaveNode {
     /// masters are its master nodes and the rest of its slave basis (the
     /// corners of a second-order edge, [`crate::mortar`]).
     fn constraint(&self, active: &ActiveNode) -> Result<NormalConstraint, FemError> {
-        let own = match self.basis.first() {
-            Some(&(node, coefficient)) if node == self.node && coefficient != 0.0 => coefficient,
-            _ => {
-                return Err(contact_error(format!(
-                    "the slave basis of node {} does not start with the node itself (internal \
-                     error)",
-                    self.node
-                )))
-            }
-        };
+        let own = self.own_coefficient()?;
         let mut masters = self.masters.clone();
         let mut weights: Vec<f64> = self.weights.iter().map(|weight| weight / own).collect();
         for &(node, coefficient) in &self.basis[1..] {
@@ -370,6 +361,22 @@ impl SlaveNode {
             weights,
             offset: active.gap / own,
         })
+    }
+
+    /// The node's own coefficient in its slave basis, the first.
+    ///
+    /// # Errors
+    /// [`FemError::Contact`] where the basis does not start with the node.
+    fn own_coefficient(&self) -> Result<f64, FemError> {
+        match self.basis.first() {
+            Some(&(node, coefficient)) if node == self.node && coefficient != 0.0 => {
+                Ok(coefficient)
+            }
+            _ => Err(contact_error(format!(
+                "the slave basis of node {} does not start with the node itself (internal error)",
+                self.node
+            ))),
+        }
     }
 
     /// The change of the node's gap under the nodal field `values` (3 per
@@ -894,6 +901,11 @@ struct ActiveNode {
     /// The gap at zero displacement.
     initial_gap: f64,
     closed: bool,
+    /// Whether the node is closed in the set the last settle left, which the
+    /// next correction is solved with and its line search measures with
+    /// ([`TangentSolver::imbalance`]); a shortened correction closes nodes
+    /// beyond it.
+    held: bool,
     gap: f64,
     pressure: f64,
 }
@@ -1793,13 +1805,25 @@ impl Setup {
     /// residual `wide` (6 per node) less the reactions of the closed nodes
     /// and the ties, back on 3 DOFs per node (see the module notes).
     fn measure(&mut self, displacements: &[f64], wide: &[f64]) -> Result<Vec<f64>, FemError> {
+        let (forces, free) = self.closed_reactions(wide)?;
+        for (active, force) in self.nodes.iter_mut().zip(forces) {
+            let slave = &self.slaves[active.index];
+            active.pressure = force / slave.area;
+            active.gap = active.initial_gap + slave.gap_change(active.normal, displacements);
+        }
+        Ok(free)
+    }
+
+    /// The normal force of every slave condition out of the residual `wide`
+    /// (6 per node), and what it leaves out of balance less the reactions of
+    /// the closed nodes and the ties, on 3 DOFs per node.
+    fn closed_reactions(&self, wide: &[f64]) -> Result<(Vec<f64>, Vec<f64>), FemError> {
         // The force on each node, gathered over the ties.
         let gathered = self.tie_reduction.place(&self.tie_reduction.reduce(wide)?);
         let forces = self.closed_forces(&gathered)?;
         let mut reactions = vec![0.0; wide.len()];
-        for (active, force) in self.nodes.iter_mut().zip(forces) {
+        for (active, &force) in self.nodes.iter().zip(&forces) {
             let slave = &self.slaves[active.index];
-            active.pressure = force / slave.area;
             for axis in 0..3 {
                 let push = force * active.normal[axis];
                 for &(node, coefficient) in &slave.basis {
@@ -1809,7 +1833,6 @@ impl Setup {
                     reactions[DOFS_PER_NODE * master + axis] -= weight * push;
                 }
             }
-            active.gap = active.initial_gap + slave.gap_change(active.normal, displacements);
         }
         let free: Vec<f64> = wide
             .iter()
@@ -1822,7 +1845,7 @@ impl Setup {
                 *value = 0.0;
             }
         }
-        Ok(translations(&self.tie_reduction.place(&reduced)))
+        Ok((forces, translations(&self.tie_reduction.place(&reduced))))
     }
 
     /// The normal force Pᵢ = pᵢ Dᵢᵢ of every slave condition (zero on an open
@@ -2104,14 +2127,12 @@ impl Setup {
     }
 }
 
-impl TangentSolver for ContactCg {
-    /// Measures the pressures of the closed nodes from the residual, takes
-    /// their reactions and the ties' out of it, then updates the active set
-    /// (see the module notes).
-    fn settle(
+impl ContactCg {
+    /// [`TangentSolver::settle`] up to the held set.
+    fn settle_set(
         &mut self,
         displacements: &[f64],
-        residual: Vec<f64>,
+        residual: &[f64],
         tangent: &CsrMatrix,
         supports: &Dirichlet,
     ) -> Result<Settled, FemError> {
@@ -2140,7 +2161,7 @@ impl TangentSolver for ContactCg {
         if !setup.released {
             setup.spring_force = setup.springs_at(displacements, tangent, supports);
         }
-        let balance = setup.balance(&residual);
+        let balance = setup.balance(residual);
         let mut free = setup.measure(displacements, &widen(&balance))?;
         let update = setup.update_active_set(self.cg.relative_tolerance, displacements);
         let load = setup.imposed_load(tangent, supports);
@@ -2171,7 +2192,7 @@ impl TangentSolver for ContactCg {
             // the next corrections take it out.
             setup.released = true;
             setup.spring_force.fill(0.0);
-            free = setup.measure(displacements, &widen(&residual))?;
+            free = setup.measure(displacements, &widen(residual))?;
             let floor = RESULTANT_FLOOR * self.cg.relative_tolerance * setup.load_scale;
             setup.check_held(
                 &free,
@@ -2225,6 +2246,76 @@ impl TangentSolver for ContactCg {
             });
         }
         Ok(settled)
+    }
+}
+
+impl TangentSolver for ContactCg {
+    /// Measures the pressures of the closed nodes from the residual, takes
+    /// their reactions and the ties' out of it, then updates the active set
+    /// (see the module notes).
+    fn settle(
+        &mut self,
+        displacements: &[f64],
+        residual: Vec<f64>,
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Settled, FemError> {
+        let settled = self.settle_set(displacements, &residual, tangent, supports)?;
+        if let Some(setup) = self.setup.as_mut() {
+            for active in &mut setup.nodes {
+                active.held = active.closed;
+            }
+        }
+        Ok(settled)
+    }
+
+    /// The residual less the closed nodes' and the ties' reactions, with
+    /// the closed set the last settle left, and each closed node's gap as
+    /// the motion its constraint prescribes on the node, times the node's
+    /// stiffness (the mean of the tangent's diagonal over its DOFs) to make
+    /// it a force: the correction closes the gap exactly, as it meets the
+    /// supports. The loose bodies' springs are in the balance until
+    /// released, as in the settle.
+    fn imbalance(
+        &self,
+        displacements: &[f64],
+        residual: &[f64],
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Option<f64>, FemError> {
+        let Some(setup) = self.setup.as_ref() else {
+            return Err(FemError::NonlinearInput {
+                reason: String::from("the contact state was not settled before the line search"),
+            });
+        };
+        let balance: Vec<f64> = if setup.released || setup.loose.is_empty() {
+            residual.to_vec()
+        } else {
+            residual
+                .iter()
+                .zip(setup.springs_at(displacements, tangent, supports))
+                .map(|(force, spring)| force - spring)
+                .collect()
+        };
+        let (_, free) = setup.closed_reactions(&widen(&balance))?;
+        let unbalanced: f64 = free
+            .iter()
+            .enumerate()
+            .filter(|(dof, _)| supports.value(*dof).is_none())
+            .map(|(_, value)| value * value)
+            .sum();
+        let mut open_gaps = 0.0;
+        for active in setup.nodes.iter().filter(|active| active.held) {
+            let slave = &setup.slaves[active.index];
+            let gap = active.initial_gap + slave.gap_change(active.normal, displacements);
+            let own = slave.own_coefficient()?;
+            let stiffness = (0..3)
+                .map(|axis| tangent.diagonal(3 * slave.node + axis).abs())
+                .sum::<f64>()
+                / 3.0;
+            open_gaps += (stiffness * gap / own).powi(2);
+        }
+        Ok(Some(unbalanced + open_gaps))
     }
 
     fn start(
@@ -2386,6 +2477,7 @@ fn active_nodes(
             normal,
             initial_gap,
             closed: initial_gap <= 0.0,
+            held: initial_gap <= 0.0,
             gap: initial_gap,
             pressure: 0.0,
         });

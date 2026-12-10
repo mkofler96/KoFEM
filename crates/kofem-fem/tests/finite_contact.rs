@@ -14,11 +14,18 @@
 //!   uniform contact pressure (Cauchy, on the deformed area) exactly.
 //! * A block slid across another while pressed into it converges
 //!   quadratically once the active set has settled.
+//! * A block lowered tilted onto another comes to rest in as many
+//!   iterations on a finer mesh: each correction closes on the way every
+//!   node its step would carry through the other surface.
 //! * A deep overlap left by a correction that moved a body across its gap
 //!   is pushed apart, also where the two blocks' outer edges lie flush.
 //! * A body only contact holds is pressed on across a gap without drifting
 //!   (weak springs, as under small deformation), and a load along the
 //!   contact that nothing holds is refused with its motion.
+//! * The line search measures |Φ|² of the condensed equations with the set
+//!   the settle left, and with the set a correction ended with where it
+//!   closed nodes on the way: the correction is Newton's step for that set,
+//!   lowering it at the rate −2·|Φ|².
 //! * Surfaces of hexahedra are refused.
 //! * The state names the pair each node's condition belongs to.
 
@@ -44,11 +51,14 @@ use kofem_fem::contact::{ContactPair, ContactState, UnheldMotion};
 use kofem_fem::finite_contact::FiniteContact;
 use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::TotalLagrangian;
-use kofem_fem::nonlinear::{NewtonRun, NewtonSettings, NewtonStatus, NonlinearProblem};
-use kofem_fem::{
-    AmgSettings, CsrMatrix, FemError, MaterialLaw, MortarFace, PreconditionerChoice, TetMesh,
+use kofem_fem::nonlinear::{
+    NewtonRun, NewtonSettings, NewtonStatus, NonlinearProblem, TangentSolver,
 };
-use stacked::{stacked, symmetry_supports, Block, Shape, Stacked};
+use kofem_fem::{
+    AmgSettings, CsrMatrix, FemError, Isotropic, MaterialLaw, MortarFace, PreconditionerChoice,
+    TetMesh,
+};
+use stacked::{stacked, symmetry_supports, Block, Shape, Stacked, POISSON};
 
 const GMRES: GmresSettings = GmresSettings {
     relative_tolerance: 1e-12,
@@ -601,6 +611,87 @@ fn a_load_along_the_contact_that_nothing_holds_is_refused() {
     );
 }
 
+/// `model` with its upper block's bottom tilted: each upper node raised by
+/// `slope` times its x, so the gap grows from `x = 0` to `x = 1`.
+fn tilted(mut model: Stacked, slope: f64) -> Stacked {
+    let first = model.first_upper;
+    for point in &mut model.vertices[first..] {
+        point[2] += slope * point[0];
+    }
+    let flat: Vec<f64> = model.vertices.iter().flatten().copied().collect();
+    let tets: Vec<u32> = model.mesh.tets().iter().flatten().copied().collect();
+    let material: Vec<u32> = model
+        .mesh
+        .tets()
+        .iter()
+        .map(|tet| u32::from(tet[0] as usize >= first))
+        .collect();
+    model.mesh = TetMesh::new(
+        &flat,
+        &tets,
+        &material,
+        vec![
+            Isotropic::new(0, YOUNG, POISSON).expect("valid material"),
+            Isotropic::new(1, YOUNG, POISSON).expect("valid material"),
+        ],
+    )
+    .expect("a valid tilted mesh");
+    model
+        .mesh
+        .set_material_laws(&[MaterialLaw::NeoHookean, MaterialLaw::NeoHookean])
+        .expect("two materials");
+    for face in model
+        .upper_bottom
+        .iter_mut()
+        .chain(model.upper_top.iter_mut())
+    {
+        face.points = face
+            .nodes
+            .iter()
+            .map(|&node| model.vertices[node])
+            .collect();
+    }
+    model
+}
+
+/// Newton iterations for the tilted upper block of `upper_cells` to come
+/// to rest under the pressing traction.
+fn tilted_block_iterations(upper_cells: [usize; 3]) -> usize {
+    let model = tilted(blocks([2, 2, 2], upper_cells, 0.02), 0.05);
+    // Held across on the symmetry planes, so the tilted surface's normals
+    // do not push it aside: it comes down, and closes by deforming.
+    let (dofs, values) = symmetry_supports(&model.vertices);
+    let forces = top_load(&model, 0.0, -2.0);
+    let outcome = run_loaded(&model.mesh, &[pair(&model)], (&dofs, &values), &forces, 1)
+        .expect("comes to rest");
+    assert!(
+        outcome.state.closed.iter().all(|&closed| closed),
+        "the whole bottom closed"
+    );
+    let iterations = outcome.history[0].len();
+    println!(
+        "{upper_cells:?}: {iterations} iterations, {:?}",
+        outcome.history[0]
+    );
+    iterations
+}
+
+/// A block lowered tilted onto another closes its contact from one edge to
+/// the other, and comes to rest in as many Newton iterations on a mesh with
+/// twice the nodes along that way: each correction solves the linearised
+/// contact to its own active set, closing on the way every node its step
+/// would carry through the other surface, rather than stopping at the first
+/// and leaving the next to the next iteration.
+#[test]
+fn a_tilted_block_comes_to_rest_in_iterations_independent_of_its_mesh() {
+    let coarse = tilted_block_iterations([4, 4, 2]);
+    let fine = tilted_block_iterations([8, 8, 2]);
+    assert!(
+        fine <= coarse + 1,
+        "{fine} iterations on the fine mesh, {coarse} on the coarse"
+    );
+}
+
 /// The first correction of an increment moves a body across its gap without
 /// contact, so it can leave a deep overlap (here a fifth of the upper
 /// block's height) — and the coincident outer edges of the two blocks make
@@ -646,4 +737,99 @@ fn a_deep_overlap_left_by_the_first_correction_is_pushed_apart() {
         spread / mean
     );
     assert!(spread <= 1e-8 * mean, "pressures {:?}", state.pressure);
+}
+
+/// |Φ|² of the condensed equations at `displacements`, the nodes `closed`
+/// closed.
+fn condensed_imbalance(
+    contact: &mut FiniteContact,
+    mesh: &TetMesh,
+    displacements: &[f64],
+    supports: &Dirichlet,
+    closed: &BTreeSet<usize>,
+) -> f64 {
+    let (residual, tangent) = residual_at(&mut TotalLagrangian::new(mesh), displacements, supports);
+    let (phi, _) = contact
+        .condensed_system(displacements, &residual, &tangent, supports, closed)
+        .expect("valid integrals");
+    phi.iter().map(|value| value * value).sum()
+}
+
+#[test]
+fn the_line_search_measures_the_condensed_equations_with_the_set_solved_with() {
+    // Of the slid state's twelve covered nodes, about half overlap.
+    let model = blocks([2, 2, 2], [3, 3, 1], 0.0125);
+    let mesh = &model.mesh;
+    let (dofs, values) = patch_supports(&model, 0.05);
+    let supports = Dirichlet::new(mesh.dof_count(), &dofs, &values).expect("supports");
+    let mut contact =
+        FiniteContact::new(mesh, &[pair(&model)], GMRES, multigrid()).expect("a valid pair");
+    let mut problem = TotalLagrangian::new(mesh);
+    let start = sliding_state(&model);
+    let (residual, tangent) = residual_at(&mut problem, &start, &supports);
+    contact
+        .settle(&start, residual.clone(), &tangent, &supports)
+        .expect("settles");
+    let closed_at = |contact: &FiniteContact| -> BTreeSet<usize> {
+        let state = contact.state().expect("settled");
+        state
+            .nodes
+            .iter()
+            .zip(&state.closed)
+            .filter(|(_, &closed)| closed)
+            .map(|(&node, _)| node)
+            .collect()
+    };
+    let settled = closed_at(&contact);
+    let measured = contact
+        .imbalance(&start, &residual, &tangent, &supports)
+        .expect("measures")
+        .expect("a contact solve searches its corrections");
+    let condensed = condensed_imbalance(&mut contact, mesh, &start, &supports, &settled);
+    assert!(
+        (measured - condensed).abs() <= 1e-12 * condensed,
+        "measured {measured}, condensed {condensed}"
+    );
+
+    let prescribed = supports.with_values(|dof, value| value - start[dof]);
+    contact
+        .start(tangent, residual.clone(), &prescribed)
+        .expect("starts");
+    while !contact.advance(usize::MAX).expect("solves").ready {}
+    let (correction, _) = contact.finish().expect("finishes");
+    let solved = closed_at(&contact);
+    assert!(
+        solved.is_superset(&settled) && solved.len() > settled.len(),
+        "the correction closed no node on the way: {} of {} closed",
+        solved.len(),
+        settled.len()
+    );
+    let from = contact
+        .solved_imbalance()
+        .expect("a correction that closed nodes measures with them");
+    let condensed = condensed_imbalance(&mut contact, mesh, &start, &supports, &solved);
+    assert!(
+        (from - condensed).abs() <= 1e-12 * condensed,
+        "measured {from}, condensed with the set solved with {condensed}"
+    );
+
+    let step = 1e-7;
+    let moved: Vec<f64> = start
+        .iter()
+        .zip(&correction)
+        .map(|(from, delta)| from + step * delta)
+        .collect();
+    let moved_supports = supports.with_values(|dof, _| moved[dof]);
+    let after = condensed_imbalance(&mut contact, mesh, &moved, &moved_supports, &solved);
+    let slope = (after - from) / step;
+    let expected = -2.0 * from;
+    println!(
+        "closed {} then {} of the slave nodes: slope {slope:.6e}, expected {expected:.6e}",
+        settled.len(),
+        solved.len()
+    );
+    assert!(
+        (slope - expected).abs() <= 1e-4 * expected.abs(),
+        "slope {slope}, expected {expected}"
+    );
 }

@@ -10,10 +10,15 @@
 //! the basis at every step. With the preconditioner on the right, that norm
 //! is the true residual ‖b − A·x‖ of the unpreconditioned system, so the
 //! tolerance means the same whatever M is. After m steps the iterate
-//! x ← x + M⁻¹·(V·y) is formed, its residual taken anew and the basis
-//! restarted from it; that keeps the memory at m + 1 vectors. The iterate is
-//! formed with one more application of M⁻¹ rather than by storing M⁻¹·vⱼ,
-//! which would double the memory.
+//! x ← x + Z·y is formed from zⱼ = M⁻¹·vⱼ as the Arnoldi steps took them, its
+//! residual taken anew and the basis restarted from it. Storing the zⱼ
+//! doubles the memory to 2m + 1 vectors, but keeps A·Z = V·H, which the
+//! residual norm rests on, exact for the computed zⱼ: one more application
+//! M⁻¹·(V·y) would not be Z·y where M⁻¹ amplifies rounding, as the coarse
+//! level of large-deformation contact does along a rigid motion only weak
+//! springs hold, and each restart would lose what its cycle gained. It is
+//! the flexible variant of the method, which tolerates a preconditioner
+//! that is not the same linear map at every application.
 //!
 //! The run also stops, converged, once the true residual is rounding noise:
 //! every component |rᵢ| within γᵢ·(|b| + |A|·|x|)ᵢ, the bound on the
@@ -31,7 +36,8 @@
 //!
 //! References: Y. Saad, *Iterative Methods for Sparse Linear Systems*, 2nd
 //! ed., SIAM 2003, Algorithm 6.11 (GMRES with Givens rotations, §6.5.3) and
-//! Algorithm 9.5 (right-preconditioned GMRES, §9.3.2); openly at
+//! Algorithm 9.5 (right-preconditioned GMRES, §9.3.2) and Algorithm 9.6
+//! (flexible GMRES, §9.4.1); openly at
 //! <https://www-users.cse.umn.edu/~saad/IterMethBook_2ndEd.pdf>. R. Barrett
 //! et al., *Templates for the Solution of Linear Systems*, SIAM 1994, §4.2
 //! (stopping on the componentwise backward error, after W. Oettli and
@@ -120,6 +126,8 @@ pub enum GmresStatus {
 struct Cycle {
     /// Orthonormal basis vectors v₁ … vⱼ₊₁.
     basis: Vec<Vec<f64>>,
+    /// zᵢ = M⁻¹·vᵢ for each step taken, as the Arnoldi steps used them.
+    preconditioned: Vec<Vec<f64>>,
     /// Columns of the Hessenberg matrix, each already rotated to upper
     /// triangular form: column j has j + 1 entries.
     columns: Vec<Vec<f64>>,
@@ -228,6 +236,7 @@ impl GmresRun {
             let step = self.cycle.columns.len();
             preconditioner.apply(&self.cycle.basis[step], &mut direction)?;
             operator.apply(&direction, &mut product);
+            self.cycle.preconditioned.push(direction.clone());
             let estimate = self.cycle.extend(&mut product);
             self.iterations += 1;
             self.relative_residual = estimate / self.rhs_norm;
@@ -241,7 +250,7 @@ impl GmresRun {
                 || self.relative_residual <= tolerance
                 || self.cycle.columns.len() == self.settings.restart;
             if cycle_done {
-                self.close_cycle(operator, preconditioner, rhs)?;
+                self.close_cycle(operator, rhs)?;
             }
         }
         Ok(if self.converged {
@@ -256,13 +265,10 @@ impl GmresRun {
     fn close_cycle(
         &mut self,
         operator: &mut dyn LinearOperator,
-        preconditioner: &mut dyn Preconditioning,
         rhs: &[f64],
     ) -> Result<(), FemError> {
         let size = self.solution.len();
-        let combined = self.cycle.combination()?;
-        let mut correction = vec![0.0; size];
-        preconditioner.apply(&combined, &mut correction)?;
+        let correction = self.cycle.combination()?;
         for (value, delta) in self.solution.iter_mut().zip(&correction) {
             *value += delta;
         }
@@ -338,6 +344,7 @@ impl Cycle {
     fn empty() -> Self {
         Self {
             basis: Vec::new(),
+            preconditioned: Vec::new(),
             columns: Vec::new(),
             rotations: Vec::new(),
             rotated_rhs: Vec::new(),
@@ -353,6 +360,7 @@ impl Cycle {
         basis.push(residual);
         Self {
             basis,
+            preconditioned: Vec::with_capacity(restart),
             columns: Vec::with_capacity(restart),
             rotations: Vec::with_capacity(restart),
             rotated_rhs: vec![residual_norm],
@@ -403,7 +411,7 @@ impl Cycle {
         self.rotated_rhs[step + 1].abs()
     }
 
-    /// V·y with y solving the rotated (upper triangular) least-squares
+    /// Z·y with y solving the rotated (upper triangular) least-squares
     /// system.
     fn combination(&self) -> Result<Vec<f64>, FemError> {
         let steps = self.columns.len();
@@ -423,7 +431,7 @@ impl Cycle {
         }
         let size = self.basis[0].len();
         let mut combined = vec![0.0; size];
-        for (vector, coefficient) in self.basis.iter().zip(&coefficients) {
+        for (vector, coefficient) in self.preconditioned.iter().zip(&coefficients) {
             for (value, basis_value) in combined.iter_mut().zip(vector) {
                 *value += coefficient * basis_value;
             }
