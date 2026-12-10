@@ -589,6 +589,31 @@ fn a_body_only_contact_holds_is_pressed_on_across_a_gap() {
     assert!(slide <= 0.01, "slid {slide:e}");
 }
 
+/// Loaded across a gap of three contact edges, a body only contact holds
+/// is carried to the other in one motion and comes to rest on it: a rigid
+/// motion leaves its out-of-balance force as it was, so no correction of
+/// Newton's lowers it, and the body is moved along it to where it first
+/// meets the other surface (KOF-597).
+#[test]
+fn a_body_only_contact_holds_is_carried_across_a_wide_gap_onto_the_other() {
+    let traction = -2.0;
+    let (model, dofs, values) = resting(1.0);
+    let forces = top_load(&model, 0.0, traction);
+    let outcome =
+        run_loaded(&model.mesh, &[pair(&model)], (&dofs, &values), &forces, 1).expect("converges");
+    let state = &outcome.state;
+    assert!(
+        state.closed.iter().all(|&closed| closed),
+        "every node closed"
+    );
+    assert!(
+        (state.force() + traction).abs() <= 1e-8 * traction.abs(),
+        "contact force {} carries the load {}",
+        state.force(),
+        -traction
+    );
+}
+
 /// A load along the contact that nothing holds is refused, and named: the
 /// block slides off the other, each correction carrying it along the load
 /// by no more than a contact edge, and once the increment's iterations are
@@ -771,12 +796,13 @@ fn a_tilted_block_comes_to_rest_in_iterations_independent_of_its_mesh() {
     );
 }
 
-/// A tilted block pressed near its high end lands on its low edge first and
-/// pivots down onto the rest, which lifts the low edge off again: within one
-/// correction, the solve closes the nodes its step carries through the
-/// other surface and then opens the closed nodes its solution leaves
-/// pulling, so its contact settles in the two corrections the closing alone
-/// takes, on either mesh.
+/// A tilted block pressed near its high end is carried across its gap onto
+/// its low edge and pivots down onto the rest, which lifts the low edge off
+/// again: within one correction, the solve closes the nodes its step
+/// carries through the other surface and then opens the closed nodes its
+/// solution leaves pulling, so after the iteration that carries it its
+/// contact settles in the two corrections the closing alone takes, on
+/// either mesh.
 #[test]
 fn a_block_pivoting_off_the_edge_it_landed_on_settles_in_two_corrections() {
     for cells in [[3, 3, 2], [6, 6, 2]] {
@@ -792,6 +818,7 @@ fn a_block_pivoting_off_the_edge_it_landed_on_settles_in_two_corrections() {
         );
         let changes = outcome.history[0]
             .iter()
+            .skip(1)
             .filter(|&&(_, changed)| changed)
             .count();
         assert!(

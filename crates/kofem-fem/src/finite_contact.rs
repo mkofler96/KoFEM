@@ -72,7 +72,7 @@
 //! keep the first corrections finite, carry the body across its gap, and
 //! are released once a correction has been applied, after which a body
 //! whose out-of-balance resultant does not fall, under an unchanged active
-//! set, is refused. Four things differ under large deformation. Released,
+//! set, is refused. Several things differ under large deformation. Released,
 //! the springs stay in the balance the corrections are solved for,
 //! anchored at the iterate they are released at (once in each increment):
 //! they stay in the operator, which needs them along the motions the
@@ -106,7 +106,13 @@
 //! `TwoLevel`). And a body nothing holds slides off before its active set
 //! settles: a correction that would carry a loose body further than its
 //! own size is refused before it is applied, since the springs move a held
-//! body by no more than what they carry, far below that. A correction turns
+//! body by no more than what they carry, far below that. A body its load
+//! drives along a motion no closed node or support holds is carried along
+//! it rigidly, as an iteration of its own, to where a node first meets the
+//! surface it faces ([`FiniteContact::travel_to_contact`]): a rigid motion
+//! leaves the out-of-balance force as it is, so no correction lowers it,
+//! and the line search would cut the springs' flight back to nothing. A
+//! correction turns
 //! a loose body by its least-squares rotation exactly, not along the
 //! rotation's tangent, which would stretch the body by the square of the
 //! angle and carry that stress into the next tangent
@@ -141,9 +147,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::amg::Preconditioner;
 use crate::cg::{PcgRun, PcgStatus, StoppingRule};
 use crate::constraints::Dirichlet;
-use crate::contact::{
-    handover, ContactPair, ContactState, UnheldMotion, KEPT_WEIGHT, SAME_SURFACE,
-};
+use crate::contact::{handover, ContactPair, ContactState, KEPT_WEIGHT, SAME_SURFACE};
 use crate::count::{count_as_f64, index_as_u32};
 use crate::coupled_static::{
     constrained_reduction, prepare_constrained_static, CoupledReduction, NormalConstraint,
@@ -288,6 +292,19 @@ impl Contacting {
         self.weighted_gap.value / self.diagonal.value
     }
 
+    /// The change of [`Contacting::gap`] under the displacement `values`,
+    /// to first order.
+    fn gap_change(&self, values: &[f64]) -> f64 {
+        let along = |value: &Linear| {
+            value
+                .gradient
+                .iter()
+                .map(|&(dof, derivative)| derivative * values[dof])
+                .sum::<f64>()
+        };
+        (along(&self.weighted_gap) - self.gap() * along(&self.diagonal)) / self.diagonal.value
+    }
+
     fn normal_value(&self) -> [f64; 3] {
         self.normal.each_ref().map(|component| component.value)
     }
@@ -425,9 +442,13 @@ pub struct FiniteContact {
     /// release, then the iterate they were last anchored at (empty for the
     /// undeformed state).
     anchor: Vec<f64>,
-    /// The loose body the last settle found a part of the out-of-balance
-    /// force on that nothing holds, with the motion it drives.
-    unheld: Option<(usize, UnheldMotion)>,
+    /// The index of the loose body the last settle found a part of the
+    /// out-of-balance force on that nothing holds, with that part.
+    unheld: Option<(usize, [f64; 6])>,
+    /// The motion the last settle asks the driver to take before the next
+    /// correction, carrying the unheld body to what it meets first, with
+    /// the conditions that meet there ([`FiniteContact::travel_to_contact`]).
+    travel: Option<(Vec<f64>, Vec<ConditionKey>)>,
     /// Whether the springs have been released in this increment.
     released: bool,
     /// Settles in a row whose active set the correction before left as it
@@ -447,6 +468,10 @@ pub struct FiniteContact {
     /// Whether the last correction closed nodes on its way
     /// ([`Self::block`]).
     closed_on_way: bool,
+    /// The conditions travels have closed ([`TangentSolver::travel`])
+    /// since the last correction was started: none has been solved with
+    /// them yet.
+    landed: BTreeSet<ConditionKey>,
     /// The nodes the solves of the correction under way have opened, each
     /// at most once ([`FiniteContact::pulling`]).
     opened_on_way: BTreeSet<ConditionKey>,
@@ -555,6 +580,7 @@ impl FiniteContact {
             spring_force: Vec::new(),
             anchor: Vec::new(),
             unheld: None,
+            travel: None,
             released: false,
             steady: 0,
             load_scale: 0.0,
@@ -562,6 +588,7 @@ impl FiniteContact {
             checked: false,
             reach: 0.0,
             closed_on_way: false,
+            landed: BTreeSet::new(),
             opened_on_way: BTreeSet::new(),
             solved_imbalance: None,
             held: BTreeSet::new(),
@@ -1408,19 +1435,8 @@ impl FiniteContact {
             .iter()
             .filter(|node| !self.is_closed(node.key()))
             .filter_map(|node| {
-                let gap = node.gap();
-                let change = |values: &[f64]| {
-                    let along = |value: &Linear| {
-                        value
-                            .gradient
-                            .iter()
-                            .map(|&(dof, derivative)| derivative * values[dof])
-                            .sum::<f64>()
-                    };
-                    (along(&node.weighted_gap) - gap * along(&node.diagonal)) / node.diagonal.value
-                };
-                let reached = gap + change(taken);
-                let toward = change(solved) - change(taken);
+                let reached = node.gap() + node.gap_change(taken);
+                let toward = node.gap_change(solved) - node.gap_change(taken);
                 (toward < 0.0 && reached + toward < -gap_tolerance).then_some((
                     node.key(),
                     reached,
@@ -1681,8 +1697,12 @@ impl FiniteContact {
                     overlap |= gap < -gap_tolerance;
                 }
                 Some(status) => {
+                    // A node a travel closed holds nothing yet: the
+                    // residual at it is not its pressure until a correction
+                    // has been solved with it closed, which opens it where
+                    // it pulls ([`FiniteContact::pulling`]).
                     let flip = if status.closed {
-                        pressure < -pressure_tolerance
+                        !self.landed.contains(&node.key()) && pressure < -pressure_tolerance
                     } else {
                         gap < -gap_tolerance
                     };
@@ -1723,8 +1743,66 @@ impl FiniteContact {
             .sum::<f64>()
             .sqrt()
     }
-    /// The loose bodies' share of a settle: the first rigid motion nothing
-    /// holds, and at a steady iterate whether each body is held
+    /// The motion that carries loose body `index` along the rigid motion
+    /// the part `unheld` of its out-of-balance resultant that nothing holds
+    /// drives, to where an open node of `nodes` first meets the other
+    /// surface, its gap followed to first order as a correction's is
+    /// ([`FiniteContact::block`]), with the conditions that meet there;
+    /// `None` where no open node lies ahead.
+    ///
+    /// A rigid motion leaves the body's internal force as it is, so along a
+    /// motion nothing holds no correction lowers the out-of-balance force:
+    /// Newton's step there is the weak springs' flight, which the line
+    /// search cuts back as it lowers nothing, and the body would cross the
+    /// gap an edge a correction at best. Along the motion the potential of
+    /// its load falls (the steepest descent of the body's rigid motions,
+    /// the resultant taken as force and moment over the body's size), and
+    /// the body is carried until a node meets the surface it faces.
+    fn travel_to_contact(
+        &self,
+        index: usize,
+        unheld: [f64; 6],
+        nodes: &[Contacting],
+        positions: &[[f64; 3]],
+        supports: &Dirichlet,
+    ) -> Option<(Vec<f64>, Vec<ConditionKey>)> {
+        let body = &self.loose[index];
+        let length = norm(&unheld);
+        let twist = unheld.map(|value| value / length);
+        let field = body.motion_field(twist, positions, supports, self.mesh.dof_count());
+        // The twist is of unit length, so a gap's rate is a fraction of its
+        // motion: one below the solve's tolerance is round-off.
+        let ahead: Vec<(ConditionKey, f64, f64)> = nodes
+            .iter()
+            .filter(|node| !self.is_closed(node.key()))
+            .filter_map(|node| {
+                let rate = node.gap_change(&field);
+                (rate < -self.gmres.relative_tolerance).then(|| (node.key(), node.gap(), rate))
+            })
+            .collect();
+        let distance = ahead
+            .iter()
+            .map(|&(_, gap, rate)| gap.max(0.0) / -rate)
+            .fold(f64::INFINITY, f64::min);
+        if !distance.is_finite() {
+            return None;
+        }
+        let tolerance = self.gmres.relative_tolerance * (self.reach + distance);
+        let meeting = ahead
+            .iter()
+            .filter(|&&(_, gap, rate)| gap + distance * rate <= tolerance)
+            .map(|&(key, _, _)| key)
+            .collect();
+        Some((
+            field.iter().map(|value| distance * value).collect(),
+            meeting,
+        ))
+    }
+
+    /// The loose bodies' share of a settle: the first body a part of the
+    /// out-of-balance force drives in a motion nothing holds, carried to
+    /// what it meets first ([`FiniteContact::travel_to_contact`]), and
+    /// otherwise, at a steady iterate, whether each body is held
     /// ([`FiniteContact::check_held`]). True where the springs are to be
     /// released: the first steady check after a correction.
     fn settle_loose(
@@ -1744,6 +1822,16 @@ impl FiniteContact {
             (tangent, displacements),
             RESULTANT_FLOOR * self.gmres.relative_tolerance * self.load_scale,
         );
+        self.travel = self.unheld.and_then(|(index, unheld)| {
+            self.travel_to_contact(index, unheld, nodes, &positions, supports)
+        });
+        if self.travel.is_some() {
+            // On its way to what will hold it, the body is not checked.
+            for body in &mut self.loose {
+                body.resultant = None;
+            }
+            return Ok(false);
+        }
         if self.steady == 0 {
             for body in &mut self.loose {
                 body.resultant = None;
@@ -1779,6 +1867,7 @@ impl TangentSolver for FiniteContact {
             });
         }
         self.last = None;
+        self.travel = None;
         if self.settles == 0 {
             self.loose = self.find_loose(supports)?;
         }
@@ -1950,6 +2039,7 @@ impl TangentSolver for FiniteContact {
         let balance = self.balance(&residual);
         let taken = vec![0.0; balance.len()];
         self.opened_on_way.clear();
+        self.landed.clear();
         let correction =
             self.correction_solve(&tangent, balance, prescribed.clone(), (taken, 0))?;
         self.last = None;
@@ -1960,8 +2050,40 @@ impl TangentSolver for FiniteContact {
     /// still driving at the last settle: an increment that has not
     /// converged with it is one the contact does not hold.
     fn unconverged(&self) -> Option<FemError> {
-        self.unheld
-            .map(|(node, motion)| FemError::ContactUnheld { node, motion })
+        self.unheld.map(|(index, unheld)| FemError::ContactUnheld {
+            node: self.loose[index].nodes[0],
+            motion: LooseBody::motion(unheld),
+        })
+    }
+
+    /// The motion the last settle found carries a loose body to what it
+    /// meets first ([`FiniteContact::travel_to_contact`]), where the part
+    /// of its resultant that nothing holds is more than `floor`; the nodes
+    /// that meet there are closed, and the springs' anchor moves with the
+    /// body.
+    fn travel(&mut self, floor: f64) -> Option<Vec<f64>> {
+        let (_, unheld) = self.unheld?;
+        if norm(&unheld) <= floor {
+            return None;
+        }
+        let (motion, meeting) = self.travel.take()?;
+        // The springs hold the body near where it was, not against the
+        // motion that carries it: they move with it.
+        if self.anchor.is_empty() {
+            self.anchor.clone_from(&motion);
+        } else {
+            for (anchor, delta) in self.anchor.iter_mut().zip(&motion) {
+                *anchor += delta;
+            }
+        }
+        for key in meeting {
+            if let Some(status) = self.status.get_mut(&key) {
+                status.closed = true;
+                self.landed.insert(key);
+                self.closed_on_way = true;
+            }
+        }
+        Some(motion)
     }
 
     /// Refuses a loose body the condensed operator leaves unstable

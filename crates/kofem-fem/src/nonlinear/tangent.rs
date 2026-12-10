@@ -204,6 +204,18 @@ pub trait TangentSolver {
         None
     }
 
+    /// A motion the driver is to take from the settled iterate in place of
+    /// the next correction, whole and without a line search, as an
+    /// iteration of its own: one along which the out-of-balance force does
+    /// not change, so that no correction lowers it, such as a body carried
+    /// across a gap to what will hold it. Only where what drives it is more
+    /// than `floor`, the out-of-balance force the driver takes as
+    /// converged. `None`, the default, for none.
+    fn travel(&mut self, floor: f64) -> Option<Vec<f64>> {
+        let _ = floor;
+        None
+    }
+
     /// The fraction of the solved correction the last [`TangentSolver::finish`]
     /// returned: below one where the solver shortened it, as a contact solve
     /// does at the first node it would carry through the other surface. The

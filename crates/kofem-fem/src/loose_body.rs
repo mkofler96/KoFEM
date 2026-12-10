@@ -503,7 +503,7 @@ impl LooseBody {
     /// The displacement field (3 per node, `count` in all) of the rigid
     /// motion `twist` (velocity, angular velocity × size) of the body at
     /// `points`, zero on the supported DOFs.
-    fn motion_field(
+    pub(crate) fn motion_field(
         &self,
         twist: [f64; 6],
         points: &[[f64; 3]],
@@ -1004,9 +1004,9 @@ pub(crate) fn unheld_resultant(
     unheld_part(body.resultant_of(free, points), &held)
 }
 
-/// The first of `bodies` whose part of the out-of-balance force under
-/// `free` that nothing holds ([`unheld_resultant`]) is more than round-off
-/// (as in [`check_held`]), with the motion it drives.
+/// The index of the first of `bodies` whose part of the out-of-balance
+/// force under `free` that nothing holds ([`unheld_resultant`]) is more
+/// than round-off (as in [`check_held`]), with that part.
 pub(crate) fn first_unheld(
     bodies: &[LooseBody],
     free: &[f64],
@@ -1014,11 +1014,11 @@ pub(crate) fn first_unheld(
     held_by: (&[HeldCondition], &Dirichlet),
     (tangent, displacements): (&CsrMatrix, &[f64]),
     floor: f64,
-) -> Option<(usize, UnheldMotion)> {
-    bodies.iter().find_map(|body| {
+) -> Option<(usize, [f64; 6])> {
+    bodies.iter().enumerate().find_map(|(index, body)| {
         let unheld = unheld_resultant(body, free, points, held_by);
         let floor = floor.max(RESULTANT_FLOOR * body.round_off(tangent, displacements));
-        (norm(&unheld) > floor).then(|| (body.nodes[0], LooseBody::motion(unheld)))
+        (norm(&unheld) > floor).then_some((index, unheld))
     })
 }
 

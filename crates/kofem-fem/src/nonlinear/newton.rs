@@ -17,7 +17,10 @@
 //! constraint set last changed, so that one step may raise it while far
 //! below where that average started.
 //! Any other solver's corrections are applied in full
-//! ([`TangentSolver::imbalance`]).
+//! ([`TangentSolver::imbalance`]). Along a motion the out-of-balance force
+//! does not change with, which no correction lowers, the solver can ask for
+//! that motion instead, taken whole as an iteration of its own
+//! ([`TangentSolver::travel`]).
 //!
 //! A problem whose tangent varies with the displacement can lose stability
 //! ([`NonlinearProblem::tangent_varies`]). Its converged increments are
@@ -457,19 +460,9 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                         self.begin_increment()?;
                         continue;
                     }
-                    if self.iteration == self.settings.max_iterations {
-                        if let Some(reason) = self.solver.unconverged() {
-                            return Err(reason);
-                        }
-                        return Err(FemError::NewtonNotConverged {
-                            increment: self.increment,
-                            increments: self.settings.increments,
-                            iterations: self.iteration,
-                            relative_residual: self.relative_residual,
-                            target: self.settings.tolerance,
-                        });
+                    if self.begin_iteration()? {
+                        return Ok(self.iterated());
                     }
-                    self.start_correction()?;
                 }
                 Phase::Checking { cg_iterations } => {
                     let progress = self
@@ -710,6 +703,21 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             values.map(|value| value * value).sum::<f64>().sqrt()
         };
         let residual = norm(&mut self.free_residual.iter().copied());
+        let scale = self.residual_scale();
+        if scale == 0.0 {
+            // No load, no internal force: the residual is zero as well.
+            0.0
+        } else {
+            residual / scale
+        }
+    }
+
+    /// What the out-of-balance force is measured against
+    /// ([`NewtonSettings::tolerance`]).
+    fn residual_scale(&self) -> f64 {
+        let norm = |values: &mut dyn Iterator<Item = f64>| {
+            values.map(|value| value * value).sum::<f64>().sqrt()
+        };
         let free_load = norm(
             &mut self
                 .forces
@@ -720,16 +728,61 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                 .map(|(_, (&force, &from))| self.ramped(from, force)),
         );
         let internal = norm(&mut self.internal_force.iter().copied());
-        let scale = free_load
+        free_load
             .max(self.prescribed_load)
             .max(self.constraint_load)
-            .max(internal);
-        if scale == 0.0 {
-            // No load, no internal force: the residual is zero as well.
-            0.0
-        } else {
-            residual / scale
+            .max(internal)
+    }
+
+    /// Start the next iteration of an unconverged increment: the solver's
+    /// travel ([`TangentSolver::travel`]), taken whole, or a correction.
+    /// Returns whether the iteration is done, as a travel's is.
+    ///
+    /// # Errors
+    /// The solver's verdict, or [`FemError::NewtonNotConverged`], once the
+    /// increment's iterations are spent.
+    fn begin_iteration(&mut self) -> Result<bool, FemError> {
+        if self.iteration == self.settings.max_iterations {
+            if let Some(reason) = self.solver.unconverged() {
+                return Err(reason);
+            }
+            return Err(FemError::NewtonNotConverged {
+                increment: self.increment,
+                increments: self.settings.increments,
+                iterations: self.iteration,
+                relative_residual: self.relative_residual,
+                target: self.settings.tolerance,
+            });
         }
+        let floor = self.settings.tolerance * self.residual_scale();
+        if let Some(motion) = self.solver.travel(floor) {
+            self.take_travel(&motion)?;
+            return Ok(true);
+        }
+        self.start_correction()?;
+        Ok(false)
+    }
+
+    /// Move by the solver's `motion` ([`TangentSolver::travel`]) as an
+    /// iteration, retracted as a correction is ([`TangentSolver::retract`]):
+    /// the supports stay where they are, and the next correction moves
+    /// them on.
+    fn take_travel(&mut self, motion: &[f64]) -> Result<(), FemError> {
+        if motion.len() != self.displacements.len() {
+            return Err(FemError::DisplacementLength {
+                len: motion.len(),
+                count: self.displacements.len(),
+            });
+        }
+        if let Some(moved) = self.solver.retract(&self.displacements, motion, 1.0) {
+            self.displacements = moved;
+        } else {
+            for (value, delta) in self.displacements.iter_mut().zip(motion) {
+                *value += delta;
+            }
+        }
+        self.evaluate()?;
+        self.finish_iteration(0.0)
     }
 
     fn start_correction(&mut self) -> Result<(), FemError> {
