@@ -44,7 +44,7 @@
 //! forward mode with dual numbers; D. A. Dunavant, IJNME 21 (1985)
 //! 1129–1148 (the quadrature rule).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 use crate::error::FemError;
@@ -639,6 +639,22 @@ pub fn linearised_mortar(
     master_faces: &[[usize; 3]],
     positions: &[[f64; 3]],
 ) -> Result<Vec<LinearisedSlave>, FemError> {
+    linearised_mortar_keeping(slave_faces, master_faces, positions, &BTreeSet::new())
+}
+
+/// [`linearised_mortar`], with the integrals of each node of `kept` whose
+/// covered share stays positive, however small: a condition followed
+/// on across the coverage below which it is not set up, so that what it
+/// measures stays one continuous function of the positions.
+///
+/// # Errors
+/// As [`linearised_mortar`].
+pub fn linearised_mortar_keeping(
+    slave_faces: &[[usize; 3]],
+    master_faces: &[[usize; 3]],
+    positions: &[[f64; 3]],
+    kept: &BTreeSet<usize>,
+) -> Result<Vec<LinearisedSlave>, FemError> {
     if let Some(&node) = slave_faces
         .iter()
         .chain(master_faces)
@@ -724,10 +740,14 @@ pub fn linearised_mortar(
             }
         }
     }
-    into_slaves(sums, positions)
+    into_slaves(sums, positions, kept)
 }
 
-fn into_slaves(sums: Sums, positions: &[[f64; 3]]) -> Result<Vec<LinearisedSlave>, FemError> {
+fn into_slaves(
+    sums: Sums,
+    positions: &[[f64; 3]],
+    kept: &BTreeSet<usize>,
+) -> Result<Vec<LinearisedSlave>, FemError> {
     let mut nodes = Vec::with_capacity(sums.coupling.len());
     for (slave, row) in sums.coupling {
         let mut diagonal = (0.0, BTreeMap::new());
@@ -747,7 +767,11 @@ fn into_slaves(sums: Sums, positions: &[[f64; 3]]) -> Result<Vec<LinearisedSlave
             });
         }
         let coverage = diagonal.0 / full;
-        if coverage < MIN_COVERAGE {
+        // A dual multiplier is negative over part of its support, so a
+        // kept node's integral can turn non-positive before the master
+        // leaves it: it then carries no condition.
+        let followed = kept.contains(&slave) && coverage > 0.0;
+        if coverage < MIN_COVERAGE && !followed {
             continue;
         }
         let Some(summed) = sums.normal_of.get(&slave) else {

@@ -2214,6 +2214,7 @@ impl ContactCg {
         let settled = Settled {
             residual: free,
             pending: update.flipped || update.overlap || release,
+            changed: update.flipped,
             load,
         };
         // Once the set has converged at this iterate, the deformed surfaces

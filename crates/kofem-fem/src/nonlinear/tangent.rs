@@ -40,6 +40,10 @@ pub struct Settled {
     /// does not satisfy them yet (an overlap still to push apart). It is then
     /// no solution, whatever its residual.
     pub pending: bool,
+    /// Whether the set of the solver's constraints changed at this settle,
+    /// so that the measure of the corrections before
+    /// ([`TangentSolver::imbalance`]) was of another function.
+    pub changed: bool,
     /// The force the solver's constraints impose at this iterate: the
     /// tangent times the displacement they still prescribe (contact closing
     /// a gap or pushing an overlap apart), on the free DOFs. A scale for the
@@ -193,6 +197,13 @@ pub trait TangentSolver {
     /// No solve started, or the started one not yet converged.
     fn finish(&mut self) -> Result<(Vec<f64>, CsrMatrix), FemError>;
 
+    /// Why an increment the driver gave up on has not converged, where the
+    /// solver can tell from the iterate it last settled at; `None` by
+    /// default, where the driver reports the iterations it spent.
+    fn unconverged(&self) -> Option<FemError> {
+        None
+    }
+
     /// The fraction of the solved correction the last [`TangentSolver::finish`]
     /// returned: below one where the solver shortened it, as a contact solve
     /// does at the first node it would carry through the other surface. The
@@ -254,6 +265,7 @@ impl TangentSolver for DirichletCg {
         Ok(Settled {
             residual,
             pending: false,
+            changed: false,
             load: 0.0,
         })
     }

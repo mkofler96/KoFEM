@@ -47,7 +47,7 @@ mod stacked;
 use std::collections::BTreeSet;
 
 use kofem_fem::constraints::Dirichlet;
-use kofem_fem::contact::{ContactPair, ContactState, UnheldMotion};
+use kofem_fem::contact::{ContactPair, ContactState};
 use kofem_fem::finite_contact::FiniteContact;
 use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::TotalLagrangian;
@@ -590,8 +590,10 @@ fn a_body_only_contact_holds_is_pressed_on_across_a_gap() {
 }
 
 /// A load along the contact that nothing holds is refused, and named: the
-/// block slides off the other, pivoting on the corner it last touched, so
-/// its motion is mostly along the load.
+/// block slides off the other, each correction carrying it along the load
+/// by no more than a contact edge, and once the increment's iterations are
+/// spent the refusal names the block a part of the load still drives that
+/// nothing holds.
 #[test]
 fn a_load_along_the_contact_that_nothing_holds_is_refused() {
     let (model, dofs, values) = resting(0.05);
@@ -600,14 +602,8 @@ fn a_load_along_the_contact_that_nothing_holds_is_refused() {
         .err()
         .expect("refused");
     assert!(
-        matches!(
-            error,
-            FemError::ContactUnheld {
-                node,
-                motion: UnheldMotion::Along(direction),
-            } if node >= model.first_upper && direction[0].abs() >= 0.95
-        ),
-        "refused along x at a node of the upper block, got {error:?}"
+        matches!(error, FemError::ContactUnheld { node, .. } if node >= model.first_upper),
+        "refused at a node of the upper block, got {error:?}"
     );
 }
 
@@ -658,8 +654,8 @@ fn moved(mut model: Stacked, place: impl Fn(usize, [f64; 3]) -> [f64; 3]) -> Sta
         &tets,
         &material,
         vec![
-            Isotropic::new(0, YOUNG, POISSON).expect("valid material"),
-            Isotropic::new(1, YOUNG, POISSON).expect("valid material"),
+            Isotropic::new(0, model.lower.young, POISSON).expect("valid material"),
+            Isotropic::new(1, model.upper.young, POISSON).expect("valid material"),
         ],
     )
     .expect("a valid moved mesh");
@@ -1044,4 +1040,100 @@ fn the_weak_springs_hold_none_of_the_load_in_the_balance_a_settle_reports() {
         .map(|(reported, force)| (reported - force).abs())
         .fold(0.0, f64::max);
     assert!(worst <= 1e-12, "the springs took {worst:e} off the load");
+}
+
+/// A body that the contact holds on one side only slides along it until a
+/// contact within its reach holds it. The lower block's top is a V groove
+/// with flanks of slope 0.2 meeting at x = ½; the upper block's bottom is
+/// the same V, its tip half a lower cell short of the groove's and high
+/// enough that it rests on the groove's left flank alone. Pressed down,
+/// it slides down that flank, along a motion only the weak springs hold,
+/// until its right flank meets the groove's: the tips meet, the flanks
+/// carry the whole load, and nothing is left overlapping.
+#[test]
+fn a_body_a_light_load_drives_along_the_contact_slides_onto_what_holds_it() {
+    let slope = 0.2;
+    let groove = 0.5;
+    let reach = 1.0 / 12.0;
+    let width = 7.0 / 12.0;
+    let gap = slope * reach + 0.02;
+    let mut model = stacked(
+        Block {
+            cells: [6, 3, 2],
+            height: 1.0,
+            shape: Shape::Tet,
+            young: YOUNG,
+        },
+        Block {
+            cells: [4, 3, 2],
+            height: 0.5,
+            shape: Shape::Tet,
+            young: YOUNG,
+        },
+        gap,
+    );
+    model
+        .mesh
+        .set_material_laws(&[MaterialLaw::NeoHookean, MaterialLaw::NeoHookean])
+        .expect("two materials");
+    let first = model.first_upper;
+    let lower_height = model.lower_height;
+    let upper_base = lower_height + gap;
+    let upper_height = model.upper.height;
+    // Half of a model symmetric about y = 0: the upper block is held there
+    // too, so that only the motions along the contact are left to it.
+    let (mut dofs, mut values) = symmetry_supports(&model.vertices[..first]);
+    for (node, point) in model.vertices.iter().enumerate().skip(first) {
+        if point[1] == 0.0 {
+            dofs.push(3 * node as u32 + 1);
+            values.push(0.0);
+        }
+    }
+    let tip = groove - reach;
+    let model = moved(model, |node, point| {
+        if node >= first {
+            let along = tip - width / 2.0 + width * point[0];
+            let below_top = 1.0 - (point[2] - upper_base) / upper_height;
+            [
+                along,
+                point[1],
+                point[2] + slope * (along - tip).abs() * below_top,
+            ]
+        } else {
+            let rise = slope * (point[0] - groove).abs() * point[2] / lower_height;
+            [point[0], point[1], point[2] + rise]
+        }
+    });
+    let contact = ContactPair {
+        slave: model.lower_top.clone(),
+        master: model.upper_bottom.clone(),
+    };
+    let forces = top_load(&model, 0.0, -2.0);
+    let outcome = run_loaded(&model.mesh, &[contact], (&dofs, &values), &forces, 1)
+        .expect("held in the groove");
+    let slid = (first..model.vertices.len())
+        .map(|node| outcome.displacements[3 * node])
+        .sum::<f64>()
+        / (model.vertices.len() - first) as f64;
+    assert!(
+        (slid - reach).abs() <= 0.05 * reach,
+        "slid {slid} into the groove {reach} away"
+    );
+    let load: [f64; 3] = std::array::from_fn(|axis| forces.iter().skip(axis).step_by(3).sum());
+    let mut carried = [0.0; 3];
+    for (index, normal) in outcome.state.normal.iter().enumerate() {
+        for axis in 0..3 {
+            // The slave nodes are the lower block's: the upper one gets the
+            // opposite of their push.
+            carried[axis] +=
+                outcome.state.pressure[index] * outcome.state.area[index] * normal[axis];
+        }
+    }
+    // Along y the symmetry plane holds the block as well.
+    for axis in [0, 2] {
+        assert!(
+            (carried[axis] + load[axis]).abs() <= 1e-8 * 2.0,
+            "contact force {carried:?} against the load {load:?}"
+        );
+    }
 }

@@ -13,8 +13,9 @@
 //! correction applied in the fraction a backtracking line search on the
 //! length of what its solve balances accepts ([`NewtonRun::search_step`]):
 //! all of it where the model is near-linear over the step, less where it is
-//! not, measured against an average of the increment's earlier lengths so
-//! that one step may raise it while far below where the increment started.
+//! not, measured against an average of the lengths since the solver's
+//! constraint set last changed, so that one step may raise it while far
+//! below where that average started.
 //! Any other solver's corrections are applied in full
 //! ([`TangentSolver::imbalance`]).
 //!
@@ -64,16 +65,18 @@ const NONMONOTONE_WEIGHT: f64 = 0.85;
 
 /// The merits |Φ|² a correction's steps are measured with: `start`, where
 /// it starts, which sets the slope, and `reference`, what a step must lower
-/// enough, the Zhang–Hager average of the increment's merits so far, never
-/// below `start` (see [`NewtonRun::search_step`]).
+/// enough, the Zhang–Hager average of the merits since the increment
+/// started or the solver's set last changed, never below `start` (see
+/// [`NewtonRun::search_step`]).
 #[derive(Debug, Clone, Copy)]
 struct Merits {
     start: f64,
     reference: f64,
 }
 
-/// The running reference of the nonmonotone line search over one increment
-/// (H. Zhang, W. W. Hager, "A nonmonotone line search technique and its
+/// The running reference of the nonmonotone line search over one increment,
+/// started again where the solver's set changes, since |Φ| is then another
+/// function (H. Zhang, W. W. Hager, "A nonmonotone line search technique and its
 /// application to unconstrained optimization", SIAM J. Optim. 14 (2004)
 /// 1043–1056, author's copy
 /// <https://people.clas.ufl.edu/hager/files/nonmonotone.pdf>): C₀ = f₀,
@@ -260,7 +263,7 @@ pub struct NewtonRun<P, S> {
     /// The correction second-order corrections are being tried on.
     second_order: Option<SecondOrder>,
     /// The line search's reference over the current increment; `None`
-    /// before its first correction.
+    /// before its first correction and after the solver's set changed.
     average: Option<Average>,
     /// Whether the solver's constraints are unsettled at the current iterate.
     constraints_pending: bool,
@@ -455,6 +458,9 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                         continue;
                     }
                     if self.iteration == self.settings.max_iterations {
+                        if let Some(reason) = self.solver.unconverged() {
+                            return Err(reason);
+                        }
                         return Err(FemError::NewtonNotConverged {
                             increment: self.increment,
                             increments: self.settings.increments,
@@ -672,6 +678,11 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         }
         self.free_residual = settled.residual;
         self.constraints_pending = settled.pending;
+        if settled.changed {
+            // The earlier merits measure another set's |Φ|: the reference
+            // starts again from the next correction's.
+            self.average = None;
+        }
         self.constraint_load = self.constraint_load.max(settled.load);
         self.relative_residual = self.measure_residual();
         Ok(())
