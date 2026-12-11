@@ -176,7 +176,7 @@ fn the_mbb_half_beam_forms_a_truss() {
         last.volume
     );
     // Cell (i, j) of the grid is triangles 2·(j·nx + i) and the next one.
-    let mean = |columns: std::ops::Range<usize>, rows: std::ops::RangeInclusive<usize>| {
+    let mean = |columns: std::ops::Range<usize>, rows: std::ops::Range<usize>| {
         let cells: Vec<usize> = rows
             .flat_map(|row| columns.clone().map(move |column| row * nx + column))
             .collect();
@@ -188,9 +188,9 @@ fn the_mbb_half_beam_forms_a_truss() {
     };
     // Solid chords along the top and bottom by the symmetry edge, where the
     // bending moment peaks, and a void between the last diagonals.
-    let top = mean(0..10, ny - 1..=ny - 1);
-    let bottom = mean(0..15, 0..=0);
-    let pocket = mean(26..30, 4..=6);
+    let top = mean(0..10, ny - 1..ny);
+    let bottom = mean(0..15, 0..1);
+    let pocket = mean(26..30, 4..7);
     assert!(top > 0.9, "top chord mean density {top}");
     assert!(bottom > 0.9, "bottom chord mean density {bottom}");
     assert!(pocket < 0.1, "pocket mean density {pocket}");
