@@ -33,6 +33,7 @@ import { splitRemovedInterfaces } from "./interfaceSplit";
 import { loadFemModule } from "./femModule";
 import { sharedFacesOf, type BeamBody } from "./beamBodies";
 import { beamMessages } from "../i18n/messages/beams";
+import { isFeatureEnabled } from "./featureFlags";
 
 // The Mesh settings as typed (the global max and min, each region's own max
 // and the face sizes), validated into sizes a mesh request takes. Throws with
@@ -142,6 +143,7 @@ export async function runVolumeMesh(
       }
     | { overlaps: MeshOverlap[] }
   >("volume_mesh", {
+    mesher: isFeatureEnabled("netgenRs") ? "netgen-rs" : "netgen",
     bytes: stepBytes,
     format: geometryFormat,
     maxElementSize: sizes.max,

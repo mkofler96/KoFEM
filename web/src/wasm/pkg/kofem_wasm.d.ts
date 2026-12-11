@@ -309,6 +309,11 @@ export interface KofemModule {
    *  that is no longer needed.
    */
   free_geometry_cache(): void
+  /** The STEP face entity (the n of `#n`) each face of the loaded shape was
+   *  read from, in face-id order (entry k is face k+1); 0 where there is none:
+   *  a face the import repair rebuilt, and every face of an IGES file. The
+   *  netgen-rs mesher matches its faces to these. */
+  face_step_entities(): Int32Array
 }
 
 /** Progress of init(): bytes are the uncompressed engine size. */

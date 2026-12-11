@@ -11055,6 +11055,38 @@
     "es": "7298f94ddf69",
     "pt": "e1bf72caf2ae"
   },
+  "topbar.ts:topbarMessages.featureFlags": {
+    "en": "a6278963fc2b",
+    "de": "da61afecdf67",
+    "fr": "b36de6da729d",
+    "it": "b32e36f1bbd6",
+    "es": "a8afca246641",
+    "pt": "2b422b985e3b"
+  },
+  "topbar.ts:topbarMessages.flagNetgenRs": {
+    "en": "8be82f990c52",
+    "de": "461d002c4261",
+    "fr": "65d089ed4c9c",
+    "it": "1637e64f19f2",
+    "es": "d2bd722dc4b7",
+    "pt": "73eb89d20b18"
+  },
+  "topbar.ts:topbarMessages.flagsBlocked": {
+    "en": "ec92017b36d5",
+    "de": "12dcde5021b6",
+    "fr": "a44469053e2b",
+    "it": "8dd712b1c619",
+    "es": "399ad6d5c863",
+    "pt": "295720b9dda1"
+  },
+  "topbar.ts:topbarMessages.flagsUnreadable": {
+    "en": "8b442747b749",
+    "de": "fd024087f42b",
+    "fr": "dae26b7761b2",
+    "it": "3fbe72c64449",
+    "es": "744956c3c18f",
+    "pt": "e2ffcfe656f0"
+  },
   "topbar.ts:topbarMessages.home": {
     "en": "0bb4853c6858",
     "de": "e15d3c657e3a",

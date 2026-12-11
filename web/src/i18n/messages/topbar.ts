@@ -123,6 +123,38 @@ export const topbarMessages = defineMessages({
     pt: (language: string) =>
       `Não foi possível carregar ${language}. Verifique sua conexão e tente novamente.`,
   },
+  featureFlags: {
+    en: "Feature flags",
+    de: "Feature-Flags",
+    fr: "Fonctionnalités expérimentales",
+    it: "Funzioni sperimentali",
+    es: "Funciones experimentales",
+    pt: "Funcionalidades experimentais",
+  },
+  flagNetgenRs: {
+    en: "Mesh with netgen-rs",
+    de: "Mit netgen-rs vernetzen",
+    fr: "Mailler avec netgen-rs",
+    it: "Genera la mesh con netgen-rs",
+    es: "Mallar con netgen-rs",
+    pt: "Gerar malha com netgen-rs",
+  },
+  flagsBlocked: {
+    en: "This browser does not store feature flags, so they hold for this visit only.",
+    de: "Dieser Browser speichert keine Feature-Flags; sie gelten nur für diesen Besuch.",
+    fr: "Ce navigateur n’enregistre pas les fonctionnalités expérimentales ; elles ne valent que pour cette visite.",
+    it: "Questo browser non salva le funzioni sperimentali, che valgono solo per questa visita.",
+    es: "Este navegador no guarda las funciones experimentales; solo valen para esta visita.",
+    pt: "Este navegador não guarda as funcionalidades experimentais; valem só para esta visita.",
+  },
+  flagsUnreadable: {
+    en: "The stored feature flags could not be read, so every flag is off.",
+    de: "Die gespeicherten Feature-Flags konnten nicht gelesen werden; alle sind aus.",
+    fr: "Les fonctionnalités expérimentales enregistrées sont illisibles ; toutes sont désactivées.",
+    it: "Le funzioni sperimentali salvate non sono leggibili, quindi sono tutte disattivate.",
+    es: "No se pudieron leer las funciones experimentales guardadas; todas están desactivadas.",
+    pt: "Não foi possível ler as funcionalidades experimentais guardadas; estão todas desativadas.",
+  },
   siteMenu: {
     en: "Site menu",
     de: "Seitenmenü",

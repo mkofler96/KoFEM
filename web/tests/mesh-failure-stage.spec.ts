@@ -27,6 +27,7 @@ test("a failed geometry reload reaches the page tagged with its step", async ({
     ).__kofem;
     try {
       await kofem.sendToWorker("volume_mesh", {
+        mesher: "netgen",
         bytes: new TextEncoder().encode("this is not a STEP file"),
         format: "step",
         maxElementSize: 5,

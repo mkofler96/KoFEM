@@ -99,3 +99,41 @@
   font: inherit;
   font-size: 13px;
 }
+
+.flags {
+  margin: 4px 0 0;
+  padding: 8px 8px 6px;
+  border: 0;
+  border-top: 1px solid #eef0f4;
+  color: #57606a;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* A floated legend is laid out as a block below the fieldset's top border
+   rather than cutting into it. */
+.flags legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.flags legend + .flag {
+  clear: both;
+}
+
+.flag {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.flag input {
+  margin: 2px 0 0;
+}

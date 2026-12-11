@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The two WebAssembly modules, loaded the way the node-side tests need them.
+// The WebAssembly modules, loaded the way the node-side tests need them.
 // Both come from `bun run wasm:prepare` (`just setup`); a missing file is an
 // error that says so, never a skipped test.
 
@@ -20,6 +20,15 @@ const ENGINE_WASM = new URL(
 const FEM_JS = new URL("../../src/wasm/fem/kofem_wasm.js", import.meta.url);
 const FEM_WASM = new URL(
   "../../src/wasm/fem/kofem_wasm_bg.wasm",
+  import.meta.url,
+);
+
+const NETGEN_JS = new URL(
+  "../../src/wasm/fem/netgen/kofem_netgen_wasm.js",
+  import.meta.url,
+);
+const NETGEN_WASM = new URL(
+  "../../src/wasm/fem/netgen/kofem_netgen_wasm_bg.wasm",
   import.meta.url,
 );
 
@@ -126,4 +135,27 @@ export function loadFem() {
     });
   }
   return femModule;
+}
+
+let netgenModule = null;
+
+/**
+ * The netgen-rs mesher module (KOF-612), initialised once per test file,
+ * like the Rust finite-element module.
+ *
+ * @returns {Promise<object>} the initialised module
+ */
+export function loadNetgenRs() {
+  if (!netgenModule) {
+    const bytes = readFileSync(
+      requireBuilt(NETGEN_WASM, "The netgen-rs mesher module"),
+    );
+    netgenModule = import(
+      requireBuilt(NETGEN_JS, "The netgen-rs mesher module")
+    ).then(async (module) => {
+      await module.default({ module_or_path: bytes });
+      return module;
+    });
+  }
+  return netgenModule;
 }

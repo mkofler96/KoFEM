@@ -49,6 +49,16 @@ const WORKER_SOURCES = [
   "src/serviceWorker/precache.ts",
 ];
 
+// The netgen-rs mesher, a 27 MB module that only a feature flag loads: an
+// offline install leaves it out, and its loader with it.
+const NOT_PRECACHED_ASSET =
+  /^\/assets\/kofem_netgen_wasm(_bg)?-[^/]+\.(js|wasm)$/;
+
+/** Whether an offline install stores the built asset at `url`. */
+export function isPrecachedAsset(url: string): boolean {
+  return !url.endsWith(".map") && !NOT_PRECACHED_ASSET.test(url);
+}
+
 /** A file the build stores for offline use, with its bytes. */
 export interface BuiltFile {
   url: string;
@@ -242,9 +252,11 @@ export function serviceWorker(options: ServiceWorkerOptions): PluginOption {
       const built: BuiltFile[] = [];
       const page = join(outDir, "app/index.html");
       built.push({ url: APP_PAGE, bytes: readFileSync(page) });
-      for (const file of filesUnder(join(outDir, "assets")))
-        if (!file.endsWith(".map"))
-          built.push({ url: toUrl(outDir, file), bytes: readFileSync(file) });
+      for (const file of filesUnder(join(outDir, "assets"))) {
+        const url = toUrl(outDir, file);
+        if (isPrecachedAsset(url))
+          built.push({ url, bytes: readFileSync(file) });
+      }
 
       const publicDir = config.publicDir;
       const publicFiles = [
