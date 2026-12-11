@@ -254,7 +254,10 @@ app: linear tetrahedra, the plate clamped, the hook unsupported, each pair of
 facing surfaces picked as a contact. The hanging cases solve with large
 deformation, the hanger hook in two increments and the interlock in four
 (KOF-603), the hooks turned onto their contacts as far as they go and the
-contacts paired anew on the displaced surfaces (KOF-597).
+contacts paired anew on the displaced surfaces (KOF-597). The hooks are
+held by contact alone, so weak springs stabilise their solve; the solve
+states the share of a hook's load they carry, refuses one where they carry
+more than 0.1 %, and the balance checks below allow that share on top.
 
 | Case | Model                                                         | Checked                                                                                                                                                                                                   |
 | ---- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

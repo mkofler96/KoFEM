@@ -1807,6 +1807,14 @@
     "es": "4b4a016b9bd8",
     "pt": "3caa523c19d1"
   },
+  "fileRefusals.ts:fileRefusalMessages.contactStabilisation": {
+    "en": "fcb546db83bc",
+    "de": "eae02d1e37ac",
+    "fr": "0d1f06a1de9a",
+    "it": "4459f0eddb95",
+    "es": "448caab997b9",
+    "pt": "7949360d5617"
+  },
   "fileRefusals.ts:fileRefusalMessages.contactUnknownNode": {
     "en": "b2324fb1a00a",
     "de": "006d2ef08dd3",
@@ -6127,6 +6135,14 @@
     "es": "48c346909491",
     "pt": "c0cc88b6b2ef"
   },
+  "refusals.ts:refusalMessages.contactBarelyHolds": {
+    "en": "47d3559c0281",
+    "de": "d39215301fe0",
+    "fr": "24a445a51cad",
+    "it": "0fe78d267451",
+    "es": "fc4450fdf39b",
+    "pt": "ca62beebd811"
+  },
   "refusals.ts:refusalMessages.contactCannotHold": {
     "en": "81c74d146b84",
     "de": "4c7607ffbdb5",
@@ -7630,6 +7646,22 @@
     "it": "8b1ae8276c34",
     "es": "c53b7b1530f1",
     "pt": "c53b7b1530f1"
+  },
+  "report.ts:reportMessages.stabilisingSprings": {
+    "en": "2610feb1c9df",
+    "de": "8989f39c6631",
+    "fr": "813957c07d3e",
+    "it": "74a512d7fb04",
+    "es": "c37d5470070e",
+    "pt": "978b50ba5aa5"
+  },
+  "report.ts:reportMessages.stabilisingSpringsValue": {
+    "en": "f9a17f2461ba",
+    "de": "73c275043452",
+    "fr": "4ff714f6d6c0",
+    "it": "10b687101d07",
+    "es": "dbc72d426651",
+    "pt": "8eb8447ac721"
   },
   "report.ts:reportMessages.sumOfReactions": {
     "en": "c13538d46ae6",
@@ -10030,6 +10062,30 @@
     "it": "c5a32981570e",
     "es": "b10efd38bd55",
     "pt": "3e342eda7dd8"
+  },
+  "solve.ts:solveMessages.contactStabilisation": {
+    "en": "81fd2ff94573",
+    "de": "1b1337f861e4",
+    "fr": "81fd2ff94573",
+    "it": "5aef66df8903",
+    "es": "114f8701bf12",
+    "pt": "a1182bcbad2a"
+  },
+  "solve.ts:solveMessages.contactStabilisationHint": {
+    "en": "6b5155c6e17f",
+    "de": "76f96b808db4",
+    "fr": "d410a3ee5ac6",
+    "it": "12b3f5e0ec88",
+    "es": "78f12182fd91",
+    "pt": "c06f05c6dd15"
+  },
+  "solve.ts:solveMessages.contactStabilisationValue": {
+    "en": "7d9e39e8d2ba",
+    "de": "dbf2f2b87502",
+    "fr": "0239cf4cf1c1",
+    "it": "595abe7197f6",
+    "es": "e7c38e8adf1a",
+    "pt": "1b6c1d359f15"
   },
   "solve.ts:solveMessages.contactTouching": {
     "en": "8f6ce9dd2ec5",

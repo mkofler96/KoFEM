@@ -39,8 +39,30 @@ const { topOptContactRefusal } =
 // and 0.8 mm meshes. 1e-4 of the load is two orders above that, and a
 // contact that let part of the load bypass it (into the weak springs that
 // hold a body only contact supports) or lost a touching node would leave
-// far more.
+// far more. Under large deformation the weak springs that stabilise a body
+// contact alone holds are part of the solution, up to a share of its load
+// the solve states (KOF-597): that share bypasses the contacts on top.
 const BALANCE = 1e-4;
+
+// The share of the load the stabilising springs carry, checked against the
+// limit the solve states; 0 where they carry nothing.
+function springShare(build) {
+  const held = build.result.contact.stabilisation;
+  if (held === null) return 0;
+  expect(held.share).toBeLessThanOrEqual(held.limit);
+  return held.share;
+}
+
+// The clamp's reaction balances the load, but for what the springs carry.
+function expectClampCarries(build, load) {
+  const [clamp] = build.result.reactions.supports;
+  const applied = appliedForce(build);
+  expect(applied).toEqual([0, 0, -load]);
+  for (let k = 0; k < 3; k++)
+    expect(Math.abs(clamp.force[k] + applied[k]) / load).toBeLessThan(
+      BALANCE + springShare(build),
+    );
+}
 
 // No penetration: no node lies behind the displaced surface it faces by more
 // than 1 % of the contact's initial gap (3 µm of the 0.3 mm). The dual mortar
@@ -162,11 +184,12 @@ function forcesOnSideA(build, contacts) {
 }
 
 // The contacts' forces on side A add up to minus the load on it: side A is
-// held by contact alone, so no part of the load bypasses them.
-function expectContactsCarry(forces, applied, load) {
+// held by contact alone, so no part of the load bypasses them but what the
+// stabilising springs carry, `share`.
+function expectContactsCarry(forces, applied, load, share) {
   for (let k = 0; k < 3; k++) {
     const carried = forces.reduce((sum, force) => sum + force[k], 0);
-    expect(Math.abs(carried + applied[k]) / load).toBeLessThan(BALANCE);
+    expect(Math.abs(carried + applied[k]) / load).toBeLessThan(BALANCE + share);
   }
 }
 
@@ -176,21 +199,19 @@ describe("hanger hook", () => {
     (hanging ??= buildFromRecipe("hanger-hook/hanging", hangerHanging));
 
   test("hanging load: the contacts carry it to the clamp", async () => {
-    const solved = await build();
-    const [clamp] = solved.result.reactions.supports;
-    const applied = appliedForce(solved);
-    expect(applied).toEqual([0, 0, -HANGER_LOAD]);
-    for (let k = 0; k < 3; k++)
-      expect(Math.abs(clamp.force[k] + applied[k]) / HANGER_LOAD).toBeLessThan(
-        BALANCE,
-      );
+    expectClampCarries(await build(), HANGER_LOAD);
   });
 
   test("hanging load: each contact carries its share, and they add up", async () => {
     const solved = await build();
     const { contact } = solved.result;
     const forces = forcesOnSideA(solved, HANGER_CONTACTS);
-    expectContactsCarry(forces, appliedForce(solved), HANGER_LOAD);
+    expectContactsCarry(
+      forces,
+      appliedForce(solved),
+      HANGER_LOAD,
+      springShare(solved),
+    );
     // The slot floor holds the hook up; the two walls press it in opposite
     // directions along X, the couple of the load's offset from the floor.
     // The hook turns as it settles, so the walls' normals tilt and carry a
@@ -269,21 +290,19 @@ describe("hook interlock", () => {
     (hanging ??= buildFromRecipe("hook-interlock/hanging", interlockHanging));
 
   test("hanging load: the contacts carry it to the clamp", async () => {
-    const solved = await build();
-    const [clamp] = solved.result.reactions.supports;
-    const applied = appliedForce(solved);
-    expect(applied).toEqual([0, 0, -INTERLOCK_LOAD]);
-    for (let k = 0; k < 3; k++)
-      expect(
-        Math.abs(clamp.force[k] + applied[k]) / INTERLOCK_LOAD,
-      ).toBeLessThan(BALANCE);
+    expectClampCarries(await build(), INTERLOCK_LOAD);
   });
 
   test("hanging load: each contact carries its share, and they add up", async () => {
     const solved = await build();
     const { contact } = solved.result;
     const forces = forcesOnSideA(solved, INTERLOCK_CONTACTS);
-    expectContactsCarry(forces, appliedForce(solved), INTERLOCK_LOAD);
+    expectContactsCarry(
+      forces,
+      appliedForce(solved),
+      INTERLOCK_LOAD,
+      springShare(solved),
+    );
     // As on the hanger hook: the slot floors hold the clip up, and the
     // upright on the wall's front and the hook tips on its back press it in
     // opposite directions along X, the couple of the load's offset from the

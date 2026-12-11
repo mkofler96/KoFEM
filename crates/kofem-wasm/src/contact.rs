@@ -6,6 +6,7 @@
 //! in steps, one active-set iteration at a time.
 
 use kofem_fem::contact::{ContactCg, ContactState, UnheldMotion};
+use kofem_fem::finite_contact::{Stabilisation, STABILISATION_SHARE};
 use kofem_fem::general_contact::{GeneralContact, GeneralReport, DEFAULT_ROUNDS};
 use kofem_fem::index_as_u32;
 use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonStatus};
@@ -238,6 +239,7 @@ impl ContactRun {
             .sum();
         Ok(ContactSolution {
             general,
+            stabilisation: None,
             elastic: ElasticSolution {
                 full_dofs: solution.displacements.clone(),
                 displacements: solution.displacements,
@@ -267,6 +269,9 @@ pub struct ContactSolution {
     iterations: usize,
     vertex_count: usize,
     general: Option<GeneralContactReport>,
+    /// The body whose weak springs hold the largest share of its load, under
+    /// large deformation.
+    stabilisation: Option<Stabilisation>,
 }
 
 impl ContactSolution {
@@ -285,10 +290,11 @@ impl ContactSolution {
 impl ContactSolution {
     /// The solution `elastic` with its contact `state` over picked contacts
     /// only, reached in `iterations` Newton (active-set) iterations, on a
-    /// mesh of `vertex_count` vertices.
+    /// mesh of `vertex_count` vertices, the body whose springs hold the
+    /// largest share of its load `stabilisation`.
     pub(crate) fn new(
         elastic: ElasticSolution,
-        state: ContactState,
+        (state, stabilisation): (ContactState, Option<Stabilisation>),
         iterations: usize,
         vertex_count: usize,
     ) -> Self {
@@ -298,6 +304,7 @@ impl ContactSolution {
             iterations,
             vertex_count,
             general: None,
+            stabilisation,
         }
     }
 }
@@ -430,6 +437,30 @@ impl ContactSolution {
     #[must_use]
     pub fn general(&self) -> Option<GeneralContactReport> {
         self.general.clone()
+    }
+
+    /// Under large deformation, a vertex of the body only contact holds
+    /// whose weak stabilising springs hold the largest share of its load
+    /// at the solution; undefined where the springs hold nothing.
+    #[wasm_bindgen(getter, js_name = stabilisedNode)]
+    #[must_use]
+    pub fn stabilised_node(&self) -> Option<u32> {
+        self.stabilisation.map(|held| index_as_u32(held.node))
+    }
+
+    /// That share, at most `stabilisedLimit`.
+    #[wasm_bindgen(getter, js_name = stabilisedShare)]
+    #[must_use]
+    pub fn stabilised_share(&self) -> Option<f64> {
+        self.stabilisation.map(|held| held.share)
+    }
+
+    /// With `stabilisedShare`, the most of a body's load the springs may
+    /// hold.
+    #[wasm_bindgen(getter, js_name = stabilisedLimit)]
+    #[must_use]
+    pub fn stabilised_limit(&self) -> Option<f64> {
+        self.stabilisation.map(|_| STABILISATION_SHARE)
     }
 }
 

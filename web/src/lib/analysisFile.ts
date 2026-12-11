@@ -24,6 +24,7 @@ import {
 import {
   isContactLimit,
   type ContactResult,
+  type ContactStabilisation,
   type GeneralContactReport,
   type GeneralContactSetting,
 } from "./contact";
@@ -360,6 +361,9 @@ interface SavedContactResult {
   // What contact between all bodies found (KOF-502); written only with it,
   // so a result without it saves as before.
   general?: GeneralContactReport;
+  // What the springs stabilising a body only contact holds carried of its
+  // load (KOF-597); written only where they carried any.
+  stabilisation?: ContactStabilisation;
 }
 
 function savedContactResult(contact: ContactResult): SavedContactResult {
@@ -374,7 +378,30 @@ function savedContactResult(contact: ContactResult): SavedContactResult {
     force: contact.force,
     iterations: contact.iterations,
     ...(contact.general ? { general: contact.general } : {}),
+    ...(contact.stabilisation ? { stabilisation: contact.stabilisation } : {}),
   };
+}
+
+// A saved stabilisation, checked: a node of the mesh, and a share within a
+// limit that is a fraction of the load.
+function restoredStabilisation(
+  saved: unknown,
+  nodeIds: Set<number>,
+): ContactStabilisation {
+  const held = saved as Partial<ContactStabilisation> | null;
+  const fraction = (value: unknown) =>
+    typeof value === "number" && value >= 0 && value <= 1;
+  if (
+    typeof held !== "object" ||
+    held === null ||
+    typeof held.nodeId !== "number" ||
+    !nodeIds.has(held.nodeId) ||
+    !fraction(held.share) ||
+    !fraction(held.limit) ||
+    (held.share as number) > (held.limit as number)
+  )
+    throw new Error(tr(fileRefusalMessages).contactStabilisation);
+  return held as ContactStabilisation;
 }
 
 // A saved general contact report, checked: its counts are whole numbers, its
@@ -475,6 +502,10 @@ function restoredContactResult(
       saved.general === undefined
         ? null
         : restoredGeneralReport(saved.general, nodeIds),
+    stabilisation:
+      saved.stabilisation === undefined
+        ? null
+        : restoredStabilisation(saved.stabilisation, nodeIds),
   };
 }
 

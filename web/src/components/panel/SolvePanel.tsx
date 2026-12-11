@@ -22,6 +22,7 @@ import { studiesMessages } from "../../i18n/messages/studies";
 import { studyName } from "../../store/studySlice";
 import { FailureBanner } from "./FailureBanner";
 import { GeneralContactSummary } from "./GeneralContactSummary";
+import { ContactStabilisationRow } from "./ContactStabilisationRow";
 import { isContactLimit } from "../../lib/contact";
 import styles from "./Panel.module.css";
 
@@ -168,6 +169,7 @@ export function SolvePanel({
                 {text.loadIncrementsInvalid(MAX_LOAD_INCREMENTS)}
               </p>
             )}
+            <ContactStabilisationRow />
           </>
         )}
         <label className={styles.formRow} title={text.generalContactHint}>

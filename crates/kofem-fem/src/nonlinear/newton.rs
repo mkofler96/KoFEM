@@ -1239,7 +1239,9 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
     fn tangent_failure(&self, error: FemError) -> FemError {
         if matches!(
             error,
-            FemError::ContactUnheld { .. } | FemError::ContactPenetration { .. }
+            FemError::ContactUnheld { .. }
+                | FemError::ContactStabilised { .. }
+                | FemError::ContactPenetration { .. }
         ) {
             return error;
         }

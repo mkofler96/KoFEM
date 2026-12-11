@@ -228,6 +228,14 @@ export const fileRefusalMessages = defineMessages({
     es: "Archivo de análisis no válido: «general» del resultado de contacto debe contener el límite, el número de interfaces, pares y pasadas, los solapes y las holguras estrechas",
     pt: 'Arquivo de análise inválido: "general" do resultado de contato deve conter o limite, o número de interfaces, pares e passadas, as sobreposições e as folgas estreitas',
   },
+  contactStabilisation: {
+    en: "Invalid analysis file: the contact result's \"stabilisation\" must name a node of the mesh, and a share of its body's load within the limit",
+    de: "Ungültige Analysedatei: „stabilisation“ im Kontaktergebnis muss einen Knoten des Netzes nennen und einen Anteil an der Last seines Körpers innerhalb der Grenze",
+    fr: "Fichier d'analyse invalide : « stabilisation » du résultat de contact doit nommer un nœud du maillage et une part de la charge de son corps dans la limite",
+    it: "File di analisi non valido: «stabilisation» del risultato di contatto deve indicare un nodo della mesh e una quota del carico del suo corpo entro il limite",
+    es: "Archivo de análisis no válido: «stabilisation» del resultado de contacto debe nombrar un nodo de la malla y una parte de la carga de su cuerpo dentro del límite",
+    pt: 'Arquivo de análise inválido: "stabilisation" do resultado de contato deve indicar um nó da malha e uma parcela da carga do seu corpo dentro do limite',
+  },
   generalContact: {
     en: 'Invalid analysis file: "generalContact" must give its search limit, a positive length or null',
     de: "Ungültige Analysedatei: „generalContact“ muss seine Suchgrenze angeben, eine positive Länge oder null",

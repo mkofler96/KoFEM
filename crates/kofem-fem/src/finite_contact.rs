@@ -79,16 +79,24 @@
 //! contact holds weakly or not at all, and a correction solved with springs
 //! the balance lacks takes the springs' step along such a motion, not
 //! Newton's, so that each next correction asks for about the same again.
-//! The balance a settle reports, which the driver tests and the unheld
-//! check measures, is without them: anchored, they carry their stiffness
-//! times the body's motion since, which a solution leaves to nothing. So
-//! once released they are anchored again at each iterate where they hold
-//! more of what is left than the balance with them does: each anchoring
-//! starts a proximal-point step, the springs the proximal term
+//! The unheld check measures the balance without them: anchored, they
+//! carry their stiffness times the body's motion since. So once released
+//! they are anchored again at each iterate where they hold more of what is
+//! left than the balance with them does: each anchoring starts a
+//! proximal-point step, the springs the proximal term
 //! (N. Parikh, S. Boyd, "Proximal Algorithms", Foundations and Trends in
 //! Optimization 1(3), 2014, §4.1, author copy at
 //! <https://web.stanford.edu/~boyd/papers/prox_algs.html>), taken once its
-//! own balance is below the springs' share. The tangent
+//! own balance is below the springs' share. A step leaves to nothing what
+//! the springs hold only where the contact holds the motion they are
+//! stretched along: a mesh's facets can push a body along a motion they
+//! hold only through their curvature, which the springs hold about as much
+//! of again after each anchoring. So the balance a settle reports, which
+//! the driver tests, is the one with the springs, and they may hold at
+//! most [`STABILISATION_SHARE`] of each body's load at a solution: the
+//! solve reports what they hold ([`FiniteContact::stabilisation`]), and a
+//! body they hold more of stays pending and is refused
+//! ([`FemError::ContactStabilised`]). The tangent
 //! of a deformed body on a rigid rotation is that rotation applied to its
 //! internal force, so a rotation the contact does not hold can have negative
 //! stiffness while the body is out of balance; where the body's own spring
@@ -147,7 +155,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::amg::Preconditioner;
 use crate::cg::{PcgRun, PcgStatus, StoppingRule};
 use crate::constraints::Dirichlet;
-use crate::contact::{handover, ContactPair, ContactState, KEPT_WEIGHT, SAME_SURFACE};
+use crate::contact::{
+    handover, ContactPair, ContactState, UnheldMotion, KEPT_WEIGHT, SAME_SURFACE,
+};
 use crate::count::{count_as_f64, index_as_u32};
 use crate::coupled_static::{
     constrained_reduction, prepare_constrained_static, CoupledReduction, NormalConstraint,
@@ -220,6 +230,34 @@ fn wound(faces: &[MortarFace], side: &str) -> Result<Vec<[usize; 3]>, FemError> 
 /// trust radius, |‖p‖ − Δ| ≤ 0.1 Δ (`p1`;
 /// <https://www.netlib.org/minpack/lmpar.f>).
 const TRUST_SLACK: f64 = 0.1;
+
+/// The most of a loose body's load its weak springs may hold at a
+/// solution: 0.1 %, the share the maintainer accepted for the hook
+/// interlock (KOF-597). A mesh's facets can push a body along a motion
+/// they barely hold: a curved or slanted surface's facets lean, and the
+/// slave normals lean with them, so the contact pushes the body sideways
+/// by that lean times its load, while their spread of leans spans the
+/// motion as if they held it. Only the springs hold that push, and
+/// anchored again they move the body by what they held, about the same
+/// each time, so the push does not fall. Up to this share, the springs are
+/// part of the solution and the solve reports what they hold
+/// ([`FiniteContact::stabilisation`]); beyond it, the solve is refused
+/// ([`FemError::ContactStabilised`]).
+pub const STABILISATION_SHARE: f64 = 1e-3;
+
+/// What a loose body's weak springs hold at the last settle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stabilisation {
+    /// The body's first node.
+    pub node: usize,
+    /// The springs' resultant (force, moment / size) over the body's load:
+    /// the larger of its external load's resultant and the sum of its
+    /// contacts' resultants taken one by one, which a body only contact
+    /// loads carries as well.
+    pub share: f64,
+    /// The motion the springs hold the body against.
+    pub motion: UnheldMotion,
+}
 
 /// Every condition at an iterate, the nodes a support holds along a whole
 /// normal, and the nodes where contacts meet ([`FiniteContact::evaluate`]).
@@ -445,6 +483,8 @@ pub struct FiniteContact {
     /// The index of the loose body the last settle found a part of the
     /// out-of-balance force on that nothing holds, with that part.
     unheld: Option<(usize, [f64; 6])>,
+    /// What each loose body's springs hold at the last settle.
+    stabilisation: Vec<Stabilisation>,
     /// The motion the last settle asks the driver to take before the next
     /// correction, carrying the unheld body to what it meets first, with
     /// the conditions that meet there ([`FiniteContact::travel_to_contact`]).
@@ -580,6 +620,7 @@ impl FiniteContact {
             spring_force: Vec::new(),
             anchor: Vec::new(),
             unheld: None,
+            stabilisation: Vec::new(),
             travel: None,
             released: false,
             steady: 0,
@@ -647,6 +688,14 @@ impl FiniteContact {
             grown_faces: 0,
             ties: TieReport::default(),
         })
+    }
+
+    /// What the weak springs of each loose body they hold anything of hold
+    /// at the last settle, which
+    /// the solution keeps up to [`STABILISATION_SHARE`] of the body's load.
+    #[must_use]
+    pub fn stabilisation(&self) -> Vec<Stabilisation> {
+        self.stabilisation.clone()
     }
 
     /// GMRES iterations the last correction took.
@@ -974,6 +1023,56 @@ impl FiniteContact {
             &balance,
             supports,
         )
+    }
+
+    /// What each loose body its springs hold anything of holds at the
+    /// iterate: the resultant of
+    /// their force over the body's load, the larger of the resultant of
+    /// `residual` on it and the sum of the resultants each closed
+    /// condition's pressure exerts on it. The second counts a body that only
+    /// contact loads, whose contacts balance each other.
+    fn held_by_springs(
+        &self,
+        nodes: &[Contacting],
+        pressure: &[f64],
+        residual: &[f64],
+        positions: &[[f64; 3]],
+    ) -> Vec<Stabilisation> {
+        self.loose
+            .iter()
+            .filter_map(|body| {
+                let spring = body.resultant_of(&self.spring_force, positions);
+                let held = norm(&spring);
+                if held == 0.0 {
+                    return None;
+                }
+                let external = norm(&body.resultant_of(residual, positions));
+                let carried: f64 = nodes
+                    .iter()
+                    .zip(pressure)
+                    .filter(|&(_, &pressure)| pressure != 0.0)
+                    .map(|(node, &pressure)| {
+                        let mut wrench = [0.0; 6];
+                        for (dof, value) in node.force_direction() {
+                            if body.nodes.binary_search(&(dof / 3)).is_ok() {
+                                let mut direction = [0.0; 3];
+                                direction[dof % 3] = pressure * value;
+                                let part = body.wrench(positions[dof / 3], direction);
+                                for (sum, part) in wrench.iter_mut().zip(part) {
+                                    *sum += part;
+                                }
+                            }
+                        }
+                        norm(&wrench)
+                    })
+                    .sum();
+                Some(Stabilisation {
+                    node: body.nodes[0],
+                    share: held / external.max(carried),
+                    motion: LooseBody::motion(spring),
+                })
+            })
+            .collect()
     }
 
     /// The closed conditions' pressures out of `balance` and what it leaves
@@ -1879,8 +1978,6 @@ impl TangentSolver for FiniteContact {
         self.record_node_scales(&nodes, tangent)?;
         let balance = self.balance(&residual);
         let (mut pressure, sprung) = self.pressures(&nodes, &balance, supports)?;
-        // What the settle reports and the driver tests: the springs hold
-        // nothing at a solution.
         let (unsprung_pressure, free) = if self.loose.is_empty() {
             (pressure.clone(), sprung.clone())
         } else {
@@ -1920,7 +2017,8 @@ impl TangentSolver for FiniteContact {
         // take out the share they held. Once released, they are anchored
         // again wherever they hold more of what is left than the balance
         // with them does.
-        if release || (self.released && distance(&free, &sprung) > norm(&sprung)) {
+        let anchored = release || (self.released && distance(&free, &sprung) > norm(&sprung));
+        if anchored {
             self.released = true;
             self.anchor = displacements.to_vec();
             self.spring_force.fill(0.0);
@@ -1932,6 +2030,15 @@ impl TangentSolver for FiniteContact {
         } else {
             self.positions(displacements)
         };
+        self.stabilisation = self.held_by_springs(&nodes, &pressure, &residual, &positions);
+        let overheld = self
+            .stabilisation
+            .iter()
+            .any(|held| held.share > STABILISATION_SHARE);
+        // What the settle reports and the driver tests: the balance with the
+        // springs, which hold at most STABILISATION_SHARE of each body's load
+        // at a solution.
+        let reported = if anchored { free } else { sprung };
         self.evaluated = Some(Evaluated {
             nodes,
             held,
@@ -1946,8 +2053,8 @@ impl TangentSolver for FiniteContact {
             .map(|(&key, _)| key)
             .collect();
         Ok(Settled {
-            residual: free,
-            pending: flipped || overlap,
+            residual: reported,
+            pending: flipped || overlap || overheld,
             changed: flipped,
             load,
         })
@@ -2049,11 +2156,25 @@ impl TangentSolver for FiniteContact {
     /// A loose body that part of the out-of-balance force nothing holds is
     /// still driving at the last settle: an increment that has not
     /// converged with it is one the contact does not hold.
+    ///
+    /// Or a loose body its springs hold more of the load of than
+    /// [`STABILISATION_SHARE`].
     fn unconverged(&self) -> Option<FemError> {
-        self.unheld.map(|(index, unheld)| FemError::ContactUnheld {
-            node: self.loose[index].nodes[0],
-            motion: LooseBody::motion(unheld),
-        })
+        self.unheld
+            .map(|(index, unheld)| FemError::ContactUnheld {
+                node: self.loose[index].nodes[0],
+                motion: LooseBody::motion(unheld),
+            })
+            .or_else(|| {
+                self.stabilisation
+                    .iter()
+                    .find(|held| held.share > STABILISATION_SHARE)
+                    .map(|held| FemError::ContactStabilised {
+                        node: held.node,
+                        share: held.share,
+                        motion: held.motion,
+                    })
+            })
     }
 
     /// The motion the last settle found carries a loose body to what it

@@ -47,12 +47,12 @@ mod stacked;
 use std::collections::BTreeSet;
 
 use kofem_fem::constraints::Dirichlet;
-use kofem_fem::contact::{ContactPair, ContactState};
-use kofem_fem::finite_contact::FiniteContact;
+use kofem_fem::contact::{ContactPair, ContactState, UnheldMotion};
+use kofem_fem::finite_contact::{FiniteContact, Stabilisation, STABILISATION_SHARE};
 use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::TotalLagrangian;
 use kofem_fem::nonlinear::{
-    NewtonRun, NewtonSettings, NewtonStatus, NonlinearProblem, TangentSolver,
+    NewtonRun, NewtonSettings, NewtonStatus, NonlinearProblem, Settled, TangentSolver,
 };
 use kofem_fem::{
     AmgSettings, CsrMatrix, FemError, Isotropic, MaterialLaw, MortarFace, PreconditionerChoice,
@@ -1037,14 +1037,13 @@ fn a_loose_body_turns_by_the_rotation_a_correction_asks_for() {
     );
 }
 
-/// The weak springs that keep a loose body's corrections finite hold
-/// nothing at a solution: the balance a settle reports, which the driver
-/// tests, is the load less the contact's reactions alone. Moved along the
-/// contact with its gap still open, a block keeps its whole load out of
-/// balance, however far its springs are stretched.
-#[test]
-fn the_weak_springs_hold_none_of_the_load_in_the_balance_a_settle_reports() {
-    let (model, dofs, values) = resting(0.05);
+/// The resting block, touching the other, slid by 0.1 along x, pressed by
+/// `traction` and settled until its closed set stays: its springs,
+/// anchored where it started, stretched by the slide, which nothing else
+/// drives. Returns the solver, the load and what the
+/// last settle reported.
+fn slid_settle(traction: f64) -> (Stacked, FiniteContact, Vec<f64>, Settled) {
+    let (model, dofs, values) = resting(0.0);
     let mesh = &model.mesh;
     let supports = Dirichlet::new(mesh.dof_count(), &dofs, &values).expect("supports");
     let mut contact =
@@ -1054,19 +1053,98 @@ fn the_weak_springs_hold_none_of_the_load_in_the_balance_a_settle_reports() {
         slid[3 * node] = 0.1;
     }
     let (mut residual, tangent) = residual_at(&mut TotalLagrangian::new(mesh), &slid, &supports);
-    for (force, load) in residual.iter_mut().zip(top_load(&model, 0.5, 0.0)) {
+    for (force, load) in residual.iter_mut().zip(top_load(&model, 0.0, traction)) {
         *force += load;
     }
-    let settled = contact
+    let mut settled = contact
         .settle(&slid, residual.clone(), &tangent, &supports)
         .expect("settles");
-    let worst = settled
-        .residual
-        .iter()
-        .zip(&residual)
-        .map(|(reported, force)| (reported - force).abs())
-        .fold(0.0, f64::max);
-    assert!(worst <= 1e-12, "the springs took {worst:e} off the load");
+    for _ in 0..3 {
+        if !settled.changed {
+            break;
+        }
+        settled = contact
+            .settle(&slid, residual.clone(), &tangent, &supports)
+            .expect("settles");
+    }
+    assert!(!settled.changed, "the closed set stays");
+    (model, contact, residual, settled)
+}
+
+/// The force along x the springs hold in what a settle reported, and the
+/// load on the upper block.
+fn held_force(model: &Stacked, residual: &[f64], reported: &[f64]) -> (f64, f64) {
+    let upper = model.first_upper..model.vertices.len();
+    let held: f64 = upper
+        .clone()
+        .map(|node| residual[3 * node] - reported[3 * node])
+        .sum();
+    let load: f64 = upper.map(|node| residual[3 * node + 2]).sum();
+    (held.abs(), load.abs())
+}
+
+/// The weak springs that keep a loose body's corrections finite are part of
+/// the balance a settle reports, which the driver tests, and the settle says
+/// what share of the body's load they hold: slid along the contact it rests
+/// on, a block's stretched springs hold it against the slide, and the
+/// settle names that share and motion.
+#[test]
+fn a_settle_reports_the_balance_with_the_springs_and_the_share_they_hold() {
+    let (model, contact, residual, settled) = slid_settle(-2.0);
+    let (held, load) = held_force(&model, &residual, &settled.residual);
+    assert!(held > 0.0, "the stretched springs hold the block");
+    let [stabilised] = contact.stabilisation()[..] else {
+        panic!("one loose body: {:?}", contact.stabilisation());
+    };
+    assert_eq!(stabilised.node, model.first_upper);
+    let ratio = stabilised.share * load / held;
+    assert!(
+        (0.9..=1.1).contains(&ratio),
+        "share {:e} of a load {load:e}, the springs holding {held:e}",
+        stabilised.share
+    );
+    assert!(
+        matches!(stabilised.motion, UnheldMotion::Along(direction) if direction[0].abs() > 0.99),
+        "held against the slide along x: {:?}",
+        stabilised.motion
+    );
+    assert!(stabilised.share < STABILISATION_SHARE, "a small share");
+    assert!(!settled.pending, "within the share, nothing is pending");
+    assert!(
+        contact.unconverged().is_none(),
+        "nothing refused: {:?}",
+        contact.unconverged()
+    );
+}
+
+/// Springs that hold more than [`STABILISATION_SHARE`] of a body's load
+/// keep its settle pending, and an increment that ends so is refused,
+/// naming the body and the motion they hold it against.
+#[test]
+fn springs_that_hold_more_than_their_share_refuse_the_increment() {
+    let (_, pressed, _, _) = slid_settle(-2.0);
+    let [Stabilisation { share, .. }] = pressed.stabilisation()[..] else {
+        panic!("one loose body");
+    };
+    // The springs hold the same force under any load: three times the
+    // share under a load so much lighter.
+    let (model, contact, _, settled) = slid_settle(-2.0 * share / (3.0 * STABILISATION_SHARE));
+    assert!(settled.pending, "the springs hold too much to converge");
+    match contact.unconverged() {
+        Some(FemError::ContactStabilised {
+            node,
+            share,
+            motion: UnheldMotion::Along(direction),
+        }) => {
+            assert_eq!(node, model.first_upper);
+            assert!(
+                (2.5 * STABILISATION_SHARE..=3.5 * STABILISATION_SHARE).contains(&share),
+                "share {share:e}"
+            );
+            assert!(direction[0].abs() > 0.99, "along x: {direction:?}");
+        }
+        other => panic!("refused as stabilised: {other:?}"),
+    }
 }
 
 /// A body that the contact holds on one side only slides along it until a

@@ -53,7 +53,7 @@ import {
 import type { ContactDefinition, GeneralContactSetting } from "../contact.js";
 import { buildVertexIndexer } from "../solveMeshPacking.js";
 import { release } from "./rustFailure.js";
-import { tr } from "../../i18n/useLocale.js";
+import { intlTag, tr } from "../../i18n/useLocale.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
 
 type Vec3 = [number, number, number];
@@ -648,6 +648,11 @@ export interface UnheldByContact {
   nodeId: number;
   direction: Vec3;
   turns: boolean;
+  // Refused under large deformation because the weak springs that
+  // stabilise the solve would hold this share of the body's load against
+  // the motion, more than the limit they may (KOF-597); null where nothing
+  // holds it.
+  stabilised: { share: number; limit: number } | null;
 }
 
 // The refusal for `unheld`, e.g. "Body 2 is held only by contact, which
@@ -671,5 +676,17 @@ export function contactUnheldMessage(
     rotationAxes: unheld.turns ? [unheld.direction] : [],
   });
   const text = tr(refusalMessages);
-  return `${text.contactCannotHold(bodyNumber(properties, element.propertyId), phrase)} ${text.holdOneBody}`;
+  const body = bodyNumber(properties, element.propertyId);
+  const percent = (share: number) =>
+    (100 * share).toLocaleString(intlTag(), { maximumSignificantDigits: 2 });
+  const refusal =
+    unheld.stabilised === null
+      ? text.contactCannotHold(body, phrase)
+      : text.contactBarelyHolds(
+          body,
+          phrase,
+          percent(unheld.stabilised.share),
+          percent(unheld.stabilised.limit),
+        );
+  return `${refusal} ${text.holdOneBody}`;
 }

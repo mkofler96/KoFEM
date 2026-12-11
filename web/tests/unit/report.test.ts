@@ -724,16 +724,20 @@ const contactResult: ContactResult = {
   contactIndex: new Uint32Array([0, 0, 1, 1, 1]),
   force: 16,
   iterations: 3,
+  stabilisation: null,
 };
 
-function contactInput(solveRun: SolveRun = run("solid")): ReportInput {
+function contactInput(
+  solveRun: SolveRun = run("solid"),
+  contact: ContactResult = contactResult,
+): ReportInput {
   const base = input(
     [
       { id: 1, materialId: 1 },
       { id: 2, materialId: 1 },
     ],
     [element(1, "CTETRA", 1), element(2, "CTETRA", 2)],
-    { ...result(solveRun), contact: contactResult },
+    { ...result(solveRun), contact },
   );
   return { ...base, contactGroups };
 }
@@ -805,6 +809,31 @@ describe("a report with contact (KOF-504)", () => {
     expect(html).toContain(
       'data-testid="report-contact-force" data-value="16"',
     );
+  });
+
+  // KOF-597: the springs that stabilise a body only contact holds under
+  // large deformation are part of the solution, up to a stated share.
+  test("states the share of a body's load stabilising springs carry", () => {
+    const stabilised = {
+      ...contactResult,
+      stabilisation: { nodeId: 4, share: 2.4e-4, limit: 1e-3 },
+    };
+    const doc = buildReport(contactInput(run("solid"), stabilised));
+    expect(doc.contact?.stabilisation).toEqual({
+      body: 1,
+      share: 2.4e-4,
+      limit: 1e-3,
+    });
+    const html = renderReport(doc);
+    expect(html).toContain(
+      'data-testid="report-contact-stabilisation" data-value="0.00024"',
+    );
+    expect(html).toContain("0.024 % of body 1&#39;s load (at most 0.1 %)");
+  });
+
+  test("states no stabilisation where the springs carry nothing", () => {
+    const html = renderReport(buildReport(contactInput()));
+    expect(html).not.toContain("report-contact-stabilisation");
   });
 
   test("names the solve nonlinear, by active set, not linear elastic", () => {

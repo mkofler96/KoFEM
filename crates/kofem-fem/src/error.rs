@@ -364,6 +364,18 @@ pub enum FemError {
         motion: crate::contact::UnheldMotion,
     },
     #[error(
+        "contact: the body with node {node} is held only by contact, which pushes it to {motion} \
+         by {:.2} % of its load, more than the {:.1} % the solve may hold with its stabilising \
+         springs — add a support",
+        100.0 * share,
+        100.0 * crate::finite_contact::STABILISATION_SHARE
+    )]
+    ContactStabilised {
+        node: usize,
+        share: f64,
+        motion: crate::contact::UnheldMotion,
+    },
+    #[error(
         "hexahedron {hex} meets tetrahedra on {triangles} of the four triangles its face {face} \
          splits into along either diagonal: a hex face must meet tetrahedra on both halves of \
          one diagonal, or not at all"

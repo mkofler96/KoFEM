@@ -235,6 +235,40 @@ export const solveMessages = defineMessages({
     pt: (touching: number, interfaces: number) =>
       `${touching} de ${interfaces}`,
   },
+  contactStabilisation: {
+    en: "Stabilisation",
+    de: "Stabilisierung",
+    fr: "Stabilisation",
+    it: "Stabilizzazione",
+    es: "Estabilización",
+    pt: "Estabilização",
+  },
+  contactStabilisationValue: {
+    en: (share: string, body: number) => `${share} % of body ${body}'s load`,
+    de: (share: string, body: number) =>
+      `${share} % der Last von Körper ${body}`,
+    fr: (share: string, body: number) =>
+      `${share} % de la charge du corps ${body}`,
+    it: (share: string, body: number) =>
+      `${share} % del carico del corpo ${body}`,
+    es: (share: string, body: number) =>
+      `${share} % de la carga del cuerpo ${body}`,
+    pt: (share: string, body: number) => `${share} % da carga do corpo ${body}`,
+  },
+  contactStabilisationHint: {
+    en: (limit: string) =>
+      `Weak springs keep a body only contact holds from drifting while it is solved. They may carry at most ${limit} % of its load; above that the solve is refused.`,
+    de: (limit: string) =>
+      `Schwache Federn halten einen nur durch Kontakt gehaltenen Körper während der Lösung an seinem Platz. Sie dürfen höchstens ${limit} % seiner Last tragen; darüber wird die Lösung abgelehnt.`,
+    fr: (limit: string) =>
+      `Des ressorts faibles empêchent un corps tenu seulement par contact de dériver pendant la résolution. Ils peuvent porter au plus ${limit} % de sa charge ; au-delà, la résolution est refusée.`,
+    it: (limit: string) =>
+      `Molle deboli impediscono a un corpo tenuto solo dal contatto di spostarsi durante la soluzione. Possono portare al massimo il ${limit} % del suo carico; oltre, la soluzione viene rifiutata.`,
+    es: (limit: string) =>
+      `Resortes débiles impiden que un cuerpo sujeto solo por contacto se desplace durante la resolución. Pueden soportar como máximo el ${limit} % de su carga; por encima, la resolución se rechaza.`,
+    pt: (limit: string) =>
+      `Molas fracas impedem que um corpo segurado só pelo contato se desloque durante a solução. Podem suportar no máximo ${limit} % da sua carga; acima disso, a solução é recusada.`,
+  },
   contactForce: {
     en: "Contact force",
     de: "Kontaktkraft",

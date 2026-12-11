@@ -107,6 +107,19 @@ export interface ContactResult {
   iterations: number;
   // What general contact found; null when it was off.
   general: GeneralContactReport | null;
+  // Under large deformation, the body only contact holds whose weak
+  // stabilising springs hold the largest share of its load at the solution;
+  // null where they hold nothing.
+  stabilisation: ContactStabilisation | null;
+}
+
+// A body only contact holds, by a node id of it, and the share of its load
+// the weak springs that stabilise its solve hold at the solution: at most
+// `limit` (KOF-597), or the solve is refused.
+export interface ContactStabilisation {
+  nodeId: number;
+  share: number;
+  limit: number;
 }
 
 // What the contact at `index` in the solve's contacts carried: its slave

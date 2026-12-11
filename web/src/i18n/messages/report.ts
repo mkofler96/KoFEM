@@ -459,6 +459,28 @@ export const reportMessages = defineMessages({
     es: "Presión máxima",
     pt: "Pressão máxima",
   },
+  stabilisingSprings: {
+    en: "Stabilising springs",
+    de: "Stabilisierende Federn",
+    fr: "Ressorts de stabilisation",
+    it: "Molle di stabilizzazione",
+    es: "Resortes de estabilización",
+    pt: "Molas de estabilização",
+  },
+  stabilisingSpringsValue: {
+    en: (share: string, body: number, limit: string) =>
+      `${share} % of body ${body}'s load (at most ${limit} %)`,
+    de: (share: string, body: number, limit: string) =>
+      `${share} % der Last von Körper ${body} (höchstens ${limit} %)`,
+    fr: (share: string, body: number, limit: string) =>
+      `${share} % de la charge du corps ${body} (au plus ${limit} %)`,
+    it: (share: string, body: number, limit: string) =>
+      `${share} % del carico del corpo ${body} (al massimo ${limit} %)`,
+    es: (share: string, body: number, limit: string) =>
+      `${share} % de la carga del cuerpo ${body} (como máximo ${limit} %)`,
+    pt: (share: string, body: number, limit: string) =>
+      `${share} % da carga do corpo ${body} (no máximo ${limit} %)`,
+  },
   totalContactForce: {
     en: "Total normal force",
     de: "Gesamte Normalkraft",

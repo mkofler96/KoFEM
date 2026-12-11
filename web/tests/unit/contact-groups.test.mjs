@@ -125,6 +125,7 @@ describe("a contact result in a saved analysis file", () => {
     force: 6.25,
     iterations: 3,
     general: null,
+    stabilisation: null,
   };
   const saved = (result) =>
     serializeAnalysis({
@@ -139,6 +140,29 @@ describe("a contact result in a saved analysis file", () => {
     const opened = parseAnalysisFile(saved({ ...plain, contact: solved }));
     expect(opened.resultType).toBe("Contact pressure");
     expect(opened.result?.contact).toEqual(solved);
+  });
+
+  test("what the springs stabilising a body only contact holds carried comes back (KOF-597)", () => {
+    const stabilised = {
+      ...solved,
+      stabilisation: { nodeId: ids[1], share: 2.4e-4, limit: 1e-3 },
+    };
+    const opened = parseAnalysisFile(saved({ ...plain, contact: stabilised }));
+    expect(opened.result?.contact).toEqual(stabilised);
+  });
+
+  test("a stabilisation beyond its limit or on a node the mesh lacks is refused (KOF-597)", () => {
+    for (const stabilisation of [
+      { nodeId: ids[1], share: 2e-3, limit: 1e-3 },
+      { nodeId: -77, share: 2.4e-4, limit: 1e-3 },
+      { nodeId: ids[1], share: -1e-4, limit: 1e-3 },
+      { nodeId: ids[1], share: 2.4e-4 },
+    ]) {
+      const text = editMeta(saved({ ...plain, contact: solved }), (meta) => {
+        meta.contactResult.stabilisation = stabilisation;
+      });
+      expect(() => parseAnalysisFile(text)).toThrow(/"stabilisation"/);
+    }
   });
 
   test("a solve without contact saves none", () => {

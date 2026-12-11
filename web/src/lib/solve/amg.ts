@@ -735,6 +735,7 @@ function refuseUnheld(
           nodeId: model.nodes[err.vertex].id,
           direction: err.direction,
           turns: err.turns,
+          stabilised: err.stabilised,
         },
         model.elements,
         model.properties,
@@ -819,6 +820,12 @@ async function solveLargeDeformation<T>(
           log(
             `Contact on the deformed geometry: ${touching} of ${contact.nodeIds.length} slave nodes touching, contact force ${contact.force.toExponential(3)}`,
           );
+          const held = contact.stabilisation;
+          if (held !== null)
+            log(
+              `Stabilising springs carry ${(100 * held.share).toPrecision(2)} % of the load of body ${bodyOfNode(held.nodeId, model.elements, model.properties)}, ` +
+                `the most of any body only contact holds (at most ${100 * held.limit} % allowed)`,
+            );
         }
         return { ...result, contact };
       } finally {

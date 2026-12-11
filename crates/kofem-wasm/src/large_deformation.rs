@@ -8,7 +8,7 @@
 //! Cauchy stress of its solution.
 
 use kofem_fem::contact::{ContactState, UnheldMotion};
-use kofem_fem::finite_contact::FiniteContact;
+use kofem_fem::finite_contact::{FiniteContact, Stabilisation, STABILISATION_SHARE};
 use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::{cauchy_corner_stress_tensors, cauchy_von_mises, TotalLagrangian};
 use kofem_fem::index_as_u32;
@@ -90,6 +90,7 @@ impl ElasticModel {
         Ok(LargeDeformationRun {
             run: Driver::Plain(Box::new(run)),
             unheld: None,
+            stabilised_share: None,
             status: NewtonStatus::Solving {
                 increment: 1,
                 iteration: 1,
@@ -157,6 +158,7 @@ impl ElasticModel {
         Ok(LargeDeformationRun {
             run: Driver::Contact(Box::new(run)),
             unheld: None,
+            stabilised_share: None,
             status: NewtonStatus::Solving {
                 increment: 1,
                 iteration: 1,
@@ -213,16 +215,27 @@ impl Driver {
         }
     }
 
-    fn into_solution(self) -> Result<(NewtonSolution, Option<ContactState>), FemError> {
+    /// The solution, and with contact its state and the body whose springs
+    /// hold the largest share of its load.
+    fn into_solution(self) -> Result<(NewtonSolution, Option<ContactAtSolution>), FemError> {
         match self {
             Self::Plain(run) => Ok((run.into_solution()?, None)),
             Self::Contact(run) => {
                 let state = run.solver().state();
-                Ok((run.into_solution()?, state))
+                let largest = run
+                    .solver()
+                    .stabilisation()
+                    .into_iter()
+                    .max_by(|first, second| first.share.total_cmp(&second.share));
+                Ok((run.into_solution()?, state.map(|state| (state, largest))))
             }
         }
     }
 }
+
+/// The contact at a large-deformation solution, and the body whose springs
+/// hold the largest share of its load.
+type ContactAtSolution = (ContactState, Option<Stabilisation>);
 
 /// A large-deformation solve in progress (from
 /// `ElasticModel.startLargeDeformationSolve` or
@@ -231,8 +244,11 @@ impl Driver {
 pub struct LargeDeformationRun {
     run: Driver,
     /// Why the solve was refused, when a body only contact holds is loaded
-    /// in a motion nothing holds.
+    /// in a motion nothing holds, or one its weak springs hold more than
+    /// their share of the load of.
     unheld: Option<(usize, UnheldMotion)>,
+    /// That share, when the springs held too much of it.
+    stabilised_share: Option<f64>,
     status: NewtonStatus,
     increments: u32,
     preconditioner: String,
@@ -251,18 +267,49 @@ impl LargeDeformationRun {
     /// within the iteration limit, an element turned inside out, or a
     /// tangent that is no longer positive definite (the model buckles), or a
     /// body only contact holds that its load drives in a motion nothing
-    /// holds (then `unheldNode` names it).
+    /// holds, or that its weak stabilising springs hold more than their
+    /// share of the load of (then `unheldNode` names it, and
+    /// `stabilisedShare` gives that share).
     pub fn advance(&mut self, budget: usize) -> Result<bool, JsError> {
         self.status = match self.run.advance(budget) {
             Ok(status) => status,
             Err(error) => {
-                if let FemError::ContactUnheld { node, motion } = error {
-                    self.unheld = Some((node, motion));
+                match error {
+                    FemError::ContactUnheld { node, motion } => {
+                        self.unheld = Some((node, motion));
+                    }
+                    FemError::ContactStabilised {
+                        node,
+                        share,
+                        motion,
+                    } => {
+                        self.unheld = Some((node, motion));
+                        self.stabilised_share = Some(share);
+                    }
+                    _ => {}
                 }
                 return Err(to_js(&error));
             }
         };
         Ok(self.status == NewtonStatus::Converged)
+    }
+
+    /// After `advance` refused a body whose weak stabilising springs held
+    /// more than their share of its load, that share; the body and the
+    /// motion the springs held it against are `unheldNode` and
+    /// `unheldDirection`.
+    #[wasm_bindgen(getter, js_name = stabilisedShare)]
+    #[must_use]
+    pub fn stabilised_share(&self) -> Option<f64> {
+        self.stabilised_share
+    }
+
+    /// With `stabilisedShare`, the most of a body's load the springs may
+    /// hold.
+    #[wasm_bindgen(getter, js_name = stabilisedLimit)]
+    #[must_use]
+    pub fn stabilised_limit(&self) -> Option<f64> {
+        self.stabilised_share.map(|_| STABILISATION_SHARE)
     }
 
     /// After `advance` refused a body only contact holds: a vertex of it.
@@ -405,7 +452,7 @@ impl LargeDeformationRun {
 pub struct LargeDeformationSolution {
     elastic: ElasticSolution,
     iterations: usize,
-    contact: Option<ContactState>,
+    contact: Option<ContactAtSolution>,
     vertex_count: usize,
 }
 
@@ -435,10 +482,10 @@ impl LargeDeformationSolution {
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn contact(&self) -> Option<ContactSolution> {
-        self.contact.as_ref().map(|state| {
+        self.contact.as_ref().map(|contact| {
             ContactSolution::new(
                 self.elastic.clone(),
-                state.clone(),
+                contact.clone(),
                 self.iterations,
                 self.vertex_count,
             )
