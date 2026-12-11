@@ -81,8 +81,9 @@
 //! Newton's, so that each next correction asks for about the same again.
 //! The unheld check measures the balance without them: anchored, they
 //! carry their stiffness times the body's motion since. So once released
-//! they are anchored again at each iterate where they hold more of what is
-//! left than the balance with them does: each anchoring starts a
+//! they are anchored again at each iterate where they hold more than
+//! [`STABILISATION_SHARE`] of a body's load and more of what is left than
+//! the balance with them does: each anchoring starts a
 //! proximal-point step, the springs the proximal term
 //! (N. Parikh, S. Boyd, "Proximal Algorithms", Foundations and Trends in
 //! Optimization 1(3), 2014, §4.1, author copy at
@@ -91,7 +92,9 @@
 //! the springs hold only where the contact holds the motion they are
 //! stretched along: a mesh's facets can push a body along a motion they
 //! hold only through their curvature, which the springs hold about as much
-//! of again after each anchoring. So the balance a settle reports, which
+//! of again after each anchoring, so anchoring them within their share
+//! would only trade the balance with them for one without, iterate after
+//! iterate. So the balance a settle reports, which
 //! the driver tests, is the one with the springs, and they may hold at
 //! most [`STABILISATION_SHARE`] of each body's load at a solution: the
 //! solve reports what they hold ([`FiniteContact::stabilisation`]), and a
@@ -2018,18 +2021,6 @@ impl TangentSolver for FiniteContact {
         } else {
             self.settle_loose(&nodes, &free, supports, (tangent, displacements))?
         };
-        // Anchored here, the springs carry nothing: the next corrections
-        // take out the share they held. Once released, they are anchored
-        // again wherever they hold more of what is left than the balance
-        // with them does.
-        let anchored = release || (self.released && distance(&free, &sprung) > norm(&sprung));
-        if anchored {
-            self.released = true;
-            self.anchor = displacements.to_vec();
-            self.spring_force.fill(0.0);
-            pressure = unsprung_pressure;
-        }
-        self.settles += 1;
         let positions = if self.loose.is_empty() {
             Vec::new()
         } else {
@@ -2040,9 +2031,22 @@ impl TangentSolver for FiniteContact {
             .stabilisation
             .iter()
             .any(|held| held.share > STABILISATION_SHARE);
-        // What the settle reports and the driver tests: the balance with the
-        // springs, which hold at most STABILISATION_SHARE of each body's load
-        // at a solution.
+        // Anchored here, the springs carry nothing: the next corrections
+        // take out the share they held. Once released, they are anchored
+        // again only while they hold more than STABILISATION_SHARE of a
+        // body's load, and more of what is left than the balance with them
+        // does: within their share they may hold it at a solution.
+        let anchored =
+            release || (self.released && overheld && distance(&free, &sprung) > norm(&sprung));
+        if anchored {
+            self.released = true;
+            self.anchor = displacements.to_vec();
+            self.spring_force.fill(0.0);
+            pressure = unsprung_pressure;
+            self.stabilisation.clear();
+        }
+        let overheld = overheld && !anchored;
+        self.settles += 1;
         let reported = if anchored { free } else { sprung };
         self.evaluated = Some(Evaluated {
             nodes,
