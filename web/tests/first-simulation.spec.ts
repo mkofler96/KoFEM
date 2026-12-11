@@ -205,7 +205,7 @@ test.describe("on a phone", () => {
 
   // The panel is a drawer here and starts closed, so the step's controls are
   // off screen even when the selection is already on them (KOF-610).
-  test("the guide offers the current step while its panel is closed", async ({
+  test("the guide offers the current step while its panel is closed @pipeline", async ({
     page,
   }) => {
     await gotoApp(page);
