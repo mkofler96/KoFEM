@@ -93,6 +93,12 @@ pub enum MeshError {
     Domain(i32),
     #[error("netgen-rs made a mesh too large for 32-bit indices")]
     TooLarge,
+    #[error("netgen-rs made an element on point index {0}, which is not a point of its mesh")]
+    InvalidPoint(i32),
+    #[error("netgen-rs made a surface element of face region {0}, which its mesh does not hold")]
+    MissingFaceRegion(i32),
+    #[error("netgen-rs gave a surface element the surface number {surface}; this part has {faces} faces")]
+    SurfaceNumber { surface: i32, faces: usize },
 }
 
 /// Meshes the one solid of `step` and numbers its faces as OCCT does:
@@ -228,8 +234,24 @@ fn generate(geometry: &SolidGeometry, mp: &MeshingParameters) -> Result<Mesh, Me
 }
 
 fn node(point: netgen_mesh::index::PointIndex) -> Result<i32, MeshError> {
-    let index = point.idx().ok_or(MeshError::TooLarge)?;
+    let index = point.idx().ok_or(MeshError::InvalidPoint(point.nr0()))?;
     i32::try_from(index).map_err(|_| MeshError::TooLarge)
+}
+
+/// The OCCT face of a netgen-rs surface number: `mesh_surface` gives netgen
+/// face k the surface number k + 1.
+fn occt_face(surface: i32, face_ids: &[i32]) -> Result<i32, MeshError> {
+    let invalid = MeshError::SurfaceNumber {
+        surface,
+        faces: face_ids.len(),
+    };
+    let Some(netgen_face) = surface
+        .checked_sub(1)
+        .and_then(|face| usize::try_from(face).ok())
+    else {
+        return Err(invalid);
+    };
+    face_ids.get(netgen_face).copied().ok_or(invalid)
 }
 
 fn volume_mesh(mesh: &Mesh, face_ids: &[i32]) -> Result<VolumeMesh, MeshError> {
@@ -253,14 +275,33 @@ fn volume_mesh(mesh: &Mesh, face_ids: &[i32]) -> Result<VolumeMesh, MeshError> {
     for element in mesh.surface_elements() {
         let region = mesh
             .face_descriptor(element.index())
-            .ok_or(MeshError::Faces(1))?;
-        // mesh_surface gives netgen face k the surface number k + 1.
-        let netgen_face = usize::try_from(region.surfnr() - 1).map_err(|_| MeshError::Faces(1))?;
-        let face = *face_ids.get(netgen_face).ok_or(MeshError::Faces(1))?;
+            .ok_or(MeshError::MissingFaceRegion(element.index().nr1()))?;
+        let face = occt_face(region.surfnr(), face_ids)?;
         for &point in element.pnums() {
             out.surface_triangles.push(node(point)?);
         }
         out.surface_face_ids.push(face);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{occt_face, MeshError};
+
+    #[test]
+    fn a_surface_number_names_its_occt_face() {
+        assert!(matches!(occt_face(2, &[3, 1, 4]), Ok(1)));
+    }
+
+    #[test]
+    fn a_surface_number_past_the_faces_is_named_in_the_error() {
+        for surface in [0, 4, -1] {
+            let error = occt_face(surface, &[3, 1, 4]).expect_err("refused");
+            assert!(
+                matches!(error, MeshError::SurfaceNumber { surface: named, faces: 3 } if named == surface),
+                "{error}"
+            );
+        }
+    }
 }

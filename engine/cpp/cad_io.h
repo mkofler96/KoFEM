@@ -27,7 +27,7 @@ CadRead read_cad_shape(const std::vector<uint8_t>& bytes, const std::string& for
 // The STEP face entity of every face of `shape`, in TopExp::MapShapes order,
 // from the faces `read` recorded: 0 for a face sewing, healing or imprinting
 // rebuilt after the read, and for every face of an IGES file. netgen-rs, which
-// reads the STEP file itself, matches its faces to OCCT's by it (KOF-612).
+// reads the STEP file itself, matches its faces to OCCT's by it.
 std::vector<int32_t> step_entities_of_faces(const TopoDS_Shape& shape, const CadRead& read);
 
 // Sew loose surface faces into shells and promote every watertight shell to a

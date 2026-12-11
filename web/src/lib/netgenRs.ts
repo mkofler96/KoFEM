@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Meshing with netgen-rs, the Rust port of Netgen
-// (https://github.com/mkofler96/netgen-rs), behind the dev-only `netgenRs`
-// feature flag (KOF-612). netgen-rs reads the STEP file itself and meshes it
-// with the parameters the engine's C++ Netgen gets; its faces are numbered as
-// OCCT's through the STEP face each was read from
+// (https://github.com/mkofler96/netgen-rs). netgen-rs reads the STEP file
+// itself and meshes it with the parameters the engine's C++ Netgen gets; its
+// faces are numbered as OCCT's through the STEP face each was read from
 // (crates/kofem-netgen). The result has the engine's FemMesh form, so the
 // worker stores it as it stores the engine's.
 //
@@ -40,22 +39,26 @@ export function netgenRsRefusal(payload: VolumeMeshPayload): string | null {
 
 type NetgenRsModule = typeof import("../wasm/fem/netgen/kofem_netgen_wasm.js");
 
-let loading: Promise<NetgenRsModule> | undefined;
-
-export function loadNetgenRs(): Promise<NetgenRsModule> {
-  loading ??= import("../wasm/fem/netgen/kofem_netgen_wasm.js").then(
-    async (module) => {
-      await module.default();
-      return module;
-    },
-    (error: unknown) => {
-      // A later mesh tries again rather than repeating this failure.
+/**
+ * `load`, run once and its result kept. A failure, of the download or of the
+ * instantiation, is not kept: the next call loads again.
+ */
+export function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
+  let loading: Promise<T> | undefined;
+  return () => {
+    loading ??= load().catch((error: unknown) => {
       loading = undefined;
       throw error;
-    },
-  );
-  return loading;
+    });
+    return loading;
+  };
 }
+
+export const loadNetgenRs = loadOnce<NetgenRsModule>(async () => {
+  const module = await import("../wasm/fem/netgen/kofem_netgen_wasm.js");
+  await module.default();
+  return module;
+});
 
 // The volume mesh of the STEP part `engine` has loaded, from its bytes
 // `step`, at the global sizes, numbered as the engine numbers the faces.

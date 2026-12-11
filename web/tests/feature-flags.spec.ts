@@ -9,11 +9,11 @@ import { test, expect } from "./coverage";
 import { fixturePath, gotoApp, importStep } from "./fixtures/app";
 import { showRunLog } from "./fixtures/runLog";
 
-const FLAG = "Mesh with netgen-rs (single solids)";
+const FLAG = "Mesh with netgen-rs";
 
 async function openSettings(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: "Settings" }).click();
-  return page.getByRole("group", { name: "Feature flags (dev only)" });
+  return page.getByRole("group", { name: "Feature flags" });
 }
 
 test("Settings offers the dev-only feature flags, every one off", async ({
@@ -36,6 +36,20 @@ test("a flag turned on stays on after a reload", async ({ page }) => {
   await expect(page.getByRole("banner")).toBeVisible();
   const flags = await openSettings(page);
   await expect(flags.getByRole("checkbox", { name: FLAG })).toBeChecked();
+});
+
+test("stored flags that cannot be read are reported, every flag off", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("kofem.featureFlags", "netgenRs"),
+  );
+  await gotoApp(page);
+  const flags = await openSettings(page);
+  await expect(flags.getByRole("alert")).toHaveText(
+    "The stored feature flags could not be read, so every flag is off.",
+  );
+  await expect(flags.getByRole("checkbox", { name: FLAG })).not.toBeChecked();
 });
 
 async function turnOnNetgenRs(page: import("@playwright/test").Page) {

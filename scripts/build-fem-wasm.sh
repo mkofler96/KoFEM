@@ -5,10 +5,9 @@
 # Build the Rust finite-element module (crates/kofem-wasm) for the browser:
 # cargo → wasm32-unknown-unknown, then wasm-bindgen generates the ES module
 # glue and TypeScript types into web/src/wasm/fem/ (generated, not committed).
-# The netgen-rs mesher (crates/kofem-netgen-wasm), which only the dev-only
-# netgenRs feature flag loads (KOF-612), is built the same way into
-# web/src/wasm/fem/netgen/: a module of its own, so the app never downloads it
-# without the flag, and inside fem/ so that it travels wherever the Rust
+# The netgen-rs mesher (crates/kofem-netgen-wasm) is built the same way into
+# web/src/wasm/fem/netgen/: a module of its own, which the app loads only when
+# it meshes with netgen-rs, inside fem/ so that it travels wherever the Rust
 # module does (the CI artifact, the Docker build context).
 #
 # The wasm-bindgen CLI must be exactly the version Cargo.toml pins for the

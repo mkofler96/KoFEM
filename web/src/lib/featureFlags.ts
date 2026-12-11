@@ -67,22 +67,42 @@ const OFFERED =
     channel: pageChannel(document),
   });
 
-// Storage the browser blocks (some private modes) keeps flags for this visit
-// only. Stored flags that cannot be read leave every flag off, the state a
-// first visit has, and say so in the console.
-function storedFlags(): Set<FeatureFlag> {
-  if (!OFFERED) return new Set();
+/**
+ * Why the flags could not be kept: storage the browser blocks (some private
+ * modes), or stored flags that cannot be read. Settings shows it beside the
+ * flags, which then hold for this visit only.
+ */
+export type FlagStorageProblem = "blocked" | "unreadable";
+
+export function readStoredFlags(storage: Pick<Storage, "getItem">): {
+  flags: Set<FeatureFlag>;
+  problem: FlagStorageProblem | null;
+} {
   let raw: string | null;
   try {
-    raw = localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return new Set();
-  }
-  try {
-    return parseStoredFlags(raw);
+    raw = storage.getItem(STORAGE_KEY);
   } catch (err) {
     console.error(err);
-    return new Set();
+    return { flags: new Set(), problem: "blocked" };
+  }
+  try {
+    return { flags: parseStoredFlags(raw), problem: null };
+  } catch (err) {
+    console.error(err);
+    return { flags: new Set(), problem: "unreadable" };
+  }
+}
+
+export function saveFlags(
+  storage: Pick<Storage, "setItem">,
+  flags: ReadonlySet<FeatureFlag>,
+): FlagStorageProblem | null {
+  try {
+    storage.setItem(STORAGE_KEY, serializeFlags(flags));
+    return null;
+  } catch (err) {
+    console.error(err);
+    return "blocked";
   }
 }
 
@@ -90,24 +110,32 @@ interface FeatureFlagState {
   /** Whether this page offers feature flags at all. */
   offered: boolean;
   enabled: ReadonlySet<FeatureFlag>;
+  storageProblem: FlagStorageProblem | null;
   setFlag: (flag: FeatureFlag, on: boolean) => void;
 }
 
+// Reaching `localStorage` itself throws where the browser blocks it, so it is
+// reached inside the calls that report that.
+const browserStorage: Pick<Storage, "getItem" | "setItem"> = {
+  getItem: (key) => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+};
+
+const stored = OFFERED
+  ? readStoredFlags(browserStorage)
+  : { flags: new Set<FeatureFlag>(), problem: null };
+
 export const useFeatureFlags = create<FeatureFlagState>((set, get) => ({
   offered: OFFERED,
-  enabled: storedFlags(),
+  enabled: stored.flags,
+  storageProblem: stored.problem,
   setFlag: (flag, on) => {
     if (!get().offered)
       throw new Error(`Feature flags are not offered here (${flag}).`);
     const next = new Set(get().enabled);
     if (on) next.add(flag);
     else next.delete(flag);
-    try {
-      localStorage.setItem(STORAGE_KEY, serializeFlags(next));
-    } catch {
-      // Blocked storage: the flag holds for this visit only.
-    }
-    set({ enabled: next });
+    set({ enabled: next, storageProblem: saveFlags(browserStorage, next) });
   },
 }));
 

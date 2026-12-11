@@ -11,6 +11,8 @@ import {
   enabledFlags,
   flagsOffered,
   parseStoredFlags,
+  readStoredFlags,
+  saveFlags,
   serializeFlags,
 } from "../../src/lib/featureFlags";
 
@@ -54,4 +56,53 @@ test("stored flags that are not a list of names are refused", () => {
     /kofem.featureFlags/,
   );
   expect(() => parseStoredFlags("[1]")).toThrow(/kofem.featureFlags/);
+});
+
+// Storage problems are reported, not hidden behind "every flag off": Settings
+// shows them beside the flags.
+const blocked = {
+  getItem(): string | null {
+    throw new Error("SecurityError");
+  },
+  setItem(): void {
+    throw new Error("QuotaExceededError");
+  },
+};
+const holding = (value: string | null) => {
+  const store = { value };
+  return {
+    store,
+    getItem: () => store.value,
+    setItem: (_key: string, next: string) => {
+      store.value = next;
+    },
+  };
+};
+
+test("storage the browser blocks is reported when flags are read", () => {
+  const read = readStoredFlags(blocked);
+  expect(read.problem).toBe("blocked");
+  expect(read.flags.size).toBe(0);
+});
+
+test("stored flags that cannot be read are reported", () => {
+  const read = readStoredFlags(holding("netgenRs"));
+  expect(read.problem).toBe("unreadable");
+  expect(read.flags.size).toBe(0);
+});
+
+test("readable stored flags report no problem", () => {
+  const read = readStoredFlags(holding('["netgenRs"]'));
+  expect(read.problem).toBeNull();
+  expect([...read.flags]).toEqual(["netgenRs"]);
+});
+
+test("storage the browser blocks is reported when a flag is saved", () => {
+  expect(saveFlags(blocked, new Set(["netgenRs"]))).toBe("blocked");
+});
+
+test("a saved flag is stored", () => {
+  const storage = holding(null);
+  expect(saveFlags(storage, new Set(["netgenRs"]))).toBeNull();
+  expect(storage.store.value).toBe('["netgenRs"]');
 });

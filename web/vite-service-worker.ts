@@ -49,9 +49,8 @@ const WORKER_SOURCES = [
   "src/serviceWorker/precache.ts",
 ];
 
-// The netgen-rs mesher (KOF-612), a 27 MB module that only the dev-only
-// feature flag loads: an offline install leaves it out, so no one downloads it
-// who never turns the flag on. Its loader goes with it.
+// The netgen-rs mesher, a 27 MB module that only a feature flag loads: an
+// offline install leaves it out, and its loader with it.
 const NOT_PRECACHED_ASSET =
   /^\/assets\/kofem_netgen_wasm(_bg)?-[^/]+\.(js|wasm)$/;
 

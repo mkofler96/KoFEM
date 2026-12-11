@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Make sure web/src/wasm/fem holds the Rust finite-element module, and
-# web/src/wasm/fem/netgen the netgen-rs mesher (KOF-612), before a dev server,
+# web/src/wasm/fem/netgen the netgen-rs mesher, before a dev server,
 # build or test run — the pre-hooks in package.json call this through
 # `wasm:prepare`.
 #

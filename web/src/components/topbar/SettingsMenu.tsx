@@ -19,7 +19,7 @@ import topBarStyles from "./TopBar.module.css";
 import styles from "./SiteMenu.module.css";
 
 // The gear button of the top bar and its popover: the app's language
-// (KOF-468), kept for the next visit, and on dev the feature flags (KOF-612).
+// (KOF-468), kept for the next visit, and on dev the feature flags.
 export function SettingsMenu() {
   const [open, setOpen] = useState(false);
   const [notLoaded, setNotLoaded] = useState<Locale | null>(null);
@@ -29,6 +29,7 @@ export function SettingsMenu() {
   const flagsOffered = useFeatureFlags((s) => s.offered);
   const enabled = useFeatureFlags((s) => s.enabled);
   const setFlag = useFeatureFlags((s) => s.setFlag);
+  const storageProblem = useFeatureFlags((s) => s.storageProblem);
   const flagLabel: Record<FeatureFlag, string> = {
     netgenRs: text.flagNetgenRs,
   };
@@ -118,6 +119,13 @@ export function SettingsMenu() {
                   <span>{flagLabel[flag]}</span>
                 </label>
               ))}
+              {storageProblem !== null && (
+                <p className={styles.error} role="alert">
+                  {storageProblem === "blocked"
+                    ? text.flagsBlocked
+                    : text.flagsUnreadable}
+                </p>
+              )}
             </fieldset>
           )}
         </div>

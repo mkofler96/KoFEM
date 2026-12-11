@@ -34,7 +34,7 @@ const TopoDS_Shape& cached_shape();
 void set_cached_shape(const TopoDS_Shape& shape, std::vector<int32_t> face_entities);
 
 // Embind export: the STEP face entity of every face of the cached shape, in
-// TopExp::MapShapes order, as an Int32Array; 0 where there is none (KOF-612).
+// TopExp::MapShapes order, as an Int32Array; 0 where there is none.
 emscripten::val face_step_entities();
 
 // Embind export: release the OCCT shape cache.  Call this from JS after meshing

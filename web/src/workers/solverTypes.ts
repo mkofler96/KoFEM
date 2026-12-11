@@ -174,8 +174,6 @@ export interface RepairFacesPayload {
   maxWidth: number;
 }
 export interface VolumeMeshPayload {
-  // C++ Netgen in the engine, or netgen-rs behind the dev-only netgenRs
-  // feature flag (KOF-612).
   mesher: Mesher;
   bytes?: Uint8Array;
   format?: string;

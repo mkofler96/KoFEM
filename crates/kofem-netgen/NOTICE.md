@@ -1,8 +1,7 @@
 # netgen-rs and solidcore in KoFEM's netgen-rs module
 
 `kofem-netgen` meshes with two libraries KoFEM does not own. They are compiled
-into the browser module `kofem_netgen_wasm_bg.wasm`, which only the dev-only
-`netgenRs` feature flag loads (KOF-612). Each keeps its own license, and these
+into the browser module `kofem_netgen_wasm_bg.wasm`. Each keeps its own license, and these
 files accompany the module (`scripts/build-fem-wasm.sh` copies them beside it;
 the web distribution serves them under `/licenses/`).
 

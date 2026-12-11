@@ -74,8 +74,8 @@ not imply endorsement by its copyright holder or contributors.
 `kofem-netgen` meshes with [netgen-rs](https://github.com/mkofler96/netgen-rs),
 a Rust port of Netgen under the LGPL-2.1, which reads STEP files with
 [solidcore](https://github.com/tangency-labs/solidcore) under the Apache-2.0.
-Both are compiled into the separate browser module `kofem_netgen_wasm_bg.wasm`,
-which only the dev-only `netgenRs` feature flag loads. The
+Both are compiled into the separate browser module `kofem_netgen_wasm_bg.wasm`.
+The
 [module notice](crates/kofem-netgen/NOTICE.md) describes them; their license
 texts are in [LICENSE-NETGEN-RS](crates/kofem-netgen/LICENSE-NETGEN-RS),
 [LICENSE-SOLIDCORE](crates/kofem-netgen/LICENSE-SOLIDCORE) and

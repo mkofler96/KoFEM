@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Browser bindings for `kofem-netgen`: meshing a STEP part with netgen-rs
-//! behind the dev-only `netgenRs` feature flag (KOF-612). The mesh crosses in
+//! Browser bindings for `kofem-netgen`: meshing a STEP part with netgen-rs.
+//! The mesh crosses in
 //! the arrays of the engine's `generate_fem_mesh`, so the worker stores it as
 //! it stores the engine's.
 //!
 //! A module of its own, not part of `kofem-wasm`: netgen-rs and its solidcore
-//! kernel are about ten times the size of the finite-element code, and only
-//! the flag loads them.
+//! kernel are about ten times the size of the finite-element code.
 
 use kofem_netgen::{mesh_step, MeshOptions, VolumeMesh};
 use wasm_bindgen::prelude::*;

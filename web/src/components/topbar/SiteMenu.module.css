@@ -100,8 +100,6 @@
   font-size: 13px;
 }
 
-/* The Settings menu's feature flags, offered on dev only (KOF-612): set apart
-   below the language, so they read as switches for unfinished work. */
 .flags {
   margin: 4px 0 0;
   padding: 8px 8px 6px;

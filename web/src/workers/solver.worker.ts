@@ -414,7 +414,7 @@ function meshSizes(payload: VolumeMeshPayload): {
   return { maxElementSize, minSize };
 }
 
-// Every request names its mesher (KOF-612): C++ Netgen is not what a request
+// Every request names its mesher: C++ Netgen is not what a request
 // that forgot to say gets. netgen-rs refuses what it cannot mesh up front.
 function checkMesher(payload: VolumeMeshPayload): void {
   if (payload.mesher !== "netgen" && payload.mesher !== "netgen-rs")
@@ -527,7 +527,7 @@ async function handleVolumeMesh(
   self.postMessage({ id, ok: true, ...stored });
 }
 
-// The volume mesh by netgen-rs (KOF-612): the engine holds the shape only for
+// The volume mesh by netgen-rs: the engine holds the shape only for
 // its face numbering, which netgen-rs's faces are matched to.
 async function meshVolumeWithNetgenRs(
   id: number,
