@@ -1004,22 +1004,229 @@ pub(crate) fn unheld_resultant(
     unheld_part(body.resultant_of(free, points), &held)
 }
 
-/// The index of the first of `bodies` whose part of the out-of-balance
-/// force under `free` that nothing holds ([`unheld_resultant`]) is more
-/// than round-off (as in [`check_held`]), with that part.
+/// The index of the first of `bodies` whose resultant under `residual`
+/// lies further from what can hold it than round-off (as in
+/// [`check_held`]), with the part that nothing holds ([`beyond_holding`]).
 pub(crate) fn first_unheld(
     bodies: &[LooseBody],
-    free: &[f64],
+    residual: &[f64],
     points: &[[f64; 3]],
     held_by: (&[HeldCondition], &Dirichlet),
     (tangent, displacements): (&CsrMatrix, &[f64]),
     floor: f64,
 ) -> Option<(usize, [f64; 6])> {
     bodies.iter().enumerate().find_map(|(index, body)| {
-        let unheld = unheld_resultant(body, free, points, held_by);
+        let unheld = beyond_holding(body, residual, points, held_by);
         let floor = floor.max(RESULTANT_FLOOR * body.round_off(tangent, displacements));
         (norm(&unheld) > floor).then_some((index, unheld))
     })
+}
+
+/// The part of `body`'s resultant under `residual` at `points` (force,
+/// moment / size) that no pressure of the closed `pushes` and no reaction
+/// of the `supports` can balance: the residual less the nearest resultant
+/// the supports' reactions, of either sign, and the conditions' pressures,
+/// none negative, can make. Each push is a condition's force on its nodes
+/// per unit pressure, as weights along its normal; the residual is matched
+/// by the pressures where they balance it.
+///
+/// A frictionless contact only pushes, so what holds a body is a cone, not
+/// the span of the normals: facets tilted slightly across a direction span
+/// it, yet hold a load along it only up to the tilt times the pressures
+/// they carry, and a larger one drives the body until something else
+/// meets it. The nearest point of the cone is a non-negative least-squares
+/// problem, solved by the Lawson–Hanson active-set method ([`nnls`]).
+pub(crate) fn beyond_holding(
+    body: &LooseBody,
+    residual: &[f64],
+    points: &[[f64; 3]],
+    (pushes, supports): (&[HeldCondition], &Dirichlet),
+) -> [f64; 6] {
+    let reactions = holding(body, points, &[], supports);
+    let resultant = unheld_part(body.resultant_of(residual, points), &reactions);
+    let on_body = |node: usize| body.nodes.binary_search(&node).is_ok();
+    let columns: Vec<[f64; 6]> = pushes
+        .iter()
+        .map(|(nodes, normal)| {
+            let mut wrench = [0.0; 6];
+            for &(node, weight) in nodes {
+                if on_body(node) {
+                    let unit = body.wrench(points[node], *normal);
+                    for index in 0..6 {
+                        wrench[index] += weight * unit[index];
+                    }
+                }
+            }
+            unheld_part(wrench, &reactions)
+        })
+        .filter(|wrench| norm(wrench) > 0.0)
+        .collect();
+    let pressures = nnls(&columns, resultant);
+    let mut left = resultant;
+    for (column, pressure) in columns.iter().zip(&pressures) {
+        for index in 0..6 {
+            left[index] -= pressure * column[index];
+        }
+    }
+    left
+}
+
+/// The non-negative x nearest to solving Σ xⱼ `columns`ⱼ = `target`, by
+/// the Lawson–Hanson active-set method (C. L. Lawson, R. J. Hanson,
+/// *Solving Least Squares Problems*, Prentice-Hall 1974, ch. 23, closed;
+/// written out openly at
+/// <https://en.wikipedia.org/wiki/Non-negative_least_squares>): columns
+/// join the passive set by the largest gradient while it is positive, and
+/// each inner step solves the unconstrained least squares on the passive
+/// set, moving back towards the last feasible x where that solution has a
+/// non-positive entry and dropping the entries that reach zero; at most
+/// three passes per column, as `SciPy`'s `nnls` allows.
+///
+/// As in Lawson and Hanson's own transformed system, a gradient is taken
+/// between the parts of the column and the target off the passive columns'
+/// span. Normals nearly alike make a thin cone: the residual's component
+/// across it is far below the rounding of its component along the passive
+/// columns, which a gradient cⱼ · r would carry whole. A gradient within
+/// the rounding of those parts is zero, and a column in the span of the
+/// passive ones waits until the passive set loses a column.
+fn nnls(columns: &[[f64; 6]], target: [f64; 6]) -> Vec<f64> {
+    let count = columns.len();
+    let mut solution = vec![0.0; count];
+    if count == 0 || norm(&target) == 0.0 {
+        return solution;
+    }
+    let mut passive: Vec<usize> = Vec::new();
+    let mut dependent: Vec<usize> = Vec::new();
+    let mut basis: Vec<[f64; 6]> = Vec::new();
+    for _ in 0..3 * count {
+        let left = off_span(&basis, target);
+        let rounding = f64::EPSILON * count_as_f64(6 + basis.len());
+        let entering = (0..count)
+            .filter(|column| !passive.contains(column) && !dependent.contains(column))
+            .map(|column| {
+                let across = off_span(&basis, columns[column]);
+                let gradient = dot6(&across, &left);
+                let bound = rounding
+                    * (norm(&columns[column]) * norm(&left) + norm(&across) * norm(&target));
+                (column, gradient, bound)
+            })
+            .filter(|&(_, gradient, bound)| gradient > bound)
+            .max_by(|lhs, rhs| lhs.1.total_cmp(&rhs.1));
+        let Some((entering, _, _)) = entering else {
+            break;
+        };
+        passive.push(entering);
+        loop {
+            let Some((span, trial)) = passive_least_squares(columns, &passive, target) else {
+                passive.pop();
+                dependent.push(entering);
+                break;
+            };
+            if trial.iter().all(|&value| value > 0.0) {
+                for (&column, &value) in passive.iter().zip(&trial) {
+                    solution[column] = value;
+                }
+                basis = span;
+                break;
+            }
+            let step = passive
+                .iter()
+                .zip(&trial)
+                .filter(|&(_, &value)| value <= 0.0)
+                .map(|(&column, &value)| solution[column] / (solution[column] - value))
+                .fold(1.0, f64::min);
+            for (&column, &value) in passive.iter().zip(&trial) {
+                solution[column] += step * (value - solution[column]);
+            }
+            passive.retain(|&column| solution[column] > 0.0);
+            dependent.clear();
+            for (column, value) in solution.iter_mut().enumerate() {
+                if !passive.contains(&column) {
+                    *value = 0.0;
+                }
+            }
+            if passive.is_empty() {
+                basis.clear();
+                break;
+            }
+        }
+    }
+    solution
+}
+
+/// `vector` less its projection on the orthonormal `basis`, by modified
+/// Gram–Schmidt.
+fn off_span(basis: &[[f64; 6]], vector: [f64; 6]) -> [f64; 6] {
+    let mut left = vector;
+    for unit in basis {
+        let along = dot6(unit, &left);
+        for index in 0..6 {
+            left[index] -= along * unit[index];
+        }
+    }
+    left
+}
+
+/// The orthonormal basis of `columns`[`passive`ᵢ], by modified
+/// Gram–Schmidt, and the least-squares solution of Σ xᵢ
+/// `columns`[`passive`ᵢ] = `target`, with the target projected off each
+/// unit in turn as one more column. Projected on the units at once, the
+/// target would carry each unit's round-off times its whole length into
+/// the solution; nearly alike columns make that error the size of the
+/// pressures (Å. Björck, *Solving linear least squares problems by
+/// Gram–Schmidt orthogonalization*, BIT 7 (1967), closed). `None` where a
+/// column's part off the
+/// earlier ones is within its rounding, so the passive columns are
+/// dependent. A coarser test would refuse the nearly alike normals of a
+/// thin cone, whose differences are what holds a load across it.
+fn passive_least_squares(
+    columns: &[[f64; 6]],
+    passive: &[usize],
+    target: [f64; 6],
+) -> Option<(Vec<[f64; 6]>, Vec<f64>)> {
+    let size = passive.len();
+    let mut basis: Vec<[f64; 6]> = Vec::with_capacity(size);
+    let mut upper = vec![vec![0.0; size]; size];
+    for (col, &column) in passive.iter().enumerate() {
+        let mut vector = columns[column];
+        let length = norm(&vector);
+        for (row, unit) in basis.iter().enumerate() {
+            let along = dot6(unit, &vector);
+            upper[row][col] = along;
+            for index in 0..6 {
+                vector[index] -= along * unit[index];
+            }
+        }
+        let left = norm(&vector);
+        if left <= f64::EPSILON * count_as_f64(6 + col) * length {
+            return None;
+        }
+        upper[col][col] = left;
+        basis.push(vector.map(|value| value / left));
+    }
+    let mut rest = target;
+    let projected: Vec<f64> = basis
+        .iter()
+        .map(|unit| {
+            let along = dot6(unit, &rest);
+            for index in 0..6 {
+                rest[index] -= along * unit[index];
+            }
+            along
+        })
+        .collect();
+    let mut solution = vec![0.0; size];
+    for row in (0..size).rev() {
+        let known: f64 = (row + 1..size)
+            .map(|col| upper[row][col] * solution[col])
+            .sum();
+        solution[row] = (projected[row] - known) / upper[row][row];
+    }
+    Some((basis, solution))
+}
+
+fn dot6(lhs: &[f64; 6], rhs: &[f64; 6]) -> f64 {
+    lhs.iter().zip(rhs).map(|(left, right)| left * right).sum()
 }
 
 /// An orthonormal basis of the resultants (force, moment / size) that can
@@ -1054,20 +1261,43 @@ fn holding(
                 body.wrench(points[node], direction)
             })
     });
+    orthonormal_span(pressures.chain(reactions).collect())
+}
+
+/// An orthonormal basis of the span of `wrenches`, by Gram–Schmidt with
+/// column pivoting: each step takes the wrench with the largest part left
+/// off the basis so far, projected off it twice. A part left within
+/// [`FREE_TOLERANCE`] of its wrench is dependent. Taken in the given order,
+/// a wrench barely independent of the earlier ones would be normalised from
+/// a part mostly round-off, and its direction would carry that round-off
+/// into every projection; pivoting keeps each part as large as the span
+/// allows, and the second projection restores orthogonality lost to
+/// cancellation ("twice is enough": L. Giraud, J. Langou, M. Rozložník,
+/// *The loss of orthogonality in the Gram–Schmidt orthogonalization
+/// process*, Comput. Math. Appl. 50 (2005); preprint
+/// <https://www.cerfacs.fr/algor/reports/2003/TR_PA_03_25.pdf>).
+fn orthonormal_span(wrenches: Vec<[f64; 6]>) -> Vec<[f64; 6]> {
+    let mut candidates: Vec<([f64; 6], f64)> = wrenches
+        .into_iter()
+        .map(|wrench| (wrench, norm(&wrench)))
+        .filter(|&(_, length)| length > 0.0)
+        .collect();
     let mut basis: Vec<[f64; 6]> = Vec::new();
-    for wrench in pressures.chain(reactions) {
-        if basis.len() == 6 {
+    while basis.len() < 6 {
+        let best = candidates
+            .iter()
+            .enumerate()
+            .map(|(index, &(wrench, length))| {
+                let rest = unheld_part(unheld_part(wrench, &basis), &basis);
+                (index, rest, norm(&rest), length)
+            })
+            .filter(|&(_, _, left, length)| left > FREE_TOLERANCE * length)
+            .max_by(|lhs, rhs| lhs.2.total_cmp(&rhs.2));
+        let Some((index, rest, left, _)) = best else {
             break;
-        }
-        let length = norm(&wrench);
-        if length == 0.0 {
-            continue;
-        }
-        let rest = unheld_part(wrench, &basis);
-        let left = norm(&rest);
-        if left > FREE_TOLERANCE * length {
-            basis.push(rest.map(|value| value / left));
-        }
+        };
+        candidates.swap_remove(index);
+        basis.push(rest.map(|value| value / left));
     }
     basis
 }
@@ -1129,5 +1359,59 @@ mod tests {
         let gram = vec![vec![1.0, 0.0], vec![0.0, 4.0]];
         let held = least_ritz_value(&stiffness, &gram, &[vec![0.0, 1.0]]).expect("positive gram");
         assert!(held.abs() < 1e-12, "{held}");
+    }
+
+    /// Two wrenches 1e-8 apart in angle, then the rest: taken in order, the
+    /// second is normalised from a part 1e-8 of it long and its round-off
+    /// would tilt the basis; the pivoted basis stays orthonormal to rounding
+    /// and spans the given wrenches exactly.
+    #[test]
+    fn the_basis_of_nearly_alike_wrenches_stays_orthonormal() {
+        let tilt = 1e-8;
+        let wrenches = vec![
+            [0.0, 1.0, 0.0, 0.3, 0.0, 0.7],
+            [0.0, 1.0, tilt, 0.3, 0.0, 0.7],
+            [1.0, 0.0, 0.0, 0.0, 0.2, -0.4],
+            [0.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        ];
+        let basis = orthonormal_span(wrenches.clone());
+        assert_eq!(basis.len(), 5);
+        for (row, lhs) in basis.iter().enumerate() {
+            for (col, rhs) in basis.iter().enumerate() {
+                let expected = if row == col { 1.0 } else { 0.0 };
+                assert!((dot6(lhs, rhs) - expected).abs() < 1e-14, "{row} {col}");
+            }
+        }
+        for wrench in &wrenches {
+            assert!(norm(&unheld_part(*wrench, &basis)) < 1e-14 * norm(wrench));
+        }
+        let missing = unheld_part([0.0, 0.0, 0.0, 0.0, 0.0, 1.0], &basis);
+        assert!(norm(&missing) > 0.1);
+    }
+
+    /// Pushes along z tilted ±1e-11 across y form a thin cone: a target of
+    /// pressure 2 with a y part half the widest tilt is inside it, so
+    /// nothing is left over, though that y part is far below the rounding
+    /// of the z part a plain gradient cⱼ · r would carry.
+    #[test]
+    fn a_thin_cone_of_pushes_holds_a_target_within_it() {
+        let columns = [
+            [0.0, -1e-11, 1.0, 0.0, 0.0, 0.0],
+            [0.0, 1e-11, 1.0, 0.0, 0.0, 0.0],
+        ];
+        let target = [0.0, 0.5e-11 * 2.0, 2.0, 0.0, 0.0, 0.0];
+        let pressures = nnls(&columns, target);
+        let mut left = target;
+        for (column, pressure) in columns.iter().zip(&pressures) {
+            assert!(*pressure >= 0.0);
+            for index in 0..6 {
+                left[index] -= pressure * column[index];
+            }
+        }
+        assert!(left[1].abs() < 1e-24, "{left:?}");
+        let outside = nnls(&columns, [0.0, 4e-11, 2.0, 0.0, 0.0, 0.0]);
+        let lateral = 4e-11 - 1e-11 * (outside[1] - outside[0]);
+        assert!((lateral - 2e-11).abs() < 1e-24, "{outside:?}");
     }
 }

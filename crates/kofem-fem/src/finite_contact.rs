@@ -1023,6 +1023,27 @@ impl FiniteContact {
             .collect()
     }
 
+    /// Each closed node's condition as it pushes on its nodes per unit
+    /// pressure, Gⱼ / Dⱼⱼ: its normal on the slave node with weight one and
+    /// on its masters with −Mⱼₖ/Dⱼⱼ.
+    fn pushes(&self, nodes: &[Contacting]) -> Vec<HeldCondition> {
+        nodes
+            .iter()
+            .filter(|node| self.is_closed(node.key()))
+            .map(|node| {
+                let weighted = std::iter::once((node.node, 1.0))
+                    .chain(
+                        node.masters
+                            .iter()
+                            .zip(&node.coupling)
+                            .map(|(&master, value)| (master, -value.value / node.diagonal.value)),
+                    )
+                    .collect();
+                (weighted, node.normal_value())
+            })
+            .collect()
+    }
+
     /// The solve of a correction at the settled iterate, with the closed
     /// set as it stands: for `balance`, the out-of-balance force less the
     /// springs', with the stabilised `tangent` and the supports' `motion`;
@@ -1808,17 +1829,17 @@ impl FiniteContact {
     fn settle_loose(
         &mut self,
         nodes: &[Contacting],
-        free: &[f64],
+        (residual, free): (&[f64], &[f64]),
         supports: &Dirichlet,
         (tangent, displacements): (&CsrMatrix, &[f64]),
     ) -> Result<bool, FemError> {
         let positions = self.positions(displacements);
-        let conditions = self.conditions(nodes);
+        let pushes = self.pushes(nodes);
         self.unheld = first_unheld(
             &self.loose,
-            free,
+            residual,
             &positions,
-            (&conditions, supports),
+            (&pushes, supports),
             (tangent, displacements),
             RESULTANT_FLOOR * self.gmres.relative_tolerance * self.load_scale,
         );
@@ -1914,7 +1935,12 @@ impl TangentSolver for FiniteContact {
         let release = if self.loose.is_empty() {
             false
         } else {
-            self.settle_loose(&nodes, &free, supports, (tangent, displacements))?
+            self.settle_loose(
+                &nodes,
+                (&residual, &free),
+                supports,
+                (tangent, displacements),
+            )?
         };
         // Anchored here, the springs carry nothing: the next corrections
         // take out the share they held. Once released, they are anchored
