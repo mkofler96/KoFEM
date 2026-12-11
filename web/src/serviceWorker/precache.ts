@@ -53,17 +53,28 @@ export function isAppCache(name: string): boolean {
   return name.startsWith(CACHE_PREFIX);
 }
 
+/** What the running worker knows when it clears other builds' caches. */
+export interface CacheCleanup {
+  /** Windows this build's worker controls. */
+  windows: number;
+  /** Whether another release is installing or waiting to take over. */
+  updatePending: boolean;
+}
+
 /**
  * The caches to delete: every other build's, but only once this build's
- * worker controls at most one window. Another open window may still run the
- * previous build and load its own hashed chunks from that build's cache.
+ * worker controls at most one window and no other release is pending.
+ * Another open window may still run the previous build and load its own
+ * hashed chunks from that build's cache. A pending release takes over with
+ * the cache it stored; its name is a hash this worker cannot tell from a
+ * previous build's, so none is deleted until that release is active.
  */
 export function cachesToDelete(
   names: string[],
   version: string,
-  windows: number,
+  { windows, updatePending }: CacheCleanup,
 ): string[] {
-  if (windows > 1) return [];
+  if (windows > 1 || updatePending) return [];
   return names.filter(
     (name) => isAppCache(name) && name !== cacheName(version),
   );
