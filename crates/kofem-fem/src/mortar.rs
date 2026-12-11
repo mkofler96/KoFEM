@@ -123,6 +123,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::count::count_as_f64;
 use crate::error::FemError;
+use crate::grid::SpatialGrid;
 
 /// One element face on a tied or contact surface: its corner nodes in cyclic
 /// order (3 or 4), their positions, and the centroid of the element it
@@ -951,46 +952,12 @@ fn adaptive(
     Some(total)
 }
 
-/// Master faces binned by centroid, for the ring search around a slave face.
-struct FaceGrid {
-    cell: f64,
-    buckets: HashMap<[i64; 3], Vec<usize>>,
-}
-
-impl FaceGrid {
-    fn key(&self, point: [f64; 3]) -> [i64; 3] {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "a cell index of a finite model coordinate fits in i64"
-        )]
-        point.map(|value| (value / self.cell).floor() as i64)
-    }
-
-    /// The faces in the cells at Chebyshev distance exactly `ring`.
-    fn ring(&self, point: [f64; 3], ring: i64, visit: &mut impl FnMut(usize)) {
-        let [cx, cy, cz] = self.key(point);
-        for dx in -ring..=ring {
-            for dy in -ring..=ring {
-                for dz in -ring..=ring {
-                    if dx.abs().max(dy.abs()).max(dz.abs()) < ring {
-                        continue;
-                    }
-                    if let Some(bucket) = self.buckets.get(&[cx + dx, cy + dy, cz + dz]) {
-                        for &face in bucket {
-                            visit(face);
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// The master faces with their frames, binned for the ring search around a
 /// slave face.
 struct MasterSurface<'a> {
     frames: Vec<FaceFrame<'a>>,
-    grid: FaceGrid,
+    grid: SpatialGrid,
+    cell: f64,
     max_radius: f64,
     /// Rings needed to reach every master from anywhere near the surface.
     max_ring: i64,
@@ -1003,14 +970,11 @@ impl<'a> MasterSurface<'a> {
             .map(frame_of)
             .collect::<Result<Vec<_>, _>>()?;
         let max_radius = largest(0.0, frames.iter().map(|master| master.radius));
-        let mut grid = FaceGrid {
-            cell: (2.0 * max_radius).max(1e-9),
-            buckets: HashMap::new(),
-        };
-        for (index, master) in frames.iter().enumerate() {
-            let key = grid.key(master.centroid);
-            grid.buckets.entry(key).or_default().push(index);
-        }
+        let cell = (2.0 * max_radius).max(1e-9);
+        let grid = SpatialGrid::new(0..frames.len(), |index| frames[index].centroid, cell)
+            .map_err(|error| FemError::Contact {
+                reason: error.to_string(),
+            })?;
         let mut low = [f64::INFINITY; 3];
         let mut high = [f64::NEG_INFINITY; 3];
         for face in master_faces.iter().chain(slave_faces) {
@@ -1028,11 +992,12 @@ impl<'a> MasterSurface<'a> {
         let max_ring = if frames.is_empty() {
             -1
         } else {
-            (norm(sub(high, low)) / grid.cell).ceil() as i64 + 2
+            (norm(sub(high, low)) / cell).ceil() as i64 + 2
         };
         Ok(Self {
             frames,
             grid,
+            cell,
             max_radius,
             max_ring,
         })
@@ -1051,24 +1016,24 @@ impl<'a> MasterSurface<'a> {
             f64::INFINITY
         };
         for ring in 0..=self.max_ring {
-            self.grid.ring(slave.centroid, ring, &mut |index| {
+            for index in self.grid.candidates(slave.centroid, ring, ring) {
                 let master = &self.frames[index];
                 if dot(master.normal, slave.normal) > FACING {
-                    return;
+                    continue;
                 }
                 let gap = norm(sub(master.centroid, slave.centroid));
                 if gap > reach {
-                    return;
+                    continue;
                 }
                 nearby.push(index);
                 nearest = nearest.min(gap);
-            });
+            }
             // Every master not yet scanned is at least this far away.
             #[allow(
                 clippy::cast_precision_loss,
                 reason = "rings follow the surfaces' extent, not the mesh size; a search that ends scans far fewer than 2^53"
             )]
-            let scanned = ring as f64 * self.grid.cell - self.max_radius;
+            let scanned = ring as f64 * self.cell - self.max_radius;
             if scanned > reach || scanned > nearest + 2.0 * (slave.radius + self.max_radius) {
                 break;
             }

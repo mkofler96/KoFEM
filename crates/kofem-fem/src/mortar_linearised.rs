@@ -51,10 +51,11 @@
 //! (1981), for forward mode with dual numbers; D. A. Dunavant, IJNME 21 (1985)
 //! 1129–1148 (the quadrature rule).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 use crate::error::FemError;
+use crate::grid::SpatialGrid;
 
 /// A master face whose normal is less opposed than this to the slave face's
 /// does not face it (as in [`crate::mortar`]).
@@ -511,42 +512,31 @@ fn frame(points: [[f64; 3]; 3], nodes: [usize; 3]) -> Result<Frame, FemError> {
 struct MasterGrid {
     frames: Vec<Frame>,
     cell: f64,
-    buckets: HashMap<[i64; 3], Vec<usize>>,
+    grid: SpatialGrid,
     max_radius: f64,
     max_ring: i64,
 }
 
 impl MasterGrid {
-    fn new(frames: Vec<Frame>, extent: f64) -> Self {
+    fn new(frames: Vec<Frame>, extent: f64) -> Result<Self, FemError> {
         let max_radius = frames.iter().map(|frame| frame.radius).fold(0.0, f64::max);
         let cell = 2.0 * max_radius;
-        let mut grid = Self {
-            frames,
-            cell,
-            buckets: HashMap::new(),
-            max_radius,
-            max_ring: 0,
-        };
-        for index in 0..grid.frames.len() {
-            let key = grid.key(grid.frames[index].centroid);
-            grid.buckets.entry(key).or_default().push(index);
-        }
+        let grid = SpatialGrid::new(0..frames.len(), |index| frames[index].centroid, cell)
+            .map_err(|error| FemError::Contact {
+                reason: error.to_string(),
+            })?;
         #[allow(
             clippy::cast_possible_truncation,
             reason = "the ring count of a finite model fits in i64"
         )]
-        {
-            grid.max_ring = (extent / cell).ceil() as i64 + 2;
-        }
-        grid
-    }
-
-    fn key(&self, point: [f64; 3]) -> [i64; 3] {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "a cell index of a finite model coordinate fits in i64"
-        )]
-        point.map(|value| (value / self.cell).floor() as i64)
+        let max_ring = (extent / cell).ceil() as i64 + 2;
+        Ok(Self {
+            frames,
+            cell,
+            grid,
+            max_radius,
+            max_ring,
+        })
     }
 
     /// The facing master faces near enough to overlap `slave`, and the gap
@@ -554,28 +544,15 @@ impl MasterGrid {
     fn nearby(&self, slave: &Frame) -> (Vec<usize>, f64) {
         let mut found = Vec::new();
         let mut nearest = f64::INFINITY;
-        let [cx, cy, cz] = self.key(slave.centroid);
         for ring in 0..=self.max_ring {
-            for dx in -ring..=ring {
-                for dy in -ring..=ring {
-                    for dz in -ring..=ring {
-                        if dx.abs().max(dy.abs()).max(dz.abs()) < ring {
-                            continue;
-                        }
-                        let Some(bucket) = self.buckets.get(&[cx + dx, cy + dy, cz + dz]) else {
-                            continue;
-                        };
-                        for &index in bucket {
-                            let master = &self.frames[index];
-                            if dot(master.normal, slave.normal) > FACING {
-                                continue;
-                            }
-                            let offset = sub(master.centroid, slave.centroid);
-                            nearest = nearest.min(dot(offset, offset).sqrt());
-                            found.push(index);
-                        }
-                    }
+            for index in self.grid.candidates(slave.centroid, ring, ring) {
+                let master = &self.frames[index];
+                if dot(master.normal, slave.normal) > FACING {
+                    continue;
                 }
+                let offset = sub(master.centroid, slave.centroid);
+                nearest = nearest.min(dot(offset, offset).sqrt());
+                found.push(index);
             }
             #[allow(
                 clippy::cast_precision_loss,
@@ -696,7 +673,7 @@ pub fn linearised_mortar_keeping(
         }
     }
     let extent = dot(sub(high, low), sub(high, low)).sqrt();
-    let grid = MasterGrid::new(master_frames, extent);
+    let grid = MasterGrid::new(master_frames, extent)?;
     let mut sums = Sums::default();
     for slave_face in slave_faces {
         let slave_frame = frame(corners_of(slave_face), *slave_face)?;

@@ -33,6 +33,11 @@ fn cell_of(point: [f64; 3], cell_size: f64) -> Cell {
 pub struct SpatialGrid {
     cell_size: f64,
     buckets: HashMap<Cell, Vec<usize>>,
+    /// The lowest and highest cell holding an item, per axis: a ring is
+    /// walked only where it crosses that box, so a search from far away or
+    /// out to a whole model's extent costs what the items' cells do, not
+    /// the cube of the ring.
+    occupied: [(i64, i64); 3],
 }
 
 impl SpatialGrid {
@@ -50,13 +55,19 @@ impl SpatialGrid {
             });
         }
         let mut buckets: HashMap<Cell, Vec<usize>> = HashMap::new();
+        let mut occupied = [(i64::MAX, i64::MIN); 3];
         for item in items {
-            buckets
-                .entry(cell_of(position(item), cell_size))
-                .or_default()
-                .push(item);
+            let cell = cell_of(position(item), cell_size);
+            for (range, index) in occupied.iter_mut().zip(cell) {
+                *range = (range.0.min(index), range.1.max(index));
+            }
+            buckets.entry(cell).or_default().push(item);
         }
-        Ok(Self { cell_size, buckets })
+        Ok(Self {
+            cell_size,
+            buckets,
+            occupied,
+        })
     }
 
     /// Every item in the cells whose Chebyshev distance from `point`'s cell
@@ -67,14 +78,23 @@ impl SpatialGrid {
         outer: i64,
         inner: i64,
     ) -> impl Iterator<Item = usize> + '_ {
-        let [cx, cy, cz] = cell_of(point, self.cell_size);
-        (-outer..=outer)
-            .flat_map(move |dx| (-outer..=outer).map(move |dy| (dx, dy)))
-            .flat_map(move |(dx, dy)| (-outer..=outer).map(move |dz| [dx, dy, dz]))
+        let centre = cell_of(point, self.cell_size);
+        // The offsets along each axis that stay within `outer` and reach an
+        // occupied cell; empty where the grid holds nothing.
+        let [xs, ys, zs] = std::array::from_fn(|axis| {
+            let (low, high) = self.occupied[axis];
+            low.saturating_sub(centre[axis]).max(-outer)
+                ..=high.saturating_sub(centre[axis]).min(outer)
+        });
+        xs.flat_map(move |dx| ys.clone().map(move |dy| (dx, dy)))
+            .flat_map(move |(dx, dy)| zs.clone().map(move |dz| [dx, dy, dz]))
             .filter(move |offset| {
                 offset.iter().map(|value| value.abs()).max().unwrap_or(0) >= inner
             })
-            .filter_map(move |[dx, dy, dz]| self.buckets.get(&[cx + dx, cy + dy, cz + dz]))
+            .filter_map(move |offset| {
+                self.buckets
+                    .get(&std::array::from_fn(|axis| centre[axis] + offset[axis]))
+            })
             .flat_map(|bucket| bucket.iter().copied())
     }
 }
