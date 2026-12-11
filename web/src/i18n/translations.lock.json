@@ -5327,6 +5327,14 @@
     "es": "79eaf73f585b",
     "pt": "13ad9a386b00"
   },
+  "optimize.ts:optimizeMessages.planeTriangles": {
+    "en": "1ca487d01ea2",
+    "de": "6fd43ac5fb12",
+    "fr": "78a32bf34c11",
+    "it": "6c23e70cc308",
+    "es": "3bd75373af75",
+    "pt": "412b26d987a6"
+  },
   "optimize.ts:optimizeMessages.prescribedDisplacements": {
     "en": "dc56ac30e906",
     "de": "74a98db23b93",
@@ -5951,13 +5959,21 @@
     "es": "d9f34c0eb8dd",
     "pt": "9f55fb7f07b3"
   },
-  "plane.ts:planeMessages.topOptRefusal": {
-    "en": "d6624c17fb8c",
-    "de": "682c011bdb51",
-    "fr": "a5cc5a9651e7",
-    "it": "1589efe9efb1",
-    "es": "625116ef9c17",
-    "pt": "6ecbdd064d87"
+  "plane.ts:planeMessages.topOptLevelSetRefusal": {
+    "en": "0af7423298de",
+    "de": "8ae36b30156e",
+    "fr": "1a38161c9d71",
+    "it": "e54c0d07d274",
+    "es": "f88603097bb7",
+    "pt": "399a0450b78f"
+  },
+  "plane.ts:planeMessages.topOptStressRefusal": {
+    "en": "88dddda184ef",
+    "de": "8b06021a8a49",
+    "fr": "a0689da5b04e",
+    "it": "634c291d69f0",
+    "es": "589718ed6d73",
+    "pt": "5864e0e0c16a"
   },
   "plane.ts:planeMessages.twoPlanes": {
     "en": "a67b91373a61",

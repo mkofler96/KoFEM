@@ -994,7 +994,7 @@ test("optimization chapter links theory, worked numbers, benchmarks and limits",
   await expect(loop.locator('a[href="/theory/optimization.json"]')).toHaveCount(
     1,
   );
-  await expect(loop).toContainText("available for shell or coupled models");
+  await expect(loop).toContainText("available for shell, coupled or 2D models");
   await expect(loop).toContainText("global optimum");
 
   await page.goto("/theory/optimization/interpreting-designs/");
@@ -1002,7 +1002,7 @@ test("optimization chapter links theory, worked numbers, benchmarks and limits",
   await expect(interpret.locator("#reanalysis")).toBeVisible();
   for (const limit of [
     "Keep-in and keep-out selections finer than a region.",
-    "Shell and coupled stress constraints.",
+    "Shell, coupled and 2D stress constraints.",
   ])
     await expect(interpret).toContainText(limit);
   await expect(page.locator('.pager a[rel="next"]')).toHaveCount(0);

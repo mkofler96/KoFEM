@@ -150,7 +150,7 @@ export default {
       ${tex("ρ_{\\mathrm{min}}=10^{-3}")} rather than 0. The constraint
       controls a relaxed, element-centre, aggregated measure. It does not
       bound the peak stress of a smoothed, re-meshed part, and it is not
-      available for shell or coupled models.</p>
+      available for shell, coupled or 2D models.</p>
 
     <h2 id="termination">When a run stops</h2>
     <p>A run is reported as <em>converged</em> when the largest density change
