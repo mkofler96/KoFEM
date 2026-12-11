@@ -102,8 +102,6 @@ describe("the cache key ties the engine and the app together", () => {
   });
 
   test("a release installing or waiting to take over keeps its cache", () => {
-    // The running build cannot tell which other cache is the pending
-    // release's, so it deletes none until that release has taken over.
     const next = precacheManifest(build({ [ENGINE]: "next" }), WORKER);
     expect(
       cachesToDelete(

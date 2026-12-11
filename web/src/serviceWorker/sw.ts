@@ -75,8 +75,6 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// Delete the other builds' caches once no other window may still run them
-// and no newer release needs its own.
 async function deleteStaleCaches(): Promise<void> {
   const windows = await self.clients.matchAll({ type: "window" });
   const names = await caches.keys();
