@@ -225,6 +225,38 @@ release(
 );
 
 release(
+  "a reload while the next release waits keeps that release's cache",
+  async ({ page, server }) => {
+    await page.goto(`${server.origin}${APP_PATH}`);
+    await waitUntilOfflineReady(page);
+    const first = await servedBuild(page);
+
+    server.deploy(NEXT_RELEASE);
+    await checkForUpdate(page);
+    const prompt = page.getByTestId("update-prompt");
+    await expect(prompt).toHaveText(/A new version of KoFEM is ready\./);
+
+    // The browser's own reload, not the prompt's: the running build answers
+    // it and must not delete the cache the waiting release takes over with.
+    await page.reload();
+    await expect(prompt).toHaveText(/A new version of KoFEM is ready\./);
+    expect((await servedBuild(page)).version).toBe(first.version);
+    expect((await servedBuild(page)).caches.sort()).toEqual(
+      [`kofem-app-${first.version}`, `kofem-app-${NEXT_RELEASE}`].sort(),
+    );
+
+    // With the network off, the next release can only come from its cache.
+    await page.context().setOffline(true);
+    const reloaded = page.waitForEvent("load");
+    await prompt.getByRole("button", { name: "Reload" }).click();
+    await reloaded;
+    expect((await servedBuild(page)).version).toBe(NEXT_RELEASE);
+    await expect(page.getByRole("banner")).toBeVisible();
+    await expect(prompt).toBeHidden();
+  },
+);
+
+release(
   "a tab left on the previous release says so instead of mixing versions",
   async ({ page, context, server }) => {
     await page.goto(`${server.origin}${APP_PATH}`);

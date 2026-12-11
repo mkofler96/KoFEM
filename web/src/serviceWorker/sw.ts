@@ -16,7 +16,7 @@
 // build to mix with. A later release installs into its own cache and waits
 // until the user chooses to reload (lib/offline.ts asks with "activate");
 // only then does it take over. The previous build's cache goes once no
-// other window may still run that build.
+// other window may still run that build and no newer release is pending.
 
 import {
   APP_PAGE,
@@ -75,14 +75,18 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// Delete the other builds' caches once no other window may still run them.
+// Delete the other builds' caches once no other window may still run them
+// and no newer release needs its own.
 async function deleteStaleCaches(): Promise<void> {
   const windows = await self.clients.matchAll({ type: "window" });
-  const stale = cachesToDelete(
-    await caches.keys(),
-    manifest.version,
-    windows.length,
-  );
+  const names = await caches.keys();
+  // Read after the names: a release whose cache is among them was already
+  // installing when they were listed.
+  const { installing, waiting } = self.registration;
+  const stale = cachesToDelete(names, manifest.version, {
+    windows: windows.length,
+    updatePending: installing !== null || waiting !== null,
+  });
   await Promise.all(stale.map((name) => caches.delete(name)));
 }
 
