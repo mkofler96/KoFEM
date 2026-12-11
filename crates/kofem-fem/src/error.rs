@@ -115,6 +115,8 @@ pub enum FemError {
          probably not fully held"
     )]
     GmresSingular { iterations: usize },
+    #[error("the eigenvalues of a {size} × {size} matrix did not converge in {steps} QR steps")]
+    EigenvaluesNotConverged { size: usize, steps: usize },
     #[error("matrix entry ({row}, {column}) lies outside the {count} × {count} matrix")]
     MatrixEntry {
         row: usize,

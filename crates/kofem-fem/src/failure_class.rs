@@ -86,6 +86,7 @@ impl FemError {
             | Self::AxisymmetricNotPositive { .. } => Numerical(SingularMatrix),
             Self::NotConverged { .. }
             | Self::GmresNotConverged { .. }
+            | Self::EigenvaluesNotConverged { .. }
             | Self::TangentSolve { .. }
             | Self::AxisymmetricNotConverging { .. } => Numerical(NotConverged),
             Self::NewtonNotConverged { .. } | Self::LineSearchCollapsed { .. } => {

@@ -30,6 +30,7 @@ pub mod convergence;
 pub mod count;
 pub mod coupled_static;
 pub mod coupling;
+pub mod dense_eigen;
 pub mod element;
 pub mod error;
 pub mod extremum;

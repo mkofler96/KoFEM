@@ -63,6 +63,7 @@ use stacked::{stacked, symmetry_supports, Block, Shape, Stacked, POISSON};
 const GMRES: GmresSettings = GmresSettings {
     relative_tolerance: 1e-12,
     restart: 30,
+    deflation: 10,
     max_iterations: 2_000,
 };
 

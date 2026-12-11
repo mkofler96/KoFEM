@@ -14,6 +14,10 @@
 //! * Stepping the run in small budgets gives the same iterate as one go.
 //! * A system whose solution makes the tolerance unattainable in floating
 //!   point stops once its residual is rounding noise.
+//! * Restarts that stall on a few small eigenvalues are overcome by
+//!   carrying approximate eigenvectors across them (deflated restarting),
+//!   real and complex, with and without a preconditioner, and in small
+//!   budgets as in one go.
 //! * Invalid settings and an unfinished run are refused.
 
 #![allow(
@@ -75,6 +79,7 @@ fn settings(restart: usize) -> GmresSettings {
     GmresSettings {
         relative_tolerance: 1e-10,
         restart,
+        deflation: 0,
         max_iterations: 5_000,
     }
 }
@@ -262,6 +267,7 @@ fn a_tolerance_rounding_cannot_reach_stops_at_rounding_noise() {
     let settings = GmresSettings {
         relative_tolerance: 1e-14,
         restart: 100,
+        deflation: 0,
         max_iterations: 2_000,
     };
     let (solution, _) = run_to_end(
@@ -285,6 +291,155 @@ fn a_tolerance_rounding_cannot_reach_stops_at_rounding_noise() {
         (carried / load - 1.0).abs() <= 1e-6,
         "the weak springs carry {carried:e} of the load {load:e}"
     );
+}
+
+/// Morgan and Wilcox's first example: bidiagonal, 0.1, 1, 2, … on the
+/// diagonal and ones above it, so a few eigenvalues near zero that a short
+/// restart cannot resolve (R. B. Morgan, W. Wilcox, "Deflated iterative
+/// methods for linear equations with multiple right-hand sides", preprint
+/// (2004), Example 1, <https://arxiv.org/abs/math-ph/0405053>).
+fn small_eigenvalues(size: usize) -> CsrMatrix {
+    let rows: Vec<Vec<(usize, f64)>> = (0..size)
+        .map(|row| {
+            let diagonal = if row == 0 { 0.1 } else { row as f64 };
+            let mut entries = vec![(row, diagonal)];
+            if row + 1 < size {
+                entries.push((row + 1, 1.0));
+            }
+            entries
+        })
+        .collect();
+    CsrMatrix::from_rows(&rows).expect("a bidiagonal matrix")
+}
+
+/// As [`small_eigenvalues`], with the eigenvalues nearest zero two
+/// complex pairs, 0.05 ± 0.05i and 0.2 ± 0.1i, from 2 × 2 rotation blocks
+/// on the diagonal.
+fn small_complex_eigenvalues(size: usize) -> CsrMatrix {
+    let blocks = [(0.05, 0.05), (0.2, 0.1)];
+    let rows: Vec<Vec<(usize, f64)>> = (0..size)
+        .map(|row| {
+            if let Some(&(real, imaginary)) = blocks.get(row / 2) {
+                let (partner, sign) = if row % 2 == 0 {
+                    (row + 1, 1.0)
+                } else {
+                    (row - 1, -1.0)
+                };
+                let mut entries = vec![(row, real), (partner, sign * imaginary)];
+                if row % 2 == 1 {
+                    entries.push((row + 1, 1.0));
+                }
+                entries
+            } else {
+                let mut entries = vec![(row, row as f64)];
+                if row + 1 < size {
+                    entries.push((row + 1, 1.0));
+                }
+                entries
+            }
+        })
+        .collect();
+    CsrMatrix::from_rows(&rows).expect("a block bidiagonal matrix")
+}
+
+fn deflated(restart: usize, deflation: usize) -> GmresSettings {
+    GmresSettings {
+        relative_tolerance: 1e-8,
+        restart,
+        deflation,
+        max_iterations: 3_000,
+    }
+}
+
+/// The iterations GMRES takes to the tolerance, or `None` where it does
+/// not reach it within the settings' limit; the true residual of a run
+/// that converged is checked.
+fn iterations_to_converge(
+    matrix: &mut CsrMatrix,
+    preconditioner: &mut dyn Preconditioning,
+    rhs: &[f64],
+    settings: GmresSettings,
+) -> Option<usize> {
+    let mut run = GmresRun::start(matrix, rhs, settings).expect("valid settings");
+    let status = run
+        .advance(matrix, preconditioner, rhs, settings.max_iterations)
+        .expect("no breakdown");
+    (status == GmresStatus::Converged).then(|| {
+        let (solution, iterations) = run.into_solution().expect("converged");
+        let reached = residual_norm(matrix, &solution, rhs);
+        assert!(
+            reached <= settings.relative_tolerance,
+            "true relative residual {reached:e} after {iterations} iterations"
+        );
+        iterations
+    })
+}
+
+#[test]
+fn deflated_restarting_overcomes_restarts_that_stall_on_small_eigenvalues() {
+    let mut matrix = small_eigenvalues(2_000);
+    let rhs = load(matrix.rows());
+    let plain = iterations_to_converge(&mut matrix, &mut Identity, &rhs, deflated(25, 0));
+    assert_eq!(plain, None, "GMRES(25) converged in {plain:?} iterations");
+    let deflating = iterations_to_converge(&mut matrix, &mut Identity, &rhs, deflated(25, 10))
+        .expect("GMRES-DR(25, 10) converges");
+    assert!(deflating <= 400, "GMRES-DR(25, 10): {deflating} iterations");
+}
+
+#[test]
+fn complex_pairs_of_small_eigenvalues_are_deflated_whole() {
+    let mut matrix = small_complex_eigenvalues(2_000);
+    let rhs = load(matrix.rows());
+    let plain = iterations_to_converge(&mut matrix, &mut Identity, &rhs, deflated(25, 0));
+    assert_eq!(plain, None, "GMRES(25) converged in {plain:?} iterations");
+    let deflating = iterations_to_converge(&mut matrix, &mut Identity, &rhs, deflated(25, 10))
+        .expect("GMRES-DR(25, 10) converges");
+    assert!(deflating <= 400, "GMRES-DR(25, 10): {deflating} iterations");
+}
+
+/// A fixed right preconditioner that is not the operator's inverse: rows
+/// scaled by 1, 1/2, …, 1/5 in turn.
+struct UnevenScaling;
+
+impl Preconditioning for UnevenScaling {
+    fn apply(&mut self, input: &[f64], output: &mut [f64]) -> Result<(), FemError> {
+        for (index, (out, value)) in output.iter_mut().zip(input).enumerate() {
+            *out = value / (1.0 + (index % 5) as f64);
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn deflated_restarting_solves_through_a_preconditioner() {
+    let mut matrix = small_eigenvalues(2_000);
+    let rhs = load(matrix.rows());
+    let deflating = iterations_to_converge(&mut matrix, &mut UnevenScaling, &rhs, deflated(25, 10));
+    assert!(deflating.is_some(), "GMRES-DR(25, 10) did not converge");
+    let mut matrix = convection_diffusion(12, 10.0);
+    let rhs = load(matrix.rows());
+    let settings = GmresSettings {
+        deflation: 6,
+        ..settings(20)
+    };
+    let (solution, iterations) = run_to_end(&mut matrix, &mut UnitOnly, &rhs, settings, 10_000);
+    let reached = residual_norm(&matrix, &solution, &rhs);
+    assert!(
+        reached <= 1e-10,
+        "true relative residual {reached:e} after {iterations} iterations"
+    );
+}
+
+#[test]
+fn deflated_restarting_in_small_budgets_gives_the_same_iterate() {
+    let mut matrix = small_eigenvalues(500);
+    let rhs = load(matrix.rows());
+    let (whole, whole_iterations) =
+        run_to_end(&mut matrix, &mut Identity, &rhs, deflated(15, 5), 10_000);
+    let (stepped, stepped_iterations) =
+        run_to_end(&mut matrix, &mut Identity, &rhs, deflated(15, 5), 7);
+    assert_eq!(whole_iterations, stepped_iterations);
+    assert_eq!(whole, stepped);
 }
 
 #[test]
@@ -312,6 +467,10 @@ fn invalid_settings_are_refused() {
         },
         GmresSettings {
             relative_tolerance: f64::NAN,
+            ..settings(10)
+        },
+        GmresSettings {
+            deflation: 10,
             ..settings(10)
         },
     ] {

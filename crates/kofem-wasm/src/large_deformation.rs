@@ -23,6 +23,10 @@ use crate::{preconditioner_name, to_js, ElasticModel, ElasticSolution, SolveOpti
 /// ironing benchmark 30 converges as fast as unrestarted GMRES).
 const GMRES_RESTART: usize = 30;
 
+/// Approximate eigenvectors each GMRES restart carries into the next cycle
+/// (KOF-603: without them the restarts stall on the hook interlock).
+const GMRES_DEFLATION: usize = 10;
+
 #[wasm_bindgen]
 impl ElasticModel {
     /// Set the law of each material, in the order of the constructor's
@@ -136,6 +140,7 @@ impl ElasticModel {
             GmresSettings {
                 relative_tolerance: options.settings.relative_tolerance,
                 restart: GMRES_RESTART,
+                deflation: GMRES_DEFLATION,
                 max_iterations: options.settings.max_iterations,
             },
             options.preconditioner,

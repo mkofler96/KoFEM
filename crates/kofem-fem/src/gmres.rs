@@ -20,15 +20,37 @@
 //! the flexible variant of the method, which tolerates a preconditioner
 //! that is not the same linear map at every application.
 //!
+//! A restart discards the subspace a cycle built, and with it what the
+//! cycle learnt about the eigenvalues of A·M⁻¹ nearest zero. A restart
+//! too short to resolve them gains little on their components, cycle after
+//! cycle, and can stall altogether. With deflated restarting, GMRES-DR(m,
+//! k), each cycle after a full one starts from approximate eigenvectors of
+//! the k eigenvalues nearest zero, with their images under A, and the
+//! residual; the Arnoldi steps then extend that block to m vectors. The
+//! approximate eigenvectors are harmonic Ritz vectors V·g, g solving
+//! H̄ᵀ·H̄·g = θ·Hₘᵀ·g with Hₘ the square top of H̄. They are taken here as
+//! the eigenvectors of (H̄ᵀ·H̄)⁻¹·Hₘᵀ for its largest eigenvalues 1/θ,
+//! which stays defined where Hₘ is singular, as it is where GMRES stalls
+//! outright ([`crate::dense_eigen`]). Any real orthonormal basis P of the
+//! invariant subspace they span has H̄·P in the span of the columns of P,
+//! padded with a zero row, and of the least-squares residual. So
+//! A·(Z·P) = [V·P, v]·H̄ₖ exactly, with v the part of the residual outside
+//! V·P and H̄ₖ a full (k + 1) × k block, the next cycle's first k columns.
+//! The residual the next cycle starts from is the true one, b − A·x,
+//! expressed in [V·P, v], so that no drift between it and the cycle's
+//! estimate accumulates across restarts. Z·P is carried along, which keeps
+//! the method flexible.
+//!
 //! The run also stops, converged, once the true residual is rounding noise:
-//! every component |rᵢ| within γᵢ·(|b| + |A|·|x|)ᵢ, the bound on the
-//! rounding error of forming bᵢ − (A·x)ᵢ in floating point, γᵢ = nᵢu/(1 −
-//! nᵢu) with nᵢ the row's entries plus one and u the unit round-off. Then x
-//! solves A·x = b exactly for coefficients and loads perturbed by no more
-//! than that relative to their size, the componentwise backward error of
-//! Oettli and Prager, and further iterations would chase noise. It matters
-//! where the tolerance is out of reach: a body held only by weak springs
-//! moves far, and the rounding error of A·x grows with the motion.
+//! no larger in norm than the bounds γᵢ·(|b| + |A|·|x|)ᵢ on the rounding
+//! error of forming each bᵢ − (A·x)ᵢ in floating point, γᵢ = nᵢu/(1 − nᵢu)
+//! with nᵢ the row's entries plus one and u the unit round-off. Further
+//! iterations would chase noise. The test is on the norm, not on every
+//! component: GMRES is backward stable in norm, so the iterate it settles
+//! on can leave a few components of r above their own bound while the
+//! residual as a whole is far below the bound's norm. It matters where the
+//! tolerance is out of reach: a body held only by weak springs moves far,
+//! and the rounding error of A·x grows with the motion.
 //!
 //! Like [`crate::PcgRun`], a [`GmresRun`] advances in steps the caller
 //! drives; the operator and preconditioner are passed to every call, so the
@@ -40,13 +62,37 @@
 //! (flexible GMRES, §9.4.1); openly at
 //! <https://www-users.cse.umn.edu/~saad/IterMethBook_2ndEd.pdf>. R. Barrett
 //! et al., *Templates for the Solution of Linear Systems*, SIAM 1994, §4.2
-//! (stopping on the componentwise backward error, after W. Oettli and
+//! (stopping on the backward error, normwise after J. L. Rigal and
+//! J. Gaches, J. ACM 14 (1967) 543–548, componentwise after W. Oettli and
 //! W. Prager, Numer. Math. 6 (1964) 405–409); openly at
 //! <https://www.netlib.org/templates/templates.pdf>. N. J. Higham, *Accuracy
 //! and Stability of Numerical Algorithms*, 2nd ed., SIAM 2002, §3.1 (the
 //! bound γₙ on an inner product's rounding error; not openly available).
+//! R. B. Morgan, W. Wilcox, "Deflated iterative methods for linear
+//! equations with multiple right-hand sides", preprint (2004),
+//! <https://arxiv.org/abs/math-ph/0405053>, §2 (GMRES-DR's subspace, the
+//! harmonic Ritz vectors it carries and their compact form A·Vₖ =
+//! Vₖ₊₁·H̄ₖ); D. Darnell, R. B. Morgan, W. Wilcox, "Deflated GMRES for
+//! systems with multiple shifts and multiple right-hand sides", preprint
+//! (2007), <https://arxiv.org/abs/0707.0502>, §2.2 (the full leading block
+//! of H̄); H.-X. Zhong, X.-M. Gu, "A flexible and adaptive Simpler GMRES
+//! with deflated restarting for shifted linear systems", preprint (2018),
+//! <https://arxiv.org/abs/1707.05588>, §2.2 (deflated restarting with a
+//! flexible preconditioner, the carried vectors combined with their
+//! preconditioned images). Morgan's original paper on GMRES-DR (SIAM J.
+//! Sci. Comput. 24 (2002) 20–37) and the flexible variant of Giraud,
+//! Gratton, Pinel and Vasseur (SIAM J. Sci. Comput. 32 (2010) 1858–1878)
+//! have no openly accessible copy that could be reached; the eigenproblem
+//! for 1/θ and the restart from the true residual are derived here.
+//! D. Bielich, J. Langou, S. Thomas, K. Świrydowicz, I. Yamazaki, E. G.
+//! Boman, "Low-synch Gram–Schmidt with delayed reorthogonalization for
+//! Krylov solvers", preprint (2021), <https://arxiv.org/abs/2104.01253>, §1
+//! (the loss of orthogonality of one Gram–Schmidt pass, "twice is enough",
+//! and the normwise backward stability of GMRES after Paige, Rozložník and
+//! Strakoš).
 
 use crate::count::count_as_f64;
+use crate::dense_eigen::{dominant_subspace, Square};
 use crate::error::FemError;
 use crate::sparse::CsrMatrix;
 
@@ -107,6 +153,11 @@ pub struct GmresSettings {
     pub relative_tolerance: f64,
     /// Krylov vectors per cycle, m in GMRES(m).
     pub restart: usize,
+    /// Approximate eigenvectors carried across a restart, k in
+    /// GMRES-DR(m, k): those of the k eigenvalues nearest zero, which a
+    /// short restart cannot resolve (see the module notes). 0 restarts
+    /// from the residual alone.
+    pub deflation: usize,
     /// The caller's limit on the total iterations; [`GmresRun::advance`]
     /// itself stops only where its caller says.
     pub max_iterations: usize,
@@ -128,12 +179,18 @@ struct Cycle {
     basis: Vec<Vec<f64>>,
     /// zᵢ = M⁻¹·vᵢ for each step taken, as the Arnoldi steps used them.
     preconditioned: Vec<Vec<f64>>,
-    /// Columns of the Hessenberg matrix, each already rotated to upper
-    /// triangular form: column j has j + 1 entries.
+    /// Columns of H̄ with A·Z = V·H̄ as they were formed: column j has the
+    /// entries of rows 0 to j + 1, or of every row of a deflated start.
+    hessenberg: Vec<Vec<f64>>,
+    /// c = Vᵀ·r₀, the cycle's residual in its basis.
+    rhs: Vec<f64>,
+    /// Columns of H̄, each already rotated to upper triangular form: column
+    /// j has j + 1 entries.
     columns: Vec<Vec<f64>>,
-    /// The Givens rotations (cos, sin) applied so far.
-    rotations: Vec<(f64, f64)>,
-    /// β·e₁ with every rotation applied; |g[j]| is the residual norm after
+    /// The Givens rotations (row i, cos, sin) on rows i and i + 1 applied
+    /// so far, in order.
+    rotations: Vec<(usize, f64, f64)>,
+    /// c with every rotation applied; |g[j]| is the residual norm after
     /// j steps.
     rotated_rhs: Vec<f64>,
     /// An exact solution lies in the basis (the Arnoldi vector vanished).
@@ -168,6 +225,12 @@ impl GmresRun {
         if settings.restart == 0 {
             return Err(FemError::InvalidSettings {
                 reason: "the restart length must be positive",
+            });
+        }
+        if settings.deflation >= settings.restart {
+            return Err(FemError::InvalidSettings {
+                reason: "the approximate eigenvectors carried across a restart must be fewer \
+                         than the restart length",
             });
         }
         if !(settings.relative_tolerance.is_finite() && settings.relative_tolerance > 0.0) {
@@ -237,7 +300,10 @@ impl GmresRun {
             preconditioner.apply(&self.cycle.basis[step], &mut direction)?;
             operator.apply(&direction, &mut product);
             self.cycle.preconditioned.push(direction.clone());
-            let estimate = self.cycle.extend(&mut product);
+            // A basis carried across restarts must stay orthonormal (see the
+            // module notes).
+            let passes = if self.settings.deflation > 0 { 2 } else { 1 };
+            let estimate = self.cycle.extend(&mut product, passes);
             self.iterations += 1;
             self.relative_residual = estimate / self.rhs_norm;
             if !self.relative_residual.is_finite() {
@@ -289,16 +355,22 @@ impl GmresRun {
         }
         let mut bound = vec![0.0; size];
         operator.rounding_bound(&self.solution, rhs, &mut bound);
-        let noise = residual
-            .iter()
-            .zip(&bound)
-            .all(|(value, bound)| value.abs() <= *bound);
+        let noise = residual_norm <= norm(&bound);
         if self.relative_residual <= self.settings.relative_tolerance || noise {
             self.converged = true;
             self.cycle = Cycle::empty();
-        } else {
-            self.cycle = Cycle::from_residual(residual, residual_norm, self.settings.restart);
+            return Ok(());
         }
+        let full = self.cycle.columns.len() == self.settings.restart && !self.cycle.exhausted;
+        let deflated = if self.settings.deflation > 0 && full {
+            self.cycle.deflated(&residual, self.settings.deflation)?
+        } else {
+            None
+        };
+        self.cycle = match deflated {
+            Some(cycle) => cycle,
+            None => Cycle::from_residual(residual, residual_norm, self.settings.restart),
+        };
         Ok(())
     }
 
@@ -345,6 +417,8 @@ impl Cycle {
         Self {
             basis: Vec::new(),
             preconditioned: Vec::new(),
+            hessenberg: Vec::new(),
+            rhs: Vec::new(),
             columns: Vec::new(),
             rotations: Vec::new(),
             rotated_rhs: Vec::new(),
@@ -361,6 +435,8 @@ impl Cycle {
         Self {
             basis,
             preconditioned: Vec::with_capacity(restart),
+            hessenberg: Vec::with_capacity(restart),
+            rhs: vec![residual_norm],
             columns: Vec::with_capacity(restart),
             rotations: Vec::with_capacity(restart),
             rotated_rhs: vec![residual_norm],
@@ -368,45 +444,41 @@ impl Cycle {
         }
     }
 
-    /// One Arnoldi step with A·M⁻¹·vⱼ = `product` (spent): orthogonalise it,
+    /// One Arnoldi step with A·M⁻¹·vⱼ = `product` (spent): orthogonalise it
+    /// in `passes` passes of modified Gram–Schmidt,
     /// rotate the new Hessenberg column, and return the residual norm of
     /// the best iterate in the extended basis.
-    fn extend(&mut self, product: &mut [f64]) -> f64 {
-        let mut column: Vec<f64> = Vec::with_capacity(self.basis.len() + 1);
-        for vector in &self.basis {
-            let projection = dot(product, vector);
-            for (value, basis_value) in product.iter_mut().zip(vector) {
-                *value -= projection * basis_value;
+    fn extend(&mut self, product: &mut [f64], passes: usize) -> f64 {
+        let mut column: Vec<f64> = vec![0.0; self.basis.len()];
+        for _ in 0..passes {
+            for (entry, vector) in column.iter_mut().zip(&self.basis) {
+                let projection = dot(product, vector);
+                for (value, basis_value) in product.iter_mut().zip(vector) {
+                    *value -= projection * basis_value;
+                }
+                *entry += projection;
             }
-            column.push(projection);
         }
         let length = norm(product);
         column.push(length);
-        for (index, &(cosine, sine)) in self.rotations.iter().enumerate() {
-            let (upper, lower) = (column[index], column[index + 1]);
-            column[index] = cosine * upper + sine * lower;
-            column[index + 1] = -sine * upper + cosine * lower;
+        self.hessenberg.push(column.clone());
+        for &(row, cosine, sine) in &self.rotations {
+            rotate(&mut column, row, cosine, sine);
         }
         let step = self.columns.len();
-        let (diagonal, below) = (column[step], column[step + 1]);
-        let hypotenuse = diagonal.hypot(below);
-        let (cosine, sine) = if hypotenuse == 0.0 {
-            (1.0, 0.0)
-        } else {
-            (diagonal / hypotenuse, below / hypotenuse)
-        };
-        column[step] = hypotenuse;
+        let (cosine, sine) = rotation_zeroing(column[step], column[step + 1]);
+        rotate(&mut column, step, cosine, sine);
         column.truncate(step + 1);
-        self.rotations.push((cosine, sine));
-        let carried = self.rotated_rhs[step];
-        self.rotated_rhs[step] = cosine * carried;
-        self.rotated_rhs.push(-sine * carried);
+        self.rotations.push((step, cosine, sine));
+        self.rotated_rhs.resize(step + 2, 0.0);
+        rotate(&mut self.rotated_rhs, step, cosine, sine);
         self.columns.push(column);
         if length == 0.0 {
             self.exhausted = true;
         } else {
             let next: Vec<f64> = product.iter().map(|value| value / length).collect();
             self.basis.push(next);
+            self.rhs.push(0.0);
         }
         self.rotated_rhs[step + 1].abs()
     }
@@ -438,6 +510,183 @@ impl Cycle {
         }
         Ok(combined)
     }
+
+    /// The next cycle of GMRES-DR: started from the approximate eigenvectors
+    /// of the `count` eigenvalues of A·M⁻¹ nearest zero and the true
+    /// `residual` of this full cycle's iterate (see the module notes).
+    /// `None` where no eigenvector can be carried, or the residual lies in
+    /// their span: then the cycle restarts from the residual alone.
+    fn deflated(&self, residual: &[f64], count: usize) -> Result<Option<Self>, FemError> {
+        let steps = self.columns.len();
+        let entry =
+            |row: usize, column: usize| self.hessenberg[column].get(row).copied().unwrap_or(0.0);
+        let directions = dominant_subspace(&self.harmonic_matrix()?, count)?;
+        if directions.is_empty() {
+            return Ok(None);
+        }
+        let kept = directions.len();
+        // W = H̄·P, so that A·(Z·P) = V·W.
+        let images: Vec<Vec<f64>> = directions
+            .iter()
+            .map(|direction| {
+                (0..=steps)
+                    .map(|row| {
+                        (0..steps)
+                            .map(|column| entry(row, column) * direction[column])
+                            .sum()
+                    })
+                    .collect()
+            })
+            .collect();
+        let combine = |vectors: &[Vec<f64>], weights: &[f64]| {
+            let mut combined = vec![0.0; vectors[0].len()];
+            for (vector, weight) in vectors.iter().zip(weights) {
+                for (value, component) in combined.iter_mut().zip(vector) {
+                    *value += weight * component;
+                }
+            }
+            combined
+        };
+        let mut basis: Vec<Vec<f64>> = directions
+            .iter()
+            .map(|direction| combine(&self.basis[..steps], direction))
+            .collect();
+        let preconditioned: Vec<Vec<f64>> = directions
+            .iter()
+            .map(|direction| combine(&self.preconditioned, direction))
+            .collect();
+        let mut remainder = residual.to_vec();
+        let mut rhs = vec![0.0; kept];
+        for _ in 0..2 {
+            for (coefficient, vector) in rhs.iter_mut().zip(&basis) {
+                let projection = dot(&remainder, vector);
+                *coefficient += projection;
+                for (value, component) in remainder.iter_mut().zip(vector) {
+                    *value -= projection * component;
+                }
+            }
+        }
+        let length = norm(&remainder);
+        if length == 0.0 {
+            return Ok(None);
+        }
+        for value in &mut remainder {
+            *value /= length;
+        }
+        rhs.push(length);
+        let overlaps: Vec<f64> = self
+            .basis
+            .iter()
+            .map(|vector| dot(&remainder, vector))
+            .collect();
+        let hessenberg: Vec<Vec<f64>> = images
+            .iter()
+            .map(|image| {
+                let mut column: Vec<f64> = directions
+                    .iter()
+                    .map(|direction| dot(&direction[..], &image[..steps]))
+                    .collect();
+                column.push(dot(&overlaps, image));
+                column
+            })
+            .collect();
+        basis.push(remainder);
+        Ok(Some(Self::from_block(
+            basis,
+            preconditioned,
+            hessenberg,
+            rhs,
+            steps,
+        )))
+    }
+
+    /// (H̄ᵀ·H̄)⁻¹·Hₘᵀ = R⁻¹·R⁻ᵀ·Hₘᵀ, H̄ = Q·R the rotated columns: its
+    /// eigenvalues are 1/θ for the harmonic Ritz values θ.
+    fn harmonic_matrix(&self) -> Result<Square, FemError> {
+        let steps = self.columns.len();
+        let mut entries = vec![0.0; steps * steps];
+        for column in 0..steps {
+            // Row `column` of Hₘ, column `column` of Hₘᵀ.
+            let mut values: Vec<f64> = (0..steps)
+                .map(|row| self.hessenberg[row].get(column).copied().unwrap_or(0.0))
+                .collect();
+            for row in 0..steps {
+                let mut value = values[row];
+                for earlier in 0..row {
+                    value -= self.columns[row][earlier] * values[earlier];
+                }
+                values[row] = value / self.columns[row][row];
+            }
+            for row in (0..steps).rev() {
+                let mut value = values[row];
+                for later in row + 1..steps {
+                    value -= self.columns[later][row] * values[later];
+                }
+                values[row] = value / self.columns[row][row];
+            }
+            for (row, value) in values.into_iter().enumerate() {
+                entries[row * steps + column] = value;
+            }
+        }
+        Square::from_row_major(steps, entries)
+    }
+
+    /// A cycle started from a block A·Zₖ = Vₖ₊₁·H̄ₖ with a full H̄ₖ, its
+    /// residual Vₖ₊₁·c: H̄ₖ rotated to upper triangular form column by
+    /// column, each from the bottom up.
+    fn from_block(
+        basis: Vec<Vec<f64>>,
+        preconditioned: Vec<Vec<f64>>,
+        hessenberg: Vec<Vec<f64>>,
+        rhs: Vec<f64>,
+        restart: usize,
+    ) -> Self {
+        let kept = preconditioned.len();
+        let mut rotations = Vec::with_capacity(restart + kept * kept);
+        let mut rotated_rhs = rhs.clone();
+        let mut columns = Vec::with_capacity(restart);
+        for (index, raw) in hessenberg.iter().enumerate() {
+            let mut column = raw.clone();
+            for &(row, cosine, sine) in &rotations {
+                rotate(&mut column, row, cosine, sine);
+            }
+            for row in (index..kept).rev() {
+                let (cosine, sine) = rotation_zeroing(column[row], column[row + 1]);
+                rotate(&mut column, row, cosine, sine);
+                rotate(&mut rotated_rhs, row, cosine, sine);
+                rotations.push((row, cosine, sine));
+            }
+            column.truncate(index + 1);
+            columns.push(column);
+        }
+        Self {
+            basis,
+            preconditioned,
+            hessenberg,
+            rhs,
+            columns,
+            rotations,
+            rotated_rhs,
+            exhausted: false,
+        }
+    }
+}
+
+/// The Givens rotation (cos, sin) that zeroes `below` against `diagonal`.
+fn rotation_zeroing(diagonal: f64, below: f64) -> (f64, f64) {
+    let hypotenuse = diagonal.hypot(below);
+    if hypotenuse == 0.0 {
+        (1.0, 0.0)
+    } else {
+        (diagonal / hypotenuse, below / hypotenuse)
+    }
+}
+
+/// Rotate entries `row` and `row` + 1 of `values` by (cos, sin).
+fn rotate(values: &mut [f64], row: usize, cosine: f64, sine: f64) {
+    let (upper, lower) = (values[row], values[row + 1]);
+    values[row] = cosine * upper + sine * lower;
+    values[row + 1] = -sine * upper + cosine * lower;
 }
 
 fn dot(lhs: &[f64], rhs: &[f64]) -> f64 {

@@ -63,6 +63,7 @@ const CG: CgSettings = CgSettings {
 const GMRES: GmresSettings = GmresSettings {
     relative_tolerance: 1e-12,
     restart: 30,
+    deflation: 10,
     max_iterations: 5_000,
 };
 
