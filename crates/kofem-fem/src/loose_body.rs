@@ -787,28 +787,41 @@ fn jacobi_eigen(mut matrix: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
         }
         for first in 0..order {
             for second in first + 1..order {
-                if matrix[first][second] == 0.0 {
+                let entry = matrix[first][second];
+                if entry == 0.0 {
                     continue;
                 }
-                // The rotation that zeroes the (first, second) entry.
-                let theta =
-                    (matrix[second][second] - matrix[first][first]) / (2.0 * matrix[first][second]);
+                // The rotation that zeroes the (first, second) entry. Each
+                // rotated pair is written to both triangles at once and the
+                // zeroed pair set to exactly zero: rotating the rows and
+                // the columns separately leaves the lower triangle apart
+                // from the upper by round-off, which no rotation then
+                // targets, and the sweeps never end.
+                let theta = (matrix[second][second] - matrix[first][first]) / (2.0 * entry);
                 let slope = if theta == 0.0 {
                     1.0
                 } else {
-                    theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt())
+                    theta.signum() / (theta.abs() + theta.hypot(1.0))
                 };
-                let cosine = 1.0 / (slope * slope + 1.0).sqrt();
+                let cosine = 1.0 / slope.hypot(1.0);
                 let sine = slope * cosine;
-                for row in matrix.iter_mut().chain(vectors.iter_mut()) {
+                for other in (0..order).filter(|&other| other != first && other != second) {
+                    let (at_first, at_second) = (matrix[other][first], matrix[other][second]);
+                    let rotated_first = cosine * at_first - sine * at_second;
+                    let rotated_second = sine * at_first + cosine * at_second;
+                    matrix[other][first] = rotated_first;
+                    matrix[first][other] = rotated_first;
+                    matrix[other][second] = rotated_second;
+                    matrix[second][other] = rotated_second;
+                }
+                matrix[first][first] -= slope * entry;
+                matrix[second][second] += slope * entry;
+                matrix[first][second] = 0.0;
+                matrix[second][first] = 0.0;
+                for row in &mut vectors {
                     let (at_first, at_second) = (row[first], row[second]);
                     row[first] = cosine * at_first - sine * at_second;
                     row[second] = sine * at_first + cosine * at_second;
-                }
-                for col in 0..order {
-                    let (at_first, at_second) = (matrix[first][col], matrix[second][col]);
-                    matrix[first][col] = cosine * at_first - sine * at_second;
-                    matrix[second][col] = sine * at_first + cosine * at_second;
                 }
             }
         }
@@ -1190,5 +1203,83 @@ mod tests {
         }
         let missing = unheld_part([0.0, 0.0, 0.0, 0.0, 0.0, 1.0], &basis);
         assert!(norm(&missing) > 0.1);
+    }
+
+    /// A loose body's spring matrix from the hook interlock (KOF-603), its
+    /// entries spread over nine orders of magnitude: the rotations reach
+    /// round-off on the diagonal, and every eigenpair satisfies A·v = λ·v.
+    #[test]
+    fn jacobi_rotations_end_on_a_matrix_spread_over_many_magnitudes() {
+        let matrix = vec![
+            vec![
+                6.174_745_283_707_444e-4,
+                -2.202_083_958_553_047_8e-8,
+                -1.906_443_947_310_435_6e-7,
+                -1.689_787_059_757_679_3e-6,
+                7.006_283_452_173_512e-4,
+                -6.785_530_498_072_979e-4,
+            ],
+            vec![
+                -2.202_083_958_553_047_8e-8,
+                8.412_698_403_406_731e-13,
+                -5.870_730_763_471_708e-9,
+                6.006_531_124_002_598e-9,
+                -2.972_661_403_591_631_6e-8,
+                2.280_945_195_000_9e-8,
+            ],
+            vec![
+                -1.906_443_947_310_435_6e-7,
+                -5.870_730_763_471_708e-9,
+                6.174_751_795_702_461e-4,
+                -6.246_961_064_793_019e-4,
+                4.977_829_361_838_707e-4,
+                1.461_982_333_738_032e-4,
+            ],
+            vec![
+                -1.689_787_059_757_679_3e-6,
+                6.006_531_124_002_598e-9,
+                -6.246_961_064_793_019e-4,
+                6.578_279_738_054_416e-4,
+                -5.057_972_768_004_899e-4,
+                -1.517_687_906_354_162_3e-4,
+            ],
+            vec![
+                7.006_283_452_173_512e-4,
+                -2.972_661_403_591_631_6e-8,
+                4.977_829_361_838_707e-4,
+                -5.057_972_768_004_899e-4,
+                1.196_621_301_279_759_7e-3,
+                -6.521_779_796_259_005e-4,
+            ],
+            vec![
+                -6.785_530_498_072_979e-4,
+                2.280_945_195_000_9e-8,
+                1.461_982_333_738_032e-4,
+                -1.517_687_906_354_162_3e-4,
+                -6.521_779_796_259_005e-4,
+                7.824_289_409_297_662e-4,
+            ],
+        ];
+        let scale = norm(&matrix.iter().flatten().copied().collect::<Vec<_>>());
+        let (values, vectors) = jacobi_eigen(matrix.clone());
+        for (value, vector) in values.iter().zip(&vectors) {
+            let applied: Vec<f64> = matrix
+                .iter()
+                .zip(vector)
+                .map(|(row, component)| {
+                    row.iter()
+                        .zip(vector)
+                        .map(|(entry, at)| entry * at)
+                        .sum::<f64>()
+                        - value * component
+                })
+                .collect();
+            assert!(
+                norm(&applied) < 1e-14 * scale,
+                "{value}: {}",
+                norm(&applied)
+            );
+            assert!((norm(vector) - 1.0).abs() < 1e-14);
+        }
     }
 }
