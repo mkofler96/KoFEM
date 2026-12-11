@@ -1,19 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Topology optimization (`kofem_fem::topology`) — SIMP on a solid, shell or
-//! coupled shell/solid model, or the level-set method on a solid one — as a
+//! Topology optimization (`kofem_fem::topology`) — SIMP on a solid, shell,
+//! coupled shell/solid or 2D model, or the level-set method on a solid one — as a
 //! run the caller advances one iteration at a time, to log each iteration and
 //! draw the emerging design between them.
 
 use kofem_fem::topology::{
     Aggregation, LevelSetOptimizer, LevelSetSettings, MixedSimpModel, MixedSolver, Objective,
-    SimpModel, SimpOptimizer, SimpSettings, SimpSolver, StepReport, StressConstraint,
+    PlaneSimpModel, SimpModel, SimpOptimizer, SimpSettings, SimpSolver, StepReport,
+    StressConstraint,
 };
 use kofem_fem::{AmgSettings, MixedPreconditioner, PreconditionerChoice};
 use wasm_bindgen::prelude::*;
 
-use crate::{to_js, Couplings, ElasticModel, MixedModel, ShellModel};
+use crate::{to_js, Couplings, ElasticModel, MixedModel, PlaneModel, ShellModel};
 
 /// The settings of one run. Defaults are the caller's: every value is given.
 #[wasm_bindgen]
@@ -130,6 +131,7 @@ impl TopologySettings {
 enum Optimizer {
     Solid(SimpOptimizer<SimpModel>),
     Mixed(SimpOptimizer<MixedSimpModel>),
+    Plane(SimpOptimizer<PlaneSimpModel>),
     LevelSet(Box<LevelSetOptimizer>),
 }
 
@@ -280,6 +282,28 @@ impl TopologyRun {
         Self::mixed(simp, settings)
     }
 
+    /// Optimize the triangles of a 2D `model` (one design density per
+    /// triangle, linear or quadratic) under the supports and loads added to
+    /// it, solved with IC(0) CG to ‖f − K·u‖/‖f‖ ≤ `relativeTolerance`.
+    ///
+    /// # Errors
+    /// A load case the plane solve refuses, a prescribed (non-zero)
+    /// displacement, no load, a stress limit (all-solid models only), or
+    /// settings out of range.
+    pub fn plane(
+        model: &PlaneModel,
+        settings: &TopologySettings,
+        relative_tolerance: f64,
+    ) -> Result<TopologyRun, JsError> {
+        let simp = PlaneSimpModel::new(model.mesh().clone(), model.load_case(), relative_tolerance)
+            .map_err(|error| to_js(&error))?;
+        let optimizer =
+            SimpOptimizer::new(simp, &settings.settings).map_err(|error| to_js(&error))?;
+        Ok(TopologyRun {
+            optimizer: Optimizer::Plane(optimizer),
+        })
+    }
+
     /// Optimize `model` (linear tetrahedra and hexahedra) with the
     /// reaction–diffusion level-set method, minimum compliance at
     /// `volumeFraction`. Supports and forces as for [`TopologyRun::new`].
@@ -354,6 +378,7 @@ impl TopologyRun {
         let report = match &mut self.optimizer {
             Optimizer::Solid(optimizer) => optimizer.step(),
             Optimizer::Mixed(optimizer) => optimizer.step(),
+            Optimizer::Plane(optimizer) => optimizer.step(),
             Optimizer::LevelSet(optimizer) => optimizer.step(),
         }
         .map_err(|error| to_js(&error))?;
@@ -367,6 +392,7 @@ impl TopologyRun {
         match &self.optimizer {
             Optimizer::Solid(optimizer) => optimizer.density().to_vec(),
             Optimizer::Mixed(optimizer) => optimizer.density().to_vec(),
+            Optimizer::Plane(optimizer) => optimizer.density().to_vec(),
             Optimizer::LevelSet(optimizer) => optimizer.density().to_vec(),
         }
     }
@@ -378,7 +404,7 @@ impl TopologyRun {
     pub fn level_set_values(&self) -> Option<Vec<f64>> {
         match &self.optimizer {
             Optimizer::LevelSet(optimizer) => Some(optimizer.level_set().to_vec()),
-            Optimizer::Solid(_) | Optimizer::Mixed(_) => None,
+            Optimizer::Solid(_) | Optimizer::Mixed(_) | Optimizer::Plane(_) => None,
         }
     }
 
@@ -396,7 +422,7 @@ impl TopologyRun {
                     settings.emin_rel,
                 ])
             }
-            Optimizer::Solid(_) | Optimizer::Mixed(_) => None,
+            Optimizer::Solid(_) | Optimizer::Mixed(_) | Optimizer::Plane(_) => None,
         }
     }
 
@@ -408,6 +434,7 @@ impl TopologyRun {
         match &self.optimizer {
             Optimizer::Solid(optimizer) => optimizer.history().len(),
             Optimizer::Mixed(optimizer) => optimizer.history().len(),
+            Optimizer::Plane(optimizer) => optimizer.history().len(),
             Optimizer::LevelSet(optimizer) => optimizer.history().len(),
         }
     }
@@ -418,6 +445,7 @@ impl TopologyRun {
         match &self.optimizer {
             Optimizer::Solid(optimizer) => optimizer.element_count(),
             Optimizer::Mixed(optimizer) => optimizer.element_count(),
+            Optimizer::Plane(optimizer) => optimizer.element_count(),
             Optimizer::LevelSet(optimizer) => optimizer.element_count(),
         }
     }
@@ -428,6 +456,7 @@ impl TopologyRun {
         match &self.optimizer {
             Optimizer::Solid(optimizer) => optimizer.dof_count(),
             Optimizer::Mixed(optimizer) => optimizer.dof_count(),
+            Optimizer::Plane(optimizer) => optimizer.dof_count(),
             Optimizer::LevelSet(optimizer) => optimizer.dof_count(),
         }
     }
@@ -440,6 +469,7 @@ impl TopologyRun {
         match &self.optimizer {
             Optimizer::Solid(optimizer) => optimizer.filter_radius(),
             Optimizer::Mixed(optimizer) => optimizer.filter_radius(),
+            Optimizer::Plane(optimizer) => optimizer.filter_radius(),
             Optimizer::LevelSet(optimizer) => optimizer.regularization_length(),
         }
     }

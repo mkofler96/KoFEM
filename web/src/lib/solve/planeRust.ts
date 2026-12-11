@@ -102,8 +102,9 @@ function defaultIterationLimit(dofCount: number): number {
   return Math.max(1000, Math.ceil(20 * Math.sqrt(dofCount)));
 }
 
-// The caller frees the model.
-function createPlaneModel(
+// The model with its edge groups, supports and loads; the caller frees it.
+// The solve and the topology optimizer (topOptRust.ts) build it alike.
+export function createPlaneModel(
   fem: PlaneFemModule,
   input: PlaneSolveInput,
 ): PlaneModel {

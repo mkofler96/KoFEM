@@ -49,6 +49,8 @@ import { largeDeformationSetting } from "../lib/solve/largeDeformation";
 import { generalContactSetting } from "../lib/contact";
 import { tr, useT } from "../i18n/useLocale";
 import { optimizeMessages } from "../i18n/messages/optimize";
+import { planeMessages } from "../i18n/messages/plane";
+import { usePlaneSolveInput } from "./usePlaneSolveInput";
 import { solveMessages } from "../i18n/messages/solve";
 
 export type FieldErrors = Partial<Record<TopOptNumericField, string>>;
@@ -246,18 +248,37 @@ export function useTopOpt() {
     unconfirmedMaterialBodies(properties),
   );
   const matOk = materialsExist && unconfirmedMaterial === null;
-  const bcOk = constraints.length > 0;
+  // A 2D model is optimized on its plane solve input (KOF-611), with the
+  // supports and loads the 2D solve applies to the section's edges.
+  const planeMesh = useModelStore((s) => s.planeMesh);
+  const bcGroups = useModelStore((s) => s.bcGroups);
+  const loadGroups = useModelStore((s) => s.loadGroups);
+  const plane = usePlaneSolveInput();
+  const is2D = planeMesh !== null;
+  const bcOk = is2D ? bcGroups.length > 0 : constraints.length > 0;
   // Minimum-compliance TO needs external work to minimize, so an applied load
   // is required (a prescribed-displacement-only model is degenerate here) —
   // unlike the static solve, which a non-zero prescribed displacement drives.
-  const loadOk = loads.length > 0 || surfaceLoads.length > 0;
+  const loadOk = is2D
+    ? loadGroups.length > 0
+    : loads.length > 0 || surfaceLoads.length > 0;
 
-  const solidElements = elements.filter((e) => e.type !== "CTRIA3");
+  const solidElements = elements.filter(
+    (e) => e.type !== "CTRIA3" && e.type !== "CPLANE3",
+  );
   const shellElements = elements.filter((e) => e.type === "CTRIA3");
+  const planeTriangles = elements.filter((e) => e.type === "CPLANE3");
 
   // The optimizer refuses a non-zero prescribed displacement. Catch it in
   // pre-flight and explain, rather than enable a run that predictably fails.
-  const hasPrescribed = constraints.some((c) => prescribedValueOf(c) !== 0);
+  const hasPrescribed =
+    plane.input !== null
+      ? plane.input.supports.some((support) =>
+          [support.ux, support.uy].some(
+            (value) => value !== undefined && value !== 0,
+          ),
+        )
+      : constraints.some((c) => prescribedValueOf(c) !== 0);
 
   // The stress constraint is implemented for the all-solid SIMP path only.
   // Shells, and any coupling (which routes even an all-solid model to the
@@ -267,7 +288,10 @@ export function useTopOpt() {
   const stressOnShell =
     topOpt.method === "simp" &&
     topOpt.stressConstraint &&
+    !is2D &&
     (shellElements.length > 0 || couplingGroups.length > 0);
+  const stressOn2D =
+    topOpt.method === "simp" && topOpt.stressConstraint && is2D;
 
   const { settings, errors } = parseSettings(topOpt);
   const settingsOk = settings !== null;
@@ -275,6 +299,7 @@ export function useTopOpt() {
   // on solid meshes and minimizes compliance only; SIMP covers the rest.
   const levelSet = topOpt.method === "level_set";
   const levelSetShellBlock = levelSet && shellElements.length > 0;
+  const levelSetPlaneBlock = levelSet && is2D;
   // A coupling routes even an all-solid model to the coupled optimizer, which
   // runs SIMP only (solver.worker.ts handleTopOpt).
   const levelSetCouplingBlock = levelSet && couplingGroups.length > 0;
@@ -296,6 +321,9 @@ export function useTopOpt() {
   const largeDeformationRefusal =
     topOptLargeDeformationRefusal(largeDeformationRun);
   const allOk =
+    plane.refusal === null &&
+    !levelSetPlaneBlock &&
+    !stressOn2D &&
     tieRefusal === null &&
     contactRefusal === null &&
     largeDeformationRefusal === null &&
@@ -357,6 +385,7 @@ export function useTopOpt() {
       contacts: contactGroups,
       generalContact: generalContactSetting(generalContact, contactLimit),
       largeDeformation: largeDeformationRun,
+      ...(plane.input === null ? {} : { plane: plane.input }),
       settings: { ...settings, passive: passiveElements(elements, properties) },
     })
       .then(({ density, levelSet, history, converged, iterations }) => {
@@ -462,8 +491,9 @@ export function useTopOpt() {
   const nShell = shellElements.length;
   const couplingNote =
     couplingGroups.length > 0 ? text.couplingsHeld(couplingGroups.length) : "";
-  const designDomain =
-    nShell === 0
+  const designDomain = is2D
+    ? text.planeTriangles(planeTriangles.length)
+    : nShell === 0
       ? text.solidElements(nSolid)
       : nSolid === 0
         ? text.shellFacets(nShell)
@@ -512,6 +542,10 @@ export function useTopOpt() {
   if (levelSetObjectiveBlock) checks.push([false, text.levelSetObjective]);
   if (hasPrescribed) checks.push([false, text.prescribedDisplacements]);
   if (stressOnShell) checks.push([false, text.stressOnShells]);
+  if (plane.refusal !== null) checks.push([false, plane.refusal]);
+  if (levelSetPlaneBlock)
+    checks.push([false, tr(planeMessages).topOptLevelSetRefusal]);
+  if (stressOn2D) checks.push([false, tr(planeMessages).topOptStressRefusal]);
 
   return {
     optimize,

@@ -12,9 +12,7 @@ import {
 import { sendToWorker } from "../workers/sharedWorker";
 import { planeSolveModel, solvePayload } from "../lib/solve/payload";
 import type { SolveModel, SolvePayload } from "../workers/solverTypes";
-import { planeSolveInput } from "../lib/solve/planePayload";
 import { volumeMeshOf2DRefusal } from "../lib/planeModel";
-import type { PlaneSolveInput } from "../lib/solve/planeRust";
 import type { PlaneResult } from "../lib/planeResult";
 import { largeDeformationSetting } from "../lib/solve/largeDeformation";
 import {
@@ -36,6 +34,7 @@ import {
   incompressibleMessage,
 } from "../lib/solve/incompressible";
 import { useWorkerLogs } from "./useWorkerLogs";
+import { usePlaneSolveInput } from "./usePlaneSolveInput";
 import {
   classifyFailure,
   startTimer,
@@ -125,41 +124,7 @@ export function useSolver() {
   // The supports must hold every body against sliding and spinning (KOF-388):
   // the worker's rigid-body check, below, says which body is loose and how.
   const [unheld, setUnheld] = useState<string | null>(null);
-  // A 2D model's supports and loads act on the section's edges (KOF-522):
-  // its plane solve input, or why a group cannot act in the plane, naming it.
-  const plane = useMemo((): {
-    input: PlaneSolveInput | null;
-    refusal: string | null;
-  } => {
-    if (planeMesh === null) return { input: null, refusal: null };
-    try {
-      return {
-        input: planeSolveInput({
-          planeMesh,
-          nodes,
-          elements,
-          materials,
-          properties,
-          bcGroups,
-          loadGroups,
-          elementOrder,
-        }),
-        refusal: null,
-      };
-    } catch (err) {
-      if (!(err instanceof Error)) throw err;
-      return { input: null, refusal: err.message };
-    }
-  }, [
-    planeMesh,
-    nodes,
-    elements,
-    materials,
-    properties,
-    bcGroups,
-    loadGroups,
-    elementOrder,
-  ]);
+  const plane = usePlaneSolveInput();
   const bcOk =
     (planeMesh === null ? constraints.length > 0 : bcGroups.length > 0) &&
     unheld === null;

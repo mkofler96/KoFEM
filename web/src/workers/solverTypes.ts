@@ -315,9 +315,10 @@ export type SolvePayload = VolumeSolvePayload | PlaneSolvePayload;
 // Topology-optimization request: the same model the static solve takes (mesh +
 // materials + BCs/loads + ties/couplings) plus the TO settings block. The design
 // domain follows the element mix — all-solid, all-shell, or coupled shell/solid
-// (KOF-237). Couplings join the coupled design domain exactly as they do for
-// the solve; a tie is refused in every domain (routeTopOpt). Element order does
-// not apply (linear tets + DKT facets).
+// (KOF-237) — or is a 2D model's triangles (KOF-611). Couplings join the
+// coupled design domain exactly as they do for the solve; a tie is refused in
+// every domain (routeTopOpt). Element order applies to a 2D model only; the 3D
+// domains take linear tets and DKT facets.
 export interface TopOptPayload {
   nodes: Node[];
   elements: Element[];
@@ -335,6 +336,9 @@ export interface TopOptPayload {
   temperature?: TemperatureLoad | null;
   // Large deformation; the optimizer, which is linear, refuses it.
   largeDeformation?: LargeDeformation | null;
+  // A 2D model's plane solve input (planeSolveInput), whose triangles are the
+  // design domain (KOF-611); absent for a 3D model.
+  plane?: PlaneSolveInput;
   settings: TopOptSettings;
 }
 
