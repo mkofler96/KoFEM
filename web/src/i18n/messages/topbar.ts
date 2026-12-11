@@ -123,6 +123,22 @@ export const topbarMessages = defineMessages({
     pt: (language: string) =>
       `Não foi possível carregar ${language}. Verifique sua conexão e tente novamente.`,
   },
+  featureFlags: {
+    en: "Feature flags (dev only)",
+    de: "Feature-Flags (nur Entwicklung)",
+    fr: "Fonctionnalités expérimentales (dev uniquement)",
+    it: "Funzioni sperimentali (solo sviluppo)",
+    es: "Funciones experimentales (solo desarrollo)",
+    pt: "Funcionalidades experimentais (só desenvolvimento)",
+  },
+  flagNetgenRs: {
+    en: "Mesh with netgen-rs (single solids)",
+    de: "Mit netgen-rs vernetzen (einzelne Körper)",
+    fr: "Mailler avec netgen-rs (solides uniques)",
+    it: "Genera la mesh con netgen-rs (solidi singoli)",
+    es: "Mallar con netgen-rs (sólidos únicos)",
+    pt: "Gerar malha com netgen-rs (sólidos únicos)",
+  },
   siteMenu: {
     en: "Site menu",
     de: "Seitenmenü",

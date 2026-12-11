@@ -49,6 +49,7 @@ EMSCRIPTEN_BINDINGS(kofem) {
     emscripten::function("generate_fem_mesh",      &generate_fem_mesh);
     emscripten::function("plan_shell_bodies",      &plan_shell_bodies);
     emscripten::function("free_geometry_cache",    &free_geometry_cache);
+    emscripten::function("face_step_entities",     &face_step_entities);
     emscripten::function("split_geometry",         &split_geometry);
     emscripten::function("boolean_geometry",       &boolean_geometry);
     emscripten::function("repair_hinges",          &repair_hinges);

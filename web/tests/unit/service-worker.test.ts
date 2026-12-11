@@ -4,6 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   integrityOf,
+  isPrecachedAsset,
   precacheManifest,
   type BuiltFile,
 } from "../../vite-service-worker";
@@ -140,6 +141,27 @@ describe("the precache manifest", () => {
     expect(() =>
       precacheManifest([...build(), ...build().slice(1, 2)], WORKER),
     ).toThrow(`${ENTRY} is in the precache twice`);
+  });
+});
+
+// netgen-rs is a 27 MB module behind a dev-only feature flag (KOF-612): an
+// offline install must not download it for everyone.
+describe("the assets an offline install stores", () => {
+  test("the engine, the Rust module and the app's chunks", () => {
+    expect(isPrecachedAsset(ENGINE)).toBe(true);
+    expect(isPrecachedAsset("/assets/kofem_wasm_bg-CzuCJKNm.wasm")).toBe(true);
+    expect(isPrecachedAsset(ENTRY)).toBe(true);
+  });
+
+  test("not the netgen-rs module nor its loader", () => {
+    expect(isPrecachedAsset("/assets/kofem_netgen_wasm_bg-D4x9.wasm")).toBe(
+      false,
+    );
+    expect(isPrecachedAsset("/assets/kofem_netgen_wasm-B2c7.js")).toBe(false);
+  });
+
+  test("no source maps", () => {
+    expect(isPrecachedAsset(`${ENTRY}.map`)).toBe(false);
   });
 });
 

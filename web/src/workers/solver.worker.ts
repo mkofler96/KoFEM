@@ -64,6 +64,11 @@ import {
   type StageLog,
 } from "../lib/analysisProgress.js";
 import { shellMeshOptions, storedMesh } from "../lib/storedMesh.js";
+import {
+  loadNetgenRs,
+  meshWithNetgenRs,
+  netgenRsRefusal,
+} from "../lib/netgenRs.js";
 import { NETGEN_OPTIONS, TESSELLATION_OPTIONS } from "../lib/engineOptions.js";
 import {
   inStage,
@@ -376,8 +381,12 @@ function flushCoverage(): void {
   if (cov) self.postMessage({ __workerCoverage: cov });
 }
 
-function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
-  const { bytes, maxElementSize } = payload;
+// The checked sizes of a mesh request, or an error naming what is wrong.
+function meshSizes(payload: VolumeMeshPayload): {
+  maxElementSize: number;
+  minSize: number;
+} {
+  const { maxElementSize } = payload;
   // Every mesh request states its size (KOF-432): a missing one is an error,
   // not a 20 mm mesh nobody asked for.
   if (maxElementSize === undefined)
@@ -402,6 +411,29 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
     throw new Error(
       `volume_mesh: min_element_size must be between 0 and max_element_size (${maxElementSize} mm), got ${minSize}`,
     );
+  return { maxElementSize, minSize };
+}
+
+// Every request names its mesher (KOF-612): C++ Netgen is not what a request
+// that forgot to say gets. netgen-rs refuses what it cannot mesh up front.
+function checkMesher(payload: VolumeMeshPayload): void {
+  if (payload.mesher !== "netgen" && payload.mesher !== "netgen-rs")
+    throw new Error(
+      `volume_mesh: the mesher (netgen or netgen-rs) is missing from the request, got ${String(payload.mesher)}`,
+    );
+  if (payload.mesher === "netgen-rs") {
+    const refusal = netgenRsRefusal(payload);
+    if (refusal !== null) throw new Error(refusal);
+  }
+}
+
+async function handleVolumeMesh(
+  id: number,
+  payload: VolumeMeshPayload,
+): Promise<void> {
+  const { bytes } = payload;
+  const { maxElementSize, minSize } = meshSizes(payload);
+  checkMesher(payload);
 
   // A re-mesh runs in a fresh worker (the previous mesh tore this worker's
   // predecessor down), so the OCCT shape generate_fem_mesh needs is gone.
@@ -424,6 +456,15 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
       log: "Reloading STEP geometry into the mesher…",
     });
     loadGeometryOnce(bytes, format);
+  }
+
+  if (payload.mesher === "netgen-rs") {
+    if (!bytes)
+      throw new Error(
+        "volume_mesh: netgen-rs reads the STEP file itself, and the request carries no STEP bytes",
+      );
+    await meshVolumeWithNetgenRs(id, payload, bytes, maxElementSize, minSize);
+    return;
   }
 
   // Bodies marked Shell: the engine builds each one's mid-surface from its CAD
@@ -481,6 +522,38 @@ function handleVolumeMesh(id: number, payload: VolumeMeshPayload) {
 
   const stored = storedMesh(dto, { ...payload, shellBodyIds }, (line) =>
     self.postMessage({ id, log: line }),
+  );
+  flushCoverage();
+  self.postMessage({ id, ok: true, ...stored });
+}
+
+// The volume mesh by netgen-rs (KOF-612): the engine holds the shape only for
+// its face numbering, which netgen-rs's faces are matched to.
+async function meshVolumeWithNetgenRs(
+  id: number,
+  payload: VolumeMeshPayload,
+  bytes: Uint8Array,
+  maxElementSize: number,
+  minSize: number,
+): Promise<void> {
+  self.postMessage({
+    id,
+    log: `Generating FEM mesh via netgen-rs (element size: ${minSize}–${maxElementSize} mm)…`,
+  });
+  const netgen = await inStageAsync("meshing", loadNetgenRs);
+  const dto = inStage("meshing", () =>
+    meshWithNetgenRs(netgen, m(), bytes, maxElementSize, minSize),
+  );
+  self.postMessage({
+    id,
+    log: `Volume mesh complete (netgen-rs): ${dto.vertices.length / 3} nodes, ${dto.tetrahedra.length / 4} tetrahedra`,
+  });
+  m().free_geometry_cache();
+  geometryLoaded = false;
+  const stored = storedMesh(
+    dto,
+    { ...payload, shellBodyIds: new Set() },
+    (line) => self.postMessage({ id, log: line }),
   );
   flushCoverage();
   self.postMessage({ id, ok: true, ...stored });
@@ -1198,8 +1271,7 @@ function dispatchRequest({
       }
       return null;
     case "volume_mesh":
-      handleVolumeMesh(id, payload as VolumeMeshPayload);
-      return null;
+      return handleVolumeMesh(id, payload as VolumeMeshPayload);
     case "plane_basis":
       handlePlaneBasis(id, payload as PlaneBasisPayload);
       return null;

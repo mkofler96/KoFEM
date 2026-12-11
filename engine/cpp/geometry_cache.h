@@ -18,14 +18,24 @@
 
 #include <TopoDS_Shape.hxx>
 
+#include <emscripten/val.h>
+
+#include <cstdint>
+#include <vector>
+
 // True once a shape has been loaded and not yet freed.
 bool has_cached_shape();
 
 // The cached shape. Const because consumers must not rebind it.
 const TopoDS_Shape& cached_shape();
 
-// Replace the cached shape (tessellate_step only).
-void set_cached_shape(const TopoDS_Shape& shape);
+// Replace the cached shape (tessellate_step only), with the STEP face entity
+// of each of its faces (step_entities_of_faces in cad_io.h).
+void set_cached_shape(const TopoDS_Shape& shape, std::vector<int32_t> face_entities);
+
+// Embind export: the STEP face entity of every face of the cached shape, in
+// TopExp::MapShapes order, as an Int32Array; 0 where there is none (KOF-612).
+emscripten::val face_step_entities();
 
 // Embind export: release the OCCT shape cache.  Call this from JS after meshing
 // is done so the memory is available for the MFEM solve.

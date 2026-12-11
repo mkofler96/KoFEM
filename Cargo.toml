@@ -2,6 +2,8 @@
 resolver = "2"
 members = [
     "crates/kofem-fem",
+    "crates/kofem-netgen",
+    "crates/kofem-netgen-wasm",
     "crates/kofem-shellize",
     "crates/kofem-wasm",
 ]
@@ -14,7 +16,13 @@ license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
 kofem-fem = { path = "crates/kofem-fem" }
+kofem-netgen = { path = "crates/kofem-netgen" }
 kofem-shellize = { path = "crates/kofem-shellize" }
+# netgen-rs, the Rust port of Netgen (KOF-612), pinned by revision.
+netgen-mesh = { git = "https://github.com/mkofler96/netgen-rs", rev = "944b86ab448983669a784cd6872095b0c7016983" }
+netgen-meshing = { git = "https://github.com/mkofler96/netgen-rs", rev = "944b86ab448983669a784cd6872095b0c7016983" }
+netgen-nglib = { git = "https://github.com/mkofler96/netgen-rs", rev = "944b86ab448983669a784cd6872095b0c7016983" }
+netgen-solidcore = { git = "https://github.com/mkofler96/netgen-rs", rev = "944b86ab448983669a784cd6872095b0c7016983" }
 thiserror = "2"
 # Exact pin: the wasm-bindgen CLI that generates the JS glue must be the same
 # version (scripts/build-fem-wasm.sh checks it).

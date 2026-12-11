@@ -11055,6 +11055,22 @@
     "es": "7298f94ddf69",
     "pt": "e1bf72caf2ae"
   },
+  "topbar.ts:topbarMessages.featureFlags": {
+    "en": "1d8ce2078f1b",
+    "de": "59694ca574dd",
+    "fr": "ced50763c631",
+    "it": "03768f98f86e",
+    "es": "b5fb3e6c9b57",
+    "pt": "025ec6e2b1c3"
+  },
+  "topbar.ts:topbarMessages.flagNetgenRs": {
+    "en": "b82d4a5ec6da",
+    "de": "b1a0e626fbce",
+    "fr": "4d61cc7fbf39",
+    "it": "9a4c76e86a3b",
+    "es": "ebc93247a6e7",
+    "pt": "6ef179657063"
+  },
   "topbar.ts:topbarMessages.home": {
     "en": "0bb4853c6858",
     "de": "e15d3c657e3a",

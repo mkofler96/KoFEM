@@ -17,15 +17,10 @@ import { SettingsMenu } from "./SettingsMenu";
 import { tr, useT } from "../../i18n/useLocale";
 import { topbarMessages } from "../../i18n/messages/topbar";
 import { InstallButton } from "./InstallButton";
+import { pageChannel } from "../../lib/channel";
 import styles from "./TopBar.module.css";
 
-// A development deployment is marked at container start with
-// <meta name="kofem-channel" content="dev"> (web/docker-entrypoint.d/
-// 30-kofem-channel.sh); production and local builds carry no such tag.
-const DEV_CHANNEL =
-  document
-    .querySelector<HTMLMetaElement>('meta[name="kofem-channel"]')
-    ?.getAttribute("content") === "dev";
+const DEV_CHANNEL = pageChannel(document) === "dev";
 
 export function TopBar() {
   const modelName = useModelStore((s) => s.modelName);
