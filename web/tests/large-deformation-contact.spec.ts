@@ -244,3 +244,51 @@ test("a contact solves with large deformation and carries the uniaxial force", a
     )
     .toBe("Contact pressure");
 });
+
+// KOF-597: the weak springs that stabilise a body only contact holds are part
+// of a large-deformation solution, up to a share of its load the Solve panel
+// states. Both boxes are held by their supports, so their solve states none;
+// a result whose springs carried a share shows it with the body it names.
+test("the Solve panel states the share of a body's load stabilising springs carry", async ({
+  page,
+}) => {
+  await openPushedBoxes(page);
+  await openTree(page, "static");
+  await page.getByTestId("large-deformation").check();
+  await page.getByTestId("load-increments").fill("5");
+  await page.getByRole("button", { name: /Run static solve/ }).click();
+  await page.waitForFunction(() => {
+    const state = (
+      window as unknown as { __kofemStore: Store }
+    ).__kofemStore.getState();
+    return !state.isRunning && state.result !== null;
+  }, null);
+  // The solve opens its result; the row is in the study's Solve panel.
+  await openTree(page, "static");
+  await expect(page.getByTestId("load-increments")).toBeVisible();
+  await expect(page.getByTestId("contact-stabilisation")).toHaveCount(0);
+
+  await page.evaluate(() => {
+    const store = (window as unknown as { __kofemStore: Store }).__kofemStore;
+    const result = store.getState().result;
+    const contact = result?.contact as
+      (ContactResultState & { nodeIds: number[] }) | null | undefined;
+    if (!result || !contact) throw new Error("no contact result");
+    store.setState({
+      result: {
+        ...result,
+        contact: {
+          ...contact,
+          stabilisation: {
+            nodeId: contact.nodeIds[0],
+            share: 2.4e-4,
+            limit: 1e-3,
+          },
+        },
+      },
+    });
+  });
+  const row = page.getByTestId("contact-stabilisation");
+  await expect(row).toHaveText(/^Stabilisation0\.024 % of body [12]'s load$/);
+  await expect(row).toHaveAttribute("title", /at most 0\.1 % of its load/);
+});
