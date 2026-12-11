@@ -1012,6 +1012,137 @@ fn a_declined_second_order_correction_leaves_the_step_to_the_line_search() {
     assert!(relative_difference(&solution.displacements, &linear.displacements) <= 1e-9);
 }
 
+/// A tangent solver that cuts its first correction to nothing, as a contact
+/// solve does when an open node that already touches the other surface is
+/// the first the correction would carry through it: the solve closes the
+/// node and keeps none of the correction. With the node closed, it measures
+/// the start a little below the iterate's own imbalance.
+struct StoppedFirst {
+    inner: DirichletCg,
+    stopped: bool,
+    fraction: f64,
+    started_at: f64,
+}
+
+impl StoppedFirst {
+    fn new(mesh: &TetMesh) -> Self {
+        Self {
+            inner: DirichletCg::new(mesh, CG, GS),
+            stopped: false,
+            fraction: 1.0,
+            started_at: 0.0,
+        }
+    }
+}
+
+impl TangentSolver for StoppedFirst {
+    fn settle(
+        &mut self,
+        displacements: &[f64],
+        residual: Vec<f64>,
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Settled, FemError> {
+        self.inner
+            .settle(displacements, residual, tangent, supports)
+    }
+
+    fn imbalance(
+        &self,
+        _displacements: &[f64],
+        residual: &[f64],
+        _tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Option<f64>, FemError> {
+        Ok(Some(free_squares(residual, supports)))
+    }
+
+    fn start(
+        &mut self,
+        tangent: CsrMatrix,
+        residual: Vec<f64>,
+        prescribed: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.started_at = free_squares(&residual, prescribed);
+        self.inner.start(tangent, residual, prescribed)
+    }
+
+    fn solved_imbalance(&self) -> Option<f64> {
+        (self.fraction == 0.0).then_some(self.started_at * (1.0 - 1e-9))
+    }
+
+    fn start_check(
+        &mut self,
+        tangent: CsrMatrix,
+        probe: Vec<f64>,
+        held: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start_check(tangent, probe, held)
+    }
+
+    fn advance(&mut self, budget: usize) -> Result<SolveProgress, FemError> {
+        self.inner.advance(budget)
+    }
+
+    fn finish(&mut self) -> Result<(Vec<f64>, CsrMatrix), FemError> {
+        let (mut correction, tangent) = self.inner.finish()?;
+        self.fraction = if std::mem::replace(&mut self.stopped, true) {
+            1.0
+        } else {
+            correction.fill(0.0);
+            0.0
+        };
+        Ok((correction, tangent))
+    }
+
+    fn applied_fraction(&self) -> f64 {
+        self.fraction
+    }
+}
+
+/// A correction the solver cuts to nothing changes only its constraints:
+/// the iteration ends where it started, with nothing for the line search to
+/// measure but round-off, and the next correction, solved with the changed
+/// set, goes on to the linear answer.
+#[test]
+fn a_correction_cut_to_nothing_ends_the_iteration_where_it_started() {
+    let mesh = tet_mesh(ElementOrder::Linear);
+    let case = load_case(&mesh);
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&mesh)),
+        StoppedFirst::new(&mesh),
+        &mesh,
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        settings(1),
+    )
+    .expect("starts");
+    let at_rest = run.displacements().to_vec();
+    let mut first = true;
+    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {
+        if std::mem::replace(&mut first, false) {
+            assert_eq!(
+                run.displacements(),
+                at_rest.as_slice(),
+                "nothing moved in the stopped iteration"
+            );
+        }
+    }
+    let solution = run.into_solution().expect("finished");
+    let linear = solve_static(
+        &mesh,
+        &assemble_stiffness(&mesh),
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        CG,
+        GS,
+    )
+    .expect("linear solve");
+    assert!(relative_difference(&solution.displacements, &linear.displacements) <= 1e-9);
+}
+
 /// Where the full step fails Armijo's test, the second-order correction,
 /// solved with the correction's own system for Φ at the full step, lands on
 /// the answer of a linear problem in the same iteration (IPOPT's

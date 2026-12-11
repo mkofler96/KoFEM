@@ -15,11 +15,11 @@
 //! triangles, each integrated with Dunavant's degree-5 rule.
 //!
 //! The dual basis of a slave face is biorthogonal over the part of it the
-//! master surface covers, ∫ ψⱼ Nᵢ = δⱼᵢ ∫ Nⱼ there: ψⱼ = Σᵢ Aⱼᵢ Nᵢ with
-//! A = D·E⁻¹, E the face's mass matrix and D = diag(∫ Nⱼ) over that part
-//! ([`Covered`]). Over a whole face that is ψⱼ = 3Nⱼ − Nₖ − Nₗ, the basis of
-//! [`crate::mortar`]. On a face the master covers only in part, that basis
-//! is biorthogonal over the whole face but integrated over part of it, so
+//! master surface covers, ∫ ψⱼ Nᵢ = δⱼᵢ ∫ Nⱼ there, as in [`crate::mortar`]:
+//! ψⱼ = Σᵢ Aⱼᵢ Nᵢ with A = D·E⁻¹, E the face's mass matrix and
+//! D = diag(∫ Nⱼ) over that part ([`Covered`]). Over a whole face that is
+//! ψⱼ = 3Nⱼ − Nₖ − Nₗ. On a face the master covers only in part, the basis
+//! biorthogonal over the whole face is integrated over part of it, so
 //! even a gap that is linear over the face is not its nodal value times Dⱼⱼ:
 //! where a body's edge rests on another's face across slave faces the edge
 //! cuts, a closed node sat several micrometres inside the other body

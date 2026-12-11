@@ -825,8 +825,18 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
     /// search ([`TangentSolver::imbalance`]); else the full step where it
     /// lowers |Φ|² enough, the full step with second-order corrections
     /// ([`Self::start_second_order`]), or the fraction the line search
-    /// accepts ([`Self::search_step`]). Returns whether the iteration is
-    /// done; not while a second-order correction is being solved for.
+    /// accepts ([`Self::search_step`]). A correction the solver keeps none
+    /// of, where an open node it would carry through the other surface
+    /// already touches it, only changes the constraints: the iterate stays,
+    /// as a primal active-set method stays on a step of length zero and
+    /// adds the constraint that blocks it (J. Nocedal, S. J. Wright,
+    /// "Numerical Optimization", 2nd ed., Springer 2006, §16.5, not openly
+    /// available; written out openly at
+    /// <https://en.wikipedia.org/wiki/Active-set_method>), and the next
+    /// correction is solved with the changed set. Such a step has nothing
+    /// for the line search to measure but round-off. Returns whether the
+    /// iteration is done; not while a second-order correction is being
+    /// solved for.
     fn apply_correction(&mut self) -> Result<bool, FemError> {
         let (correction, tangent) = self
             .solver
@@ -840,6 +850,10 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         }
         let applied = self.solver.applied_fraction();
         self.tangent = Some(tangent);
+        if applied == 0.0 {
+            self.finish_iteration(0.0)?;
+            return Ok(true);
+        }
         let base = self.displacements.clone();
         let Some(settled) = self.imbalance else {
             self.move_along(&base, &correction, (applied, 1.0))?;
