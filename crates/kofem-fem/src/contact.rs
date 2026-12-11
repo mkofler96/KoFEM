@@ -1995,7 +1995,8 @@ impl Setup {
     }
 
     /// Shorten `correction` (3 per node) to where the first open node meets
-    /// its master surface, and close the nodes that stop it (see the module
+    /// its master surface, to nothing where one touches it already
+    /// ([`allowed_step`]), and close the nodes that stop it (see the module
     /// notes); returns the fraction kept. Beyond `tolerance` times the
     /// displacement, a node crosses.
     fn shorten(&mut self, correction: &mut [f64], tolerance: f64) -> f64 {
@@ -2017,7 +2018,9 @@ impl Setup {
             .nodes
             .iter()
             .zip(&changes)
-            .filter_map(|(active, change)| change.map(|change| active.gap.max(0.0) / -change))
+            .filter_map(|(active, change)| {
+                change.map(|change| allowed_step(active.gap, change, tolerance * self.reach))
+            })
             .fold(1.0, f64::min);
         if step >= 1.0 {
             return 1.0;
@@ -2439,6 +2442,19 @@ impl TangentSolver for ContactCg {
 
     fn applied_fraction(&self) -> f64 {
         self.applied
+    }
+}
+
+/// The fraction of a correction an open node with gap `gap` allows, the
+/// correction changing it by `change` (negative: towards the other surface):
+/// none where the node touches already, its gap within `touching`, the
+/// tolerance [`Setup::shorten`] closes the nodes it stops at by. A step to
+/// a gap that small moves nothing the solve can measure.
+fn allowed_step(gap: f64, change: f64, touching: f64) -> f64 {
+    if gap <= touching {
+        0.0
+    } else {
+        gap / -change
     }
 }
 
@@ -3177,7 +3193,7 @@ pub(crate) fn dot(lhs: [f64; 3], rhs: [f64; 3]) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::OuterFace;
+    use super::{allowed_step, OuterFace};
     use crate::material::Isotropic;
     use crate::mesh::TetMesh;
     use crate::surface::BoundaryFaces;
@@ -3194,6 +3210,17 @@ mod tests {
         let material = Isotropic::new(0, 210_000.0, 0.3).unwrap_or_else(|error| panic!("{error}"));
         TetMesh::new(&vertices, &tets, &[0; 6], vec![material])
             .unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    /// An open node already touching the other surface to the solve's
+    /// tolerance allows no step towards it: one that moves nothing
+    /// measurable would leave the line search only round-off to measure.
+    /// One apart from it allows the step that brings it to the surface.
+    #[test]
+    fn a_node_that_already_touches_allows_no_step_towards_the_surface() {
+        assert_eq!(allowed_step(1e-15, -1e-3, 1e-13), 0.0);
+        assert_eq!(allowed_step(-1e-15, -1e-3, 1e-13), 0.0);
+        assert!((allowed_step(2e-4, -1e-3, 1e-13) - 0.2).abs() < 1e-15);
     }
 
     /// A point just behind the centroid of an outer face lies over it,
