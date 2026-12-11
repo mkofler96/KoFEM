@@ -158,7 +158,9 @@
   color: var(--ink);
 }
 
-/* Narrow viewports: only the current step keeps its name. */
+/* Narrow viewports: only the current step shows, by its number, so its
+   shortcut fits beside the close button in every language. The shortcut's
+   label names the step, so the step's own name gives way to it. */
 @media (max-width: 768px) {
   .guide {
     max-width: calc(100% - 100px);
@@ -167,7 +169,9 @@
   }
 
   .title,
-  .step:not([data-state="current"]) .stepTitle {
+  .step:not([data-state="current"]),
+  .step + .step::before,
+  .step:has(.action) .stepTitle {
     display: none;
   }
 }

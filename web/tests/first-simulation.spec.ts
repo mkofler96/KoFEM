@@ -199,6 +199,41 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   await expect(page.getByTestId("sample-guide")).toHaveCount(0);
 });
 
+test.describe("on a phone", () => {
+  // A narrow Android phone: the strip has the least room here.
+  test.use({ viewport: { width: 360, height: 780 }, hasTouch: true });
+
+  // The panel is a drawer here and starts closed, so the step's controls are
+  // off screen even when the selection is already on them (KOF-610).
+  test("the guide offers the current step while its panel is closed", async ({
+    page,
+  }) => {
+    await gotoApp(page);
+    await page
+      .getByTestId("start-screen")
+      .getByRole("button", { name: "Tutorial" })
+      .click();
+    await expect(guideAt(page, "mesh")).toBeVisible();
+    const generate = page.getByRole("button", { name: /Generate mesh/ });
+    await expect(generate).toBeHidden();
+    // With the shortcut in it, the strip still fits its steps beside the
+    // close button.
+    const overflow = await page
+      .getByTestId("sample-guide")
+      .locator("ol")
+      .evaluate((steps) => steps.scrollWidth - steps.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    await page.getByTestId("sample-guide-action").click();
+    await expect(generate).toBeVisible();
+    // The panel shows the step now, so the shortcut has nothing left to do.
+    await expect(page.getByTestId("sample-guide-action")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Hide panel" }).click();
+    await expect(page.getByTestId("sample-guide-action")).toBeVisible();
+  });
+});
+
 test("the guide goes away when another model replaces the sample", async ({
   page,
 }) => {

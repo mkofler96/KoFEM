@@ -53,12 +53,15 @@ const sameSelection = (a: TreeSelection, b: TreeSelection) =>
 
 // The guide through the sample (KOF-261): a slim strip along the top of the
 // viewport with the four steps of every analysis. Hovering (or focusing) a
-// step says what to do; the current one has a shortcut to its panel.
+// step says what to do; the current one has a shortcut to its panel unless
+// that panel is on screen. A closed panel (the phone's drawer starts closed)
+// hides the step's controls even when the selection is already on them.
 // It follows the model, not clicks on it — a step is done when the model has
 // it (lib/sampleGuide).
 export function SampleGuide() {
   const step = useSampleGuideStep();
   const treeSelection = useModelStore((s) => s.treeSelection);
+  const panelOpen = useModelStore((s) => s.sidebarOpen);
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const text = useT(viewportMessages);
   if (step === null) return null;
@@ -127,7 +130,9 @@ export function SampleGuide() {
                 {stepText.how}
               </span>
               {state === "current" &&
-                !sameSelection(treeSelection, destination(s)) && (
+                !(
+                  panelOpen && sameSelection(treeSelection, destination(s))
+                ) && (
                   <button
                     className={styles.action}
                     data-testid="sample-guide-action"
