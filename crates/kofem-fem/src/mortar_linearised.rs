@@ -5,7 +5,8 @@
 //! their exact derivatives with respect to every node coordinate: the
 //! linearisation finite-deformation contact needs ([`crate::finite_contact`]),
 //! where D, M, the nodal normals and the weighted gaps move with the nodes in
-//! every Newton iteration (Popp, Gee & Wall 2009).
+//! every Newton iteration (Faraji et al. 2022, §4.3.2: the integrals are taken
+//! on the deformed surfaces).
 //!
 //! The integrals are those of [`crate::mortar_integrals`] for triangular
 //! faces, step for step: each master triangle is projected along the slave
@@ -15,17 +16,17 @@
 //! of a linear triangle is ψⱼ = 3Nⱼ − Nₖ − Nₗ whatever its shape.
 //!
 //! Every step is a smooth function of the 18 coordinates of the slave and
-//! master triangle as long as the segmentation keeps its shape — which
-//! edges of the two triangles cross. The steps therefore run once more on
-//! dual numbers ([`Dual`]) that carry the derivative with respect to those 18
-//! coordinates: forward-mode automatic differentiation. That is the exact
-//! linearisation of the clipped polygon's vertices, the quadrature points
-//! moving with them, the projection and the normals — what Popp et al.
-//! derive by hand — taken from the same code that computes the values.
-//! Where the segmentation changes shape the integrals are continuous and
-//! their derivatives jump, as with any segmentation. Only the triangle pairs
-//! that overlap run the dual pass; the others are found by a pass on plain
-//! numbers through the same code.
+//! master triangle as long as the segmentation keeps its shape — which edges of
+//! the two triangles cross. The steps therefore run once more on dual numbers
+//! ([`Dual`]) that carry the derivative with respect to those 18 coordinates:
+//! forward-mode automatic differentiation. That is the exact linearisation of
+//! the clipped polygon's vertices, the quadrature points moving with them, the
+//! projection and the normals — what the literature derives by hand (Pinto
+//! Carvalho et al. 2022, §7.1, for a rigid master) — taken from the same code
+//! that computes the values. Where the segmentation changes shape the integrals
+//! are continuous and their derivatives jump, as with any segmentation. Only
+//! the triangle pairs that overlap run the dual pass; the others are found by a
+//! pass on plain numbers through the same code.
 //!
 //! The selection rules are [`crate::mortar`]'s: a master face takes part only
 //! where its normal opposes the slave face's (cos > −0.3 is not facing), a
@@ -34,14 +35,20 @@
 //! covers at least half of its multiplier support. They are decisions on
 //! values and carry no derivative.
 //!
-//! References: A. Popp, M. W. Gee, W. A. Wall, "A finite deformation mortar
-//! contact formulation using a primal–dual active set strategy", IJNME 79
-//! (2009) 1354–1391 (§4, the linearisation this replaces by differentiation;
-//! not openly available); M. A. Puso, T. A. Laursen, CMAME 193 (2004)
-//! 601–629 (the segmentation); B. I. Wohlmuth, SIAM J. Numer. Anal. 38
-//! (2000) 989–1012 (the dual basis); L. B. Rall, *Automatic
-//! Differentiation: Techniques and Applications*, LNCS 120 (1981), for
-//! forward mode with dual numbers; D. A. Dunavant, IJNME 21 (1985)
+//! References: M. Faraji, A. Seitz, C. Meier, W. A. Wall, "A mortar finite
+//! element formulation for large deformation lubricated contact problems with
+//! smooth transition between mixed, elasto-hydrodynamic and full hydrodynamic
+//! lubrication", preprint (2022), <https://arxiv.org/abs/2201.01095>; R. Pinto
+//! Carvalho, A. M. Couto Carneiro, F. M. Andrade Pires, A. Popp, "An efficient
+//! contact algorithm for rigid/deformable interaction based on the dual mortar
+//! method", Comput. Mech. (2022), <https://arxiv.org/abs/2201.01165> (§7.1, a
+//! linearisation by hand); M. Mayr, A. Popp, "Scalable computational kernels
+//! for mortar finite element methods", preprint (2022),
+//! <https://arxiv.org/abs/2202.03933> (§2.3, Algorithm 1, the segmentation); M.
+//! A. Puso, T. A. Laursen, CMAME 193 (2004) 601–629 (the segmentation); B. I.
+//! Wohlmuth, SIAM J. Numer. Anal. 38 (2000) 989–1012 (the dual basis); L. B.
+//! Rall, *Automatic Differentiation: Techniques and Applications*, LNCS 120
+//! (1981), for forward mode with dual numbers; D. A. Dunavant, IJNME 21 (1985)
 //! 1129–1148 (the quadrature rule).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};

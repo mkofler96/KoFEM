@@ -156,12 +156,13 @@
 //! the iterations go on from the displacements reached.
 //!
 //! References: S. Hüeber, B. I. Wohlmuth, "A primal–dual active set strategy
-//! for non-linear multibody contact problems", CMAME 194 (2005) 3147–3166;
-//! A. Popp, M. W. Gee, W. A. Wall, "A finite deformation mortar contact
-//! formulation using a primal–dual active set strategy", IJNME 79 (2009)
-//! 1354–1391; A. Forsgren, P. E. Gill, E. Wong, "Primal and dual active-set
-//! methods for convex quadratic programming", Math. Program. 159 (2016)
-//! 469–508, <https://arxiv.org/abs/1503.08349>.
+//! for non-linear multibody contact problems", CMAME 194 (2005) 3147–3166; T.
+//! A. Wiesner, M. Mayr, A. Popp, M. W. Gee, W. A. Wall, "Algebraic multigrid
+//! methods for saddle point systems arising from mortar contact formulations",
+//! preprint (2019), <https://arxiv.org/abs/1912.09056> (§2.2, the strategy as a
+//! semi-smooth Newton method); A. Forsgren, P. E. Gill, E. Wong, "Primal and
+//! dual active-set methods for convex quadratic programming", Math. Program.
+//! 159 (2016) 469–508, <https://arxiv.org/abs/1503.08349>.
 
 use std::collections::{BTreeMap, BTreeSet};
 

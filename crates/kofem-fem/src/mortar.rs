@@ -50,11 +50,11 @@
 //!
 //! # Second-order slave faces
 //!
-//! The corner shape functions of a 6-node triangle integrate to zero over
-//! it, so a dual basis with Σⱼ ψⱼ = 1 would need Dⱼⱼ = ∫ Nⱼ = 0 at the
-//! corners: no condition there. The slave displacement basis is therefore
-//! transformed first, edge by edge (the basis transformation of Wohlmuth,
-//! Popp, Gee & Wall 2012; Popp et al. 2012):
+//! The corner shape functions of a 6-node triangle integrate to zero over it,
+//! so a dual basis with Σⱼ ψⱼ = 1 would need Dⱼⱼ = ∫ Nⱼ = 0 at the corners: no
+//! condition there. The slave displacement basis is therefore transformed
+//! first, edge by edge, and the dual basis made biorthogonal to the transformed
+//! functions Ñ (Pinto Carvalho et al. 2022, §4.3, eq. 42):
 //!
 //! ```text
 //! Ñ_c = N_c + α (N_e₁ + N_e₂)   at a corner c, e₁ and e₂ its two edges,
@@ -108,17 +108,15 @@
 //! References: B. I. Wohlmuth, "A mortar finite element method using dual
 //! spaces for the Lagrange multiplier", SIAM J. Numer. Anal. 38 (2000)
 //! 989–1012; M. A. Puso, "A 3D mortar method for solid mechanics", IJNME 59
-//! (2004) 315–336; A. Popp, M. W. Gee, W. A. Wall, "A finite deformation
-//! mortar contact formulation using a primal–dual active set strategy",
-//! IJNME 79 (2009); B. I. Wohlmuth, A. Popp, M. W. Gee, W. A. Wall, "An
-//! abstract framework for a priori estimates for contact problems in 3D
-//! with quadratic finite elements", Comput. Mech. 49 (2012) 735–747,
-//! doi:10.1007/s00466-012-0704-z; A. Popp, B. I. Wohlmuth, M. W. Gee,
-//! W. A. Wall, "Dual quadratic mortar finite element methods for 3D finite
-//! deformation contact", SIAM J. Sci. Comput. 34 (2012) B421–B446,
-//! doi:10.1137/110848190. None of these has an openly accessible copy that
-//! could be reached; the transformation above is derived here from the
-//! biorthogonality condition.
+//! (2004) 315–336; R. Pinto Carvalho, A. M. Couto Carneiro, F. M. Andrade
+//! Pires, A. Popp, "An efficient contact algorithm for rigid/deformable
+//! interaction based on the dual mortar method", Comput. Mech. (2022),
+//! <https://arxiv.org/abs/2201.01165> (§4.3, the transformed basis; §5, the
+//! averaged nodal normal); M. Mayr, A. Popp, "Scalable computational kernels
+//! for mortar finite element methods", preprint (2022),
+//! <https://arxiv.org/abs/2202.03933> (§2.2, the normal field on the slave
+//! side). The coefficient α above is derived here from the biorthogonality
+//! condition.
 
 use crate::extremum::largest;
 use std::collections::{BTreeMap, HashMap};
@@ -176,13 +174,13 @@ pub struct MortarRow {
 /// Mⱼₖ = ∫ ψⱼ Nₖ dΓ,   Dⱼⱼ = Σₖ Mⱼₖ = ∫ ψⱼ dΓ,   g̃ⱼ = nⱼ · (Σₖ Mⱼₖ xₖ − Dⱼⱼ xⱼ),
 /// ```
 ///
-/// integrated over the part of the slave surface the master covers. D is
-/// lumped to the diagonal as the dual basis makes it over a fully covered
-/// node; taking it as the row sum of M keeps a rigid motion of both sides
-/// from opening a gap. The weighted gap g̃ⱼ measures the master surface
-/// from xⱼ along nⱼ, the average of the normals of the slave faces around
-/// the node weighted by its share of each (Popp et al. 2009); it is positive
-/// where the surfaces are apart.
+/// integrated over the part of the slave surface the master covers. D is lumped
+/// to the diagonal as the dual basis makes it over a fully covered node; taking
+/// it as the row sum of M keeps a rigid motion of both sides from opening a
+/// gap. The weighted gap g̃ⱼ measures the master surface from xⱼ along nⱼ, the
+/// average of the normals of the slave faces around the node weighted by its
+/// share of each (an averaged nodal normal, Pinto Carvalho et al. 2022, §5); it
+/// is positive where the surfaces are apart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlaveIntegrals {
     pub slave: usize,

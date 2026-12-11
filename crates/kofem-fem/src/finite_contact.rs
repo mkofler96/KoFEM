@@ -11,7 +11,7 @@
 //! derivatives ([`crate::mortar_linearised`]). The contact force of slave
 //! node j with pressure pⱼ (≥ 0 pressing, the dual multiplier) is
 //! −pⱼ·Gⱼ, with Gⱼ = Dⱼⱼ nⱼ on the slave node and −Mⱼₖ nⱼ on master k
-//! (Popp, Gitterle, Gee & Wall 2010, eq. 19 with z = p·n).
+//! (Faraji et al. 2022, eqs. 58–59, with the multiplier λⱼ = −pⱼ nⱼ).
 //!
 //! The dual basis makes D diagonal, so the multipliers are condensed: a
 //! closed node's pressure is its share of the out-of-balance force r along
@@ -143,11 +143,16 @@
 //! node is not on both sides of one contact; a loose body must meet its
 //! contact within its own size.
 //!
-//! References: A. Popp, M. Gitterle, M. W. Gee, W. A. Wall, "A dual mortar
-//! approach for 3D finite deformation contact with consistent
-//! linearization", IJNME 83 (2010) 1428–1465 (not openly available);
-//! A. Popp, M. W. Gee, W. A. Wall, IJNME 79 (2009) 1354–1391; S. Hüeber,
-//! B. I. Wohlmuth, CMAME 194 (2005) 3147–3166.
+//! References: M. Faraji, A. Seitz, C. Meier, W. A. Wall, "A mortar finite
+//! element formulation for large deformation lubricated contact problems with
+//! smooth transition between mixed, elasto-hydrodynamic and full hydrodynamic
+//! lubrication", preprint (2022), <https://arxiv.org/abs/2201.01095> (§4.3.2,
+//! the contact forces through D and M on the deformed surfaces); T. A. Wiesner,
+//! M. Mayr, A. Popp, M. W. Gee, W. A. Wall, "Algebraic multigrid methods for
+//! saddle point systems arising from mortar contact formulations", preprint
+//! (2019), <https://arxiv.org/abs/1912.09056> (§2.2, the primal–dual active set
+//! strategy as a semi-smooth Newton method); S. Hüeber, B. I. Wohlmuth, CMAME
+//! 194 (2005) 3147–3166.
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
