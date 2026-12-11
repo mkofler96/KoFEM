@@ -199,6 +199,35 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   await expect(page.getByTestId("sample-guide")).toHaveCount(0);
 });
 
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 360, height: 780 }, hasTouch: true });
+
+  test("the guide offers the current step while its panel is closed (KOF-610) @pipeline", async ({
+    page,
+  }) => {
+    await gotoApp(page);
+    await page
+      .getByTestId("start-screen")
+      .getByRole("button", { name: "Tutorial" })
+      .click();
+    await expect(guideAt(page, "mesh")).toBeVisible();
+    const generate = page.getByRole("button", { name: /Generate mesh/ });
+    await expect(generate).toBeHidden();
+    const overflow = await page
+      .getByTestId("sample-guide")
+      .locator("ol")
+      .evaluate((steps) => steps.scrollWidth - steps.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    await page.getByTestId("sample-guide-action").click();
+    await expect(generate).toBeVisible();
+    await expect(page.getByTestId("sample-guide-action")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Hide panel" }).click();
+    await expect(page.getByTestId("sample-guide-action")).toBeVisible();
+  });
+});
+
 test("the guide goes away when another model replaces the sample", async ({
   page,
 }) => {
