@@ -19,14 +19,16 @@
 //! unknowns are the displacements alone. The equations at an iterate are
 //!
 //! ```text
-//! Φ(u) = r(u) − Σⱼ pⱼ(u) Gⱼ(u) + Σⱼ eⱼ ⊗ nⱼ cⱼ g̃ⱼ(u) = 0 ,
+//! Φ(u) = r(u) − Σⱼ pⱼ(u) Gⱼ(u) + Σⱼ eⱼ ⊗ nⱼ kⱼ gⱼ(u) = 0 ,
 //! ```
 //!
 //! summed over the closed nodes: on a master node, its share of the
 //! slave's normal force; on a slave node, its tangential balance and, along
-//! its normal, the weighted gap, scaled to a force by cⱼ = kⱼ/Dⱼⱼ (kⱼ the
-//! node's stiffness), taken where the node is first covered and kept, so Φ
-//! is one function of u. Each correction solves A·Δu = Φ with A = −∂Φ/∂u,
+//! its normal, its gap gⱼ = g̃ⱼ/Dⱼⱼ as a force, times the node's stiffness
+//! kⱼ, taken where the node is first covered and kept, so Φ is one function
+//! of u. The weighted gap g̃ⱼ would vanish with the share of the node's
+//! support the master covers, and with it the row that holds the node; the
+//! gap is the node's own at any share ([`crate::mortar_linearised`]). Each correction solves A·Δu = Φ with A = −∂Φ/∂u,
 //! the exact derivative — through r (the solid tangent K), the pressures,
 //! D, M and the normals — so Newton converges quadratically once the active
 //! set has settled. A is not symmetric; it is solved by GMRES
@@ -180,9 +182,7 @@ use crate::loose_body::{
 };
 use crate::mesh::{ElementOrder, TetMesh};
 use crate::mortar::MortarFace;
-use crate::mortar_linearised::{
-    linearised_mortar, linearised_mortar_keeping, weighted_gap, Linear, LinearisedSlave,
-};
+use crate::mortar_linearised::{linearised_mortar, weighted_gap, Linear, LinearisedSlave};
 use crate::nonlinear::{Settled, SolveProgress, TangentSolver};
 use crate::sparse::CsrMatrix;
 use crate::static_solve::PreconditionerChoice;
@@ -338,6 +338,19 @@ impl Contacting {
         self.weighted_gap.value / self.diagonal.value
     }
 
+    /// ∂gⱼ = (∂g̃ⱼ − gⱼ ∂Dⱼⱼ) / Dⱼⱼ, by coordinate.
+    fn gap_gradient(&self) -> Vec<(usize, f64)> {
+        let gap = self.gap();
+        let mut gradient: BTreeMap<usize, f64> = BTreeMap::new();
+        for &(dof, derivative) in &self.weighted_gap.gradient {
+            *gradient.entry(dof).or_default() += derivative / self.diagonal.value;
+        }
+        for &(dof, derivative) in &self.diagonal.gradient {
+            *gradient.entry(dof).or_default() -= gap * derivative / self.diagonal.value;
+        }
+        gradient.into_iter().collect()
+    }
+
     /// The change of [`Contacting::gap`] under the displacement `values`,
     /// to first order.
     fn gap_change(&self, values: &[f64]) -> f64 {
@@ -461,9 +474,9 @@ pub struct FiniteContact {
     gmres: GmresSettings,
     preconditioner: PreconditionerChoice,
     status: BTreeMap<ConditionKey, NodeStatus>,
-    /// cⱼ of each slave node's gap row, fixed where the node is first
+    /// kⱼ of each slave node's gap row, fixed where the node is first
     /// covered, so that the equations are one function of u throughout.
-    gap_scales: BTreeMap<ConditionKey, f64>,
+    gap_stiffnesses: BTreeMap<ConditionKey, f64>,
     /// The coordinate axis each slave node's tangents are built on, kept
     /// while it stays well away from the normal.
     frame_axes: BTreeMap<ConditionKey, usize>,
@@ -617,7 +630,7 @@ impl FiniteContact {
             gmres,
             preconditioner,
             status: BTreeMap::new(),
-            gap_scales: BTreeMap::new(),
+            gap_stiffnesses: BTreeMap::new(),
             frame_axes: BTreeMap::new(),
             evaluated: None,
             active: None,
@@ -739,7 +752,7 @@ impl FiniteContact {
         let (phi, rows) = condensed(
             &nodes,
             &closed,
-            (&self.gap_scales, &self.frame_axes),
+            (&self.gap_stiffnesses, &self.frame_axes),
             residual,
             tangent,
             supports,
@@ -747,7 +760,7 @@ impl FiniteContact {
         Ok((phi, CsrMatrix::from_rows(&rows)?))
     }
 
-    /// cⱼ = kⱼ / Dⱼⱼ for each node first covered at this iterate, and the
+    /// kⱼ for each node first covered at this iterate, and the
     /// axis its tangents are built on: the one least aligned with its
     /// normal, chosen anew once the normal has turned to within 60° of it
     /// (|e × n| < ½ would make the tangents ill-defined).
@@ -757,8 +770,8 @@ impl FiniteContact {
         tangent: &CsrMatrix,
     ) -> Result<(), FemError> {
         for node in nodes {
-            if let Entry::Vacant(entry) = self.gap_scales.entry(node.key()) {
-                entry.insert(node_stiffness(tangent, node.node)? / node.diagonal.value);
+            if let Entry::Vacant(entry) = self.gap_stiffnesses.entry(node.key()) {
+                entry.insert(node_stiffness(tangent, node.node)?);
             }
             let normal = node.normal_value();
             let keep = self.frame_axes.get(&node.key()).is_some_and(|&axis| {
@@ -785,29 +798,10 @@ impl FiniteContact {
         displacements: &[f64],
         supports: &Dirichlet,
     ) -> Result<Evaluation, FemError> {
-        self.evaluate_keeping(displacements, supports, &BTreeSet::new())
-    }
-
-    /// [`FiniteContact::evaluate`], with the conditions of `kept` wherever
-    /// the other surface covers their node at all
-    /// ([`linearised_mortar_keeping`]).
-    fn evaluate_keeping(
-        &self,
-        displacements: &[f64],
-        supports: &Dirichlet,
-        kept: &BTreeSet<ConditionKey>,
-    ) -> Result<Evaluation, FemError> {
         let positions = self.positions(displacements);
         let mut pieces = Vec::new();
         for (index, pair) in self.pairs.iter().enumerate() {
-            let kept_nodes: BTreeSet<usize> = kept
-                .iter()
-                .filter(|&&(_, kept_pair, reversed)| kept_pair == index && !reversed)
-                .map(|&(node, _, _)| node)
-                .collect();
-            for slave in
-                linearised_mortar_keeping(&pair.slave, &pair.master, &positions, &kept_nodes)?
-            {
+            for slave in linearised_mortar(&pair.slave, &pair.master, &positions)? {
                 pieces.push(Contacting::share(slave, index, false));
             }
         }
@@ -1002,7 +996,7 @@ impl FiniteContact {
         tangent: &CsrMatrix,
         supports: &Dirichlet,
     ) -> Result<Vec<f64>, FemError> {
-        let (nodes, _, _) = self.evaluate_keeping(displacements, supports, &self.held)?;
+        let (nodes, _, _) = self.evaluate(displacements, supports)?;
         let covered: BTreeSet<ConditionKey> = nodes.iter().map(Contacting::key).collect();
         // Where the conditions meet on a shared edge, a held node's contact
         // can come to be written by another of its conditions (the other
@@ -1027,7 +1021,7 @@ impl FiniteContact {
         condensed_balance(
             &nodes,
             &closed,
-            (&self.gap_scales, &self.frame_axes),
+            (&self.gap_stiffnesses, &self.frame_axes),
             &balance,
             supports,
         )
@@ -1187,7 +1181,7 @@ impl FiniteContact {
         let (phi, rows) = condensed(
             &evaluated.nodes,
             &closed,
-            (&self.gap_scales, &self.frame_axes),
+            (&self.gap_stiffnesses, &self.frame_axes),
             balance,
             &tangent,
             motion,
@@ -1224,10 +1218,7 @@ impl FiniteContact {
                         .collect(),
                     stiffnesses: conditions
                         .iter()
-                        .map(|condition| {
-                            Ok(gap_scale(&self.gap_scales, condition.key())?
-                                * condition.diagonal.value)
-                        })
+                        .map(|condition| gap_stiffness(&self.gap_stiffnesses, condition.key()))
                         .collect::<Result<_, FemError>>()?,
                     tangents: frame
                         .tangents
@@ -1290,7 +1281,7 @@ impl FiniteContact {
                             .map(|(&master, value)| (master, -value.value / node.diagonal.value)),
                     )
                     .collect();
-                let stiffness = gap_scale(&self.gap_scales, node.key())? * node.diagonal.value;
+                let stiffness = gap_stiffness(&self.gap_stiffnesses, node.key())?;
                 Ok((weighted, node.normal_value(), stiffness))
             })
             .collect()
@@ -1317,7 +1308,7 @@ impl FiniteContact {
             let (_, rows) = condensed(
                 nodes,
                 &closed,
-                (&self.gap_scales, &self.frame_axes),
+                (&self.gap_stiffnesses, &self.frame_axes),
                 balance,
                 matrix,
                 supports,
@@ -2295,7 +2286,7 @@ impl TangentSolver for FiniteContact {
                     let phi = condensed_balance(
                         &evaluated.nodes,
                         &closed,
-                        (&self.gap_scales, &self.frame_axes),
+                        (&self.gap_stiffnesses, &self.frame_axes),
                         &balance,
                         &motion,
                     )?;
@@ -3191,14 +3182,14 @@ type Condensed = (Vec<f64>, Rows);
 
 /// Φ and the rows of A = −∂Φ/∂u (see the module notes) for the contact
 /// `nodes`, `closed` saying which are, each gap row scaled by its node's
-/// cⱼ in `gap_scales` and its tangents built on its axis in `frame_axes`,
+/// kⱼ in `gap_stiffnesses` and its tangents built on its axis in `frame_axes`,
 /// at the out-of-balance force
 /// `residual` and solid tangent `tangent`; at the DOFs `supports`
 /// prescribes, Φ is zero and A's row the identity.
 fn condensed(
     nodes: &[Contacting],
     closed: &[bool],
-    (gap_scales, frame_axes): (&BTreeMap<ConditionKey, f64>, &BTreeMap<ConditionKey, usize>),
+    (gap_stiffnesses, frame_axes): (&BTreeMap<ConditionKey, f64>, &BTreeMap<ConditionKey, usize>),
     residual: &[f64],
     tangent: &CsrMatrix,
     supports: &Dirichlet,
@@ -3225,11 +3216,11 @@ fn condensed(
     for group in &groups {
         let conditions: Vec<&Contacting> = group.iter().map(|&index| &nodes[index]).collect();
         let frame = node_frame(&conditions, frame_axes, supports)?;
-        let scales: Vec<f64> = conditions
+        let stiffnesses: Vec<f64> = conditions
             .iter()
-            .map(|condition| gap_scale(gap_scales, condition.key()))
+            .map(|condition| gap_stiffness(gap_stiffnesses, condition.key()))
             .collect::<Result<_, _>>()?;
-        set_slave_rows(&conditions, &frame, &scales, &mut phi, &mut rows);
+        set_slave_rows(&conditions, &frame, &stiffnesses, &mut phi, &mut rows);
     }
     for (dof, _) in supports.prescribed() {
         phi[dof] = 0.0;
@@ -3285,15 +3276,15 @@ fn add_pressure_terms(
 }
 
 /// A node's own rows (see [`SlaveFrame`]) for its closed `conditions`: each
-/// one's weighted gap, scaled by its scale in `scales`, and the balance Φⱼ
-/// along each tangent, with their rows of A: −c ∂g̃, and −∂(t·Φⱼ) =
+/// one's gap times its stiffness in `stiffnesses`, and the balance Φⱼ
+/// along each tangent, with their rows of A: −k ∂g, and −∂(t·Φⱼ) =
 /// −Φⱼ·∂t + tᵀAⱼ. Φⱼ and Aⱼ are what `phi` and `rows` hold on the node
 /// before: r less every closed condition's push, its own (normal to the
 /// tangents) and those of conditions it is a master of.
 fn set_slave_rows(
     conditions: &[&Contacting],
     frame: &SlaveFrame,
-    scales: &[f64],
+    stiffnesses: &[f64],
     phi: &mut [f64],
     rows: &mut Rows,
 ) {
@@ -3301,13 +3292,12 @@ fn set_slave_rows(
     let balance: [f64; 3] = std::array::from_fn(|axis| phi[3 * node + axis]);
     let balance_rows: [Vec<(usize, f64)>; 3] =
         std::array::from_fn(|axis| rows[3 * node + axis].clone());
-    set_slave_balance(conditions, frame, scales, phi);
-    for ((condition, &scale), &slot) in conditions.iter().zip(scales).zip(&frame.slots) {
+    set_slave_balance(conditions, frame, stiffnesses, phi);
+    for ((condition, &stiffness), &slot) in conditions.iter().zip(stiffnesses).zip(&frame.slots) {
         rows[slot] = condition
-            .weighted_gap
-            .gradient
-            .iter()
-            .map(|&(dof, derivative)| (dof, -scale * derivative))
+            .gap_gradient()
+            .into_iter()
+            .map(|(dof, derivative)| (dof, -stiffness * derivative))
             .collect();
     }
     for (tangent_vector, &slot) in frame.tangents.iter().zip(&frame.slots[conditions.len()..]) {
@@ -3330,18 +3320,18 @@ fn set_slave_rows(
 }
 
 /// The share of Φ on a node's own rows, as [`set_slave_rows`] writes it:
-/// each closed condition's weighted gap scaled by its scale in `scales`,
+/// each closed condition's gap times its stiffness in `stiffnesses`,
 /// and along each tangent the balance `phi` holds on the node before.
 fn set_slave_balance(
     conditions: &[&Contacting],
     frame: &SlaveFrame,
-    scales: &[f64],
+    stiffnesses: &[f64],
     phi: &mut [f64],
 ) {
     let node = conditions[0].node;
     let balance: [f64; 3] = std::array::from_fn(|axis| phi[3 * node + axis]);
-    for ((condition, &scale), &slot) in conditions.iter().zip(scales).zip(&frame.slots) {
-        phi[slot] = scale * condition.weighted_gap.value;
+    for ((condition, &stiffness), &slot) in conditions.iter().zip(stiffnesses).zip(&frame.slots) {
+        phi[slot] = stiffness * condition.gap();
     }
     for (tangent_vector, &slot) in frame.tangents.iter().zip(&frame.slots[conditions.len()..]) {
         phi[slot] = (0..3)
@@ -3356,7 +3346,7 @@ fn set_slave_balance(
 fn condensed_balance(
     nodes: &[Contacting],
     closed: &[bool],
-    (gap_scales, frame_axes): (&BTreeMap<ConditionKey, f64>, &BTreeMap<ConditionKey, usize>),
+    (gap_stiffnesses, frame_axes): (&BTreeMap<ConditionKey, f64>, &BTreeMap<ConditionKey, usize>),
     residual: &[f64],
     supports: &Dirichlet,
 ) -> Result<Vec<f64>, FemError> {
@@ -3372,11 +3362,11 @@ fn condensed_balance(
     for group in &pressures.groups {
         let conditions: Vec<&Contacting> = group.iter().map(|&index| &nodes[index]).collect();
         let frame = node_frame(&conditions, frame_axes, supports)?;
-        let scales: Vec<f64> = conditions
+        let stiffnesses: Vec<f64> = conditions
             .iter()
-            .map(|condition| gap_scale(gap_scales, condition.key()))
+            .map(|condition| gap_stiffness(gap_stiffnesses, condition.key()))
             .collect::<Result<_, _>>()?;
-        set_slave_balance(&conditions, &frame, &scales, &mut phi);
+        set_slave_balance(&conditions, &frame, &stiffnesses, &mut phi);
     }
     for (dof, _) in supports.prescribed() {
         phi[dof] = 0.0;
@@ -3384,8 +3374,11 @@ fn condensed_balance(
     Ok(phi)
 }
 
-fn gap_scale(gap_scales: &BTreeMap<ConditionKey, f64>, key: ConditionKey) -> Result<f64, FemError> {
-    gap_scales
+fn gap_stiffness(
+    gap_stiffnesses: &BTreeMap<ConditionKey, f64>,
+    key: ConditionKey,
+) -> Result<f64, FemError> {
+    gap_stiffnesses
         .get(&key)
         .copied()
         .ok_or_else(|| FemError::NonlinearInput {
