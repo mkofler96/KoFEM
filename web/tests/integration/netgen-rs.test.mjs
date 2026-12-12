@@ -114,59 +114,67 @@ describe("the engine names the STEP face of every face", () => {
   });
 });
 
-// One solid each: a tube, a fin, an I-beam.
+// One solid each: a tube, a fin, an I-beam, and a bracket with edges that are
+// splines on curved faces, which have no exact curve in the face's parameters.
+// C++ Netgen puts only 9 triangles on each of the bracket's four small blends
+// and loses area there: 23.08 mm², against 23.95 mm² in its own mesh of 1.5 mm
+// elements and 24.13 mm² from netgen-rs, so that row allows more.
 describe.each([
-  ["tube.stp", 6],
-  ["single_fin.step", 4],
-  ["I_beam.step", 20],
-])("netgen-rs meshes %s as C++ Netgen numbers its faces", (file, maxSize) => {
-  const bytes = testFile(file);
-  const minSize = maxSize / 10;
+  ["tube.stp", 6, 0.03],
+  ["single_fin.step", 4, 0.03],
+  ["I_beam.step", 20, 0.03],
+  ["Wall Bracket.stp", 10, 0.05],
+])(
+  "netgen-rs meshes %s as C++ Netgen numbers its faces",
+  (file, maxSize, areaTolerance) => {
+    const bytes = testFile(file);
+    const minSize = maxSize / 10;
 
-  test("every OCCT face covers the area C++ Netgen's mesh gives it", async () => {
-    const netgen = await loadNetgenRs();
-    const rust = meshWithNetgenRs(
-      netgen,
-      await engineWith(bytes),
-      bytes,
-      maxSize,
-      minSize,
-    );
-    const cpp = cppMesh(await engineWith(bytes), maxSize, minSize);
-    const rustAreas = areaByFace(rust);
-    const cppAreas = areaByFace(cpp);
-    expect([...rustAreas.keys()].sort((a, b) => a - b)).toEqual(
-      [...cppAreas.keys()].sort((a, b) => a - b),
-    );
-    for (const [face, area] of cppAreas)
-      expect(Math.abs((rustAreas.get(face) ?? 0) - area) / area).toBeLessThan(
-        0.03,
-      );
-  });
-
-  test("the tetrahedra fill the C++ volume with Netgen's orientation", async () => {
-    const netgen = await loadNetgenRs();
-    const rust = signedVolumes(
-      meshWithNetgenRs(
+    test("every OCCT face covers the area C++ Netgen's mesh gives it", async () => {
+      const netgen = await loadNetgenRs();
+      const rust = meshWithNetgenRs(
         netgen,
         await engineWith(bytes),
         bytes,
         maxSize,
         minSize,
-      ),
-    );
-    const cpp = signedVolumes(
-      cppMesh(await engineWith(bytes), maxSize, minSize),
-    );
-    const sum = (volumes) => volumes.reduce((total, v) => total + v, 0);
-    expect(Math.abs(sum(rust) - sum(cpp)) / Math.abs(sum(cpp))).toBeLessThan(
-      0.01,
-    );
-    const cppSign = Math.sign(cpp[0]);
-    expect(cpp.every((v) => Math.sign(v) === cppSign)).toBe(true);
-    expect(rust.every((v) => Math.sign(v) === cppSign)).toBe(true);
-  });
-});
+      );
+      const cpp = cppMesh(await engineWith(bytes), maxSize, minSize);
+      const rustAreas = areaByFace(rust);
+      const cppAreas = areaByFace(cpp);
+      expect([...rustAreas.keys()].sort((a, b) => a - b)).toEqual(
+        [...cppAreas.keys()].sort((a, b) => a - b),
+      );
+      for (const [face, area] of cppAreas)
+        expect(Math.abs((rustAreas.get(face) ?? 0) - area) / area).toBeLessThan(
+          areaTolerance,
+        );
+    });
+
+    test("the tetrahedra fill the C++ volume with Netgen's orientation", async () => {
+      const netgen = await loadNetgenRs();
+      const rust = signedVolumes(
+        meshWithNetgenRs(
+          netgen,
+          await engineWith(bytes),
+          bytes,
+          maxSize,
+          minSize,
+        ),
+      );
+      const cpp = signedVolumes(
+        cppMesh(await engineWith(bytes), maxSize, minSize),
+      );
+      const sum = (volumes) => volumes.reduce((total, v) => total + v, 0);
+      expect(Math.abs(sum(rust) - sum(cpp)) / Math.abs(sum(cpp))).toBeLessThan(
+        0.01,
+      );
+      const cppSign = Math.sign(cpp[0]);
+      expect(cpp.every((v) => Math.sign(v) === cppSign)).toBe(true);
+      expect(rust.every((v) => Math.sign(v) === cppSign)).toBe(true);
+    });
+  },
+);
 
 test("an assembly of two solids is refused, naming netgen-rs", async () => {
   const bytes = testFile("two_boxes.stp");
@@ -177,13 +185,31 @@ test("an assembly of two solids is refused, naming netgen-rs", async () => {
   );
 });
 
-// The cone tip's apex face, which C++ Netgen cannot mesh either (the app's
-// "split cone tips" repair exists for it): netgen-rs says so and makes no mesh.
-test("a face C++ Netgen cannot mesh either is refused", async () => {
+// The cone tip's apex face, which C++ Netgen cannot mesh (the app's "split cone
+// tips" repair exists for it): a 10 x 10 x 20 box with a bore of radius 1.09,
+// 8 deep, ending in a tip 2.6 deep.
+test("a cone tip C++ Netgen cannot mesh is meshed", async () => {
   const bytes = testFile("cone_tip_bore.step");
+  const netgen = await loadNetgenRs();
+  const mesh = meshWithNetgenRs(netgen, await engineWith(bytes), bytes, 4, 0.4);
+  expect(areaByFace(mesh).size).toBe(8);
+  const volumes = signedVolumes(mesh);
+  expect(volumes.every((v) => Math.sign(v) === Math.sign(volumes[0]))).toBe(
+    true,
+  );
+  const exact = 2000 - Math.PI * 1.09 ** 2 * (8 + 2.6 / 3);
+  const volume = Math.abs(volumes.reduce((total, v) => total + v, 0));
+  expect(Math.abs(volume - exact) / exact).toBeLessThan(0.001);
+});
+
+// A pin tangent to its plate: the surface mesh touches itself along the contact,
+// where C++ Netgen reports a hinge. netgen-rs says it cannot fill the part and
+// makes no mesh.
+test("a part netgen-rs cannot fill is refused", async () => {
+  const bytes = testFile("hinge_free_end.step");
   const netgen = await loadNetgenRs();
   const engine = await engineWith(bytes);
   expect(() => meshWithNetgenRs(netgen, engine, bytes, 4, 0.4)).toThrow(
-    /netgen-rs could not mesh 1 faces of this part/,
+    /netgen-rs could not fill the volume of this part/,
   );
 });
