@@ -16,9 +16,8 @@
 //! residual norm rests on, exact for the computed zⱼ: one more application
 //! M⁻¹·(V·y) would not be Z·y where M⁻¹ amplifies rounding, as an
 //! ill-conditioned preconditioner does, and each restart would lose what its
-//! cycle gained. It is
-//! the flexible variant of the method, which tolerates a preconditioner
-//! that is not the same linear map at every application.
+//! cycle gained. It is the flexible variant of the method, which tolerates
+//! a preconditioner that is not the same linear map at every application.
 //!
 //! A restart discards the subspace a cycle built, and with it what the
 //! cycle learnt about the eigenvalues of A·M⁻¹ nearest zero. A restart

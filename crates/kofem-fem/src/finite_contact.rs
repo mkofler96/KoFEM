@@ -28,10 +28,11 @@
 //! kⱼ, taken where the node is first covered and kept, so Φ is one function
 //! of u. The weighted gap g̃ⱼ would vanish with the share of the node's
 //! support the master covers, and with it the row that holds the node; the
-//! gap is the node's own at any share ([`crate::mortar_linearised`]). Each correction solves A·Δu = Φ with A = −∂Φ/∂u,
-//! the exact derivative — through r (the solid tangent K), the pressures,
-//! D, M and the normals — so Newton converges quadratically once the active
-//! set has settled. A is not symmetric; it is solved by GMRES
+//! gap is the node's own at any share ([`crate::mortar_linearised`]).
+//!
+//! Each correction solves A·Δu = Φ with A = −∂Φ/∂u, the exact derivative
+//! — through r (the solid tangent K), the pressures, D, M and the normals —
+//! so Newton converges quadratically once the active set has settled. A is not symmetric; it is solved by GMRES
 //! ([`crate::gmres`]).
 //!
 //! GMRES is preconditioned with stage 1's symmetric positive definite
@@ -42,8 +43,8 @@
 //! constraint is inverted exactly — sⱼ is the gap row's residual over kⱼ —
 //! and the solid by one preconditioner sweep; GMRES takes what the frozen
 //! system leaves out, the motion of D, M and the normals. The stability of a
-//! converged increment is checked by CG on that symmetric system, which
-//! breaks down where the constrained solid tangent is not positive definite.
+//! converged increment is checked by CG on the constrained solid tangent,
+//! which breaks down where it is not positive definite.
 //!
 //! The active set is stage 1's (Hüeber & Wohlmuth 2005): a closed node
 //! whose pressure pulls opens, an open node whose gap is negative closes,
@@ -70,66 +71,30 @@
 //! tangential balance of such a slave node holds those pushes too.
 //!
 //! A body the supports leave free to move rigidly, which only contact may
-//! hold, gets the weak springs of small sliding ([`crate::contact`]): they
-//! keep the first corrections finite, carry the body across its gap, and
-//! are released once a correction has been applied, after which a body
-//! whose out-of-balance resultant does not fall, under an unchanged active
-//! set, is refused. Several things differ under large deformation. Released,
-//! the springs stay in the balance the corrections are solved for,
-//! anchored at the iterate they are released at (once in each increment):
-//! they stay in the operator, which needs them along the motions the
-//! contact holds weakly or not at all, and a correction solved with springs
-//! the balance lacks takes the springs' step along such a motion, not
-//! Newton's, so that each next correction asks for about the same again.
-//! The unheld check measures the balance without them: anchored, they
-//! carry their stiffness times the body's motion since. So once released
-//! they are anchored again at each iterate where they hold more than
-//! [`STABILISATION_SHARE`] of a body's load and more of what is left than
-//! the balance with them does: each anchoring starts a
-//! proximal-point step, the springs the proximal term
-//! (N. Parikh, S. Boyd, "Proximal Algorithms", Foundations and Trends in
-//! Optimization 1(3), 2014, §4.1, author copy at
-//! <https://web.stanford.edu/~boyd/papers/prox_algs.html>), taken once its
-//! own balance is below the springs' share. A step leaves to nothing what
-//! the springs hold only where the contact holds the motion they are
-//! stretched along: a mesh's facets can push a body along a motion they
-//! hold only through their curvature, which the springs hold about as much
-//! of again after each anchoring, so anchoring them within their share
-//! would only trade the balance with them for one without, iterate after
-//! iterate. So the balance a settle reports, which
-//! the driver tests, is the one with the springs, and they may hold at
-//! most [`STABILISATION_SHARE`] of each body's load at a solution: the
-//! solve reports what they hold ([`FiniteContact::stabilisation`]), and a
-//! body they hold more of stays pending and is refused
-//! ([`FemError::ContactStabilised`]). The tangent
-//! of a deformed body on a rigid rotation is that rotation applied to its
-//! internal force, so a rotation the contact does not hold can have negative
-//! stiffness while the body is out of balance; where the body's own spring
-//! does not keep them positive, each body's springs shift the operator by
-//! what it lacks along the rigid motions the closed gaps leave free, and
-//! the frozen system by what it lacks along all of them
-//! ([`crate::loose_body::LooseBody::set_deficit`]), raised where the
-//! frozen system still proves not positive definite
-//! ([`crate::loose_body::LooseBody::raise`]). That shift is the
-//! operator's alone: it exerts no force, since in the balance it would hold
-//! the body up against its load. The operator couples a body's free rigid
-//! motions to its held ones without symmetry, which the frozen system does
-//! not see, so the preconditioner adds a coarse level on the loose bodies'
-//! rigid motions with the operator itself (two-level A-DEF2, see
-//! `TwoLevel`). And a body nothing holds slides off before its active set
-//! settles: a correction that would carry a loose body further than its
-//! own size is refused before it is applied, since the springs move a held
-//! body by no more than what they carry, far below that. A body its load
-//! drives along a motion no closed node or support holds is carried along
-//! it rigidly, as an iteration of its own, to where a node first meets the
-//! surface it faces ([`FiniteContact::travel_to_contact`]): a rigid motion
-//! leaves the out-of-balance force as it is, so no correction lowers it,
-//! and the line search would cut the springs' flight back to nothing. A
-//! correction turns
-//! a loose body by its least-squares rotation exactly, not along the
-//! rotation's tangent, which would stretch the body by the square of the
-//! angle and carry that stress into the next tangent
-//! ([`crate::loose_body::LooseBody::turn`]).
+//! hold (a loose body, [`crate::loose_body`]), gets the weak springs of
+//! small sliding ([`crate::contact`]). Under large deformation:
+//!
+//! * once released, the springs stay in the balance the corrections are
+//!   solved for, anchored again while they hold more than their share
+//!   (the `anchor` field); a solution may keep up to the share the caller
+//!   allows ([`FiniteContact::new`]) of a body's load in them, which the solve
+//!   reports ([`FiniteContact::stabilisation`]) and refuses beyond
+//!   ([`FemError::ContactStabilised`]);
+//! * the operator is shifted by what it lacks along the rigid motions the
+//!   closed gaps leave free, and the frozen system that preconditions it
+//!   along all of them ([`crate::loose_body::LooseBody::set_deficit`],
+//!   [`crate::loose_body::LooseBody::raise`]); the shift exerts no force;
+//! * the preconditioner adds a coarse level on the loose bodies' rigid
+//!   motions with the operator itself (`TwoLevel`);
+//! * a correction that would carry a body further than its own size is
+//!   refused, a body its load drives along a motion nothing holds is
+//!   carried rigidly to what it meets first
+//!   ([`FiniteContact::travel_to_contact`]), and a correction turns a body
+//!   by its least-squares rotation exactly
+//!   ([`crate::loose_body::LooseBody::turn`]);
+//! * the stability check of an increment judges the tangent without the
+//!   springs, with the free rigid motions left to the operator
+//!   ([`FiniteContact::check_solve`]).
 //!
 //! Each correction solves the contact problem linearised at the iterate
 //! with its gaps as inequalities: it heads for the solution under the
@@ -163,7 +128,7 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::amg::Preconditioner;
-use crate::cg::{PcgRun, PcgStatus, StoppingRule};
+use crate::cg::{PcgRun, PcgStatus, Restricted, StoppingRule};
 use crate::constraints::Dirichlet;
 use crate::contact::{
     handover, ContactPair, ContactState, UnheldMotion, KEPT_WEIGHT, SAME_SURFACE,
@@ -239,20 +204,6 @@ fn wound(faces: &[MortarFace], side: &str) -> Result<Vec<[usize; 3]>, FemError> 
 /// <https://www.netlib.org/minpack/lmpar.f>).
 const TRUST_SLACK: f64 = 0.1;
 
-/// The most of a loose body's load its weak springs may hold at a
-/// solution: 0.1 %, the share the maintainer accepted for the hook
-/// interlock (KOF-597). A mesh's facets can push a body along a motion
-/// they barely hold: a curved or slanted surface's facets lean, and the
-/// slave normals lean with them, so the contact pushes the body sideways
-/// by that lean times its load, while their spread of leans spans the
-/// motion as if they held it. Only the springs hold that push, and
-/// anchored again they move the body by what they held, about the same
-/// each time, so the push does not fall. Up to this share, the springs are
-/// part of the solution and the solve reports what they hold
-/// ([`FiniteContact::stabilisation`]); beyond it, the solve is refused
-/// ([`FemError::ContactStabilised`]).
-pub const STABILISATION_SHARE: f64 = 1e-3;
-
 /// The linear solves that stopped at GMRES's rounding floor
 /// ([`crate::gmres::GmresStatus::AtRoundingFloor`]) short of its tolerance.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -272,6 +223,8 @@ pub struct Stabilisation {
     /// contacts' resultants taken one by one, which a body only contact
     /// loads carries as well.
     pub share: f64,
+    /// The most `share` may be at a solution ([`FiniteContact::new`]).
+    pub limit: f64,
     /// The motion the springs hold the body against.
     pub motion: UnheldMotion,
 }
@@ -417,16 +370,12 @@ enum ActiveSolve {
     Check(Box<StabilityCheck>),
 }
 
-/// The stability check: CG on the frozen-contact system.
+/// The stability check: CG on the frozen-contact system, restricted off
+/// the loose bodies' rigid motions ([`FiniteContact::check_solve`]).
 struct StabilityCheck {
     system: Box<dyn Preconditioner>,
     run: PcgRun,
     tangent: CsrMatrix,
-    /// The tangent the check was handed, its probe and its supports, to
-    /// build the check again on once a body's frozen springs are raised.
-    handed: CsrMatrix,
-    probe: Vec<f64>,
-    held: Dirichlet,
 }
 
 /// A GMRES correction solve.
@@ -509,6 +458,23 @@ pub struct FiniteContact {
     /// Where the springs are anchored: the undeformed state until the first
     /// release, then the iterate they were last anchored at (empty for the
     /// undeformed state).
+    ///
+    /// Released, the springs stay in the balance the corrections are solved
+    /// for: the operator needs them along the motions the contact holds
+    /// weakly or not at all, and a correction solved with springs the
+    /// balance lacks takes the springs' step along such a motion, not
+    /// Newton's. Each anchoring starts a proximal-point step, the springs
+    /// the proximal term (N. Parikh, S. Boyd, "Proximal Algorithms",
+    /// Foundations and Trends in Optimization 1(3), 2014, §4.1, author copy
+    /// at <https://web.stanford.edu/~boyd/papers/prox_algs.html>). A step
+    /// leaves to nothing what the springs hold only where the contact holds
+    /// the motion they are stretched along: a mesh's facets can push a body
+    /// along a motion they hold only through their curvature, which the
+    /// springs hold about as much of again after each anchoring. So they
+    /// are anchored again only while they hold more than their share of a
+    /// body's load ([`FiniteContact::stabilisation_share`]) and more of what is left
+    /// than the balance with them does, and the balance a settle reports is
+    /// the one with the springs.
     anchor: Vec<f64>,
     /// The index of the loose body the last settle found a part of the
     /// out-of-balance force on that nothing holds, with that part.
@@ -556,6 +522,9 @@ pub struct FiniteContact {
     /// The solves that stopped at GMRES's rounding floor short of its
     /// tolerance ([`FiniteContact::rounding_floor`]).
     rounding_floor: RoundingFloor,
+    /// The most of a loose body's load its springs may hold at a solution
+    /// ([`FiniteContact::new`]).
+    stabilisation_share: f64,
     /// The shortest edge of the contact faces on the undeformed mesh, the
     /// most a correction moves a loose body rigidly
     /// ([`FiniteContact::damp_rigid_motions`]).
@@ -567,7 +536,22 @@ impl FiniteContact {
     /// `gmres.relative_tolerance`, preconditioned by `preconditioner` on the
     /// frozen-contact system.
     ///
+    /// `stabilisation_share` is the most of a loose body's load its weak
+    /// springs may hold at a solution. A mesh's facets can push a body
+    /// along a motion they barely hold: a curved or slanted surface's
+    /// facets lean, and the slave normals lean with them, so the contact
+    /// pushes the body sideways by that lean times its load, while their
+    /// spread of leans spans the motion as if they held it. Only the
+    /// springs hold that push, and anchored again they move the body by
+    /// what they held, about the same each time, so the push does not
+    /// fall. How much of the load may rest on springs rather than on the
+    /// contact is the caller's to decide: up to the share, the springs are
+    /// part of the solution and the solve reports what they hold
+    /// ([`FiniteContact::stabilisation`]); beyond it, the solve is refused
+    /// ([`FemError::ContactStabilised`]).
+    ///
     /// # Errors
+    /// [`FemError::InvalidSettings`] for a share outside (0, 1);
     /// [`FemError::Contact`] for a quadratic mesh, no pair, a pair without
     /// faces, a face that is not a triangle or has a node outside the mesh,
     /// or a node on more than one contact side.
@@ -576,7 +560,14 @@ impl FiniteContact {
         pairs: &[ContactPair],
         gmres: GmresSettings,
         preconditioner: PreconditionerChoice,
+        stabilisation_share: f64,
     ) -> Result<Self, FemError> {
+        if !(stabilisation_share > 0.0 && stabilisation_share < 1.0) {
+            return Err(FemError::InvalidSettings {
+                reason: "the share of a body's load its stabilising springs may hold must lie \
+                         between 0 and 1",
+            });
+        }
         if mesh.order() != ElementOrder::Linear {
             return Err(contact_error(
                 "large-deformation contact needs linear elements: its mortar integrals are \
@@ -666,6 +657,7 @@ impl FiniteContact {
             opened_on_way: BTreeSet::new(),
             solved_imbalance: None,
             rounding_floor: RoundingFloor::default(),
+            stabilisation_share,
             held: BTreeSet::new(),
             shortest_edge,
         })
@@ -682,13 +674,14 @@ impl FiniteContact {
         sides: &[(Vec<u32>, Vec<u32>)],
         gmres: GmresSettings,
         preconditioner: PreconditionerChoice,
+        stabilisation_share: f64,
     ) -> Result<Self, FemError> {
         let boundary = BoundaryFaces::new(mesh);
         let pairs = sides
             .iter()
             .map(|(first, second)| ContactPair::between(mesh, &boundary, first, second))
             .collect::<Result<Vec<_>, _>>()?;
-        Self::new(mesh, &pairs, gmres, preconditioner)
+        Self::new(mesh, &pairs, gmres, preconditioner, stabilisation_share)
     }
 
     /// The contact state at the last settled iterate; `None` before the
@@ -725,11 +718,18 @@ impl FiniteContact {
     }
 
     /// What the weak springs of each loose body they hold anything of hold
-    /// at the last settle, which
-    /// the solution keeps up to [`STABILISATION_SHARE`] of the body's load.
+    /// at the last settle, which the solution keeps up to
+    /// [`FiniteContact::stabilisation_share`] of the body's load.
     #[must_use]
     pub fn stabilisation(&self) -> Vec<Stabilisation> {
         self.stabilisation.clone()
+    }
+
+    /// The most of a loose body's load its springs may hold at a solution
+    /// ([`FiniteContact::new`]).
+    #[must_use]
+    pub fn stabilisation_share(&self) -> f64 {
+        self.stabilisation_share
     }
 
     /// The solves that stopped at GMRES's rounding floor, short of its
@@ -1119,6 +1119,7 @@ impl FiniteContact {
                 Some(Stabilisation {
                     node: body.nodes[0],
                     share: held / external.max(carried),
+                    limit: self.stabilisation_share,
                     motion: LooseBody::motion(spring),
                 })
             })
@@ -1183,7 +1184,9 @@ impl FiniteContact {
     /// level refusing a Cholesky factor (a Galerkin coarse matrix of a
     /// positive definite one is positive definite), the loose bodies'
     /// springs are raised and the system built again
-    /// ([`LooseBody::raise`]).
+    /// ([`LooseBody::raise`]). The frozen system only preconditions GMRES,
+    /// which solves the operator as it is, so the raise changes how fast
+    /// the correction converges, not the correction.
     fn correction_solve(
         &mut self,
         tangent: &CsrMatrix,
@@ -1429,28 +1432,62 @@ impl FiniteContact {
         }
     }
 
-    /// The stability check on the frozen system with `handed`, the tangent
-    /// a correction handed back with the operator springs, the loose
-    /// bodies' frozen springs raised where it is not positive definite
-    /// along their rigid motions ([`LooseBody::raise`]), as for a
-    /// correction's preconditioner: their rigid motions are the operator's
-    /// to judge ([`FiniteContact::start_check`]).
+    /// The stability check of `handed`, the tangent of the converged
+    /// increment, held by the supports `held` and the closed gaps' frozen
+    /// constraints, loaded by `probe`: CG restricted to the motions with no
+    /// part along a loose body's rigid motions ([`Restricted`]), whose
+    /// stability [`FiniteContact::start_check`] judges on the operator. On
+    /// that complement the tangent is checked as it is, with no spring: by
+    /// Finsler's lemma it is positive definite there exactly where a stiff
+    /// enough spring along the rigid motions alone would make it positive
+    /// definite everywhere (P. Finsler, "Über das Vorkommen definiter und
+    /// semidefiniter Formen in Scharen quadratischer Formen", Comment. Math.
+    /// Helv. 9 (1936) 188–192, open at <https://www.e-periodica.ch>), so a
+    /// breakdown is a motion of the deformation itself that loses
+    /// stability. The loose bodies' frozen springs are in the
+    /// preconditioner alone, raised where it is not positive definite
+    /// ([`LooseBody::raise`]), which changes how fast the check converges,
+    /// never what it finds.
     fn check_solve(
         &mut self,
         handed: CsrMatrix,
-        probe: Vec<f64>,
-        held: Dirichlet,
+        probe: &[f64],
+        held: &Dirichlet,
     ) -> Result<StabilityCheck, FemError> {
-        let constraints = self.frozen_constraints(self.evaluated()?);
+        let evaluated = self.evaluated()?;
+        let constraints = self.frozen_constraints(evaluated);
+        let rows = self.gap_rows(&evaluated.nodes)?;
+        let points = evaluated.positions.clone();
         let (dofs, values): (Vec<u32>, Vec<f64>) = held
             .prescribed()
             .map(|(dof, value)| (index_as_u32(wide_dof(dof)), value))
             .unzip();
-        let mut load = probe.clone();
+        let mut load = probe.to_vec();
         for (dof, _) in held.prescribed() {
             load[dof] = 0.0;
         }
-        loop {
+        let load = widen(&load);
+        let PreparedMixed {
+            prepared: operator,
+            reduction,
+            ..
+        } = prepare_constrained_static(
+            &self.mesh,
+            &handed,
+            &[],
+            &constraints,
+            &dofs,
+            &values,
+            &load,
+            PreconditionerChoice::SymmetricGaussSeidel,
+        )?;
+        let mut directions = Vec::new();
+        for body in &self.loose {
+            for field in body.free_rigid_fields(&points, held, &rows, handed.rows())? {
+                directions.push(reduction.reduce(&widen(&field))?);
+            }
+        }
+        let preconditioner = loop {
             let tangent = frozen_stiffness(&self.loose, &handed, &handed);
             match prepare_constrained_static(
                 &self.mesh,
@@ -1459,7 +1496,7 @@ impl FiniteContact {
                 &constraints,
                 &dofs,
                 &values,
-                &widen(&load),
+                &load,
                 self.preconditioner,
             ) {
                 Err(error @ FemError::CoarseNotPositiveDefinite { .. }) => {
@@ -1468,24 +1505,25 @@ impl FiniteContact {
                     }
                 }
                 Err(error) => return Err(error),
-                Ok(PreparedMixed { mut prepared, .. }) => {
-                    let run = PcgRun::start(
-                        prepared.system.as_mut(),
-                        &prepared.rhs,
-                        self.gmres.relative_tolerance,
-                        StoppingRule::ResidualNorm,
-                    )?;
-                    return Ok(StabilityCheck {
-                        system: prepared.system,
-                        run,
-                        tangent,
-                        handed,
-                        probe,
-                        held,
-                    });
-                }
+                Ok(PreparedMixed { prepared, .. }) => break prepared.system,
             }
-        }
+        };
+        let mut system: Box<dyn Preconditioner> = Box::new(Restricted::new(
+            operator.system.into_matrix(),
+            preconditioner,
+            &directions,
+        )?);
+        let run = PcgRun::start(
+            system.as_mut(),
+            &operator.rhs,
+            self.gmres.relative_tolerance,
+            StoppingRule::PreconditionedNorm,
+        )?;
+        Ok(StabilityCheck {
+            system,
+            run,
+            tangent: handed,
+        })
     }
 
     /// Raise every loose body's frozen springs ([`LooseBody::raise`]);
@@ -1498,9 +1536,7 @@ impl FiniteContact {
         raised
     }
 
-    /// Advances the stability check, built again with the loose bodies'
-    /// frozen springs raised where it breaks down
-    /// ([`FiniteContact::check_solve`]).
+    /// Advances the stability check ([`FiniteContact::check_solve`]).
     fn advance_check(&mut self, budget: usize, limit: usize) -> Result<SolveProgress, FemError> {
         let Some(ActiveSolve::Check(mut check)) = self.active.take() else {
             return Err(FemError::NonlinearInput {
@@ -1509,27 +1545,7 @@ impl FiniteContact {
         };
         let before = check.run.iterations();
         let until = before.saturating_add(budget).min(limit);
-        let status = match check.run.advance(check.system.as_mut(), until) {
-            Err(error @ FemError::NotPositiveDefinite { .. }) => {
-                let spent = check.run.iterations() - before;
-                if !self.raise_frozen(&check.handed) {
-                    return Err(error);
-                }
-                let StabilityCheck {
-                    handed,
-                    probe,
-                    held,
-                    ..
-                } = *check;
-                let rebuilt = self.check_solve(handed, probe, held)?;
-                self.active = Some(ActiveSolve::Check(Box::new(rebuilt)));
-                return Ok(SolveProgress {
-                    iterations: spent,
-                    ready: false,
-                });
-            }
-            other => other?,
-        };
+        let status = check.run.advance(check.system.as_mut(), until)?;
         let ready = status == PcgStatus::Converged;
         if !ready && check.run.iterations() >= limit {
             return Err(FemError::NotConverged {
@@ -2069,10 +2085,10 @@ impl TangentSolver for FiniteContact {
         let overheld = self
             .stabilisation
             .iter()
-            .any(|held| held.share > STABILISATION_SHARE);
+            .any(|held| held.share > self.stabilisation_share);
         // Anchored here, the springs carry nothing: the next corrections
         // take out the share they held. Once released, they are anchored
-        // again only while they hold more than STABILISATION_SHARE of a
+        // again only while they hold more than their share of a
         // body's load, and more of what is left than the balance with them
         // does: within their share they may hold it at a solution.
         let anchored =
@@ -2205,8 +2221,8 @@ impl TangentSolver for FiniteContact {
     /// still driving at the last settle: an increment that has not
     /// converged with it is one the contact does not hold.
     ///
-    /// Or a loose body its springs hold more of the load of than
-    /// [`STABILISATION_SHARE`].
+    /// Or a loose body its springs hold more of the load of than their
+    /// share ([`FiniteContact::stabilisation_share`]).
     fn unconverged(&self) -> Option<FemError> {
         self.unheld
             .map(|(index, unheld)| FemError::ContactUnheld {
@@ -2216,10 +2232,11 @@ impl TangentSolver for FiniteContact {
             .or_else(|| {
                 self.stabilisation
                     .iter()
-                    .find(|held| held.share > STABILISATION_SHARE)
+                    .find(|held| held.share > self.stabilisation_share)
                     .map(|held| FemError::ContactStabilised {
                         node: held.node,
                         share: held.share,
+                        limit: self.stabilisation_share,
                         motion: held.motion,
                     })
             })
@@ -2256,7 +2273,7 @@ impl TangentSolver for FiniteContact {
     }
 
     /// Refuses a loose body the condensed operator leaves unstable
-    /// ([`LooseBody::unstable`]), and checks the rest on the frozen system
+    /// ([`LooseBody::unstable`]), and checks the rest of the tangent
     /// ([`FiniteContact::check_solve`]).
     fn start_check(
         &mut self,
@@ -2268,7 +2285,7 @@ impl TangentSolver for FiniteContact {
         if self.loose.iter().any(LooseBody::unstable) {
             return Err(FemError::NotPositiveDefinite { iteration: 0 });
         }
-        let check = self.check_solve(tangent, probe, held.clone())?;
+        let check = self.check_solve(tangent, &probe, held)?;
         self.active = Some(ActiveSolve::Check(Box::new(check)));
         Ok(())
     }

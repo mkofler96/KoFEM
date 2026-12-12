@@ -196,7 +196,7 @@ impl LooseBody {
     /// * the operator GMRES solves, `condensed` = (without springs, with a
     ///   unit spring on each of the body's DOFs), on the rigid motions the
     ///   closed gap rows leave free;
-    /// * the frozen system that preconditions it and checks stability,
+    /// * the frozen system that preconditions it and the stability check,
     ///   `frozen` = (the tangent without springs, the closed gap rows), each
     ///   row (weighted nodes, normal, stiffness k) adding k·(n · Σ wᵢ uᵢ)²,
     ///   the stiffness its frozen constraint gives a motion that moves the
@@ -297,19 +297,20 @@ impl LooseBody {
     }
 
     /// Double the body's spring in the frozen system once that system has
-    /// been found not positive definite, and say whether it did: Cholesky with an added multiple of the identity (Nocedal &
-    /// Wright, *Numerical Optimization*, 2nd ed., Algorithm 3.3, closed; the
-    /// modified Hessian at
-    /// <https://en.wikipedia.org/wiki/Newton%27s_method_in_optimization>).
+    /// been found not positive definite, and say whether it did: Cholesky
+    /// with an added multiple of the identity (Nocedal & Wright, *Numerical
+    /// Optimization*, 2nd ed., Algorithm 3.3, closed; the modified Hessian
+    /// at <https://en.wikipedia.org/wiki/Newton%27s_method_in_optimization>).
+    ///
     /// The deficit [`LooseBody::set_deficit`] takes is a Ritz value on the
     /// rigid motions alone, which lies above the least eigenvalue: where a
     /// rigid motion's stiffness couples to the body's deformation, as the
     /// internal force it turns does, the shifted system can still fall short
-    /// along their combination. The frozen system only preconditions the
-    /// correction and checks the deformation's stability, so the raise
-    /// leaves the correction as it is. `false` once the spring would pass
-    /// the body's mean diagonal, where it is as stiff as the elements and
-    /// the shortfall is no longer one of the body's rigid motions.
+    /// along their combination. The frozen system only preconditions, so the
+    /// raise changes how fast a solve converges, not its answer; the
+    /// stability check judges the tangent without the frozen springs
+    /// ([`crate::finite_contact`]). `false` once the spring would pass the
+    /// body's mean diagonal, where it is as stiff as the elements.
     pub(crate) fn raise(&mut self, tangent: &CsrMatrix) -> bool {
         let spring = self.frozen_spring(tangent);
         if 2.0 * spring * STABILISATION > self.stabilisation(tangent) {
@@ -320,7 +321,7 @@ impl LooseBody {
     }
 
     /// The spring on each of the body's DOFs in the frozen system that
-    /// preconditions a correction and checks stability: at least the
+    /// preconditions a correction and the stability check: at least the
     /// operator's, and as much as the frozen system lacks.
     pub(crate) fn frozen_spring(&self, tangent: &CsrMatrix) -> f64 {
         self.spring(tangent)
@@ -500,6 +501,37 @@ impl LooseBody {
             .collect()
     }
 
+    /// The rigid motions of the body at `points` (zero on `supports`) that
+    /// move none of the closed gaps `rows`, as displacement fields (3 per
+    /// node, `count` in all): those the condensed operator judges
+    /// ([`LooseBody::unstable`]), its Ritz values taken on the same null
+    /// space of the gaps' motions.
+    ///
+    /// # Errors
+    /// The errors of [`jacobi_eigen`].
+    pub(crate) fn free_rigid_fields(
+        &self,
+        points: &[[f64; 3]],
+        supports: &Dirichlet,
+        rows: &[GapRow],
+        count: usize,
+    ) -> Result<Vec<Vec<f64>>, FemError> {
+        let fields = self.rigid_fields(points, supports, count);
+        let moved = gap_motions(rows, &fields);
+        Ok(null_space(&moved, fields.len())?
+            .iter()
+            .map(|twist| {
+                let mut field = vec![0.0; count];
+                for (weight, rigid) in twist.iter().zip(&fields) {
+                    for (value, part) in field.iter_mut().zip(rigid) {
+                        *value += weight * part;
+                    }
+                }
+                field
+            })
+            .collect())
+    }
+
     /// The displacement field (3 per node, `count` in all) of the rigid
     /// motion `twist` (velocity, angular velocity × size) of the body at
     /// `points`, zero on the supported DOFs.
@@ -621,6 +653,28 @@ fn gap_motions(rows: &[GapRow], fields: &[Vec<f64>]) -> Vec<Vec<f64>> {
         .collect()
 }
 
+/// An orthonormal basis of the vectors of length `size` that leave every
+/// row c of `constraints` unmoved (c·v = 0): the eigenvectors of Σ c cᵀ
+/// whose eigenvalue is at most [`FREE_TOLERANCE`] of the largest, every
+/// vector where no row moves any. The errors of [`jacobi_eigen`].
+fn null_space(constraints: &[Vec<f64>], size: usize) -> Result<Vec<Vec<f64>>, FemError> {
+    let moved: Vec<Vec<f64>> = (0..size)
+        .map(|row| {
+            (0..size)
+                .map(|col| constraints.iter().map(|each| each[row] * each[col]).sum())
+                .collect()
+        })
+        .collect();
+    let (values, vectors) = jacobi_eigen(moved)?;
+    let largest = values.iter().copied().fold(0.0, f64::max);
+    Ok(values
+        .iter()
+        .zip(vectors)
+        .filter(|(value, _)| **value <= FREE_TOLERANCE * largest)
+        .map(|(_, vector)| vector)
+        .collect())
+}
+
 /// The least λ with K·v = λ·N·v over the motions v that leave every row c
 /// of `constraints` unmoved (c·v = 0), `stiffness` K symmetric and `gram` N
 /// symmetric positive definite. With N = L Lᵀ and w = Lᵀv, the motions are
@@ -669,32 +723,8 @@ fn least_ritz_value(
         .map(|col| solve(&half.iter().map(|row| row[col]).collect::<Vec<f64>>()))
         .collect();
     let reduced = symmetric_of(&columns);
-    let free: Vec<Vec<f64>> = if constraints.is_empty() {
-        (0..size)
-            .map(|index| {
-                (0..size)
-                    .map(|at| f64::from(u8::from(at == index)))
-                    .collect()
-            })
-            .collect()
-    } else {
-        let scaled: Vec<Vec<f64>> = constraints.iter().map(|row| solve(row)).collect();
-        let moved: Vec<Vec<f64>> = (0..size)
-            .map(|row| {
-                (0..size)
-                    .map(|col| scaled.iter().map(|each| each[row] * each[col]).sum())
-                    .collect()
-            })
-            .collect();
-        let (values, vectors) = jacobi_eigen(moved)?;
-        let largest = values.iter().copied().fold(0.0, f64::max);
-        values
-            .iter()
-            .zip(vectors)
-            .filter(|(value, _)| **value <= FREE_TOLERANCE * largest)
-            .map(|(_, vector)| vector)
-            .collect()
-    };
+    let scaled: Vec<Vec<f64>> = constraints.iter().map(|row| solve(row)).collect();
+    let free = null_space(&scaled, size)?;
     if free.is_empty() {
         return Ok(Some(f64::INFINITY));
     }
@@ -965,8 +995,6 @@ pub(crate) fn springs_at(
     force
 }
 
-/// `tangent` with the loose `bodies`' springs, or `None` without loose
-/// bodies.
 /// `tangent` with the loose `bodies`' springs of the frozen system
 /// ([`LooseBody::frozen_spring`]) where `operator`, the same tangent with
 /// their operator springs, has those: the frozen system's stiffness.
@@ -985,6 +1013,8 @@ pub(crate) fn frozen_stiffness(
     stiffened
 }
 
+/// `tangent` with the loose `bodies`' springs, or `None` without loose
+/// bodies.
 pub(crate) fn stabilised(bodies: &[LooseBody], tangent: &CsrMatrix) -> Option<CsrMatrix> {
     if bodies.is_empty() {
         return None;

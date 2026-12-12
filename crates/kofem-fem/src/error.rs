@@ -370,11 +370,12 @@ pub enum FemError {
          by {:.2} % of its load, more than the {:.1} % the solve may hold with its stabilising \
          springs — add a support",
         100.0 * share,
-        100.0 * crate::finite_contact::STABILISATION_SHARE
+        100.0 * limit
     )]
     ContactStabilised {
         node: usize,
         share: f64,
+        limit: f64,
         motion: crate::contact::UnheldMotion,
     },
     #[error(

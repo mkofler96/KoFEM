@@ -27,6 +27,9 @@
 //!   the settle left, and with the set a correction ended with where it
 //!   closed nodes on the way: the correction is Newton's step for that set,
 //!   lowering it at the rate −2·|Φ|².
+//! * A column only contact holds stands below its buckling load and is
+//!   refused past it: the stability check judges the deformation with the
+//!   free rigid motions left out, not with springs that hide the buckling.
 //! * Surfaces of hexahedra are refused.
 //! * The state names the pair each node's condition belongs to.
 
@@ -49,7 +52,7 @@ use std::collections::BTreeSet;
 
 use kofem_fem::constraints::Dirichlet;
 use kofem_fem::contact::{ContactPair, ContactState, UnheldMotion};
-use kofem_fem::finite_contact::{FiniteContact, RoundingFloor, Stabilisation, STABILISATION_SHARE};
+use kofem_fem::finite_contact::{FiniteContact, RoundingFloor, Stabilisation};
 use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::TotalLagrangian;
 use kofem_fem::nonlinear::{
@@ -69,6 +72,10 @@ const GMRES: GmresSettings = GmresSettings {
 };
 
 const YOUNG: f64 = 100.0;
+
+/// The most of a loose body's load its springs may hold at a solution, as
+/// the app sets it.
+const SHARE: f64 = 1e-3;
 
 fn multigrid() -> PreconditionerChoice {
     PreconditionerChoice::SmoothedAggregation(AmgSettings::default())
@@ -165,7 +172,7 @@ fn the_condensed_equations_derivative_matches_central_differences() {
     let supports =
         Dirichlet::new(mesh.dof_count(), &bottom, &vec![0.0; bottom.len()]).expect("supports");
     let mut contact =
-        FiniteContact::new(mesh, &[pair(&model)], GMRES, multigrid()).expect("a valid pair");
+        FiniteContact::new(mesh, &[pair(&model)], GMRES, multigrid(), SHARE).expect("a valid pair");
     let mut problem = TotalLagrangian::new(mesh);
     let state = sliding_state(&model);
     let slave_nodes: BTreeSet<usize> = model
@@ -309,7 +316,7 @@ fn run_loaded(
     forces: &[f64],
     increments: u32,
 ) -> Result<Run, FemError> {
-    let solver = FiniteContact::new(mesh, pairs, GMRES, multigrid())?;
+    let solver = FiniteContact::new(mesh, pairs, GMRES, multigrid(), SHARE)?;
     let mut newton = NewtonRun::start(
         TotalLagrangian::new(mesh),
         solver,
@@ -537,12 +544,24 @@ fn contact_surfaces_of_hexahedra_are_refused() {
         },
         0.0,
     );
-    let refused = FiniteContact::new(&model.mesh, &[pair(&model)], GMRES, multigrid());
+    let refused = FiniteContact::new(&model.mesh, &[pair(&model)], GMRES, multigrid(), SHARE);
     assert!(
         matches!(&refused, Err(FemError::Contact { reason }) if reason.contains("tetrahedra")),
         "{:?}",
         refused.err()
     );
+}
+
+#[test]
+fn a_share_for_the_springs_outside_zero_to_one_is_refused() {
+    let model = blocks([1, 1, 1], [1, 1, 1], 0.0);
+    for share in [0.0, -1e-3, 1.0, f64::NAN] {
+        let refused = FiniteContact::new(&model.mesh, &[pair(&model)], GMRES, multigrid(), share);
+        assert!(
+            matches!(refused, Err(FemError::InvalidSettings { .. })),
+            "share {share}"
+        );
+    }
 }
 
 /// The upper block `gap` above the lower one with no support of its own:
@@ -907,7 +926,7 @@ fn the_line_search_measures_the_condensed_equations_with_the_set_solved_with() {
     let (dofs, values) = patch_supports(&model, 0.05);
     let supports = Dirichlet::new(mesh.dof_count(), &dofs, &values).expect("supports");
     let mut contact =
-        FiniteContact::new(mesh, &[pair(&model)], GMRES, multigrid()).expect("a valid pair");
+        FiniteContact::new(mesh, &[pair(&model)], GMRES, multigrid(), SHARE).expect("a valid pair");
     let mut problem = TotalLagrangian::new(mesh);
     let start = sliding_state(&model);
     let (residual, tangent) = residual_at(&mut problem, &start, &supports);
@@ -988,7 +1007,7 @@ fn a_loose_body_turns_by_the_rotation_a_correction_asks_for() {
     let mesh = &model.mesh;
     let supports = Dirichlet::new(mesh.dof_count(), &dofs, &values).expect("supports");
     let mut contact =
-        FiniteContact::new(mesh, &[pair(&model)], GMRES, multigrid()).expect("a valid pair");
+        FiniteContact::new(mesh, &[pair(&model)], GMRES, multigrid(), SHARE).expect("a valid pair");
     let start = vec![0.0; mesh.dof_count()];
     let (residual, tangent) = residual_at(&mut TotalLagrangian::new(mesh), &start, &supports);
     contact
@@ -1054,7 +1073,7 @@ fn slid_settle(traction: f64) -> (Stacked, FiniteContact, Vec<f64>, Settled) {
     let mesh = &model.mesh;
     let supports = Dirichlet::new(mesh.dof_count(), &dofs, &values).expect("supports");
     let mut contact =
-        FiniteContact::new(mesh, &[pair(&model)], GMRES, multigrid()).expect("a valid pair");
+        FiniteContact::new(mesh, &[pair(&model)], GMRES, multigrid(), SHARE).expect("a valid pair");
     let mut slid = vec![0.0; mesh.dof_count()];
     for node in model.first_upper..model.vertices.len() {
         slid[3 * node] = 0.1;
@@ -1115,7 +1134,7 @@ fn a_settle_reports_the_balance_with_the_springs_and_the_share_they_hold() {
         "held against the slide along x: {:?}",
         stabilised.motion
     );
-    assert!(stabilised.share < STABILISATION_SHARE, "a small share");
+    assert!(stabilised.share < SHARE, "a small share");
     assert!(!settled.pending, "within the share, nothing is pending");
     assert!(
         contact.unconverged().is_none(),
@@ -1124,28 +1143,30 @@ fn a_settle_reports_the_balance_with_the_springs_and_the_share_they_hold() {
     );
 }
 
-/// Springs that hold more than [`STABILISATION_SHARE`] of a body's load
+/// Springs that hold more than [`SHARE`] of a body's load
 /// keep its settle pending, and an increment that ends so is refused,
 /// naming the body and the motion they hold it against.
 #[test]
 fn springs_that_hold_more_than_their_share_refuse_the_increment() {
-    let (_, pressed, _, _) = slid_settle(-2.0);
+    let (_, pressed, ..) = slid_settle(-2.0);
     let [Stabilisation { share, .. }] = pressed.stabilisation()[..] else {
         panic!("one loose body");
     };
     // The springs hold the same force under any load: three times the
     // share under a load so much lighter.
-    let (model, contact, _, settled) = slid_settle(-2.0 * share / (3.0 * STABILISATION_SHARE));
+    let (model, contact, _, settled) = slid_settle(-2.0 * share / (3.0 * SHARE));
     assert!(settled.pending, "the springs hold too much to converge");
     match contact.unconverged() {
         Some(FemError::ContactStabilised {
             node,
             share,
+            limit,
             motion: UnheldMotion::Along(direction),
         }) => {
             assert_eq!(node, model.first_upper);
+            assert_eq!(limit, SHARE);
             assert!(
-                (2.5 * STABILISATION_SHARE..=3.5 * STABILISATION_SHARE).contains(&share),
+                (2.5 * SHARE..=3.5 * SHARE).contains(&share),
                 "share {share:e}"
             );
             assert!(direction[0].abs() > 0.99, "along x: {direction:?}");
@@ -1298,4 +1319,73 @@ fn a_block_a_shallow_groove_holds_is_carried_onto_its_flank() {
             "contact force {carried:?} against the load {load:?}"
         );
     }
+}
+
+/// A column 8 tall on a 1 × 1 base, standing on the lower block with no
+/// support of its own, its top pushed down by `load_over_euler` times
+/// Euler's load π²·E·I/(4·L²) of a column clamped at its foot (the gap rows
+/// hold the foot's rotation, nothing holds it sideways or the top).
+fn loose_column(load_over_euler: f64, increments: u32) -> Result<Run, FemError> {
+    let mut model = stacked(
+        Block {
+            cells: [2, 2, 2],
+            height: 1.0,
+            shape: Shape::Tet,
+            young: YOUNG,
+        },
+        Block {
+            cells: [2, 2, 16],
+            height: 8.0,
+            shape: Shape::Tet,
+            young: YOUNG,
+        },
+        0.0,
+    );
+    model
+        .mesh
+        .set_material_laws(&[MaterialLaw::NeoHookean, MaterialLaw::NeoHookean])
+        .expect("two materials");
+    let (dofs, values) = symmetry_supports(&model.vertices[..model.first_upper]);
+    let (length, inertia) = (model.upper.height, 1.0 / 12.0);
+    let euler = std::f64::consts::PI.powi(2) * YOUNG * inertia / (4.0 * length * length);
+    let forces = top_load(&model, 0.0, -load_over_euler * euler);
+    run_loaded(
+        &model.mesh,
+        &[pair(&model)],
+        (&dofs, &values),
+        &forces,
+        increments,
+    )
+}
+
+/// The stability check judges the deformation of a body only contact
+/// holds, its free rigid motions left to the operator: below its buckling
+/// load the column stands straight, past it the solve is refused. On this
+/// mesh the same column held by supports buckles between 1.6 and 1.8 times
+/// Euler's load (linear tetrahedra are stiff in bending).
+#[test]
+fn a_loose_column_below_its_buckling_load_stands_straight() {
+    let outcome = loose_column(0.8, 2).expect("stable");
+    let sideways = outcome.displacements.chunks(3).fold(0.0_f64, |max, node| {
+        max.max(node[0].abs()).max(node[1].abs())
+    });
+    // Spread by the compression alone: ν·σ/E of its unit width.
+    assert!(sideways <= 1e-3, "the column moved sideways by {sideways}");
+}
+
+#[test]
+fn a_loose_column_past_its_buckling_load_is_refused_as_unstable() {
+    // Increment 1 (Euler's load) is stable; increment 2 (twice it) is not.
+    let error = loose_column(2.0, 2).err().expect("unstable");
+    assert!(
+        matches!(
+            error,
+            FemError::TangentNotPositiveDefinite {
+                increment: 2,
+                increments: 2,
+                ..
+            }
+        ),
+        "{error}"
+    );
 }

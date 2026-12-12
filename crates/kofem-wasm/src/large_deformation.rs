@@ -8,7 +8,7 @@
 //! Cauchy stress of its solution.
 
 use kofem_fem::contact::{ContactState, UnheldMotion};
-use kofem_fem::finite_contact::{FiniteContact, RoundingFloor, Stabilisation, STABILISATION_SHARE};
+use kofem_fem::finite_contact::{FiniteContact, RoundingFloor, Stabilisation};
 use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::{cauchy_corner_stress_tensors, cauchy_von_mises, TotalLagrangian};
 use kofem_fem::index_as_u32;
@@ -24,8 +24,22 @@ use crate::{preconditioner_name, to_js, ElasticModel, ElasticSolution, SolveOpti
 const GMRES_RESTART: usize = 30;
 
 /// Approximate eigenvectors each GMRES restart carries into the next cycle
-/// (KOF-603: without them the restarts stall on the hook interlock).
+/// (KOF-603), k of GMRES-DR(m, k) with m = [`GMRES_RESTART`]: as R. B.
+/// Morgan and W. Wilcox run it, GMRES-DR(25, 10), ten harmonic Ritz
+/// vectors deflating the eigenvalues nearest zero, which a restart would
+/// otherwise discard, and with ten their projection works where five fall
+/// short ("Deflated iterative methods for linear equations with multiple
+/// right-hand sides", <https://arxiv.org/abs/math-ph/0405053>, Examples 1
+/// and 3). The m − k = 20 new Krylov directions of each cycle are as many
+/// as in theirs.
 const GMRES_DEFLATION: usize = 10;
+
+/// The most of a body's load the app lets the contact solve's weak springs
+/// hold at a solution, where contact alone holds the body
+/// ([`FiniteContact::new`]): 0.1 %, the limit the maintainer set for
+/// KoFEM's contact solves (KOF-597). The solve states the share the springs
+/// held and refuses one past this limit, naming both.
+const STABILISATION_SHARE: f64 = 1e-3;
 
 #[wasm_bindgen]
 impl ElasticModel {
@@ -144,6 +158,7 @@ impl ElasticModel {
                 max_iterations: options.settings.max_iterations,
             },
             options.preconditioner,
+            STABILISATION_SHARE,
         )
         .map_err(|error| to_js(&error))?;
         let run = NewtonRun::start(
@@ -262,8 +277,8 @@ pub struct LargeDeformationRun {
     /// in a motion nothing holds, or one its weak springs hold more than
     /// their share of the load of.
     unheld: Option<(usize, UnheldMotion)>,
-    /// That share, when the springs held too much of it.
-    stabilised_share: Option<f64>,
+    /// That share and the most it may be, when the springs held too much.
+    stabilised_share: Option<(f64, f64)>,
     status: NewtonStatus,
     increments: u32,
     preconditioner: String,
@@ -296,10 +311,11 @@ impl LargeDeformationRun {
                     FemError::ContactStabilised {
                         node,
                         share,
+                        limit,
                         motion,
                     } => {
                         self.unheld = Some((node, motion));
-                        self.stabilised_share = Some(share);
+                        self.stabilised_share = Some((share, limit));
                     }
                     _ => {}
                 }
@@ -316,7 +332,7 @@ impl LargeDeformationRun {
     #[wasm_bindgen(getter, js_name = stabilisedShare)]
     #[must_use]
     pub fn stabilised_share(&self) -> Option<f64> {
-        self.stabilised_share
+        self.stabilised_share.map(|(share, _)| share)
     }
 
     /// With `stabilisedShare`, the most of a body's load the springs may
@@ -324,7 +340,7 @@ impl LargeDeformationRun {
     #[wasm_bindgen(getter, js_name = stabilisedLimit)]
     #[must_use]
     pub fn stabilised_limit(&self) -> Option<f64> {
-        self.stabilised_share.map(|_| STABILISATION_SHARE)
+        self.stabilised_share.map(|(_, limit)| limit)
     }
 
     /// After `advance` refused a body only contact holds: a vertex of it.

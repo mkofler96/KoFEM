@@ -38,12 +38,10 @@
 //! basis is built over the part it covers, ∫ ψⱼ Ñᵢ = δᵢⱼ ∫ Ñⱼ there:
 //! ψⱼ = Σᵢ Aⱼᵢ Ñᵢ with A = D·E⁻¹, E the face's mass matrix and
 //! D = diag(∫ Ñⱼ) over that part ([`Covered`]). Over a whole face that is
-//! the basis biorthogonal over the face. A basis biorthogonal over the
-//! whole face but integrated over part of it does not reproduce even a
-//! linear field at the node: where a body's edge rests across the faces of
-//! another, the nodes it half covers measured the master at the wrong place
-//! (KOF-597). Built over the covered part, a node measures the master at
-//! its own place, and Dⱼⱼ is ∫ Ñⱼ there, never negative on a triangle.
+//! the basis biorthogonal over the face. Built over the covered part, the
+//! condition reproduces a linear field at the node, so a node measures the
+//! master at its own place, also on a face a body's edge cuts (KOF-597),
+//! and Dⱼⱼ is ∫ Ñⱼ there, never negative on a triangle.
 //!
 //! The integrals are taken over the overlap of each slave face with each
 //! master face (segmentation, Puso & Laursen 2004): the master face is

@@ -81,7 +81,9 @@ pub use boundary_summary::{
     force_summary, moment_summary, pressure_summary, section_edge_length, selected_area,
     ForceSummary, MomentSummary, PressureSummary, SelectedArea,
 };
-pub use cg::{solve_pcg, solve_pcg_with, CgOutcome, CgSettings, PcgRun, PcgStatus, StoppingRule};
+pub use cg::{
+    solve_pcg, solve_pcg_with, CgOutcome, CgSettings, PcgRun, PcgStatus, Restricted, StoppingRule,
+};
 pub use constraints::{
     apply_dirichlet, eliminate_dirichlet, holding_unused_nodes, Dirichlet, EliminatedEntries,
 };

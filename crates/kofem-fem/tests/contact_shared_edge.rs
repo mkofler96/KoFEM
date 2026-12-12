@@ -60,6 +60,10 @@ const CG: CgSettings = CgSettings {
     stopping: StoppingRule::ResidualNorm,
 };
 
+/// The most of a loose body's load its springs may hold, as the app sets
+/// it.
+const SHARE: f64 = 1e-3;
+
 const GMRES: GmresSettings = GmresSettings {
     relative_tolerance: 1e-12,
     restart: 30,
@@ -323,7 +327,7 @@ fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3], kinematics: Kinema
             )
         }
         Kinematics::Large => {
-            let solver = FiniteContact::new(&model.mesh, &contacts.pairs, GMRES, multigrid)
+            let solver = FiniteContact::new(&model.mesh, &contacts.pairs, GMRES, multigrid, SHARE)
                 .expect("valid contacts");
             run_to_end(
                 NewtonRun::start(
@@ -702,7 +706,7 @@ fn under_large_deformation_linked_pressures_have_their_exact_derivative() {
     let supports = Dirichlet::new(mesh.dof_count(), &dofs, &values).expect("supports");
     let multigrid = PreconditionerChoice::SmoothedAggregation(AmgSettings::default());
     let mut contact =
-        FiniteContact::new(mesh, &contacts.pairs, GMRES, multigrid).expect("valid contacts");
+        FiniteContact::new(mesh, &contacts.pairs, GMRES, multigrid, SHARE).expect("valid contacts");
     let residual_at = |state: &[f64]| {
         let mut problem = TotalLagrangian::new(mesh);
         let mut tangent = problem.tangent_pattern();

@@ -6,7 +6,7 @@
 //! in steps, one active-set iteration at a time.
 
 use kofem_fem::contact::{ContactCg, ContactState, UnheldMotion};
-use kofem_fem::finite_contact::{Stabilisation, STABILISATION_SHARE};
+use kofem_fem::finite_contact::Stabilisation;
 use kofem_fem::general_contact::{GeneralContact, GeneralReport, DEFAULT_ROUNDS};
 use kofem_fem::index_as_u32;
 use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonStatus};
@@ -460,7 +460,7 @@ impl ContactSolution {
     #[wasm_bindgen(getter, js_name = stabilisedLimit)]
     #[must_use]
     pub fn stabilised_limit(&self) -> Option<f64> {
-        self.stabilisation.map(|_| STABILISATION_SHARE)
+        self.stabilisation.map(|held| held.limit)
     }
 }
 

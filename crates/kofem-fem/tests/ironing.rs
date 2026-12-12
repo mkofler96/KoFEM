@@ -274,6 +274,8 @@ fn contact(model: &Ironing) -> FiniteContact {
             max_iterations: 3_000,
         },
         PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+        // The share the app allows its springs.
+        1e-3,
     )
     .expect("a valid contact")
 }

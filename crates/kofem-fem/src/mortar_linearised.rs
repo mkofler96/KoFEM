@@ -18,14 +18,10 @@
 //! master surface covers, ∫ ψⱼ Nᵢ = δⱼᵢ ∫ Nⱼ there, as in [`crate::mortar`]:
 //! ψⱼ = Σᵢ Aⱼᵢ Nᵢ with A = D·E⁻¹, E the face's mass matrix and
 //! D = diag(∫ Nⱼ) over that part ([`Covered`]). Over a whole face that is
-//! ψⱼ = 3Nⱼ − Nₖ − Nₗ. On a face the master covers only in part, the basis
-//! biorthogonal over the whole face is integrated over part of it, so
-//! even a gap that is linear over the face is not its nodal value times Dⱼⱼ:
-//! where a body's edge rests on another's face across slave faces the edge
-//! cuts, a closed node sat several micrometres inside the other body
-//! (KOF-597). Biorthogonal over the covered part, the weighted gap of a
-//! linear gap is the gap at the node times Dⱼⱼ = ∫ Nⱼ there, which is never
-//! negative. That restriction to the covered part is derived here from the
+//! ψⱼ = 3Nⱼ − Nₖ − Nₗ. Biorthogonal over the covered part, the weighted gap
+//! of a gap linear over the face is the gap at the node times
+//! Dⱼⱼ = ∫ Nⱼ there, g̃ⱼ = gⱼ·Dⱼⱼ, and Dⱼⱼ is never negative, also on a face
+//! a body's edge cuts (KOF-597). That restriction to the covered part is derived here from the
 //! biorthogonality condition (Faraji et al. 2022, eq. 56); A. Popp, A.
 //! Seitz, M. W. Gee, W. A. Wall, CMAME 264 (2013), and M. Cichosz, M.
 //! Bischoff, CMAME 200 (2011), construct the same basis for faces
