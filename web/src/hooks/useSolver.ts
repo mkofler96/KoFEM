@@ -540,8 +540,7 @@ export function useSolver() {
     setGeneralContact,
     contactLimit,
     setContactLimit,
-    // Finite sliding applies to a linear solve with contact: large
-    // deformation always pairs on the deformed surfaces.
+    // Large deformation always pairs on the deformed surfaces.
     slidingApplies:
       !largeDeformation && (contactGroups.length > 0 || generalContact),
     finiteSliding,

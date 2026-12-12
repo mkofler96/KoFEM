@@ -853,16 +853,14 @@ describe("a report with contact (KOF-504)", () => {
     expect(small).toContain(
       'data-testid="report-contact-sliding" data-sliding="small"',
     );
-    expect(small).toContain("Small sliding (paired before loading)");
+    expect(small).toContain("Small sliding<");
     const finite = renderReport(
       buildReport(contactInput({ ...run("solid"), finiteSliding: true })),
     );
     expect(finite).toContain(
       'data-testid="report-contact-sliding" data-sliding="finite"',
     );
-    expect(finite).toContain(
-      "Finite sliding (paired on the deformed surfaces)",
-    );
+    expect(finite).toContain("Finite sliding<");
   });
 
   test("a large-deformation contact solve is paired on the deformed surfaces", () => {

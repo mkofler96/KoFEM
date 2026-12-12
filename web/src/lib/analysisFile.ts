@@ -249,8 +249,7 @@ interface KofemFieldDataV1 {
   largeDeformation?: LargeDeformation;
   // Written only while on (KOF-502), so files without it are unchanged.
   generalContact?: GeneralContactSetting;
-  // Written only for finite sliding (KOF-597); a file without it reopens
-  // with small sliding, the default it was solved with.
+  // Written only while on, so files without it are unchanged.
   contactSliding?: "finite";
   // Only gallery examples carry one.
   handCheck?: HandCheck;

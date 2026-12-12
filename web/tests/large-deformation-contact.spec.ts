@@ -290,5 +290,5 @@ test("the Solve panel states the share of a body's load stabilising springs carr
   });
   const row = page.getByTestId("contact-stabilisation");
   await expect(row).toHaveText(/^Stabilisation0\.024 % of body [12]'s load$/);
-  await expect(row).toHaveAttribute("title", /at most 0\.1 % of its load/);
+  await expect(row).toHaveAttribute("title", /at most 0\.1 %/);
 });

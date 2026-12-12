@@ -257,17 +257,17 @@ export const solveMessages = defineMessages({
   },
   contactStabilisationHint: {
     en: (limit: string) =>
-      `Weak springs keep a body only contact holds from drifting while it is solved. They may carry at most ${limit} % of its load; above that the solve is refused.`,
+      `Load carried by the solver's weak springs (at most ${limit} %)`,
     de: (limit: string) =>
-      `Schwache Federn halten einen nur durch Kontakt gehaltenen Körper während der Lösung an seinem Platz. Sie dürfen höchstens ${limit} % seiner Last tragen; darüber wird die Lösung abgelehnt.`,
+      `Von den schwachen Federn des Lösers getragene Last (höchstens ${limit} %)`,
     fr: (limit: string) =>
-      `Des ressorts faibles empêchent un corps tenu seulement par contact de dériver pendant la résolution. Ils peuvent porter au plus ${limit} % de sa charge ; au-delà, la résolution est refusée.`,
+      `Charge portée par les ressorts faibles du solveur (au plus ${limit} %)`,
     it: (limit: string) =>
-      `Molle deboli impediscono a un corpo tenuto solo dal contatto di spostarsi durante la soluzione. Possono portare al massimo il ${limit} % del suo carico; oltre, la soluzione viene rifiutata.`,
+      `Carico portato dalle molle deboli del solutore (al massimo ${limit} %)`,
     es: (limit: string) =>
-      `Resortes débiles impiden que un cuerpo sujeto solo por contacto se desplace durante la resolución. Pueden soportar como máximo el ${limit} % de su carga; por encima, la resolución se rechaza.`,
+      `Carga soportada por los resortes débiles del solver (como máximo ${limit} %)`,
     pt: (limit: string) =>
-      `Molas fracas impedem que um corpo segurado só pelo contato se desloque durante a solução. Podem suportar no máximo ${limit} % da sua carga; acima disso, a solução é recusada.`,
+      `Carga suportada pelas molas fracas do solver (no máximo ${limit} %)`,
   },
   contactForce: {
     en: "Contact force",

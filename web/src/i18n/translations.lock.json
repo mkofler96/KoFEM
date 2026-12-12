@@ -6136,12 +6136,12 @@
     "pt": "c0cc88b6b2ef"
   },
   "refusals.ts:refusalMessages.contactBarelyHolds": {
-    "en": "47d3559c0281",
-    "de": "d39215301fe0",
-    "fr": "24a445a51cad",
-    "it": "0fe78d267451",
-    "es": "fc4450fdf39b",
-    "pt": "ca62beebd811"
+    "en": "ddf8dd643037",
+    "de": "084ba89531a5",
+    "fr": "11521d927896",
+    "it": "1fb941f46758",
+    "es": "2a385cb9cb51",
+    "pt": "b6f3ffb24612"
   },
   "refusals.ts:refusalMessages.contactCannotHold": {
     "en": "81c74d146b84",
@@ -6920,12 +6920,12 @@
     "pt": "cbcfe551bed9"
   },
   "report.ts:reportMessages.finiteSliding": {
-    "en": "dcad82e945ea",
-    "de": "0cc1f0e18e15",
-    "fr": "02ee6ce8e89a",
-    "it": "753f6209faf4",
-    "es": "fbcea1f79ea9",
-    "pt": "16f93b55ddbb"
+    "en": "55eb5764933e",
+    "de": "aab1f88437e8",
+    "fr": "ae5e169eaf5f",
+    "it": "99bf4104e9ab",
+    "es": "693846f6dce2",
+    "pt": "c31f438fdecf"
   },
   "report.ts:reportMessages.footer": {
     "en": "4664df3ce3ba",
@@ -7624,12 +7624,12 @@
     "pt": "7bb40a204eb4"
   },
   "report.ts:reportMessages.smallSliding": {
-    "en": "00c4eef05b78",
-    "de": "3a42b0837b68",
-    "fr": "7439f84f6b06",
-    "it": "936d4568f442",
-    "es": "1e1f588b58ce",
-    "pt": "9abd10827dbd"
+    "en": "1c4667320a6e",
+    "de": "f74d7c6e77d7",
+    "fr": "f349fa3ef1e5",
+    "it": "33ad1281ca95",
+    "es": "c07bdb91359b",
+    "pt": "4d984f144463"
   },
   "report.ts:reportMessages.solidHexes": {
     "en": "a08399179cb8",
@@ -10072,12 +10072,12 @@
     "pt": "a1182bcbad2a"
   },
   "solve.ts:solveMessages.contactStabilisationHint": {
-    "en": "6b5155c6e17f",
-    "de": "76f96b808db4",
-    "fr": "d410a3ee5ac6",
-    "it": "12b3f5e0ec88",
-    "es": "78f12182fd91",
-    "pt": "c06f05c6dd15"
+    "en": "b0868698b57c",
+    "de": "3c1131197518",
+    "fr": "04300105c50d",
+    "it": "34f58c0f1b69",
+    "es": "3aa67653bbc4",
+    "pt": "d3c809c74d0f"
   },
   "solve.ts:solveMessages.contactStabilisationValue": {
     "en": "7d9e39e8d2ba",

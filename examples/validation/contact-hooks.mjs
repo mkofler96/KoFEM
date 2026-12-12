@@ -203,9 +203,14 @@ export const INTERLOCK_CONTACTS = [
  * Case 3: the clip hangs in the bracket, a −Z force on its plate, the bracket
  * clamped at its base. Held by contact alone across its gaps, the clip turns
  * until its upright bears on the wall's front and its hook tips on the back.
- * Nothing in the load pushes the clip sideways, but on the faceted surfaces
- * of the deformed mesh the contact forces do, a little; the slots' sides,
- * contacts too, hold it there as they hold a real clip.
+ *
+ * Limitation of the case: the contact is frictionless, so nothing but the
+ * slots' sides can hold the clip along Y, and they are contacts too. The
+ * load has no Y part, but the contact surfaces of the deformed mesh are
+ * faceted, and their normals push the clip along Y by a small fraction of
+ * the load; without the slots' sides only the stabilising springs would
+ * hold that push, and the solve refuses that. A real clip has friction as
+ * well, which this case does not model.
  */
 export const interlockHanging = {
   step: datasetStep("hook-interlock"),

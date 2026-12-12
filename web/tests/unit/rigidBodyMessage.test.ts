@@ -166,10 +166,9 @@ describe("contactUnheldMessage", () => {
         bodies,
       ),
     ).toBe(
-      "Body 1 is held only by contact, which barely stops it: its load would " +
-        "make it move along Y, and the solver's stabilising springs would " +
-        "carry 0.3 % of that load (at most 0.1 % allowed). Add a support or " +
-        "connect it to another body.",
+      "Contact barely holds body 1: its load would make it move along Y, " +
+        "and the stabilising springs would carry 0.3 % of it (limit 0.1 %). " +
+        "Add a support or connect it to another body.",
     );
   });
 });

@@ -333,7 +333,7 @@ export interface AmgSolidModel {
   contacts?: ContactDefinition[];
   // Absent or null: off.
   generalContact?: GeneralContactSetting | null;
-  // Absent or false: the contacts paired once, on the undeformed geometry.
+  // Absent or false: off.
   finiteSliding?: boolean;
   // Large deformation; absent or null: the linear solve.
   largeDeformation?: LargeDeformation | null;

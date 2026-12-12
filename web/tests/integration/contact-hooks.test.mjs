@@ -83,18 +83,19 @@ const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));
 // surface are measured. The contact surfaces are flat, so the node and the
 // displaced triangles are compared in the plane across `normal`. A side can
 // be several faces in line along `normal` (both slots' sides at once), so a
-// node faces the nearest triangle over it.
+// node faces, of the triangles over it, the one nearest it along `normal`
+// before loading: the face it was meshed against, whatever its depth now.
 function depthsBehind(build, group, normal) {
   const { nodes, surfaceTriangles, surfaceFaceIds, result } = build;
   const index = new Map(nodes.map((node, i) => [node.id, i]));
+  const placed = (id) => {
+    const i = index.get(id);
+    return [nodes[i].x, nodes[i].y, nodes[i].z];
+  };
   const displaced = (id) => {
     const i = index.get(id);
     const shift = result.displacements;
-    return [
-      nodes[i].x + shift[3 * i],
-      nodes[i].y + shift[3 * i + 1],
-      nodes[i].z + shift[3 * i + 2],
-    ];
+    return placed(id).map((value, k) => value + shift[3 * i + k]);
   };
   const n = normal.findIndex((c) => Math.abs(c) > 0.5);
   const [s, t] = [0, 1, 2].filter((axis) => axis !== n);
@@ -107,12 +108,18 @@ function depthsBehind(build, group, normal) {
     const otherFaces = new Set(other.map((face) => face.cadFaceId));
     const triangles = surfaceTriangles
       .filter((_, k) => otherFaces.has(surfaceFaceIds[k]))
-      .map((triangle) => triangle.map(displaced));
+      .map((triangle) => ({
+        corners: triangle.map(displaced),
+        // The flat face's place along `normal` before loading.
+        level: placed(triangle[0])[n],
+      }));
     for (const id of nodesOf(own)) {
       if (!slaves.has(id)) continue;
       const point = displaced(id);
-      let nearest = null;
-      for (const [a, b, c] of triangles) {
+      const level = placed(id)[n];
+      let facing = null;
+      for (const { corners, level: faceLevel } of triangles) {
+        const [a, b, c] = corners;
         const det =
           (b[s] - a[s]) * (c[t] - a[t]) - (c[s] - a[s]) * (b[t] - a[t]);
         const l1 =
@@ -127,11 +134,11 @@ function depthsBehind(build, group, normal) {
         if (Math.min(l0, l1, l2) < -1e-9) continue;
         const depth =
           -toward * (point[n] - (l0 * a[n] + l1 * b[n] + l2 * c[n]));
-        if (nearest === null || Math.abs(depth) < Math.abs(nearest))
-          nearest = depth;
+        const apart = Math.abs(level - faceLevel);
+        if (facing === null || apart < facing.apart) facing = { apart, depth };
       }
-      if (nearest !== null)
-        depths.push({ node: nodes[index.get(id)], depth: nearest });
+      if (facing !== null)
+        depths.push({ node: nodes[index.get(id)], depth: facing.depth });
     }
   }
   return depths;
@@ -193,6 +200,82 @@ function expectContactsCarry(forces, applied, load, share) {
   }
 }
 
+// The angle side A turns through as it settles, in radians: the
+// least-squares rigid rotation ω of its contact nodes' displacements u about
+// their centroid, Σ (|r|² I − r rᵀ) ω = Σ r × (u − ū) with r the node's
+// offset from the centroid (`arm`) and u − ū its displacement less the mean
+// (`relative`).
+function turnOf(build, contacts) {
+  const { nodes, result } = build;
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  const ids = new Set(
+    contacts.flatMap(({ name }) => [
+      ...nodesOf(build.contactGroups.find((g) => g.name === name).facesA),
+    ]),
+  );
+  const points = [...ids].map((id) => {
+    const i = index.get(id);
+    return {
+      at: [nodes[i].x, nodes[i].y, nodes[i].z],
+      moved: [0, 1, 2].map((k) => result.displacements[3 * i + k]),
+    };
+  });
+  const mean = (pick) =>
+    [0, 1, 2].map(
+      (k) => points.reduce((sum, p) => sum + pick(p)[k], 0) / points.length,
+    );
+  const [centre, shift] = [mean((p) => p.at), mean((p) => p.moved)];
+  const matrix = [0, 1, 2].map(() => [0, 0, 0]);
+  const rhs = [0, 0, 0];
+  for (const { at, moved } of points) {
+    const arm = at.map((value, k) => value - centre[k]);
+    const relative = moved.map((value, k) => value - shift[k]);
+    const rr = arm[0] * arm[0] + arm[1] * arm[1] + arm[2] * arm[2];
+    for (let a = 0; a < 3; a++) {
+      for (let b = 0; b < 3; b++)
+        matrix[a][b] += (a === b ? rr : 0) - arm[a] * arm[b];
+      rhs[a] +=
+        arm[(a + 1) % 3] * relative[(a + 2) % 3] -
+        arm[(a + 2) % 3] * relative[(a + 1) % 3];
+    }
+  }
+  const det = (m) =>
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+    m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+    m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const whole = det(matrix);
+  const spin = [0, 1, 2].map(
+    (col) =>
+      det(
+        matrix.map((row, k) =>
+          row.map((value, c) => (c === col ? rhs[k] : value)),
+        ),
+      ) / whole,
+  );
+  return Math.hypot(...spin);
+}
+
+const length = (vector) => Math.hypot(...vector);
+
+// How the load splits between the floor, the front and back walls and any
+// further `others`. Before loading the floor's normal is Z and the walls'
+// X: the floor would carry the whole load and the walls an equal and
+// opposite couple. Side A turns by `turn` as it settles and the normals turn
+// with it, so a wall's force has at most its length times sin(turn) along
+// Z and the floor's at most its length times sin(turn) along X; the others
+// carry what they carry. Beyond that, BALANCE and the springs' `share`.
+function expectSplit([floor, front, back, ...others], load, turn, share) {
+  const tilt = Math.sin(turn);
+  const rest = others.reduce((sum, force) => sum + length(force), 0);
+  const slack = (BALANCE + share) * load + rest;
+  expect(Math.abs(floor[2] - load)).toBeLessThanOrEqual(
+    (length(front) + length(back)) * tilt + slack,
+  );
+  expect(Math.abs(front[0] + back[0])).toBeLessThanOrEqual(
+    length(floor) * tilt + slack,
+  );
+}
+
 describe("hanger hook", () => {
   let hanging = null;
   const build = () =>
@@ -214,12 +297,11 @@ describe("hanger hook", () => {
     );
     // The slot floor holds the hook up; the two walls press it in opposite
     // directions along X, the couple of the load's offset from the floor.
-    // The hook turns as it settles, so the walls' normals tilt and carry a
-    // little of the load too, and the floor a little of the couple.
-    const [floor, front, back] = forces;
-    expect(floor[2]).toBeGreaterThan(0);
+    const [, front, back] = forces;
     expect(front[0]).toBeGreaterThan(0);
     expect(back[0]).toBeLessThan(0);
+    const turn = turnOf(solved, HANGER_CONTACTS);
+    expectSplit(forces, HANGER_LOAD, turn, springShare(solved));
     // Each node counts in one contact (KOF-592), so the three are the total
     // force's own per-node sum in another order: equal to round-off.
     const [floorSum, frontSum, backSum] = HANGER_CONTACTS.map(({ name }) =>
@@ -306,11 +388,12 @@ describe("hook interlock", () => {
     // As on the hanger hook: the slot floors hold the clip up, and the
     // upright on the wall's front and the hook tips on its back press it in
     // opposite directions along X, the couple of the load's offset from the
-    // hooks.
-    const [floors, front, back] = forces;
-    expect(floors[2]).toBeGreaterThan(0);
+    // hooks; the slots' sides carry next to nothing.
+    const [, front, back] = forces;
     expect(front[0]).toBeGreaterThan(0);
     expect(back[0]).toBeLessThan(0);
+    const turn = turnOf(solved, INTERLOCK_CONTACTS);
+    expectSplit(forces, INTERLOCK_LOAD, turn, springShare(solved));
     const sums = INTERLOCK_CONTACTS.map(({ name }) =>
       contactSummaryOf(
         solved.contactGroups.findIndex((g) => g.name === name),

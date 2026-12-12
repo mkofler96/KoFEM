@@ -631,17 +631,17 @@ export const refusalMessages = defineMessages({
   },
   contactBarelyHolds: {
     en: (body: number, motion: string, share: string, limit: string) =>
-      `Body ${body} is held only by contact, which barely stops it: its load would make it ${motion}, and the solver's stabilising springs would carry ${share} % of that load (at most ${limit} % allowed).`,
+      `Contact barely holds body ${body}: its load would make it ${motion}, and the stabilising springs would carry ${share} % of it (limit ${limit} %).`,
     de: (body: number, motion: string, share: string, limit: string) =>
-      `Körper ${body} wird nur durch Kontakt gehalten, und der hält ihn kaum: Seine Last würde ihn ${motion}, und die stabilisierenden Federn des Lösers müssten ${share} % dieser Last tragen (erlaubt sind höchstens ${limit} %).`,
+      `Der Kontakt hält Körper ${body} kaum: Seine Last würde ihn ${motion}, und die stabilisierenden Federn müssten ${share} % davon tragen (Grenze ${limit} %).`,
     fr: (body: number, motion: string, share: string, limit: string) =>
-      `Le corps ${body} n'est tenu que par le contact, qui le retient à peine : sa charge le ferait ${motion}, et les ressorts de stabilisation du solveur en porteraient ${share} % (au plus ${limit} % admis).`,
+      `Le contact retient à peine le corps ${body} : sa charge le ferait ${motion}, et les ressorts de stabilisation en porteraient ${share} % (limite ${limit} %).`,
     it: (body: number, motion: string, share: string, limit: string) =>
-      `Il corpo ${body} è tenuto solo dal contatto, che lo trattiene a malapena: il suo carico lo farebbe ${motion}, e le molle di stabilizzazione del solutore ne porterebbero il ${share} % (al massimo il ${limit} % ammesso).`,
+      `Il contatto trattiene a malapena il corpo ${body}: il suo carico lo farebbe ${motion}, e le molle di stabilizzazione ne porterebbero il ${share} % (limite ${limit} %).`,
     es: (body: number, motion: string, share: string, limit: string) =>
-      `El cuerpo ${body} solo está sujeto por el contacto, que apenas lo retiene: su carga lo haría ${motion}, y los resortes de estabilización del solver soportarían el ${share} % de esa carga (se admite como máximo el ${limit} %).`,
+      `El contacto apenas retiene el cuerpo ${body}: su carga lo haría ${motion}, y los resortes de estabilización soportarían el ${share} % (límite ${limit} %).`,
     pt: (body: number, motion: string, share: string, limit: string) =>
-      `O corpo ${body} só é segurado pelo contato, que mal consegue retê-lo: a carga o faria ${motion}, e as molas de estabilização do solver suportariam ${share} % dessa carga (no máximo ${limit} % permitido).`,
+      `O contato mal retém o corpo ${body}: a carga o faria ${motion}, e as molas de estabilização suportariam ${share} % dela (limite ${limit} %).`,
   },
   holdOneBody: {
     en: "Add a support or connect it to another body.",

@@ -78,8 +78,6 @@ export interface SolveRun {
   elementOrder: number;
   // The large deformation solved, or null for the linear solve.
   largeDeformation: LargeDeformation | null;
-  // Whether a linear contact solve paired the contacts anew on the displaced
-  // surfaces (KOF-597).
   finiteSliding: boolean;
   warnings: string[];
   materials: Material[];
@@ -144,7 +142,7 @@ export interface ResultsSlice {
   generalContact: boolean;
   contactLimit: number | null;
   // Finite sliding (KOF-597): a linear contact solve pairs the contacts anew
-  // on the displaced surfaces instead of once on the undeformed geometry.
+  // on the displaced surfaces instead of once before loading.
   finiteSliding: boolean;
   // Colorbar limits for the displayed field, or null for the field's own
   // min/max. A single stress concentration otherwise takes the whole colour
