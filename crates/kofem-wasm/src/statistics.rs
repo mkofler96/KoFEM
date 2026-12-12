@@ -386,9 +386,7 @@ pub fn field_peak(
     .map_err(|error| to_js(&error))
 }
 
-/// The plotted field at each element's nodes, and the nodes where patch
-/// recovery could not fit and the mean stands in (`kofem_fem::NodalField`,
-/// KOF-609).
+/// `kofem_fem::NodalField` for the browser.
 #[wasm_bindgen]
 pub struct PlottedNodalField {
     field: NodalField,
@@ -402,7 +400,6 @@ impl PlottedNodalField {
         self.field.values.clone()
     }
 
-    /// The point indices, ascending, as in `kofem_fem::NodalField::averaged_nodes`.
     #[wasm_bindgen(getter, js_name = averagedNodes)]
     #[must_use]
     pub fn averaged_nodes(&self) -> Vec<u32> {

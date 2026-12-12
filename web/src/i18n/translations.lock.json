@@ -8696,12 +8696,20 @@
     "pt": "71a147305db2"
   },
   "results.ts:resultsMessages.recoveryAveraged": {
-    "en": "024b17b9cca4",
-    "de": "8c54ed7d923f",
-    "fr": "156f00e905e0",
-    "it": "a05ef6bc4931",
-    "es": "9d493495c2f6",
-    "pt": "ed6a28b2cf98"
+    "en": "7923aab3f7f9",
+    "de": "fc1093ab432f",
+    "fr": "d57db31c71b6",
+    "it": "9b5ec960385e",
+    "es": "42559deecc38",
+    "pt": "076d8f7f9a43"
+  },
+  "results.ts:resultsMessages.recoveryAveragedWhy": {
+    "en": "546210a062f0",
+    "de": "a047c1f3f749",
+    "fr": "1d41787b8ccb",
+    "it": "7b6cae325e93",
+    "es": "4d1cc26c3ea1",
+    "pt": "c0a8836df859"
   },
   "results.ts:resultsMessages.refinementHint": {
     "en": "b4a70e1c75eb",

@@ -65,9 +65,7 @@ function solvedProperties(
 // `nodeValues`, which then covers a node no element uses, such as a
 // coupling's reference point. A stress field is given per element:
 // `nodeValues` is null, and the elements at a node may differ there.
-// `averagedNodes` holds the indices into the nodes, ascending, where patch
-// recovery could not fit and the mean stands in (KOF-609); it is empty for a
-// node field and wherever the mean or no averaging was chosen.
+// `averagedNodes` indexes `nodes` (kofem_fem::NodalField::averaged_nodes).
 export interface PlottedField {
   elementValues: Float64Array;
   offsets: Uint32Array;

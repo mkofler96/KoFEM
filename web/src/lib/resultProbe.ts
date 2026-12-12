@@ -242,14 +242,12 @@ export interface ExtremeReading {
   at: Vec3;
   displacement: Vec3;
   value: number;
-  // Whether the mean stands in for patch recovery at the node (KOF-609).
   averaged: boolean;
 }
 
 export interface FieldExtremes {
   min: ExtremeReading;
   max: ExtremeReading;
-  // How many nodes the mean stands in at for patch recovery (KOF-609).
   averagedNodes: number;
 }
 

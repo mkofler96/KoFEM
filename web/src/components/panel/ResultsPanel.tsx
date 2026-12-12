@@ -38,6 +38,8 @@ import { formatSafetyFactor, SAFETY_PERCENTILE } from "../../lib/safetyFactor";
 import { beamMessages } from "../../i18n/messages/beams";
 import { DeformScaleControl } from "./DeformScaleControl";
 import { StressAveragingSection } from "./StressAveragingSection";
+import { recoveryNote } from "../../lib/resultAveraging";
+import { NODAL_RESULTS_THEORY_HREF } from "../../lib/siteLinks";
 import { SectionControls } from "./SectionControls";
 import { RefinementResult } from "./RefinementStudy";
 import { TopOptResult } from "./TopOptResult";
@@ -379,16 +381,17 @@ function MinMaxSection({ field }: { field: ResultType }) {
           data-max-averaged={extremes.max.averaged}
           role="note"
         >
-          {text.recoveryAveraged(
-            extremes.averagedNodes,
-            extremes.min.averaged && extremes.max.averaged
-              ? "both"
-              : extremes.max.averaged
-                ? "max"
-                : extremes.min.averaged
-                  ? "min"
-                  : null,
-          )}
+          {recoveryNote(extremes.averagedNodes, {
+            min: extremes.min.averaged,
+            max: extremes.max.averaged,
+          })}{" "}
+          <a
+            href={`${NODAL_RESULTS_THEORY_HREF}#no-fit`}
+            target="_blank"
+            rel="noopener"
+          >
+            {text.recoveryAveragedWhy}
+          </a>
         </p>
       )}
       <PercentileRows percentiles={percentiles} symbol={symbol} unit={unit} />

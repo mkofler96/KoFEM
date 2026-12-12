@@ -40,6 +40,7 @@ import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { materialsMessages } from "../../i18n/messages/materials";
 import type { MaterialLaw } from "../materialLaw";
+import { recoveryNote } from "../resultAveraging";
 import { resultsMessages } from "../../i18n/messages/results";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { beamMessages } from "../../i18n/messages/beams";
@@ -252,10 +253,10 @@ function keyResults(doc: ReportDocument): string {
   const averaged =
     recovery.averagedNodes > 0
       ? `<p class="note" data-testid="report-recovery-averaged">${escapeHtml(
-          results.recoveryAveraged(
-            recovery.averagedNodes,
-            recovery.maxAveraged ? "max" : null,
-          ),
+          recoveryNote(recovery.averagedNodes, {
+            min: false,
+            max: recovery.maxAveraged,
+          }),
         )}</p>`
       : "";
   return block(

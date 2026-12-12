@@ -2,20 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Where patch recovery cannot fit, the mean stands in, and the Results panel
-// says so (KOF-609): how many nodes, and whether the max or min is one of
-// them. A tetrahedral column, clamped at one end and bent at the other, whose
-// two tetrahedra at a clamped corner are a body of their own: averaged within
+// says so (KOF-609). A tetrahedral column, clamped at one end and bent at the
+// other, in which two tetrahedra are a body of their own: averaged within
 // each body, that body's two constant stresses are too few samples for any
-// fit, so its five nodes take the mean.
+// fit, so its nodes take the mean.
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { openTree } from "./fixtures/tree";
 
 // A 20 × 10 × 10 mm column along x of 5 mm cubes, each split into six
-// tetrahedra around its diagonal. The first two tetrahedra of the cube at the
-// origin share a face and are body 2; the rest are body 1.
-function twoBodyColumn() {
+// tetrahedra around its diagonal. The tetrahedra at `small` (indices in
+// element order) are body 2; the rest are body 1.
+function twoBodyColumn(small: readonly number[]) {
   const [nx, ny, nz, h] = [4, 2, 2, 5];
   const id = (i: number, j: number, k: number) =>
     1 + i + (nx + 1) * (j + (ny + 1) * k);
@@ -52,14 +51,12 @@ function twoBodyColumn() {
             id: elements.length + 1,
             type: "CTETRA",
             nodeIds,
-            propertyId: elements.length < 2 ? 2 : 1,
+            propertyId: small.includes(elements.length) ? 2 : 1,
           });
         }
   const onPlane = (x: number) =>
     nodes.filter((node) => node.x === x).map((node) => node.id);
-  const smallBody = [
-    ...new Set(elements.slice(0, 2).flatMap((element) => element.nodeIds)),
-  ];
+  const smallBody = [...new Set(small.flatMap((e) => elements[e].nodeIds))];
   return {
     nodes,
     elements,
@@ -69,8 +66,11 @@ function twoBodyColumn() {
   };
 }
 
-async function solveBentColumn(page: Page): Promise<number[]> {
-  const model = twoBodyColumn();
+async function solveBentColumn(
+  page: Page,
+  small: readonly number[],
+): Promise<number[]> {
+  const model = twoBodyColumn(small);
   await page.goto("/app/");
   await page.waitForFunction(() =>
     Boolean((window as unknown as { __kofemStore?: unknown }).__kofemStore),
@@ -153,35 +153,50 @@ async function solveBentColumn(page: Page): Promise<number[]> {
   return model.smallBody;
 }
 
-test("patch recovery says how many nodes the mean stands in at, and whether the max is one @pipeline", async ({
-  page,
-}) => {
-  const smallBody = await solveBentColumn(page);
-  await page.getByTestId("plot-field").selectOption("Von Mises stress");
-  const note = page.getByTestId("recovery-averaged");
+// Two tetrahedra of the first cube, at the clamped corner (0, 0, 0), sharing
+// the face (0,0,0)-(5,0,0)-(5,5,5).
+const AT_CORNER = [0, 1];
+// Two tetrahedra of the cube above it, also on the clamped face, sharing the
+// edge (0,0,5)-(5,5,10): six nodes, and within bodies the plotted min and
+// max both land on them.
+const AT_PEAK = [6, 11];
 
-  // Averaged across bodies, every node's patch reaches a unique fit.
+async function averagedWithinBodies(page: Page, small: readonly number[]) {
+  const smallBody = await solveBentColumn(page, small);
+  await page.getByTestId("plot-field").selectOption("Von Mises stress");
   await page.getByTestId("nodal-averaging").selectOption("patch");
   await expect(page.getByTestId("probe-value-max")).toBeVisible();
-  await expect(note).toHaveCount(0);
-
-  // Within each body, the small body has two samples: its five nodes are
-  // averaged.
+  // Averaged across bodies, every node's patch reaches a unique fit.
+  await expect(page.getByTestId("recovery-averaged")).toHaveCount(0);
   await page.getByTestId("averaging-across-bodies").uncheck();
+  return smallBody;
+}
+
+test("patch recovery says how many nodes the mean stands in at @pipeline", async ({
+  page,
+}) => {
+  const smallBody = await averagedWithinBodies(page, AT_CORNER);
+  const note = page.getByTestId("recovery-averaged");
   await expect(note).toHaveAttribute("data-count", String(smallBody.length));
-  await expect(note).toContainText(
-    `Patch recovery: ${smallBody.length} nodes averaged, too few elements around to fit.`,
+  await expect(note).toHaveAttribute("data-max-averaged", "false");
+  await expect(note).toHaveText("5 nodes averaged (no patch fit) Why");
+  await expect(note.getByRole("link", { name: "Why" })).toHaveAttribute(
+    "href",
+    "/theory/results/nodal-and-element-results/#no-fit",
   );
-  // The note says the max is averaged exactly when the max probe sits on
-  // the small body.
-  const maxNode = Number(
-    await page.getByTestId("peak-location").getAttribute("data-node-id"),
-  );
-  const maxAveraged = smallBody.includes(maxNode);
-  await expect(note).toHaveAttribute("data-max-averaged", String(maxAveraged));
-  if (maxAveraged) await expect(note).toContainText("max");
 
   // The mean is a choice, not a stand-in: no note.
   await page.getByTestId("nodal-averaging").selectOption("mean");
   await expect(note).toHaveCount(0);
+});
+
+test("patch recovery says when the min and max are among the averaged nodes @pipeline", async ({
+  page,
+}) => {
+  await averagedWithinBodies(page, AT_PEAK);
+  const note = page.getByTestId("recovery-averaged");
+  await expect(note).toHaveAttribute("data-max-averaged", "true");
+  await expect(note).toHaveText(
+    "6 nodes averaged (no patch fit) · incl. Min and Max Why",
+  );
 });

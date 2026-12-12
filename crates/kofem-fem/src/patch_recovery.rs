@@ -48,9 +48,7 @@
 //! - A node where groups meet (a fold, a shell standing on a solid) weighs
 //!   their values by the volume of their elements at the node, and a group
 //!   too small for any unique fit gives the volume-weighted mean of its
-//!   elements' values at the node. The recovered field names such a node
-//!   ([`NodalField::averaged_nodes`], KOF-609), so the plot, its peak and the
-//!   report say where the mean stands in for patch recovery.
+//!   elements' values at the node ([`NodalField::averaged_nodes`]).
 //! - A node no element uses (a coupling's reference point) has no value:
 //!   NaN (KOF-565). NaN rides in the same `f64` array across the WASM
 //!   boundary, and it fails every comparison and poisons every sum, so a fold
@@ -71,15 +69,16 @@ use crate::mesh::{cross, dot, sub};
 use crate::plane::element::RULE as TRIANGLE_RULE;
 use crate::shell::normals::FEATURE_ANGLE_DEG;
 
-/// A field at the nodes, or at each element's nodes, as patch recovery gave
-/// it.
+/// A field at the nodes, or at each element's nodes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NodalField {
     pub values: Vec<f64>,
     /// The nodes, ascending, where patch recovery applied to a group of
     /// elements but no patch about the node gave a unique fit, so the
-    /// group's volume-weighted mean stands in (KOF-609). A group averaged by
-    /// choice ([`NodalAveraging::Mean`], a solid under
+    /// group's volume-weighted mean stands in (KOF-609). The plot, its min
+    /// and max and the report name them, so a user who chose patch recovery
+    /// is told where it was not used. A group averaged by choice
+    /// ([`NodalAveraging::Mean`], a solid under
     /// [`NodalAveraging::ByElementType`]) or a node the threshold leaves
     /// unaveraged is not listed.
     pub averaged_nodes: Vec<u32>,
@@ -424,8 +423,6 @@ fn settle(
     }
 }
 
-/// A node's value and whether the mean stood in for patch recovery in any of
-/// its groups ([`NodalField::averaged_nodes`]).
 #[derive(Debug, Clone, Copy)]
 struct Recovered {
     value: f64,
@@ -1044,7 +1041,7 @@ impl<'a> Model<'a> {
     /// its elements' volume: `fit` over a patch about the node (its origin,
     /// the group's fitting axes, the patch's elements) where `method`
     /// patches the group's kind and some patch gives a unique fit, `mean` of
-    /// the group otherwise, flagged as averaged where it stands in for a fit.
+    /// the group otherwise.
     fn recovered(
         &self,
         node: u32,

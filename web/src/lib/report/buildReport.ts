@@ -49,8 +49,6 @@ export interface ReportStats {
   p99VonMises: number;
 }
 
-// Where the mean stands in for patch recovery in the von Mises stress the
-// numbers are read from (KOF-609): how many nodes, and whether the max is one.
 export interface ReportRecovery {
   averagedNodes: number;
   maxAveraged: boolean;

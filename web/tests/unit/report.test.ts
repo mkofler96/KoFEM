@@ -349,10 +349,10 @@ describe("the report's bodies", () => {
         }),
       );
     expect(report({ averagedNodes: 3, maxAveraged: true })).toContain(
-      'data-testid="report-recovery-averaged">Patch recovery: 3 nodes averaged, too few elements around to fit. The max is one of them.',
+      'data-testid="report-recovery-averaged">3 nodes averaged (no patch fit) · incl. Max</p>',
     );
     expect(report({ averagedNodes: 1, maxAveraged: false })).toContain(
-      'data-testid="report-recovery-averaged">Patch recovery: 1 node averaged, too few elements around to fit.</p>',
+      'data-testid="report-recovery-averaged">1 node averaged (no patch fit)</p>',
     );
     expect(report({ averagedNodes: 0, maxAveraged: false })).not.toContain(
       "report-recovery-averaged",
