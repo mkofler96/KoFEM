@@ -177,6 +177,7 @@ export function ModelTree() {
     (s) => s.setRegionMaxElementSize,
   );
   const setTemperature = useModelStore((s) => s.setTemperature);
+  const setGeneralContact = useModelStore((s) => s.setGeneralContact);
   const deleteStudy = useModelStore((s) => s.deleteStudy);
   const deleteResultPlot = useModelStore((s) => s.deleteResultPlot);
   const setPlotSection = useModelStore((s) => s.setPlotSection);
@@ -209,6 +210,7 @@ export function ModelTree() {
       load: deleteLoadGroup,
       tie: deleteTieGroup,
       contact: deleteContactGroup,
+      generalContact: () => setGeneralContact(null),
       coupling: deleteCouplingGroup,
       temperature: () => setTemperature(null),
       interface: removeInterface,

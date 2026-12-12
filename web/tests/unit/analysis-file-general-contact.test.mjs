@@ -31,8 +31,7 @@ beforeAll(() => {
 function withMeta(change) {
   const saved = serializeAnalysis({
     ...analysis,
-    generalContact: true,
-    contactLimit: 0.3,
+    generalContact: { limit: 0.3, finiteSliding: false },
   });
   const match = saved.match(/(Name="KoFEM"[^>]*>)([\s\S]*?)(<\/DataArray>)/);
   const bytes = Buffer.from(match[2].trim(), "base64");
@@ -48,36 +47,48 @@ function withMeta(change) {
 }
 
 test("a file without general contact loads with it off and saves unchanged", () => {
-  expect(analysis.generalContact).toBe(false);
-  expect(analysis.contactLimit).toBeNull();
+  expect(analysis.generalContact).toBeNull();
   expect(serializeAnalysis(analysis)).toBe(text);
 });
 
-test("general contact and its limit round-trip", () => {
-  for (const contactLimit of [0.3, null]) {
-    const saved = serializeAnalysis({
-      ...analysis,
-      generalContact: true,
-      contactLimit,
-    });
-    const loaded = parseAnalysisFile(saved);
-    expect(loaded.generalContact).toBe(true);
-    expect(loaded.contactLimit).toBe(contactLimit);
-    expect(serializeAnalysis(loaded)).toBe(saved);
-  }
+test("general contact, its limit and its sliding round-trip", () => {
+  for (const limit of [0.3, null])
+    for (const finiteSliding of [false, true]) {
+      const saved = serializeAnalysis({
+        ...analysis,
+        generalContact: { limit, finiteSliding },
+      });
+      const loaded = parseAnalysisFile(saved);
+      expect(loaded.generalContact).toEqual({ limit, finiteSliding });
+      expect(serializeAnalysis(loaded)).toBe(saved);
+    }
+});
+
+// Files written before sliding was set per contact (KOF-613) hold general
+// contact as its limit alone, and were solved with small sliding.
+test("general contact without a sliding loads with small sliding", () => {
+  const loaded = parseAnalysisFile(
+    withMeta((meta) => {
+      meta.generalContact = { limit: 0.3 };
+    }),
+  );
+  expect(loaded.generalContact).toEqual({ limit: 0.3, finiteSliding: false });
 });
 
 test("general contact turned off is not written", () => {
-  const saved = serializeAnalysis({
-    ...analysis,
-    generalContact: false,
-    contactLimit: 0.3,
-  });
-  expect(saved).toBe(text);
+  expect(serializeAnalysis({ ...analysis, generalContact: null })).toBe(text);
 });
 
 test("general contact of the wrong shape is refused", () => {
-  for (const wrong of [true, {}, { limit: 0 }, { limit: -1 }, { limit: "0.3" }])
+  for (const wrong of [
+    true,
+    {},
+    { limit: 0 },
+    { limit: -1 },
+    { limit: "0.3" },
+    { limit: null, sliding: "small" },
+    { limit: null, sliding: true },
+  ])
     expect(() =>
       parseAnalysisFile(
         withMeta((meta) => {

@@ -23,7 +23,7 @@ import {
   solverChoice,
 } from "../lib/solve/amg";
 import type { ReactionSummary } from "../lib/solve/reactions";
-import { generalContactSetting, type ContactResult } from "../lib/contact";
+import type { ContactResult } from "../lib/contact";
 import { routeOrRefusal } from "../lib/solve/route";
 import {
   thinWallRemedies,
@@ -90,16 +90,7 @@ export function useSolver() {
     largeDeformation,
     loadIncrements,
   );
-  const generalContact = useModelStore((s) => s.generalContact);
-  const setGeneralContact = useModelStore((s) => s.setGeneralContact);
-  const contactLimit = useModelStore((s) => s.contactLimit);
-  const setContactLimit = useModelStore((s) => s.setContactLimit);
-  const finiteSliding = useModelStore((s) => s.finiteSliding);
-  const setFiniteSliding = useModelStore((s) => s.setFiniteSliding);
-  const generalContactRun = useMemo(
-    () => generalContactSetting(generalContact, contactLimit),
-    [generalContact, contactLimit],
-  );
+  const generalContactRun = useModelStore((s) => s.generalContact);
   // Surface mesh + CAD face ids drive auto-shell idealisation of thin bodies
   // in the worker's coupled solve.
   const surfaceTriangles = useModelStore((s) => s.surfaceTriangles);
@@ -368,7 +359,6 @@ export function useSolver() {
             preconditioner: choice.selected.method,
             elementOrder,
             largeDeformation: largeDeformationRun,
-            finiteSliding,
             warnings: [
               ...thinWallNotes,
               ...incompressible.map(incompressibleMessage),
@@ -401,9 +391,7 @@ export function useSolver() {
         surfaceFaceIds,
         largeDeformation,
         loadIncrements,
-        generalContact,
-        contactLimit,
-        finiteSliding,
+        generalContact: generalContactRun,
         bcGroups,
         loadGroups,
         planeMesh,
@@ -536,15 +524,6 @@ export function useSolver() {
     setLargeDeformation,
     loadIncrements,
     setLoadIncrements,
-    generalContact,
-    setGeneralContact,
-    contactLimit,
-    setContactLimit,
-    // Large deformation always pairs on the deformed surfaces.
-    slidingApplies:
-      !largeDeformation && (contactGroups.length > 0 || generalContact),
-    finiteSliding,
-    setFiniteSliding,
     solverNote,
     logs,
   };

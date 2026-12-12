@@ -13,16 +13,18 @@
 //! ```
 //!
 //! the weighted gap g̃ⱼ over Dⱼⱼ, positive where the surfaces are apart. How
-//! far the surfaces may slide along each other is a choice ([`Sliding`]).
-//! Under small sliding, the default, the integrals are taken once on the
-//! undeformed geometry: each node is held against the points of the other
-//! surface it faced at the start, carried along with their displacement, so
-//! a node that slides a distance s along a surface turning by θ ends up
-//! about s·θ inside it. Under finite sliding they are taken anew on the
-//! surfaces each correction displaced ([`ContactInterface::deformed`]), once
-//! that correction has left the set as it was solved with and nothing but
-//! contact and supports balances it, and kept where they move a gap: each
-//! node is then held against the points it faces at the solution. The normal
+//! far the surfaces may slide along each other is a choice made per contact
+//! ([`Sliding`], [`ContactCg::with_sliding`]); the pairs general contact
+//! finds share one ([`ContactCg::with_found_sliding`]). Under small sliding,
+//! the default, the integrals are taken once on the undeformed geometry:
+//! each node is held against the points of the other surface it faced at
+//! the start, carried along with their displacement, so a node that slides
+//! a distance s along a surface turning by θ ends up about s·θ inside it.
+//! Under finite sliding they are taken anew on the surfaces each correction
+//! displaced ([`ContactInterface::deformed`]), once that correction has
+//! left the set as it was solved with and nothing but contact and supports
+//! balances it, and kept where they move a gap: each node is then held
+//! against the points it faces at the solution. The normal
 //! and the area Dⱼⱼ stay the undeformed ones, the area times the share of
 //! the node's displaced support the other surface covers, so contact never
 //! pushes a body along its own surface and equal pressures stay equal. A
@@ -545,6 +547,12 @@ impl ContactInterface {
         Self::with_found(mesh, pairs, pairs.len())
     }
 
+    /// The number of contact pairs.
+    #[must_use]
+    pub fn pair_count(&self) -> usize {
+        self.pairs.len()
+    }
+
     /// [`ContactInterface::new`] where the pairs from `first_found` on were
     /// found by general contact: there may be none, and one whose surfaces
     /// face nothing carries no node.
@@ -587,10 +595,19 @@ impl ContactInterface {
     /// they do in the gaps. A picked pair may face nothing here: its surfaces
     /// faced each other at the start and have slid apart.
     ///
+    /// Only the pairs `finite` names are taken on the displaced surfaces;
+    /// the others keep the integrals of their undeformed surfaces, as small
+    /// sliding takes them.
+    ///
     /// # Errors
     /// [`FemError::Contact`] for a degenerate displaced face, or a
     /// displacement field of another length than the mesh's.
-    pub(crate) fn deformed(&self, mesh: &TetMesh, displacements: &[f64]) -> Result<Self, FemError> {
+    pub(crate) fn deformed(
+        &self,
+        mesh: &TetMesh,
+        displacements: &[f64],
+        finite: impl Fn(usize) -> bool,
+    ) -> Result<Self, FemError> {
         if displacements.len() != 3 * mesh.node_count() {
             return Err(contact_error(format!(
                 "{} displacements for {} nodes (internal error)",
@@ -642,9 +659,16 @@ impl ContactInterface {
         let pairs: Vec<ContactPair> = self
             .source
             .iter()
-            .map(|pair| ContactPair {
-                slave: pair.slave.iter().map(deform).collect(),
-                master: pair.master.iter().map(deform).collect(),
+            .enumerate()
+            .map(|(index, pair)| {
+                if finite(index) {
+                    ContactPair {
+                        slave: pair.slave.iter().map(deform).collect(),
+                        master: pair.master.iter().map(deform).collect(),
+                    }
+                } else {
+                    pair.clone()
+                }
             })
             .collect();
         let mut interface = Self::integrals(mesh, &pairs, self.first_found, 0)?;
@@ -654,6 +678,7 @@ impl ContactInterface {
             .zip(&self.undeformed)
             .zip(&pairs)
             .enumerate()
+            .filter(|(index, _)| finite(*index))
         {
             let fail = |reason: String| contact_error(format!("contact pair {index}: {reason}"));
             for ((way, undeformed), faces) in ways
@@ -999,7 +1024,10 @@ pub struct ContactCg {
     growth: Option<Growth>,
     /// For general contact, what it needs to add contact after a solve.
     general: Option<General>,
-    sliding: Sliding,
+    /// How each picked contact slides, in the order of the pairs.
+    sliding: Vec<Sliding>,
+    /// How the pairs general contact finds slide.
+    found_sliding: Sliding,
     /// Whether the last settle took the pairing anew: the gaps it moved are
     /// the same set's on surfaces that moved, not a change of the set.
     followed: bool,
@@ -1200,6 +1228,7 @@ impl ContactCg {
         cg: CgSettings,
         preconditioner: PreconditionerChoice,
     ) -> Self {
+        let picked = interface.first_found;
         Self {
             mesh: mesh.clone(),
             interface,
@@ -1211,17 +1240,58 @@ impl ContactCg {
             corrections: 0,
             growth: None,
             general: None,
-            sliding: Sliding::Small,
+            sliding: vec![Sliding::Small; picked],
+            found_sliding: Sliding::Small,
             followed: false,
             applied: 1.0,
         }
     }
 
-    /// The solve with `sliding` (small sliding unless set).
-    #[must_use]
-    pub fn with_sliding(mut self, sliding: Sliding) -> Self {
-        self.sliding = sliding;
-        self
+    /// The solve with each picked contact sliding as `sliding` says, one
+    /// per contact in the order they were given (small sliding unless set).
+    ///
+    /// # Errors
+    /// [`FemError::Contact`] for another count than the picked contacts'.
+    pub fn with_sliding(mut self, sliding: &[Sliding]) -> Result<Self, FemError> {
+        if sliding.len() != self.sliding.len() {
+            return Err(contact_error(format!(
+                "{} sliding settings for {} picked contacts",
+                sliding.len(),
+                self.sliding.len()
+            )));
+        }
+        self.sliding = sliding.to_vec();
+        Ok(self)
+    }
+
+    /// The solve with the pairs general contact finds sliding as `sliding`
+    /// says (small sliding unless set).
+    ///
+    /// # Errors
+    /// [`FemError::Contact`] for a solve without general contact.
+    pub fn with_found_sliding(mut self, sliding: Sliding) -> Result<Self, FemError> {
+        if self.general.is_none() {
+            return Err(contact_error(
+                "a sliding setting for general contact in a solve without it".into(),
+            ));
+        }
+        self.found_sliding = sliding;
+        Ok(self)
+    }
+
+    /// Whether pair `pair` slides finitely: a picked contact as set, a pair
+    /// general contact found as general contact is set.
+    fn finite(&self, pair: usize) -> bool {
+        self.sliding
+            .get(pair)
+            .map_or(self.found_sliding, |&sliding| sliding)
+            == Sliding::Finite
+    }
+
+    /// Whether any contact slides finitely.
+    fn slides_finitely(&self) -> bool {
+        self.sliding.contains(&Sliding::Finite)
+            || (self.general.is_some() && self.found_sliding == Sliding::Finite)
     }
 
     /// General contact (see [`crate::general_contact`]): contact between and
@@ -1664,7 +1734,9 @@ impl ContactCg {
     /// Take the mortar integrals anew on the surfaces displaced by
     /// `displacements` (see the module notes).
     fn retake(&mut self, displacements: &[f64]) -> Result<(), FemError> {
-        let interface = self.interface.deformed(&self.mesh, displacements)?;
+        let interface = self
+            .interface
+            .deformed(&self.mesh, displacements, |pair| self.finite(pair))?;
         self.interface = match &self.general {
             Some(general) => general.restrict(interface, self.mesh.node_coordinates()),
             None => interface,
@@ -1682,7 +1754,9 @@ impl ContactCg {
         displacements: &[f64],
         supports: &Dirichlet,
     ) -> Result<bool, FemError> {
-        let mut retaken = self.interface.deformed(&self.mesh, displacements)?;
+        let mut retaken = self
+            .interface
+            .deformed(&self.mesh, displacements, |pair| self.finite(pair))?;
         if let Some(general) = &self.general {
             retaken = general.restrict(retaken, self.mesh.node_coordinates());
         }
@@ -2276,7 +2350,7 @@ impl ContactCg {
         springs_out: bool,
     ) -> Result<Settled, FemError> {
         if converged && (self.grow(displacements)? || self.extend_general(displacements)?) {
-            if self.sliding == Sliding::Finite {
+            if self.slides_finitely() {
                 self.retake(displacements)?;
             }
             self.renew_setup(displacements, supports)?;
@@ -2288,10 +2362,7 @@ impl ContactCg {
         // Not while the springs are in the balance: a body nothing holds
         // may have run far along them, and is refused once they have left
         // it.
-        if springs_out
-            && self.sliding == Sliding::Finite
-            && self.follow_sliding(displacements, supports)?
-        {
+        if springs_out && self.slides_finitely() && self.follow_sliding(displacements, supports)? {
             self.followed = true;
             return Ok(Settled {
                 pending: true,

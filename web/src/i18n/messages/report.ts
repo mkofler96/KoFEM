@@ -577,6 +577,34 @@ export const reportMessages = defineMessages({
     es: "Deslizamiento en el contacto",
     pt: "Deslizamento no contato",
   },
+  generalContactSmall: {
+    en: (distance: string) =>
+      `Contact between all bodies: search distance ${distance}, small sliding`,
+    de: (distance: string) =>
+      `Kontakt zwischen allen Körpern: Suchabstand ${distance}, kleines Gleiten`,
+    fr: (distance: string) =>
+      `Contact entre tous les corps : distance de recherche ${distance}, petit glissement`,
+    it: (distance: string) =>
+      `Contatto tra tutti i corpi: distanza di ricerca ${distance}, scorrimento piccolo`,
+    es: (distance: string) =>
+      `Contacto entre todos los cuerpos: distancia de búsqueda ${distance}, deslizamiento pequeño`,
+    pt: (distance: string) =>
+      `Contato entre todos os corpos: distância de busca ${distance}, deslizamento pequeno`,
+  },
+  generalContactFinite: {
+    en: (distance: string) =>
+      `Contact between all bodies: search distance ${distance}, finite sliding`,
+    de: (distance: string) =>
+      `Kontakt zwischen allen Körpern: Suchabstand ${distance}, endliches Gleiten`,
+    fr: (distance: string) =>
+      `Contact entre tous les corps : distance de recherche ${distance}, glissement fini`,
+    it: (distance: string) =>
+      `Contatto tra tutti i corpi: distanza di ricerca ${distance}, scorrimento finito`,
+    es: (distance: string) =>
+      `Contacto entre todos los cuerpos: distancia de búsqueda ${distance}, deslizamiento finito`,
+    pt: (distance: string) =>
+      `Contato entre todos os corpos: distância de busca ${distance}, deslizamento finito`,
+  },
   smallSliding: {
     en: "Small sliding",
     de: "Kleines Gleiten",

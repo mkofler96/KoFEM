@@ -36,6 +36,7 @@ const contact = (id, facesA, facesB) => ({
   name: `Contact${id}`,
   facesA,
   facesB,
+  finiteSliding: false,
 });
 
 describe("a contact on a new mesh", () => {

@@ -14,6 +14,7 @@ import { formatSafetyFactor } from "../safetyFactor";
 import type {
   BodyRow,
   ConnectionRow,
+  ReportSliding,
   ReportContact,
   ReportDocument,
   ReportRefinement,
@@ -569,10 +570,26 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
       ? ""
       : numbering.table(escapeHtml(text.contacts)) +
         table(
-          [text.contact, ...connectionHeads],
-          doc.contacts.map((c) => connection(c, "contact-def", [])),
+          [text.contact, ...connectionHeads, text.contactSliding],
+          doc.contacts.map((c) =>
+            connection(c, "contact-def", [
+              `<span data-testid="report-contact-sliding-${c.id}" data-sliding="${c.sliding}">${escapeHtml(slidingLabel(c.sliding))}</span>`,
+            ]),
+          ),
           [3],
         );
+  const general =
+    doc.generalContact === null
+      ? ""
+      : `<p data-testid="report-general-contact" data-sliding="${doc.generalContact.sliding}">${escapeHtml(
+          (doc.generalContact.sliding === "finite"
+            ? text.generalContactFinite
+            : text.generalContactSmall)(
+            doc.generalContact.limit === null
+              ? boundary.contactLimitAuto
+              : `${doc.generalContact.limit.toLocaleString(intlTag(), { maximumSignificantDigits: 4 })} mm`,
+          ),
+        )}</p>`;
   const temperature =
     doc.temperature === null ? "" : `<p>${escapeHtml(doc.temperature)}</p>`;
   const total =
@@ -582,7 +599,7 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
           `(${doc.appliedTotal.map((c) => sig4(c)).join(",~")})~\\u{N}`,
         )}</p>`;
   return block(
-    `${heading(text.boundaryConditions)}${supports}${loads}${ties}${contacts}${temperature}${total}`,
+    `${heading(text.boundaryConditions)}${supports}${loads}${ties}${contacts}${general}${temperature}${total}`,
   );
 }
 
@@ -604,20 +621,9 @@ function pathLabel(path: SolveRun["path"], contact: boolean): string {
   }[path];
 }
 
-// How far a contact solve let the surfaces slide (KOF-597): large
-// deformation always pairs them on the deformed surfaces. None without
-// contact.
-function contactSlidingRow(run: SolveRun, contact: boolean): KvRow[] {
-  if (!contact) return [];
+function slidingLabel(sliding: ReportSliding): string {
   const text = tr(reportMessages);
-  const finite = run.largeDeformation !== null || run.finiteSliding;
-  return [
-    [
-      text.contactSliding,
-      escapeHtml(finite ? text.finiteSliding : text.smallSliding),
-      ` data-testid="report-contact-sliding" data-sliding="${finite ? "finite" : "small"}"`,
-    ],
-  ];
+  return sliding === "finite" ? text.finiteSliding : text.smallSliding;
 }
 
 function meshSolverSection(doc: ReportDocument, numbering: Numbering): string {
@@ -656,7 +662,6 @@ function meshSolverSection(doc: ReportDocument, numbering: Numbering): string {
             : text.largeDeformation(run.largeDeformation.increments),
         ),
       ],
-      ...contactSlidingRow(run, doc.contact !== null),
       [
         text.preconditioner,
         escapeHtml(preconditionerLabel(run.preconditioner)),

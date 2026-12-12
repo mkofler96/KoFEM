@@ -241,8 +241,6 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.largeDeformation = a.largeDeformation;
       s.loadIncrements = a.loadIncrements;
       s.generalContact = a.generalContact;
-      s.contactLimit = a.contactLimit;
-      s.finiteSliding = a.finiteSliding;
       s.handCheck = a.handCheck;
       s.legendRange = null;
       s.probes = [];
@@ -370,9 +368,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.elementOrder = 1;
       s.largeDeformation = false;
       s.loadIncrements = DEFAULT_LOAD_INCREMENTS;
-      s.generalContact = false;
-      s.contactLimit = null;
-      s.finiteSliding = false;
+      s.generalContact = null;
       s.handCheck = null;
       s.probes = [];
       s.nextProbeId = 1;

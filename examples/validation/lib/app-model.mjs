@@ -201,16 +201,18 @@ export function buildAnalysisSetup(build, title) {
     // (serializeAnalysis).
     ...(build.contactGroups.length > 0
       ? {
-          contactGroups: build.contactGroups,
+          contactGroups: build.contactGroups.map(
+            ({ finiteSliding, ...group }) =>
+              finiteSliding ? { ...group, sliding: "finite" } : group,
+          ),
           nextContactGroupId: build.contactGroups.length + 1,
         }
       : {}),
-    // The Solve panel's large deformation and finite sliding, only when on,
-    // as the app writes them (serializeAnalysis).
+    // The Solve panel's large deformation, only when on, as the app writes
+    // it (serializeAnalysis).
     ...(build.solvePayload?.largeDeformation
       ? { largeDeformation: build.solvePayload.largeDeformation }
       : {}),
-    ...(build.solvePayload?.finiteSliding ? { contactSliding: "finite" } : {}),
     nextFaceEntryId: build.nextFaceEntryId,
     nextMatId: build.materials.length + 1,
     stepSurface: build.stepSurface,

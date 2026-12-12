@@ -642,6 +642,7 @@ export async function buildFromRecipe(
       resolve(c.facesB, `${where}.contacts[${i}].facesB`),
       `${where}.contacts[${i}].facesB`,
     ),
+    finiteSliding: c.sliding === "finite",
   }));
 
   const elementOrder = recipe.mesh.order;
@@ -662,8 +663,6 @@ export async function buildFromRecipe(
     tieGroups,
     couplings: [],
     contacts: contactGroups,
-    // Finite sliding as the Solve panel sets it (KOF-597).
-    ...(recipe.contactSliding === "finite" ? { finiteSliding: true } : {}),
     // Large deformation as the Solve panel sets it (largeDeformationSetting).
     largeDeformation: recipe.largeDeformation
       ? { increments: recipe.largeDeformation.increments }

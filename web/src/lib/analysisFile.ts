@@ -162,11 +162,8 @@ export interface AnalysisState {
   // The Solve panel's large-deformation option and its load increments.
   largeDeformation: boolean;
   loadIncrements: number;
-  generalContact: boolean;
-  contactLimit: number | null;
-  // Contacts paired anew on the displaced surfaces (KOF-597) rather than once
-  // on the undeformed geometry.
-  finiteSliding: boolean;
+  // Contact between all bodies (KOF-502), or null for none.
+  generalContact: GeneralContactSetting | null;
   // The closed-form check a gallery example carries (lib/handCheck), or null.
   handCheck: HandCheck | null;
   // Element sizes on selected CAD faces (KOF-394); empty for none.
@@ -198,7 +195,7 @@ interface KofemFieldDataV1 {
   tieGroups?: (Omit<TieGroup, "method"> & { method?: TieMethod })[];
   // Contacts (KOF-485). Absent in files written before contact existed —
   // such a file simply has none.
-  contactGroups?: ContactGroup[];
+  contactGroups?: SavedContactGroup[];
   // What the solve found at the contacts (KOF-485), with a result that has
   // one: per slave node, as in ContactResult.
   contactResult?: SavedContactResult;
@@ -248,9 +245,7 @@ interface KofemFieldDataV1 {
   // a file reopens with the option off and the default increments.
   largeDeformation?: LargeDeformation;
   // Written only while on (KOF-502), so files without it are unchanged.
-  generalContact?: GeneralContactSetting;
-  // Written only while on, so files without it are unchanged.
-  contactSliding?: "finite";
+  generalContact?: SavedGeneralContact;
   // Only gallery examples carry one.
   handCheck?: HandCheck;
   // Written only when there are some (KOF-394), so files without face sizes
@@ -596,15 +591,14 @@ export function serializeAnalysis(state: AnalysisState): string {
       ? { largeDeformation: { increments: state.loadIncrements } }
       : {}),
     ...(state.generalContact
-      ? { generalContact: { limit: state.contactLimit } }
+      ? { generalContact: savedGeneralContact(state.generalContact) }
       : {}),
-    ...(state.finiteSliding ? { contactSliding: "finite" as const } : {}),
     ...(state.handCheck ? { handCheck: state.handCheck } : {}),
     // A model that never had a contact saves as it did before contact
     // existed (KOF-485).
     ...(state.contactGroups.length > 0 || state.nextContactGroupId > 1
       ? {
-          contactGroups: state.contactGroups,
+          contactGroups: state.contactGroups.map(savedContactGroup),
           nextContactGroupId: state.nextContactGroupId,
         }
       : {}),
@@ -825,18 +819,75 @@ function checkLargeDeformation(value: unknown): void {
 }
 
 function checkGeneralContact(value: unknown): void {
-  const limit =
+  const setting =
     typeof value === "object" && value !== null && "limit" in value
-      ? (value as { limit: unknown }).limit
+      ? (value as { limit: unknown; sliding?: unknown })
       : undefined;
+  const limit = setting?.limit;
   const valid =
-    limit === null || (typeof limit === "number" && isContactLimit(limit));
+    (limit === null || (typeof limit === "number" && isContactLimit(limit))) &&
+    validSliding(setting);
   if (!valid) throw new Error(tr(fileRefusalMessages).generalContact);
 }
 
-function checkContactSliding(value: unknown): void {
-  if (value !== "finite")
-    throw new Error(tr(fileRefusalMessages).contactSliding);
+// A sliding written is "finite": small sliding is written as none.
+function validSliding(holder: object | undefined): boolean {
+  return (
+    holder !== undefined &&
+    (!("sliding" in holder) ||
+      (holder as { sliding: unknown }).sliding === "finite")
+  );
+}
+
+function checkContactSliding(contacts: unknown[]): void {
+  contacts.forEach((contact, index) => {
+    if (
+      typeof contact !== "object" ||
+      contact === null ||
+      !validSliding(contact)
+    )
+      throw new Error(tr(fileRefusalMessages).contactSliding(index + 1));
+  });
+}
+
+// How far a contact may slide, as the file holds it: "finite", or absent for
+// small sliding, which every file written before the option holds (KOF-613).
+interface SavedSliding {
+  sliding?: "finite";
+}
+
+type SavedContactGroup = Omit<ContactGroup, "finiteSliding"> & SavedSliding;
+
+type SavedGeneralContact = Omit<GeneralContactSetting, "finiteSliding"> &
+  SavedSliding;
+
+function savedSliding(finite: boolean): SavedSliding {
+  return finite ? { sliding: "finite" } : {};
+}
+
+function savedContactGroup({
+  finiteSliding,
+  ...group
+}: ContactGroup): SavedContactGroup {
+  return { ...group, ...savedSliding(finiteSliding) };
+}
+
+function savedGeneralContact({
+  finiteSliding,
+  ...setting
+}: GeneralContactSetting): SavedGeneralContact {
+  return { ...setting, ...savedSliding(finiteSliding) };
+}
+
+function contactGroup({ sliding, ...group }: SavedContactGroup): ContactGroup {
+  return { ...group, finiteSliding: sliding === "finite" };
+}
+
+function generalContact({
+  sliding,
+  ...setting
+}: SavedGeneralContact): GeneralContactSetting {
+  return { ...setting, finiteSliding: sliding === "finite" };
 }
 
 // A material's yield strength (KOF-496) is optional, but one given is a
@@ -1044,8 +1095,6 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
     checkLargeDeformation(meta.largeDeformation);
   if (meta.generalContact !== undefined)
     checkGeneralContact(meta.generalContact);
-  if (meta.contactSliding !== undefined)
-    checkContactSliding(meta.contactSliding);
 
   // Ties postdate the first analysis files, so absence is legitimate — but a
   // present entry of the wrong shape is not.
@@ -1055,6 +1104,7 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
     throw new Error(
       refuse.notArray("contactGroups", typeof meta.contactGroups),
     );
+  if (meta.contactGroups !== undefined) checkContactSliding(meta.contactGroups);
   if (meta.couplingGroups !== undefined && !Array.isArray(meta.couplingGroups))
     throw new Error(
       refuse.notArray("couplingGroups", typeof meta.couplingGroups),
@@ -1277,7 +1327,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
   const nextTieGroupId =
     meta.nextTieGroupId ??
     tieGroups.reduce((highest, tie) => Math.max(highest, tie.id), 0) + 1;
-  const contactGroups = meta.contactGroups ?? [];
+  const contactGroups = (meta.contactGroups ?? []).map(contactGroup);
   const nextContactGroupId =
     meta.nextContactGroupId ??
     contactGroups.reduce((highest, c) => Math.max(highest, c.id), 0) + 1;
@@ -1331,12 +1381,10 @@ export function parseAnalysisFile(text: string): AnalysisState {
     loadIncrements:
       // eslint-disable-next-line kofem/no-silent-fallback -- a file without large deformation was solved with it off; the count matters only once the user turns it on, and starts at the app's default as in a new analysis
       meta.largeDeformation?.increments ?? DEFAULT_LOAD_INCREMENTS,
-    generalContact: meta.generalContact !== undefined,
-    // A file without the option reopens with the default limit, as a new
-    // analysis starts.
-    contactLimit:
-      meta.generalContact === undefined ? null : meta.generalContact.limit,
-    finiteSliding: meta.contactSliding === "finite",
+    generalContact:
+      meta.generalContact === undefined
+        ? null
+        : generalContact(meta.generalContact),
     // Only gallery examples carry a hand check.
     handCheck: meta.handCheck ?? null,
     faceSizes: meta.faceSizes ?? [],

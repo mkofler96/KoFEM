@@ -72,19 +72,21 @@ const GMRES: GmresSettings = GmresSettings {
 };
 
 /// How the solve treats the motion: small deformation with small or finite
-/// sliding, or large deformation, whose contact always slides finitely.
+/// sliding on each contact, or large deformation, whose contact always
+/// slides finitely.
 #[derive(Debug, Clone, Copy)]
 enum Kinematics {
-    Small(Sliding),
+    Small([Sliding; 2]),
     Large,
 }
 
 impl Kinematics {
-    /// The point each node's depth is measured from (see [`depth_behind`]).
-    fn sliding(self) -> Sliding {
+    /// The point each contact's nodes' depth is measured from (see
+    /// [`depth_behind`]).
+    fn sliding(self) -> [Sliding; 2] {
         match self {
             Self::Small(sliding) => sliding,
-            Self::Large => Sliding::Finite,
+            Self::Large => [Sliding::Finite; 2],
         }
     }
 }
@@ -306,8 +308,9 @@ fn solve(model: &Model, contacts: &Contacts, moved: [f64; 3], kinematics: Kinema
         Kinematics::Small(sliding) => {
             let interface = ContactInterface::new(&model.mesh, &contacts.pairs)
                 .expect("a valid contact interface");
-            let solver =
-                ContactCg::new(&model.mesh, interface, None, CG, multigrid).with_sliding(sliding);
+            let solver = ContactCg::new(&model.mesh, interface, None, CG, multigrid)
+                .with_sliding(&sliding)
+                .expect("a sliding per contact");
             run_to_end(
                 NewtonRun::start(
                     LinearElastic::new(assemble_stiffness(&model.mesh)),
@@ -426,16 +429,22 @@ fn depth_behind(
 }
 
 /// The deepest of the nodes `measured` accepts, on either side of each pair,
-/// behind the other side, as (depth, node, pair).
+/// behind the other side as that pair slides, as (depth, node, pair).
 fn deepest(
     model: &Model,
     contacts: &Contacts,
     outcome: &Outcome,
     measured: impl Fn(usize) -> bool,
-    sliding: Sliding,
+    sliding: [Sliding; 2],
 ) -> (f64, usize, usize) {
     let mut worst = (f64::NEG_INFINITY, usize::MAX, usize::MAX);
-    for (index, (pair, &axis)) in contacts.pairs.iter().zip(&contacts.axes).enumerate() {
+    for (index, ((pair, &axis), &sliding)) in contacts
+        .pairs
+        .iter()
+        .zip(&contacts.axes)
+        .zip(&sliding)
+        .enumerate()
+    {
         for (own, other) in [(&pair.slave, &pair.master), (&pair.master, &pair.slave)] {
             let nodes: std::collections::BTreeSet<usize> = own
                 .iter()
@@ -527,7 +536,7 @@ fn a_master_corner_on_a_shared_edge_stays_out_of_the_other_contacts_slave_face()
     let outcome = assert_no_node_behind(
         &model,
         &contacts,
-        (MOVED, Kinematics::Small(Sliding::Small)),
+        (MOVED, Kinematics::Small([Sliding::Small; 2])),
         |_| true,
     );
     for node in edge(&model) {
@@ -553,7 +562,7 @@ fn a_node_on_two_slave_surfaces_at_a_corner_holds_a_condition_on_each() {
     let outcome = assert_no_node_behind(
         &model,
         &contacts,
-        (MOVED, Kinematics::Small(Sliding::Small)),
+        (MOVED, Kinematics::Small([Sliding::Small; 2])),
         |node| edge_nodes.contains(&node),
     );
     for node in edge(&model) {
@@ -577,7 +586,7 @@ fn a_shared_edge_opposite_the_other_contacts_slave_nodes_still_solves() {
     assert_no_node_behind(
         &model,
         &contacts,
-        ([0.4, 0.0, -0.3], Kinematics::Small(Sliding::Small)),
+        ([0.4, 0.0, -0.3], Kinematics::Small([Sliding::Small; 2])),
         |_| true,
     );
 }
@@ -595,7 +604,7 @@ fn under_finite_sliding_no_node_ends_up_behind_the_displaced_surface() {
     let outcome = assert_no_node_behind(
         &model,
         &contacts,
-        (MOVED, Kinematics::Small(Sliding::Finite)),
+        (MOVED, Kinematics::Small([Sliding::Finite; 2])),
         |_| true,
     );
     for node in edge(&model) {
@@ -617,7 +626,7 @@ fn under_finite_sliding_a_node_on_two_slave_surfaces_stays_out_of_both() {
     assert_no_node_behind(
         &model,
         &contacts(&model, false),
-        (MOVED, Kinematics::Small(Sliding::Finite)),
+        (MOVED, Kinematics::Small([Sliding::Finite; 2])),
         |node| edge_nodes.contains(&node),
     );
 }
@@ -630,9 +639,49 @@ fn under_finite_sliding_matching_meshes_stay_apart() {
     assert_no_node_behind(
         &model,
         &contacts(&model, true),
-        ([0.4, 0.0, -0.3], Kinematics::Small(Sliding::Finite)),
+        ([0.4, 0.0, -0.3], Kinematics::Small([Sliding::Finite; 2])),
         |_| true,
     );
+}
+
+/// Each contact slides as it is set (KOF-613): the tip contact finitely, so
+/// no node of it ends up behind the displaced surface it lies over, and the
+/// top contact small, so each of its nodes stays held against the point of
+/// the other surface it faced at the start. The solve is neither the one
+/// with both contacts small nor the one with both finite.
+#[test]
+fn each_contact_slides_as_it_is_set() {
+    let model = block_and_hook();
+    let contacts = contacts(&model, true);
+    let each = assert_no_node_behind(
+        &model,
+        &contacts,
+        (MOVED, Kinematics::Small([Sliding::Small, Sliding::Finite])),
+        |_| true,
+    );
+    let largest = each
+        .displacements
+        .iter()
+        .fold(0.0_f64, |largest, value| largest.max(value.abs()));
+    for sliding in [Sliding::Small, Sliding::Finite] {
+        let both = solve(&model, &contacts, MOVED, Kinematics::Small([sliding; 2]));
+        let apart = each
+            .displacements
+            .iter()
+            .zip(&both.displacements)
+            .fold(0.0_f64, |apart, (one, other)| {
+                apart.max((one - other).abs())
+            });
+        println!(
+            "both {sliding:?}: apart by {:e} of the largest",
+            apart / largest
+        );
+        assert!(
+            apart > 1e-6 * largest,
+            "the solve with each contact set apart is the one with both {sliding:?}: \
+             {apart:e} apart"
+        );
+    }
 }
 
 /// Under large deformation the block's convex edge, a slave node of the top

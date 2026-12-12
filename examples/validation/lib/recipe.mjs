@@ -131,11 +131,15 @@
 //                                       surfaces (Boundary conditions → + Add →
 //                                       Contact): every face of A, then every
 //                                       face of B, picked as for a tie. The
-//                                       solve finds where they touch; nothing
-//                                       else is set. Linear elements only.
+//                                       solve finds where they touch; only
+//                                       its sliding is set. Linear elements
+//                                       only.
 // @property {string} name
 // @property {FaceRef[]} facesA
 // @property {FaceRef[]} facesB
+// @property {"finite"} [sliding]       paired anew on the displaced surfaces,
+//                                       as the contact's Finite sliding sets
+//                                       it; absent: small sliding
 //
 // @typedef {object} Probe               what the Results panel's hand check reads
 //   One of:
@@ -204,10 +208,6 @@
 // @property {Load[]} loads
 // @property {Tie[]} [ties]              absent: the model has no tie
 // @property {Contact[]} [contacts]      absent: the model has no contact
-// @property {"finite"} [contactSliding] the contacts paired anew on the
-//                                       displaced surfaces, as the Solve
-//                                       panel's Finite sliding sets it;
-//                                       absent: small sliding
 // @property {{ increments: number }} [largeDeformation]
 //                                       solved with large deformation over
 //                                       that many load increments, every
@@ -512,7 +512,6 @@ const RECIPE_KEYS = new Set([
   "loads",
   "ties",
   "contacts",
-  "contactSliding",
   "largeDeformation",
   "temperature",
   "optimize",
@@ -601,21 +600,15 @@ export function validateRecipe(id, r) {
       names.add(entry.material.name);
     });
   }
-  if (r.contactSliding !== undefined && r.contactSliding !== "finite")
-    throw new Error(
-      `${at}: contactSliding must be "finite" (absent for small sliding)`,
-    );
-  if (r.contactSliding !== undefined && !(r.contacts?.length > 0))
-    throw new Error(`${at}: contactSliding needs contacts`);
   if (r.largeDeformation !== undefined) {
     const increments = r.largeDeformation?.increments;
     if (!Number.isInteger(increments) || increments < 1 || increments > 100)
       throw new Error(
         `${at}: largeDeformation.increments must be a whole number from 1 to 100, as the Solve panel takes it`,
       );
-    if (r.contactSliding !== undefined)
+    if (r.contacts?.some((c) => c.sliding !== undefined))
       throw new Error(
-        `${at}: contactSliding is for small deformation; large deformation always slides finitely`,
+        `${at}: a contact's sliding is for small deformation; large deformation always slides finitely`,
       );
   }
   if (!Array.isArray(r.supports) || r.supports.length === 0)
@@ -691,12 +684,16 @@ export function validateRecipe(id, r) {
         throw new Error(`${w}: needs a name`);
       faceRefs(c.facesA, `${w}.facesA`);
       faceRefs(c.facesB, `${w}.facesB`);
+      if (c.sliding !== undefined && c.sliding !== "finite")
+        throw new Error(
+          `${w}: sliding must be "finite" (absent for small sliding)`,
+        );
       const extra = Object.keys(c).filter(
-        (key) => !["name", "facesA", "facesB"].includes(key),
+        (key) => !["name", "facesA", "facesB", "sliding"].includes(key),
       );
       if (extra.length > 0)
         throw new Error(
-          `${w}: a contact has nothing to set but its name and faces, got ${extra.join(", ")}`,
+          `${w}: a contact has nothing to set but its name, faces and sliding, got ${extra.join(", ")}`,
         );
     });
   }

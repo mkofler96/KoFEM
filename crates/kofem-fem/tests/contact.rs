@@ -144,7 +144,10 @@ fn try_solve_sliding(
     sliding: Sliding,
 ) -> Result<Outcome, FemError> {
     let stiffness = assemble_stiffness(mesh);
-    let solver = ContactCg::new(mesh, interface, None, CG, preconditioner).with_sliding(sliding);
+    let contacts = interface.pair_count();
+    let solver = ContactCg::new(mesh, interface, None, CG, preconditioner)
+        .with_sliding(&vec![sliding; contacts])
+        .expect("a sliding per contact");
     let mut run = NewtonRun::start(
         LinearElastic::new(stiffness),
         solver,
@@ -426,6 +429,37 @@ fn a_pulled_edge_opens_and_the_sign_conditions_hold() {
          min gap {worst_gap:.2e}, active-set iterations {:?}",
         state.nodes.len(),
         outcome.iterations
+    );
+}
+
+/// A sliding setting per picked contact (KOF-613): another count is
+/// refused, and so is a setting for general contact in a solve without it.
+#[test]
+fn sliding_settings_that_name_no_contact_are_refused() {
+    let model = pressed(Shape::Hex, Shape::Hex);
+    let solver = || {
+        ContactCg::new(
+            &model.mesh,
+            interface(&model),
+            None,
+            CG,
+            preconditioners()[0],
+        )
+    };
+    for count in [0, 2] {
+        let result = solver().with_sliding(&vec![Sliding::Finite; count]);
+        assert!(
+            matches!(result, Err(FemError::Contact { .. })),
+            "{count} settings for one contact are refused"
+        );
+    }
+    assert!(solver().with_sliding(&[Sliding::Finite]).is_ok());
+    assert!(
+        matches!(
+            solver().with_found_sliding(Sliding::Finite),
+            Err(FemError::Contact { .. })
+        ),
+        "a setting for general contact needs general contact"
     );
 }
 

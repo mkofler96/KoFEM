@@ -22,6 +22,7 @@ interface ContactGroupState {
   name: string;
   facesA: { id: number; label: string; nodeIds: number[] }[];
   facesB: { id: number; label: string; nodeIds: number[] }[];
+  finiteSliding: boolean;
 }
 
 interface ContactResultState {
@@ -36,7 +37,7 @@ type Store = {
     contactGroups: ContactGroupState[];
     result: {
       contact?: ContactResultState | null;
-      run?: { elementOrder: number; finiteSliding: boolean };
+      run?: { elementOrder: number };
     } | null;
     resultType: string;
     setSelectedFace(face: {
@@ -202,7 +203,8 @@ test("a contact needs both surfaces", async ({ page }) => {
 
 // Roller supports, box B's far end pushed 1 mm towards box A across the
 // 0.5 mm gap, a contact between the facing surfaces, solved at element order
-// `order`, with finite sliding where `finiteSliding` (KOF-597).
+// `order`, the contact sliding finitely where `finiteSliding` (KOF-597, set
+// on the contact since KOF-613).
 async function solvePushedAcrossGap(
   page: Page,
   order = 1,
@@ -227,9 +229,12 @@ async function solvePushedAcrossGap(
     { nodes: model.nodes, farB: model.farB, order },
   );
   await createContact(page, model);
+  if (finiteSliding) {
+    await page.getByTestId("tree-contact-1").click();
+    await page.getByTestId("contact-sliding-1").check();
+  }
 
   await openTree(page, "static");
-  if (finiteSliding) await page.getByTestId("finite-sliding").check();
   await page.getByRole("button", { name: /Run static solve/ }).click();
   await expect
     .poll(() =>
@@ -335,38 +340,47 @@ test("at element order 2 the two bars carry the same force at a uniform pressure
   );
 });
 
-// Finite sliding (KOF-597) is offered for a linear solve with contact, and
-// pairs the contacts anew on the displaced surfaces: the bars, which do not
-// slide, carry the same force, and the solve and its report say how the
-// contact was paired.
-test("a linear contact solve with finite sliding records it and carries the same force", async ({
+// Finite sliding (KOF-597) is set on each contact (KOF-613), and pairs that
+// contact anew on the displaced surfaces: the bars, which do not slide,
+// carry the same force, and the tree and the report say how the contact was
+// paired.
+test("a contact set to slide finitely keeps it and carries the same force", async ({
   page,
   browser,
 }) => {
   await solvePushedAcrossGap(page, 1, true);
   const solved = await page.evaluate(() => {
-    const result = (
+    const state = (
       window as unknown as { __kofemStore: Store }
-    ).__kofemStore.getState().result;
+    ).__kofemStore.getState();
     return {
-      finiteSliding: result?.run?.finiteSliding ?? null,
-      force: result?.contact?.force ?? null,
+      finiteSliding: state.contactGroups.map((group) => group.finiteSliding),
+      force: state.result?.contact?.force ?? null,
     };
   });
-  expect(solved.finiteSliding).toBe(true);
+  expect(solved.finiteSliding).toEqual([true]);
   if (solved.force === null) throw new Error("no contact result");
   expect(Math.abs(solved.force - EXPECTED_FORCE) / EXPECTED_FORCE).toBeLessThan(
     1e-4,
   );
-  await openTree(page, "static");
-  await expect(page.getByTestId("finite-sliding")).toBeChecked();
-  // Large deformation always pairs on the deformed surfaces: no option.
-  await page.getByTestId("large-deformation").check();
+  // The Solve panel no longer holds it.
   await expect(page.getByTestId("finite-sliding")).toHaveCount(0);
+  await expect(page.getByTestId("tree-contact-1")).toContainText(
+    "Finite sliding",
+  );
+  await page.getByTestId("tree-contact-1").click();
+  await expect(page.getByTestId("contact-sliding-1")).toBeChecked();
+  // Large deformation always pairs on the deformed surfaces: no choice.
+  await openTree(page, "static");
+  await page.getByTestId("large-deformation").check();
+  await page.getByTestId("tree-contact-1").click();
+  await expect(page.getByTestId("contact-sliding-1")).toHaveCount(0);
+  await expect(page.getByTestId("contact-sliding-1-large")).toBeVisible();
+  await openTree(page, "static");
   await page.getByTestId("large-deformation").uncheck();
 
   const { report } = await saveReport(page, browser);
-  await expect(report.getByTestId("report-contact-sliding")).toHaveAttribute(
+  await expect(report.getByTestId("report-contact-sliding-1")).toHaveAttribute(
     "data-sliding",
     "finite",
   );
@@ -393,13 +407,14 @@ test("a contact model's report lists the contact, its force and its pressure fig
 
   const definition = report.getByTestId("report-contact-def-1");
   await expect(definition).toHaveText("Contact 1");
-  // Surface A, surface B as the contact names them, and their node counts:
-  // box A's coarser face has 3 × 3 nodes, box B's finer one 4 × 4.
+  // Surface A, surface B as the contact names them, their node counts (box
+  // A's coarser face has 3 × 3 nodes, box B's finer one 4 × 4), and how far
+  // the contact let them slide.
   const [group] = await contactState(page);
   const labels = (faces: { label: string }[]) =>
     faces.map((face) => face.label).join(", ");
   await expect(report.locator("tr", { has: definition })).toHaveText(
-    `Contact 1${labels(group.facesA)}${labels(group.facesB)}${model.facingA.length}/${model.facingB.length}`,
+    `Contact 1${labels(group.facesA)}${labels(group.facesB)}${model.facingA.length}/${model.facingB.length}Small sliding`,
   );
 
   const result = report.getByTestId("report-contact-1");

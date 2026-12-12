@@ -61,6 +61,8 @@ export type TreeItemKind =
   | "load"
   | "tie"
   | "contact"
+  // Contact between all bodies (KOF-613), one per model.
+  | "generalContact"
   | "coupling"
   | "temperature"
   | "study"
@@ -104,9 +106,18 @@ export const MESH_ITEM_ID = 1;
 // The id of the one temperature change a model can have.
 export const TEMPERATURE_ITEM_ID = 1;
 
+// The id of the one contact between all bodies a model can have.
+export const GENERAL_CONTACT_ITEM_ID = 1;
+
 // The object kinds "+ Add" under Boundary conditions can create.
 export type BoundaryKind =
-  "bc" | "load" | "tie" | "contact" | "coupling" | "temperature";
+  | "bc"
+  | "load"
+  | "tie"
+  | "contact"
+  | "generalContact"
+  | "coupling"
+  | "temperature";
 
 // What a "+ Add" entry creates: a boundary object, or under Mesh a refinement.
 export type AddKind = BoundaryKind | "refinement";

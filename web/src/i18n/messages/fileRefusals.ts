@@ -237,20 +237,26 @@ export const fileRefusalMessages = defineMessages({
     pt: 'Arquivo de análise inválido: "stabilisation" do resultado de contato deve indicar um nó da malha e uma parcela da carga do seu corpo dentro do limite',
   },
   generalContact: {
-    en: 'Invalid analysis file: "generalContact" must give its search limit, a positive length or null',
-    de: "Ungültige Analysedatei: „generalContact“ muss seine Suchgrenze angeben, eine positive Länge oder null",
-    fr: "Fichier d'analyse invalide : « generalContact » doit indiquer sa limite de recherche, une longueur positive ou null",
-    it: "File di analisi non valido: «generalContact» deve indicare il suo limite di ricerca, una lunghezza positiva o null",
-    es: "Archivo de análisis no válido: «generalContact» debe indicar su límite de búsqueda, una longitud positiva o null",
-    pt: 'Arquivo de análise inválido: "generalContact" deve indicar seu limite de busca, um comprimento positivo ou null',
+    en: 'Invalid analysis file: "generalContact" must give its search limit, a positive length or null, and a "sliding" of "finite" or none for small sliding',
+    de: "Ungültige Analysedatei: „generalContact“ muss seine Suchgrenze angeben, eine positive Länge oder null, und als „sliding“ „finite“ oder für kleines Gleiten nichts",
+    fr: "Fichier d'analyse invalide : « generalContact » doit indiquer sa limite de recherche, une longueur positive ou null, et pour « sliding » « finite », ou rien pour le petit glissement",
+    it: "File di analisi non valido: «generalContact» deve indicare il suo limite di ricerca, una lunghezza positiva o null, e come «sliding» «finite», o niente per lo scorrimento piccolo",
+    es: "Archivo de análisis no válido: «generalContact» debe indicar su límite de búsqueda, una longitud positiva o null, y como «sliding» «finite», o nada para deslizamiento pequeño",
+    pt: 'Arquivo de análise inválido: "generalContact" deve indicar seu limite de busca, um comprimento positivo ou null, e como "sliding" "finite", ou nada para deslizamento pequeno',
   },
   contactSliding: {
-    en: 'Invalid analysis file: "contactSliding" must be "finite", or be left out for small sliding',
-    de: "Ungültige Analysedatei: „contactSliding“ muss „finite“ sein oder für kleines Gleiten fehlen",
-    fr: "Fichier d'analyse invalide : « contactSliding » doit valoir « finite », ou être omis pour le petit glissement",
-    it: "File di analisi non valido: «contactSliding» deve essere «finite», oppure mancare per lo scorrimento piccolo",
-    es: "Archivo de análisis no válido: «contactSliding» debe ser «finite», u omitirse para deslizamiento pequeño",
-    pt: 'Arquivo de análise inválido: "contactSliding" deve ser "finite", ou ser omitido para deslizamento pequeno',
+    en: (contact: number) =>
+      `Invalid analysis file: contact ${contact} must be an object whose "sliding" is "finite", or left out for small sliding`,
+    de: (contact: number) =>
+      `Ungültige Analysedatei: Kontakt ${contact} muss ein Objekt sein, dessen „sliding“ „finite“ ist oder für kleines Gleiten fehlt`,
+    fr: (contact: number) =>
+      `Fichier d'analyse invalide : le contact ${contact} doit être un objet dont « sliding » vaut « finite », ou est omis pour le petit glissement`,
+    it: (contact: number) =>
+      `File di analisi non valido: il contatto ${contact} deve essere un oggetto il cui «sliding» è «finite», oppure manca per lo scorrimento piccolo`,
+    es: (contact: number) =>
+      `Archivo de análisis no válido: el contacto ${contact} debe ser un objeto cuyo «sliding» sea «finite», u omitirse para deslizamiento pequeño`,
+    pt: (contact: number) =>
+      `Arquivo de análise inválido: o contato ${contact} deve ser um objeto cujo "sliding" seja "finite", ou omitido para deslizamento pequeno`,
   },
   planeMesh: {
     en: 'Invalid analysis file: "planeMesh" must be { bodyIds, bases, frame: { origin, u, v, normal }, edges: [{ a, b, face }] }',

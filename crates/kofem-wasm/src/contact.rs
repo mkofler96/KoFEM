@@ -5,7 +5,7 @@
 //! picked surface pairs, and the contact solve as a run the worker advances
 //! in steps, one active-set iteration at a time.
 
-use kofem_fem::contact::{ContactCg, ContactState, UnheldMotion};
+use kofem_fem::contact::{ContactCg, ContactState, Sliding, UnheldMotion};
 use kofem_fem::finite_contact::Stabilisation;
 use kofem_fem::general_contact::{GeneralContact, GeneralReport, DEFAULT_ROUNDS};
 use kofem_fem::index_as_u32;
@@ -48,18 +48,23 @@ impl ContactPairs {
 
 /// Contact between all bodies for `ElasticModel.startContactSolve`: faces
 /// within `limit` (a length) of each other are paired before the solve; by
-/// default 1 % of the model's bounding box diagonal.
+/// default 1 % of the model's bounding box diagonal. With `finite_sliding`
+/// the pairs found slide finitely (`kofem_fem::contact::Sliding::Finite`).
 #[wasm_bindgen]
 pub struct GeneralContactOptions {
     limit: Option<f64>,
+    finite_sliding: bool,
 }
 
 #[wasm_bindgen]
 impl GeneralContactOptions {
     #[wasm_bindgen(constructor)]
     #[must_use]
-    pub fn new(limit: Option<f64>) -> GeneralContactOptions {
-        GeneralContactOptions { limit }
+    pub fn new(limit: Option<f64>, finite_sliding: bool) -> GeneralContactOptions {
+        GeneralContactOptions {
+            limit,
+            finite_sliding,
+        }
     }
 }
 
@@ -72,6 +77,38 @@ impl GeneralContactOptions {
         };
         GeneralContact::new(limit, DEFAULT_ROUNDS)
     }
+
+    /// How the pairs found slide.
+    pub(crate) fn sliding(&self) -> Sliding {
+        sliding(self.finite_sliding)
+    }
+}
+
+/// Finite sliding where `finite`, else small.
+pub(crate) fn sliding(finite: bool) -> Sliding {
+    if finite {
+        Sliding::Finite
+    } else {
+        Sliding::Small
+    }
+}
+
+/// The sliding of each picked contact from its flag in `flags`: 1 for
+/// finite sliding, 0 for small.
+///
+/// # Errors
+/// A flag other than 0 or 1.
+pub(crate) fn picked_sliding(flags: &[u8]) -> Result<Vec<Sliding>, JsError> {
+    flags
+        .iter()
+        .enumerate()
+        .map(|(index, &flag)| match flag {
+            0 | 1 => Ok(sliding(flag == 1)),
+            _ => Err(JsError::new(&format!(
+                "contact {index}: finite sliding flag {flag}, expected 0 or 1"
+            ))),
+        })
+        .collect()
 }
 
 /// A contact solve in progress (from `ElasticModel.startContactSolve`).

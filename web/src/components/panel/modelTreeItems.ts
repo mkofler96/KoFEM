@@ -26,11 +26,13 @@ import {
   MESH_ITEM_ID,
   REACTIONS_ITEM_ID,
   TEMPERATURE_ITEM_ID,
+  GENERAL_CONTACT_ITEM_ID,
   type TreeGroup,
   type TreeItemKind,
 } from "../../store/viewSlice";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { shellMessages } from "../../i18n/messages/shell";
+import { boundaryMessages } from "../../i18n/messages/boundary";
 
 export interface TreeItem {
   kind: TreeItemKind;
@@ -65,6 +67,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   const loadGroups = useModelStore((s) => s.loadGroups);
   const tieGroups = useModelStore((s) => s.tieGroups);
   const contactGroups = useModelStore((s) => s.contactGroups);
+  const generalContact = useModelStore((s) => s.generalContact);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
   const temperature = useModelStore((s) => s.temperature);
   const nodeCount = useModelStore((s) => s.nodes.length);
@@ -73,6 +76,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     s.nodes.length > 0 ? meshKind(s.elements) : null,
   );
   const text = useT(shellMessages);
+  const boundaryText = useT(boundaryMessages);
   const studyText = useT(studiesMessages);
   const geometryText = useT(geometryMessages);
   const intl = useIntlTag();
@@ -205,7 +209,22 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
           id: g.id,
           label: g.name,
           symbol: "contact" as const,
+          ...(g.finiteSliding ? { detail: boundaryText.finiteSliding } : {}),
         })),
+        // The one contact between all bodies of the model, when it has one.
+        ...(generalContact
+          ? [
+              {
+                kind: "generalContact" as const,
+                id: GENERAL_CONTACT_ITEM_ID,
+                label: boundaryText.kindGeneralContact,
+                symbol: "contact" as const,
+                ...(generalContact.finiteSliding
+                  ? { detail: boundaryText.finiteSliding }
+                  : {}),
+              },
+            ]
+          : []),
         ...couplingGroups.map((g) => ({
           kind: "coupling" as const,
           id: g.id,
@@ -283,6 +302,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     loadGroups,
     tieGroups,
     contactGroups,
+    generalContact,
     couplingGroups,
     temperature,
     nodeCount,
@@ -293,6 +313,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     resultPlots,
     showReactions,
     text,
+    boundaryText,
     studyText,
     geometryText,
     intl,

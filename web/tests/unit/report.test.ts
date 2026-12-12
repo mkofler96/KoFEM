@@ -46,7 +46,6 @@ const run = (
   preconditioner: "amg",
   elementOrder: 1,
   largeDeformation: null,
-  finiteSliding: false,
   warnings: [],
   materials: [steel],
   properties,
@@ -123,6 +122,7 @@ function input(
     ],
     tieGroups: [],
     contactGroups: [],
+    generalContact: null,
     temperature: null,
     meshSizes: { max: 5, min: 0.5, regions: {} },
     result: solved,
@@ -706,12 +706,14 @@ const contactGroups: ContactGroup[] = [
     name: "Contact1",
     facesA: [face(3, [1, 2])],
     facesB: [face(4, [3, 4])],
+    finiteSliding: false,
   },
   {
     id: 2,
     name: "Contact2",
     facesA: [face(5, [5, 6])],
     facesB: [face(6, [7, 8]), face(7, [8, 9])],
+    finiteSliding: true,
   },
 ];
 
@@ -764,6 +766,7 @@ describe("a report with contact (KOF-504)", () => {
         facesB: ["Face 4"],
         nodesA: 2,
         nodesB: 2,
+        sliding: "small",
       },
       {
         id: 2,
@@ -772,6 +775,7 @@ describe("a report with contact (KOF-504)", () => {
         facesB: ["Face 6", "Face 7"],
         nodesA: 2,
         nodesB: 3,
+        sliding: "finite",
       },
     ]);
   });
@@ -847,20 +851,17 @@ describe("a report with contact (KOF-504)", () => {
     expect(html).not.toContain("linear elastic, static");
   });
 
-  // KOF-597: how far the contacts were let slide is a solver setting.
-  test("states the contact sliding a linear solve used", () => {
-    const small = renderReport(buildReport(contactInput()));
-    expect(small).toContain(
-      'data-testid="report-contact-sliding" data-sliding="small"',
+  // KOF-597, KOF-613: how far each contact was let slide is its own setting.
+  test("states the sliding of each contact a linear solve used", () => {
+    const html = renderReport(buildReport(contactInput()));
+    expect(html).toContain(
+      'data-testid="report-contact-sliding-1" data-sliding="small"',
     );
-    expect(small).toContain("Small sliding<");
-    const finite = renderReport(
-      buildReport(contactInput({ ...run("solid"), finiteSliding: true })),
+    expect(html).toContain("Small sliding<");
+    expect(html).toContain(
+      'data-testid="report-contact-sliding-2" data-sliding="finite"',
     );
-    expect(finite).toContain(
-      'data-testid="report-contact-sliding" data-sliding="finite"',
-    );
-    expect(finite).toContain("Finite sliding<");
+    expect(html).toContain("Finite sliding<");
   });
 
   test("a large-deformation contact solve is paired on the deformed surfaces", () => {
@@ -870,7 +871,34 @@ describe("a report with contact (KOF-504)", () => {
       ),
     );
     expect(html).toContain(
-      'data-testid="report-contact-sliding" data-sliding="finite"',
+      'data-testid="report-contact-sliding-1" data-sliding="finite"',
+    );
+    expect(html).not.toContain('data-sliding="small"');
+  });
+
+  test("states contact between all bodies with its search distance and sliding", () => {
+    const without = renderReport(buildReport(contactInput()));
+    expect(without).not.toContain("report-general-contact");
+    const auto = renderReport(
+      buildReport({
+        ...contactInput(),
+        generalContact: { limit: null, finiteSliding: false },
+      }),
+    );
+    expect(auto).toContain(
+      'data-testid="report-general-contact" data-sliding="small"',
+    );
+    expect(auto).toContain(
+      "Contact between all bodies: search distance Auto, small sliding",
+    );
+    const set = renderReport(
+      buildReport({
+        ...contactInput(),
+        generalContact: { limit: 0.3, finiteSliding: true },
+      }),
+    );
+    expect(set).toContain(
+      "Contact between all bodies: search distance 0.3 mm, finite sliding",
     );
   });
 

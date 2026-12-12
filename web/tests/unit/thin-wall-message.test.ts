@@ -116,7 +116,7 @@ describe("the remedies a model's routing takes", () => {
       {
         ...contactModel,
         contacts: [],
-        generalContact: { limit: null },
+        generalContact: { limit: null, finiteSliding: false },
       },
       [2],
     );
