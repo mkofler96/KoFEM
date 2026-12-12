@@ -40,6 +40,7 @@ import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { materialsMessages } from "../../i18n/messages/materials";
 import type { MaterialLaw } from "../materialLaw";
+import { recoveryNote } from "../resultAveraging";
 import { resultsMessages } from "../../i18n/messages/results";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { beamMessages } from "../../i18n/messages/beams";
@@ -248,8 +249,18 @@ function keyResults(doc: ReportDocument): string {
   const solidOnly = doc.solidStressOnly
     ? `<p class="note" data-testid="report-solid-stress-only">${escapeHtml(tr(beamMessages).solidStressOnly)}</p>`
     : "";
+  const { recovery } = doc;
+  const averaged =
+    recovery.averagedNodes > 0
+      ? `<p class="note" data-testid="report-recovery-averaged">${escapeHtml(
+          recoveryNote(recovery.averagedNodes, {
+            min: false,
+            max: recovery.maxAveraged,
+          }),
+        )}</p>`
+      : "";
   return block(
-    `${heading(text.results)}${kv(rows)}<p class="note">${escapeHtml(text.resultsNote)}</p>${solidOnly}`,
+    `${heading(text.results)}${kv(rows)}<p class="note">${escapeHtml(text.resultsNote)}</p>${averaged}${solidOnly}`,
   );
 }
 

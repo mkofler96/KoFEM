@@ -49,6 +49,11 @@ export interface ReportStats {
   p99VonMises: number;
 }
 
+export interface ReportRecovery {
+  averagedNodes: number;
+  maxAveraged: boolean;
+}
+
 export interface ReportInput {
   modelName: string;
   createdAt: string;
@@ -66,6 +71,7 @@ export interface ReportInput {
   meshSizes: MeshSizes | null;
   result: SolverResult | null;
   stats: ReportStats;
+  recovery: ReportRecovery;
   safety: SafetyFactorRow[];
   figures: ReportFigures;
   assets: ReportAssets;
@@ -199,6 +205,7 @@ export interface ReportDocument {
   // Null for a result that did not come from a solve here.
   run: SolveRun | null;
   stats: ReportStats;
+  recovery: ReportRecovery;
   safety: ReportSafetyRow[];
   reactions: ReactionSummary | null;
   appliedTotal: Vec3 | null;
@@ -467,6 +474,7 @@ export function buildReport(input: ReportInput): ReportDocument {
     },
     run,
     stats: input.stats,
+    recovery: input.recovery,
     safety: input.safety.map((row) => ({
       key: row.propertyId === null ? "model" : String(row.propertyId),
       body: safetyRowLabel(

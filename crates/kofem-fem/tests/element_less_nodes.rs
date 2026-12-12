@@ -97,14 +97,16 @@ fn used_values(column: &Column, values: &[f64]) -> Vec<f64> {
 fn a_node_no_element_uses_has_no_recovered_value() {
     let column = column();
     let sigma3 = nodal_recovery_corners(&elements(&column), &compressive_corners(&column))
-        .expect("recovery");
+        .expect("recovery")
+        .values;
     assert!(
         sigma3[column.reference].is_nan(),
         "the reference point has no recovered value, got {}",
         sigma3[column.reference]
     );
-    let von_mises =
-        nodal_recovery(&elements(&column), &[30.0; 12]).expect("recovery from centroids");
+    let von_mises = nodal_recovery(&elements(&column), &[30.0; 12])
+        .expect("recovery from centroids")
+        .values;
     assert!(von_mises[column.reference].is_nan());
     for (node, value) in used_values(&column, &sigma3).iter().enumerate() {
         assert!(value.is_finite(), "node {node} has the value {value}");
@@ -116,7 +118,8 @@ fn a_node_no_element_uses_has_no_recovered_value() {
 fn an_all_compressive_field_keeps_its_own_maximum() {
     let column = column();
     let sigma3 = nodal_recovery_corners(&elements(&column), &compressive_corners(&column))
-        .expect("recovery");
+        .expect("recovery")
+        .values;
     let real_max = used_values(&column, &sigma3)
         .into_iter()
         .fold(f64::NEG_INFINITY, f64::max);
@@ -142,7 +145,8 @@ fn an_all_compressive_field_keeps_its_own_maximum() {
 fn the_percentiles_leave_out_a_node_without_a_value() {
     let column = column();
     let sigma3 = nodal_recovery_corners(&elements(&column), &compressive_corners(&column))
-        .expect("recovery");
+        .expect("recovery")
+        .values;
     let [p0, p100] = nodal_percentiles(
         &StatisticsMesh {
             points: &column.points,
@@ -168,7 +172,9 @@ fn the_report_numbers_leave_out_a_node_without_a_value() {
     // A von Mises field rising along the column: each element's value at its
     // centroid, 10 to 120 MPa.
     let element_values: Vec<f64> = (1..=12).map(|element| 10.0 * f64::from(element)).collect();
-    let von_mises = nodal_recovery(&elements(&column), &element_values).expect("recovery");
+    let von_mises = nodal_recovery(&elements(&column), &element_values)
+        .expect("recovery")
+        .values;
     let displacements = vec![0.0; column.points.len()];
     let stats =
         report_stats(&displacements, &von_mises, &elements(&column)).expect("report numbers");
@@ -189,7 +195,8 @@ fn a_missing_value_at_a_node_an_element_uses_is_refused() {
     // broken field, and the folds say so.
     let column = column();
     let mut sigma3 = nodal_recovery_corners(&elements(&column), &compressive_corners(&column))
-        .expect("recovery");
+        .expect("recovery")
+        .values;
     sigma3[0] = f64::NAN;
     let element_offsets: Vec<u32> = (0..=12).map(|element| 4 * element).collect();
     assert!(field_peak(&PeakInput {

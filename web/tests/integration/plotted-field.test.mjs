@@ -22,7 +22,7 @@ import {
   plottedField,
 } from "../../src/lib/resultField.ts";
 import { AVERAGING_METHODS } from "../../src/lib/resultAveraging.ts";
-import { readProbes } from "../../src/lib/resultProbe.ts";
+import { fieldExtremes, readProbes } from "../../src/lib/resultProbe.ts";
 import { safetyFactors } from "../../src/lib/safetyFactor.ts";
 import { buildFromRecipe } from "../../../examples/validation/lib/pipeline.mjs";
 import plateWithHole from "../../../examples/validation/cases/plate-with-hole.mjs";
@@ -539,6 +539,55 @@ describe("the averaging options (KOF-428)", () => {
       options("none"),
     );
     expect(range).toEqual({ min: 1, max: 4 });
+  });
+
+  // Two facets of constant stress are two samples, too few for a fit: the
+  // mean stands in at every node, and the field names them (KOF-609).
+  const averagedNodes = (field, averaging) =>
+    Array.from(
+      plottedField(
+        result,
+        field,
+        nodes,
+        facets(1),
+        properties,
+        "middle",
+        averaging,
+      ).averagedNodes,
+    );
+
+  test("patch recovery names the nodes where the mean stands in for a fit", () => {
+    for (const method of ["patch", "element"]) {
+      expect(averagedNodes("Normal stress σxx", options(method))).toEqual([
+        0, 1, 2, 3,
+      ]);
+      expect(averagedNodes("Von Mises stress", options(method))).toEqual([
+        0, 1, 2, 3,
+      ]);
+    }
+  });
+
+  test("a chosen mean, an unaveraged plot and a node field name no node", () => {
+    for (const method of ["mean", "none"])
+      expect(averagedNodes("Normal stress σxx", options(method))).toEqual([]);
+    expect(averagedNodes("Ux", options("patch"))).toEqual([]);
+  });
+
+  test("the min and max say how many nodes the mean stands in at, and whether theirs is one", () => {
+    const extremes = (method) =>
+      fieldExtremes(
+        { nodes, elements: facets(1), properties, result },
+        "Normal stress σxx",
+        "middle",
+        options(method),
+      );
+    const patched = extremes("patch");
+    expect(patched.averagedNodes).toBe(4);
+    expect(patched.min.averaged).toBe(true);
+    expect(patched.max.averaged).toBe(true);
+    const mean = extremes("mean");
+    expect(mean.averagedNodes).toBe(0);
+    expect(mean.max.averaged).toBe(false);
   });
 
   test("a probe reads the element its face lies on, on either side of a jump", () => {

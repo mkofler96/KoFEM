@@ -430,7 +430,7 @@ pub fn grouped_element_statistics(
     {
         return Err(invalid(format!("group {group} has no elements")));
     }
-    let field = element_nodal_field(elements, bodies, values, averaging)?;
+    let field = element_nodal_field(elements, bodies, values, averaging)?.values;
     grouped_field_statistics(elements, &field, groups, group_count, quantile)
 }
 

@@ -130,6 +130,7 @@ function input(
     meshSizes: { max: 5, min: 0.5, regions: {} },
     result: solved,
     stats: { maxDisplacement: 1.5, maxVonMises: 200, p99VonMises: 150 },
+    recovery: { averagedNodes: 0, maxAveraged: false },
     safety: [],
     figures: {
       current: { src: "data:image/png;base64,AA", width: 400, height: 300 },
@@ -333,6 +334,29 @@ describe("the report's bodies", () => {
       ),
     );
     expect(solid).not.toContain("report-solid-stress-only");
+  });
+
+  test("the results say where the mean stands in for patch recovery, and whether at the max (KOF-609)", () => {
+    const report = (recovery: ReportInput["recovery"]) =>
+      renderReport(
+        buildReport({
+          ...input(
+            [{ id: 1, materialId: 1 }],
+            [element(1, "CTETRA", 1)],
+            result(run("solid")),
+          ),
+          recovery,
+        }),
+      );
+    expect(report({ averagedNodes: 3, maxAveraged: true })).toContain(
+      'data-testid="report-recovery-averaged">3 nodes averaged (no patch fit) · incl. Max</p>',
+    );
+    expect(report({ averagedNodes: 1, maxAveraged: false })).toContain(
+      'data-testid="report-recovery-averaged">1 node averaged (no patch fit)</p>',
+    );
+    expect(report({ averagedNodes: 0, maxAveraged: false })).not.toContain(
+      "report-recovery-averaged",
+    );
   });
 
   test("a body marked Shell on a solid mesh says it is idealised in the solve", () => {

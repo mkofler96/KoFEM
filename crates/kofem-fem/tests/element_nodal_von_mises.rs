@@ -134,7 +134,8 @@ fn patch_recovery_gives_the_von_mises_stress_of_a_linear_tensor_field() {
         &[&tensors],
         options(NodalAveraging::PatchRecovery),
     )
-    .expect("recovered");
+    .expect("recovered")
+    .values;
     assert_eq!(field.len(), tets.len());
     for (slot, (&value, &node)) in field.iter().zip(&tets).enumerate() {
         let expected = von_mises(bending(point(&points, node)));
@@ -172,7 +173,8 @@ fn patch_recovery_is_never_negative_where_a_fit_to_von_mises_values_is() {
         &tensor_von_mises(&tensors).expect("whole tensors"),
         options(NodalAveraging::PatchRecovery),
     )
-    .expect("fitted");
+    .expect("fitted")
+    .values;
     assert!(
         scalar.iter().any(|&value| value < 0.0),
         "the fixture should show the defect of fitting von Mises values: {scalar:?}"
@@ -183,7 +185,8 @@ fn patch_recovery_is_never_negative_where_a_fit_to_von_mises_values_is() {
         &[&tensors],
         options(NodalAveraging::PatchRecovery),
     )
-    .expect("recovered");
+    .expect("recovered")
+    .values;
     assert!(field.iter().all(|&value| value >= 0.0), "{field:?}");
 }
 
@@ -197,10 +200,12 @@ fn the_mean_and_the_unaveraged_plot_average_the_von_mises_values() {
     let corner_von_mises = tensor_von_mises(&tensors).expect("whole tensors");
     let bodies = vec![0; tets.len() / 4];
     for method in [NodalAveraging::None, NodalAveraging::Mean] {
-        let expected =
-            element_nodal_field(&mesh, &bodies, &corner_von_mises, options(method)).expect("field");
-        let field =
-            element_nodal_von_mises(&mesh, &bodies, &[&tensors], options(method)).expect("field");
+        let expected = element_nodal_field(&mesh, &bodies, &corner_von_mises, options(method))
+            .expect("field")
+            .values;
+        let field = element_nodal_von_mises(&mesh, &bodies, &[&tensors], options(method))
+            .expect("field")
+            .values;
         for (slot, (&value, &wanted)) in field.iter().zip(&expected).enumerate() {
             assert_close(value, wanted, &format!("{method:?}, element node {slot}"));
         }
@@ -271,7 +276,8 @@ fn a_shell_node_takes_the_worse_of_its_two_fitted_surfaces() {
         &[&upper, &lower],
         options(NodalAveraging::ByElementType),
     )
-    .expect("recovered");
+    .expect("recovered")
+    .values;
     for (slot, (&value, &node)) in field.iter().zip(&triangles).enumerate() {
         let at = point(&points, node);
         let expected = von_mises(top(at)).max(von_mises(bottom(at)));
@@ -304,7 +310,8 @@ fn a_node_beyond_the_threshold_keeps_each_elements_own_value() {
             across_bodies: true,
         },
     )
-    .expect("recovered");
+    .expect("recovered")
+    .values;
     let own = tensor_von_mises(&jumped).expect("whole tensors");
     assert_close(field[0], own[0], "the jumped corner");
     let node = tets[0];

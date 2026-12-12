@@ -10,7 +10,7 @@
 
 use kofem_fem::{
     element_nodal_field, grouped_element_statistics, nodal_recovery, nodal_recovery_corners,
-    AveragingOptions, ElementMesh, FemError, NodalAveraging,
+    AveragingOptions, ElementMesh, FemError, NodalAveraging, NodalField,
 };
 
 fn close(actual: f64, expected: f64) -> bool {
@@ -46,7 +46,9 @@ const TETS: [u32; 8] = [0, 1, 2, 3, 0, 2, 1, 4];
 
 #[test]
 fn linear_tetrahedra_weigh_by_volume() {
-    let averaged = nodal_recovery(&mesh(&TET_POINTS, &TETS, 4, &[]), &[100.0, 40.0]).unwrap();
+    let averaged = nodal_recovery(&mesh(&TET_POINTS, &TETS, 4, &[]), &[100.0, 40.0])
+        .unwrap()
+        .values;
     let shared = (100.0 + 2.0 * 40.0) / 3.0;
     for (node, expected) in [shared, shared, shared, 100.0, 40.0]
         .into_iter()
@@ -85,7 +87,9 @@ fn quadratic_pair() -> (Vec<f64>, [u32; 20]) {
 #[test]
 fn quadratic_tetrahedra_weigh_by_their_corner_tetrahedron() {
     let (flat, tets) = quadratic_pair();
-    let averaged = nodal_recovery(&mesh(&flat, &tets, 10, &[]), &[100.0, 40.0]).unwrap();
+    let averaged = nodal_recovery(&mesh(&flat, &tets, 10, &[]), &[100.0, 40.0])
+        .unwrap()
+        .values;
     let shared = (100.0 + 2.0 * 40.0) / 3.0;
     for (nodes, expected) in [
         (&[0, 1, 2, 5, 6, 7][..], shared),
@@ -109,7 +113,9 @@ fn hexahedra_weigh_by_volume() {
         }
     }
     let hexes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3];
-    let averaged = nodal_recovery(&mesh(&flat, &[], 4, &hexes), &[100.0, 40.0]).unwrap();
+    let averaged = nodal_recovery(&mesh(&flat, &[], 4, &hexes), &[100.0, 40.0])
+        .unwrap()
+        .values;
     let shared = (100.0 + 3.0 * 40.0) / 4.0;
     for (layer, expected) in averaged
         .as_chunks::<4>()
@@ -134,7 +140,9 @@ fn a_sheared_hexahedron_weighs_by_its_six_tetrahedra() {
         }
     }
     let hexes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3];
-    let averaged = nodal_recovery(&mesh(&flat, &[], 4, &hexes), &[90.0, 30.0]).unwrap();
+    let averaged = nodal_recovery(&mesh(&flat, &[], 4, &hexes), &[90.0, 30.0])
+        .unwrap()
+        .values;
     assert_close(averaged[0], (90.0 + 2.0 * 30.0) / 3.0);
 }
 
@@ -151,7 +159,7 @@ fn shell_facets_weigh_by_area_times_thickness() {
         shell_triangles: &[0, 1, 2, 1, 3, 2],
         shell_thicknesses: &[1.0, 3.0],
     };
-    let averaged = nodal_recovery(&elements, &[100.0, 10.0]).unwrap();
+    let averaged = nodal_recovery(&elements, &[100.0, 10.0]).unwrap().values;
     // Areas 1/2 and 3/2: volumes 1/2 and 9/2.
     assert_close(averaged[1], (100.0 + 9.0 * 10.0) / 10.0);
     assert_close(averaged[0], 100.0);
@@ -173,7 +181,7 @@ fn solids_and_shells_weigh_alike_at_a_shared_node() {
         shell_triangles: &[0, 4, 5],
         shell_thicknesses: &[1.0],
     };
-    let averaged = nodal_recovery(&elements, &[100.0, 20.0]).unwrap();
+    let averaged = nodal_recovery(&elements, &[100.0, 20.0]).unwrap().values;
     assert_close(averaged[0], (100.0 + 3.0 * 20.0) / 4.0);
 }
 
@@ -194,6 +202,7 @@ fn the_max_agrees_with_the_grouped_statistics() {
     };
     let plotted = element_nodal_field(&elements, &[0, 0], &values, options)
         .unwrap()
+        .values
         .into_iter()
         .fold(f64::NEG_INFINITY, f64::max);
     let stats = grouped_element_statistics(
@@ -218,7 +227,9 @@ fn corner_values_weigh_by_the_element_volume() {
     // One value per element node, in each element's node order: constant in
     // each element, two samples, too few for a fit.
     let corners = [3.0, 3.0, 3.0, 3.0, 30.0, 30.0, 30.0, 30.0];
-    let averaged = nodal_recovery_corners(&mesh(&TET_POINTS, &TETS, 4, &[]), &corners).unwrap();
+    let averaged = nodal_recovery_corners(&mesh(&TET_POINTS, &TETS, 4, &[]), &corners)
+        .unwrap()
+        .values;
     let shared = (3.0 + 2.0 * 30.0) / 3.0;
     for (node, expected) in [shared, shared, shared, 3.0, 30.0].into_iter().enumerate() {
         assert_close(averaged[node], expected);
@@ -231,12 +242,14 @@ fn a_node_no_element_uses_has_no_value() {
     // recovered value (KOF-565), not a 0 that reads as a stress.
     let mut points = TET_POINTS.to_vec();
     points.extend([5.0, 5.0, 5.0]);
-    let averaged = nodal_recovery(&mesh(&points, &TETS, 4, &[]), &[100.0, 40.0]).unwrap();
+    let averaged = nodal_recovery(&mesh(&points, &TETS, 4, &[]), &[100.0, 40.0])
+        .unwrap()
+        .values;
     assert!(averaged[5].is_nan(), "{}", averaged[5]);
 }
 
 /// The message of a statistics input error; none for any other outcome.
-fn refusal(result: Result<Vec<f64>, FemError>) -> Option<String> {
+fn refusal(result: Result<NodalField, FemError>) -> Option<String> {
     match result {
         Err(error @ FemError::StatisticsInput { .. }) => Some(error.to_string()),
         _ => None,

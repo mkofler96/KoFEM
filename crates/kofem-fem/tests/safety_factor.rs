@@ -234,7 +234,9 @@ fn from_tensors_the_factor_reads_the_plotted_von_mises_stress() {
         0.99,
     )
     .unwrap();
-    let plotted = element_nodal_von_mises(&ELEMENTS, &[0, 1], &surfaces, PATCH).unwrap();
+    let plotted = element_nodal_von_mises(&ELEMENTS, &[0, 1], &surfaces, PATCH)
+        .unwrap()
+        .values;
     let max = plotted.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     assert!(close(rows[0].max, max), "{} against {max}", rows[0].max);
 }

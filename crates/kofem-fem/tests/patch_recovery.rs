@@ -83,7 +83,8 @@ fn corner_values_recover_a_linear_field_at_every_node() {
         &shells(&points, &triangles, &thicknesses),
         &constant(&points, &triangles, 3, 3),
     )
-    .expect("recovered");
+    .expect("recovered")
+    .values;
     for (node, &value) in recovered.iter().enumerate() {
         let node = u32::try_from(node).expect("small grid");
         assert_close(value, field(point(&points, node)), &format!("node {node}"));
@@ -106,8 +107,9 @@ fn facet_values_recover_a_linear_field_at_every_node() {
             )
         })
         .collect();
-    let recovered =
-        nodal_recovery(&shells(&points, &triangles, &thicknesses), &values).expect("recovered");
+    let recovered = nodal_recovery(&shells(&points, &triangles, &thicknesses), &values)
+        .expect("recovered")
+        .values;
     for (node, &value) in recovered.iter().enumerate() {
         let node = u32::try_from(node).expect("small grid");
         assert_close(value, field(point(&points, node)), &format!("node {node}"));
@@ -160,7 +162,8 @@ fn a_patch_does_not_reach_across_a_fold() {
         })
         .collect();
     let recovered = nodal_recovery_corners(&shells(&points, &triangles, &thicknesses), &values)
-        .expect("recovered");
+        .expect("recovered")
+        .values;
     for (node, &value) in recovered.iter().enumerate() {
         let at = point(&points, u32::try_from(node).expect("small"));
         if at[0] > 0.0 {
@@ -195,7 +198,8 @@ fn a_node_on_one_element_is_recovered_from_more_than_that_element() {
             })
             .collect();
         nodal_recovery_corners(&shells(&points, &triangles, &thicknesses), &values)
-            .expect("recovered")[corner as usize]
+            .expect("recovered")
+            .values[corner as usize]
     };
     let alone = recovered_at_corner(0.0);
     let raised = recovered_at_corner(6.0);
@@ -214,7 +218,8 @@ fn a_sheet_too_small_to_fit_is_averaged() {
     let thicknesses = [1.0, 3.0];
     let values = [2.0, 2.0, 2.0, 30.0, 30.0, 30.0];
     let recovered = nodal_recovery_corners(&shells(&points, &triangles, &thicknesses), &values)
-        .expect("recovered");
+        .expect("recovered")
+        .values;
     // Equal areas, thicknesses 1 and 3: nodes 0 and 2 lie on both facets,
     // node 1 on the first only, node 3 on the second only.
     let shared = (2.0 + 3.0 * 30.0) / 4.0;
@@ -304,7 +309,8 @@ fn linear_tetrahedra_recover_a_linear_field_at_every_node() {
         &solids(&points, &tets, 4, &[]),
         &constant(&points, &tets, 4, 4),
     )
-    .expect("recovered");
+    .expect("recovered")
+    .values;
     for (node, &value) in recovered.iter().enumerate() {
         let node = u32::try_from(node).expect("small block");
         assert_close(value, field(point(&points, node)), &format!("node {node}"));
@@ -321,8 +327,9 @@ fn tetrahedra_with_linear_fields_recover_at_every_node() {
         .iter()
         .map(|&node| field(point(&points, node)))
         .collect();
-    let recovered =
-        nodal_recovery_corners(&solids(&points, &tets, 4, &[]), &values).expect("recovered");
+    let recovered = nodal_recovery_corners(&solids(&points, &tets, 4, &[]), &values)
+        .expect("recovered")
+        .values;
     for (node, &value) in recovered.iter().enumerate() {
         let node = u32::try_from(node).expect("small block");
         assert_close(value, field(point(&points, node)), &format!("node {node}"));
@@ -358,7 +365,8 @@ fn quadratic_tetrahedra_recover_a_linear_field_at_every_node() {
             .map(|&node| field(point(&points, node)))
             .collect::<Vec<_>>(),
     )
-    .expect("recovered");
+    .expect("recovered")
+    .values;
     for (node, &value) in recovered.iter().enumerate() {
         let node = u32::try_from(node).expect("small block");
         assert_close(value, field(point(&points, node)), &format!("node {node}"));
@@ -397,7 +405,8 @@ fn hexahedra_recover_a_linear_field_at_every_node() {
             .map(|&node| field(point(&points, node)))
             .collect::<Vec<_>>(),
     )
-    .expect("recovered");
+    .expect("recovered")
+    .values;
     for (node, &value) in recovered.iter().enumerate() {
         let node = u32::try_from(node).expect("small block");
         assert_close(value, field(point(&points, node)), &format!("node {node}"));
@@ -434,7 +443,9 @@ fn quadratic_tetrahedra_sample_their_vertex_field() {
             *value += 7.0;
         }
     }
-    let recovered = nodal_recovery_corners(&mesh, &disturbed).expect("recovered");
+    let recovered = nodal_recovery_corners(&mesh, &disturbed)
+        .expect("recovered")
+        .values;
     for (node, &value) in recovered.iter().enumerate() {
         let node = u32::try_from(node).expect("small block");
         assert_close(value, field(point(&points, node)), &format!("node {node}"));

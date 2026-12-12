@@ -8,7 +8,7 @@
 
 use kofem_fem::{
     element_nodal_field, element_node_percentiles, nodal_recovery_corners, tensor_von_mises,
-    AveragingOptions, ElementMesh, FemError, NodalAveraging,
+    AveragingOptions, ElementMesh, FemError, NodalAveraging, NodalField,
 };
 
 fn assert_close(actual: f64, expected: f64) {
@@ -64,7 +64,8 @@ fn unaveraged_keeps_every_elements_own_values() {
         &VALUES,
         options(NodalAveraging::None, 1.0, true),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     assert_all_close(&field, &VALUES);
 }
 
@@ -76,7 +77,8 @@ fn the_mean_weighs_the_elements_at_a_node_by_volume() {
         &VALUES,
         options(NodalAveraging::Mean, 1.0, true),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     let node2 = (10.0 + 2.0 * 12.0) / 3.0;
     let node1 = (10.0 + 2.0 * 40.0) / 3.0;
     assert_all_close(
@@ -96,7 +98,8 @@ fn a_node_whose_elements_differ_by_more_than_the_threshold_is_not_averaged() {
         &VALUES,
         options(NodalAveraging::Mean, 0.75, true),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     let node2 = (10.0 + 2.0 * 12.0) / 3.0;
     assert_all_close(&field, &[10.0, 10.0, node2, 10.0, 10.0, node2, 40.0, 40.0]);
 }
@@ -109,7 +112,8 @@ fn averaging_within_bodies_keeps_each_bodys_values_at_a_shared_node() {
         &VALUES,
         options(NodalAveraging::Mean, 1.0, false),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     assert_all_close(&field, &VALUES);
 }
 
@@ -141,7 +145,8 @@ fn within_bodies_the_threshold_is_a_share_of_the_bodys_own_range() {
         &values,
         options(NodalAveraging::Mean, 0.75, false),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     // Node 5, shared in body 1: not averaged, its jump is 90 % of the body's.
     assert_close(within[8], 1.0);
     assert_close(within[12], 1.9);
@@ -151,21 +156,23 @@ fn within_bodies_the_threshold_is_a_share_of_the_bodys_own_range() {
         &values,
         options(NodalAveraging::Mean, 0.75, true),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     // Across bodies the jump is 0.9 % of the model's 100: averaged.
     assert_close(across[8], across[12]);
 }
 
 #[test]
 fn patch_recovery_across_bodies_without_a_threshold_is_the_recovered_nodal_field() {
-    let nodal = nodal_recovery_corners(&mesh(), &VALUES).unwrap();
+    let nodal = nodal_recovery_corners(&mesh(), &VALUES).unwrap().values;
     let field = element_nodal_field(
         &mesh(),
         &[0, 7],
         &VALUES,
         options(NodalAveraging::PatchRecovery, 1.0, true),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     let expected: Vec<f64> = TETS.iter().map(|&node| nodal[node as usize]).collect();
     assert_all_close(&field, &expected);
 }
@@ -236,14 +243,16 @@ fn by_element_type_averages_solid_elements_by_the_mean() {
         &VALUES,
         options(NodalAveraging::Mean, 1.0, true),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     let by_type = element_nodal_field(
         &mesh(),
         &[0, 0],
         &VALUES,
         options(NodalAveraging::ByElementType, 1.0, true),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     assert_all_close(&by_type, &mean);
 }
 
@@ -254,7 +263,9 @@ fn by_element_type_recovers_triangles_by_patch_recovery() {
     let shells = mixed_mesh(&[], &triangles, &thicknesses);
     let values = grid_values(&triangles);
     let field = |method| {
-        element_nodal_field(&shells, &[0; 8], &values, options(method, 1.0, true)).unwrap()
+        element_nodal_field(&shells, &[0; 8], &values, options(method, 1.0, true))
+            .unwrap()
+            .values
     };
     let patch = field(NodalAveraging::PatchRecovery);
     let mean = field(NodalAveraging::Mean);
@@ -279,7 +290,8 @@ fn by_element_type_weighs_the_solid_mean_and_the_shell_patch_by_volume_where_the
         &shell_values,
         options(NodalAveraging::PatchRecovery, 1.0, true),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     let values: Vec<f64> = VALUES.iter().chain(&shell_values).copied().collect();
     let field = element_nodal_field(
         &mixed_mesh(&TETS, &triangles, &thicknesses),
@@ -287,7 +299,8 @@ fn by_element_type_weighs_the_solid_mean_and_the_shell_patch_by_volume_where_the
         &values,
         options(NodalAveraging::ByElementType, 1.0, true),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     // Away from node 0 each kind keeps its own method: the tetrahedra's mean
     // of the tetrahedra-only test, the triangles' patch recovery.
     let solid_mean = element_nodal_field(
@@ -296,7 +309,8 @@ fn by_element_type_weighs_the_solid_mean_and_the_shell_patch_by_volume_where_the
         &VALUES,
         options(NodalAveraging::Mean, 1.0, true),
     )
-    .unwrap();
+    .unwrap()
+    .values;
     for (at, &node) in TETS.iter().enumerate() {
         if node != 0 {
             assert_close(field[at], solid_mean[at]);
@@ -325,7 +339,7 @@ fn by_element_type_weighs_the_solid_mean_and_the_shell_patch_by_volume_where_the
 }
 
 /// The message of a statistics input error; none for any other outcome.
-fn refusal(result: Result<Vec<f64>, FemError>) -> Option<String> {
+fn refusal(result: Result<NodalField, FemError>) -> Option<String> {
     match result {
         Err(error @ FemError::StatisticsInput { .. }) => Some(error.to_string()),
         _ => None,

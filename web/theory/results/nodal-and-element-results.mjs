@@ -178,6 +178,12 @@ export default {
         neighbours all lie on the surface too, such as where a hole meets a
         symmetry cut, merges its neighbours’ patches (Remark 3.4): a fit to
         that one element would only return its own corner value.</li>
+      <li id="no-fit">Where the patch stops growing before the fit is unique,
+        because its group has too few elements (a small body averaged on its
+        own, a sheet of a few facets), the node takes the volume-weighted mean
+        of the group instead. The Results panel and the report count these
+        nodes (“5 nodes averaged (no patch fit)”) and say when the min or max
+        is one of them, since its value then comes from the mean.</li>
       <li>Solids are fitted in ${tex("x, y, z")}; shell facets and 2D
         triangles in the tangent plane of their sheet. A sheet ends at a fold,
         so a fit never reaches across one.</li>

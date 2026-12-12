@@ -38,6 +38,8 @@ import { formatSafetyFactor, SAFETY_PERCENTILE } from "../../lib/safetyFactor";
 import { beamMessages } from "../../i18n/messages/beams";
 import { DeformScaleControl } from "./DeformScaleControl";
 import { StressAveragingSection } from "./StressAveragingSection";
+import { recoveryNote } from "../../lib/resultAveraging";
+import { NODAL_RESULTS_THEORY_HREF } from "../../lib/siteLinks";
 import { SectionControls } from "./SectionControls";
 import { RefinementResult } from "./RefinementStudy";
 import { TopOptResult } from "./TopOptResult";
@@ -371,6 +373,27 @@ function MinMaxSection({ field }: { field: ResultType }) {
             reading={{ kind: "value", ...extremes[end] }}
           />
         ))}
+      {extremes?.kind === "value" && extremes.averagedNodes > 0 && (
+        <p
+          className={styles.peakNote}
+          data-testid="recovery-averaged"
+          data-count={extremes.averagedNodes}
+          data-max-averaged={extremes.max.averaged}
+          role="note"
+        >
+          {recoveryNote(extremes.averagedNodes, {
+            min: extremes.min.averaged,
+            max: extremes.max.averaged,
+          })}{" "}
+          <a
+            href={`${NODAL_RESULTS_THEORY_HREF}#no-fit`}
+            target="_blank"
+            rel="noopener"
+          >
+            {text.recoveryAveragedWhy}
+          </a>
+        </p>
+      )}
       <PercentileRows percentiles={percentiles} symbol={symbol} unit={unit} />
       <PeakLocationRow percentiles={percentiles} unit={unit} />
     </>

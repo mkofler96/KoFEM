@@ -52,6 +52,12 @@ export interface ProbeModel extends CadFacedMesh {
   result: SolverResult;
 }
 
+// What the plotted field is read from.
+type FieldModel = Pick<
+  ProbeModel,
+  "nodes" | "elements" | "properties" | "result"
+>;
+
 export type ProbeReading =
   | {
       kind: "value";
@@ -135,7 +141,7 @@ const sentence = (message: string) => {
 // The field the colour map draws for `field`. Throws when the result does not
 // belong to this mesh or lacks the field.
 function drawnField(
-  model: ProbeModel,
+  model: FieldModel,
   field: ResultType,
   surface: ShellSurface,
   averaging: ResultAveraging,
@@ -236,6 +242,13 @@ export interface ExtremeReading {
   at: Vec3;
   displacement: Vec3;
   value: number;
+  averaged: boolean;
+}
+
+export interface FieldExtremes {
+  min: ExtremeReading;
+  max: ExtremeReading;
+  averagedNodes: number;
 }
 
 // The min/max probes: the nodes where the plotted field is lowest and highest
@@ -243,11 +256,11 @@ export interface ExtremeReading {
 // the legend range and the panel's Min and max rows, so the probes show the
 // same numbers.
 export function fieldExtremes(
-  model: ProbeModel,
+  model: FieldModel,
   field: ResultType,
   surface: ShellSurface,
   averaging: ResultAveraging,
-): { min: ExtremeReading; max: ExtremeReading } {
+): FieldExtremes {
   const { nodes, elements, result } = model;
   if (nodes.length === 0) throw new Error(tr(resultsMessages).noNodes);
   const drawn = drawnField(model, field, surface, averaging);
@@ -256,13 +269,19 @@ export function fieldExtremes(
   const lo = extremeNode(lows, "min");
   const hi = extremeNode(highs, "max");
   const disp = result.displacements;
+  const averaged = new Set(drawn.averagedNodes);
   const reading = (i: number, value: number): ExtremeReading => ({
     nodeId: nodes[i].id,
     at: [nodes[i].x, nodes[i].y, nodes[i].z],
     displacement: [disp[3 * i], disp[3 * i + 1], disp[3 * i + 2]],
     value,
+    averaged: averaged.has(i),
   });
-  return { min: reading(lo, lows[lo]), max: reading(hi, highs[hi]) };
+  return {
+    min: reading(lo, lows[lo]),
+    max: reading(hi, highs[hi]),
+    averagedNodes: drawn.averagedNodes.length,
+  };
 }
 
 // Reads every probe on the current mesh and result. A probe that cannot be

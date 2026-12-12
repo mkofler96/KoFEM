@@ -1269,6 +1269,28 @@ export const resultsMessages = defineMessages({
     pt: (places: string, p99: string | undefined) =>
       `Sobre ${places}: provável singularidade. Use P99${p99 ? ` = ${p99}` : ""}.`,
   },
+  recoveryAveraged: {
+    en: (count: number, ends: string) =>
+      `${count} ${count === 1 ? "node" : "nodes"} averaged (no patch fit)${ends && ` · incl. ${ends}`}`,
+    de: (count: number, ends: string) =>
+      `${count} Knoten gemittelt (kein Patch-Fit)${ends && ` · inkl. ${ends}`}`,
+    fr: (count: number, ends: string) =>
+      `${count} ${count === 1 ? "nœud moyenné" : "nœuds moyennés"} (pas d'ajustement par patch)${ends && ` · dont ${ends}`}`,
+    it: (count: number, ends: string) =>
+      `${count} ${count === 1 ? "nodo mediato" : "nodi mediati"} (nessun fit a patch)${ends && ` · incl. ${ends}`}`,
+    es: (count: number, ends: string) =>
+      `${count} ${count === 1 ? "nodo promediado" : "nodos promediados"} (sin ajuste por parches)${ends && ` · incl. ${ends}`}`,
+    pt: (count: number, ends: string) =>
+      `${count} ${count === 1 ? "nó com média" : "nós com média"} (sem ajuste por patch)${ends && ` · incl. ${ends}`}`,
+  },
+  recoveryAveragedWhy: {
+    en: "Why",
+    de: "Warum",
+    fr: "Pourquoi",
+    it: "Perché",
+    es: "Por qué",
+    pt: "Por quê",
+  },
   peakUnreadable: {
     en: (reason: string) => `The location of the max cannot be read. ${reason}`,
     de: (reason: string) =>
