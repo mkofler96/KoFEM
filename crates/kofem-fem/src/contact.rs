@@ -74,8 +74,9 @@
 //! every DOF, a fraction [`crate::loose_body::STABILISATION`] of its mean
 //! tangent diagonal, as weak springs in commercial codes do: the system
 //! stays positive definite, and a motion nothing holds is held at zero
-//! rather than left to drift on round-off. Such a body moves across its gap as far as the first node
-//! that meets the other surface, not far along the springs.
+//! rather than left to drift on round-off. Such a body moves across its gap
+//! as far as the first node that meets the other surface, not far along the
+//! springs.
 //!
 //! While the set changes, the springs' force is part of the balance. Once a
 //! correction has been solved under a set that it leaves unchanged, the

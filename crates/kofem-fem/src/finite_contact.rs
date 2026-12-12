@@ -32,8 +32,8 @@
 //!
 //! Each correction solves A·Δu = Φ with A = −∂Φ/∂u, the exact derivative
 //! — through r (the solid tangent K), the pressures, D, M and the normals —
-//! so Newton converges quadratically once the active set has settled. A is not symmetric; it is solved by GMRES
-//! ([`crate::gmres`]).
+//! so Newton converges quadratically once the active set has settled. A is
+//! not symmetric; it is solved by GMRES ([`crate::gmres`]).
 //!
 //! GMRES is preconditioned with stage 1's symmetric positive definite
 //! system at the iterate: the closed nodes' gaps frozen as linear
