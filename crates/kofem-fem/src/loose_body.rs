@@ -277,9 +277,9 @@ impl LooseBody {
         };
         let stabilisation = self.stabilisation(tangent);
         let operator_least =
-            least_ritz_value(&operator, &operator_springs, &moved).ok_or_else(no_stiffness)?;
+            least_ritz_value(&operator, &operator_springs, &moved)?.ok_or_else(no_stiffness)?;
         let frozen_least =
-            least_ritz_value(&frozen, &frozen_springs, &[]).ok_or_else(no_stiffness)?;
+            least_ritz_value(&frozen, &frozen_springs, &[])?.ok_or_else(no_stiffness)?;
         self.deficit = deficit(operator_least, stabilisation);
         self.damped = 0.0;
         self.frozen_deficit = deficit(frozen_least, stabilisation);
@@ -628,15 +628,15 @@ fn gap_motions(rows: &[GapRow], fields: &[Vec<f64>]) -> Vec<Vec<f64>> {
 /// (L⁻¹c)ᵀ whose eigenvalue is at most [`FREE_TOLERANCE`] of the largest,
 /// and λ the least eigenvalue of L⁻¹ K L⁻ᵀ on them. Infinite where the
 /// constraints leave no motion; `None` without motions, or where N is not
-/// positive definite.
+/// positive definite; the errors of [`jacobi_eigen`].
 fn least_ritz_value(
     stiffness: &[Vec<f64>],
     gram: &[Vec<f64>],
     constraints: &[Vec<f64>],
-) -> Option<f64> {
+) -> Result<Option<f64>, FemError> {
     let size = gram.len();
     if size == 0 {
-        return None;
+        return Ok(None);
     }
     // Cholesky N = L Lᵀ.
     let mut lower = vec![vec![0.0; size]; size];
@@ -646,7 +646,7 @@ fn least_ritz_value(
             if row == col {
                 let pivot = gram[row][row] - sum;
                 if pivot.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
-                    return None;
+                    return Ok(None);
                 }
                 lower[row][row] = pivot.sqrt();
             } else {
@@ -686,7 +686,7 @@ fn least_ritz_value(
                     .collect()
             })
             .collect();
-        let (values, vectors) = jacobi_eigen(moved);
+        let (values, vectors) = jacobi_eigen(moved)?;
         let largest = values.iter().copied().fold(0.0, f64::max);
         values
             .iter()
@@ -696,7 +696,7 @@ fn least_ritz_value(
             .collect()
     };
     if free.is_empty() {
-        return Some(f64::INFINITY);
+        return Ok(Some(f64::INFINITY));
     }
     let applied: Vec<Vec<f64>> = free
         .iter()
@@ -715,12 +715,12 @@ fn least_ritz_value(
                 .collect()
         })
         .collect();
-    Some(
-        jacobi_eigen(symmetric_of(&projected))
+    Ok(Some(
+        jacobi_eigen(symmetric_of(&projected))?
             .0
             .into_iter()
             .fold(f64::INFINITY, f64::min),
-    )
+    ))
 }
 
 /// The shift that keeps a body's system positive, from the `least`
@@ -757,8 +757,18 @@ fn symmetric_of(matrix: &[Vec<f64>]) -> Vec<Vec<f64>> {
 /// Van Loan, *Matrix Computations*, 4th ed., §8.5.3, not openly available;
 /// the method as written out at
 /// <https://en.wikipedia.org/wiki/Jacobi_eigenvalue_algorithm>).
-fn jacobi_eigen(mut matrix: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
+///
+/// [`FemError::NonFinite`] for an entry that is not finite, and
+/// [`FemError::EigenvaluesNotConverged`] when [`JACOBI_SWEEPS`] sweeps leave
+/// the off-diagonal part above round-off.
+fn jacobi_eigen(mut matrix: Vec<Vec<f64>>) -> Result<(Vec<f64>, Vec<Vec<f64>>), FemError> {
     let order = matrix.len();
+    if let Some(&value) = matrix.iter().flatten().find(|value| !value.is_finite()) {
+        return Err(FemError::NonFinite {
+            what: "an entry of a loose body's rigid-motion matrix",
+            value,
+        });
+    }
     let mut vectors: Vec<Vec<f64>> = (0..order)
         .map(|row| {
             (0..order)
@@ -772,6 +782,7 @@ fn jacobi_eigen(mut matrix: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
         .map(|value| value * value)
         .sum::<f64>()
         .sqrt();
+    let mut sweeps = 0;
     loop {
         let off: f64 = (0..order)
             .flat_map(|row| {
@@ -785,6 +796,13 @@ fn jacobi_eigen(mut matrix: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
         if off <= f64::EPSILON * scale {
             break;
         }
+        if sweeps == JACOBI_SWEEPS {
+            return Err(FemError::EigenvaluesNotConverged {
+                size: order,
+                steps: sweeps,
+            });
+        }
+        sweeps += 1;
         for first in 0..order {
             for second in first + 1..order {
                 let entry = matrix[first][second];
@@ -831,8 +849,17 @@ fn jacobi_eigen(mut matrix: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
     let columns = (0..order)
         .map(|col| vectors.iter().map(|row| row[col]).collect())
         .collect();
-    (values, columns)
+    Ok((values, columns))
 }
+
+/// A cap on the Jacobi sweeps taken from the classical method's rate:
+/// pivoting on the largest entry shrinks the off-diagonal part's squared norm
+/// by at least 1 − 1/N per rotation, N = n(n − 1)/2 (the convergence section
+/// of the page cited at [`jacobi_eigen`]), so by 1/e per N rotations, and
+/// ln(ε⁻²) ≈ 72 such rounds take it from the whole matrix to `f64::EPSILON`
+/// of it. Cyclic sweeps converge quadratically once it is small and end far
+/// sooner; the cap makes a sweep that does not end an error.
+const JACOBI_SWEEPS: usize = 73;
 
 /// `resultant` less its part in the span of `held`, an orthonormal basis.
 pub(crate) fn unheld_part(resultant: [f64; 6], held: &[[f64; 6]]) -> [f64; 6] {
@@ -1135,12 +1162,17 @@ mod tests {
             vec![0.0, 1.0, 0.0],
             vec![0.0, 0.0, 1.0],
         ];
-        let all = least_ritz_value(&stiffness, &gram, &[]).expect("positive gram");
+        let all = least_ritz_value(&stiffness, &gram, &[])
+            .expect("finite")
+            .expect("positive gram");
         assert!((all + 1.0).abs() < 1e-12, "{all}");
-        let held =
-            least_ritz_value(&stiffness, &gram, &[vec![3.0, 0.0, 0.0]]).expect("positive gram");
+        let held = least_ritz_value(&stiffness, &gram, &[vec![3.0, 0.0, 0.0]])
+            .expect("finite")
+            .expect("positive gram");
         assert!((held - 2.0).abs() < 1e-12, "{held}");
-        let none = least_ritz_value(&stiffness, &gram, &gram).expect("positive gram");
+        let none = least_ritz_value(&stiffness, &gram, &gram)
+            .expect("finite")
+            .expect("positive gram");
         assert_eq!(none, f64::INFINITY);
     }
 
@@ -1163,7 +1195,9 @@ mod tests {
     fn the_free_motions_are_found_in_the_metric_of_the_gram_matrix() {
         let stiffness = vec![vec![0.0, 0.0], vec![0.0, 4.0]];
         let gram = vec![vec![1.0, 0.0], vec![0.0, 4.0]];
-        let held = least_ritz_value(&stiffness, &gram, &[vec![0.0, 1.0]]).expect("positive gram");
+        let held = least_ritz_value(&stiffness, &gram, &[vec![0.0, 1.0]])
+            .expect("finite")
+            .expect("positive gram");
         assert!(held.abs() < 1e-12, "{held}");
     }
 
@@ -1203,6 +1237,19 @@ mod tests {
         }
         let missing = unheld_part([0.0, 0.0, 0.0, 0.0, 0.0, 1.0], &basis);
         assert!(norm(&missing) > 0.1);
+    }
+
+    /// An entry that is not finite is refused, not rotated forever: its
+    /// off-diagonal norm is NaN and never falls to round-off.
+    #[test]
+    fn jacobi_rotations_refuse_a_matrix_that_is_not_finite() {
+        for bad in [f64::NAN, f64::INFINITY] {
+            let refused = jacobi_eigen(vec![vec![1.0, bad], vec![bad, 2.0]]);
+            assert!(
+                matches!(refused, Err(FemError::NonFinite { .. })),
+                "{refused:?}"
+            );
+        }
     }
 
     /// A loose body's spring matrix from the hook interlock (KOF-603), its
@@ -1261,7 +1308,7 @@ mod tests {
             ],
         ];
         let scale = norm(&matrix.iter().flatten().copied().collect::<Vec<_>>());
-        let (values, vectors) = jacobi_eigen(matrix.clone());
+        let (values, vectors) = jacobi_eigen(matrix.clone()).expect("finite");
         for (value, vector) in values.iter().zip(&vectors) {
             let applied: Vec<f64> = matrix
                 .iter()

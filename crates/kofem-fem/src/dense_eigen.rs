@@ -119,7 +119,8 @@ pub fn eigenvalues(matrix: &Square) -> Result<Vec<(f64, f64)>, FemError> {
 /// the basis has `count` − 1 vectors.
 ///
 /// # Errors
-/// As [`eigenvalues`].
+/// As [`eigenvalues`]; [`FemError::EigenvaluesNotConverged`] also when
+/// inverse iteration does not reach an eigenvector to round-off.
 pub fn dominant_subspace(matrix: &Square, count: usize) -> Result<Vec<Vec<f64>>, FemError> {
     let values = eigenvalues(matrix)?;
     // A complex pair is represented by its member with positive imaginary
@@ -135,7 +136,7 @@ pub fn dominant_subspace(matrix: &Square, count: usize) -> Result<Vec<Vec<f64>>,
             break;
         }
         taken += width;
-        let vector = eigenvector(matrix, value, scale);
+        let vector = eigenvector(matrix, value, scale)?;
         columns.push(vector.iter().map(|entry| entry.0).collect());
         if width == 2 {
             columns.push(vector.iter().map(|entry| entry.1).collect());
@@ -383,8 +384,13 @@ fn modulus(value: Complex) -> f64 {
 
 /// The eigenvector of `value` by inverse iteration on A − λI, factored once
 /// with partial pivoting; a pivot that vanishes, as at an eigenvalue
-/// computed exactly, is replaced by the round-off of `scale`.
-fn eigenvector(matrix: &Square, value: Complex, scale: f64) -> Vec<Complex> {
+/// computed exactly, is replaced by the round-off of `scale`. Iterated until
+/// its [`residual`] is within [`residual_bound`].
+///
+/// # Errors
+/// [`FemError::EigenvaluesNotConverged`] when [`INVERSE_STEPS`] steps leave
+/// the residual above the bound: `value` is no eigenvalue of `matrix`.
+fn eigenvector(matrix: &Square, value: Complex, scale: f64) -> Result<Vec<Complex>, FemError> {
     let size = matrix.size;
     let mut lu: Vec<Vec<Complex>> = (0..size)
         .map(|row| {
@@ -428,7 +434,8 @@ fn eigenvector(matrix: &Square, value: Complex, scale: f64) -> Vec<Complex> {
     let mut vector: Vec<Complex> = (0..size)
         .map(|index| (1.0 + 0.1 * count_as_f64(index % 7), 0.0))
         .collect();
-    for _ in 0..2 {
+    let bound = residual_bound(matrix);
+    for _ in 0..INVERSE_STEPS {
         for (column, &pivot_row) in pivots.iter().enumerate() {
             vector.swap(column, pivot_row);
         }
@@ -456,8 +463,48 @@ fn eigenvector(matrix: &Square, value: Complex, scale: f64) -> Vec<Complex> {
             entry.0 /= length;
             entry.1 /= length;
         }
+        if residual(matrix, value, &vector) <= bound {
+            return Ok(vector);
+        }
     }
-    vector
+    Err(FemError::EigenvaluesNotConverged {
+        size: matrix.size,
+        steps: INVERSE_STEPS,
+    })
+}
+
+/// Inverse iteration's steps. One step from a shift within round-off of an
+/// eigenvalue grows that eigenvector's component over any other by the ratio
+/// of their distances to the shift, so it reaches [`residual_bound`] unless
+/// eigenvalues lie within round-off of each other; any vector of such a
+/// cluster's subspace has a residual within the bound too, which a second
+/// step reaches (Saad, §4.1.3, cited in the module notes). A third step
+/// covers a start vector with almost no component along the eigenvector.
+const INVERSE_STEPS: usize = 3;
+
+/// ‖(A − λI)·v‖₂ for a unit `vector` v.
+fn residual(matrix: &Square, value: Complex, vector: &[Complex]) -> f64 {
+    (0..matrix.size)
+        .map(|row| {
+            let mut entry = (0.0, 0.0);
+            for (column, &component) in vector.iter().enumerate() {
+                let product = multiply((matrix.get(row, column), 0.0), component);
+                entry.0 += product.0;
+                entry.1 += product.1;
+            }
+            let shifted = multiply(value, vector[row]);
+            (entry.0 - shifted.0).hypot(entry.1 - shifted.1)
+        })
+        .map(|entry| entry * entry)
+        .sum::<f64>()
+        .sqrt()
+}
+
+/// The residual a backward-stable eigenpair has: an eigenvector of A + E
+/// with ‖E‖ of the order n·ε·‖A‖, as the QR steps' eigenvalues and the
+/// pivoted factorisation of A − λI give.
+fn residual_bound(matrix: &Square) -> f64 {
+    count_as_f64(matrix.size) * f64::EPSILON * matrix.norm()
 }
 
 /// The columns made orthonormal by Gram–Schmidt run twice; a column that
@@ -487,4 +534,25 @@ fn orthonormal(columns: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
         }
     }
     basis
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Inverse iteration returns a vector only once it is an eigenvector to
+    /// round-off: a shift that is no eigenvalue leaves the nearest
+    /// eigenvector a residual of the shift's distance, and is refused.
+    #[test]
+    fn inverse_iteration_refuses_a_shift_that_is_no_eigenvalue() {
+        let matrix = Square::from_row_major(3, vec![1.0, 1.0, 0.0, 0.0, 2.0, 1.0, 0.0, 0.0, 3.0])
+            .expect("3 × 3");
+        let scale = matrix.norm();
+        let vector = eigenvector(&matrix, (2.0, 0.0), scale).expect("2 is an eigenvalue");
+        assert!(residual(&matrix, (2.0, 0.0), &vector) <= residual_bound(&matrix));
+        assert!(matches!(
+            eigenvector(&matrix, (1.5, 0.0), scale),
+            Err(FemError::EigenvaluesNotConverged { size: 3, .. })
+        ));
+    }
 }
