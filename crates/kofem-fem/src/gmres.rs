@@ -14,9 +14,9 @@
 //! residual taken anew and the basis restarted from it. Storing the zⱼ
 //! doubles the memory to 2m + 1 vectors, but keeps A·Z = V·H, which the
 //! residual norm rests on, exact for the computed zⱼ: one more application
-//! M⁻¹·(V·y) would not be Z·y where M⁻¹ amplifies rounding, as the coarse
-//! level of large-deformation contact does along a rigid motion only weak
-//! springs hold, and each restart would lose what its cycle gained. It is
+//! M⁻¹·(V·y) would not be Z·y where M⁻¹ amplifies rounding, as an
+//! ill-conditioned preconditioner does, and each restart would lose what its
+//! cycle gained. It is
 //! the flexible variant of the method, which tolerates a preconditioner
 //! that is not the same linear map at every application.
 //!
@@ -41,16 +41,18 @@
 //! estimate accumulates across restarts. Z·P is carried along, which keeps
 //! the method flexible.
 //!
-//! The run also stops, converged, once the true residual is rounding noise:
-//! no larger in norm than the bounds γᵢ·(|b| + |A|·|x|)ᵢ on the rounding
-//! error of forming each bᵢ − (A·x)ᵢ in floating point, γᵢ = nᵢu/(1 − nᵢu)
-//! with nᵢ the row's entries plus one and u the unit round-off. Further
-//! iterations would chase noise. The test is on the norm, not on every
-//! component: GMRES is backward stable in norm, so the iterate it settles
-//! on can leave a few components of r above their own bound while the
-//! residual as a whole is far below the bound's norm. It matters where the
-//! tolerance is out of reach: a body held only by weak springs moves far,
-//! and the rounding error of A·x grows with the motion.
+//! The run also stops once the true residual is rounding noise, no larger
+//! in norm than the bounds γᵢ·(|b| + |A|·|x|)ᵢ on the rounding error of
+//! forming each bᵢ − (A·x)ᵢ in floating point, γᵢ = nᵢu/(1 − nᵢu) with nᵢ
+//! the row's entries plus one and u the unit round-off: further iterations
+//! would chase noise. The test is on the norm, not on every component:
+//! GMRES is backward stable in norm, so the iterate it settles on can leave
+//! a few components of r above their own bound while the residual as a
+//! whole is far below the bound's norm. Where |A|·|x| is far above |b|, that
+//! floor lies above the tolerance, which no iteration can then meet. The run
+//! reports the stop as [`GmresStatus::AtRoundingFloor`], with the residual
+//! it reached, not as convergence; whether that solution serves is the
+//! caller's decision.
 //!
 //! Like [`crate::PcgRun`], a [`GmresRun`] advances in steps the caller
 //! drives; the operator and preconditioner are passed to every call, so the
@@ -168,8 +170,23 @@ pub struct GmresSettings {
 pub enum GmresStatus {
     /// The tolerance is met; the solution is final.
     Converged,
+    /// The tolerance is not met, but the true residual is within the
+    /// rounding error of forming it (see the module notes): no iteration
+    /// can reduce it further, and the solution is final.
+    AtRoundingFloor,
     /// The requested iterations ran without meeting the tolerance.
     Running,
+}
+
+/// How a finished [`GmresRun`] ended.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GmresOutcome {
+    pub iterations: usize,
+    /// ‖b − A·x‖ / ‖b‖ of the solution.
+    pub relative_residual: f64,
+    /// The run stopped at the rounding floor ([`GmresStatus::AtRoundingFloor`])
+    /// with `relative_residual` above the tolerance.
+    pub at_rounding_floor: bool,
 }
 
 /// The Arnoldi cycle in progress.
@@ -207,7 +224,8 @@ pub struct GmresRun {
     cycle: Cycle,
     /// The residual norm the run last knew, relative to ‖b‖.
     relative_residual: f64,
-    converged: bool,
+    /// `None` while running.
+    finished: Option<GmresStatus>,
 }
 
 impl GmresRun {
@@ -259,9 +277,9 @@ impl GmresRun {
             cycle: Cycle::empty(),
             relative_residual: 1.0,
             // No load: the solution is exactly zero.
-            converged: rhs_norm == 0.0,
+            finished: (rhs_norm == 0.0).then_some(GmresStatus::Converged),
         };
-        if run.converged {
+        if run.finished.is_some() {
             run.relative_residual = 0.0;
         } else {
             run.cycle = Cycle::from_residual(rhs.to_vec(), rhs_norm, settings.restart);
@@ -295,7 +313,7 @@ impl GmresRun {
         let tolerance = self.settings.relative_tolerance;
         let mut direction = vec![0.0; size];
         let mut product = vec![0.0; size];
-        while !self.converged && self.iterations < until {
+        while self.finished.is_none() && self.iterations < until {
             let step = self.cycle.columns.len();
             preconditioner.apply(&self.cycle.basis[step], &mut direction)?;
             operator.apply(&direction, &mut product);
@@ -319,11 +337,7 @@ impl GmresRun {
                 self.close_cycle(operator, rhs)?;
             }
         }
-        Ok(if self.converged {
-            GmresStatus::Converged
-        } else {
-            GmresStatus::Running
-        })
+        Ok(self.finished.unwrap_or(GmresStatus::Running))
     }
 
     /// Form the cycle's iterate, take its true residual, and either stop or
@@ -355,9 +369,15 @@ impl GmresRun {
         }
         let mut bound = vec![0.0; size];
         operator.rounding_bound(&self.solution, rhs, &mut bound);
-        let noise = residual_norm <= norm(&bound);
-        if self.relative_residual <= self.settings.relative_tolerance || noise {
-            self.converged = true;
+        let finished = if self.relative_residual <= self.settings.relative_tolerance {
+            Some(GmresStatus::Converged)
+        } else if residual_norm <= norm(&bound) {
+            Some(GmresStatus::AtRoundingFloor)
+        } else {
+            None
+        };
+        if finished.is_some() {
+            self.finished = finished;
             self.cycle = Cycle::empty();
             return Ok(());
         }
@@ -381,7 +401,7 @@ impl GmresRun {
 
     #[must_use]
     pub fn is_converged(&self) -> bool {
-        self.converged
+        self.finished == Some(GmresStatus::Converged)
     }
 
     /// ‖b − A·x‖ / ‖b‖ of the best iterate so far: exact at a restart, the
@@ -396,19 +416,28 @@ impl GmresRun {
         self.settings.relative_tolerance
     }
 
-    /// The solution once converged, with the iterations it took.
+    /// The solution once finished, with how the run ended: converged, or at
+    /// the rounding floor short of the tolerance.
     ///
     /// # Errors
-    /// [`FemError::GmresNotConverged`] when the tolerance has not been met.
-    pub fn into_solution(self) -> Result<(Vec<f64>, usize), FemError> {
-        if !self.converged {
+    /// [`FemError::GmresNotConverged`] while the run has neither met the
+    /// tolerance nor reached the rounding floor.
+    pub fn into_solution(self) -> Result<(Vec<f64>, GmresOutcome), FemError> {
+        let Some(status) = self.finished else {
             return Err(FemError::GmresNotConverged {
                 iterations: self.iterations,
                 relative_residual: self.relative_residual,
                 target: self.settings.relative_tolerance,
             });
-        }
-        Ok((self.solution, self.iterations))
+        };
+        Ok((
+            self.solution,
+            GmresOutcome {
+                iterations: self.iterations,
+                relative_residual: self.relative_residual,
+                at_rounding_floor: status == GmresStatus::AtRoundingFloor,
+            },
+        ))
     }
 }
 

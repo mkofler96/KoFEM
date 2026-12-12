@@ -812,6 +812,11 @@ async function solveLargeDeformation<T>(
           `Large deformation converged: ${increments} load increments, ${solution.iterations} Newton iterations, ` +
             `${elasticSolution.iterations} ${solver} iterations, each increment checked stable, ${seconds.toFixed(2)} s`,
         );
+        if (solution.roundingFloorSolves > 0)
+          log(
+            `${solution.roundingFloorSolves} contact correction(s) solved only to the rounding floor, ` +
+              `relative residual up to ${solution.roundingFloorResidual.toExponential(2)} (GMRES tolerance not reached)`,
+          );
         if (contact !== null) {
           const touching = contact.closed.reduce(
             (sum, closed) => sum + closed,

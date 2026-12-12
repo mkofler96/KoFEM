@@ -253,6 +253,15 @@ const TRUST_SLACK: f64 = 0.1;
 /// ([`FemError::ContactStabilised`]).
 pub const STABILISATION_SHARE: f64 = 1e-3;
 
+/// The linear solves that stopped at GMRES's rounding floor
+/// ([`crate::gmres::GmresStatus::AtRoundingFloor`]) short of its tolerance.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RoundingFloor {
+    pub solves: usize,
+    /// The largest ‖Φ − A·δ‖ / ‖Φ‖ any of them reached, below one.
+    pub largest_relative_residual: f64,
+}
+
 /// What a loose body's weak springs hold at the last settle.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Stabilisation {
@@ -544,6 +553,9 @@ pub struct FiniteContact {
     /// |Φ|² where the last correction starts, with the set it ended with,
     /// where it closed nodes on its way.
     solved_imbalance: Option<f64>,
+    /// The solves that stopped at GMRES's rounding floor short of its
+    /// tolerance ([`FiniteContact::rounding_floor`]).
+    rounding_floor: RoundingFloor,
     /// The shortest edge of the contact faces on the undeformed mesh, the
     /// most a correction moves a loose body rigidly
     /// ([`FiniteContact::damp_rigid_motions`]).
@@ -653,6 +665,7 @@ impl FiniteContact {
             landed: BTreeSet::new(),
             opened_on_way: BTreeSet::new(),
             solved_imbalance: None,
+            rounding_floor: RoundingFloor::default(),
             held: BTreeSet::new(),
             shortest_edge,
         })
@@ -717,6 +730,41 @@ impl FiniteContact {
     #[must_use]
     pub fn stabilisation(&self) -> Vec<Stabilisation> {
         self.stabilisation.clone()
+    }
+
+    /// The solves that stopped at GMRES's rounding floor, short of its
+    /// tolerance, over the whole run.
+    #[must_use]
+    pub fn rounding_floor(&self) -> RoundingFloor {
+        self.rounding_floor
+    }
+
+    /// A GMRES solution δ of A·δ = Φ, taken as an inexact Newton step where
+    /// it stopped at the rounding floor with r = Φ − A·δ, |r| ≤ η·|Φ|: as
+    /// A = −∂Φ/∂u, d/dt ½|Φ(u + t·δ)|² at t = 0 is −Φ·(Φ − r) ≤
+    /// −(1 − η)·|Φ|², so δ is a descent direction of |Φ|² for η below one,
+    /// which the line search then takes (R. S. Dembo, S. C. Eisenstat,
+    /// T. Steihaug, "Inexact Newton methods", SIAM J. Numer. Anal. 19 (1982)
+    /// 400–408, the forcing term η; not openly available, the inequality
+    /// derived here). A floor at or above one is no step and is refused.
+    fn accept(&mut self, run: GmresRun) -> Result<(Vec<f64>, usize), FemError> {
+        let tolerance = run.tolerance();
+        let (solution, outcome) = run.into_solution()?;
+        if outcome.at_rounding_floor {
+            if outcome.relative_residual >= 1.0 {
+                return Err(FemError::GmresNotConverged {
+                    iterations: outcome.iterations,
+                    relative_residual: outcome.relative_residual,
+                    target: tolerance,
+                });
+            }
+            self.rounding_floor.solves += 1;
+            self.rounding_floor.largest_relative_residual = self
+                .rounding_floor
+                .largest_relative_residual
+                .max(outcome.relative_residual);
+        }
+        Ok((solution, outcome.iterations))
     }
 
     /// GMRES iterations the last correction took.
@@ -1665,7 +1713,7 @@ impl FiniteContact {
             taken,
             iterations,
         } = *correction;
-        let (solution, spent) = run.into_solution()?;
+        let (solution, spent) = self.accept(run)?;
         let solved: Vec<f64> = solution
             .iter()
             .zip(&prescribed)
@@ -2111,7 +2159,7 @@ impl TangentSolver for FiniteContact {
         match self.active.take() {
             Some(ActiveSolve::SecondOrder(second)) => {
                 let SystemSolve { system, run, .. } = *second;
-                let (correction, _) = run.into_solution()?;
+                let (correction, _) = self.accept(run)?;
                 self.last = Some(system);
                 if !self.loose.is_empty() {
                     let positions = &self.evaluated()?.positions;
@@ -2370,7 +2418,7 @@ fn advance_system(
         operator: matrix,
     };
     let ready =
-        run.advance(&mut operator, &mut preconditioner, rhs, until)? == GmresStatus::Converged;
+        run.advance(&mut operator, &mut preconditioner, rhs, until)? != GmresStatus::Running;
     if !ready && run.iterations() >= limit {
         return Err(FemError::GmresNotConverged {
             iterations: run.iterations(),

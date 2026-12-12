@@ -8,7 +8,7 @@
 //! Cauchy stress of its solution.
 
 use kofem_fem::contact::{ContactState, UnheldMotion};
-use kofem_fem::finite_contact::{FiniteContact, Stabilisation, STABILISATION_SHARE};
+use kofem_fem::finite_contact::{FiniteContact, RoundingFloor, Stabilisation, STABILISATION_SHARE};
 use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::{cauchy_corner_stress_tensors, cauchy_von_mises, TotalLagrangian};
 use kofem_fem::index_as_u32;
@@ -220,11 +220,12 @@ impl Driver {
         }
     }
 
-    /// The solution, and with contact its state and the body whose springs
-    /// hold the largest share of its load.
-    fn into_solution(self) -> Result<(NewtonSolution, Option<ContactAtSolution>), FemError> {
+    /// The solution, and with contact its state, the body whose springs
+    /// hold the largest share of its load, and the corrections that stopped
+    /// at GMRES's rounding floor.
+    fn into_solution(self) -> Result<DriverSolution, FemError> {
         match self {
-            Self::Plain(run) => Ok((run.into_solution()?, None)),
+            Self::Plain(run) => Ok((run.into_solution()?, None, RoundingFloor::default())),
             Self::Contact(run) => {
                 let state = run.solver().state();
                 let largest = run
@@ -232,7 +233,12 @@ impl Driver {
                     .stabilisation()
                     .into_iter()
                     .max_by(|first, second| first.share.total_cmp(&second.share));
-                Ok((run.into_solution()?, state.map(|state| (state, largest))))
+                let floor = run.solver().rounding_floor();
+                Ok((
+                    run.into_solution()?,
+                    state.map(|state| (state, largest)),
+                    floor,
+                ))
             }
         }
     }
@@ -241,6 +247,10 @@ impl Driver {
 /// The contact at a large-deformation solution, and the body whose springs
 /// hold the largest share of its load.
 type ContactAtSolution = (ContactState, Option<Stabilisation>);
+
+/// What the run solved, and with contact the corrections that stopped at
+/// GMRES's rounding floor.
+type DriverSolution = (NewtonSolution, Option<ContactAtSolution>, RoundingFloor);
 
 /// A large-deformation solve in progress (from
 /// `ElasticModel.startLargeDeformationSolve` or
@@ -423,7 +433,8 @@ impl LargeDeformationRun {
     /// # Errors
     /// The run has not converged.
     pub fn finish(self) -> Result<LargeDeformationSolution, JsError> {
-        let (solution, contact) = self.run.into_solution().map_err(|error| to_js(&error))?;
+        let (solution, contact, rounding_floor) =
+            self.run.into_solution().map_err(|error| to_js(&error))?;
         let iterations = solution
             .increments
             .iter()
@@ -447,6 +458,7 @@ impl LargeDeformationRun {
             },
             iterations,
             contact,
+            rounding_floor,
             vertex_count: self.vertex_count,
         })
     }
@@ -458,6 +470,7 @@ pub struct LargeDeformationSolution {
     elastic: ElasticSolution,
     iterations: usize,
     contact: Option<ContactAtSolution>,
+    rounding_floor: RoundingFloor,
     vertex_count: usize,
 }
 
@@ -479,6 +492,21 @@ impl LargeDeformationSolution {
     #[must_use]
     pub fn iterations(&self) -> usize {
         self.iterations
+    }
+
+    /// The contact corrections whose GMRES solve stopped at the rounding
+    /// floor short of its tolerance, taken as inexact Newton steps.
+    #[wasm_bindgen(getter, js_name = roundingFloorSolves)]
+    #[must_use]
+    pub fn rounding_floor_solves(&self) -> usize {
+        self.rounding_floor.solves
+    }
+
+    /// The largest relative residual those solves reached; 0 without any.
+    #[wasm_bindgen(getter, js_name = roundingFloorResidual)]
+    #[must_use]
+    pub fn rounding_floor_residual(&self) -> f64 {
+        self.rounding_floor.largest_relative_residual
     }
 
     /// The contact at the solution — pressures (force per deformed area),

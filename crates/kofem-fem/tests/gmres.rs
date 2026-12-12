@@ -107,7 +107,9 @@ fn run_to_end(
         );
     }
     let iterations = run.iterations();
-    (run.into_solution().expect("converged").0, iterations)
+    let (solution, outcome) = run.into_solution().expect("converged");
+    assert!(!outcome.at_rounding_floor);
+    (solution, iterations)
 }
 
 #[test]
@@ -270,12 +272,17 @@ fn a_tolerance_rounding_cannot_reach_stops_at_rounding_noise() {
         deflation: 0,
         max_iterations: 2_000,
     };
-    let (solution, _) = run_to_end(
-        &mut matrix,
-        &mut InverseDiagonal(diagonal),
-        &rhs,
-        settings,
-        2_000,
+    let mut run = GmresRun::start(&matrix, &rhs, settings).expect("valid settings");
+    let status = run
+        .advance(&mut matrix, &mut InverseDiagonal(diagonal), &rhs, 2_000)
+        .expect("no breakdown");
+    assert_eq!(status, GmresStatus::AtRoundingFloor);
+    assert!(!run.is_converged(), "the tolerance is not met");
+    let (solution, outcome) = run.into_solution().expect("stopped at the rounding floor");
+    assert!(outcome.at_rounding_floor);
+    assert!(
+        outcome.relative_residual > settings.relative_tolerance,
+        "{outcome:?}"
     );
     // Summed over the chain the springs between nodes cancel, so the
     // weak springs alone carry the load's sum: Σᵢ wᵢ xᵢ = Σᵢ bᵢ, wᵢ the row
@@ -365,7 +372,8 @@ fn iterations_to_converge(
         .advance(matrix, preconditioner, rhs, settings.max_iterations)
         .expect("no breakdown");
     (status == GmresStatus::Converged).then(|| {
-        let (solution, iterations) = run.into_solution().expect("converged");
+        let (solution, outcome) = run.into_solution().expect("converged");
+        let iterations = outcome.iterations;
         let reached = residual_norm(matrix, &solution, rhs);
         assert!(
             reached <= settings.relative_tolerance,

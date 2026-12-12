@@ -11,7 +11,8 @@
 //!   only partly closed, on non-matching meshes sliding across each other.
 //! * Patch test under large deformation: two Neo-Hookean blocks with
 //!   non-matching meshes, compressed by a fifth of their height, transmit a
-//!   uniform contact pressure (Cauchy, on the deformed area) exactly.
+//!   uniform contact pressure (Cauchy, on the deformed area) exactly, every
+//!   correction meeting the GMRES tolerance.
 //! * A block slid across another while pressed into it converges
 //!   quadratically once the active set has settled.
 //! * A block lowered tilted onto another comes to rest in as many
@@ -48,7 +49,7 @@ use std::collections::BTreeSet;
 
 use kofem_fem::constraints::Dirichlet;
 use kofem_fem::contact::{ContactPair, ContactState, UnheldMotion};
-use kofem_fem::finite_contact::{FiniteContact, Stabilisation, STABILISATION_SHARE};
+use kofem_fem::finite_contact::{FiniteContact, RoundingFloor, Stabilisation, STABILISATION_SHARE};
 use kofem_fem::gmres::GmresSettings;
 use kofem_fem::hyperelastic::TotalLagrangian;
 use kofem_fem::nonlinear::{
@@ -282,6 +283,7 @@ struct Run {
     /// Per increment: (relative residual, closed set changed) per iteration.
     history: Vec<Vec<(f64, bool)>>,
     gmres_iterations: Vec<usize>,
+    rounding_floor: RoundingFloor,
 }
 
 fn run(
@@ -358,6 +360,7 @@ fn run_loaded(
         }
     }
     let state = newton.solver().state().expect("settled");
+    let rounding_floor = newton.solver().rounding_floor();
     let solution = newton.into_solution()?;
     Ok(Run {
         displacements: solution.displacements,
@@ -365,6 +368,7 @@ fn run_loaded(
         state,
         history,
         gmres_iterations,
+        rounding_floor,
     })
 }
 
@@ -422,6 +426,8 @@ fn the_patch_test_passes_under_large_deformation() {
     assert!(lateral
         .iter()
         .all(|value| (value - first).abs() <= 1e-8 * first));
+    // Well conditioned: every correction meets the GMRES tolerance.
+    assert_eq!(outcome.rounding_floor, RoundingFloor::default());
 }
 
 #[test]
