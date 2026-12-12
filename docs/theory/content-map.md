@@ -39,6 +39,7 @@ published. Renames require redirects and preserved heading anchors.
 | Numerical methods      | `/theory/numerical-methods/couplings/`                   | What does a kinematic or a distributing coupling do to the surface it grips?                               |
 | Numerical methods      | `/theory/numerical-methods/linear-solve/`                | How is the linear system solved, and what do tolerance and non-convergence mean?                           |
 | Numerical methods      | `/theory/numerical-methods/multigrid/`                   | How does algebraic multigrid keep CG iterations low as the mesh is refined, and when does it struggle?     |
+| Numerical methods      | `/theory/numerical-methods/bodies-held-by-contact/`      | How does KoFEM solve a body that only contact holds, and when does it refuse one?                          |
 | Results                | `/theory/results/displacement-and-stress/`               | How are nodal displacement and element von Mises stress produced and displayed?                            |
 | Results                | `/theory/results/nodal-and-element-results/`             | Why is displacement read at the nodes and stress in the elements, and what does the stress contour show?   |
 | Results                | `/theory/results/interpretation-and-convergence/`        | Which conclusions are justified by a result, and when must the FEM discretisation be refined?              |
