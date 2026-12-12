@@ -18,11 +18,13 @@ license = "AGPL-3.0-or-later"
 kofem-fem = { path = "crates/kofem-fem" }
 kofem-netgen = { path = "crates/kofem-netgen" }
 kofem-shellize = { path = "crates/kofem-shellize" }
-# netgen-rs, the Rust port of Netgen, pinned by revision.
-netgen-mesh = { git = "https://github.com/mkofler96/netgen-rs", rev = "944b86ab448983669a784cd6872095b0c7016983" }
-netgen-meshing = { git = "https://github.com/mkofler96/netgen-rs", rev = "944b86ab448983669a784cd6872095b0c7016983" }
-netgen-nglib = { git = "https://github.com/mkofler96/netgen-rs", rev = "944b86ab448983669a784cd6872095b0c7016983" }
-netgen-solidcore = { git = "https://github.com/mkofler96/netgen-rs", rev = "944b86ab448983669a784cd6872095b0c7016983" }
+# netgen-rs, the Rust port of Netgen, pinned by revision. `modern` turns on its
+# own algorithms (frontal-Delaunay surfaces, exact Delaunay volumes) in place
+# of the ones that repeat C++ Netgen's mesh.
+netgen-mesh = { git = "https://github.com/mkofler96/netgen-rs", rev = "650008129353e564ecef8d7b4e6b0609045d3831" }
+netgen-meshing = { git = "https://github.com/mkofler96/netgen-rs", rev = "650008129353e564ecef8d7b4e6b0609045d3831" }
+netgen-nglib = { git = "https://github.com/mkofler96/netgen-rs", rev = "650008129353e564ecef8d7b4e6b0609045d3831" }
+netgen-solidcore = { git = "https://github.com/mkofler96/netgen-rs", rev = "650008129353e564ecef8d7b4e6b0609045d3831", features = ["modern"] }
 thiserror = "2"
 # Exact pin: the wasm-bindgen CLI that generates the JS glue must be the same
 # version (scripts/build-fem-wasm.sh checks it).
