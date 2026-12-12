@@ -1398,6 +1398,30 @@ fn a_loose_column_below_its_buckling_load_stands_straight() {
     assert!(sideways <= 1e-3, "the column moved sideways by {sideways}");
 }
 
+/// Loaded in steps, the column stands below its buckling load too: as the
+/// second increment converges, the force out of balance on it falls from
+/// round-off to a few times the solve's tolerance and back, which is no
+/// motion its load drives it in.
+#[test]
+fn a_loose_column_loaded_in_steps_below_its_buckling_load_stands() {
+    for load_over_euler in [1.0, 1.4] {
+        let outcome = loose_column(load_over_euler, 2)
+            .unwrap_or_else(|error| panic!("{load_over_euler} × Euler's load: {error}"));
+        let sideways = outcome.displacements.chunks(3).fold(0.0_f64, |max, node| {
+            max.max(node[0].abs()).max(node[1].abs())
+        });
+        // Spread by the compression alone: ν·σ/E of its unit width, σ the
+        // load over the unit area. A slide or a tilt would move it further.
+        let euler = std::f64::consts::PI.powi(2) * YOUNG / (12.0 * 4.0 * 8.0 * 8.0);
+        let spread = POISSON * load_over_euler * euler / YOUNG;
+        assert!(
+            sideways <= spread,
+            "{load_over_euler} × Euler's load: the column moved sideways by {sideways}, \
+             more than its spread {spread}"
+        );
+    }
+}
+
 #[test]
 fn a_loose_column_past_its_buckling_load_is_refused_as_unstable() {
     // Increment 1 (Euler's load) is stable; increment 2 (twice it) is not.

@@ -1033,7 +1033,8 @@ pub(crate) fn stabilised(bodies: &[LooseBody], tangent: &CsrMatrix) -> Option<Cs
 /// closed `conditions`' pressure along its normal, on the weighted nodes it
 /// acts on that belong to the body, and the `supports`. Resultants below
 /// `floor`, or below [`RESULTANT_FLOOR`] times the round-off in a body's
-/// internal force under `tangent` and `displacements`, are round-off.
+/// internal force under `tangent` and `displacements`, are round-off: not
+/// refused, and not kept to compare the next one with.
 ///
 /// # Errors
 /// [`FemError::ContactUnheld`] for the first body refused.
@@ -1048,8 +1049,14 @@ pub(crate) fn check_held(
     for body in bodies.iter_mut() {
         let now = unheld_resultant(body, free, points, (conditions, supports));
         let floor = floor.max(RESULTANT_FLOOR * body.round_off(tangent, displacements));
+        // A resultant at round-off says nothing about a motion, so it is no
+        // measure for the next one to halve.
+        if norm(&now) <= floor {
+            body.resultant = None;
+            continue;
+        }
         if let Some(before) = body.resultant.replace(now) {
-            if norm(&now) > floor && norm(&now) > STALLED * norm(&before) {
+            if norm(&now) > STALLED * norm(&before) {
                 return Err(FemError::ContactUnheld {
                     node: body.nodes[0],
                     motion: LooseBody::motion(now),
