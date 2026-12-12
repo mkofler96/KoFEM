@@ -170,12 +170,6 @@ fn try_solve_sliding(
 }
 
 fn pressed(lower: Shape, upper: Shape) -> Stacked {
-    pressed_with(lower, upper, 210_000.0)
-}
-
-/// The patch test's blocks, the upper one of Young's modulus `upper_young`
-/// (the lower one's is 70 000).
-fn pressed_with(lower: Shape, upper: Shape, upper_young: f64) -> Stacked {
     stacked(
         Block {
             cells: [2, 2, 2],
@@ -187,7 +181,7 @@ fn pressed_with(lower: Shape, upper: Shape, upper_young: f64) -> Stacked {
             cells: [3, 3, 2],
             height: 0.5,
             shape: upper,
-            young: upper_young,
+            young: 210_000.0,
         },
         0.0,
     )
@@ -198,29 +192,23 @@ fn contact_patch_test_transmits_a_uniform_pressure_exactly() {
     patch_test(Sliding::Small);
 }
 
-/// Under finite sliding the pressure stays exact where the blocks are of one
-/// material: the pairing is taken on surfaces that both spread sideways, and
-/// each node's area and normal are the undeformed ones (taken on the
-/// displaced surfaces they would be off by about the strain). Blocks of
-/// different stiffness spread apart, the softer lower one leaves a rim
-/// unpressed under finite sliding, and no uniform pressure is exact.
+/// The blocks spread sideways by different amounts, so under finite sliding
+/// the rim of the upper block's bottom is paired with only part of the lower
+/// block's top; the dual basis built over the covered part still transmits
+/// the uniform pressure exactly.
 #[test]
 fn contact_patch_test_under_finite_sliding_transmits_a_uniform_pressure_exactly() {
     patch_test(Sliding::Finite);
 }
 
 fn patch_test(sliding: Sliding) {
-    let upper_young = match sliding {
-        Sliding::Small => 210_000.0,
-        Sliding::Finite => 70_000.0,
-    };
     for (lower, upper) in [
         (Shape::Hex, Shape::Hex),
         (Shape::Tet, Shape::Hex),
         (Shape::Hex, Shape::Tet),
         (Shape::Tet, Shape::Tet),
     ] {
-        let model = pressed_with(lower, upper, upper_young);
+        let model = pressed(lower, upper);
         let (dofs, values) = model.symmetry_supports();
         let forces = model.top_traction(|_, _| TRACTION);
         for preconditioner in preconditioners() {
@@ -1678,9 +1666,8 @@ fn a_body_only_the_contact_holds_is_pressed_on_across_a_gap() {
 
 /// Under finite sliding the pairing follows the blocks as they move, and the
 /// block still does not drift: the contact pushes along the undeformed
-/// normals, so it pushes the block no way it can slide. The blocks are of
-/// different stiffness, so the pressure is not uniform under finite sliding
-/// (see the patch test); the contact still carries the whole load.
+/// normals, so it pushes the block no way it can slide. The pressure stays
+/// uniform, as in the patch test.
 #[test]
 fn under_finite_sliding_a_body_only_the_contact_holds_is_pressed_on_without_drifting() {
     pressed_across_a_gap(Sliding::Finite);
@@ -1712,7 +1699,7 @@ fn pressed_across_a_gap(sliding: Sliding) {
                 .map(|pressure| (pressure - (-TRACTION)).abs())
                 .fold(0.0, f64::max);
             assert!(
-                sliding == Sliding::Finite || worst <= 1e-8 * TRACTION.abs(),
+                worst <= 1e-8 * TRACTION.abs(),
                 "{lower:?} below {upper:?} {preconditioner:?}: pressure error {worst:e}"
             );
             assert!(
