@@ -108,22 +108,13 @@ test("ShellModel.translations refuses a solution that does not fit the mesh", ()
 });
 
 test("BeamModel.translations refuses a solution that does not fit the mesh", () => {
-  const side = 10;
-  const area = side * side;
-  const inertia = side ** 4 / 12;
+  // A length check needs no physical section: unit A, Iy, Iz, J and shear
+  // areas, no product of inertia.
   const model = new fem.BeamModel(
     Float64Array.from([0, 0, 0, 100, 0, 0]),
     Uint32Array.from([0, 1]),
     Float64Array.from([0, 1, 0]),
-    Float64Array.from([
-      area,
-      inertia,
-      inertia,
-      0,
-      0.1406 * side ** 4,
-      (5 / 6) * area,
-      (5 / 6) * area,
-    ]),
+    Float64Array.from([1, 1, 1, 0, 1, 1, 1]),
     new Uint32Array(1),
     new Uint32Array(1),
     Float64Array.from(MATERIAL),
