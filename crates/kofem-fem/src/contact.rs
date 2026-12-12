@@ -953,6 +953,17 @@ struct Setup {
     shortened: bool,
 }
 
+/// What [`check_held`] judges a loose body's hold with, besides the
+/// out-of-balance force: the model's points and supports, the tangent and
+/// iterate that set the round-off of a resultant, and the resultant below
+/// which a body counts as balanced.
+struct HoldCheck<'model> {
+    points: &'model [[f64; 3]],
+    supports: &'model Dirichlet,
+    round_off: (&'model CsrMatrix, &'model [f64]),
+    floor: f64,
+}
+
 /// What one active set update did.
 struct Update {
     /// A node opened or closed.
@@ -2055,14 +2066,7 @@ impl Setup {
     /// Refuse a loose body nothing holds ([`check_held`]): what holds each
     /// is a closed node's pressure along its normal, on the body's slave
     /// node or its masters, and the supports.
-    fn check_held(
-        &mut self,
-        free: &[f64],
-        points: &[[f64; 3]],
-        supports: &Dirichlet,
-        round_off: (&CsrMatrix, &[f64]),
-        floor: f64,
-    ) -> Result<(), FemError> {
+    fn check_held(&mut self, free: &[f64], check: &HoldCheck<'_>) -> Result<(), FemError> {
         let conditions: Vec<HeldCondition> = self
             .nodes
             .iter()
@@ -2087,10 +2091,10 @@ impl Setup {
         check_held(
             &mut self.loose,
             free,
-            points,
-            (&conditions, supports),
-            round_off,
-            floor,
+            check.points,
+            (&conditions, check.supports),
+            check.round_off,
+            check.floor,
         )
     }
 
@@ -2139,6 +2143,42 @@ impl Setup {
     }
 }
 
+impl Setup {
+    /// After an active set update: release the loose bodies' springs at the
+    /// first steady settle after a correction, or check that what the
+    /// closed set holds is held once they are out (see the module notes).
+    /// Returns the out-of-balance force on the free DOFs, measured anew
+    /// where the springs leave, and whether they left at this settle.
+    fn hold(
+        &mut self,
+        free: Vec<f64>,
+        residual: &[f64],
+        check: &HoldCheck<'_>,
+        corrected: bool,
+    ) -> Result<(Vec<f64>, bool), FemError> {
+        if self.steady == 0 {
+            for body in &mut self.loose {
+                body.resultant = None;
+            }
+            return Ok((free, false));
+        }
+        if self.released {
+            self.check_held(&free, check)?;
+            return Ok((free, false));
+        }
+        if !corrected {
+            return Ok((free, false));
+        }
+        // The springs' share is still in this iterate and its reactions:
+        // the next corrections take it out.
+        self.released = true;
+        self.spring_force.fill(0.0);
+        let free = self.measure(check.round_off.1, &widen(residual))?;
+        self.check_held(&free, check)?;
+        Ok((free, true))
+    }
+}
+
 impl ContactCg {
     /// [`TangentSolver::settle`] up to the held set.
     fn settle_set(
@@ -2155,13 +2195,7 @@ impl ContactCg {
                 count,
             });
         }
-        if self.setup.is_none() {
-            let mut setup = self.set_up(supports)?;
-            if let Some(previous) = self.setup.take() {
-                setup.carry_over(&previous, displacements);
-            }
-            self.setup = Some(setup);
-        }
+        self.ready_setup(displacements, supports)?;
         let Some(setup) = self.setup.as_mut() else {
             return Err(FemError::NonlinearInput {
                 reason: String::from("the contact set-up is missing (internal error)"),
@@ -2174,7 +2208,7 @@ impl ContactCg {
             setup.spring_force = setup.springs_at(displacements, tangent, supports);
         }
         let balance = setup.balance(residual);
-        let mut free = setup.measure(displacements, &widen(&balance))?;
+        let free = setup.measure(displacements, &widen(&balance))?;
         let update = setup.update_active_set(self.cg.relative_tolerance, displacements);
         let load = setup.imposed_load(tangent, supports);
         setup.load_scale = setup.load_scale.max(load);
@@ -2185,36 +2219,14 @@ impl ContactCg {
         let followed = std::mem::take(&mut self.followed);
         let unsettled = update.flipped || (update.overlap && !followed);
         setup.steady = if unsettled { 0 } else { setup.steady + 1 };
-        let mut release = false;
-        if setup.steady == 0 {
-            for body in &mut setup.loose {
-                body.resultant = None;
-            }
-        } else if setup.released {
-            let floor = RESULTANT_FLOOR * self.cg.relative_tolerance * setup.load_scale;
-            setup.check_held(
-                &free,
-                self.mesh.node_coordinates(),
-                supports,
-                (tangent, displacements),
-                floor,
-            )?;
-        } else if self.corrections > 0 {
-            // The springs' share is still in this iterate and its reactions:
-            // the next corrections take it out.
-            setup.released = true;
-            setup.spring_force.fill(0.0);
-            free = setup.measure(displacements, &widen(residual))?;
-            let floor = RESULTANT_FLOOR * self.cg.relative_tolerance * setup.load_scale;
-            setup.check_held(
-                &free,
-                self.mesh.node_coordinates(),
-                supports,
-                (tangent, displacements),
-                floor,
-            )?;
-            release = true;
-        }
+        let floor = RESULTANT_FLOOR * self.cg.relative_tolerance * setup.load_scale;
+        let check = HoldCheck {
+            points: self.mesh.node_coordinates(),
+            supports,
+            round_off: (tangent, displacements),
+            floor,
+        };
+        let (free, release) = setup.hold(free, residual, &check, self.corrections > 0)?;
         let springs_out = setup.loose.is_empty() || (setup.released && !release);
         let settled = Settled {
             residual: free,
@@ -2222,33 +2234,61 @@ impl ContactCg {
             changed: update.flipped,
             load,
         };
-        // Once the set has converged at this iterate, the deformed surfaces
-        // are checked for crossings the contacts do not yet cover: picked
-        // contacts grow, general contact pairs more (see the module notes).
-        let converged_set = !(update.flipped || update.overlap);
-        if converged_set
-            && self.corrections > 0
-            && (self.grow(displacements)? || self.extend_general(displacements)?)
-        {
+        if self.corrections == 0 {
+            return Ok(settled);
+        }
+        let converged = !(update.flipped || update.overlap);
+        self.follow_surfaces(displacements, supports, settled, converged, springs_out)
+    }
+
+    /// Set the solver up for the supports, if not yet, carrying the
+    /// previous set-up's state over.
+    fn ready_setup(&mut self, displacements: &[f64], supports: &Dirichlet) -> Result<(), FemError> {
+        if self.setup.is_none() {
+            self.renew_setup(displacements, supports)?;
+        }
+        Ok(())
+    }
+
+    /// Set the solver up anew for the contacts as they now stand, carrying
+    /// the previous set-up's state over.
+    fn renew_setup(&mut self, displacements: &[f64], supports: &Dirichlet) -> Result<(), FemError> {
+        let mut setup = self.set_up(supports)?;
+        if let Some(previous) = self.setup.take() {
+            setup.carry_over(&previous, displacements);
+        }
+        self.setup = Some(setup);
+        Ok(())
+    }
+
+    /// After a correction: once the set has `converged` at this iterate,
+    /// check the deformed surfaces for crossings the contacts do not yet
+    /// cover (picked contacts grow, general contact pairs more; see the
+    /// module notes); under finite sliding, once the springs are out, pair
+    /// each condition with the points of the other surface its node faces
+    /// at this iterate. Either leaves the settle pending.
+    fn follow_surfaces(
+        &mut self,
+        displacements: &[f64],
+        supports: &Dirichlet,
+        settled: Settled,
+        converged: bool,
+        springs_out: bool,
+    ) -> Result<Settled, FemError> {
+        if converged && (self.grow(displacements)? || self.extend_general(displacements)?) {
             if self.sliding == Sliding::Finite {
                 self.retake(displacements)?;
             }
-            let mut setup = self.set_up(supports)?;
-            if let Some(previous) = self.setup.take() {
-                setup.carry_over(&previous, displacements);
-            }
-            self.setup = Some(setup);
+            self.renew_setup(displacements, supports)?;
             return Ok(Settled {
                 pending: true,
                 ..settled
             });
         }
-        // Under finite sliding each condition then holds against the points
-        // of the other surface its node faces at this iterate. Not while the
-        // springs are in the balance: a body nothing holds may have run far
-        // along them, and is refused once they have left it.
+        // Not while the springs are in the balance: a body nothing holds
+        // may have run far along them, and is refused once they have left
+        // it.
         if springs_out
-            && self.corrections > 0
             && self.sliding == Sliding::Finite
             && self.follow_sliding(displacements, supports)?
         {
