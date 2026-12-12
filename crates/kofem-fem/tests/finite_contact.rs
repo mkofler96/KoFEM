@@ -1271,15 +1271,11 @@ fn a_body_a_light_load_drives_along_the_contact_slides_onto_what_holds_it() {
     }
 }
 
-/// A block in a shallow groove, its slope 0.02, pushed sideways by a
-/// twentieth of what the slope holds, F = 0.05 · s · W, and held along the
-/// groove on its face at y = 0: the push needs a pressure difference
-/// between the flanks of F/s, which takes a shift or tilt far beyond the
-/// elastic displacements, and the block is carried onto the flank that
-/// holds it rather than refused before it gets there (KOF-604).
-#[test]
-fn a_block_a_shallow_groove_holds_is_carried_onto_its_flank() {
-    let slope = 0.02;
+/// A block resting in a V-groove of `slope` (rising from x = 0.5 to both
+/// sides), held along y on its face at y = 0, pushed down by 2 and sideways
+/// along x by `ratio` times what the groove holds, F = ratio · s · W.
+/// Returns the nodal forces and the solve in one increment.
+fn grooved(slope: f64, ratio: f64) -> (Vec<f64>, Result<Run, FemError>) {
     let model = blocks([2, 2, 2], [3, 3, 2], 0.05);
     let first = model.first_upper;
     let lower_height = model.lower_height;
@@ -1299,10 +1295,16 @@ fn a_block_a_shallow_groove_holds_is_carried_onto_its_flank() {
             values.push(0.0);
         }
     }
-    let (lateral, vertical) = (0.002, -2.0);
-    let forces = top_load(&model, lateral, vertical);
-    let outcome = run_loaded(&model.mesh, &[pair(&model)], (&dofs, &values), &forces, 1)
-        .expect("held by the groove");
+    let vertical: f64 = -2.0;
+    let forces = top_load(&model, ratio * slope * vertical.abs(), vertical);
+    let outcome = run_loaded(&model.mesh, &[pair(&model)], (&dofs, &values), &forces, 1);
+    (forces, outcome)
+}
+
+/// Assert that the contact of the groove `outcome` carries the load
+/// `forces` along x and z (along y the face at y = 0 holds the block as
+/// well).
+fn assert_carried_by_the_groove(forces: &[f64], outcome: &Run, case: &str) {
     let state = &outcome.state;
     let load: [f64; 3] = std::array::from_fn(|axis| forces.iter().skip(axis).step_by(3).sum());
     // The slave nodes are the upper block's: a condition pushes its node
@@ -1312,12 +1314,35 @@ fn a_block_a_shallow_groove_holds_is_carried_onto_its_flank() {
             .map(|index| -state.pressure[index] * state.area[index] * state.normal[index][axis])
             .sum()
     });
-    // Along y the symmetry plane holds the block as well.
     for axis in [0, 2] {
         assert!(
-            (carried[axis] + load[axis]).abs() <= 1e-8 * vertical.abs(),
-            "contact force {carried:?} against the load {load:?}"
+            (carried[axis] + load[axis]).abs() <= 1e-8 * load[2].abs(),
+            "{case}: contact force {carried:?} against the load {load:?}"
         );
+    }
+}
+
+/// A block in a shallow groove, its slope 0.02, pushed sideways by a
+/// twentieth of what the slope holds: the push needs a pressure difference
+/// between the flanks of F/s, which takes a shift or tilt far beyond the
+/// elastic displacements, and the block is carried onto the flank that
+/// holds it rather than refused before it gets there (KOF-604).
+#[test]
+fn a_block_a_shallow_groove_holds_is_carried_onto_its_flank() {
+    let (forces, outcome) = grooved(0.02, 0.05);
+    assert_carried_by_the_groove(&forces, &outcome.expect("held by the groove"), "slope 0.02");
+}
+
+/// The pushes of KOF-604's table are carried. Holding them takes a tilt
+/// or a slide many times the elastic displacements, along which the closed
+/// gaps hold the block only by the slope.
+#[test]
+fn a_block_a_groove_holds_is_carried_at_the_pushes_it_holds() {
+    for (slope, ratio) in [(1e-3, 0.15), (1e-3, 0.25), (1e-3, 0.5), (1e-2, 0.25)] {
+        let case = format!("slope {slope}, F = {ratio} · s · W");
+        let (forces, outcome) = grooved(slope, ratio);
+        let outcome = outcome.unwrap_or_else(|error| panic!("{case}: {error}"));
+        assert_carried_by_the_groove(&forces, &outcome, &case);
     }
 }
 
