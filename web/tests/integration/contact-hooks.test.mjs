@@ -329,6 +329,26 @@ describe("hanger hook", () => {
     expect(state.nextContactGroupId).toBe(HANGER_CONTACTS.length + 1);
   });
 
+  // A finer mesh puts more of the hook's nodes on its contacts and turns
+  // it on them as large deformation follows; the contacts must still carry
+  // the load, and no node may slip through them (KOF-604).
+  describe("on a 0.45 mm mesh", () => {
+    let fine = null;
+    const buildFine = () =>
+      (fine ??= buildFromRecipe("hanger-hook/hanging-0.45", {
+        ...hangerHanging,
+        mesh: { ...hangerHanging.mesh, maxElementSize: 0.45 },
+      }));
+
+    test("hanging load: the contacts carry it to the clamp", async () => {
+      expectClampCarries(await buildFine(), HANGER_LOAD);
+    });
+
+    test("hanging load: no node penetrates the surface it faces", async () => {
+      expectNoPenetration(await buildFine(), HANGER_CONTACTS, HANGER_GAP);
+    });
+  });
+
   test("optimized with its contacts: refused as the app refuses it", async () => {
     // The optimizer takes no contact (route.ts routeTopOpt): the recipe's
     // contacts must reach that refusal, not be left out of the optimized
