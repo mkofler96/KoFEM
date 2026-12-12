@@ -1173,6 +1173,17 @@ impl FiniteContact {
             .collect()
     }
 
+    /// Each closed node's condition ([`FiniteContact::conditions`]) with
+    /// its `pressure`, one per node of `nodes`.
+    fn bearing(&self, nodes: &[Contacting], pressure: &[f64]) -> Vec<(HeldCondition, f64)> {
+        let carried = nodes
+            .iter()
+            .zip(pressure)
+            .filter(|(node, _)| self.is_closed(node.key()))
+            .map(|(_, &pressure)| pressure);
+        self.conditions(nodes).into_iter().zip(carried).collect()
+    }
+
     /// The solve of a correction at the settled iterate, with the closed
     /// set as it stands: for `balance`, the out-of-balance force less the
     /// springs', with the stabilised `tangent` and the supports' `motion`;
@@ -2049,8 +2060,9 @@ impl TangentSolver for FiniteContact {
         let (flipped, overlap) = self.update_active_set(&nodes, &pressure, displacements);
         if !self.loose.is_empty() {
             let positions = self.positions(displacements);
+            let bearing = self.bearing(&nodes, &unsprung_pressure);
             for body in &mut self.loose {
-                body.regularise(&free, &positions, self.shortest_edge);
+                body.regularise(&free, &positions, (&bearing, supports), self.shortest_edge)?;
             }
             // The springs cover what the operator the next correction is
             // solved with lacks along each body's rigid motions.

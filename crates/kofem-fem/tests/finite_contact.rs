@@ -1338,7 +1338,15 @@ fn a_block_a_shallow_groove_holds_is_carried_onto_its_flank() {
 /// gaps hold the block only by the slope.
 #[test]
 fn a_block_a_groove_holds_is_carried_at_the_pushes_it_holds() {
-    for (slope, ratio) in [(1e-3, 0.15), (1e-3, 0.25), (1e-3, 0.5), (1e-2, 0.25)] {
+    for (slope, ratio) in [
+        (1e-3, 0.15),
+        (1e-3, 0.25),
+        (1e-3, 0.5),
+        (1e-2, 0.25),
+        (2e-2, 0.15),
+        (2e-2, 0.25),
+        (2e-2, 0.5),
+    ] {
         let case = format!("slope {slope}, F = {ratio} · s · W");
         let (forces, outcome) = grooved(slope, ratio);
         let outcome = outcome.unwrap_or_else(|error| panic!("{case}: {error}"));
