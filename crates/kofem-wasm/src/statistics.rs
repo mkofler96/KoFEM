@@ -10,8 +10,8 @@
 
 use kofem_fem::{
     AveragingOptions, BoundaryGroup, Condition, CouplingSurface, ElementMesh, NodalAveraging,
-    PeakInput, PickGeometry, SafetyFactor, SafetyInput, SafetyScope, SafetyStress, Selection,
-    StatisticsMesh,
+    NodalField, PeakInput, PickGeometry, SafetyFactor, SafetyInput, SafetyScope, SafetyStress,
+    Selection, StatisticsMesh,
 };
 use wasm_bindgen::prelude::*;
 
@@ -386,6 +386,30 @@ pub fn field_peak(
     .map_err(|error| to_js(&error))
 }
 
+/// The plotted field at each element's nodes, and the nodes where patch
+/// recovery could not fit and the mean stands in (`kofem_fem::NodalField`,
+/// KOF-609).
+#[wasm_bindgen]
+pub struct PlottedNodalField {
+    field: NodalField,
+}
+
+#[wasm_bindgen]
+impl PlottedNodalField {
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn values(&self) -> Vec<f64> {
+        self.field.values.clone()
+    }
+
+    /// The point indices, ascending, as in `kofem_fem::NodalField::averaged_nodes`.
+    #[wasm_bindgen(getter, js_name = averagedNodes)]
+    #[must_use]
+    pub fn averaged_nodes(&self) -> Vec<u32> {
+        self.field.averaged_nodes.clone()
+    }
+}
+
 /// The plotted field at each element's nodes (`kofem_fem::element_nodal_field`,
 /// KOF-428). `values` holds each element's own values at its nodes in its node
 /// order, the elements in family order (tetrahedra, then hexahedra, then
@@ -415,7 +439,7 @@ pub fn element_nodal_field(
     method: &str,
     threshold: f64,
     across_bodies: bool,
-) -> Result<Vec<f64>, JsError> {
+) -> Result<PlottedNodalField, JsError> {
     kofem_fem::element_nodal_field(
         &ElementMesh {
             points,
@@ -429,6 +453,7 @@ pub fn element_nodal_field(
         values,
         averaging(method, threshold, across_bodies)?,
     )
+    .map(|field| PlottedNodalField { field })
     .map_err(|error| to_js(&error))
 }
 
@@ -459,7 +484,7 @@ pub fn element_nodal_von_mises(
     method: &str,
     threshold: f64,
     across_bodies: bool,
-) -> Result<Vec<f64>, JsError> {
+) -> Result<PlottedNodalField, JsError> {
     let bottom: Vec<f64>;
     let surfaces: Vec<&[f64]> = match bottom_tensors {
         Some(given) => {
@@ -481,6 +506,7 @@ pub fn element_nodal_von_mises(
         &surfaces,
         averaging(method, threshold, across_bodies)?,
     )
+    .map(|field| PlottedNodalField { field })
     .map_err(|error| to_js(&error))
 }
 

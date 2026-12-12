@@ -36,6 +36,7 @@ const nodeField = (elements) => ({
   elementValues: new Float64Array(0),
   offsets: new Uint32Array(elements.length + 1),
   nodeValues: Float64Array.from([1, 1, 1, 1, 2, 2, 2, 2]),
+  averagedNodes: new Uint32Array(),
 });
 // A field at each element node: `perElement[e]` at every node of element e.
 const elementField = (elements, perElement) => {
@@ -48,6 +49,7 @@ const elementField = (elements, perElement) => {
     ),
     offsets,
     nodeValues: null,
+    averagedNodes: new Uint32Array(),
   };
 };
 const tet = (id, nodeIds) => ({ id, type: "CTETRA", nodeIds, propertyId: 1 });

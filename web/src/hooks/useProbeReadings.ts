@@ -6,7 +6,7 @@ import { useModelStore } from "../store/modelStore";
 import {
   fieldExtremes,
   readProbes,
-  type ExtremeReading,
+  type FieldExtremes,
   type ProbeReading,
   type ResultProbe,
 } from "../lib/resultProbe";
@@ -21,7 +21,7 @@ export interface ProbeReadings {
   // when the field cannot be read. Always read: the panel lists them, and the
   // viewport labels them only while showExtremeProbes is on.
   extremes:
-    | { kind: "value"; min: ExtremeReading; max: ExtremeReading }
+    | ({ kind: "value" } & FieldExtremes)
     | { kind: "unreadable"; reason: string }
     | null;
 }

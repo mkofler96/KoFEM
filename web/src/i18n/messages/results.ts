@@ -1269,6 +1269,58 @@ export const resultsMessages = defineMessages({
     pt: (places: string, p99: string | undefined) =>
       `Sobre ${places}: provável singularidade. Use P99${p99 ? ` = ${p99}` : ""}.`,
   },
+  // Patch recovery could not fit `count` nodes, so the mean stands in there
+  // (KOF-609); `extremes` names the min and max among them.
+  recoveryAveraged: {
+    en: (count: number, extremes: "min" | "max" | "both" | null) =>
+      `Patch recovery: ${count} ${count === 1 ? "node" : "nodes"} averaged, too few elements around to fit.${
+        extremes === "both"
+          ? " The min and max are among them."
+          : extremes
+            ? ` The ${extremes} is one of them.`
+            : ""
+      }`,
+    de: (count: number, extremes: "min" | "max" | "both" | null) =>
+      `Patch-Recovery: ${count} Knoten gemittelt, zu wenige Elemente für einen Fit.${
+        extremes === "both"
+          ? " Min. und Max. gehören dazu."
+          : extremes
+            ? ` Das ${extremes === "max" ? "Max." : "Min."} gehört dazu.`
+            : ""
+      }`,
+    fr: (count: number, extremes: "min" | "max" | "both" | null) =>
+      `Récupération par patch : ${count} ${count === 1 ? "nœud moyenné" : "nœuds moyennés"}, trop peu d'éléments autour pour un ajustement.${
+        extremes === "both"
+          ? " Le min. et le max. en font partie."
+          : extremes
+            ? ` Le ${extremes === "max" ? "max." : "min."} en fait partie.`
+            : ""
+      }`,
+    it: (count: number, extremes: "min" | "max" | "both" | null) =>
+      `Recupero a patch: ${count} ${count === 1 ? "nodo mediato" : "nodi mediati"}, troppo pochi elementi intorno per un fit.${
+        extremes === "both"
+          ? " Il min e il max sono tra questi."
+          : extremes
+            ? ` Il ${extremes} è uno di questi.`
+            : ""
+      }`,
+    es: (count: number, extremes: "min" | "max" | "both" | null) =>
+      `Recuperación por parches: ${count} ${count === 1 ? "nodo promediado" : "nodos promediados"}, muy pocos elementos alrededor para un ajuste.${
+        extremes === "both"
+          ? " El mín. y el máx. están entre ellos."
+          : extremes
+            ? ` El ${extremes === "max" ? "máx." : "mín."} es uno de ellos.`
+            : ""
+      }`,
+    pt: (count: number, extremes: "min" | "max" | "both" | null) =>
+      `Recuperação por patch: ${count} ${count === 1 ? "nó com média" : "nós com média"}, poucos elementos ao redor para um ajuste.${
+        extremes === "both"
+          ? " O mín. e o máx. estão entre eles."
+          : extremes
+            ? ` O ${extremes === "max" ? "máx." : "mín."} é um deles.`
+            : ""
+      }`,
+  },
   peakUnreadable: {
     en: (reason: string) => `The location of the max cannot be read. ${reason}`,
     de: (reason: string) =>

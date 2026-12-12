@@ -48,7 +48,9 @@
 //! - A node where groups meet (a fold, a shell standing on a solid) weighs
 //!   their values by the volume of their elements at the node, and a group
 //!   too small for any unique fit gives the volume-weighted mean of its
-//!   elements' values at the node.
+//!   elements' values at the node. The recovered field names such a node
+//!   ([`NodalField::averaged_nodes`], KOF-609), so the plot, its peak and the
+//!   report say where the mean stands in for patch recovery.
 //! - A node no element uses (a coupling's reference point) has no value:
 //!   NaN (KOF-565). NaN rides in the same `f64` array across the WASM
 //!   boundary, and it fails every comparison and poisons every sum, so a fold
@@ -69,6 +71,20 @@ use crate::mesh::{cross, dot, sub};
 use crate::plane::element::RULE as TRIANGLE_RULE;
 use crate::shell::normals::FEATURE_ANGLE_DEG;
 
+/// A field at the nodes, or at each element's nodes, as patch recovery gave
+/// it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodalField {
+    pub values: Vec<f64>,
+    /// The nodes, ascending, where patch recovery applied to a group of
+    /// elements but no patch about the node gave a unique fit, so the
+    /// group's volume-weighted mean stands in (KOF-609). A group averaged by
+    /// choice ([`NodalAveraging::Mean`], a solid under
+    /// [`NodalAveraging::ByElementType`]) or a node the threshold leaves
+    /// unaveraged is not listed.
+    pub averaged_nodes: Vec<u32>,
+}
+
 /// An element field at the nodes. `values` holds one value per element, taken
 /// at its centroid, tetrahedra first, then hexahedra, then triangles. A node
 /// no element uses is NaN (see the module documentation).
@@ -77,7 +93,7 @@ use crate::shell::normals::FEATURE_ANGLE_DEG;
 /// [`FemError::StatisticsInput`] for the element checks of
 /// [`crate::nodal_percentiles`], a value count that differs from the element
 /// count, a non-finite value, or an element without a positive volume.
-pub fn nodal_recovery(elements: &ElementMesh<'_>, values: &[f64]) -> Result<Vec<f64>, FemError> {
+pub fn nodal_recovery(elements: &ElementMesh<'_>, values: &[f64]) -> Result<NodalField, FemError> {
     let model = Model::new(elements)?;
     if values.len() != model.elements.len() {
         return Err(invalid(format!(
@@ -109,7 +125,7 @@ pub fn nodal_recovery(elements: &ElementMesh<'_>, values: &[f64]) -> Result<Vec<
 pub fn nodal_recovery_corners(
     elements: &ElementMesh<'_>,
     values: &[f64],
-) -> Result<Vec<f64>, FemError> {
+) -> Result<NodalField, FemError> {
     let model = Model::new(elements)?;
     let offsets = node_offsets(&model, values)?;
     let samples = corner_samples(&model, &offsets, |at| [values[at]]);
@@ -177,12 +193,15 @@ pub fn element_nodal_field(
     bodies: &[u32],
     values: &[f64],
     options: AveragingOptions,
-) -> Result<Vec<f64>, FemError> {
+) -> Result<NodalField, FemError> {
     check_averaging(elements, bodies, options)?;
     let model = Model::with_bodies(elements, (!options.across_bodies).then_some(bodies))?;
     let offsets = node_offsets(&model, values)?;
     if options.method == NodalAveraging::None {
-        return Ok(values.to_vec());
+        return Ok(NodalField {
+            values: values.to_vec(),
+            averaged_nodes: Vec::new(),
+        });
     }
     let at = |element: usize, k: usize| values[offsets[element] + k];
     let samples = match options.method {
@@ -197,7 +216,10 @@ pub fn element_nodal_field(
         values,
         options.threshold,
         |node, region, members| match options.method {
-            NodalAveraging::Mean => model.group_mean(node, members, &at),
+            NodalAveraging::Mean => Recovered {
+                value: model.group_mean(node, members, &at),
+                averaged: false,
+            },
             NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => model.recovered(
                 node,
                 region,
@@ -238,7 +260,7 @@ pub fn element_nodal_von_mises(
     bodies: &[u32],
     surfaces: &[&[f64]],
     options: AveragingOptions,
-) -> Result<Vec<f64>, FemError> {
+) -> Result<NodalField, FemError> {
     if surfaces.is_empty() || surfaces.len() > 2 {
         return Err(invalid(format!(
             "von Mises stress from one or two surfaces' stress tensors, got {}",
@@ -313,7 +335,16 @@ pub fn element_nodal_von_mises(
                         },
                     )
                 })
-                .fold(f64::NEG_INFINITY, f64::max)
+                .fold(
+                    Recovered {
+                        value: f64::NEG_INFINITY,
+                        averaged: false,
+                    },
+                    |worse, surface| Recovered {
+                        value: worse.value.max(surface.value),
+                        averaged: worse.averaged || surface.averaged,
+                    },
+                )
         },
     ))
 }
@@ -350,10 +381,11 @@ fn settle(
     offsets: &[usize],
     values: &[f64],
     threshold: f64,
-    value: impl Fn(u32, &[(Kind, Vec<usize>)], &[usize]) -> f64,
-) -> Vec<f64> {
+    value: impl Fn(u32, &[(Kind, Vec<usize>)], &[usize]) -> Recovered,
+) -> NodalField {
     let ranges = body_ranges(model, offsets, values);
     let mut field = values.to_vec();
+    let mut averaged_nodes = Vec::new();
     for node in 0..model.at_node.len() {
         let id = node_id(node);
         let mut regions: Vec<Region> = Vec::new();
@@ -379,11 +411,25 @@ fn settle(
             }
             let settled = value(id, &region, &members);
             for &element in &members {
-                field[offsets[element] + model.slot(element, id)] = settled;
+                field[offsets[element] + model.slot(element, id)] = settled.value;
+            }
+            if settled.averaged && averaged_nodes.last() != Some(&id) {
+                averaged_nodes.push(id);
             }
         }
     }
-    field
+    NodalField {
+        values: field,
+        averaged_nodes,
+    }
+}
+
+/// A node's value and whether the mean stood in for patch recovery in any of
+/// its groups ([`NodalField::averaged_nodes`]).
+#[derive(Debug, Clone, Copy)]
+struct Recovered {
+    value: f64,
+    averaged: bool,
 }
 
 /// Where each element's node values start in `values`, which must hold one
@@ -965,14 +1011,15 @@ impl<'a> Model<'a> {
         &self,
         samples: &[Vec<([f64; 3], [f64; 1])>],
         at: impl Fn(usize, usize) -> f64,
-    ) -> Vec<f64> {
-        (0..self.at_node.len())
+    ) -> NodalField {
+        let mut averaged_nodes = Vec::new();
+        let values = (0..self.at_node.len())
             .map(|node| {
                 if self.at_node[node].is_empty() {
                     return f64::NAN;
                 }
                 let id = node_id(node);
-                self.recovered(
+                let recovered = self.recovered(
                     id,
                     &self.groups_at(id),
                     NodalAveraging::PatchRecovery,
@@ -980,16 +1027,24 @@ impl<'a> Model<'a> {
                     |origin, axes, patch| {
                         self.fit(origin, axes, patch, samples).map(|[value]| value)
                     },
-                )
+                );
+                if recovered.averaged {
+                    averaged_nodes.push(id);
+                }
+                recovered.value
             })
-            .collect()
+            .collect();
+        NodalField {
+            values,
+            averaged_nodes,
+        }
     }
 
     /// The value recovered at `node` from `groups`, each group's weighed by
     /// its elements' volume: `fit` over a patch about the node (its origin,
     /// the group's fitting axes, the patch's elements) where `method`
     /// patches the group's kind and some patch gives a unique fit, `mean` of
-    /// the group otherwise.
+    /// the group otherwise, flagged as averaged where it stands in for a fit.
     fn recovered(
         &self,
         node: u32,
@@ -997,10 +1052,11 @@ impl<'a> Model<'a> {
         method: NodalAveraging,
         mean: impl Fn(&[usize]) -> f64,
         fit: impl Fn([f64; 3], &[[f64; 3]], &BTreeSet<usize>) -> Option<f64>,
-    ) -> f64 {
+    ) -> Recovered {
         let origin = self.point(node);
         let mut sum = 0.0;
         let mut weight = 0.0;
+        let mut averaged = false;
         for (kind, group) in groups {
             if !method.patches(*kind) {
                 let share = self.volume_of(group);
@@ -1016,6 +1072,7 @@ impl<'a> Model<'a> {
                 }
                 let grown = self.grow(*kind, &patch);
                 if grown.len() == patch.len() {
+                    averaged = true;
                     break mean(group);
                 }
                 patch = grown;
@@ -1024,7 +1081,10 @@ impl<'a> Model<'a> {
             sum += share * value;
             weight += share;
         }
-        sum / weight
+        Recovered {
+            value: sum / weight,
+            averaged,
+        }
     }
 
     fn volume_of(&self, elements: &[usize]) -> f64 {

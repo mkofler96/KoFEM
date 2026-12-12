@@ -12,7 +12,7 @@ import { beamSections } from "../beamBodies";
 import { useModelStore } from "../../store/modelStore";
 import { reportStats } from "../../wasm/fem/kofem_wasm.js";
 import { loadFemModule } from "../femModule";
-import { nodeExtremes, plottedField } from "../resultField";
+import { extremeNode, nodeExtremes, plottedField } from "../resultField";
 import { packElements, type PackedElements } from "../resultStatistics";
 import { fieldLegend, reactionLegend } from "../legend";
 import { APP_VERSION } from "../version";
@@ -137,6 +137,9 @@ export async function saveReport(): Promise<void> {
     state.resultAveraging,
   );
   if (vonMises === null) throw new Error(text.noStress);
+  // The largest value the plot shows at each node; NaN at a node no element
+  // uses, which the report's numbers leave out.
+  const nodeMaxima = nodeExtremes(vonMises, nodes, elements, "max");
   const legend = state.reactionsShown
     ? reactionLegend(result, state.reactionsDisplay)
     : (fieldLegend(
@@ -182,13 +185,17 @@ export async function saveReport(): Promise<void> {
     temperature: state.temperature,
     meshSizes: state.meshSizes,
     result,
-    // The largest value the plot shows at each node; NaN at a node no
-    // element uses, which the report's numbers leave out.
     stats: stats(
       result.displacements,
-      nodeExtremes(vonMises, nodes, elements, "max"),
+      nodeMaxima,
       packElements(nodes, elements, solved.properties),
     ),
+    recovery: {
+      averagedNodes: vonMises.averagedNodes.length,
+      maxAveraged: vonMises.averagedNodes.includes(
+        extremeNode(nodeMaxima, "max"),
+      ),
+    },
     safety: safetyFactors(
       result,
       nodes,

@@ -115,7 +115,7 @@ pub use mesh_statistics::{
 pub use mortar::{mortar_integrals, mortar_weights, MortarFace, MortarRow, SlaveIntegrals};
 pub use patch_recovery::{
     element_nodal_field, element_nodal_von_mises, nodal_recovery, nodal_recovery_corners,
-    AveragingOptions, NodalAveraging,
+    AveragingOptions, NodalAveraging, NodalField,
 };
 pub use reactions::{
     fold_onto_vertices, fold_onto_vertices_at, load_on_held_nodes, narrow_to_translations,

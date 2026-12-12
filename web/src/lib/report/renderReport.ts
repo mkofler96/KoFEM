@@ -248,8 +248,18 @@ function keyResults(doc: ReportDocument): string {
   const solidOnly = doc.solidStressOnly
     ? `<p class="note" data-testid="report-solid-stress-only">${escapeHtml(tr(beamMessages).solidStressOnly)}</p>`
     : "";
+  const { recovery } = doc;
+  const averaged =
+    recovery.averagedNodes > 0
+      ? `<p class="note" data-testid="report-recovery-averaged">${escapeHtml(
+          results.recoveryAveraged(
+            recovery.averagedNodes,
+            recovery.maxAveraged ? "max" : null,
+          ),
+        )}</p>`
+      : "";
   return block(
-    `${heading(text.results)}${kv(rows)}<p class="note">${escapeHtml(text.resultsNote)}</p>${solidOnly}`,
+    `${heading(text.results)}${kv(rows)}<p class="note">${escapeHtml(text.resultsNote)}</p>${averaged}${solidOnly}`,
   );
 }
 

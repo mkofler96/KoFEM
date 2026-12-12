@@ -101,6 +101,7 @@ describe("nodeExtremes", () => {
     elementValues: Float64Array.from([1, 1, 1, 4, 4, 4]),
     offsets: elementOffsets(facets),
     nodeValues: null,
+    averagedNodes: new Uint32Array(),
   };
 
   test("takes the largest or smallest value the elements give a node", () => {

@@ -210,7 +210,7 @@ pub fn safety_factors(
     }?;
     let statistics = grouped_field_statistics(
         &input.elements,
-        &field,
+        &field.values,
         &groups,
         scopes.len() + usize::from(ungrouped),
         quantile,

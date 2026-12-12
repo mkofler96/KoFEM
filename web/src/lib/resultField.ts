@@ -36,6 +36,7 @@ import {
   elementNodalField,
   elementNodalVonMises,
   tensorVonMises,
+  type PlottedNodalField,
 } from "../wasm/fem/kofem_wasm.js";
 import { tr } from "../i18n/useLocale";
 import { resultsMessages } from "../i18n/messages/results";
@@ -64,10 +65,14 @@ function solvedProperties(
 // `nodeValues`, which then covers a node no element uses, such as a
 // coupling's reference point. A stress field is given per element:
 // `nodeValues` is null, and the elements at a node may differ there.
+// `averagedNodes` holds the indices into the nodes, ascending, where patch
+// recovery could not fit and the mean stands in (KOF-609); it is empty for a
+// node field and wherever the mean or no averaging was chosen.
 export interface PlottedField {
   elementValues: Float64Array;
   offsets: Uint32Array;
   nodeValues: Float64Array | null;
+  averagedNodes: Uint32Array;
 }
 
 /** Where each element's values start in a per-element-node array. */
@@ -100,7 +105,12 @@ function fromNodes(
       elementValues[offsets[e] + k] = nodeValues[i];
     }),
   );
-  return { elementValues, offsets, nodeValues };
+  return {
+    elementValues,
+    offsets,
+    nodeValues,
+    averagedNodes: new Uint32Array(),
+  };
 }
 
 // Six tensor components per element node; throws when the count does not fit
@@ -211,7 +221,7 @@ export function averagedField(
     solvedProperties(result, properties),
   );
   const order = packed.familyOrder;
-  const averaged = elementNodalField(
+  const plotted = elementNodalField(
     packed.points,
     packed.tets,
     packed.tetNodes,
@@ -224,11 +234,26 @@ export function averagedField(
     averaging.threshold,
     averaging.acrossBodies,
   );
-  return {
-    elementValues: fromFamilyOrder(averaged, offsets, order),
-    offsets,
-    nodeValues: null,
-  };
+  return fromPlotted(plotted, offsets, order);
+}
+
+// The Rust module's plotted field, in family order, as the elements in model
+// order read it; frees the module's copy.
+function fromPlotted(
+  plotted: PlottedNodalField,
+  offsets: Uint32Array,
+  familyOrder: readonly number[],
+): PlottedField {
+  try {
+    return {
+      elementValues: fromFamilyOrder(plotted.values, offsets, familyOrder),
+      offsets,
+      nodeValues: null,
+      averagedNodes: plotted.averagedNodes,
+    };
+  } finally {
+    plotted.free();
+  }
 }
 
 /**
@@ -273,7 +298,7 @@ function vonMisesField(
   const order = packed.familyOrder;
   const tensors = familyTensors(result, elements, order);
   if (!tensors) throw new Error("the result carries no stress tensors");
-  const averaged = elementNodalVonMises(
+  const plotted = elementNodalVonMises(
     packed.points,
     packed.tets,
     packed.tetNodes,
@@ -287,11 +312,7 @@ function vonMisesField(
     averaging.threshold,
     averaging.acrossBodies,
   );
-  return {
-    elementValues: fromFamilyOrder(averaged, offsets, order),
-    offsets,
-    nodeValues: null,
-  };
+  return fromPlotted(plotted, offsets, order);
 }
 
 export interface ResultRange {

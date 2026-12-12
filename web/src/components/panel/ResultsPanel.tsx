@@ -371,6 +371,26 @@ function MinMaxSection({ field }: { field: ResultType }) {
             reading={{ kind: "value", ...extremes[end] }}
           />
         ))}
+      {extremes?.kind === "value" && extremes.averagedNodes > 0 && (
+        <p
+          className={styles.peakNote}
+          data-testid="recovery-averaged"
+          data-count={extremes.averagedNodes}
+          data-max-averaged={extremes.max.averaged}
+          role="note"
+        >
+          {text.recoveryAveraged(
+            extremes.averagedNodes,
+            extremes.min.averaged && extremes.max.averaged
+              ? "both"
+              : extremes.max.averaged
+                ? "max"
+                : extremes.min.averaged
+                  ? "min"
+                  : null,
+          )}
+        </p>
+      )}
       <PercentileRows percentiles={percentiles} symbol={symbol} unit={unit} />
       <PeakLocationRow percentiles={percentiles} unit={unit} />
     </>
