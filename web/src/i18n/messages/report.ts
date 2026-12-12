@@ -473,6 +473,28 @@ export const reportMessages = defineMessages({
     es: "Presión máxima",
     pt: "Pressão máxima",
   },
+  stabilisingSprings: {
+    en: "Stabilising springs",
+    de: "Stabilisierende Federn",
+    fr: "Ressorts de stabilisation",
+    it: "Molle di stabilizzazione",
+    es: "Resortes de estabilización",
+    pt: "Molas de estabilização",
+  },
+  stabilisingSpringsValue: {
+    en: (share: string, body: number, limit: string) =>
+      `${share} % of body ${body}'s load (at most ${limit} %)`,
+    de: (share: string, body: number, limit: string) =>
+      `${share} % der Last von Körper ${body} (höchstens ${limit} %)`,
+    fr: (share: string, body: number, limit: string) =>
+      `${share} % de la charge du corps ${body} (au plus ${limit} %)`,
+    it: (share: string, body: number, limit: string) =>
+      `${share} % del carico del corpo ${body} (al massimo ${limit} %)`,
+    es: (share: string, body: number, limit: string) =>
+      `${share} % de la carga del cuerpo ${body} (como máximo ${limit} %)`,
+    pt: (share: string, body: number, limit: string) =>
+      `${share} % da carga do corpo ${body} (no máximo ${limit} %)`,
+  },
   totalContactForce: {
     en: "Total normal force",
     de: "Gesamte Normalkraft",
@@ -490,12 +512,12 @@ export const reportMessages = defineMessages({
     pt: "Iterações do conjunto ativo",
   },
   contactNote: {
-    en: "Frictionless contact, small sliding. Nodes are counted on the finer surface of each contact, where the solve measures the pressure.",
-    de: "Reibungsfreier Kontakt, kleine Gleitwege. Gezählt werden die Knoten der feiner vernetzten Fläche jedes Kontakts, an denen die Berechnung den Druck ermittelt.",
-    fr: "Contact sans frottement, petits glissements. Les nœuds sont comptés sur la surface la plus finement maillée de chaque contact, où le calcul mesure la pression.",
-    it: "Contatto senza attrito, piccoli scorrimenti. I nodi sono contati sulla superficie più fine di ogni contatto, dove il calcolo misura la pressione.",
-    es: "Contacto sin fricción, deslizamiento pequeño. Los nodos se cuentan en la superficie más fina de cada contacto, donde el cálculo mide la presión.",
-    pt: "Contato sem atrito, pequeno deslizamento. Os nós são contados na superfície mais fina de cada contato, onde o cálculo mede a pressão.",
+    en: "Frictionless contact; the surfaces may slide along each other. Nodes are counted on the finer surface of each contact, where the solve measures the pressure.",
+    de: "Reibungsfreier Kontakt; die Flächen dürfen aneinander entlanggleiten. Gezählt werden die Knoten der feiner vernetzten Fläche jedes Kontakts, an denen die Berechnung den Druck ermittelt.",
+    fr: "Contact sans frottement ; les surfaces peuvent glisser l'une sur l'autre. Les nœuds sont comptés sur la surface la plus finement maillée de chaque contact, où le calcul mesure la pression.",
+    it: "Contatto senza attrito; le superfici possono scorrere l'una sull'altra. I nodi sono contati sulla superficie più fine di ogni contatto, dove il calcolo misura la pressione.",
+    es: "Contacto sin fricción; las superficies pueden deslizarse una sobre otra. Los nodos se cuentan en la superficie más fina de cada contacto, donde el cálculo mide la presión.",
+    pt: "Contato sem atrito; as superfícies podem deslizar uma sobre a outra. Os nós são contados na superfície mais fina de cada contato, onde o cálculo mede a pressão.",
   },
   contactPressureCaption: {
     en: "Contact pressure on the contact surfaces.",
@@ -560,6 +582,30 @@ export const reportMessages = defineMessages({
     it: "Deformazione",
     es: "Deformación",
     pt: "Deformação",
+  },
+  contactSliding: {
+    en: "Contact sliding",
+    de: "Gleiten im Kontakt",
+    fr: "Glissement au contact",
+    it: "Scorrimento nel contatto",
+    es: "Deslizamiento en el contacto",
+    pt: "Deslizamento no contato",
+  },
+  smallSliding: {
+    en: "Small sliding",
+    de: "Kleines Gleiten",
+    fr: "Petit glissement",
+    it: "Scorrimento piccolo",
+    es: "Deslizamiento pequeño",
+    pt: "Deslizamento pequeno",
+  },
+  finiteSliding: {
+    en: "Finite sliding",
+    de: "Endliches Gleiten",
+    fr: "Glissement fini",
+    it: "Scorrimento finito",
+    es: "Deslizamiento finito",
+    pt: "Deslizamento finito",
   },
   smallDeformation: {
     en: "Small deformation (linear elasticity)",

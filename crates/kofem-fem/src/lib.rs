@@ -30,6 +30,7 @@ pub mod convergence;
 pub mod count;
 pub mod coupled_static;
 pub mod coupling;
+pub mod dense_eigen;
 pub mod element;
 pub mod error;
 pub mod extremum;
@@ -44,6 +45,7 @@ pub mod grid;
 pub mod hyperelastic;
 pub mod incomplete_cholesky;
 pub mod interface_split;
+mod loose_body;
 pub mod material;
 pub mod mesh;
 pub mod mesh_outline;
@@ -79,7 +81,9 @@ pub use boundary_summary::{
     force_summary, moment_summary, pressure_summary, section_edge_length, selected_area,
     ForceSummary, MomentSummary, PressureSummary, SelectedArea,
 };
-pub use cg::{solve_pcg, solve_pcg_with, CgOutcome, CgSettings, PcgRun, PcgStatus, StoppingRule};
+pub use cg::{
+    solve_pcg, solve_pcg_with, CgOutcome, CgSettings, PcgRun, PcgStatus, Restricted, StoppingRule,
+};
 pub use constraints::{
     apply_dirichlet, eliminate_dirichlet, holding_unused_nodes, Dirichlet, EliminatedEntries,
 };

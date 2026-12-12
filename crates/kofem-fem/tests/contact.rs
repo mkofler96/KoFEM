@@ -30,7 +30,9 @@
 
 mod stacked;
 
-use kofem_fem::contact::{ContactCg, ContactInterface, ContactPair, ContactState, UnheldMotion};
+use kofem_fem::contact::{
+    ContactCg, ContactInterface, ContactPair, ContactState, Sliding, UnheldMotion,
+};
 use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonSettings, NewtonStatus};
 use kofem_fem::{
     assemble_stiffness, mortar_weights, AmgSettings, BoundaryFaces, CgSettings, ElementOrder,
@@ -120,8 +122,29 @@ fn try_solve(
     increments: u32,
     preconditioner: PreconditionerChoice,
 ) -> Result<Outcome, FemError> {
+    try_solve_sliding(
+        mesh,
+        interface,
+        fixed_dofs,
+        fixed_values,
+        forces,
+        (increments, preconditioner),
+        Sliding::Small,
+    )
+}
+
+/// [`try_solve`] with `sliding`.
+fn try_solve_sliding(
+    mesh: &TetMesh,
+    interface: ContactInterface,
+    fixed_dofs: &[u32],
+    fixed_values: &[f64],
+    forces: &[f64],
+    (increments, preconditioner): (u32, PreconditionerChoice),
+    sliding: Sliding,
+) -> Result<Outcome, FemError> {
     let stiffness = assemble_stiffness(mesh);
-    let solver = ContactCg::new(mesh, interface, None, CG, preconditioner);
+    let solver = ContactCg::new(mesh, interface, None, CG, preconditioner).with_sliding(sliding);
     let mut run = NewtonRun::start(
         LinearElastic::new(stiffness),
         solver,
@@ -166,6 +189,19 @@ fn pressed(lower: Shape, upper: Shape) -> Stacked {
 
 #[test]
 fn contact_patch_test_transmits_a_uniform_pressure_exactly() {
+    patch_test(Sliding::Small);
+}
+
+/// The blocks spread sideways by different amounts, so under finite sliding
+/// the rim of the upper block's bottom is paired with only part of the lower
+/// block's top; the dual basis built over the covered part still transmits
+/// the uniform pressure exactly.
+#[test]
+fn contact_patch_test_under_finite_sliding_transmits_a_uniform_pressure_exactly() {
+    patch_test(Sliding::Finite);
+}
+
+fn patch_test(sliding: Sliding) {
     for (lower, upper) in [
         (Shape::Hex, Shape::Hex),
         (Shape::Tet, Shape::Hex),
@@ -176,15 +212,16 @@ fn contact_patch_test_transmits_a_uniform_pressure_exactly() {
         let (dofs, values) = model.symmetry_supports();
         let forces = model.top_traction(|_, _| TRACTION);
         for preconditioner in preconditioners() {
-            let outcome = solve(
+            let outcome = try_solve_sliding(
                 &model.mesh,
                 interface(&model),
                 &dofs,
                 &values,
                 &forces,
-                1,
-                preconditioner,
-            );
+                (1, preconditioner),
+                sliding,
+            )
+            .expect("converges");
             let state = &outcome.state;
             assert_eq!(
                 state.nodes.len(),
@@ -206,8 +243,8 @@ fn contact_patch_test_transmits_a_uniform_pressure_exactly() {
                 state.pressure
             );
             println!(
-                "patch {lower:?} below {upper:?} {preconditioner:?}: max |p − σ|/σ = {:.2e}, \
-                 active-set iterations {:?}",
+                "patch {lower:?} below {upper:?} {preconditioner:?} {sliding:?}: max |p − σ|/σ = \
+                 {:.2e}, active-set iterations {:?}",
                 worst / TRACTION.abs(),
                 outcome.iterations
             );
@@ -869,6 +906,46 @@ fn crossed_contacts_at_a_shared_edge_carry_the_load() {
         state.shared.len(),
         state.pressure.iter().copied().fold(f64::INFINITY, f64::min),
         state.pressure.iter().copied().fold(0.0, f64::max)
+    );
+}
+
+/// Each condition's normal is its own node's outward normal: across crossed
+/// contacts, the upper block's slave nodes are pushed up along their
+/// downward normals and the lower block's down along their upward ones, so
+/// the forces −pⱼ Dⱼⱼ nⱼ on the upper block's nodes, less those on the lower
+/// block's, are the load the interface carries.
+#[test]
+fn crossed_contacts_give_each_condition_its_own_nodes_normal() {
+    let split = split();
+    let outcome = solve_pairs(
+        &split.model,
+        &[
+            ContactPair {
+                slave: split.upper_left.clone(),
+                master: split.lower_left.clone(),
+            },
+            ContactPair {
+                slave: split.lower_right.clone(),
+                master: split.upper_right.clone(),
+            },
+        ],
+    );
+    let state = &outcome.state;
+    let mut on_upper = [0.0; 3];
+    for (index, (&node, normal)) in state.nodes.iter().zip(&state.normal).enumerate() {
+        let upper = node >= split.model.first_upper;
+        let outward = if upper { -1.0 } else { 1.0 };
+        assert_eq!(*normal, [0.0, 0.0, outward], "node {node}");
+        let sign = if upper { -1.0 } else { 1.0 };
+        for axis in 0..3 {
+            on_upper[axis] += sign * state.pressure[index] * state.area[index] * normal[axis];
+        }
+    }
+    assert!(
+        on_upper[0].abs() + on_upper[1].abs() <= 1e-12
+            && (on_upper[2] + TRACTION).abs() <= 1e-8 * TRACTION.abs(),
+        "force on the upper block {on_upper:?} against the load {}",
+        -TRACTION
     );
 }
 
@@ -1584,19 +1661,33 @@ fn top_load(model: &Stacked, lateral: f64, vertical: f64) -> Vec<f64> {
 
 #[test]
 fn a_body_only_the_contact_holds_is_pressed_on_across_a_gap() {
+    pressed_across_a_gap(Sliding::Small);
+}
+
+/// Under finite sliding the pairing follows the blocks as they move, and the
+/// block still does not drift: the contact pushes along the undeformed
+/// normals, so it pushes the block no way it can slide. The pressure stays
+/// uniform, as in the patch test.
+#[test]
+fn under_finite_sliding_a_body_only_the_contact_holds_is_pressed_on_without_drifting() {
+    pressed_across_a_gap(Sliding::Finite);
+}
+
+fn pressed_across_a_gap(sliding: Sliding) {
     for (lower, upper) in [(Shape::Hex, Shape::Tet), (Shape::Tet, Shape::Hex)] {
         let (model, dofs, values) = resting(lower, upper);
         let forces = top_load(&model, 0.0, TRACTION);
         for preconditioner in preconditioners() {
-            let outcome = solve(
+            let outcome = try_solve_sliding(
                 &model.mesh,
                 interface(&model),
                 &dofs,
                 &values,
                 &forces,
-                1,
-                preconditioner,
-            );
+                (1, preconditioner),
+                sliding,
+            )
+            .expect("converges");
             let state = &outcome.state;
             assert!(
                 state.closed.iter().all(|&closed| closed),
@@ -1628,8 +1719,8 @@ fn a_body_only_the_contact_holds_is_pressed_on_across_a_gap() {
                 "{lower:?} below {upper:?}: slid {slide:e}, expansion {expansion:e}"
             );
             println!(
-                "resting {lower:?} below {upper:?} {preconditioner:?}: max |p − σ|/σ = {:.2e}, \
-                 active-set iterations {:?}",
+                "resting {lower:?} below {upper:?} {preconditioner:?} {sliding:?}: max |p − σ|/σ \
+                 = {:.2e}, active-set iterations {:?}",
                 worst / TRACTION.abs(),
                 outcome.iterations
             );
@@ -1645,20 +1736,49 @@ fn unheld(lateral: f64, vertical: f64) -> (FemError, usize) {
 
 /// [`unheld`], the block `gap` above the lower one.
 fn unheld_at(gap: f64, lateral: f64, vertical: f64) -> (FemError, usize) {
+    unheld_sliding(gap, (lateral, vertical), Sliding::Small)
+}
+
+/// [`unheld_at`] with `sliding`.
+fn unheld_sliding(
+    gap: f64,
+    (lateral, vertical): (f64, f64),
+    sliding: Sliding,
+) -> (FemError, usize) {
     let (model, dofs, values) = resting_at(Shape::Hex, Shape::Tet, gap);
     let forces = top_load(&model, lateral, vertical);
-    let error = try_solve(
+    let error = try_solve_sliding(
         &model.mesh,
         interface(&model),
         &dofs,
         &values,
         &forces,
-        1,
-        PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+        (
+            1,
+            PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+        ),
+        sliding,
     )
     .err()
     .expect("the load on the resting block is refused");
     (error, model.first_upper)
+}
+
+/// Finite sliding refuses the same load the same way: what holds the block is
+/// still its contact's normals, the undeformed ones.
+#[test]
+fn under_finite_sliding_a_load_along_the_contact_that_nothing_holds_is_refused() {
+    let (error, first_upper) = unheld_sliding(GAP, (1.0, TRACTION), Sliding::Finite);
+    assert!(
+        matches!(
+            error,
+            FemError::ContactUnheld {
+                node,
+                motion: UnheldMotion::Along([1.0, 0.0, 0.0]),
+            } if node >= first_upper
+        ),
+        "refused along x at a node of the upper block, got {error:?}"
+    );
 }
 
 #[test]

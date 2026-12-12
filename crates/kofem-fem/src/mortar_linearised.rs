@@ -5,57 +5,76 @@
 //! their exact derivatives with respect to every node coordinate: the
 //! linearisation finite-deformation contact needs ([`crate::finite_contact`]),
 //! where D, M, the nodal normals and the weighted gaps move with the nodes in
-//! every Newton iteration (Popp, Gee & Wall 2009).
+//! every Newton iteration (Faraji et al. 2022, §4.3.2: the integrals are taken
+//! on the deformed surfaces).
 //!
-//! The integrals are those of [`crate::mortar_integrals`] for triangular
-//! faces, step for step: each master triangle is projected along the slave
+//! The integrals are taken as [`crate::mortar_integrals`] takes them for
+//! triangular faces: each master triangle is projected along the slave
 //! triangle's normal into its plane, the two are clipped
 //! (Sutherland–Hodgman), and the clipped polygon is split into a fan of
-//! triangles, each integrated with Dunavant's degree-5 rule. The dual basis
-//! of a linear triangle is ψⱼ = 3Nⱼ − Nₖ − Nₗ whatever its shape.
+//! triangles, each integrated with Dunavant's degree-5 rule.
+//!
+//! The dual basis of a slave face is biorthogonal over the part of it the
+//! master surface covers, ∫ ψⱼ Nᵢ = δⱼᵢ ∫ Nⱼ there, as in [`crate::mortar`]:
+//! ψⱼ = Σᵢ Aⱼᵢ Nᵢ with A = D·E⁻¹, E the face's mass matrix and
+//! D = diag(∫ Nⱼ) over that part ([`Covered`]). Over a whole face that is
+//! ψⱼ = 3Nⱼ − Nₖ − Nₗ. Biorthogonal over the covered part, the weighted gap
+//! of a gap linear over the face is the gap at the node times
+//! Dⱼⱼ = ∫ Nⱼ there, g̃ⱼ = gⱼ·Dⱼⱼ, and Dⱼⱼ is never negative, also on a face
+//! a body's edge cuts (KOF-597). That restriction to the covered part is derived here from the
+//! biorthogonality condition (Faraji et al. 2022, eq. 56); A. Popp, A.
+//! Seitz, M. W. Gee, W. A. Wall, CMAME 264 (2013), and M. Cichosz, M.
+//! Bischoff, CMAME 200 (2011), construct the same basis for faces
+//! that project only in part, and are not openly available.
 //!
 //! Every step is a smooth function of the 18 coordinates of the slave and
-//! master triangle as long as the segmentation keeps its shape — which
-//! edges of the two triangles cross. The steps therefore run once more on
-//! dual numbers ([`Dual`]) that carry the derivative with respect to those 18
-//! coordinates: forward-mode automatic differentiation. That is the exact
-//! linearisation of the clipped polygon's vertices, the quadrature points
-//! moving with them, the projection and the normals — what Popp et al.
-//! derive by hand — taken from the same code that computes the values.
-//! Where the segmentation changes shape the integrals are continuous and
-//! their derivatives jump, as with any segmentation. Only the triangle pairs
-//! that overlap run the dual pass; the others are found by a pass on plain
-//! numbers through the same code.
+//! master triangle as long as the segmentation keeps its shape — which edges of
+//! the two triangles cross. The steps therefore run once more on dual numbers
+//! ([`Dual`]) that carry the derivative with respect to those 18 coordinates:
+//! forward-mode automatic differentiation. That is the exact linearisation of
+//! the clipped polygon's vertices, the quadrature points moving with them, the
+//! projection and the normals — what the literature derives by hand (Pinto
+//! Carvalho et al. 2022, §7.1, for a rigid master) — taken from the same code
+//! that computes the values. Where the segmentation changes shape the integrals
+//! are continuous and their derivatives jump, as with any segmentation. Only
+//! the triangle pairs that overlap run the dual pass; the others are found by a
+//! pass on plain numbers through the same code.
 //!
 //! The selection rules are [`crate::mortar`]'s: a master face takes part only
 //! where its normal opposes the slave face's (cos > −0.3 is not facing), a
 //! quadrature point only within the nearest facing master's distance plus
-//! the two faces' sizes, and a slave node only where the master surface
-//! covers at least half of its multiplier support. They are decisions on
-//! values and carry no derivative.
+//! the two faces' sizes. They are decisions on values and carry no
+//! derivative. Unlike [`crate::mortar`]'s, a slave node has integrals
+//! wherever the master surface covers any of its multiplier support: its
+//! gap g̃ⱼ/Dⱼⱼ is its own however small that part, and a threshold on it
+//! would make the set of conditions jump as a node slides past the master's
+//! edge.
 //!
-//! References: A. Popp, M. W. Gee, W. A. Wall, "A finite deformation mortar
-//! contact formulation using a primal–dual active set strategy", IJNME 79
-//! (2009) 1354–1391 (§4, the linearisation this replaces by differentiation;
-//! not openly available); M. A. Puso, T. A. Laursen, CMAME 193 (2004)
-//! 601–629 (the segmentation); B. I. Wohlmuth, SIAM J. Numer. Anal. 38
-//! (2000) 989–1012 (the dual basis); L. B. Rall, *Automatic
-//! Differentiation: Techniques and Applications*, LNCS 120 (1981), for
-//! forward mode with dual numbers; D. A. Dunavant, IJNME 21 (1985)
+//! References: M. Faraji, A. Seitz, C. Meier, W. A. Wall, "A mortar finite
+//! element formulation for large deformation lubricated contact problems with
+//! smooth transition between mixed, elasto-hydrodynamic and full hydrodynamic
+//! lubrication", preprint (2022), <https://arxiv.org/abs/2201.01095>; R. Pinto
+//! Carvalho, A. M. Couto Carneiro, F. M. Andrade Pires, A. Popp, "An efficient
+//! contact algorithm for rigid/deformable interaction based on the dual mortar
+//! method", Comput. Mech. (2022), <https://arxiv.org/abs/2201.01165> (§7.1, a
+//! linearisation by hand); M. Mayr, A. Popp, "Scalable computational kernels
+//! for mortar finite element methods", preprint (2022),
+//! <https://arxiv.org/abs/2202.03933> (§2.3, Algorithm 1, the segmentation); M.
+//! A. Puso, T. A. Laursen, CMAME 193 (2004) 601–629 (the segmentation); B. I.
+//! Wohlmuth, SIAM J. Numer. Anal. 38 (2000) 989–1012 (the dual basis); L. B.
+//! Rall, *Automatic Differentiation: Techniques and Applications*, LNCS 120
+//! (1981), for forward mode with dual numbers; D. A. Dunavant, IJNME 21 (1985)
 //! 1129–1148 (the quadrature rule).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 use crate::error::FemError;
+use crate::grid::SpatialGrid;
 
 /// A master face whose normal is less opposed than this to the slave face's
 /// does not face it (as in [`crate::mortar`]).
 const FACING: f64 = -0.3;
-
-/// A slave node has integrals only where the master surface covers at least
-/// this share of its multiplier support (as in [`crate::mortar`]).
-const MIN_COVERAGE: f64 = 0.5;
 
 /// Coordinates a slave/master triangle pair depends on: 3 nodes × 3 axes
 /// each.
@@ -379,17 +398,29 @@ const DUNAVANT_7: [[f64; 4]; 7] = {
     ]
 };
 
-/// ∫ ψⱼ Nₖ over the overlap of a slave and a master triangle, row j per
-/// slave corner and column k per master corner in their given order, at
-/// quadrature points within `gap_limit` across; `None` where they do not
-/// overlap. The slave triangle is wound so its normal points out of its
-/// body; `slave_radius` is its largest corner distance from its centroid.
-fn pair_coupling<S: Scalar>(
+/// The integrals of a slave triangle's shape functions Nⱼ over its overlap
+/// with a master triangle, at the quadrature points within `gap_limit`
+/// across: their part of the face's dual basis and of its coupling to the
+/// master ([`Covered`]).
+struct PairIntegrals<S> {
+    /// ∫ Nⱼ N̂ₖ, row j per slave corner and column k per master corner.
+    coupling: [[S; 3]; 3],
+    /// ∫ Nⱼ Nᵢ.
+    mass: [[S; 3]; 3],
+    /// ∫ Nⱼ.
+    integral: [S; 3],
+}
+
+/// The [`PairIntegrals`] of a slave and a master triangle, slave and master
+/// corners in their given order; `None` where they do not overlap. The
+/// slave triangle is wound so its normal points out of its body;
+/// `slave_radius` is its largest corner distance from its centroid.
+fn pair_integrals<S: Scalar>(
     slave: [Point<S>; 3],
     master: [Point<S>; 3],
     slave_radius: f64,
     gap_limit: f64,
-) -> Option<[[S; 3]; 3]> {
+) -> Option<PairIntegrals<S>> {
     let third = 1.0 / 3.0;
     let centroid: Point<S> =
         std::array::from_fn(|axis| (slave[0][axis] + slave[1][axis] + slave[2][axis]) * third);
@@ -419,7 +450,12 @@ fn pair_coupling<S: Scalar>(
     {
         return None;
     }
-    let mut coupling = [[S::constant(0.0); 3]; 3];
+    let zero = S::constant(0.0);
+    let mut integrals = PairIntegrals {
+        coupling: [[zero; 3]; 3],
+        mass: [[zero; 3]; 3],
+        integral: [zero; 3],
+    };
     for corner in 1..overlap.len() - 1 {
         let [p0, p1, p2] = [overlap[0], overlap[corner], overlap[corner + 1]];
         let doubled = twice_area(&[p0, p1, p2]);
@@ -453,17 +489,20 @@ fn pair_coupling<S: Scalar>(
                 continue;
             }
             let measure = area * weight;
-            for position in 0..3 {
-                // ψ = 3Nⱼ − Σ others = 4Nⱼ − 1.
-                let psi = slave_shape[position] * 4.0 - S::constant(1.0);
-                let row = &mut coupling[order[position]];
-                for (value, shape) in row.iter_mut().zip(master_shape) {
-                    *value = *value + measure * psi * shape;
+            for (position, &shape) in slave_shape.iter().enumerate() {
+                let row = order[position];
+                let weighted = measure * shape;
+                integrals.integral[row] = integrals.integral[row] + weighted;
+                for (value, &other) in integrals.coupling[row].iter_mut().zip(&master_shape) {
+                    *value = *value + weighted * other;
+                }
+                for (column, &other) in order.iter().zip(&slave_shape) {
+                    integrals.mass[row][*column] = integrals.mass[row][*column] + weighted * other;
                 }
             }
         }
     }
-    Some(coupling)
+    Some(integrals)
 }
 
 /// A face with its outward normal, centroid and size, on values.
@@ -504,42 +543,31 @@ fn frame(points: [[f64; 3]; 3], nodes: [usize; 3]) -> Result<Frame, FemError> {
 struct MasterGrid {
     frames: Vec<Frame>,
     cell: f64,
-    buckets: HashMap<[i64; 3], Vec<usize>>,
+    grid: SpatialGrid,
     max_radius: f64,
     max_ring: i64,
 }
 
 impl MasterGrid {
-    fn new(frames: Vec<Frame>, extent: f64) -> Self {
+    fn new(frames: Vec<Frame>, extent: f64) -> Result<Self, FemError> {
         let max_radius = frames.iter().map(|frame| frame.radius).fold(0.0, f64::max);
         let cell = 2.0 * max_radius;
-        let mut grid = Self {
-            frames,
-            cell,
-            buckets: HashMap::new(),
-            max_radius,
-            max_ring: 0,
-        };
-        for index in 0..grid.frames.len() {
-            let key = grid.key(grid.frames[index].centroid);
-            grid.buckets.entry(key).or_default().push(index);
-        }
+        let grid = SpatialGrid::new(0..frames.len(), |index| frames[index].centroid, cell)
+            .map_err(|error| FemError::Contact {
+                reason: error.to_string(),
+            })?;
         #[allow(
             clippy::cast_possible_truncation,
             reason = "the ring count of a finite model fits in i64"
         )]
-        {
-            grid.max_ring = (extent / cell).ceil() as i64 + 2;
-        }
-        grid
-    }
-
-    fn key(&self, point: [f64; 3]) -> [i64; 3] {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "a cell index of a finite model coordinate fits in i64"
-        )]
-        point.map(|value| (value / self.cell).floor() as i64)
+        let max_ring = (extent / cell).ceil() as i64 + 2;
+        Ok(Self {
+            frames,
+            cell,
+            grid,
+            max_radius,
+            max_ring,
+        })
     }
 
     /// The facing master faces near enough to overlap `slave`, and the gap
@@ -547,28 +575,15 @@ impl MasterGrid {
     fn nearby(&self, slave: &Frame) -> (Vec<usize>, f64) {
         let mut found = Vec::new();
         let mut nearest = f64::INFINITY;
-        let [cx, cy, cz] = self.key(slave.centroid);
         for ring in 0..=self.max_ring {
-            for dx in -ring..=ring {
-                for dy in -ring..=ring {
-                    for dz in -ring..=ring {
-                        if dx.abs().max(dy.abs()).max(dz.abs()) < ring {
-                            continue;
-                        }
-                        let Some(bucket) = self.buckets.get(&[cx + dx, cy + dy, cz + dz]) else {
-                            continue;
-                        };
-                        for &index in bucket {
-                            let master = &self.frames[index];
-                            if dot(master.normal, slave.normal) > FACING {
-                                continue;
-                            }
-                            let offset = sub(master.centroid, slave.centroid);
-                            nearest = nearest.min(dot(offset, offset).sqrt());
-                            found.push(index);
-                        }
-                    }
+            for index in self.grid.candidates(slave.centroid, ring, ring) {
+                let master = &self.frames[index];
+                if dot(master.normal, slave.normal) > FACING {
+                    continue;
                 }
+                let offset = sub(master.centroid, slave.centroid);
+                nearest = nearest.min(dot(offset, offset).sqrt());
+                found.push(index);
             }
             #[allow(
                 clippy::cast_precision_loss,
@@ -581,6 +596,110 @@ impl MasterGrid {
         }
         (found, nearest + slave.radius + self.max_radius)
     }
+}
+
+/// The integrals of a slave face's shape functions over the part of it the
+/// master surface covers, with their derivatives, summed over its master
+/// faces.
+#[derive(Default)]
+struct Covered {
+    /// ∫ Nⱼ Nᵢ: the face's mass matrix over that part.
+    mass: [[f64; 3]; 3],
+    /// ∫ Nⱼ.
+    integral: [f64; 3],
+    mass_gradient: BTreeMap<usize, [[f64; 3]; 3]>,
+    integral_gradient: BTreeMap<usize, [f64; 3]>,
+}
+
+/// The coefficients A of a slave face's dual basis ψⱼ = Σᵢ Aⱼᵢ Nᵢ, with
+/// their derivative by coordinate.
+struct DualBasis {
+    value: [[f64; 3]; 3],
+    gradient: Vec<(usize, [[f64; 3]; 3])>,
+}
+
+impl Covered {
+    fn add(&mut self, integrals: &PairIntegrals<Dual<PAIR>>, dofs: &[usize; PAIR]) {
+        for row in 0..3 {
+            self.integral[row] += integrals.integral[row].value;
+            for (input, &dof) in dofs.iter().enumerate() {
+                self.integral_gradient.entry(dof).or_default()[row] +=
+                    integrals.integral[row].derivative[input];
+            }
+            for column in 0..3 {
+                let entry = integrals.mass[row][column];
+                self.mass[row][column] += entry.value;
+                for (input, &dof) in dofs.iter().enumerate() {
+                    self.mass_gradient.entry(dof).or_default()[row][column] +=
+                        entry.derivative[input];
+                }
+            }
+        }
+    }
+
+    /// The dual basis biorthogonal over the covered part,
+    /// ∫ ψⱼ Nᵢ = δⱼᵢ ∫ Nⱼ there: A = D·E⁻¹ with E the mass matrix and
+    /// D = diag(∫ Nⱼ) over that part, and dA = (dD − A·dE)·E⁻¹. Over a whole
+    /// face it is the textbook ψⱼ = 3Nⱼ − Nₖ − Nₗ. `None` where the part is
+    /// one rounding cannot tell from a segment or a point (E singular to
+    /// round-off): it carries no three independent multipliers, and its
+    /// integrals vanish with its area.
+    fn dual_basis(&self) -> Option<DualBasis> {
+        let inverse = symmetric_inverse(&self.mass)?;
+        let value: [[f64; 3]; 3] = std::array::from_fn(|row| {
+            std::array::from_fn(|column| self.integral[row] * inverse[row][column])
+        });
+        let mut dofs: BTreeSet<usize> = self.mass_gradient.keys().copied().collect();
+        dofs.extend(self.integral_gradient.keys().copied());
+        let gradient = dofs
+            .into_iter()
+            .map(|dof| {
+                let integral = self
+                    .integral_gradient
+                    .get(&dof)
+                    .copied()
+                    .unwrap_or_default();
+                let mass = self.mass_gradient.get(&dof).copied().unwrap_or_default();
+                let inner: [[f64; 3]; 3] = std::array::from_fn(|row| {
+                    std::array::from_fn(|column| {
+                        let diagonal = if row == column { integral[row] } else { 0.0 };
+                        diagonal - (0..3).map(|k| value[row][k] * mass[k][column]).sum::<f64>()
+                    })
+                });
+                let derivative = std::array::from_fn(|row| {
+                    std::array::from_fn(|column| {
+                        (0..3)
+                            .map(|k| inner[row][k] * inverse[k][column])
+                            .sum::<f64>()
+                    })
+                });
+                (dof, derivative)
+            })
+            .collect();
+        Some(DualBasis { value, gradient })
+    }
+}
+
+/// The inverse of a symmetric positive semi-definite 3 × 3 matrix by its
+/// cofactors; `None` where its determinant is below the round-off of the
+/// product of its diagonal, which bounds it (Hadamard's inequality).
+fn symmetric_inverse(matrix: &[[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
+    let cofactor = |row: usize, column: usize| {
+        let [r0, r1] = [(row + 1) % 3, (row + 2) % 3];
+        let [c0, c1] = [(column + 1) % 3, (column + 2) % 3];
+        matrix[r0][c0] * matrix[r1][c1] - matrix[r0][c1] * matrix[r1][c0]
+    };
+    let determinant: f64 = (0..3)
+        .map(|column| matrix[0][column] * cofactor(0, column))
+        .sum();
+    let bound = matrix[0][0] * matrix[1][1] * matrix[2][2];
+    // Not above it, NaN included.
+    if determinant.partial_cmp(&(f64::EPSILON * bound)) != Some(std::cmp::Ordering::Greater) {
+        return None;
+    }
+    Some(std::array::from_fn(|row| {
+        std::array::from_fn(|column| cofactor(column, row) / determinant)
+    }))
 }
 
 /// A running sum of values and of their derivatives, by coordinate.
@@ -629,7 +748,7 @@ fn dofs_of<const N: usize>(nodes: &[usize]) -> [usize; N] {
 /// every slave node on `slave_faces` over `master_faces`, at the node
 /// positions `positions` (indexed by node), sorted by slave node. Each face
 /// is a triangle wound so that its normal points out of its body. A node the
-/// master surface covers less than half of gets none.
+/// master surface covers none of gets none.
 ///
 /// # Errors
 /// [`FemError::Contact`] for no master face, a face node outside
@@ -673,7 +792,7 @@ pub fn linearised_mortar(
         }
     }
     let extent = dot(sub(high, low), sub(high, low)).sqrt();
-    let grid = MasterGrid::new(master_frames, extent);
+    let grid = MasterGrid::new(master_frames, extent)?;
     let mut sums = Sums::default();
     for slave_face in slave_faces {
         let slave_frame = frame(corners_of(slave_face), *slave_face)?;
@@ -699,15 +818,18 @@ pub fn linearised_mortar(
             }
         }
         let (nearby, gap_limit) = grid.nearby(&slave_frame);
+        let mut covered = Covered::default();
+        let mut pairs = Vec::new();
         for index in nearby {
             let master_face = &master_faces[index];
             let master_points = corners_of(master_face);
-            if pair_coupling(slave_points, master_points, slave_frame.radius, gap_limit).is_none() {
+            if pair_integrals(slave_points, master_points, slave_frame.radius, gap_limit).is_none()
+            {
                 continue;
             }
             let nodes = [slave_face.as_slice(), master_face.as_slice()].concat();
             let duals = dual_points::<PAIR>(&nodes, positions, 0);
-            let Some(coupling) = pair_coupling(
+            let Some(integrals) = pair_integrals(
                 [duals[0], duals[1], duals[2]],
                 [duals[3], duals[4], duals[5]],
                 slave_frame.radius,
@@ -716,15 +838,52 @@ pub fn linearised_mortar(
                 continue;
             };
             let pair_dofs: [usize; PAIR] = dofs_of(&nodes);
-            for (row, &slave_node) in coupling.iter().zip(slave_face) {
-                let entries = sums.coupling.entry(slave_node).or_default();
-                for (value, &master_node) in row.iter().zip(master_face) {
-                    accumulate(entries.entry(master_node).or_default(), *value, &pair_dofs);
+            covered.add(&integrals, &pair_dofs);
+            pairs.push((master_face, pair_dofs, integrals.coupling));
+        }
+        let Some(basis) = covered.dual_basis() else {
+            continue;
+        };
+        for (master_face, pair_dofs, coupling) in pairs {
+            add_coupling(
+                &mut sums,
+                (slave_face, master_face),
+                &pair_dofs,
+                &coupling,
+                &basis,
+            );
+        }
+    }
+    into_slaves(sums, positions)
+}
+
+/// Mⱼₖ += Σᵢ Aⱼᵢ ∫ Nᵢ N̂ₖ for one slave/master triangle pair, with its
+/// derivative Σᵢ dAⱼᵢ ∫ Nᵢ N̂ₖ + Aⱼᵢ d∫ Nᵢ N̂ₖ.
+fn add_coupling(
+    sums: &mut Sums,
+    (slave_face, master_face): (&[usize; 3], &[usize; 3]),
+    pair_dofs: &[usize; PAIR],
+    coupling: &[[Dual<PAIR>; 3]; 3],
+    basis: &DualBasis,
+) {
+    for (row, &slave_node) in slave_face.iter().enumerate() {
+        let entries = sums.coupling.entry(slave_node).or_default();
+        for (column, &master_node) in master_face.iter().enumerate() {
+            let target = entries.entry(master_node).or_default();
+            let value = (0..3).fold(Dual::constant(0.0), |sum, inner| {
+                sum + coupling[inner][column] * basis.value[row][inner]
+            });
+            accumulate(target, value, pair_dofs);
+            for (dof, derivative) in &basis.gradient {
+                let change: f64 = (0..3)
+                    .map(|inner| derivative[row][inner] * coupling[inner][column].value)
+                    .sum();
+                if change != 0.0 {
+                    *target.1.entry(*dof).or_default() += change;
                 }
             }
         }
     }
-    into_slaves(sums, positions)
 }
 
 fn into_slaves(sums: Sums, positions: &[[f64; 3]]) -> Result<Vec<LinearisedSlave>, FemError> {
@@ -747,7 +906,7 @@ fn into_slaves(sums: Sums, positions: &[[f64; 3]]) -> Result<Vec<LinearisedSlave
             });
         }
         let coverage = diagonal.0 / full;
-        if coverage < MIN_COVERAGE {
+        if coverage <= 0.0 {
             continue;
         }
         let Some(summed) = sums.normal_of.get(&slave) else {

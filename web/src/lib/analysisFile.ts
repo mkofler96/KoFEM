@@ -24,6 +24,7 @@ import {
 import {
   isContactLimit,
   type ContactResult,
+  type ContactStabilisation,
   type GeneralContactReport,
   type GeneralContactSetting,
 } from "./contact";
@@ -163,6 +164,9 @@ export interface AnalysisState {
   loadIncrements: number;
   generalContact: boolean;
   contactLimit: number | null;
+  // Contacts paired anew on the displaced surfaces (KOF-597) rather than once
+  // on the undeformed geometry.
+  finiteSliding: boolean;
   // The closed-form check a gallery example carries (lib/handCheck), or null.
   handCheck: HandCheck | null;
   // Element sizes on selected CAD faces (KOF-394); empty for none.
@@ -245,6 +249,8 @@ interface KofemFieldDataV1 {
   largeDeformation?: LargeDeformation;
   // Written only while on (KOF-502), so files without it are unchanged.
   generalContact?: GeneralContactSetting;
+  // Written only while on, so files without it are unchanged.
+  contactSliding?: "finite";
   // Only gallery examples carry one.
   handCheck?: HandCheck;
   // Written only when there are some (KOF-394), so files without face sizes
@@ -347,11 +353,16 @@ interface SavedContactResult {
   closed: number[];
   area: number[];
   contactIndex: number[];
+  // 3 per node.
+  normal: number[];
   force: number;
   iterations: number;
   // What contact between all bodies found (KOF-502); written only with it,
   // so a result without it saves as before.
   general?: GeneralContactReport;
+  // What the springs stabilising a body only contact holds carried of its
+  // load (KOF-597); written only where they carried any.
+  stabilisation?: ContactStabilisation;
 }
 
 function savedContactResult(contact: ContactResult): SavedContactResult {
@@ -362,10 +373,34 @@ function savedContactResult(contact: ContactResult): SavedContactResult {
     closed: Array.from(contact.closed),
     area: Array.from(contact.area),
     contactIndex: Array.from(contact.contactIndex),
+    normal: Array.from(contact.normal),
     force: contact.force,
     iterations: contact.iterations,
     ...(contact.general ? { general: contact.general } : {}),
+    ...(contact.stabilisation ? { stabilisation: contact.stabilisation } : {}),
   };
+}
+
+// A saved stabilisation, checked: a node of the mesh, and a share within a
+// limit that is a fraction of the load.
+function restoredStabilisation(
+  saved: unknown,
+  nodeIds: Set<number>,
+): ContactStabilisation {
+  const held = saved as Partial<ContactStabilisation> | null;
+  const fraction = (value: unknown) =>
+    typeof value === "number" && value >= 0 && value <= 1;
+  if (
+    typeof held !== "object" ||
+    held === null ||
+    typeof held.nodeId !== "number" ||
+    !nodeIds.has(held.nodeId) ||
+    !fraction(held.share) ||
+    !fraction(held.limit) ||
+    (held.share as number) > (held.limit as number)
+  )
+    throw new Error(tr(fileRefusalMessages).contactStabilisation);
+  return held as ContactStabilisation;
 }
 
 // A saved general contact report, checked: its counts are whole numbers, its
@@ -425,6 +460,7 @@ function restoredContactResult(
     "closed",
     "area",
     "contactIndex",
+    "normal",
   ] as const;
   for (const name of lists)
     if (
@@ -434,8 +470,12 @@ function restoredContactResult(
       throw new Error(refuse.contactNoList(name));
   const count = saved.nodeIds.length;
   for (const name of lists)
-    if (saved[name].length !== count)
+    if (name !== "normal" && saved[name].length !== count)
       throw new Error(refuse.contactLength(saved[name].length, name, count));
+  if (saved.normal.length !== 3 * count)
+    throw new Error(
+      refuse.contactLength(saved.normal.length, "normal components", count),
+    );
   const unknown = saved.nodeIds.find((id) => !nodeIds.has(id));
   if (unknown !== undefined)
     throw new Error(refuse.contactUnknownNode(unknown));
@@ -454,12 +494,17 @@ function restoredContactResult(
     closed: Uint8Array.from(saved.closed),
     area: Float64Array.from(saved.area),
     contactIndex: Uint32Array.from(saved.contactIndex),
+    normal: Float64Array.from(saved.normal),
     force: saved.force,
     iterations: saved.iterations,
     general:
       saved.general === undefined
         ? null
         : restoredGeneralReport(saved.general, nodeIds),
+    stabilisation:
+      saved.stabilisation === undefined
+        ? null
+        : restoredStabilisation(saved.stabilisation, nodeIds),
   };
 }
 
@@ -553,6 +598,7 @@ export function serializeAnalysis(state: AnalysisState): string {
     ...(state.generalContact
       ? { generalContact: { limit: state.contactLimit } }
       : {}),
+    ...(state.finiteSliding ? { contactSliding: "finite" as const } : {}),
     ...(state.handCheck ? { handCheck: state.handCheck } : {}),
     // A model that never had a contact saves as it did before contact
     // existed (KOF-485).
@@ -788,6 +834,11 @@ function checkGeneralContact(value: unknown): void {
   if (!valid) throw new Error(tr(fileRefusalMessages).generalContact);
 }
 
+function checkContactSliding(value: unknown): void {
+  if (value !== "finite")
+    throw new Error(tr(fileRefusalMessages).contactSliding);
+}
+
 // A material's yield strength (KOF-496) is optional, but one given is a
 // positive number of MPa.
 function checkYieldStrengths(materials: Record<string, unknown>[]): void {
@@ -993,6 +1044,8 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
     checkLargeDeformation(meta.largeDeformation);
   if (meta.generalContact !== undefined)
     checkGeneralContact(meta.generalContact);
+  if (meta.contactSliding !== undefined)
+    checkContactSliding(meta.contactSliding);
 
   // Ties postdate the first analysis files, so absence is legitimate — but a
   // present entry of the wrong shape is not.
@@ -1283,6 +1336,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
     // analysis starts.
     contactLimit:
       meta.generalContact === undefined ? null : meta.generalContact.limit,
+    finiteSliding: meta.contactSliding === "finite",
     // Only gallery examples carry a hand check.
     handCheck: meta.handCheck ?? null,
     faceSizes: meta.faceSizes ?? [],

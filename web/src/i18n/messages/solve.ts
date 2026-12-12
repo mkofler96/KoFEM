@@ -173,6 +173,22 @@ export const solveMessages = defineMessages({
     es: "Los cuerpos sólidos se tocan donde se encuentran, sin caras elegidas.",
     pt: "Os corpos sólidos se tocam onde se encontram, sem faces escolhidas.",
   },
+  finiteSliding: {
+    en: "Finite sliding",
+    de: "Endliches Gleiten",
+    fr: "Glissement fini",
+    it: "Scorrimento finito",
+    es: "Deslizamiento finito",
+    pt: "Deslizamento finito",
+  },
+  finiteSlidingHint: {
+    en: "Contacts follow the surfaces as they slide far along each other. Slower.",
+    de: "Kontakte folgen den Flächen, wenn sie weit aneinander entlanggleiten. Langsamer.",
+    fr: "Les contacts suivent les surfaces quand elles glissent loin l'une sur l'autre. Plus lent.",
+    it: "I contatti seguono le superfici quando scorrono a lungo l'una sull'altra. Più lento.",
+    es: "Los contactos siguen las superficies cuando se deslizan mucho una sobre otra. Más lento.",
+    pt: "Os contatos acompanham as superfícies quando deslizam muito uma sobre a outra. Mais lento.",
+  },
   contactLimit: {
     en: "Search distance (mm)",
     de: "Suchabstand (mm)",
@@ -218,6 +234,40 @@ export const solveMessages = defineMessages({
       `${touching} de ${interfaces}`,
     pt: (touching: number, interfaces: number) =>
       `${touching} de ${interfaces}`,
+  },
+  contactStabilisation: {
+    en: "Stabilisation",
+    de: "Stabilisierung",
+    fr: "Stabilisation",
+    it: "Stabilizzazione",
+    es: "Estabilización",
+    pt: "Estabilização",
+  },
+  contactStabilisationValue: {
+    en: (share: string, body: number) => `${share} % of body ${body}'s load`,
+    de: (share: string, body: number) =>
+      `${share} % der Last von Körper ${body}`,
+    fr: (share: string, body: number) =>
+      `${share} % de la charge du corps ${body}`,
+    it: (share: string, body: number) =>
+      `${share} % del carico del corpo ${body}`,
+    es: (share: string, body: number) =>
+      `${share} % de la carga del cuerpo ${body}`,
+    pt: (share: string, body: number) => `${share} % da carga do corpo ${body}`,
+  },
+  contactStabilisationHint: {
+    en: (limit: string) =>
+      `Load carried by the solver's weak springs (at most ${limit} %)`,
+    de: (limit: string) =>
+      `Von den schwachen Federn des Lösers getragene Last (höchstens ${limit} %)`,
+    fr: (limit: string) =>
+      `Charge portée par les ressorts faibles du solveur (au plus ${limit} %)`,
+    it: (limit: string) =>
+      `Carico portato dalle molle deboli del solutore (al massimo ${limit} %)`,
+    es: (limit: string) =>
+      `Carga soportada por los resortes débiles del solver (como máximo ${limit} %)`,
+    pt: (limit: string) =>
+      `Carga suportada pelas molas fracas do solver (no máximo ${limit} %)`,
   },
   contactForce: {
     en: "Contact force",

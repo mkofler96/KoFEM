@@ -265,6 +265,8 @@ export interface VolumeModelData extends ModelBase {
   contacts?: ContactDefinition[];
   // Absent or null: off.
   generalContact?: GeneralContactSetting | null;
+  // Absent or false: off.
+  finiteSliding?: boolean;
   // Large deformation; absent or null: the linear solve. Only the solid path
   // solves it (routeSolve refuses the rest).
   largeDeformation?: LargeDeformation | null;

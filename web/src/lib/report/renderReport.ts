@@ -361,6 +361,28 @@ function reactionsSection(
   );
 }
 
+// What the springs that stabilise a body only contact holds carry of its
+// load (KOF-597), where they carry any.
+function stabilisationRow(contact: ReportContact): KvRow[] {
+  const held = contact.stabilisation;
+  if (held === null) return [];
+  const percent = (share: number) =>
+    String(Number((100 * share).toPrecision(2)));
+  return [
+    [
+      tr(reportMessages).stabilisingSprings,
+      escapeHtml(
+        tr(reportMessages).stabilisingSpringsValue(
+          percent(held.share),
+          held.body,
+          percent(held.limit),
+        ),
+      ),
+      ` data-testid="report-contact-stabilisation" data-value="${held.share}"`,
+    ],
+  ];
+}
+
 function contactSection(contact: ReportContact, numbering: Numbering): string {
   const text = tr(reportMessages);
   const rows = contact.rows.map(
@@ -384,6 +406,7 @@ function contactSection(contact: ReportContact, numbering: Numbering): string {
       math(String(contact.iterations)),
       ` data-testid="report-contact-iterations" data-value="${contact.iterations}"`,
     ],
+    ...stabilisationRow(contact),
   ]);
   const results = block(
     `${heading(text.contact)}${numbering.table(escapeHtml(text.contactResults))}<table><thead><tr>${heads
@@ -585,6 +608,22 @@ function pathLabel(path: SolveRun["path"], contact: boolean): string {
   }[path];
 }
 
+// How far a contact solve let the surfaces slide (KOF-597): large
+// deformation always pairs them on the deformed surfaces. None without
+// contact.
+function contactSlidingRow(run: SolveRun, contact: boolean): KvRow[] {
+  if (!contact) return [];
+  const text = tr(reportMessages);
+  const finite = run.largeDeformation !== null || run.finiteSliding;
+  return [
+    [
+      text.contactSliding,
+      escapeHtml(finite ? text.finiteSliding : text.smallSliding),
+      ` data-testid="report-contact-sliding" data-sliding="${finite ? "finite" : "small"}"`,
+    ],
+  ];
+}
+
 function meshSolverSection(doc: ReportDocument, numbering: Numbering): string {
   const text = tr(reportMessages);
   const rows: KvRow[] = [
@@ -621,6 +660,7 @@ function meshSolverSection(doc: ReportDocument, numbering: Numbering): string {
             : text.largeDeformation(run.largeDeformation.increments),
         ),
       ],
+      ...contactSlidingRow(run, doc.contact !== null),
       [
         text.preconditioner,
         escapeHtml(preconditionerLabel(run.preconditioner)),

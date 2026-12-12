@@ -47,6 +47,7 @@ const run = (
   preconditioner: "amg",
   elementOrder: 1,
   largeDeformation: null,
+  finiteSliding: false,
   warnings: [],
   materials: [steel],
   properties,
@@ -808,16 +809,20 @@ const contactResult: ContactResult = {
   contactIndex: new Uint32Array([0, 0, 1, 1, 1]),
   force: 16,
   iterations: 3,
+  stabilisation: null,
 };
 
-function contactInput(): ReportInput {
+function contactInput(
+  solveRun: SolveRun = run("solid"),
+  contact: ContactResult = contactResult,
+): ReportInput {
   const base = input(
     [
       { id: 1, materialId: 1 },
       { id: 2, materialId: 1 },
     ],
     [element(1, "CTETRA", 1), element(2, "CTETRA", 2)],
-    { ...result(run("solid")), contact: contactResult },
+    { ...result(solveRun), contact },
   );
   return { ...base, contactGroups };
 }
@@ -891,6 +896,31 @@ describe("a report with contact (KOF-504)", () => {
     );
   });
 
+  // KOF-597: the springs that stabilise a body only contact holds under
+  // large deformation are part of the solution, up to a stated share.
+  test("states the share of a body's load stabilising springs carry", () => {
+    const stabilised = {
+      ...contactResult,
+      stabilisation: { nodeId: 4, share: 2.4e-4, limit: 1e-3 },
+    };
+    const doc = buildReport(contactInput(run("solid"), stabilised));
+    expect(doc.contact?.stabilisation).toEqual({
+      body: 1,
+      share: 2.4e-4,
+      limit: 1e-3,
+    });
+    const html = renderReport(doc);
+    expect(html).toContain(
+      'data-testid="report-contact-stabilisation" data-value="0.00024"',
+    );
+    expect(html).toContain("0.024 % of body 1&#39;s load (at most 0.1 %)");
+  });
+
+  test("states no stabilisation where the springs carry nothing", () => {
+    const html = renderReport(buildReport(contactInput()));
+    expect(html).not.toContain("report-contact-stabilisation");
+  });
+
   test("names the solve nonlinear, by active set, not linear elastic", () => {
     const html = renderReport(buildReport(contactInput()));
     expect(html).toContain(
@@ -900,6 +930,46 @@ describe("a report with contact (KOF-504)", () => {
       "Solid with frictionless contact (nonlinear: active set; static)",
     );
     expect(html).not.toContain("linear elastic, static");
+  });
+
+  // KOF-597: how far the contacts were let slide is a solver setting.
+  test("states the contact sliding a linear solve used", () => {
+    const small = renderReport(buildReport(contactInput()));
+    expect(small).toContain(
+      'data-testid="report-contact-sliding" data-sliding="small"',
+    );
+    expect(small).toContain("Small sliding<");
+    const finite = renderReport(
+      buildReport(contactInput({ ...run("solid"), finiteSliding: true })),
+    );
+    expect(finite).toContain(
+      'data-testid="report-contact-sliding" data-sliding="finite"',
+    );
+    expect(finite).toContain("Finite sliding<");
+  });
+
+  test("a large-deformation contact solve is paired on the deformed surfaces", () => {
+    const html = renderReport(
+      buildReport(
+        contactInput({ ...run("solid"), largeDeformation: { increments: 4 } }),
+      ),
+    );
+    expect(html).toContain(
+      'data-testid="report-contact-sliding" data-sliding="finite"',
+    );
+  });
+
+  test("a solve without contact states no sliding", () => {
+    const html = renderReport(
+      buildReport(
+        input(
+          [{ id: 1, materialId: 1 }],
+          [element(1, "CTETRA", 1)],
+          result(run("solid")),
+        ),
+      ),
+    );
+    expect(html).not.toContain("report-contact-sliding");
   });
 
   test("includes the contact pressure figure when its plot exists", () => {

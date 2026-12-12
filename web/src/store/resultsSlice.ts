@@ -78,6 +78,7 @@ export interface SolveRun {
   elementOrder: number;
   // The large deformation solved, or null for the linear solve.
   largeDeformation: LargeDeformation | null;
+  finiteSliding: boolean;
   warnings: string[];
   materials: Material[];
   properties: Property[];
@@ -140,6 +141,9 @@ export interface ResultsSlice {
   // limit is kept while it is off.
   generalContact: boolean;
   contactLimit: number | null;
+  // Finite sliding (KOF-597): a linear contact solve pairs the contacts anew
+  // on the displaced surfaces instead of once before loading.
+  finiteSliding: boolean;
   // Colorbar limits for the displayed field, or null for the field's own
   // min/max. A single stress concentration otherwise takes the whole colour
   // map and flattens everything else to blue, hiding the second-highest
@@ -183,6 +187,7 @@ export interface ResultsSlice {
   setLargeDeformation(on: boolean): void;
   setGeneralContact(on: boolean): void;
   setContactLimit(limit: number | null): void;
+  setFiniteSliding(on: boolean): void;
   // Throws unless `count` is a whole number from 1 to MAX_LOAD_INCREMENTS.
   setLoadIncrements(count: number): void;
   setLegendRange(range: LegendRange | null): void;
@@ -220,6 +225,7 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   loadIncrements: DEFAULT_LOAD_INCREMENTS,
   generalContact: false,
   contactLimit: null,
+  finiteSliding: false,
   legendRange: null,
   shellSurface: "top",
   resultAveraging: DEFAULT_AVERAGING,
@@ -271,6 +277,10 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   setGeneralContact: (on) =>
     set((s) => {
       s.generalContact = on;
+    }),
+  setFiniteSliding: (on) =>
+    set((s) => {
+      s.finiteSliding = on;
     }),
   setContactLimit: (limit) =>
     set((s) => {

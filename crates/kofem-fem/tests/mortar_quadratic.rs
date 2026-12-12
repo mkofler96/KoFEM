@@ -10,6 +10,9 @@
 //!   Σₖ Mⱼₖ f(xₖ) = Dⱼⱼ f̃ⱼ, with f̃ⱼ the field in the slave node's
 //!   transformed basis; a quadratic field too where both sides are
 //!   quadratic. The weighted gap is g·Dⱼⱼ and Σⱼ Dⱼⱼ is the area.
+//! * A node the master surface covers only in part passes the same patch
+//!   test: its dual basis is biorthogonal over the covered part (KOF-597),
+//!   on faces of either order and on one integrated adaptively.
 //! * Every node of a 6-node triangle has a positive weight Dⱼⱼ: the corner
 //!   shape functions integrate to zero, so the slave basis is transformed;
 //!   a 9-node quadrilateral's edges alike, so a shared edge has one basis.
@@ -469,4 +472,90 @@ fn a_nine_node_face_that_is_no_parallelogram_passes_the_patch_test() {
             }
         }
     }
+}
+
+/// `faces` moved by `shift` along x.
+fn shifted(faces: Vec<MortarFace>, shift: f64) -> Vec<MortarFace> {
+    let moved = |point: &mut [f64; 3]| point[0] += shift;
+    faces
+        .into_iter()
+        .map(|mut face| {
+            face.points.iter_mut().for_each(moved);
+            face.second_order_points.iter_mut().for_each(moved);
+            moved(&mut face.element_centroid);
+            face
+        })
+        .collect()
+}
+
+/// Every node of `integrals` reproduces the linear fields along the
+/// surfaces through its integrals, Σₖ Mⱼₖ f(xₖ) = Dⱼⱼ f̃ⱼ, and at least one
+/// of them is only partly covered.
+fn assert_partly_covered_nodes_reproduce_linear_fields(
+    label: &str,
+    integrals: &[SlaveIntegrals],
+    at: &std::collections::BTreeMap<usize, [f64; 3]>,
+) {
+    let fields: [(&str, Field); 2] = [
+        ("x", |at| at[0]),
+        ("2x − 3y", |at| 2.0 * at[0] - 3.0 * at[1]),
+    ];
+    for node in integrals {
+        for (name, field) in &fields {
+            let (master_side, slave_side) = both_sides(node, at, field);
+            assert!(
+                (master_side - slave_side).abs() < 1e-12,
+                "{label}: node {} (coverage {}) field {name}: Σ M f = {master_side}, D f̃ = \
+                 {slave_side}",
+                node.slave,
+                node.coverage
+            );
+        }
+    }
+    assert!(
+        integrals.iter().any(|node| node.coverage < 1.0 - 1e-9),
+        "{label}: a partly covered node"
+    );
+}
+
+/// Where the master surface covers only part of a slave face, the dual
+/// basis is biorthogonal over that part (KOF-597): a slave node then
+/// measures the master at its own place, so a linear field passes through
+/// its integrals as over a whole face. Biorthogonal over the whole face but
+/// integrated over part of it, the basis takes a linear field's average
+/// over the covered part with the wrong weights.
+#[test]
+fn a_partly_covered_node_passes_the_patch_test() {
+    for layout in [Cells::Triangles, Cells::Mixed] {
+        for (slave_order, master_order) in [
+            (Order::Linear, Order::Linear),
+            (Order::Quadratic, Order::Quadratic),
+            (Order::Linear, Order::Quadratic),
+            (Order::Quadratic, Order::Linear),
+        ] {
+            let slave = grid([2, 2], layout, slave_order, SIZE, 0.0, 0, true);
+            // Over x ≤ 0.6: the first column of slave faces in part.
+            let master = shifted(
+                grid([3, 3], layout, master_order, SIZE, GAP, 1000, false),
+                -1.4,
+            );
+            let integrals = mortar_integrals(&slave, &master, f64::INFINITY).expect("integrals");
+            let mut at = positions(&slave);
+            at.extend(positions(&master));
+            let label = format!("{layout:?}, {slave_order:?} slave on {master_order:?} master");
+            assert_partly_covered_nodes_reproduce_linear_fields(&label, &integrals, &at);
+        }
+    }
+}
+
+/// As [`a_partly_covered_node_passes_the_patch_test`], on a 9-node face that
+/// is no parallelogram, whose overlaps are integrated adaptively.
+#[test]
+fn a_partly_covered_nine_node_face_that_is_no_parallelogram_passes_the_patch_test() {
+    let slave = vec![trapezoid(0.0, 0, true)];
+    let master = shifted(trapezoid_triangles(GAP, 100), -0.6);
+    let integrals = mortar_integrals(&slave, &master, f64::INFINITY).expect("integrals");
+    let mut at = positions(&slave);
+    at.extend(positions(&master));
+    assert_partly_covered_nodes_reproduce_linear_fields("trapezoid", &integrals, &at);
 }

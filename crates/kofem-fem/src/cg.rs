@@ -312,3 +312,128 @@ pub fn solve_pcg_with(
 fn dot(lhs: &[f64], rhs: &[f64]) -> f64 {
     lhs.iter().zip(rhs).map(|(left, right)| left * right).sum()
 }
+
+/// A system restricted to the complement of a few directions: CG with it
+/// solves A·x = b for x orthogonal to the directions, the residual left
+/// along them alone, and breaks down only where A falls short of positive
+/// on that complement.
+///
+/// With P the orthogonal projection onto the complement, the operator CG
+/// sees is P A P and the preconditioner P M⁻¹ P: every search direction is
+/// a projected preconditioned residual, so it lies in the complement, and
+/// its curvature pᵀAp is A's there. CG on the complement is CG on a
+/// symmetric operator with a positive definite preconditioner, so a
+/// breakdown pᵀAp ≤ 0 shows a direction of the complement along which A is
+/// not positive, and no breakdown in a converged solve leaves none in the
+/// Krylov space it searched. That is the projected conjugate gradient
+/// method for a quadratic under the linear constraints that x be
+/// orthogonal to the directions (N. I. M. Gould, M. E. Hribar,
+/// J. Nocedal, "On the solution of equality constrained quadratic
+/// programming problems arising in optimization", SIAM J. Sci. Comput. 23
+/// (2001) 1376–1395, closed).
+///
+/// M only preconditions: it must be positive definite, and a matrix made so
+/// by a shift that A lacks changes how fast CG converges, never where it
+/// breaks down.
+///
+/// A's residual b − A x keeps its part along the directions, which no x
+/// orthogonal to them removes, so measure convergence with
+/// [`StoppingRule::PreconditionedNorm`], whose (P r, P M⁻¹ P r) is that of
+/// the projected residual.
+pub struct Restricted {
+    operator: CsrMatrix,
+    preconditioner: Box<dyn Preconditioner>,
+    /// An orthonormal basis of the directions' span.
+    basis: Vec<Vec<f64>>,
+    scratch: Vec<f64>,
+}
+
+impl Restricted {
+    /// A restricted to the complement of `directions`, preconditioned by
+    /// `preconditioner`. Directions that depend on each other, a zero one
+    /// included, add their span once: a direction is dropped where what
+    /// is left of it after the ones before is below n·ε times its length, n
+    /// its length, the rank rule of a QR factorisation (G. H. Golub,
+    /// C. F. Van Loan, *Matrix Computations*, 4th ed., §5.4.1, closed). The
+    /// directions are orthogonalised by Gram–Schmidt twice, which keeps the
+    /// basis orthogonal to working precision (L. Giraud, J. Langou, M.
+    /// Rozložník, "The loss of orthogonality in the Gram-Schmidt
+    /// orthogonalization process", Comput. Math. Appl. 50 (2005) 1069–1075,
+    /// closed).
+    ///
+    /// # Errors
+    /// [`FemError::ForceLength`] for a direction whose length is not the
+    /// operator's size, [`FemError::NonFinite`] for a non-finite entry.
+    pub fn new(
+        operator: CsrMatrix,
+        preconditioner: Box<dyn Preconditioner>,
+        directions: &[Vec<f64>],
+    ) -> Result<Self, FemError> {
+        let size = operator.rows();
+        let mut basis: Vec<Vec<f64>> = Vec::with_capacity(directions.len());
+        for direction in directions {
+            if direction.len() != size {
+                return Err(FemError::ForceLength {
+                    len: direction.len(),
+                    count: size,
+                });
+            }
+            if let Some(&value) = direction.iter().find(|value| !value.is_finite()) {
+                return Err(FemError::NonFinite {
+                    what: "a direction a CG solve is restricted off",
+                    value,
+                });
+            }
+            let length = dot(direction, direction).sqrt();
+            let mut left = direction.clone();
+            for _ in 0..2 {
+                for unit in &basis {
+                    let along = dot(&left, unit);
+                    for (value, unit) in left.iter_mut().zip(unit) {
+                        *value -= along * unit;
+                    }
+                }
+            }
+            let remaining = dot(&left, &left).sqrt();
+            if remaining > count_as_f64(size) * f64::EPSILON * length {
+                for value in &mut left {
+                    *value /= remaining;
+                }
+                basis.push(left);
+            }
+        }
+        Ok(Self {
+            operator,
+            preconditioner,
+            basis,
+            scratch: vec![0.0; size],
+        })
+    }
+
+    /// Remove from `vector` its part in the directions' span.
+    fn project(basis: &[Vec<f64>], vector: &mut [f64]) {
+        for unit in basis {
+            let along = dot(vector, unit);
+            for (value, unit) in vector.iter_mut().zip(unit) {
+                *value -= along * unit;
+            }
+        }
+    }
+}
+
+impl Preconditioner for Restricted {
+    fn matrix(&self) -> &CsrMatrix {
+        &self.operator
+    }
+
+    fn apply(&mut self, residual: &[f64], out: &mut [f64]) {
+        self.scratch.copy_from_slice(residual);
+        Self::project(&self.basis, &mut self.scratch);
+        self.preconditioner.apply(&self.scratch, out);
+        Self::project(&self.basis, out);
+    }
+
+    fn into_matrix(self: Box<Self>) -> CsrMatrix {
+        self.operator
+    }
+}

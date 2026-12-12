@@ -39,39 +39,41 @@ const { topOptContactRefusal } =
 // and 0.8 mm meshes. 1e-4 of the load is two orders above that, and a
 // contact that let part of the load bypass it (into the weak springs that
 // hold a body only contact supports) or lost a touching node would leave
-// far more.
+// far more. Under large deformation the weak springs that stabilise a body
+// contact alone holds are part of the solution, up to a share of its load
+// the solve states (KOF-597): that share bypasses the contacts on top.
 const BALANCE = 1e-4;
+
+// The share of the load the stabilising springs carry, checked against the
+// limit the solve states; 0 where they carry nothing.
+function springShare(build) {
+  const held = build.result.contact.stabilisation;
+  if (held === null) return 0;
+  expect(held.share).toBeLessThanOrEqual(held.limit);
+  return held.share;
+}
+
+// The clamp's reaction balances the load, but for what the springs carry.
+function expectClampCarries(build, load) {
+  const [clamp] = build.result.reactions.supports;
+  const applied = appliedForce(build);
+  expect(applied).toEqual([0, 0, -load]);
+  for (let k = 0; k < 3; k++)
+    expect(Math.abs(clamp.force[k] + applied[k]) / load).toBeLessThan(
+      BALANCE + springShare(build),
+    );
+}
 
 // No penetration: no node lies behind the displaced surface it faces by more
 // than 1 % of the contact's initial gap (3 µm of the 0.3 mm). The dual mortar
 // condition closes a touching node's weighted gap, an average over the
-// surface around it, so the gap at the node itself is not exactly zero; on
-// the 0.6 mm mesh the deepest node, but for the slot edge below, is a
-// touching tip node 0.65 µm behind its surface, a fifth of the band. A node
-// that slipped through the condition would sit up to a whole gap behind it.
+// surface around it, so the gap at the node itself is not exactly zero. A
+// node that slipped through the condition would sit up to a whole gap behind
+// it. The hanging models solve with large deformation, the contacts paired
+// anew on the displaced surfaces, so the plate's slot edge behind the hook
+// tip, which entered the tip under small sliding (KOF-597), is held like
+// every node.
 const PENETRATION_OF_GAP = 0.01;
-
-// A known limitation, recorded as the validation cases record one
-// (expectedFailure): the plate's slot edge behind the hook tip, x = 0 and
-// z = 11, enters the tip by this depth while the contact is small sliding.
-// The check fails when the depth moves by more than `band`, so it can
-// neither grow nor disappear unnoticed; the fix for KOF-597 removes it.
-const HANGER_SLOT_EDGE = {
-  contact: "Hook tip on plate back",
-  on: (node) => Math.abs(node.x) < 1e-9 && Math.abs(node.z - 11) < 1e-9,
-  depth: 0.013,
-  band: 0.002,
-};
-
-// The same limitation on the hook interlock, whose clip tilts onto its
-// contacts: the slot floor's edge on the wall's back, x = 0 and z = 10,
-// enters the hook tip by 0.009 mm on its 0.4 mm mesh.
-const INTERLOCK_SLOT_EDGE = {
-  contact: "Hook tips on wall back",
-  on: (node) => Math.abs(node.x) < 1e-9 && Math.abs(node.z - 10) < 1e-9,
-  depth: 0.009,
-  band: PENETRATION_OF_GAP * INTERLOCK_GAP,
-};
 
 const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));
 
@@ -79,18 +81,21 @@ const nodesOf = (faces) => new Set(faces.flatMap((face) => face.nodeIds));
 // surface, along `normal` (side B's outward normal, pointing at side A), in
 // mm: positive behind, negative in front. Only nodes over the other side's
 // surface are measured. The contact surfaces are flat, so the node and the
-// displaced triangles are compared in the plane across `normal`.
+// displaced triangles are compared in the plane across `normal`. A side can
+// be several faces in line along `normal` (both slots' sides at once), so a
+// node faces, of the triangles over it, the one nearest it along `normal`
+// before loading: the face it was meshed against, whatever its depth now.
 function depthsBehind(build, group, normal) {
   const { nodes, surfaceTriangles, surfaceFaceIds, result } = build;
   const index = new Map(nodes.map((node, i) => [node.id, i]));
+  const placed = (id) => {
+    const i = index.get(id);
+    return [nodes[i].x, nodes[i].y, nodes[i].z];
+  };
   const displaced = (id) => {
     const i = index.get(id);
     const shift = result.displacements;
-    return [
-      nodes[i].x + shift[3 * i],
-      nodes[i].y + shift[3 * i + 1],
-      nodes[i].z + shift[3 * i + 2],
-    ];
+    return placed(id).map((value, k) => value + shift[3 * i + k]);
   };
   const n = normal.findIndex((c) => Math.abs(c) > 0.5);
   const [s, t] = [0, 1, 2].filter((axis) => axis !== n);
@@ -103,11 +108,18 @@ function depthsBehind(build, group, normal) {
     const otherFaces = new Set(other.map((face) => face.cadFaceId));
     const triangles = surfaceTriangles
       .filter((_, k) => otherFaces.has(surfaceFaceIds[k]))
-      .map((triangle) => triangle.map(displaced));
+      .map((triangle) => ({
+        corners: triangle.map(displaced),
+        // The flat face's place along `normal` before loading.
+        level: placed(triangle[0])[n],
+      }));
     for (const id of nodesOf(own)) {
       if (!slaves.has(id)) continue;
       const point = displaced(id);
-      for (const [a, b, c] of triangles) {
+      const level = placed(id)[n];
+      let facing = null;
+      for (const { corners, level: faceLevel } of triangles) {
+        const [a, b, c] = corners;
         const det =
           (b[s] - a[s]) * (c[t] - a[t]) - (c[s] - a[s]) * (b[t] - a[t]);
         const l1 =
@@ -120,39 +132,28 @@ function depthsBehind(build, group, normal) {
           det;
         const l0 = 1 - l1 - l2;
         if (Math.min(l0, l1, l2) < -1e-9) continue;
-        const surface = l0 * a[n] + l1 * b[n] + l2 * c[n];
-        depths.push({
-          node: nodes[index.get(id)],
-          depth: -toward * (point[n] - surface),
-        });
-        break;
+        const depth =
+          -toward * (point[n] - (l0 * a[n] + l1 * b[n] + l2 * c[n]));
+        const apart = Math.abs(level - faceLevel);
+        if (facing === null || apart < facing.apart) facing = { apart, depth };
       }
+      if (facing !== null)
+        depths.push({ node: nodes[index.get(id)], depth: facing.depth });
     }
   }
   return depths;
 }
 
 // No node of `contacts` behind the surface it faces by more than
-// PENETRATION_OF_GAP of `gap`, but on the slot edge `edge`, whose deepest
-// node stays within its band of the depth recorded.
-function expectNoPenetration(solved, contacts, gap, edge) {
-  const limitation = [];
+// PENETRATION_OF_GAP of `gap`.
+function expectNoPenetration(solved, contacts, gap) {
   for (const { name, normal } of contacts) {
     const group = solved.contactGroups.find((g) => g.name === name);
     const depths = depthsBehind(solved, group, normal);
     expect(depths.length).toBeGreaterThan(0);
-    for (const { node, depth } of depths) {
-      if (name === edge.contact && edge.on(node)) {
-        limitation.push(depth);
-        continue;
-      }
+    for (const { depth } of depths)
       expect(depth).toBeLessThan(PENETRATION_OF_GAP * gap);
-    }
   }
-  expect(limitation.length).toBeGreaterThan(0);
-  expect(Math.abs(Math.max(...limitation) - edge.depth)).toBeLessThan(
-    edge.band,
-  );
 }
 
 function appliedForce(build) {
@@ -166,51 +167,159 @@ function appliedForce(build) {
   return force;
 }
 
+// The force each of `contacts` exerts on its side A (the hook or clip, which
+// contact alone holds), as a vector on the displaced geometry: a condition
+// pushes its node with −pressure·area·normal and the other side with the
+// opposite. Under large deformation the normals turn with the bodies, so a
+// contact's share of the load is this vector, not the scalar sum of its
+// pressures.
+function forcesOnSideA(build, contacts) {
+  const { contact } = build.result;
+  return contacts.map(({ name }) => {
+    const index = build.contactGroups.findIndex((g) => g.name === name);
+    const sideA = nodesOf(build.contactGroups[index].facesA);
+    const force = [0, 0, 0];
+    contact.contactIndex.forEach((own, node) => {
+      if (own !== index) return;
+      const push = contact.pressure[node] * contact.area[node];
+      const sign = sideA.has(contact.nodeIds[node]) ? -1 : 1;
+      for (let k = 0; k < 3; k++)
+        force[k] += sign * push * contact.normal[3 * node + k];
+    });
+    return force;
+  });
+}
+
+// The contacts' forces on side A add up to minus the load on it: side A is
+// held by contact alone, so no part of the load bypasses them but what the
+// stabilising springs carry, `share`.
+function expectContactsCarry(forces, applied, load, share) {
+  for (let k = 0; k < 3; k++) {
+    const carried = forces.reduce((sum, force) => sum + force[k], 0);
+    expect(Math.abs(carried + applied[k]) / load).toBeLessThan(BALANCE + share);
+  }
+}
+
+// The angle side A turns through as it settles, in radians: the
+// least-squares rigid rotation ω of its contact nodes' displacements u about
+// their centroid, Σ (|r|² I − r rᵀ) ω = Σ r × (u − ū) with r the node's
+// offset from the centroid (`arm`) and u − ū its displacement less the mean
+// (`relative`).
+function turnOf(build, contacts) {
+  const { nodes, result } = build;
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  const ids = new Set(
+    contacts.flatMap(({ name }) => [
+      ...nodesOf(build.contactGroups.find((g) => g.name === name).facesA),
+    ]),
+  );
+  const points = [...ids].map((id) => {
+    const i = index.get(id);
+    return {
+      at: [nodes[i].x, nodes[i].y, nodes[i].z],
+      moved: [0, 1, 2].map((k) => result.displacements[3 * i + k]),
+    };
+  });
+  const mean = (pick) =>
+    [0, 1, 2].map(
+      (k) => points.reduce((sum, p) => sum + pick(p)[k], 0) / points.length,
+    );
+  const [centre, shift] = [mean((p) => p.at), mean((p) => p.moved)];
+  const matrix = [0, 1, 2].map(() => [0, 0, 0]);
+  const rhs = [0, 0, 0];
+  for (const { at, moved } of points) {
+    const arm = at.map((value, k) => value - centre[k]);
+    const relative = moved.map((value, k) => value - shift[k]);
+    const rr = arm[0] * arm[0] + arm[1] * arm[1] + arm[2] * arm[2];
+    for (let a = 0; a < 3; a++) {
+      for (let b = 0; b < 3; b++)
+        matrix[a][b] += (a === b ? rr : 0) - arm[a] * arm[b];
+      rhs[a] +=
+        arm[(a + 1) % 3] * relative[(a + 2) % 3] -
+        arm[(a + 2) % 3] * relative[(a + 1) % 3];
+    }
+  }
+  const det = (m) =>
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+    m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+    m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const whole = det(matrix);
+  const spin = [0, 1, 2].map(
+    (col) =>
+      det(
+        matrix.map((row, k) =>
+          row.map((value, c) => (c === col ? rhs[k] : value)),
+        ),
+      ) / whole,
+  );
+  return Math.hypot(...spin);
+}
+
+const length = (vector) => Math.hypot(...vector);
+
+// How the load splits between the floor, the front and back walls and any
+// further `others`. Before loading the floor's normal is Z and the walls'
+// X: the floor would carry the whole load and the walls an equal and
+// opposite couple. Side A turns by `turn` as it settles and the normals turn
+// with it, so a wall's force has at most its length times sin(turn) along
+// Z and the floor's at most its length times sin(turn) along X; the others
+// carry what they carry. Beyond that, BALANCE and the springs' `share`.
+function expectSplit([floor, front, back, ...others], load, turn, share) {
+  const tilt = Math.sin(turn);
+  const rest = others.reduce((sum, force) => sum + length(force), 0);
+  const slack = (BALANCE + share) * load + rest;
+  expect(Math.abs(floor[2] - load)).toBeLessThanOrEqual(
+    (length(front) + length(back)) * tilt + slack,
+  );
+  expect(Math.abs(front[0] + back[0])).toBeLessThanOrEqual(
+    length(floor) * tilt + slack,
+  );
+}
+
 describe("hanger hook", () => {
   let hanging = null;
   const build = () =>
     (hanging ??= buildFromRecipe("hanger-hook/hanging", hangerHanging));
 
   test("hanging load: the contacts carry it to the clamp", async () => {
-    const solved = await build();
-    const [clamp] = solved.result.reactions.supports;
-    const applied = appliedForce(solved);
-    expect(applied).toEqual([0, 0, -HANGER_LOAD]);
-    for (let k = 0; k < 3; k++)
-      expect(Math.abs(clamp.force[k] + applied[k]) / HANGER_LOAD).toBeLessThan(
-        BALANCE,
-      );
+    expectClampCarries(await build(), HANGER_LOAD);
   });
 
   test("hanging load: each contact carries its share, and they add up", async () => {
     const solved = await build();
     const { contact } = solved.result;
-    const [floor, front, back] = HANGER_CONTACTS.map(({ name }) =>
+    const forces = forcesOnSideA(solved, HANGER_CONTACTS);
+    expectContactsCarry(
+      forces,
+      appliedForce(solved),
+      HANGER_LOAD,
+      springShare(solved),
+    );
+    // The slot floor holds the hook up; the two walls press it in opposite
+    // directions along X, the couple of the load's offset from the floor.
+    const [, front, back] = forces;
+    expect(front[0]).toBeGreaterThan(0);
+    expect(back[0]).toBeLessThan(0);
+    const turn = turnOf(solved, HANGER_CONTACTS);
+    expectSplit(forces, HANGER_LOAD, turn, springShare(solved));
+    // Each node counts in one contact (KOF-592), so the three are the total
+    // force's own per-node sum in another order: equal to round-off.
+    const [floorSum, frontSum, backSum] = HANGER_CONTACTS.map(({ name }) =>
       contactSummaryOf(
         solved.contactGroups.findIndex((g) => g.name === name),
         contact,
       ),
     );
-    // The slot floor is the only contact whose normal is vertical, so it
-    // carries the whole hanging load; the two wall contacts form the couple
-    // of the offset load and, with no load along X, cancel.
-    expect(Math.abs(floor.force - HANGER_LOAD) / HANGER_LOAD).toBeLessThan(
-      BALANCE,
-    );
-    expect(Math.abs(front.force - back.force) / HANGER_LOAD).toBeLessThan(
-      BALANCE,
-    );
-    // Each node counts in one contact (KOF-592), so the three are the total
-    // force's own per-node sum in another order: equal to round-off.
     expect(
-      Math.abs(floor.force + front.force + back.force - contact.force) /
-        contact.force,
+      Math.abs(
+        floorSum.force + frontSum.force + backSum.force - contact.force,
+      ) / contact.force,
     ).toBeLessThan(1e-12);
   });
 
   test("hanging load: no node penetrates the surface it faces", async () => {
     const solved = await build();
-    expectNoPenetration(solved, HANGER_CONTACTS, HANGER_GAP, HANGER_SLOT_EDGE);
+    expectNoPenetration(solved, HANGER_CONTACTS, HANGER_GAP);
   });
 
   test("hanging load: the analysis file opens with its contacts", async () => {
@@ -263,49 +372,43 @@ describe("hook interlock", () => {
     (hanging ??= buildFromRecipe("hook-interlock/hanging", interlockHanging));
 
   test("hanging load: the contacts carry it to the clamp", async () => {
-    const solved = await build();
-    const [clamp] = solved.result.reactions.supports;
-    const applied = appliedForce(solved);
-    expect(applied).toEqual([0, 0, -INTERLOCK_LOAD]);
-    for (let k = 0; k < 3; k++)
-      expect(
-        Math.abs(clamp.force[k] + applied[k]) / INTERLOCK_LOAD,
-      ).toBeLessThan(BALANCE);
+    expectClampCarries(await build(), INTERLOCK_LOAD);
   });
 
   test("hanging load: each contact carries its share, and they add up", async () => {
     const solved = await build();
     const { contact } = solved.result;
-    const [floors, front, back] = INTERLOCK_CONTACTS.map(({ name }) =>
+    const forces = forcesOnSideA(solved, INTERLOCK_CONTACTS);
+    expectContactsCarry(
+      forces,
+      appliedForce(solved),
+      INTERLOCK_LOAD,
+      springShare(solved),
+    );
+    // As on the hanger hook: the slot floors hold the clip up, and the
+    // upright on the wall's front and the hook tips on its back press it in
+    // opposite directions along X, the couple of the load's offset from the
+    // hooks; the slots' sides carry next to nothing.
+    const [, front, back] = forces;
+    expect(front[0]).toBeGreaterThan(0);
+    expect(back[0]).toBeLessThan(0);
+    const turn = turnOf(solved, INTERLOCK_CONTACTS);
+    expectSplit(forces, INTERLOCK_LOAD, turn, springShare(solved));
+    const sums = INTERLOCK_CONTACTS.map(({ name }) =>
       contactSummaryOf(
         solved.contactGroups.findIndex((g) => g.name === name),
         contact,
       ),
     );
-    // As on the hanger hook: the slot floors are the only contact whose
-    // normal is vertical, so they carry the whole load, and the upright on
-    // the wall's front and the hook tips on its back form the couple of
-    // the load's offset from the hooks.
     expect(
-      Math.abs(floors.force - INTERLOCK_LOAD) / INTERLOCK_LOAD,
-    ).toBeLessThan(BALANCE);
-    expect(front.force).toBeGreaterThan(0);
-    expect(Math.abs(front.force - back.force) / INTERLOCK_LOAD).toBeLessThan(
-      BALANCE,
-    );
-    expect(
-      Math.abs(floors.force + front.force + back.force - contact.force) /
-        contact.force,
+      Math.abs(
+        sums.reduce((sum, { force }) => sum + force, 0) - contact.force,
+      ) / contact.force,
     ).toBeLessThan(1e-12);
   });
 
   test("hanging load: no node penetrates the surface it faces", async () => {
     const solved = await build();
-    expectNoPenetration(
-      solved,
-      INTERLOCK_CONTACTS,
-      INTERLOCK_GAP,
-      INTERLOCK_SLOT_EDGE,
-    );
+    expectNoPenetration(solved, INTERLOCK_CONTACTS, INTERLOCK_GAP);
   });
 });

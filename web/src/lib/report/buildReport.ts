@@ -27,6 +27,7 @@ import {
   type BcFaceEntry,
 } from "../../store/boundaryGroups";
 import { contactSummaryOf } from "../contact";
+import { bodyOfNode } from "../solve/rigidBody";
 import { tieMethod } from "../tie";
 import type { BeamSection, TemperatureLoad } from "../../workers/solverTypes";
 import type { ReactionSummary, Vec3 } from "../solve/reactions";
@@ -127,6 +128,10 @@ export interface ReportContact {
   iterations: number;
   rows: ContactResultRow[];
   figure: ReportContactFigure | null;
+  // The body whose stabilising springs carry the largest share of its load
+  // under large deformation (KOF-597), and the most they may; null where
+  // they carry nothing.
+  stabilisation: { body: number; share: number; limit: number } | null;
 }
 
 export interface ReportRefinement {
@@ -409,6 +414,18 @@ function contactOutcome(input: ReportInput): ReportContact | null {
       ...contactSummaryOf(index, solved),
     })),
     figure: input.contactFigure,
+    stabilisation:
+      solved.stabilisation === null
+        ? null
+        : {
+            body: bodyOfNode(
+              solved.stabilisation.nodeId,
+              input.elements,
+              input.properties,
+            ),
+            share: solved.stabilisation.share,
+            limit: solved.stabilisation.limit,
+          },
   };
 }
 

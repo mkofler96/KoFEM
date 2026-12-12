@@ -39,6 +39,7 @@ export type SolveSource = Pick<
   | "loadIncrements"
   | "generalContact"
   | "contactLimit"
+  | "finiteSliding"
   | "bcGroups"
   | "loadGroups"
   | "planeMesh"
@@ -113,6 +114,7 @@ function threeDimensional(s: SolveSource): VolumeSolvePayload {
     couplings: s.couplingGroups,
     contacts: s.contactGroups,
     generalContact: generalContactSetting(s.generalContact, s.contactLimit),
+    finiteSliding: s.finiteSliding,
     // Surface mesh + CAD face ids drive auto-shell idealisation of thin
     // bodies in the worker's coupled solve.
     surfaceTriangles: s.surfaceTriangles,

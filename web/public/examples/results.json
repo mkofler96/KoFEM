@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-07",
+  "generated": "2026-12-11",
   "engine": "engine-e7febb4548e8",
-  "fem": "fem-0f2a856ff85e",
+  "fem": "fem-c2dd9af5449d",
   "cases": [
     {
       "id": "axial-bar",
@@ -771,8 +771,8 @@
       "reference": 100,
       "referenceLabel": "σ (uniform)",
       "tolPct": 0.01,
-      "fe": 100.00000799385711,
-      "errPct": 0.00000799385711047762,
+      "fe": 100.00000799385722,
+      "errPct": 0.000007993857224164458,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -835,7 +835,7 @@
         "field": "displacement",
         "unit": "mm",
         "min": 0,
-        "max": 0.04829989477493021,
+        "max": 0.048299894774930165,
         "deform": 200,
         "width": 1200,
         "height": 733
@@ -849,8 +849,8 @@
       "reference": 0.04591849751141781,
       "referenceLabel": "u(a), Lamé rings tied at r = c",
       "tolPct": 1,
-      "fe": 0.04562142662428728,
-      "errPct": -0.6469525425056958,
+      "fe": 0.04562075025545088,
+      "errPct": -0.6484255193517604,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -922,8 +922,8 @@
       "figure": {
         "field": "displacement",
         "unit": "mm",
-        "min": 0.02935806818936697,
-        "max": 0.04588673682368006,
+        "min": 0.029357584388247444,
+        "max": 0.0458869373704339,
         "deform": 200,
         "width": 1200,
         "height": 900

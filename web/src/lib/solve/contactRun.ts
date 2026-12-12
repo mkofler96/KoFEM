@@ -10,7 +10,6 @@
 
 import type {
   ContactPairs,
-  ContactRun,
   ContactSolution,
   ElasticModel,
   GeneralContactOptions,
@@ -20,6 +19,7 @@ import type {
 import type {
   ContactDefinition,
   ContactResult,
+  ContactStabilisation,
   GeneralContactReport,
 } from "../contact.js";
 import type { VertexIndexer } from "../solveMeshPacking.js";
@@ -43,14 +43,16 @@ const CG_STEP = 50;
 const YIELD_AFTER_MS = 200;
 
 // The contact solve refused a body only contact holds: its load drives it in
-// a motion nothing holds. `vertex` is one of its vertices (indexed as the
-// solve's), `direction` the motion's unit direction, or its axis where it
-// `turns`.
+// a motion nothing holds, or one the weak springs that stabilise the solve
+// hold a share of its load against, more than the limit they may (KOF-597;
+// `stabilised` null for the former). `vertex` is one of its vertices (indexed as the solve's),
+// `direction` the motion's unit direction, or its axis where it `turns`.
 export class ContactUnheldError extends Error {
   constructor(
     readonly vertex: number,
     readonly direction: [number, number, number],
     readonly turns: boolean,
+    readonly stabilised: Stabilised | null,
     cause: unknown,
   ) {
     super(
@@ -60,9 +62,34 @@ export class ContactUnheldError extends Error {
   }
 }
 
+// What a run that can refuse a body only contact holds reports after it has:
+// ContactRun, and LargeDeformationRun with contact.
+export interface UnheldReport {
+  readonly unheldNode: number | undefined;
+  readonly unheldDirection: Float64Array | undefined;
+  readonly unheldTurns: boolean;
+  // Only a large-deformation run stabilises a body with springs.
+  readonly stabilisedShare?: number | undefined;
+  readonly stabilisedLimit?: number | undefined;
+}
+
+// The share of a body's load stabilising springs held, and the most they may.
+export interface Stabilised {
+  share: number;
+  limit: number;
+}
+
+function stabilisedOf(run: UnheldReport): Stabilised | null {
+  const { stabilisedShare: share, stabilisedLimit: limit } = run;
+  if (share === undefined && limit === undefined) return null;
+  if (share === undefined || limit === undefined)
+    throw new Error("the run gives a stabilised share without its limit");
+  return { share, limit };
+}
+
 // `err`, thrown by `run.advance`, as a ContactUnheldError where the run says
 // it refused a body only contact holds.
-function unheldOr(run: ContactRun, err: unknown): unknown {
+export function unheldOr(run: UnheldReport, err: unknown): unknown {
   const vertex = run.unheldNode;
   const direction = run.unheldDirection;
   if (vertex === undefined || direction === undefined) return err;
@@ -70,6 +97,7 @@ function unheldOr(run: ContactRun, err: unknown): unknown {
     vertex,
     [direction[0], direction[1], direction[2]],
     run.unheldTurns,
+    stabilisedOf(run),
     err,
   );
 }
@@ -95,7 +123,7 @@ export function contactPairs(
 }
 
 // Solve `elastic` (assembled) with contact over `pairs` and the ties `ties`
-// (an empty table for none), and with contact between all bodies (KOF-502)
+// (an empty table for none), with `finiteSliding`, and with contact between all bodies (KOF-502)
 // when `general` is given, which the solve takes over; `options` sets each
 // correction's tolerance, preconditioner and CG budget. The caller frees the
 // solution. Throws a ContactUnheldError for a body only contact holds that
@@ -108,6 +136,7 @@ export async function runContactSolve(
   fixedValues: Float64Array,
   forces: Float64Array,
   options: SolveOptions,
+  finiteSliding: boolean,
   general: GeneralContactOptions | null,
   log: (line: string) => void,
 ): Promise<ContactSolution> {
@@ -119,6 +148,7 @@ export async function runContactSolve(
     forces,
     options,
     ACTIVE_SET_LIMIT,
+    finiteSliding,
     general,
   );
   let finished = false;
@@ -210,7 +240,27 @@ export function readContact(
     closed: solution.closed,
     area: solution.area,
     contactIndex: solution.pairs,
+    normal: solution.normal,
     force: solution.force,
     iterations: solution.iterations,
+    stabilisation: stabilisationOf(solution, id),
   };
+}
+
+// The body whose stabilising springs hold the largest share of its load,
+// where they hold any.
+function stabilisationOf(
+  solution: ContactSolution,
+  id: (vertex: number) => number,
+): ContactStabilisation | null {
+  const vertex = solution.stabilisedNode;
+  const share = solution.stabilisedShare;
+  const limit = solution.stabilisedLimit;
+  if (vertex === undefined && share === undefined && limit === undefined)
+    return null;
+  if (vertex === undefined || share === undefined || limit === undefined)
+    throw new Error(
+      "the contact solution names a stabilised body without its share and limit",
+    );
+  return { nodeId: id(vertex), share, limit };
 }
