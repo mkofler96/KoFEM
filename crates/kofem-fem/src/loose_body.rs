@@ -161,12 +161,11 @@ impl LooseBody {
     }
 
     /// Take as the regularising shift of the next correction, on each of
-    /// the body's DOFs, what gives its rigid motions the stiffness of the
-    /// part of its out-of-balance resultant under `free` at `points`
-    /// (force, moment / size) that the supports and the closed contacts
-    /// cannot carry ([`beyond_hold`]) over `length`: a correction moves the
-    /// body along a motion that only the springs hold by at most `length`
-    /// times the share of that part along it.
+    /// the body's DOFs, what gives its rigid motions the stiffness of its
+    /// out-of-balance resultant under `free` at `points` (force, moment /
+    /// size) over `length`: a correction moves the body along a motion
+    /// that only the springs hold by at most `length` times the share of
+    /// that resultant along it.
     ///
     /// That is the regularised Newton method, the operator shifted by a
     /// multiple of the residual's norm, on the rigid motions: while the
@@ -185,25 +184,9 @@ impl LooseBody {
     /// <https://en.wikipedia.org/wiki/Levenberg%E2%80%93Marquardt_algorithm>).
     /// The shift is of the operator alone, as the deficit is, so it exerts
     /// no force.
-    ///
-    /// What the contacts carry the shift leaves to Newton's step: shifting
-    /// a motion they hold, a block pushed along a shallow groove whose
-    /// flanks hold it by their slope, turns the step away from the balance
-    /// once the shift passes the small negative stiffness the turning
-    /// pressures give that motion.
-    ///
-    /// # Errors
-    /// As [`beyond_hold`].
-    pub(crate) fn regularise(
-        &mut self,
-        free: &[f64],
-        points: &[[f64; 3]],
-        held_by: (&[(HeldCondition, f64)], &Dirichlet),
-        length: f64,
-    ) -> Result<(), FemError> {
-        let resultant = beyond_hold(self, self.resultant_of(free, points), points, held_by)?;
-        self.regularisation = norm(&resultant) / (length * count_as_f64(self.nodes.len()));
-        Ok(())
+    pub(crate) fn regularise(&mut self, free: &[f64], points: &[[f64; 3]], length: f64) {
+        let resultant = norm(&self.resultant_of(free, points));
+        self.regularisation = resultant / (length * count_as_f64(self.nodes.len()));
     }
 
     /// Take as the deficit how far the two systems a correction rests on
@@ -1126,126 +1109,29 @@ fn holding(
     conditions: &[HeldCondition],
     supports: &Dirichlet,
 ) -> Vec<[f64; 6]> {
-    let pressures = conditions
-        .iter()
-        .map(|condition| condition_wrench(body, points, condition));
-    orthonormal_span(pressures.chain(reactions(body, points, supports)).collect())
-}
-
-/// The resultant on `body` at `points` of a unit pressure in `condition`:
-/// along its normal on each of its weighted nodes on the body.
-fn condition_wrench(
-    body: &LooseBody,
-    points: &[[f64; 3]],
-    (nodes, normal): &HeldCondition,
-) -> [f64; 6] {
-    let mut wrench = [0.0; 6];
-    for &(node, weight) in nodes {
-        if body.nodes.binary_search(&node).is_ok() {
-            let unit = body.wrench(points[node], *normal);
-            for index in 0..6 {
-                wrench[index] += weight * unit[index];
+    let on_body = |node: usize| body.nodes.binary_search(&node).is_ok();
+    let pressures = conditions.iter().map(|(nodes, normal)| {
+        let mut wrench = [0.0; 6];
+        for &(node, weight) in nodes {
+            if on_body(node) {
+                let unit = body.wrench(points[node], *normal);
+                for index in 0..6 {
+                    wrench[index] += weight * unit[index];
+                }
             }
         }
-    }
-    wrench
-}
-
-/// The resultant on `body` at `points` of a unit reaction on each DOF of it
-/// the `supports` hold.
-fn reactions(body: &LooseBody, points: &[[f64; 3]], supports: &Dirichlet) -> Vec<[f64; 6]> {
-    body.nodes
-        .iter()
-        .flat_map(|&node| {
-            (0..3)
-                .filter(move |&axis| supports.value(3 * node + axis).is_some())
-                .map(move |axis| {
-                    let mut direction = [0.0; 3];
-                    direction[axis] = 1.0;
-                    body.wrench(points[node], direction)
-                })
-        })
-        .collect()
-}
-
-/// The part of `resultant` (force, moment / size) on `body` at `points` that
-/// the `supports` and the closed `conditions`, each with the pressure it
-/// carries, cannot take.
-///
-/// The supports take their span whole. The contacts take the rest of it
-/// only within the pressures they carry: the least pressures q (in the
-/// least-squares sense, from the eigenpairs of the Gram matrix Σ wᵢ wᵢᵀ of
-/// the conditions' wrenches) whose wrenches give the part in their span
-/// take it whole while |q| is at most |p|, the pressures (compressive,
-/// p ≥ 0) the conditions carry now, and the share |p| / |q| of it beyond.
-/// A pressure change no larger than the pressures already there is one
-/// Newton's model of the contact follows, as on the flanks of a groove that
-/// hold a push along it by their slope; a facet tilted only a hair, by the
-/// bulge of a body pressed onto it, gives a motion across it a wrench so
-/// small that holding the motion would take pressures many times the ones
-/// there, which the body only reaches by moving.
-///
-/// # Errors
-/// As [`jacobi_eigen`].
-fn beyond_hold(
-    body: &LooseBody,
-    resultant: [f64; 6],
-    points: &[[f64; 3]],
-    (conditions, supports): (&[(HeldCondition, f64)], &Dirichlet),
-) -> Result<[f64; 6], FemError> {
-    let supported = orthonormal_span(reactions(body, points, supports));
-    let resultant = unheld_part(resultant, &supported);
-    let bearing: Vec<([f64; 6], f64)> = conditions
-        .iter()
-        .map(|(condition, pressure)| {
-            let wrench = unheld_part(condition_wrench(body, points, condition), &supported);
-            (wrench, pressure.max(0.0))
-        })
-        .filter(|(wrench, _)| norm(wrench) > 0.0)
-        .collect();
-    if bearing.is_empty() {
-        return Ok(resultant);
-    }
-    let gram: Vec<Vec<f64>> = (0..6)
-        .map(|row| {
-            (0..6)
-                .map(|col| {
-                    bearing
-                        .iter()
-                        .map(|(wrench, _)| wrench[row] * wrench[col])
-                        .sum()
-                })
-                .collect()
-        })
-        .collect();
-    let (values, vectors) = jacobi_eigen(gram)?;
-    let largest = values.iter().copied().fold(0.0, f64::max);
-    let mut spanned = [0.0; 6];
-    let mut needed = 0.0;
-    for (&value, vector) in values.iter().zip(&vectors) {
-        if value <= FREE_TOLERANCE * largest {
-            continue;
-        }
-        let along: f64 = (0..6).map(|index| resultant[index] * vector[index]).sum();
-        for index in 0..6 {
-            spanned[index] += along * vector[index];
-        }
-        needed += along * along / value;
-    }
-    let carried = norm(
-        &bearing
-            .iter()
-            .map(|&(_, pressure)| pressure)
-            .collect::<Vec<_>>(),
-    );
-    let share = if needed > 0.0 {
-        (carried / needed.sqrt()).min(1.0)
-    } else {
-        1.0
-    };
-    Ok(std::array::from_fn(|index| {
-        resultant[index] - share * spanned[index]
-    }))
+        wrench
+    });
+    let reactions = body.nodes.iter().flat_map(|&node| {
+        (0..3)
+            .filter(move |&axis| supports.value(3 * node + axis).is_some())
+            .map(move |axis| {
+                let mut direction = [0.0; 3];
+                direction[axis] = 1.0;
+                body.wrench(points[node], direction)
+            })
+    });
+    orthonormal_span(pressures.chain(reactions).collect())
 }
 
 /// An orthonormal basis of the span of `wrenches`, by Gram–Schmidt with
@@ -1388,61 +1274,6 @@ mod tests {
         }
         let missing = unheld_part([0.0, 0.0, 0.0, 0.0, 0.0, 1.0], &basis);
         assert!(norm(&missing) > 0.1);
-    }
-
-    /// A body on two flanks of slope `slope`, a slave node of each at both
-    /// ends of its centre line, each carrying a unit pressure, pushed along
-    /// the groove's cross direction by a quarter of what the flanks hold,
-    /// F = s·W / 4: the push is the part of `beyond_hold` left over.
-    fn left_over_push(slope: f64) -> f64 {
-        let body = LooseBody {
-            nodes: vec![0, 1, 2, 3],
-            center: [0.5, 0.5, 0.0],
-            size: 1.0,
-            resultant: None,
-            deficit: 0.0,
-            damped: 0.0,
-            frozen_deficit: 0.0,
-            damping: 0.0,
-            regularisation: 0.0,
-        };
-        let points = [
-            [0.5, 0.0, 0.0],
-            [0.5, 1.0, 0.0],
-            [0.5, 0.0, 0.0],
-            [0.5, 1.0, 0.0],
-        ];
-        let length = slope.hypot(1.0);
-        let rising = [slope / length, 0.0, 1.0 / length];
-        let falling = [-slope / length, 0.0, 1.0 / length];
-        let conditions: Vec<(HeldCondition, f64)> = [rising, rising, falling, falling]
-            .into_iter()
-            .enumerate()
-            .map(|(node, normal)| ((vec![(node, 1.0)], normal), 1.0))
-            .collect();
-        let weight = 4.0 / length;
-        let push = slope * weight / 4.0;
-        let supports = Dirichlet::new(12, &[], &[]).expect("no supports");
-        let left = beyond_hold(
-            &body,
-            [push, 0.0, 0.0, 0.0, 0.0, 0.0],
-            &points,
-            (&conditions, &supports),
-        )
-        .expect("finite");
-        norm(&left) / push
-    }
-
-    /// Flanks of slope 0.02 hold the push with a pressure change a quarter
-    /// of the pressures they carry, so none of it is left to the shift; a
-    /// facet tilted by 1e-6 would need pressures thousands of times those,
-    /// so nearly all of it is.
-    #[test]
-    fn contacts_carry_a_push_only_within_the_pressures_they_carry() {
-        let groove = left_over_push(0.02);
-        assert!(groove < 1e-12, "{groove}");
-        let bulge = left_over_push(1e-6);
-        assert!(bulge > 0.99, "{bulge}");
     }
 
     /// An entry that is not finite is refused, not rotated forever: its

@@ -919,16 +919,10 @@
         Newton's method with a modified Hessian [2].</li>
       <li><strong>The regularisation.</strong> While the rest of the model is
         out of balance, the force along a motion nothing holds is a
-        transient. A shift in proportion to that force and moment keeps the
-        weak springs from turning it into a long step, and it vanishes as
-        the iterates converge, so the convergence stays quadratic [1]. It
-        counts only what the supports and the closed contacts cannot carry.
-        The contacts carry a force as far as the pressure change it needs is
-        no larger than the pressures they already hold: the flanks of a
-        shallow groove carry a push along it by their slope, a facet tilted
-        only by the bulge of a body pressed onto it does not. Shifting a
-        motion the contacts hold would turn the step away from the balance
-        there.</li>
+        transient. A shift in proportion to the force and moment out of
+        balance on the body keeps the weak springs from turning it into a
+        long step, and it vanishes as the iterates converge, so the
+        convergence stays quadratic [1].</li>
       <li><strong>The trust bound.</strong> A step that would move a body
         rigidly further than a contact edge is damped back to about that
         length, the Levenberg–Marquardt method on the rigid motions: the
@@ -967,12 +961,13 @@
         reach the contacts.</li>
       <li>Where a body is held along a motion only weakly, for example a block
         in a shallow groove pushed sideways, holding it can take a slide or a
-        tilt many times the elastic displacements, and Newton's model of the
-        contact holds over only a small part of that. The line search then
-        takes a small part of each correction, and the increment needs more
-        iterations: a block in a groove of slope 0.02 pushed by half of what
-        the groove holds takes 26 in one increment. More load increments
-        shorten each one's way.</li>
+        tilt many times the elastic displacements. While the block is out of
+        balance, the matrix can fall short of positive along that motion, and
+        the regularisation, added on every degree of freedom of the body, can
+        turn a correction away from the balance. On a shallow enough groove
+        and a large enough push the increment then stops at its Newton
+        iteration limit, with an error, rather than return a wrong
+        answer.</li>
     </ul>
 
     <h2 id="in-kofem">KoFEM implementation</h2>
