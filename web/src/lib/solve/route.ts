@@ -33,6 +33,7 @@ import {
   topOptTieRefusal,
 } from "./refusals.js";
 import { elementOrderOf } from "./messageDefaults.js";
+import type { PlaneSolveInput } from "./planeRust.js";
 import { tr } from "../../i18n/useLocale.js";
 import { planeMessages } from "../../i18n/messages/plane.js";
 import {
@@ -230,13 +231,13 @@ function routeBeams(
   return { path: "coupled" };
 }
 
-export type TopOptDomain = "shell" | "coupled" | "solid";
+export type TopOptDomain = "shell" | "coupled" | "solid" | "plane";
 
 // The topology optimizer's design domain follows the element mix, exactly as
 // the static solve routes: all CTRIA3 → shell; mixed shell/solid or any
-// coupling → coupled; all solid → solid. SIMP runs in Rust on all three
-// (topOptRust.ts); the level-set method runs in Rust too, on solid models
-// only. An all-shell model with a
+// coupling → coupled; all solid → solid; a 2D model's CPLANE3 → plane. SIMP
+// runs in Rust on all four (topOptRust.ts); the level-set method runs in Rust
+// too, on solid models only. An all-shell model with a
 // coupling is refused, as by the solve. Unlike the solve, the optimizer never idealises a Shell
 // body itself, applies no tie, and runs the level-set method through the solid
 // entry only — all three are refused here rather than optimizing the wrong
@@ -247,10 +248,10 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   const solidElements = elements.filter((e) => e.type !== "CTRIA3");
   const couplings = payload.couplings ?? [];
 
-  // No optimizer takes a 2D model's triangles (KOF-522); they are no solid.
+  // A 2D model's triangles are optimized in their plane (KOF-611).
   if (elements.some((e) => e.type === "CPLANE3"))
-    throw new ModelRefusal("top-opt-plane", tr(planeMessages).topOptRefusal);
-  // Nor a beam (KOF-550).
+    return routePlaneTopOpt(payload);
+  // No optimizer takes a beam (KOF-550).
   if (elements.some((e) => e.type === "CBEAM"))
     throw new ModelRefusal("top-opt-beams", tr(refusalMessages).topOptBeams);
 
@@ -316,6 +317,49 @@ export function routeTopOpt(payload: TopOptPayload): TopOptDomain {
   if (solidElements.length === 0) return "shell";
   if (shellElements.length > 0 || couplings.length > 0) return "coupled";
   return "solid";
+}
+
+// The plane solve's input a 2D model's optimization request carries.
+export function topOptPlaneInput(payload: TopOptPayload): PlaneSolveInput {
+  if (payload.plane === undefined)
+    throw new Error(
+      "routeTopOpt: the 2D model's plane input is missing; build it with planeSolveInput",
+    );
+  return payload.plane;
+}
+
+// SIMP optimizes a 2D model on the plane solve's input, which applies the
+// plane's supports and loads and nothing else: what the 2D solve refuses is
+// refused here in its words, and so are the solid-only level-set method and
+// stress limit.
+function routePlaneTopOpt(payload: TopOptPayload): "plane" {
+  const plane = topOptPlaneInput(payload);
+  const conflict = planeConflict({
+    kind: "plane",
+    materials: payload.materials,
+    properties: payload.properties,
+    temperature: payload.temperature,
+    tieGroups: payload.tieGroups,
+    couplings: payload.couplings,
+    contacts: payload.contacts,
+    generalContact: payload.generalContact,
+    largeDeformation: payload.largeDeformation,
+    plane,
+  });
+  if (conflict !== null)
+    throw new ModelRefusal(
+      "plane-conflict",
+      tr(refusalMessages).planeConflict(conflict),
+    );
+  const text = tr(planeMessages);
+  if (payload.settings.method === "level_set")
+    throw new ModelRefusal(
+      "top-opt-plane-level-set",
+      text.topOptLevelSetRefusal,
+    );
+  if (payload.settings.constraints.maxStress !== undefined)
+    throw new ModelRefusal("top-opt-plane-stress", text.topOptStressRefusal);
+  return "plane";
 }
 
 // The "Starting … topology optimization" progress line.

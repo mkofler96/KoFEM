@@ -3,8 +3,9 @@
 
 // Topology optimization through the Rust module (crates/kofem-fem/src/topology,
 // ADR-0002; the method and its settings are in the Theory Guide,
-// /theory/optimization/simp/). SIMP runs on all three design domains: all-solid
-// models (multigrid CG), pure shells and coupled shell/solid models (IC(0) CG).
+// /theory/optimization/simp/). SIMP runs on every design domain: all-solid
+// models (multigrid CG), pure shells, coupled shell/solid models and 2D plane
+// stress and plane strain models (IC(0) CG).
 // The reaction–diffusion level-set method runs on all-solid models (method
 // "level_set", KOF-358). The optimizer runs one iteration per
 // TopologyRun.step(), so the "[topopt] it N: …" progress lines and the live
@@ -13,7 +14,8 @@
 // (web/tests/integration/topopt-rust.test.mjs).
 //
 // The model reaches Rust through the same helpers as the Rust static solves
-// (createRustSolidModel, createShellModel, createMixedModel), and the settings
+// (createRustSolidModel, createShellModel, createMixedModel, createPlaneModel),
+// and the settings
 // keep the TopOptSettings wire contract and its defaults.
 
 import type { TopOptHistoryEntry, TopOptSettings } from "./contracts.js";
@@ -37,6 +39,11 @@ import {
   type MixedFemModule,
 } from "./coupledRust.js";
 import { createShellModel, type ShellFemModule } from "./shellRust.js";
+import {
+  createPlaneModel,
+  type PlaneFemModule,
+  type PlaneSolveInput,
+} from "./planeRust.js";
 import { release } from "./rustFailure.js";
 
 // The classes of the Rust module the optimizer needs, passed in so the worker
@@ -56,11 +63,19 @@ export interface CoupledTopologyFemModule extends MixedFemModule {
   TopologySettings: typeof TopologySettings;
   TopologyRun: typeof TopologyRun;
 }
+export interface PlaneTopologyFemModule extends PlaneFemModule {
+  TopologySettings: typeof TopologySettings;
+  TopologyRun: typeof TopologyRun;
+}
 
 // The shell SIMP solves stop at ‖f − K·u‖/‖f‖ ≤ 1e-5: as void regions form, a
 // thin-wall system's conditioning worsens until a tighter target runs the CG
 // budget out mid-run (KOF-245); the sensitivities stay accurate to about this.
 const SHELL_CG_TOLERANCE = 1e-5;
+// The 2D solves stop at 1e-8: a 2D system is far better conditioned than a
+// thin wall's, and the sensitivities, quadratic in u, are then exact to well
+// below the optimizer's tolerance.
+const PLANE_CG_TOLERANCE = 1e-8;
 
 // The defaults for the optional settings, ADR-0002's choices: the SIMP penalty
 // p = 3 and move limit 0.2 of Sigmund's 99-line code (Struct. Multidisc. Optim.
@@ -211,7 +226,7 @@ function buildSettings(
   const bound = objectiveBound(settings);
   if (methodOf(settings) !== "simp")
     throw new Error(
-      "The level-set method runs on solid models only (optimizeSolidInRust).",
+      "The level-set method runs on solid models only: use SIMP for shell, coupled and 2D models.",
     );
   const minVolume = objective === "min_volume";
   const { maxStress } = constraints;
@@ -490,6 +505,36 @@ export function optimizeCoupledInRust(
     );
   } finally {
     release(couplings);
+    release(model);
+  }
+}
+
+// Optimize the triangles of a 2D model (one design density per triangle, in
+// the order of the input's triangles) with SIMP in Rust. Takes the plane
+// solve's input (planeSolveInput), so the design sees exactly the supports
+// and loads the solve applies. Throws on an ill-posed problem.
+export function optimizePlaneInRust(
+  fem: PlaneTopologyFemModule,
+  input: PlaneSolveInput,
+  settings: TopOptSettings,
+  log: (line: string) => void,
+  onDensity: (iteration: number, density: Float64Array) => void,
+): TopOptRunResult {
+  const model = createPlaneModel(fem, input);
+  try {
+    return runRust(
+      fem,
+      settings,
+      (rust) => fem.TopologyRun.plane(model, rust, PLANE_CG_TOLERANCE),
+      (run, header, penalty, moveLimit) =>
+        `[topopt] 2d ${input.idealisation.replace("_", " ")} ${header}: ` +
+        `${model.triangleCount} triangles of order ${input.elementOrder}, ` +
+        `t = ${input.thickness} mm, ${run.dofCount} dofs, ` +
+        `${describeLoop(run, settings, penalty, moveLimit)} — solving with Rust IC(0) CG`,
+      log,
+      onDensity,
+    );
+  } finally {
     release(model);
   }
 }

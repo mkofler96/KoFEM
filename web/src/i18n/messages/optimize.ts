@@ -545,6 +545,18 @@ export const optimizeMessages = defineMessages({
     pt: (count: number) =>
       `${count} ${count === 1 ? "faceta de casca" : "facetas de casca"}`,
   },
+  planeTriangles: {
+    en: (count: number) => `${count} 2D triangle${count === 1 ? "" : "s"}`,
+    de: (count: number) =>
+      `${count} ${count === 1 ? "2D-Dreieck" : "2D-Dreiecke"}`,
+    fr: (count: number) => `${count} triangle${count === 1 ? "" : "s"} 2D`,
+    it: (count: number) =>
+      `${count} ${count === 1 ? "triangolo" : "triangoli"} 2D`,
+    es: (count: number) =>
+      `${count} ${count === 1 ? "triángulo" : "triángulos"} 2D`,
+    pt: (count: number) =>
+      `${count} ${count === 1 ? "triângulo" : "triângulos"} 2D`,
+  },
   couplingsHeld: {
     en: (count: number) =>
       ` (${count} coupling${count === 1 ? "" : "s"} held fixed)`,

@@ -90,6 +90,7 @@ import {
   routePlane,
   routeSolve,
   routeTopOpt,
+  topOptPlaneInput,
   routeVolume,
   topOptStartLog,
 } from "../lib/solve/route.js";
@@ -134,6 +135,7 @@ import {
 } from "../lib/solve/reactions.js";
 import {
   optimizeCoupledInRust,
+  optimizePlaneInRust,
   optimizeShellInRust,
   optimizeSolidInRust,
   type TopOptRunResult,
@@ -1123,6 +1125,23 @@ function handleTopOpt(id: number, payload: TopOptPayload) {
     self.postMessage({ id, log: topOptStartLog(payload, nElems, domain) });
 
   let result: TopOptRunResult;
+  if (domain === "plane") {
+    // The 2D load case refuses a part its supports leave free in the plane,
+    // as the 2D solve does (planeRust.ts); routeTopOpt has checked the input.
+    const plane = topOptPlaneInput(payload);
+    startLog(plane.mesh.triangles.length / 3);
+    postDensityResult(
+      id,
+      optimizePlaneInRust(
+        { PlaneModel, PlaneSettings, TopologySettings, TopologyRun },
+        plane,
+        payload.settings,
+        logTo(id),
+        onDensity,
+      ),
+    );
+    return;
+  }
   if (domain !== "coupled")
     refuseUnheldBodies(modelRigidBodyInput(payload), payload);
   if (domain === "shell") {

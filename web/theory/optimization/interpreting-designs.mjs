@@ -129,7 +129,7 @@ export default {
         [
           "Stress limit",
           "All-solid SIMP models only.",
-          "Shell and coupled stress constraints.",
+          "Shell, coupled and 2D stress constraints.",
         ],
         [
           "Loads and supports",

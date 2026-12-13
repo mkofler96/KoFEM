@@ -46,12 +46,15 @@ pub fn mean_element_size(volumes: &[f64]) -> Result<f64, FemError> {
     Ok(mean.cbrt())
 }
 
+/// The default filter radius in mean element sizes (ADR-0002).
+pub const FILTER_RADIUS_IN_ELEMENT_SIZES: f64 = 1.5;
+
 /// The default filter radius: 1.5 mean element sizes (ADR-0002).
 ///
 /// # Errors
 /// As [`mean_element_size`].
 pub fn default_filter_radius(volumes: &[f64]) -> Result<f64, FemError> {
-    Ok(1.5 * mean_element_size(volumes)?)
+    Ok(FILTER_RADIUS_IN_ELEMENT_SIZES * mean_element_size(volumes)?)
 }
 
 /// One non-zero of H.

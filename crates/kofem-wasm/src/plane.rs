@@ -151,6 +151,14 @@ impl PlaneModel {
         })
     }
 
+    pub(crate) fn mesh(&self) -> &PlaneMesh {
+        &self.mesh
+    }
+
+    pub(crate) fn load_case(&self) -> &PlaneLoadCase {
+        &self.case
+    }
+
     /// Two DOFs per node: ux, uy in the plane's frame.
     #[wasm_bindgen(getter, js_name = dofCount)]
     #[must_use]

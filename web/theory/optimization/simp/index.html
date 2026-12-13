@@ -818,7 +818,7 @@
         </div></details>
         <nav class="crumbs" aria-label="Breadcrumb"><a href="/">KoFEM</a> / <a href="/theory/">Theory</a> / Optimization / SIMP</nav>
         <h1>SIMP</h1>
-        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#design-variables">One density per element</a></li><li><a href="#interpolation">Penalized stiffness and its floor</a></li><li><a href="#problems">Objectives and constraints</a></li><li><a href="#sensitivities">Compliance sensitivity without an extra solve</a></li><li><a href="#worked-example">Two bars sharing one load</a></li><li><a href="#domains">Solid, shell and coupled design domains</a></li><li><a href="#references">Implementation and references</a></li></ul></details>
+        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#design-variables">One density per element</a></li><li><a href="#interpolation">Penalized stiffness and its floor</a></li><li><a href="#problems">Objectives and constraints</a></li><li><a href="#sensitivities">Compliance sensitivity without an extra solve</a></li><li><a href="#worked-example">Two bars sharing one load</a></li><li><a href="#domains">Solid, shell, coupled and 2D design domains</a></li><li><a href="#references">Implementation and references</a></li></ul></details>
 
     <p class="lede">How does SIMP turn a solid FEM problem into a density optimization problem?</p>
     <p>A static analysis answers “how does this part deform?”. Topology
@@ -961,18 +961,20 @@
       verifies the arithmetic and the sensitivity formula, not the production
       optimizer, which has its own finite-difference tests.</p>
 
-    <h2 id="domains">Solid, shell and coupled design domains</h2>
+    <h2 id="domains">Solid, shell, coupled and 2D design domains</h2>
     <p>The app routes an optimization the same way as a static solve: by the
       element mix of the FEM discretisation. Each element in the model is a
       design variable; there is no separate design-space selection yet.</p>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Design domains in KoFEM; scroll horizontally if needed"><table class="shell-table">
     <caption>Design domains in KoFEM</caption><thead><tr><th scope="col">Model</th><th scope="col">Design variables and current rules</th></tr></thead>
-    <tbody><tr><th scope="row">All solid</th><td>One density per tetrahedron or hexahedron, order 1. Each element keeps its own body’s material, and the density scales that element’s stiffness. Optional maximum-stress constraint. A separate level-set method is also available for minimum compliance; it is not described here.</td></tr><tr><th scope="row">All shell</th><td>One density per triangular shell facet. Element volume is facet area × thickness, so per-facet thickness is respected. Each facet keeps its own body’s material. No stress constraint.</td></tr><tr><th scope="row">Mixed shell and solid, or any coupling</th><td>One density field over the tetrahedra followed by the facets. Couplings are geometric constraints, not design variables, and remain intact. Every body keeps its own material, so the relative stiffness of the bodies is kept. No stress constraint.</td></tr></tbody></table></div>
+    <tbody><tr><th scope="row">All solid</th><td>One density per tetrahedron or hexahedron, order 1. Each element keeps its own body’s material, and the density scales that element’s stiffness. Optional maximum-stress constraint. A separate level-set method is also available for minimum compliance; it is not described here.</td></tr><tr><th scope="row">All shell</th><td>One density per triangular shell facet. Element volume is facet area × thickness, so per-facet thickness is respected. Each facet keeps its own body’s material. No stress constraint.</td></tr><tr><th scope="row">Mixed shell and solid, or any coupling</th><td>One density field over the tetrahedra followed by the facets. Couplings are geometric constraints, not design variables, and remain intact. Every body keeps its own material, so the relative stiffness of the bodies is kept. No stress constraint.</td></tr><tr><th scope="row">2D plane stress or plane strain</th><td>One density per triangle, linear or quadratic: a quadratic triangle’s stiffness scales as a whole. Element volume is triangle area × thickness, and the default filter radius is 1.5 times the square root of the mean triangle area, so the depth of a plane strain slice does not widen it. Supports and loads are the 2D solve’s, on the section’s edges. SIMP only, without a stress constraint.</td></tr></tbody></table></div>
     <p>Bodies marked Shell must already be idealised into shell elements by
       re-meshing; the optimizer refuses to idealise them itself. The shell
       element and coupling mechanics are explained in
       <a href="/theory/shells/formulation/">shell formulation</a> and
-      <a href="/theory/shells/solid-coupling/">solid–shell coupling</a>.
+      <a href="/theory/shells/solid-coupling/">solid–shell coupling</a>, the
+      2D triangles in
+      <a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">plane stress and plane strain</a>.
       A region’s optimization role can keep it solid or empty. Its elements
       are then not design variables, but they count toward the volume and
       take part in the filter. Supported and loaded elements in a design
@@ -988,17 +990,19 @@
         <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/topology/formulation.rs#L108">objective and constraint rows</a> and
         <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-wasm/src/topology.rs#L147">prescribed-displacement guard</a>.</li>
       <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/topology/mixed.rs#L81">shell and coupled SIMP</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/98cd46a0c39d968563138d090ae0606e661e2188/crates/kofem-fem/src/topology/plane.rs#L48">2D SIMP</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/route.ts#L88">design-domain routing</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/hooks/useTopOpt.ts#L232">one-material-per-domain check</a> and
         <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/regions.ts#L143">solid and empty regions</a>.</li>
       <li>Checks of the per-iteration math, including finite-difference
-        sensitivities: <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/tests/topology_simp.rs#L123">solid SIMP</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/tests/topology_mixed.rs#L119">shell and coupled SIMP</a>.</li>
+        sensitivities: <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/tests/topology_simp.rs#L123">solid SIMP</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/tests/topology_mixed.rs#L119">shell and coupled SIMP</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/98cd46a0c39d968563138d090ae0606e661e2188/crates/kofem-fem/tests/topology_plane.rs#L80">2D SIMP</a>.</li>
     </ol><nav class="pager" aria-label="Reading order">
       <a class="prev" rel="prev" href="/theory/beams/formulation/"><small>Previous</small>← Beams</a>
       <a class="next" rel="next" href="/theory/optimization/constraints-and-convergence/"><small>Next</small>Constraints and convergence →</a></nav>
       </main>
-      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#design-variables">One density per element</a></li><li><a href="#interpolation">Penalized stiffness and its floor</a></li><li><a href="#problems">Objectives and constraints</a></li><li><a href="#sensitivities">Compliance sensitivity without an extra solve</a></li><li><a href="#worked-example">Two bars sharing one load</a></li><li><a href="#domains">Solid, shell and coupled design domains</a></li><li><a href="#references">Implementation and references</a></li></ul></nav>
+      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#design-variables">One density per element</a></li><li><a href="#interpolation">Penalized stiffness and its floor</a></li><li><a href="#problems">Objectives and constraints</a></li><li><a href="#sensitivities">Compliance sensitivity without an extra solve</a></li><li><a href="#worked-example">Two bars sharing one load</a></li><li><a href="#domains">Solid, shell, coupled and 2D design domains</a></li><li><a href="#references">Implementation and references</a></li></ul></nav>
     </div><footer class="site-footer">
       <span>KoFEM — finite element analysis in your browser</span>
       <nav aria-label="Footer">

@@ -137,9 +137,10 @@ function collectSurfaceTriangles(
     else faceMap.set(key, { face: { pts, color, inside }, count: 1 });
   };
 
-  // Shell facets are themselves surfaces (not the boundary of a volume), so they
-  // are drawn directly rather than run through the shared-face dedup that finds a
-  // solid body's boundary — a kept CTRIA3 always shows its triangle.
+  // Shell facets and 2D triangles are themselves surfaces (not the boundary of a
+  // volume), so they are drawn directly rather than run through the shared-face
+  // dedup that finds a solid body's boundary — a kept CTRIA3 or CPLANE3 always
+  // shows its triangle.
   const triangles: SurfaceTriangle[] = [];
 
   for (let i = 0; i < ordered.length; i++) {
@@ -156,7 +157,7 @@ function collectSurfaceTriangles(
           color,
           inside,
         );
-    } else if (el.type === "CTRIA3") {
+    } else if (el.type === "CTRIA3" || el.type === "CPLANE3") {
       triangles.push({ a: pts[0], b: pts[1], c: pts[2], color });
     }
   }
@@ -601,7 +602,7 @@ export function buildSmoothDensitySurface(
           owner,
         ),
       );
-    } else if (el.type === "CTRIA3") {
+    } else if (el.type === "CTRIA3" || el.type === "CPLANE3") {
       clipFace([ids[0], ids[1], ids[2]]);
     }
   }

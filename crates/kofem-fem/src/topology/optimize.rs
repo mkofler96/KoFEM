@@ -25,7 +25,7 @@
 use crate::error::FemError;
 use crate::extremum::largest;
 
-use super::filter::{default_filter_radius, DensityFilter};
+use super::filter::{mean_element_size, DensityFilter, FILTER_RADIUS_IN_ELEMENT_SIZES};
 use super::formulation::{
     constraint_count, formulate, FormulationInputs, Objective, COMPLIANCE_LIMIT_SLACK,
     STRESS_LIMIT_SLACK, VOLUME_LIMIT_SLACK,
@@ -46,6 +46,15 @@ pub trait DesignModel {
     fn centroids(&self) -> &[[f64; 3]];
     /// Unknowns of each solve.
     fn dof_count(&self) -> usize;
+    /// The length the default filter radius is a multiple of: the cube root
+    /// of the mean element volume, unless the domain measures its elements
+    /// otherwise.
+    ///
+    /// # Errors
+    /// As [`mean_element_size`].
+    fn mean_element_size(&self) -> Result<f64, FemError> {
+        mean_element_size(self.volumes())
+    }
     /// Solve K(ρ)·u = f and return the compliance and its sensitivities.
     ///
     /// # Errors
@@ -342,7 +351,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
         if settings.stress.is_some() && model.stress_model().is_none() {
             return Err(topology_error(
                 "the maximum-stress constraint (constraints.maxStress) is supported for \
-                 all-solid models only — shell and coupled shell/solid models cannot be \
+                 all-solid models only — shell, coupled shell/solid and 2D models cannot be \
                  stress-constrained yet. Remove the stress limit, or optimize an all-solid model",
             ));
         }
@@ -430,7 +439,7 @@ impl<M: DesignModel> SimpOptimizer<M> {
 
         let filter_radius = match settings.filter_radius {
             Some(radius) => radius,
-            None => default_filter_radius(volumes)?,
+            None => FILTER_RADIUS_IN_ELEMENT_SIZES * model.mean_element_size()?,
         };
         let filter = DensityFilter::new(model.centroids(), filter_radius)?;
 

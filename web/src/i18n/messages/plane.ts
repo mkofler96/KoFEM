@@ -583,13 +583,21 @@ export const planeMessages = defineMessages({
     pt: (support: string) =>
       `${support} fixa uma rotação. Elementos 2D não têm rotações: fixe apenas deslocamentos.`,
   },
-  topOptRefusal: {
-    en: "Topology optimization does not take 2D models yet. Make the bodies Solid or Shell to optimize.",
-    de: "Die Topologieoptimierung nimmt noch keine 2D-Modelle. Machen Sie die Körper zu Volumen oder Schale, um zu optimieren.",
-    fr: "L'optimisation topologique ne prend pas encore les modèles 2D. Passez les corps en volumique ou coque pour optimiser.",
-    it: "L'ottimizzazione topologica non accetta ancora modelli 2D. Rendi i corpi solidi o gusci per ottimizzare.",
-    es: "La optimización topológica aún no admite modelos 2D. Haz los cuerpos sólidos o láminas para optimizar.",
-    pt: "A otimização topológica ainda não aceita modelos 2D. Torne os corpos sólidos ou cascas para otimizar.",
+  topOptLevelSetRefusal: {
+    en: "The level-set method optimizes solid models only. Use SIMP to optimize a 2D model.",
+    de: "Die Level-Set-Methode optimiert nur Volumenmodelle. Verwenden Sie SIMP, um ein 2D-Modell zu optimieren.",
+    fr: "La méthode level-set n'optimise que les modèles volumiques. Utilisez SIMP pour optimiser un modèle 2D.",
+    it: "Il metodo level-set ottimizza solo modelli solidi. Usa SIMP per ottimizzare un modello 2D.",
+    es: "El método level-set solo optimiza modelos sólidos. Usa SIMP para optimizar un modelo 2D.",
+    pt: "O método level-set otimiza apenas modelos sólidos. Use SIMP para otimizar um modelo 2D.",
+  },
+  topOptStressRefusal: {
+    en: "A stress limit applies to solid models only. Remove it to optimize a 2D model.",
+    de: "Eine Spannungsgrenze gilt nur für Volumenmodelle. Entfernen Sie sie, um ein 2D-Modell zu optimieren.",
+    fr: "Une limite de contrainte ne s'applique qu'aux modèles volumiques. Supprimez-la pour optimiser un modèle 2D.",
+    it: "Un limite di tensione vale solo per modelli solidi. Rimuovilo per ottimizzare un modello 2D.",
+    es: "Un límite de tensión solo se aplica a modelos sólidos. Elimínalo para optimizar un modelo 2D.",
+    pt: "Um limite de tensão aplica-se apenas a modelos sólidos. Remova-o para otimizar um modelo 2D.",
   },
   studyRefusal: {
     en: "The refinement study meshes 3D models only. A 2D model is meshed in the Mesh step.",

@@ -100,6 +100,57 @@ describe("buildDensitySurface of a shell facet", () => {
   });
 });
 
+// A 2D model's design elements are its triangles, in store order (KOF-611).
+describe("the density of a 2D model", () => {
+  const square = [
+    { id: 0, x: 0, y: 0, z: 0 },
+    { id: 1, x: 1, y: 0, z: 0 },
+    { id: 2, x: 1, y: 1, z: 0 },
+    { id: 3, x: 0, y: 1, z: 0 },
+  ];
+  const triangles = [
+    { id: 0, type: "CPLANE3", nodeIds: [0, 1, 2], propertyId: 1 },
+    { id: 1, type: "CPLANE3", nodeIds: [0, 2, 3], propertyId: 1 },
+  ];
+
+  test("its triangles are the design elements, in store order", () => {
+    expect(orderedDesignElements(triangles).map((e) => e.id)).toEqual([0, 1]);
+  });
+
+  test("the element view draws each kept triangle", () => {
+    const kept = buildDensitySurface(
+      square,
+      triangles,
+      new Float64Array([0.9, 0.2]),
+      0.5,
+    );
+    expect(kept?.triangleCount).toBe(1);
+  });
+
+  test("the smooth view clips the triangles at the threshold", () => {
+    const field = present(
+      nodalDensity(square, triangles, new Float64Array([1, 0])),
+      "nodal density",
+    );
+    const surface = present(
+      buildSmoothDensitySurface(square, triangles, field, 0.5),
+      "smooth surface",
+    );
+    // Clipped, the kept area is part of the square, not all of it.
+    expect(surface.triangleCount).toBeGreaterThan(0);
+    const positions = surface.positions;
+    let area = 0;
+    for (let t = 0; t < surface.triangleCount; t++) {
+      const [ax, ay, bx, by, cx, cy] = [0, 1, 3, 4, 6, 7].map(
+        (k) => positions[9 * t + k],
+      );
+      area += Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2;
+    }
+    expect(area).toBeGreaterThan(0.1);
+    expect(area).toBeLessThan(0.9);
+  });
+});
+
 describe("visibleElementCount", () => {
   const density = new Float64Array([0.2, 0.6, 0.9, 0.5]);
 

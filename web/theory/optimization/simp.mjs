@@ -3,6 +3,12 @@
 
 import { equation, tex } from "../operators/math.mjs";
 import { source, table } from "./evidence.mjs";
+
+// The 2D design domain (KOF-611) is reviewed at this revision. Update the
+// snapshot and the line numbers together.
+const planeRevision = "98cd46a0c39d968563138d090ae0606e661e2188";
+const planeSource = (path, line, label) =>
+  `<a href="https://github.com/mkofler96/KoFEM/blob/${planeRevision}/${path}#L${line}">${label}</a>`;
 import {
   barStiffness,
   gray,
@@ -24,7 +30,7 @@ export default {
     ["problems", "Objectives and constraints"],
     ["sensitivities", "Compliance sensitivity without an extra solve"],
     ["worked-example", "Two bars sharing one load"],
-    ["domains", "Solid, shell and coupled design domains"],
+    ["domains", "Solid, shell, coupled and 2D design domains"],
     ["references", "Implementation and references"],
   ],
   body: `
@@ -190,7 +196,7 @@ export default {
       verifies the arithmetic and the sensitivity formula, not the production
       optimizer, which has its own finite-difference tests.</p>
 
-    <h2 id="domains">Solid, shell and coupled design domains</h2>
+    <h2 id="domains">Solid, shell, coupled and 2D design domains</h2>
     <p>The app routes an optimization the same way as a static solve: by the
       element mix of the FEM discretisation. Each element in the model is a
       design variable; there is no separate design-space selection yet.</p>
@@ -210,13 +216,19 @@ export default {
           "Mixed shell and solid, or any coupling",
           "One density field over the tetrahedra followed by the facets. Couplings are geometric constraints, not design variables, and remain intact. Every body keeps its own material, so the relative stiffness of the bodies is kept. No stress constraint.",
         ],
+        [
+          "2D plane stress or plane strain",
+          "One density per triangle, linear or quadratic: a quadratic triangle’s stiffness scales as a whole. Element volume is triangle area × thickness, and the default filter radius is 1.5 times the square root of the mean triangle area, so the depth of a plane strain slice does not widen it. Supports and loads are the 2D solve’s, on the section’s edges. SIMP only, without a stress constraint.",
+        ],
       ],
     )}
     <p>Bodies marked Shell must already be idealised into shell elements by
       re-meshing; the optimizer refuses to idealise them itself. The shell
       element and coupling mechanics are explained in
       <a href="/theory/shells/formulation/">shell formulation</a> and
-      <a href="/theory/shells/solid-coupling/">solid–shell coupling</a>.
+      <a href="/theory/shells/solid-coupling/">solid–shell coupling</a>, the
+      2D triangles in
+      <a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">plane stress and plane strain</a>.
       A region’s optimization role can keep it solid or empty. Its elements
       are then not design variables, but they count toward the volume and
       take part in the filter. Supported and loaded elements in a design
@@ -232,11 +244,13 @@ export default {
         ${source("crates/kofem-fem/src/topology/formulation.rs", 108, "objective and constraint rows")} and
         ${source("crates/kofem-wasm/src/topology.rs", 147, "prescribed-displacement guard")}.</li>
       <li>${source("crates/kofem-fem/src/topology/mixed.rs", 81, "shell and coupled SIMP")},
+        ${planeSource("crates/kofem-fem/src/topology/plane.rs", 48, "2D SIMP")},
         ${source("web/src/lib/solve/route.ts", 88, "design-domain routing")},
         ${source("web/src/hooks/useTopOpt.ts", 232, "one-material-per-domain check")} and
         ${source("web/src/lib/regions.ts", 143, "solid and empty regions")}.</li>
       <li>Checks of the per-iteration math, including finite-difference
-        sensitivities: ${source("crates/kofem-fem/tests/topology_simp.rs", 123, "solid SIMP")} and
-        ${source("crates/kofem-fem/tests/topology_mixed.rs", 119, "shell and coupled SIMP")}.</li>
+        sensitivities: ${source("crates/kofem-fem/tests/topology_simp.rs", 123, "solid SIMP")},
+        ${source("crates/kofem-fem/tests/topology_mixed.rs", 119, "shell and coupled SIMP")} and
+        ${planeSource("crates/kofem-fem/tests/topology_plane.rs", 80, "2D SIMP")}.</li>
     </ol>`,
 };
