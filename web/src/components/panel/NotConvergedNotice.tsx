@@ -8,7 +8,7 @@ import {
 } from "../../lib/topOptConvergence";
 import { useRunGate } from "../../hooks/useRunGate";
 import { useIntlTag, useT } from "../../i18n/useLocale";
-import { formatPrecision } from "../../i18n/numbers";
+import { formatSignificant } from "../../i18n/numbers";
 import { optimizeMessages } from "../../i18n/messages/optimize";
 import styles from "./Panel.module.css";
 
@@ -39,7 +39,9 @@ export function NotConvergedNotice({
         role="alert"
         data-testid="topopt-load-path-broken"
       >
-        {text.loadPathBroken(`${formatPrecision(run.lengthScale, 3, intl)} mm`)}
+        {text.loadPathBroken(
+          `${formatSignificant(run.lengthScale, 3, intl)} mm`,
+        )}
       </div>
     );
   }

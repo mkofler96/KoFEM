@@ -11,7 +11,7 @@ import { useRunGate } from "../../hooks/useRunGate";
 import { NotConvergedNotice } from "./NotConvergedNotice";
 import { PreflightChecks } from "./PreflightChecks";
 import { useIntlTag, useT } from "../../i18n/useLocale";
-import { formatPrecision } from "../../i18n/numbers";
+import { formatSignificant } from "../../i18n/numbers";
 import { planeBodies } from "../../lib/planeModel";
 import { COMPLIANCE_UNIT } from "../../lib/topOptSettings";
 import { optimizeMessages } from "../../i18n/messages/optimize";
@@ -147,7 +147,7 @@ export function OptimizePanel({
   const autoLength =
     usedLength === undefined
       ? text.autoLength
-      : `${text.autoLength} · ${formatPrecision(usedLength, 3, intl)}`;
+      : `${text.autoLength} · ${formatSignificant(usedLength, 3, intl)}`;
 
   return (
     <div className={styles.panel} data-testid="optimize-panel">

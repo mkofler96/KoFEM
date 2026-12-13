@@ -20,7 +20,7 @@ import { useIntlTag, useT } from "../../i18n/useLocale";
 import {
   formatExponential,
   formatFixed,
-  formatPrecision,
+  formatSignificant,
 } from "../../i18n/numbers";
 import { COMPLIANCE_UNIT } from "../../lib/topOptSettings";
 import { optimizeMessages } from "../../i18n/messages/optimize";
@@ -215,8 +215,8 @@ function TopOptSummary({
                 data-testid="topopt-stress-above-limit"
               >
                 {text.stressAboveLimit(
-                  `${formatPrecision(last.max_stress, 4, intl)} ${resultUnit("Von Mises stress")}`,
-                  `${formatPrecision(stressLimit, 4, intl)} ${resultUnit("Von Mises stress")}`,
+                  `${formatSignificant(last.max_stress, 4, intl)} ${resultUnit("Von Mises stress")}`,
+                  `${formatSignificant(stressLimit, 4, intl)} ${resultUnit("Von Mises stress")}`,
                 )}
               </div>
             )}
@@ -228,7 +228,7 @@ function TopOptSummary({
             {levelSet ? text.lengthScale : text.filterRadius}
           </span>
           <span className={styles.statVal} data-testid="topopt-length-scale">
-            {formatPrecision(lengthScale, 3, intl)} mm
+            {formatSignificant(lengthScale, 3, intl)} mm
           </span>
         </div>
       )}
