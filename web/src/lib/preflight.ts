@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/** A pre-flight row: whether it passes, and what it says. */
-export type Check = [boolean, string];
+/**
+ * A pre-flight row: whether it passes, or null while it is still being
+ * checked (KOF-630), and what it says.
+ */
+export type Check = [boolean | null, string];
 
 /**
  * The pre-flight of a study built on a static case, such as an optimization
@@ -16,6 +19,10 @@ export function derivedStudyChecks(
   caseChecks: readonly Check[],
   own: readonly Check[],
 ): Check[] {
-  const failing = caseChecks.filter(([ok]) => !ok);
-  return [[caseRow[0] && failing.length === 0, caseRow[1]], ...failing, ...own];
+  const failing = caseChecks.filter(([ok]) => ok !== true);
+  return [
+    [caseRow[0] === true && failing.length === 0, caseRow[1]],
+    ...failing,
+    ...own,
+  ];
 }

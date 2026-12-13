@@ -39,8 +39,11 @@ export interface ThinWallFinding {
 }
 
 // KOF-567
+// "pending" while the check waits for the solver worker (KOF-630).
 export type ThinWallCheck =
-  { status: "done"; findings: ThinWallFinding[] } | { status: "failed" };
+  | { status: "done"; findings: ThinWallFinding[] }
+  | { status: "failed" }
+  | { status: "pending" };
 
 export interface ThinWallCheckInput {
   nodes: Node[];
@@ -218,6 +221,7 @@ export function thinWallWarnings(
   check: ThinWallCheck,
   remedies: ThinWallRemedies,
 ): string[] {
+  if (check.status === "pending") return [];
   if (check.status === "failed") {
     const text = tr(refusalMessages);
     return [

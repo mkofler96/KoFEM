@@ -453,3 +453,75 @@ test("a load changed during a study leaves no result of the old load @pipeline",
   );
   await expect(page.getByTestId("tree-plot-2")).toHaveCount(0);
 });
+
+// A study can take minutes. Cancel stops it where it is and leaves the model
+// on the last level it finished: the mesh it was on before the level being
+// made, with that mesh's result (KOF-630).
+test("a running study stops on Cancel and leaves the previous mesh @pipeline", async ({
+  page,
+}) => {
+  await installWorkerGate(page);
+  await openExample(page);
+  await openTree(page, "mesh");
+  await page.getByTestId("max-element-size").fill(String(MESH));
+  await page.getByTestId("min-element-size").fill(String(MESH / 10));
+  const before = await studyState(page);
+  await openTree(page, "refinement");
+  // Level 1 solves the opened mesh; level 2 meshes at 11.3 mm. Hold there.
+  await holdAfter(page, { stageProgress: { stage: "meshing" } });
+  await page.getByTestId("refinement-study-run").click();
+  await waitUntilHeld(page);
+
+  await openTree(page, "refinement");
+  await page.getByTestId("refinement-study-cancel").click();
+  await expect(page.getByTestId("refinement-study-cancel")).toHaveCount(0);
+  const run = page.getByTestId("refinement-study-run");
+  await expect(run).toHaveText("▶  Run mesh refinement study");
+  await expect(run).toBeEnabled();
+  const after = await studyState(page);
+  expect(after.nodes).toBe(before.nodes);
+  expect(after.hasResult).toBe(true);
+  await expect(page.getByTestId("refinement-study-error")).toHaveCount(0);
+
+  // What the ended worker still had to say changes nothing.
+  await releaseGate(page);
+  expect((await studyState(page)).nodes).toBe(before.nodes);
+  await expect(run).toBeEnabled();
+});
+
+// The Solve panel's pre-flight runs its thin-wall and rigid-body checks in
+// the solver worker, which runs one thing at a time. Opened while a study
+// runs, the checks wait for the study instead of failing: no false "please
+// report this problem", and no check passed that did not run (KOF-630).
+test("the static case's checks wait for a running study @pipeline", async ({
+  page,
+}) => {
+  await installWorkerGate(page);
+  await openExample(page);
+  await openTree(page, "mesh");
+  await page.getByTestId("max-element-size").fill(String(MESH));
+  await page.getByTestId("min-element-size").fill(String(MESH / 10));
+  await openTree(page, "refinement");
+  await holdAfter(page, { stageProgress: { stage: "meshing" } });
+  await page.getByTestId("refinement-study-run").click();
+  await waitUntilHeld(page);
+
+  await openTree(page, "static");
+  const pending = page.getByTestId("check-pending");
+  await expect(pending).toHaveCount(2);
+  await expect(pending.first()).toContainText(
+    "Checking that the supports hold every body",
+  );
+
+  await releaseGate(page);
+  await openTree(page, "refinement");
+  await expect(page.getByTestId("refinement-study-run")).toHaveText(
+    "▶  Run mesh refinement study",
+  );
+  await openTree(page, "static");
+  await expect(pending).toHaveCount(0);
+  await expect(page.getByText("please report this problem")).toHaveCount(0);
+  await expect(
+    page.getByTestId("check-ok").filter({ hasText: "BCs applied" }),
+  ).toHaveCount(1);
+});

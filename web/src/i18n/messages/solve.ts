@@ -23,6 +23,45 @@ export const solveMessages = defineMessages({
     es: "correcto",
     pt: "aprovado",
   },
+  checkPending: {
+    en: "being checked",
+    de: "wird geprüft",
+    fr: "en cours de vérification",
+    it: "in verifica",
+    es: "en comprobación",
+    pt: "em verificação",
+  },
+  // A check waits until the solver worker is free (KOF-630).
+  checkingSupports: {
+    en: "Checking that the supports hold every body…",
+    de: "Prüfe, ob die Lager jeden Körper halten …",
+    fr: "Vérification que les appuis tiennent chaque corps…",
+    it: "Verifica che i vincoli trattengano ogni corpo…",
+    es: "Comprobando que los apoyos sujetan cada cuerpo…",
+    pt: "A verificar se os apoios seguram cada corpo…",
+  },
+  checkingWalls: {
+    en: "Checking wall thickness…",
+    de: "Prüfe die Wanddicke …",
+    fr: "Vérification de l'épaisseur des parois…",
+    it: "Verifica dello spessore delle pareti…",
+    es: "Comprobando el espesor de las paredes…",
+    pt: "A verificar a espessura das paredes…",
+  },
+  supportsCheckFailed: {
+    en: (reason: string) =>
+      `Whether the supports hold every body could not be checked: ${reason}`,
+    de: (reason: string) =>
+      `Ob die Lager jeden Körper halten, konnte nicht geprüft werden: ${reason}`,
+    fr: (reason: string) =>
+      `Impossible de vérifier que les appuis tiennent chaque corps : ${reason}`,
+    it: (reason: string) =>
+      `Non è stato possibile verificare che i vincoli trattengano ogni corpo: ${reason}`,
+    es: (reason: string) =>
+      `No se pudo comprobar que los apoyos sujetan cada cuerpo: ${reason}`,
+    pt: (reason: string) =>
+      `Não foi possível verificar se os apoios seguram cada corpo: ${reason}`,
+  },
   checkFailed: {
     en: "failed",
     de: "nicht bestanden",

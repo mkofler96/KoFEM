@@ -11,6 +11,8 @@ import {
   meshCheckLabel,
 } from "../lib/modelDisplay";
 import { sendToWorker } from "../workers/sharedWorker";
+import { sendCheck } from "../workers/checkRequest";
+import type { Check } from "../lib/preflight";
 import { WorkerResetError } from "../lib/workerError";
 import { planeSolveModel, solvePayload } from "../lib/solve/payload";
 import type { SolveModel, SolvePayload } from "../workers/solverTypes";
@@ -56,6 +58,14 @@ import type { SolveRun } from "../store/resultsSlice";
 import { solveMessages } from "../i18n/messages/solve";
 
 const NO_THIN_WALLS: ThinWallCheck = { status: "done", findings: [] };
+
+// The worker's rigid-body check: pending while it waits for the worker
+// (KOF-630), then the solve's refusal for a loose body, or null.
+type RigidBodyCheck =
+  | { status: "pending" }
+  | { status: "done"; unheld: string | null }
+  | { status: "failed"; reason: string };
+const NOTHING_LOOSE: RigidBodyCheck = { status: "done", unheld: null };
 
 // Static solve: owns the pre-flight readiness checks, the worker's solve
 // protocol and result storage (displacements + von Mises), the solver log
@@ -116,7 +126,8 @@ export function useSolver() {
   const matOk = materialsExist && unconfirmedMaterial === null;
   // The supports must hold every body against sliding and spinning (KOF-388):
   // the worker's rigid-body check, below, says which body is loose and how.
-  const [unheld, setUnheld] = useState<string | null>(null);
+  const [rigidBody, setRigidBody] = useState<RigidBodyCheck>(NOTHING_LOOSE);
+  const unheld = rigidBody.status === "done" ? rigidBody.unheld : null;
   const plane = usePlaneSolveInput();
   const bcOk =
     (planeMesh === null ? constraints.length > 0 : bcGroups.length > 0) &&
@@ -191,7 +202,7 @@ export function useSolver() {
       constraints.length === 0 ||
       routeRefusal !== null
     ) {
-      setUnheld(null);
+      setRigidBody(NOTHING_LOOSE);
       return;
     }
     // A 2D model is checked on its plane: 2 translations and 1 rotation.
@@ -215,18 +226,19 @@ export function useSolver() {
           surfaceTriangles,
           surfaceFaceIds,
         };
-    sendToWorker<{ message: string | null }>(
+    setRigidBody({ status: "pending" });
+    sendCheck<{ message: string | null }>(
       "rigid_body_check",
       checked,
-      "solve",
+      () => current,
     )
       .then(({ message }) => {
-        if (current) setUnheld(message);
+        if (current) setRigidBody({ status: "done", unheld: message });
       })
       .catch((err: Error) => {
-        // The solve runs the same check and reports the failure itself.
+        if (!current) return;
         console.error("[rigid-body check] failed:", err.message);
-        if (current) setUnheld(null);
+        setRigidBody({ status: "failed", reason: err.message });
       });
     return () => {
       current = false;
@@ -257,7 +269,8 @@ export function useSolver() {
       setThinWalls(NO_THIN_WALLS);
       return;
     }
-    sendToWorker<{ findings: ThinWallFinding[] }>(
+    setThinWalls({ status: "pending" });
+    sendCheck<{ findings: ThinWallFinding[] }>(
       "thin_wall_check",
       {
         nodes,
@@ -267,14 +280,15 @@ export function useSolver() {
         surfaceFaceIds,
         elementOrder,
       },
-      "solve",
+      () => current,
     )
       .then(({ findings }) => {
         if (current) setThinWalls({ status: "done", findings });
       })
       .catch((err: Error) => {
+        if (!current) return;
         console.error("[thin-wall check] failed:", err.message);
-        if (current) setThinWalls({ status: "failed" });
+        setThinWalls({ status: "failed" });
       });
     return () => {
       current = false;
@@ -451,7 +465,20 @@ export function useSolver() {
     ).__kofemTriggerSolve = solve;
   });
 
-  const checks: [boolean, string][] = [
+  const supportsRow: Check =
+    constraints.length === 0
+      ? [false, text.noBoundaryConditions]
+      : rigidBody.status === "pending"
+        ? [null, text.checkingSupports]
+        : rigidBody.status === "failed"
+          ? [false, text.supportsCheckFailed(rigidBody.reason)]
+          : unheld !== null
+            ? [false, unheld]
+            : [
+                bcOk,
+                text.bcsApplied(new Set(constraints.map((c) => c.nodeId)).size),
+              ];
+  const checks: Check[] = [
     [meshOk, meshCheckLabel(nodes.length, elements.length, meshStale)],
     [
       matOk,
@@ -463,14 +490,7 @@ export function useSolver() {
             ? unconfirmedMaterial
             : materialCheckLabel(materials, properties),
     ],
-    [
-      bcOk,
-      constraints.length === 0
-        ? text.noBoundaryConditions
-        : unheld !== null
-          ? unheld
-          : text.bcsApplied(new Set(constraints.map((c) => c.nodeId)).size),
-    ],
+    supportsRow,
     [
       drivingOk,
       loadOk
@@ -481,7 +501,10 @@ export function useSolver() {
             ? text.temperatureDrives
             : text.nothingDrives,
     ],
-    ...thinWallNotes.map((warning): [boolean, string] => [false, warning]),
+    ...(thinWalls.status === "pending"
+      ? [[null, text.checkingWalls] satisfies Check]
+      : []),
+    ...thinWallNotes.map((warning): Check => [false, warning]),
     ...incompressible.map((f): [boolean, string] => [
       false,
       incompressibleMessage(f),

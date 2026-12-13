@@ -1429,8 +1429,17 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     ]);
     if (language.status === "rejected") throw language.reason;
     if (engine.status === "rejected") throw engine.reason;
-    if (activeTask !== null)
-      throw new Error("The solver worker is busy with another operation");
+    // Refused, not failed: the page asks again once the worker is free
+    // (WorkerBusyError).
+    if (activeTask !== null) {
+      self.postMessage({
+        id,
+        ok: false,
+        busy: true,
+        error: "The solver worker is busy with another operation",
+      });
+      return;
+    }
     activeTask = id;
     ownsTask = true;
     const operation = dispatchRequest(event.data);
