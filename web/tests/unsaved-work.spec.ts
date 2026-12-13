@@ -56,7 +56,9 @@ test("a changed example asks before a reload, and staying keeps the change", asy
   await expect(page.getByTestId("large-deformation")).toBeChecked();
 });
 
-test("an imported CAD file asks before the tab closes", async ({ page }) => {
+test("an imported CAD file asks before the tab closes @pipeline", async ({
+  page,
+}) => {
   await importStep(page, fixturePath("I_beam.step"));
 
   const asked = watchDialogs(page, "stay");
