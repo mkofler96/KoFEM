@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { intlTag } from "../i18n/useLocale";
-import { formatSignificant } from "../i18n/numbers";
-
 // Starting element size for a freshly imported part (KOF-222). A fixed default
 // only ever suits one scale of model: 20 mm meshes a bracket sensibly and a
 // 1 mm cube not at all. This sizes the mesh to the geometry instead, aiming at
@@ -137,9 +134,11 @@ export function sizeFromMeasure(
 }
 
 // Round to three significant digits so the suggestion reads as a mesh setting
-// ("2.95 mm") rather than a raw solve of the estimator ("2.9537841...").
+// ("2.95 mm") rather than a raw solve of the estimator ("2.9537841..."). The
+// suggestion goes into the store, so it is in the stored form every language
+// reads (storedText); the size fields show it in the language's format.
 export function formatElementSize(size: number): string {
-  return formatSignificant(size, 3, intlTag());
+  return String(Number(size.toPrecision(3)));
 }
 
 // The pair of sizes a fresh import starts from: max sized to the target count,

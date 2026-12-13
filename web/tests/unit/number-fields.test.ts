@@ -49,7 +49,10 @@ describe("in German", () => {
     expect(parseElementSize(stored("2,5"))).toBe(2.5);
     const sizes = parseMeshSizes(stored("2,5"), stored("0,25"), [], []);
     expect([sizes.max, sizes.min]).toEqual([2.5, 0.25]);
-    expect(formatElementSize(2.9537841)).toBe("2,95");
+    // The suggested size is stored too: written as every language reads it,
+    // and shown as „2,95“ by the field.
+    expect(formatElementSize(2.9537841)).toBe("2.95");
+    expect(parseElementSize(formatElementSize(2.9537841))).toBe(2.95);
   });
 
   test("the averaging threshold reads a decimal comma", () => {
