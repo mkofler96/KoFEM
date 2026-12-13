@@ -16,8 +16,7 @@ import {
   loadComponents,
 } from "../../store/modelStore";
 import type { MeshTopology } from "./useMeshTopology";
-import { modelCentroid } from "./bcOverlayShared";
-import { nodalLoadVectors } from "../../lib/nodalLoadGlyphs";
+import { nodalLoadVectors, pressureArrow } from "../../lib/nodalLoadGlyphs";
 import { useShownGroups } from "../../hooks/useShownGroups";
 
 const LOAD_COLOR = "#d97706";
@@ -38,16 +37,16 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
     topology;
 
   // Load glyphs — one arrow per load group, at the centroid of its loaded
-  // nodes. Force arrows point along the applied force; pressure arrows point
-  // into the loaded face (positive pressure pushes inward); moment arrows point
+  // nodes. Force arrows point along the applied force; a pressure's arrow sits
+  // on its face and points the way it pushes, −p·n̂ (pressureArrow), into a
+  // solid for a positive pressure, out of it for a tension; moment arrows point
   // along the moment vector [Mx,My,Mz] (right-hand rule) and are drawn with a
   // double head, the standard couple symbol (issue #277). Driven by loadGroups
   // because force/pressure loads reach the solver as surface tractions rather
   // than nodal forces.
   const loadArrows = useMemo(() => {
     if (loadGroups.length === 0 || nodes.length === 0) return [];
-    // Model centroid — used to orient pressure arrows inward.
-    const centroid = modelCentroid(nodes);
+    const elements = [...tetElements, ...hexElements, ...triElements];
 
     const up = new Vector3(0, 1, 0);
     const arrows: {
@@ -80,7 +79,16 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
 
       let dir: Vector3;
       if (kind === "pressure") {
-        dir = new Vector3(centroid.x - cx, centroid.y - cy, centroid.z - cz);
+        const pushes = pressureArrow(g, {
+          loadGroups,
+          nodes,
+          elements,
+          couplingGroups,
+          midSurfaceLinks,
+        });
+        if (pushes === null) continue;
+        [cx, cy, cz] = pushes.pos;
+        dir = new Vector3(...pushes.dir);
       } else {
         // Force [Fx,Fy,Fz] or moment [Mx,My,Mz] vector — a moment arrow points
         // along its axis (right-hand rule), e.g. Mz along +z.
@@ -99,7 +107,16 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
       });
     }
     return arrows;
-  }, [loadGroups, nodes, nodeMap]);
+  }, [
+    loadGroups,
+    nodes,
+    nodeMap,
+    tetElements,
+    hexElements,
+    triElements,
+    couplingGroups,
+    midSurfaceLinks,
+  ]);
 
   // Per-node load glyphs — one arrow at every loaded node, sized by the
   // work-equivalent load the solver applies there (lib/nodalLoadGlyphs): a

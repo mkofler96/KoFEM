@@ -273,7 +273,7 @@ function loadedFaces(
 // claim is applied twice, and a load neither claims disappears without a word.
 export function isNodalFace(
   face: { nodeIds: number[]; geometry?: PickGeometry },
-  refPoints: Set<number>,
+  refPoints: ReadonlySet<number>,
 ): boolean {
   if (face.geometry === "point") return true;
   return (
@@ -437,7 +437,7 @@ function momentSurfaceLoads(
   g: NamedLoadGroup,
   elements: Element[],
   loadable: ReadonlySet<string>,
-  refPoints: Set<number>,
+  refPoints: ReadonlySet<number>,
 ): SurfaceLoad[] {
   const moment = loadComponents(g);
   return g.faces
