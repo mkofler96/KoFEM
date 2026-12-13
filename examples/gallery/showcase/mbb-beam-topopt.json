@@ -519,7 +519,7 @@
   ],
   "solid": 16636,
   "void": 15452,
-  "seconds": 204.57757121400002,
+  "seconds": 214.412674092,
   "fe": 51.661891477668334,
   "readout": null,
   "figure": {
@@ -538,6 +538,6 @@
     "source": "Sigmund (2001); Andreassen et al. (2011)"
   },
   "engine": "engine-2e3c4281d03e",
-  "fem": "fem-7defefb78b1e",
+  "fem": "fem-768d6482e650",
   "generated": "2026-12-13"
 }
