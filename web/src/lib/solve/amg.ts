@@ -496,7 +496,7 @@ export async function solveSolidInRust(
         elastic,
         { fixedDofs, fixedValues, forces },
         { increments: largeDeformation.increments, method },
-        { contacts: model.contacts ?? [], nodes: model.nodes, refVid },
+        { contacts: model.contacts ?? [], model, refVid },
         cgBudget(iterationLimit),
         started,
         log,
@@ -630,10 +630,17 @@ async function solveWithContact<T>(
     method,
     "residual",
   );
+  const finite = contacts.filter((contact) => contact.finiteSliding).length;
   log(
-    general === null
+    (general === null
       ? `${METHOD_LABEL[method]} contact solve: ${contacts.length} contact pair(s), each touching node found by the active set`
-      : `${METHOD_LABEL[method]} contact solve with contact between all bodies: ${contacts.length} picked contact pair(s), the rest found from the surfaces`,
+      : `${METHOD_LABEL[method]} contact solve with contact between all bodies: ${contacts.length} picked contact pair(s), the rest found from the surfaces`) +
+      (finite > 0
+        ? `, ${finite} paired anew on the displaced surfaces (finite sliding)`
+        : "") +
+      (general?.finiteSliding === true
+        ? ", the pairs found paired anew on the displaced surfaces (finite sliding)"
+        : ""),
   );
   try {
     const solution = await runContactSolve(
@@ -644,24 +651,13 @@ async function solveWithContact<T>(
       conditions.fixedValues,
       conditions.forces,
       options,
+      Uint8Array.from(contacts, (contact) => (contact.finiteSliding ? 1 : 0)),
       // The solve takes this over and frees it.
-      general === null ? null : new fem.GeneralContactOptions(general.limit),
+      general === null
+        ? null
+        : new fem.GeneralContactOptions(general.limit, general.finiteSliding),
       log,
-    ).catch((err: unknown) => {
-      if (!(err instanceof ContactUnheldError)) throw err;
-      throw new Error(
-        contactUnheldMessage(
-          {
-            nodeId: model.nodes[err.vertex].id,
-            direction: err.direction,
-            turns: err.turns,
-          },
-          model.elements,
-          model.properties,
-        ),
-        { cause: err },
-      );
-    });
+    ).catch(refuseUnheld(model));
     try {
       const contact = readContact(solution, model.nodes);
       const elasticSolution = solution.elastic;
@@ -729,6 +725,29 @@ function generalContactLog(
   ];
 }
 
+// A ContactUnheldError as the refusal the app words for it, naming the body
+// of `model` and the motion its load drives it in; any other error as it is.
+function refuseUnheld(
+  model: Pick<AmgSolidModel, "nodes" | "elements" | "properties">,
+): (err: unknown) => never {
+  return (err) => {
+    if (!(err instanceof ContactUnheldError)) throw err;
+    throw new Error(
+      contactUnheldMessage(
+        {
+          nodeId: model.nodes[err.vertex].id,
+          direction: err.direction,
+          turns: err.turns,
+          stabilised: err.stabilised,
+        },
+        model.elements,
+        model.properties,
+      ),
+      { cause: err },
+    );
+  };
+}
+
 // The large-deformation solve of a solid model (see solveSolidInRust): each
 // Newton correction solved with `method` to the solid solve's tolerance,
 // which also bounds the out-of-balance force — by CG, or with contacts by
@@ -744,11 +763,11 @@ async function solveLargeDeformation<T>(
   { increments, method }: { increments: number; method: SolverMethod },
   {
     contacts,
-    nodes,
+    model,
     refVid,
   }: {
     contacts: readonly ContactDefinition[];
-    nodes: readonly Node[];
+    model: Pick<AmgSolidModel, "nodes" | "elements" | "properties">;
     refVid: VertexIndexer;
   },
   budget: number,
@@ -774,7 +793,7 @@ async function solveLargeDeformation<T>(
       increments,
       pairs,
       log,
-    );
+    ).catch(refuseUnheld(model));
     try {
       const contactSolution = solution.contact;
       const contact =
@@ -782,7 +801,7 @@ async function solveLargeDeformation<T>(
           ? null
           : (() => {
               try {
-                return readContact(contactSolution, nodes);
+                return readContact(contactSolution, model.nodes);
               } finally {
                 release(contactSolution);
               }
@@ -796,6 +815,11 @@ async function solveLargeDeformation<T>(
           `Large deformation converged: ${increments} load increments, ${solution.iterations} Newton iterations, ` +
             `${elasticSolution.iterations} ${solver} iterations, each increment checked stable, ${seconds.toFixed(2)} s`,
         );
+        if (solution.roundingFloorSolves > 0)
+          log(
+            `${solution.roundingFloorSolves} contact correction(s) solved only to the rounding floor, ` +
+              `relative residual up to ${solution.roundingFloorResidual.toExponential(2)} (GMRES tolerance not reached)`,
+          );
         if (contact !== null) {
           const touching = contact.closed.reduce(
             (sum, closed) => sum + closed,
@@ -804,6 +828,12 @@ async function solveLargeDeformation<T>(
           log(
             `Contact on the deformed geometry: ${touching} of ${contact.nodeIds.length} slave nodes touching, contact force ${contact.force.toExponential(3)}`,
           );
+          const held = contact.stabilisation;
+          if (held !== null)
+            log(
+              `Stabilising springs carry ${(100 * held.share).toPrecision(2)} % of the load of body ${bodyOfNode(held.nodeId, model.elements, model.properties)}, ` +
+                `the most of any body only contact holds (at most ${100 * held.limit} % allowed)`,
+            );
         }
         return { ...result, contact };
       } finally {

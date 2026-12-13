@@ -95,6 +95,10 @@ const hangerBase = {
 /** Case 1: the hook hangs from the plate, a −Z force on its pin hole. */
 export const hangerHanging = {
   ...hangerBase,
+  // Large deformation turns the hook onto its contacts as far as it goes and
+  // pairs them anew on the displaced surfaces at every iterate, so the
+  // plate's slot edge behind the hook tip stays out of the tip (KOF-597).
+  largeDeformation: { increments: 2 },
   loads: [
     {
       name: "Hanging load",
@@ -136,7 +140,8 @@ export const HANGER_PULLED_REFUSAL =
 // 1 mm wall (x ∈ [0, 1], z ∈ [0, 20]) on a 1 mm base (z ∈ [0, 1]), with two
 // 2.4 mm slots (y ∈ [3.8, 6.2] and [−6.2, −3.8], z ∈ [10, 18]). Every gap is
 // 0.2 mm: the hooks' undersides (z = 10.2) above the slot floors, the upright
-// (x = 1.2) in front of the wall, the hook tips (x = −0.2) behind it.
+// (x = 1.2) in front of the wall, the hook tips (x = −0.2) behind it, and each
+// hook's sides from its slot's sides.
 
 // 100 N: the clip's 1 mm plate, a 9 mm cantilever from its upright, then
 // bends about 0.1 mm, well inside the 2 mm it clears the bracket's base by.
@@ -148,12 +153,17 @@ const bracket = {
   front: { at: [1, 0, 5] },
   back: { at: [0, 0, 5] },
   slotFloors: [{ at: [0.5, 5, 10] }, { at: [0.5, -5, 10] }],
+  // Facing +Y (the slots' sides at the lower y) and −Y.
+  slotSidesUp: [{ at: [0.5, 3.8, 14] }, { at: [0.5, -6.2, 14] }],
+  slotSidesDown: [{ at: [0.5, 6.2, 14] }, { at: [0.5, -3.8, 14] }],
 };
 const clip = {
   top: { at: [6, 0, 4] },
   hookUndersides: [{ at: [0.5, 5, 10.2] }, { at: [0.5, -5, 10.2] }],
   upright: { at: [1.2, 0, 4] },
   hookTips: [{ at: [-0.2, 5, 9] }, { at: [-0.2, -5, 9] }],
+  hookSidesDown: [{ at: [0.5, 4, 10.7] }, { at: [0.5, -6, 10.7] }],
+  hookSidesUp: [{ at: [0.5, 6, 10.7] }, { at: [0.5, -4, 10.7] }],
 };
 
 export const INTERLOCK_CONTACTS = [
@@ -175,12 +185,32 @@ export const INTERLOCK_CONTACTS = [
     facesB: [bracket.back],
     normal: [-1, 0, 0],
   },
+  {
+    name: "Hooks on slot sides at −Y",
+    facesA: clip.hookSidesDown,
+    facesB: bracket.slotSidesUp,
+    normal: [0, 1, 0],
+  },
+  {
+    name: "Hooks on slot sides at +Y",
+    facesA: clip.hookSidesUp,
+    facesB: bracket.slotSidesDown,
+    normal: [0, -1, 0],
+  },
 ];
 
 /**
  * Case 3: the clip hangs in the bracket, a −Z force on its plate, the bracket
  * clamped at its base. Held by contact alone across its gaps, the clip turns
  * until its upright bears on the wall's front and its hook tips on the back.
+ *
+ * Limitation of the case: the contact is frictionless, so nothing but the
+ * slots' sides can hold the clip along Y, and they are contacts too. The
+ * load has no Y part, but the contact surfaces of the deformed mesh are
+ * faceted, and their normals push the clip along Y by a small fraction of
+ * the load; without the slots' sides only the stabilising springs would
+ * hold that push, and the solve refuses that. A real clip has friction as
+ * well, which this case does not model.
  */
 export const interlockHanging = {
   step: datasetStep("hook-interlock"),
@@ -188,6 +218,8 @@ export const interlockHanging = {
   discretization: { kind: "solid" },
   mesh: { maxElementSize: 0.4, minElementSize: 0.04, order: 1 },
   material: APP_STEEL,
+  // As the hanger hook's, for the slot floors' edges behind the hook tips.
+  largeDeformation: { increments: 2 },
   supports: [
     {
       name: "Bracket clamped",

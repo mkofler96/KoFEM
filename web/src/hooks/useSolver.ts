@@ -23,7 +23,7 @@ import {
   solverChoice,
 } from "../lib/solve/amg";
 import type { ReactionSummary } from "../lib/solve/reactions";
-import { generalContactSetting, type ContactResult } from "../lib/contact";
+import type { ContactResult } from "../lib/contact";
 import { routeOrRefusal } from "../lib/solve/route";
 import {
   thinWallRemedies,
@@ -90,14 +90,7 @@ export function useSolver() {
     largeDeformation,
     loadIncrements,
   );
-  const generalContact = useModelStore((s) => s.generalContact);
-  const setGeneralContact = useModelStore((s) => s.setGeneralContact);
-  const contactLimit = useModelStore((s) => s.contactLimit);
-  const setContactLimit = useModelStore((s) => s.setContactLimit);
-  const generalContactRun = useMemo(
-    () => generalContactSetting(generalContact, contactLimit),
-    [generalContact, contactLimit],
-  );
+  const generalContactRun = useModelStore((s) => s.generalContact);
   // Surface mesh + CAD face ids drive auto-shell idealisation of thin bodies
   // in the worker's coupled solve.
   const surfaceTriangles = useModelStore((s) => s.surfaceTriangles);
@@ -398,8 +391,7 @@ export function useSolver() {
         surfaceFaceIds,
         largeDeformation,
         loadIncrements,
-        generalContact,
-        contactLimit,
+        generalContact: generalContactRun,
         bcGroups,
         loadGroups,
         planeMesh,
@@ -532,10 +524,6 @@ export function useSolver() {
     setLargeDeformation,
     loadIncrements,
     setLoadIncrements,
-    generalContact,
-    setGeneralContact,
-    contactLimit,
-    setContactLimit,
     solverNote,
     logs,
   };

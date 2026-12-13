@@ -86,9 +86,12 @@ impl FemError {
             | Self::AxisymmetricNotPositive { .. } => Numerical(SingularMatrix),
             Self::NotConverged { .. }
             | Self::GmresNotConverged { .. }
+            | Self::EigenvaluesNotConverged { .. }
             | Self::TangentSolve { .. }
             | Self::AxisymmetricNotConverging { .. } => Numerical(NotConverged),
-            Self::NewtonNotConverged { .. } => Numerical(NewtonNotConverged),
+            Self::NewtonNotConverged { .. } | Self::LineSearchCollapsed { .. } => {
+                Numerical(NewtonNotConverged)
+            }
             Self::TangentNotPositiveDefinite { .. } => Numerical(UnstableTangent),
             Self::InvertedElement { .. } => Numerical(InvertedElement),
             Self::StretchBeyondLaw { .. } => Numerical(MaterialLimit),
@@ -126,6 +129,7 @@ impl FemError {
             | Self::CrossSection { .. }
             | Self::Beam { .. }
             | Self::ContactUnheld { .. }
+            | Self::ContactStabilised { .. }
             | Self::PartialHexTetInterface { .. }
             | Self::AxisymmetricNonPositive { .. }
             | Self::AxisymmetricMeridianOffAxis { .. }

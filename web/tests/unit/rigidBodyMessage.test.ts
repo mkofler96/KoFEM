@@ -136,13 +136,39 @@ describe("contactUnheldMessage", () => {
   test("names the axis the hanger hook would turn about (KOF-593)", () => {
     expect(
       contactUnheldMessage(
-        { nodeId: 2, direction: [1.16e-4, 0.99999999, 0], turns: true },
+        {
+          nodeId: 2,
+          direction: [1.16e-4, 0.99999999, 0],
+          turns: true,
+          stabilised: null,
+        },
         elements,
         bodies,
       ),
     ).toBe(
       "Body 1 is held only by contact, which cannot stop it: its load would " +
         "make it rotate about Y. Add a support or connect it to another body.",
+    );
+  });
+
+  // KOF-597: under large deformation the solve's stabilising springs may
+  // carry a small share of a body's load; above it the body is refused.
+  test("names the share the stabilising springs would carry and the limit", () => {
+    expect(
+      contactUnheldMessage(
+        {
+          nodeId: 2,
+          direction: [0, 1, 0],
+          turns: false,
+          stabilised: { share: 3e-3, limit: 1e-3 },
+        },
+        elements,
+        bodies,
+      ),
+    ).toBe(
+      "Contact barely holds body 1: its load would make it move along Y, " +
+        "and the stabilising springs would carry 0.3 % of it (limit 0.1 %). " +
+        "Add a support or connect it to another body.",
     );
   });
 });

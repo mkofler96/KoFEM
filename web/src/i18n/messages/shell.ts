@@ -380,6 +380,14 @@ export const shellMessages = defineMessages({
     es: "Acoplamiento",
     pt: "Acoplamento",
   },
+  kindGeneralContact: {
+    en: "Contact between all bodies",
+    de: "Kontakt zwischen allen Körpern",
+    fr: "Contact entre tous les corps",
+    it: "Contatto tra tutti i corpi",
+    es: "Contacto entre todos los cuerpos",
+    pt: "Contato entre todos os corpos",
+  },
   kindTemperature: {
     en: "Temperature change",
     de: "Temperaturänderung",
@@ -499,6 +507,14 @@ export const shellMessages = defineMessages({
     it: "Nuovo accoppiamento",
     es: "Nuevo acoplamiento",
     pt: "Novo acoplamento",
+  },
+  newGeneralContact: {
+    en: "New contact between all bodies",
+    de: "Neuer Kontakt zwischen allen Körpern",
+    fr: "Nouveau contact entre tous les corps",
+    it: "Nuovo contatto tra tutti i corpi",
+    es: "Nuevo contacto entre todos los cuerpos",
+    pt: "Novo contato entre todos os corpos",
   },
   newTemperature: {
     en: "New temperature change",

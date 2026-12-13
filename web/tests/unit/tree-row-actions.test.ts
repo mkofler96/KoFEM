@@ -27,6 +27,7 @@ describe("ROW_ACTIONS", () => {
     load: { eye: true, cross: true },
     tie: { eye: true, cross: true },
     contact: { eye: true, cross: true },
+    generalContact: { eye: false, cross: true },
     coupling: { eye: true, cross: true },
     temperature: { eye: false, cross: true },
     interface: { eye: false, cross: true },

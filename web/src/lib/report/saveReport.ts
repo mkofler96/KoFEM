@@ -179,6 +179,7 @@ export async function saveReport(): Promise<void> {
     loadGroups: state.loadGroups,
     tieGroups: state.tieGroups,
     contactGroups: state.contactGroups,
+    generalContact: state.generalContact,
     temperature: state.temperature,
     meshSizes: state.meshSizes,
     result,

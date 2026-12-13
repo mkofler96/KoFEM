@@ -20,7 +20,7 @@ test("a key the pipeline does not build is refused", () => {
   ).toThrow('recipe "hanger": unknown key contact');
 });
 
-test("a contact takes nothing but its name and faces", () => {
+test("a contact takes nothing but its name, faces and sliding", () => {
   const [first, ...others] = hangerHanging.contacts;
   expect(() =>
     validateRecipe("hanger", {
@@ -28,6 +28,6 @@ test("a contact takes nothing but its name and faces", () => {
       contacts: [{ ...first, friction: 0.2 }, ...others],
     }),
   ).toThrow(
-    'recipe "hanger".contacts[0]: a contact has nothing to set but its name and faces, got friction',
+    'recipe "hanger".contacts[0]: a contact has nothing to set but its name, faces and sliding, got friction',
   );
 });

@@ -9,6 +9,18 @@
 //! out-of-balance force is measured without the reactions of the supports
 //! and of the solver's own constraints ([`TangentSolver::settle`]); an
 //! increment has converged only once those constraints are settled too.
+//! A solver with constraints a correction can carry the model past has each
+//! correction applied in the fraction a backtracking line search on the
+//! length of what its solve balances accepts ([`NewtonRun::search_step`]):
+//! all of it where the model is near-linear over the step, less where it is
+//! not, measured against an average of the lengths since the solver's
+//! constraint set last changed, so that one step may raise it while far
+//! below where that average started.
+//! Any other solver's corrections are applied in full
+//! ([`TangentSolver::imbalance`]). Along a motion the out-of-balance force
+//! does not change with, which no correction lowers, the solver can ask for
+//! that motion instead, taken whole as an iteration of its own
+//! ([`TangentSolver::travel`]).
 //!
 //! A problem whose tangent varies with the displacement can lose stability
 //! ([`NonlinearProblem::tangent_varies`]). Its converged increments are
@@ -30,6 +42,54 @@ use crate::error::FemError;
 use crate::mesh::TetMesh;
 use crate::sparse::CsrMatrix;
 use crate::static_solve::static_constraints;
+
+/// The share of the decrease of |Φ|² its slope at the start predicts that
+/// a step must achieve to be accepted ([`NewtonRun::search_step`]): 10⁻⁴,
+/// the value Armijo's rule is commonly used with, which asks no more than
+/// that |Φ| falls. Newton's full step passes wherever it converges fast,
+/// |Φ| then being of the order of |Φ| squared after it.
+const SUFFICIENT_DECREASE: f64 = 1e-4;
+
+/// The most second-order corrections tried on one correction
+/// ([`NewtonRun::apply_second_order`]): 4, `max_soc` of IPOPT (see
+/// [`NewtonRun::start_second_order`]).
+const SECOND_ORDER_ROUNDS: u32 = 4;
+
+/// A further second-order correction is tried only where the last one
+/// lowered |Φ| to this share of what it was or less: 0.99, IPOPT's
+/// `kappa_soc`, there on the constraint violation (see
+/// [`NewtonRun::start_second_order`]).
+const SECOND_ORDER_DECREASE: f64 = 0.99;
+
+/// The weight η of the earlier merits in the reference a step is measured
+/// against ([`Merits`]): 0.85, the value of Zhang and Hager's experiments.
+/// η = 0 would be the monotone rule, η = 1 the mean of every merit so far.
+const NONMONOTONE_WEIGHT: f64 = 0.85;
+
+/// The merits |Φ|² a correction's steps are measured with: `start`, where
+/// it starts, which sets the slope, and `reference`, what a step must lower
+/// enough, the Zhang–Hager average of the merits since the increment
+/// started or the solver's set last changed, never below `start` (see
+/// [`NewtonRun::search_step`]).
+#[derive(Debug, Clone, Copy)]
+struct Merits {
+    start: f64,
+    reference: f64,
+}
+
+/// The running reference of the nonmonotone line search over one increment,
+/// started again where the solver's set changes, since |Φ| is then another
+/// function (H. Zhang, W. W. Hager, "A nonmonotone line search technique and its
+/// application to unconstrained optimization", SIAM J. Optim. 14 (2004)
+/// 1043–1056, author's copy
+/// <https://people.clas.ufl.edu/hager/files/nonmonotone.pdf>): C₀ = f₀,
+/// Q₀ = 1, then Qₖ = η·Qₖ₋₁ + 1 and Cₖ = (η·Qₖ₋₁·Cₖ₋₁ + fₖ)/Qₖ, fₖ the
+/// merit each correction starts from.
+#[derive(Debug, Clone, Copy)]
+struct Average {
+    value: f64,
+    weight: f64,
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct NewtonSettings {
@@ -130,12 +190,50 @@ enum Phase {
     Solving {
         cg_iterations: usize,
     },
+    /// The solver is solving for a second-order correction of this
+    /// iteration's correction ([`NewtonRun::start_second_order`]).
+    Correcting {
+        cg_iterations: usize,
+    },
     /// The solver holds a copy of the converged tangent and checks its
     /// stability.
     Checking {
         cg_iterations: usize,
     },
     Done,
+}
+
+/// A correction whose full step the line search rejected, while
+/// second-order corrections are tried on it
+/// ([`NewtonRun::start_second_order`]).
+struct SecondOrder {
+    /// The iterate the correction starts from.
+    base: Vec<f64>,
+    correction: Vec<f64>,
+    /// The correction plus the second-order corrections so far.
+    combined: Vec<f64>,
+    /// |Φ|² at the correction's full step.
+    full: f64,
+    /// |Φ|² where the second-order correction being solved was measured.
+    last: f64,
+    /// Second-order corrections solved so far.
+    rounds: u32,
+    /// What the correction's steps are measured with.
+    merits: Merits,
+}
+
+/// A trial point of the line search, measured by its |Φ|², or refused by
+/// the material law.
+enum Trial {
+    Measured(f64),
+    Refused(FemError),
+}
+
+/// Whether a step `step` along a correction the solver applied `applied`
+/// of, which led to |Φ|² `value`, lowered the `merits` enough (Armijo's
+/// rule against the nonmonotone reference, [`NewtonRun::search_step`]).
+fn sufficient(merits: Merits, (applied, step): (f64, f64), value: f64) -> bool {
+    value <= merits.reference - 2.0 * SUFFICIENT_DECREASE * applied * step * merits.start
 }
 
 /// A Newton solve in progress (see the module documentation).
@@ -159,6 +257,17 @@ pub struct NewtonRun<P, S> {
     /// The out-of-balance force less every constraint reaction, at the
     /// current iterate.
     free_residual: Vec<f64>,
+    /// |Φ|² at the current iterate, with the set the solver's last settle
+    /// left ([`Self::search_step`]); `None` for a solver whose corrections
+    /// are taken in full ([`TangentSolver::imbalance`]).
+    imbalance: Option<f64>,
+    /// The supports' share of `imbalance` ([`Self::supports_imbalance`]).
+    supports_share: f64,
+    /// The correction second-order corrections are being tried on.
+    second_order: Option<SecondOrder>,
+    /// The line search's reference over the current increment; `None`
+    /// before its first correction and after the solver's set changed.
+    average: Option<Average>,
     /// Whether the solver's constraints are unsettled at the current iterate.
     constraints_pending: bool,
     /// ‖(K·λ·`u_s`)`_free`‖ of the current increment (see
@@ -170,6 +279,9 @@ pub struct NewtonRun<P, S> {
     /// Whether the current increment, converged, has passed its stability
     /// check.
     checked: bool,
+    /// The last increment whose support values a correction moved the
+    /// supports all the way to (zero before any).
+    supports_reached: u32,
     /// `None` while the solver holds it.
     tangent: Option<CsrMatrix>,
     increment: u32,
@@ -286,10 +398,15 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             displacements: origin.displacements.to_vec(),
             internal_force: Vec::new(),
             free_residual: Vec::new(),
+            imbalance: None,
+            supports_share: 0.0,
+            second_order: None,
+            average: None,
             constraints_pending: false,
             prescribed_load: 0.0,
             constraint_load: 0.0,
             checked: false,
+            supports_reached: 0,
             tangent: Some(tangent),
             increment: 1,
             iteration: 0,
@@ -343,16 +460,9 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                         self.begin_increment()?;
                         continue;
                     }
-                    if self.iteration == self.settings.max_iterations {
-                        return Err(FemError::NewtonNotConverged {
-                            increment: self.increment,
-                            increments: self.settings.increments,
-                            iterations: self.iteration,
-                            relative_residual: self.relative_residual,
-                            target: self.settings.tolerance,
-                        });
+                    if self.begin_iteration()? {
+                        return Ok(self.iterated());
                     }
-                    self.start_correction()?;
                 }
                 Phase::Checking { cg_iterations } => {
                     let progress = self
@@ -391,12 +501,28 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                             cg_iterations,
                         });
                     }
-                    self.apply_correction()?;
-                    return Ok(NewtonStatus::Iterated {
-                        increment: self.increment,
-                        iteration: self.iteration,
-                        relative_residual: self.relative_residual,
-                    });
+                    if self.apply_correction()? {
+                        return Ok(self.iterated());
+                    }
+                }
+                Phase::Correcting { cg_iterations } => {
+                    let progress = self
+                        .solver
+                        .advance(cg_budget)
+                        .map_err(|error| self.tangent_failure(error))?;
+                    let cg_iterations = cg_iterations + progress.iterations;
+                    self.report.cg_iterations += progress.iterations;
+                    if !progress.ready {
+                        self.phase = Phase::Correcting { cg_iterations };
+                        return Ok(NewtonStatus::Solving {
+                            increment: self.increment,
+                            iteration: self.iteration + 1,
+                            cg_iterations,
+                        });
+                    }
+                    if self.apply_second_order()? {
+                        return Ok(self.iterated());
+                    }
                 }
             }
         }
@@ -470,6 +596,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         self.prescribed_load = self.measure_prescribed_load()?;
         self.constraint_load = 0.0;
         self.checked = false;
+        self.average = None;
         self.settle()
     }
 
@@ -504,8 +631,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
     /// constraints are settled and the out-of-balance force is
     /// within tolerance.
     fn increment_converged(&self) -> bool {
-        let supports_pending = self.iteration == 0 && self.supports_move;
-        !supports_pending
+        (!self.supports_move || self.supports_reached == self.increment)
             && !self.constraints_pending
             && self.relative_residual <= self.settings.tolerance
     }
@@ -522,8 +648,21 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             })?;
         let settled = self
             .solver
-            .settle(&self.displacements, residual, tangent, &self.supports)
+            .settle(
+                &self.displacements,
+                residual.clone(),
+                tangent,
+                &self.supports,
+            )
             .map_err(|error| self.tangent_failure(error))?;
+        // With the set the settle leaves, which the next correction is
+        // solved with.
+        self.supports_share = self.supports_imbalance(tangent);
+        self.imbalance = self
+            .solver
+            .imbalance(&self.displacements, &residual, tangent, &self.supports)
+            .map_err(|error| self.tangent_failure(error))?
+            .map(|imbalance| imbalance + self.supports_share);
         if settled.residual.len() != self.displacements.len() {
             return Err(FemError::DisplacementLength {
                 len: settled.residual.len(),
@@ -532,6 +671,11 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         }
         self.free_residual = settled.residual;
         self.constraints_pending = settled.pending;
+        if settled.changed {
+            // The earlier merits measure another set's |Φ|: the reference
+            // starts again from the next correction's.
+            self.average = None;
+        }
         self.constraint_load = self.constraint_load.max(settled.load);
         self.relative_residual = self.measure_residual();
         Ok(())
@@ -559,6 +703,21 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             values.map(|value| value * value).sum::<f64>().sqrt()
         };
         let residual = norm(&mut self.free_residual.iter().copied());
+        let scale = self.residual_scale();
+        if scale == 0.0 {
+            // No load, no internal force: the residual is zero as well.
+            0.0
+        } else {
+            residual / scale
+        }
+    }
+
+    /// What the out-of-balance force is measured against
+    /// ([`NewtonSettings::tolerance`]).
+    fn residual_scale(&self) -> f64 {
+        let norm = |values: &mut dyn Iterator<Item = f64>| {
+            values.map(|value| value * value).sum::<f64>().sqrt()
+        };
         let free_load = norm(
             &mut self
                 .forces
@@ -569,16 +728,61 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                 .map(|(_, (&force, &from))| self.ramped(from, force)),
         );
         let internal = norm(&mut self.internal_force.iter().copied());
-        let scale = free_load
+        free_load
             .max(self.prescribed_load)
             .max(self.constraint_load)
-            .max(internal);
-        if scale == 0.0 {
-            // No load, no internal force: the residual is zero as well.
-            0.0
-        } else {
-            residual / scale
+            .max(internal)
+    }
+
+    /// Start the next iteration of an unconverged increment: the solver's
+    /// travel ([`TangentSolver::travel`]), taken whole, or a correction.
+    /// Returns whether the iteration is done, as a travel's is.
+    ///
+    /// # Errors
+    /// The solver's verdict, or [`FemError::NewtonNotConverged`], once the
+    /// increment's iterations are spent.
+    fn begin_iteration(&mut self) -> Result<bool, FemError> {
+        if self.iteration == self.settings.max_iterations {
+            if let Some(reason) = self.solver.unconverged() {
+                return Err(reason);
+            }
+            return Err(FemError::NewtonNotConverged {
+                increment: self.increment,
+                increments: self.settings.increments,
+                iterations: self.iteration,
+                relative_residual: self.relative_residual,
+                target: self.settings.tolerance,
+            });
         }
+        let floor = self.settings.tolerance * self.residual_scale();
+        if let Some(motion) = self.solver.travel(floor) {
+            self.take_travel(&motion)?;
+            return Ok(true);
+        }
+        self.start_correction()?;
+        Ok(false)
+    }
+
+    /// Move by the solver's `motion` ([`TangentSolver::travel`]) as an
+    /// iteration, retracted as a correction is ([`TangentSolver::retract`]):
+    /// the supports stay where they are, and the next correction moves
+    /// them on.
+    fn take_travel(&mut self, motion: &[f64]) -> Result<(), FemError> {
+        if motion.len() != self.displacements.len() {
+            return Err(FemError::DisplacementLength {
+                len: motion.len(),
+                count: self.displacements.len(),
+            });
+        }
+        if let Some(moved) = self.solver.retract(&self.displacements, motion, 1.0) {
+            self.displacements = moved;
+        } else {
+            for (value, delta) in self.displacements.iter_mut().zip(motion) {
+                *value += delta;
+            }
+        }
+        self.evaluate()?;
+        self.finish_iteration(0.0)
     }
 
     fn start_correction(&mut self) -> Result<(), FemError> {
@@ -617,7 +821,23 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
         Ok(())
     }
 
-    fn apply_correction(&mut self) -> Result<(), FemError> {
+    /// Take the finished correction: in full for a solver without a line
+    /// search ([`TangentSolver::imbalance`]); else the full step where it
+    /// lowers |Φ|² enough, the full step with second-order corrections
+    /// ([`Self::start_second_order`]), or the fraction the line search
+    /// accepts ([`Self::search_step`]). A correction the solver keeps none
+    /// of, where an open node it would carry through the other surface
+    /// already touches it, only changes the constraints: the iterate stays,
+    /// as a primal active-set method stays on a step of length zero and
+    /// adds the constraint that blocks it (J. Nocedal, S. J. Wright,
+    /// "Numerical Optimization", 2nd ed., Springer 2006, §16.5, not openly
+    /// available; written out openly at
+    /// <https://en.wikipedia.org/wiki/Active-set_method>), and the next
+    /// correction is solved with the changed set. Such a step has nothing
+    /// for the line search to measure but round-off. Returns whether the
+    /// iteration is done; not while a second-order correction is being
+    /// solved for.
+    fn apply_correction(&mut self) -> Result<bool, FemError> {
         let (correction, tangent) = self
             .solver
             .finish()
@@ -628,26 +848,370 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                 count: self.displacements.len(),
             });
         }
-        for (value, delta) in self.displacements.iter_mut().zip(&correction) {
-            *value += delta;
-        }
-        // Exactly the increment's values, free of the rounding in u + Δu.
-        let targets: Vec<(usize, f64)> = self
-            .supports
-            .prescribed()
-            .map(|(dof, value)| (dof, self.ramped(self.origin[dof], value)))
-            .collect();
-        for (dof, value) in targets {
-            self.displacements[dof] = value;
-        }
+        let applied = self.solver.applied_fraction();
         self.tangent = Some(tangent);
+        if applied == 0.0 {
+            self.finish_iteration(0.0)?;
+            return Ok(true);
+        }
+        let base = self.displacements.clone();
+        let Some(settled) = self.imbalance else {
+            self.move_along(&base, &correction, (applied, 1.0))?;
+            self.finish_iteration(applied)?;
+            return Ok(true);
+        };
+        let start = self
+            .solver
+            .solved_imbalance()
+            .map_or(settled, |solved| solved + self.supports_share);
+        let merits = self.merits(start);
+        let full = self.trial(&base, &correction, (applied, 1.0))?;
+        if let Trial::Measured(value) = full {
+            if sufficient(merits, (applied, 1.0), value) {
+                self.finish_iteration(applied)?;
+                return Ok(true);
+            }
+            if applied >= 1.0 && self.start_second_order()? {
+                self.second_order = Some(SecondOrder {
+                    combined: correction.clone(),
+                    base,
+                    correction,
+                    merits,
+                    full: value,
+                    last: value,
+                    rounds: 0,
+                });
+                self.phase = Phase::Correcting { cg_iterations: 0 };
+                return Ok(false);
+            }
+        }
+        let step = self.search_step(&base, &correction, (applied, merits), full)?;
+        self.finish_iteration(applied * step)?;
+        Ok(true)
+    }
+
+    /// Start solving for a second-order correction at the trial point the
+    /// full correction leads to, the system the correction was solved with
+    /// held as it was ([`TangentSolver::start_second_order`]); returns
+    /// whether the solver started one.
+    ///
+    /// The correction follows each constraint, a contact gap among them,
+    /// only to first order, and the stiff rows that hold them can make
+    /// that second-order error outweigh what the full step gains, which the
+    /// line search would then cut back where Newton converges: the Maratos
+    /// effect. Solving again for the Φ the full step leaves (a simplified
+    /// Newton step from the trial point) takes that error out; the sum of
+    /// the corrections is measured against the start as the full step was.
+    /// That is the second-order correction of IPOPT's filter line search
+    /// (A. Wächter, L. T. Biegler, "On the implementation of an
+    /// interior-point filter line-search algorithm for large-scale
+    /// nonlinear programming", Math. Program. 106 (2006) 25–57, §2.4, whose
+    /// open preprint host could not be reached; the open implementation is
+    /// `FilterLSAcceptor::TrySecondOrderCorrection` in
+    /// <https://github.com/coin-or/Ipopt/blob/stable/3.14/src/Algorithm/IpFilterLSAcceptor.cpp>),
+    /// with its defaults [`SECOND_ORDER_ROUNDS`] and
+    /// [`SECOND_ORDER_DECREASE`], here on all of Φ. It is tried on a
+    /// correction the solver applied in full only: a shortened one stopped
+    /// where a node met the other surface, short of what the second-order
+    /// error is measured against.
+    fn start_second_order(&mut self) -> Result<bool, FemError> {
+        let residual = self.out_of_balance();
+        let tangent = self
+            .tangent
+            .as_ref()
+            .ok_or_else(|| FemError::NonlinearInput {
+                reason: String::from("the tangent is held by an unfinished solve"),
+            })?;
+        self.solver
+            .start_second_order(&self.displacements, &residual, tangent, &self.supports)
+            .map_err(|error| self.tangent_failure(error))
+    }
+
+    /// Add the finished second-order correction and measure where the sum
+    /// leads: accepted as the full step would have been, or another round
+    /// while each lowers |Φ| enough, or else the line search on the
+    /// correction itself. Returns whether the iteration is done.
+    fn apply_second_order(&mut self) -> Result<bool, FemError> {
+        let delta = self
+            .solver
+            .finish_second_order()
+            .map_err(|error| self.tangent_failure(error))?;
+        let mut tried = self
+            .second_order
+            .take()
+            .ok_or_else(|| FemError::NonlinearInput {
+                reason: String::from("a second-order correction without its correction"),
+            })?;
+        let Some(delta) = delta else {
+            return self.search_after_second_order(&tried);
+        };
+        if delta.len() != tried.combined.len() {
+            return Err(FemError::DisplacementLength {
+                len: delta.len(),
+                count: tried.combined.len(),
+            });
+        }
+        for (sum, value) in tried.combined.iter_mut().zip(&delta) {
+            *sum += value;
+        }
+        if let Trial::Measured(value) = self.trial(&tried.base, &tried.combined, (1.0, 1.0))? {
+            if sufficient(tried.merits, (1.0, 1.0), value) {
+                self.finish_iteration(1.0)?;
+                return Ok(true);
+            }
+            tried.rounds += 1;
+            if tried.rounds < SECOND_ORDER_ROUNDS
+                && value.sqrt() <= SECOND_ORDER_DECREASE * tried.last.sqrt()
+                && self.start_second_order()?
+            {
+                tried.last = value;
+                self.second_order = Some(tried);
+                self.phase = Phase::Correcting { cg_iterations: 0 };
+                return Ok(false);
+            }
+        }
+        self.search_after_second_order(&tried)
+    }
+
+    /// The line search on the correction a second-order correction set out
+    /// from, where that did not lead to an accepted point.
+    fn search_after_second_order(&mut self, tried: &SecondOrder) -> Result<bool, FemError> {
+        let step = self.search_step(
+            &tried.base,
+            &tried.correction,
+            (1.0, tried.merits),
+            Trial::Measured(tried.full),
+        )?;
+        self.finish_iteration(step)?;
+        Ok(true)
+    }
+
+    /// End the iteration at the point the last trial left, the correction
+    /// applied by `fraction` of the motion it asked of the supports.
+    fn finish_iteration(&mut self, fraction: f64) -> Result<(), FemError> {
+        if fraction >= 1.0 {
+            self.supports_reached = self.increment;
+        }
         self.iteration += 1;
-        self.evaluate()?;
         self.settle()?;
         self.report.iterations = self.iteration;
         self.report.residuals.push(self.relative_residual);
         self.phase = Phase::Evaluated;
         Ok(())
+    }
+
+    fn iterated(&self) -> NewtonStatus {
+        NewtonStatus::Iterated {
+            increment: self.increment,
+            iteration: self.iteration,
+            relative_residual: self.relative_residual,
+        }
+    }
+
+    /// Move to `base` plus `step` of `correction` ([`Self::move_along`])
+    /// and measure |Φ|² there; a point the material law does not describe
+    /// is refused.
+    fn trial(
+        &mut self,
+        base: &[f64],
+        correction: &[f64],
+        (applied, step): (f64, f64),
+    ) -> Result<Trial, FemError> {
+        match self.move_along(base, correction, (applied, step)) {
+            Ok(()) => Ok(Trial::Measured(self.trial_imbalance()?)),
+            Err(refusal @ FemError::StretchBeyondLaw { .. }) => Ok(Trial::Refused(refusal)),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Move to `base` plus `step` times the correction `correction`, and
+    /// evaluate the internal force and tangent there.
+    ///
+    /// The supports move by the fraction of the motion asked of them that
+    /// the solver applied, times `step`: all of it lands exactly on the
+    /// increment's values, free of the rounding in u + Δu; less — a contact
+    /// solve shortens a correction at the first node it would carry through
+    /// the other surface, and the line search may cut it back further —
+    /// keeps them with the rest of the model, and the next correction moves
+    /// them on.
+    fn move_along(
+        &mut self,
+        base: &[f64],
+        correction: &[f64],
+        (applied, step): (f64, f64),
+    ) -> Result<(), FemError> {
+        let fraction = applied * step;
+        if let Some(moved) = self.solver.retract(base, correction, step) {
+            self.displacements = moved;
+        } else {
+            for ((value, from), delta) in self.displacements.iter_mut().zip(base).zip(correction) {
+                *value = from + step * delta;
+            }
+        }
+        let supported: Vec<(usize, f64)> = self
+            .supports
+            .prescribed()
+            .map(|(dof, value)| {
+                let target = self.ramped(self.origin[dof], value);
+                let moved = if fraction < 1.0 {
+                    base[dof] + fraction * (target - base[dof])
+                } else {
+                    target
+                };
+                (dof, moved)
+            })
+            .collect();
+        for (dof, moved) in supported {
+            self.displacements[dof] = moved;
+        }
+        self.evaluate()
+    }
+
+    /// Take |Φ|² `start` of the next correction into the increment's
+    /// running reference ([`Average`]) and return what its steps are
+    /// measured with. The reference never asks more than the monotone rule:
+    /// each correction's merit is measured under the set it is solved with,
+    /// which can put it above the average of the earlier ones.
+    fn merits(&mut self, start: f64) -> Merits {
+        let average = match self.average {
+            None => Average {
+                value: start,
+                weight: 1.0,
+            },
+            Some(Average { value, weight }) => {
+                let carried = NONMONOTONE_WEIGHT * weight;
+                Average {
+                    value: (carried * value + start) / (carried + 1.0),
+                    weight: carried + 1.0,
+                }
+            }
+        };
+        self.average = Some(average);
+        Merits {
+            start,
+            reference: average.value.max(start),
+        }
+    }
+
+    /// Apply the fraction of `correction` the line search accepts, the
+    /// solver having applied `applied` of its own correction, and return
+    /// that fraction, evaluated at the point it leads to. Only for a solver
+    /// whose constraints a correction can carry the model past
+    /// ([`TangentSolver::imbalance`]).
+    ///
+    /// The line search measures a point by |Φ|² (the solver's
+    /// [`TangentSolver::imbalance`], its constraints held as they were
+    /// solved with, and the supports' motion still to make,
+    /// [`Self::supports_imbalance`]), `start` where the correction starts,
+    /// which the correction lowers at the rate −2·`applied`·|Φ|² from there:
+    /// the tangent is −∂Φ/∂u, whether or not it is symmetric, so the
+    /// correction descends where an energy may not. A step α is accepted
+    /// once |Φ(α)|² ≤ C − 2·[`SUFFICIENT_DECREASE`]·`applied`·α·|Φ(0)|²,
+    /// Armijo's rule (L. Armijo, "Minimization of functions having Lipschitz
+    /// continuous first partial derivatives", Pacific J. Math. 16 (1966) 1–3,
+    /// <https://msp.org/pjm/1966/16-1/p01.xhtml>; as written out at
+    /// <https://en.wikipedia.org/wiki/Backtracking_line_search>) on ½|Φ|²,
+    /// with C the nonmonotone reference of `merits` ([`Merits`], [`Average`])
+    /// in place of |Φ(0)|². Newton's full step passes where the model is
+    /// near-linear over it, and is cut back where it is not: one that
+    /// carries a loose body past where its contact holds it, or closes a gap
+    /// only to first order. The mortar integrals are only piecewise smooth:
+    /// where a node slides across an edge of the other surface's
+    /// segmentation, Φ has a kink, and a step across it can raise |Φ| for
+    /// one iteration before the next step, on the far side, removes it.
+    /// Measured against |Φ(0)|² alone, such a step would be cut back to the
+    /// kink at every iteration, each closer, and never cross; against the
+    /// average of the increment's merits it is taken while |Φ| stays far
+    /// below where the increment stood.
+    ///
+    /// The search only cuts back: a correction is Newton's step or one a
+    /// contact solve shortened, and neither may be lengthened. The next
+    /// trial is the least value of the parabola through |Φ(0)|², its slope
+    /// and the last trial, kept within a tenth and a half of that trial; a
+    /// half after a trial point the material law does not describe.
+    ///
+    /// # Errors
+    /// [`FemError::LineSearchCollapsed`] where the step shrinks to rounding
+    /// without being accepted, or the material law's own refusal where the
+    /// last trial was refused; the problem's and the solver's other errors.
+    fn search_step(
+        &mut self,
+        base: &[f64],
+        correction: &[f64],
+        (applied, merits): (f64, Merits),
+        first: Trial,
+    ) -> Result<f64, FemError> {
+        let start = merits.start;
+        let slope = -2.0 * applied * start;
+        let mut step = 1.0_f64;
+        let mut trial = first;
+        loop {
+            if let Trial::Measured(value) = trial {
+                if sufficient(merits, (applied, step), value) {
+                    return Ok(step);
+                }
+            }
+            if step <= f64::EPSILON {
+                return Err(match trial {
+                    Trial::Refused(refusal) => refusal,
+                    Trial::Measured(_) => FemError::LineSearchCollapsed {
+                        increment: self.increment,
+                        iteration: self.iteration + 1,
+                    },
+                });
+            }
+            step = match trial {
+                Trial::Measured(value) => {
+                    let curvature = (value - start - slope * step) / (step * step);
+                    (-slope / (2.0 * curvature)).clamp(0.1 * step, 0.5 * step)
+                }
+                Trial::Refused(_) => 0.5 * step,
+            };
+            trial = self.trial(base, correction, (applied, step))?;
+        }
+    }
+
+    /// [`TangentSolver::imbalance`] at a trial point of the line search.
+    ///
+    /// # Errors
+    /// [`FemError::NonlinearInput`] where the solver, which measured the
+    /// start of the correction, has no measure at the trial point.
+    fn trial_imbalance(&self) -> Result<f64, FemError> {
+        let tangent = self
+            .tangent
+            .as_ref()
+            .ok_or_else(|| FemError::NonlinearInput {
+                reason: String::from("the tangent is held by an unfinished solve"),
+            })?;
+        Ok(self
+            .solver
+            .imbalance(
+                &self.displacements,
+                &self.out_of_balance(),
+                tangent,
+                &self.supports,
+            )
+            .map_err(|error| self.tangent_failure(error))?
+            .ok_or_else(|| FemError::NonlinearInput {
+                reason: String::from(
+                    "the solver measured the start of the correction but not its trial point",
+                ),
+            })?
+            + self.supports_imbalance(tangent))
+    }
+
+    /// The supports' share of |Φ|²: the motion still asked of each
+    /// supported DOF, times its diagonal stiffness in `tangent` to make it a
+    /// force. The correction meets it exactly, so it falls with the step
+    /// as the rest of Φ does.
+    fn supports_imbalance(&self, tangent: &CsrMatrix) -> f64 {
+        self.supports
+            .prescribed()
+            .map(|(dof, value)| {
+                let remaining = self.ramped(self.origin[dof], value) - self.displacements[dof];
+                (tangent.diagonal(dof).abs() * remaining).powi(2)
+            })
+            .sum()
     }
 
     /// The internal force and tangent at the current displacement.
@@ -689,7 +1253,9 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
     fn tangent_failure(&self, error: FemError) -> FemError {
         if matches!(
             error,
-            FemError::ContactUnheld { .. } | FemError::ContactPenetration { .. }
+            FemError::ContactUnheld { .. }
+                | FemError::ContactStabilised { .. }
+                | FemError::ContactPenetration { .. }
         ) {
             return error;
         }

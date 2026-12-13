@@ -947,6 +947,17 @@ label.sectionHeadAction {
   font-family: "IBM Plex Mono", ui-monospace, monospace;
 }
 
+/* The finite-sliding row inside a contact's card, aligned with the card's
+   other rows rather than with the panel's form fields. */
+.contactSliding {
+  padding: 4px 8px 4px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.contactSliding > * {
+  margin: 0;
+}
+
 .tieSideRow {
   display: flex;
   align-items: center;

@@ -101,8 +101,9 @@ const properties = [
   { id: 2, materialId: 1 },
 ];
 
-// The facing surfaces as one contact, or as two split at y = SIDE / 2.
-const facing = (nodes, split) => {
+// The facing surfaces as one contact, or as two split at y = SIDE / 2; each
+// slides finitely where `finite` names its index.
+const facing = (nodes, split, finite = []) => {
   const sides = (keep) => [
     { nodeIds: onPlane(nodes.filter(keep), LENGTH) },
     { nodeIds: onPlane(nodes.filter(keep), LENGTH + GAP) },
@@ -111,6 +112,7 @@ const facing = (nodes, split) => {
     name,
     facesA: [facesA],
     facesB: [facesB],
+    finiteSliding: finite.includes(name === "Contact1" ? 0 : 1),
   });
   return split
     ? [
@@ -132,8 +134,16 @@ const facing = (nodes, split) => {
 };
 
 // `split`: the facing surfaces as two contacts meeting at y = SIDE / 2;
-// "half": only the half y ≤ SIDE / 2 picked. `order` is the element order.
-async function solve(elementType, push, method, split = false, order = 1) {
+// "half": only the half y ≤ SIDE / 2 picked. `order` is the element order;
+// the contacts `finite` indexes slide finitely.
+async function solve(
+  elementType,
+  push,
+  method,
+  split = false,
+  order = 1,
+  finite = [],
+) {
   const { nodes, elements } = gappedBoxes(elementType, split ? 4 : 3);
   const constraints = [];
   for (const node of nodes) {
@@ -144,7 +154,9 @@ async function solve(elementType, push, method, split = false, order = 1) {
   for (const nodeId of onPlane(nodes, 2 * LENGTH + GAP))
     constraints.push({ nodeId, dof: 0, prescribedValue: -push });
   const contacts =
-    split === "half" ? facing(nodes, true).slice(0, 1) : facing(nodes, split);
+    split === "half"
+      ? facing(nodes, true, finite).slice(0, 1)
+      : facing(nodes, split, finite);
   const logs = [];
   const vid = buildVertexIndexer(nodes);
   const result = await solveSolidInRust(
@@ -314,6 +326,7 @@ function solveResting(elementType, [fx, fy], method, endLoads) {
           name: "Contact1",
           facesA: [{ nodeIds: onPlane(nodes, LENGTH) }],
           facesB: [{ nodeIds: onPlane(nodes, LENGTH + GAP) }],
+          finiteSliding: false,
         },
       ],
     },
@@ -399,6 +412,31 @@ test("two contacts meeting at an edge act as one", async () => {
     expect(
       Math.abs(pressure - expected / area) / (expected / area),
     ).toBeLessThan(1e-5);
+});
+
+// Each contact slides as it is set (KOF-613): with the second one paired
+// anew on the displaced surfaces, the flat faces still meet as one, so the
+// boxes are the same two bars in series, and the log names the one contact
+// that slid finitely.
+test("two contacts meeting at an edge, one sliding finitely, act as one", async () => {
+  const push = 2 * GAP;
+  const { result, logs } = await solve("CHEXA", push, "amg", true, 1, [1]);
+  const { contact } = result;
+  const area = SIDE * SIDE;
+  const expected = (YOUNG * area * (push - GAP)) / (2 * LENGTH);
+  expect(contact.closed.every((closed) => closed === 1)).toBe(true);
+  expect(Math.abs(contact.force - expected) / expected).toBeLessThan(1e-5);
+  for (const pressure of contact.pressure)
+    expect(
+      Math.abs(pressure - expected / area) / (expected / area),
+    ).toBeLessThan(1e-5);
+  expect(
+    logs.some((line) =>
+      line.includes(
+        "2 contact pair(s), each touching node found by the active set, 1 paired anew on the displaced surfaces (finite sliding)",
+      ),
+    ),
+  ).toBe(true);
 });
 
 // The nodes on the line the two contacts share hold one condition, of one

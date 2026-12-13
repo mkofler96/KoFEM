@@ -182,7 +182,11 @@ export function buildAnalysisSetup(build, title) {
     viewRepr: "surface",
     resultType: "Displacement (magnitude)",
     elementTypes: build.elements.map((e) => e.type),
-    materials: build.materials,
+    // A material's law only when it is not linear elastic, as the app writes
+    // it (lib/analysisFile.ts fileMaterial).
+    materials: build.materials.map(({ law, ...material }) =>
+      law === "linearElastic" ? material : { ...material, law },
+    ),
     properties: build.properties,
     bcGroups: build.bcGroups,
     loadGroups: build.loadGroups,
@@ -197,9 +201,17 @@ export function buildAnalysisSetup(build, title) {
     // (serializeAnalysis).
     ...(build.contactGroups.length > 0
       ? {
-          contactGroups: build.contactGroups,
+          contactGroups: build.contactGroups.map(
+            ({ finiteSliding, ...group }) =>
+              finiteSliding ? { ...group, sliding: "finite" } : group,
+          ),
           nextContactGroupId: build.contactGroups.length + 1,
         }
+      : {}),
+    // The Solve panel's large deformation, only when on, as the app writes
+    // it (serializeAnalysis).
+    ...(build.solvePayload?.largeDeformation
+      ? { largeDeformation: build.solvePayload.largeDeformation }
       : {}),
     nextFaceEntryId: build.nextFaceEntryId,
     nextMatId: build.materials.length + 1,

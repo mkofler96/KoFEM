@@ -629,6 +629,20 @@ export const refusalMessages = defineMessages({
     pt: (body: number, motion: string) =>
       `O corpo ${body} só é segurado pelo contato, que não consegue retê-lo: a carga o faria ${motion}.`,
   },
+  contactBarelyHolds: {
+    en: (body: number, motion: string, share: string, limit: string) =>
+      `Contact barely holds body ${body}: its load would make it ${motion}, and the stabilising springs would carry ${share} % of it (limit ${limit} %).`,
+    de: (body: number, motion: string, share: string, limit: string) =>
+      `Der Kontakt hält Körper ${body} kaum: Seine Last würde ihn ${motion}, und die stabilisierenden Federn müssten ${share} % davon tragen (Grenze ${limit} %).`,
+    fr: (body: number, motion: string, share: string, limit: string) =>
+      `Le contact retient à peine le corps ${body} : sa charge le ferait ${motion}, et les ressorts de stabilisation en porteraient ${share} % (limite ${limit} %).`,
+    it: (body: number, motion: string, share: string, limit: string) =>
+      `Il contatto trattiene a malapena il corpo ${body}: il suo carico lo farebbe ${motion}, e le molle di stabilizzazione ne porterebbero il ${share} % (limite ${limit} %).`,
+    es: (body: number, motion: string, share: string, limit: string) =>
+      `El contacto apenas retiene el cuerpo ${body}: su carga lo haría ${motion}, y los resortes de estabilización soportarían el ${share} % (límite ${limit} %).`,
+    pt: (body: number, motion: string, share: string, limit: string) =>
+      `O contato mal retém o corpo ${body}: a carga o faria ${motion}, e as molas de estabilização suportariam ${share} % dela (limite ${limit} %).`,
+  },
   holdOneBody: {
     en: "Add a support or connect it to another body.",
     de: "Fügen Sie eine Lagerung hinzu oder verbinden Sie ihn mit einem anderen Körper.",

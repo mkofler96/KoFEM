@@ -337,6 +337,71 @@ fn the_integrals_are_continuous_across_a_segmentation_change() {
     }
 }
 
+/// One slave triangle, (0, 0), (1, 0), (0, 1) in z = 0 facing up, under a
+/// flat master that covers it only for x ≤ `edge`: the plane
+/// z = 0.1 + 0.05 x + 0.02 y, two triangles facing down over
+/// x ∈ [−1, `edge`], y ∈ [−1, 2].
+fn partly_covered(edge: f64) -> Surfaces {
+    let height = |along: f64, across: f64| 0.1 + 0.05 * along + 0.02 * across;
+    let corner = |along: f64, across: f64| [along, across, height(along, across)];
+    let points = vec![
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        corner(-1.0, -1.0),
+        corner(edge, -1.0),
+        corner(edge, 2.0),
+        corner(-1.0, 2.0),
+    ];
+    (vec![[0, 1, 2]], vec![[3, 5, 4], [3, 6, 5]], points)
+}
+
+/// Over a flat master the gap is linear, and the dual basis is
+/// biorthogonal over the part of the slave face the master covers: the
+/// weighted gap is the gap at the node times ∫ Nⱼ over that part, so
+/// g̃ⱼ / Dⱼⱼ is the gap at the node exactly, however much of the face the
+/// master leaves out, and Dⱼⱼ is that integral.
+#[test]
+fn over_a_flat_master_a_partly_covered_node_measures_its_own_gap() {
+    let edge: f64 = 0.4;
+    let (slave, master, points) = partly_covered(edge);
+    let nodes = linearised_mortar(&slave, &master, &points).expect("valid");
+    assert_eq!(
+        nodes.len(),
+        3,
+        "the master covers part of every node's support"
+    );
+    for node in &nodes {
+        let [along, across, _] = points[node.slave];
+        let expected = 0.1 + 0.05 * along + 0.02 * across;
+        close(
+            node.weighted_gap.value / node.diagonal.value,
+            expected,
+            expected,
+            &format!("node {} gap", node.slave),
+        );
+    }
+    // ∫ Nⱼ over the covered part x ≤ a of the triangle (a the edge): N₀ =
+    // 1 − x − y and N₂ = y integrate to (1 − (1 − a)³)/6, N₁ = x to
+    // a²/2 − a³/3.
+    let side = (1.0 - (1.0 - edge).powi(3)) / 6.0;
+    let covered = [side, edge * edge / 2.0 - edge.powi(3) / 3.0, side];
+    for node in &nodes {
+        close(
+            node.diagonal.value,
+            covered[node.slave],
+            0.1,
+            &format!("node {} D", node.slave),
+        );
+    }
+}
+
+#[test]
+fn the_derivatives_match_on_a_partly_covered_face() {
+    let (slave, master, points) = partly_covered(0.6);
+    check_derivatives(&slave, &master, &points, &[0, 1, 2, 3, 4, 5, 6], 1e-7);
+}
+
 /// The facing surfaces of two blocks of tetrahedra over one square, meshed
 /// differently, the upper one moved down by `down` past touching: their
 /// outer edges lie on each other in projection (bodies with flush edges).

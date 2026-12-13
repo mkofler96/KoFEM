@@ -157,46 +157,6 @@ export const solveMessages = defineMessages({
     es: (max: number) => `Introduce un número entero de 1 a ${max}.`,
     pt: (max: number) => `Digite um número inteiro de 1 a ${max}.`,
   },
-  generalContact: {
-    en: "Contact between all bodies",
-    de: "Kontakt zwischen allen Körpern",
-    fr: "Contact entre tous les corps",
-    it: "Contatto tra tutti i corpi",
-    es: "Contacto entre todos los cuerpos",
-    pt: "Contato entre todos os corpos",
-  },
-  generalContactHint: {
-    en: "Solid bodies touch wherever they meet, no faces picked.",
-    de: "Volumenkörper berühren sich, wo sie aufeinandertreffen, ohne gewählte Flächen.",
-    fr: "Les corps volumiques se touchent là où ils se rencontrent, sans faces choisies.",
-    it: "I corpi solidi si toccano dove si incontrano, senza facce scelte.",
-    es: "Los cuerpos sólidos se tocan donde se encuentran, sin caras elegidas.",
-    pt: "Os corpos sólidos se tocam onde se encontram, sem faces escolhidas.",
-  },
-  contactLimit: {
-    en: "Search distance (mm)",
-    de: "Suchabstand (mm)",
-    fr: "Distance de recherche (mm)",
-    it: "Distanza di ricerca (mm)",
-    es: "Distancia de búsqueda (mm)",
-    pt: "Distância de busca (mm)",
-  },
-  contactLimitAuto: {
-    en: "Auto",
-    de: "Auto",
-    fr: "Auto",
-    it: "Auto",
-    es: "Auto",
-    pt: "Auto",
-  },
-  contactLimitInvalid: {
-    en: "Enter a positive distance, or leave it empty for Auto.",
-    de: "Geben Sie einen positiven Abstand ein, oder lassen Sie das Feld für Auto leer.",
-    fr: "Saisissez une distance positive, ou laissez vide pour Auto.",
-    it: "Inserisci una distanza positiva, oppure lascia vuoto per Auto.",
-    es: "Introduce una distancia positiva, o déjalo vacío para Auto.",
-    pt: "Digite uma distância positiva, ou deixe vazio para Auto.",
-  },
   contactTouching: {
     en: "Touching interfaces",
     de: "Berührende Kontaktflächen",
@@ -218,6 +178,40 @@ export const solveMessages = defineMessages({
       `${touching} de ${interfaces}`,
     pt: (touching: number, interfaces: number) =>
       `${touching} de ${interfaces}`,
+  },
+  contactStabilisation: {
+    en: "Stabilisation",
+    de: "Stabilisierung",
+    fr: "Stabilisation",
+    it: "Stabilizzazione",
+    es: "Estabilización",
+    pt: "Estabilização",
+  },
+  contactStabilisationValue: {
+    en: (share: string, body: number) => `${share} % of body ${body}'s load`,
+    de: (share: string, body: number) =>
+      `${share} % der Last von Körper ${body}`,
+    fr: (share: string, body: number) =>
+      `${share} % de la charge du corps ${body}`,
+    it: (share: string, body: number) =>
+      `${share} % del carico del corpo ${body}`,
+    es: (share: string, body: number) =>
+      `${share} % de la carga del cuerpo ${body}`,
+    pt: (share: string, body: number) => `${share} % da carga do corpo ${body}`,
+  },
+  contactStabilisationHint: {
+    en: (limit: string) =>
+      `Load carried by the solver's weak springs (at most ${limit} %)`,
+    de: (limit: string) =>
+      `Von den schwachen Federn des Lösers getragene Last (höchstens ${limit} %)`,
+    fr: (limit: string) =>
+      `Charge portée par les ressorts faibles du solveur (au plus ${limit} %)`,
+    it: (limit: string) =>
+      `Carico portato dalle molle deboli del solutore (al massimo ${limit} %)`,
+    es: (limit: string) =>
+      `Carga soportada por los resortes débiles del solver (como máximo ${limit} %)`,
+    pt: (limit: string) =>
+      `Carga suportada pelas molas fracas do solver (no máximo ${limit} %)`,
   },
   contactForce: {
     en: "Contact force",

@@ -40,6 +40,7 @@ import symmetry from "./numerical-methods/symmetry.mjs";
 import couplings from "./numerical-methods/couplings.mjs";
 import linearSolve from "./numerical-methods/linear-solve.mjs";
 import multigrid from "./numerical-methods/multigrid.mjs";
+import bodiesHeldByContact from "./numerical-methods/bodies-held-by-contact.mjs";
 import displacementAndStress from "./results/displacement-and-stress.mjs";
 import nodalAndElementResults from "./results/nodal-and-element-results.mjs";
 import interpretationAndConvergence from "./results/interpretation-and-convergence.mjs";
@@ -70,6 +71,7 @@ const articles = [
   couplings,
   linearSolve,
   multigrid,
+  bodiesHeldByContact,
   displacementAndStress,
   nodalAndElementResults,
   interpretationAndConvergence,

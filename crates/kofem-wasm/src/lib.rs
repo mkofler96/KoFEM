@@ -675,6 +675,10 @@ impl ElasticModel {
     /// `startSolve`, 3 per node. With `general`, also contact between and
     /// within every solid body wherever their surfaces meet
     /// (`kofem_fem::general_contact`), the picked pairs taking precedence.
+    /// `finite_sliding` holds a flag per pair: 1 takes its pairing anew on
+    /// the displaced surfaces (`kofem_fem::contact::Sliding::Finite`), 0 once,
+    /// on the undeformed geometry; general contact's pairs slide as its
+    /// options say.
     /// Returns a run the caller advances in steps; each correction solve
     /// stops at the options' tolerance and fails after their iteration
     /// budget, and the active set must settle within `max_iterations`
@@ -687,7 +691,7 @@ impl ElasticModel {
     /// constraints or forces, or a zero iteration limit.
     #[allow(
         clippy::too_many_arguments,
-        reason = "the tied solve's inputs plus the contact pairs and their iteration limit"
+        reason = "the tied solve's inputs plus the contact pairs, their iteration limit and sliding"
     )]
     #[wasm_bindgen(js_name = startContactSolve)]
     pub fn start_contact_solve(
@@ -699,8 +703,10 @@ impl ElasticModel {
         forces: &[f64],
         options: &SolveOptions,
         max_iterations: usize,
+        finite_sliding: &[u8],
         general: Option<GeneralContactOptions>,
     ) -> Result<ContactRun, JsError> {
+        let picked_sliding = contact::picked_sliding(finite_sliding)?;
         let stiffness = self
             .stiffness
             .with("startContactSolve", |assembled| Ok(assembled.clone()))?;
@@ -719,7 +725,8 @@ impl ElasticModel {
                 vertex_ties,
                 options.settings,
                 options.preconditioner,
-            ),
+            )
+            .and_then(|solver| solver.with_sliding(&picked_sliding)),
             Some(general) => general.settings(&self.mesh).and_then(|settings| {
                 ContactCg::general(
                     &self.mesh,
@@ -728,7 +735,9 @@ impl ElasticModel {
                     settings,
                     options.settings,
                     options.preconditioner,
-                )
+                )?
+                .with_sliding(&picked_sliding)?
+                .with_found_sliding(general.sliding())
             }),
         }
         .map_err(|error| to_js(&error))?;

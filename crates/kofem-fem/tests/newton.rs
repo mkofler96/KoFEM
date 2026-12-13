@@ -4,8 +4,12 @@
 //! The Newton driver: linear elasticity through it matches the linear solve on
 //! every element type, load increments do not change a linear answer, a
 //! nonlinear problem with a known solution converges quadratically, a
-//! non-converging increment is refused by name, and stepping the driver in
-//! small CG budgets changes nothing.
+//! non-converging increment is refused by name, stepping the driver in small
+//! CG budgets changes nothing, and a correction its solver shortens moves
+//! the supports only as far as the rest of the model, and a correction
+//! that fails Armijo's test in full is repaired by a second-order
+//! correction, or searched where the solver declines one, and a step that
+//! raises the imbalance far below where the increment started is taken.
 
 #![allow(
     clippy::expect_used,
@@ -19,11 +23,11 @@ mod support;
 
 use kofem_fem::nonlinear::{
     solve_newton, DirichletCg, LinearElastic, NewtonOrigin, NewtonRun, NewtonSettings,
-    NewtonSolution, NewtonStatus, NonlinearProblem,
+    NewtonSolution, NewtonStatus, NonlinearProblem, Settled, SolveProgress, TangentSolver,
 };
 use kofem_fem::{
-    assemble_stiffness, solve_static, AmgSettings, CgSettings, CsrMatrix, ElementOrder, FemError,
-    Isotropic, PreconditionerChoice, StoppingRule, TetMesh,
+    assemble_stiffness, solve_static, AmgSettings, CgSettings, CsrMatrix, Dirichlet, ElementOrder,
+    FemError, Isotropic, PreconditionerChoice, StoppingRule, TetMesh,
 };
 
 const CG: CgSettings = CgSettings {
@@ -732,4 +736,554 @@ fn an_origin_of_the_wrong_length_is_refused() {
         },
     );
     assert!(matches!(refused, Err(FemError::NonlinearInput { .. })));
+}
+
+/// A tangent solver that halves its first correction, as a contact solve
+/// shortens one at the first node it would carry through the other surface.
+struct HalvingFirst {
+    inner: DirichletCg,
+    halved: bool,
+    fraction: f64,
+}
+
+impl TangentSolver for HalvingFirst {
+    fn settle(
+        &mut self,
+        displacements: &[f64],
+        residual: Vec<f64>,
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Settled, FemError> {
+        self.inner
+            .settle(displacements, residual, tangent, supports)
+    }
+
+    fn imbalance(
+        &self,
+        displacements: &[f64],
+        residual: &[f64],
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Option<f64>, FemError> {
+        self.inner
+            .imbalance(displacements, residual, tangent, supports)
+    }
+
+    fn start(
+        &mut self,
+        tangent: CsrMatrix,
+        residual: Vec<f64>,
+        prescribed: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start(tangent, residual, prescribed)
+    }
+
+    fn start_check(
+        &mut self,
+        tangent: CsrMatrix,
+        probe: Vec<f64>,
+        held: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start_check(tangent, probe, held)
+    }
+
+    fn advance(&mut self, budget: usize) -> Result<SolveProgress, FemError> {
+        self.inner.advance(budget)
+    }
+
+    fn finish(&mut self) -> Result<(Vec<f64>, CsrMatrix), FemError> {
+        let (mut correction, tangent) = self.inner.finish()?;
+        self.fraction = if std::mem::replace(&mut self.halved, true) {
+            1.0
+        } else {
+            0.5
+        };
+        for value in &mut correction {
+            *value *= self.fraction;
+        }
+        Ok((correction, tangent))
+    }
+
+    fn applied_fraction(&self) -> f64 {
+        self.fraction
+    }
+}
+
+/// A shortened correction moves the supports half-way with the rest of the
+/// model rather than all the way, which on a large-deformation solve would
+/// leave the elements next to them crushed; the next correction moves them
+/// the rest of the way, and the solve still ends on the linear answer with
+/// every support exactly where it is prescribed.
+#[test]
+fn a_shortened_correction_moves_the_supports_only_as_far_as_the_rest() {
+    let mesh = tet_mesh(ElementOrder::Linear);
+    let case = load_case(&mesh);
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&mesh)),
+        HalvingFirst {
+            inner: DirichletCg::new(&mesh, CG, GS),
+            halved: false,
+            fraction: 1.0,
+        },
+        &mesh,
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        settings(1),
+    )
+    .expect("starts");
+    let moved: Vec<(usize, f64)> = case
+        .fixed_dofs
+        .iter()
+        .zip(&case.fixed_values)
+        .filter(|(_, &value)| value != 0.0)
+        .map(|(&dof, &value)| (dof as usize, value))
+        .collect();
+    assert!(!moved.is_empty(), "a support moves");
+    let mut first = true;
+    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {
+        if first {
+            if let Some(&(dof, value)) = moved.first() {
+                assert_eq!(
+                    run.displacements()[dof],
+                    0.5 * value,
+                    "the support half-way after the halved correction"
+                );
+            }
+            first = false;
+        }
+    }
+    let solution = run.into_solution().expect("finished");
+    for &(dof, value) in &moved {
+        assert_eq!(
+            solution.displacements[dof], value,
+            "support {dof} on target"
+        );
+    }
+    let linear = solve_static(
+        &mesh,
+        &assemble_stiffness(&mesh),
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        CG,
+        GS,
+    )
+    .expect("linear solve");
+    assert!(relative_difference(&solution.displacements, &linear.displacements) <= 1e-9);
+}
+
+/// Σ r² over the DOFs no support holds: |Φ|² of a solver without
+/// constraints of its own.
+fn free_squares(residual: &[f64], supports: &Dirichlet) -> f64 {
+    residual
+        .iter()
+        .enumerate()
+        .filter(|&(dof, _)| supports.value(dof).is_none())
+        .map(|(_, value)| value * value)
+        .sum()
+}
+
+/// A tangent solver with a merit that overshoots its first correction
+/// threefold, so that the full step fails Armijo's test, and declines or
+/// solves the second-order correction the driver then asks for.
+struct Overshoot {
+    inner: DirichletCg,
+    overshot: bool,
+    declines: bool,
+    second_orders: usize,
+}
+
+impl Overshoot {
+    fn new(mesh: &TetMesh, declines: bool) -> Self {
+        Self {
+            inner: DirichletCg::new(mesh, CG, GS),
+            overshot: false,
+            declines,
+            second_orders: 0,
+        }
+    }
+}
+
+impl TangentSolver for Overshoot {
+    fn settle(
+        &mut self,
+        displacements: &[f64],
+        residual: Vec<f64>,
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Settled, FemError> {
+        self.inner
+            .settle(displacements, residual, tangent, supports)
+    }
+
+    fn imbalance(
+        &self,
+        _displacements: &[f64],
+        residual: &[f64],
+        _tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Option<f64>, FemError> {
+        Ok(Some(free_squares(residual, supports)))
+    }
+
+    fn start(
+        &mut self,
+        tangent: CsrMatrix,
+        residual: Vec<f64>,
+        prescribed: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start(tangent, residual, prescribed)
+    }
+
+    fn start_second_order(
+        &mut self,
+        _displacements: &[f64],
+        residual: &[f64],
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<bool, FemError> {
+        let held = supports.with_values(|_, _| 0.0);
+        self.inner
+            .start(tangent.clone(), residual.to_vec(), &held)?;
+        Ok(true)
+    }
+
+    fn finish_second_order(&mut self) -> Result<Option<Vec<f64>>, FemError> {
+        let (correction, _) = self.inner.finish()?;
+        self.second_orders += 1;
+        Ok((!self.declines).then_some(correction))
+    }
+
+    fn start_check(
+        &mut self,
+        tangent: CsrMatrix,
+        probe: Vec<f64>,
+        held: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start_check(tangent, probe, held)
+    }
+
+    fn advance(&mut self, budget: usize) -> Result<SolveProgress, FemError> {
+        self.inner.advance(budget)
+    }
+
+    fn finish(&mut self) -> Result<(Vec<f64>, CsrMatrix), FemError> {
+        let (mut correction, tangent) = self.inner.finish()?;
+        if !std::mem::replace(&mut self.overshot, true) {
+            for value in &mut correction {
+                *value *= 3.0;
+            }
+        }
+        Ok((correction, tangent))
+    }
+}
+
+/// A second-order correction the solver declines leaves the step to the
+/// line search on the correction it set out from, and the solve still ends
+/// on the linear answer.
+#[test]
+fn a_declined_second_order_correction_leaves_the_step_to_the_line_search() {
+    let mesh = tet_mesh(ElementOrder::Linear);
+    let case = load_case(&mesh);
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&mesh)),
+        Overshoot::new(&mesh, true),
+        &mesh,
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        settings(1),
+    )
+    .expect("starts");
+    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {}
+    assert_eq!(run.solver().second_orders, 1, "one second-order correction");
+    let solution = run.into_solution().expect("finished");
+    let linear = solve_static(
+        &mesh,
+        &assemble_stiffness(&mesh),
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        CG,
+        GS,
+    )
+    .expect("linear solve");
+    assert!(relative_difference(&solution.displacements, &linear.displacements) <= 1e-9);
+}
+
+/// A tangent solver that cuts its first correction to nothing, as a contact
+/// solve does when an open node that already touches the other surface is
+/// the first the correction would carry through it: the solve closes the
+/// node and keeps none of the correction. With the node closed, it measures
+/// the start a little below the iterate's own imbalance.
+struct StoppedFirst {
+    inner: DirichletCg,
+    stopped: bool,
+    fraction: f64,
+    started_at: f64,
+}
+
+impl StoppedFirst {
+    fn new(mesh: &TetMesh) -> Self {
+        Self {
+            inner: DirichletCg::new(mesh, CG, GS),
+            stopped: false,
+            fraction: 1.0,
+            started_at: 0.0,
+        }
+    }
+}
+
+impl TangentSolver for StoppedFirst {
+    fn settle(
+        &mut self,
+        displacements: &[f64],
+        residual: Vec<f64>,
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Settled, FemError> {
+        self.inner
+            .settle(displacements, residual, tangent, supports)
+    }
+
+    fn imbalance(
+        &self,
+        _displacements: &[f64],
+        residual: &[f64],
+        _tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Option<f64>, FemError> {
+        Ok(Some(free_squares(residual, supports)))
+    }
+
+    fn start(
+        &mut self,
+        tangent: CsrMatrix,
+        residual: Vec<f64>,
+        prescribed: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.started_at = free_squares(&residual, prescribed);
+        self.inner.start(tangent, residual, prescribed)
+    }
+
+    fn solved_imbalance(&self) -> Option<f64> {
+        (self.fraction == 0.0).then_some(self.started_at * (1.0 - 1e-9))
+    }
+
+    fn start_check(
+        &mut self,
+        tangent: CsrMatrix,
+        probe: Vec<f64>,
+        held: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start_check(tangent, probe, held)
+    }
+
+    fn advance(&mut self, budget: usize) -> Result<SolveProgress, FemError> {
+        self.inner.advance(budget)
+    }
+
+    fn finish(&mut self) -> Result<(Vec<f64>, CsrMatrix), FemError> {
+        let (mut correction, tangent) = self.inner.finish()?;
+        self.fraction = if std::mem::replace(&mut self.stopped, true) {
+            1.0
+        } else {
+            correction.fill(0.0);
+            0.0
+        };
+        Ok((correction, tangent))
+    }
+
+    fn applied_fraction(&self) -> f64 {
+        self.fraction
+    }
+}
+
+/// A correction the solver cuts to nothing changes only its constraints:
+/// the iteration ends where it started, with nothing for the line search to
+/// measure but round-off, and the next correction, solved with the changed
+/// set, goes on to the linear answer.
+#[test]
+fn a_correction_cut_to_nothing_ends_the_iteration_where_it_started() {
+    let mesh = tet_mesh(ElementOrder::Linear);
+    let case = load_case(&mesh);
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&mesh)),
+        StoppedFirst::new(&mesh),
+        &mesh,
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        settings(1),
+    )
+    .expect("starts");
+    let at_rest = run.displacements().to_vec();
+    let mut first = true;
+    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {
+        if std::mem::replace(&mut first, false) {
+            assert_eq!(
+                run.displacements(),
+                at_rest.as_slice(),
+                "nothing moved in the stopped iteration"
+            );
+        }
+    }
+    let solution = run.into_solution().expect("finished");
+    let linear = solve_static(
+        &mesh,
+        &assemble_stiffness(&mesh),
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        CG,
+        GS,
+    )
+    .expect("linear solve");
+    assert!(relative_difference(&solution.displacements, &linear.displacements) <= 1e-9);
+}
+
+/// Where the full step fails Armijo's test, the second-order correction,
+/// solved with the correction's own system for Φ at the full step, lands on
+/// the answer of a linear problem in the same iteration (IPOPT's
+/// second-order correction).
+#[test]
+fn a_second_order_correction_repairs_a_full_step_that_fails() {
+    let mesh = tet_mesh(ElementOrder::Linear);
+    let case = load_case(&mesh);
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&mesh)),
+        Overshoot::new(&mesh, false),
+        &mesh,
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        settings(1),
+    )
+    .expect("starts");
+    let mut iterations = 0;
+    loop {
+        match run.advance(usize::MAX).expect("converges") {
+            NewtonStatus::Converged => break,
+            NewtonStatus::Iterated { .. } => iterations += 1,
+            _ => {}
+        }
+    }
+    assert_eq!(run.solver().second_orders, 1, "one second-order correction");
+    assert_eq!(iterations, 1, "the repaired step is the iteration's");
+    let solution = run.into_solution().expect("finished");
+    let linear = solve_static(
+        &mesh,
+        &assemble_stiffness(&mesh),
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        CG,
+        GS,
+    )
+    .expect("linear solve");
+    assert!(relative_difference(&solution.displacements, &linear.displacements) <= 1e-9);
+}
+
+/// A tangent solver with a merit whose corrections are scaled, one factor
+/// per correction in turn and Newton's own after them: on a linear problem
+/// a correction scaled by s leaves 1 − s of the out-of-balance force.
+struct Scaled {
+    inner: DirichletCg,
+    factors: Vec<f64>,
+    taken: usize,
+}
+
+impl TangentSolver for Scaled {
+    fn settle(
+        &mut self,
+        displacements: &[f64],
+        residual: Vec<f64>,
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Settled, FemError> {
+        self.inner
+            .settle(displacements, residual, tangent, supports)
+    }
+
+    fn imbalance(
+        &self,
+        _displacements: &[f64],
+        residual: &[f64],
+        _tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Option<f64>, FemError> {
+        Ok(Some(free_squares(residual, supports)))
+    }
+
+    fn start(
+        &mut self,
+        tangent: CsrMatrix,
+        residual: Vec<f64>,
+        prescribed: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start(tangent, residual, prescribed)
+    }
+
+    fn start_check(
+        &mut self,
+        tangent: CsrMatrix,
+        probe: Vec<f64>,
+        held: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start_check(tangent, probe, held)
+    }
+
+    fn advance(&mut self, budget: usize) -> Result<SolveProgress, FemError> {
+        self.inner.advance(budget)
+    }
+
+    fn finish(&mut self) -> Result<(Vec<f64>, CsrMatrix), FemError> {
+        let (mut correction, tangent) = self.inner.finish()?;
+        if let Some(&factor) = self.factors.get(self.taken) {
+            for value in &mut correction {
+                *value *= factor;
+            }
+        }
+        self.taken += 1;
+        Ok((correction, tangent))
+    }
+}
+
+/// A full step that raises |Φ| but leaves it far below where the increment
+/// started is taken: the line search measures a step against an average of
+/// the iteration's merits (Zhang and Hager's nonmonotone rule), so a step
+/// across a kink of the out-of-balance force, where it grows for one
+/// iteration before Newton's next step removes it, is not cut back to the
+/// kink. Here the first correction leaves a thousandth of the force and the
+/// second, overshot 2.5-fold, one and a half times that: a monotone search
+/// would have cut it back.
+#[test]
+fn a_step_that_raises_the_imbalance_far_below_the_start_is_taken() {
+    let mesh = tet_mesh(ElementOrder::Linear);
+    let case = load_case(&mesh);
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&mesh)),
+        Scaled {
+            inner: DirichletCg::new(&mesh, CG, GS),
+            factors: vec![0.999, 2.5],
+            taken: 0,
+        },
+        &mesh,
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        settings(1),
+    )
+    .expect("starts");
+    while run.advance(usize::MAX).expect("converges") != NewtonStatus::Converged {}
+    let solution = run.into_solution().expect("finished");
+    let residuals = &solution.increments[0].residuals;
+    assert_eq!(residuals.len(), 3, "three corrections: {residuals:?}");
+    // Each residual is relative to the internal force, which the overshot
+    // step changes by about its own size, a thousandth.
+    assert!(
+        (residuals[1] / residuals[0] - 1.5).abs() <= 1e-2,
+        "the overshot correction taken in full: {residuals:?}"
+    );
 }

@@ -14,6 +14,7 @@ import { formatSafetyFactor } from "../safetyFactor";
 import type {
   BodyRow,
   ConnectionRow,
+  ReportSliding,
   ReportContact,
   ReportDocument,
   ReportRefinement,
@@ -361,6 +362,28 @@ function reactionsSection(
   );
 }
 
+// What the springs that stabilise a body only contact holds carry of its
+// load (KOF-597), where they carry any.
+function stabilisationRow(contact: ReportContact): KvRow[] {
+  const held = contact.stabilisation;
+  if (held === null) return [];
+  const percent = (share: number) =>
+    String(Number((100 * share).toPrecision(2)));
+  return [
+    [
+      tr(reportMessages).stabilisingSprings,
+      escapeHtml(
+        tr(reportMessages).stabilisingSpringsValue(
+          percent(held.share),
+          held.body,
+          percent(held.limit),
+        ),
+      ),
+      ` data-testid="report-contact-stabilisation" data-value="${held.share}"`,
+    ],
+  ];
+}
+
 function contactSection(contact: ReportContact, numbering: Numbering): string {
   const text = tr(reportMessages);
   const rows = contact.rows.map(
@@ -384,6 +407,7 @@ function contactSection(contact: ReportContact, numbering: Numbering): string {
       math(String(contact.iterations)),
       ` data-testid="report-contact-iterations" data-value="${contact.iterations}"`,
     ],
+    ...stabilisationRow(contact),
   ]);
   const results = block(
     `${heading(text.contact)}${numbering.table(escapeHtml(text.contactResults))}<table><thead><tr>${heads
@@ -550,10 +574,26 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
       ? ""
       : numbering.table(escapeHtml(text.contacts)) +
         table(
-          [text.contact, ...connectionHeads],
-          doc.contacts.map((c) => connection(c, "contact-def", [])),
+          [text.contact, ...connectionHeads, text.contactSliding],
+          doc.contacts.map((c) =>
+            connection(c, "contact-def", [
+              `<span data-testid="report-contact-sliding-${c.id}" data-sliding="${c.sliding}">${escapeHtml(slidingLabel(c.sliding))}</span>`,
+            ]),
+          ),
           [3],
         );
+  const general =
+    doc.generalContact === null
+      ? ""
+      : `<p data-testid="report-general-contact" data-sliding="${doc.generalContact.sliding}">${escapeHtml(
+          (doc.generalContact.sliding === "finite"
+            ? text.generalContactFinite
+            : text.generalContactSmall)(
+            doc.generalContact.limit === null
+              ? boundary.contactLimitAuto
+              : `${doc.generalContact.limit.toLocaleString(intlTag(), { maximumSignificantDigits: 4 })} mm`,
+          ),
+        )}</p>`;
   const temperature =
     doc.temperature === null ? "" : `<p>${escapeHtml(doc.temperature)}</p>`;
   const total =
@@ -563,7 +603,7 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
           `(${doc.appliedTotal.map((c) => sig4(c)).join(",~")})~\\u{N}`,
         )}</p>`;
   return block(
-    `${heading(text.boundaryConditions)}${supports}${loads}${ties}${contacts}${temperature}${total}`,
+    `${heading(text.boundaryConditions)}${supports}${loads}${ties}${contacts}${general}${temperature}${total}`,
   );
 }
 
@@ -583,6 +623,11 @@ function pathLabel(path: SolveRun["path"], contact: boolean): string {
     "auto-shell": text.pathAutoShell,
     plane: text.pathPlane,
   }[path];
+}
+
+function slidingLabel(sliding: ReportSliding): string {
+  const text = tr(reportMessages);
+  return sliding === "finite" ? text.finiteSliding : text.smallSliding;
 }
 
 function meshSolverSection(doc: ReportDocument, numbering: Numbering): string {

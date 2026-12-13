@@ -135,6 +135,7 @@ const pickedEnds = (nodes) => [
     name: "Contact1",
     facesA: [{ nodeIds: onPlane(nodes, LENGTH) }],
     facesB: [{ nodeIds: onPlane(nodes, LENGTH + GAP) }],
+    finiteSliding: false,
   },
 ];
 
@@ -143,7 +144,7 @@ describe("two bars across a gap, no contact picked", () => {
     const { result, logs } = await solveBars({
       push: 1,
       contacts: [],
-      generalContact: { limit: null },
+      generalContact: { limit: null, finiteSliding: false },
     });
     const { contact } = result;
     expect(contact).not.toBeNull();
@@ -159,6 +160,26 @@ describe("two bars across a gap, no contact picked", () => {
     // the faces are paired after the first solve passes them through.
     expect(contact.general.rounds).toBeGreaterThanOrEqual(1);
     expect(logs.some((line) => line.includes("round 1"))).toBe(true);
+  });
+
+  // Its pairs slide as it is set (KOF-613): paired anew on the displaced
+  // surfaces, the flat ends still meet as one.
+  test("carry the same force with its pairs sliding finitely", async () => {
+    const { result, logs } = await solveBars({
+      push: 1,
+      contacts: [],
+      generalContact: { limit: null, finiteSliding: true },
+    });
+    const { contact } = result;
+    expect(contact.closed.every((closed) => closed === 1)).toBe(true);
+    expect(Math.abs(contact.force - 84000) / 84000).toBeLessThan(1e-5);
+    expect(
+      logs.some((line) =>
+        line.includes(
+          "the pairs found paired anew on the displaced surfaces (finite sliding)",
+        ),
+      ),
+    ).toBe(true);
   });
 
   test("pass through each other with it off", async () => {
@@ -185,7 +206,7 @@ test("a picked contact gives the same result with the setting on or off", async 
   const on = await solveBars({
     push: 1,
     contacts: pickedEnds(nodes),
-    generalContact: { limit: null },
+    generalContact: { limit: null, finiteSliding: false },
   });
   expect(on.result.contact.nodeIds).toEqual(off.result.contact.nodeIds);
   expect(on.result.contact.force).toBeCloseTo(off.result.contact.force, 6);
@@ -214,7 +235,10 @@ test("the rigid-body pre-check leaves a body only contact holds to the contact s
   expect(
     unheldBodiesMessage(
       fem,
-      modelRigidBodyInput({ ...model, generalContact: { limit: null } }),
+      modelRigidBodyInput({
+        ...model,
+        generalContact: { limit: null, finiteSliding: false },
+      }),
       properties,
     ),
   ).toBeNull();
@@ -350,7 +374,10 @@ describe("the KOF-478 hook interlock", () => {
   });
 
   test("solves with contact between all bodies and no picked contact faces", async () => {
-    const { result, logs } = await solveHook({ limit: null });
+    const { result, logs } = await solveHook({
+      limit: null,
+      finiteSliding: false,
+    });
     const { contact } = result;
     expect(contact).not.toBeNull();
     const general = contact.general;

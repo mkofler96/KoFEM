@@ -11,6 +11,7 @@ import { useIntlTag, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { contactSummaryOf } from "../../lib/contact";
 import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
+import { FiniteSlidingRow } from "./FiniteSlidingRow";
 import styles from "./Panel.module.css";
 import {
   showsItem,
@@ -20,8 +21,8 @@ import {
 } from "./sectionFocus";
 
 // Contact section (KOF-485): pick the two surfaces a contact is between, and
-// show each contact with its surfaces and, after a solve, where it touched and
-// what it carried. A contact has nothing to set: the solve finds where the
+// show each contact with its surfaces, how far they may slide and, after a
+// solve, where it touched and what it carried. The solve finds where the
 // surfaces touch.
 export function ContactSection({
   onError,
@@ -41,6 +42,7 @@ export function ContactSection({
     (s) => s.removeFaceFromContactGroup,
   );
   const deleteContactGroup = useModelStore((s) => s.deleteContactGroup);
+  const setContactSliding = useModelStore((s) => s.setContactSliding);
   const contactResult = useModelStore((s) => s.result?.contact ?? null);
   const {
     pickTargetGroupId,
@@ -218,6 +220,14 @@ export function ContactSection({
             </div>
 
             {summary(group, index)}
+
+            <div className={styles.contactSliding}>
+              <FiniteSlidingRow
+                testId={`contact-sliding-${group.id}`}
+                checked={group.finiteSliding}
+                onChange={(on) => setContactSliding(group.id, on)}
+              />
+            </div>
 
             {(["a", "b"] as const).map((side) => (
               <div key={side}>

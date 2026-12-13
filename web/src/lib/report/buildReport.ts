@@ -26,7 +26,8 @@ import {
   loadKind,
   type BcFaceEntry,
 } from "../../store/boundaryGroups";
-import { contactSummaryOf } from "../contact";
+import { contactSummaryOf, type GeneralContactSetting } from "../contact";
+import { bodyOfNode } from "../solve/rigidBody";
 import { tieMethod } from "../tie";
 import type { BeamSection, TemperatureLoad } from "../../workers/solverTypes";
 import type { ReactionSummary, Vec3 } from "../solve/reactions";
@@ -62,6 +63,7 @@ export interface ReportInput {
   loadGroups: NamedLoadGroup[];
   tieGroups: TieGroup[];
   contactGroups: ContactGroup[];
+  generalContact: GeneralContactSetting | null;
   temperature: TemperatureLoad | null;
   meshSizes: MeshSizes | null;
   result: SolverResult | null;
@@ -104,6 +106,14 @@ export interface ConnectionRow {
   nodesB: number;
 }
 
+// How far a contact let its surfaces slide: as set on it, or finitely in a
+// large-deformation solve, which always pairs on the deformed surfaces.
+export type ReportSliding = "small" | "finite";
+
+export interface ContactRow extends ConnectionRow {
+  sliding: ReportSliding;
+}
+
 export interface TieRow extends ConnectionRow {
   method: string;
   extent: string;
@@ -127,6 +137,10 @@ export interface ReportContact {
   iterations: number;
   rows: ContactResultRow[];
   figure: ReportContactFigure | null;
+  // The body whose stabilising springs carry the largest share of its load
+  // under large deformation (KOF-597), and the most they may; null where
+  // they carry nothing.
+  stabilisation: { body: number; share: number; limit: number } | null;
 }
 
 export interface ReportRefinement {
@@ -187,7 +201,11 @@ export interface ReportDocument {
   supports: SupportRow[];
   loads: LoadRow[];
   ties: TieRow[];
-  contacts: ConnectionRow[];
+  contacts: ContactRow[];
+  generalContact: {
+    limit: number | null;
+    sliding: ReportSliding;
+  } | null;
   temperature: string | null;
   mesh: {
     nodes: number;
@@ -376,6 +394,12 @@ function connectionRow(group: {
   };
 }
 
+function sliding(finite: boolean, run: SolveRun | null): ReportSliding {
+  return finite || (run !== null && run.largeDeformation !== null)
+    ? "finite"
+    : "small";
+}
+
 function tieRow(group: TieGroup): TieRow {
   const text = tr(reportMessages);
   const boundary = tr(boundaryMessages);
@@ -409,6 +433,18 @@ function contactOutcome(input: ReportInput): ReportContact | null {
       ...contactSummaryOf(index, solved),
     })),
     figure: input.contactFigure,
+    stabilisation:
+      solved.stabilisation === null
+        ? null
+        : {
+            body: bodyOfNode(
+              solved.stabilisation.nodeId,
+              input.elements,
+              input.properties,
+            ),
+            share: solved.stabilisation.share,
+            limit: solved.stabilisation.limit,
+          },
   };
 }
 
@@ -443,7 +479,17 @@ export function buildReport(input: ReportInput): ReportDocument {
       ...loadValue(group),
     })),
     ties: input.tieGroups.map(tieRow),
-    contacts: input.contactGroups.map(connectionRow),
+    contacts: input.contactGroups.map((group) => ({
+      ...connectionRow(group),
+      sliding: sliding(group.finiteSliding, run),
+    })),
+    generalContact:
+      input.generalContact === null
+        ? null
+        : {
+            limit: input.generalContact.limit,
+            sliding: sliding(input.generalContact.finiteSliding, run),
+          },
     temperature:
       input.temperature === null
         ? null

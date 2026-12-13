@@ -115,6 +115,8 @@ pub enum FemError {
          probably not fully held"
     )]
     GmresSingular { iterations: usize },
+    #[error("the eigenvalues of a {size} × {size} matrix did not converge in {steps} QR steps")]
+    EigenvaluesNotConverged { size: usize, steps: usize },
     #[error("matrix entry ({row}, {column}) lies outside the {count} × {count} matrix")]
     MatrixEntry {
         row: usize,
@@ -286,6 +288,11 @@ pub enum FemError {
         target: f64,
     },
     #[error(
+        "Newton increment {increment}, iteration {iteration}: no step along the correction \
+         lowers the out-of-balance force, down to steps that differ by rounding alone"
+    )]
+    LineSearchCollapsed { increment: u32, iteration: usize },
+    #[error(
         "Newton increment {increment}, iteration {iteration}: the tangent solve failed: {reason}"
     )]
     TangentSolve {
@@ -356,6 +363,19 @@ pub enum FemError {
     )]
     ContactUnheld {
         node: usize,
+        motion: crate::contact::UnheldMotion,
+    },
+    #[error(
+        "contact: the body with node {node} is held only by contact, which pushes it to {motion} \
+         by {:.2} % of its load, more than the {:.1} % the solve may hold with its stabilising \
+         springs — add a support",
+        100.0 * share,
+        100.0 * limit
+    )]
+    ContactStabilised {
+        node: usize,
+        share: f64,
+        limit: f64,
         motion: crate::contact::UnheldMotion,
     },
     #[error(

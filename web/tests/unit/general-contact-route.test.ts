@@ -18,7 +18,10 @@ import type {
 } from "../../src/workers/solverTypes";
 import { routeSolve, routeTopOpt } from "../../src/lib/solve/route";
 import { solvePayload, type SolveSource } from "../../src/lib/solve/payload";
-import { generalContactSetting, isContactLimit } from "../../src/lib/contact";
+import {
+  isContactLimit,
+  type GeneralContactSetting,
+} from "../../src/lib/contact";
 
 const nodes: Node[] = [
   { id: 1, x: 0, y: 0, z: 0 },
@@ -54,7 +57,7 @@ const base: VolumeSolveModel = {
   properties: [{ id: 1, materialId: 1, discretization: "solid" }],
   constraints: [],
   loads: [],
-  generalContact: { limit: null },
+  generalContact: { limit: null, finiteSliding: false },
 };
 const shellProperty = {
   id: 2,
@@ -131,7 +134,7 @@ test("a 2D model refuses general contact", () => {
     kind: "plane",
     materials: [steel],
     properties: base.properties,
-    generalContact: { limit: null },
+    generalContact: { limit: null, finiteSliding: false },
     plane: {
       kind: "plane-stress",
       vertices: [],
@@ -153,7 +156,7 @@ test("topology optimization refuses general contact", () => {
     properties: base.properties,
     constraints: [],
     loads: [],
-    generalContact: { limit: null },
+    generalContact: { limit: null, finiteSliding: false },
     settings: {} as TopOptPayload["settings"],
   };
   expect(() => routeTopOpt(payload)).toThrow(REFUSAL);
@@ -165,7 +168,7 @@ test("with general contact off, the model routes as before", () => {
   expect(routeSolve({ ...off, elementOrder: 2 })).toEqual({ path: "solid" });
 });
 
-const source = (on: boolean, limit: number | null): SolveSource => ({
+const source = (general: GeneralContactSetting | null): SolveSource => ({
   nodes,
   elements: [tet],
   materials: [steel],
@@ -186,24 +189,22 @@ const source = (on: boolean, limit: number | null): SolveSource => ({
   bcGroups: [],
   loadGroups: [],
   planeMesh: null,
-  generalContact: on,
-  contactLimit: limit,
+  generalContact: general,
 });
 
-test("the solve request carries the setting only when it is on", () => {
-  const off = solvePayload(source(false, 0.3));
+test("the solve request carries the setting only when the model has it", () => {
+  const off = solvePayload(source(null));
   expect(off.kind === "volume" && off.generalContact).toBeNull();
-  const auto = solvePayload(source(true, null));
-  expect(auto.kind === "volume" && auto.generalContact).toEqual({
-    limit: null,
-  });
-  const set = solvePayload(source(true, 0.3));
-  expect(set.kind === "volume" && set.generalContact).toEqual({ limit: 0.3 });
+  for (const general of [
+    { limit: null, finiteSliding: false },
+    { limit: 0.3, finiteSliding: true },
+  ]) {
+    const on = solvePayload(source(general));
+    expect(on.kind === "volume" && on.generalContact).toEqual(general);
+  }
 });
 
-test("the setting helper and the limit check", () => {
-  expect(generalContactSetting(false, 1)).toBeNull();
-  expect(generalContactSetting(true, null)).toEqual({ limit: null });
+test("the limit check", () => {
   expect(isContactLimit(0.2)).toBe(true);
   for (const wrong of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
     expect(isContactLimit(wrong)).toBe(false);
