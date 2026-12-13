@@ -100,7 +100,7 @@ export function RefinementStudyPanel({
   header: ReactNode;
   footer: ReactNode;
 }) {
-  const { isRunning, allOk, checks, elementOrder, logs } = useSolver();
+  const { allOk, checks, elementOrder, logs } = useSolver();
   const { run, refusal, settingsErrors, plannedSizes, start } =
     useRefinementStudy();
   const ratio = useModelStore((s) => s.refinementInput.ratio);
@@ -185,7 +185,7 @@ export function RefinementStudyPanel({
           )
         )}
 
-        <LogSection logs={logs} busy={isRunning} />
+        <LogSection logs={logs} busy={gate.running} />
         {footer}
       </div>
     </div>

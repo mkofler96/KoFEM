@@ -19,7 +19,12 @@ import {
 } from "../store/geometrySlice";
 import { restartWorker, sendToWorker } from "../workers/sharedWorker";
 import { WorkerResetError } from "./workerError";
-import { regionMaxSizes, solidMaxSizes, solidName } from "./regions";
+import {
+  parseElementSize,
+  regionMaxSizes,
+  solidMaxSizes,
+  solidName,
+} from "./regions";
 import { parseFaceSizes } from "./faceSizes";
 import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
@@ -41,9 +46,9 @@ export function parseMeshSizes(
   properties: Property[],
   faceSizes: FaceSize[],
 ): MeshSizes {
-  const max = parseFloat(maxElementSize);
+  const max = parseElementSize(maxElementSize);
   const min = parseFloat(minElementSize);
-  if (!Number.isFinite(max) || max <= 0)
+  if (max === null)
     throw new Error(tr(meshMessages).maxSizeInvalid(maxElementSize));
   if (!Number.isFinite(min) || min < 0)
     throw new Error(tr(meshMessages).minSizeInvalid(minElementSize));

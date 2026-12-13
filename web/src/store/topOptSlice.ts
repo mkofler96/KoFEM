@@ -13,6 +13,7 @@ import type {
   TopOptSettings,
 } from "../lib/solve/contracts.js";
 import type { ModelState, SliceCreator } from "./modelStore";
+import { selectRunning } from "./runSlice";
 import {
   raisedIterationLimit,
   type TopOptConvergence,
@@ -119,7 +120,7 @@ export function topOptChartVisible(s: ModelState): boolean {
   if (
     s.mode !== "results" ||
     s.topOptView !== "chart" ||
-    (s.densityResult === null && !s.isOptimizing)
+    (s.densityResult === null && !selectRunning("optimize")(s))
   )
     return false;
   const { target } = s.treeSelection;

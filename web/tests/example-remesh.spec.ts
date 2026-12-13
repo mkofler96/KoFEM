@@ -114,7 +114,7 @@ function modelState(page: Page): Promise<ModelState> {
         __kofemStore: {
           getState(): {
             stepBytes: Uint8Array | null;
-            isMeshing: boolean;
+            activeRun: { kind: string } | null;
             remeshNotice: string | null;
             nodes: { id: number; x: number; y: number; z: number }[];
             bcGroups: Group[];
@@ -125,7 +125,7 @@ function modelState(page: Page): Promise<ModelState> {
     ).__kofemStore.getState();
     return {
       stepBytes: st.stepBytes ? Array.from(st.stepBytes) : null,
-      isMeshing: st.isMeshing,
+      isMeshing: st.activeRun?.kind === "mesh",
       remeshNotice: st.remeshNotice,
       nodes: st.nodes.map(({ id, x, y, z }) => ({ id, x, y, z })),
       groups: [...st.bcGroups, ...st.loadGroups].map((g) => ({
@@ -203,7 +203,9 @@ test("an example with a split re-meshes with its groups on the same CAD faces @p
   await expect
     .poll(async () => {
       const st = await modelState(page);
-      return !st.isMeshing && st.nodes.length !== opened.nodes.length;
+      return (
+        st.activeRun?.kind !== "mesh" && st.nodes.length !== opened.nodes.length
+      );
     })
     .toBe(true);
   await expect(page.getByTestId("meshing-error")).toHaveCount(0);
@@ -266,7 +268,7 @@ function storeFlags(page: Page) {
           getState(): {
             stepBytes: Uint8Array | null;
             stepSurface: { triangles: unknown[] } | null;
-            isMeshing: boolean;
+            activeRun: { kind: string } | null;
             nodes: unknown[];
             remeshNotice: string | null;
           };
@@ -276,7 +278,7 @@ function storeFlags(page: Page) {
     return {
       stepBytes: st.stepBytes?.length ?? 0,
       stepTriangles: st.stepSurface?.triangles.length ?? 0,
-      isMeshing: st.isMeshing,
+      isMeshing: st.activeRun?.kind === "mesh",
       nodes: st.nodes.length,
       remeshNotice: st.remeshNotice,
     };
@@ -325,7 +327,7 @@ for (const id of ORDER as string[]) {
     await expect
       .poll(async () => {
         const st = await storeFlags(page);
-        return !st.isMeshing && st.nodes !== opened.nodes;
+        return st.activeRun?.kind !== "mesh" && st.nodes !== opened.nodes;
       })
       .toBe(true);
     await expect(page.getByTestId("meshing-error")).toHaveCount(0);

@@ -97,10 +97,10 @@ export function measureTessellation(
 // against Netgen on the parts in test_files/; they hold the prediction inside
 // 0.6–1.3x of the target across bulky, hollow and thin-walled geometry.
 const TETS_PER_VOLUME_CELL = 6;
-export const TRIANGLES_PER_AREA_CELL = 2;
+const TRIANGLES_PER_AREA_CELL = 2;
 
 export function estimateElementCount(
-  measure: Pick<GeometryMeasure, "volume" | "area">,
+  measure: GeometryMeasure,
   size: number,
 ): number {
   return (

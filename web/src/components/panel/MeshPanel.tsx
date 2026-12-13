@@ -193,12 +193,17 @@ function MeshSettings({
     <section className={styles.meshSection}>
       <div className={styles.sectionHead}>
         <h2 className={styles.sectionTitle}>{text.settings}</h2>
-        {estimate !== null && (
+        {estimate?.kind === "elements" && (
           <span className={styles.sectionAside} data-testid="mesh-estimate">
-            {text.elementsEstimate(formatEstimate(estimate, intlTag))}
+            {text.elementsEstimate(formatEstimate(estimate.elements, intlTag))}
           </span>
         )}
       </div>
+      {estimate?.kind === "failed" && (
+        <div className={styles.errorBanner} data-testid="mesh-estimate-error">
+          {estimate.reason}
+        </div>
+      )}
       <div className={styles.sizeGrid}>
         <SizeField
           label={text.maxSizeLabel}

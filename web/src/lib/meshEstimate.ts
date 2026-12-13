@@ -3,18 +3,18 @@
 
 // How many elements the Mesh settings ask for, before Netgen is asked for them
 // (KOF-618): the number the Mesh panel shows, and the one above which it asks
-// first. The geometry is the display tessellation's, body by body, because
-// each body may have a size of its own.
+// first. Around the Rust computation (crates/kofem-fem/src/mesh_estimate.rs,
+// called as estimateMeshElements); the Rust module must be loaded first
+// (loadFemModule). The geometry is the display tessellation's, body by body,
+// because each body may have a size of its own.
 
-import {
-  estimateElementCount,
-  measureTessellation,
-  TRIANGLES_PER_AREA_CELL,
-} from "./meshSizing";
+import { estimateMeshElements } from "../wasm/fem/kofem_wasm.js";
 import { isPlaneDiscretization } from "./planeModel";
+import { parseElementSize, typedRegionSizes } from "./regions";
+import { parseFaceSize } from "./faceSizes";
 import {
-  bodyOfTriangle,
   isCadBody,
+  type FaceSize,
   type MeshSizes,
   type Property,
   type StepTessellation,
@@ -30,92 +30,105 @@ import {
  */
 export const LARGE_MESH_ELEMENTS = 2_000_000;
 
-interface BodyMeasure {
-  // mm³ enclosed, and mm² of boundary in all and by CAD face.
-  volume: number;
-  area: number;
-  faceAreas: Map<number, number>;
+/** The sizes the count depends on: all but the min size. */
+export type EstimateSizes = Omit<MeshSizes, "min">;
+
+/**
+ * The sizes as typed, or null while one of them is not a size: meshing
+ * refuses those, and the Mesh button says why.
+ */
+export function estimateSizes(
+  maxElementSize: string,
+  properties: Property[],
+  faceSizes: FaceSize[],
+): EstimateSizes | null {
+  const max = parseElementSize(maxElementSize);
+  if (max === null) return null;
+  const regions: Record<number, number> = {};
+  for (const { id, size } of typedRegionSizes(properties)) {
+    if (size === null) return null;
+    regions[id] = size;
+  }
+  const faces: Record<number, number> = {};
+  for (const entry of faceSizes) {
+    const size = parseFaceSize(entry.size);
+    if (size === null) return null;
+    for (const id of entry.faceIds) faces[id] = size;
+  }
+  return { max, regions, faces };
 }
 
-/** Volume and boundary of every body of the tessellation, by body id. */
-export function measureBodies(
-  surface: StepTessellation,
-): Map<number, BodyMeasure> {
-  const { points, triangles, faceIds } = surface;
-  const byBody = new Map<number, number[]>();
-  triangles.forEach((_, t) => {
-    const body = bodyOfTriangle(surface, t);
-    const own = byBody.get(body);
-    if (own) own.push(t);
-    else byBody.set(body, [t]);
-  });
-  const area = (t: number): number => {
-    const [a, b, c] = triangles[t].map((corner) => points[corner]);
-    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    return (
-      Math.hypot(
-        ab[1] * ac[2] - ab[2] * ac[1],
-        ab[2] * ac[0] - ab[0] * ac[2],
-        ab[0] * ac[1] - ab[1] * ac[0],
-      ) / 2
-    );
-  };
-  return new Map(
-    [...byBody].map(([body, own]) => {
-      const measure = measureTessellation(
-        points,
-        own.map((t) => triangles[t]),
-      );
-      if (measure === null) throw new Error(`Body ${body} has no triangles`);
-      const faceAreas = new Map<number, number>();
-      // A face size is set on a face id, so without ids there are none.
-      if (faceIds)
-        for (const t of own)
-          faceAreas.set(faceIds[t], (faceAreas.get(faceIds[t]) ?? 0) + area(t));
-      return [body, { volume: measure.volume, area: measure.area, faceAreas }];
-    }),
-  );
+/** The tessellation as estimateMeshElements takes it, packed once per geometry. */
+export interface PackedTessellation {
+  points: Float64Array;
+  triangles: Uint32Array;
+  bodies: Uint32Array;
+  // Empty when the tessellation has no face ids: then no face has a size.
+  faces: Uint32Array;
 }
+
+/**
+ * The tessellation packed for the estimate, or null for one saved without
+ * body ids (StepTessellation.bodyIds): which triangles bound which body is
+ * then not known, so neither is any body's size.
+ */
+export function packTessellation(
+  surface: StepTessellation,
+): PackedTessellation | null {
+  if (surface.bodyIds === undefined) return null;
+  return {
+    points: Float64Array.from(surface.points.flat()),
+    triangles: Uint32Array.from(surface.triangles.flat()),
+    bodies: Uint32Array.from(surface.bodyIds),
+    faces: Uint32Array.from(surface.faceIds ?? []),
+  };
+}
+
+// How estimateMeshElements takes a body's meshing.
+const VOLUME = 0;
+const SECTION = 1;
+const CUT_PLANE = 0;
 
 /**
  * Elements a mesh at `sizes` has, about: the suppressed bodies are left out,
  * a beam is meshed along its axis only, and a 2D body is the triangles of one
- * section. That section's area is not known before it is cut, but at most half
- * the body's surface, which covers every section from both sides.
+ * section, on its basis face or a cut plane.
+ *
+ * @throws a body the tessellation does not bound, or malformed sizes.
  */
 export function estimateMesh(
-  bodies: ReadonlyMap<number, BodyMeasure>,
+  tessellation: PackedTessellation,
   properties: Property[],
-  sizes: MeshSizes,
+  sizes: EstimateSizes,
 ): number {
-  let elements = 0;
-  for (const p of properties) {
-    const body = bodies.get(p.id);
-    if (
-      body === undefined ||
-      !isCadBody(p) ||
-      p.suppressed ||
-      p.discretization === "beam"
-    )
-      continue;
+  const meshed = properties.filter(
+    (p) => isCadBody(p) && !p.suppressed && p.discretization !== "beam",
+  );
+  const basisFace = (p: Property): number => {
+    const basis = p.planeBasis?.basis;
+    return basis?.kind === "face" ? basis.face : CUT_PLANE;
+  };
+  const sizeOf = (p: Property): number => {
     const own = sizes.regions[p.id];
-    const size = own === undefined ? sizes.max : own;
-    if (isPlaneDiscretization(p.discretization)) {
-      elements += (TRIANGLES_PER_AREA_CELL * (body.area / 2)) / size ** 2;
-      continue;
-    }
-    elements += estimateElementCount(body, size);
-    for (const [face, faceArea] of body.faceAreas) {
-      const faceSize = sizes.faces[face];
-      if (faceSize !== undefined && faceSize < size)
-        elements +=
-          TRIANGLES_PER_AREA_CELL *
-          faceArea *
-          (1 / faceSize ** 2 - 1 / size ** 2);
-    }
-  }
-  return elements;
+    return own === undefined ? sizes.max : own;
+  };
+  const faces = Object.entries(sizes.faces);
+  return estimateMeshElements(
+    tessellation.points,
+    tessellation.triangles,
+    tessellation.bodies,
+    tessellation.faces,
+    Uint32Array.from(meshed, (p) => p.id),
+    Float64Array.from(meshed, sizeOf),
+    Uint8Array.from(meshed, (p) =>
+      isPlaneDiscretization(p.discretization) ? SECTION : VOLUME,
+    ),
+    Uint32Array.from(meshed, (p) =>
+      isPlaneDiscretization(p.discretization) ? basisFace(p) : CUT_PLANE,
+    ),
+    Uint32Array.from(faces, ([face]) => Number(face)),
+    Float64Array.from(faces, ([, size]) => size),
+  );
 }
 
 /** The estimate to two digits, as "12K" or "480M": it is no closer than that. */

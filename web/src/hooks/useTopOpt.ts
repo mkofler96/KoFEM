@@ -3,6 +3,7 @@
 
 import { useEffect } from "react";
 import { useModelStore } from "../store/modelStore";
+import { selectRunning } from "../store/runSlice";
 import type {
   TopOptNumericField,
   TopOptSettingsState,
@@ -213,7 +214,7 @@ export function useTopOpt() {
     largeDeformation,
     loadIncrements,
   );
-  const isOptimizing = useModelStore((s) => s.isOptimizing);
+  const isOptimizing = useModelStore(selectRunning("optimize"));
   const setDensityResult = useModelStore((s) => s.setDensityResult);
   const setLiveDensity = useModelStore((s) => s.setLiveDensity);
   const showTopOptResult = useModelStore((s) => s.showTopOptResult);

@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore.ts");
+const { selectRunning } = await import("../../src/store/runSlice.ts");
 
 const store = () => useModelStore.getState();
 
@@ -29,25 +30,14 @@ describe("the run in the solver worker", () => {
     expect(store().beginRun("solve")).not.toBeNull();
   });
 
-  test("the flags the panels read follow the run", () => {
-    const flags = () => {
-      const { isRunning, isMeshing, isOptimizing } = store();
-      return { isRunning, isMeshing, isOptimizing };
-    };
-    const off = { isRunning: false, isMeshing: false, isOptimizing: false };
-    expect(flags()).toEqual(off);
-    for (const [kind, flag] of [
-      ["geometry", "isRunning"],
-      ["solve", "isRunning"],
-      ["study", "isRunning"],
-      ["mesh", "isMeshing"],
-      ["optimize", "isOptimizing"],
-    ] as const) {
-      const id = begin(kind);
-      expect(flags()).toEqual({ ...off, [flag]: true });
-      store().endRun(id);
-      expect(flags()).toEqual(off);
-    }
+  test("a panel reads whether its own kind of run is going", () => {
+    const meshing = selectRunning("mesh");
+    expect(meshing(store())).toBe(false);
+    const mesh = begin("mesh");
+    expect(meshing(store())).toBe(true);
+    expect(selectRunning("solve")(store())).toBe(false);
+    store().endRun(mesh);
+    expect(meshing(store())).toBe(false);
   });
 
   // A cancelled run's promise settles after the next run may have started.
@@ -64,7 +54,7 @@ describe("the run in the solver worker", () => {
     const mesh = begin("mesh");
     store().reset();
     expect(store().runIsActive(mesh)).toBe(false);
-    expect(store().isMeshing).toBe(false);
+    expect(store().activeRun).toBeNull();
     expect(store().beginRun("solve")).not.toBeNull();
   });
 });

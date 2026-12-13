@@ -14,36 +14,30 @@ export type RunKind = "geometry" | "mesh" | "solve" | "study" | "optimize";
 
 export interface RunSlice {
   activeRun: { id: number; kind: RunKind } | null;
-  // The run by the part of the app that shows it. They follow activeRun and
-  // are written with it, never on their own.
-  isRunning: boolean;
-  isMeshing: boolean;
+  // Read by ResultsPanel; follows activeRun, written only by setActiveRun.
   isOptimizing: boolean;
-
-  // The new run's id, or null while another one is going.
   beginRun(kind: RunKind): number | null;
   // Nothing happens when `id` was ended before: a cancelled run's promise
   // settles after the next run may have begun.
   endRun(id: number): void;
-  // False once the run was cancelled or its model replaced. What it still
-  // returns is then nobody's: check before storing it.
   runIsActive(id: number): boolean;
 }
 
+/** A store selector: whether a `kind` run is going. */
+export const selectRunning =
+  (kind: RunKind) =>
+  (s: Pick<RunSlice, "activeRun">): boolean =>
+    s.activeRun?.kind === kind;
+
 export function setActiveRun(s: ModelState, run: RunSlice["activeRun"]): void {
-  const kind = run === null ? null : run.kind;
   s.activeRun = run;
-  s.isMeshing = kind === "mesh";
-  s.isOptimizing = kind === "optimize";
-  s.isRunning = kind === "geometry" || kind === "solve" || kind === "study";
+  s.isOptimizing = run?.kind === "optimize";
 }
 
 let lastRunId = 0;
 
 export const createRunSlice: SliceCreator<RunSlice> = (set, get) => ({
   activeRun: null,
-  isRunning: false,
-  isMeshing: false,
   isOptimizing: false,
 
   beginRun: (kind) => {

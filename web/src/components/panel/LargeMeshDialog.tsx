@@ -8,8 +8,6 @@ import { dialogMessages } from "../../i18n/messages/dialogs";
 import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "../CgContinuationDialog.module.css";
 
-// Asked before a mesh of more elements than a browser is likely to finish
-// (lib/meshEstimate), most often a typo in the element size (KOF-618).
 export function LargeMeshDialog({
   elements,
   onAnswer,

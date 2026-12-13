@@ -72,7 +72,6 @@ export function useSolver() {
   const planeMesh = useModelStore((s) => s.planeMesh);
   const surfaceLoads = useModelStore((s) => s.surfaceLoads);
   const temperature = useModelStore((s) => s.temperature);
-  const isRunning = useModelStore((s) => s.isRunning);
   const setResult = useModelStore((s) => s.setResult);
   const setMode = useModelStore((s) => s.setMode);
   const elementOrder = useModelStore((s) => s.elementOrder);
@@ -485,7 +484,6 @@ export function useSolver() {
     solve,
     error,
     setError,
-    isRunning,
     allOk,
     checks,
     elementOrder,

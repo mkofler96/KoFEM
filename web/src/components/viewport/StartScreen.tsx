@@ -59,7 +59,8 @@ type Panel =
 // examples the catalog lists, one row each with a link to all of them.
 export function StartScreen() {
   const visible = useModelStore(showStartScreen);
-  const busy = useModelStore((s) => s.isRunning);
+  // Opening a model is a geometry run, which waits for any other.
+  const busy = useModelStore((s) => s.activeRun !== null);
   const loadingExample = useExampleLoad((s) => s.loading);
   const { isImporting, importCadFile } = useGeometry();
   const [panel, setPanel] = useState<Panel>({ state: "loading" });
