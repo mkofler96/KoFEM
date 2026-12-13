@@ -75,9 +75,10 @@ function fieldSlug(field: ResultType): string {
 // be picked.
 function AddResultPlot() {
   const result = useModelStore((s) => s.result);
+  const planeNormal = useModelStore((s) => s.planeMesh?.frame.normal ?? null);
   const hasStatic = result !== null;
   // The contact fields only once a solve found a contact.
-  const staticFields = resultTypesOf(result);
+  const staticFields = resultTypesOf(result, planeNormal);
   const hasDensity = useModelStore((s) => s.densityResult !== null);
   const hasRefinement = useModelStore(
     (s) => s.refinementStudy?.status === "done",
@@ -762,6 +763,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
   const setShellSurface = useModelStore((s) => s.setShellSurface);
   const handCheck = useModelStore((s) => s.handCheck);
   const refinementStudy = useModelStore((s) => s.refinementStudy);
+  const planeNormal = useModelStore((s) => s.planeMesh?.frame.normal ?? null);
   const text = useT(resultsMessages);
   const fields = useT(resultFieldMessages);
 
@@ -820,7 +822,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
           value={resultType}
           onChange={(e) => setPlotField(plot.id, e.target.value as ResultType)}
         >
-          {resultTypesOf(result).map((type) => (
+          {resultTypesOf(result, planeNormal).map((type) => (
             <option key={type} value={type}>
               {fields[type]}
             </option>

@@ -35,7 +35,7 @@ import styles from "./Panel.module.css";
 import own from "./RefinementStudy.module.css";
 
 // The fields of a level: its solves find no contact.
-const STUDY_FIELDS = resultTypesOf(null);
+const STUDY_FIELDS = resultTypesOf(null, null);
 
 // Mesh refinement study (KOF-401): the study's panel under Studies, which runs
 // it, and its result under Results — the verdict, the convergence chart (drawn
