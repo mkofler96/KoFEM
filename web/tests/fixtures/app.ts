@@ -57,6 +57,49 @@ export async function gotoExample(page: Page, id: string): Promise<void> {
     .toBeGreaterThan(0);
 }
 
+// The parts of the model store a test waits on around meshing.
+interface MeshWindow {
+  __kofemStore: {
+    getState(): {
+      elements: unknown[];
+      isMeshing: boolean;
+      stepBytes: Uint8Array | null;
+    };
+  };
+  __markedElements?: unknown[];
+}
+
+export interface MeshState {
+  elements: number;
+  meshing: boolean;
+  // The geometry an opened example restores after its mesh, which a re-mesh
+  // needs.
+  geometryLoaded: boolean;
+  // Still the mesh markMesh saw. A re-mesh replaces it even when the element
+  // count comes out the same, so this, not the count, says one finished.
+  marked: boolean;
+}
+
+export function meshState(page: Page): Promise<MeshState> {
+  return page.evaluate(() => {
+    const win = window as unknown as MeshWindow;
+    const st = win.__kofemStore.getState();
+    return {
+      elements: st.elements.length,
+      meshing: st.isMeshing,
+      geometryLoaded: (st.stepBytes?.length ?? 0) > 0,
+      marked: st.elements === win.__markedElements,
+    };
+  });
+}
+
+export async function markMesh(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const win = window as unknown as MeshWindow;
+    win.__markedElements = win.__kofemStore.getState().elements;
+  });
+}
+
 // Change an opened example through its Solve panel, so it holds unsaved work
 // (KOF-619).
 export async function changeExample(page: Page): Promise<void> {

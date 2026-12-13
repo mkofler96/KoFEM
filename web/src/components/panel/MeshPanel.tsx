@@ -192,7 +192,20 @@ function MeshSettings({
   return (
     <section className={styles.meshSection}>
       <div className={styles.sectionHead}>
-        <h2 className={styles.sectionTitle}>{text.settings}</h2>
+        <h2 className={styles.sectionTitle}>
+          {text.settings}
+          {hasMesh && meshSizes === null && (
+            <span
+              role="img"
+              aria-label={text.suggestedSizes}
+              title={text.suggestedSizesTip}
+              className={styles.suggestedMark}
+              data-testid="mesh-sizes-unknown"
+            >
+              ≈
+            </span>
+          )}
+        </h2>
         {estimate?.kind === "elements" && (
           <span className={styles.sectionAside} data-testid="mesh-estimate">
             {text.elementsEstimate(formatEstimate(estimate.elements, intlTag))}

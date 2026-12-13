@@ -1519,6 +1519,13 @@ label.sectionHeadAction {
   color: var(--muted);
 }
 
+.suggestedMark {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 400;
+  cursor: help;
+}
+
 .fieldLabel {
   display: flex;
   align-items: center;
