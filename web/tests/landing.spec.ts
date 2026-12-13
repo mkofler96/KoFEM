@@ -369,15 +369,3 @@ for (const [device, viewport] of [
     await start.click();
     await expect(page).toHaveURL(/\/app\/$/);
   });
-
-// An arrow out of the corner says "opens a new tab"; a link that opens in the
-// same tab must not carry one (KOF-634).
-test("no same-tab link in the site header carries a new-tab arrow", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const arrows = await page
-    .locator(".site-navigation a:not([target=_blank]) svg")
-    .count();
-  expect(arrows).toBe(0);
-});

@@ -110,6 +110,11 @@ body {
   transition: opacity 0.15s;
 }
 
+.site-launch svg {
+  width: 10px;
+  height: 10px;
+}
+
 .site-links .site-launch:hover {
   color: var(--bg);
   opacity: 0.85;
