@@ -18,6 +18,7 @@ import {
   verdictLine,
 } from "../../lib/refinementStudy";
 import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatPrecision } from "../../i18n/numbers";
 import { studiesMessages } from "../../i18n/messages/studies";
 import css from "./StudyChart.module.css";
 
@@ -154,7 +155,7 @@ export function RefinementChart() {
                   y={t.y + 4}
                   textAnchor="end"
                 >
-                  {t.value.toPrecision(3)}
+                  {formatPrecision(t.value, 3, intl)}
                 </text>
               </g>
             ))}
@@ -211,7 +212,7 @@ export function RefinementChart() {
                   y={p.y - 12}
                   textAnchor="middle"
                 >
-                  {p.value.toPrecision(4)}
+                  {formatPrecision(p.value, 4, intl)}
                 </text>
                 <text
                   className={css.tick}

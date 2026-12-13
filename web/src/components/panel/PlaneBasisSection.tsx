@@ -17,7 +17,8 @@ import { planeBasisLabel } from "../../lib/planeModel";
 import { frameAbout, offsetRange } from "../../lib/planeSection";
 import { runPlaneMesh } from "../../lib/volumeMesh";
 import { PLANE_THEORY_HREF } from "../../lib/siteLinks";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatSignificant, parseDecimal } from "../../i18n/numbers";
 import { planeMessages } from "../../i18n/messages/plane";
 import styles from "./Panel.module.css";
 
@@ -29,8 +30,6 @@ const AXIS_NORMALS: Record<Exclude<Axis, "custom">, Vec3> = {
   y: [0, 1, 0],
   z: [0, 0, 1],
 };
-
-const formatMm = (value: number) => String(Number(value.toPrecision(6)));
 
 export function PlaneBasisSection({ body }: { body: Property }) {
   const stepSurface = useModelStore((s) => s.stepSurface);
@@ -45,6 +44,8 @@ export function PlaneBasisSection({ body }: { body: Property }) {
   const setBodyPlaneThickness = useModelStore((s) => s.setBodyPlaneThickness);
   const setViewRepr = useModelStore((s) => s.setViewRepr);
   const text = useT(planeMessages);
+  const intl = useIntlTag();
+  const formatMm = (value: number) => formatSignificant(value, 6, intl);
 
   // A body turned 2D asks for its basis right away; one that has a basis
   // shows it.
@@ -74,11 +75,11 @@ export function PlaneBasisSection({ body }: { body: Property }) {
 
   const normal = useMemo((): Vec3 | null => {
     if (axis !== "custom") return AXIS_NORMALS[axis];
-    const parsed = custom.map(Number);
+    const parsed = custom.map((c) => parseDecimal(c, intl));
     if (parsed.some((c) => !Number.isFinite(c)) || Math.hypot(...parsed) === 0)
       return null;
     return [parsed[0], parsed[1], parsed[2]];
-  }, [axis, custom]);
+  }, [axis, custom, intl]);
   const range = useMemo(
     () => (normal ? offsetRange(bodyPoints, normal) : null),
     [bodyPoints, normal],
@@ -87,7 +88,7 @@ export function PlaneBasisSection({ body }: { body: Property }) {
   const [offset, setOffset] = useState<string | null>(null);
   const middle = range ? formatMm((range.min + range.max) / 2) : "";
   const offsetText = offset ?? middle;
-  const offsetValue = Number(offsetText);
+  const offsetValue = parseDecimal(offsetText, intl);
 
   // Preview the cut plane while it is being placed.
   useEffect(() => {
@@ -281,7 +282,8 @@ export function PlaneBasisSection({ body }: { body: Property }) {
                     <input
                       key={k}
                       className={styles.formInput}
-                      type="number"
+                      type="text"
+                      inputMode="decimal"
                       data-testid={`plane-cut-normal-${"xyz"[k]}`}
                       aria-label={`${text.normal} ${"xyz"[k]}`}
                       value={value}
@@ -307,12 +309,15 @@ export function PlaneBasisSection({ body }: { body: Property }) {
                     max={range.max}
                     step={(range.max - range.min) / 200}
                     value={Number.isFinite(offsetValue) ? offsetValue : 0}
-                    onChange={(e) => setOffset(e.target.value)}
+                    onChange={(e) =>
+                      setOffset(formatMm(Number(e.target.value)))
+                    }
                   />
                   <input
                     className={styles.formInput}
                     style={{ flex: "0 0 72px", minWidth: 0 }}
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     data-testid="plane-cut-offset-value"
                     aria-label={`${text.offset} (mm)`}
                     value={offsetText}
@@ -374,9 +379,9 @@ export function PlaneBasisSection({ body }: { body: Property }) {
         <span className={styles.formLabel}>{thicknessLabel}</span>
         <input
           className={styles.formInput}
-          type="number"
+          type="text"
+          inputMode="decimal"
           aria-invalid={thicknessBlank}
-          min={0}
           data-testid={`body-plane-thickness-${body.id}`}
           placeholder={text.required}
           value={body.planeThickness ?? ""}

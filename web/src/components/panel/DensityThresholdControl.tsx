@@ -3,7 +3,8 @@
 
 import { useModelStore } from "../../store/modelStore";
 import { visibleElementCount } from "../../lib/densityField";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatFixed } from "../../i18n/numbers";
 import { resultsMessages } from "../../i18n/messages/results";
 import styles from "./Panel.module.css";
 
@@ -22,6 +23,7 @@ export function DensityThresholdControl({
   const setDensitySmooth = useModelStore((s) => s.setDensitySmooth);
   const visible = visibleElementCount(density, threshold);
   const text = useT(resultsMessages);
+  const intl = useIntlTag();
 
   return (
     <>
@@ -48,7 +50,7 @@ export function DensityThresholdControl({
           className={styles.statVal}
           style={{ minWidth: 38, textAlign: "right" }}
         >
-          {threshold.toFixed(2)}
+          {formatFixed(threshold, 2, intl)}
         </span>
       </div>
       <div className={styles.formNote} style={{ marginBottom: 8 }}>

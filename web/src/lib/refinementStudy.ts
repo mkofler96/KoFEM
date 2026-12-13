@@ -13,6 +13,12 @@
 // the verdict accepts (KOF-424). Netgen does not produce the sizes asked for
 // (KOF-564), so the verdict fits each level's measured mean edge length.
 
+import {
+  formatExact,
+  formatFixed,
+  formatSignificant,
+  parseDecimal,
+} from "../i18n/numbers";
 import { removedInterfaceIds, type BodyInterface } from "./interfaces";
 import type { GeneralContactSetting } from "./contact";
 import { largeDeformationSetting } from "./solve/largeDeformation";
@@ -21,7 +27,7 @@ import {
   type MeshSizes,
   type Property,
 } from "../store/geometrySlice";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
 import { studiesMessages } from "../i18n/messages/studies";
 
 export interface RefinementSettings {
@@ -61,9 +67,10 @@ export const DEFAULT_REFINEMENT_INPUT: RefinementSettingsInput = {
 export const REFINEMENT_RATIOS: readonly number[] = [Math.SQRT2, 1.5, 2];
 
 export function ratioLabel(ratio: number): string {
-  if (ratio === Math.SQRT2) return "√2 ≈ 1.41";
+  const intl = intlTag();
+  if (ratio === Math.SQRT2) return `√2 ≈ ${formatFixed(ratio, 2, intl)}`;
   if (ratio === 2) return tr(studiesMessages).ratioHalves;
-  return String(ratio);
+  return formatExact(ratio, intl);
 }
 
 // A peak stress that grows by more than this fraction at every refinement is
@@ -85,8 +92,7 @@ export function parseRefinementSettings(input: RefinementSettingsInput): {
   errors: RefinementFieldErrors;
 } {
   const errors: RefinementFieldErrors = {};
-  const number = (text: string) =>
-    text.trim() === "" ? Number.NaN : Number(text);
+  const number = (text: string) => parseDecimal(text, intlTag());
   const levels = number(input.levels);
   if (
     !Number.isInteger(levels) ||
@@ -143,7 +149,7 @@ export interface StudyLevel {
 
 // An element size as the user would type it: 16, 11.3, 8.
 export function sizeLabel(mm: number): string {
-  return String(Number(mm.toPrecision(3)));
+  return formatSignificant(mm, 3, intlTag());
 }
 
 // The element sizes of level `level`: every size of the base mesh divided by
@@ -382,7 +388,7 @@ export function checkLevelMaterials(
 
 // A fraction as a percentage the way the user typed it: 2, 0.5.
 export function percentLabel(fraction: number): string {
-  return String(Number((fraction * 100).toPrecision(3)));
+  return formatSignificant(fraction * 100, 3, intlTag());
 }
 
 // The verdict in one line, for the panel, the chart and the report.
@@ -397,7 +403,7 @@ export function verdictLine(
   if (assessment.estimatedError === null)
     return { converged: false, text: text.notAsymptotic };
   // One decimal: an error below 0.1 % reads as "within 0.1 %", a true bound.
-  const error = `${Math.max(assessment.estimatedError * 100, 0.1).toFixed(1)} %`;
+  const error = `${formatFixed(Math.max(assessment.estimatedError * 100, 0.1), 1, intlTag())} %`;
   return assessment.converged
     ? { converged: true, text: text.converged(error) }
     : {

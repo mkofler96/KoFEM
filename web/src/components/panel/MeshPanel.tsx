@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { formatExact, formatNumber } from "../../i18n/numbers";
 import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { useMesh } from "../../hooks/useMesh";
@@ -33,20 +34,24 @@ import { MODEL_UNITS } from "../../lib/modelUnits";
 
 type MeshText = (typeof meshMessages)["en"];
 
-function formatNumber(value: number, intlTag: string): string {
-  return value.toLocaleString(intlTag, { maximumSignificantDigits: 3 });
+function formatMeasure(value: number, intlTag: string): string {
+  return formatNumber(value, intlTag, { maximumSignificantDigits: 3 });
 }
 
 // Mass from tonnes (the app's N·mm·t system) in kg, or in g below 1 kg.
 function formatMass(tonnes: number, intlTag: string): string {
   const kg = tonnes * 1000;
   return kg >= 1
-    ? `${formatNumber(kg, intlTag)} kg`
-    : `${formatNumber(kg * 1000, intlTag)} g`;
+    ? `${formatMeasure(kg, intlTag)} kg`
+    : `${formatMeasure(kg * 1000, intlTag)} g`;
 }
 
-function formatSizes({ max, min }: MeshSizes, text: MeshText): string {
-  return text.sizes(String(max), String(min));
+function formatSizes(
+  { max, min }: MeshSizes,
+  text: MeshText,
+  intlTag: string,
+): string {
+  return text.sizes(formatExact(max, intlTag), formatExact(min, intlTag));
 }
 
 // The Mesh entry of the model tree: the mesh's size, its settings and
@@ -124,13 +129,13 @@ function MeshCounts() {
       <div className={styles.statTile}>
         <span className={styles.statTileKey}>{text.nodes}</span>
         <span className={styles.statTileVal}>
-          {nodeCount.toLocaleString(intlTag)}
+          {formatNumber(nodeCount, intlTag)}
         </span>
       </div>
       <div className={styles.statTile}>
         <span className={styles.statTileKey}>{text.elements}</span>
         <span className={styles.statTileVal}>
-          {elementCount.toLocaleString(intlTag)}
+          {formatNumber(elementCount, intlTag)}
         </span>
       </div>
     </div>
@@ -245,7 +250,7 @@ function MeshSettings({
       <RefinementList />
       {sizesChanged && meshSizes && (
         <p className={styles.formNote} data-testid="mesh-sizes-changed">
-          {text.sizesChanged(formatSizes(meshSizes, text))}
+          {text.sizesChanged(formatSizes(meshSizes, text, intlTag))}
         </p>
       )}
       {bodiesChanged && (
@@ -312,8 +317,8 @@ function SizeField({
         <input
           className={styles.unitInputField}
           data-testid={testId}
-          type="number"
-          step="any"
+          type="text"
+          inputMode="decimal"
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
@@ -458,7 +463,7 @@ function BeamBodies() {
   const area = `${MODEL_UNITS.length}²`;
   const moment = `${MODEL_UNITS.length}⁴`;
   const number = (value: number) =>
-    value.toLocaleString(intlTag, { maximumSignificantDigits: 4 });
+    formatNumber(value, intlTag, { maximumSignificantDigits: 4 });
   return (
     <section className={styles.meshSection}>
       {fem.error !== null && <p className={styles.fieldError}>{fem.error}</p>}
@@ -471,7 +476,7 @@ function BeamBodies() {
             data-testid={`mesh-beam-${id}`}
           >
             <strong>{solidName(properties, id)}</strong>:{" "}
-            {text.beamElements(count.toLocaleString(intlTag))}
+            {text.beamElements(formatNumber(count, intlTag))}
             {section !== undefined &&
               (
                 [
@@ -520,10 +525,10 @@ function BodyRow({
     <tr>
       <th scope="row">{name}</th>
       <td data-testid={`mesh-body-${body}-edge`}>
-        {formatNumber(meanEdgeLength, intlTag)} mm
+        {formatMeasure(meanEdgeLength, intlTag)} mm
       </td>
       <td data-testid={`mesh-body-${body}-volume`}>
-        {formatNumber(volume / 1000, intlTag)} cm³
+        {formatMeasure(volume / 1000, intlTag)} cm³
       </td>
       <td
         data-testid={`mesh-body-${body}-mass`}

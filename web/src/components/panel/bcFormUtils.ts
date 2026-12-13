@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { parseDecimal } from "../../i18n/numbers";
 import { loadKind, loadComponents } from "../../store/modelStore";
 import type {
   FaceSelection,
@@ -12,7 +13,7 @@ import { sharedValue } from "../../store/boundaryGroups";
 import { fmt } from "../../lib/modelDisplay";
 import { pickName } from "../../lib/facePick";
 import type { PickGeometry } from "../../lib/facePick";
-import { tr } from "../../i18n/useLocale";
+import { intlTag, tr } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 
 export const DOF_LABELS = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
@@ -77,7 +78,7 @@ export function parsePressure(
   raw: string,
   onError: (msg: string) => void,
 ): number | null {
-  const pressure = parseFloat(raw);
+  const pressure = parseDecimal(raw, intlTag());
   if (!isFinite(pressure) || pressure === 0) {
     onError(tr(boundaryMessages).pressureInvalid);
     return null;
@@ -94,7 +95,8 @@ export function parseLoadVector(
 ): [number, number, number] | null {
   const text = tr(boundaryMessages);
   const moment = kind === "moment";
-  const parsed = vec.map((comp) => parseFloat(comp));
+  const intl = intlTag();
+  const parsed = vec.map((comp) => parseDecimal(comp, intl));
   if (parsed.some((comp) => !isFinite(comp))) {
     onError(moment ? text.momentComponentInvalid : text.forceComponentInvalid);
     return null;
@@ -113,7 +115,7 @@ export function parseTieDistance(
   raw: string,
   onError: (msg: string) => void,
 ): number | null {
-  const distance = parseFloat(raw);
+  const distance = parseDecimal(raw, intlTag());
   if (!isFinite(distance) || distance <= 0) {
     onError(tr(boundaryMessages).searchDistanceInvalid);
     return null;

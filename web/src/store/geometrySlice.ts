@@ -24,7 +24,8 @@ import {
   removeFaceRefinement,
   saveFaceRefinement,
 } from "../lib/faceSizes";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
+import { parseDecimal } from "../i18n/numbers";
 import { meshMessages } from "../i18n/messages/mesh";
 import {
   bodyGroupOf,
@@ -264,16 +265,18 @@ export function meshSizesChanged(
   faceSizes: FaceSize[],
 ): boolean {
   if (!meshSizes) return false;
+  const intl = intlTag();
   if (
-    parseFloat(maxElementSize) !== meshSizes.max ||
-    parseFloat(minElementSize) !== meshSizes.min ||
+    parseDecimal(maxElementSize, intl) !== meshSizes.max ||
+    parseDecimal(minElementSize, intl) !== meshSizes.min ||
     !faceSizesMatch(faceSizes, meshSizes.faces)
   )
     return true;
   const typed = new Map<number, number>();
   for (const p of properties.filter(isCadBody)) {
     const raw = p.maxElementSize?.trim();
-    if (raw !== undefined && raw !== "") typed.set(p.id, parseFloat(raw));
+    if (raw !== undefined && raw !== "")
+      typed.set(p.id, parseDecimal(raw, intl));
   }
   const meshed = Object.entries(meshSizes.regions);
   return (

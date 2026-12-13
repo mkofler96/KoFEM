@@ -6,6 +6,7 @@
 // (hooks/useRefinementStudy) both mesh through here, so a study level meshes
 // exactly as the Mesh button would at the same sizes.
 
+import { parseDecimal } from "../i18n/numbers";
 import type { MeshOverlap, ShellRoute } from "../wasm/pkg/kofem_wasm";
 import type { MidSurfaceLinks } from "./cadShell";
 import {
@@ -27,7 +28,7 @@ import {
   solidName,
 } from "./regions";
 import { parseFaceSizes } from "./faceSizes";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
 import type { ModelState } from "../store/modelStore";
 import type { PlaneBasis, PlaneBasisMesh } from "./planeBasis";
@@ -48,7 +49,7 @@ export function parseMeshSizes(
   faceSizes: FaceSize[],
 ): MeshSizes {
   const max = parseElementSize(maxElementSize);
-  const min = parseFloat(minElementSize);
+  const min = parseDecimal(minElementSize, intlTag());
   if (max === null)
     throw new Error(tr(meshMessages).maxSizeInvalid(maxElementSize));
   if (!Number.isFinite(min) || min < 0)

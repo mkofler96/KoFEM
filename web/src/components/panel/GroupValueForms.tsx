@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { formatExact, parseDecimal } from "../../i18n/numbers";
 import { useEffect, useMemo, useState } from "react";
 import {
   loadKind,
@@ -35,7 +36,7 @@ import {
   TieExtentInputs,
 } from "./BcLoadFormControls";
 import { parseSupport, useOffersRotations } from "./supportForm";
-import { useLocale, useT } from "../../i18n/useLocale";
+import { intlTag, useLocale, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
 
@@ -58,7 +59,7 @@ export function BcValueForm({
   const [dofValues, setDofValues] = useState<string[]>(
     DOF_LABELS.map((_, dof) => {
       const held = group.dofs.indexOf(dof);
-      return held >= 0 ? String(group.values[held]) : "0";
+      return held >= 0 ? formatExact(group.values[held], intlTag()) : "0";
     }),
   );
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +120,9 @@ export function TieValueForm({
 }) {
   const [method, setMethod] = useState<TieMethod>(group.method);
   const [extent, setExtent] = useState<TieExtent>(group.extent);
-  const [distance, setDistance] = useState(String(group.searchDistance));
+  const [distance, setDistance] = useState(
+    formatExact(group.searchDistance, intlTag()),
+  );
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
 
@@ -181,12 +184,14 @@ export function LoadValueForm({
   const initialVec = loadComponents(group);
   const [kindSel, setKindSel] = useState<LoadKind>(initialKind);
   const [vec, setVec] = useState<[string, string, string]>([
-    String(initialVec[0]),
-    String(initialVec[1]),
-    String(initialVec[2]),
+    formatExact(initialVec[0], intlTag()),
+    formatExact(initialVec[1], intlTag()),
+    formatExact(initialVec[2], intlTag()),
   ]);
   const [pressureVal, setPressureVal] = useState(
-    initialKind === "pressure" ? String(group.totalForce) : "10",
+    initialKind === "pressure"
+      ? formatExact(group.totalForce, intlTag())
+      : "10",
   );
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
@@ -263,9 +268,9 @@ export function CouplingValueForm({
     DOF_LABELS.map((_, i) => group.dofs.includes(i)),
   );
   const [coords, setCoords] = useState<[string, string, string]>([
-    String(group.point[0]),
-    String(group.point[1]),
-    String(group.point[2]),
+    formatExact(group.point[0], intlTag()),
+    formatExact(group.point[1], intlTag()),
+    formatExact(group.point[2], intlTag()),
   ]);
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
@@ -283,7 +288,8 @@ export function CouplingValueForm({
   // currently is, which is the comparison the edit is about.
   const draftKey = coords.join(",");
   useEffect(() => {
-    const parsed = coords.map((coord) => parseFloat(coord));
+    const intl = intlTag();
+    const parsed = coords.map((coord) => parseDecimal(coord, intl));
     if (parsed.some((coord) => !isFinite(coord))) {
       setCouplingDraft(null);
       return;
@@ -301,7 +307,8 @@ export function CouplingValueForm({
   useEffect(() => () => setCouplingDraft(null), [setCouplingDraft]);
 
   function handleSave() {
-    const parsed = coords.map((c) => parseFloat(c));
+    const intl = intlTag();
+    const parsed = coords.map((c) => parseDecimal(c, intl));
     if (parsed.some((c) => !isFinite(c))) {
       setError(text.refPointInvalid);
       return;
@@ -348,9 +355,9 @@ export function CouplingValueForm({
         }
         onPickOption={(option) =>
           setCoords([
-            String(option.point[0]),
-            String(option.point[1]),
-            String(option.point[2]),
+            formatExact(option.point[0], intlTag()),
+            formatExact(option.point[1], intlTag()),
+            formatExact(option.point[2], intlTag()),
           ])
         }
       />

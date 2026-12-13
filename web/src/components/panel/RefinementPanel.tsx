@@ -168,8 +168,8 @@ export function RefinementPanel({ target }: { target: TreeTarget }) {
         <input
           className={styles.formInput}
           data-testid="refinement-size"
-          type="number"
-          step="any"
+          type="text"
+          inputMode="decimal"
           value={size}
           onChange={(e) => setSize(e.target.value)}
           aria-label={text.refinementSize}

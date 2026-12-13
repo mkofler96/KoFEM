@@ -12,6 +12,7 @@ import { boundaryMessages } from "../../i18n/messages/boundary";
 import { contactSummaryOf } from "../../lib/contact";
 import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
 import { FiniteSlidingRow } from "./FiniteSlidingRow";
+import { faceEntryName } from "../../lib/facePick";
 import styles from "./Panel.module.css";
 import {
   showsItem,
@@ -243,10 +244,12 @@ export function ContactSection({
                     +
                   </button>
                 </div>
-                {contactFaces(group, side).map((face) => (
+                {contactFaces(group, side).map((face, i) => (
                   <div key={face.id} className={styles.bcFaceRow}>
                     <span className={styles.bcFaceIndent}>└</span>
-                    <span className={styles.bcFaceName}>{face.label}</span>
+                    <span className={styles.bcFaceName}>
+                      {faceEntryName(face, i)}
+                    </span>
                     <button
                       className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
                       title={text.removeFace}

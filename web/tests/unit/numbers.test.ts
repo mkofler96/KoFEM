@@ -7,8 +7,10 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  formatExact,
   formatExponential,
   formatFixed,
+  formatList,
   formatNumber,
   formatPoint,
   formatSignificant,
@@ -40,6 +42,18 @@ describe("formatting", () => {
       formatSignificant(12345.678, 6, DE),
       formatExponential(12345.678, 3, DE),
     ]).toEqual(["12.345,68", "12345,68", "12345,7", "1,235e+4"]);
+  });
+
+  test("a prefilled value keeps every digit and reads back as itself", () => {
+    expect(formatExact(1.2e-5, DE)).toBe("0,000012");
+    expect(formatExact(7.85e-9, DE)).toBe("7,85e-9");
+    for (const value of [0.1, Math.SQRT2, 210000, 7.85e-9])
+      expect(parseDecimal(formatExact(value, DE), DE)).toBe(value);
+  });
+
+  test("a list of numbers is told apart from a decimal comma", () => {
+    expect(formatList(["0,5", "1"], DE)).toBe("0,5; 1");
+    expect(formatList(["0.5", "1"], EN)).toBe("0.5, 1");
   });
 
   test("a point's coordinates are told apart from a decimal comma", () => {

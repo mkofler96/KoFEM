@@ -11,10 +11,11 @@
 // cut face is shared, so the mesh is conforming across it — and are not
 // listed as interfaces. A region can be promoted to a body of its own.
 
+import { parseDecimal } from "../i18n/numbers";
 import type { Element, Property } from "../store/geometrySlice";
 import { isCadBody } from "../store/geometrySlice";
 import { orderedDesignElements } from "./designElements";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
 import { geometryMessages } from "../i18n/messages/geometry";
 import { meshMessages } from "../i18n/messages/mesh";
 
@@ -206,7 +207,7 @@ export function typedRegionSizes(
 
 /** A max element size as typed, or null for text that is not one. */
 export function parseElementSize(text: string): number | null {
-  const size = parseFloat(text);
+  const size = parseDecimal(text, intlTag());
   return Number.isFinite(size) && size > 0 ? size : null;
 }
 

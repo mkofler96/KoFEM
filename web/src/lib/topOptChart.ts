@@ -6,10 +6,11 @@
 // one field against the iteration, on its own value axis, with the bound of
 // the constraint on that field as a line. Pure, so the component only draws.
 
+import { parseDecimal } from "../i18n/numbers";
 import type { ConvergencePoint } from "./topOptProgress";
 import type { TopOptConvergence } from "./topOptConvergence";
 import type { TopOptSettingsState } from "../store/topOptSlice";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
 import { optimizeMessages } from "../i18n/messages/optimize";
 
 export type TopOptChartField = "compliance" | "volume" | "stress";
@@ -134,7 +135,7 @@ export function chartBound(
           ? settings.maxStress
           : null;
   if (text === null || text.trim() === "") return null;
-  const value = Number(text);
+  const value = parseDecimal(text, intlTag());
   if (!Number.isFinite(value)) return null;
   const name =
     field === "volume"

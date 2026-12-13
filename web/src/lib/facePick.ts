@@ -150,6 +150,19 @@ export function pickName(geometry: PickGeometry, index: number): string {
   return names.node(index);
 }
 
+// The name a group's face list shows for its `index`-th entry (KOF-622): what
+// was picked and its place, in the language the app speaks now, so a model
+// saved in English lists "Fläche 1" in German. The saved label stays as it
+// was saved. An entry saved before the pick was recorded (BcFaceEntry) may
+// be a face or an edge: its saved label is all that says which.
+export function faceEntryName(
+  entry: { label: string; geometry?: PickGeometry },
+  index: number,
+): string {
+  if (entry.geometry === undefined) return entry.label;
+  return pickName(entry.geometry, index + 1);
+}
+
 // "Face 1 (37 nodes)" / "Node 2 (1 node)", a selection while it is picked.
 export function selectionLabel(
   geometry: PickGeometry,

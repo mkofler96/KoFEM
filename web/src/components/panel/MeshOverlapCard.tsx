@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { formatSignificant, parseDecimal } from "../../i18n/numbers";
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { useRunGate } from "../../hooks/useRunGate";
@@ -14,7 +15,7 @@ import {
   unmeshedFaces,
 } from "../../lib/meshOverlaps";
 import type { RepairHingesOptions } from "../../wasm/pkg/kofem_wasm";
-import { useT } from "../../i18n/useLocale";
+import { intlTag, useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "./Panel.module.css";
 
@@ -56,7 +57,7 @@ export function MeshOverlapCard({
   const busy = gate.blocked;
 
   async function repair(op: RepairHingesOptions["op"]) {
-    await repairHinges({ op, width: parseFloat(width), hinges });
+    await repairHinges({ op, width: parseDecimal(width, intlTag()), hinges });
   }
 
   return (
@@ -77,8 +78,8 @@ export function MeshOverlapCard({
             <input
               className={styles.formInput}
               data-testid="hinge-repair-width"
-              type="number"
-              step="any"
+              type="text"
+              inputMode="decimal"
               value={width}
               disabled={busy}
               onChange={(e) => setTypedWidth(e.target.value)}
@@ -146,7 +147,10 @@ export function MeshOverlapCard({
                   data-testid="unmeshed-repair"
                   disabled={busy}
                   onClick={() =>
-                    repairFaces(repairable, parseFloat(minElementSize))
+                    repairFaces(
+                      repairable,
+                      parseDecimal(minElementSize, intlTag()),
+                    )
                   }
                 >
                   {text.repairNarrowFaces(repairable.length)}
@@ -173,5 +177,5 @@ export function MeshOverlapCard({
 
 // A face width for the message: enough digits to tell 0.001 mm from 0.01 mm.
 function formatWidth(width: number): string {
-  return String(Number(width.toPrecision(2)));
+  return formatSignificant(width, 2, intlTag());
 }

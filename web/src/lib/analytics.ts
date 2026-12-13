@@ -281,6 +281,29 @@ export function consentBanner(): HTMLElement | null {
   return document.getElementById("kofem-cookie-consent");
 }
 
+/** The banner's text pieces (vite-analytics.ts), by their data-consent-text. */
+export type ConsentText = Record<
+  "label" | "intro" | "link" | "outro" | "decline" | "accept",
+  string
+>;
+
+/**
+ * Write the consent banner in the app's language (KOF-622). The banner is the
+ * same HTML on every page, in English; a banner without one of its pieces is
+ * not the banner this build wrote.
+ */
+export function writeConsentBanner(text: ConsentText): void {
+  const banner = consentBanner();
+  if (banner === null) return;
+  banner.setAttribute("aria-label", text.label);
+  for (const key of ["intro", "link", "outro", "decline", "accept"] as const) {
+    const piece = banner.querySelector(`[data-consent-text="${key}"]`);
+    if (piece === null)
+      throw new Error(`The cookie banner has no "${key}" text`);
+    piece.textContent = text[key];
+  }
+}
+
 /**
  * How the model now in the workspace got there; tags later mesh/solve events.
  * An example names its public gallery id, so a failing example can be found.

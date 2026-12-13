@@ -50,6 +50,12 @@ export function formatSignificant(
   return localDecimal(String(Number(value.toPrecision(digits))), intl);
 }
 
+/** Every digit JavaScript writes, so the text reads back as the same number:
+ *  a value prefilled in a field the user may save unchanged. */
+export function formatExact(value: number, intl: string): string {
+  return localDecimal(String(value), intl);
+}
+
 /** `value.toPrecision(digits)`, trailing zeros kept ("1,900"). */
 export function formatPrecision(
   value: number,
@@ -72,8 +78,12 @@ export function formatExponential(
  *  "(500; 50,5; 100)" where the decimal separator is a comma, so the two
  *  cannot be confused. */
 export function formatTuple(parts: readonly string[], intl: string): string {
-  const list = separators(intl).decimal === "," ? "; " : ", ";
-  return `(${parts.join(list)})`;
+  return `(${formatList(parts, intl)})`;
+}
+
+/** formatTuple without the brackets, for a message that writes its own. */
+export function formatList(parts: readonly string[], intl: string): string {
+  return parts.join(separators(intl).decimal === "," ? "; " : ", ");
 }
 
 /** A point's coordinates to six significant digits, as formatTuple. */

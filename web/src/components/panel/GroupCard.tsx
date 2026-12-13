@@ -8,6 +8,7 @@ import { requestDelete } from "../../store/confirmDelete";
 import { useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { BoundarySymbolIcon, type BoundarySymbol } from "./BoundarySymbolIcon";
+import { faceEntryName } from "../../lib/facePick";
 import styles from "./Panel.module.css";
 
 // One entry in the BC / load group list: name + summary header with the
@@ -103,10 +104,10 @@ export function GroupCard({
       )}
       {onRename && <GroupNameField name={name} onRename={onRename} />}
       {editForm}
-      {faces.map((face) => (
+      {faces.map((face, i) => (
         <div key={face.id} className={styles.bcFaceRow}>
           <span className={styles.bcFaceIndent}>└</span>
-          <span className={styles.bcFaceName}>{face.label}</span>
+          <span className={styles.bcFaceName}>{faceEntryName(face, i)}</span>
           <button
             className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
             title={text.removeFace}

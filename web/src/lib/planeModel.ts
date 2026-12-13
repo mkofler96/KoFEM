@@ -17,7 +17,8 @@ import type { PlaneBasis, PlaneBasisMesh, PlaneFrame } from "./planeBasis";
 import type { PlaneEdge } from "./planeLoads";
 import type { PlaneIdealisation } from "./solve/planeRust";
 import { solidName } from "./regions";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
+import { formatSignificant, formatList, parseDecimal } from "../i18n/numbers";
 import { planeMessages } from "../i18n/messages/plane";
 
 export type PlaneDiscretization = "planeStrain" | "planeStress";
@@ -129,7 +130,7 @@ export function planeThicknessOf(
           ? text.missingDepth(name)
           : text.missingThickness(name),
     };
-  const thickness = Number(typed);
+  const thickness = parseDecimal(typed, intlTag());
   if (!Number.isFinite(thickness) || thickness <= 0)
     return { problem: text.thicknessInvalid(name, typed) };
   return { thickness };
@@ -149,7 +150,7 @@ export function planeBodyMissing(properties: Property[]): string | null {
 
 const AXES = ["x", "y", "z"] as const;
 // Three significant digits, without trailing zeros: 0.707, 2.5, 0.
-const short = (value: number) => String(Number(value.toPrecision(3)));
+const short = (value: number) => formatSignificant(value, 3, intlTag());
 
 /** What the user calls a basis: "Face 7", "Plane z = 2.5 mm", or a plane by
  *  a point and its normal. */
@@ -160,9 +161,10 @@ export function planeBasisLabel(basis: PlaneBasis): string {
   const unit = basis.normal.map((c) => c / length);
   const axis = unit.findIndex((c) => Math.abs(Math.abs(c) - 1) < 1e-12);
   if (axis >= 0) return text.axisPlane(AXES[axis], short(basis.origin[axis]));
+  const intl = intlTag();
   return text.skewPlane(
-    basis.origin.map(short).join(", "),
-    unit.map(short).join(", "),
+    formatList(basis.origin.map(short), intl),
+    formatList(unit.map(short), intl),
   );
 }
 

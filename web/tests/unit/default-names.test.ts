@@ -22,6 +22,7 @@ const { useLocaleStore } = await import("../../src/i18n/useLocale");
 const { useModelStore } = await import("../../src/store/modelStore");
 const { toFaceEntries } =
   await import("../../src/components/panel/bcFormUtils");
+const { faceEntryName } = await import("../../src/lib/facePick");
 const { studyName } = await import("../../src/store/studySlice");
 const { tr } = await import("../../src/i18n/useLocale");
 const { studiesMessages } = await import("../../src/i18n/messages/studies");
@@ -73,6 +74,25 @@ describe("in German", () => {
         (geometry) => toFaceEntries(picked, 0, geometry)[0].label,
       ),
     ).toEqual(["Fläche 1", "Kante 1", "Knoten 1"]);
+  });
+
+  test("a face list reads Fläche, Kante, Knoten whatever the file was saved in (KOF-622)", () => {
+    // The saved label stays as saved; the list names each entry by what was
+    // picked and its place, in the language the app speaks.
+    const saved = [
+      { label: "Face 1", nodeIds: [1], geometry: "face" as const },
+      { label: "Edge 2", nodeIds: [2], geometry: "edge" as const },
+      { label: "Node 3", nodeIds: [3], geometry: "point" as const },
+    ];
+    expect(saved.map((entry, i) => faceEntryName(entry, i))).toEqual([
+      "Fläche 1",
+      "Kante 2",
+      "Knoten 3",
+    ]);
+  });
+
+  test("an entry saved before the pick was recorded keeps its saved label", () => {
+    expect(faceEntryName({ label: "Face 4", nodeIds: [1] }, 0)).toBe("Face 4");
   });
 
   test("a study reads Statisch 1, Optimierung 1, Netzverfeinerung 1", () => {

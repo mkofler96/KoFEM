@@ -1,0 +1,21 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/** A pre-flight row: whether it passes, and what it says. */
+export type Check = [boolean, string];
+
+/**
+ * The pre-flight of a study built on a static case, such as an optimization
+ * (KOF-622). What the static case checks (mesh, material, supports, loads)
+ * is its one row while it all passes; a failing check of the case is listed
+ * after it, with its reason. Then the study's own rows, which the caller adds
+ * only when they block.
+ */
+export function derivedStudyChecks(
+  caseRow: Check,
+  caseChecks: readonly Check[],
+  own: readonly Check[],
+): Check[] {
+  const failing = caseChecks.filter(([ok]) => !ok);
+  return [[caseRow[0] && failing.length === 0, caseRow[1]], ...failing, ...own];
+}

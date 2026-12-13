@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { parseDecimal } from "../../i18n/numbers";
 import { useModelStore } from "../../store/modelStore";
-import { tr } from "../../i18n/useLocale";
+import { intlTag, tr } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 
 // Ux, Uy, Uz lead DOF_LABELS; Rx, Ry, Rz follow.
@@ -42,7 +43,8 @@ export function parseSupport(
   }
   // A prescribed displacement of 0 is physically valid (fixed support), so
   // only reject non-finite input — never silently coerce "abc" to 0.
-  const values = dofs.map((dof) => parseFloat(rawValues[dof]));
+  const intl = intlTag();
+  const values = dofs.map((dof) => parseDecimal(rawValues[dof], intl));
   if (!values.every(isFinite)) {
     onError(text.displacementInvalid);
     return null;

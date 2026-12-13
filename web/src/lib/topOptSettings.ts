@@ -1,0 +1,141 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type {
+  TopOptNumericField,
+  TopOptSettingsState,
+} from "../store/modelStore";
+import type { TopOptSettings } from "./solve/contracts.js";
+import { intlTag, tr } from "../i18n/useLocale";
+import { parseDecimal } from "../i18n/numbers";
+import { optimizeMessages } from "../i18n/messages/optimize";
+
+export type FieldErrors = Partial<Record<TopOptNumericField, string>>;
+
+// Parse and validate the raw setting strings into the TopOptSettings block.
+// Only the fields relevant to the chosen objective are checked — the constraint
+// field switches with the objective — and the ranges match the optimizer's own
+// checks (crates/kofem-fem/src/topology) so a run never reaches it only to be
+// rejected there. Returns the settings when every relevant field is valid, plus
+// a per-field error map for inline messages. House rule (no silent fallbacks):
+// an unparseable or out-of-range field is an explicit error and blocks the run,
+// never a quietly substituted default.
+export function parseTopOptSettings(state: TopOptSettingsState): {
+  settings: TopOptSettings | null;
+  errors: FieldErrors;
+} {
+  const errors: FieldErrors = {};
+  const text = tr(optimizeMessages);
+
+  // Validate one numeric field: parse it, apply the predicate, and record a
+  // clear message on failure. Returns the parsed value regardless so callers
+  // can build the settings object once `errors` is known to be empty.
+  const num = (
+    field: TopOptNumericField,
+    raw: string,
+    ok: (value: number) => boolean,
+    requirement: string,
+  ): number => {
+    const parsed = parseDecimal(raw, intlTag());
+    if (!Number.isFinite(parsed) || !ok(parsed))
+      errors[field] = text.requirementGot(requirement, raw);
+    return parsed;
+  };
+
+  // The level set has no SIMP penalty and no MMA move limit; those fields are
+  // hidden in its panel, so they are neither validated nor sent.
+  const simp = state.method === "simp";
+  // The max-stress constraint is SIMP-only too (KOF-236): hidden in the
+  // level-set panel, so neither validated nor sent there.
+  const stressOn = simp && state.stressConstraint;
+  const penalty = simp
+    ? num(
+        "penalty",
+        state.penalty,
+        (value) => value >= 1,
+        text.penaltyRequirement,
+      )
+    : undefined;
+  const filterRadius = num(
+    "filterRadius",
+    state.filterRadius,
+    (value) => value > 0,
+    simp ? text.filterRequirement : text.lengthRequirement,
+  );
+  const moveLimit = simp
+    ? num(
+        "moveLimit",
+        state.moveLimit,
+        (value) => value > 0 && value <= 1,
+        text.moveLimitRequirement,
+      )
+    : undefined;
+  const maxIterations = num(
+    "maxIterations",
+    state.maxIterations,
+    (value) => Number.isInteger(value) && value > 0,
+    text.maxIterationsRequirement,
+  );
+  const tolerance = num(
+    "tolerance",
+    state.tolerance,
+    (value) => value > 0,
+    text.toleranceRequirement,
+  );
+
+  const constraints: TopOptSettings["constraints"] = {};
+  if (state.objective === "min_compliance") {
+    const volfrac = num(
+      "volumeFraction",
+      state.volumeFraction,
+      (value) => value > 0 && value < 1,
+      text.volumeFractionRequirement,
+    );
+    constraints.volumeFraction = volfrac;
+  } else if (stressOn && state.complianceLimit.trim() === "") {
+    // A stress-bounded min_volume run needs no compliance limit (KOF-236): a
+    // blank field means "none", which the optimizer accepts with maxStress
+    // present.
+  } else {
+    const limit = num(
+      "complianceLimit",
+      state.complianceLimit,
+      (value) => value > 0,
+      stressOn ? text.complianceOrBlankRequirement : text.complianceRequirement,
+    );
+    constraints.complianceLimit = limit;
+  }
+
+  let stress: TopOptSettings["stress"];
+  if (stressOn) {
+    constraints.maxStress = num(
+      "maxStress",
+      state.maxStress,
+      (value) => value > 0,
+      text.maxStressRequirement,
+    );
+    const aggregationP = num(
+      "stressP",
+      state.stressP,
+      (value) => value >= 1,
+      text.aggregationRequirement,
+    );
+    stress = { aggregation: state.stressAggregation, p: aggregationP };
+  }
+
+  if (Object.keys(errors).length > 0) return { settings: null, errors };
+  return {
+    settings: {
+      method: state.method,
+      objective: state.objective,
+      constraints,
+      ...(stress ? { stress } : {}),
+      penalty,
+      filterRadius,
+      moveLimit,
+      maxIterations,
+      tolerance,
+    },
+    errors,
+  };
+}

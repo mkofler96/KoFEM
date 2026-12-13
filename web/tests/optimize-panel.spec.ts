@@ -29,12 +29,13 @@ test("Optimize panel: gates, runs, streams logs, hands off to Results @pipeline"
   await bootstrapCantilever(page);
   await goToOptimizePanel(page);
 
-  // The pre-flight checks mirror the solve's: the meshed, material-assigned,
-  // constrained and loaded cantilever satisfies every one, and the default
-  // min-compliance settings are valid — so the run is enabled.
-  await expect(page.getByText(/Mesh ready/)).toBeVisible();
-  await expect(page.getByText(/Loads applied/)).toBeVisible();
-  await expect(page.getByText(/Minimize compliance/)).toBeVisible();
+  // The meshed, material-assigned, constrained and loaded cantilever passes
+  // every check of its static case, which the pre-flight folds into the
+  // static case's one row (KOF-622); the default settings are valid, so
+  // nothing else is listed and the run is enabled.
+  await expect(page.getByTestId("check-ok")).toHaveCount(1);
+  await expect(page.getByTestId("check-ok")).toContainText(/Static case/);
+  await expect(page.getByTestId("check-fail")).toHaveCount(0);
 
   const runButton = page.getByRole("button", { name: /Run optimization/ });
   await expect(runButton).toBeEnabled();
@@ -133,7 +134,8 @@ test("Optimize panel: a model of two materials runs, each body keeping its own (
   });
 
   await goToOptimizePanel(page);
-  await expect(page.getByText(/Materials assigned/)).toBeVisible();
+  // Two materials pass the static case's checks, folded into its row.
+  await expect(page.getByTestId("check-fail")).toHaveCount(0);
   await expect(page.getByText(/one design material/)).toHaveCount(0);
   const runButton = page.getByRole("button", { name: /Run optimization/ });
   await expect(runButton).toBeEnabled();
@@ -201,7 +203,6 @@ test("Optimize panel: max-stress constraint @pipeline", async ({ page }) => {
   // A deliberately loose limit keeps the run feasible and short.
   await page.getByLabel("σ_vm ≤").fill("1e9");
   await expect(runButton).toBeEnabled();
-  await expect(page.getByText(/σ_vm ≤ 1e9 MPa/u)).toBeVisible();
 
   // The aggregation controls live under Advanced, only while the constraint is on.
   await page.getByLabel("Filter r_min").fill("0.15");

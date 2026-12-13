@@ -30,7 +30,8 @@
 //              line, not over the whole cylinder).
 
 import { SpatialGrid } from "./spatialGrid.js";
-import { tr } from "../i18n/useLocale.js";
+import { intlTag, tr } from "../i18n/useLocale.js";
+import { formatFixed } from "../i18n/numbers.js";
 import { boundaryChecksMessages } from "../i18n/messages/boundaryChecks.js";
 
 export type TieExtent = "full" | "region";
@@ -573,7 +574,7 @@ export function assertValidTiedMesh(
     throw new Error(
       tr(boundaryChecksMessages).tiePullsApart(
         tieName,
-        gap.toFixed(2),
+        formatFixed(gap, 2, intlTag()),
         problem,
       ),
     );

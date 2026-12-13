@@ -5,7 +5,8 @@ import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { GENERAL_CONTACT_ITEM_ID } from "../../store/viewSlice";
 import { isContactLimit } from "../../lib/contact";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatExact, parseDecimal } from "../../i18n/numbers";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { GeneralContactSummary } from "./GeneralContactSummary";
 import { FiniteSlidingRow } from "./FiniteSlidingRow";
@@ -19,14 +20,18 @@ export function GeneralContactSection() {
   const setGeneralContact = useModelStore((s) => s.setGeneralContact);
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const text = useT(boundaryMessages);
+  const intl = useIntlTag();
   // The search distance as typed: empty for Auto.
   const [limitDraft, setLimitDraft] = useState<string | null>(null);
   const [finiteDraft, setFiniteDraft] = useState(false);
   const limitText =
     limitDraft ??
-    (general === null || general.limit === null ? "" : String(general.limit));
-  const limitValid = limitText === "" || isContactLimit(Number(limitText));
-  const limit = limitText === "" ? null : Number(limitText);
+    (general === null || general.limit === null
+      ? ""
+      : formatExact(general.limit, intl));
+  const limitValid =
+    limitText === "" || isContactLimit(parseDecimal(limitText, intl));
+  const limit = limitText === "" ? null : parseDecimal(limitText, intl);
   const finite = general === null ? finiteDraft : general.finiteSliding;
 
   function add() {
@@ -52,21 +57,21 @@ export function GeneralContactSection() {
         <span className={styles.formLabel}>{text.contactLimit}</span>
         <input
           className={styles.formInput}
-          type="number"
+          type="text"
+          inputMode="decimal"
           data-testid="contact-limit"
-          min={0}
-          step="any"
           placeholder={text.contactLimitAuto}
           value={limitText}
           aria-invalid={!limitValid}
           onChange={(e) => {
             const typed = e.target.value;
             setLimitDraft(typed);
-            const valid = typed === "" || isContactLimit(Number(typed));
+            const valid =
+              typed === "" || isContactLimit(parseDecimal(typed, intl));
             if (general !== null && valid)
               setGeneralContact({
                 ...general,
-                limit: typed === "" ? null : Number(typed),
+                limit: typed === "" ? null : parseDecimal(typed, intl),
               });
           }}
           onBlur={() => {

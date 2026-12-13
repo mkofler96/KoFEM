@@ -24,6 +24,7 @@ import { useSolver } from "../../hooks/useSolver";
 import { useRefinementStudy } from "../../hooks/useRefinementStudy";
 import { LogSection } from "./LogSection";
 import { tr, useIntlTag, useT } from "../../i18n/useLocale";
+import { formatFixed, formatPrecision } from "../../i18n/numbers";
 import { studiesMessages } from "../../i18n/messages/studies";
 import { resultFieldMessages } from "../../i18n/messages/results";
 import styles from "./Panel.module.css";
@@ -47,9 +48,9 @@ function listSizes(sizes: number[]): string {
       );
 }
 
-function percent(fraction: number): string {
+function percent(fraction: number, intl: string): string {
   const pct = fraction * 100;
-  return `${pct > 0 ? "+" : pct < 0 ? "−" : "±"}${Math.abs(pct).toFixed(1)} %`;
+  return `${pct > 0 ? "+" : pct < 0 ? "−" : "±"}${formatFixed(Math.abs(pct), 1, intl)} %`;
 }
 
 // One typed setting with its inline validation message. The value is the raw
@@ -258,9 +259,9 @@ function LevelRow({
         </span>
       </span>
       <span className={own.rowValue}>
-        {level.maxDisplacement.toPrecision(4)} mm
+        {formatPrecision(level.maxDisplacement, 4, intl)} mm
         {change !== null && (
-          <span className={own.rowSub}>{percent(change)}</span>
+          <span className={own.rowSub}>{percent(change, intl)}</span>
         )}
       </span>
     </button>

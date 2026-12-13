@@ -8,7 +8,8 @@ import { useRunGate } from "../../hooks/useRunGate";
 import { useGeometryEdit } from "../../hooks/useGeometryEdit";
 import type { SplitAxis } from "../../hooks/useGeometryEdit";
 import { tessellationBounds } from "../../lib/cadFaces";
-import { useT } from "../../i18n/useLocale";
+import { intlTag, useT } from "../../i18n/useLocale";
+import { formatSignificant, parseDecimal } from "../../i18n/numbers";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import styles from "./Panel.module.css";
 
@@ -17,7 +18,7 @@ const AXES: SplitAxis[] = ["x", "y", "z"];
 // Plane position typed as text, like the mesh sizes: there is no range to clamp
 // it to, and it is validated when the split runs.
 function formatMm(value: number): string {
-  return String(Number(value.toPrecision(6)));
+  return formatSignificant(value, 6, intlTag());
 }
 
 // The split tool, an edit of one body: cut its faces, or the body itself, with an
@@ -64,7 +65,7 @@ export function SplitSection({
     bounds ? formatMm((bounds.min[k] + bounds.max[k]) / 2) : "0";
   const [position, setPosition] = useState(() => centre(0));
   const axisIndex = AXES.indexOf(axis) as 0 | 1 | 2;
-  const parsed = parseFloat(position);
+  const parsed = parseDecimal(position, intlTag());
 
   // Draw the plane while the tool is open and the position is a number.
   useEffect(() => {
@@ -219,8 +220,8 @@ export function SplitSection({
             <input
               className={`${styles.formInput} ${styles.planePosition}`}
               data-testid="split-position"
-              type="number"
-              step="any"
+              type="text"
+              inputMode="decimal"
               value={position}
               onChange={(e) => setPosition(e.target.value)}
               title={text.planePositionTip}
