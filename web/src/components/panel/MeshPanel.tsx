@@ -143,8 +143,9 @@ type MeshControls = Omit<
 >;
 
 // The settings, refinements and the action that applies them: Generate before
-// there is a mesh, Regenerate after — highlighted, with the reason, once the
-// settings, the refinements or the bodies no longer match the mesh.
+// there is a mesh, Regenerate after, styled as the Run action of a study. A note
+// above it says why once the settings, the refinements or the bodies no longer
+// match the mesh.
 function MeshSettings({
   hasMesh,
   isMeshing,
@@ -254,11 +255,7 @@ function MeshSettings({
         </p>
       )}
       <button
-        className={
-          hasMesh && !sizesChanged && !bodiesChanged
-            ? styles.outlineBtn
-            : styles.meshVolBtn
-        }
+        className={styles.solveBtn}
         data-testid="mesh-generate"
         disabled={gate.blocked}
         title={gate.reason}

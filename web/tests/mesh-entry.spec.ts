@@ -8,6 +8,7 @@
 import { test, expect, type Page } from "./coverage";
 import { gotoApp } from "./fixtures/app";
 import { fakeImport } from "./fixtures/mesh";
+import { openTree } from "./fixtures/tree";
 
 // Stand in for a finished mesh of the injected cube: one tetrahedron, made at
 // the given sizes. What the panel shows depends only on the store.
@@ -98,4 +99,46 @@ test("the mesh entry shows settings first, then the mesh with Regenerate (KOF-25
   await page.getByTestId("max-element-size").fill("0.2");
   await expect(page.getByTestId("mesh-sizes-changed")).toHaveCount(0);
   await expect(page.getByTestId("tree-mesh-1")).toContainText("4 nodes");
+});
+
+// The properties that make a button look like the panel's main action.
+async function actionLook(
+  page: Page,
+  testId: string | null,
+): Promise<Record<string, string>> {
+  const button =
+    testId === null
+      ? page.getByRole("button", { name: "Run static solve" })
+      : page.getByTestId(testId);
+  return button.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      background: style.backgroundColor,
+      color: style.color,
+      border: style.borderTopWidth,
+      fontSize: style.fontSize,
+      fontWeight: style.fontWeight,
+      padding: `${style.paddingTop} ${style.paddingRight}`,
+      textAlign: style.textAlign,
+      width: style.width,
+    };
+  });
+}
+
+test("Generate and Regenerate look like the Run action of a study", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  await fakeImport(page);
+  const generate = await actionLook(page, "mesh-generate");
+
+  await fakeMesh(page, 0.2, 0.02);
+  await expect(page.getByTestId("mesh-generate")).toHaveText(/Regenerate mesh/);
+  const regenerate = await actionLook(page, "mesh-generate");
+
+  await openTree(page, "static");
+  const run = await actionLook(page, null);
+
+  expect(generate).toEqual(run);
+  expect(regenerate).toEqual(run);
 });
