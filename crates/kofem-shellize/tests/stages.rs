@@ -15,7 +15,7 @@ use kofem_shellize::ties::{TieCouplingDrop, TieCouplingReport, TieSide};
 use kofem_shellize::{
     build_coupled_model, build_explicit_coupled_model, build_shell_transition_model,
     extract_thin_wall_shells, shell_body_tets, shell_wall_tets, CouplingOptions, ExtractOptions,
-    ShellExtraction, ShellizeError, ShellizeMesh, TieSurfaces,
+    ShellExtraction, ShellizeError, ShellizeMesh, TieSurfaces, MAX_WALL,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -47,7 +47,7 @@ fn plate(thickness: f64, body: i32, face_base: i32, origin: [f64; 3]) -> BoxSpec
 #[test]
 fn plate_is_one_wall_at_its_mid_plane() {
     let mesh = boxes(&[plate(2.0, 1, 0, [0.0; 3])]);
-    let shells = extract(&mesh, 15.0, None);
+    let shells = extract(&mesh, MAX_WALL, None);
     assert_eq!(shells.shell_body, Some(1));
     assert_eq!(shells.walls.len(), 1);
     assert!((shells.walls[0].thickness - 2.0).abs() < 1e-12);
@@ -94,10 +94,10 @@ fn shell_body_choice() {
             face_base: 10,
         },
     ]);
-    assert_eq!(extract(&mesh, 15.0, None).shell_body, Some(2));
-    assert_eq!(extract(&mesh, 15.0, Some(vec![1])).shell_body, Some(1));
-    assert_eq!(extract(&mesh, 15.0, Some(vec![])).shell_body, None);
-    let first = extract(&mesh, 15.0, Some(vec![1]));
+    assert_eq!(extract(&mesh, MAX_WALL, None).shell_body, Some(2));
+    assert_eq!(extract(&mesh, MAX_WALL, Some(vec![1])).shell_body, Some(1));
+    assert_eq!(extract(&mesh, MAX_WALL, Some(vec![])).shell_body, None);
+    let first = extract(&mesh, MAX_WALL, Some(vec![1]));
     assert!(first.walls.iter().all(|wall| wall.body == 1));
 }
 
@@ -147,7 +147,7 @@ fn junction_lands_on_both_mid_planes() {
         ],
         label,
     );
-    let shells = extract(&mesh, 15.0, None);
+    let shells = extract(&mesh, MAX_WALL, None);
     assert_eq!(shells.walls.len(), 2, "{:?}", shells.walls);
     let corner_nodes = shells
         .vertices
@@ -275,7 +275,7 @@ fn i_beam_flanges_pair_and_weld_at_t_junctions() {
         !mesh.surface_faces().contains(&0),
         "every boundary triangle labelled"
     );
-    let shells = extract(&mesh, 15.0, None);
+    let shells = extract(&mesh, MAX_WALL, None);
     let mut walls: Vec<(i32, f64)> = shells
         .walls
         .iter()
@@ -353,7 +353,7 @@ fn i_beam_flanges_pair_and_weld_at_t_junctions() {
 /// far longer than their distance to the flange edges) welds the same way.
 #[test]
 fn long_coarse_i_beam_still_welds() {
-    let shells = extract(&i_beam(6000.0), 15.0, None);
+    let shells = extract(&i_beam(6000.0), MAX_WALL, None);
     assert_eq!(shells.walls.len(), 3, "{:?}", shells.walls);
     let web_reach = shells
         .vertices
@@ -390,7 +390,7 @@ fn uncovered_shell_body_is_refused() {
             face_base: 10,
         },
     ]);
-    let shells = extract(&mesh, 15.0, Some(vec![1]));
+    let shells = extract(&mesh, MAX_WALL, Some(vec![1]));
     let error = shell_body_tets(&mesh, &shells).expect_err("block is not wall");
     assert!(matches!(
         error,
@@ -421,7 +421,7 @@ fn plate_on_block_couples_through_its_footprint() {
             face_base: 10,
         },
     ]);
-    let shells = extract(&mesh, 15.0, Some(vec![2]));
+    let shells = extract(&mesh, MAX_WALL, Some(vec![2]));
     assert_eq!(shells.shell_body, Some(2));
     let transition = build_shell_transition_model(&mesh, &shells).expect("transition");
     let cut = 10.0 + 3.0 * 2.0;
@@ -491,7 +491,7 @@ fn seam_and_tie_couplings() {
             face_base: 20,
         },
     ]);
-    let shells = extract(&mesh, 15.0, Some(vec![2]));
+    let shells = extract(&mesh, MAX_WALL, Some(vec![2]));
     let wall_tets = shell_body_tets(&mesh, &shells).expect("covered");
     let bottom_of_block: Vec<usize> = (0..mesh.vertices().len())
         .filter(|&vertex| mesh.vertices()[vertex][2] == 0.0)
@@ -723,7 +723,7 @@ fn tie_vertices_without_a_pool_node_are_counted() {
             face_base: 20,
         },
     ]);
-    let shells = extract(&mesh, 15.0, Some(vec![2]));
+    let shells = extract(&mesh, MAX_WALL, Some(vec![2]));
     let wall_tets = shell_body_tets(&mesh, &shells).expect("covered");
     let points = mesh.vertices();
     let on_wall: Vec<usize> = (0..points.len())
@@ -1012,7 +1012,7 @@ fn extract_section(mesh: &ShellizeMesh) -> ShellExtraction {
     extract_thin_wall_shells(
         mesh,
         &ExtractOptions {
-            max_wall: 15.0,
+            max_wall: MAX_WALL,
             shell_body_ids: Some(vec![1]),
         },
     )

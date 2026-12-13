@@ -59,4 +59,4 @@ pub use mid_surface::{extract_thin_wall_shells, ExtractOptions, ShellExtraction}
 pub use ties::{TieCouplingDrop, TieCouplingReport, TieSide, TieSurfaces};
 pub use transition::{build_shell_transition_model, ShellTransitionModel};
 pub use wall_tets::{shell_body_tets, shell_wall_tets};
-pub use walls::{detect_wall_pairs, face_props, FaceProp, Wall};
+pub use walls::{detect_wall_pairs, face_props, FaceProp, Wall, MAX_WALL};

@@ -27,6 +27,7 @@ import { requireShellBodyMaterial, shellSections } from "../shellSections.js";
 import { buildReferenceCouplings, referencePointIds } from "../coupling.js";
 import {
   extractThinWallShells,
+  shellThinWallRule,
   shellBodyTets,
   buildCoupledModel,
   buildShellTransitionModel,
@@ -179,7 +180,10 @@ function extractShellsOrThrow(
   mesh: ShellizeMesh,
   shellBodyIds: Set<number>,
 ): ShellExtraction {
-  const shells = extractThinWallShells(mesh, { shellBodyIds });
+  const shells = extractThinWallShells(mesh, {
+    maxWall: shellThinWallRule().max_wall,
+    shellBodyIds,
+  });
   if (shells.shellBody < 0)
     throw new Error(
       tr(refusalMessages).shellNoThinWalls([...shellBodyIds].join(", ")),

@@ -52,6 +52,7 @@ import {
   buildShellTransitionModel,
   couplingMpcCodes,
   extractThinWallShells,
+  shellThinWallRule,
 } from "../../src/lib/shellize.ts";
 import { shellJunction } from "../fixtures/shell-junction.mjs";
 import { meshStep } from "../../../examples/shell-coupling/lib.mjs";
@@ -562,6 +563,7 @@ for (const wallStep of [3, 4]) {
     beforeAll(() => {
       const original = shellJunction(2, wallStep);
       const shells = extractThinWallShells(original, {
+        maxWall: shellThinWallRule().max_wall,
         shellBodyIds: new Set([1]),
       });
       const { model: generated } = buildShellTransitionModel(original, shells);

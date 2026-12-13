@@ -24,6 +24,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import {
   extractThinWallShells,
+  shellThinWallRule,
   shellBodyTets,
   shellWallTets,
 } from "../../src/lib/shellize.ts";
@@ -175,7 +176,9 @@ describe("mid-surface placement at a wall junction", () => {
   });
 
   test("both walls of the L are detected on one body", () => {
-    const shells = extractThinWallShells(mesh);
+    const shells = extractThinWallShells(mesh, {
+      maxWall: shellThinWallRule().max_wall,
+    });
     expect(shells.walls).toHaveLength(2);
     expect(shells.shellBody).toBe(1);
   });
@@ -183,7 +186,9 @@ describe("mid-surface placement at a wall junction", () => {
   // Each facet must lie IN the mid-plane of the wall it belongs to — including
   // the facets that reach the junction.
   test("every mid-surface facet lies in its own wall's mid-plane", () => {
-    const shells = extractThinWallShells(mesh);
+    const shells = extractThinWallShells(mesh, {
+      maxWall: shellThinWallRule().max_wall,
+    });
     const midPlane = new Map([
       [1, { axis: 2, at: THK / 2 }], // wall A kept face z = 0 → mid-plane z = 1
       [3, { axis: 0, at: THK / 2 }], // wall B kept face x = 0 → mid-plane x = 1
@@ -218,7 +223,9 @@ describe("mid-surface placement at a wall junction", () => {
 
   // The shared edge belongs on the line where the two mid-planes cross.
   test("the welded junction nodes sit on the mid-plane intersection (x = 1, z = 1)", () => {
-    const shells = extractThinWallShells(mesh);
+    const shells = extractThinWallShells(mesh, {
+      maxWall: shellThinWallRule().max_wall,
+    });
     const junction = [];
     for (let i = 0; i < shells.shellVerts.length / 3; i++) {
       const posX = shells.shellVerts[3 * i],
@@ -244,14 +251,18 @@ describe("mid-surface placement at a wall junction", () => {
   // still reached its corner tets; on the crane's long junctions they did not,
   // and 1 205 tets survived as 17 floating fragments.
   test("the collapse claims every tet of the L — no wall material is left behind", () => {
-    const shells = extractThinWallShells(mesh);
+    const shells = extractThinWallShells(mesh, {
+      maxWall: shellThinWallRule().max_wall,
+    });
     expect(shellWallTets(mesh, shells).size).toBe(mesh.tet.length / 4);
   });
 
   // The app shells a Shell body whole (shellBodyTets): fine when the walls
   // cover it, as they cover this L ...
   test("a body the walls cover is replaced whole", () => {
-    const shells = extractThinWallShells(mesh);
+    const shells = extractThinWallShells(mesh, {
+      maxWall: shellThinWallRule().max_wall,
+    });
     expect(shellBodyTets(mesh, shells).size).toBe(mesh.tet.length / 4);
   });
 
@@ -262,11 +273,16 @@ describe("mid-surface placement at a wall junction", () => {
     const longL = buildL(4000);
 
     test("the short flange of a long L is not detected as a wall", () => {
-      expect(extractThinWallShells(longL).walls).toHaveLength(1);
+      expect(
+        extractThinWallShells(longL, { maxWall: shellThinWallRule().max_wall })
+          .walls,
+      ).toHaveLength(1);
     });
 
     test("a body the walls do not cover is refused, not shelled with the flange dropped", () => {
-      const longShells = extractThinWallShells(longL);
+      const longShells = extractThinWallShells(longL, {
+        maxWall: shellThinWallRule().max_wall,
+      });
       expect(() => shellBodyTets(longL, longShells)).toThrow(
         /Body 1 is marked "Shell", but \d+ of its \d+ elements/,
       );

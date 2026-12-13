@@ -101,29 +101,27 @@ export function BcSection({
 
   function applyBc() {
     if (allPickedFaces.length === 0) return;
-    const faceEntries = toFaceEntries(
-      allPickedFaces,
-      // eslint-disable-next-line kofem/no-silent-fallback -- numbering offset for the new entries; a pick with no target group starts a fresh group, which has 0 faces
-      targetBcGroup?.faces.length ?? 0,
-      pickGeometry,
-    );
     if (targetBcGroup) {
-      for (const faceEntry of faceEntries) {
+      for (const faceEntry of toFaceEntries(
+        allPickedFaces,
+        targetBcGroup.faces.length,
+        pickGeometry,
+      ))
         addFaceToBcGroup(targetBcGroup.id, faceEntry);
-      }
-    } else {
-      // A prescribed displacement of 0 is physically valid (fixed support), so
-      // only reject non-finite input — never silently coerce "abc" to 0.
-      const value = parseFloat(bcValue);
-      if (!isFinite(value)) {
-        onError(text.displacementInvalid);
-        return;
-      }
-      const dofs = checkedDofs
-        .map((checked, i) => (checked ? i : -1))
-        .filter((i) => i >= 0);
-      createBcGroup(faceEntries, dofs, value);
+      endPick();
+      return;
     }
+    // A prescribed displacement of 0 is physically valid (fixed support), so
+    // only reject non-finite input — never silently coerce "abc" to 0.
+    const value = parseFloat(bcValue);
+    if (!isFinite(value)) {
+      onError(text.displacementInvalid);
+      return;
+    }
+    const dofs = checkedDofs
+      .map((checked, i) => (checked ? i : -1))
+      .filter((i) => i >= 0);
+    createBcGroup(toFaceEntries(allPickedFaces, 0, pickGeometry), dofs, value);
     endPick();
   }
 
