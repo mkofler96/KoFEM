@@ -67,14 +67,14 @@ export function startScreenFigures(
 }
 
 /** The start screen's picture of a figure, as WebP bytes. */
-export async function makeTile(figure: string): Promise<Uint8Array> {
+export function makeTile(figure: string): Promise<Uint8Array> {
   return sharp(figure)
     .resize({ ...TILE_BOX, fit: "inside", withoutEnlargement: true })
     .webp(WEBP)
     .toBuffer();
 }
 
-async function makeTiles(): Promise<BuiltFile[]> {
+function makeTiles(): Promise<BuiltFile[]> {
   return Promise.all(
     [...startScreenFigures(readStartPanel())].map(async ([url, figure]) => ({
       url,
@@ -108,9 +108,13 @@ export function startTiles(): {
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
           const path = (req.url ?? "").split("?")[0];
-          if (!path.endsWith(".tile.webp")) return next();
-          const figure = startScreenFigures(readStartPanel()).get(path);
-          if (!figure) return next();
+          const figure = path.endsWith(".tile.webp")
+            ? startScreenFigures(readStartPanel()).get(path)
+            : undefined;
+          if (!figure) {
+            next();
+            return;
+          }
           makeTile(figure).then((bytes) => {
             res.setHeader("Content-Type", "image/webp");
             res.end(bytes);
