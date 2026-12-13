@@ -12,8 +12,14 @@ import {
   runVolumeMesh,
 } from "../lib/volumeMesh";
 import { planeMeshTarget } from "../lib/planeModel";
+import { WorkerResetError } from "../lib/workerError";
 import { useWorkerLogs } from "./useWorkerLogs";
-import { measureTessellation } from "../lib/meshSizing";
+import {
+  estimateMesh,
+  LARGE_MESH_ELEMENTS,
+  measureBodies,
+} from "../lib/meshEstimate";
+import { cancelRun } from "../workers/cancelRun";
 import {
   categorizeError,
   modelType,
@@ -36,7 +42,6 @@ export function useMesh() {
   const stepBytes = useModelStore((s) => s.stepBytes);
   const geometryFormat = useModelStore((s) => s.geometryFormat);
   const isMeshing = useModelStore((s) => s.isMeshing);
-  const setMeshing = useModelStore((s) => s.setMeshing);
   const setMeshOverlaps = useModelStore((s) => s.setMeshOverlaps);
   const applyMeshResult = useModelStore((s) => s.applyMeshResult);
   const properties = useModelStore((s) => s.properties);
@@ -55,17 +60,30 @@ export function useMesh() {
   const minElementSize = useModelStore((s) => s.minElementSize);
   const setMinElementSize = useModelStore((s) => s.setMinElementSize);
   const [meshError, setMeshError] = useState<string | null>(null);
-  const { logs, startRun, finishRun, failRun } = useWorkerLogs("mesh");
+  // The sizes of a mesh so large that the user is asked first (KOF-618).
+  const [largeMesh, setLargeMesh] = useState<{
+    sizes: MeshSizes;
+    elements: number;
+  } | null>(null);
+  const { logs, startRun, finishRun, failRun, dropRun } = useWorkerLogs("mesh");
 
-  // Size of the imported geometry, for the extent and element-count estimate.
   // stepSurface is replaced wholesale when the geometry changes.
-  const geometryMeasure = useMemo(
-    () =>
-      stepSurface
-        ? measureTessellation(stepSurface.points, stepSurface.triangles)
-        : null,
+  const bodyMeasures = useMemo(
+    () => (stepSurface ? measureBodies(stepSurface) : null),
     [stepSurface],
   );
+  // About how many elements the sizes typed so far give; null while one of
+  // them is not a size. The min size plays no part in the estimate.
+  const estimate = useMemo(() => {
+    if (bodyMeasures === null) return null;
+    let sizes: MeshSizes;
+    try {
+      sizes = parseMeshSizes(maxElementSize, "0", properties, faceSizes);
+    } catch {
+      return null;
+    }
+    return estimateMesh(bodyMeasures, properties, sizes);
+  }, [bodyMeasures, maxElementSize, properties, faceSizes]);
 
   // What the user asked to mesh; the result's element types say the same once
   // there is a result.
@@ -101,8 +119,9 @@ export function useMesh() {
     });
   }
 
-  async function meshVolume() {
-    if (!stepSurface) {
+  // The Mesh button: mesh, or ask first when the sizes are far too fine.
+  function meshVolume() {
+    if (!stepSurface || bodyMeasures === null) {
       rejectInput(tr(meshMessages).noGeometryToMesh);
       return;
     }
@@ -137,9 +156,22 @@ export function useMesh() {
       return;
     }
 
+    const elements = estimateMesh(bodyMeasures, properties, sizes);
+    if (elements > LARGE_MESH_ELEMENTS) setLargeMesh({ sizes, elements });
+    else void runMesh(stepBytes, sizes);
+  }
+
+  function answerLargeMesh(meshAnyway: boolean) {
+    setLargeMesh(null);
+    if (meshAnyway && largeMesh !== null && stepBytes !== null)
+      void runMesh(stepBytes, largeMesh.sizes);
+  }
+
+  async function runMesh(stepBytes: Uint8Array, sizes: MeshSizes) {
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const run = beginRun("mesh");
+    if (run === null) return;
     setMeshError(null);
-    setMeshOverlaps([]);
-    setMeshing(true);
     startRun();
     const elapsed = startTimer();
     try {
@@ -155,6 +187,8 @@ export function useMesh() {
           }),
           sizes,
         });
+        if (!runIsActive(run)) throw new WorkerResetError();
+        setMeshOverlaps([]);
         applyPlaneMesh(mesh, sizes);
         finishRun();
         track("mesh_completed", {
@@ -171,12 +205,14 @@ export function useMesh() {
         interfaces,
         sizes,
       });
+      if (!runIsActive(run)) throw new WorkerResetError();
       if (reply.kind === "overlaps") {
         failRun();
         setMeshOverlaps(reply.overlaps);
         trackMeshFailed("geometry_defect", elapsed());
         return;
       }
+      setMeshOverlaps([]);
       const { mesh } = reply;
       applyVolumeMesh(applyMeshResult, mesh, sizes);
       finishRun();
@@ -186,14 +222,26 @@ export function useMesh() {
         duration_bucket: elapsed(),
       });
     } catch (err) {
+      // Cancelled, or the model was replaced: nothing failed, and what the
+      // last mesh left, its mesh or why there is none, still stands.
+      if (!runIsActive(run)) {
+        trackMeshFailed("cancelled", elapsed());
+        return;
+      }
       console.error("[meshing] volume mesh failed:", err);
       failRun();
+      setMeshOverlaps([]);
       const detail = err instanceof Error ? err.message : String(err);
       setMeshError(tr(meshMessages).volumeMeshFailed(detail));
       trackMeshFailed(categorizeError(err), elapsed());
     } finally {
-      setMeshing(false);
+      endRun(run);
     }
+  }
+
+  function cancelMesh() {
+    cancelRun("mesh");
+    dropRun();
   }
 
   return {
@@ -205,10 +253,13 @@ export function useMesh() {
     setMaxElementSize,
     minElementSize,
     setMinElementSize,
-    geometryMeasure,
+    estimate,
     meshError,
     setMeshError,
     logs,
     meshVolume,
+    cancelMesh,
+    largeMeshElements: largeMesh === null ? null : largeMesh.elements,
+    answerLargeMesh,
   };
 }

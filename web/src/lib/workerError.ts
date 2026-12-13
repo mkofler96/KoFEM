@@ -8,6 +8,9 @@
 // the step next to the message, and sharedWorker rejects with a
 // WorkerTaskError that carries it.
 
+import { tr } from "../i18n/useLocale";
+import { runMessages } from "../i18n/messages/run";
+
 export const FAILURE_STAGES = [
   // Reading, repairing and tessellating a CAD file on import (KOF-347).
   "geometry_import",
@@ -114,6 +117,16 @@ export class WorkerTaskError extends Error {
     readonly rustClass: RustFailureClass | null,
   ) {
     super(message);
+  }
+}
+
+/**
+ * What a request in flight rejects with when resetWorker ends it: the user
+ * cancelled it or started over, or restarted an engine that failed to load.
+ */
+export class WorkerResetError extends Error {
+  constructor() {
+    super(tr(runMessages).engineRestarted);
   }
 }
 

@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { useRunGate } from "../../hooks/useRunGate";
 import { useGeometryEdit } from "../../hooks/useGeometryEdit";
 import {
   coneTipFaces,
@@ -28,13 +29,11 @@ export function MeshOverlapCard({
   minElementSize: string;
 }) {
   const overlaps = useModelStore((s) => s.meshOverlaps);
-  const isRunning = useModelStore((s) => s.isRunning);
-  const isMeshing = useModelStore((s) => s.isMeshing);
+  const gate = useRunGate("geometry");
   const {
     repairHinges,
     splitConeTips,
     repairFaces,
-    isSplitting,
     splitError,
     setSplitError,
   } = useGeometryEdit();
@@ -54,7 +53,7 @@ export function MeshOverlapCard({
     (overlap) => overlap.kind === "surface",
   ).length;
   const width = typedWidth ?? defaultRepairWidth(maxElementSize);
-  const busy = isSplitting || isRunning || isMeshing;
+  const busy = gate.blocked;
 
   async function repair(op: RepairHingesOptions["op"]) {
     await repairHinges({ op, width: parseFloat(width), hinges });

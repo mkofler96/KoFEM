@@ -120,7 +120,6 @@ export interface ResultsSlice {
   result: SolverResult | null;
   resultType: ResultType;
   activeResult: ActiveResult;
-  isRunning: boolean;
   // FE polynomial order for the solve: 1 = linear, 2 = quadratic (second-order).
   // Quadratic elements resolve bending and stress gradients far better at the
   // cost of more DOFs and a slower solve (issue #215).
@@ -169,7 +168,6 @@ export interface ResultsSlice {
 
   setResult(result: SolverResult): void;
   setResultType(t: ResultType): void;
-  setRunning(v: boolean): void;
   setElementOrder(order: number): void;
   setSolverMethod(method: Preconditioner): void;
   setLargeDeformation(on: boolean): void;
@@ -201,7 +199,6 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   result: null,
   resultType: "Displacement (magnitude)",
   activeResult: "static",
-  isRunning: false,
   // Default to linear: it's fast and reliable for every mesh size. Quadratic is
   // an opt-in upgrade (Solver settings) — far more accurate but ~8× the DOFs.
   elementOrder: 1,
@@ -239,10 +236,6 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
     set((s) => {
       s.resultType = t;
       s.legendRange = null;
-    }),
-  setRunning: (v) =>
-    set((s) => {
-      s.isRunning = v;
     }),
   setElementOrder: (order) =>
     set((s) => {

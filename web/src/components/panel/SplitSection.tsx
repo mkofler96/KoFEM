@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import type { SplitMode } from "../../store/modelStore";
+import { useRunGate } from "../../hooks/useRunGate";
 import { useGeometryEdit } from "../../hooks/useGeometryEdit";
 import type { SplitAxis } from "../../hooks/useGeometryEdit";
 import { tessellationBounds } from "../../lib/cadFaces";
@@ -33,8 +34,7 @@ export function SplitSection({
   const stepSurface = useModelStore((s) => s.stepSurface);
   const stepBytes = useModelStore((s) => s.stepBytes);
   const hasMesh = useModelStore((s) => s.nodes.length > 0);
-  const isRunning = useModelStore((s) => s.isRunning);
-  const isMeshing = useModelStore((s) => s.isMeshing);
+  const gate = useRunGate("geometry");
   const geometryHistory = useModelStore((s) => s.geometryHistory);
   const splitPicking = useModelStore((s) => s.splitPicking);
   const setSplitPicking = useModelStore((s) => s.setSplitPicking);
@@ -99,7 +99,7 @@ export function SplitSection({
   // A saved analysis carries the tessellation but neither the file nor face
   // ids; there is nothing to cut until the CAD file is imported again.
   const editable = stepBytes !== null && stepSurface.faceIds !== undefined;
-  const busy = isSplitting || isRunning || isMeshing;
+  const busy = gate.blocked;
 
   function openTool() {
     setOpen(true);

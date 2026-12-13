@@ -10,6 +10,7 @@ import {
   meshCheckLabel,
 } from "../lib/modelDisplay";
 import { sendToWorker } from "../workers/sharedWorker";
+import { WorkerResetError } from "../lib/workerError";
 import { planeSolveModel, solvePayload } from "../lib/solve/payload";
 import type { SolveModel, SolvePayload } from "../workers/solverTypes";
 import { volumeMeshOf2DRefusal } from "../lib/planeModel";
@@ -72,7 +73,6 @@ export function useSolver() {
   const surfaceLoads = useModelStore((s) => s.surfaceLoads);
   const temperature = useModelStore((s) => s.temperature);
   const isRunning = useModelStore((s) => s.isRunning);
-  const setRunning = useModelStore((s) => s.setRunning);
   const setResult = useModelStore((s) => s.setResult);
   const setMode = useModelStore((s) => s.setMode);
   const elementOrder = useModelStore((s) => s.elementOrder);
@@ -331,7 +331,9 @@ export function useSolver() {
             materials,
             properties,
           };
-    setRunning(true);
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const runId = beginRun("solve");
+    if (runId === null) return;
     startRun();
     const workflow = workflowParams();
     const elapsed = startTimer();
@@ -365,7 +367,7 @@ export function useSolver() {
       // A 2D model's group that cannot act in the plane (lib/planeLoads); the
       // panel names it before the solve, so this is the same refusal.
       if (!(err instanceof Error)) throw err;
-      setRunning(false);
+      endRun(runId);
       dropRun();
       setError(failureNotice(classifyFailure(err), err.message));
       return;
@@ -391,6 +393,7 @@ export function useSolver() {
           contact,
           plane,
         }) => {
+          if (!runIsActive(runId)) throw new WorkerResetError();
           setResult({
             displacements,
             vonMises,
@@ -411,12 +414,15 @@ export function useSolver() {
         },
       )
       .catch((err) => {
-        console.error("[solve] solver failed:", err.message);
-        failRun();
         const failure = classifyFailure(err);
-        setError(
-          failureNotice(failure, tr(solveMessages).solverError(err.message)),
-        );
+        // A solve whose model is gone (New analysis) failed for nobody.
+        if (runIsActive(runId)) {
+          console.error("[solve] solver failed:", err.message);
+          failRun();
+          setError(
+            failureNotice(failure, tr(solveMessages).solverError(err.message)),
+          );
+        }
         track("solve_failed", {
           ...workflow,
           analysis_type: "static",
@@ -424,7 +430,7 @@ export function useSolver() {
           ...failure,
         });
       })
-      .finally(() => setRunning(false));
+      .finally(() => endRun(runId));
   }
 
   // Expose for Playwright E2E tests — allows bypassing the button's disabled-state

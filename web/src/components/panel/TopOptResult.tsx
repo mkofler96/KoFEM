@@ -15,6 +15,7 @@ import {
 } from "../../lib/densityField";
 import { DensityThresholdControl } from "./DensityThresholdControl";
 import { NotConvergedNotice } from "./NotConvergedNotice";
+import { useRunGate } from "../../hooks/useRunGate";
 import { useT } from "../../i18n/useLocale";
 import { optimizeMessages } from "../../i18n/messages/optimize";
 import { FailureBanner } from "./FailureBanner";
@@ -37,6 +38,7 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
   const view = useModelStore((s) => s.topOptView);
   const setView = useModelStore((s) => s.setTopOptView);
   const rerun = useModelStore((s) => s.rerunTopOptWithMoreIterations);
+  const gate = useRunGate("optimize");
   const text = useT(optimizeMessages);
   const live = isOptimizing ? liveDensity : null;
   // The density the threshold filters: the finished run's, or the live one.
@@ -84,7 +86,11 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
             </div>
           ) : (
             densityResult && (
-              <NotConvergedNotice run={densityResult} onRerun={rerun} />
+              <NotConvergedNotice
+                run={densityResult}
+                disabled={gate.blocked}
+                onRerun={rerun}
+              />
             )
           )}
 

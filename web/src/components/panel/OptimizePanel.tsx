@@ -7,6 +7,7 @@ import type { Study, TopOptNumericField } from "../../store/modelStore";
 import { useTopOpt, type FieldErrors } from "../../hooks/useTopOpt";
 import { resultUnit } from "../../lib/resultField";
 import { LogSection } from "./LogSection";
+import { useRunGate } from "../../hooks/useRunGate";
 import { NotConvergedNotice } from "./NotConvergedNotice";
 import { PreflightChecks } from "./PreflightChecks";
 import { useT } from "../../i18n/useLocale";
@@ -81,6 +82,7 @@ export function OptimizePanel({
   // The max-stress constraint is SIMP-only (KOF-236): its controls are hidden in
   // level-set mode, and useTopOpt neither validates nor sends it there.
   const stressOn = !levelSet && stressConstraint;
+  const gate = useRunGate("optimize");
   const text = useT(optimizeMessages);
   const studyText = useT(studiesMessages);
   const {
@@ -309,13 +311,15 @@ export function OptimizePanel({
         {densityResult && !isOptimizing && (
           <NotConvergedNotice
             run={densityResult}
+            disabled={gate.blocked}
             onRerun={rerunTopOptWithMoreIterations}
           />
         )}
 
         <button
           className={styles.solveBtn}
-          disabled={!allOk || isOptimizing}
+          disabled={!allOk || gate.blocked}
+          title={gate.reason}
           onClick={optimize}
         >
           {isOptimizing ? text.optimizing : text.runOptimization}

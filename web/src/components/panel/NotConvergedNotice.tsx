@@ -15,9 +15,12 @@ import styles from "./Panel.module.css";
 // for a converged run.
 export function NotConvergedNotice({
   run,
+  disabled,
   onRerun,
 }: {
   run: TopOptConvergence;
+  // The worker is busy with something else.
+  disabled: boolean;
   onRerun: () => void;
 }) {
   const notice = notConvergedNotice(run);
@@ -30,7 +33,11 @@ export function NotConvergedNotice({
       data-testid="topopt-not-converged"
     >
       <span>{notice}</span>
-      <button className={styles.outlineBtn} onClick={onRerun}>
+      <button
+        className={styles.outlineBtn}
+        disabled={disabled}
+        onClick={onRerun}
+      >
         {text.runAgain(raisedIterationLimit(run.iterations))}
       </button>
     </div>

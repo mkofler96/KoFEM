@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { isCadBody } from "../../store/geometrySlice";
+import { useRunGate } from "../../hooks/useRunGate";
 import { useGeometryEdit, type BooleanOp } from "../../hooks/useGeometryEdit";
 import { solidName } from "../../lib/regions";
 import { useT } from "../../i18n/useLocale";
@@ -19,8 +20,7 @@ export function BooleanSection() {
   const properties = useModelStore((s) => s.properties);
   const stepBytes = useModelStore((s) => s.stepBytes);
   const hasMesh = useModelStore((s) => s.nodes.length > 0);
-  const isRunning = useModelStore((s) => s.isRunning);
-  const isMeshing = useModelStore((s) => s.isMeshing);
+  const gate = useRunGate("geometry");
   const geometryHistory = useModelStore((s) => s.geometryHistory);
   const setHighlightBodyId = useModelStore((s) => s.setHighlightBodyId);
   const { combine, undo, isSplitting, splitError, setSplitError } =
@@ -50,7 +50,7 @@ export function BooleanSection() {
   const [keepTools, setKeepTools] = useState(false);
 
   const editable = stepBytes !== null;
-  const busy = isSplitting || isRunning || isMeshing;
+  const busy = gate.blocked;
 
   const undoButton = geometryHistory.length > 0 && (
     <button

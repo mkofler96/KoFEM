@@ -26,8 +26,12 @@ import {
   solidModelRefusal,
   topOptTieRefusal,
 } from "../../src/lib/solve/refusals.ts";
-import { WorkerTaskError } from "../../src/lib/workerError.ts";
+import {
+  WorkerResetError,
+  WorkerTaskError,
+} from "../../src/lib/workerError.ts";
 import { tr, useLocaleStore } from "../../src/i18n/useLocale.ts";
+import { runMessages } from "../../src/i18n/messages/run.ts";
 import { solveMessages } from "../../src/i18n/messages/solve.ts";
 
 // A window with just what the loader and the utility touch.
@@ -375,8 +379,6 @@ describe("buckets and categories", () => {
     ["Uncaught RuntimeError: unreachable", "engine_crash"],
     ["RuntimeError: Aborted(Assertion failed)", "engine_crash"],
     ["Worker crashed", "worker_failure"],
-    // New model while meshing ends the task: the user stopped it.
-    ["Worker reset — restart your operation", "cancelled"],
     [
       "The solver engine failed to load: Failed to fetch Retry from the status bar.",
       "engine_unavailable",
@@ -493,6 +495,12 @@ describe("buckets and categories", () => {
     ).toBe("unsupported_model");
   });
 
+  // A cancelled run and New analysis end the request in the worker: the user
+  // stopped it. Its text is the user's (KOF-617), its class is not read off it.
+  test("a request a worker reset ended is cancelled", () => {
+    expect(categorizeError(new WorkerResetError())).toBe("cancelled");
+  });
+
   // The rules read English (KOF-468). An error a user reads in German is
   // categorised by the English it was translated from.
   describe("in another language", () => {
@@ -512,6 +520,12 @@ describe("buckets and categories", () => {
       expect(categorizeError(new Error(tr(solveMessages).outOfMemory))).toBe(
         "resource_limit",
       );
+    });
+
+    test("a worker reset reads German and stays cancelled", () => {
+      const err = new WorkerResetError();
+      expect(err.message).toBe(runMessages.de.engineRestarted);
+      expect(categorizeError(err)).toBe("cancelled");
     });
 
     test("a worker failure is categorised by the English the worker sent", () => {
