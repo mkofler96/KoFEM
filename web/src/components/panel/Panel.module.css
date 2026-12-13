@@ -848,31 +848,6 @@ label.sectionHeadAction {
   cursor: pointer;
 }
 
-.dofCell {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.dofValue {
-  flex: 1;
-  min-width: 0;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--ink);
-  font-size: 12px;
-  font-family: inherit;
-  padding: 3px 5px;
-}
-
-.dofValue:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(31, 95, 208, 0.1);
-}
-
 /* ── Pick panel header ──────────────────────────────────────── */
 
 .pickPanelHeader {

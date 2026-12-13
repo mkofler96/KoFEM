@@ -213,6 +213,23 @@ test("a new support holds each direction at the value typed beside it", async ({
     ["Uz", "0.6"],
   ])
     await page.getByRole("spinbutton", { name: `${name} value` }).fill(value);
+  // Laid out as the force's components are: one row per direction, its name
+  // and unit on the left, the field in one column on the right.
+  await expect(page.getByText("Ux (mm)", { exact: true })).toBeVisible();
+  const boxes = await Promise.all(
+    ["Ux", "Uy", "Uz"].map((name) =>
+      page.getByRole("spinbutton", { name: `${name} value` }).boundingBox(),
+    ),
+  );
+  const [ux, uy, uz] = boxes.map((box) => {
+    if (box === null) throw new Error("a direction's field is not laid out");
+    return box;
+  });
+  expect(uy.x).toBe(ux.x);
+  expect(uz.x).toBe(ux.x);
+  expect(uy.width).toBe(ux.width);
+  expect(uy.y).toBeGreaterThanOrEqual(ux.y + ux.height);
+  expect(uz.y).toBeGreaterThanOrEqual(uy.y + uy.height);
   await page.getByRole("button", { name: "Apply BC" }).click();
 
   const created = await page.evaluate(() => {
