@@ -4,9 +4,24 @@
 // The examples the start screen offers (KOF-529), from the list the example
 // report writes from the catalog (examples/validation/lib/start-panel.mjs,
 // served at /examples/start-panel.json). Each example is drawn from its id:
-// the figure at /examples/<id>.png, the model through openExample(id).
+// the tile of its figure /examples/<id>.png, the model through openExample(id).
 
 export const START_PANEL_URL = "/examples/start-panel.json";
+
+// The Tutorial tile's figure, written by tests/tutorial-capture.spec.ts.
+export const TUTORIAL_FIGURE = "/samples/wall-bracket.png";
+
+/**
+ * The start screen's picture of a figure (KOF-625): a small copy the build
+ * makes for the tile, next to the figure (web/vite-start-tiles.ts).
+ */
+export function tileUrlOf(figure: string): string {
+  if (!figure.endsWith(".png"))
+    throw new Error(`${figure} is not a PNG figure`);
+  return `${figure.slice(0, -".png".length)}.tile.webp`;
+}
+
+export const exampleTileUrl = (id: string) => tileUrlOf(`/examples/${id}.png`);
 
 export type StartPanelSectionId = "showcases" | "validation" | "nafems";
 
