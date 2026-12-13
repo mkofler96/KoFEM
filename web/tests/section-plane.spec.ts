@@ -101,7 +101,7 @@ test("the cut says where it lies in mm and hides the markers it cuts away @pipel
   await expect(page.getByTestId("probe-label-max")).toBeVisible();
   await addSection(page);
   await page.getByLabel("Section position").fill("0.5");
-  await expect(page.getByTestId("section-level")).toHaveText("x = 500.0 mm");
+  await expect(page.getByTestId("section-level")).toHaveText("x = 500 mm");
 
   // The part below x = 500 stays: the fixed end's Min, not the tip's Max.
   await expect(page.getByTestId("probe-label-min")).toBeVisible();
@@ -112,5 +112,5 @@ test("the cut says where it lies in mm and hides the markers it cuts away @pipel
   await expect(page.getByTestId("probe-label-min")).toHaveCount(0);
 
   await page.getByLabel("Section position").fill("0.25");
-  await expect(page.getByTestId("section-level")).toHaveText("x = 250.0 mm");
+  await expect(page.getByTestId("section-level")).toHaveText("x = 250 mm");
 });
