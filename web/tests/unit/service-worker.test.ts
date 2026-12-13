@@ -13,6 +13,8 @@ import {
   cacheName,
   cachesToDelete,
   checkAppPage,
+  isAppWindow,
+  missingFiles,
   previousBuildAsset,
   precacheTarget,
   sameBuild,
@@ -239,6 +241,30 @@ describe("the requests the service worker answers", () => {
     ).toBeNull();
     expect(target(`${origin}${ENTRY}`, "cors", "POST")).toBeNull();
   });
+});
+
+describe("what a build's cache lacks", () => {
+  const manifest = precacheManifest(build(), WORKER);
+  const urls = manifest.files.map((file) => file.url);
+
+  test("nothing, once every file is stored", () => {
+    expect(missingFiles(manifest, urls)).toEqual([]);
+  });
+
+  test("the files that are not stored, whatever else is", () => {
+    const stored = [...urls.filter((url) => url !== ENGINE), "/other.js"];
+    expect(missingFiles(manifest, stored).map((file) => file.url)).toEqual([
+      ENGINE,
+    ]);
+  });
+});
+
+// A release takes over without a reload only while no other window runs the
+// app; the public site's pages have nothing to lose by it.
+test("only the app's own windows count as running the app", () => {
+  expect(isAppWindow("https://kofem.org/app/?example=axial-bar")).toBe(true);
+  expect(isAppWindow("https://kofem.org/")).toBe(false);
+  expect(isAppWindow("https://kofem.org/examples/axial-bar/")).toBe(false);
 });
 
 describe("the app page an update stores", () => {

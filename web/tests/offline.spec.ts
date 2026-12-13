@@ -177,7 +177,55 @@ function servedBuild(
   });
 }
 
+// The release the page itself runs: the server names its scripts after it.
+function pageRelease(page: Page): Promise<string | undefined> {
+  return page.evaluate(
+    () =>
+      document
+        .querySelector('script[type="module"][src^="/assets/"]')
+        ?.getAttribute("src")
+        ?.match(/-([0-9a-f]{16})\.js$/)?.[1],
+  );
+}
+
+// The build version of the worker that waits to take over, or null.
+function waitingBuild(page: Page): Promise<string | null> {
+  return page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const waiting = registration?.waiting;
+    if (!waiting) return null;
+    return new Promise<string>((resolve) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (event: MessageEvent<{ version: string }>) =>
+        resolve(event.data.version);
+      waiting.postMessage({ type: "manifest" }, [channel.port2]);
+    });
+  });
+}
+
+// The paths of every file in the app's caches.
+function storedFiles(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const paths: string[] = [];
+    for (const name of await caches.keys())
+      for (const request of await (await caches.open(name)).keys())
+        paths.push(new URL(request.url).pathname);
+    return paths.sort();
+  });
+}
+
+// A mark on the running page, which a reload would wipe like unsaved work.
+const markPage = (page: Page) =>
+  page.evaluate(() => {
+    document.documentElement.dataset.unsavedWork = "true";
+  });
+const pageIsMarked = (page: Page) =>
+  page.evaluate(
+    () => document.documentElement.dataset.unsavedWork === "true",
+  );
+
 const NEXT_RELEASE = "0123456789abcdef";
+const LATER_RELEASE = "fedcba9876543210";
 
 const checkForUpdate = (page: Page) =>
   page.evaluate(async () => {
@@ -291,6 +339,172 @@ release(
     await expect
       .poll(async () => (await servedBuild(page)).caches)
       .toEqual([`kofem-app-${NEXT_RELEASE}`]);
+  },
+);
+
+release(
+  "in a tab left behind, one reload opens the newest release",
+  async ({ page, context, server }) => {
+    await page.goto(`${server.origin}${APP_PATH}`);
+    await waitUntilOfflineReady(page);
+    const other = await context.newPage();
+    await other.goto(`${server.origin}${APP_PATH}`);
+    await waitUntilOfflineReady(other);
+
+    server.deploy(NEXT_RELEASE);
+    await checkForUpdate(page);
+    let reloaded = page.waitForEvent("load");
+    await page
+      .getByTestId("update-prompt")
+      .getByRole("button", { name: "Reload" })
+      .click();
+    await reloaded;
+    const prompt = other.getByTestId("update-prompt");
+    await expect(prompt).toContainText("KoFEM was updated in another tab.");
+
+    // Yet another release is stored and waits while that tab stays open.
+    server.deploy(LATER_RELEASE);
+    await checkForUpdate(page);
+    await expect(page.getByTestId("update-prompt")).toHaveText(
+      /A new version of KoFEM is ready\./,
+    );
+    await page.close();
+
+    reloaded = other.waitForEvent("load");
+    await prompt.getByRole("button", { name: "Reload" }).click();
+    await reloaded;
+    await expect(other.getByRole("banner")).toBeVisible();
+    expect(await pageRelease(other)).toBe(LATER_RELEASE);
+    await expect
+      .poll(() => servedBuild(other))
+      .toEqual({
+        version: LATER_RELEASE,
+        caches: [`kofem-app-${LATER_RELEASE}`],
+      });
+    await expect(prompt).toBeHidden();
+  },
+);
+
+// KOF-614: a worker from before #774 deletes the cache of the
+// release that waits, which then takes over with nothing stored. The next
+// deploy's page reaches the browser from the network, under that worker.
+const DAMAGE: [string, (page: Page) => Promise<void>][] = [
+  [
+    "an emptied cache",
+    (page) =>
+      page.evaluate(async () => {
+        for (const name of await caches.keys()) await caches.delete(name);
+      }),
+  ],
+  [
+    "a cache without its entry script",
+    (page) =>
+      page.evaluate(async () => {
+        const script = document.querySelector<HTMLScriptElement>(
+          'script[type="module"][src^="/assets/"]',
+        );
+        if (!script) throw new Error("the page has no entry script");
+        for (const name of await caches.keys())
+          await (await caches.open(name)).delete(script.src);
+      }),
+  ],
+];
+for (const [damage, inflict] of DAMAGE)
+  release(
+    `a newer page under a worker with ${damage} gets its own release's worker, and no message`,
+    async ({ page, server }) => {
+      await page.goto(`${server.origin}${APP_PATH}`);
+      await waitUntilOfflineReady(page);
+      await inflict(page);
+
+      server.deploy(NEXT_RELEASE);
+      await page.reload();
+      await expect(page.getByRole("banner")).toBeVisible();
+      expect(await pageRelease(page)).toBe(NEXT_RELEASE);
+      await markPage(page);
+
+      // Its own release takes over, and the replaced one's cache goes.
+      await expect
+        .poll(() => servedBuild(page))
+        .toEqual({
+          version: NEXT_RELEASE,
+          caches: [`kofem-app-${NEXT_RELEASE}`],
+        });
+      await expect(page.getByTestId("update-prompt")).toBeHidden();
+      expect(await pageIsMarked(page)).toBe(true);
+
+      // And stays gone: the page and its worker agree from now on.
+      await page.reload();
+      await expect(page.getByRole("banner")).toBeVisible();
+      expect((await servedBuild(page)).version).toBe(NEXT_RELEASE);
+      await expect(page.getByTestId("update-prompt")).toBeHidden();
+    },
+  );
+
+release(
+  "a worker with an emptied cache is not replaced under another open tab",
+  async ({ page, context, server }) => {
+    await page.goto(`${server.origin}${APP_PATH}`);
+    await waitUntilOfflineReady(page);
+    const other = await context.newPage();
+    await other.goto(`${server.origin}${APP_PATH}`);
+    await waitUntilOfflineReady(other);
+    await markPage(other);
+    const first = (await servedBuild(other)).version;
+    await DAMAGE[0][1](page);
+
+    server.deploy(NEXT_RELEASE);
+    await page.reload();
+    await expect(page.getByRole("banner")).toBeVisible();
+    expect(await pageRelease(page)).toBe(NEXT_RELEASE);
+
+    // The page's own release is stored and asked to take over if it is alone.
+    // Workers handle messages in order, so the reply to the second message
+    // comes once the first is settled.
+    await expect.poll(() => waitingBuild(page)).toBe(NEXT_RELEASE);
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      registration?.waiting?.postMessage({ type: "activate-if-alone" });
+    });
+    expect(await waitingBuild(page)).toBe(NEXT_RELEASE);
+
+    expect((await servedBuild(other)).version).toBe(first);
+    expect(await pageIsMarked(other)).toBe(true);
+    await expect(other.getByTestId("update-prompt")).toHaveText(
+      /A new version of KoFEM is ready\./,
+    );
+    // Nor is there anything to ask of the tab that has the newest page.
+    await expect(page.getByTestId("update-prompt")).toBeHidden();
+
+    // Once the other tab is gone, the next page load hands over.
+    await other.close();
+    await page.reload();
+    await expect
+      .poll(() => servedBuild(page))
+      .toEqual({
+        version: NEXT_RELEASE,
+        caches: [`kofem-app-${NEXT_RELEASE}`],
+      });
+    await expect(page.getByTestId("update-prompt")).toBeHidden();
+  },
+);
+
+release(
+  "a worker with an emptied cache stores its release again",
+  async ({ page, server }) => {
+    await page.goto(`${server.origin}${APP_PATH}`);
+    await waitUntilOfflineReady(page);
+    const complete = await storedFiles(page);
+    expect(complete).toContain(APP_PATH);
+    await DAMAGE[0][1](page);
+    expect(await storedFiles(page)).toEqual([]);
+
+    await page.reload();
+    await expect.poll(() => storedFiles(page)).toEqual(complete);
+    await page.context().setOffline(true);
+    await page.reload();
+    await expect(page.getByRole("banner")).toBeVisible();
+    await expect(page.getByTestId("update-prompt")).toBeHidden();
   },
 );
 
