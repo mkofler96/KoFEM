@@ -3,7 +3,8 @@
 
 // Material slice: material definitions and their CRUD actions.
 
-import type { SliceCreator } from "./modelStore";
+import type { ModelState, SliceCreator } from "./modelStore";
+import { invalidateResults } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
 import { namesMessages } from "../i18n/messages/names";
 import type { MaterialLaw } from "../lib/materialLaw";
@@ -123,6 +124,25 @@ export function canDeleteMaterial(
   );
 }
 
+// Whether a solve of this model would read the difference between two states
+// of one material: not its name, colour or density, and not its yield
+// strength, which the safety factor reads as it is now (lib/safetyFactor). α
+// acts only through a temperature change. The law counts always: only a
+// large-deformation solve reads it, but that option can be switched after one.
+function changesTheSolve(
+  s: Pick<ModelState, "properties" | "temperature">,
+  before: Material,
+  after: Material,
+): boolean {
+  if (!s.properties.some((p) => p.materialId === after.id)) return false;
+  return (
+    before.young !== after.young ||
+    before.poisson !== after.poisson ||
+    before.law !== after.law ||
+    (s.temperature !== null && before.expansion !== after.expansion)
+  );
+}
+
 export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
   materials: [defaultMaterial()],
   nextMatId: 2,
@@ -143,8 +163,11 @@ export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
 
   updateMaterial: (id, patch) =>
     set((s) => {
-      const idx = s.materials.findIndex((m) => m.id === id);
-      if (idx >= 0) Object.assign(s.materials[idx], patch);
+      const material = s.materials.find((m) => m.id === id);
+      if (!material) return;
+      const before = { ...material };
+      Object.assign(material, patch);
+      if (changesTheSolve(s, before, material)) invalidateResults(s);
     }),
 
   deleteMaterial: (id) =>

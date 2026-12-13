@@ -66,8 +66,9 @@ export interface SolverResult {
 
 // What a static solve was run with: its path, its preconditioner, the element
 // order, the warnings the Solve panel showed when it started, and the
-// materials and body properties it solved. A material can be edited after the
-// solve without clearing the result, so the report reads them from here.
+// materials and body properties it solved. A change of what the solve read
+// clears the result, but a material's name or density can be edited under it,
+// so the report reads the materials from here.
 export interface SolveRun {
   path: SolveRoute["path"];
   preconditioner: Preconditioner;
