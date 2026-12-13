@@ -363,17 +363,17 @@ export const optimizeMessages = defineMessages({
   },
   loadPathBroken: {
     en: (length: string) =>
-      `The design falls apart: at l = ${length} the load is no longer joined to the supports. Use a smaller l, or leave it empty.`,
+      `The design falls apart: at ℓ = ${length} the load is no longer joined to the supports. Use a smaller ℓ, or leave it empty.`,
     de: (length: string) =>
-      `Das Design zerfällt: Bei l = ${length} ist die Last nicht mehr mit den Lagern verbunden. Wählen Sie ein kleineres l oder lassen Sie es leer.`,
+      `Das Design zerfällt: Bei ℓ = ${length} ist die Last nicht mehr mit den Lagern verbunden. Wählen Sie ein kleineres ℓ oder lassen Sie es leer.`,
     fr: (length: string) =>
-      `La forme se rompt : avec l = ${length}, la charge n'est plus reliée aux appuis. Prenez un l plus petit, ou laissez-le vide.`,
+      `La forme se rompt : avec ℓ = ${length}, la charge n'est plus reliée aux appuis. Prenez un ℓ plus petit, ou laissez-le vide.`,
     it: (length: string) =>
-      `Il progetto si spezza: con l = ${length} il carico non è più collegato ai vincoli. Usa un l più piccolo o lascialo vuoto.`,
+      `Il progetto si spezza: con ℓ = ${length} il carico non è più collegato ai vincoli. Usa un ℓ più piccolo o lascialo vuoto.`,
     es: (length: string) =>
-      `El diseño se rompe: con l = ${length} la carga ya no está unida a los apoyos. Usa un l menor o déjalo vacío.`,
+      `El diseño se rompe: con ℓ = ${length} la carga ya no está unida a los apoyos. Usa un ℓ menor o déjalo vacío.`,
     pt: (length: string) =>
-      `O projeto parte-se: com l = ${length} a carga deixa de estar ligada aos apoios. Use um l menor, ou deixe-o vazio.`,
+      `O projeto parte-se: com ℓ = ${length} a carga deixa de estar ligada aos apoios. Use um ℓ menor, ou deixe-o vazio.`,
   },
   stressAboveLimit: {
     en: (peak: string, limit: string) =>
