@@ -93,7 +93,7 @@
     "mesh": "Netgen, 5 mm, refined at the fillet",
     "source": "Beam theory hand check"
   },
-  "engine": "engine-e7febb4548e8",
-  "fem": "fem-c54f47edb80f",
-  "generated": "2026-12-07"
+  "engine": "engine-2e3c4281d03e",
+  "fem": "fem-7defefb78b1e",
+  "generated": "2026-12-13"
 }

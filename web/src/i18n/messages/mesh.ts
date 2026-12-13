@@ -140,6 +140,16 @@ export const meshMessages = defineMessages({
     pt: (sizes: string) =>
       `Gere de novo para aplicar os novos tamanhos — a malha atual foi gerada com ${sizes}.`,
   },
+  // A mesh opened from a file that does not record its sizes (KOF-621): the
+  // fields hold the geometry's suggestion, not the sizes of the mesh shown.
+  sizesUnknown: {
+    en: "Suggested sizes. The file does not record the ones this mesh was made with.",
+    de: "Vorgeschlagene Größen. Die Datei enthält nicht die, mit denen dieses Netz erstellt wurde.",
+    fr: "Tailles suggérées. Le fichier n'indique pas celles avec lesquelles ce maillage a été créé.",
+    it: "Dimensioni suggerite. Il file non riporta quelle con cui è stata creata questa mesh.",
+    es: "Tamaños sugeridos. El archivo no indica con cuáles se creó esta malla.",
+    pt: "Tamanhos sugeridos. O arquivo não registra os usados para gerar esta malha.",
+  },
   bodiesChanged: {
     en: "Regenerate to match the bodies — one was suppressed or restored after this mesh was made.",
     de: "Neu erzeugen, um den Körpern zu entsprechen – einer wurde nach dem Erstellen dieses Netzes unterdrückt oder wiederhergestellt.",

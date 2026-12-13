@@ -47,7 +47,7 @@
               "https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-quarter-strip-diagram.png",
               "https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-off-centre-pull-diagram.png"
             ],
-            "dateModified": "2026-12-06",
+            "dateModified": "2026-12-13",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -1069,7 +1069,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 2 mm maximum element size: 13,066 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>26,785 nodes, 80,355 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-8aa0e3c7a8a6); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-5793b47e7466</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-7defefb78b1e); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-2e3c4281d03e</td></tr>
         </table>
       </div>
         <p>Both models are meshed with the same settings, so the elements
@@ -1080,7 +1080,7 @@
             <tr><th scope="row"></th><td><strong>Whole strip</strong></td><td><strong>Quarter</strong></td></tr>
             <tr><th scope="row">Elements</th><td>51,462</td><td>13,066</td></tr>
             <tr><th scope="row">Degrees of freedom</th><td>312,501</td><td>80,355</td></tr>
-            <tr><th scope="row">Solve time (solve only)</th><td>15.0&nbsp;s</td><td>3.5&nbsp;s</td></tr>
+            <tr><th scope="row">Solve time (solve only)</th><td>13.2&nbsp;s</td><td>2.6&nbsp;s</td></tr>
           </table>
         </div>
 
@@ -1110,7 +1110,7 @@
       <h2 id="discussion">Discussion</h2>
         <p>The quarter reads the whole strip's peak stress and displacements
         within the tolerances with 3.9 times fewer
-        unknowns, and solves 4.3 times faster. Memory
+        unknowns, and solves 5.1 times faster. Memory
         scales with the unknowns too. On a model that only just fits, symmetry
         is the difference between a solve and none.</p>
         <h3 id="off-centre">A load that breaks the symmetry</h3>

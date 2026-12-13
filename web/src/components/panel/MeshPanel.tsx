@@ -251,6 +251,11 @@ function MeshSettings({
           {text.sizesChanged(formatSizes(meshSizes, text))}
         </p>
       )}
+      {hasMesh && meshSizes === null && (
+        <p className={styles.formNote} data-testid="mesh-sizes-unknown">
+          {text.sizesUnknown}
+        </p>
+      )}
       {bodiesChanged && (
         <p className={styles.formNote} data-testid="mesh-bodies-changed">
           {text.bodiesChanged}

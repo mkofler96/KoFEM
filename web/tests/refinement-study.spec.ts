@@ -140,11 +140,13 @@ test("one click solves three ever finer meshes and judges convergence @pipeline"
   page,
 }) => {
   await openExample(page);
-  // An opened analysis does not record the sizes its mesh was made with, so
-  // the study starts from the Mesh settings.
+  // The example records the sizes its mesh was made with (KOF-621): the
+  // study's first level is the opened mesh.
   await openTree(page, "mesh");
-  await page.getByTestId("max-element-size").fill(String(MESH));
-  await page.getByTestId("min-element-size").fill(String(MESH / 10));
+  await expect(page.getByTestId("max-element-size")).toHaveValue(String(MESH));
+  await expect(page.getByTestId("min-element-size")).toHaveValue(
+    String(MESH / 10),
+  );
   const before = await studyState(page);
   expect(
     before.groupFaces.flat().every((id) => id !== undefined),

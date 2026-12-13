@@ -20,6 +20,10 @@
 //              the geometry; its triangles lie on the basis face, or on no
 //              face for a cut plane, which the app stores as no face ids;
 //   no hexes   its analysis file holds no hexahedra (Netgen meshes tetrahedra);
+//   mesh sizes its analysis file records the sizes its mesh was made with
+//              (meshSizes): the recipe's max and min element size and its
+//              face sizes, so the opened Mesh panel shows them and a re-mesh
+//              unchanged gives the same mesh (KOF-621);
 //   CAD faces  every support, load and tie face entry is a whole CAD face
 //              (cadFaceId), so it survives a re-mesh as in the app;
 //   handCheck  its analysis file carries a hand check in the probe shape the
@@ -174,6 +178,7 @@ function violations(id) {
     out.push(`${id}.vtu has hexahedral cells`);
   if (setup.elementTypes.some((t) => t === "CHEXA"))
     out.push(`${id}.vtu lists CHEXA elements`);
+  if (recipe) out.push(...meshSizeViolations(id, recipe, setup));
   const geometryFaces = geometryFaceIds(id, setup, out);
   // A tie's two surfaces are face picks like a support's.
   const ties = (setup.tieGroups ?? []).flatMap((g) => [
@@ -219,6 +224,38 @@ function violations(id) {
         `${id}.vtu: handCheck is not in the probe shape (lacks ${missing.join(", ")})`,
       );
   }
+  return out;
+}
+
+// The sizes the example's mesh was made with, as the app records them after
+// meshing (MeshSizes in web/src/store/geometrySlice.ts): the recipe's max and
+// min (lib/recipe.mjs: absent, max / 10) and each face size on its faces.
+function meshSizeViolations(id, recipe, setup) {
+  const sizes = setup.meshSizes;
+  if (!sizes) return [`${id}.vtu does not record its mesh sizes (meshSizes)`];
+  const out = [];
+  const { maxElementSize, minElementSize } = recipe.mesh;
+  const min = minElementSize ?? maxElementSize / 10;
+  if (sizes.max !== maxElementSize)
+    out.push(
+      `${id}.vtu: meshSizes.max is ${sizes.max} mm, the recipe meshes at ${maxElementSize} mm`,
+    );
+  if (sizes.min !== min)
+    out.push(
+      `${id}.vtu: meshSizes.min is ${sizes.min} mm, the recipe's is ${min} mm`,
+    );
+  const faces = {};
+  for (const entry of setup.faceSizes ?? [])
+    for (const face of entry.faceIds) faces[face] = Number(entry.size);
+  if (JSON.stringify(sizes.faces) !== JSON.stringify(faces))
+    out.push(
+      `${id}.vtu: meshSizes.faces ${JSON.stringify(sizes.faces)} are not its face sizes ${JSON.stringify(faces)}`,
+    );
+  const regions = Object.keys(sizes.regions ?? {}).length;
+  if ((recipe.mesh.regionSizes ?? []).length > 0 ? regions === 0 : regions > 0)
+    out.push(
+      `${id}.vtu: meshSizes.regions ${JSON.stringify(sizes.regions)} do not match the recipe's region sizes`,
+    );
   return out;
 }
 

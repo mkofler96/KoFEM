@@ -237,8 +237,9 @@ function resolveOnTessellation(at, tess, where) {
  * @property {number[]} surfaceFaceIds    CAD face of each surface triangle
  * @property {object | null} midSurfaceLinks the CAD mid-surface links (lib/cadShell), or null
  * @property {object[]} shellRoutes       one route per Shell body (KOF-498)
- * @property {{maxElementSize, minElementSize, order, localSizes}} meshSettings
- *                                        localSizes: [{faceIds, size}], the face sizes
+ * @property {{maxElementSize, minElementSize, order, localSizes, regionSizes}} meshSettings
+ *                                        localSizes: [{faceIds, size}], the face sizes;
+ *                                        regionSizes: {solidId: size}, the region sizes
  * @property {object[]} materials         the store's material table
  * @property {object[]} properties        one per CAD body
  * @property {object[]} bcGroups          NamedBcGroup[]
@@ -696,6 +697,7 @@ export async function buildFromRecipe(
       minElementSize,
       order: elementOrder,
       localSizes,
+      regionSizes,
     },
     materials,
     properties,

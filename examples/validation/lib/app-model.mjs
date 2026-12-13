@@ -226,6 +226,7 @@ export function buildAnalysisSetup(build, title) {
     // A 2D model's section (KOF-522): its bodies, plane and edges.
     ...(build.planeMesh ? { planeMesh: build.planeMesh } : {}),
     elementOrder: build.meshSettings.order,
+    meshSizes: buildMeshSizes(build.meshSettings),
     // The Mesh step's face sizes (KOF-394), as the store holds them, so a
     // re-mesh of the opened example keeps them. Only written when there are
     // some, as the app writes them.
@@ -242,6 +243,26 @@ export function buildAnalysisSetup(build, title) {
       : build.handCheck
         ? { handCheck: build.handCheck }
         : {}),
+  };
+}
+
+// The sizes the mesh was made with, as the app records them after meshing
+// (parseMeshSizes in web/src/lib/volumeMesh.ts), so the opened example's Mesh
+// panel shows them and a re-mesh unchanged gives the same mesh (KOF-621).
+function buildMeshSizes({
+  maxElementSize,
+  minElementSize,
+  localSizes,
+  regionSizes,
+}) {
+  const faces = {};
+  for (const { faceIds, size } of localSizes)
+    for (const id of faceIds) faces[id] = size;
+  return {
+    max: maxElementSize,
+    min: minElementSize,
+    regions: { ...regionSizes },
+    faces,
   };
 }
 

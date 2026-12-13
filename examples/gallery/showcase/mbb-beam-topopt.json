@@ -519,7 +519,7 @@
   ],
   "solid": 16636,
   "void": 15452,
-  "seconds": 165.810658342,
+  "seconds": 170.192216554,
   "fe": 51.661891477668334,
   "readout": null,
   "figure": {
@@ -537,7 +537,7 @@
     "mesh": "Netgen, 2.5 mm maximum element size",
     "source": "Sigmund (2001); Andreassen et al. (2011)"
   },
-  "engine": "engine-e7febb4548e8",
-  "fem": "fem-0f2a856ff85e",
-  "generated": "2026-12-07"
+  "engine": "engine-2e3c4281d03e",
+  "fem": "fem-7defefb78b1e",
+  "generated": "2026-12-13"
 }
