@@ -47,7 +47,7 @@ export function tieGroupMeta(group: TieGroup, nPaired: number): string {
   const extent =
     group.extent === "full"
       ? text.tieMetaFull
-      : text.tieMetaWithin(group.searchDistance);
+      : text.tieMetaWithin(formatExact(group.searchDistance, intlTag()));
   const split = isSelfSplitTie(group) ? ` · ${text.tieMetaSplit}` : "";
   const joined =
     group.method === "merge"

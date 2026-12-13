@@ -6,7 +6,7 @@
 // (hooks/useRefinementStudy) both mesh through here, so a study level meshes
 // exactly as the Mesh button would at the same sizes.
 
-import { parseDecimal } from "../i18n/numbers";
+import { formatExact, parseDecimal } from "../i18n/numbers";
 import type { MeshOverlap, ShellRoute } from "../wasm/pkg/kofem_wasm";
 import type { MidSurfaceLinks } from "./cadShell";
 import {
@@ -54,7 +54,13 @@ export function parseMeshSizes(
     throw new Error(tr(meshMessages).maxSizeInvalid(maxElementSize));
   if (!Number.isFinite(min) || min < 0)
     throw new Error(tr(meshMessages).minSizeInvalid(minElementSize));
-  if (min > max) throw new Error(tr(meshMessages).minExceedsMax(min, max));
+  if (min > max)
+    throw new Error(
+      tr(meshMessages).minExceedsMax(
+        formatExact(min, intlTag()),
+        formatExact(max, intlTag()),
+      ),
+    );
   // Regions with a size of their own (KOF-257). The min size stays global —
   // Netgen has one — so no region may go below it.
   const regions = regionMaxSizes(properties);

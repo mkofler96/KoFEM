@@ -551,17 +551,17 @@ export const meshMessages = defineMessages({
       `O tamanho mín. do elemento deve ser 0 ou um número positivo em mm — foi digitado "${typed}".`,
   },
   minExceedsMax: {
-    en: (min: number, max: number) =>
+    en: (min: string, max: string) =>
       `Min element size (${min} mm) must not exceed max element size (${max} mm).`,
-    de: (min: number, max: number) =>
+    de: (min: string, max: string) =>
       `Die min. Elementgröße (${min} mm) darf die max. Elementgröße (${max} mm) nicht überschreiten.`,
-    fr: (min: number, max: number) =>
+    fr: (min: string, max: string) =>
       `La taille min. d'élément (${min} mm) ne doit pas dépasser la taille max. d'élément (${max} mm).`,
-    it: (min: number, max: number) =>
+    it: (min: string, max: string) =>
       `La dimensione min degli elementi (${min} mm) non deve superare la dimensione max (${max} mm).`,
-    es: (min: number, max: number) =>
+    es: (min: string, max: string) =>
       `El tamaño mín. de elemento (${min} mm) no debe superar el tamaño máx. de elemento (${max} mm).`,
-    pt: (min: number, max: number) =>
+    pt: (min: string, max: string) =>
       `O tamanho mín. do elemento (${min} mm) não pode passar do tamanho máx. do elemento (${max} mm).`,
   },
   minExceedsRegionMax: {

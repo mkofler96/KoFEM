@@ -116,17 +116,17 @@ export const boundaryChecksMessages = defineMessages({
       `O nó ${node} é preso pelos dois acoplamentos cinemáticos "${first}" e "${second}" — um grau de liberdade só pode ser eliminado por uma restrição. Torne um deles distribuído ou selecione superfícies que não se sobreponham.`,
   },
   momentOnSolidNode: {
-    en: (node: number, dof: number, value: number) =>
+    en: (node: number, dof: number, value: string) =>
       `Node ${node} carries a moment (DOF ${dof} = ${value}), but it is a solid node with no rotational DOF, so the moment would be dropped. Apply the moment to a face, or couple the surface to a reference point and apply it there.`,
-    de: (node: number, dof: number, value: number) =>
+    de: (node: number, dof: number, value: string) =>
       `Knoten ${node} trägt ein Moment (FHG ${dof} = ${value}), ist aber ein Volumenknoten ohne Rotationsfreiheitsgrad, das Moment ginge verloren. Setzen Sie das Moment auf einer Fläche an oder koppeln Sie die Fläche an einen Referenzpunkt und setzen Sie es dort an.`,
-    fr: (node: number, dof: number, value: number) =>
+    fr: (node: number, dof: number, value: string) =>
       `Le nœud ${node} porte un moment (DDL ${dof} = ${value}), mais c'est un nœud volumique sans degré de liberté en rotation, le moment serait perdu. Appliquez le moment sur une face, ou couplez la surface à un point de référence et appliquez-le à ce point.`,
-    it: (node: number, dof: number, value: number) =>
+    it: (node: number, dof: number, value: string) =>
       `Il nodo ${node} porta un momento (GDL ${dof} = ${value}), ma è un nodo solido senza gradi di libertà rotazionali, quindi il momento andrebbe perso. Applica il momento a una faccia, o accoppia la superficie a un punto di riferimento e applicalo lì.`,
-    es: (node: number, dof: number, value: number) =>
+    es: (node: number, dof: number, value: string) =>
       `El nodo ${node} tiene un momento (GDL ${dof} = ${value}), pero es un nodo sólido sin grados de libertad de rotación, así que el momento se perdería. Aplica el momento a una cara, o acopla la superficie a un punto de referencia y aplícalo ahí.`,
-    pt: (node: number, dof: number, value: number) =>
+    pt: (node: number, dof: number, value: string) =>
       `O nó ${node} recebe um momento (GL ${dof} = ${value}), mas é um nó sólido sem grau de liberdade de rotação, então o momento seria perdido. Aplique o momento a uma face, ou acople a superfície a um ponto de referência e aplique-o ali.`,
   },
 });

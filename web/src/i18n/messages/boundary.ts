@@ -954,12 +954,12 @@ export const boundaryMessages = defineMessages({
     pt: "superfície inteira",
   },
   tieMetaWithin: {
-    en: (distance: number) => `within ${distance} mm`,
-    de: (distance: number) => `innerhalb ${distance} mm`,
-    fr: (distance: number) => `à moins de ${distance} mm`,
-    it: (distance: number) => `entro ${distance} mm`,
-    es: (distance: number) => `a menos de ${distance} mm`,
-    pt: (distance: number) => `a até ${distance} mm`,
+    en: (distance: string) => `within ${distance} mm`,
+    de: (distance: string) => `innerhalb ${distance} mm`,
+    fr: (distance: string) => `à moins de ${distance} mm`,
+    it: (distance: string) => `entro ${distance} mm`,
+    es: (distance: string) => `a menos de ${distance} mm`,
+    pt: (distance: string) => `a até ${distance} mm`,
   },
   tieMetaSplit: {
     en: "split by body",
