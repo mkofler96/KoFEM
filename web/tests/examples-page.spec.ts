@@ -79,9 +79,10 @@ test("/examples/ lists every example, links its page and shows the results", asy
   await expect(page.getByTestId("disclaimer")).toContainText(
     "not certified for safety-critical design",
   );
-  await expect(page.locator(".meta").first()).toContainText(
-    `engine ${data.engine}`,
-  );
+  // The engine build is named on hover, not in the text (KOF-634).
+  await expect(
+    page.locator(".meta").first().locator(".build-name"),
+  ).toHaveAttribute("title", `Engine build ${data.engine}`);
 
   // One entry per example, each with its figure and a link to its page; every
   // benchmark also has a row in the results table.
