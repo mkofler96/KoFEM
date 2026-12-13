@@ -46,7 +46,7 @@ const recipe: Recipe = {
       name: "Clamp",
       faces: [{ at: [0, 20, 10] }],
       dofs: [0, 1, 2],
-      values: [0, 0, 0],
+      value: 0,
     },
   ],
   loads: [
