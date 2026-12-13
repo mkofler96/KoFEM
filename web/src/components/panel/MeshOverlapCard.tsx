@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { formatSignificant, parseDecimal } from "../../i18n/numbers";
+import {
+  formatSignificant,
+  parseDecimal,
+  parseStored,
+} from "../../i18n/numbers";
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { useRunGate } from "../../hooks/useRunGate";
@@ -147,10 +151,7 @@ export function MeshOverlapCard({
                   data-testid="unmeshed-repair"
                   disabled={busy}
                   onClick={() =>
-                    repairFaces(
-                      repairable,
-                      parseDecimal(minElementSize, intlTag()),
-                    )
+                    repairFaces(repairable, parseStored(minElementSize))
                   }
                 >
                   {text.repairNarrowFaces(repairable.length)}

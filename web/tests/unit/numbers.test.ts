@@ -15,7 +15,9 @@ import {
   formatPoint,
   formatSignificant,
   parseDecimal,
+  parseStored,
   shownText,
+  storedText,
 } from "../../src/i18n/numbers";
 
 const DE = "de-DE";
@@ -85,12 +87,11 @@ describe("parseDecimal", () => {
     expect(parseDecimal("1,000", EN)).toBeNaN();
   });
 
-  test("German refuses a point that reads as a thousands separator", () => {
-    // "1.000" is one thousand to a German reader and one to the app.
-    expect(parseDecimal("1.000", DE)).toBeNaN();
-    expect(parseDecimal("12.500.000", DE)).toBeNaN();
+  test("a point is a decimal point in every language", () => {
+    // A stored number is written with a point (storedText), so the point
+    // never groups thousands, in German either.
+    expect(parseDecimal("1.125", DE)).toBe(1.125);
     expect(parseDecimal("0.125", DE)).toBe(0.125);
-    expect(parseDecimal("1.25", DE)).toBe(1.25);
   });
 
   test("empty, partial and doubled input is not a number", () => {
@@ -115,7 +116,23 @@ describe("shownText", () => {
   });
 
   test("anything else shows as it was typed", () => {
-    for (const text of ["0,3", "10", "", "abc", "1.000", "0,"])
+    for (const text of ["0,3", "10", "", "abc", "0,"])
       expect(shownText(text, DE)).toBe(text);
+  });
+});
+
+describe("storedText and parseStored", () => {
+  test("a typed number is stored in the form every language reads", () => {
+    expect(storedText("0,3", DE)).toBe("0.3");
+    expect(storedText(" 2,5e3 ", DE)).toBe("2500");
+    expect(storedText("0.3", EN)).toBe("0.3");
+    expect(parseStored(storedText("0,3", DE))).toBe(0.3);
+  });
+
+  test("text that is not a number is stored as typed, and stays refused", () => {
+    expect(storedText("abc", DE)).toBe("abc");
+    expect(storedText("1,5", EN)).toBe("1,5");
+    expect(parseStored("1,5")).toBeNaN();
+    expect(parseStored("")).toBeNaN();
   });
 });

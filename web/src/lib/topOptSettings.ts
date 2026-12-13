@@ -6,8 +6,8 @@ import type {
   TopOptSettingsState,
 } from "../store/modelStore";
 import type { TopOptSettings } from "./solve/contracts.js";
-import { intlTag, tr } from "../i18n/useLocale";
-import { parseDecimal } from "../i18n/numbers";
+import { tr } from "../i18n/useLocale";
+import { parseStored } from "../i18n/numbers";
 import { optimizeMessages } from "../i18n/messages/optimize";
 
 export type FieldErrors = Partial<Record<TopOptNumericField, string>>;
@@ -36,7 +36,7 @@ export function parseTopOptSettings(state: TopOptSettingsState): {
     ok: (value: number) => boolean,
     requirement: string,
   ): number => {
-    const parsed = parseDecimal(raw, intlTag());
+    const parsed = parseStored(raw);
     if (!Number.isFinite(parsed) || !ok(parsed))
       errors[field] = text.requirementGot(requirement, raw);
     return parsed;

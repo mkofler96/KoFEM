@@ -50,9 +50,14 @@ test.describe("German browser", () => {
     await page.getByTestId("probe-at-z").fill("50");
     await page.getByTestId("probe-at-add").click();
     await expect(page.getByTestId("probe-at-error")).toHaveCount(0);
-    await expect(page.getByTestId("probe-snapped-1")).toHaveText(
+    // A marker on the row says so on hover, named by what it says.
+    await expect(page.getByTestId("probe-snapped-1")).toHaveAttribute(
+      "title",
       /^Abgelesen bei \(500,5; .+\) mm, 50 mm entfernt$/,
     );
+    await expect(
+      page.getByRole("img", { name: /^Abgelesen bei .+ 50 mm entfernt$/ }),
+    ).toBeVisible();
     // The min and max read with a decimal comma, never a decimal point.
     for (const end of ["min", "max"]) {
       const shown = await page.getByTestId(`probe-value-${end}`).innerText();
@@ -84,7 +89,9 @@ test.describe("German browser", () => {
     await expect(fraction).toHaveValue("0,5");
     await fraction.fill("0,3");
     await expect(fraction).toHaveAttribute("aria-invalid", "false");
-    expect((await store(page)).volumeFraction).toBe("0,3");
+    // Stored as every language reads it: a file saved here opens in English.
+    expect((await store(page)).volumeFraction).toBe("0.3");
+    await expect(fraction).toHaveValue("0,3");
   });
 
   test("a study's done line goes with its results @pipeline", async ({

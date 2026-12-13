@@ -95,20 +95,18 @@ export function formatPoint(values: readonly number[], intl: string): string {
 }
 
 const DECIMAL = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
-// "1.000" or "12.500.000": thousands grouped with points, as German, Italian,
-// Spanish and Portuguese write them.
-const POINT_GROUPED = /^[+-]?[1-9]\d{0,2}(\.\d{3})+$/;
 
 /**
  * A number the user typed: the language's decimal separator, or a point,
  * which every language reads as one. NaN when the text is not a number: empty,
- * trailing text, or a separator that may be a thousands separator ("1,5" in
- * English, "1.000" in German). Thousands are never grouped in input.
+ * trailing text, or a comma in a language whose decimal separator is a point
+ * ("1,5" in English, where it groups thousands). Thousands are never grouped
+ * in input: a point is the decimal point in every language, as in the stored
+ * form (storedText).
  */
 export function parseDecimal(text: string, intl: string): number {
   const typed = text.trim().replace("−", "-");
-  const { decimal, group } = separators(intl);
-  if (group === "." && POINT_GROUPED.test(typed)) return Number.NaN;
+  const { decimal } = separators(intl);
   const plain = decimal === "," ? typed.replace(/,(?=[^,]*$)/, ".") : typed;
   if (plain.split(".").length > 2 || !DECIMAL.test(plain)) return Number.NaN;
   return Number(plain);
@@ -126,4 +124,20 @@ export function shownText(text: string, intl: string): string {
   return SAVED_DECIMAL.test(text) && Number.isFinite(parseDecimal(text, intl))
     ? localDecimal(text, intl)
     : text;
+}
+
+/**
+ * What a number field stores (KOF-622): a typed number in the form every
+ * language reads, so the model and its file hold the same text whatever
+ * language typed it ("0,3" in German → "0.3"). Text that is not a number is
+ * stored as typed, so its field still says why it is refused.
+ */
+export function storedText(typed: string, intl: string): string {
+  const value = parseDecimal(typed, intl);
+  return Number.isFinite(value) ? String(value) : typed;
+}
+
+/** A number as a field stored it (storedText), in every language alike. */
+export function parseStored(text: string): number {
+  return parseDecimal(text, "en-US");
 }

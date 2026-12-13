@@ -3,12 +3,13 @@
 
 import { useState } from "react";
 import { useIntlTag } from "../i18n/useLocale";
-import { shownText } from "../i18n/numbers";
+import { shownText, storedText } from "../i18n/numbers";
 
 /**
  * A number field bound to stored text (KOF-622): it shows that text in the
  * language's format (shownText) until the user types, then what they type,
- * until the field loses focus. `store` keeps every edit.
+ * until the field loses focus. Every edit is stored in the form every
+ * language reads (storedText).
  */
 export function useShownText(
   stored: string,
@@ -20,7 +21,7 @@ export function useShownText(
     value: draft ?? shownText(stored, intl),
     onChange(text) {
       setDraft(text);
-      store(text);
+      store(storedText(text, intl));
     },
     onBlur() {
       setDraft(null);

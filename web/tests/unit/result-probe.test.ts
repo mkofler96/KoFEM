@@ -10,6 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   anchorAtPoint,
+  readsElsewhere,
   fieldExtremes,
   readProbes,
   undeformedPoint,
@@ -370,5 +371,18 @@ describe("anchorAtPoint", () => {
     expect(() =>
       anchorAtPoint([0, 0, 0], { ...coarse, surfaceTriangles: [] }),
     ).toThrow(/no surface triangles/);
+  });
+});
+
+describe("readsElsewhere (KOF-622)", () => {
+  test("a point read 50 mm from where it was typed is elsewhere", () => {
+    expect(readsElsewhere({ at: [500.5, 0, 50], offset: 50 })).toBe(true);
+  });
+
+  test("a point read within the precision its coordinates show is not", () => {
+    // Four significant digits of 500.5: 0.1 mm.
+    expect(readsElsewhere({ at: [500.5, 0, 50], offset: 0.01 })).toBe(false);
+    expect(readsElsewhere({ at: [500.5, 0, 50], offset: 1e-12 })).toBe(false);
+    expect(readsElsewhere({ at: [0, 0, 0], offset: 0 })).toBe(false);
   });
 });

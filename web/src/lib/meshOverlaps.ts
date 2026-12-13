@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { intlTag } from "../i18n/useLocale";
-import { formatSignificant, parseDecimal } from "../i18n/numbers";
+import { formatSignificant, parseStored } from "../i18n/numbers";
 import type { MeshOverlap, RepairHingesOptions } from "../wasm/pkg/kofem_wasm";
 
 // Wide enough that the repair's new faces are resolved at this element size.
@@ -12,7 +12,7 @@ const REPAIR_WIDTH_PER_ELEMENT = 1.5;
 // Empty when the size isn't a number yet, so the field asks for one.
 export function defaultRepairWidth(maxElementSize: string): string {
   const intl = intlTag();
-  const size = parseDecimal(maxElementSize, intl);
+  const size = parseStored(maxElementSize);
   if (!Number.isFinite(size) || size <= 0) return "";
   return formatSignificant(size * REPAIR_WIDTH_PER_ELEMENT, 3, intl);
 }
@@ -115,7 +115,7 @@ export function repairableUnmeshedFaces(
   overlaps: MeshOverlap[],
   minElementSize: string,
 ): number[] {
-  const limit = parseDecimal(minElementSize, intlTag());
+  const limit = parseStored(minElementSize);
   if (!Number.isFinite(limit) || limit <= 0) return [];
   return [
     ...new Set(

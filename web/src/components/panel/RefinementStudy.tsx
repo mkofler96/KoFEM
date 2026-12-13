@@ -27,6 +27,7 @@ import { tr, useIntlTag, useT } from "../../i18n/useLocale";
 import { formatFixed, formatPrecision } from "../../i18n/numbers";
 import { studiesMessages } from "../../i18n/messages/studies";
 import { resultFieldMessages } from "../../i18n/messages/results";
+import { useShownText } from "../../hooks/useShownText";
 import styles from "./Panel.module.css";
 import own from "./RefinementStudy.module.css";
 
@@ -67,6 +68,7 @@ function SettingField({
 }) {
   const value = useModelStore((s) => s.refinementInput[field]);
   const setSetting = useModelStore((s) => s.setRefinementSetting);
+  const typed = useShownText(value, (text) => setSetting(field, text));
   const err = errors[field];
   return (
     <>
@@ -76,11 +78,12 @@ function SettingField({
           className={styles.formInput}
           type="text"
           inputMode="decimal"
-          value={value}
+          value={typed.value}
           aria-label={label}
           aria-invalid={err !== undefined}
           data-testid={`refinement-${field}`}
-          onChange={(e) => setSetting(field, e.target.value)}
+          onChange={(e) => typed.onChange(e.target.value)}
+          onBlur={typed.onBlur}
         />
       </div>
       {err && <div className={styles.fieldError}>{err}</div>}

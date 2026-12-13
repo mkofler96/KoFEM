@@ -3,10 +3,17 @@
 
 import styles from "./Panel.module.css";
 
-// What a setting means, one hover away instead of a line of grey text under
-// it (KOF-622). The symbol is named by the hint, so a screen reader reads it,
-// and it takes focus, so the keyboard reaches it too.
-export function HintIcon({ hint }: { hint: string }) {
+// A symbol whose hint shows on hover (KOF-622). It is named by the hint, so a
+// screen reader reads it, and takes focus, so the keyboard reaches it.
+export function HintIcon({
+  hint,
+  symbol,
+  testId,
+}: {
+  hint: string;
+  symbol: string;
+  testId?: string;
+}) {
   return (
     <span
       className={styles.hintIcon}
@@ -14,8 +21,9 @@ export function HintIcon({ hint }: { hint: string }) {
       aria-label={hint}
       title={hint}
       tabIndex={0}
+      data-testid={testId}
     >
-      ⓘ
+      {symbol}
     </span>
   );
 }

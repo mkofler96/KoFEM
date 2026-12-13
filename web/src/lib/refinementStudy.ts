@@ -17,7 +17,7 @@ import {
   formatExact,
   formatFixed,
   formatSignificant,
-  parseDecimal,
+  parseStored,
 } from "../i18n/numbers";
 import { removedInterfaceIds, type BodyInterface } from "./interfaces";
 import type { GeneralContactSetting } from "./contact";
@@ -92,7 +92,7 @@ export function parseRefinementSettings(input: RefinementSettingsInput): {
   errors: RefinementFieldErrors;
 } {
   const errors: RefinementFieldErrors = {};
-  const number = (text: string) => parseDecimal(text, intlTag());
+  const number = (text: string) => parseStored(text);
   const levels = number(input.levels);
   if (
     !Number.isInteger(levels) ||

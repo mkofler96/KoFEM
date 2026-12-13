@@ -71,6 +71,26 @@ export type ProbeReading =
 
 export const probeLabel = (probe: { id: number }) => `P${probe.id}`;
 
+// Significant digits the probe details show a coordinate to
+// (formatHandCheckValue).
+const SHOWN_DIGITS = 4;
+
+/**
+ * Whether a probe reads a point visibly away from where it was placed
+ * (KOF-622): a typed point off the surface is read at the nearest surface
+ * point (KOF-447). Within half the last shown digit of the largest coordinate
+ * the two are the same point on screen.
+ */
+export function readsElsewhere(reading: {
+  at: readonly number[];
+  offset: number;
+}): boolean {
+  const largest = Math.max(...reading.at.map(Math.abs));
+  if (largest === 0) return reading.offset > 0;
+  const lastDigit = 10 ** (Math.floor(Math.log10(largest)) - SHOWN_DIGITS + 1);
+  return reading.offset > lastDigit / 2;
+}
+
 // Barycentric weights of the point of triangle (a, b, c) nearest to p
 // (Ericson, Real-Time Collision Detection, 5.1.5).
 function closestWeights(p: Vec3, a: Vec3, b: Vec3, c: Vec3): Vec3 {

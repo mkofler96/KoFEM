@@ -10,6 +10,8 @@ import { useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { shownText, storedText } from "../../i18n/numbers";
+import { useIntlTag } from "../../i18n/useLocale";
 import styles from "./Panel.module.css";
 
 type RefinementKind = "face" | "body";
@@ -58,8 +60,10 @@ export function RefinementPanel({ target }: { target: TreeTarget }) {
   const isNew = target.type === "add";
 
   const [kind, setKind] = useState<RefinementKind>(bodyEntry ? "body" : "face");
-  const [size, setSize] = useState(
-    faceEntry?.size ?? bodyEntry?.maxElementSize ?? "",
+  const intl = useIntlTag();
+  // Typed in the language's format, stored in the form every language reads.
+  const [size, setSize] = useState(() =>
+    shownText(faceEntry?.size ?? bodyEntry?.maxElementSize ?? "", intl),
   );
   const solidId = bodyEntry ? bodyEntry.id : pickedBodyId;
   const editedFaces = faceEntry?.faceIds;
@@ -85,8 +89,12 @@ export function RefinementPanel({ target }: { target: TreeTarget }) {
 
   function save() {
     if (kind === "face")
-      saveFaceRefinement(faceEntry ? faceRefinementKey(faceEntry) : null, size);
-    else if (solidId !== null) setRegionMaxElementSize(solidId, size);
+      saveFaceRefinement(
+        faceEntry ? faceRefinementKey(faceEntry) : null,
+        storedText(size, intl),
+      );
+    else if (solidId !== null)
+      setRegionMaxElementSize(solidId, storedText(size, intl));
     back();
   }
 

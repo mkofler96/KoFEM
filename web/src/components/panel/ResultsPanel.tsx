@@ -27,7 +27,7 @@ import {
   type HandCheck,
 } from "../../lib/handCheck";
 import { isStressField, type ShellSurface } from "../../lib/stressFields";
-import { probeLabel } from "../../lib/resultProbe";
+import { probeLabel, readsElsewhere } from "../../lib/resultProbe";
 import { useProbeReadings } from "../../hooks/useProbeReadings";
 import {
   useFieldPercentiles,
@@ -47,7 +47,6 @@ import { SupportReactions } from "./SupportReactions";
 import { useIntlTag, useLocale, useT } from "../../i18n/useLocale";
 import {
   formatExponential,
-  formatPoint,
   formatSignificant,
   parseDecimal,
 } from "../../i18n/numbers";
@@ -57,6 +56,7 @@ import {
 } from "../../i18n/messages/results";
 import { reportMessages } from "../../i18n/messages/report";
 import { saveReport } from "../../lib/report/saveReport";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // "Von Mises stress" → "von-mises-stress", "Normal stress σxx" →
@@ -270,7 +270,6 @@ function ProbeRow({
   name,
   formatValue,
   reading,
-  placedAt,
   onRemove,
 }: {
   testId: string;
@@ -279,34 +278,30 @@ function ProbeRow({
   name: string;
   formatValue: (value: number) => string;
   reading:
-    | { kind: "value"; at: number[]; displacement: number[]; value: number }
+    | {
+        kind: "value";
+        at: number[];
+        displacement: number[];
+        value: number;
+        // A placed probe's distance from where it was placed (mm).
+        offset?: number;
+      }
     | { kind: "unreadable"; reason: string }
     | null;
-  // Where a placed probe was put, to say when the point read is elsewhere.
-  placedAt?: readonly number[];
   onRemove?: () => void;
 }) {
   const text = useT(resultsMessages);
   const intl = useIntlTag();
   // A typed point off the surface is read at the nearest surface point
-  // (KOF-447); the row says which, and how far away, once the two differ at
-  // the precision they are shown in (KOF-622).
-  const snapped =
-    placedAt !== undefined &&
+  // (KOF-447): a marker on the row says where, and how far away (KOF-622).
+  const elsewhere =
     reading?.kind === "value" &&
-    formatPoint(reading.at, intl) !== formatPoint(placedAt, intl)
-      ? {
-          at: formatVectorMm(reading.at, intl),
-          distance: formatSignificant(
-            Math.hypot(
-              reading.at[0] - placedAt[0],
-              reading.at[1] - placedAt[1],
-              reading.at[2] - placedAt[2],
-            ),
-            3,
-            intl,
-          ),
-        }
+    reading.offset !== undefined &&
+    readsElsewhere({ at: reading.at, offset: reading.offset })
+      ? text.probeSnapped(
+          formatVectorMm(reading.at, intl),
+          formatSignificant(reading.offset, 3, intl),
+        )
       : null;
   return (
     <div
@@ -317,6 +312,13 @@ function ProbeRow({
       <div className={styles.statRow}>
         <span className={styles.statKey}>{name}</span>
         <span className={styles.statValWithAction}>
+          {elsewhere !== null && (
+            <HintIcon
+              symbol="⤳"
+              hint={elsewhere}
+              testId={`probe-snapped-${testId}`}
+            />
+          )}
           {reading?.kind === "value" ? (
             <span
               className={styles.statVal}
@@ -341,14 +343,6 @@ function ProbeRow({
           )}
         </span>
       </div>
-      {snapped && (
-        <div
-          className={styles.formNote}
-          data-testid={`probe-snapped-${testId}`}
-        >
-          {text.probeSnapped(snapped.at, snapped.distance)}
-        </div>
-      )}
       {reading === null ? (
         <div className={styles.formNote}>{text.solveToRead}</div>
       ) : reading.kind === "unreadable" ? (
@@ -617,7 +611,6 @@ function ProbeSection({ field }: { field: ResultType }) {
           name={`${probeLabel(probe)} · ${symbol}`}
           formatValue={(v) => formatHandCheckValue(v, unit, intl)}
           reading={reading}
-          placedAt={probe.point}
           onRemove={() => removeProbe(probe.id)}
         />
       ))}
