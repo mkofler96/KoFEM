@@ -309,7 +309,8 @@ pub fn shell_thin_wall_rule() -> ThinWallRule {
 /// Detect the thin walls and collapse them to a mid-surface. `shell_body_ids`
 /// names the bodies marked Shell (`undefined` lets the largest wall's body
 /// win); the result's `shellBody` is `undefined` when no wall was found.
-/// `max_wall` is the thickest wall in mm; `undefined` takes [`MAX_WALL`].
+/// `max_wall` is the thickest wall in mm ([`shell_thin_wall_rule`] reports the
+/// app's).
 ///
 /// # Errors
 /// An internal inconsistency in the wall bookkeeping.
@@ -317,12 +318,12 @@ pub fn shell_thin_wall_rule() -> ThinWallRule {
 pub fn extract_shells(
     mesh: &ShellizeInput,
     shell_body_ids: Option<Vec<i32>>,
-    max_wall: Option<f64>,
+    max_wall: f64,
 ) -> Result<ShellSet, JsError> {
     let shells = extract_thin_wall_shells(
         &mesh.mesh,
         &ExtractOptions {
-            max_wall: max_wall.unwrap_or(MAX_WALL),
+            max_wall,
             shell_body_ids,
         },
     )
@@ -363,12 +364,10 @@ getters!(PlanarWallSet {
     "body" => body: Vec<i32>,
 });
 
-/// The planar thin walls of every body, no thicker than `max_wall` in mm
-/// (`undefined` takes [`MAX_WALL`]).
+/// The planar thin walls of every body, no thicker than `max_wall` in mm.
 #[wasm_bindgen(js_name = detectPlanarWalls)]
 #[must_use]
-pub fn planar_walls(mesh: &ShellizeInput, max_wall: Option<f64>) -> PlanarWallSet {
-    let max_wall = max_wall.unwrap_or(MAX_WALL);
+pub fn planar_walls(mesh: &ShellizeInput, max_wall: f64) -> PlanarWallSet {
     let walls = detect_wall_pairs(&mesh.mesh, &face_props(&mesh.mesh), max_wall);
     PlanarWallSet {
         keep: walls.iter().map(|wall| wall.keep).collect(),
@@ -377,12 +376,11 @@ pub fn planar_walls(mesh: &ShellizeInput, max_wall: Option<f64>) -> PlanarWallSe
     }
 }
 
-/// The curved thin walls of every body, no thicker than `max_wall` in mm
-/// (`undefined` takes [`MAX_WALL`]).
+/// The curved thin walls of every body, no thicker than `max_wall` in mm.
 #[wasm_bindgen(js_name = detectCurvedWalls)]
 #[must_use]
-pub fn curved_walls(mesh: &ShellizeInput, max_wall: Option<f64>) -> CurvedWallSet {
-    let walls = detect_curved_walls(&mesh.mesh, max_wall.unwrap_or(MAX_WALL));
+pub fn curved_walls(mesh: &ShellizeInput, max_wall: f64) -> CurvedWallSet {
+    let walls = detect_curved_walls(&mesh.mesh, max_wall);
     CurvedWallSet {
         face: walls.iter().map(|wall| wall.face).collect(),
         partner: walls.iter().map(|wall| wall.partner).collect(),

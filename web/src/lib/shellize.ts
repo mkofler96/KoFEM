@@ -368,14 +368,11 @@ export function shellThinWallRule(): ThinWallRule {
 // per-body Shell/Solid choice; omitted, the largest thin-walled body is used).
 // Only ONE body is shelled per solve — this extraction carries one shell body
 // and its material — so among the requested bodies the one with the largest
-// thin wall is used. `maxWall` (mm) widens or narrows what counts as a wall;
-// without it the extraction takes the Rust limit (MAX_WALL in walls.rs).
+// thin wall is used. `maxWall` is the thickest wall in mm; the app passes
+// shellThinWallRule().max_wall.
 export function extractThinWallShells(
   m: ShellizeMesh,
-  {
-    maxWall,
-    shellBodyIds,
-  }: { maxWall?: number; shellBodyIds?: Set<number> } = {},
+  { maxWall, shellBodyIds }: { maxWall: number; shellBodyIds?: Set<number> },
 ): ShellExtraction {
   return using(meshInput(m), (mesh) =>
     using(
@@ -401,7 +398,7 @@ export interface PlanarWall {
 // as for extractThinWallShells.
 export function detectPlanarWalls(
   m: ShellizeMesh,
-  { maxWall }: { maxWall?: number } = {},
+  { maxWall }: { maxWall: number },
 ): PlanarWall[] {
   return using(meshInput(m), (mesh) =>
     using(rustPlanarWalls(mesh, maxWall), (set) => {
@@ -428,7 +425,7 @@ export interface CurvedWall {
 // body's curved walls itself. `maxWall` as for extractThinWallShells.
 export function detectCurvedWalls(
   m: ShellizeMesh,
-  { maxWall }: { maxWall?: number } = {},
+  { maxWall }: { maxWall: number },
 ): CurvedWall[] {
   return using(meshInput(m), (mesh) =>
     using(rustCurvedWalls(mesh, maxWall), (set) => {

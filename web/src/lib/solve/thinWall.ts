@@ -7,7 +7,11 @@
 // body (planar or curved) and estimates how many elements span it, so the
 // pre-flight can warn.
 
-import { detectCurvedWalls, detectPlanarWalls } from "../shellize.js";
+import {
+  detectCurvedWalls,
+  detectPlanarWalls,
+  shellThinWallRule,
+} from "../shellize.js";
 import { buildVertexIndexer } from "../solveMeshPacking.js";
 import { buildShellizeMesh } from "./autoShell.js";
 import type {
@@ -96,6 +100,7 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
 
   const vid = buildVertexIndexer(nodes);
   const findings: ThinWallFinding[] = [];
+  const maxWall = shellThinWallRule().max_wall;
   for (const property of properties) {
     if (property.suppressed || property.discretization === "shell") continue;
     const bodyTets = elements.filter((e) => e.propertyId === property.id);
@@ -114,13 +119,16 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
     // Planar walls from the planar pass; tubes and bends from the curved-wall
     // pass (KOF-312).
     const measured = [
-      ...detectPlanarWalls(mesh).map((wall) => ({
+      ...detectPlanarWalls(mesh, { maxWall }).map((wall) => ({
         body: wall.body,
         face: wall.keep,
         thk: wall.thk,
         curved: false,
       })),
-      ...detectCurvedWalls(mesh).map((wall) => ({ ...wall, curved: true })),
+      ...detectCurvedWalls(mesh, { maxWall }).map((wall) => ({
+        ...wall,
+        curved: true,
+      })),
     ];
     let worst: ThinWallFinding | null = null;
     for (const wall of measured) {
