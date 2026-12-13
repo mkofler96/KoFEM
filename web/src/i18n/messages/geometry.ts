@@ -724,12 +724,12 @@ export const geometryMessages = defineMessages({
     pt: "Selecionar faces",
   },
   splitClearsMesh: {
-    en: "Splitting changes the geometry: the mesh and its supports, loads and results are cleared.",
-    de: "Teilen ändert die Geometrie: Netz, Lagerungen, Lasten und Ergebnisse werden gelöscht.",
-    fr: "La découpe modifie la géométrie : le maillage, ses appuis, charges et résultats sont effacés.",
-    it: "La divisione cambia la geometria: la mesh con i suoi vincoli, carichi e risultati viene cancellata.",
-    es: "Dividir cambia la geometría: se borran la malla y sus apoyos, cargas y resultados.",
-    pt: "Dividir muda a geometria: a malha e seus apoios, cargas e resultados são apagados.",
+    en: "Splitting changes the geometry: the mesh and results are cleared, and so are the supports and loads on the faces the cut changes.",
+    de: "Teilen ändert die Geometrie: Netz und Ergebnisse werden gelöscht, ebenso Lagerungen und Lasten auf den Flächen, die der Schnitt verändert.",
+    fr: "La découpe modifie la géométrie : le maillage et les résultats sont effacés, ainsi que les appuis et charges sur les faces que la coupe modifie.",
+    it: "La divisione cambia la geometria: mesh e risultati vengono cancellati, così come vincoli e carichi sulle facce modificate dal taglio.",
+    es: "Dividir cambia la geometría: se borran la malla y los resultados, y también los apoyos y cargas de las caras que el corte modifica.",
+    pt: "Dividir muda a geometria: a malha e os resultados são apagados, assim como os apoios e cargas nas faces que o corte altera.",
   },
   close: {
     en: "Close",

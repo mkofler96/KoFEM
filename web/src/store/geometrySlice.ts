@@ -5,6 +5,7 @@
 // + retained source bytes), and the meshing pipeline state.
 
 import { NOTHING_WAITS, restoreWaiting } from "../lib/waitingGroups";
+import { groupsAfterEdit } from "../lib/editGroups";
 import { current } from "immer";
 import type { ModelState, SliceCreator } from "./modelStore";
 import { invalidateDesign, invalidateResults } from "./invalidateResults";
@@ -536,6 +537,10 @@ export interface GeometrySlice {
     // they stay connected at the cut), or bodies of their own (a hinge repair
     // that separates them).
     piecesAs?: "regions" | "bodies",
+    // For an edit that knows which faces it left unchanged (a split): entry j
+    // is the old id of new face j+1, or 0. The supports, loads and
+    // connections on those faces are kept (lib/editGroups).
+    faceSources?: number[],
   ): void;
   undoGeometryEdit(): void;
   setSplitPicking(on: boolean): void;
@@ -985,6 +990,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
     bodyCount,
     bodySources,
     piecesAs,
+    faceSources,
   ) =>
     set((s) => {
       if (!s.stepBytes || !s.cadFaces || !s.stepSurface)
@@ -1031,7 +1037,9 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
           cadBodies.length === Math.max(1, bodyCount)
             ? cadBodies
             : freshBodies(s, bodyCount);
+      const before = current(s);
       dropAnalysis(s);
+      if (faceSources) keepGroupsOnUnchangedFaces(s, before, faceSources);
       // An edit renumbers the CAD faces an example's hand check is written on.
       s.handCheck = null;
       suggestSizes(s, tessellation);
@@ -1142,6 +1150,41 @@ interface MeshToApply {
   midSurfaceLinks: MidSurfaceLinks | null;
   shellRoutes: ShellRoute[];
   planeMesh: PlaneMesh | null;
+}
+
+// After an edit that dropped the analysis: the groups on the faces it left
+// unchanged, back on their new face numbers and named in the notice with
+// what was cleared (lib/editGroups). The counters run on, so no id is reused.
+function keepGroupsOnUnchangedFaces(
+  s: ModelState,
+  before: ModelState,
+  faceSources: number[],
+): void {
+  const kept = groupsAfterEdit(
+    restoreWaiting(
+      {
+        bcGroups: before.bcGroups,
+        loadGroups: before.loadGroups,
+        tieGroups: before.tieGroups,
+        contactGroups: before.contactGroups,
+        couplingGroups: before.couplingGroups,
+      },
+      before.waitingGroups,
+    ),
+    faceSources,
+  );
+  s.bcGroups = kept.bcGroups;
+  s.loadGroups = kept.loadGroups;
+  s.tieGroups = kept.tieGroups;
+  s.contactGroups = kept.contactGroups;
+  s.couplingGroups = kept.couplingGroups;
+  s.nextBcGroupId = before.nextBcGroupId;
+  s.nextLoadGroupId = before.nextLoadGroupId;
+  s.nextTieGroupId = before.nextTieGroupId;
+  s.nextContactGroupId = before.nextContactGroupId;
+  s.nextCouplingGroupId = before.nextCouplingGroupId;
+  s.nextFaceEntryId = before.nextFaceEntryId;
+  s.remeshNotice = remeshNotice(kept);
 }
 
 // The bodies each CAD face of the tessellation belongs to: one, or two for a

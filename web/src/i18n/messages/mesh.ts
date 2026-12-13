@@ -753,6 +753,28 @@ export const meshMessages = defineMessages({
     pt: (face: number) =>
       `a face CAD ${face} não está na superfície da nova malha`,
   },
+  changedByEdit: {
+    en: (face: number) => `the split changed CAD face ${face}`,
+    de: (face: number) => `das Teilen hat CAD-Fläche ${face} verändert`,
+    fr: (face: number) => `la découpe a modifié la face CAO ${face}`,
+    it: (face: number) => `la divisione ha modificato la faccia CAD ${face}`,
+    es: (face: number) => `la división cambió la cara CAD ${face}`,
+    pt: (face: number) => `a divisão alterou a face CAD ${face}`,
+  },
+  interfaceSideAfterEdit: {
+    en: (face: number) =>
+      `one side of CAD face ${face}, which the split bonded again`,
+    de: (face: number) =>
+      `eine Seite von CAD-Fläche ${face}, die das Teilen wieder verbunden hat`,
+    fr: (face: number) =>
+      `un côté de la face CAO ${face}, que la découpe a de nouveau liée`,
+    it: (face: number) =>
+      `un lato della faccia CAD ${face}, che la divisione ha di nuovo unito`,
+    es: (face: number) =>
+      `un lado de la cara CAD ${face}, que la división volvió a unir`,
+    pt: (face: number) =>
+      `um lado da face CAD ${face}, que a divisão voltou a unir`,
+  },
   edgePick: {
     en: "an edge pick",
     de: "eine Kantenauswahl",
