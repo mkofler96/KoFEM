@@ -71,7 +71,7 @@ const clamp = (overrides = {}) => ({
   id: 1,
   name: "Clamped end",
   dofs: [0, 1, 2],
-  value: 0,
+  values: [0, 0, 0],
   faces: [face(1, 1, [1, 2, 3])],
   ...overrides,
 });
@@ -568,7 +568,7 @@ describe("Hand check: withheld when the model changed", () => {
     [
       "the clamp becomes a roller",
       handCheck(),
-      model({ bcGroups: [clamp({ dofs: [0] })] }),
+      model({ bcGroups: [clamp({ dofs: [0], values: [0] })] }),
     ],
     [
       "a second support is added at the tip",

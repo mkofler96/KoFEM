@@ -250,7 +250,7 @@ test("a coupled shell and solid model's report lists both families @pipeline", a
         createBcGroup(
           faces: { label: string; nodeIds: number[]; geometry: string }[],
           dofs: number[],
-          value: number,
+          values: number[],
         ): void;
         createLoadGroup(
           faces: { label: string; nodeIds: number[]; geometry: string }[],
@@ -271,7 +271,7 @@ test("a coupled shell and solid model's report lists both families @pipeline", a
       .createBcGroup(
         [{ label: "Block top", nodeIds: near(30), geometry: "face" }],
         [0, 1, 2],
-        0,
+        [0, 0, 0],
       );
     store
       .getState()

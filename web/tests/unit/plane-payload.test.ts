@@ -61,7 +61,7 @@ const source: SolveSource = {
       id: 1,
       name: "Fixed",
       dofs: [0, 1, 2],
-      value: 0,
+      values: [0, 0, 0],
       faces: [{ id: 1, label: "Face 1", nodeIds: [0, 3], cadFaceId: 4 }],
     },
   ],

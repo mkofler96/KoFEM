@@ -15,7 +15,7 @@ interface StoreWindow {
   __kofemStore: {
     getState(): {
       bcGroups: { id: number }[];
-      updateBcGroup(id: number, dofs: number[], value: number): void;
+      updateBcGroup(id: number, dofs: number[], values: number[]): void;
     };
   };
   __kofemTriggerSolve: () => void;
@@ -25,7 +25,11 @@ interface StoreWindow {
 const supportDofs = (page: Page, dofs: number[]) =>
   page.evaluate((value) => {
     const state = (window as unknown as StoreWindow).__kofemStore.getState();
-    state.updateBcGroup(state.bcGroups[0].id, value, 0);
+    state.updateBcGroup(
+      state.bcGroups[0].id,
+      value,
+      value.map(() => 0),
+    );
   }, dofs);
 
 // Fixed in Z only, the x = 0 face holds the beam against moving along Z and

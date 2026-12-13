@@ -38,8 +38,21 @@ export interface NamedBcGroup {
   id: number;
   name: string; // e.g. "BC1"
   dofs: number[];
-  value: number;
+  // The prescribed displacement (or rotation) of each held direction, in the
+  // order of `dofs`: 0 holds it in place.
+  values: number[];
   faces: BcFaceEntry[];
+}
+
+// The one value a support holds all its directions at, or null when they
+// differ: a fixed support reads "Ux, Uy, Uz = 0", not one 0 per direction.
+export function sharedValue(
+  group: Pick<NamedBcGroup, "values">,
+): number | null {
+  const [first, ...rest] = group.values;
+  return first !== undefined && rest.every((value) => value === first)
+    ? first
+    : null;
 }
 
 // A load group's physical kind. "force" and "pressure" are applied to the solver

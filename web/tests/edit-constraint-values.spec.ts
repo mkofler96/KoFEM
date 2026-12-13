@@ -14,7 +14,7 @@ type Store = {
     bcGroups: {
       id: number;
       dofs: number[];
-      value: number;
+      values: number[];
       faces: { nodeIds: number[] }[];
     }[];
     loadGroups: {
@@ -23,6 +23,7 @@ type Store = {
       dof: number;
       totalForce: number;
       components?: [number, number, number];
+      faces: { nodeIds: number[] }[];
     }[];
     constraints: { nodeId: number; dof: number; prescribedValue?: number }[];
     surfaceLoads: {
@@ -142,7 +143,7 @@ test("an all-zero force vector is rejected with an error", async ({ page }) => {
   expect(group.totalForce).toBe(-10000);
 });
 
-test("editing a BC group's DOFs and value rebuilds the constraints", async ({
+test("editing a BC group's DOFs and values rebuilds the constraints", async ({
   page,
 }) => {
   await bootstrapCantilever(page);
@@ -153,14 +154,20 @@ test("editing a BC group's DOFs and value rebuilds the constraints", async ({
   await expect(form).toBeVisible();
 
   // Pre-filled from the group: Ux, Uy, Uz all fixed at 0.
-  const checks = form.locator("input[type=checkbox]");
-  await expect(checks.nth(0)).toBeChecked();
-  await expect(checks.nth(1)).toBeChecked();
-  await expect(checks.nth(2)).toBeChecked();
+  const direction = (name: string) =>
+    form.getByRole("checkbox", { name, exact: true });
+  const valueOf = (name: string) =>
+    form.getByRole("spinbutton", { name: `${name} value` });
+  for (const name of ["Ux", "Uy", "Uz"]) {
+    await expect(direction(name)).toBeChecked();
+    await expect(valueOf(name)).toHaveValue("0");
+  }
 
-  // Release Uz and prescribe Ux = Uy = 0.5.
-  await checks.nth(2).uncheck();
-  await form.locator("input[type=number]").fill("0.5");
+  // Release Uz, whose value goes with its tick, and prescribe Ux and Uy.
+  await direction("Uz").uncheck();
+  await expect(valueOf("Uz")).toHaveCount(0);
+  await valueOf("Ux").fill("0.5");
+  await valueOf("Uy").fill("0.1");
   await form.getByRole("button", { name: "Save" }).click();
 
   await expect(form).not.toBeVisible();
@@ -174,9 +181,57 @@ test("editing a BC group's DOFs and value rebuilds the constraints", async ({
     };
   });
   expect(state.group.dofs).toEqual([0, 1]);
-  expect(state.group.value).toBe(0.5);
+  expect(state.group.values).toEqual([0.5, 0.1]);
   expect(state.constraints.every((c) => c.dof !== 2)).toBe(true);
-  expect(state.constraints.every((c) => c.prescribedValue === 0.5)).toBe(true);
+  expect(
+    state.constraints.every(
+      (c) => c.prescribedValue === (c.dof === 0 ? 0.5 : 0.1),
+    ),
+  ).toBe(true);
+});
+
+test("a new support holds each direction at the value typed beside it", async ({
+  page,
+}) => {
+  await bootstrapCantilever(page);
+  await addBoundary(page, "bc");
+  await page.evaluate(() => {
+    const state = (
+      window as unknown as { __kofemStore: Store }
+    ).__kofemStore.getState();
+    // The loaded end, which no support holds yet.
+    state.setSelectedFace({
+      nodeIds: state.loadGroups[0].faces[0].nodeIds,
+      label: "Face",
+      axis: "X",
+      isMax: false,
+    });
+  });
+  for (const [name, value] of [
+    ["Ux", "0.5"],
+    ["Uy", "0.1"],
+    ["Uz", "0.6"],
+  ])
+    await page.getByRole("spinbutton", { name: `${name} value` }).fill(value);
+  await page.getByRole("button", { name: "Apply BC" }).click();
+
+  const created = await page.evaluate(() => {
+    const state = (
+      window as unknown as { __kofemStore: Store }
+    ).__kofemStore.getState();
+    const group = state.bcGroups[state.bcGroups.length - 1];
+    return {
+      group,
+      held: state.constraints
+        .filter((c) => c.nodeId === group.faces[0].nodeIds[0])
+        .map((c) => [c.dof, c.prescribedValue]),
+    };
+  });
+  expect(created.group.dofs).toEqual([0, 1, 2]);
+  expect(created.group.values).toEqual([0.5, 0.1, 0.6]);
+  expect(created.held).toContainEqual([0, 0.5]);
+  expect(created.held).toContainEqual([1, 0.1]);
+  expect(created.held).toContainEqual([2, 0.6]);
 });
 
 test("unchecking every DOF is rejected with an error", async ({ page }) => {

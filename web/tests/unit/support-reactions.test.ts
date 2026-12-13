@@ -49,14 +49,14 @@ describe("supportOwners", () => {
         id: 7,
         name: "Clamp",
         dofs: [0, 1],
-        value: 0,
+        values: [0, 0],
         faces: [{ id: 1, nodeIds: [1] }],
       },
       {
         id: 9,
         name: "Roller",
         dofs: [2],
-        value: 0,
+        values: [0],
         faces: [{ id: 2, nodeIds: [2] }],
       },
     ] as unknown as NamedBcGroup[];

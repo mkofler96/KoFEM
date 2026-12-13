@@ -31,6 +31,7 @@ import {
   LoadVectorInputs,
   PressureInput,
   ReferencePointInputs,
+  SupportDirections,
   TieExtentInputs,
 } from "./BcLoadFormControls";
 import { parseSupport, useOffersRotations } from "./supportForm";
@@ -38,7 +39,7 @@ import { useLocale, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
 
-// Inline editor for a BC group's constrained DOFs and prescribed value —
+// Inline editor for a BC group's constrained DOFs and prescribed values —
 // opened by the group's ✎ button (issue #258: the values, not just the faces,
 // must be editable after creation).
 export function BcValueForm({
@@ -47,20 +48,26 @@ export function BcValueForm({
   onCancel,
 }: {
   group: NamedBcGroup;
-  onSave(dofs: number[], value: number): void;
+  onSave(dofs: number[], values: number[]): void;
   onCancel(): void;
 }) {
   const [checkedDofs, setCheckedDofs] = useState<boolean[]>(
     DOF_LABELS.map((_, i) => group.dofs.includes(i)),
   );
-  const [value, setValue] = useState(String(group.value));
+  // Each held direction's stored value; a free one starts at 0 when ticked.
+  const [dofValues, setDofValues] = useState<string[]>(
+    DOF_LABELS.map((_, dof) => {
+      const held = group.dofs.indexOf(dof);
+      return held >= 0 ? String(group.values[held]) : "0";
+    }),
+  );
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
   const offersRotations = useOffersRotations(group.faces);
 
   function handleSave() {
-    const support = parseSupport(checkedDofs, value, setError);
-    if (support) onSave(support.dofs, support.value);
+    const support = parseSupport(checkedDofs, dofValues, setError);
+    if (support) onSave(support.dofs, support.values);
   }
 
   return (
@@ -71,25 +78,21 @@ export function BcValueForm({
           <button onClick={() => setError(null)}>×</button>
         </div>
       )}
-      <DofCheckboxes
+      <SupportDirections
         checkedDofs={checkedDofs}
+        values={dofValues}
         showRotations={offersRotations}
         onToggle={(index) =>
           setCheckedDofs((prev) =>
             prev.map((checked, i) => (i === index ? !checked : checked)),
           )
         }
+        onValueChange={(index, raw) =>
+          setDofValues((prev) =>
+            prev.map((value, i) => (i === index ? raw : value)),
+          )
+        }
       />
-      <div className={styles.formRow}>
-        <span className={styles.formLabel}>{text.value}</span>
-        <input
-          className={styles.formInput}
-          type="number"
-          value={value}
-          step="0.001"
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </div>
       <div className={styles.formBtns}>
         <button className={styles.cancelBtn} onClick={onCancel}>
           {text.cancel}

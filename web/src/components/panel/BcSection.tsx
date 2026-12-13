@@ -8,11 +8,11 @@ import { useFemModule } from "../../hooks/useFemModule";
 import { groupArea, supportSummaryText } from "../../lib/groupSummary";
 import { planeSupportProblem } from "../../lib/planeLoads";
 import { usePlaneGroupInput } from "../../hooks/usePlaneGroupInput";
-import { DOF_LABELS, toFaceEntries } from "./bcFormUtils";
+import { DOF_LABELS, supportGroupMeta, toFaceEntries } from "./bcFormUtils";
 import {
-  DofCheckboxes,
   PickedFaceList,
   PickGeometryToggle,
+  SupportDirections,
 } from "./BcLoadFormControls";
 import { BcValueForm } from "./GroupValueForms";
 import {
@@ -83,7 +83,8 @@ export function BcSection({
     false,
     false,
   ]);
-  const [bcValue, setBcValue] = useState("0");
+  // The value typed beside each direction's box, read for the ticked ones.
+  const [dofValues, setDofValues] = useState(DOF_LABELS.map(() => "0"));
   const offersRotations = useOffersRotations(allPickedFaces);
   // When the pick changes to one without rotations, their boxes disappear and
   // their ticks go with them: the form holds only what it shows.
@@ -110,12 +111,12 @@ export function BcSection({
       endPick();
       return;
     }
-    const support = parseSupport(checkedDofs, bcValue, onError);
+    const support = parseSupport(checkedDofs, dofValues, onError);
     if (!support) return;
     createBcGroup(
       toFaceEntries(allPickedFaces, 0, pickGeometry),
       support.dofs,
-      support.value,
+      support.values,
     );
     endPick();
   }
@@ -165,8 +166,9 @@ export function BcSection({
 
           {allPickedFaces.length > 0 && !targetBcGroup && (
             <>
-              <DofCheckboxes
+              <SupportDirections
                 checkedDofs={checkedDofs}
+                values={dofValues}
                 showRotations={offersRotations}
                 onToggle={(index) =>
                   setCheckedDofs((prev) =>
@@ -175,17 +177,12 @@ export function BcSection({
                     ),
                   )
                 }
+                onValueChange={(index, raw) =>
+                  setDofValues((prev) =>
+                    prev.map((value, i) => (i === index ? raw : value)),
+                  )
+                }
               />
-              <div className={styles.formRow}>
-                <span className={styles.formLabel}>{text.value}</span>
-                <input
-                  className={styles.formInput}
-                  type="number"
-                  value={bcValue}
-                  step="0.001"
-                  onChange={(e) => setBcValue(e.target.value)}
-                />
-              </div>
               <button className={styles.primaryBtn} onClick={applyBc}>
                 {text.applyBc}
               </button>
@@ -206,7 +203,7 @@ export function BcSection({
           <GroupCard
             key={group.id}
             name={group.name}
-            meta={`${group.dofs.map((dof) => DOF_LABELS[dof]).join(", ")} = ${group.value}`}
+            meta={supportGroupMeta(group)}
             summary={
               femReady
                 ? supportSummaryText(
@@ -230,8 +227,8 @@ export function BcSection({
               editingBcId === group.id && (
                 <BcValueForm
                   group={group}
-                  onSave={(dofs, value) => {
-                    updateBcGroup(group.id, dofs, value);
+                  onSave={(dofs, values) => {
+                    updateBcGroup(group.id, dofs, values);
                     setEditingBcId(null);
                   }}
                   onCancel={() => setEditingBcId(null)}

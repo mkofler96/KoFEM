@@ -48,13 +48,14 @@ export interface BoundarySlice {
   nextFaceEntryId: number;
 
   // BC group actions
+  // `values` holds each of `dofs` at its own value, in the same order.
   createBcGroup(
     faces: Omit<BcFaceEntry, "id">[],
     dofs: number[],
-    value: number,
+    values: number[],
   ): void;
   addFaceToBcGroup(groupId: number, face: Omit<BcFaceEntry, "id">): void;
-  updateBcGroup(id: number, dofs: number[], value: number): void;
+  updateBcGroup(id: number, dofs: number[], values: number[]): void;
   // Throws on a blank name (validGroupName).
   renameBcGroup(id: number, name: string): void;
   removeFaceFromBcGroup(groupId: number, faceId: number): void;
@@ -137,7 +138,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
   createBcGroup: (
     faces: Omit<BcFaceEntry, "id">[],
     dofs: number[],
-    value: number,
+    values: number[],
   ) =>
     set((s) => {
       const faceEntries = faces.map((f) =>
@@ -147,7 +148,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
         id: s.nextBcGroupId,
         name: tr(namesMessages).support(s.nextBcGroupId),
         dofs,
-        value,
+        values,
         faces: faceEntries,
       });
       s.nextBcGroupId++;
@@ -164,12 +165,12 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       s.result = null;
     }),
 
-  updateBcGroup: (id: number, dofs: number[], value: number) =>
+  updateBcGroup: (id: number, dofs: number[], values: number[]) =>
     set((s) => {
       const group = s.bcGroups.find((g) => g.id === id);
       if (!group) return;
       group.dofs = dofs;
-      group.value = value;
+      group.values = values;
       s.constraints = rebuildConstraints(s.bcGroups);
       s.result = null;
     }),

@@ -105,7 +105,7 @@ import { fileRefusalMessages } from "../i18n/messages/fileRefusals";
 // files from other tools are rejected with a clear error.
 
 export const ANALYSIS_FILE_FORMAT = "kofem-analysis";
-export const ANALYSIS_FILE_VERSION = 1;
+export const ANALYSIS_FILE_VERSION = 2;
 
 // The subset of the model store an analysis file is built from / restored into.
 export interface AnalysisState {
@@ -176,9 +176,9 @@ export interface AnalysisState {
 // `elementTypes` records the source element type of each cell so the
 // round-trip preserves it independently of the VTK cell-type number; the
 // mesh itself lives in the native VTU sections.
-interface KofemFieldDataV1 {
+interface KofemFieldData {
   format: typeof ANALYSIS_FILE_FORMAT;
-  version: 1;
+  version: typeof ANALYSIS_FILE_VERSION;
   modelName: string;
   mode: AppMode;
   // "volume": a view files written before KOF-429 may hold (savedViewRepr).
@@ -546,7 +546,7 @@ export function serializeAnalysis(state: AnalysisState): string {
     types.push(vtkCellType(el.type, el.nodeIds.length));
   }
 
-  const meta: KofemFieldDataV1 = {
+  const meta: KofemFieldData = {
     format: ANALYSIS_FILE_FORMAT,
     version: ANALYSIS_FILE_VERSION,
     modelName: state.modelName,
@@ -739,7 +739,7 @@ const VIEW_REPRS = ["geometry", "surface", "volume", "wireframe"] as const;
 // The Volume view drew every element edge under an opaque surface, so it
 // looked the same as the Surface view; it was retired (KOF-429) and a file
 // saved in it opens in the Surface view.
-function savedViewRepr(saved: KofemFieldDataV1["viewRepr"]): ViewRepr {
+function savedViewRepr(saved: KofemFieldData["viewRepr"]): ViewRepr {
   return saved === "volume" ? "surface" : saved;
 }
 const ELEMENT_TYPES: ElementType[] = [
@@ -1031,7 +1031,45 @@ function checkPlaneResult(value: unknown): void {
     );
 }
 
-function parseMetadata(xml: string): KofemFieldDataV1 {
+// Version 1 held every direction of a support at one `value`; version 2 holds
+// each at its own, in `values`. A version 1 support's value becomes the value
+// of each of its directions.
+function upgradeVersion1(meta: Record<string, unknown>): void {
+  if (!Array.isArray(meta.bcGroups)) return;
+  meta.bcGroups = (meta.bcGroups as Record<string, unknown>[]).map(
+    ({ value, faces, ...group }) => ({
+      ...group,
+      values: Array.isArray(group.dofs) ? group.dofs.map(() => value) : [],
+      faces,
+    }),
+  );
+}
+
+function checkSupportValues(groups: Record<string, unknown>[]): void {
+  const refuse = tr(fileRefusalMessages);
+  for (const [i, group] of groups.entries()) {
+    if (!Array.isArray(group.dofs))
+      throw new Error(
+        refuse.notArray(`bcGroups[${i}].dofs`, typeof group.dofs),
+      );
+    if (!Array.isArray(group.values))
+      throw new Error(
+        refuse.notArray(`bcGroups[${i}].values`, typeof group.values),
+      );
+    if (group.values.length !== group.dofs.length)
+      throw new Error(
+        refuse.supportValueCount(
+          String(group.id),
+          group.dofs.length,
+          group.values.length,
+        ),
+      );
+    if (!group.values.every((v) => typeof v === "number" && isFinite(v)))
+      throw new Error(refuse.supportValueNotFinite(String(group.id)));
+  }
+}
+
+function parseMetadata(xml: string): KofemFieldData {
   const match = xml.match(
     /<DataArray[^>]*Name="KoFEM"[^>]*>([\s\S]*?)<\/DataArray>/,
   );
@@ -1053,6 +1091,10 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
         String(meta.format),
       ),
     );
+  if (meta.version === 1) {
+    upgradeVersion1(meta);
+    meta.version = ANALYSIS_FILE_VERSION;
+  }
   if (meta.version !== ANALYSIS_FILE_VERSION)
     throw new Error(
       tr(fileRefusalMessages).unsupportedVersion(
@@ -1087,6 +1129,7 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
         throw new Error(blankName(String(group.id)));
     }
 
+  checkSupportValues(meta.bcGroups as Record<string, unknown>[]);
   checkYieldStrengths(meta.materials as Record<string, unknown>[]);
   checkMaterialLaws(meta.materials as Record<string, unknown>[]);
   if (meta.faceSizes !== undefined) checkFaceSizes(meta.faceSizes);
@@ -1190,7 +1233,7 @@ function parseMetadata(xml: string): KofemFieldDataV1 {
     if (property.beamBody !== undefined) checkBeamBody(property);
   if (meta.planeResult !== undefined) checkPlaneResult(meta.planeResult);
 
-  return meta as unknown as KofemFieldDataV1;
+  return meta as unknown as KofemFieldData;
 }
 
 export function parseAnalysisFile(text: string): AnalysisState {

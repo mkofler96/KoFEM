@@ -31,21 +31,21 @@ export function withoutRotations(checkedDofs: readonly boolean[]): boolean[] {
 
 export function parseSupport(
   checkedDofs: readonly boolean[],
-  rawValue: string,
+  rawValues: readonly string[],
   onError: (msg: string) => void,
-): { dofs: number[]; value: number } | null {
+): { dofs: number[]; values: number[] } | null {
   const text = tr(boundaryMessages);
-  // A prescribed displacement of 0 is physically valid (fixed support), so
-  // only reject non-finite input — never silently coerce "abc" to 0.
-  const value = parseFloat(rawValue);
-  if (!isFinite(value)) {
-    onError(text.displacementInvalid);
-    return null;
-  }
   const dofs = checkedDofs.flatMap((checked, dof) => (checked ? [dof] : []));
   if (dofs.length === 0) {
     onError(text.constrainOneDof);
     return null;
   }
-  return { dofs, value };
+  // A prescribed displacement of 0 is physically valid (fixed support), so
+  // only reject non-finite input — never silently coerce "abc" to 0.
+  const values = dofs.map((dof) => parseFloat(rawValues[dof]));
+  if (!values.every(isFinite)) {
+    onError(text.displacementInvalid);
+    return null;
+  }
+  return { dofs, values };
 }

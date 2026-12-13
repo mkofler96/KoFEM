@@ -292,6 +292,51 @@ export function DofCheckboxes({
   );
 }
 
+// The directions a support holds, each with the value it is held at beside its
+// box. An unticked direction is free and shows no value.
+export function SupportDirections({
+  checkedDofs,
+  values,
+  showRotations,
+  onToggle,
+  onValueChange,
+}: {
+  checkedDofs: boolean[];
+  values: string[];
+  showRotations: boolean;
+  onToggle(index: number): void;
+  onValueChange(index: number, raw: string): void;
+}) {
+  const text = useT(boundaryMessages);
+  return (
+    <div className={styles.dofGrid}>
+      {DOF_LABELS.slice(0, showRotations ? 6 : 3).map((dofLabel, i) => (
+        <div key={dofLabel} className={styles.dofCell}>
+          <label className={styles.dofCheck}>
+            <input
+              type="checkbox"
+              checked={checkedDofs[i]}
+              onChange={() => onToggle(i)}
+            />
+            {dofLabel}
+          </label>
+          {checkedDofs[i] && (
+            <input
+              className={styles.dofValue}
+              type="number"
+              step="0.001"
+              value={values[i]}
+              aria-label={text.dofValue(dofLabel)}
+              title={text.dofValue(dofLabel)}
+              onChange={(e) => onValueChange(i, e.target.value)}
+            />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // How a surface-to-point coupling ties its surface to its reference point. The
 // two kinds are not interchangeable — see lib/coupling.ts — so the difference
 // is spelled out under the select rather than left to the two words.

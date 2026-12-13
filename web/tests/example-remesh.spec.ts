@@ -66,7 +66,7 @@ const recipe: Recipe = {
       name: "Left pad",
       faces: [{ at: [50, 0, 10] }],
       dofs: [0, 1, 2],
-      value: 0,
+      values: [0, 0, 0],
     },
   ],
   loads: [
