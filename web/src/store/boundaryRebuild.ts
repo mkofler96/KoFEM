@@ -325,9 +325,6 @@ export function rebuildLoads(
             dof: (kind === "moment" ? 3 : 0) + axis,
             value: vector[axis] / pointNodeIds.length,
           });
-
-    // Faces of ordinary mesh nodes are rebuildSurfaceLoads': a force or a
-    // moment over them is integrated over their element faces.
   }
   return result;
 }

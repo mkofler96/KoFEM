@@ -20,10 +20,7 @@ export const DOF_LABELS = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
 export const FORCE_LABELS = ["Fx", "Fy", "Fz"];
 export const MOMENT_LABELS = ["Mx", "My", "Mz"];
 
-// What a load's fields hold before the user types: a force and a moment are
-// different quantities, so each kind keeps its own vector, and switching the
-// Type shows that kind's values, in the create form and the edit form alike
-// (KOF-626).
+// Each load kind keeps its own default vector.
 export const LOAD_VECTOR_DEFAULTS: Readonly<
   Record<"force" | "moment", readonly [string, string, string]>
 > = {
