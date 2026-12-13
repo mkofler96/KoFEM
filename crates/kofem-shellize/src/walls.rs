@@ -151,6 +151,11 @@ pub(crate) fn face_adjacency(mesh: &ShellizeMesh) -> HashMap<i32, HashSet<i32>> 
     adjacency
 }
 
+/// The thickest gap, in mm, that counts as a wall unless a caller asks for
+/// another: it suits machined parts and sheet metal in mm. The app, the CAD
+/// mid-surface and the thin-wall check all take it from here.
+pub const MAX_WALL: f64 = 15.0;
+
 /// Relative slack on the thickest wall: a wall exactly `max_wall` thick is a
 /// wall, even when its measured gap rounds a few ulps above it.
 pub const MAX_WALL_SLACK: f64 = 1e-6;

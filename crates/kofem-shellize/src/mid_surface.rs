@@ -19,7 +19,9 @@ use crate::geometry::{
     TET_FACES,
 };
 use crate::junction::{clearance, imprint, Imprint};
-use crate::walls::{detect_walls, face_adjacency, face_props, FaceProp, PairedWall, Wall};
+use crate::walls::{
+    detect_walls, face_adjacency, face_props, FaceProp, PairedWall, Wall, MAX_WALL,
+};
 
 /// The shell mid-surface of one body: facets over their own local node
 /// numbering, one thickness and one source CAD face per facet.
@@ -52,7 +54,7 @@ pub struct ExtractOptions {
 impl Default for ExtractOptions {
     fn default() -> Self {
         Self {
-            max_wall: 15.0,
+            max_wall: MAX_WALL,
             shell_body_ids: None,
         }
     }

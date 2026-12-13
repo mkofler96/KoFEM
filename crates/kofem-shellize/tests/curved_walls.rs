@@ -15,7 +15,7 @@
 mod support;
 
 use kofem_shellize::geometry::tet_mesh_boundary;
-use kofem_shellize::{detect_curved_walls, ShellizeMesh};
+use kofem_shellize::{detect_curved_walls, ShellizeMesh, MAX_WALL};
 use support::{boxes, BoxSpec};
 
 /// Face ids of [`tube`].
@@ -185,7 +185,7 @@ fn grid(r_inner: f64, r_outer: f64, segments: usize, layers: usize) -> Grid {
 #[test]
 fn thin_tube_is_a_curved_wall() {
     let mesh = tube(&grid(20.0, 22.0, 64, 1));
-    let walls = detect_curved_walls(&mesh, 15.0);
+    let walls = detect_curved_walls(&mesh, MAX_WALL);
     assert!(!walls.is_empty(), "no curved wall found");
     for wall in &walls {
         assert_eq!(wall.body, 1);
@@ -198,21 +198,21 @@ fn thin_tube_is_a_curved_wall() {
 #[test]
 fn tube_wall_is_reported_once() {
     let mesh = tube(&grid(20.0, 22.0, 64, 1));
-    assert_eq!(detect_curved_walls(&mesh, 15.0).len(), 1);
+    assert_eq!(detect_curved_walls(&mesh, MAX_WALL).len(), 1);
 }
 
 /// A 20 mm wall is thicker than the 15 mm limit: no wall.
 #[test]
 fn thick_tube_is_no_wall() {
     let mesh = tube(&grid(5.0, 25.0, 48, 4));
-    assert_eq!(detect_curved_walls(&mesh, 15.0), Vec::new());
+    assert_eq!(detect_curved_walls(&mesh, MAX_WALL), Vec::new());
 }
 
 /// A solid rod has one curved face and nothing opposite it: no wall.
 #[test]
 fn solid_rod_is_no_wall() {
     let mesh = tube(&grid(0.0, 4.0, 32, 2));
-    assert_eq!(detect_curved_walls(&mesh, 15.0), Vec::new());
+    assert_eq!(detect_curved_walls(&mesh, MAX_WALL), Vec::new());
 }
 
 /// A flat plate is the planar pass's wall, not a curved one.
@@ -225,5 +225,5 @@ fn flat_plate_is_no_curved_wall() {
         body: 1,
         face_base: 0,
     }]);
-    assert_eq!(detect_curved_walls(&mesh, 15.0), Vec::new());
+    assert_eq!(detect_curved_walls(&mesh, MAX_WALL), Vec::new());
 }

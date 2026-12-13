@@ -368,12 +368,12 @@ export function shellThinWallRule(): ThinWallRule {
 // per-body Shell/Solid choice; omitted, the largest thin-walled body is used).
 // Only ONE body is shelled per solve — this extraction carries one shell body
 // and its material — so among the requested bodies the one with the largest
-// thin wall is used.
+// thin wall is used. `maxWall` (mm) widens or narrows what counts as a wall;
+// without it the extraction takes the Rust limit (MAX_WALL in walls.rs).
 export function extractThinWallShells(
   m: ShellizeMesh,
   {
-    // eslint-disable-next-line kofem/no-silent-fallback -- the thin-wall limit in mm, a documented option of the extraction; the app never passes model data through it
-    maxWall = 15,
+    maxWall,
     shellBodyIds,
   }: { maxWall?: number; shellBodyIds?: Set<number> } = {},
 ): ShellExtraction {
@@ -397,11 +397,11 @@ export interface PlanarWall {
 
 // Planar thin walls (opposite planar CAD-face pairs) of every body, as the
 // linear thin-wall check measures them. Detection only: unlike
-// extractThinWallShells it collapses nothing and refuses nothing.
+// extractThinWallShells it collapses nothing and refuses nothing. `maxWall`
+// as for extractThinWallShells.
 export function detectPlanarWalls(
   m: ShellizeMesh,
-  // eslint-disable-next-line kofem/no-silent-fallback -- the thin-wall limit in mm, a documented option of the measurement, as for extractThinWallShells
-  { maxWall = 15 }: { maxWall?: number } = {},
+  { maxWall }: { maxWall?: number } = {},
 ): PlanarWall[] {
   return using(meshInput(m), (mesh) =>
     using(rustPlanarWalls(mesh, maxWall), (set) => {
@@ -425,11 +425,10 @@ export interface CurvedWall {
 
 // Curved thin walls (a tube, a sheet-metal bend) of every body, as the linear
 // thin-wall check measures them. extractThinWallShells collapses the Shell
-// body's curved walls itself.
+// body's curved walls itself. `maxWall` as for extractThinWallShells.
 export function detectCurvedWalls(
   m: ShellizeMesh,
-  // eslint-disable-next-line kofem/no-silent-fallback -- the thin-wall limit in mm, a documented option of the measurement, as for extractThinWallShells
-  { maxWall = 15 }: { maxWall?: number } = {},
+  { maxWall }: { maxWall?: number } = {},
 ): CurvedWall[] {
   return using(meshInput(m), (mesh) =>
     using(rustCurvedWalls(mesh, maxWall), (set) => {

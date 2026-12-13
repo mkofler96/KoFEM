@@ -14,7 +14,7 @@ use kofem_fem::index_as_u32;
 use kofem_shellize::coupled_model::{CoupledModel, ExplicitCoupledModel};
 use kofem_shellize::geometry::Vec3;
 use kofem_shellize::mid_surface::SHELL_BODY_WALL_SHARE;
-use kofem_shellize::walls::MAX_WALL_SLACK;
+use kofem_shellize::walls::{MAX_WALL, MAX_WALL_SLACK};
 use kofem_shellize::{
     build_coupled_model, build_explicit_coupled_model, build_shell_transition_model,
     detect_curved_walls, detect_wall_pairs, extract_thin_wall_shells, face_props, shell_body_tets,
@@ -300,7 +300,7 @@ getters!(ThinWallRule {
 #[must_use]
 pub fn shell_thin_wall_rule() -> ThinWallRule {
     ThinWallRule {
-        max_wall: ExtractOptions::default().max_wall,
+        max_wall: MAX_WALL,
         body_share: SHELL_BODY_WALL_SHARE,
         slack: MAX_WALL_SLACK,
     }
@@ -309,6 +309,7 @@ pub fn shell_thin_wall_rule() -> ThinWallRule {
 /// Detect the thin walls and collapse them to a mid-surface. `shell_body_ids`
 /// names the bodies marked Shell (`undefined` lets the largest wall's body
 /// win); the result's `shellBody` is `undefined` when no wall was found.
+/// `max_wall` is the thickest wall in mm; `undefined` takes [`MAX_WALL`].
 ///
 /// # Errors
 /// An internal inconsistency in the wall bookkeeping.
@@ -316,12 +317,12 @@ pub fn shell_thin_wall_rule() -> ThinWallRule {
 pub fn extract_shells(
     mesh: &ShellizeInput,
     shell_body_ids: Option<Vec<i32>>,
-    max_wall: f64,
+    max_wall: Option<f64>,
 ) -> Result<ShellSet, JsError> {
     let shells = extract_thin_wall_shells(
         &mesh.mesh,
         &ExtractOptions {
-            max_wall,
+            max_wall: max_wall.unwrap_or(MAX_WALL),
             shell_body_ids,
         },
     )
@@ -362,10 +363,12 @@ getters!(PlanarWallSet {
     "body" => body: Vec<i32>,
 });
 
-/// The planar thin walls of every body, no thicker than `max_wall`.
+/// The planar thin walls of every body, no thicker than `max_wall` in mm
+/// (`undefined` takes [`MAX_WALL`]).
 #[wasm_bindgen(js_name = detectPlanarWalls)]
 #[must_use]
-pub fn planar_walls(mesh: &ShellizeInput, max_wall: f64) -> PlanarWallSet {
+pub fn planar_walls(mesh: &ShellizeInput, max_wall: Option<f64>) -> PlanarWallSet {
+    let max_wall = max_wall.unwrap_or(MAX_WALL);
     let walls = detect_wall_pairs(&mesh.mesh, &face_props(&mesh.mesh), max_wall);
     PlanarWallSet {
         keep: walls.iter().map(|wall| wall.keep).collect(),
@@ -374,11 +377,12 @@ pub fn planar_walls(mesh: &ShellizeInput, max_wall: f64) -> PlanarWallSet {
     }
 }
 
-/// The curved thin walls of every body, no thicker than `max_wall`.
+/// The curved thin walls of every body, no thicker than `max_wall` in mm
+/// (`undefined` takes [`MAX_WALL`]).
 #[wasm_bindgen(js_name = detectCurvedWalls)]
 #[must_use]
-pub fn curved_walls(mesh: &ShellizeInput, max_wall: f64) -> CurvedWallSet {
-    let walls = detect_curved_walls(&mesh.mesh, max_wall);
+pub fn curved_walls(mesh: &ShellizeInput, max_wall: Option<f64>) -> CurvedWallSet {
+    let walls = detect_curved_walls(&mesh.mesh, max_wall.unwrap_or(MAX_WALL));
     CurvedWallSet {
         face: walls.iter().map(|wall| wall.face).collect(),
         partner: walls.iter().map(|wall| wall.partner).collect(),

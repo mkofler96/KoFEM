@@ -124,17 +124,18 @@ export function LoadSection({
 
   function applyLoad() {
     if (allPickedFaces.length === 0) return;
-    const faceEntries = toFaceEntries(
-      allPickedFaces,
-      // eslint-disable-next-line kofem/no-silent-fallback -- numbering offset for the new entries; a pick with no target group starts a fresh group, which has 0 faces
-      targetLoadGroup?.faces.length ?? 0,
-      pickGeometry,
-    );
     if (targetLoadGroup) {
-      for (const faceEntry of faceEntries) {
+      for (const faceEntry of toFaceEntries(
+        allPickedFaces,
+        targetLoadGroup.faces.length,
+        pickGeometry,
+      ))
         addFaceToLoadGroup(targetLoadGroup.id, faceEntry);
-      }
-    } else if (loadKindSel === "pressure") {
+      endPick();
+      return;
+    }
+    const faceEntries = toFaceEntries(allPickedFaces, 0, pickGeometry);
+    if (loadKindSel === "pressure") {
       // A pressure is force per unit area, and a single node — a mesh node or a
       // reference point alike — has none. Refuse it here rather than create a
       // group whose selection contributes nothing to the solve.
