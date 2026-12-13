@@ -15,7 +15,11 @@ import {
   PickGeometryToggle,
 } from "./BcLoadFormControls";
 import { BcValueForm } from "./GroupValueForms";
-import { parseSupport, useOffersRotations } from "./supportForm";
+import {
+  parseSupport,
+  useOffersRotations,
+  withoutRotations,
+} from "./supportForm";
 import { GroupCard } from "./GroupCard";
 import {
   focusedId,
@@ -81,6 +85,13 @@ export function BcSection({
   ]);
   const [bcValue, setBcValue] = useState("0");
   const offersRotations = useOffersRotations(allPickedFaces);
+  // When the pick changes to one without rotations, their boxes disappear and
+  // their ticks go with them: the form holds only what it shows.
+  const [shownRotations, setShownRotations] = useState(offersRotations);
+  if (offersRotations !== shownRotations) {
+    setShownRotations(offersRotations);
+    if (!offersRotations) setCheckedDofs(withoutRotations);
+  }
 
   const targetBcGroup =
     pickTargetGroupId !== null
@@ -99,12 +110,7 @@ export function BcSection({
       endPick();
       return;
     }
-    const support = parseSupport(
-      checkedDofs,
-      offersRotations,
-      bcValue,
-      onError,
-    );
+    const support = parseSupport(checkedDofs, bcValue, onError);
     if (!support) return;
     createBcGroup(
       toFaceEntries(allPickedFaces, 0, pickGeometry),

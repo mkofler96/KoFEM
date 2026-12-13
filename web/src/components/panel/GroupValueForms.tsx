@@ -59,7 +59,7 @@ export function BcValueForm({
   const offersRotations = useOffersRotations(group.faces);
 
   function handleSave() {
-    const support = parseSupport(checkedDofs, offersRotations, value, setError);
+    const support = parseSupport(checkedDofs, value, setError);
     if (support) onSave(support.dofs, support.value);
   }
 

@@ -309,6 +309,10 @@ test("a rotation ticked for a reference point is not held on the face picked ins
     "Constrain at least one DOF",
   );
   expect((await state(page)).bcGroups).toHaveLength(0);
+
+  // The tick went with the boxes: the reference point offers Rx again, unticked.
+  await pickFace(page, [refNodeId]);
+  await expect(direction("Rx")).not.toBeChecked();
 });
 
 test("the rotations a reference point is held in can be edited", async ({
