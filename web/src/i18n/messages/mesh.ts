@@ -1016,6 +1016,28 @@ export const meshMessages = defineMessages({
     es: (estimate: string) => `≈${estimate} elementos`,
     pt: (estimate: string) => `≈${estimate} elementos`,
   },
+  largeMesh: {
+    en: (elements: string) =>
+      `About ${elements} elements may exceed the browser's memory.`,
+    de: (elements: string) =>
+      `Etwa ${elements} Elemente können den Speicher des Browsers übersteigen.`,
+    fr: (elements: string) =>
+      `Environ ${elements} éléments risquent de dépasser la mémoire du navigateur.`,
+    it: (elements: string) =>
+      `Circa ${elements} elementi possono superare la memoria del browser.`,
+    es: (elements: string) =>
+      `Unos ${elements} elementos pueden superar la memoria del navegador.`,
+    pt: (elements: string) =>
+      `Cerca de ${elements} elementos podem exceder a memória do navegador.`,
+  },
+  meshAnyway: {
+    en: "Mesh anyway",
+    de: "Trotzdem vernetzen",
+    fr: "Mailler quand même",
+    it: "Genera comunque",
+    es: "Mallar de todos modos",
+    pt: "Gerar mesmo assim",
+  },
   maxSizeLabel: {
     en: "Max size",
     de: "Max. Größe",

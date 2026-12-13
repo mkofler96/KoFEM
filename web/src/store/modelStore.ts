@@ -14,6 +14,7 @@
 //   boundaryGroups / boundaryRebuild — the BC / load group model and the pure
 //                   derivation of the solver arrays from it, no Zustand
 //   resultsSlice  — solver output, solve settings, stage transitions
+//   runSlice      — what the solver worker is busy with, one run at a time
 //   viewSlice     — transient viewport presentation settings
 //   momentLoad    — pure math (moment → equivalent nodal forces), no Zustand
 //
@@ -61,6 +62,7 @@ import {
   type TopOptSlice,
 } from "./topOptSlice";
 import { createStudySlice, type StudySlice } from "./studySlice";
+import { createRunSlice, setActiveRun, type RunSlice } from "./runSlice";
 import {
   createViewSlice,
   DEFAULT_DENSITY_THRESHOLD,
@@ -142,6 +144,7 @@ export type ModelState = GeometrySlice &
   ResultsSlice &
   TopOptSlice &
   StudySlice &
+  RunSlice &
   ViewSlice &
   AnalysisActions;
 
@@ -253,7 +256,6 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       // written before TO existed carry no block — fall back to the defaults.
       // eslint-disable-next-line kofem/no-silent-fallback -- topOpt is genuinely optional: pre-TO analysis files carry no settings block, and the defaults are the intended starting setup, not fabricated solver data
       s.topOpt = a.topOpt ?? { ...DEFAULT_TOPOPT_SETTINGS };
-      s.isOptimizing = false;
       s.densityResult = null;
       s.liveDensity = null;
       s.viewRepr = a.viewRepr;
@@ -289,8 +291,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.mode = a.mode;
       applyTreeSelection(s, modeSelection(a.mode, s));
       s.stepImportError = null;
-      s.isRunning = false;
-      s.isMeshing = false;
+      setActiveRun(s, null);
       s.selectedFace = null;
       s.pendingFaces = [];
       s.pickMode = null;
@@ -339,7 +340,6 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.legendRange = null;
       s.activeResult = "static";
       s.topOpt = { ...DEFAULT_TOPOPT_SETTINGS };
-      s.isOptimizing = false;
       s.densityResult = null;
       s.liveDensity = null;
       s.stepSurface = null;
@@ -396,8 +396,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.treeSelection = addSelection("geometry");
       s.startScreen = true;
       s.stepImportError = null;
-      s.isRunning = false;
-      s.isMeshing = false;
+      setActiveRun(s, null);
       s.hasStarted = false;
       s.highlightBodyId = null;
       s.highlightInterfaceId = null;
@@ -419,6 +418,7 @@ export const useModelStore = create<ModelState>()(
     ...createResultsSlice(...args),
     ...createTopOptSlice(...args),
     ...createStudySlice(...args),
+    ...createRunSlice(...args),
     ...createViewSlice(...args),
     ...createAnalysisActions(...args),
   })),

@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from "react";
 import type { Study } from "../../store/modelStore";
 import { useSolver } from "../../hooks/useSolver";
-import { useEngineGate } from "../../store/engineStore";
+import { useRunGate } from "../../hooks/useRunGate";
 import { ProgressCard } from "./ProgressCard";
 import { PreflightChecks } from "./PreflightChecks";
 import {
@@ -56,7 +56,7 @@ export function SolvePanel({
   const [incrementsDraft, setIncrementsDraft] = useState<string | null>(null);
   const incrementsText = incrementsDraft ?? String(loadIncrements);
   const incrementsValid = isLoadIncrementCount(Number(incrementsText));
-  const engine = useEngineGate();
+  const gate = useRunGate("solve");
   const text = useT(solveMessages);
   const studyText = useT(studiesMessages);
   const methodLabel = ({ method, unavailable, recommended }: SolverOption) => {
@@ -173,13 +173,11 @@ export function SolvePanel({
 
         <button
           className={styles.solveBtn}
-          disabled={
-            !allOk || solverNote !== null || isRunning || engine.blocked
-          }
-          title={engine.reason}
+          disabled={!allOk || solverNote !== null || gate.blocked}
+          title={gate.reason}
           onClick={solve}
         >
-          {isRunning ? text.solving : text.runStaticSolve}
+          {gate.running ? text.solving : text.runStaticSolve}
         </button>
 
         <ProgressCard channel="solve" logs={logs} />

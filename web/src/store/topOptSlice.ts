@@ -139,7 +139,6 @@ export interface LiveDensity {
 
 export interface TopOptSlice {
   topOpt: TopOptSettingsState;
-  isOptimizing: boolean;
   densityResult: DensityResult | null;
   liveDensity: LiveDensity | null;
   // A run asked for from outside the Optimize panel (KOF-412: "Run again" on
@@ -158,7 +157,6 @@ export interface TopOptSlice {
   setTopOptSetting(field: TopOptNumericField, value: string): void;
   setStressConstraint(enabled: boolean): void;
   setStressAggregation(aggregation: StressAggregation): void;
-  setOptimizing(v: boolean): void;
   setDensityResult(result: DensityResult | null): void;
   setLiveDensity(live: LiveDensity | null): void;
   setTopOptView(view: TopOptView): void;
@@ -172,7 +170,6 @@ export interface TopOptSlice {
 
 export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
   topOpt: { ...DEFAULT_TOPOPT_SETTINGS },
-  isOptimizing: false,
   densityResult: null,
   liveDensity: null,
   topOptRunRequested: false,
@@ -210,10 +207,6 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
       s.topOpt.stressAggregation = aggregation;
       s.topOpt.stressP = DEFAULT_STRESS_P[aggregation];
       s.densityResult = null;
-    }),
-  setOptimizing: (v) =>
-    set((s) => {
-      s.isOptimizing = v;
     }),
   setDensityResult: (result) =>
     set((s) => {

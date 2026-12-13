@@ -42,6 +42,7 @@ import { modelShellRim } from "../lib/shellRim";
 import { shellFaceNodes } from "../lib/cadShell";
 import { computeResultRange } from "../lib/resultField";
 import { sendToWorker } from "../workers/sharedWorker";
+import { WorkerResetError } from "../lib/workerError";
 import { intlTag, tr, useLocale } from "../i18n/useLocale";
 import { studiesMessages } from "../i18n/messages/studies";
 import { planeMessages } from "../i18n/messages/plane";
@@ -321,6 +322,12 @@ export function useRefinementStudy() {
         throw new Error(tr(studiesMessages).modelChanged);
     };
 
+    const run = s0.beginRun("study");
+    if (run === null) return;
+    // Over before its end: New analysis took its model away.
+    const assertActive = () => {
+      if (!get().runIsActive(run)) throw new WorkerResetError();
+    };
     let current: RefinementStudyRun = {
       status: "running",
       settings,
@@ -342,9 +349,9 @@ export function useRefinementStudy() {
     // Straight to the result: the chart fills the centre and the levels land
     // on the right as they finish.
     get().showRefinementResult();
-    s0.setRunning(true);
     try {
       await loadFemModule();
+      assertActive();
       for (let k = 0; k < settings.levels; k++) {
         const sizes = levelSizes(base, k, settings.ratio);
         const text = tr(studiesMessages);
@@ -376,19 +383,14 @@ export function useRefinementStudy() {
             step: text.meshingAt(label, sizeLabel(sizes.max)),
             phase: "meshing",
           });
-          get().setMeshing(true);
-          let reply;
-          try {
-            reply = await runVolumeMesh({
-              stepBytes,
-              geometryFormat: get().geometryFormat,
-              properties: get().properties,
-              interfaces: get().interfaces,
-              sizes,
-            });
-          } finally {
-            get().setMeshing(false);
-          }
+          const reply = await runVolumeMesh({
+            stepBytes,
+            geometryFormat: get().geometryFormat,
+            properties: get().properties,
+            interfaces: get().interfaces,
+            sizes,
+          });
+          assertActive();
           if (reply.kind === "overlaps") {
             get().setMeshOverlaps(reply.overlaps);
             throw new Error(text.overlaps(sizeLabel(sizes.max)));
@@ -416,6 +418,7 @@ export function useRefinementStudy() {
             stress: ElementStress;
             rotations?: Float64Array;
           }>("solve", solvePayload(model));
+        assertActive();
         get().setResult({ displacements, vonMises, stress, rotations });
         assertUnchanged();
         const level = levelMetrics(get(), sizes);
@@ -436,6 +439,7 @@ export function useRefinementStudy() {
       }
       publish({ status: "done", step: null, phase: null });
     } catch (err) {
+      if (!get().runIsActive(run)) return;
       console.error("[refinement study] failed:", err);
       publish({
         status: "failed",
@@ -444,7 +448,7 @@ export function useRefinementStudy() {
         error: err instanceof Error ? err.message : String(err),
       });
     } finally {
-      get().setRunning(false);
+      get().endRun(run);
     }
   }
 

@@ -6,6 +6,7 @@ import {
   raisedIterationLimit,
   type TopOptConvergence,
 } from "../../lib/topOptConvergence";
+import { useRunGate } from "../../hooks/useRunGate";
 import { useT } from "../../i18n/useLocale";
 import { optimizeMessages } from "../../i18n/messages/optimize";
 import styles from "./Panel.module.css";
@@ -21,6 +22,7 @@ export function NotConvergedNotice({
   onRerun: () => void;
 }) {
   const notice = notConvergedNotice(run);
+  const gate = useRunGate("optimize");
   const text = useT(optimizeMessages);
   if (notice === null) return null;
   return (
@@ -30,7 +32,12 @@ export function NotConvergedNotice({
       data-testid="topopt-not-converged"
     >
       <span>{notice}</span>
-      <button className={styles.outlineBtn} onClick={onRerun}>
+      <button
+        className={styles.outlineBtn}
+        disabled={gate.blocked}
+        title={gate.reason}
+        onClick={onRerun}
+      >
         {text.runAgain(raisedIterationLimit(run.iterations))}
       </button>
     </div>

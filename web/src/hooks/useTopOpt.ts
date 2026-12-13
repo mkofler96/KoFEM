@@ -17,11 +17,9 @@ import {
   meshCheckLabel,
 } from "../lib/modelDisplay";
 import { resultUnit } from "../lib/resultField";
-import {
-  resetWorker,
-  sendToWorker,
-  setProgressCallback,
-} from "../workers/sharedWorker";
+import { sendToWorker, setProgressCallback } from "../workers/sharedWorker";
+import { cancelRun } from "../workers/cancelRun";
+import { WorkerResetError } from "../lib/workerError";
 import { useWorkerLogs } from "./useWorkerLogs";
 import {
   classifyFailure,
@@ -187,15 +185,8 @@ function parseSettings(state: TopOptSettingsState): {
 // optimize_topology protocol (KOF-231) and its live iteration log stream, and
 // the hand-off to Results with the density field. While the run is active each
 // streamed iteration density lands in `liveDensity` for the viewport (KOF-240).
-// Cancellation, like meshing's, is owned by the worker lifecycle:
-// optimize_topology is one blocking WASM call, so a running optimization is
-// cancelled by terminating the worker (resetWorker), which discards the
-// in-flight run and its live density — no best-so-far is kept.
-// Set by cancel, read when the cancelled run's promise rejects: the terminated
-// worker rejects it, and that rejection is no failure to report. Module-level,
-// as one run is in flight at a time and any panel may cancel it.
-let cancelled = false;
-
+// Cancelling discards the in-flight run and its live density (cancelRun): no
+// best-so-far is kept.
 export function useTopOpt() {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
@@ -223,7 +214,6 @@ export function useTopOpt() {
     loadIncrements,
   );
   const isOptimizing = useModelStore((s) => s.isOptimizing);
-  const setOptimizing = useModelStore((s) => s.setOptimizing);
   const setDensityResult = useModelStore((s) => s.setDensityResult);
   const setLiveDensity = useModelStore((s) => s.setLiveDensity);
   const showTopOptResult = useModelStore((s) => s.showTopOptResult);
@@ -348,9 +338,11 @@ export function useTopOpt() {
       );
       return;
     }
+    const passive = passiveElements(elements, properties);
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const run = beginRun("optimize");
+    if (run === null) return;
     setError(null);
-    cancelled = false;
-    setOptimizing(true);
     // Straight to Results → Density, as the mesh refinement study goes to its
     // chart: the density streams there live, and the panel switches to the
     // convergence chart.
@@ -382,9 +374,10 @@ export function useTopOpt() {
       generalContact,
       largeDeformation: largeDeformationRun,
       ...(plane.input === null ? {} : { plane: plane.input }),
-      settings: { ...settings, passive: passiveElements(elements, properties) },
+      settings: { ...settings, passive },
     })
       .then(({ density, levelSet, history, converged, iterations }) => {
+        if (!runIsActive(run)) throw new WorkerResetError();
         setDensityResult({
           density,
           levelSet,
@@ -400,8 +393,8 @@ export function useTopOpt() {
         });
       })
       .catch((err) => {
-        // A cancel terminated the worker; the resulting rejection is expected.
-        if (cancelled) return;
+        // Cancelled, or the model was replaced: nothing failed.
+        if (!runIsActive(run)) return;
         console.error("[topopt] optimization failed:", err.message);
         const failure = classifyFailure(err);
         setError(
@@ -420,19 +413,8 @@ export function useTopOpt() {
       .finally(() => {
         setProgressCallback(null);
         setLiveDensity(null);
-        setOptimizing(false);
+        endRun(run);
       });
-  }
-
-  function cancel() {
-    cancelled = true;
-    // Terminate the worker to abort the blocking optimize_topology call; the
-    // next run recreates it (the mesh travels in the payload, so nothing needs
-    // reloading into the fresh module).
-    resetWorker();
-    setProgressCallback(null);
-    setLiveDensity(null);
-    setOptimizing(false);
   }
 
   // Expose for Playwright E2E — bypass the button's disabled-state timing.
@@ -452,7 +434,7 @@ export function useTopOpt() {
     const state = useModelStore.getState();
     if (!state.topOptRunRequested) return;
     state.clearTopOptRunRequest();
-    if (state.isOptimizing) return;
+    if (state.activeRun !== null) return;
     if (allOk) optimize();
     else setError(plainNotice(tr(optimizeMessages).rerunBlocked));
   });
@@ -545,7 +527,7 @@ export function useTopOpt() {
 
   return {
     optimize,
-    cancel,
+    cancel: () => cancelRun("optimize"),
     error,
     setError,
     isOptimizing,

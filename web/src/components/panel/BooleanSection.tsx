@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { isCadBody } from "../../store/geometrySlice";
+import { useRunGate } from "../../hooks/useRunGate";
 import { useGeometryEdit, type BooleanOp } from "../../hooks/useGeometryEdit";
 import { solidName } from "../../lib/regions";
 import { useT } from "../../i18n/useLocale";
@@ -19,8 +20,7 @@ export function BooleanSection() {
   const properties = useModelStore((s) => s.properties);
   const stepBytes = useModelStore((s) => s.stepBytes);
   const hasMesh = useModelStore((s) => s.nodes.length > 0);
-  const isRunning = useModelStore((s) => s.isRunning);
-  const isMeshing = useModelStore((s) => s.isMeshing);
+  const gate = useRunGate("geometry");
   const geometryHistory = useModelStore((s) => s.geometryHistory);
   const setHighlightBodyId = useModelStore((s) => s.setHighlightBodyId);
   const { combine, undo, isSplitting, splitError, setSplitError } =
@@ -50,13 +50,14 @@ export function BooleanSection() {
   const [keepTools, setKeepTools] = useState(false);
 
   const editable = stepBytes !== null;
-  const busy = isSplitting || isRunning || isMeshing;
+  const busy = gate.blocked;
 
   const undoButton = geometryHistory.length > 0 && (
     <button
       className={styles.cancelBtn}
       data-testid="boolean-undo"
       disabled={busy}
+      title={gate.reason}
       onClick={undo}
     >
       {text.undo}
@@ -183,7 +184,7 @@ export function BooleanSection() {
           className={styles.primaryBtn}
           data-testid="boolean-apply"
           disabled={!editable || busy || activeTools.length === 0}
-          title={editable ? undefined : text.reimportToEdit}
+          title={editable ? gate.reason : text.reimportToEdit}
           onClick={apply}
         >
           {isSplitting ? text.combining : opLabel[op]}
