@@ -29,7 +29,6 @@ import { immer } from "zustand/middleware/immer";
 import type { AnalysisState } from "../lib/analysisFile";
 import { DEFAULT_REFINEMENT_INPUT } from "../lib/refinementStudy";
 import { bodiesLeftOutOfMesh } from "../lib/suppressBodies";
-import { AUTO_DEFORM_SCALE } from "../lib/deformScale";
 import {
   DEFAULT_MAX_ELEMENT_SIZE,
   DEFAULT_MIN_ELEMENT_SIZE,
@@ -64,7 +63,8 @@ import {
 } from "./topOptSlice";
 import { invalidateResults } from "./invalidateResults";
 import { NOTHING_WAITS } from "../lib/waitingGroups";
-import { createStudySlice, type StudySlice } from "./studySlice";
+import { createStudySlice, newPlot, type StudySlice } from "./studySlice";
+import { drawNewView } from "./plotView";
 import { createRunSlice, type RunSlice } from "./runSlice";
 import {
   createViewSlice,
@@ -249,8 +249,6 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.loadIncrements = a.loadIncrements;
       s.generalContact = a.generalContact;
       s.handCheck = a.handCheck;
-      s.legendRange = null;
-      s.probes = [];
       s.nextProbeId = 1;
       s.probing = false;
       // A saved analysis restores its static result (density is not persisted).
@@ -263,7 +261,6 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.densityResult = null;
       s.liveDensity = null;
       s.viewRepr = a.viewRepr;
-      s.deformScale = AUTO_DEFORM_SCALE;
       s.densityThreshold = DEFAULT_DENSITY_THRESHOLD;
       // Studies and plots are not saved. A meshed analysis reopens with the
       // static study its supports and loads describe — and with the
@@ -281,9 +278,9 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
           staticId: 1,
         });
       s.nextStudyId = s.studies.length + 1;
-      s.resultPlots = a.result
-        ? [{ id: 1, source: "static", field: a.resultType, section: null }]
-        : [];
+      s.resultPlots = a.result ? [newPlot(1, "static", a.resultType)] : [];
+      // The plots start afresh, so the drawn settings do (KOF-631).
+      drawNewView(s);
       s.shownPlotId = null;
       s.showReactions = false;
       s.reactionsShown = false;
@@ -342,7 +339,6 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.modelName = "";
       invalidateResults(s);
       s.resultType = "Displacement (magnitude)";
-      s.legendRange = null;
       s.activeResult = "static";
       s.topOpt = { ...DEFAULT_TOPOPT_SETTINGS };
       s.liveDensity = null;
@@ -367,20 +363,20 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.planeBasisPick = null;
       s.planeCutDraft = null;
       s.viewRepr = "surface";
-      s.deformScale = AUTO_DEFORM_SCALE;
       s.densityThreshold = DEFAULT_DENSITY_THRESHOLD;
       s.elementOrder = 1;
       s.largeDeformation = false;
       s.loadIncrements = DEFAULT_LOAD_INCREMENTS;
       s.generalContact = null;
       s.handCheck = null;
-      s.probes = [];
       s.nextProbeId = 1;
       s.probing = false;
       s.studies = [];
       s.nextStudyId = 1;
       s.resultPlots = [];
       s.shownPlotId = null;
+      // The plots start afresh, so the drawn settings do (KOF-631).
+      drawNewView(s);
       s.showReactions = false;
       s.reactionsShown = false;
       s.section = null;

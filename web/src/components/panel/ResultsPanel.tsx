@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { selectRunning } from "../../store/runSlice";
 import type {
@@ -750,6 +750,33 @@ function Empty({ message, footer }: { message: string; footer: ReactNode }) {
 
 // One result plot: the density view of an optimization, or a field of the
 // static solve with its scale, legend and summary.
+// The plot's name (KOF-631), renamed as the user types, as a group is. Left
+// empty, the plot is named after its field.
+function PlotNameField({ plot }: { plot: ResultPlot }) {
+  const renamePlot = useModelStore((s) => s.renamePlot);
+  const [draft, setDraft] = useState(plot.name ?? "");
+  const inputId = useId();
+  const text = useT(resultsMessages);
+  return (
+    <div className={styles.formRow}>
+      <label className={styles.formLabel} htmlFor={inputId}>
+        {text.plotName}
+      </label>
+      <input
+        id={inputId}
+        className={styles.formInput}
+        data-testid="plot-name"
+        value={draft}
+        placeholder={plotLabel({ ...plot, name: null })}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          renamePlot(plot.id, e.target.value);
+        }}
+      />
+    </div>
+  );
+}
+
 function PlotDetail({ plot }: { plot: ResultPlot }) {
   const result = useModelStore((s) => s.result);
   const densityResult = useModelStore((s) => s.densityResult);
@@ -815,6 +842,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
     <div className={styles.panel}>
       <div className={styles.tabContent}>
         {handCheck && <HandCheckNote check={handCheck} result={result} />}
+        <PlotNameField key={plot.id} plot={plot} />
         <div className={styles.sectionLabel}>{text.field}</div>
         <select
           className={styles.formSelect}

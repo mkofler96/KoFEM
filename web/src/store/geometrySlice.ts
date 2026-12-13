@@ -29,6 +29,7 @@ import {
 import { tr } from "../i18n/useLocale";
 import { parseStored } from "../i18n/numbers";
 import { meshMessages } from "../i18n/messages/mesh";
+import { editEveryView } from "./plotView";
 import {
   bodyGroupOf,
   nextBodyNumber,
@@ -652,7 +653,9 @@ function dropAnalysis(s: ModelState): void {
   // The study's levels were meshes of the geometry that is gone.
   s.refinementStudy = null;
   // New or edited geometry renumbers the CAD faces the probes are on.
-  s.probes = [];
+  editEveryView(s, (view) => {
+    view.probes = [];
+  });
   s.probing = false;
   s.splitPicking = false;
   s.splitFaceIds = [];
@@ -1303,7 +1306,9 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
   invalidateResults(s);
   // Probes on CAD faces follow them onto the new mesh (lib/resultProbe);
   // one on a triangle without a CAD face is gone with its mesh.
-  s.probes = s.probes.filter((p) => p.cadFaceId !== undefined);
+  editEveryView(s, (view) => {
+    view.probes = view.probes.filter((p) => p.cadFaceId !== undefined);
+  });
   s.probing = false;
   s.selectedFace = null;
   s.pendingFaces = [];

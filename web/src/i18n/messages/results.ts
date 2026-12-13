@@ -458,6 +458,14 @@ export const resultsMessages = defineMessages({
     es: "Añadir",
     pt: "Adicionar",
   },
+  plotName: {
+    en: "Name",
+    de: "Name",
+    fr: "Nom",
+    it: "Nome",
+    es: "Nombre",
+    pt: "Nome",
+  },
   deletePlot: {
     en: "Delete plot",
     de: "Darstellung löschen",
