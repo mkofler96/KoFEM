@@ -7,8 +7,10 @@
 
 import { useModelStore } from "../../store/modelStore";
 import {
+  powerOfTen,
   reactionBalance,
   reactionComponent as component,
+  reactionTableExponent,
   type ReactionSummary,
   type Vec3,
 } from "../../lib/solve/reactions";
@@ -95,14 +97,24 @@ export function SupportReactions({ summary }: { summary: ReactionSummary }) {
   );
 }
 
-// A vector's components and its length, as table cells.
-function VectorCells({ v, scale }: { v: Vec3; scale: number }) {
+// A vector's components and its length, as table cells, divided by the
+// table's power of ten `unit`.
+function VectorCells({
+  v,
+  scale,
+  unit,
+}: {
+  v: Vec3;
+  scale: number;
+  unit: number;
+}) {
+  const cell = (value: number) => component(value / unit, scale / unit);
   return (
     <>
-      <td>{component(v[0], scale)}</td>
-      <td>{component(v[1], scale)}</td>
-      <td>{component(v[2], scale)}</td>
-      <td>{component(magnitude(v), scale)}</td>
+      <td>{cell(v[0])}</td>
+      <td>{cell(v[1])}</td>
+      <td>{cell(v[2])}</td>
+      <td>{cell(magnitude(v))}</td>
     </>
   );
 }
@@ -118,7 +130,9 @@ interface VectorRowData {
 }
 
 // A table of vectors: a row per support (or sum), its x, y, z components and
-// length; `symbol` heads the columns (F or M).
+// length; `symbol` heads the columns (F or M). A table of very large or small
+// values is shown in a power of ten, named in its corner (KOF-631), so its
+// numbers stay short and the table fits the panel.
 function VectorTable({
   label,
   caption,
@@ -134,10 +148,18 @@ function VectorTable({
   rows: VectorRowData[];
   footer?: VectorRowData[];
 }) {
-  const heads = ["", `${symbol}x`, `${symbol}y`, `${symbol}z`, `|${symbol}|`];
-  const headCells = heads.map((head) => <th key={head}>{head}</th>);
+  const exponent = reactionTableExponent(scale);
+  const unit = 10 ** exponent;
+  const heads = [
+    exponent === 0 ? "" : powerOfTen(exponent),
+    `${symbol}x`,
+    `${symbol}y`,
+    `${symbol}z`,
+    `|${symbol}|`,
+  ];
+  const headCells = heads.map((head, i) => <th key={i}>{head}</th>);
   const row = (data: VectorRowData) => (
-    <VectorRow key={data.key} data={data} scale={scale} />
+    <VectorRow key={data.key} data={data} scale={scale} unit={unit} />
   );
   return (
     <table className={styles.reactionTable} aria-label={label}>
@@ -151,17 +173,26 @@ function VectorTable({
   );
 }
 
-function VectorRow({ data, scale }: { data: VectorRowData; scale: number }) {
+function VectorRow({
+  data,
+  scale,
+  unit,
+}: {
+  data: VectorRowData;
+  scale: number;
+  unit: number;
+}) {
   const text = useT(resultsMessages);
   return (
     <tr data-testid={data.testId} data-force={data.force?.join(",")}>
-      <td>{data.name}</td>
+      {/* A long name is shortened; the whole name shows on hover. */}
+      <td title={data.name}>{data.name}</td>
       {data.vector === null ? (
         <td colSpan={4} className={styles.reactionMissing}>
           {text.notInMesh}
         </td>
       ) : (
-        <VectorCells v={data.vector} scale={scale} />
+        <VectorCells v={data.vector} scale={scale} unit={unit} />
       )}
     </tr>
   );

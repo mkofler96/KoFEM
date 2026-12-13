@@ -44,7 +44,7 @@ function SettingField({
       <div className={styles.formRow}>
         <label className={styles.formLabel}>
           {label}
-          {hint && <HintIcon symbol="ⓘ" hint={hint} />}
+          {hint && <HintIcon symbol="ⓘ" hint={hint} tone="hint" />}
         </label>
         <input
           className={styles.formInput}

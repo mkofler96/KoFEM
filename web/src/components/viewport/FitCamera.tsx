@@ -6,17 +6,20 @@ import { useThree, type RootState } from "@react-three/fiber";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useModelStore } from "../../store/modelStore";
-import {
-  boundingSphere,
-  fitViewBox,
-  fitViewOrientation,
-  nodeFrame,
-} from "../../lib/fitView";
+import { fitViewOrientation, nodeFrame } from "../../lib/fitView";
 import {
   fitDistance,
   placeCamera,
+  projectionOf,
+  VIEW_FOV,
   type ProjectionCamera,
 } from "../../lib/projection";
+import {
+  fitViewToPoints,
+  forEachDrawnPoint,
+  freeInsets,
+} from "../../lib/viewFit";
+import { viewCovers } from "./viewCovers";
 
 export interface DrawnResult {
   displacements: ArrayLike<number>;
@@ -24,28 +27,69 @@ export interface DrawnResult {
   scale: number;
 }
 
-// Put the camera on `direction` from `center`, at the distance where a sphere
-// of `radius` fills the view, and orbit about `center`. The canvas renders on
-// demand: a move that only changes near/far fires no controls change event,
-// so it asks for the frame explicitly.
-function frameSphere(
+// The share of the free part of the view left empty around the model on its
+// tighter side: room for the Min and Max labels and the support symbols.
+const FIT_MARGIN = 0.12;
+
+// Put the camera on `direction` from `center` at view distance `distance`,
+// and orbit about `center`. The canvas renders on demand: a move that only
+// changes near/far fires no controls change event, so it asks for the frame
+// explicitly.
+function frameAt(
   orbit: OrbitControlsImpl,
   state: RootState,
   center: THREE.Vector3,
   direction: THREE.Vector3,
-  radius: number,
+  distance: number,
 ): void {
   const { camera, size, invalidate } = state;
-  placeCamera(
-    camera as ProjectionCamera,
-    center,
-    direction,
-    fitDistance(radius, size),
-    size,
-  );
+  placeCamera(camera as ProjectionCamera, center, direction, distance, size);
   orbit.target.copy(center);
   orbit.update();
   invalidate();
+}
+
+// Fit view: what the scene draws, framed in the part of the view the colour
+// bar, the gizmo and the Fit view button leave free, centred there
+// (lib/viewFit, KOF-631). False when there is nothing to frame yet.
+function fitView(
+  orbit: OrbitControlsImpl,
+  state: RootState,
+  drawn: DrawnResult | null,
+): boolean {
+  const { nodes, stepSurface, showUndeformedOverlay, planeMesh } =
+    useModelStore.getState();
+  const input = {
+    nodes,
+    stepSurface,
+    deformed: drawn && { ...drawn, showUndeformed: showUndeformedOverlay },
+  };
+  let empty = true;
+  forEachDrawnPoint(input, () => {
+    empty = false;
+  });
+  if (empty) return false;
+  const { direction, up } = fitViewOrientation(planeMesh?.frame ?? null);
+  // Upright, also after a drag turned the view upside down. The orbit
+  // controls and OrbitPivot turn the view about this axis.
+  state.camera.up.set(...up);
+  const fit = fitViewToPoints((visit) => forEachDrawnPoint(input, visit), {
+    direction,
+    up,
+    projection: projectionOf(state.camera),
+    fovDegrees: VIEW_FOV,
+    size: state.size,
+    insets: freeInsets(state.size, viewCovers(state.gl.domElement)),
+    margin: FIT_MARGIN,
+  });
+  frameAt(
+    orbit,
+    state,
+    new THREE.Vector3(...fit.target),
+    new THREE.Vector3(...direction),
+    fit.distance,
+  );
+  return true;
 }
 
 // Fit view frames what the scene draws (KOF-385), so MeshScene mounts it and
@@ -55,6 +99,7 @@ export function FitCamera({ result }: { result: DrawnResult | null }) {
   const orbit = controls as unknown as OrbitControlsImpl | null;
   const fitViewTrigger = useModelStore((s) => s.fitViewTrigger);
   const frameNodeTrigger = useModelStore((s) => s.frameNodeTrigger);
+  const solved = useModelStore((s) => s.result);
   // Read at fit time: a new result or scale does not refit by itself.
   const resultRef = useRef(result);
   useEffect(() => {
@@ -72,31 +117,19 @@ export function FitCamera({ result }: { result: DrawnResult | null }) {
     // Controls may not be registered yet on the initial mount — skip and wait
     // for the effect to re-fire once OrbitControls registers via makeDefault.
     if (!orbit || fitted.current === fitViewTrigger) return;
-
-    const { nodes, stepSurface, showUndeformedOverlay, planeMesh } =
-      useModelStore.getState();
-    const drawn = resultRef.current;
-    const box = fitViewBox({
-      nodes,
-      stepSurface,
-      deformed: drawn && { ...drawn, showUndeformed: showUndeformedOverlay },
-    });
-    if (box === null) return;
-    const { center, radius } = boundingSphere(box);
-    const state = get();
-    const { direction, up } = fitViewOrientation(planeMesh?.frame ?? null);
-    // Upright, also after a drag turned the view upside down. The orbit
-    // controls and OrbitPivot turn the view about this axis.
-    state.camera.up.set(...up);
-    frameSphere(
-      orbit,
-      state,
-      new THREE.Vector3(...center),
-      new THREE.Vector3(...direction),
-      radius,
-    );
-    fitted.current = fitViewTrigger;
+    if (fitView(orbit, get(), resultRef.current))
+      fitted.current = fitViewTrigger;
   }, [fitViewTrigger, orbit, get]); // deps intentionally omit scene state — refit only on trigger
+
+  // A new solve is drawn at its own scale, which can take the deformed shape
+  // far past the undeformed one: the view is fitted to it once it is drawn
+  // (KOF-631). A result already there when the view mounts keeps its view.
+  const fittedResult = useRef(solved);
+  useEffect(() => {
+    if (!orbit || result === null || fittedResult.current === solved) return;
+    fittedResult.current = solved;
+    fitView(orbit, get(), result);
+  }, [solved, result, orbit, get]);
 
   // Show keeps the direction the user looks from and moves in on the node.
   useEffect(() => {
@@ -121,7 +154,13 @@ export function FitCamera({ result }: { result: DrawnResult | null }) {
       .clone()
       .sub(orbit.target)
       .normalize();
-    frameSphere(orbit, state, new THREE.Vector3(...center), direction, radius);
+    frameAt(
+      orbit,
+      state,
+      new THREE.Vector3(...center),
+      direction,
+      fitDistance(radius, state.size),
+    );
   }, [frameNodeTrigger, orbit, get]);
 
   return null;

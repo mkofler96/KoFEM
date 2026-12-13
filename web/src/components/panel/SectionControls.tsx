@@ -6,11 +6,14 @@
 // plane across the model, Flip keeps the other side, and the min and max on the
 // cut can be shown. The legend keeps referring to the whole model.
 
+import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { useDeformFactor } from "../../hooks/useDeformFactor";
+import { deformedPoints, sectionLevel } from "../../lib/sectionCut";
 import type { ResultSection, ResultType } from "../../store/modelStore";
 import { resultFieldSymbol, resultUnit } from "../../lib/resultField";
 import { useIntlTag, useT } from "../../i18n/useLocale";
-import { formatExponential } from "../../i18n/numbers";
+import { formatExponential, formatSignificant } from "../../i18n/numbers";
 import { resultsMessages } from "../../i18n/messages/results";
 import styles from "./Panel.module.css";
 
@@ -35,6 +38,19 @@ export function SectionControls({
   const text = useT(resultsMessages);
   const intl = useIntlTag();
 
+  // Where the plane lies, in mm along its axis on the drawn model, as the
+  // viewport places it (useResultSection, KOF-631).
+  const nodes = useModelStore((s) => s.nodes);
+  const result = useModelStore((s) => s.result);
+  const factor = useDeformFactor().factor;
+  const points = useMemo(
+    () =>
+      result && result.displacements.length === nodes.length * 3
+        ? deformedPoints(nodes, result.displacements, factor)
+        : null,
+    [nodes, result, factor],
+  );
+  const level = points && sectionLevel(points, section.axis, section.position);
   const update = (change: Partial<ResultSection>) =>
     setPlotSection(plotId, { ...section, ...change });
 
@@ -72,7 +88,17 @@ export function SectionControls({
           onChange={(e) => update({ position: Number(e.target.value) })}
           style={{ flex: 1, minWidth: 0 }}
           aria-label={text.sectionPosition}
+          aria-valuetext={
+            level === null
+              ? undefined
+              : `${AXES[section.axis]} = ${formatSignificant(level, 4, intl)} mm`
+          }
         />
+        {level !== null && (
+          <output className={styles.statVal} data-testid="section-level">
+            {AXES[section.axis]} = {formatSignificant(level, 4, intl)} mm
+          </output>
+        )}
         <button
           className={styles.outlineBtn}
           data-testid="section-flip"

@@ -208,6 +208,22 @@ export async function drawnObjects(page: Page, name: string): Promise<number> {
   );
 }
 
+/** Whether each visible mesh named `name` is drawn as a wireframe, once the
+ *  viewport has settled. */
+export async function drawnWireframes(
+  page: Page,
+  name: string,
+): Promise<boolean[]> {
+  await settleViewport(page);
+  return page.evaluate(
+    (target) =>
+      (window as unknown as ViewportWindow).__kofemViewport.drawnWireframes(
+        target,
+      ),
+    name,
+  );
+}
+
 /**
  * The radius on screen, in CSS pixels, of each visible mesh named `name`,
  * once the viewport has settled: how large a point marker looks.

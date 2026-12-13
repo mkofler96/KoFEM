@@ -232,3 +232,30 @@ export function reactionBalance(summary: ReactionSummary): ReactionBalance {
     loadOnSupports: norm(summary.appliedOnSupports) > BALANCE_TOLERANCE * scale,
   };
 }
+
+// The magnitudes a reactions table shows as they are; outside, a table is
+// scaled by a power of ten so its numbers stay short enough to read and to
+// fit the panel (KOF-631).
+const PLAIN_ABOVE = 1e-2;
+const PLAIN_BELOW = 1e5;
+
+/** The power of ten, a multiple of 3, a table whose largest value is `scale`
+ *  is shown in, its values divided by it: 0 for a scale from 0.01 up to
+ *  100 000, else the one that brings the largest value to 1 up to 1000. */
+export function reactionTableExponent(scale: number): number {
+  if (!Number.isFinite(scale) || scale < 0)
+    throw new Error(`a reactions table's scale is ${scale}`);
+  if (scale === 0 || (scale >= PLAIN_ABOVE && scale < PLAIN_BELOW)) return 0;
+  return 3 * Math.floor(Math.log10(scale) / 3);
+}
+
+const SUPERSCRIPT = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+
+/** "×10⁹" for 9, "×10⁻⁶" for −6. */
+export function powerOfTen(exponent: number): string {
+  const digits = Array.from(
+    String(Math.abs(exponent)),
+    (d) => SUPERSCRIPT[Number(d)],
+  ).join("");
+  return `×10${exponent < 0 ? "⁻" : ""}${digits}`;
+}
