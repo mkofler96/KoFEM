@@ -240,15 +240,22 @@ fn a_stress_limit_rounds_off_the_l_bracket_corner() {
                 reason.starts_with("The stress limit ") && reason.contains("was not met"),
                 "{reason}"
             );
-            // Rounded for the user (KOF-629): no number runs past three
-            // significant digits' worth of decimals.
-            let longest_fraction = reason
-                .split(|character: char| !(character.is_ascii_digit() || character == '.'))
-                .filter_map(|number| number.split_once('.'))
-                .map(|(_, fraction)| fraction.trim_end_matches('.').len())
-                .max()
-                .unwrap_or(0);
-            assert!(longest_fraction <= 3, "{reason}");
+            // The stress reached is rounded for the user (KOF-629), not
+            // given with the 17 digits of an f64.
+            let reached = reason
+                .rsplit_once(" was ")
+                .and_then(|(_, rest)| rest.split_once(' '))
+                .map(|(number, _)| number)
+                .expect("the lowest peak stress is named");
+            // A fraction only below 100, to three significant digits.
+            if reached.contains('.') {
+                let significant = reached
+                    .chars()
+                    .filter(char::is_ascii_digit)
+                    .skip_while(|&digit| digit == '0')
+                    .count();
+                assert!(significant <= 3, "{reason}");
+            }
         }
         other => panic!("expected the unreachable limit to be refused, got {other:?}"),
     }

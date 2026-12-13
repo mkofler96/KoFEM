@@ -878,9 +878,9 @@ impl<M: DesignModel> SimpOptimizer<M> {
         } else {
             "Raise the limit or the volume fraction, or allow more iterations."
         };
+        // The limit as the user gave it; only computed stresses are rounded.
         topology_error(format!(
-            "The stress limit {} was not met in {iterations} iterations: {reached}. {advice}",
-            rounded(limit)
+            "The stress limit {limit} was not met in {iterations} iterations: {reached}. {advice}"
         ))
     }
 }
