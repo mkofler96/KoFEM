@@ -456,17 +456,18 @@ describe("a run whose model changes under it", () => {
   type Run = NonNullable<ModelState["activeRun"]>["kind"];
 
   const outdated = (kind: Run, edit: () => void): boolean => {
-    if (model().beginRun(kind) === null)
-      throw new Error(`the ${kind} run did not start`);
+    const run = model().beginRun(kind);
+    if (run === null) throw new Error(`the ${kind} run did not start`);
     edit();
-    return model().activeRun?.outdated === true;
+    const marked = model().activeRun?.outdated === true;
+    model().endRun(run);
+    return marked;
   };
   const changeLoad = () =>
     model().updateLoadGroup(1, "force", 500, [0, 0, 500]);
 
   test("a changed load outdates a solve and an optimization", () => {
     expect(outdated("solve", changeLoad)).toBe(true);
-    model().endRun(model().activeRun!.id);
     expect(outdated("optimize", changeLoad)).toBe(true);
   });
 
@@ -478,16 +479,13 @@ describe("a run whose model changes under it", () => {
 
   test("a solve setting outdates only a solve", () => {
     expect(outdated("solve", () => model().setElementOrder(2))).toBe(true);
-    model().endRun(model().activeRun!.id);
     expect(outdated("optimize", () => model().setElementOrder(1))).toBe(false);
   });
 
   test("an optimization setting outdates only an optimization", () => {
     const change = () => model().setTopOptSetting("volumeFraction", "0.3");
     expect(outdated("solve", change)).toBe(false);
-    model().endRun(model().activeRun!.id);
     expect(outdated("optimize", change)).toBe(true);
-    model().endRun(model().activeRun!.id);
     expect(
       outdated("optimize", () => model().setRegionOptimizationRole(1, "solid")),
     ).toBe(true);
@@ -497,7 +495,6 @@ describe("a run whose model changes under it", () => {
   // study meshes its own levels and checks its fingerprint itself.
   test("a mesh and a refinement study go on", () => {
     expect(outdated("mesh", changeLoad)).toBe(false);
-    model().endRun(model().activeRun!.id);
     expect(outdated("study", changeLoad)).toBe(false);
   });
 });
