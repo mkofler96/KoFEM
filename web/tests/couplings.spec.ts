@@ -39,7 +39,7 @@ interface CouplingGroupState {
 type Store = {
   getState(): {
     couplingGroups: CouplingGroupState[];
-    bcGroups: { id: number; faces: { nodeIds: number[] }[] }[];
+    bcGroups: { id: number; dofs: number[]; faces: { nodeIds: number[] }[] }[];
     loadGroups: {
       id: number;
       faces: { nodeIds: number[]; geometry?: string }[];
@@ -282,6 +282,61 @@ test("a BC can act on a coupling's reference point, and goes when the coupling d
   expect(after.couplingGroups).toHaveLength(0);
   expect(after.bcGroups).toHaveLength(0);
   expect(after.nodes).toHaveLength(model.nodes.length);
+});
+
+test("a rotation ticked for a reference point is not held on the face picked instead", async ({
+  page,
+}) => {
+  const model = await openConstraintsMode(page);
+  await addBoundary(page, "coupling");
+  await pickFace(page, model.endFace);
+  await page.getByTestId("coupling-kind").selectOption("kinematic");
+  await page.getByTestId("apply-coupling").click();
+  const { refNodeId } = (await state(page)).couplingGroups[0];
+
+  const direction = (name: string) =>
+    page.getByRole("checkbox", { name, exact: true });
+  await addBoundary(page, "bc");
+  await pickFace(page, [refNodeId]);
+  await direction("Rx").check();
+  for (const name of ["Ux", "Uy", "Uz"]) await direction(name).uncheck();
+
+  // A solid's face has no rotations, so the form no longer shows Rx.
+  await pickFace(page, model.endFace);
+  await expect(direction("Rx")).toHaveCount(0);
+  await page.getByRole("button", { name: "Apply BC" }).click();
+  await expect(page.getByTestId("constraints-error")).toContainText(
+    "Constrain at least one DOF",
+  );
+  expect((await state(page)).bcGroups).toHaveLength(0);
+});
+
+test("the rotations a reference point is held in can be edited", async ({
+  page,
+}) => {
+  const model = await openConstraintsMode(page);
+  await addBoundary(page, "coupling");
+  await pickFace(page, model.endFace);
+  await page.getByTestId("coupling-kind").selectOption("kinematic");
+  await page.getByTestId("apply-coupling").click();
+  const { refNodeId } = (await state(page)).couplingGroups[0];
+
+  await addBoundary(page, "bc");
+  await pickFace(page, [refNodeId]);
+  await page.getByRole("checkbox", { name: "Rx", exact: true }).check();
+  await page.getByRole("button", { name: "Apply BC" }).click();
+  expect((await state(page)).bcGroups[0].dofs).toEqual([0, 1, 2, 3]);
+
+  await page.locator('[data-testid^="tree-bc-"]').click();
+  const form = page.getByTestId("bc-edit-form");
+  await expect(
+    form.getByRole("checkbox", { name: "Rx", exact: true }),
+  ).toBeChecked();
+  await form.getByRole("checkbox", { name: "Rx", exact: true }).uncheck();
+  await form.getByRole("checkbox", { name: "Ry", exact: true }).check();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).not.toBeVisible();
+  expect((await state(page)).bcGroups[0].dofs).toEqual([0, 1, 2, 4]);
 });
 
 test("the reference point being placed is previewed in the viewport", async ({
