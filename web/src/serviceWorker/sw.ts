@@ -19,10 +19,6 @@
 // needs no reload, and asks it to take over if no other window runs the app
 // ("activate-if-alone", KOF-614). The previous build's cache goes once no
 // other window may still run that build and no newer release is pending.
-//
-// A cache can lose files under its running worker: a worker from before
-// #774 deleted the cache of the release that waited. Until the build is
-// stored again, page loads come from the network.
 
 import {
   APP_PAGE,
@@ -67,14 +63,8 @@ async function fetchFile({ url, integrity }: PrecacheEntry): Promise<Response> {
   return response;
 }
 
-// Store the files the build's cache lacks: every file on install, the lost
-// ones when the cache was emptied under this worker. The app page is fetched
-// first: once a newer release is deployed it loads other scripts, and the
-// server no longer has this build's, so nothing more is fetched. A failed
-// fetch or an integrity mismatch fails the install, a cache this call
-// created is deleted, and the running build stays in charge. A cache of this
-// name that already existed belongs to a worker of the same version and is
-// never deleted here.
+// The app page comes first: once a newer release is deployed, the server
+// no longer has this build's scripts, and nothing more is fetched.
 async function storeBuild(): Promise<void> {
   const page = await fetchFile(appPageEntry());
   checkAppPage(manifest, await page.clone().text());
@@ -105,7 +95,6 @@ self.addEventListener("install", (event) => {
 
 let storing: Promise<void> | null = null;
 
-// Store the lost files again, once at a time for all page loads.
 function storeAgain(): Promise<void> {
   storing ??= storeBuild()
     .catch((error: unknown) => {

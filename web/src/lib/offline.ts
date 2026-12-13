@@ -25,7 +25,6 @@ export const useOffline = create<OfflineState>(() => ({
   install: null,
 }));
 
-// Send `request` to `worker` and resolve with its reply.
 function ask<Reply>(
   worker: ServiceWorker,
   request: WorkerRequest,
@@ -69,8 +68,6 @@ async function handOver(
 
 let checks = 0;
 
-// Compare the release this page runs with the one that controls it and the
-// one that waits, and act on it. Runs whenever one of them may have changed.
 async function checkReleases(): Promise<void> {
   const check = ++checks;
   const { controller } = navigator.serviceWorker;
@@ -91,7 +88,7 @@ async function checkReleases(): Promise<void> {
       entryScript: current.entryScript,
       stored: missing.length === 0,
     },
-    waiting: next && next.entryScript,
+    waiting: next?.entryScript ?? null,
   });
   if (step === "mismatch")
     console.error(
