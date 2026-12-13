@@ -3,6 +3,7 @@
 
 import { test, expect } from "./coverage";
 import { bootstrapCantilever } from "./fixtures/cantilever";
+import { addBoundary } from "./fixtures/tree";
 
 // Coverage for issue #258: the ✎ button on a BC / load group must open an
 // inline editor for the group's values (force components, pressure magnitude,
@@ -10,7 +11,12 @@ import { bootstrapCantilever } from "./fixtures/cantilever";
 
 type Store = {
   getState(): {
-    bcGroups: { id: number; dofs: number[]; value: number }[];
+    bcGroups: {
+      id: number;
+      dofs: number[];
+      value: number;
+      faces: { nodeIds: number[] }[];
+    }[];
     loadGroups: {
       id: number;
       kind?: string;
@@ -32,6 +38,12 @@ type Store = {
       components?: [number, number, number],
     ): void;
     setResult(r: { displacements: Float64Array }): void;
+    setSelectedFace(face: {
+      nodeIds: number[];
+      label: string;
+      axis: "X" | "Y" | "Z";
+      isMax: boolean;
+    }): void;
   };
   setState(s: object): void;
 };
@@ -182,6 +194,48 @@ test("unchecking every DOF is rejected with an error", async ({ page }) => {
   await expect(page.getByTestId("bc-edit-error")).toContainText(
     "at least one DOF",
   );
+});
+
+test("a new support with every DOF unchecked is rejected with the same error", async ({
+  page,
+}) => {
+  await bootstrapCantilever(page);
+  const supportDofs = () =>
+    page.evaluate(() =>
+      (window as unknown as { __kofemStore: Store }).__kofemStore
+        .getState()
+        .bcGroups.map((group) => group.dofs),
+    );
+  const before = await supportDofs();
+
+  await addBoundary(page, "bc");
+  // The pick a viewport click writes, on the face the model's support is on.
+  await page.evaluate(() => {
+    const state = (
+      window as unknown as { __kofemStore: Store }
+    ).__kofemStore.getState();
+    state.setSelectedFace({
+      nodeIds: state.bcGroups[0].faces[0].nodeIds,
+      label: "Face",
+      axis: "X",
+      isMax: false,
+    });
+  });
+  const direction = (name: string) =>
+    page.getByRole("checkbox", { name, exact: true });
+  for (const name of ["Ux", "Uy", "Uz"]) await direction(name).uncheck();
+  await page.getByRole("button", { name: "Apply BC" }).click();
+
+  await expect(page.getByTestId("constraints-error")).toContainText(
+    "Constrain at least one DOF",
+  );
+  expect(await supportDofs()).toEqual(before);
+
+  // The pick is still there: one direction is all that was missing.
+  await direction("Uy").check();
+  await page.getByRole("button", { name: "Apply BC" }).click();
+  await expect(page.getByTestId("constraints-error")).toHaveCount(0);
+  expect(await supportDofs()).toEqual([...before, [1]]);
 });
 
 test("updating load values invalidates a stale result", async ({ page }) => {

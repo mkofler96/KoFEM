@@ -33,6 +33,7 @@ import {
   ReferencePointInputs,
   TieExtentInputs,
 } from "./BcLoadFormControls";
+import { parseSupport, useOffersRotations } from "./supportForm";
 import { useLocale, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
@@ -55,27 +56,11 @@ export function BcValueForm({
   const [value, setValue] = useState(String(group.value));
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
-  // Shell nodes carry rotational DOFs, so shell models expose Rx/Ry/Rz too.
-  const hasShells = useModelStore((s) =>
-    s.elements.some((el) => el.type === "CTRIA3"),
-  );
+  const offersRotations = useOffersRotations(group.faces);
 
   function handleSave() {
-    // A prescribed displacement of 0 is physically valid (fixed support), so
-    // only reject non-finite input — never silently coerce "abc" to 0.
-    const parsedValue = parseFloat(value);
-    if (!isFinite(parsedValue)) {
-      setError(text.displacementInvalid);
-      return;
-    }
-    const dofs = checkedDofs
-      .map((checked, i) => (checked ? i : -1))
-      .filter((i) => i >= 0);
-    if (dofs.length === 0) {
-      setError(text.constrainOneDof);
-      return;
-    }
-    onSave(dofs, parsedValue);
+    const support = parseSupport(checkedDofs, offersRotations, value, setError);
+    if (support) onSave(support.dofs, support.value);
   }
 
   return (
@@ -88,7 +73,7 @@ export function BcValueForm({
       )}
       <DofCheckboxes
         checkedDofs={checkedDofs}
-        showRotations={hasShells}
+        showRotations={offersRotations}
         onToggle={(index) =>
           setCheckedDofs((prev) =>
             prev.map((checked, i) => (i === index ? !checked : checked)),
