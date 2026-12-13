@@ -232,6 +232,12 @@ test("a new support holds each direction at the value typed beside it", async ({
   expect(created.held).toContainEqual([0, 0.5]);
   expect(created.held).toContainEqual([1, 0.1]);
   expect(created.held).toContainEqual([2, 0.6]);
+  // The card's header cuts a long label short; hovering it shows it whole.
+  const label = "Ux = 0.5, Uy = 0.1, Uz = 0.6";
+  await expect(page.getByText(label, { exact: true })).toHaveAttribute(
+    "title",
+    label,
+  );
 });
 
 test("unchecking every DOF is rejected with an error", async ({ page }) => {
