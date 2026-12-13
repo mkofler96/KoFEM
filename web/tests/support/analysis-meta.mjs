@@ -16,8 +16,13 @@ export function editMeta(saved, change) {
   const json = Buffer.from(JSON.stringify(meta), "utf8");
   const header = Buffer.alloc(4);
   header.writeUInt32LE(json.length, 0);
+  // The array's tuple count is the JSON's byte length, as the app writes it.
+  const open = match[1].replace(
+    /NumberOfTuples="\d+"/,
+    `NumberOfTuples="${json.length}"`,
+  );
   return saved.replace(
     match[0],
-    `${match[1]}\n${Buffer.concat([header, json]).toString("base64")}\n${match[3]}`,
+    `${open}\n${Buffer.concat([header, json]).toString("base64")}\n${match[3]}`,
   );
 }
