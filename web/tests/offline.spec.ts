@@ -555,6 +555,26 @@ release(
   },
 );
 
+release(
+  "a worker missing a file still opens its stored page when the server fails",
+  async ({ page, context, server }) => {
+    await page.goto(`${server.origin}${APP_PATH}`);
+    await waitUntilOfflineReady(page);
+    await page.evaluate(async () => {
+      for (const name of await caches.keys())
+        await (await caches.open(name)).delete("/favicon.ico");
+    });
+
+    // The worker asks the server for the page, which fails; what is stored
+    // still runs.
+    await context.route(`${server.origin}${APP_PATH}`, (route) =>
+      route.fulfill({ status: 503, body: "Service Unavailable" }),
+    );
+    await page.reload();
+    await expect(page.getByRole("banner")).toBeVisible();
+  },
+);
+
 test("offline before the app is stored, the engine status says to connect once", async ({
   page,
   context,

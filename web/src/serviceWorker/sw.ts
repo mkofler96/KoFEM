@@ -169,13 +169,22 @@ async function answerPage(
   console.error(
     `[sw] the cache of KoFEM build ${manifest.version} lacks ${missing.length} of ${manifest.files.length} files; fetching the app page.`,
   );
+  let response: Response;
   try {
-    return await fetch(request);
+    response = await fetch(request);
   } catch (error) {
     // Offline: what is stored is all there is.
     if (stored !== undefined) return stored;
     throw error;
   }
+  // A server error is no page to run; the stored one may still be.
+  if (!response.ok && stored !== undefined) {
+    console.error(
+      `[sw] ${APP_PAGE} answered HTTP ${response.status}; opening the stored page of KoFEM build ${manifest.version}.`,
+    );
+    return stored;
+  }
+  return response;
 }
 
 // Another build's hashed asset, for a tab still running that build: from
