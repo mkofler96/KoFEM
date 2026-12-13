@@ -109,7 +109,7 @@ function input(
         id: 1,
         name: "Clamp",
         dofs: [0, 1, 2],
-        value: 0,
+        values: [0, 0, 0],
         faces: [{ id: 1, label: "Face 1", nodeIds: [1] }],
       },
     ],
@@ -524,6 +524,36 @@ describe("what the report refuses or says it lacks", () => {
       }),
     );
     expect(html).toContain("Not recorded: the mesh was loaded from a file");
+  });
+});
+
+describe("a support's prescribed values (KOF-620)", () => {
+  const supportsOf = (values: number[]) => {
+    const given = input(
+      [{ id: 1, materialId: 1 }],
+      [element(1, "CTETRA", 1)],
+      result(run("solid")),
+    );
+    const doc = buildReport({
+      ...given,
+      bcGroups: [{ ...given.bcGroups[0], values }],
+    });
+    return { row: doc.supports[0], html: renderReport(doc) };
+  };
+
+  test("each held direction is listed at its own value", () => {
+    const { row, html } = supportsOf([0.5, 0.1, 0.6]);
+    expect(row).toMatchObject({ dofs: "Ux, Uy, Uz", values: [0.5, 0.1, 0.6] });
+    expect(html).toContain(
+      "<mn>0.5</mn><mo>,</mo><mn>0.1</mn><mo>,</mo><mn>0.6</mn>",
+    );
+  });
+
+  test("a support at one value for every direction states it once", () => {
+    const { html } = supportsOf([0, 0, 0]);
+    expect(html).toContain(
+      '<td>Ux, Uy, Uz</td><td class="n"><math><mn>0</mn></math></td>',
+    );
   });
 });
 

@@ -20,6 +20,7 @@ import { inEnglish } from "../i18n/english";
 import {
   rustFailureClass,
   WorkerCrashError,
+  WorkerResetError,
   WorkerTaskError,
   type FailureStage,
   type RustFailureClass,
@@ -324,9 +325,8 @@ const ERROR_RULES: [PlainCategory, RegExp][] = [
     "file_unreadable",
     /NotReadableError|NotFoundError|requested file .*could not be/i,
   ],
-  // resetWorker() rejects what was in flight: the visitor started over. Or
-  // they stopped the solve at the CG iteration-limit prompt.
-  ["cancelled", /Worker reset|Solve stopped by user/i],
+  // The visitor stopped the solve at the CG iteration-limit prompt.
+  ["cancelled", /Solve stopped by user/i],
   ["engine_unavailable", /engine failed to load/i],
   [
     "engine_crash",
@@ -420,6 +420,8 @@ const STAGE_CATEGORY: Record<FailureStage, PlainCategory> = {
  * The message itself stays in the browser.
  */
 export function classifyFailure(err: unknown): FailureClass {
+  // The visitor cancelled the run or started over.
+  if (err instanceof WorkerResetError) return { error_category: "cancelled" };
   const rust =
     err instanceof WorkerTaskError ? err.rustClass : rustFailureClass(err);
   if (rust !== null) return fromRust(rust);

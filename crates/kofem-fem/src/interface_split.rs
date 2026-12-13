@@ -1,25 +1,31 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Removing the bond between two bodies of an imprinted assembly (KOF-541).
+//! Giving each body of an imprinted assembly its own nodes wherever no
+//! bonded face joins it to another: on a removed interface (KOF-541), and
+//! where bodies touch only along an edge or at a point (KOF-623).
 //!
 //! On import the engine imprints touching solids, so a face two bodies share
 //! exists once and the volume mesh is conforming across it: both bodies' tets
 //! use the same nodes there, which is what bonds them. Removing an interface
-//! undoes exactly that and nothing else: every node on the interface's faces
-//! is given one copy per group of bodies that stay joined at it, and each
-//! tetrahedron is renumbered onto its group's copy. The bodies then meet at
-//! coincident but separate nodes and interact only through a tie or contact
-//! the user adds.
+//! undoes exactly that and nothing else. The imprint also shares an edge or a
+//! vertex where two bodies touch through no face (the balls of a ball bearing
+//! on their raceways), and the mesh then joins the bodies at those single
+//! nodes: a bond no interface lists and the user cannot remove, whose
+//! stiffness is the mesh's. Those nodes part on every mesh.
 //!
-//! Which bodies stay joined at a node on a removed face is decided by the
-//! bonds that remain there: two bodies around the node are joined when a face
-//! between them through the node is not removed, and joined bodies group
-//! transitively. So a node where a removed pair also meets a third body still
-//! bonded to both (the rim of the removed face running along that body) keeps
-//! one copy for all three, while bodies that touched only along an edge or at
-//! a point, through no face, part there. A node on no removed face is never
-//! touched.
+//! Every node where tetrahedra of two or more bodies meet is given one copy
+//! per group of bodies that stay joined at it, and each tetrahedron is
+//! renumbered onto its group's copy. Two bodies around the node are joined
+//! when a tetrahedron face between them through the node is not on a removed
+//! interface, and joined bodies group transitively. So a node where a removed
+//! pair also meets a third body still bonded to both (the rim of the removed
+//! face running along that body) keeps one copy for all three, while bodies
+//! that touch only along an edge or at a point, through no face, part there.
+//! The bonds are read from the tetrahedra, not from the mesher's surface
+//! triangles, so a bonded face holds whether or not those list it. The bodies
+//! that part meet at coincident but separate nodes and interact only through
+//! a tie or contact the user adds.
 //!
 //! The surface triangles the mesher reports on a removed face (it reports a
 //! face between two bodies once) come back once per side, each on its own
@@ -216,18 +222,18 @@ fn cut_pairs(removed_pairs: &[u32]) -> Result<HashSet<BodyPair>, InterfaceSplitE
         .collect()
 }
 
-/// The nodes on the removed faces, each checked to lie on a triangle between
-/// the bodies of a removed pair.
-fn candidate_nodes(
+/// The tetrahedron faces of the removed interfaces, as sorted corners, each
+/// checked to lie between the bodies of a removed pair.
+fn removed_triangles(
     mesh: &Mesh,
     owners: &[Vec<usize>],
     cut: &HashSet<BodyPair>,
     removed_faces: &[u32],
-) -> Result<BTreeSet<u32>, InterfaceSplitError> {
+) -> Result<HashSet<[u32; 3]>, InterfaceSplitError> {
     let removed: BTreeSet<u32> = removed_faces.iter().copied().collect();
-    let mut candidates = BTreeSet::new();
+    let mut triangles = HashSet::new();
     let mut meshed = BTreeSet::new();
-    for (triangle, (corners, &face)) in mesh.triangles.iter().zip(mesh.faces).enumerate() {
+    for (triangle, (&corners, &face)) in mesh.triangles.iter().zip(mesh.faces).enumerate() {
         if !removed.contains(&face) {
             continue;
         }
@@ -248,24 +254,30 @@ fn candidate_nodes(
                 second,
             });
         }
-        candidates.extend(corners);
+        triangles.insert(sorted(corners));
     }
     match removed.difference(&meshed).next() {
         Some(&face) => Err(InterfaceSplitError::FaceNotMeshed { face }),
-        None => Ok(candidates),
+        None => Ok(triangles),
     }
 }
 
-/// The bodies around each candidate node.
-fn bodies_around(mesh: &Mesh, candidates: &BTreeSet<u32>) -> BTreeMap<u32, Vec<u32>> {
-    let mut around: BTreeMap<u32, BTreeSet<u32>> = candidates
-        .iter()
-        .map(|&node| (node, BTreeSet::new()))
-        .collect();
+/// The bodies around each node where tetrahedra of two or more bodies meet,
+/// ascending.
+fn bodies_around(mesh: &Mesh) -> BTreeMap<u32, Vec<u32>> {
+    let mut first_body: Vec<Option<u32>> = vec![None; mesh.node_count];
+    let mut around: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
     for (corners, &body) in mesh.tets.iter().zip(mesh.tet_bodies) {
-        for node in corners {
-            if let Some(bodies) = around.get_mut(node) {
-                bodies.insert(body);
+        for &node in corners {
+            match first_body[node as usize] {
+                None => first_body[node as usize] = Some(body),
+                Some(first) if first != body => {
+                    around
+                        .entry(node)
+                        .or_insert_with(|| BTreeSet::from([first]))
+                        .insert(body);
+                }
+                Some(_) => {}
             }
         }
     }
@@ -284,31 +296,33 @@ fn root(parent: &mut [usize], mut at: usize) -> usize {
     at
 }
 
-/// The body pairs still bonded at each candidate node: the pairs of the
-/// surface triangles through the node that lie between two bodies on a face
-/// that is not removed.
+/// The body pairs still bonded at each node of `around`: the pairs of the
+/// tetrahedron faces through the node that lie between two bodies and are
+/// not `removed`.
 fn bonded_at(
     mesh: &Mesh,
-    owners: &[Vec<usize>],
-    candidates: &BTreeSet<u32>,
-    removed_faces: &[u32],
+    around: &BTreeMap<u32, Vec<u32>>,
+    removed: &HashSet<[u32; 3]>,
 ) -> HashMap<u32, Vec<BodyPair>> {
-    let removed: HashSet<u32> = removed_faces.iter().copied().collect();
+    let mut first_body: HashMap<[u32; 3], u32> = HashMap::new();
     let mut bonded: HashMap<u32, Vec<BodyPair>> = HashMap::new();
-    for (triangle, (corners, face)) in mesh.triangles.iter().zip(mesh.faces).enumerate() {
-        if removed.contains(face) {
-            continue;
-        }
-        let [above, below] = owners[triangle][..] else {
-            continue;
-        };
-        let (first, second) = (mesh.tet_bodies[above], mesh.tet_bodies[below]);
-        if first == second {
-            continue;
-        }
-        for node in corners {
-            if candidates.contains(node) {
-                bonded.entry(*node).or_default().push(pair(first, second));
+    for (corners, &body) in mesh.tets.iter().zip(mesh.tet_bodies) {
+        for face in TET_FACES {
+            let face = face.map(|local| corners[local]);
+            if !face.iter().all(|node| around.contains_key(node)) {
+                continue;
+            }
+            let key = sorted(face);
+            match first_body.get(&key) {
+                None => {
+                    first_body.insert(key, body);
+                }
+                Some(&other) if other != body && !removed.contains(&key) => {
+                    for node in key {
+                        bonded.entry(node).or_default().push(pair(other, body));
+                    }
+                }
+                Some(_) => {}
             }
         }
     }
@@ -362,8 +376,10 @@ fn copies(
     Ok((copied_from, moved))
 }
 
-/// Open the interfaces between the body pairs `removed_pairs` (two body ids
-/// each) whose shared CAD faces are `removed_faces`.
+/// Give each body its own nodes wherever no bonded face joins it to another
+/// (see the module doc); `removed_pairs` (two body ids each) and their CAD
+/// faces `removed_faces` are the removed interfaces. With nothing to part,
+/// the mesh comes back as it is, with no copies.
 ///
 /// `tets` holds 4 node indices per tetrahedron (below `node_count`),
 /// `tet_bodies` the body of each, and `surface_triangles` / `surface_faces`
@@ -393,9 +409,9 @@ pub fn split_interfaces(
     )?;
     let cut = cut_pairs(removed_pairs)?;
     let owners = mesh.owners();
-    let candidates = candidate_nodes(&mesh, &owners, &cut, removed_faces)?;
-    let around = bodies_around(&mesh, &candidates);
-    let bonded = bonded_at(&mesh, &owners, &candidates, removed_faces);
+    let removed = removed_triangles(&mesh, &owners, &cut, removed_faces)?;
+    let around = bodies_around(&mesh);
+    let bonded = bonded_at(&mesh, &around, &removed);
     let (copied_from, moved) = copies(mesh.node_count, &around, &bonded)?;
     let on_side = |node: u32, body: u32| moved.get(&(node, body)).copied().unwrap_or(node);
 

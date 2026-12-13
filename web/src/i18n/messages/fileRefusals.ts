@@ -137,6 +137,34 @@ export const fileRefusalMessages = defineMessages({
     pt: (id: string) =>
       `Arquivo de análise inválido: o apoio ${id} tem um nome vazio`,
   },
+  supportValueCount: {
+    en: (id: string, dofs: number, values: number) =>
+      `Invalid analysis file: support ${id} holds ${dofs} directions but has ${values} ${values === 1 ? "value" : "values"}`,
+    de: (id: string, dofs: number, values: number) =>
+      `Ungültige Analysedatei: Lagerung ${id} hält ${dofs} Richtungen, hat aber ${values} ${values === 1 ? "Wert" : "Werte"}`,
+    fr: (id: string, dofs: number, values: number) =>
+      `Fichier d'analyse invalide : l'appui ${id} bloque ${dofs} directions mais a ${values} ${values === 1 ? "valeur" : "valeurs"}`,
+    it: (id: string, dofs: number, values: number) =>
+      `File di analisi non valido: il vincolo ${id} blocca ${dofs} direzioni ma ha ${values} ${values === 1 ? "valore" : "valori"}`,
+    es: (id: string, dofs: number, values: number) =>
+      `Archivo de análisis no válido: el apoyo ${id} restringe ${dofs} direcciones pero tiene ${values} ${values === 1 ? "valor" : "valores"}`,
+    pt: (id: string, dofs: number, values: number) =>
+      `Arquivo de análise inválido: o apoio ${id} restringe ${dofs} direções mas tem ${values} ${values === 1 ? "valor" : "valores"}`,
+  },
+  supportValueNotFinite: {
+    en: (id: string) =>
+      `Invalid analysis file: support ${id} has a value that is not a finite number`,
+    de: (id: string) =>
+      `Ungültige Analysedatei: Lagerung ${id} hat einen Wert, der keine endliche Zahl ist`,
+    fr: (id: string) =>
+      `Fichier d'analyse invalide : l'appui ${id} a une valeur qui n'est pas un nombre fini`,
+    it: (id: string) =>
+      `File di analisi non valido: il vincolo ${id} ha un valore che non è un numero finito`,
+    es: (id: string) =>
+      `Archivo de análisis no válido: el apoyo ${id} tiene un valor que no es un número finito`,
+    pt: (id: string) =>
+      `Arquivo de análise inválido: o apoio ${id} tem um valor que não é um número finito`,
+  },
   loadNoName: {
     en: (id: string) => `Invalid analysis file: load ${id} has no name`,
     de: (id: string) => `Ungültige Analysedatei: Last ${id} hat keinen Namen`,

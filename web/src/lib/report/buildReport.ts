@@ -171,7 +171,8 @@ export interface SupportRow {
   name: string;
   faces: string[];
   dofs: string;
-  value: number;
+  // The value of each held direction, in the order of `dofs`.
+  values: number[];
 }
 
 export interface LoadRow {
@@ -471,7 +472,7 @@ export function buildReport(input: ReportInput): ReportDocument {
       name: group.name,
       faces: group.faces.map((face) => face.label),
       dofs: group.dofs.map((dof) => DOF_NAMES[dof]).join(", "),
-      value: group.value,
+      values: group.values,
     })),
     loads: input.loadGroups.map((group) => ({
       name: group.name,

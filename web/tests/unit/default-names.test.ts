@@ -46,7 +46,7 @@ describe("in German", () => {
 
   test("a new support, load, tie, contact and coupling get German names", () => {
     const store = useModelStore.getState();
-    store.createBcGroup([face], [0, 1, 2], 0);
+    store.createBcGroup([face], [0, 1, 2], [0, 0, 0]);
     store.createLoadGroup([face], 0, 100);
     store.createTieGroup([face], [face], "full", 0.1, "merge");
     store.createContactGroup([face], [face]);
@@ -92,7 +92,7 @@ describe("in English", () => {
 
   test("a support and a load read Support 1 and Load 1, as in the results", () => {
     const store = useModelStore.getState();
-    store.createBcGroup([face], [0, 1, 2], 0);
+    store.createBcGroup([face], [0, 1, 2], [0, 0, 0]);
     store.createLoadGroup([face], 0, 100);
     const after = useModelStore.getState();
     expect([after.bcGroups[0].name, after.loadGroups[0].name]).toEqual([

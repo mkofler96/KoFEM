@@ -292,13 +292,13 @@ export const boundaryMessages = defineMessages({
     es: "Nombre",
     pt: "Nome",
   },
-  value: {
-    en: "Value",
-    de: "Wert",
-    fr: "Valeur",
-    it: "Valore",
-    es: "Valor",
-    pt: "Valor",
+  dofValue: {
+    en: (dof: string) => `${dof} value`,
+    de: (dof: string) => `Wert ${dof}`,
+    fr: (dof: string) => `Valeur ${dof}`,
+    it: (dof: string) => `Valore ${dof}`,
+    es: (dof: string) => `Valor ${dof}`,
+    pt: (dof: string) => `Valor ${dof}`,
   },
   addFace: {
     en: "Add face",

@@ -176,7 +176,7 @@ export function appReadout(result, field, stat) {
 export function buildAnalysisSetup(build, title) {
   return {
     format: "kofem-analysis",
-    version: 1,
+    version: 2,
     modelName: title,
     mode: "solve",
     viewRepr: "surface",

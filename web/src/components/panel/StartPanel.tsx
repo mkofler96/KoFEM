@@ -75,7 +75,8 @@ type Card = {
 
 // Shown before a start is picked: App's left column, or the drawer on phones.
 export function StartPanel() {
-  const busy = useModelStore((s) => s.isRunning);
+  // Opening a model is a geometry run, which waits for any other.
+  const busy = useModelStore((s) => s.activeRun !== null);
   const opening = useModelStore((s) => s.startOpening);
   const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   const loadingExample = useExampleLoad((s) => s.loading);

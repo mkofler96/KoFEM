@@ -1032,11 +1032,14 @@ export async function meshIt(
         const st = (
           window as unknown as {
             __kofemStore: {
-              getState(): { isMeshing: boolean; nodes: unknown[] };
+              getState(): {
+                activeRun: { kind: string } | null;
+                nodes: unknown[];
+              };
             };
           }
         ).__kofemStore.getState();
-        return !st.isMeshing && st.nodes.length > 0;
+        return st.activeRun?.kind !== "mesh" && st.nodes.length > 0;
       }),
     )
     .toBe(true);
@@ -1192,12 +1195,11 @@ async function addSupport(page: Page, support: Support): Promise<void> {
       continue;
     }
     if ((await box.isChecked()) !== wanted) await box.click();
+    if (wanted)
+      await page
+        .getByRole("spinbutton", { name: `${DOF_LABELS[dof]} value` })
+        .fill(String(support.value));
   }
-  await page
-    .getByText("Value", { exact: true })
-    .locator("..")
-    .locator("input")
-    .fill(String(support.value));
   await page.getByRole("button", { name: "Apply BC" }).click();
   await expect(page.getByTestId("panel-title")).toHaveText(/^Support \d+$/);
   await nameGroup(page, support.name);
@@ -1320,11 +1322,14 @@ async function solve(page: Page): Promise<void> {
         const st = (
           window as unknown as {
             __kofemStore: {
-              getState(): { isRunning: boolean; result: unknown };
+              getState(): {
+                activeRun: { kind: string } | null;
+                result: unknown;
+              };
             };
           }
         ).__kofemStore.getState();
-        return !st.isRunning && st.result !== null;
+        return st.activeRun === null && st.result !== null;
       });
     })
     .toBe(true);

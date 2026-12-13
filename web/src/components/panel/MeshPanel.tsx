@@ -9,41 +9,29 @@ import {
   type MeshStatisticsReading,
 } from "../../hooks/useMeshStatistics";
 import type { BodyMeshStatistics } from "../../lib/meshStatistics";
-import { useEngineGate } from "../../store/engineStore";
+import { useRunGate } from "../../hooks/useRunGate";
+import { LargeMeshDialog } from "./LargeMeshDialog";
 import {
   meshSizesChanged,
   suppressionMismatch,
   type MeshSizes,
 } from "../../store/geometrySlice";
-import { estimateElementCount } from "../../lib/meshSizing";
+import { formatEstimate } from "../../lib/meshEstimate";
 import { listRefinements, type Refinement } from "../../lib/refinements";
 import { solidName } from "../../lib/regions";
 import { ADD_REFINEMENT, itemSelection } from "../../store/viewSlice";
-import type { GeometryMeasure } from "../../lib/meshSizing";
 import { ProgressCard } from "./ProgressCard";
 import { MeshOverlapCard } from "./MeshOverlapCard";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "./Panel.module.css";
+import { dialogMessages } from "../../i18n/messages/dialogs";
 import { beamMessages } from "../../i18n/messages/beams";
 import { beamSections } from "../../lib/beamBodies";
 import { useFemModule } from "../../hooks/useFemModule";
 import { MODEL_UNITS } from "../../lib/modelUnits";
 
 type MeshText = (typeof meshMessages)["en"];
-
-// Rough element count the current max size implies, as "12K"/"1.2M" — the size
-// fields are unbounded, so this is what tells the user a value is about to cost
-// them minutes of meshing before they click.
-function formatEstimate(measure: GeometryMeasure, size: string): string | null {
-  const parsed = parseFloat(size);
-  if (!Number.isFinite(parsed) || parsed <= 0) return null;
-  const count = estimateElementCount(measure, parsed);
-  if (!Number.isFinite(count)) return null;
-  if (count >= 1e6) return `${(count / 1e6).toPrecision(2)}M`;
-  if (count >= 1e3) return `${Math.round(count / 1e3)}K`;
-  return `${Math.round(count)}`;
-}
 
 function formatNumber(value: number, intlTag: string): string {
   return value.toLocaleString(intlTag, { maximumSignificantDigits: 3 });
@@ -82,10 +70,12 @@ export function MeshPanel() {
         </div>
       )}
 
-      <MeshOverlapCard
-        maxElementSize={mesh.maxElementSize}
-        minElementSize={mesh.minElementSize}
-      />
+      {!isMeshing && (
+        <MeshOverlapCard
+          maxElementSize={mesh.maxElementSize}
+          minElementSize={mesh.minElementSize}
+        />
+      )}
 
       {hasMesh && <MeshCounts />}
 
@@ -164,13 +154,14 @@ function MeshSettings({
   isMeshing: boolean;
   mesh: MeshControls;
 }) {
-  const isRunning = useModelStore((s) => s.isRunning);
   const meshSizes = useModelStore((s) => s.meshSizes);
   const properties = useModelStore((s) => s.properties);
   const meshSuppressedIds = useModelStore((s) => s.meshSuppressedIds);
   const faceSizes = useModelStore((s) => s.faceSizes);
-  const engine = useEngineGate();
+  const gate = useRunGate("mesh");
   const text = useT(meshMessages);
+  const dialogText = useT(dialogMessages);
+  const intlTag = useIntlTag();
   const {
     elementOrder,
     setElementOrder,
@@ -178,8 +169,11 @@ function MeshSettings({
     setMaxElementSize,
     minElementSize,
     setMinElementSize,
-    geometryMeasure,
+    estimate,
     meshVolume,
+    cancelMesh,
+    largeMeshElements,
+    answerLargeMesh,
   } = mesh;
 
   const sizesChanged =
@@ -194,19 +188,22 @@ function MeshSettings({
   const bodies = suppressionMismatch(properties, meshSuppressedIds, hasMesh);
   const bodiesChanged =
     bodies.stillMeshed.length > 0 || bodies.missing.length > 0;
-  const estimate =
-    geometryMeasure && formatEstimate(geometryMeasure, maxElementSize);
 
   return (
     <section className={styles.meshSection}>
       <div className={styles.sectionHead}>
         <h2 className={styles.sectionTitle}>{text.settings}</h2>
-        {estimate && (
+        {estimate?.kind === "elements" && (
           <span className={styles.sectionAside} data-testid="mesh-estimate">
-            {text.elementsEstimate(estimate)}
+            {text.elementsEstimate(formatEstimate(estimate.elements, intlTag))}
           </span>
         )}
       </div>
+      {estimate?.kind === "failed" && (
+        <div className={styles.errorBanner} data-testid="mesh-estimate-error">
+          {estimate.reason}
+        </div>
+      )}
       <div className={styles.sizeGrid}>
         <SizeField
           label={text.maxSizeLabel}
@@ -268,10 +265,8 @@ function MeshSettings({
             : styles.meshVolBtn
         }
         data-testid="mesh-generate"
-        // A mesh queued behind a running import, split or solve would mesh
-        // with settings from before it — and its worker reset would kill it.
-        disabled={isMeshing || isRunning || engine.blocked}
-        title={engine.reason}
+        disabled={gate.blocked}
+        title={gate.reason}
         onClick={meshVolume}
       >
         {isMeshing
@@ -280,6 +275,22 @@ function MeshSettings({
             ? text.regenerateMesh
             : text.generateMesh}
       </button>
+      {isMeshing && (
+        <button
+          className={styles.cancelBtn}
+          style={{ width: "100%", marginTop: 8 }}
+          data-testid="mesh-cancel"
+          onClick={cancelMesh}
+        >
+          {dialogText.cancel}
+        </button>
+      )}
+      {largeMeshElements !== null && (
+        <LargeMeshDialog
+          elements={largeMeshElements}
+          onAnswer={answerLargeMesh}
+        />
+      )}
     </section>
   );
 }

@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import { interfaceSplitRefusal } from "../lib/interfaceSplit";
 import { useModelStore } from "../store/modelStore";
+import { selectRunning } from "../store/runSlice";
 import { isCadBody, type MeshSizes } from "../store/geometrySlice";
 import {
   applyVolumeMesh,
@@ -12,8 +13,17 @@ import {
   runVolumeMesh,
 } from "../lib/volumeMesh";
 import { planeMeshTarget } from "../lib/planeModel";
+import { WorkerResetError } from "../lib/workerError";
 import { useWorkerLogs } from "./useWorkerLogs";
-import { measureTessellation } from "../lib/meshSizing";
+import {
+  estimateMesh,
+  estimateSizes,
+  LARGE_MESH_ELEMENTS,
+  packTessellation,
+} from "../lib/meshEstimate";
+import { loadFemModule } from "../lib/femModule";
+import { useFemModule } from "./useFemModule";
+import { cancelRun } from "../workers/cancelRun";
 import {
   categorizeError,
   modelType,
@@ -31,12 +41,14 @@ import { meshMessages } from "../i18n/messages/mesh";
 // volume_mesh protocol (including the mandatory worker reset after Netgen
 // runs). The element sizes live in the store, so the settings survive leaving
 // the Mesh entry and can be compared with the sizes of the current mesh.
+export type MeshEstimate =
+  { kind: "elements"; elements: number } | { kind: "failed"; reason: string };
+
 export function useMesh() {
   const stepSurface = useModelStore((s) => s.stepSurface);
   const stepBytes = useModelStore((s) => s.stepBytes);
   const geometryFormat = useModelStore((s) => s.geometryFormat);
-  const isMeshing = useModelStore((s) => s.isMeshing);
-  const setMeshing = useModelStore((s) => s.setMeshing);
+  const isMeshing = useModelStore(selectRunning("mesh"));
   const setMeshOverlaps = useModelStore((s) => s.setMeshOverlaps);
   const applyMeshResult = useModelStore((s) => s.applyMeshResult);
   const properties = useModelStore((s) => s.properties);
@@ -55,17 +67,38 @@ export function useMesh() {
   const minElementSize = useModelStore((s) => s.minElementSize);
   const setMinElementSize = useModelStore((s) => s.setMinElementSize);
   const [meshError, setMeshError] = useState<string | null>(null);
-  const { logs, startRun, finishRun, failRun } = useWorkerLogs("mesh");
+  const [largeMesh, setLargeMesh] = useState<{
+    sizes: MeshSizes;
+    elements: number;
+  } | null>(null);
+  const { logs, startRun, finishRun, failRun, dropRun } = useWorkerLogs("mesh");
 
-  // Size of the imported geometry, for the extent and element-count estimate.
-  // stepSurface is replaced wholesale when the geometry changes.
-  const geometryMeasure = useMemo(
-    () =>
-      stepSurface
-        ? measureTessellation(stepSurface.points, stepSurface.triangles)
-        : null,
+  const fem = useFemModule();
+  // stepSurface is replaced wholesale when the geometry changes. Null for a
+  // tessellation that cannot be estimated (packTessellation).
+  const tessellation = useMemo(
+    () => (stepSurface ? packTessellation(stepSurface) : null),
     [stepSurface],
   );
+  // Null while the Rust module loads or a size typed so far is not a size,
+  // which the Mesh button then reports.
+  const estimate = useMemo((): MeshEstimate | null => {
+    if (tessellation === null) return null;
+    if (fem.error !== null) return { kind: "failed", reason: fem.error };
+    const sizes = estimateSizes(maxElementSize, properties, faceSizes);
+    if (!fem.ready || sizes === null) return null;
+    try {
+      return {
+        kind: "elements",
+        elements: estimateMesh(tessellation, properties, sizes),
+      };
+    } catch (err) {
+      return {
+        kind: "failed",
+        reason: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }, [tessellation, fem, maxElementSize, properties, faceSizes]);
 
   // What the user asked to mesh; the result's element types say the same once
   // there is a result.
@@ -137,9 +170,34 @@ export function useMesh() {
       return;
     }
 
+    if (tessellation !== null) {
+      let elements: number;
+      try {
+        await loadFemModule();
+        elements = estimateMesh(tessellation, properties, sizes);
+      } catch (err) {
+        rejectInput(err instanceof Error ? err.message : String(err));
+        return;
+      }
+      if (elements > LARGE_MESH_ELEMENTS) {
+        setLargeMesh({ sizes, elements });
+        return;
+      }
+    }
+    await runMesh(stepBytes, sizes);
+  }
+
+  async function answerLargeMesh(meshAnyway: boolean) {
+    setLargeMesh(null);
+    if (meshAnyway && largeMesh !== null && stepBytes !== null)
+      await runMesh(stepBytes, largeMesh.sizes);
+  }
+
+  async function runMesh(stepBytes: Uint8Array, sizes: MeshSizes) {
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const run = beginRun("mesh");
+    if (run === null) return;
     setMeshError(null);
-    setMeshOverlaps([]);
-    setMeshing(true);
     startRun();
     const elapsed = startTimer();
     try {
@@ -155,6 +213,8 @@ export function useMesh() {
           }),
           sizes,
         });
+        if (!runIsActive(run)) throw new WorkerResetError();
+        setMeshOverlaps([]);
         applyPlaneMesh(mesh, sizes);
         finishRun();
         track("mesh_completed", {
@@ -171,12 +231,14 @@ export function useMesh() {
         interfaces,
         sizes,
       });
+      if (!runIsActive(run)) throw new WorkerResetError();
       if (reply.kind === "overlaps") {
         failRun();
         setMeshOverlaps(reply.overlaps);
         trackMeshFailed("geometry_defect", elapsed());
         return;
       }
+      setMeshOverlaps([]);
       const { mesh } = reply;
       applyVolumeMesh(applyMeshResult, mesh, sizes);
       finishRun();
@@ -186,14 +248,24 @@ export function useMesh() {
         duration_bucket: elapsed(),
       });
     } catch (err) {
+      if (!runIsActive(run)) {
+        trackMeshFailed("cancelled", elapsed());
+        return;
+      }
       console.error("[meshing] volume mesh failed:", err);
       failRun();
+      setMeshOverlaps([]);
       const detail = err instanceof Error ? err.message : String(err);
       setMeshError(tr(meshMessages).volumeMeshFailed(detail));
       trackMeshFailed(categorizeError(err), elapsed());
     } finally {
-      setMeshing(false);
+      endRun(run);
     }
+  }
+
+  function cancelMesh() {
+    cancelRun("mesh");
+    dropRun();
   }
 
   return {
@@ -205,10 +277,13 @@ export function useMesh() {
     setMaxElementSize,
     minElementSize,
     setMinElementSize,
-    geometryMeasure,
+    estimate,
     meshError,
     setMeshError,
     logs,
     meshVolume,
+    cancelMesh,
+    largeMeshElements: largeMesh === null ? null : largeMesh.elements,
+    answerLargeMesh,
   };
 }

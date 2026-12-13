@@ -160,7 +160,7 @@ test("TO live density: the viewport updates per iteration during the run @pipeli
   await page.evaluate(() => {
     type LiveState = {
       mode: string;
-      isOptimizing: boolean;
+      activeRun: { kind: string } | null;
       liveDensity: { it: number; density: Float64Array } | null;
     };
     const win = window as unknown as {
@@ -171,7 +171,7 @@ test("TO live density: the viewport updates per iteration during the run @pipeli
     };
     win.__liveSeen = [];
     win.__kofemStore.subscribe((s) => {
-      if (!s.isOptimizing || !s.liveDensity) return;
+      if (s.activeRun?.kind !== "optimize" || !s.liveDensity) return;
       const seen = win.__liveSeen;
       if (seen.length > 0 && seen[seen.length - 1].it === s.liveDensity.it)
         return;

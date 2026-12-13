@@ -14,6 +14,8 @@
 // (KOF-564), so the verdict fits each level's measured mean edge length.
 
 import { removedInterfaceIds, type BodyInterface } from "./interfaces";
+import type { GeneralContactSetting } from "./contact";
+import { largeDeformationSetting } from "./solve/largeDeformation";
 import {
   unconfirmedMaterialBodies,
   type MeshSizes,
@@ -298,8 +300,8 @@ export function assessConvergence(
 }
 
 // The physical model a study holds fixed across its levels: materials, the CAD
-// bodies' settings, the supports, loads, ties and couplings, the element order
-// and the solver. The node ids of the groups, a coupling's reference node and
+// bodies' settings, the supports, loads, ties, contacts and couplings, the
+// element order, the large deformation and the solver. The node ids of the groups, a coupling's reference node and
 // the sections a mesh derived are left out — those change with every mesh. Comparing two fingerprints tells whether
 // the user edited the model while the study ran.
 export interface StudyModel {
@@ -312,6 +314,9 @@ export interface StudyModel {
   couplingGroups: unknown[];
   // A temperature change is a load like the groups (KOF-449).
   temperature: { formula: string } | null;
+  generalContact: GeneralContactSetting | null;
+  largeDeformation: boolean;
+  loadIncrements: number;
   elementOrder: number;
   solverMethod: string | null;
   // A removed interface parts the bodies the levels mesh (KOF-541).
@@ -330,6 +335,12 @@ export function studyFingerprint(model: StudyModel): string {
       contactGroups: model.contactGroups,
       couplingGroups: model.couplingGroups,
       temperature: model.temperature,
+      generalContact: model.generalContact,
+      // As the solve reads it: the increments only while it is on.
+      largeDeformation: largeDeformationSetting(
+        model.largeDeformation,
+        model.loadIncrements,
+      ),
       elementOrder: model.elementOrder,
       solverMethod: model.solverMethod,
       // Only when one is removed, so a bonded model's fingerprint, and a study

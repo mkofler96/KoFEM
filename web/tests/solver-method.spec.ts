@@ -19,7 +19,7 @@ interface StoreWindow {
     getState(): {
       stepBytes: Uint8Array | null;
       result: { displacements: Float64Array } | null;
-      isRunning: boolean;
+      activeRun: { kind: string } | null;
       elementOrder: number;
       properties: { id: number }[];
       solverMethod: string | null;
@@ -45,7 +45,7 @@ async function solveAndRead(page: Page): Promise<number[]> {
   await page.getByRole("button", { name: /Run static solve/ }).click();
   await page.waitForFunction(() => {
     const st = (window as unknown as StoreWindow).__kofemStore.getState();
-    return !st.isRunning && st.result !== null;
+    return st.activeRun === null && st.result !== null;
   }, null);
   return page.evaluate(() =>
     Array.from(

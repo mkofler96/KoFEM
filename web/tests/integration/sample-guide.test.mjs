@@ -22,7 +22,7 @@ const support = (faces, dofs = [0, 1, 2], value = 0) => ({
   id: 1,
   name: "BC1",
   dofs,
-  value,
+  values: dofs.map(() => value),
   faces: faces.map(face),
 });
 const force = (faces, components = [0, -2000, 0], kind = "force") => ({

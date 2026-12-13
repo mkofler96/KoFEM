@@ -23,10 +23,9 @@ export type SafetyReadings =
 
 // The safety factors against yield of the current result (KOF-496): null
 // while there is no result with stresses, or while the Rust module loads. The
-// bodies and their materials are the solve's, so a material reassigned since
-// does not pair its yield strength with stresses it did not produce; only the
-// yield strength is read as it is now, so setting one after the solve shows
-// the factor without solving again.
+// bodies and their materials are the solve's; only the yield strength is read
+// as it is now, so setting one after the solve shows the factor without
+// solving again.
 export function useSafetyFactors(): SafetyReadings | null {
   const { ready, error } = useFemModule();
   const nodes = useModelStore((s) => s.nodes);

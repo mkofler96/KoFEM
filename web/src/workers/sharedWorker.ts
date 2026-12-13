@@ -10,6 +10,7 @@ import {
   isFailureStage,
   rustFailureClass,
   WorkerCrashError,
+  WorkerResetError,
   WorkerTaskError,
 } from "../lib/workerError";
 import { askCgContinuation, dismissCgContinuation } from "./cgContinuation";
@@ -17,13 +18,20 @@ import type { CgLimitProgress } from "../lib/solve/contracts.js";
 import type { StageProgress } from "./solverTypes";
 import { useEngineStatus, type EngineFailureStage } from "../store/engineStore";
 import { useLocaleStore } from "../i18n/useLocale";
+import type { Locale } from "../i18n/locale";
 
 let _worker: Worker | null = null;
 let _msgId = 0;
 let _cgTaskId: number | null = null;
+// The requests in the worker, in the order they were sent. Each keeps its
+// message until it is answered, for restartWorker() to send it again.
 const _pending = new Map<
   number,
-  { resolve: (v: unknown) => void; reject: (e: Error) => void }
+  {
+    message: { id: number; type: string; payload: unknown; locale: Locale };
+    resolve: (v: unknown) => void;
+    reject: (e: Error) => void;
+  }
 >();
 let _logCallback: ((message: string) => void) | null = null;
 
@@ -89,13 +97,6 @@ function applyEngineStatus(status: EngineStatusMessage) {
       loaded: status.loaded,
       total: status.total,
     });
-  }
-}
-
-/** What a request in flight rejects with when resetWorker ends it. */
-export class WorkerResetError extends Error {
-  constructor() {
-    super("Worker reset — restart your operation");
   }
 }
 
@@ -276,11 +277,12 @@ export function sendToWorker<T = unknown>(
     );
   return new Promise<T>((resolve, reject) => {
     const id = ++_msgId;
-    _pending.set(id, { resolve: (v) => resolve(v as T), reject });
     // The worker has no storage to read the language chosen in Settings from;
     // the refusals and errors it builds are in the language sent along.
     const { locale } = useLocaleStore.getState();
-    getWorker().postMessage({ id, type, payload, locale });
+    const message = { id, type, payload, locale };
+    _pending.set(id, { message, resolve: (v) => resolve(v as T), reject });
+    getWorker().postMessage(message);
   });
 }
 
@@ -301,19 +303,36 @@ export function retryEngine(): void {
   resetWorker();
 }
 
-// Terminate and recreate the worker. Call this after volume meshing so that
-// later engine calls start from a clean module, without Netgen's Ng_Init()
-// global C++ state. Any in-flight requests are rejected. The
-// replacement starts loading at once, so the next request — the solve after a
-// mesh — finds it compiled instead of waiting for it.
-export function resetWorker(): void {
+// End the worker and start the next one. The replacement starts loading at
+// once, so the next request — the solve after a mesh — finds it compiled
+// instead of waiting for it.
+function replaceWorker(): void {
   dismissCgContinuation();
   _cgTaskId = null;
   if (_worker) {
     _worker.terminate();
     _worker = null;
   }
+  startEngine();
+}
+
+/**
+ * End whatever the worker is doing: the user cancelled it, or the model it
+ * works on is gone. Every request in flight is rejected.
+ */
+export function resetWorker(): void {
   for (const p of _pending.values()) p.reject(new WorkerResetError());
   _pending.clear();
-  startEngine();
+  replaceWorker();
+}
+
+/**
+ * Continue in a clean engine module, after Netgen has run: its Ng_Init() leaves
+ * global C++ state behind. Call it once the mesh request is answered. The
+ * requests still waiting behind it are none of the mesh's business and move to
+ * the new worker (KOF-617).
+ */
+export function restartWorker(): void {
+  replaceWorker();
+  for (const { message } of _pending.values()) getWorker().postMessage(message);
 }

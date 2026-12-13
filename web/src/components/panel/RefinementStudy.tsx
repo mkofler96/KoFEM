@@ -19,7 +19,7 @@ import {
 import { useModelStore } from "../../store/modelStore";
 import { resultTypesOf } from "../../lib/resultField";
 import type { ResultType } from "../../store/resultsSlice";
-import { useEngineGate } from "../../store/engineStore";
+import { useRunGate } from "../../hooks/useRunGate";
 import { useSolver } from "../../hooks/useSolver";
 import { useRefinementStudy } from "../../hooks/useRefinementStudy";
 import { LogSection } from "./LogSection";
@@ -100,12 +100,12 @@ export function RefinementStudyPanel({
   header: ReactNode;
   footer: ReactNode;
 }) {
-  const { isRunning, allOk, checks, elementOrder, logs } = useSolver();
+  const { allOk, checks, elementOrder, logs } = useSolver();
   const { run, refusal, settingsErrors, plannedSizes, start } =
     useRefinementStudy();
   const ratio = useModelStore((s) => s.refinementInput.ratio);
   const setSetting = useModelStore((s) => s.setRefinementSetting);
-  const engine = useEngineGate();
+  const gate = useRunGate("study");
   const text = useT(studiesMessages);
   const running = run?.status === "running";
   const notReady = checks.find(([ok]) => !ok);
@@ -166,14 +166,8 @@ export function RefinementStudyPanel({
         <button
           className={styles.solveBtn}
           data-testid="refinement-study-run"
-          disabled={
-            !allOk ||
-            isRunning ||
-            engine.blocked ||
-            blocked !== null ||
-            !settingsOk
-          }
-          title={engine.reason}
+          disabled={!allOk || gate.blocked || blocked !== null || !settingsOk}
+          title={gate.reason}
           onClick={start}
         >
           {running ? text.runningStudy : text.runStudy}
@@ -191,7 +185,7 @@ export function RefinementStudyPanel({
           )
         )}
 
-        <LogSection logs={logs} busy={isRunning} />
+        <LogSection logs={logs} busy={gate.running} />
         {footer}
       </div>
     </div>

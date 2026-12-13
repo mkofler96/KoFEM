@@ -17,6 +17,8 @@ export async function fakeImport(page: Page) {
             setStepSurface(t: {
               points: number[][];
               triangles: number[][];
+              bodyIds: number[];
+              faceIds: number[];
             }): void;
             setStepBytes(bytes: Uint8Array, cadFaces: unknown[]): void;
           };
@@ -49,6 +51,9 @@ export async function fakeImport(page: Page) {
         [1, 2, 6],
         [1, 6, 5],
       ],
+      // One body; each face is two triangles, as the engine numbers them.
+      bodyIds: Array.from({ length: 12 }, () => 1),
+      faceIds: Array.from({ length: 12 }, (_, t) => 1 + Math.floor(t / 2)),
     });
     store.setStepBytes(new Uint8Array([1, 2, 3]), []);
   });
