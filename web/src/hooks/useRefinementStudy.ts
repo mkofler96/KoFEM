@@ -24,7 +24,9 @@ import {
   checkLevelDisplacement,
   checkLevelMaterials,
   nextLevelNodes,
+  nodeBudget,
   parseRefinementSettings,
+  solverNodes,
   sizeLabel,
   studyFingerprint,
   STUDY_NODE_BUDGET,
@@ -50,6 +52,22 @@ import { planeBodies } from "../lib/planeModel";
 import { meshMeanEdgeLength } from "../lib/meshStatistics";
 import { extrapolateZeroSize } from "../lib/zeroSizeExtrapolation";
 import { loadFemModule } from "../lib/femModule";
+import { cancelRun } from "../workers/cancelRun";
+
+// The study runs the user cancelled, as against ones New analysis ended.
+const cancelledRuns = new Set<number>();
+
+/**
+ * Stop the running study (KOF-630). The mesh or solve it is in is one call in
+ * the solver worker, so the worker is ended with it; the study then leaves
+ * the model on the last level it finished.
+ */
+export function cancelRefinementStudy(): void {
+  const { activeRun } = useModelStore.getState();
+  if (activeRun === null || activeRun.kind !== "study") return;
+  cancelledRuns.add(activeRun.id);
+  cancelRun("study");
+}
 
 type StudySource = Pick<
   ModelState,
@@ -157,12 +175,6 @@ function entryCount(s: StudySource): number {
     s.contactGroups.reduce((n, c) => n + c.facesA.length + c.facesB.length, 0) +
     s.couplingGroups.reduce((n, c) => n + c.faces.length, 0)
   );
-}
-
-// Nodes the solver works on: a quadratic tetrahedron adds a node on each edge,
-// about seven per vertex on a Netgen mesh.
-function solverNodes(vertices: number, elementOrder: number): number {
-  return elementOrder === 2 ? 8 * vertices : vertices;
 }
 
 function levelSnapshot(s: ModelState): RefinementLevelSnapshot {
@@ -322,6 +334,8 @@ export function useRefinementStudy() {
         throw new Error(tr(studiesMessages).modelChanged);
     };
 
+    // Where a cancel leaves the model when no level has finished yet.
+    const unstudied = levelSnapshot(s0);
     const run = s0.beginRun("study");
     if (run === null) return;
     // Over before its end: New analysis took its model away.
@@ -396,6 +410,25 @@ export function useRefinementStudy() {
             get().setMeshOverlaps(reply.overlaps);
             throw new Error(text.overlaps(sizeLabel(sizes.max)));
           }
+          // The mesh made can be larger than estimated: one over the budget
+          // is not solved, and the model stays on the level before.
+          const budget = nodeBudget(
+            reply.mesh.nodes.length,
+            get().elementOrder,
+            current.levels.length,
+          );
+          if (budget.kind !== "within") {
+            const note = text.meshTooLarge(
+              sizeLabel(sizes.max),
+              budget.nodes.toLocaleString(intlTag()),
+              STUDY_NODE_BUDGET.toLocaleString(intlTag()),
+            );
+            if (budget.kind === "refuse") throw new Error(text.coarsen(note));
+            publish({
+              stopNote: text.stoppedAfter(current.levels.length, note),
+            });
+            break;
+          }
           const before = entryCount(get());
           applyVolumeMesh(get().applyMeshResult, reply.mesh, sizes);
           if (entryCount(get()) !== before)
@@ -440,7 +473,20 @@ export function useRefinementStudy() {
       }
       publish({ status: "done", step: null, phase: null });
     } catch (err) {
-      if (!get().runIsActive(run)) return;
+      if (!get().runIsActive(run)) {
+        if (cancelledRuns.delete(run)) {
+          get().restoreRefinementSnapshot(
+            current.snapshots.at(-1) ?? unstudied,
+          );
+          publish({
+            status: "done",
+            step: null,
+            phase: null,
+            stopNote: tr(studiesMessages).cancelledAfter(current.levels.length),
+          });
+        }
+        return;
+      }
       console.error("[refinement study] failed:", err);
       publish({
         status: "failed",

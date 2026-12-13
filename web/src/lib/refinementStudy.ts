@@ -19,6 +19,7 @@ import {
   formatSignificant,
   parseStored,
 } from "../i18n/numbers";
+import { meshSizeLabel } from "./meshSizing";
 import { removedInterfaceIds, type BodyInterface } from "./interfaces";
 import type { GeneralContactSetting } from "./contact";
 import { largeDeformationSetting } from "./solve/largeDeformation";
@@ -149,7 +150,7 @@ export interface StudyLevel {
 
 // An element size as the user would type it: 16, 11.3, 8.
 export function sizeLabel(mm: number): string {
-  return formatSignificant(mm, 3, intlTag());
+  return meshSizeLabel(mm, intlTag());
 }
 
 // The element sizes of level `level`: every size of the base mesh divided by
@@ -178,6 +179,35 @@ export function levelSizes(
       Object.entries(base.faces).map(([id, size]) => [id, size / scale]),
     ),
   };
+}
+
+// Nodes the solver works on: a quadratic tetrahedron adds a node on each edge,
+// about seven per vertex on a Netgen mesh.
+export function solverNodes(vertices: number, elementOrder: number): number {
+  return elementOrder === 2 ? 8 * vertices : vertices;
+}
+
+export type NodeBudget =
+  | { kind: "within" }
+  // Over the budget with two levels solved: the study ends on what it has.
+  | { kind: "stop"; nodes: number }
+  // Over the budget before two levels: there is nothing to judge.
+  | { kind: "refuse"; nodes: number };
+
+/**
+ * Whether a level whose mesh has `vertices` nodes may be solved, after
+ * `levelsSolved` levels (KOF-630). It is checked on the mesh made, not only
+ * on the estimate before it: a mesh can come out larger than the ratio
+ * says.
+ */
+export function nodeBudget(
+  vertices: number,
+  elementOrder: number,
+  levelsSolved: number,
+): NodeBudget {
+  const nodes = solverNodes(vertices, elementOrder);
+  if (nodes <= STUDY_NODE_BUDGET) return { kind: "within" };
+  return levelsSolved < 2 ? { kind: "refuse", nodes } : { kind: "stop", nodes };
 }
 
 // Nodes the next level's mesh will have, roughly: a mesh `dimension`-

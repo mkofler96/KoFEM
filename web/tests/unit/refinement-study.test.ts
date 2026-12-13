@@ -15,6 +15,7 @@ import {
   DEFAULT_REFINEMENT_SETTINGS,
   levelSizes,
   nextLevelNodes,
+  nodeBudget,
   parseRefinementSettings,
   studyFingerprint,
   verdictLine,
@@ -83,6 +84,33 @@ describe("nextLevelNodes", () => {
 
   test("a shell mesh grows with the square of the ratio", () => {
     expect(nextLevelNodes(1000, 2, ratio)).toBeCloseTo(2000, 6);
+  });
+});
+
+// The study's node budget holds on the mesh it made, not only on the
+// estimate before it (KOF-630): a level estimated at 245K nodes came out at
+// 309K and was solved.
+describe("nodeBudget", () => {
+  test("lets a mesh within the budget be solved", () => {
+    expect(nodeBudget(245_000, 1, 2)).toEqual({ kind: "within" });
+  });
+
+  test("stops the study at a mesh over the budget once two levels are solved", () => {
+    expect(nodeBudget(309_000, 1, 2)).toEqual({
+      kind: "stop",
+      nodes: 309_000,
+    });
+  });
+
+  test("refuses the study at a mesh over the budget before two levels", () => {
+    expect(nodeBudget(309_000, 1, 1)).toEqual({
+      kind: "refuse",
+      nodes: 309_000,
+    });
+  });
+
+  test("counts the edge nodes of quadratic elements", () => {
+    expect(nodeBudget(40_000, 2, 2)).toEqual({ kind: "stop", nodes: 320_000 });
   });
 });
 

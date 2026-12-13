@@ -263,6 +263,25 @@ export interface StudySlice {
   // Show a level — make its mesh and solve the model's again — or, with null,
   // the convergence chart.
   showRefinementLevel(level: number | null): void;
+  // Make a snapshot's mesh and solve the model's again: where a cancelled
+  // study leaves the model (KOF-630).
+  restoreRefinementSnapshot(snapshot: RefinementLevelSnapshot): void;
+}
+
+// The model takes a level's mesh and solve; what belonged to the mesh it had
+// goes.
+function applySnapshot(s: ModelState, snapshot: RefinementLevelSnapshot) {
+  Object.assign(s, snapshot);
+  // Probes on CAD faces read the level's mesh; others belonged to the old.
+  s.probes = s.probes.filter((p) => p.cadFaceId !== undefined);
+  s.probing = false;
+  s.remeshNotice = null;
+  s.densityResult = null;
+  s.selectedFace = null;
+  s.pendingFaces = [];
+  s.pickMode = null;
+  s.activeResult = "static";
+  s.legendRange = null;
 }
 
 export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
@@ -415,20 +434,15 @@ export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
         "The model changed since the study ran, so its levels are another model's. Run the study again.",
       );
     set((s) => {
-      Object.assign(s, snapshot);
+      applySnapshot(s, snapshot);
       s.refinementLevelShown = level;
-      // Probes on CAD faces read the level's mesh; others belonged to the old.
-      s.probes = s.probes.filter((p) => p.cadFaceId !== undefined);
-      s.probing = false;
-      s.remeshNotice = null;
-      s.densityResult = null;
-      s.selectedFace = null;
-      s.pendingFaces = [];
-      s.pickMode = null;
-      s.activeResult = "static";
-      s.legendRange = null;
     });
   },
+  restoreRefinementSnapshot: (snapshot) =>
+    set((s) => {
+      applySnapshot(s, snapshot);
+      s.refinementLevelShown = null;
+    }),
   showRefinementResult: () =>
     set((s) => {
       const plot = ensurePlot(s, "refinement");
