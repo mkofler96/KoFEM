@@ -14,10 +14,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::count::count_as_f64;
 use crate::element::{cube_rule, hex8_reference_gradients, hex_jacobian};
 use crate::error::FemError;
-use crate::material::Isotropic;
 use crate::mesh::{
-    cross, determinant, dot, sub, ElementOrder, TetMesh, EDGES_OF_HEX, EDGES_OF_TET,
+    cross, determinant, dot, sub, ElementOrder, SolidNodes, EDGES_OF_HEX, EDGES_OF_TET,
 };
+use crate::plane::mesh::connect;
 
 /// The elements of a mesh and the body each belongs to.
 #[derive(Debug, Clone, Copy)]
@@ -324,71 +324,58 @@ fn triangle_area(corners: &[[f64; 3]; 3]) -> f64 {
     dot(normal, normal).sqrt() / 2.0
 }
 
-/// The nodes a solve has unknowns at (KOF-634): the corners, and on a
-/// quadratic mesh the nodes the solve adds. `points` holds x, y, z per corner
-/// (the mesher's vertices, shell and beam nodes included), `tets` four corners
-/// each, `hexes` eight in CHEXA order and `quadratic_triangles` three per 2D
-/// triangle; shell facets and beams stay linear, so they add none.
-///
-/// Without hexahedra a quadratic mesh adds one node per distinct edge of its
-/// tetrahedra and 2D triangles. With hexahedra the count is
-/// [`TetMesh::node_count`], so face, centre and transition nodes count as the
-/// solve numbers them; the mesh is built for its topology only, so its one
-/// material's values are never read.
+/// The nodes a solve has unknowns at: the corners, and on a quadratic mesh
+/// the nodes the solve adds, numbered as the solve numbers them. `points`
+/// holds x, y, z per corner (the mesher's vertices, shell and beam nodes
+/// included); either `tets` (four corners each) and `hexes` (eight, CHEXA
+/// order), counted by [`SolidNodes`], or `triangles` of a 2D model (three
+/// each), counted by the 2D mesh's [`connect`]. Shell facets and beams stay
+/// linear, so they add none.
 ///
 /// # Errors
-/// Element arrays whose length is not a whole number of elements, 2D
-/// triangles beside hexahedra, or the checks of [`TetMesh::with_hexahedra`].
+/// 2D triangles beside solid elements, or the checks of [`SolidNodes::new`],
+/// [`SolidNodes::with_order`] or of the 2D connectivity.
 pub fn mesh_node_count(
     points: &[f64],
     tets: &[u32],
     hexes: &[u32],
-    quadratic_triangles: &[u32],
+    triangles: &[u32],
     order: ElementOrder,
 ) -> Result<usize, FemError> {
     if !points.len().is_multiple_of(3) {
         return Err(FemError::VertexArrayLength { len: points.len() });
     }
-    if !tets.len().is_multiple_of(4) {
-        return Err(FemError::TetArrayLength { len: tets.len() });
-    }
-    if !quadratic_triangles.len().is_multiple_of(3) {
+    if !triangles.len().is_multiple_of(3) {
         return Err(FemError::TriangleArrayLength {
-            len: quadratic_triangles.len(),
+            len: triangles.len(),
         });
     }
-    if !hexes.is_empty() {
-        if !quadratic_triangles.is_empty() {
-            return Err(FemError::HexahedraWith2dTriangles {
-                hexes: hexes.len() / 8,
-                triangles: quadratic_triangles.len() / 3,
-            });
-        }
-        let elements = tets.len() / 4 + hexes.len() / 8;
-        let topology = vec![Isotropic::new(0, 1.0, 0.0)?];
-        return Ok(
-            TetMesh::with_hexahedra(points, tets, hexes, &vec![0; elements], topology)?
-                .with_order(order)?
-                .node_count(),
-        );
+    let vertex_count = points.len() / 3;
+    if tets.is_empty() && hexes.is_empty() && triangles.is_empty() {
+        return Ok(vertex_count);
     }
-    let corners = points.len() / 3;
-    if order == ElementOrder::Linear {
-        return Ok(corners);
+    if triangles.is_empty() {
+        return Ok(SolidNodes::new(points, tets, hexes)?
+            .with_order(order)?
+            .node_count());
     }
-    let mut edges = BTreeSet::new();
-    let mut add = |first: u32, second: u32| {
-        edges.insert((first.min(second), first.max(second)));
-    };
-    for tet in tets.as_chunks::<4>().0 {
-        for [from, to] in EDGES_OF_TET {
-            add(tet[from], tet[to]);
-        }
+    if !tets.is_empty() || !hexes.is_empty() {
+        return Err(FemError::SolidsWith2dTriangles {
+            solids: tets.len() / 4 + hexes.len() / 8,
+            triangles: triangles.len() / 3,
+        });
     }
-    for triangle in quadratic_triangles.as_chunks::<3>().0 {
-        for [from, to] in [[0, 1], [1, 2], [0, 2]] {
-            add(triangle[from], triangle[to]);
-        }
+    let corners = triangles.as_chunks::<3>().0;
+    if let Some((triangle, &vertex)) = corners.iter().enumerate().find_map(|(triangle, ids)| {
+        ids.iter()
+            .find(|&&vertex| vertex as usize >= vertex_count)
+            .map(|vertex| (triangle, vertex))
+    }) {
+        return Err(FemError::TriangleVertexOutOfRange {
+            triangle,
+            vertex,
+            count: vertex_count,
+        });
     }
-    Ok(corners + edges.len())
+    Ok(vertex_count + connect(corners, vertex_count, order)?.midpoints.len())
 }

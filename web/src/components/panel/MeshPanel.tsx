@@ -122,30 +122,49 @@ export function MeshPanel() {
 }
 
 function MeshCounts() {
-  // Every node the solve has unknowns at, as the example pages count them.
   const nodeCount = useMeshNodeCount();
   const elementCount = useModelStore((s) => s.elements.length);
   const text = useT(meshMessages);
   const intlTag = useIntlTag();
+  const noCount =
+    nodeCount === null
+      ? text.nodeCountPending
+      : nodeCount.kind === "unreadable"
+        ? text.nodeCountUnreadable(nodeCount.reason)
+        : null;
   return (
-    <div className={styles.statTiles} data-testid="mesh-summary">
-      <div className={styles.statTile}>
-        <span className={styles.statTileKey}>{text.nodes}</span>
-        <span className={styles.statTileVal}>
-          {nodeCount === null
-            ? "…"
-            : nodeCount.kind === "value"
-              ? formatNumber(nodeCount.nodes, intlTag)
-              : nodeCount.reason}
-        </span>
+    <>
+      <div className={styles.statTiles} data-testid="mesh-summary">
+        <div className={styles.statTile}>
+          <span className={styles.statTileKey}>{text.nodes}</span>
+          {nodeCount?.kind === "value" ? (
+            <span className={styles.statTileVal}>
+              {formatNumber(nodeCount.nodes, intlTag)}
+            </span>
+          ) : (
+            <span
+              className={styles.statTileVal}
+              role="img"
+              aria-label={noCount ?? undefined}
+              title={noCount ?? undefined}
+            >
+              –
+            </span>
+          )}
+        </div>
+        <div className={styles.statTile}>
+          <span className={styles.statTileKey}>{text.elements}</span>
+          <span className={styles.statTileVal}>
+            {formatNumber(elementCount, intlTag)}
+          </span>
+        </div>
       </div>
-      <div className={styles.statTile}>
-        <span className={styles.statTileKey}>{text.elements}</span>
-        <span className={styles.statTileVal}>
-          {formatNumber(elementCount, intlTag)}
-        </span>
-      </div>
-    </div>
+      {nodeCount?.kind === "unreadable" && (
+        <p className={styles.formNote} data-testid="mesh-node-count-error">
+          {text.nodeCountUnreadable(nodeCount.reason)}
+        </p>
+      )}
+    </>
   );
 }
 

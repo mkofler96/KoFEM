@@ -296,8 +296,6 @@ export const resultsMessages = defineMessages({
     pt: (reason: string) =>
       `O valor de referência não pode ser comparado nesta malha. ${reason}`,
   },
-  // Its formula text names the source: a hand formula, a NAFEMS target or a
-  // publication (KOF-634).
   reference: {
     en: "reference",
     de: "Referenz",

@@ -57,7 +57,6 @@ main .btn {
   color: var(--bg);
 }
 
-/* Which builds solved an example: their names are on hover (KOF-634). */
 .build-name {
   text-decoration: underline dotted;
   text-underline-offset: 0.2em;

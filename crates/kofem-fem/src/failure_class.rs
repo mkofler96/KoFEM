@@ -162,7 +162,7 @@ impl FemError {
             | Self::SafetyFactorInput { .. }
             | Self::RigidBodyInput { .. }
             | Self::TriangleArrayLength { .. }
-            | Self::HexahedraWith2dTriangles { .. }
+            | Self::SolidsWith2dTriangles { .. }
             | Self::TriangleVertexOutOfRange { .. }
             | Self::ThicknessCount { .. }
             | Self::ShellMaterialIdCount { .. }

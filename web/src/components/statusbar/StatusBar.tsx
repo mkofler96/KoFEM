@@ -212,10 +212,8 @@ export function StatusBar() {
 
   const hexCount = elements.filter((e) => e.type === "CHEXA").length;
   const tetCount = elements.filter((e) => e.type === "CTETRA").length;
-  // A count the Rust module cannot read yet is left out, not shown as the
-  // corners alone.
   const counts = stepCounts(treeGroup, {
-    nodes: nodeCount?.kind === "value" ? nodeCount.nodes : 0,
+    ...(nodeCount?.kind === "value" && { nodes: nodeCount.nodes }),
     hexes: hexCount,
     tets: tetCount,
     fixedNodes: new Set(constraints.map((c) => c.nodeId)).size,

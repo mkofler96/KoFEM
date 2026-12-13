@@ -139,10 +139,10 @@ pub fn mesh_mean_edge_length(
     kofem_fem::mesh_mean_edge_length(&mesh).map_err(|error| to_js(&error))
 }
 
-/// The nodes a solve has unknowns at (KOF-634): `points` x, y, z per corner,
-/// `tets` four corners each, `hexes` eight, `quadratic_triangles` three per
-/// 2D triangle, at `order` 1 (linear) or 2 (quadratic). The count the Mesh
-/// step shows, so it agrees with the solve and the example pages.
+/// The nodes a solve has unknowns at: `points` x, y, z per corner, `tets`
+/// four corners each, `hexes` eight, `triangles` three per 2D triangle, at
+/// `order` 1 (linear) or 2 (quadratic). The count the Mesh step shows, so it
+/// agrees with the solve and the example pages.
 ///
 /// # Errors
 /// An order other than 1 or 2, or the checks of
@@ -152,7 +152,7 @@ pub fn mesh_node_count(
     points: &[f64],
     tets: &[u32],
     hexes: &[u32],
-    quadratic_triangles: &[u32],
+    triangles: &[u32],
     order: u32,
 ) -> Result<usize, JsError> {
     let order = match order {
@@ -164,6 +164,5 @@ pub fn mesh_node_count(
             )))
         }
     };
-    kofem_fem::mesh_node_count(points, tets, hexes, quadratic_triangles, order)
-        .map_err(|error| to_js(&error))
+    kofem_fem::mesh_node_count(points, tets, hexes, triangles, order).map_err(|error| to_js(&error))
 }

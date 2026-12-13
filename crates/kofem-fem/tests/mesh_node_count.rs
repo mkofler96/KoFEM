@@ -72,3 +72,13 @@ fn the_count_is_the_solves_own() -> Result<(), FemError> {
     }
     Ok(())
 }
+
+/// Shell facets and beams are linear at either order, so a model of them
+/// alone has its corners and nothing more.
+#[test]
+fn a_mesh_without_solid_or_2d_elements_counts_its_corners() -> Result<(), FemError> {
+    for order in [ElementOrder::Linear, ElementOrder::Quadratic] {
+        assert_eq!(mesh_node_count(&CUBE, &[], &[], &[], order)?, 8);
+    }
+    Ok(())
+}

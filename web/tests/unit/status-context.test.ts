@@ -109,6 +109,13 @@ describe("stepCounts", () => {
     ]);
   });
 
+  test("a node count not known yet is left out, not shown as zero", () => {
+    const { nodes: _known, ...pending } = counts;
+    expect(stepCounts("mesh", pending)).toEqual([
+      { kind: "tets", value: 9570 },
+    ]);
+  });
+
   test("Boundary conditions show fixed nodes and loads, face loads first", () => {
     expect(stepCounts("boundary", counts)).toEqual([
       { kind: "fixedNodes", value: 75 },

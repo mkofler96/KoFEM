@@ -59,7 +59,7 @@ COPY --from=dataset . /examples/dataset/site
 # import.meta.env at build time. The context has no .git, so the commit hash
 # that ends it is the commit the example and theory pages link their source
 # at (source-links.mjs); the build fails without one.
-ARG VITE_GIT_VERSION=local
+ARG VITE_GIT_VERSION
 ENV VITE_GIT_VERSION=$VITE_GIT_VERSION
 
 # Optional Google Analytics (GA4) measurement ID, e.g. G-XXXXXXXXXX. When empty

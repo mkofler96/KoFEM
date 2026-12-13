@@ -4615,6 +4615,22 @@
     "es": "8324e3247824",
     "pt": "abb4d20499c0"
   },
+  "mesh.ts:meshMessages.nodeCountPending": {
+    "en": "b56e018ff269",
+    "de": "5998110b53ac",
+    "fr": "8b15ad9a010d",
+    "it": "fe44878c3cf0",
+    "es": "a6b30dcab9ee",
+    "pt": "6c27617ccc37"
+  },
+  "mesh.ts:meshMessages.nodeCountUnreadable": {
+    "en": "79c69d313379",
+    "de": "e1c4aceb047c",
+    "fr": "6b4a747c3b52",
+    "it": "3c7bdce109bb",
+    "es": "0cdecd33395b",
+    "pt": "bf704659eaad"
+  },
   "mesh.ts:meshMessages.nodePick": {
     "en": "a1a733faa243",
     "de": "8906e6769b01",

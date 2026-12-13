@@ -275,8 +275,6 @@ p {
   color: var(--body);
 }
 
-/* The hero's way in (KOF-634): a solid button under the headline, the
-   first link in the hero. */
 .intro-start {
   pointer-events: auto;
   display: inline-flex;
@@ -300,7 +298,7 @@ p {
   outline-offset: 3px;
 }
 
-/* The privacy link in the lede (KOF-392): the hero's other link. */
+/* The privacy link in the lede (KOF-392). */
 .intro-local {
   pointer-events: auto;
   color: var(--accent);
