@@ -80,6 +80,8 @@ test.describe("German browser", () => {
     if (!optimization) throw new Error("the MBB example has no optimization");
     await page.getByTestId(`tree-study-${optimization.id}`).click();
     const fraction = page.getByRole("textbox", { name: "Volumenanteil" });
+    // The example saved "0.5"; the German field writes it as German does.
+    await expect(fraction).toHaveValue("0,5");
     await fraction.fill("0,3");
     await expect(fraction).toHaveAttribute("aria-invalid", "false");
     expect((await store(page)).volumeFraction).toBe("0,3");

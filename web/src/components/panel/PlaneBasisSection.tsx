@@ -20,6 +20,7 @@ import { PLANE_THEORY_HREF } from "../../lib/siteLinks";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { formatSignificant, parseDecimal } from "../../i18n/numbers";
 import { planeMessages } from "../../i18n/messages/plane";
+import { useShownText } from "../../hooks/useShownText";
 import styles from "./Panel.module.css";
 
 type Mode = "closed" | "choose" | "face" | "cut";
@@ -202,6 +203,9 @@ export function PlaneBasisSection({ body }: { body: Property }) {
   const thicknessLabel =
     body.discretization === "planeStrain" ? text.depth : text.thickness;
   const thicknessBlank = (body.planeThickness ?? "").trim() === "";
+  const thickness = useShownText(body.planeThickness ?? "", (typed) =>
+    setBodyPlaneThickness(body.id, typed),
+  );
 
   return (
     <>
@@ -384,8 +388,9 @@ export function PlaneBasisSection({ body }: { body: Property }) {
           aria-invalid={thicknessBlank}
           data-testid={`body-plane-thickness-${body.id}`}
           placeholder={text.required}
-          value={body.planeThickness ?? ""}
-          onChange={(e) => setBodyPlaneThickness(body.id, e.target.value)}
+          value={thickness.value}
+          onChange={(e) => thickness.onChange(e.target.value)}
+          onBlur={thickness.onBlur}
         />
       </label>
     </>

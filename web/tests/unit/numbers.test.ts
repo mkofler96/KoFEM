@@ -15,6 +15,7 @@ import {
   formatPoint,
   formatSignificant,
   parseDecimal,
+  shownText,
 } from "../../src/i18n/numbers";
 
 const DE = "de-DE";
@@ -103,5 +104,18 @@ describe("parseDecimal", () => {
         expect(parseDecimal(formatSignificant(value, 6, intl), intl)).toBe(
           value,
         );
+  });
+});
+
+describe("shownText", () => {
+  test("a number saved with a point shows in the language's format", () => {
+    expect(shownText("0.5", DE)).toBe("0,5");
+    expect(shownText("1.5e-3", DE)).toBe("1,5e-3");
+    expect(shownText("0.5", EN)).toBe("0.5");
+  });
+
+  test("anything else shows as it was typed", () => {
+    for (const text of ["0,3", "10", "", "abc", "1.000", "0,"])
+      expect(shownText(text, DE)).toBe(text);
   });
 });

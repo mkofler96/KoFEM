@@ -113,3 +113,17 @@ export function parseDecimal(text: string, intl: string): number {
   if (plain.split(".").length > 2 || !DECIMAL.test(plain)) return Number.NaN;
   return Number(plain);
 }
+
+const SAVED_DECIMAL = /^[+-]?\d*\.\d+(e[+-]?\d+)?$/i;
+
+/**
+ * A field's stored text as the field shows it while not being edited
+ * (KOF-622): a number saved with a decimal point, as a file or an example
+ * holds it, in the language's separator ("0.5" → "0,5"). Text the language
+ * reads otherwise ("1.000" in German, a half-typed "0,") shows as typed.
+ */
+export function shownText(text: string, intl: string): string {
+  return SAVED_DECIMAL.test(text) && Number.isFinite(parseDecimal(text, intl))
+    ? localDecimal(text, intl)
+    : text;
+}

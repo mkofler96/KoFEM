@@ -25,6 +25,7 @@ import { ProgressCard } from "./ProgressCard";
 import { MeshOverlapCard } from "./MeshOverlapCard";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
+import { useShownText } from "../../hooks/useShownText";
 import styles from "./Panel.module.css";
 import { dialogMessages } from "../../i18n/messages/dialogs";
 import { beamMessages } from "../../i18n/messages/beams";
@@ -310,6 +311,7 @@ function SizeField({
   tip: string;
   onChange(value: string): void;
 }) {
+  const text = useShownText(value, onChange);
   return (
     <label className={styles.sizeField} title={tip}>
       {label}
@@ -319,9 +321,10 @@ function SizeField({
           data-testid={testId}
           type="text"
           inputMode="decimal"
-          value={value}
+          value={text.value}
           disabled={disabled}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => text.onChange(e.target.value)}
+          onBlur={text.onBlur}
         />
         <span className={styles.unitSuffix}>mm</span>
       </span>

@@ -17,6 +17,7 @@ import { studyName } from "../../store/studySlice";
 import { FailureBanner } from "./FailureBanner";
 import { HintIcon } from "./HintIcon";
 import { derivedStudyChecks } from "../../lib/preflight";
+import { useShownText } from "../../hooks/useShownText";
 import styles from "./Panel.module.css";
 
 // One labelled numeric setting bound to the store, with its inline validation
@@ -37,6 +38,7 @@ function SettingField({
   const value = useModelStore((s) => s.topOpt[field]);
   const setTopOptSetting = useModelStore((s) => s.setTopOptSetting);
   const err = errors[field];
+  const text = useShownText(value, (typed) => setTopOptSetting(field, typed));
   return (
     <>
       <div className={styles.formRow}>
@@ -48,10 +50,11 @@ function SettingField({
           className={styles.formInput}
           type="text"
           inputMode="decimal"
-          value={value}
+          value={text.value}
           aria-label={label}
           aria-invalid={err !== undefined}
-          onChange={(e) => setTopOptSetting(field, e.target.value)}
+          onChange={(e) => text.onChange(e.target.value)}
+          onBlur={text.onBlur}
         />
       </div>
       {err && <div className={styles.fieldError}>{err}</div>}
