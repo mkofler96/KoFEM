@@ -47,13 +47,16 @@ export const meshMessages = defineMessages({
     pt: "Elementos",
   },
   sizes: {
-    en: (max: string, min: string) => `max ${max} mm, min ${min} mm`,
-    de: (max: string, min: string) => `max. ${max} mm, min. ${min} mm`,
-    fr: (max: string, min: string) => `max ${max} mm, min ${min} mm`,
-    it: (max: string, min: string) => `max ${max} mm, min ${min} mm`,
-    es: (max: string, min: string) => `máx. ${max} mm, mín. ${min} mm`,
-    pt: (max: string, min: string) => `máx. ${max} mm, mín. ${min} mm`,
+    en: (target: string, min: string) => `target ${target} mm, min ${min} mm`,
+    de: (target: string, min: string) => `Ziel ${target} mm, min. ${min} mm`,
+    fr: (target: string, min: string) => `cible ${target} mm, min ${min} mm`,
+    it: (target: string, min: string) =>
+      `obiettivo ${target} mm, min ${min} mm`,
+    es: (target: string, min: string) =>
+      `objetivo ${target} mm, mín. ${min} mm`,
+    pt: (target: string, min: string) => `alvo ${target} mm, mín. ${min} mm`,
   },
+
   maxSize: {
     en: (size: string) => `max ${size} mm`,
     de: (size: string) => `max. ${size} mm`,
@@ -71,12 +74,12 @@ export const meshMessages = defineMessages({
     pt: "Tamanho máx. do elemento",
   },
   maxElementSizeTip: {
-    en: "Upper bound on the element size, in mm. Any positive value is allowed — size it to the part, not to a fixed range.",
-    de: "Obergrenze der Elementgröße in mm. Jeder positive Wert ist erlaubt – wählen Sie ihn passend zum Bauteil, nicht nach einem festen Bereich.",
-    fr: "Borne supérieure de la taille d'élément, en mm. Toute valeur positive est admise — adaptez-la à la pièce, pas à une plage fixe.",
-    it: "Limite superiore della dimensione degli elementi, in mm. È ammesso qualsiasi valore positivo — dimensionalo sul pezzo, non su un intervallo fisso.",
-    es: "Límite superior del tamaño de elemento, en mm. Se admite cualquier valor positivo: ajústalo a la pieza, no a un rango fijo.",
-    pt: "Limite superior do tamanho do elemento, em mm. Qualquer valor positivo é permitido — dimensione pela peça, não por uma faixa fixa.",
+    en: "The element size Netgen aims for, in mm: element edges come out about this long, some longer. Short edges and curved faces are meshed finer, down to the min size.",
+    de: "Die Elementgröße, die Netgen anstrebt, in mm: Elementkanten werden etwa so lang, manche länger. Kurze Kanten und gekrümmte Flächen werden feiner vernetzt, bis zur Mindestgröße.",
+    fr: "La taille d'élément visée par Netgen, en mm : les arêtes des éléments ont à peu près cette longueur, certaines plus. Les arêtes courtes et les faces courbes sont maillées plus finement, jusqu'à la taille min.",
+    it: "La dimensione degli elementi a cui punta Netgen, in mm: gli spigoli degli elementi vengono lunghi circa così, alcuni di più. Spigoli corti e facce curve sono meshati più fini, fino alla dimensione minima.",
+    es: "El tamaño de elemento al que apunta Netgen, en mm: las aristas de los elementos salen más o menos así de largas, algunas más. Las aristas cortas y las caras curvas se mallan más finas, hasta el tamaño mínimo.",
+    pt: "O tamanho de elemento que o Netgen procura, em mm: as arestas dos elementos saem mais ou menos com este comprimento, algumas maiores. Arestas curtas e faces curvas são malhadas mais finas, até ao tamanho mínimo.",
   },
   minElementSize: {
     en: "Min element size",
@@ -87,12 +90,12 @@ export const meshMessages = defineMessages({
     pt: "Tamanho mín. do elemento",
   },
   minElementSizeTip: {
-    en: "Floor for curvature-driven refinement, in mm. 0 lets Netgen refine fillets without limit.",
-    de: "Untergrenze für die krümmungsabhängige Verfeinerung in mm. Mit 0 verfeinert Netgen Verrundungen unbegrenzt.",
-    fr: "Plancher du raffinement piloté par la courbure, en mm. 0 laisse Netgen raffiner les congés sans limite.",
-    it: "Limite inferiore per il raffinamento guidato dalla curvatura, in mm. Con 0 Netgen raffina i raccordi senza limite.",
-    es: "Límite inferior del refinamiento por curvatura, en mm. Con 0, Netgen refina los redondeos sin límite.",
-    pt: "Limite inferior do refinamento por curvatura, em mm. Com 0, o Netgen refina os arredondamentos sem limite.",
+    en: "The smallest size Netgen refines to at short edges, small fillets and curved faces, in mm. 0 lets it refine without limit.",
+    de: "Die kleinste Größe, auf die Netgen an kurzen Kanten, kleinen Verrundungen und gekrümmten Flächen verfeinert, in mm. Mit 0 verfeinert es unbegrenzt.",
+    fr: "La plus petite taille à laquelle Netgen raffine aux arêtes courtes, petits congés et faces courbes, en mm. 0 le laisse raffiner sans limite.",
+    it: "La dimensione più piccola a cui Netgen raffina su spigoli corti, piccoli raccordi e facce curve, in mm. Con 0 raffina senza limite.",
+    es: "El tamaño más pequeño al que Netgen refina en aristas cortas, redondeos pequeños y caras curvas, en mm. Con 0 refina sin límite.",
+    pt: "O menor tamanho para o qual o Netgen refina em arestas curtas, arredondamentos pequenos e faces curvas, em mm. Com 0 refina sem limite.",
   },
   elementOrder: {
     en: "Element order",
@@ -1084,13 +1087,15 @@ export const meshMessages = defineMessages({
     es: "Mallar de todos modos",
     pt: "Gerar mesmo assim",
   },
+  // Netgen takes the size as the one to aim for, not a bound: at 5 mm the
+  // edges average 6.2 mm and reach 10.9 mm (KOF-630).
   maxSizeLabel: {
-    en: "Max size",
-    de: "Max. Größe",
-    fr: "Taille max.",
-    it: "Dim. max",
-    es: "Tamaño máx.",
-    pt: "Tamanho máx.",
+    en: "Target size",
+    de: "Zielgröße",
+    fr: "Taille cible",
+    it: "Dim. obiettivo",
+    es: "Tamaño objetivo",
+    pt: "Tamanho-alvo",
   },
   minSizeLabel: {
     en: "Min size",

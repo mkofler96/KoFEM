@@ -86,7 +86,7 @@ test("the mesh entry shows settings first, then the mesh with Regenerate (KOF-25
   // A changed size marks the mesh out of date, in the panel and the tree.
   await page.getByTestId("max-element-size").fill("0.1");
   await expect(page.getByTestId("mesh-sizes-changed")).toContainText(
-    "made with max 0.2 mm, min 0.02 mm",
+    "made with target 0.2 mm, min 0.02 mm",
   );
   await expect(page.getByTestId("tree-mesh-1")).toContainText("out of date");
 
