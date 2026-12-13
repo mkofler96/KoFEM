@@ -111,11 +111,16 @@ export type ProgressView =
   | { kind: "done"; seconds: number }
   | { kind: "failed" };
 
+// `resultCleared`: the mesh or result the run made is gone (the model
+// changed, KOF-622). Its "done" line went with it; a failure, which made
+// nothing, keeps its line.
 export function progressView(
   state: AnalysisProgress | null,
   engine: EngineState,
+  resultCleared: boolean,
 ): ProgressView | null {
   if (state === null) return null;
+  if (state.kind === "done" && resultCleared) return null;
   if (state.kind !== "running") return state;
   // A failed engine fails the run it holds.
   if (engine === "failed") return { kind: "failed" };

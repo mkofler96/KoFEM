@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {
+  formatExponential,
+  formatFixed,
+  formatPrecision,
+  formatTuple,
+} from "../i18n/numbers";
 import type {
   BcFaceEntry,
   Element,
@@ -895,20 +901,32 @@ const SUPERSCRIPT: Record<string, string> = {
 
 // A hand-check value as the Results panel shows it: four significant digits
 // (scientific notation outside 0.001–10⁶), a typographic minus like the
-// formula's, and the unit (none when dimensionless).
+// formula's, the language's decimal separator, and the unit (none when
+// dimensionless).
 export function formatHandCheckValue(
   value: number,
   unit: HandCheckUnit,
+  intl: string,
 ): string {
   const magnitude = Math.abs(value);
   let digits: string;
   if (magnitude !== 0 && (magnitude < 1e-3 || magnitude >= 1e6)) {
-    const [mantissa, exponent] = value.toExponential(3).split("e");
+    const [mantissa, exponent] = formatExponential(value, 3, intl).split("e");
     const power = [...exponent.replace("+", "")]
       .map((char) => SUPERSCRIPT[char])
       .join("");
     digits = `${mantissa}×10${power}`;
-  } else digits = magnitude >= 1000 ? value.toFixed(0) : value.toPrecision(4);
+  } else
+    digits =
+      magnitude >= 1000
+        ? formatFixed(value, 0, intl)
+        : formatPrecision(value, 4, intl);
   const text = digits.replace("-", "−");
   return unit === "" ? text : `${text} ${unit}`;
+}
+
+// A vector in mm as the probe details show it: "(x, y, z) mm".
+export function formatVectorMm(v: readonly number[], intl: string): string {
+  const parts = v.map((c) => formatHandCheckValue(c, "", intl));
+  return `${formatTuple(parts, intl)} mm`;
 }

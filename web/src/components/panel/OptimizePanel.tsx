@@ -15,6 +15,9 @@ import { optimizeMessages } from "../../i18n/messages/optimize";
 import { studiesMessages } from "../../i18n/messages/studies";
 import { studyName } from "../../store/studySlice";
 import { FailureBanner } from "./FailureBanner";
+import { HintIcon } from "./HintIcon";
+import { derivedStudyChecks } from "../../lib/preflight";
+import { useShownText } from "../../hooks/useShownText";
 import styles from "./Panel.module.css";
 
 // One labelled numeric setting bound to the store, with its inline validation
@@ -35,25 +38,26 @@ function SettingField({
   const value = useModelStore((s) => s.topOpt[field]);
   const setTopOptSetting = useModelStore((s) => s.setTopOptSetting);
   const err = errors[field];
+  const text = useShownText(value, (typed) => setTopOptSetting(field, typed));
   return (
     <>
       <div className={styles.formRow}>
-        <label className={styles.formLabel}>{label}</label>
+        <label className={styles.formLabel}>
+          {label}
+          {hint && <HintIcon symbol="ⓘ" hint={hint} />}
+        </label>
         <input
           className={styles.formInput}
           type="text"
           inputMode="decimal"
-          value={value}
+          value={text.value}
           aria-label={label}
           aria-invalid={err !== undefined}
-          onChange={(e) => setTopOptSetting(field, e.target.value)}
+          onChange={(e) => text.onChange(e.target.value)}
+          onBlur={text.onBlur}
         />
       </div>
-      {err ? (
-        <div className={styles.fieldError}>{err}</div>
-      ) : (
-        hint && <div className={styles.formNote}>{hint}</div>
-      )}
+      {err && <div className={styles.fieldError}>{err}</div>}
     </>
   );
 }
@@ -92,21 +96,23 @@ export function OptimizePanel({
     setError,
     isOptimizing,
     allOk: modelOk,
-    checks: modelChecks,
+    caseChecks,
+    checks: ownChecks,
     errors,
     logs,
     designDomain,
   } = useTopOpt();
   // Without a static case there is nothing to optimize for.
-  const checks: [boolean, string][] = [
+  const checks = derivedStudyChecks(
     [
       staticCase !== null,
       staticCase
         ? text.staticCase(studyName(studyText, staticCase))
         : text.noStaticCase,
     ],
-    ...modelChecks,
-  ];
+    caseChecks,
+    ownChecks,
+  );
   const allOk = modelOk && staticCase !== null;
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
@@ -120,7 +126,7 @@ export function OptimizePanel({
   );
 
   return (
-    <div className={styles.panel}>
+    <div className={styles.panel} data-testid="optimize-panel">
       <div className={styles.tabContent}>
         {header}
         {error && (
@@ -144,19 +150,18 @@ export function OptimizePanel({
         <div className={styles.segToggle}>
           <button
             className={`${styles.segBtn} ${!levelSet ? styles.segBtnActive : ""}`}
+            title={text.simpNote}
             onClick={() => setTopOptMethod("simp")}
           >
             SIMP
           </button>
           <button
             className={`${styles.segBtn} ${levelSet ? styles.segBtnActive : ""}`}
+            title={text.levelSetNote}
             onClick={() => setTopOptMethod("level_set")}
           >
             {text.levelSet}
           </button>
-        </div>
-        <div className={styles.formNote}>
-          {levelSet ? text.levelSetNote : text.simpNote}
         </div>
 
         <div className={styles.sectionLabel} style={{ marginTop: 16 }}>

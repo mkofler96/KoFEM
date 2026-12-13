@@ -122,6 +122,14 @@ export const dialogMessages = defineMessages({
     es: (id: string) => `ID de ejemplo no válido: "${id}"`,
     pt: (id: string) => `ID de exemplo inválido: "${id}"`,
   },
+  exampleNotFound: {
+    en: (id: string) => `No example "${id}". Pick one below.`,
+    de: (id: string) => `Kein Beispiel „${id}“. Wählen Sie unten eines aus.`,
+    fr: (id: string) => `Aucun exemple « ${id} ». Choisissez-en un ci-dessous.`,
+    it: (id: string) => `Nessun esempio "${id}". Scegline uno qui sotto.`,
+    es: (id: string) => `No hay ningún ejemplo "${id}". Elige uno abajo.`,
+    pt: (id: string) => `Não há exemplo "${id}". Escolha um abaixo.`,
+  },
   exampleFailed: {
     en: (reason: string) => `Could not load example: ${reason}`,
     de: (reason: string) => `Beispiel konnte nicht geladen werden: ${reason}`,

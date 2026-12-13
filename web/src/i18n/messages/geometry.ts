@@ -1020,6 +1020,23 @@ export const geometryMessages = defineMessages({
     es: (reason: string) => `No se pudieron cargar los ejemplos: ${reason}`,
     pt: (reason: string) => `Não foi possível carregar os exemplos: ${reason}`,
   },
+  // An example on its way in, by link or tile (KOF-622).
+  openingExample: {
+    en: (name: string) => `Opening ${name}…`,
+    de: (name: string) => `${name} wird geöffnet …`,
+    fr: (name: string) => `Ouverture de ${name}…`,
+    it: (name: string) => `Apertura di ${name}…`,
+    es: (name: string) => `Abriendo ${name}…`,
+    pt: (name: string) => `Abrindo ${name}…`,
+  },
+  openingAnExample: {
+    en: "Opening the example…",
+    de: "Das Beispiel wird geöffnet …",
+    fr: "Ouverture de l'exemple…",
+    it: "Apertura dell'esempio…",
+    es: "Abriendo el ejemplo…",
+    pt: "Abrindo o exemplo…",
+  },
   opening: {
     en: "Opening…",
     de: "Öffne…",

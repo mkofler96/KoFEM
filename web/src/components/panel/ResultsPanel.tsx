@@ -22,11 +22,12 @@ import {
 import {
   evaluateHandCheck,
   formatHandCheckValue,
+  formatVectorMm,
   handCheckQuantity,
   type HandCheck,
 } from "../../lib/handCheck";
 import { isStressField, type ShellSurface } from "../../lib/stressFields";
-import { probeLabel } from "../../lib/resultProbe";
+import { probeLabel, readsElsewhere } from "../../lib/resultProbe";
 import { useProbeReadings } from "../../hooks/useProbeReadings";
 import {
   useFieldPercentiles,
@@ -43,13 +44,19 @@ import { SectionControls } from "./SectionControls";
 import { RefinementResult } from "./RefinementStudy";
 import { TopOptResult } from "./TopOptResult";
 import { SupportReactions } from "./SupportReactions";
-import { useLocale, useT } from "../../i18n/useLocale";
+import { useIntlTag, useLocale, useT } from "../../i18n/useLocale";
+import {
+  formatExponential,
+  formatSignificant,
+  parseDecimal,
+} from "../../i18n/numbers";
 import {
   resultFieldMessages,
   resultsMessages,
 } from "../../i18n/messages/results";
 import { reportMessages } from "../../i18n/messages/report";
 import { saveReport } from "../../lib/report/saveReport";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // "Von Mises stress" → "von-mises-stress", "Normal stress σxx" →
@@ -179,6 +186,7 @@ function HandCheckNote({
   const temperature = useModelStore((s) => s.temperature);
   const text = useT(resultsMessages);
   const locale = useLocale();
+  const intl = useIntlTag();
   const { ready, error } = useFemModule();
   // A probe that cannot be read on this mesh is shown as such, with the reason,
   // rather than taking the whole panel down.
@@ -226,7 +234,8 @@ function HandCheckNote({
     locale,
   ]);
   if (outcome === null) return null;
-  const shown = (value: number) => formatHandCheckValue(value, check.unit);
+  const shown = (value: number) =>
+    formatHandCheckValue(value, check.unit, intl);
   return (
     <p className={styles.handCheck} data-testid="hand-check">
       {outcome.kind === "changed" ? (
@@ -253,10 +262,6 @@ function HandCheckNote({
   );
 }
 
-// A vector in mm as the probe details show it: "(x, y, z) mm".
-const formatVector = (v: readonly number[]) =>
-  `(${v.map((c) => formatHandCheckValue(c, "")).join(", ")}) mm`;
-
 // One probe row: name, field value and, for a placed probe, its remove button.
 // The point and the displacement vector show on hover or focus.
 function ProbeRow({
@@ -273,12 +278,31 @@ function ProbeRow({
   name: string;
   formatValue: (value: number) => string;
   reading:
-    | { kind: "value"; at: number[]; displacement: number[]; value: number }
+    | {
+        kind: "value";
+        at: number[];
+        displacement: number[];
+        value: number;
+        // A placed probe's distance from where it was placed (mm).
+        offset?: number;
+      }
     | { kind: "unreadable"; reason: string }
     | null;
   onRemove?: () => void;
 }) {
   const text = useT(resultsMessages);
+  const intl = useIntlTag();
+  // A typed point off the surface is read at the nearest surface point
+  // (KOF-447): a marker on the row says where, and how far away (KOF-622).
+  const elsewhere =
+    reading?.kind === "value" &&
+    reading.offset !== undefined &&
+    readsElsewhere({ at: reading.at, offset: reading.offset })
+      ? text.probeSnapped(
+          formatVectorMm(reading.at, intl),
+          formatSignificant(reading.offset, 3, intl),
+        )
+      : null;
   return (
     <div
       className={styles.probeRow}
@@ -298,6 +322,13 @@ function ProbeRow({
             </span>
           ) : (
             <span className={styles.statVal}>—</span>
+          )}
+          {elsewhere !== null && (
+            <HintIcon
+              symbol="⤳"
+              hint={elsewhere}
+              testId={`probe-snapped-${testId}`}
+            />
           )}
           {onRemove && (
             <button
@@ -323,8 +354,8 @@ function ProbeRow({
           className={`${styles.formNote} ${styles.probeDetails}`}
           data-testid={`probe-vector-${testId}`}
         >
-          {text.probeAt(formatVector(reading.at))}
-          <br />U = {formatVector(reading.displacement)}
+          {text.probeAt(formatVectorMm(reading.at, intl))}
+          <br />U = {formatVectorMm(reading.displacement, intl)}
         </div>
       )}
     </div>
@@ -342,6 +373,7 @@ function MinMaxSection({ field }: { field: ResultType }) {
   const unit = resultUnit(field);
   const symbol = resultFieldSymbol(field);
   const text = useT(resultsMessages);
+  const intl = useIntlTag();
   return (
     <>
       <div className={styles.sectionHead}>
@@ -368,7 +400,7 @@ function MinMaxSection({ field }: { field: ResultType }) {
             testId={end}
             label={text[end]}
             name={`${text[end]} ${symbol}`}
-            formatValue={(v) => `${v.toExponential(3)} ${unit}`}
+            formatValue={(v) => `${formatExponential(v, 3, intl)} ${unit}`}
             reading={{ kind: "value", ...extremes[end] }}
           />
         ))}
@@ -390,6 +422,7 @@ function PercentileRows({
   unit: string;
 }) {
   const text = useT(resultsMessages);
+  const intl = useIntlTag();
   if (percentiles === null) return null;
   if (percentiles.kind === "unreadable")
     return (
@@ -412,7 +445,7 @@ function PercentileRows({
         data-testid={`percentile-value-${percent}`}
         data-value={String(value)}
       >
-        {value.toExponential(3)} {unit}
+        {formatExponential(value, 3, intl)} {unit}
       </span>
     </div>
   ));
@@ -497,6 +530,7 @@ function PeakLocationRow({
   const small = useMediaQuery(SMALL_SCREEN_QUERY);
   const text = useT(resultsMessages);
   const locale = useLocale();
+  const intl = useIntlTag();
   if (peak === null) return null;
   if (peak.kind === "unreadable")
     return (
@@ -527,7 +561,7 @@ function PeakLocationRow({
           data-testid="peak-location-at"
           data-at={peak.at.join(",")}
         >
-          {formatVector(peak.at)}
+          {formatVectorMm(peak.at, intl)}
         </span>
         <button
           className={styles.peakShow}
@@ -547,7 +581,7 @@ function PeakLocationRow({
                   : text.peakLoad(name),
               ),
             ),
-            p99 && `${p99.value.toExponential(3)} ${unit}`,
+            p99 && `${formatExponential(p99.value, 3, intl)} ${unit}`,
           )}
         </p>
       )}
@@ -562,6 +596,7 @@ function ProbeSection({ field }: { field: ResultType }) {
   const setProbing = useModelStore((s) => s.setProbing);
   const removeProbe = useModelStore((s) => s.removeProbe);
   const { placed } = useProbeReadings();
+  const intl = useIntlTag();
   const unit = resultUnit(field);
   const symbol = resultFieldSymbol(field);
   const text = useT(resultsMessages);
@@ -574,7 +609,7 @@ function ProbeSection({ field }: { field: ResultType }) {
           testId={String(probe.id)}
           label={probeLabel(probe)}
           name={`${probeLabel(probe)} · ${symbol}`}
-          formatValue={(v) => formatHandCheckValue(v, unit)}
+          formatValue={(v) => formatHandCheckValue(v, unit, intl)}
           reading={reading}
           onRemove={() => removeProbe(probe.id)}
         />
@@ -604,8 +639,9 @@ function ProbeAtPoint({ symbol }: { symbol: string }) {
   const [coords, setCoords] = useState(["", "", ""]);
   const [error, setError] = useState<string | null>(null);
   const text = useT(resultsMessages);
+  const intl = useIntlTag();
   const add = () => {
-    const point = coords.map((c) => (c.trim() === "" ? Number.NaN : Number(c)));
+    const point = coords.map((c) => parseDecimal(c, intl));
     if (!point.every(Number.isFinite)) {
       setError(text.enterXyz);
       return;

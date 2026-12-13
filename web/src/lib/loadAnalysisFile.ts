@@ -32,10 +32,11 @@ export async function loadAnalysisFile(file: File): Promise<void> {
     const cad = report.cad && {
       ...report.cad,
       faces: (
-        await sendToWorker<{ cadFaces: CadFaceProperties[] }>("parse_step", {
-          bytes: report.cad.bytes,
-          format: report.cad.format,
-        })
+        await sendToWorker<{ cadFaces: CadFaceProperties[] }>(
+          "parse_step",
+          { bytes: report.cad.bytes, format: report.cad.format },
+          "geometry",
+        )
       ).cadFaces,
     };
     loadAnalysis(report.analysis);

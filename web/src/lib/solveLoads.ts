@@ -3,7 +3,8 @@
 
 import type { Load, SurfaceLoad } from "../store/boundaryRebuild.js";
 import type { BeamEndFace } from "./solve/beams.js";
-import { tr } from "../i18n/useLocale.js";
+import { intlTag, tr } from "../i18n/useLocale.js";
+import { formatExact } from "../i18n/numbers.js";
 import { boundaryChecksMessages } from "../i18n/messages/boundaryChecks.js";
 import { shellEdgeDrillingMoments } from "../wasm/fem/kofem_wasm.js";
 
@@ -299,7 +300,7 @@ export function coupledLoads(
           tr(boundaryChecksMessages).momentOnSolidNode(
             l.nodeId,
             l.dof,
-            l.value,
+            formatExact(l.value, intlTag()),
           ),
         );
       continue;

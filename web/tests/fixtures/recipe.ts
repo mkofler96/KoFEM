@@ -1197,7 +1197,7 @@ async function addSupport(page: Page, support: Support): Promise<void> {
     if ((await box.isChecked()) !== wanted) await box.click();
     if (wanted)
       await page
-        .getByRole("spinbutton", { name: `${DOF_LABELS[dof]} value` })
+        .getByRole("textbox", { name: `${DOF_LABELS[dof]} value` })
         .fill(String(support.value));
   }
   await page.getByRole("button", { name: "Apply BC" }).click();

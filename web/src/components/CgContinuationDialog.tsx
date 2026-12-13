@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useCgContinuation, type CgPrompt } from "../workers/cgContinuation";
 import { useIntlTag, useT } from "../i18n/useLocale";
+import { formatExponential, formatFixed, parseDecimal } from "../i18n/numbers";
 import { dialogMessages } from "../i18n/messages/dialogs";
 import styles from "./CgContinuationDialog.module.css";
 
@@ -27,7 +28,7 @@ function ContinuationPrompt({ prompt }: { prompt: CgPrompt }) {
     if (!dialog.open) dialog.showModal();
   }, []);
   const { progress, respond } = prompt;
-  const iterations = Number(extra);
+  const iterations = parseDecimal(extra, intl);
   const valid =
     Number.isSafeInteger(iterations) &&
     iterations >= 1 &&
@@ -54,21 +55,19 @@ function ContinuationPrompt({ prompt }: { prompt: CgPrompt }) {
         <p className={styles.stats}>
           {text.iterationsSolving(
             progress.iterations.toLocaleString(intl),
-            (progress.elapsedSeconds / 60).toFixed(1),
+            formatFixed(progress.elapsedSeconds / 60, 1, intl),
           )}
           <br />
           {text.residual(
-            progress.relativeResidual.toExponential(2),
-            progress.target.toExponential(1),
+            formatExponential(progress.relativeResidual, 2, intl),
+            formatExponential(progress.target, 1, intl),
           )}
         </p>
         <label className={styles.input}>
           {text.extraIterations}
           <input
-            type="number"
-            min="1"
-            max="1000000"
-            step="1"
+            type="text"
+            inputMode="numeric"
             required
             value={extra}
             onChange={(event) => setExtra(event.target.value)}

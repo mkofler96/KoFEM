@@ -16,7 +16,8 @@ import {
 } from "../../lib/densityField";
 import { DensityThresholdControl } from "./DensityThresholdControl";
 import { NotConvergedNotice } from "./NotConvergedNotice";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatExponential, formatFixed } from "../../i18n/numbers";
 import { optimizeMessages } from "../../i18n/messages/optimize";
 import { FailureBanner } from "./FailureBanner";
 import styles from "./Panel.module.css";
@@ -146,6 +147,7 @@ function TopOptSummary({ density, levelSet, history }: DensityResult) {
   }
   const last = history[history.length - 1];
   const text = useT(optimizeMessages);
+  const intl = useIntlTag();
 
   return (
     <>
@@ -160,7 +162,9 @@ function TopOptSummary({ density, levelSet, history }: DensityResult) {
         <>
           <div className={styles.statRow}>
             <span className={styles.statKey}>{text.finalVolumeFraction}</span>
-            <span className={styles.statVal}>{last.volume.toFixed(3)}</span>
+            <span className={styles.statVal}>
+              {formatFixed(last.volume, 3, intl)}
+            </span>
           </div>
           <div className={styles.statRow}>
             <span className={styles.statKey}>{text.finalCompliance}</span>
@@ -171,7 +175,7 @@ function TopOptSummary({ density, levelSet, history }: DensityResult) {
               data-testid="topopt-final-compliance"
               data-value={last.compliance}
             >
-              {last.compliance.toExponential(3)}
+              {formatExponential(last.compliance, 3, intl)}
             </span>
           </div>
           {last.max_stress !== undefined && (
@@ -181,10 +185,10 @@ function TopOptSummary({ density, levelSet, history }: DensityResult) {
                 className={styles.statVal}
                 data-testid="topopt-final-max-stress"
               >
-                {last.max_stress.toExponential(3)}{" "}
+                {formatExponential(last.max_stress, 3, intl)}{" "}
                 {resultUnit("Von Mises stress")}
                 {Number.isFinite(stressLimit)
-                  ? text.stressLimit(stressLimit.toExponential(3))
+                  ? text.stressLimit(formatExponential(stressLimit, 3, intl))
                   : ""}
               </span>
             </div>
@@ -194,7 +198,7 @@ function TopOptSummary({ density, levelSet, history }: DensityResult) {
       <div className={styles.statRow}>
         <span className={styles.statKey}>{text.densityRange}</span>
         <span className={styles.statVal}>
-          {min.toFixed(3)} – {max.toFixed(3)}
+          {formatFixed(min, 3, intl)} – {formatFixed(max, 3, intl)}
         </span>
       </div>
 

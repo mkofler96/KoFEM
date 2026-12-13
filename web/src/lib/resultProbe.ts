@@ -57,6 +57,10 @@ export type ProbeReading =
       kind: "value";
       // The point read, on the current mesh's undeformed surface (mm).
       at: Vec3;
+      // Its distance from the point the probe was placed at (mm): a point
+      // typed off the surface is read at the nearest surface point
+      // (KOF-447), and the panel says so (KOF-622).
+      offset: number;
       // The displacement vector there (mm).
       displacement: Vec3;
       // The plotted field there, interpolated from the values the colour map
@@ -66,6 +70,26 @@ export type ProbeReading =
   | { kind: "unreadable"; reason: string };
 
 export const probeLabel = (probe: { id: number }) => `P${probe.id}`;
+
+// Significant digits the probe details show a coordinate to
+// (formatHandCheckValue).
+const SHOWN_DIGITS = 4;
+
+/**
+ * Whether a probe reads a point visibly away from where it was placed
+ * (KOF-622): a typed point off the surface is read at the nearest surface
+ * point (KOF-447). Within half the last shown digit of the largest coordinate
+ * the two are the same point on screen.
+ */
+export function readsElsewhere(reading: {
+  at: readonly number[];
+  offset: number;
+}): boolean {
+  const largest = Math.max(...reading.at.map(Math.abs));
+  if (largest === 0) return reading.offset > 0;
+  const lastDigit = 10 ** (Math.floor(Math.log10(largest)) - SHOWN_DIGITS + 1);
+  return reading.offset > lastDigit / 2;
+}
 
 // Barycentric weights of the point of triangle (a, b, c) nearest to p
 // (Ericson, Real-Time Collision Detection, 5.1.5).
@@ -359,6 +383,7 @@ export function readProbes(
       return {
         kind: "value",
         at,
+        offset: Math.sqrt(bestDist),
         displacement: blend(
           weights,
           displacement(i),

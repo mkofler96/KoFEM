@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { formatExact, parseDecimal } from "../../i18n/numbers";
 import { useEffect, useMemo, useState } from "react";
 import { useModelStore, referencePointOptions } from "../../store/modelStore";
 import type {
@@ -27,7 +28,7 @@ import {
   type SectionFocus,
 } from "./sectionFocus";
 import { fmt } from "../../lib/modelDisplay";
-import { tr, useLocale, useT } from "../../i18n/useLocale";
+import { intlTag, tr, useLocale, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
 
@@ -57,7 +58,8 @@ function parsePoint(
   coords: [string, string, string],
   onError: (msg: string) => void,
 ): [number, number, number] | null {
-  const parsed = coords.map((c) => parseFloat(c));
+  const intl = intlTag();
+  const parsed = coords.map((c) => parseDecimal(c, intl));
   if (parsed.some((c) => !isFinite(c))) {
     onError(tr(boundaryMessages).refPointInvalid);
     return null;
@@ -144,9 +146,9 @@ export function CouplingSection({
   if (centre && placedLabel === null && centreKey !== followedCentre) {
     setFollowedCentre(centreKey);
     setCoords([
-      String(centre.point[0]),
-      String(centre.point[1]),
-      String(centre.point[2]),
+      formatExact(centre.point[0], intlTag()),
+      formatExact(centre.point[1], intlTag()),
+      formatExact(centre.point[2], intlTag()),
     ]);
   }
 
@@ -168,7 +170,8 @@ export function CouplingSection({
       setCouplingDraft(null);
       return;
     }
-    const parsed = coords.map((coord) => parseFloat(coord));
+    const intl = intlTag();
+    const parsed = coords.map((coord) => parseDecimal(coord, intl));
     if (parsed.some((coord) => !isFinite(coord))) {
       // Half-typed coordinates are not a position — drop the preview rather than
       // park the marker at a number the user did not mean.
@@ -191,9 +194,9 @@ export function CouplingSection({
   function placeAt(option: ReferencePointOption) {
     setPlacedLabel(option.label);
     setCoords([
-      String(option.point[0]),
-      String(option.point[1]),
-      String(option.point[2]),
+      formatExact(option.point[0], intlTag()),
+      formatExact(option.point[1], intlTag()),
+      formatExact(option.point[2], intlTag()),
     ]);
   }
 

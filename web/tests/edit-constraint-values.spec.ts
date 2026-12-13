@@ -157,7 +157,7 @@ test("editing a BC group's DOFs and values rebuilds the constraints", async ({
   const direction = (name: string) =>
     form.getByRole("checkbox", { name, exact: true });
   const valueOf = (name: string) =>
-    form.getByRole("spinbutton", { name: `${name} value` });
+    form.getByRole("textbox", { name: `${name} value` });
   for (const name of ["Ux", "Uy", "Uz"]) {
     await expect(direction(name)).toBeChecked();
     await expect(valueOf(name)).toHaveValue("0");
@@ -212,13 +212,13 @@ test("a new support holds each direction at the value typed beside it", async ({
     ["Uy", "0.1"],
     ["Uz", "0.6"],
   ])
-    await page.getByRole("spinbutton", { name: `${name} value` }).fill(value);
+    await page.getByRole("textbox", { name: `${name} value` }).fill(value);
   // Laid out as the force's components are: one row per direction, its name
   // and unit on the left, the field in one column on the right.
   await expect(page.getByText("Ux (mm)", { exact: true })).toBeVisible();
   const boxes = await Promise.all(
     ["Ux", "Uy", "Uz"].map((name) =>
-      page.getByRole("spinbutton", { name: `${name} value` }).boundingBox(),
+      page.getByRole("textbox", { name: `${name} value` }).boundingBox(),
     ),
   );
   const [ux, uy, uz] = boxes.map((box) => {

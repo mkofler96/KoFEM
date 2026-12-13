@@ -156,6 +156,15 @@ import type { Locale } from "../i18n/locale";
 
 let Module: KofemModule | null = null;
 let activeTask: number | null = null;
+
+// The request the engine's output belongs to (KOF-622), so the page writes it
+// to that request's log. Output while the engine starts belongs to no request:
+// it carries the id of sharedWorker's "init", 0.
+const INIT_REQUEST = 0;
+function outputOwner(): number {
+  return activeTask === null ? INIT_REQUEST : activeTask;
+}
+
 let cgRequestId = 0;
 let cgReply: { requestId: number; resolve: (extra: number) => void } | null =
   null;
@@ -234,12 +243,12 @@ async function initEngine() {
       createModule({
         print: (text: string) => {
           if (!isOverlapPairLine(text))
-            self.postMessage({ id: 0, log: `[wasm] ${text}` });
+            self.postMessage({ id: outputOwner(), log: `[wasm] ${text}` });
           const step = netgenStep(text);
-          if (step !== null) postStage(0, step);
+          if (step !== null) postStage(outputOwner(), step);
         },
         printErr: (text: string) =>
-          self.postMessage({ id: 0, log: `[wasm:err] ${text}` }),
+          self.postMessage({ id: outputOwner(), log: `[wasm:err] ${text}` }),
         onProgress: (progress) => {
           if (progress.phase === "ready") engineReady = progress;
           else if (!failed) postEngineStatus(progress);

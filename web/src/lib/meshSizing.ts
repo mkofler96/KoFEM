@@ -134,9 +134,11 @@ export function sizeFromMeasure(
 }
 
 // Round to three significant digits so the suggestion reads as a mesh setting
-// ("2.95 mm") rather than a raw solve of the estimator ("2.9537841...").
+// ("2.95 mm") rather than a raw solve of the estimator ("2.9537841..."). The
+// suggestion goes into the store, so it is in the stored form every language
+// reads (storedText); the size fields show it in the language's format.
 export function formatElementSize(size: number): string {
-  return Number(size.toPrecision(3)).toString();
+  return String(Number(size.toPrecision(3)));
 }
 
 // The pair of sizes a fresh import starts from: max sized to the target count,

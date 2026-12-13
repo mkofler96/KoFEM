@@ -10,6 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   anchorAtPoint,
+  readsElsewhere,
   fieldExtremes,
   readProbes,
   undeformedPoint,
@@ -173,6 +174,18 @@ describe("readProbes", () => {
     const value = expectValue(reading);
     expectVec(value.at, [10, 5, 0.1]);
     expectVec(value.displacement, field([10, 5, 0.1]));
+  });
+
+  test("a reading says how far the point read is from the point placed (KOF-622)", () => {
+    const [off, on] = readProbes(
+      [onFace(1, [9, 5, 0.1], 2), onFace(2, [10, 5, 0.1], 2)],
+      coarse,
+      "Uy",
+      "top",
+      DEFAULT_AVERAGING,
+    );
+    expect(expectValue(off).offset).toBeCloseTo(1, 12);
+    expect(expectValue(on).offset).toBeCloseTo(0, 12);
   });
 
   test("after a re-mesh the probe reads the same point of its CAD face on the new triangles", () => {
@@ -358,5 +371,18 @@ describe("anchorAtPoint", () => {
     expect(() =>
       anchorAtPoint([0, 0, 0], { ...coarse, surfaceTriangles: [] }),
     ).toThrow(/no surface triangles/);
+  });
+});
+
+describe("readsElsewhere (KOF-622)", () => {
+  test("a point read 50 mm from where it was typed is elsewhere", () => {
+    expect(readsElsewhere({ at: [500.5, 0, 50], offset: 50 })).toBe(true);
+  });
+
+  test("a point read within the precision its coordinates show is not", () => {
+    // Four significant digits of 500.5: 0.1 mm.
+    expect(readsElsewhere({ at: [500.5, 0, 50], offset: 0.01 })).toBe(false);
+    expect(readsElsewhere({ at: [500.5, 0, 50], offset: 1e-12 })).toBe(false);
+    expect(readsElsewhere({ at: [0, 0, 0], offset: 0 })).toBe(false);
   });
 });

@@ -8,6 +8,9 @@
 // (1 = true scale, 0 = undeformed). appliedDeformFactor is the one place the
 // factor the renderer multiplies displacements by is decided.
 
+import { formatSignificant, parseDecimal } from "../i18n/numbers";
+import { intlTag } from "../i18n/useLocale";
+
 export type DeformScale = { mode: "auto" } | { mode: "manual"; factor: number };
 
 export const AUTO_DEFORM_SCALE: DeformScale = { mode: "auto" };
@@ -105,13 +108,14 @@ export function factorToSlider(factor: number, max: number): number {
 
 // ── Text ────────────────────────────────────────────────────────────────────
 
-// Up to 6 significant digits, thousands grouped by spaces: "1 240", "0.316".
+// Up to 6 significant digits, thousands grouped by spaces: "1 240", "0.316"
+// ("0,316" in German).
 export function formatDeformFactor(factor: number): string {
-  const shown = Number(factor.toPrecision(6));
-  if (Math.abs(shown) < 1000) return String(shown);
-  const [whole, frac] = String(shown).split(".");
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  return frac === undefined ? grouped : `${grouped}.${frac}`;
+  const shown = formatSignificant(factor, 6, intlTag());
+  const whole = /^-?\d+/.exec(shown);
+  if (whole === null || whole[0].replace("-", "").length < 4) return shown;
+  const grouped = whole[0].replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return grouped + shown.slice(whole[0].length);
 }
 
 // What is wrong with a typed factor, as the key of the message that says so
@@ -121,9 +125,8 @@ export type DeformFactorError = "enterNumber" | "enterFactor";
 export function parseDeformFactor(
   text: string,
 ): { factor: number } | { error: DeformFactorError } {
-  const factor = Number(text);
-  if (text.trim() === "" || Number.isNaN(factor))
-    return { error: "enterNumber" };
+  const factor = parseDecimal(text, intlTag());
+  if (Number.isNaN(factor)) return { error: "enterNumber" };
   if (!Number.isFinite(factor) || factor < 0) return { error: "enterFactor" };
   return { factor };
 }

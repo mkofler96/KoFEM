@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { formatExact } from "../../i18n/numbers";
 import { useState } from "react";
 import {
   useModelStore,
@@ -20,9 +21,10 @@ import { parseTieDistance, toFaceEntries } from "./bcFormUtils";
 import { PickedFaceList, TieExtentInputs } from "./BcLoadFormControls";
 import { TieValueForm } from "./GroupValueForms";
 import { requestDelete } from "../../store/confirmDelete";
-import { tr, useT } from "../../i18n/useLocale";
+import { intlTag, tr, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
+import { faceEntryName } from "../../lib/facePick";
 import styles from "./Panel.module.css";
 import {
   focusedId,
@@ -45,7 +47,7 @@ export function tieGroupMeta(group: TieGroup, nPaired: number): string {
   const extent =
     group.extent === "full"
       ? text.tieMetaFull
-      : text.tieMetaWithin(group.searchDistance);
+      : text.tieMetaWithin(formatExact(group.searchDistance, intlTag()));
   const split = isSelfSplitTie(group) ? ` · ${text.tieMetaSplit}` : "";
   const joined =
     group.method === "merge"
@@ -95,7 +97,9 @@ export function TieSection({
   );
   const [method, setMethod] = useState<TieMethod>(DEFAULT_TIE_METHOD);
   const [extent, setExtent] = useState<TieExtent>("full");
-  const [distance, setDistance] = useState(String(DEFAULT_TIE_DISTANCE));
+  const [distance, setDistance] = useState(
+    formatExact(DEFAULT_TIE_DISTANCE, intlTag()),
+  );
 
   const targetTieGroup =
     pickTargetGroupId !== null
@@ -311,10 +315,12 @@ export function TieSection({
                     +
                   </button>
                 </div>
-                {tieFaces(group, side).map((face) => (
+                {tieFaces(group, side).map((face, i) => (
                   <div key={face.id} className={styles.bcFaceRow}>
                     <span className={styles.bcFaceIndent}>└</span>
-                    <span className={styles.bcFaceName}>{face.label}</span>
+                    <span className={styles.bcFaceName}>
+                      {faceEntryName(face, i)}
+                    </span>
                     <button
                       className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
                       title={text.removeFace}

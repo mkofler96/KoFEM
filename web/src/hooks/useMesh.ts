@@ -212,6 +212,7 @@ export function useMesh() {
             return { body: body.id, basis: body.planeBasis.basis };
           }),
           sizes,
+          log: "mesh",
         });
         if (!runIsActive(run)) throw new WorkerResetError();
         setMeshOverlaps([]);
@@ -230,6 +231,7 @@ export function useMesh() {
         properties,
         interfaces,
         sizes,
+        log: "mesh",
       });
       if (!runIsActive(run)) throw new WorkerResetError();
       if (reply.kind === "overlaps") {

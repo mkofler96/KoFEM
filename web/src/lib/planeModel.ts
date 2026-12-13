@@ -17,7 +17,8 @@ import type { PlaneBasis, PlaneBasisMesh, PlaneFrame } from "./planeBasis";
 import type { PlaneEdge } from "./planeLoads";
 import type { PlaneIdealisation } from "./solve/planeRust";
 import { solidName } from "./regions";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
+import { formatList, formatSignificant, parseStored } from "../i18n/numbers";
 import { planeMessages } from "../i18n/messages/plane";
 
 export type PlaneDiscretization = "planeStrain" | "planeStress";
@@ -129,8 +130,8 @@ export function planeThicknessOf(
           ? text.missingDepth(name)
           : text.missingThickness(name),
     };
-  const thickness = Number(typed);
-  if (!Number.isFinite(thickness) || thickness <= 0)
+  const thickness = storedThickness(typed);
+  if (thickness === undefined)
     return { problem: text.thicknessInvalid(name, typed) };
   return { thickness };
 }
@@ -149,7 +150,7 @@ export function planeBodyMissing(properties: Property[]): string | null {
 
 const AXES = ["x", "y", "z"] as const;
 // Three significant digits, without trailing zeros: 0.707, 2.5, 0.
-const short = (value: number) => String(Number(value.toPrecision(3)));
+const short = (value: number) => formatSignificant(value, 3, intlTag());
 
 /** What the user calls a basis: "Face 7", "Plane z = 2.5 mm", or a plane by
  *  a point and its normal. */
@@ -160,9 +161,10 @@ export function planeBasisLabel(basis: PlaneBasis): string {
   const unit = basis.normal.map((c) => c / length);
   const axis = unit.findIndex((c) => Math.abs(Math.abs(c) - 1) < 1e-12);
   if (axis >= 0) return text.axisPlane(AXES[axis], short(basis.origin[axis]));
+  const intl = intlTag();
   return text.skewPlane(
-    basis.origin.map(short).join(", "),
-    unit.map(short).join(", "),
+    formatList(basis.origin.map(short), intl),
+    formatList(unit.map(short), intl),
   );
 }
 
@@ -222,8 +224,16 @@ export function triangleThickness(
   property: Pick<Property, "thickness" | "planeThickness"> | undefined,
 ): number | undefined {
   if (type === "CTRIA3") return property?.thickness;
-  const thickness = Number(property?.planeThickness);
-  return thickness > 0 ? thickness : undefined;
+  return property?.planeThickness === undefined
+    ? undefined
+    : storedThickness(property.planeThickness);
+}
+
+// A 2D body's thickness or depth as its field stored it (storedText), for the
+// solve and the statistics alike; undefined unless a positive number.
+function storedThickness(text: string): number | undefined {
+  const thickness = parseStored(text);
+  return Number.isFinite(thickness) && thickness > 0 ? thickness : undefined;
 }
 
 /** Why a 3D mesh cannot be solved now that bodies are 2D, naming them; null

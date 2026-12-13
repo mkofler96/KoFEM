@@ -9,7 +9,8 @@ import {
   type AveragingMethod,
 } from "../../lib/resultAveraging";
 import { NODAL_RESULTS_THEORY_HREF } from "../../lib/siteLinks";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatExact } from "../../i18n/numbers";
 import { resultsMessages } from "../../i18n/messages/results";
 import styles from "./Panel.module.css";
 
@@ -17,8 +18,12 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
   const averaging = useModelStore((s) => s.resultAveraging);
   const setAveraging = useModelStore((s) => s.setResultAveraging);
   const text = useT(resultsMessages);
+  const intl = useIntlTag();
+  // The threshold as typed, kept until the field loses focus, so a decimal
+  // separator typed last is not swallowed by the value it already reads as.
   const [draft, setDraft] = useState<string | null>(null);
-  const typed = draft ?? String(Math.round(averaging.threshold * 1000) / 10);
+  const typed =
+    draft ?? formatExact(Math.round(averaging.threshold * 1000) / 10, intl);
   const label: Record<AveragingMethod, string> = {
     element: text.averagingByElement,
     patch: text.averagingPatch,
@@ -52,10 +57,8 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
             <span className={styles.formLabel}>{text.averagingThreshold}</span>
             <input
               className={styles.formInput}
-              type="number"
-              min={0}
-              max={100}
-              step={5}
+              type="text"
+              inputMode="decimal"
               data-testid="averaging-threshold"
               aria-invalid={parsePercent(typed) === null}
               value={typed}
@@ -63,10 +66,8 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
                 const next = e.target.value;
                 setDraft(next);
                 const value = parsePercent(next);
-                if (value !== null) {
+                if (value !== null)
                   setAveraging({ ...averaging, threshold: value / 100 });
-                  setDraft(null);
-                }
               }}
               onBlur={() => setDraft(null)}
             />

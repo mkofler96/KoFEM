@@ -389,6 +389,7 @@ export function useRefinementStudy() {
             properties: get().properties,
             interfaces: get().interfaces,
             sizes,
+            log: "solve",
           });
           assertActive();
           if (reply.kind === "overlaps") {
@@ -417,7 +418,7 @@ export function useRefinementStudy() {
             vonMises: Float64Array;
             stress: ElementStress;
             rotations?: Float64Array;
-          }>("solve", solvePayload(model));
+          }>("solve", solvePayload(model), "solve");
         assertActive();
         assertUnchanged();
         get().setResult({ displacements, vonMises, stress, rotations });

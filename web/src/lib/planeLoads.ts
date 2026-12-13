@@ -22,7 +22,8 @@ import type {
 import { loadComponents, loadKind } from "../store/boundaryGroups";
 import type { PlaneFrame } from "./planeBasis";
 import type { PlaneLoad, PlaneSupport } from "./solve/planeRust";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
+import { formatSignificant } from "../i18n/numbers";
 import { planeMessages } from "../i18n/messages/plane";
 
 /** A boundary edge of the 2D section, between two nodes (store node ids),
@@ -56,7 +57,7 @@ const AXES = ["x", "y", "z"] as const;
 const RELATIVE_ZERO = 1e-9;
 
 // "1.5", "-0.25": up to six significant digits.
-const shortNumber = (value: number) => String(Number(value.toPrecision(6)));
+const shortNumber = (value: number) => formatSignificant(value, 6, intlTag());
 
 // Why an entry of a group has no edge to act on.
 type EdgeFailure =

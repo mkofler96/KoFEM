@@ -125,9 +125,9 @@ export function PressureInput({
       <span className={styles.formLabel}>{text.pressureMpa}</span>
       <input
         className={styles.formInput}
-        type="number"
+        type="text"
+        inputMode="decimal"
         value={value}
-        step="1"
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
@@ -154,10 +154,10 @@ export function LoadVectorInputs({
           </span>
           <input
             className={styles.formInput}
-            type="number"
+            type="text"
+            inputMode="decimal"
             data-testid={`load-component-${i}`}
             value={vec[i]}
-            step="100"
             onChange={(e) => onChange(i, e.target.value)}
           />
         </div>
@@ -249,9 +249,8 @@ export function TieExtentInputs({
           <input
             className={styles.formInput}
             data-testid="tie-distance"
-            type="number"
-            min={0}
-            step={0.1}
+            type="text"
+            inputMode="decimal"
             value={distance}
             onChange={(e) => onDistanceChange(e.target.value)}
           />
@@ -325,8 +324,8 @@ export function SupportDirections({
           {checkedDofs[i] && (
             <input
               className={styles.formInput}
-              type="number"
-              step="0.001"
+              type="text"
+              inputMode="decimal"
               value={values[i]}
               aria-label={text.dofValue(dofLabel)}
               onChange={(e) => onValueChange(i, e.target.value)}
@@ -416,8 +415,8 @@ export function ReferencePointInputs({
           <input
             className={styles.formInput}
             data-testid={`coupling-point-${axis.toLowerCase()}`}
-            type="number"
-            step="0.1"
+            type="text"
+            inputMode="decimal"
             value={coords[i]}
             onChange={(e) => onCoordChange(i, e.target.value)}
           />

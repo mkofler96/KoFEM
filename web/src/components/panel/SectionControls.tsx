@@ -9,7 +9,8 @@
 import { useModelStore } from "../../store/modelStore";
 import type { ResultSection, ResultType } from "../../store/modelStore";
 import { resultFieldSymbol, resultUnit } from "../../lib/resultField";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatExponential } from "../../i18n/numbers";
 import { resultsMessages } from "../../i18n/messages/results";
 import styles from "./Panel.module.css";
 
@@ -32,6 +33,7 @@ export function SectionControls({
   const symbol = resultFieldSymbol(field);
   const unit = resultUnit(field);
   const text = useT(resultsMessages);
+  const intl = useIntlTag();
 
   const update = (change: Partial<ResultSection>) =>
     setPlotSection(plotId, { ...section, ...change });
@@ -109,7 +111,7 @@ export function SectionControls({
                 data-testid={`section-${end}`}
                 data-value={range[end]}
               >
-                {range[end].toExponential(3)} {unit}
+                {formatExponential(range[end], 3, intl)} {unit}
               </span>
             </div>
           ))

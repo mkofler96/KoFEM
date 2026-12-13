@@ -1056,7 +1056,18 @@ describe("Hand check: formatting", () => {
     [0, "mm", "0.000 mm"],
   ]) {
     test(`${value} ${unit || "(dimensionless)"} shows as ${expected}`, () => {
-      expect(formatHandCheckValue(value, unit)).toBe(expected);
+      expect(formatHandCheckValue(value, unit, "en-US")).toBe(expected);
+    });
+  }
+
+  // One number format per language (KOF-622).
+  for (const [value, unit, expected] of [
+    [-1.90476, "mm", "−1,905 mm"],
+    [0.000123456, "rad", "1,235×10⁻⁴ rad"],
+    [12345.6, "MPa", "12346 MPa"],
+  ]) {
+    test(`in German, ${value} ${unit} shows as ${expected}`, () => {
+      expect(formatHandCheckValue(value, unit, "de-DE")).toBe(expected);
     });
   }
 });

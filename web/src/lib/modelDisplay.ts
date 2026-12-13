@@ -1,15 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
+import { formatExponential, formatPrecision } from "../i18n/numbers";
 import { modelSummaryMessages } from "../i18n/messages/viewport";
 import { solveMessages } from "../i18n/messages/solve";
 
 // eslint-disable-next-line kofem/no-silent-fallback -- display precision of a formatter, not model data
 export function fmt(v: number, digits = 3) {
+  const intl = intlTag();
   if (Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-2 && v !== 0))
-    return v.toExponential(digits);
-  return v.toPrecision(digits + 1);
+    return formatExponential(v, digits, intl);
+  return formatPrecision(v, digits + 1, intl);
 }
 
 // What is loaded, as the pre-flight checks and the status bar show it. Forces

@@ -6,6 +6,7 @@
 // grades the volume out to the body size. Face ids are the engine's 1-based
 // CAD face indices, the ids the tessellation and the mesh report.
 
+import { parseStored } from "../i18n/numbers";
 import type { FaceSize } from "../store/geometrySlice";
 import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
@@ -86,9 +87,8 @@ export function parseFaceSizes(
 
 /** A face size as typed, or null for text that is not one. */
 export function parseFaceSize(typed: string): number | null {
-  const text = typed.trim();
-  const size = Number(text);
-  return text === "" || !Number.isFinite(size) || size <= 0 ? null : size;
+  const size = parseStored(typed);
+  return !Number.isFinite(size) || size <= 0 ? null : size;
 }
 
 // Text that is not a number never matches: meshing rejects it with its own

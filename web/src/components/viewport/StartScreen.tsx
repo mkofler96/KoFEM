@@ -17,9 +17,11 @@ import { categorizeError, track } from "../../lib/analytics";
 import { SAMPLE, startSampleGuide } from "../../lib/sampleGuide";
 import {
   TUTORIAL_FIGURE,
+  exampleName,
   exampleTileUrl,
   fetchStartPanel,
   tileUrlOf,
+  translatedExampleName,
   type StartPanelExample,
   type StartPanelSection,
   type StartPanelSectionId,
@@ -73,6 +75,7 @@ export function StartScreen() {
   // Opening a model is a geometry run, which waits for any other.
   const busy = useModelStore((s) => s.activeRun !== null);
   const loadingExample = useExampleLoad((s) => s.loading);
+  const exampleError = useExampleLoad((s) => s.failed);
   const { isImporting, importCadFile } = useGeometry();
   const [panel, setPanel] = useState<Panel>({ state: "loading" });
   const opening = useModelStore((s) => s.startOpening);
@@ -144,6 +147,11 @@ export function StartScreen() {
     );
   }
 
+  function loadingName(id: string): string {
+    const name = translatedExampleName(id);
+    return name === null ? text.openingAnExample : text.openingExample(name);
+  }
+
   function tile(
     key: string,
     title: string,
@@ -178,6 +186,21 @@ export function StartScreen() {
 
   return (
     <div className={styles.screen} data-testid="start-screen">
+      {loadingExample !== null && (
+        <p
+          className={styles.loading}
+          role="status"
+          data-testid="example-loading"
+        >
+          <span className={styles.spinner} aria-hidden="true" />
+          {loadingName(loadingExample)}
+        </p>
+      )}
+      {exampleError !== null && (
+        <p className={styles.error} role="alert" data-testid="example-error">
+          {exampleError}
+        </p>
+      )}
       {error !== null && (
         <p className={styles.error} role="alert">
           {error}
@@ -212,7 +235,7 @@ export function StartScreen() {
                   tile={(ex) =>
                     tile(
                       ex.id,
-                      ex.name,
+                      exampleName(ex),
                       thumbnail(exampleTileUrl(ex.id)),
                       () => void openExample(ex.id),
                     )

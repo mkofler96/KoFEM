@@ -318,6 +318,20 @@
   line-height: 1.4;
 }
 
+/* The symbol a setting's hint is read from on hover (HintIcon). */
+.hintIcon {
+  margin-left: 4px;
+  color: var(--muted);
+  font-style: normal;
+  cursor: help;
+}
+
+.hintIcon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 50%;
+}
+
 /* Inline validation message under a form field, aligned with the input (past
    the 80px label + 8px gap). Used by the Optimize panel's setting fields. */
 .fieldError {
@@ -401,6 +415,11 @@
   color: var(--muted);
   width: 80px;
   flex-shrink: 0;
+  /* A long compound ("Mittelungsschwelle") breaks inside the column instead
+     of running out of it (KOF-622): hyphenated in the page's language where
+     the browser can, else at any letter. */
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 
 .formInput {

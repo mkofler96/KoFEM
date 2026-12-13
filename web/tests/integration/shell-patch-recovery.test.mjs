@@ -93,7 +93,7 @@ describe("plotted stress of triangles at their nodes", () => {
 
   test("a 2D model's plane triangles recover it too", () => {
     const values = plotted("CPLANE3", [
-      { id: 1, name: "P1", materialId: 1, planeThickness: 2 },
+      { id: 1, name: "P1", materialId: 1, planeThickness: "2" },
     ]);
     nodes.forEach((node, index) =>
       expect(values[index]).toBeCloseTo(linear(node), 9),

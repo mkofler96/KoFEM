@@ -104,11 +104,11 @@ export const optimizeMessages = defineMessages({
   },
   volumeFractionHint: {
     en: "Target fraction of material to keep, 0–1 (e.g. 0.5)",
-    de: "Anteil des Materials, der erhalten bleiben soll, 0–1 (z. B. 0.5)",
-    fr: "Fraction de matière à conserver, 0–1 (p. ex. 0.5)",
-    it: "Frazione di materiale da conservare, 0–1 (ad es. 0.5)",
-    es: "Fracción de material que se conserva, 0–1 (p. ej. 0.5)",
-    pt: "Fração de material a manter, 0–1 (p. ex. 0.5)",
+    de: "Anteil des Materials, der erhalten bleiben soll, 0–1 (z. B. 0,5)",
+    fr: "Fraction de matière à conserver, 0–1 (p. ex. 0,5)",
+    it: "Frazione di materiale da conservare, 0–1 (ad es. 0,5)",
+    es: "Fracción de material que se conserva, 0–1 (p. ej. 0,5)",
+    pt: "Fração de material a manter, 0–1 (p. ex. 0,5)",
   },
   complianceLimit: {
     en: "Compliance ≤",
@@ -238,11 +238,11 @@ export const optimizeMessages = defineMessages({
   },
   moveLimitHint: {
     en: "MMA step cap per iteration, (0, 1] (default 0.2)",
-    de: "MMA-Schrittbegrenzung je Iteration, (0, 1] (Standard 0.2)",
-    fr: "Limite de pas MMA par itération, (0, 1] (défaut 0.2)",
-    it: "Limite di passo MMA per iterazione, (0, 1] (predefinito 0.2)",
-    es: "Límite de paso MMA por iteración, (0, 1] (por defecto 0.2)",
-    pt: "Limite de passo MMA por iteração, (0, 1] (padrão 0.2)",
+    de: "MMA-Schrittbegrenzung je Iteration, (0, 1] (Standard 0,2)",
+    fr: "Limite de pas MMA par itération, (0, 1] (défaut 0,2)",
+    it: "Limite di passo MMA per iterazione, (0, 1] (predefinito 0,2)",
+    es: "Límite de paso MMA por iteración, (0, 1] (por defecto 0,2)",
+    pt: "Limite de passo MMA por iteração, (0, 1] (padrão 0,2)",
   },
   maxIterations: {
     en: "Max iters",
@@ -461,64 +461,6 @@ export const optimizeMessages = defineMessages({
     it: "Impossibile ripetere l'ottimizzazione: risolvi prima i controlli preliminari non superati nel pannello Ottimizza.",
     es: "No se pudo repetir la optimización: resuelve primero las comprobaciones previas fallidas en el panel Optimizar.",
     pt: "Não foi possível executar a otimização novamente: resolva primeiro as verificações prévias reprovadas no painel Otimizar.",
-  },
-  stressSummary: {
-    en: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-    de: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-    fr: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-    it: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-    es: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-    pt: (limit: string, unit: string) => ` · σ_vm ≤ ${limit} ${unit}`,
-  },
-  complianceSummary: {
-    en: (limit: string) => ` · compliance ≤ ${limit}`,
-    de: (limit: string) => ` · Nachgiebigkeit ≤ ${limit}`,
-    fr: (limit: string) => ` · souplesse ≤ ${limit}`,
-    it: (limit: string) => ` · cedevolezza ≤ ${limit}`,
-    es: (limit: string) => ` · flexibilidad ≤ ${limit}`,
-    pt: (limit: string) => ` · flexibilidade ≤ ${limit}`,
-  },
-  levelSetSummary: {
-    en: (volfrac: string, length: string) =>
-      `Level set · minimize compliance · volfrac ${volfrac} · ℓ=${length}`,
-    de: (volfrac: string, length: string) =>
-      `Level-Set · Nachgiebigkeit minimieren · Volumenanteil ${volfrac} · ℓ=${length}`,
-    fr: (volfrac: string, length: string) =>
-      `Level set · minimiser la souplesse · fraction vol. ${volfrac} · ℓ=${length}`,
-    it: (volfrac: string, length: string) =>
-      `Level set · minimizza la cedevolezza · frazione vol. ${volfrac} · ℓ=${length}`,
-    es: (volfrac: string, length: string) =>
-      `Level set · minimizar flexibilidad · fracción vol. ${volfrac} · ℓ=${length}`,
-    pt: (volfrac: string, length: string) =>
-      `Level set · minimizar flexibilidade · fração vol. ${volfrac} · ℓ=${length}`,
-  },
-  minComplianceSummary: {
-    en: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Minimize compliance · volfrac ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-    de: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Nachgiebigkeit minimieren · Volumenanteil ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-    fr: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Minimiser la souplesse · fraction vol. ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-    it: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Minimizza la cedevolezza · frazione vol. ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-    es: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Minimizar flexibilidad · fracción vol. ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-    pt: (volfrac: string, stress: string, penalty: string, radius: string) =>
-      `Minimizar flexibilidade · fração vol. ${volfrac}${stress} · p=${penalty} · r_min=${radius}`,
-  },
-  minVolumeSummary: {
-    en: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Minimize volume${compliance}${stress} · p=${penalty} · r_min=${radius}`,
-    de: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Volumen minimieren${compliance}${stress} · p=${penalty} · r_min=${radius}`,
-    fr: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Minimiser le volume${compliance}${stress} · p=${penalty} · r_min=${radius}`,
-    it: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Minimizza il volume${compliance}${stress} · p=${penalty} · r_min=${radius}`,
-    es: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Minimizar volumen${compliance}${stress} · p=${penalty} · r_min=${radius}`,
-    pt: (compliance: string, stress: string, penalty: string, radius: string) =>
-      `Minimizar volume${compliance}${stress} · p=${penalty} · r_min=${radius}`,
   },
   solidElements: {
     en: (count: number) => `${count} solid element${count === 1 ? "" : "s"}`,

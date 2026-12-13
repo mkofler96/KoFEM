@@ -10,7 +10,8 @@ import { useModelStore } from "../../store/modelStore";
 import { topOptChartVisible } from "../../store/topOptSlice";
 import { DENSITY_GRADIENT } from "../../lib/legend";
 import { useDisplayedDensity } from "./useDisplayedDensity";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatFixed } from "../../i18n/numbers";
 import { viewportMessages } from "../../i18n/messages/viewport";
 
 const BAR_HEIGHT = 160;
@@ -21,6 +22,7 @@ export function DensityColorBar() {
   // The convergence chart covers the 3D view; its legend goes with it.
   const chart = useModelStore(topOptChartVisible);
   const text = useT(viewportMessages);
+  const intl = useIntlTag();
 
   if (density === null || chart) return null;
 
@@ -84,13 +86,13 @@ export function DensityColorBar() {
         >
           {ticks.map((v) => (
             <span key={v} style={{ whiteSpace: "nowrap", lineHeight: 1 }}>
-              {v.toFixed(2)}
+              {formatFixed(v, 2, intl)}
             </span>
           ))}
         </div>
       </div>
       <div style={{ marginTop: 6, color: "#b91c1c", whiteSpace: "nowrap" }}>
-        {text.cutoff(threshold.toFixed(2))}
+        {text.cutoff(formatFixed(threshold, 2, intl))}
       </div>
     </div>
   );

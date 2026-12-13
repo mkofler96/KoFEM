@@ -16,7 +16,8 @@ import {
   isLoadIncrementCount,
   MAX_LOAD_INCREMENTS,
 } from "../../lib/solve/largeDeformation";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { parseDecimal } from "../../i18n/numbers";
 import { solveMessages } from "../../i18n/messages/solve";
 import { studiesMessages } from "../../i18n/messages/studies";
 import { studyName } from "../../store/studySlice";
@@ -54,7 +55,10 @@ export function SolvePanel({
   // The increment count as typed: the store takes it once it is valid.
   const [incrementsDraft, setIncrementsDraft] = useState<string | null>(null);
   const incrementsText = incrementsDraft ?? String(loadIncrements);
-  const incrementsValid = isLoadIncrementCount(Number(incrementsText));
+  const intl = useIntlTag();
+  const incrementsValid = isLoadIncrementCount(
+    parseDecimal(incrementsText, intl),
+  );
   const gate = useRunGate("solve");
   // A study solves each level with the settings as they are then.
   const settingsLocked = useModelStore(
@@ -133,18 +137,16 @@ export function SolvePanel({
               <span className={styles.formLabel}>{text.loadIncrements}</span>
               <input
                 className={styles.formInput}
-                type="number"
+                type="text"
+                inputMode="numeric"
                 data-testid="load-increments"
-                min={1}
-                max={MAX_LOAD_INCREMENTS}
-                step={1}
                 value={incrementsText}
                 disabled={settingsLocked}
                 aria-invalid={!incrementsValid}
                 onChange={(e) => {
                   const typed = e.target.value;
                   setIncrementsDraft(typed);
-                  const count = Number(typed);
+                  const count = parseDecimal(typed, intl);
                   if (isLoadIncrementCount(count)) setLoadIncrements(count);
                 }}
                 onBlur={() => setIncrementsDraft(null)}

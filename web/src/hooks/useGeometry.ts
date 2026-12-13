@@ -93,7 +93,7 @@ export function useGeometry() {
           faceIds: number[];
           bodyCount: number;
           cadFaces: CadFaceProperties[];
-        }>("parse_step", { bytes, format });
+        }>("parse_step", { bytes, format }, "geometry");
       if (!runIsActive(run)) throw new WorkerResetError();
       if (points.length === 0) {
         failed("empty_geometry", tr(geometryMessages).noGeometryFound);

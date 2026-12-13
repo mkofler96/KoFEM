@@ -4,20 +4,12 @@
 import { useEffect } from "react";
 import { useModelStore } from "../store/modelStore";
 import { selectRunning } from "../store/runSlice";
-import type {
-  TopOptNumericField,
-  TopOptSettingsState,
-} from "../store/modelStore";
-import type {
-  TopOptHistoryEntry,
-  TopOptSettings,
-} from "../lib/solve/contracts.js";
+import type { TopOptHistoryEntry } from "../lib/solve/contracts.js";
 import {
   loadsSummary,
   materialCheckLabel,
   meshCheckLabel,
 } from "../lib/modelDisplay";
-import { resultUnit } from "../lib/resultField";
 import { sendToWorker, setProgressCallback } from "../workers/sharedWorker";
 import { cancelRun } from "../workers/cancelRun";
 import { WorkerResetError } from "../lib/workerError";
@@ -49,137 +41,10 @@ import { tr, useT } from "../i18n/useLocale";
 import { optimizeMessages } from "../i18n/messages/optimize";
 import { planeMessages } from "../i18n/messages/plane";
 import { usePlaneSolveInput } from "./usePlaneSolveInput";
+import { parseTopOptSettings } from "../lib/topOptSettings";
 import { solveMessages } from "../i18n/messages/solve";
 
-export type FieldErrors = Partial<Record<TopOptNumericField, string>>;
-
-// Parse and validate the raw setting strings into the TopOptSettings block.
-// Only the fields relevant to the chosen objective are checked — the constraint
-// field switches with the objective — and the ranges match the optimizer's own
-// checks (crates/kofem-fem/src/topology) so a run never reaches it only to be
-// rejected there. Returns the settings when every relevant field is valid, plus
-// a per-field error map for inline messages. House rule (no silent fallbacks):
-// an unparseable or out-of-range field is an explicit error and blocks the run,
-// never a quietly substituted default.
-function parseSettings(state: TopOptSettingsState): {
-  settings: TopOptSettings | null;
-  errors: FieldErrors;
-} {
-  const errors: FieldErrors = {};
-  const text = tr(optimizeMessages);
-
-  // Validate one numeric field: parse it, apply the predicate, and record a
-  // clear message on failure. Returns the parsed value regardless so callers
-  // can build the settings object once `errors` is known to be empty.
-  const num = (
-    field: TopOptNumericField,
-    raw: string,
-    ok: (value: number) => boolean,
-    requirement: string,
-  ): number => {
-    const parsed = Number(raw.trim());
-    if (raw.trim() === "" || !Number.isFinite(parsed) || !ok(parsed))
-      errors[field] = text.requirementGot(requirement, raw);
-    return parsed;
-  };
-
-  // The level set has no SIMP penalty and no MMA move limit; those fields are
-  // hidden in its panel, so they are neither validated nor sent.
-  const simp = state.method === "simp";
-  // The max-stress constraint is SIMP-only too (KOF-236): hidden in the
-  // level-set panel, so neither validated nor sent there.
-  const stressOn = simp && state.stressConstraint;
-  const penalty = simp
-    ? num(
-        "penalty",
-        state.penalty,
-        (value) => value >= 1,
-        text.penaltyRequirement,
-      )
-    : undefined;
-  const filterRadius = num(
-    "filterRadius",
-    state.filterRadius,
-    (value) => value > 0,
-    simp ? text.filterRequirement : text.lengthRequirement,
-  );
-  const moveLimit = simp
-    ? num(
-        "moveLimit",
-        state.moveLimit,
-        (value) => value > 0 && value <= 1,
-        text.moveLimitRequirement,
-      )
-    : undefined;
-  const maxIterations = num(
-    "maxIterations",
-    state.maxIterations,
-    (value) => Number.isInteger(value) && value > 0,
-    text.maxIterationsRequirement,
-  );
-  const tolerance = num(
-    "tolerance",
-    state.tolerance,
-    (value) => value > 0,
-    text.toleranceRequirement,
-  );
-
-  const constraints: TopOptSettings["constraints"] = {};
-  if (state.objective === "min_compliance") {
-    const volfrac = num(
-      "volumeFraction",
-      state.volumeFraction,
-      (value) => value > 0 && value < 1,
-      text.volumeFractionRequirement,
-    );
-    constraints.volumeFraction = volfrac;
-  } else if (stressOn && state.complianceLimit.trim() === "") {
-    // A stress-bounded min_volume run needs no compliance limit (KOF-236): a
-    // blank field means "none", which the optimizer accepts with maxStress
-    // present.
-  } else {
-    const limit = num(
-      "complianceLimit",
-      state.complianceLimit,
-      (value) => value > 0,
-      stressOn ? text.complianceOrBlankRequirement : text.complianceRequirement,
-    );
-    constraints.complianceLimit = limit;
-  }
-
-  let stress: TopOptSettings["stress"];
-  if (stressOn) {
-    constraints.maxStress = num(
-      "maxStress",
-      state.maxStress,
-      (value) => value > 0,
-      text.maxStressRequirement,
-    );
-    const aggregationP = num(
-      "stressP",
-      state.stressP,
-      (value) => value >= 1,
-      text.aggregationRequirement,
-    );
-    stress = { aggregation: state.stressAggregation, p: aggregationP };
-  }
-
-  if (Object.keys(errors).length > 0) return { settings: null, errors };
-  return {
-    settings: {
-      method: state.method,
-      objective: state.objective,
-      constraints,
-      ...(stress ? { stress } : {}),
-      penalty,
-      filterRadius,
-      moveLimit,
-      maxIterations,
-      tolerance,
-    },
-    errors,
-  };
-}
+export type { FieldErrors } from "../lib/topOptSettings";
 
 // Topology optimization: the run hook mirroring useSolver (KOF-232). Owns the
 // pre-flight readiness checks, the setting validation, the worker's
@@ -282,7 +147,7 @@ export function useTopOpt() {
   const stressOn2D =
     topOpt.method === "simp" && topOpt.stressConstraint && is2D;
 
-  const { settings, errors } = parseSettings(topOpt);
+  const { settings, errors } = parseTopOptSettings(topOpt);
   const settingsOk = settings !== null;
   // The level-set optimizer (crates/kofem-fem/src/topology/level_set.rs) runs
   // on solid meshes and minimizes compliance only; SIMP covers the rest.
@@ -360,23 +225,27 @@ export function useTopOpt() {
       history: TopOptHistoryEntry[];
       converged: boolean;
       iterations: number;
-    }>("optimize_topology", {
-      nodes,
-      elements,
-      materials,
-      properties,
-      constraints,
-      loads,
-      surfaceLoads,
-      temperature,
-      tieGroups,
-      couplings: couplingGroups,
-      contacts: contactGroups,
-      generalContact,
-      largeDeformation: largeDeformationRun,
-      ...(plane.input === null ? {} : { plane: plane.input }),
-      settings: { ...settings, passive },
-    })
+    }>(
+      "optimize_topology",
+      {
+        nodes,
+        elements,
+        materials,
+        properties,
+        constraints,
+        loads,
+        surfaceLoads,
+        temperature,
+        tieGroups,
+        couplings: couplingGroups,
+        contacts: contactGroups,
+        generalContact,
+        largeDeformation: largeDeformationRun,
+        ...(plane.input === null ? {} : { plane: plane.input }),
+        settings: { ...settings, passive },
+      },
+      "optimize",
+    )
       .then(({ density, levelSet, history, converged, iterations }) => {
         if (!runIsActive(run)) throw new WorkerResetError();
         setDensityResult({
@@ -440,29 +309,6 @@ export function useTopOpt() {
     else setError(plainNotice(tr(optimizeMessages).rerunBlocked));
   });
 
-  const stressSummary = topOpt.stressConstraint
-    ? text.stressSummary(topOpt.maxStress, resultUnit("Von Mises stress"))
-    : "";
-  const complianceSummary =
-    topOpt.complianceLimit.trim() === ""
-      ? ""
-      : text.complianceSummary(topOpt.complianceLimit);
-  const settingsSummary = levelSet
-    ? text.levelSetSummary(topOpt.volumeFraction, topOpt.filterRadius)
-    : topOpt.objective === "min_compliance"
-      ? text.minComplianceSummary(
-          topOpt.volumeFraction,
-          stressSummary,
-          topOpt.penalty,
-          topOpt.filterRadius,
-        )
-      : text.minVolumeSummary(
-          complianceSummary,
-          stressSummary,
-          topOpt.penalty,
-          topOpt.filterRadius,
-        );
-
   // What the optimizer treats as design variables (KOF-237): every solid tet and
   // shell facet carries a density; the RBE3/coupling DOFs of a coupled model do
   // not. The panel shows this so the design domain is never a surprise.
@@ -478,7 +324,9 @@ export function useTopOpt() {
         ? text.shellFacets(nShell)
         : `${text.solidElements(nSolid)} + ${text.shellFacets(nShell)}${couplingNote}`;
 
-  const checks: [boolean, string][] = [
+  // What the static case checks: the Optimize panel folds it into the static
+  // case's row while it passes (lib/preflight).
+  const caseChecks: [boolean, string][] = [
     [meshOk, meshCheckLabel(nodes.length, elements.length, meshStale)],
     [
       matOk,
@@ -500,17 +348,13 @@ export function useTopOpt() {
       loadOk,
       loadOk ? loadsSummary(loads.length, surfaceLoads.length) : text.noLoads,
     ],
-    [
-      settingsOk,
-      settingsOk
-        ? settingsSummary
-        : text.fixSettings(Object.values(errors).join("; ")),
-    ],
   ];
 
-  // Blocker rows shown only when the condition applies, so the common case keeps
-  // the familiar five-row checklist rather than always carrying two green rows
-  // for constraints most models never hit.
+  // The optimization's own rows, each only when it blocks the run: the
+  // settings show their values in their fields.
+  const checks: [boolean, string][] = settingsOk
+    ? []
+    : [[false, text.fixSettings(Object.values(errors).join("; "))]];
   if (tieRefusal !== null) checks.push([false, tieRefusal]);
   if (contactRefusal !== null) checks.push([false, contactRefusal]);
   if (largeDeformationRefusal !== null)
@@ -533,6 +377,7 @@ export function useTopOpt() {
     setError,
     isOptimizing,
     allOk,
+    caseChecks,
     checks,
     errors,
     logs,
