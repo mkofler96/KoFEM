@@ -242,15 +242,13 @@ export function buildAnalysisSetup(build, title) {
       : build.handCheck
         ? { handCheck: build.handCheck }
         : {}),
-    // Last, where serializeAnalysis writes it, so an opened example saves
-    // unchanged.
+    // Last, as serializeAnalysis writes it.
     meshSizes: buildMeshSizes(build.meshSettings),
   };
 }
 
-// The sizes the mesh was made with, as the app records them after meshing
-// (parseMeshSizes in web/src/lib/volumeMesh.ts), so the opened example's Mesh
-// panel shows them and a re-mesh unchanged gives the same mesh (KOF-621).
+// The sizes the mesh was made with, in the shape parseMeshSizes
+// (web/src/lib/volumeMesh.ts) returns.
 function buildMeshSizes({
   maxElementSize,
   minElementSize,

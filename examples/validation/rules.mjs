@@ -21,9 +21,7 @@
 //              face for a cut plane, which the app stores as no face ids;
 //   no hexes   its analysis file holds no hexahedra (Netgen meshes tetrahedra);
 //   mesh sizes its analysis file records the sizes its mesh was made with
-//              (meshSizes): the recipe's max and min element size and its
-//              face sizes, so the opened Mesh panel shows them and a re-mesh
-//              unchanged gives the same mesh (KOF-621);
+//              (meshSizes), as the app does after meshing;
 //   CAD faces  every support, load and tie face entry is a whole CAD face
 //              (cadFaceId), so it survives a re-mesh as in the app;
 //   handCheck  its analysis file carries a hand check in the probe shape the
@@ -54,6 +52,7 @@ import {
 import cases from "./cases/index.mjs";
 import { readAnalysisSetup } from "./lib/app-model.mjs";
 import { modelStepPath, sameModelStep } from "./lib/model-step.mjs";
+import { minSizeOf } from "./lib/recipe.mjs";
 
 const VTK_HEXAHEDRON = 12;
 const VTK_QUADRATIC_HEXAHEDRON = 25;
@@ -227,18 +226,15 @@ function violations(id) {
   return out;
 }
 
-// The sizes the example's mesh was made with, as the app records them after
-// meshing (MeshSizes in web/src/store/geometrySlice.ts): the recipe's max and
-// min (lib/recipe.mjs: absent, max / 10) and each face size on its faces.
 function meshSizeViolations(id, recipe, setup) {
   const sizes = setup.meshSizes;
   if (!sizes) return [`${id}.vtu does not record its mesh sizes (meshSizes)`];
   const out = [];
-  const { maxElementSize, minElementSize } = recipe.mesh;
-  const min = minElementSize ?? maxElementSize / 10;
-  if (sizes.max !== maxElementSize)
+  const max = recipe.mesh.maxElementSize;
+  const min = minSizeOf(recipe);
+  if (sizes.max !== max)
     out.push(
-      `${id}.vtu: meshSizes.max is ${sizes.max} mm, the recipe meshes at ${maxElementSize} mm`,
+      `${id}.vtu: meshSizes.max is ${sizes.max} mm, the recipe meshes at ${max} mm`,
     );
   if (sizes.min !== min)
     out.push(
@@ -251,10 +247,15 @@ function meshSizeViolations(id, recipe, setup) {
     out.push(
       `${id}.vtu: meshSizes.faces ${JSON.stringify(sizes.faces)} are not its face sizes ${JSON.stringify(faces)}`,
     );
-  const regions = Object.keys(sizes.regions ?? {}).length;
-  if ((recipe.mesh.regionSizes ?? []).length > 0 ? regions === 0 : regions > 0)
+  // A region's own size is the one on its body (properties), which the
+  // Mesh panel shows and meshes with.
+  const regions = {};
+  for (const p of setup.properties)
+    if (p.maxElementSize !== undefined)
+      regions[p.id] = Number(p.maxElementSize);
+  if (JSON.stringify(sizes.regions) !== JSON.stringify(regions))
     out.push(
-      `${id}.vtu: meshSizes.regions ${JSON.stringify(sizes.regions)} do not match the recipe's region sizes`,
+      `${id}.vtu: meshSizes.regions ${JSON.stringify(sizes.regions)} are not its region sizes ${JSON.stringify(regions)}`,
     );
   return out;
 }

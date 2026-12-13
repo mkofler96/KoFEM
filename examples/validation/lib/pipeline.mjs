@@ -58,6 +58,7 @@ import {
   hasBeamBodies,
   hasShellBodies,
   isPlaneRecipe,
+  minSizeOf,
   modelSize,
   readoutQuantity,
   resolveFaceAt,
@@ -1470,13 +1471,6 @@ function distinct(faces, where) {
     seen.add(f);
   }
   return faces;
-}
-
-// The minimum element size: the recipe's, or max / 10 — the worker's default,
-// which the GUI test types into the Mesh panel's min field.
-function minSizeOf(recipe) {
-  const { maxElementSize, minElementSize } = recipe.mesh;
-  return minElementSize === undefined ? maxElementSize / 10 : minElementSize;
 }
 
 // ── The probe ─────────────────────────────────────────────────────────────────
