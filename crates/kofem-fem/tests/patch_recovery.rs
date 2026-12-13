@@ -277,6 +277,54 @@ fn solids<'a>(
     }
 }
 
+/// A body of one tetrahedron, or a sheet of one facet, has no elements around
+/// it to fit: it keeps its own linear field, as a fit to that field would.
+#[test]
+fn a_lone_element_keeps_its_own_linear_field() {
+    let points = [0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.5, 1.5, 0.0, 0.3, 0.4, 1.0];
+    let own: Vec<f64> = (0..4).map(|node| field(point(&points, node))).collect();
+    let solid =
+        nodal_recovery_corners(&solids(&points, &[0, 1, 2, 3], 4, &[]), &own).expect("recovered");
+    let sheet =
+        nodal_recovery_corners(&shells(&points, &[0, 1, 2], &[1.0]), &own[..3]).expect("recovered");
+    for (node, &expected) in own.iter().enumerate() {
+        assert_close(solid[node], expected, &format!("solid node {node}"));
+    }
+    for (node, &expected) in own[..3].iter().enumerate() {
+        assert_close(sheet[node], expected, &format!("sheet node {node}"));
+    }
+}
+
+/// Four linear tetrahedra around one edge give four samples, as many as the
+/// fit has terms, but their centroids share a plane wherever the nodes lie:
+/// each node takes the volume-weighted mean of the elements at it.
+#[test]
+fn four_tetrahedra_around_one_edge_are_averaged() {
+    // The edge is 4–5; the ring 0–3 around it is neither flat nor regular.
+    let points = [
+        1.0, 0.0, 0.2, 0.0, 2.0, 0.0, -1.0, 0.0, -0.1, 0.0, -1.0, 0.3, 0.0, 0.0, 1.0, 0.0, 0.0,
+        -1.0,
+    ];
+    let tets = [0, 1, 4, 5, 1, 2, 4, 5, 2, 3, 4, 5, 3, 0, 4, 5];
+    let stresses = [10.0, 40.0, -20.0, 70.0];
+    let values: Vec<f64> = stresses.iter().flat_map(|&stress| [stress; 4]).collect();
+    let recovered =
+        nodal_recovery_corners(&solids(&points, &tets, 4, &[]), &values).expect("recovered");
+    // Each volume is a third of the area the tetrahedron spans across the
+    // edge, 1, 1, 1/2 and 1/2, times the edge's length 2.
+    let expected = [
+        (2.0 * 10.0 + 70.0) / 3.0,
+        (10.0 + 40.0) / 2.0,
+        (2.0 * 40.0 - 20.0) / 3.0,
+        (-20.0 + 70.0) / 2.0,
+        (2.0 * 10.0 + 2.0 * 40.0 - 20.0 + 70.0) / 6.0,
+        (2.0 * 10.0 + 2.0 * 40.0 - 20.0 + 70.0) / 6.0,
+    ];
+    for (node, &value) in expected.iter().enumerate() {
+        assert_close(recovered[node], value, &format!("node {node}"));
+    }
+}
+
 /// Each element's centroid value of the field at each of its nodes: the
 /// constant stress of a linear element.
 fn constant(points: &[f64], connectivity: &[u32], vertices: usize, per: usize) -> Vec<f64> {

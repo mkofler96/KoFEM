@@ -46,9 +46,20 @@
 //!   statistics (KOF-506): a sliver at a sharp feature does not weigh as much
 //!   as the large elements around it.
 //! - A node where groups meet (a fold, a shell standing on a solid) weighs
-//!   their values by the volume of their elements at the node, and a group
-//!   too small for any unique fit gives the volume-weighted mean of its
-//!   elements' values at the node.
+//!   their values by the volume of their elements at the node.
+//! - A whole body or sheet can be too small for a unique fit (KOF-609): one
+//!   element, two or three of constant stress, or four linear tetrahedra
+//!   around one edge, whose centroids always share a plane. Patch recovery is
+//!   defined there as the volume-weighted mean of the elements' values at the
+//!   node. For a lone tetrahedron or triangle that is also what the fit to
+//!   its own linear field gives. The alternative, a fit of reduced rank that
+//!   is level in the directions the samples do not span, extrapolates from
+//!   too little: of two equal regular tetrahedra with stresses a and b, the
+//!   far corner of the first would read 2.5 a − 1.5 b, outside both. CalculiX
+//!   also averages a patch of fewer than five hexahedra rather than fit it
+//!   (`iavflag` in
+//!   <https://github.com/Dhondtguido/CalculiX/blob/master/src/zienzhu.f>),
+//!   though over the patch's sampling points.
 //! - A node no element uses (a coupling's reference point) has no value:
 //!   NaN (KOF-565). NaN rides in the same `f64` array across the WASM
 //!   boundary, and it fails every comparison and poisons every sum, so a fold
@@ -988,8 +999,9 @@ impl<'a> Model<'a> {
     /// The value recovered at `node` from `groups`, each group's weighed by
     /// its elements' volume: `fit` over a patch about the node (its origin,
     /// the group's fitting axes, the patch's elements) where `method`
-    /// patches the group's kind and some patch gives a unique fit, `mean` of
-    /// the group otherwise.
+    /// patches the group's kind, `mean` of the group where it does not or
+    /// where the whole body or sheet is too small for a unique fit (see the
+    /// module documentation).
     fn recovered(
         &self,
         node: u32,
