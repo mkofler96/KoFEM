@@ -312,13 +312,6 @@ function ProbeRow({
       <div className={styles.statRow}>
         <span className={styles.statKey}>{name}</span>
         <span className={styles.statValWithAction}>
-          {elsewhere !== null && (
-            <HintIcon
-              symbol="⤳"
-              hint={elsewhere}
-              testId={`probe-snapped-${testId}`}
-            />
-          )}
           {reading?.kind === "value" ? (
             <span
               className={styles.statVal}
@@ -329,6 +322,13 @@ function ProbeRow({
             </span>
           ) : (
             <span className={styles.statVal}>—</span>
+          )}
+          {elsewhere !== null && (
+            <HintIcon
+              symbol="⤳"
+              hint={elsewhere}
+              testId={`probe-snapped-${testId}`}
+            />
           )}
           {onRemove && (
             <button
