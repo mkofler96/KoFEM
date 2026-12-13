@@ -5,6 +5,7 @@
 // action until a mesh exists; then it is the mesh, with a Regenerate action
 // that says when the settings no longer match the mesh.
 
+import type { Locator } from "@playwright/test";
 import { test, expect, type Page } from "./coverage";
 import { gotoApp } from "./fixtures/app";
 import { fakeImport } from "./fixtures/mesh";
@@ -102,14 +103,7 @@ test("the mesh entry shows settings first, then the mesh with Regenerate (KOF-25
 });
 
 // The properties that make a button look like the panel's main action.
-function actionLook(
-  page: Page,
-  testId: string | null,
-): Promise<Record<string, string>> {
-  const button =
-    testId === null
-      ? page.getByRole("button", { name: "Run static solve" })
-      : page.getByTestId(testId);
+function actionLook(button: Locator): Promise<Record<string, string>> {
   return button.evaluate((el) => {
     const style = getComputedStyle(el);
     return {
@@ -130,15 +124,29 @@ test("Generate and Regenerate look like the Run action of a study", async ({
 }) => {
   await gotoApp(page);
   await fakeImport(page);
-  const generate = await actionLook(page, "mesh-generate");
+  const meshButton = page.getByTestId("mesh-generate");
+  const generate = await actionLook(meshButton);
 
+  // A mesh made at the sizes in the panel: Regenerate with nothing to apply.
+  await page.getByTestId("max-element-size").fill("0.2");
+  await page.getByTestId("min-element-size").fill("0.02");
   await fakeMesh(page, 0.2, 0.02);
-  await expect(page.getByTestId("mesh-generate")).toHaveText(/Regenerate mesh/);
-  const regenerate = await actionLook(page, "mesh-generate");
+  await expect(meshButton).toHaveText(/Regenerate mesh/);
+  await expect(page.getByTestId("mesh-sizes-changed")).toHaveCount(0);
+  await expect(page.getByTestId("mesh-bodies-changed")).toHaveCount(0);
+  const upToDate = await actionLook(meshButton);
+
+  // The mesh out of date: Regenerate with new sizes to apply.
+  await page.getByTestId("max-element-size").fill("0.1");
+  await expect(page.getByTestId("mesh-sizes-changed")).toBeVisible();
+  const outOfDate = await actionLook(meshButton);
 
   await openTree(page, "static");
-  const run = await actionLook(page, null);
+  const run = await actionLook(
+    page.getByRole("button", { name: "Run static solve" }),
+  );
 
   expect(generate).toEqual(run);
-  expect(regenerate).toEqual(run);
+  expect(upToDate).toEqual(run);
+  expect(outOfDate).toEqual(run);
 });

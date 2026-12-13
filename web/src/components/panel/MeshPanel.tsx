@@ -143,9 +143,8 @@ type MeshControls = Omit<
 >;
 
 // The settings, refinements and the action that applies them: Generate before
-// there is a mesh, Regenerate after, styled as the Run action of a study. A note
-// above it says why once the settings, the refinements or the bodies no longer
-// match the mesh.
+// there is a mesh, Regenerate after; a note above says why once the mesh is out
+// of date.
 function MeshSettings({
   hasMesh,
   isMeshing,
