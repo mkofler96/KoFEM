@@ -24,13 +24,24 @@ export function isExampleId(id: string): boolean {
 
 export type OpenedExample = { readonly id: string; readonly name: string };
 
+/**
+ * The example the page's address names (`/app/?example=<id>`), which the app
+ * opens as it starts (App.tsx); null without one or for an invalid id.
+ */
+export function linkedExample(): string | null {
+  const id = new URLSearchParams(window.location.search).get("example");
+  return id !== null && isExampleId(id) ? id : null;
+}
+
 // The example being fetched, so the empty viewport does not offer the sample
 // meanwhile, and the last one opened, so the site menu leads back to its page.
+// A linked example is loading from the first render on: the start screen
+// does not fetch its pictures for the moment before it closes (KOF-625).
 export const useExampleLoad = create<{
   loading: string | null;
   opened: OpenedExample | null;
 }>(() => ({
-  loading: null,
+  loading: linkedExample(),
   opened: null,
 }));
 

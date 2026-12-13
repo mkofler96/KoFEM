@@ -1,7 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useModelStore } from "../../store/modelStore";
 import { showStartScreen } from "../../store/viewSlice";
 import { openExample, useExampleLoad } from "../../lib/examples";
@@ -9,7 +16,11 @@ import { useGeometry } from "../../hooks/useGeometry";
 import { categorizeError, track } from "../../lib/analytics";
 import { SAMPLE, startSampleGuide } from "../../lib/sampleGuide";
 import {
+  TUTORIAL_FIGURE,
+  exampleTileUrl,
   fetchStartPanel,
+  tileUrlOf,
+  type StartPanelExample,
   type StartPanelSection,
   type StartPanelSectionId,
 } from "../../lib/startPanel";
@@ -68,6 +79,12 @@ export function StartScreen() {
   const setOpening = useModelStore((s) => s.setStartOpening);
   const [error, setError] = useState<string | null>(null);
   const text = useT(geometryMessages);
+  // No picture loads while an example link opens its model, which closes
+  // this screen unseen (KOF-625); once shown, the pictures stay.
+  const [pictures, setPictures] = useState(loadingExample === null);
+  useEffect(() => {
+    if (loadingExample === null) setPictures(true);
+  }, [loadingExample]);
 
   useEffect(() => {
     let live = true;
@@ -147,7 +164,9 @@ export function StartScreen() {
 
   const thumbnail = (src: string) => (
     <span className={styles.frame}>
-      <img className={styles.thumb} src={src} alt="" loading="lazy" />
+      {pictures && (
+        <img className={styles.thumb} src={src} alt="" loading="lazy" />
+      )}
     </span>
   );
 
@@ -164,7 +183,7 @@ export function StartScreen() {
           {tile(
             "tutorial",
             text.interactiveTutorial,
-            thumbnail(SAMPLE.thumbnail),
+            thumbnail(tileUrlOf(TUTORIAL_FIGURE)),
             () => void openSample(),
           )}
         </ul>
@@ -182,20 +201,52 @@ export function StartScreen() {
             const { title, all, href } = sectionText(s.id, text);
             return (
               <Section key={s.id} title={title} all={{ label: all, href }}>
-                <ul className={`${styles.tiles} ${styles.oneRow}`}>
-                  {s.examples.map((ex) =>
+                <FirstRow
+                  examples={s.examples}
+                  tile={(ex) =>
                     tile(
                       ex.id,
                       ex.name,
-                      thumbnail(`/examples/${ex.id}.png`),
+                      thumbnail(exampleTileUrl(ex.id)),
                       () => void openExample(ex.id),
-                    ),
-                  )}
-                </ul>
+                    )
+                  }
+                />
               </Section>
             );
           })}
     </div>
+  );
+}
+
+// An example section shows the tiles of its first row, as many as its grid
+// has columns at the screen's width; its "all" link leads to the rest. Only
+// the tiles shown are drawn, so only their pictures load (KOF-625), and a
+// wider screen draws, and loads, more.
+function FirstRow({
+  examples,
+  tile,
+}: {
+  examples: readonly StartPanelExample[];
+  tile: (example: StartPanelExample) => ReactNode;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  const [columns, setColumns] = useState(0);
+  // Before the first paint, so the row never shows short or long.
+  useLayoutEffect(() => {
+    const ul = list.current;
+    if (!ul) throw new Error("the example row is not mounted");
+    const measure = () =>
+      setColumns(getComputedStyle(ul).gridTemplateColumns.split(" ").length);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(ul);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <ul ref={list} className={styles.tiles}>
+      {examples.slice(0, columns).map(tile)}
+    </ul>
   );
 }
 
