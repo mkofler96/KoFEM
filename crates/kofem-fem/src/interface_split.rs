@@ -265,15 +265,24 @@ fn removed_triangles(
 /// The bodies around each node where tetrahedra of two or more bodies meet,
 /// ascending.
 fn bodies_around(mesh: &Mesh) -> BTreeMap<u32, Vec<u32>> {
+    let mut first_body: Vec<Option<u32>> = vec![None; mesh.node_count];
     let mut around: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
     for (corners, &body) in mesh.tets.iter().zip(mesh.tet_bodies) {
         for &node in corners {
-            around.entry(node).or_default().insert(body);
+            match first_body[node as usize] {
+                None => first_body[node as usize] = Some(body),
+                Some(first) if first != body => {
+                    around
+                        .entry(node)
+                        .or_insert_with(|| BTreeSet::from([first]))
+                        .insert(body);
+                }
+                Some(_) => {}
+            }
         }
     }
     around
         .into_iter()
-        .filter(|(_, bodies)| bodies.len() > 1)
         .map(|(node, bodies)| (node, bodies.into_iter().collect()))
         .collect()
 }
@@ -367,11 +376,10 @@ fn copies(
     Ok((copied_from, moved))
 }
 
-/// Give each body its own nodes wherever no bonded face joins it to another:
-/// on the interfaces between the body pairs `removed_pairs` (two body ids
-/// each) whose shared CAD faces are `removed_faces`, and where bodies touch
-/// only along an edge or at a point. With nothing to part, the mesh comes
-/// back as it is, with no copies.
+/// Give each body its own nodes wherever no bonded face joins it to another
+/// (see the module doc); `removed_pairs` (two body ids each) and their CAD
+/// faces `removed_faces` are the removed interfaces. With nothing to part,
+/// the mesh comes back as it is, with no copies.
 ///
 /// `tets` holds 4 node indices per tetrahedron (below `node_count`),
 /// `tet_bodies` the body of each, and `surface_triangles` / `surface_faces`

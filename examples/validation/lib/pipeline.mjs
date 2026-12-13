@@ -110,10 +110,7 @@ import {
 } from "../../../web/src/lib/beamBodies.ts";
 import { beamSurfaces } from "../../../web/src/lib/beamSurface.ts";
 import { detectInterfaces } from "../../../web/src/lib/interfaces.ts";
-import {
-  hasTetsOfSeveralBodies,
-  separateBodies,
-} from "../../../web/src/lib/interfaceSplit.ts";
+import { separateBodies } from "../../../web/src/lib/interfaceSplit.ts";
 import { beamOrderRefusal } from "../../../web/src/lib/solve/refusals.ts";
 import {
   propertiesAfterEdit,
@@ -982,10 +979,8 @@ async function meshVolumeLikeTheApp({
     { properties: cadProperties, shellBodyIds, beamBodies },
     () => {},
   );
-  // volumeMesh.ts: each body on its own nodes where bodies touch only along
-  // an edge or at a point (KOF-623). The examples remove no interface.
-  if (hasTetsOfSeveralBodies(meshed.elements)) await rustFem();
-  const stored = separateBodies(meshed, null, cadProperties);
+  // As volumeMesh.ts; the examples remove no interface.
+  const stored = await separateBodies(meshed, null, cadProperties, rustFem);
   if (shell && !stored.properties)
     throw new Error(
       `${where}: the body is marked Shell, but meshing did not idealise it`,

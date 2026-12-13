@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Browser binding for giving each body of a conforming mesh its own nodes
-//! wherever no bonded face joins it to another: on removed interfaces
-//! (KOF-541) and where bodies touch only along an edge or at a point
-//! (KOF-623); `kofem_fem::interface_split`.
+//! Browser binding for `kofem_fem::interface_split` (KOF-541, KOF-623).
 
 use wasm_bindgen::prelude::*;
 
@@ -46,9 +43,8 @@ impl MeshInterfaceSplit {
     }
 }
 
-/// Give each body its own nodes on the interfaces between the body pairs
-/// `removed_pairs` (two body ids each) on their CAD faces `removed_faces`,
-/// and where bodies touch only along an edge or at a point: see
+/// Give each body its own nodes wherever no bonded face joins it, with the
+/// removed interfaces `removed_pairs` on `removed_faces`: see
 /// `kofem_fem::split_interfaces`.
 ///
 /// # Errors

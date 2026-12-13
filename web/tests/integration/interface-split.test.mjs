@@ -98,16 +98,19 @@ beforeAll(async () => {
     { properties, suppressedBodyIds: [], shellBodyIds: new Set() },
     () => undefined,
   );
-  removed = separateBodies(
+  removed = await separateBodies(
     bonded,
     interfaces.map((i) => ({ ...i, removed: true })),
     properties,
+    loadFem,
   );
 });
 
 describe("the mesh", () => {
-  test("a bonded interface leaves the mesh as the engine made it", () => {
-    expect(separateBodies(bonded, interfaces, properties)).toBe(bonded);
+  test("a bonded interface leaves the mesh as the engine made it", async () => {
+    expect(await separateBodies(bonded, interfaces, properties, loadFem)).toBe(
+      bonded,
+    );
     expect(sharedNodes(bonded).length).toBeGreaterThan(0);
   });
 

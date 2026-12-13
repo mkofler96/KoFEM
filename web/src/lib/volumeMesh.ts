@@ -29,7 +29,7 @@ import { meshMessages } from "../i18n/messages/mesh";
 import type { ModelState } from "../store/modelStore";
 import type { PlaneBasis, PlaneBasisMesh } from "./planeBasis";
 import { removedInterfaceIds, type BodyInterface } from "./interfaces";
-import { hasTetsOfSeveralBodies, separateBodies } from "./interfaceSplit";
+import { separateBodies } from "./interfaceSplit";
 import { loadFemModule } from "./femModule";
 import { sharedFacesOf, type BeamBody } from "./beamBodies";
 import { beamMessages } from "../i18n/messages/beams";
@@ -136,8 +136,8 @@ export async function runVolumeMesh(
         nodes: Node[];
         elements: Element[];
         properties?: Property[];
-        surfaceTriangles: [number, number, number][] | null;
-        surfaceFaceIds: number[] | null;
+        surfaceTriangles: [number, number, number][];
+        surfaceFaceIds: number[];
         shellRoutes: ShellRoute[];
         midSurfaceLinks: MidSurfaceLinks | null;
       }
@@ -176,15 +176,10 @@ export async function runVolumeMesh(
   resetWorker();
   if ("overlaps" in reply)
     return { kind: "overlaps", overlaps: reply.overlaps };
-  // Each body gets its own nodes here, on the app's side of the worker, on
-  // the removed interfaces and where bodies touch only along an edge or at a
-  // point: the engine imprints and meshes as always (lib/interfaceSplit).
-  if (removed.length > 0 || hasTetsOfSeveralBodies(reply.elements))
-    await loadFemModule();
   return {
     kind: "mesh",
     mesh: {
-      ...separateBodies(reply, interfaces, properties),
+      ...(await separateBodies(reply, interfaces, properties, loadFemModule)),
       suppressedBodyIds,
       removedInterfaceIds: removed,
     },

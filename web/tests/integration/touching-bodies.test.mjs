@@ -37,7 +37,6 @@ function sharedNodes(mesh) {
 }
 
 beforeAll(async () => {
-  await loadFem();
   const engine = await loadEngine();
   engine.tessellate_step(
     new Uint8Array(
@@ -65,7 +64,7 @@ beforeAll(async () => {
     { properties, suppressedBodyIds: [], shellBodyIds: new Set() },
     () => undefined,
   );
-  separated = separateBodies(joined, null, properties);
+  separated = await separateBodies(joined, null, properties, loadFem);
 });
 
 test("the engine joins the boxes on the edge they touch along", () => {
