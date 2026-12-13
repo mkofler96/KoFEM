@@ -150,7 +150,7 @@ export function CouplingSection({
   const [followedCentre, setFollowedCentre] = useState("");
   if (centre && placedLabel === null && centreKey !== followedCentre) {
     setFollowedCentre(centreKey);
-    setCoords(referencePointCoords(centre.point, intlTag()));
+    setCoords(referencePointCoords(centre, intlTag()));
   }
 
   // Mirror the coupling being built into the store so the viewport can draw it:
@@ -194,7 +194,7 @@ export function CouplingSection({
 
   function placeAt(option: ReferencePointOption) {
     setPlacedLabel(option.label);
-    setCoords(referencePointCoords(option.point, intlTag()));
+    setCoords(referencePointCoords(option, intlTag()));
   }
 
   function startCouplingPick(groupId: number | null) {

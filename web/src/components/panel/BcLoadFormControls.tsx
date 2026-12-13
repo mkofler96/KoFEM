@@ -392,7 +392,7 @@ export function ReferencePointInputs({
   // The option the boxes hold, as referencePointCoords fills them; custom
   // coordinates once they hold anything else (KOF-627).
   const placed = options.findIndex((option) =>
-    referencePointCoords(option.point, intl).every(
+    referencePointCoords(option, intl).every(
       (coord, axis) => coord === coords[axis],
     ),
   );
@@ -437,11 +437,11 @@ export function ReferencePointInputs({
 }
 
 // A derived reference point as the coordinate boxes hold it: rounded for
-// display (roundedPoint), in the app's language.
+// display to its surface's scale (roundedPoint), in the app's language.
 export function referencePointCoords(
-  point: [number, number, number],
+  option: ReferencePointOption,
   intl: string,
 ): [string, string, string] {
-  const [x, y, z] = roundedPoint(point);
+  const [x, y, z] = roundedPoint(option.point, option.size);
   return [formatExact(x, intl), formatExact(y, intl), formatExact(z, intl)];
 }

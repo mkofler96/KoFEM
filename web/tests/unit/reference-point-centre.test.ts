@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from "bun:test";
 import "../support/browser-globals.mjs";
-import { referencePointOptions } from "../../src/lib/coupling";
+import { referencePointOptions, roundedPoint } from "../../src/lib/coupling";
 
 // A hexahedron as six tetrahedra around its 0–7 diagonal (corner index
 // i + 2j + 4k).
@@ -61,5 +61,23 @@ describe("the selection centre", () => {
       elements,
     );
     expect(centre.point).toEqual([5, 0, 0]);
+  });
+});
+
+// Rounded for display to a millionth of the picked surface's size, not of
+// the coordinates' magnitude: a part far from the origin keeps its centre
+// where it is (Codex review on PR #796).
+describe("the rounded selection centre", () => {
+  test("of a part far from the origin stays on the part", () => {
+    const { nodes, elements, top } = gradedBox();
+    const far = nodes.map((node) => ({ ...node, x: node.x + 1e9 }));
+    const [centre] = referencePointOptions([{ nodeIds: top }], far, elements);
+    expect(roundedPoint(centre.point, centre.size)).toEqual([1000000005, 5, 1]);
+  });
+
+  test("drops the centroid's round-off", () => {
+    expect(
+      roundedPoint([4.999999999999999, 2.0000000000000004, 1], 14),
+    ).toEqual([5, 2, 1]);
   });
 });

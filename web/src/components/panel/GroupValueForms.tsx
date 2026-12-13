@@ -355,7 +355,7 @@ export function CouplingValueForm({
           })
         }
         onPickOption={(option) =>
-          setCoords(referencePointCoords(option.point, intlTag()))
+          setCoords(referencePointCoords(option, intlTag()))
         }
       />
       <div className={styles.formBtns}>

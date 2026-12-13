@@ -101,6 +101,9 @@ export interface ReferencePointOption {
   // What the position means, for the panel's dropdown.
   label: string;
   point: [number, number, number];
+  // The picked surface's bounding-box diagonal, the scale the point is shown
+  // to (roundedPoint).
+  size: number;
 }
 
 type Vec3 = [number, number, number];
@@ -125,6 +128,18 @@ function cross(a: Vec3, b: Vec3): Vec3 {
 // count instead accumulates rounding, so the centre of a face whose coordinates
 // average exactly comes back a few ulp off — visible as 1.9999999999999998 in a
 // coordinate box the user is meant to read and re-type.
+// The diagonal of the points' bounding box; for a single point, which spans
+// none, 1, so its coordinates still round to a millionth of a millimetre.
+function boundingDiagonal(points: Vec3[]): number {
+  const span = [0, 1, 2].map(
+    (axis) =>
+      Math.max(...points.map((point) => point[axis])) -
+      Math.min(...points.map((point) => point[axis])),
+  );
+  const diagonal = Math.hypot(...span);
+  return diagonal > 0 ? diagonal : 1;
+}
+
 function centroidOf(points: Vec3[]): Vec3 {
   const total: Vec3 = [0, 0, 0];
   for (const point of points) {
@@ -195,15 +210,16 @@ function smallestEigenvector(matrix: number[][]): Vec3 {
 }
 
 // A derived reference point as the coordinate boxes show it (KOF-627): each
-// coordinate to seven significant digits of the point's largest, so round-off
-// in the centroid (4.999999999999999) and the mesh's noise do not reach the
-// boxes, and a point a few nanometres from the origin reads 0.
-export function roundedPoint(point: Vec3): Vec3 {
-  const scale = Math.max(...point.map(Math.abs));
-  if (scale === 0) return [0, 0, 0];
-  const step = 10 ** (Math.floor(Math.log10(scale)) - 6);
+// coordinate to a millionth of `size`, the picked surface's extent, so
+// round-off in the centroid (4.999999999999999) does not reach the boxes,
+// and the rounding moves the point by far less than the surface it sits on,
+// wherever the part is.
+export function roundedPoint(point: Vec3, size: number): Vec3 {
+  if (!(size > 0))
+    throw new Error(`a reference point needs a positive scale, got ${size}`);
+  const step = 10 ** (Math.floor(Math.log10(size)) - 6);
   return point.map((value) =>
-    Number((Math.round(value / step) * step).toPrecision(12)),
+    Number((Math.round(value / step) * step).toPrecision(15)),
   ) as Vec3;
 }
 
@@ -436,8 +452,9 @@ export function referencePointOptions(
   // it (KOF-627). Picked points span no face; their centre is their mean.
   const centroid =
     areaCentroid(nodeIds, elements, positionOf) ?? centroidOf(points);
+  const size = boundingDiagonal(points);
   const options: ReferencePointOption[] = [
-    { label: tr(boundaryMessages).selectionCentre, point: centroid },
+    { label: tr(boundaryMessages).selectionCentre, point: centroid, size },
   ];
 
   const fit = fitCylinderAxis(
@@ -466,8 +483,8 @@ export function referencePointOptions(
   // axis has no preferred sign, and a bore drilled along −Z would have its ends
   // labelled backwards by any fixed naming.
   options.push(
-    { label: tr(boundaryMessages).axisEndMinus, point: at(lo) },
-    { label: tr(boundaryMessages).axisEndPlus, point: at(hi) },
+    { label: tr(boundaryMessages).axisEndMinus, point: at(lo), size },
+    { label: tr(boundaryMessages).axisEndPlus, point: at(hi), size },
   );
   return options;
 }
