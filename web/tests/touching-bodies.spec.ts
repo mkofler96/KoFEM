@@ -23,7 +23,7 @@ interface StoreState {
   createBcGroup(
     faces: { label: string; nodeIds: number[] }[],
     dofs: number[],
-    value: number,
+    values: number[],
   ): void;
   createLoadGroup(
     faces: { label: string; nodeIds: number[] }[],
@@ -58,7 +58,11 @@ const supportAndLoad = (page: Page) =>
     ).__kofemStore.getState();
     const at = (x: number) =>
       state.nodes.filter((n) => Math.abs(n.x - x) < 1e-9).map((n) => n.id);
-    state.createBcGroup([{ label: "Face 1", nodeIds: at(0) }], [0, 1, 2], 0);
+    state.createBcGroup(
+      [{ label: "Face 1", nodeIds: at(0) }],
+      [0, 1, 2],
+      [0, 0, 0],
+    );
     state.createLoadGroup([{ label: "Face 2", nodeIds: at(40) }], 1, -1000);
   });
 
