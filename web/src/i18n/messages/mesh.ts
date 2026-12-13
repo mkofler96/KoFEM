@@ -918,6 +918,14 @@ export const meshMessages = defineMessages({
     es: "No se pudo mantener ningún grupo en la nueva malla.",
     pt: "Nenhum grupo pôde ser mantido na nova malha.",
   },
+  waitingForSuppressed: {
+    en: (names: string) => `Waiting for suppressed bodies: ${names}.`,
+    de: (names: string) => `Wartet auf unterdrückte Körper: ${names}.`,
+    fr: (names: string) => `En attente des corps supprimés : ${names}.`,
+    it: (names: string) => `In attesa dei corpi soppressi: ${names}.`,
+    es: (names: string) => `En espera de los cuerpos suprimidos: ${names}.`,
+    pt: (names: string) => `Aguardando os corpos suprimidos: ${names}.`,
+  },
   pickAgain: {
     en: (kept: string, dropped: string) =>
       `${kept} Cleared — pick again: ${dropped}.`,

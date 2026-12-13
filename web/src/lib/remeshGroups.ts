@@ -35,6 +35,7 @@ import type { ContactGroup } from "../store/contactSlice";
 import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
 import { surfaceTriangleOwners } from "./interfaceSplit";
+import type { ModelGroups, WaitingEntry, WaitingGroups } from "./waitingGroups";
 
 export interface CarriedGroups {
   bcGroups: NamedBcGroup[];
@@ -49,6 +50,9 @@ export interface CarriedGroups {
   kept: number;
   // One line per entry, group or coupling that could not be carried.
   dropped: string[];
+  // What waits for a suppressed body, and the names of its groups.
+  waiting: WaitingGroups;
+  waitingNames: string[];
 }
 
 // Node ids of every CAD face on the new mesh's surface.
@@ -157,14 +161,21 @@ function whyNotCarried(entry: BcFaceEntry): string {
   return text.notWholeFace;
 }
 
+// The bodies a mesh left out as suppressed, and the bodies each CAD face
+// belongs to (two for a face between bodies): what is picked on a face of
+// suppressed bodies only waits for them (lib/waitingGroups).
+export interface SuppressedFaces {
+  bodies: ReadonlySet<number>;
+  faceBodies: ReadonlyMap<number, readonly number[]>;
+}
+
+const NONE_SUPPRESSED: SuppressedFaces = {
+  bodies: new Set(),
+  faceBodies: new Map(),
+};
+
 export function carryGroupsToMesh(
-  groups: {
-    bcGroups: NamedBcGroup[];
-    loadGroups: NamedLoadGroup[];
-    tieGroups: TieGroup[];
-    couplingGroups: CouplingGroup[];
-    contactGroups: ContactGroup[];
-  },
+  groups: ModelGroups,
   surfaceTriangles: [number, number, number][] | null,
   surfaceFaceIds: number[] | null,
   nodeIds: Set<number>,
@@ -182,6 +193,7 @@ export function carryGroupsToMesh(
     Element,
     "id" | "type" | "nodeIds" | "propertyId"
   >[] = [],
+  suppressed: SuppressedFaces = NONE_SUPPRESSED,
 ): CarriedGroups {
   const faceNodes =
     surfaceTriangles && surfaceFaceIds
@@ -194,6 +206,55 @@ export function carryGroupsToMesh(
   const text = tr(meshMessages);
   const dropped: string[] = [];
   let kept = 0;
+
+  const nodesOf = (entry: BcFaceEntry): number[] | undefined =>
+    entry.cadFaceId === undefined
+      ? undefined
+      : entry.geometry === "edge"
+        ? rimNodesByFace.get(entry.cadFaceId)
+        : entry.solidId !== undefined
+          ? sideNodesByFace.get(`${entry.cadFaceId}:${entry.solidId}`)
+          : faceNodes.get(entry.cadFaceId);
+  // A whole CAD face the mesh does not have because its bodies are suppressed.
+  const onSuppressedBody = (entry: BcFaceEntry): boolean => {
+    if (entry.cadFaceId === undefined || nodesOf(entry) !== undefined)
+      return false;
+    const bodies =
+      entry.solidId !== undefined
+        ? [entry.solidId]
+        : suppressed.faceBodies.get(entry.cadFaceId);
+    return (
+      bodies !== undefined &&
+      bodies.length > 0 &&
+      bodies.every((body) => suppressed.bodies.has(body))
+    );
+  };
+
+  // Connections on a suppressed body wait whole, and so does whatever is
+  // picked on a waiting coupling's reference point.
+  const waitingCouplings = groups.couplingGroups.filter((c) =>
+    c.faces.some(onSuppressedBody),
+  );
+  const waitingPoints = new Set(waitingCouplings.map((c) => c.refNodeId));
+  const waits = (entry: BcFaceEntry): boolean =>
+    onSuppressedBody(entry) ||
+    (entry.nodeIds.length === 1 && waitingPoints.has(entry.nodeIds[0]));
+  const waitsWhole = (c: { facesA: BcFaceEntry[]; facesB: BcFaceEntry[] }) =>
+    [...c.facesA, ...c.facesB].some(onSuppressedBody);
+  const waiting: WaitingGroups = {
+    bcEntries: [],
+    loadEntries: [],
+    ties: groups.tieGroups.flatMap((group, at) =>
+      waitsWhole(group) ? [{ at, group }] : [],
+    ),
+    contacts: groups.contactGroups.flatMap((group, at) =>
+      waitsWhole(group) ? [{ at, group }] : [],
+    ),
+    couplings: groups.couplingGroups.flatMap((group, at) =>
+      waitingCouplings.includes(group) ? [{ at, group }] : [],
+    ),
+  };
+
   // Old reference point node → the coupling it belonged to, and its new node
   // when the coupling came across.
   const referencePoints = new Map<
@@ -220,14 +281,7 @@ export function carryGroupsToMesh(
         kept++;
         continue;
       }
-      const nodes =
-        entry.cadFaceId === undefined
-          ? undefined
-          : entry.geometry === "edge"
-            ? rimNodesByFace.get(entry.cadFaceId)
-            : entry.solidId !== undefined
-              ? sideNodesByFace.get(`${entry.cadFaceId}:${entry.solidId}`)
-              : faceNodes.get(entry.cadFaceId);
+      const nodes = nodesOf(entry);
       if (!nodes) {
         dropped.push(
           text.droppedEntry(owner, entry.label, whyNotCarried(entry)),
@@ -240,12 +294,34 @@ export function carryGroupsToMesh(
     return out;
   };
 
+  // A support's or load's selections: those that wait are set aside with
+  // their place in the group, the rest are carried. A group whose selections
+  // all wait stays, applying to nothing until its body is back.
+  const carryGroup = <
+    G extends { id: number; name: string; faces: BcFaceEntry[] },
+  >(
+    group: G,
+    aside: WaitingEntry[],
+  ): G | null => {
+    const live: BcFaceEntry[] = [];
+    group.faces.forEach((entry, at) => {
+      if (waits(entry)) aside.push({ groupId: group.id, at, entry });
+      else live.push(entry);
+    });
+    const faces = carry(group.name, live);
+    if (faces.length > 0 || live.length < group.faces.length)
+      return { ...group, faces };
+    dropped.push(text.nothingToApplyTo(group.name));
+    return null;
+  };
+
   // Couplings first: a support or load on a reference point follows the point.
   let nextNodeId =
     [...nodeIds].reduce((highest, id) => Math.max(highest, id), -1) + 1;
   const couplingGroups: CouplingGroup[] = [];
   const referenceNodes: Node[] = [];
   for (const coupling of groups.couplingGroups) {
+    if (waitingCouplings.includes(coupling)) continue;
     const faces = carry(coupling.name, coupling.faces);
     if (faces.length === 0) {
       dropped.push(text.nothingToGrip(coupling.name));
@@ -265,21 +341,16 @@ export function carryGroupsToMesh(
     couplingGroups.push({ ...coupling, faces, refNodeId });
   }
 
-  const bcGroups: NamedBcGroup[] = [];
-  for (const group of groups.bcGroups) {
-    const faces = carry(group.name, group.faces);
-    if (faces.length > 0) bcGroups.push({ ...group, faces });
-    else dropped.push(text.nothingToApplyTo(group.name));
-  }
-  const loadGroups: NamedLoadGroup[] = [];
-  for (const group of groups.loadGroups) {
-    const faces = carry(group.name, group.faces);
-    if (faces.length > 0) loadGroups.push({ ...group, faces });
-    else dropped.push(text.nothingToApplyTo(group.name));
-  }
+  const bcGroups = groups.bcGroups.flatMap(
+    (group) => carryGroup(group, waiting.bcEntries) ?? [],
+  );
+  const loadGroups = groups.loadGroups.flatMap(
+    (group) => carryGroup(group, waiting.loadEntries) ?? [],
+  );
   // A tie joins two surfaces; with either side gone there is nothing to join.
   const tieGroups: TieGroup[] = [];
   for (const tie of groups.tieGroups) {
+    if (waiting.ties.some((w) => w.group === tie)) continue;
     const facesA = carry(text.tieSideA(tie.name), tie.facesA);
     const facesB = carry(text.tieSideB(tie.name), tie.facesB);
     if (facesA.length > 0 && facesB.length > 0)
@@ -289,6 +360,7 @@ export function carryGroupsToMesh(
   // So does a contact.
   const contactGroups: ContactGroup[] = [];
   for (const contact of groups.contactGroups) {
+    if (waiting.contacts.some((w) => w.group === contact)) continue;
     const facesA = carry(text.tieSideA(contact.name), contact.facesA);
     const facesB = carry(text.tieSideB(contact.name), contact.facesB);
     if (facesA.length > 0 && facesB.length > 0)
@@ -305,12 +377,38 @@ export function carryGroupsToMesh(
     referenceNodes,
     kept,
     dropped,
+    waiting,
+    waitingNames: waitingNames(groups, waiting),
   };
+}
+
+// The names of what waits, in the order the model lists it.
+function waitingNames(groups: ModelGroups, waiting: WaitingGroups): string[] {
+  const ids = (entries: WaitingEntry[]) =>
+    new Set(entries.map((w) => w.groupId));
+  const bc = ids(waiting.bcEntries);
+  const load = ids(waiting.loadEntries);
+  return [
+    ...groups.bcGroups.filter((g) => bc.has(g.id)).map((g) => g.name),
+    ...groups.loadGroups.filter((g) => load.has(g.id)).map((g) => g.name),
+    ...waiting.ties.map((w) => w.group.name),
+    ...waiting.contacts.map((w) => w.group.name),
+    ...waiting.couplings.map((w) => w.group.name),
+  ];
 }
 
 // One sentence for the mesh panel: what came across, and what the user has to
 // pick again. Null when there was nothing to carry.
 export function remeshNotice(carried: CarriedGroups): string | null {
+  const carriedNotice = carriedText(carried);
+  if (carried.waitingNames.length === 0) return carriedNotice;
+  const waits = tr(meshMessages).waitingForSuppressed(
+    carried.waitingNames.join(", "),
+  );
+  return carriedNotice === null ? waits : `${carriedNotice} ${waits}`;
+}
+
+function carriedText(carried: CarriedGroups): string | null {
   if (carried.kept === 0 && carried.dropped.length === 0) return null;
   const groups =
     carried.bcGroups.length +

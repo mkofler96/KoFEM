@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {
+  NOTHING_WAITS,
+  nothingWaits,
+  type WaitingConnection,
+  type WaitingGroups,
+} from "./waitingGroups";
 import { isMaterialLaw, type MaterialLaw } from "./materialLaw";
 import type { PlaneMesh } from "../store/geometrySlice";
 import type { BeamBody } from "./beamBodies";
@@ -121,6 +127,8 @@ export interface AnalysisState {
   tieGroups: TieGroup[];
   contactGroups: ContactGroup[];
   couplingGroups: CouplingGroup[];
+  // What waits for a suppressed body to be meshed again (KOF-628).
+  waitingGroups: WaitingGroups;
   // A temperature change over the model (KOF-449), or null for none.
   temperature: TemperatureLoad | null;
   nextBcGroupId: number;
@@ -203,6 +211,9 @@ interface KofemFieldData {
   // existed — such a file simply has none. The reference points themselves need
   // no separate entry: they are nodes, and travel in the VTU point list.
   couplingGroups?: CouplingGroup[];
+  // What waits for a suppressed body (KOF-628). Absent when nothing waits,
+  // and in files written before anything could.
+  waitingGroups?: SavedWaitingGroups;
   // A temperature change (KOF-449). Absent in files written before it
   // existed — such a file has none.
   temperature?: TemperatureLoad | null;
@@ -594,6 +605,17 @@ export function serializeAnalysis(state: AnalysisState): string {
       ? { generalContact: savedGeneralContact(state.generalContact) }
       : {}),
     ...(state.handCheck ? { handCheck: state.handCheck } : {}),
+    ...(nothingWaits(state.waitingGroups)
+      ? {}
+      : {
+          waitingGroups: {
+            ...state.waitingGroups,
+            contacts: state.waitingGroups.contacts.map(({ at, group }) => ({
+              at,
+              group: savedContactGroup(group),
+            })),
+          },
+        }),
     // A model that never had a contact saves as it did before contact
     // existed (KOF-485).
     ...(state.contactGroups.length > 0 || state.nextContactGroupId > 1
@@ -877,6 +899,38 @@ function savedGeneralContact({
   ...setting
 }: GeneralContactSetting): SavedGeneralContact {
   return { ...setting, ...savedSliding(finiteSliding) };
+}
+
+type SavedWaitingGroups = Omit<WaitingGroups, "contacts" | "ties"> & {
+  ties: WaitingConnection<Omit<TieGroup, "method"> & { method?: TieMethod }>[];
+  contacts: WaitingConnection<SavedContactGroup>[];
+};
+
+function waitingGroupsOf(saved: SavedWaitingGroups | undefined): WaitingGroups {
+  if (saved === undefined) return NOTHING_WAITS;
+  const refuse = tr(fileRefusalMessages);
+  for (const key of [
+    "bcEntries",
+    "loadEntries",
+    "ties",
+    "contacts",
+    "couplings",
+  ] as const)
+    if (!Array.isArray(saved[key]))
+      throw new Error(
+        refuse.notArray(`waitingGroups.${key}`, typeof saved[key]),
+      );
+  return {
+    ...saved,
+    ties: saved.ties.map(({ at, group }) => ({
+      at,
+      group: { ...group, method: tieMethod(group) },
+    })),
+    contacts: saved.contacts.map(({ at, group }) => ({
+      at,
+      group: contactGroup(group),
+    })),
+  };
 }
 
 function contactGroup({ sliding, ...group }: SavedContactGroup): ContactGroup {
@@ -1393,6 +1447,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
     tieGroups,
     contactGroups,
     couplingGroups,
+    waitingGroups: waitingGroupsOf(meta.waitingGroups),
     // A file written before temperature changes existed (KOF-449) has none.
     temperature: meta.temperature ?? null,
     nextBcGroupId: meta.nextBcGroupId,

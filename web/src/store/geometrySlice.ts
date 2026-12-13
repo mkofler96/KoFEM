@@ -4,6 +4,7 @@
 // Geometry slice: FEM nodes/elements, the imported CAD geometry (tessellation
 // + retained source bytes), and the meshing pipeline state.
 
+import { NOTHING_WAITS, restoreWaiting } from "../lib/waitingGroups";
 import { current } from "immer";
 import type { ModelState, SliceCreator } from "./modelStore";
 import { invalidateDesign, invalidateResults } from "./invalidateResults";
@@ -553,7 +554,8 @@ export interface GeometrySlice {
     surfaceFaceIds?: number[] | null,
     // Property table returned by a mesh that idealised thin walls as shells
     // (#397): the solid bodies' own properties plus one PSHELL per distinct wall
-    // thickness. Absent for a plain all-solid mesh, which leaves properties as-is.
+    // thickness. Absent for a mesh that derived nothing from the bodies: the
+    // table is then the CAD bodies alone (withoutMeshDerivations).
     properties?: Property[] | null,
     // The bodies the mesh request left out as suppressed.
     meshSuppressedIds?: number[],
@@ -631,6 +633,7 @@ function dropAnalysis(s: ModelState): void {
   s.tieGroups = [];
   s.contactGroups = [];
   s.couplingGroups = [];
+  s.waitingGroups = NOTHING_WAITS;
   s.constraints = [];
   s.loads = [];
   s.surfaceLoads = [];
@@ -1141,6 +1144,34 @@ interface MeshToApply {
   planeMesh: PlaneMesh | null;
 }
 
+// The bodies each CAD face of the tessellation belongs to: one, or two for a
+// face between bodies.
+function cadFaceBodies(
+  surface: StepTessellation | null,
+): Map<number, number[]> {
+  const out = new Map<number, number[]>();
+  const faceIds = surface?.faceIds;
+  if (!surface || !faceIds) return out;
+  faceIds.forEach((face, t) => {
+    const body = bodyOfTriangle(surface, t);
+    const bodies = out.get(face);
+    if (!bodies) out.set(face, [body]);
+    else if (!bodies.includes(body)) bodies.push(body);
+  });
+  return out;
+}
+
+// The CAD bodies without what a mesh derived from them: the shell sections
+// and the beam data (KOF-628). A mesh replaces both, so a mesh that derives
+// nothing leaves none of the previous mesh's behind.
+export function withoutMeshDerivations(properties: Property[]): Property[] {
+  return properties.filter(isCadBody).map((p) => {
+    if (p.beamBody === undefined) return p;
+    const { beamBody: _derived, ...body } = p;
+    return body;
+  });
+}
+
 // Make `mesh` the model's mesh: a volume, shell or mixed mesh
 // (applyMeshResult) or a 2D model's (applyPlaneMesh).
 function applyMesh(s: ModelState, mesh: MeshToApply): void {
@@ -1150,7 +1181,7 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
   s.meshSuppressedIds = mesh.meshSuppressedIds;
   s.meshRemovedInterfaceIds = mesh.meshRemovedInterfaceIds;
   s.elements = elements;
-  if (mesh.properties) s.properties = mesh.properties;
+  s.properties = mesh.properties ?? withoutMeshDerivations(s.properties);
   s.surfaceTriangles = surfaceTriangles;
   s.surfaceFaceIds = surfaceFaceIds;
   s.midSurfaceLinks = mesh.midSurfaceLinks;
@@ -1171,14 +1202,19 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
     },
     before.stepSurface,
   ).nodesByFace;
+  // What waited for a suppressed body goes back where it was, and waits
+  // again only if its body is still left out (lib/waitingGroups).
   const carried = carryGroupsToMesh(
-    {
-      bcGroups: before.bcGroups,
-      loadGroups: before.loadGroups,
-      tieGroups: before.tieGroups,
-      couplingGroups: before.couplingGroups,
-      contactGroups: before.contactGroups,
-    },
+    restoreWaiting(
+      {
+        bcGroups: before.bcGroups,
+        loadGroups: before.loadGroups,
+        tieGroups: before.tieGroups,
+        couplingGroups: before.couplingGroups,
+        contactGroups: before.contactGroups,
+      },
+      before.waitingGroups,
+    ),
     surfaceTriangles,
     surfaceFaceIds,
     new Set(nodes.map((n) => n.id)),
@@ -1197,7 +1233,12 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
       ),
     ]),
     elements,
+    {
+      bodies: new Set(mesh.meshSuppressedIds),
+      faceBodies: cadFaceBodies(before.stepSurface),
+    },
   );
+  s.waitingGroups = carried.waiting;
   // A carried coupling's reference point is a node of the new mesh too.
   const meshNodes = [...nodes, ...carried.referenceNodes];
   s.nodes = meshNodes;
