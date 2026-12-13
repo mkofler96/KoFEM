@@ -158,7 +158,7 @@
   color: var(--ink);
 }
 
-/* Narrow viewports: only the current step keeps its name. */
+/* Narrow viewports: only the current step, so its shortcut fits. */
 @media (max-width: 768px) {
   .guide {
     max-width: calc(100% - 100px);
@@ -167,7 +167,9 @@
   }
 
   .title,
-  .step:not([data-state="current"]) .stepTitle {
+  .step:not([data-state="current"]),
+  .step + .step::before,
+  .step:has(.action) .stepTitle {
     display: none;
   }
 }
