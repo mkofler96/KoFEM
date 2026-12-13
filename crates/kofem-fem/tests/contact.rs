@@ -2040,6 +2040,50 @@ fn a_gap_wider_than_the_body_crossing_it_is_refused() {
     );
 }
 
+/// Surfaces that touch from the start (KOF-627): the gap the mortar weights
+/// give a touching node is round-off of the coordinates, either sign, and a
+/// node at such a gap touches. The first correction closes them all, rather
+/// than stopping at each one in turn, one active-set iteration per node.
+#[test]
+fn surfaces_that_touch_from_the_start_close_together() {
+    let model = stacked(
+        Block {
+            cells: [4, 4, 2],
+            height: 10.0,
+            shape: Shape::Hex,
+            young: 70_000.0,
+        },
+        Block {
+            cells: [9, 9, 2],
+            height: 5.0,
+            shape: Shape::Tet,
+            young: 210_000.0,
+        },
+        0.0,
+    );
+    let (dofs, values) = symmetry_supports(&model.vertices[..model.first_upper]);
+    let outcome = solve(
+        &model.mesh,
+        interface(&model),
+        &dofs,
+        &values,
+        &top_load(&model, 0.0, TRACTION),
+        1,
+        PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+    );
+    assert!(
+        (outcome.state.force() + TRACTION).abs() <= 1e-8 * TRACTION.abs(),
+        "contact force {}",
+        outcome.state.force()
+    );
+    let slaves = outcome.state.nodes.len();
+    assert!(
+        outcome.iterations[0] <= 5,
+        "{} active-set iterations for {slaves} conditions",
+        outcome.iterations[0]
+    );
+}
+
 /// The vertices of `faces`, as a contact side picks them.
 fn vertices_of(faces: &[MortarFace]) -> Vec<u32> {
     let mut vertices: Vec<u32> = faces

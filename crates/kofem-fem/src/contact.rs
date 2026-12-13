@@ -2615,6 +2615,43 @@ fn allowed_step(gap: f64, change: f64, touching: f64) -> f64 {
     }
 }
 
+/// `gap`, or zero where it is within `round_off` of it: a node whose gap
+/// the coordinates cannot tell from zero touches (KOF-627). Taken as open, a
+/// touching node at a gap of an ulp stops each correction where it meets the
+/// other surface ([`Setup::shorten`]), and the surfaces close one node per
+/// active-set iteration.
+fn touching_or(gap: f64, round_off: f64) -> f64 {
+    if gap.abs() <= round_off {
+        0.0
+    } else {
+        gap
+    }
+}
+
+/// A bound on the rounding error in the initial gap of `slave` along
+/// `normal` at `points`: the gap sums the products of the normal, the
+/// weights and the coordinates of its m masters and basis nodes, 3m terms
+/// in all, and each product and sum rounds by at most ε relative, so the
+/// error is at most 3m·ε times the sum of the terms' magnitudes (the
+/// standard forward error bound of a floating-point sum of products).
+fn gap_round_off(slave: &SlaveNode, normal: [f64; 3], points: &[[f64; 3]]) -> f64 {
+    let terms = slave
+        .masters
+        .iter()
+        .copied()
+        .zip(slave.weights.iter().copied())
+        .chain(slave.basis.iter().copied());
+    let mut magnitude = 0.0;
+    let mut count = 0;
+    for (node, coefficient) in terms {
+        for axis in 0..3 {
+            magnitude += (normal[axis] * coefficient * points[node][axis]).abs();
+            count += 1;
+        }
+    }
+    count_as_f64(count) * f64::EPSILON * magnitude
+}
+
 /// Each slave condition's normal as the supports leave it, its gap at zero
 /// displacement and whether it starts closed (it touches), on the mesh's
 /// `points`; and the slave nodes whose whole normal a support holds, which
@@ -2651,9 +2688,12 @@ fn active_nodes(
                 *value += coefficient * points[node][axis];
             }
         }
-        let initial_gap = (0..3)
-            .map(|axis| normal[axis] * (followed[axis] - own[axis]))
-            .sum::<f64>();
+        let initial_gap = touching_or(
+            (0..3)
+                .map(|axis| normal[axis] * (followed[axis] - own[axis]))
+                .sum::<f64>(),
+            gap_round_off(slave, normal, points),
+        );
         nodes.push(ActiveNode {
             index,
             normal,
