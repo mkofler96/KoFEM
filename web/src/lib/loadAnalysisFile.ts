@@ -6,6 +6,7 @@ import { parseAnalysisFile } from "./analysisFile";
 import { parseReport } from "./bugReport";
 import { looksLikeZip } from "./zip";
 import { setWorkflow } from "./analytics";
+import { markSaved } from "./unsavedWork";
 import { clearWorkerLogs } from "../hooks/useWorkerLogs";
 import { sendToWorker } from "../workers/sharedWorker";
 import type { CadFaceProperties } from "./cadFaceProperties";
@@ -49,5 +50,6 @@ export async function loadAnalysisFile(file: File): Promise<void> {
     loadAnalysis(parseAnalysisFile(new TextDecoder("utf-8").decode(bytes)));
     clearWorkerLogs();
   }
+  markSaved(useModelStore.getState());
   setWorkflow("saved_file");
 }

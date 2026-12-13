@@ -503,6 +503,14 @@
     "es": "6e078f2ead69",
     "pt": "ec737b050803"
   },
+  "boundary.ts:boundaryMessages.dofValue": {
+    "en": "b15163029f1a",
+    "de": "5823b42d75a3",
+    "fr": "7f83ff10dbd8",
+    "it": "ff9a98410bcd",
+    "es": "29ee276f93b7",
+    "pt": "29ee276f93b7"
+  },
   "boundary.ts:boundaryMessages.editBc": {
     "en": "c25ad86b9d75",
     "de": "bc8a6cdb142e",
@@ -1334,14 +1342,6 @@
     "it": "ac6ee98d506c",
     "es": "ac6ee98d506c",
     "pt": "ac6ee98d506c"
-  },
-  "boundary.ts:boundaryMessages.value": {
-    "en": "8af5f4228537",
-    "de": "e970de1ce80f",
-    "fr": "ed90e1715b76",
-    "it": "280e24c4d05c",
-    "es": "7b80b6edde87",
-    "pt": "7b80b6edde87"
   },
   "boundaryChecks.ts:boundaryChecksMessages.couplingGripsNothing": {
     "en": "42b21b9e929a",
@@ -2278,6 +2278,22 @@
     "it": "ffa0e4363267",
     "es": "2d3f4fa55c94",
     "pt": "b6fa5af70c1b"
+  },
+  "fileRefusals.ts:fileRefusalMessages.supportValueCount": {
+    "en": "e8db7db9cfab",
+    "de": "5c1f64d6f437",
+    "fr": "3af641868042",
+    "it": "208ba7e27e92",
+    "es": "3cc92b98a5db",
+    "pt": "d36757d45e7e"
+  },
+  "fileRefusals.ts:fileRefusalMessages.supportValueNotFinite": {
+    "en": "47a9a8a92919",
+    "de": "5425cee5faf0",
+    "fr": "d66fbebbf31c",
+    "it": "d40fc6cfd79c",
+    "es": "bb426f2dd3a3",
+    "pt": "5acaf319d4bd"
   },
   "fileRefusals.ts:fileRefusalMessages.temperature": {
     "en": "59a828c4aaa0",

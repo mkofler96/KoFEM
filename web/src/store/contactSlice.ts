@@ -8,6 +8,7 @@
 // session as a tie's (pickSlice).
 
 import type { SliceCreator } from "./modelStore";
+import { invalidateResults } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
 import { namesMessages } from "../i18n/messages/names";
 import {
@@ -75,7 +76,7 @@ export const createContactSlice: SliceCreator<ContactSlice> = (set) => ({
         finiteSliding: false,
       });
       s.nextContactGroupId++;
-      s.result = null;
+      invalidateResults(s);
     }),
 
   addFaceToContactGroup: (groupId, side, face) =>
@@ -85,7 +86,7 @@ export const createContactSlice: SliceCreator<ContactSlice> = (set) => ({
       contactFaces(group, side).push(
         faceEntry(face, () => s.nextFaceEntryId++),
       );
-      s.result = null;
+      invalidateResults(s);
     }),
 
   // A contact needs both surfaces, so removing the last face of a side
@@ -103,13 +104,13 @@ export const createContactSlice: SliceCreator<ContactSlice> = (set) => ({
         s.contactGroups = s.contactGroups.filter(
           (contact) => contact.id !== groupId,
         );
-      s.result = null;
+      invalidateResults(s);
     }),
 
   deleteContactGroup: (id) =>
     set((s) => {
       s.contactGroups = s.contactGroups.filter((contact) => contact.id !== id);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   setContactSliding: (id, finite) =>
@@ -117,7 +118,7 @@ export const createContactSlice: SliceCreator<ContactSlice> = (set) => ({
       const group = s.contactGroups.find((contact) => contact.id === id);
       if (!group) throw new Error(`no contact ${id}`);
       group.finiteSliding = finite;
-      s.result = null;
+      invalidateResults(s);
     }),
 
   generalContact: null,
@@ -133,6 +134,6 @@ export const createContactSlice: SliceCreator<ContactSlice> = (set) => ({
           `the contact search limit must be a positive length, got ${setting.limit}`,
         );
       s.generalContact = setting;
-      s.result = null;
+      invalidateResults(s);
     }),
 });

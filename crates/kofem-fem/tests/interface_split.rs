@@ -205,3 +205,69 @@ fn a_surface_triangle_no_tetrahedron_owns_names_no_body() {
     let owners = surface_owners(5, &TETS, &BODIES, &[0, 3, 4]).unwrap();
     assert_eq!(owners, vec![0, 0]);
 }
+
+// Bodies an imprinted assembly joins at an edge or a point, through no face
+// (KOF-623): BOPAlgo_MakeConnected shares the edge or vertex where they
+// touch, so the mesh joins them at single nodes. Each body gets its own.
+
+// Two tetrahedra on the edge 0-1, through no common face: body 1 with apexes
+// 2 and 3, body 2 with apexes 4 and 5.
+const EDGE_TETS: [u32; 8] = [0, 1, 2, 3, 0, 1, 4, 5];
+const EDGE_BODIES: [u32; 2] = [1, 2];
+const EDGE_SURFACE: [u32; 24] = [
+    0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3, // body 1's outside
+    0, 1, 4, 0, 1, 5, 0, 4, 5, 1, 4, 5, // body 2's outside
+];
+const EDGE_FACES: [u32; 8] = [1, 1, 1, 1, 2, 2, 2, 2];
+
+#[test]
+fn bodies_touching_only_along_an_edge_get_their_own_nodes_there() {
+    let split = split_interfaces(
+        6,
+        &EDGE_TETS,
+        &EDGE_BODIES,
+        &EDGE_SURFACE,
+        &EDGE_FACES,
+        &[],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(split.copied_from, vec![0, 1]);
+    assert_eq!(split.tets, vec![0, 1, 2, 3, 6, 7, 4, 5]);
+    // Body 2's outside follows it onto the copies.
+    assert_eq!(
+        &split.surface_triangles[12..],
+        &[6, 7, 4, 6, 7, 5, 6, 4, 5, 7, 4, 5]
+    );
+    assert_eq!(split.surface_faces, EDGE_FACES);
+}
+
+#[test]
+fn bodies_touching_only_at_a_point_get_their_own_node_there() {
+    let tets = [0, 1, 2, 3, 0, 4, 5, 6];
+    let surface = [0, 1, 2, 0, 4, 5];
+    let split = split_interfaces(7, &tets, &EDGE_BODIES, &surface, &[1, 2], &[], &[]).unwrap();
+    assert_eq!(split.copied_from, vec![0]);
+    assert_eq!(split.tets, vec![0, 1, 2, 3, 7, 4, 5, 6]);
+    assert_eq!(split.surface_triangles, vec![0, 1, 2, 7, 4, 5]);
+}
+
+#[test]
+fn a_body_on_the_rim_of_a_bonded_face_parts_and_the_bonded_pair_stays() {
+    // Bodies 1 and 2 bond on the face 0-1-2 (CAD 7, as TETS). Body 3 touches
+    // body 1 along its edge 0-3 only (apexes 5 and 6).
+    let tets = [0, 1, 2, 3, 0, 2, 1, 4, 0, 3, 5, 6];
+    let split = split_interfaces(7, &tets, &[1, 2, 3], &SURFACE, &FACES, &[], &[]).unwrap();
+    assert_eq!(split.copied_from, vec![0, 3]);
+    assert_eq!(split.tets, vec![0, 1, 2, 3, 0, 2, 1, 4, 7, 8, 5, 6]);
+}
+
+#[test]
+fn a_face_two_bodies_share_bonds_them_whether_or_not_it_is_a_surface_triangle() {
+    // The mesher's surface triangles list body 1's outside alone: the bond on
+    // 0-1-2 is read from the tetrahedra.
+    let split =
+        split_interfaces(5, &TETS, &BODIES, &SURFACE[3..12], &FACES[1..4], &[], &[]).unwrap();
+    assert_eq!(split.copied_from, Vec::<u32>::new());
+    assert_eq!(split.tets, TETS);
+}

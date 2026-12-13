@@ -74,7 +74,7 @@ async function bootstrapMixedCantilever(page: Page): Promise<void> {
             createBcGroup(
               faces: FaceArg[],
               dofs: number[],
-              value: number,
+              values: number[],
             ): void;
             createLoadGroup(
               faces: FaceArg[],
@@ -125,7 +125,7 @@ async function bootstrapMixedCantilever(page: Page): Promise<void> {
     state.createBcGroup(
       [{ label: "Face 1", nodeIds: model.clamped }],
       [0, 1, 2],
-      0,
+      [0, 0, 0],
     );
     state.createLoadGroup(
       [{ label: "Face 2", nodeIds: model.tip }],

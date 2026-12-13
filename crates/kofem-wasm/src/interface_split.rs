@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Browser binding for opening removed interfaces in a conforming mesh
-//! (`kofem_fem::interface_split`, KOF-541).
+//! Browser binding for `kofem_fem::interface_split` (KOF-541, KOF-623).
 
 use wasm_bindgen::prelude::*;
 
-/// A mesh with its removed interfaces opened.
+/// A mesh with each body on its own nodes wherever no bonded face joins it.
 #[wasm_bindgen]
 pub struct MeshInterfaceSplit {
     split: kofem_fem::InterfaceSplit,
@@ -44,8 +43,8 @@ impl MeshInterfaceSplit {
     }
 }
 
-/// Open the interfaces between the body pairs `removed_pairs` (two body ids
-/// each) on their CAD faces `removed_faces`: see
+/// Give each body its own nodes wherever no bonded face joins it, with the
+/// removed interfaces `removed_pairs` on `removed_faces`: see
 /// `kofem_fem::split_interfaces`.
 ///
 /// # Errors

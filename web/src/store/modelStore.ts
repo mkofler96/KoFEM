@@ -13,6 +13,8 @@
 //   pickSlice     — viewport face-pick session (selection, tie/coupling drafts)
 //   boundaryGroups / boundaryRebuild — the BC / load group model and the pure
 //                   derivation of the solver arrays from it, no Zustand
+//   invalidateResults — clears what was computed from the model, for every
+//                   setter that changes what a solve reads
 //   resultsSlice  — solver output, solve settings, stage transitions
 //   runSlice      — what the solver worker is busy with, one run at a time
 //   viewSlice     — transient viewport presentation settings
@@ -61,6 +63,7 @@ import {
   DEFAULT_TOPOPT_SETTINGS,
   type TopOptSlice,
 } from "./topOptSlice";
+import { invalidateResults } from "./invalidateResults";
 import { createStudySlice, type StudySlice } from "./studySlice";
 import { createRunSlice, type RunSlice } from "./runSlice";
 import {
@@ -335,12 +338,11 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.nextCouplingGroupId = 1;
       s.nextFaceEntryId = 1;
       s.modelName = "";
-      s.result = null;
+      invalidateResults(s);
       s.resultType = "Displacement (magnitude)";
       s.legendRange = null;
       s.activeResult = "static";
       s.topOpt = { ...DEFAULT_TOPOPT_SETTINGS };
-      s.densityResult = null;
       s.liveDensity = null;
       s.stepSurface = null;
       s.interfaces = [];

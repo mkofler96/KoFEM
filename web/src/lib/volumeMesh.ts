@@ -31,7 +31,7 @@ import { meshMessages } from "../i18n/messages/mesh";
 import type { ModelState } from "../store/modelStore";
 import type { PlaneBasis, PlaneBasisMesh } from "./planeBasis";
 import { removedInterfaceIds, type BodyInterface } from "./interfaces";
-import { splitRemovedInterfaces } from "./interfaceSplit";
+import { separateBodies } from "./interfaceSplit";
 import { loadFemModule } from "./femModule";
 import { sharedFacesOf, type BeamBody } from "./beamBodies";
 import { beamMessages } from "../i18n/messages/beams";
@@ -138,8 +138,8 @@ export async function runVolumeMesh(
         nodes: Node[];
         elements: Element[];
         properties?: Property[];
-        surfaceTriangles: [number, number, number][] | null;
-        surfaceFaceIds: number[] | null;
+        surfaceTriangles: [number, number, number][];
+        surfaceFaceIds: number[];
         shellRoutes: ShellRoute[];
         midSurfaceLinks: MidSurfaceLinks | null;
       }
@@ -178,13 +178,10 @@ export async function runVolumeMesh(
   restartWorker();
   if ("overlaps" in reply)
     return { kind: "overlaps", overlaps: reply.overlaps };
-  // The removed interfaces are opened here, on the app's side of the worker:
-  // the engine imprints and meshes as always (lib/interfaceSplit).
-  if (removed.length > 0) await loadFemModule();
   return {
     kind: "mesh",
     mesh: {
-      ...splitRemovedInterfaces(reply, interfaces, properties),
+      ...(await separateBodies(reply, interfaces, properties, loadFemModule)),
       suppressedBodyIds,
       removedInterfaceIds: removed,
     },

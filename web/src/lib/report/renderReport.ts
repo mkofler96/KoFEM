@@ -34,6 +34,7 @@ import {
   type Vec3,
 } from "../solve/reactions";
 import type { SolveRun } from "../../store/modelStore";
+import { sharedValue } from "../../store/boundaryGroups";
 import type { FigureImage } from "./figures";
 import { scientificChart } from "./chart";
 import { escapeHtml, tex } from "./tex";
@@ -143,6 +144,10 @@ export function texNumber(value: number, digits: number): string {
 // Four significant digits, as the report prints its numbers; five where
 // refinement levels differ only in the fifth.
 const sig4 = (value: number) => texNumber(value, 4);
+const supportValues = (values: number[]) => {
+  const shared = sharedValue({ values });
+  return shared !== null ? sig4(shared) : values.map(sig4).join(", ");
+};
 const sig5 = (value: number) => texNumber(value, 5);
 const count = (value: number) => grouped(String(value));
 const math = (source: string) => tex(`$${source}$`);
@@ -524,7 +529,7 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
             escapeHtml(s.name),
             faces(s.faces),
             escapeHtml(s.dofs),
-            math(sig4(s.value)),
+            math(supportValues(s.values)),
           ]),
           [3],
         );

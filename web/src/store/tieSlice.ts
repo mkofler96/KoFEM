@@ -7,6 +7,7 @@
 // (useTiePairs).
 
 import type { SliceCreator } from "./modelStore";
+import { invalidateResults } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
 import { namesMessages } from "../i18n/messages/names";
 import type { TieDefinition, TieExtent, TieMethod } from "../lib/tie";
@@ -94,7 +95,7 @@ export const createTieSlice: SliceCreator<TieSlice> = (set) => ({
         method,
       });
       s.nextTieGroupId++;
-      s.result = null;
+      invalidateResults(s);
     }),
 
   addFaceToTieGroup: (
@@ -106,7 +107,7 @@ export const createTieSlice: SliceCreator<TieSlice> = (set) => ({
       const group = s.tieGroups.find((tie) => tie.id === groupId);
       if (!group) return;
       tieFaces(group, side).push(faceEntry(face, () => s.nextFaceEntryId++));
-      s.result = null;
+      invalidateResults(s);
     }),
 
   updateTieGroup: (
@@ -121,7 +122,7 @@ export const createTieSlice: SliceCreator<TieSlice> = (set) => ({
       group.extent = extent;
       group.searchDistance = searchDistance;
       group.method = method;
-      s.result = null;
+      invalidateResults(s);
     }),
 
   // Removing the last face of a side leaves a connection with nothing to tie
@@ -136,18 +137,18 @@ export const createTieSlice: SliceCreator<TieSlice> = (set) => ({
       else group.facesB = kept;
       if (kept.length === 0)
         s.tieGroups = s.tieGroups.filter((tie) => tie.id !== groupId);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   deleteTieGroup: (id: number) =>
     set((s) => {
       s.tieGroups = s.tieGroups.filter((tie) => tie.id !== id);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   clearTies: () =>
     set((s) => {
       s.tieGroups = [];
-      s.result = null;
+      invalidateResults(s);
     }),
 });

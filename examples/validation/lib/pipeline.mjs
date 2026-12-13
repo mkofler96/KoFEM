@@ -110,6 +110,7 @@ import {
 } from "../../../web/src/lib/beamBodies.ts";
 import { beamSurfaces } from "../../../web/src/lib/beamSurface.ts";
 import { detectInterfaces } from "../../../web/src/lib/interfaces.ts";
+import { separateBodies } from "../../../web/src/lib/interfaceSplit.ts";
 import { beamOrderRefusal } from "../../../web/src/lib/solve/refusals.ts";
 import {
   propertiesAfterEdit,
@@ -582,7 +583,7 @@ export async function buildFromRecipe(
       id: i + 1,
       name: s.name,
       dofs: [...s.dofs],
-      value: s.value,
+      values: s.dofs.map(() => s.value),
       faces: entries(supportFaces[i], `${where}.supports[${i}]`),
     };
   });
@@ -973,11 +974,13 @@ async function meshVolumeLikeTheApp({
       `${where}: Netgen reports ${dto.overlaps.length} surface-mesh overlaps — the app would ask the user to repair the geometry`,
     );
   mesher.free_geometry_cache();
-  const stored = storedMesh(
+  const meshed = storedMesh(
     dto,
     { properties: cadProperties, shellBodyIds, beamBodies },
     () => {},
   );
+  // As volumeMesh.ts; the examples remove no interface.
+  const stored = await separateBodies(meshed, null, cadProperties, rustFem);
   if (shell && !stored.properties)
     throw new Error(
       `${where}: the body is marked Shell, but meshing did not idealise it`,

@@ -6,6 +6,7 @@
 // reach, and whether the levels' results have converged.
 
 import { describe, expect, test } from "bun:test";
+import type { GeneralContactSetting } from "../../src/lib/contact";
 import {
   assessConvergence,
   checkLevelDisplacement,
@@ -292,7 +293,7 @@ describe("studyFingerprint", () => {
       {
         id: 1,
         dofs: [0, 1, 2],
-        value: 0,
+        values: [0, 0, 0],
         faces: [{ cadFaceId: 3, nodeIds: [1, 2] }],
       },
     ],
@@ -318,9 +319,38 @@ describe("studyFingerprint", () => {
       },
     ],
     temperature: null as { formula: string } | null,
+    generalContact: null as GeneralContactSetting | null,
+    largeDeformation: false,
+    loadIncrements: 10,
     elementOrder: 1,
     solverMethod: "amg",
   };
+
+  // What the solve reads besides the groups (lib/solve/payload).
+  test("general contact switched on or set otherwise changes it", () => {
+    const general = {
+      ...model,
+      generalContact: { limit: null, finiteSliding: false },
+    };
+    expect(studyFingerprint(general)).not.toBe(studyFingerprint(model));
+    const limited = {
+      ...model,
+      generalContact: { limit: 2, finiteSliding: false },
+    };
+    expect(studyFingerprint(limited)).not.toBe(studyFingerprint(general));
+  });
+
+  test("large deformation and, with it, its load increments change it", () => {
+    const large = { ...model, largeDeformation: true };
+    expect(studyFingerprint(large)).not.toBe(studyFingerprint(model));
+    const finer = { ...large, loadIncrements: 20 };
+    expect(studyFingerprint(finer)).not.toBe(studyFingerprint(large));
+  });
+
+  test("load increments without large deformation keep it", () => {
+    const unread = { ...model, loadIncrements: 20 };
+    expect(studyFingerprint(unread)).toBe(studyFingerprint(model));
+  });
 
   test("a temperature change applied, edited or removed changes it", () => {
     const heated = { ...model, temperature: { formula: "20" } };

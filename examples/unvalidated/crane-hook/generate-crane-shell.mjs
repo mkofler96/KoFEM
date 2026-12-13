@@ -356,7 +356,7 @@ function buildCraneVtu() {
   }
   const meta = {
     format: "kofem-analysis",
-    version: 1,
+    version: 2,
     modelName: "Crane hook — coupled shell + solid",
     mode: "results",
     viewRepr: "surface",
@@ -376,7 +376,7 @@ function buildCraneVtu() {
         name: "BC1",
         // All six DOF — shell nodes carry rotations; the holder edge is clamped.
         dofs: [0, 1, 2, 3, 4, 5],
-        value: 0,
+        values: [0, 0, 0, 0, 0, 0],
         faces: [
           {
             id: 1,

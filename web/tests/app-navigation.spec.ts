@@ -3,12 +3,12 @@
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
-import { gotoApp } from "./fixtures/app";
+import { changeExample, gotoApp } from "./fixtures/app";
 
 // The way out of the app (KOF-381): the logo goes home, and the "K" button
 // at the right of the top bar opens a menu with the examples, the theory and,
-// after `?example=<id>`, that example's page. Leaving with an analysis open
-// asks first, like "New analysis".
+// after `?example=<id>`, that example's page. Leaving with unsaved
+// work asks first, like "New analysis".
 
 function siteMenu(page: Page) {
   return page.getByRole("menu", { name: "Site" });
@@ -91,6 +91,7 @@ test("an app opened from an example leads back to its page", async ({
   page,
 }) => {
   await openExample(page, "plate-with-hole");
+  await changeExample(page);
   let asked = "";
   page.once("dialog", async (dialog) => {
     asked = dialog.message();
@@ -111,6 +112,7 @@ test("an app opened from an example leads back to its page", async ({
 
 test("declining to leave keeps the analysis open", async ({ page }) => {
   await openExample(page, "plate-with-hole");
+  await changeExample(page);
   page.once("dialog", (dialog) => dialog.dismiss());
   await page
     .getByRole("banner")

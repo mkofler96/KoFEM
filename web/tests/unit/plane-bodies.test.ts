@@ -257,7 +257,7 @@ describe("the 2D mesh", () => {
     state.createBcGroup(
       [{ label: "Face 1", nodeIds: [100, 101], cadFaceId: 4 }],
       [0, 1, 2],
-      0,
+      [0, 0, 0],
     );
     state.applyPlaneMesh(RECTANGLE, sizes);
     const [group] = useModelStore.getState().bcGroups;

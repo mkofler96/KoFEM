@@ -141,17 +141,42 @@ export function checkAppPage(manifest: PrecacheManifest, html: string): void {
     );
 }
 
-/**
- * Whether a page whose entry script is `entryScript` belongs to the build of
- * `manifest`. A page and the worker that controls it disagree when another
- * tab activated a newer release while this page was open.
- */
-export function sameBuild(
-  manifest: Pick<PrecacheManifest, "entryScript">,
-  entryScript: string,
-): boolean {
-  return manifest.entryScript === entryScript;
+/** The files of the build that are not among the stored paths. */
+export function missingFiles(
+  manifest: PrecacheManifest,
+  storedPaths: string[],
+): PrecacheEntry[] {
+  const stored = new Set(storedPaths);
+  return manifest.files.filter((file) => !stored.has(file.url));
 }
 
-/** Messages the app sends its service worker. */
-export type WorkerRequest = { type: "activate" } | { type: "manifest" };
+/** The files of the build that `storage` does not hold in its cache. */
+export async function missingFrom(
+  storage: CacheStorage,
+  manifest: PrecacheManifest,
+): Promise<PrecacheEntry[]> {
+  const name = cacheName(manifest.version);
+  // Opening a cache that does not exist would create it.
+  if (!(await storage.has(name))) return manifest.files;
+  const requests = await (await storage.open(name)).keys();
+  return missingFiles(
+    manifest,
+    requests.map((request) => new URL(request.url).pathname),
+  );
+}
+
+/** Whether the window at `url` runs the app, not a page of the public site. */
+export function isAppWindow(url: string): boolean {
+  return new URL(url).pathname.startsWith(APP_PAGE);
+}
+
+/**
+ * Messages the app sends a service worker of its site:
+ *
+ * - `activate`: take over now; the user asked for it.
+ * - `activate-if-alone`: take over unless another window runs the app;
+ *   replies on the port sent along whether it does.
+ * - `manifest`: reply with the build's manifest on the port sent along.
+ */
+export type WorkerRequest =
+  { type: "activate" } | { type: "activate-if-alone" } | { type: "manifest" };

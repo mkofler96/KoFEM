@@ -28,6 +28,7 @@ import {
 } from "../lib/solve/largeDeformation";
 import type { Material } from "./materialSlice";
 import type { Property } from "./geometrySlice";
+import { invalidateStaticResult } from "./invalidateResults";
 import {
   SHELL_SURFACES,
   STRESS_FIELDS,
@@ -66,8 +67,9 @@ export interface SolverResult {
 
 // What a static solve was run with: its path, its preconditioner, the element
 // order, the warnings the Solve panel showed when it started, and the
-// materials and body properties it solved. A material can be edited after the
-// solve without clearing the result, so the report reads them from here.
+// materials and body properties it solved. A change of what the solve read
+// clears the result, but a material's name or density can be edited under it,
+// so the report reads the materials from here.
 export interface SolveRun {
   path: SolveRoute["path"];
   preconditioner: Preconditioner;
@@ -237,8 +239,12 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
       s.resultType = t;
       s.legendRange = null;
     }),
+  // The element order and the large deformation change the static solve's
+  // answer, so they clear its result; the optimization reads neither, so its
+  // design stands. The preconditioner changes only how the answer is found.
   setElementOrder: (order) =>
     set((s) => {
+      if (order !== s.elementOrder) invalidateStaticResult(s);
       s.elementOrder = order;
     }),
   setSolverMethod: (method) =>
@@ -247,14 +253,18 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
     }),
   setLargeDeformation: (on) =>
     set((s) => {
+      if (on !== s.largeDeformation) invalidateStaticResult(s);
       s.largeDeformation = on;
     }),
+  // The linear solve does not read the increments (largeDeformationSetting).
   setLoadIncrements: (count) =>
     set((s) => {
       if (!isLoadIncrementCount(count))
         throw new Error(
           `load increments must be a whole number from 1 to ${MAX_LOAD_INCREMENTS}, got ${count}`,
         );
+      if (s.largeDeformation && count !== s.loadIncrements)
+        invalidateStaticResult(s);
       s.loadIncrements = count;
     }),
   setShellSurface: (surface) =>

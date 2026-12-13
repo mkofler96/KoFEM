@@ -8,6 +8,24 @@ bindings, a separate WASM module joined to the engine in TS). Finite-element
 code goes in Rust only.
 The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
 
+## Product principle
+
+KoFEM absorbs numerical complexity rather than transferring it to the user.
+Technical details must remain accurate and accessible, but the default
+interface communicates only information relevant to the user's engineering
+decisions. The first priority of the UI is not to overwhelm the user.
+
+- Keep displayed text to a minimum. Prefer a symbol with the explanation on
+  hover over plain text, and give the symbol an accessible name. Errors, and
+  anything the user must act on, stay visible as text.
+- Before adding a notice, setting or warning, try to make the method handle
+  the case. Show it only if the user would decide something differently.
+- This does not relax "No silent fallbacks": a wrong or missing result is
+  still an error. A numerical detail that changes no decision belongs in the
+  Theory Guide. Negative example:
+  [KOF-609 / PR #776](https://github.com/mkofler96/KoFEM/pull/776) added a
+  panel note about a rare averaging detail.
+
 ## Implementation
 
 - Solver paths are routed in `web/src/lib/solve/route.ts`, which refuses a
@@ -53,7 +71,7 @@ The React/TypeScript/Three.js frontend is in `web/`. Use **bun**, not npm.
   say so and work from what is open.
 - Analytics require opt-in consent. Use `web/src/lib/analytics.ts`; never
   send model data, filenames, results, or raw errors.
-- Keep UI copy brief and user-focused; link to technical detail and extended
+- Write UI copy for the user, and link to technical detail and extended
   limitations. Negative example: [KOF-266 / PR #479](https://github.com/mkofler96/KoFEM/pull/479)
   overloaded the homepage hero with explanations. Read that example only
   when working on homepage copy.

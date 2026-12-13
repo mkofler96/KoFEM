@@ -53,7 +53,9 @@ export function GroupCard({
       <div className={styles.bcGroupHeader}>
         <BoundarySymbolIcon symbol={symbol} />
         <span className={styles.bcGroupName}>{name}</span>
-        <span className={styles.bcGroupMeta}>{meta}</span>
+        <span className={styles.bcGroupMeta} title={meta}>
+          {meta}
+        </span>
         <div className={styles.treeItemActions}>
           <button
             className={styles.iconBtn}

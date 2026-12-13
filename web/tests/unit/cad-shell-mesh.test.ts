@@ -150,7 +150,7 @@ describe("the store keeps the links and routes with the mesh", () => {
           id: 1,
           name: "Edge",
           dofs: [0, 1, 2],
-          value: 0,
+          values: [0, 0, 0],
           faces: [
             {
               id: 1,

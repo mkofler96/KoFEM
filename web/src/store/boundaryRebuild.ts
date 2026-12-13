@@ -66,10 +66,15 @@ export function rebuildConstraints(
 ): Constraint[] {
   const result: Constraint[] = [];
   bcGroups.forEach((g, group) => {
+    if (g.values.length !== g.dofs.length)
+      throw new Error(
+        `Support "${g.name}" holds ${g.dofs.length} directions but has ${g.values.length} values`,
+      );
     for (const f of g.faces)
       for (const nodeId of f.nodeIds)
-        for (const dof of g.dofs)
-          result.push({ nodeId, dof, prescribedValue: g.value, group });
+        g.dofs.forEach((dof, i) =>
+          result.push({ nodeId, dof, prescribedValue: g.values[i], group }),
+        );
   });
   return result;
 }

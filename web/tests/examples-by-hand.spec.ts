@@ -161,7 +161,9 @@ async function checkBuild(
       support.name,
     );
     expect(group.dofs, `support "${support.name}" DOFs`).toEqual(support.dofs);
-    expect(group.value).toBe(support.value);
+    expect(group.values, `support "${support.name}" values`).toEqual(
+      support.dofs.map(() => support.value),
+    );
     const faces = groupFaces(snap, group.faces);
     expect(faces.map((f) => f.cadFaceId)).toEqual(
       recipeFaceIds(snap, support.faces),

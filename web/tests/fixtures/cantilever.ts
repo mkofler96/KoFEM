@@ -32,7 +32,7 @@ export interface CantileverModel {
     id: number;
     name: string;
     dofs: number[];
-    value: number;
+    values: number[];
     faces: { id: number; label: string; nodeIds: number[] }[];
   }[];
   loadGroups: {
@@ -120,7 +120,7 @@ export function buildCantilever(): CantileverModel {
       id: 1,
       name: "BC1",
       dofs: [0, 1, 2],
-      value: 0,
+      values: [0, 0, 0],
       faces: [{ id: 1, label: "Face 1", nodeIds: bcNodeIds }],
     },
   ];
@@ -178,7 +178,7 @@ export async function bootstrapCantilever(page: Page): Promise<void> {
             createBcGroup(
               faces: FaceArg[],
               dofs: number[],
-              value: number,
+              values: number[],
             ): void;
             createLoadGroup(
               faces: FaceArg[],
@@ -222,7 +222,7 @@ export async function bootstrapCantilever(page: Page): Promise<void> {
     state.createBcGroup(
       bc.faces.map((f) => ({ label: f.label, nodeIds: f.nodeIds })),
       bc.dofs,
-      bc.value,
+      bc.values,
     );
     state.createLoadGroup(
       load.faces.map((f) => ({ label: f.label, nodeIds: f.nodeIds })),

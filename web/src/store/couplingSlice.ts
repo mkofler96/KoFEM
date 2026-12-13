@@ -6,6 +6,7 @@
 
 import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { SliceCreator } from "./modelStore";
+import { invalidateResults } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
 import { namesMessages } from "../i18n/messages/names";
 import type { Element, Node } from "./geometrySlice";
@@ -95,7 +96,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
         faces: faces.map((face) => faceEntry(face, () => s.nextFaceEntryId++)),
       });
       s.nextCouplingGroupId++;
-      s.result = null;
+      invalidateResults(s);
     }),
 
   addFaceToCouplingGroup: (groupId: number, face: Omit<BcFaceEntry, "id">) =>
@@ -103,7 +104,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       const group = s.couplingGroups.find((c) => c.id === groupId);
       if (!group) return;
       group.faces.push(faceEntry(face, () => s.nextFaceEntryId++));
-      s.result = null;
+      invalidateResults(s);
     }),
 
   updateCouplingGroup: (
@@ -129,7 +130,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       }
       // Moving the point changes the lever arms of a moment applied to it.
       s.loads = rebuildLoads(s.loadGroups, s.nodes, s.couplingGroups);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   // A coupling with no surface grips nothing, so losing its last face removes
@@ -140,19 +141,19 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       if (!group) return;
       group.faces = group.faces.filter((face) => face.id !== faceId);
       if (group.faces.length === 0) removeCoupling(s, groupId);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   deleteCouplingGroup: (id: number) =>
     set((s) => {
       removeCoupling(s, id);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   clearCouplings: () =>
     set((s) => {
       for (const group of [...s.couplingGroups]) removeCoupling(s, group.id);
-      s.result = null;
+      invalidateResults(s);
     }),
 });
 
