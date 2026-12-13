@@ -7,7 +7,8 @@
 #
 #   just fetch-dataset
 #   docker build --build-context gallery=./examples/gallery/site \
-#     --build-context dataset=./examples/dataset/site ./web
+#     --build-context dataset=./examples/dataset/site \
+#     --build-arg VITE_GIT_VERSION=local-$(git rev-parse --short HEAD) ./web
 #
 # Stage 1: Build the static frontend bundle.
 #
@@ -41,7 +42,8 @@ RUN bun install --frozen-lockfile
 #
 #   bash scripts/fetch-wasm-engine.sh && bash scripts/build-fem-wasm.sh &&
 #     just fetch-dataset && docker build --build-context gallery=./examples/gallery/site \
-#     --build-context dataset=./examples/dataset/site ./web
+#     --build-context dataset=./examples/dataset/site \
+#     --build-arg VITE_GIT_VERSION=local-$(git rev-parse --short HEAD) ./web
 #
 # The `bun run build` below would normally prepare them via its package.json
 # pre-hook, but the build context is web/ alone and the repo's scripts/ is not in
@@ -53,8 +55,10 @@ COPY . .
 COPY --from=gallery . /examples/gallery/site
 COPY --from=dataset . /examples/dataset/site
 
-# Optional version stamp injected by CI. Vite exposes VITE_* vars to the
-# bundle via import.meta.env at build time.
+# Version stamp, injected by CI. Vite exposes VITE_* vars to the bundle via
+# import.meta.env at build time. The context has no .git, so the commit hash
+# that ends it is the commit the example and theory pages link their source
+# at (source-links.mjs); the build fails without one.
 ARG VITE_GIT_VERSION=local
 ENV VITE_GIT_VERSION=$VITE_GIT_VERSION
 

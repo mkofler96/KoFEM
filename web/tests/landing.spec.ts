@@ -306,7 +306,9 @@ test("on a phone the headline sits lower and the bracket higher, with room betwe
   if (!intro) throw new Error("The landing headline has no layout box");
   const vertical = Number(await scene.getAttribute("data-frame-vertical"));
   expect(intro.y / 844).toBeGreaterThanOrEqual(0.24);
-  expect(vertical).toBeLessThanOrEqual(0.56);
+  // The bracket follows the hero down, which the start button makes taller
+  // (KOF-634), and stays on the upper two thirds of the screen.
+  expect(vertical).toBeLessThanOrEqual(0.66);
   expect((intro.y + intro.height) / 844).toBeLessThan(vertical - 0.12);
 });
 
@@ -343,4 +345,39 @@ test("the bracket shows its CAD feature edges before the mesh draws in", async (
     String(segmentCount),
   );
   await expect(scene).toHaveAttribute("data-feature-edges-visible", "true");
+});
+
+// The hero's way in (KOF-634): a button that opens the solver, the hero's
+// first link, visible above the bracket on a desktop and on a phone.
+for (const [device, viewport] of [
+  ["desktop", { width: 1280, height: 800 }],
+  ["phone", { width: 390, height: 844 }],
+] as const)
+  test(`the hero has a start button on a ${device}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    const hero = page.locator(".intro");
+    const start = hero.getByRole("link", { name: "Start solving" });
+    await expect(start).toBeVisible();
+    await expect(start).toHaveAttribute("href", "/app/");
+    await expect(hero.getByRole("link").first()).toHaveText("Start solving");
+    await expect(start).toBeInViewport({ ratio: 1 });
+    const box = await start.boundingBox();
+    if (!box) throw new Error("The start button has no layout box");
+    // Big enough to tap.
+    expect(box.height).toBeGreaterThanOrEqual(40);
+    await start.click();
+    await expect(page).toHaveURL(/\/app\/$/);
+  });
+
+// An arrow out of the corner says "opens a new tab"; a link that opens in the
+// same tab must not carry one (KOF-634).
+test("no same-tab link in the site header carries a new-tab arrow", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const arrows = await page
+    .locator(".site-navigation a:not([target=_blank]) svg")
+    .count();
+  expect(arrows).toBe(0);
 });

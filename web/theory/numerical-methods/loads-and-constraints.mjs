@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
-import { codeSource, source } from "./sources.mjs";
 import { figure } from "../figures/index.mjs";
 
 export default {
@@ -105,8 +105,11 @@ export default {
       <li>A load on a constrained DOF has no effect on the displacement. It goes
         straight into the support. A force on a fully fixed face, for example,
         does nothing.</li>
-      <li>Reactions are not part of the solve. KoFEM does not currently report them;
-        check support forces with a free-body diagram.</li>
+      <li>Reactions are not part of the solve; they follow from it, as
+        ${tex("\\mathbf{K}\\mathbf{u} - \\mathbf{f}")} at the supported DOFs. The
+        Results panel lists each support’s resultant force and moment beside the
+        applied loads, so their balance can be checked
+        (${sourceLink("crates/kofem-fem/src/reactions.rs", "pub fn summarize_reactions(", "reactions.rs")}).</li>
     </ul>
 
     <h2 id="prescribed-example">Worked example: a prescribed displacement</h2>
@@ -346,40 +349,40 @@ export default {
 
     <h2 id="implementation">KoFEM implementation and evidence</h2>
     <p>KoFEM’s solid solve runs in its Rust finite-element module, driven by
-      ${codeSource("web/src/lib/solve/amg.ts", 197, "solveSolidInRust")}.</p>
+      ${sourceLink("web/src/lib/solve/amg.ts", "export async function solveSolidInRust(", "solveSolidInRust")}.</p>
     <ul>
       <li><strong>Groups to payload.</strong> Each node of a support group gets
         the group’s value per checked component
-        (${source("web/src/store/boundaryRebuild.ts", 47, "boundaryRebuild.ts")}). The solid path sorts
+        (${sourceLink("web/src/store/boundaryRebuild.ts", "export function rebuildConstraints(", "boundaryRebuild.ts")}). The solid path sorts
         zero values into fully fixed vertices or single components and non-zero
         values into prescribed DOFs; fixed rotations are ignored and a
         prescribed rotation is refused
-        (${codeSource("web/src/lib/solveMeshPacking.ts", 142, "solveMeshPacking.ts")}).
+        (${sourceLink("web/src/lib/solveMeshPacking.ts", "export function groupDirichlet(constraints:", "solveMeshPacking.ts")}).
         Solve requires a support and a load or a non-zero prescribed value
-        (${source("web/src/hooks/useSolver.ts", 58, "useSolver.ts")}).</li>
+        (${sourceLink("web/src/hooks/useSolver.ts", "const bcOk =", "useSolver.ts")}).</li>
       <li><strong>Constraint collection.</strong> Fixed, per-component and
         prescribed DOFs are collected
-        (${codeSource("web/src/lib/solve/amg.ts", 353, "amg.ts")}), extended to the order-2 edge
+        (${sourceLink("web/src/lib/solve/amg.ts", "export function rustSolidBoundaryConditions(", "amg.ts")}), extended to the order-2 edge
         and face nodes of every boundary face whose corners are all held
-        (${codeSource("crates/kofem-fem/src/static_solve.rs", 195, "boundary-node extension")}) and
+        (${sourceLink("crates/kofem-fem/src/static_solve.rs", "pub(crate) fn extend_to_boundary_nodes(", "boundary-node extension")}) and
         checked for conflicts
-        (${codeSource("crates/kofem-fem/src/constraints.rs", 17, "conflict check")}).</li>
+        (${sourceLink("crates/kofem-fem/src/constraints.rs", "pub fn new(dof_count:", "conflict check")}).</li>
       <li><strong>Elimination.</strong> Prescribed columns move to the
         right-hand side and constrained rows become identity rows
-        (${codeSource("crates/kofem-fem/src/constraints.rs", 66, "apply_dirichlet")}).</li>
+        (${sourceLink("crates/kofem-fem/src/constraints.rs", "pub fn apply_dirichlet(matrix:", "apply_dirichlet")}).</li>
       <li><strong>Surface loads.</strong> One surface load per force or pressure
-        group (${source("web/src/store/boundaryRebuild.ts", 238, "rebuildSurfaceLoads")});
+        group (${sourceLink("web/src/store/boundaryRebuild.ts", "export function rebuildSurfaceLoads(", "rebuildSurfaceLoads")});
         the solver matches faces to boundary faces, warns or stops on
         unmatched faces, divides a force by the matched area and integrates
         the traction
-        (${codeSource("web/src/lib/solve/amg.ts", 619, "addSurfaceLoads")},
-        ${codeSource("crates/kofem-fem/src/surface.rs", 229, "surface.rs")}).</li>
+        (${sourceLink("web/src/lib/solve/amg.ts", "function addSurfaceLoads(", "addSurfaceLoads")},
+        ${sourceLink("crates/kofem-fem/src/surface.rs", "pub fn apply(", "surface.rs")}).</li>
       <li><strong>Point loads and moments.</strong> Point picks share the group total; moments become nodal
         forces per face
-        (${source("web/src/store/boundaryRebuild.ts", 161, "rebuildLoads")},
-        ${source("web/src/store/momentLoad.ts", 20, "momentLoad.ts")}); nodal forces are added to
+        (${sourceLink("web/src/store/boundaryRebuild.ts", "export function rebuildLoads(", "rebuildLoads")},
+        ${sourceLink("web/src/store/momentLoad.ts", "export function", "momentLoad.ts")}); nodal forces are added to
         ${tex("\\mathbf{f}")} before the solve
-        (${codeSource("web/src/lib/solve/amg.ts", 380, "amg.ts")}).</li>
+        (${sourceLink("web/src/lib/solve/amg.ts", "const forces = new Float64Array(elastic.dofCount);", "amg.ts")}).</li>
     </ul>
     <p>Two public examples exercise these paths in the browser: the
       <a href="/examples/axial-bar/">axial bar</a> checks a fixed face and a

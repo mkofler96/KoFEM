@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { useMesh } from "../../hooks/useMesh";
 import {
+  useMeshNodeCount,
   useMeshStatistics,
   type MeshStatisticsReading,
 } from "../../hooks/useMeshStatistics";
@@ -121,7 +122,8 @@ export function MeshPanel() {
 }
 
 function MeshCounts() {
-  const nodeCount = useModelStore((s) => s.nodes.length);
+  // Every node the solve has unknowns at, as the example pages count them.
+  const nodeCount = useMeshNodeCount();
   const elementCount = useModelStore((s) => s.elements.length);
   const text = useT(meshMessages);
   const intlTag = useIntlTag();
@@ -130,7 +132,11 @@ function MeshCounts() {
       <div className={styles.statTile}>
         <span className={styles.statTileKey}>{text.nodes}</span>
         <span className={styles.statTileVal}>
-          {formatNumber(nodeCount, intlTag)}
+          {nodeCount === null
+            ? "…"
+            : nodeCount.kind === "value"
+              ? formatNumber(nodeCount.nodes, intlTag)
+              : nodeCount.reason}
         </span>
       </div>
       <div className={styles.statTile}>

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useMeshNodeCount } from "../../hooks/useMeshStatistics";
 import { Fragment } from "react";
 import { useModelStore, loadKind } from "../../store/modelStore";
 import { APP_VERSION } from "../../lib/version";
@@ -200,6 +201,7 @@ export function StatusBar() {
     picked &&
     cadFaceLabel(picked.id, picked.face, text, intl, MODEL_UNITS.length);
 
+  const nodeCount = useMeshNodeCount();
   const hasGeometry = nodes.length > 0 || !!stepSurface;
   const hasSurface = nodes.length > 0;
 
@@ -210,8 +212,10 @@ export function StatusBar() {
 
   const hexCount = elements.filter((e) => e.type === "CHEXA").length;
   const tetCount = elements.filter((e) => e.type === "CTETRA").length;
+  // A count the Rust module cannot read yet is left out, not shown as the
+  // corners alone.
   const counts = stepCounts(treeGroup, {
-    nodes: nodes.length,
+    nodes: nodeCount?.kind === "value" ? nodeCount.nodes : 0,
     hexes: hexCount,
     tets: tetCount,
     fixedNodes: new Set(constraints.map((c) => c.nodeId)).size,

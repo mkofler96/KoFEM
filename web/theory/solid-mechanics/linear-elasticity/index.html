@@ -768,7 +768,7 @@
         <a class="site-github" href="https://github.com/mkofler96/KoFEM" target="_blank" rel="noopener" aria-label="KoFEM on GitHub">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.37.5 0 5.78 0 12.29c0 5.2 3.44 9.6 8.21 11.16.6.11.82-.25.82-.56 0-.28-.01-1.02-.02-2-3.34.71-4.04-1.58-4.04-1.58-.55-1.37-1.34-1.74-1.34-1.74-1.08-.72.08-.71.08-.71 1.2.08 1.83 1.21 1.83 1.21 1.07 1.79 2.81 1.27 3.5.97.11-.76.42-1.27.76-1.56-2.67-.3-5.47-1.3-5.47-5.78 0-1.28.47-2.32 1.24-3.14-.12-.3-.54-1.52.12-3.16 0 0 1.01-.32 3.3 1.2a11.6 11.6 0 0 1 6 0c2.29-1.52 3.3-1.2 3.3-1.2.66 1.64.24 2.86.12 3.16.77.82 1.24 1.86 1.24 3.14 0 4.49-2.81 5.47-5.49 5.76.43.36.81 1.08.81 2.18 0 1.58-.01 2.85-.01 3.24 0 .31.22.68.83.56A12.02 12.02 0 0 0 24 12.29C24 5.78 18.63.5 12 .5z"></path></svg>
         </a>
-        <a class="site-launch" href="/app/">Start Solver <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M3 9 9 3M3 3h6v6"></path></svg></a>
+        <a class="site-launch" href="/app/">Start Solver</a>
       </nav>
     </header>
     <div class="docs theory-docs">
@@ -1025,20 +1025,20 @@
     <ul>
       <li>Each material stores <math><mi>E</mi></math> (MPa), <math><mi>ν</mi></math> and a density. The material form
         rejects <math><mi>E</mi><mo>≤</mo></math>​<math><mn>0</mn></math> and <math><mi>ν</mi></math> outside <math><mo stretchy="false" lspace="0" rspace="0">(</mo><mo form="prefix" lspace="0" rspace="0">−</mo><mn>1</mn><mo>,</mo><mn>0.5</mn><mo stretchy="false" lspace="0" rspace="0">)</mo></math>
-        (<a href="https://github.com/mkofler96/KoFEM/blob/be696035ae87212c8c5b06872f43c6bf1b48e3d6/web/src/components/panel/MaterialsPanel.tsx#L51">MaterialsPanel.tsx</a>).
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/panel/MaterialsPanel.tsx#L82">MaterialsPanel.tsx</a>).
         Density is stored but does not enter the static solve.</li>
       <li>The solid solver requires <math><mi>E</mi></math> and <math><mi>ν</mi></math> for every material and selects
         one material per element from the element’s body
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/amg.ts#L301">amg.ts</a>). It checks the same
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L870">amg.ts</a>). It checks the same
         ranges again and refuses a material outside them
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/material.rs#L17">material.rs</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/material.rs#L30">material.rs</a>).</li>
       <li>It converts each material to <math><mi>λ</mi></math> and <math><mi>μ</mi></math> with the formulas above
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/material.rs#L45">material.rs</a>); the mixed
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/material.rs#L72">material.rs</a>); the mixed
         solid–shell solve uses the same solid elements.</li>
       <li>Stress for the von Mises result uses the same law,
         <math><msub><mi>σ</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><mi>λ</mi><msub><mi>ε</mi><mrow><mi>k</mi><mi>k</mi></mrow></msub><msub><mi>δ</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>+</mo><mn>2</mn><mi>μ</mi><msub><mi>ε</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></math>;</span> only its deviatoric part
         <math><mn>2</mn><mi>μ</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><msub><mi>ε</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>−</mo><msub><mi>ε</mi><mrow><mi>k</mi><mi>k</mi></mrow></msub><msub><mi>δ</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo lspace="0" rspace="0">/</mo><mn>3</mn><mo stretchy="false" lspace="0" rspace="0">)</mo></math> enters von Mises
-        (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/stress.rs#L59">stress.rs</a>).
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#L76">stress.rs</a>).
         <a href="/theory/results/displacement-and-stress/">Displacement and stress</a>
         explains where it is sampled.</li>
     </ul>

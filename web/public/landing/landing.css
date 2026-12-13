@@ -275,8 +275,32 @@ p {
   color: var(--body);
 }
 
-/* The privacy link in the lede (KOF-392): the one hero element that takes
-   clicks. */
+/* The hero's way in (KOF-634): a solid button under the headline, the
+   first link in the hero. */
+.intro-start {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 22px;
+  margin: 0 0 22px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity 0.15s;
+}
+.intro-start:hover {
+  opacity: 0.88;
+}
+.intro-start:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* The privacy link in the lede (KOF-392): the hero's other link. */
 .intro-local {
   pointer-events: auto;
   color: var(--accent);
@@ -307,7 +331,10 @@ p {
 @media (max-width: 700px) {
   .intro h1 {
     font-size: clamp(28px, 7.5vw, 36px);
-    margin-bottom: 16px;
+    margin-bottom: 14px;
+  }
+  .intro-start {
+    margin-bottom: 14px;
   }
   .intro p {
     font-size: 15px;

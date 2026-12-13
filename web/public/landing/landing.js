@@ -650,7 +650,12 @@ async function start() {
     const canvasWidth = sceneHost.clientWidth,
       canvasHeight = sceneHost.clientHeight;
     const horizontal = mobile.matches ? 0.5 : 0.7 - orientation * 0.4;
-    const vertical = mobile.matches ? 0.56 : 0.505;
+    // On a phone the bracket sits under the hero, whose height its start
+    // button and the screen's width set (KOF-634): 15 % of the screen below
+    // the hero's end, and no higher than 56 %.
+    const heroEnd =
+      (intro.offsetTop + intro.offsetHeight) / window.innerHeight;
+    const vertical = mobile.matches ? Math.max(0.56, heroEnd + 0.15) : 0.505;
     sceneHost.dataset.frameVertical = String(vertical);
     scene.camera3D
       .getCamera()

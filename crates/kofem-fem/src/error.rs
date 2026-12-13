@@ -212,6 +212,8 @@ pub enum FemError {
     LoadWithoutStiffness { node: usize, component: usize },
     #[error("triangle array has {len} indices, which is not a multiple of 3")]
     TriangleArrayLength { len: usize },
+    #[error("a mesh with {hexes} hexahedra has no 2D triangles, got {triangles}")]
+    HexahedraWith2dTriangles { hexes: usize, triangles: usize },
     #[error("the shell mesh has no triangles")]
     EmptyShellMesh,
     #[error("triangle {triangle} references vertex {vertex}, but the mesh has {count} vertices")]

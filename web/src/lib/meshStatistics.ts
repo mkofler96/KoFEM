@@ -9,6 +9,7 @@ import { triangleThickness } from "./planeModel";
 import {
   meshBodyStatistics as rustBodyStatistics,
   meshMeanEdgeLength as rustMeanEdgeLength,
+  meshNodeCount as rustNodeCount,
 } from "../wasm/fem/kofem_wasm.js";
 import type { Element, Node, Property } from "../store/modelStore";
 import type { Material } from "../store/materialSlice";
@@ -201,5 +202,65 @@ export function meshMeanEdgeLength(
     Uint32Array.from(corners.hexes),
     CORNERS.CHEXA,
     Uint32Array.from(corners.facets),
+  );
+}
+
+/**
+ * Every node the solve has unknowns at (KOF-634): the corners, and on a
+ * quadratic mesh the edge, face and centre nodes the solve adds — the count
+ * the example pages state. Tetrahedra, hexahedra and 2D triangles take the
+ * order; shell facets and beams stay linear. Around kofem_fem's
+ * mesh_node_count (crates/kofem-fem/src/mesh_statistics.rs).
+ */
+export function meshNodeCount(
+  nodes: readonly Node[],
+  elements: readonly Element[],
+  order: number,
+): number {
+  const text = tr(meshMessages);
+  const index = new Map<number, number>();
+  const points = new Float64Array(nodes.length * 3);
+  nodes.forEach((node, i) => {
+    index.set(node.id, i);
+    points[3 * i] = node.x;
+    points[3 * i + 1] = node.y;
+    points[3 * i + 2] = node.z;
+  });
+  const tets: number[] = [];
+  const hexes: number[] = [];
+  const triangles: number[] = [];
+  for (const element of elements) {
+    const target =
+      element.type === "CTETRA"
+        ? tets
+        : element.type === "CHEXA"
+          ? hexes
+          : element.type === "CPLANE3"
+            ? triangles
+            : null;
+    if (target === null) continue;
+    const corners = CORNERS[element.type];
+    if (element.nodeIds.length !== corners)
+      throw new Error(
+        text.statisticsNodeCount(
+          element.id,
+          element.type,
+          element.nodeIds.length,
+          corners,
+        ),
+      );
+    for (const id of element.nodeIds) {
+      const i = index.get(id);
+      if (i === undefined)
+        throw new Error(text.statisticsUnknownNode(element.id, id));
+      target.push(i);
+    }
+  }
+  return rustNodeCount(
+    points,
+    Uint32Array.from(tets),
+    Uint32Array.from(hexes),
+    Uint32Array.from(triangles),
+    order,
   );
 }
