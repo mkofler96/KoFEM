@@ -66,6 +66,21 @@ test("after one visit, the app imports, meshes and solves with the network off @
   await expect(page.getByRole("banner")).toBeVisible();
   const loadSeconds = (Date.now() - start) / 1000;
 
+  // The start screen shows its pictures from the cache (KOF-625).
+  const startScreen = page.getByTestId("start-screen");
+  await expect(
+    startScreen.getByRole("region", { name: "NAFEMS" }),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      startScreen
+        .locator("img")
+        .evaluateAll((all) =>
+          all.every((img) => (img as HTMLImageElement).naturalWidth > 0),
+        ),
+    )
+    .toBe(true);
+
   // A full import, mesh, supports, load and solve through the UI, on a bar
   // whose tip extension has a closed form: δ = P·L / (E·A).
   const { recipe, tolPct } = DRIVER_RECIPES["bar-force"];
@@ -93,6 +108,12 @@ test("after one visit, the app imports, meshes and solves with the network off @
   });
   expect(cached.length).toBeGreaterThan(0);
   expect(cached.filter((url) => new URL(url).origin !== origin)).toEqual([]);
+  // The start screen's small pictures, not the pages' full-size figures.
+  const paths = cached.map((url) => new URL(url).pathname);
+  expect(paths).toContain("/examples/cantilever-beam.tile.webp");
+  expect(
+    paths.filter((path) => /^\/(examples|samples)\/.*\.png$/.test(path)),
+  ).toEqual([]);
 });
 
 // Chrome evaluates installability only outside incognito, so this test runs

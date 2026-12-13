@@ -242,6 +242,27 @@ export function buildAnalysisSetup(build, title) {
       : build.handCheck
         ? { handCheck: build.handCheck }
         : {}),
+    // Last, as serializeAnalysis writes it.
+    meshSizes: buildMeshSizes(build.meshSettings),
+  };
+}
+
+// The sizes the mesh was made with, in the shape parseMeshSizes
+// (web/src/lib/volumeMesh.ts) returns.
+function buildMeshSizes({
+  maxElementSize,
+  minElementSize,
+  localSizes,
+  regionSizes,
+}) {
+  const faces = {};
+  for (const { faceIds, size } of localSizes)
+    for (const id of faceIds) faces[id] = size;
+  return {
+    max: maxElementSize,
+    min: minElementSize,
+    regions: { ...regionSizes },
+    faces,
   };
 }
 

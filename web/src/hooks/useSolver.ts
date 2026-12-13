@@ -422,8 +422,10 @@ export function useSolver() {
       )
       .catch((err) => {
         const failure = classifyFailure(err);
-        // A solve whose model is gone (New analysis) failed for nobody.
-        if (runIsActive(runId)) {
+        // A solve whose model is gone (New analysis) or has changed failed for
+        // nobody.
+        if (!runIsActive(runId)) dropRun();
+        else {
           console.error("[solve] solver failed:", err.message);
           failRun();
           setError(

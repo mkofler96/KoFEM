@@ -1137,35 +1137,6 @@ label.sectionHeadAction {
   margin-top: 1px;
 }
 
-/* ── Mesh volume button ─────────────────────────────────────── */
-
-.meshVolBtn {
-  width: 100%;
-  margin-top: 4px;
-  padding: 11px 0;
-  background: var(--accent);
-  border: none;
-  border-radius: var(--r-md);
-  color: #fff;
-  font-size: 13.5px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  transition:
-    background 100ms,
-    box-shadow 100ms;
-}
-
-.meshVolBtn:hover:not(:disabled) {
-  background: #1750b3;
-  box-shadow: 0 4px 12px rgba(31, 95, 208, 0.3);
-}
-
-.meshVolBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 /* ── Log panel (VSCode-style collapsable) ───────────────────── */
 
 .logSection {
@@ -1565,6 +1536,13 @@ label.sectionHeadAction {
 .sectionAside {
   font-size: 11px;
   color: var(--muted);
+}
+
+.suggestedMark {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 400;
+  cursor: help;
 }
 
 .fieldLabel {

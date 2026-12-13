@@ -18,6 +18,7 @@ import { SMALL_SCREEN_QUERY, showStartScreen } from "./store/viewSlice";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { isExampleId, openExample, refuseExampleId } from "./lib/examples";
 import { guardUnsavedWork } from "./lib/unsavedWork";
+import { cancelOutdatedRuns } from "./workers/cancelRun";
 import {
   durationBucket,
   track,
@@ -74,6 +75,7 @@ function Workspace() {
   useConsentBannerLanguage();
   useExampleFromUrl();
   useEffect(guardUnsavedWork, []);
+  useEffect(cancelOutdatedRuns, []);
   useTreeSelectionSync();
   // Model tree left, viewport centre, properties right. Small screens have no
   // room for the tree column; the properties drawer carries it instead.

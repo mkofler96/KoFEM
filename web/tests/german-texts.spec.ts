@@ -30,8 +30,9 @@ test.describe("German browser", () => {
 
   test("the start screen names the examples in German", async ({ page }) => {
     await gotoApp(page);
-    await expect(page.getByTestId("start-tile-plate-with-hole")).toHaveText(
-      "Lochplatte",
+    // Each section shows its first row of tiles.
+    await expect(page.getByTestId("start-tile-axial-bar")).toHaveText(
+      "Zugstab",
     );
     await expect(page.getByTestId("start-tile-mbb-beam-topopt")).toHaveText(
       "MBB-Balken, Topologieoptimierung",

@@ -73,9 +73,9 @@ type StudySource = Pick<
 >;
 
 // The sizes of the first level, and whether the current mesh is that level.
-// A mesh made in this session records its sizes, and is level 0 as it is. An
-// opened analysis does not record them: level 0 is then meshed at the Mesh
-// settings.
+// A mesh made in this session, or opened from a file that records its sizes,
+// is level 0 as it is. A file that does not record them leaves level 0 to be
+// meshed at the Mesh settings.
 function studyBase(s: StudySource): { sizes: MeshSizes; remesh: boolean } {
   if (s.meshSizes !== null) return { sizes: s.meshSizes, remesh: false };
   return {
@@ -420,8 +420,8 @@ export function useRefinementStudy() {
             rotations?: Float64Array;
           }>("solve", solvePayload(model), "solve");
         assertActive();
-        get().setResult({ displacements, vonMises, stress, rotations });
         assertUnchanged();
+        get().setResult({ displacements, vonMises, stress, rotations });
         const level = levelMetrics(get(), sizes);
         checkLevelDisplacement(level.maxDisplacement, sizes.max);
         const levels = [...current.levels, level];

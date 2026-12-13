@@ -140,6 +140,22 @@ export const meshMessages = defineMessages({
     pt: (sizes: string) =>
       `Gere de novo para aplicar os novos tamanhos — a malha atual foi gerada com ${sizes}.`,
   },
+  suggestedSizes: {
+    en: "Suggested sizes",
+    de: "Vorgeschlagene Größen",
+    fr: "Tailles suggérées",
+    it: "Dimensioni suggerite",
+    es: "Tamaños sugeridos",
+    pt: "Tamanhos sugeridos",
+  },
+  suggestedSizesTip: {
+    en: "Suggested sizes: the file does not record the ones this mesh was made with.",
+    de: "Vorgeschlagene Größen: Die Datei enthält nicht die, mit denen dieses Netz erstellt wurde.",
+    fr: "Tailles suggérées : le fichier n'indique pas celles de ce maillage.",
+    it: "Dimensioni suggerite: il file non riporta quelle di questa mesh.",
+    es: "Tamaños sugeridos: el archivo no indica los de esta malla.",
+    pt: "Tamanhos sugeridos: o arquivo não registra os desta malha.",
+  },
   bodiesChanged: {
     en: "Regenerate to match the bodies — one was suppressed or restored after this mesh was made.",
     de: "Neu erzeugen, um den Körpern zu entsprechen – einer wurde nach dem Erstellen dieses Netzes unterdrückt oder wiederhergestellt.",

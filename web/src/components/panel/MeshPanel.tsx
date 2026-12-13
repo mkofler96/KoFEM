@@ -149,8 +149,8 @@ type MeshControls = Omit<
 >;
 
 // The settings, refinements and the action that applies them: Generate before
-// there is a mesh, Regenerate after — highlighted, with the reason, once the
-// settings, the refinements or the bodies no longer match the mesh.
+// there is a mesh, Regenerate after; a note above says why once the mesh is out
+// of date.
 function MeshSettings({
   hasMesh,
   isMeshing,
@@ -198,7 +198,20 @@ function MeshSettings({
   return (
     <section className={styles.meshSection}>
       <div className={styles.sectionHead}>
-        <h2 className={styles.sectionTitle}>{text.settings}</h2>
+        <h2 className={styles.sectionTitle}>
+          {text.settings}
+          {hasMesh && meshSizes === null && (
+            <span
+              role="img"
+              aria-label={text.suggestedSizes}
+              title={text.suggestedSizesTip}
+              className={styles.suggestedMark}
+              data-testid="mesh-sizes-unknown"
+            >
+              ≈
+            </span>
+          )}
+        </h2>
         {estimate?.kind === "elements" && (
           <span className={styles.sectionAside} data-testid="mesh-estimate">
             {text.elementsEstimate(formatEstimate(estimate.elements, intlTag))}
@@ -260,11 +273,7 @@ function MeshSettings({
         </p>
       )}
       <button
-        className={
-          hasMesh && !sizesChanged && !bodiesChanged
-            ? styles.outlineBtn
-            : styles.meshVolBtn
-        }
+        className={styles.solveBtn}
         data-testid="mesh-generate"
         disabled={gate.blocked}
         title={gate.reason}

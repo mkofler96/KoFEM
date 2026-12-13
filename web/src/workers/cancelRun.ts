@@ -16,3 +16,13 @@ export function cancelRun(kind: RunKind): void {
   endRun(activeRun.id);
   resetWorker();
 }
+
+/**
+ * Stop a run as soon as a change of the model outdates its answer
+ * (store/invalidateResults), so the worker is free for the new model.
+ */
+export function cancelOutdatedRuns(): () => void {
+  return useModelStore.subscribe(({ activeRun }) => {
+    if (activeRun?.outdated) cancelRun(activeRun.kind);
+  });
+}

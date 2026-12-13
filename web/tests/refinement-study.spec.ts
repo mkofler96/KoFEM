@@ -20,6 +20,12 @@ import { buildFromRecipe } from "../../examples/validation/lib/pipeline.mjs";
 import { buildAnalysisFile } from "../../examples/validation/lib/app-model.mjs";
 import { bootstrapCantilever } from "./fixtures/cantilever";
 import { openTree } from "./fixtures/tree";
+import {
+  holdAfter,
+  installWorkerGate,
+  releaseGate,
+  waitUntilHeld,
+} from "./fixtures/workerGate";
 import type { Recipe } from "./fixtures/recipe";
 
 const ID = "refinement-study-block";
@@ -140,11 +146,13 @@ test("one click solves three ever finer meshes and judges convergence @pipeline"
   page,
 }) => {
   await openExample(page);
-  // An opened analysis does not record the sizes its mesh was made with, so
-  // the study starts from the Mesh settings.
+  // The example records the sizes its mesh was made with (KOF-621): the
+  // study's first level is the opened mesh.
   await openTree(page, "mesh");
-  await page.getByTestId("max-element-size").fill(String(MESH));
-  await page.getByTestId("min-element-size").fill(String(MESH / 10));
+  await expect(page.getByTestId("max-element-size")).toHaveValue(String(MESH));
+  await expect(page.getByTestId("min-element-size")).toHaveValue(
+    String(MESH / 10),
+  );
   const before = await studyState(page);
   expect(
     before.groupFaces.flat().every((id) => id !== undefined),
@@ -415,4 +423,33 @@ test("the levels, the ratio and the target are editable settings @pipeline", asy
   await expect(run).toBeDisabled();
   await page.getByTestId("refinement-tolerance").fill("5");
   await expect(run).toBeEnabled();
+});
+
+// The editors stay open while a study runs. A change stops it, and the solve
+// it was in the middle of is of the model before the change (KOF-615).
+test("a load changed during a study leaves no result of the old load @pipeline", async ({
+  page,
+}) => {
+  await installWorkerGate(page);
+  await openExample(page);
+  await openTree(page, "mesh");
+  await page.getByTestId("max-element-size").fill(String(MESH));
+  await page.getByTestId("min-element-size").fill(String(MESH / 10));
+  await openTree(page, "refinement");
+  await holdAfter(page, { stageProgress: { stage: "assembling" } });
+  await page.getByTestId("refinement-study-run").click();
+  await waitUntilHeld(page);
+
+  await page.getByTestId("tree-load-1").click();
+  const form = page.getByTestId("load-edit-form");
+  await form.locator("input").nth(1).fill("-2000");
+  await form.getByRole("button", { name: "Save" }).click();
+  await releaseGate(page);
+
+  // The first plot is the study's; a solve's result would add a second.
+  await page.getByTestId("tree-plot-1").click();
+  await expect(page.getByTestId("refinement-study-error")).toContainText(
+    "The model changed while the study ran",
+  );
+  await expect(page.getByTestId("tree-plot-2")).toHaveCount(0);
 });

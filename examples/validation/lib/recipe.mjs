@@ -241,6 +241,13 @@ const HAND_CHECK_QUANTITIES = inLocale(handCheckMessages, "en");
  * file's legacy `quantity`. A hand check's is the English of its catalog entry
  * (`quantityKey`), so the page, the file and the app name it alike.
  */
+// The minimum element size: the recipe's, or max / 10 — the worker's default,
+// which the GUI test types into the Mesh panel's min field.
+export function minSizeOf(recipe) {
+  const { maxElementSize, minElementSize } = recipe.mesh;
+  return minElementSize === undefined ? maxElementSize / 10 : minElementSize;
+}
+
 export function readoutQuantity(readout) {
   if (readout.quantityKey === undefined) return readout.quantity;
   if (!Object.hasOwn(HAND_CHECK_QUANTITIES, readout.quantityKey))

@@ -20,8 +20,6 @@ export const SAMPLE = {
   exampleId: "wall-bracket",
   url: "/samples/wall-bracket.step",
   fileName: "wall-bracket.step",
-  // The Tutorial tile's picture, written by tests/tutorial-capture.spec.ts.
-  thumbnail: "/samples/wall-bracket.png",
   // CAD face ids of public/samples/wall-bracket.step (the mesh's
   // surfaceFaceIds numbering; tests/integration/sample-guide.test.mjs pins them).
   boltHoleFaces: [34, 35, 36],

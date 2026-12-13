@@ -6,7 +6,7 @@
 
 import { current } from "immer";
 import type { ModelState, SliceCreator } from "./modelStore";
-import { invalidateResults } from "./invalidateResults";
+import { invalidateDesign, invalidateResults } from "./invalidateResults";
 import { addSelection, noHiddenBoundary } from "./viewSlice";
 import { carryGroupsToMesh, remeshNotice } from "../lib/remeshGroups";
 import { modelShellRim } from "../lib/shellRim";
@@ -255,8 +255,8 @@ export interface MeshSizes {
 // Whether the sizes typed in the mesh settings differ from the ones the current
 // mesh was made with — the mesh then no longer shows what the settings say, and
 // Regenerate applies them. False without a mesh or when its sizes are unknown
-// (a loaded analysis). Text that is not a number counts as changed: meshing
-// rejects it with its own message.
+// (an analysis file that does not record them). Text that is not a number
+// counts as changed: meshing rejects it with its own message.
 export function meshSizesChanged(
   meshSizes: MeshSizes | null,
   maxElementSize: string,
@@ -450,8 +450,8 @@ export interface GeometrySlice {
   maxElementSize: string;
   minElementSize: string;
   // The sizes the current mesh was made with, to tell when the settings have
-  // moved on (meshSizesChanged). Null without a mesh, and for a loaded
-  // analysis, whose file does not record them.
+  // moved on (meshSizesChanged). Null without a mesh, and for a mesh opened
+  // from an analysis file that does not record them.
   meshSizes: MeshSizes | null;
   // Element sizes on selected CAD faces (KOF-394). Saved with the analysis;
   // dropped with the geometry they number the faces of.
@@ -783,7 +783,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
           `Cannot set the optimization role: region ${propertyId} does not exist`,
         );
       // The static solve does not read the role.
-      if (role !== roleOf(prop)) s.densityResult = null;
+      if (role !== roleOf(prop)) invalidateDesign(s);
       if (role === "design") delete prop.optimizationRole;
       else prop.optimizationRole = role;
     }),

@@ -13,7 +13,9 @@ import type { SliceCreator } from "./modelStore";
 export type RunKind = "geometry" | "mesh" | "solve" | "study" | "optimize";
 
 export interface RunSlice {
-  activeRun: { id: number; kind: RunKind } | null;
+  // `outdated`: the model it works on has changed, so what it computes is no
+  // longer wanted (store/invalidateResults), and workers/cancelRun ends it.
+  activeRun: { id: number; kind: RunKind; outdated?: true } | null;
   beginRun(kind: RunKind): number | null;
   // Nothing happens when `id` was ended before: a cancelled run's promise
   // settles after the next run may have begun.
