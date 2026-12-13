@@ -12,7 +12,11 @@
               indices are small"
 )]
 
-use kofem_fem::{nodal_recovery, nodal_recovery_corners, ElementMesh};
+use kofem_fem::mesh::signed_volume;
+use kofem_fem::{
+    element_nodal_field, nodal_recovery, nodal_recovery_corners, AveragingOptions, ElementMesh,
+    NodalAveraging,
+};
 
 fn assert_close(actual: f64, expected: f64, what: &str) {
     assert!(
@@ -274,6 +278,118 @@ fn solids<'a>(
         hexes,
         shell_triangles: &[],
         shell_thicknesses: &[],
+    }
+}
+
+/// A body of one tetrahedron, or a sheet of one facet, has no elements around
+/// it to fit: it keeps its own linear field, as a fit to that field would.
+#[test]
+fn a_lone_element_keeps_its_own_linear_field() {
+    let points = [0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.5, 1.5, 0.0, 0.3, 0.4, 1.0];
+    let own: Vec<f64> = (0..4).map(|node| field(point(&points, node))).collect();
+    let solid =
+        nodal_recovery_corners(&solids(&points, &[0, 1, 2, 3], 4, &[]), &own).expect("recovered");
+    let sheet =
+        nodal_recovery_corners(&shells(&points, &[0, 1, 2], &[1.0]), &own[..3]).expect("recovered");
+    for (node, &expected) in own.iter().enumerate() {
+        assert_close(solid[node], expected, &format!("solid node {node}"));
+    }
+    for (node, &expected) in own[..3].iter().enumerate() {
+        assert_close(sheet[node], expected, &format!("sheet node {node}"));
+    }
+}
+
+/// Four linear tetrahedra around one edge give four samples, as many as the
+/// fit has terms, but their centroids share a plane wherever the nodes lie:
+/// each node takes the volume-weighted mean of the elements at it.
+#[test]
+fn four_tetrahedra_around_one_edge_are_averaged() {
+    // The edge is 4–5; the ring 0–3 around it is neither flat nor regular.
+    let points = [
+        1.0, 0.0, 0.2, 0.0, 2.0, 0.0, -1.0, 0.0, -0.1, 0.0, -1.0, 0.3, 0.0, 0.0, 1.0, 0.0, 0.0,
+        -1.0,
+    ];
+    let tets = [0, 1, 4, 5, 1, 2, 4, 5, 2, 3, 4, 5, 3, 0, 4, 5];
+    let stresses = [10.0, 40.0, -20.0, 70.0];
+    let values: Vec<f64> = stresses.iter().flat_map(|&stress| [stress; 4]).collect();
+    let recovered =
+        nodal_recovery_corners(&solids(&points, &tets, 4, &[]), &values).expect("recovered");
+    // Each volume is a third of the area the tetrahedron spans across the
+    // edge, 1, 1, 1/2 and 1/2, times the edge's length 2.
+    let expected = [
+        (2.0 * 10.0 + 70.0) / 3.0,
+        f64::midpoint(10.0, 40.0),
+        (2.0 * 40.0 - 20.0) / 3.0,
+        f64::midpoint(-20.0, 70.0),
+        (2.0 * 10.0 + 2.0 * 40.0 - 20.0 + 70.0) / 6.0,
+        (2.0 * 10.0 + 2.0 * 40.0 - 20.0 + 70.0) / 6.0,
+    ];
+    for (node, &value) in expected.iter().enumerate() {
+        assert_close(recovered[node], value, &format!("node {node}"));
+    }
+}
+
+/// Two linear tetrahedra standing on a block as a body of their own: kept to
+/// their body, they are too few to fit and each of their nodes takes their
+/// volume-weighted mean; averaged across bodies, they join the block's
+/// patches and recover its linear field.
+#[test]
+fn a_body_of_two_tetrahedra_is_averaged_unless_it_joins_its_neighbour() {
+    let (mut points, mut tets) = tet_block(2);
+    let block = tets.len() / 4;
+    // On the block's x = 2 face: nodes 2 (2, 0, 0), 5 (2, 1, 0) and 11
+    // (2, 0, 1); two new nodes beyond it.
+    let first = u32::try_from(points.len() / 3).expect("small block");
+    points.extend([3.0, 0.3, 0.2, 2.8, 0.9, 1.1]);
+    let (outer, far) = (first, first + 1);
+    tets.extend([2, 5, 11, outer, 5, 11, outer, far]);
+    let bodies: Vec<u32> = (0..tets.len() / 4)
+        .map(|tet| u32::from(tet >= block))
+        .collect();
+    let values = constant(&points, &tets, 4, 4);
+    let recover = |across_bodies| {
+        element_nodal_field(
+            &solids(&points, &tets, 4, &[]),
+            &bodies,
+            &values,
+            AveragingOptions {
+                method: NodalAveraging::PatchRecovery,
+                threshold: 1.0,
+                across_bodies,
+            },
+        )
+        .expect("recovered")
+    };
+    let volume =
+        |tet: usize| signed_volume(&[0, 1, 2, 3].map(|k| point(&points, tets[4 * tet + k]))).abs();
+    let (lower, upper) = (block, block + 1);
+    let (on_lower, on_upper) = (values[4 * lower], values[4 * upper]);
+    let mean =
+        (volume(lower) * on_lower + volume(upper) * on_upper) / (volume(lower) + volume(upper));
+    let kept = recover(false);
+    for (tet, k, expected) in [
+        (lower, 0, on_lower),
+        (lower, 1, mean),
+        (lower, 2, mean),
+        (lower, 3, mean),
+        (upper, 3, on_upper),
+    ] {
+        assert_close(
+            kept[4 * tet + k],
+            expected,
+            &format!("kept, tet {tet} node {k}"),
+        );
+    }
+    let joined = recover(true);
+    for tet in [lower, upper] {
+        for k in 0..4 {
+            let at = point(&points, tets[4 * tet + k]);
+            assert_close(
+                joined[4 * tet + k],
+                field(at),
+                &format!("joined, tet {tet} node {k}"),
+            );
+        }
     }
 }
 

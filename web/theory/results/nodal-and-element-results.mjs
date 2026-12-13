@@ -178,6 +178,18 @@ export default {
         neighbours all lie on the surface too, such as where a hole meets a
         symmetry cut, merges its neighbours’ patches (Remark 3.4): a fit to
         that one element would only return its own corner value.</li>
+      <li id="small-bodies">A whole body or sheet can be too small for a
+        unique fit: two or three linear tetrahedra, two triangles of constant
+        stress, or four linear tetrahedra around one edge. Patch recovery then
+        takes the Average at each node, and a single tetrahedron or triangle
+        keeps its own corner values. A fit that is level in the directions the
+        samples do not span would extrapolate from too little: of two equal
+        regular tetrahedra with constant stresses ${tex("σ_e")} and
+        ${tex("σ_f")}, the far corner of the first would read
+        ${tex("2.5\\,σ_e - 1.5\\,σ_f")}, outside both. With
+        <a href="#threshold">Average across bodies</a> on, a small body that
+        shares nodes with a larger one is fitted with it. CalculiX, too,
+        averages a patch of fewer than five elements.</li>
       <li>Solids are fitted in ${tex("x, y, z")}; shell facets and 2D
         triangles in the tangent plane of their sheet. A sheet ends at a fold,
         so a fit never reaches across one.</li>
@@ -301,7 +313,8 @@ export default {
         <a href="https://github.com/Dhondtguido/CalculiX/blob/master/src/extrapolate.f"><code>extrapolate.f</code></a>
         (extrapolation and the nodal mean) and
         <a href="https://github.com/Dhondtguido/CalculiX/blob/master/src/zienzhu.f"><code>zienzhu.f</code></a>
-        (patch recovery).</li>
+        (patch recovery, and the average for a patch of fewer than five
+        hexahedra or quadratic tetrahedra).</li>
       <li>Bathe, <cite>Finite Element Procedures</cite>, second edition (2014),
         displacement interpolation, stress calculation and its accuracy;
         <a href="https://web.mit.edu/kjb/www/Books/FEP_2nd_Edition_4th_Printing.pdf">open copy from the author</a>.
