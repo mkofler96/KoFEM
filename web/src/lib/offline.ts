@@ -3,18 +3,11 @@
 
 import { create } from "zustand";
 import {
-  sameBuild,
+  missingFrom,
   type PrecacheManifest,
   type WorkerRequest,
 } from "../serviceWorker/precache";
-
-/**
- * - `ready`: a new release is stored and takes over on reload.
- * - `mismatch`: the worker controlling this page serves another build (a
- *   newer release took over in another tab); this page must reload before
- *   it loads anything more.
- */
-export type UpdateState = "none" | "ready" | "mismatch";
+import { updateStep, type UpdateState } from "../serviceWorker/update";
 
 // Chromium's install prompt; not in the DOM typings.
 interface InstallPromptEvent extends Event {
@@ -32,18 +25,20 @@ export const useOffline = create<OfflineState>(() => ({
   install: null,
 }));
 
-// The manifest of the worker that controls this page.
-function controllerManifest(
-  controller: ServiceWorker,
-): Promise<PrecacheManifest> {
+function ask<Reply>(
+  worker: ServiceWorker,
+  request: WorkerRequest,
+): Promise<Reply> {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
-    channel.port1.onmessage = (event: MessageEvent<PrecacheManifest>) =>
+    channel.port1.onmessage = (event: MessageEvent<Reply>) =>
       resolve(event.data);
-    const request: WorkerRequest = { type: "manifest" };
-    controller.postMessage(request, [channel.port2]);
+    worker.postMessage(request, [channel.port2]);
   });
 }
+
+const manifestOf = (worker: ServiceWorker) =>
+  ask<PrecacheManifest>(worker, { type: "manifest" });
 
 // The entry script this page loaded: what identifies its build.
 function pageEntryScript(): string {
@@ -55,30 +50,71 @@ function pageEntryScript(): string {
   return src;
 }
 
-async function checkController(): Promise<void> {
+async function waitingWorker(): Promise<ServiceWorker | null> {
+  const registration = await navigator.serviceWorker.getRegistration();
+  return registration?.waiting ?? null;
+}
+
+async function handOver(
+  waiting: ServiceWorker,
+  version: string,
+): Promise<void> {
+  const activated = await ask<boolean>(waiting, { type: "activate-if-alone" });
+  if (!activated)
+    console.info(
+      `[offline] this page runs KoFEM build ${version}, which waits to take over until no other tab runs KoFEM.`,
+    );
+}
+
+let checks = 0;
+
+async function checkReleases(): Promise<void> {
+  const check = ++checks;
   const { controller } = navigator.serviceWorker;
   if (controller === null) return;
-  const manifest = await controllerManifest(controller);
-  const entryScript = pageEntryScript();
-  if (!sameBuild(manifest, entryScript)) {
+  const waiting = await waitingWorker();
+  const [current, next] = await Promise.all([
+    manifestOf(controller),
+    waiting && manifestOf(waiting),
+  ]);
+  const missing = await missingFrom(caches, current);
+  // A later check has seen the workers as they are now.
+  if (check !== checks) return;
+
+  const page = pageEntryScript();
+  const step = updateStep({
+    page,
+    controller: {
+      entryScript: current.entryScript,
+      stored: missing.length === 0,
+    },
+    waiting: next?.entryScript ?? null,
+  });
+  if (step === "mismatch")
     console.error(
-      `[offline] this page runs ${entryScript}, but the service worker serves KoFEM build ${manifest.version}, which runs ${manifest.entryScript}.`,
+      `[offline] this page runs ${page}, but the service worker serves KoFEM build ${current.version}, which runs ${current.entryScript}.`,
     );
-    useOffline.setState({ update: "mismatch" });
-  }
+  useOffline.setState({ update: step === "hand-over" ? "none" : step });
+  if (step === "hand-over" && waiting && next)
+    await handOver(waiting, next.version);
+}
+
+function recheckReleases(): void {
+  checkReleases().catch((error: unknown) => {
+    console.error("[offline] the KoFEM releases could not be compared:", error);
+  });
 }
 
 let reloadRequested = false;
 
 /** Reload into the newest stored release. */
 export async function reloadToUpdate(): Promise<void> {
-  if (useOffline.getState().update === "mismatch") {
+  const waiting = await waitingWorker();
+  if (waiting === null) {
     window.location.reload();
     return;
   }
-  const registration = await navigator.serviceWorker.getRegistration();
-  const waiting = registration?.waiting;
-  if (!waiting) throw new Error("no new KoFEM release is waiting to take over");
+  // The page reloads once that release controls it.
   reloadRequested = true;
   const request: WorkerRequest = { type: "activate" };
   waiting.postMessage(request);
@@ -88,9 +124,7 @@ function watchInstalling(registration: ServiceWorkerRegistration): void {
   const worker = registration.installing;
   if (!worker) return;
   worker.addEventListener("statechange", () => {
-    // Installed while another build controls the page: an update, waiting.
-    if (worker.state === "installed" && navigator.serviceWorker.controller)
-      useOffline.setState({ update: "ready" });
+    if (worker.state === "installed") recheckReleases();
   });
 }
 
@@ -105,34 +139,26 @@ export async function registerServiceWorker(): Promise<void> {
   const url = __KOFEM_SERVICE_WORKER__;
   if (url === null || !("serviceWorker" in navigator)) return;
   const container = navigator.serviceWorker;
-  let controlled = container.controller !== null;
   container.addEventListener("controllerchange", () => {
     if (reloadRequested) {
       window.location.reload();
       return;
     }
-    // The first install takes over an uncontrolled page: the same build.
-    if (!controlled) {
-      controlled = true;
-      return;
-    }
-    useOffline.setState({ update: "mismatch" });
+    recheckReleases();
   });
 
   const registration = await container.register(url, { scope: "/" });
-  if (registration.waiting && container.controller)
-    useOffline.setState({ update: "ready" });
   watchInstalling(registration);
   registration.addEventListener("updatefound", () =>
     watchInstalling(registration),
   );
-  await checkController();
   window.setInterval(() => {
     registration.update().catch((error: unknown) => {
       // Offline, or the server is down: the next check tries again.
       console.warn("[offline] update check failed:", error);
     });
   }, UPDATE_CHECK_MS);
+  await checkReleases();
 }
 
 /** Keep the browser's install prompt for the Install button. */
