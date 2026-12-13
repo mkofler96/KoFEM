@@ -14,7 +14,6 @@ import {
 import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
-const { setActiveRun } = await import("../../src/store/runSlice");
 const { topOptChartVisible } = await import("../../src/store/topOptSlice");
 
 const run = (converged: boolean, iterations: number) => ({
@@ -82,7 +81,7 @@ describe("the optimization's result view", () => {
   beforeEach(() => {
     const state = useModelStore.getState();
     state.setDensityResult(null);
-    useModelStore.setState((s) => setActiveRun(s, null));
+    useModelStore.setState({ activeRun: null });
     state.setTopOptError(null);
   });
 
@@ -110,7 +109,7 @@ describe("the optimization's result view", () => {
     expect(topOptChartVisible(useModelStore.getState())).toBe(false);
     store.beginRun("optimize");
     expect(topOptChartVisible(useModelStore.getState())).toBe(true);
-    useModelStore.setState((s) => setActiveRun(s, null));
+    useModelStore.setState({ activeRun: null });
     store.setDensityResult(run(true, 4));
     expect(topOptChartVisible(useModelStore.getState())).toBe(true);
     store.setTopOptView("density");

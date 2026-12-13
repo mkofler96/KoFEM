@@ -62,7 +62,7 @@ import {
   type TopOptSlice,
 } from "./topOptSlice";
 import { createStudySlice, type StudySlice } from "./studySlice";
-import { createRunSlice, setActiveRun, type RunSlice } from "./runSlice";
+import { createRunSlice, type RunSlice } from "./runSlice";
 import {
   createViewSlice,
   DEFAULT_DENSITY_THRESHOLD,
@@ -291,7 +291,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.mode = a.mode;
       applyTreeSelection(s, modeSelection(a.mode, s));
       s.stepImportError = null;
-      setActiveRun(s, null);
+      s.activeRun = null;
       s.selectedFace = null;
       s.pendingFaces = [];
       s.pickMode = null;
@@ -396,7 +396,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.treeSelection = addSelection("geometry");
       s.startScreen = true;
       s.stepImportError = null;
-      setActiveRun(s, null);
+      s.activeRun = null;
       s.hasStarted = false;
       s.highlightBodyId = null;
       s.highlightInterfaceId = null;
