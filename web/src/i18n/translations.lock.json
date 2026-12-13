@@ -6591,6 +6591,14 @@
     "es": "4df34eee7edb",
     "pt": "f81f651c060e"
   },
+  "refusals.ts:refusalMessages.contactTooFar": {
+    "en": "3acad7618f63",
+    "de": "dd7baeedda3c",
+    "fr": "7e1e6c802bd7",
+    "it": "6b33bd117110",
+    "es": "4feb2e45f43d",
+    "pt": "7b4992e9a445"
+  },
   "refusals.ts:refusalMessages.edgeLoadOnIdealisedShell": {
     "en": "185732554b7e",
     "de": "b5e29291f733",
@@ -9000,12 +9008,20 @@
     "pt": "be3fff5235cc"
   },
   "results.ts:resultsMessages.offBy": {
-    "en": "5ab0c0e2ec72",
-    "de": "a78790d419ea",
-    "fr": "9b305550b6aa",
-    "it": "4793a2b45f06",
-    "es": "125e7027ea15",
-    "pt": "dc098af7329a"
+    "en": "ffe4efc5d0d3",
+    "de": "ec6c5cca93a1",
+    "fr": "b87f92cd9c7a",
+    "it": "54f71b370898",
+    "es": "dd1e0a29166f",
+    "pt": "addd33c5a4e1"
+  },
+  "results.ts:resultsMessages.offBySprings": {
+    "en": "b587fb19ed00",
+    "de": "5d7694170da3",
+    "fr": "7a8b64798ef2",
+    "it": "f9e5984426d7",
+    "es": "78e145a42cdf",
+    "pt": "f291cdd8f61a"
   },
   "results.ts:resultsMessages.outsideRange": {
     "en": "9e0d31e144ce",

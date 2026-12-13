@@ -62,6 +62,24 @@ export class ContactUnheldError extends Error {
   }
 }
 
+// The contact solve refused a body only contact holds because reaching the
+// contact would carry it `travel` (model units) rigidly, further than its
+// own `size` (its bounding-box diagonal): a small-deformation solve does not
+// follow a move that large (KOF-627). `vertex` is one of its vertices.
+export class ContactTravelError extends Error {
+  constructor(
+    readonly vertex: number,
+    readonly travel: number,
+    readonly size: number,
+    cause: unknown,
+  ) {
+    super(
+      `reaching the contact carries the body of vertex ${vertex} by ${travel}, more than its size ${size}`,
+      { cause },
+    );
+  }
+}
+
 // What a run that can refuse a body only contact holds reports after it has:
 // ContactRun, and LargeDeformationRun with contact.
 export interface UnheldReport {
@@ -71,6 +89,10 @@ export interface UnheldReport {
   // Only a large-deformation run stabilises a body with springs.
   readonly stabilisedShare?: number | undefined;
   readonly stabilisedLimit?: number | undefined;
+  // Only a small-deformation run refuses a body for how far it moves.
+  readonly travelNode?: number | undefined;
+  readonly travelDistance?: number | undefined;
+  readonly travelSize?: number | undefined;
 }
 
 // The share of a body's load stabilising springs held, and the most they may.
@@ -87,9 +109,20 @@ function stabilisedOf(run: UnheldReport): Stabilised | null {
   return { share, limit };
 }
 
-// `err`, thrown by `run.advance`, as a ContactUnheldError where the run says
-// it refused a body only contact holds.
+// `err`, thrown by `run.advance`, as a ContactUnheldError or a
+// ContactTravelError where the run says it refused a body only contact holds.
 export function unheldOr(run: UnheldReport, err: unknown): unknown {
+  const { travelNode, travelDistance, travelSize } = run;
+  if (travelNode !== undefined) {
+    if (travelDistance === undefined || travelSize === undefined)
+      throw new Error(
+        "the run names a travelling body without its distance and size",
+        {
+          cause: err,
+        },
+      );
+    return new ContactTravelError(travelNode, travelDistance, travelSize, err);
+  }
   const vertex = run.unheldNode;
   const direction = run.unheldDirection;
   if (vertex === undefined || direction === undefined) return err;

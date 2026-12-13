@@ -77,13 +77,18 @@ import {
 import { release } from "./rustFailure.js";
 import { surfaceLoadValues } from "./surfaceLoadValues.js";
 import {
+  ContactTravelError,
   ContactUnheldError,
   contactPairs,
   readContact,
   runContactSolve,
   type ContactFemModule,
 } from "./contactRun.js";
-import { bodyOfNode, contactUnheldMessage } from "./rigidBody.js";
+import {
+  bodyOfNode,
+  contactTravelMessage,
+  contactUnheldMessage,
+} from "./rigidBody.js";
 import {
   largeDeformationLawNames,
   runLargeDeformationSolve,
@@ -725,12 +730,26 @@ function generalContactLog(
   ];
 }
 
-// A ContactUnheldError as the refusal the app words for it, naming the body
-// of `model` and the motion its load drives it in; any other error as it is.
+// A ContactUnheldError or ContactTravelError as the refusal the app words for
+// it, naming the body of `model` and the motion its load drives it in or how
+// far it would move; any other error as it is.
 function refuseUnheld(
   model: Pick<AmgSolidModel, "nodes" | "elements" | "properties">,
 ): (err: unknown) => never {
   return (err) => {
+    if (err instanceof ContactTravelError)
+      throw new Error(
+        contactTravelMessage(
+          {
+            nodeId: model.nodes[err.vertex].id,
+            travel: err.travel,
+            size: err.size,
+          },
+          model.elements,
+          model.properties,
+        ),
+        { cause: err },
+      );
     if (!(err instanceof ContactUnheldError)) throw err;
     throw new Error(
       contactUnheldMessage(

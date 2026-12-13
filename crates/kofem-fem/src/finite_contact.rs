@@ -360,6 +360,24 @@ struct Evaluated {
     positions: Vec<[f64; 3]>,
 }
 
+impl Evaluated {
+    /// The force the closed conditions put on the nodes (`count` DOFs, 3
+    /// per node): −pⱼ Gⱼ for each condition j (see the module notes), what
+    /// the internal force holds besides the supports' reactions (KOF-627).
+    fn nodal_force(&self, count: usize) -> Vec<f64> {
+        let mut force = vec![0.0; count];
+        for (node, &pressure) in self.nodes.iter().zip(&self.pressure) {
+            if pressure == 0.0 {
+                continue;
+            }
+            for (dof, value) in node.force_direction() {
+                force[dof] -= pressure * value;
+            }
+        }
+        force
+    }
+}
+
 /// The correction solve in progress, or the stability check.
 enum ActiveSolve {
     Correction(Box<Correction>),
@@ -714,6 +732,7 @@ impl FiniteContact {
             shared: evaluated.shared.clone(),
             grown_faces: 0,
             ties: TieReport::default(),
+            nodal_force: evaluated.nodal_force(self.mesh.dof_count()),
         })
     }
 

@@ -629,6 +629,20 @@ export const refusalMessages = defineMessages({
     pt: (body: number, motion: string) =>
       `O corpo ${body} só é segurado pelo contato, que não consegue retê-lo: a carga o faria ${motion}.`,
   },
+  contactTooFar: {
+    en: (body: number, travel: string, size: string) =>
+      `Body ${body} would have to move ${travel} mm to reach the contact that holds it, more than its own size (${size} mm). A small-deformation solve does not follow a move that large: close the gap in the model, or add a support.`,
+    de: (body: number, travel: string, size: string) =>
+      `Körper ${body} müsste sich ${travel} mm bewegen, um den Kontakt zu erreichen, der ihn hält, mehr als seine eigene Größe (${size} mm). Eine Berechnung mit kleinen Verformungen folgt keiner so großen Bewegung: Schließen Sie den Spalt im Modell oder fügen Sie eine Lagerung hinzu.`,
+    fr: (body: number, travel: string, size: string) =>
+      `Le corps ${body} devrait se déplacer de ${travel} mm pour atteindre le contact qui le tient, plus que sa propre taille (${size} mm). Un calcul en petites déformations ne suit pas un déplacement aussi grand : fermez l'écart dans le modèle ou ajoutez un appui.`,
+    it: (body: number, travel: string, size: string) =>
+      `Il corpo ${body} dovrebbe spostarsi di ${travel} mm per raggiungere il contatto che lo trattiene, più della sua stessa dimensione (${size} mm). Un calcolo a piccole deformazioni non segue uno spostamento così grande: chiudi la distanza nel modello o aggiungi un vincolo.`,
+    es: (body: number, travel: string, size: string) =>
+      `El cuerpo ${body} tendría que moverse ${travel} mm para alcanzar el contacto que lo sujeta, más que su propio tamaño (${size} mm). Un cálculo de pequeñas deformaciones no sigue un movimiento tan grande: cierre la separación en el modelo o añada un apoyo.`,
+    pt: (body: number, travel: string, size: string) =>
+      `O corpo ${body} teria de se mover ${travel} mm para alcançar o contato que o segura, mais do que o próprio tamanho (${size} mm). Um cálculo de pequenas deformações não acompanha um movimento tão grande: feche a folga no modelo ou adicione um apoio.`,
+  },
   contactBarelyHolds: {
     en: (body: number, motion: string, share: string, limit: string) =>
       `Contact barely holds body ${body}: its load would make it ${motion}, and the stabilising springs would carry ${share} % of it (limit ${limit} %).`,

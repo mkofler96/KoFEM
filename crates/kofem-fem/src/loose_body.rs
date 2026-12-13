@@ -377,6 +377,30 @@ impl LooseBody {
         })
     }
 
+    /// Refuse the body where `displacements` (3 per node) carry it rigidly
+    /// further than its own size from the nodes at `points`: a
+    /// small-deformation solve does not follow a motion that large, as
+    /// [`LooseBody::flight`] refuses a large-deformation correction that
+    /// would (KOF-627).
+    ///
+    /// # Errors
+    /// [`FemError::ContactTravel`] with how far and the body's size.
+    pub(crate) fn check_travel(
+        &self,
+        displacements: &[f64],
+        points: &[[f64; 3]],
+    ) -> Result<(), FemError> {
+        let travel = self.rigid_reach(displacements, points);
+        if travel > self.size {
+            return Err(FemError::ContactTravel {
+                node: self.nodes[0],
+                travel,
+                size: self.size,
+            });
+        }
+        Ok(())
+    }
+
     /// How far the least-squares rigid motion of `correction` (3 per node)
     /// over the body's nodes at `points` moves the furthest of them; zero
     /// where the nodes lie on one line.

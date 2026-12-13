@@ -368,6 +368,19 @@ pub enum FemError {
         motion: crate::contact::UnheldMotion,
     },
     #[error(
+        "contact: the body with node {node} is held only by contact, and reaching it moves the \
+         body {travel:.3}, more than its own size {size:.3}: a small-deformation solve does not \
+         follow a move that large — close the gap in the model, or add a support"
+    )]
+    ContactTravel {
+        node: usize,
+        /// How far the solution moves the furthest node of the body
+        /// rigidly.
+        travel: f64,
+        /// The body's bounding-box diagonal.
+        size: f64,
+    },
+    #[error(
         "contact: the body with node {node} is held only by contact, which pushes it to {motion} \
          by {:.2} % of its load, more than the {:.1} % the solve may hold with its stabilising \
          springs — add a support",

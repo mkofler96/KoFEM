@@ -129,6 +129,7 @@ impl FemError {
             | Self::CrossSection { .. }
             | Self::Beam { .. }
             | Self::ContactUnheld { .. }
+            | Self::ContactTravel { .. }
             | Self::ContactStabilised { .. }
             | Self::PartialHexTetInterface { .. }
             | Self::AxisymmetricNonPositive { .. }

@@ -387,6 +387,30 @@ impl ElasticModel {
         } else {
             forces.to_vec()
         };
+        // The contact's push on a node is balanced by the solution as a load
+        // is, not by the support that holds the node.
+        let pushed = match &solution.contact_force {
+            Some(contact) => {
+                if contact.len() != forces.len() {
+                    return Err(JsError::new(&format!(
+                        "support reactions: {} contact forces for {} forces",
+                        contact.len(),
+                        forces.len()
+                    )));
+                }
+                forces
+                    .iter()
+                    .zip(contact)
+                    .map(|(force, push)| force + push)
+                    .collect()
+            }
+            None => forces.to_vec(),
+        };
+        let wide_pushed = if pushed.len() == self.mesh.dof_count() {
+            widen_translations(&pushed)
+        } else {
+            pushed.clone()
+        };
         let residual = match &solution.internal_force {
             Some(internal_force) => {
                 if internal_force.len() != forces.len() {
@@ -399,7 +423,7 @@ impl ElasticModel {
                 widen_translations(
                     &internal_force
                         .iter()
-                        .zip(forces)
+                        .zip(&pushed)
                         .map(|(internal, force)| internal - force)
                         .collect::<Vec<_>>(),
                 )
@@ -408,10 +432,10 @@ impl ElasticModel {
                 self.stiffness
                     .with("supportReactions", |stiffness| match &solution.reduction {
                         Some(reduction) => reduction
-                            .reactions(stiffness, &solution.full_dofs, &wide_forces)
+                            .reactions(stiffness, &solution.full_dofs, &wide_pushed)
                             .map_err(|error| to_js(&error)),
                         None => Ok(widen_translations(
-                            &nodal_residual(stiffness, &solution.full_dofs, forces)
+                            &nodal_residual(stiffness, &solution.full_dofs, &pushed)
                                 .map_err(|error| to_js(&error))?,
                         )),
                     })?
@@ -498,6 +522,7 @@ impl ElasticModel {
             level_sizes: prepared.levels.iter().map(|level| level.unknowns).collect(),
             reduction: None,
             internal_force: None,
+            contact_force: None,
         })
     }
 
@@ -759,6 +784,7 @@ impl ElasticModel {
         Ok(ContactRun {
             run,
             unheld: None,
+            travel: None,
             status: NewtonStatus::Solving {
                 increment: 1,
                 iteration: 1,
@@ -1065,6 +1091,7 @@ impl SolveRun {
             full_dofs,
             reduction: self.reduction,
             internal_force: None,
+            contact_force: None,
         })
     }
 }
@@ -1175,6 +1202,10 @@ pub struct ElasticSolution {
     /// A large-deformation solve's internal force at the solution, for its
     /// reactions: the stiffness times the displacements is not that force.
     pub(crate) internal_force: Option<Vec<f64>>,
+    /// A contact solve's force of the contact on each node (3 per node),
+    /// for its reactions: a support that holds a node the contact pushes on
+    /// does not react that push (KOF-627).
+    pub(crate) contact_force: Option<Vec<f64>>,
 }
 
 #[wasm_bindgen]

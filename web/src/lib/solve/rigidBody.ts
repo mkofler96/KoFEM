@@ -690,3 +690,35 @@ export function contactUnheldMessage(
         );
   return `${refusal} ${text.holdOneBody}`;
 }
+
+// A body only contact holds that reaching the contact would carry further
+// than its own size (KOF-627): a node of it, how far and its size, in model
+// units.
+export interface TravelToContact {
+  nodeId: number;
+  travel: number;
+  size: number;
+}
+
+// The refusal for `far`, e.g. "Body 2 would have to move 50 mm to reach the
+// contact that holds it, more than its own size (17 mm). …"
+export function contactTravelMessage(
+  far: TravelToContact,
+  elements: readonly Pick<Element, "nodeIds" | "propertyId">[],
+  properties: Property[],
+): string {
+  const element = elements.find((candidate) =>
+    candidate.nodeIds.includes(far.nodeId),
+  );
+  if (!element)
+    throw new Error(
+      `Node ${far.nodeId} of the body the contact is too far from is in no element — the model is inconsistent`,
+    );
+  const length = (value: number) =>
+    value.toLocaleString(intlTag(), { maximumSignificantDigits: 2 });
+  return tr(refusalMessages).contactTooFar(
+    bodyNumber(properties, element.propertyId),
+    length(far.travel),
+    length(far.size),
+  );
+}

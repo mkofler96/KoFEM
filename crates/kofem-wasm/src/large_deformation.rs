@@ -471,6 +471,7 @@ impl LargeDeformationRun {
                 level_sizes: Vec::new(),
                 reduction: None,
                 internal_force: Some(solution.internal_force),
+                contact_force: contact.as_ref().map(|(state, _)| state.nodal_force.clone()),
             },
             iterations,
             contact,

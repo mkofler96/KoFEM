@@ -232,3 +232,25 @@ export function reactionBalance(summary: ReactionSummary): ReactionBalance {
     loadOnSupports: norm(summary.appliedOnSupports) > BALANCE_TOLERANCE * scale,
   };
 }
+
+// What Results → Reactions says of the balance (KOF-627). Every solve path
+// takes the force of contact, ties and couplings out of the reactions, so the
+// one cause a result can show is the stabilising springs of a body only
+// contact holds (`springs`); any other imbalance is stated as it is.
+export type BalanceNote =
+  | { kind: "balanced" }
+  | { kind: "offBy"; amount: string }
+  | { kind: "springs"; amount: string };
+
+export function balanceNote({
+  balanced,
+  offBy,
+  springs,
+}: {
+  balanced: boolean;
+  offBy: string;
+  springs: boolean;
+}): BalanceNote {
+  if (balanced) return { kind: "balanced" };
+  return { kind: springs ? "springs" : "offBy", amount: offBy };
+}

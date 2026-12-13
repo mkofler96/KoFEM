@@ -881,6 +881,11 @@ pub struct ContactState {
     pub grown_faces: usize,
     /// What the elimination did with the model's ties.
     pub ties: TieReport,
+    /// The force the closed conditions put on each node, 3 per node: what
+    /// the solution's K·u − f holds besides the supports' reactions. A
+    /// support that holds a node the contact pushes on reacts K·u − f less
+    /// this (KOF-627).
+    pub nodal_force: Vec<f64>,
 }
 
 impl ContactState {
@@ -1565,6 +1570,16 @@ impl ContactCg {
         Ok(true)
     }
 
+    /// The model's ties as the reduction that carries a tied node's
+    /// reaction onto the nodes it follows, for the support reactions
+    /// ([`CoupledReduction::reactions`]); `None` without ties or before the
+    /// first settle.
+    #[must_use]
+    pub fn tie_reduction(&self) -> Option<&CoupledReduction> {
+        let setup = self.setup.as_ref()?;
+        (!setup.couplings.is_empty()).then_some(&setup.tie_reduction)
+    }
+
     /// The contact state at the last settled iterate; `None` before the
     /// first.
     #[must_use]
@@ -1594,6 +1609,7 @@ impl ContactCg {
             shared: setup.shared.clone(),
             grown_faces: self.growth.as_ref().map_or(0, |growth| growth.grown_faces),
             ties: setup.ties,
+            nodal_force: setup.nodal_force(self.mesh.dof_count()),
         })
     }
 
@@ -2218,6 +2234,28 @@ impl Setup {
 }
 
 impl Setup {
+    /// The force the closed conditions put on the nodes (`count` DOFs, 3
+    /// per node): condition j, pushing with Pⱼ = pⱼ Dⱼⱼ, moves its slave
+    /// basis by −Pⱼ τ nⱼ and its masters by Pⱼ wⱼₖ nⱼ, as
+    /// [`Setup::closed_reactions`] takes it out of the residual.
+    fn nodal_force(&self, count: usize) -> Vec<f64> {
+        let mut force = vec![0.0; count];
+        for active in self.nodes.iter().filter(|active| active.closed) {
+            let slave = &self.slaves[active.index];
+            let push = active.pressure * slave.area;
+            for axis in 0..3 {
+                let along = push * active.normal[axis];
+                for &(node, coefficient) in &slave.basis {
+                    force[3 * node + axis] -= coefficient * along;
+                }
+                for (&master, &weight) in slave.masters.iter().zip(&slave.weights) {
+                    force[3 * master + axis] += weight * along;
+                }
+            }
+        }
+        force
+    }
+
     /// After an active set update: release the loose bodies' springs at the
     /// first steady settle after a correction, or check that what the
     /// closed set holds is held once they are out (see the module notes).
@@ -2302,6 +2340,13 @@ impl ContactCg {
         };
         let (free, release) = setup.hold(free, residual, &check, self.corrections > 0)?;
         let springs_out = setup.loose.is_empty() || (setup.released && !release);
+        // Only once the springs are out is a body held, rather than carried
+        // along them; how far the solution then moves it is its own.
+        if springs_out {
+            for body in &setup.loose {
+                body.check_travel(displacements, check.points)?;
+            }
+        }
         let settled = Settled {
             residual: free,
             pending: update.flipped || update.overlap || release,

@@ -1961,6 +1961,85 @@ fn a_light_load_across_a_gap_is_held_by_the_contact() {
     );
 }
 
+/// The force the contact puts on each node (KOF-627) is what balances the
+/// solution: K·u − f less it vanishes on every free DOF, it pushes the two
+/// blocks equally and oppositely, and on the block only the contact holds
+/// it carries the whole load. The support reactions are K·u − f less it, so
+/// a support that holds a node the contact pushes on gets that push too.
+#[test]
+fn the_contact_force_on_each_node_balances_the_solution() {
+    let (model, dofs, values) = resting(Shape::Hex, Shape::Tet);
+    let forces = top_load(&model, 0.0, TRACTION);
+    let outcome = solve(
+        &model.mesh,
+        interface(&model),
+        &dofs,
+        &values,
+        &forces,
+        1,
+        PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+    );
+    let force = &outcome.state.nodal_force;
+    assert_eq!(force.len(), outcome.displacements.len());
+    let mut residual = vec![0.0; force.len()];
+    assemble_stiffness(&model.mesh).mul_vec(&outcome.displacements, &mut residual);
+    let applied: f64 = forces.iter().skip(2).step_by(3).sum();
+    let held: std::collections::BTreeSet<usize> = dofs.iter().map(|&dof| dof as usize).collect();
+    let worst = (0..force.len())
+        .filter(|dof| !held.contains(dof))
+        .map(|dof| (residual[dof] - forces[dof] - force[dof]).abs())
+        .fold(0.0, f64::max);
+    assert!(worst <= 1e-8 * applied.abs(), "out of balance by {worst:e}");
+    let upper: f64 = (model.first_upper..model.vertices.len())
+        .map(|node| force[3 * node + 2])
+        .sum();
+    let lower: f64 = (0..model.first_upper).map(|node| force[3 * node + 2]).sum();
+    assert!(
+        (upper + applied).abs() <= 1e-8 * applied.abs(),
+        "upper {upper:e}"
+    );
+    assert!(
+        (lower - applied).abs() <= 1e-8 * applied.abs(),
+        "lower {lower:e}"
+    );
+}
+
+/// A gap wider than the body that must cross it (KOF-627): the solve would
+/// carry the block further than its own size, which a small-deformation
+/// solve does not follow, as a large-deformation correction does not. The
+/// block is refused with how far it would go and its size; across a gap
+/// smaller than its size it is pressed on as before.
+#[test]
+fn a_gap_wider_than_the_body_crossing_it_is_refused() {
+    let gap = 2.0;
+    let (error, first_upper) = unheld_at(gap, 0.0, TRACTION);
+    let FemError::ContactTravel { node, travel, size } = error else {
+        panic!("refused for its travel, got {error:?}");
+    };
+    assert!(
+        node >= first_upper,
+        "names the upper block, got node {node}"
+    );
+    assert!((travel - gap).abs() <= 1e-3 * gap, "travel {travel}");
+    let diagonal = (1.0_f64 + 1.0 + 0.25).sqrt();
+    assert!((size - diagonal).abs() <= 1e-12, "size {size}");
+
+    let (model, dofs, values) = resting_at(Shape::Hex, Shape::Tet, 0.5 * diagonal);
+    let outcome = solve(
+        &model.mesh,
+        interface(&model),
+        &dofs,
+        &values,
+        &top_load(&model, 0.0, TRACTION),
+        1,
+        PreconditionerChoice::SmoothedAggregation(AmgSettings::default()),
+    );
+    assert!(
+        (outcome.state.force() + TRACTION).abs() <= 1e-8 * TRACTION.abs(),
+        "pressed on across half its size"
+    );
+}
+
 /// The vertices of `faces`, as a contact side picks them.
 fn vertices_of(faces: &[MortarFace]) -> Vec<u32> {
     let mut vertices: Vec<u32> = faces
