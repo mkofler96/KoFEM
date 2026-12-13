@@ -6,6 +6,7 @@
 
 import { current } from "immer";
 import type { ModelState, SliceCreator } from "./modelStore";
+import { invalidateResults } from "./invalidateResults";
 import { addSelection, noHiddenBoundary } from "./viewSlice";
 import { carryGroupsToMesh, remeshNotice } from "../lib/remeshGroups";
 import { modelShellRim } from "../lib/shellRim";
@@ -29,6 +30,7 @@ import {
   bodyGroupOf,
   nextBodyNumber,
   propertiesAfterEdit,
+  roleOf,
   solidName,
   type OptimizationRole,
 } from "../lib/regions";
@@ -639,17 +641,12 @@ function dropAnalysis(s: ModelState): void {
   s.nextContactGroupId = 1;
   s.nextCouplingGroupId = 1;
   s.nextFaceEntryId = 1;
-  s.result = null;
+  invalidateResults(s);
   // The study's levels were meshes of the geometry that is gone.
   s.refinementStudy = null;
-  s.refinementLevelShown = null;
   // New or edited geometry renumbers the CAD faces the probes are on.
   s.probes = [];
   s.probing = false;
-  // New/edited geometry drops the element set a density was computed over
-  // (KOF-233): clear it so the Optimize/Results steps don't read as complete
-  // against a mesh that no longer exists.
-  s.densityResult = null;
   s.splitPicking = false;
   s.splitFaceIds = [];
   s.splitError = null;
@@ -731,6 +728,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       const prop = s.properties.find((p) => p.id === propertyId);
       if (!prop || !isCadBody(prop))
         throw new Error(`Cannot suppress: body ${propertyId} does not exist`);
+      if (suppressed !== (prop.suppressed === true)) invalidateResults(s);
       if (suppressed) prop.suppressed = true;
       else delete prop.suppressed;
     }),
@@ -741,6 +739,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         throw new Error(
           `Cannot set element type: body ${propertyId} does not exist`,
         );
+      if (disc !== prop.discretization) invalidateResults(s);
       prop.discretization = disc;
       if (!isPlaneDiscretization(disc)) {
         delete prop.planeBasis;
@@ -756,6 +755,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         );
       prop.planeBasis = basis;
       prop.planeThickness = basis.depth === null ? "" : String(basis.depth);
+      invalidateResults(s);
     }),
   setBodyPlaneThickness: (propertyId, thickness) =>
     set((s) => {
@@ -764,6 +764,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         throw new Error(
           `Cannot set a thickness: body ${propertyId} is not a 2D body`,
         );
+      if (thickness !== prop.planeThickness) invalidateResults(s);
       prop.planeThickness = thickness;
     }),
   setRegionMaxElementSize: (propertyId, size) =>
@@ -783,6 +784,8 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         throw new Error(
           `Cannot set the optimization role: region ${propertyId} does not exist`,
         );
+      // The static solve does not read the role.
+      if (role !== roleOf(prop)) s.densityResult = null;
       if (role === "design") delete prop.optimizationRole;
       else prop.optimizationRole = role;
     }),
@@ -826,6 +829,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
           `Cannot remove interface: interface ${interfaceId} is the cut between two regions of one body`,
         );
       iface.removed = true;
+      invalidateResults(s);
       s.highlightInterfaceId = null;
       s.highlightTreeItem = null;
     }),
@@ -840,6 +844,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
         throw new Error(
           `Cannot assign material: material ${materialId} does not exist`,
         );
+      if (prop.materialId !== materialId) invalidateResults(s);
       prop.materialId = materialId;
       delete prop.materialUnconfirmed;
       // A shell-idealised body owns no elements after meshing — its walls became
@@ -1216,16 +1221,12 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
     s.midSurfaceLinks,
   );
   s.remeshNotice = remeshNotice(carried);
-  s.result = null;
-  // A mesh of its own is no refinement level.
-  s.refinementLevelShown = null;
+  // A mesh of its own is no refinement level: invalidateResults closes one.
+  invalidateResults(s);
   // Probes on CAD faces follow them onto the new mesh (lib/resultProbe);
   // one on a triangle without a CAD face is gone with its mesh.
   s.probes = s.probes.filter((p) => p.cadFaceId !== undefined);
   s.probing = false;
-  // A fresh mesh changes the element set, so any density from a prior run is
-  // stale (KOF-233) — drop it alongside the static result.
-  s.densityResult = null;
   s.selectedFace = null;
   s.pendingFaces = [];
   s.pickMode = null;

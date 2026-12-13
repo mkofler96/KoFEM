@@ -10,6 +10,7 @@
 import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { TemperatureLoad } from "../workers/solverTypes";
 import type { SliceCreator } from "./modelStore";
+import { invalidateResults } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
 import { namesMessages } from "../i18n/messages/names";
 import type { Element, Node } from "./geometrySlice";
@@ -131,7 +132,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
           "A temperature change needs a formula, e.g. 20 or 0.1 * x",
         );
       s.temperature = formula === null ? null : { formula: formula.trim() };
-      s.result = null;
+      invalidateResults(s);
     }),
 
   // BC group actions
@@ -153,7 +154,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       });
       s.nextBcGroupId++;
       s.constraints = rebuildConstraints(s.bcGroups);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   addFaceToBcGroup: (groupId: number, face: Omit<BcFaceEntry, "id">) =>
@@ -162,7 +163,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       if (!group) return;
       group.faces.push(faceEntry(face, () => s.nextFaceEntryId++));
       s.constraints = rebuildConstraints(s.bcGroups);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   updateBcGroup: (id: number, dofs: number[], values: number[]) =>
@@ -172,7 +173,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       group.dofs = dofs;
       group.values = values;
       s.constraints = rebuildConstraints(s.bcGroups);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   // A name is not physics: the constraints and the result stand.
@@ -193,21 +194,21 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       if (group.faces.length === 0)
         s.bcGroups = s.bcGroups.filter((g) => g.id !== groupId);
       s.constraints = rebuildConstraints(s.bcGroups);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   deleteBcGroup: (id: number) =>
     set((s) => {
       s.bcGroups = s.bcGroups.filter((g) => g.id !== id);
       s.constraints = rebuildConstraints(s.bcGroups);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   clearConstraints: () =>
     set((s) => {
       s.bcGroups = [];
       s.constraints = [];
-      s.result = null;
+      invalidateResults(s);
     }),
 
   // Load group actions
@@ -238,7 +239,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       });
       s.nextLoadGroupId++;
       rebuildAllLoads(s);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   addFaceToLoadGroup: (groupId: number, face: Omit<BcFaceEntry, "id">) =>
@@ -247,7 +248,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       if (!group) return;
       group.faces.push(faceEntry(face, () => s.nextFaceEntryId++));
       rebuildAllLoads(s);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   // Replace a load group's values in place, keeping its faces. Mirrors
@@ -272,7 +273,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       if (components) group.components = components;
       else delete group.components;
       rebuildAllLoads(s);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   // A name is not physics, so the result stands. The loads are rebuilt only
@@ -295,14 +296,14 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       if (group.faces.length === 0)
         s.loadGroups = s.loadGroups.filter((g) => g.id !== groupId);
       rebuildAllLoads(s);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   deleteLoadGroup: (id: number) =>
     set((s) => {
       s.loadGroups = s.loadGroups.filter((g) => g.id !== id);
       rebuildAllLoads(s);
-      s.result = null;
+      invalidateResults(s);
     }),
 
   clearLoads: () =>
@@ -310,6 +311,6 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
       s.loadGroups = [];
       s.loads = [];
       s.surfaceLoads = [];
-      s.result = null;
+      invalidateResults(s);
     }),
 });

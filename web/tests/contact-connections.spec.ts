@@ -370,20 +370,19 @@ test("a contact set to slide finitely keeps it and carries the same force", asyn
   );
   await page.getByTestId("tree-contact-1").click();
   await expect(page.getByTestId("contact-sliding-1")).toBeChecked();
-  // Large deformation always pairs on the deformed surfaces: no choice.
-  await openTree(page, "static");
-  await page.getByTestId("large-deformation").check();
-  await page.getByTestId("tree-contact-1").click();
-  await expect(page.getByTestId("contact-sliding-1")).toHaveCount(0);
-  await expect(page.getByTestId("contact-sliding-1-large")).toBeVisible();
-  await openTree(page, "static");
-  await page.getByTestId("large-deformation").uncheck();
-
   const { report } = await saveReport(page, browser);
   await expect(report.getByTestId("report-contact-sliding-1")).toHaveAttribute(
     "data-sliding",
     "finite",
   );
+
+  // Large deformation always pairs on the deformed surfaces: no choice.
+  // Switching it clears the solve above, which the report already holds.
+  await openTree(page, "static");
+  await page.getByTestId("large-deformation").check();
+  await page.getByTestId("tree-contact-1").click();
+  await expect(page.getByTestId("contact-sliding-1")).toHaveCount(0);
+  await expect(page.getByTestId("contact-sliding-1-large")).toBeVisible();
 });
 
 // The report of a contact model (KOF-504) names the contact, what it
