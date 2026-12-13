@@ -279,6 +279,7 @@ export function useSolver() {
         surfaceTriangles,
         surfaceFaceIds,
         elementOrder,
+        constraints,
       },
       () => current,
     )
@@ -300,6 +301,7 @@ export function useSolver() {
     surfaceTriangles,
     surfaceFaceIds,
     elementOrder,
+    constraints,
     planeMesh,
   ]);
 
