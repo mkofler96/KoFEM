@@ -21,7 +21,9 @@ export function invalidateStaticResult(
   s.refinementLevelShown = null;
 }
 
-// A change of the model both the static solve and the optimization read.
+// A change of the model both the static solve and the optimization read. A
+// new mesh or geometry drops the element set a density was computed over
+// (KOF-233), so a stale design does not read as complete.
 export function invalidateResults(
   s: Pick<ModelState, "result" | "refinementLevelShown" | "densityResult">,
 ): void {
