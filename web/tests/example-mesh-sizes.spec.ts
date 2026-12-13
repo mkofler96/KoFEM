@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "./coverage";
 import { gotoExample } from "./fixtures/app";
 import { openTree } from "./fixtures/tree";
-import { readAnalysisSetup } from "../../examples/validation/lib/app-model.mjs";
+import { editMeta } from "./support/analysis-meta.mjs";
 
 const ID = "cantilever-beam";
 // examples/validation/cases/cantilever-beam.mjs: meshed at 25 mm, min 2.5 mm.
@@ -83,23 +83,6 @@ test("an opened example shows its mesh sizes, and re-meshing it unchanged gives 
   ).toBeLessThan(0.05);
 });
 
-// The example's file as one saved before the app recorded mesh sizes.
-function withoutMeshSizes(vtu: string): string {
-  const { meshSizes: _dropped, ...setup } = readAnalysisSetup(vtu) as Record<
-    string,
-    unknown
-  >;
-  const json = Buffer.from(JSON.stringify(setup), "utf8");
-  const bytes = Buffer.alloc(4 + json.length);
-  bytes.writeUInt32LE(json.length, 0);
-  json.copy(bytes, 4);
-  return vtu.replace(
-    /(<DataArray type="UInt8" Name="KoFEM" NumberOfTuples=")\d+(" format="binary">\n)[^<\n]+\n/,
-    (_m, head: string, tail: string) =>
-      `${head}${json.length}${tail}${bytes.toString("base64")}\n`,
-  );
-}
-
 test("a mesh whose file does not record its sizes says the sizes shown are not its own", async ({
   page,
 }) => {
@@ -109,7 +92,10 @@ test("a mesh whose file does not record its sizes says the sizes shown are not i
   );
   await page.route(`**/examples/${ID}.vtu`, (route) =>
     route.fulfill({
-      body: withoutMeshSizes(vtu),
+      // The example as a file saved before the app recorded mesh sizes.
+      body: editMeta(vtu, (meta: { meshSizes?: unknown }) => {
+        delete meta.meshSizes;
+      }),
       contentType: "application/xml",
     }),
   );

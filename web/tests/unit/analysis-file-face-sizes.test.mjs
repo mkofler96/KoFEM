@@ -28,8 +28,11 @@ const MESH_SIZES = {
 let text = "";
 let analysis = null;
 
+// The example as a file saved before the app recorded mesh sizes.
 beforeAll(() => {
-  text = readFileSync(EXAMPLE, "utf8");
+  text = editMeta(readFileSync(EXAMPLE, "utf8"), (meta) => {
+    delete meta.meshSizes;
+  });
   analysis = parseAnalysisFile(text);
 });
 

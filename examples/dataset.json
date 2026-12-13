@@ -1,6 +1,6 @@
 {
   "repo": "mkofler96/kofem-examples",
-  "revision": "2137d8d52352548c89ea3286839a4c15c86377c1",
+  "revision": "61fb2775df0549bde01d09af4c0507db19c2cca0",
   "files": {
     "README.md": {
       "size": 3527,
@@ -80,7 +80,7 @@
     },
     "site/angle-bracket.vtu": {
       "size": 902823,
-      "sha256": "baa42ddc19ddb5a09f550cb3021b39d6696549d317297e8fd9a02a1debe7a9e5"
+      "sha256": "a776e516e7f343e62567e75ad12af4f2763c08662bbf20a6fab56be1557725a3"
     }
   }
 }

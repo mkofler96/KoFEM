@@ -226,7 +226,6 @@ export function buildAnalysisSetup(build, title) {
     // A 2D model's section (KOF-522): its bodies, plane and edges.
     ...(build.planeMesh ? { planeMesh: build.planeMesh } : {}),
     elementOrder: build.meshSettings.order,
-    meshSizes: buildMeshSizes(build.meshSettings),
     // The Mesh step's face sizes (KOF-394), as the store holds them, so a
     // re-mesh of the opened example keeps them. Only written when there are
     // some, as the app writes them.
@@ -243,6 +242,9 @@ export function buildAnalysisSetup(build, title) {
       : build.handCheck
         ? { handCheck: build.handCheck }
         : {}),
+    // Last, where serializeAnalysis writes it, so an opened example saves
+    // unchanged.
+    meshSizes: buildMeshSizes(build.meshSettings),
   };
 }
 
