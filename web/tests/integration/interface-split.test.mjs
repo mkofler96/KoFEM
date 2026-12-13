@@ -17,7 +17,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { detectInterfaces } from "../../src/lib/interfaces.ts";
-import { splitRemovedInterfaces } from "../../src/lib/interfaceSplit.ts";
+import { separateBodies } from "../../src/lib/interfaceSplit.ts";
 import { storedMesh } from "../../src/lib/storedMesh.ts";
 import { carryGroupsToMesh } from "../../src/lib/remeshGroups.ts";
 import { solveSolidInRust } from "../../src/lib/solve/amg.ts";
@@ -98,7 +98,7 @@ beforeAll(async () => {
     { properties, suppressedBodyIds: [], shellBodyIds: new Set() },
     () => undefined,
   );
-  removed = splitRemovedInterfaces(
+  removed = separateBodies(
     bonded,
     interfaces.map((i) => ({ ...i, removed: true })),
     properties,
@@ -107,7 +107,7 @@ beforeAll(async () => {
 
 describe("the mesh", () => {
   test("a bonded interface leaves the mesh as the engine made it", () => {
-    expect(splitRemovedInterfaces(bonded, interfaces, properties)).toBe(bonded);
+    expect(separateBodies(bonded, interfaces, properties)).toBe(bonded);
     expect(sharedNodes(bonded).length).toBeGreaterThan(0);
   });
 
