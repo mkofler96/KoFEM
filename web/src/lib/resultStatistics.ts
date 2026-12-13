@@ -259,11 +259,17 @@ export function fieldPeakLocation(
       if (i === undefined) throw new Error(text.peakUnknownNode(owner, id));
       return i;
     });
-  const shellTriangles = elements.flatMap((element) =>
-    element.type === "CTRIA3"
-      ? Array.from(indices(text.peakElement(element.id), element.nodeIds))
-      : [],
-  );
+  const trianglesOf = (type: Element["type"]) =>
+    Uint32Array.from(
+      elements.flatMap((element) =>
+        element.type === type
+          ? Array.from(indices(text.peakElement(element.id), element.nodeIds))
+          : [],
+      ),
+    );
+  // A shell's edge and a 2D model's edge bound the part (KOF-631).
+  const shellTriangles = trianglesOf("CTRIA3");
+  const planeTriangles = trianglesOf("CPLANE3");
   const groups = [
     ...supports.map((group) => ({ kind: "support" as const, group })),
     ...loads.map((group) => ({ kind: "load" as const, group })),
@@ -299,7 +305,8 @@ export function fieldPeakLocation(
     const peak = fieldPeak(
       points,
       values,
-      Uint32Array.from(shellTriangles),
+      shellTriangles,
+      planeTriangles,
       Uint32Array.from(elementNodes),
       Uint32Array.from(elementOffsets),
       conditions,

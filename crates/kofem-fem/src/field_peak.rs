@@ -13,10 +13,15 @@
 //! face, or over a shell's edge (the boundary of the plate), loads the part as
 //! it is loaded: a peak there is a real stress, such as the hole edge of a
 //! plate on its symmetry line or the bore of a pressurised cylinder.
+//!
+//! A 2D (plane stress or plane strain) model is read the same way (KOF-631):
+//! its edge is the boundary of the part, as a shell's is, and its nodes move
+//! only in its plane, so a clamp there holds both in-plane translations.
 
 use std::collections::HashSet;
 
 use crate::error::FemError;
+use crate::mesh::{cross, dot, sub};
 
 /// What the user picked for a selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,13 +68,16 @@ pub struct CouplingSurface {
 }
 
 /// The nodal field (x, y, z per node, one value per node), the shell facets
-/// (three node indices each), every element's nodes, and the support, load
-/// and coupling groups.
+/// and the 2D triangles (three node indices each), every element's nodes, and
+/// the support, load and coupling groups.
 #[derive(Debug, Clone, Copy)]
 pub struct PeakInput<'a> {
     pub points: &'a [f64],
     pub values: &'a [f64],
     pub shell_triangles: &'a [u32],
+    /// The triangles of a 2D (plane stress or plane strain) model, three node
+    /// indices each, all in one plane.
+    pub plane_triangles: &'a [u32],
     /// Every element's node indices, element `e` from `element_offsets[e]`
     /// to `element_offsets[e + 1]`; `element_offsets` starts at 0 and ends at
     /// the length of `element_nodes`.
@@ -95,6 +103,12 @@ pub struct FieldPeak {
 
 const TRANSLATIONS: [u32; 3] = [0, 1, 2];
 const DOFS_PER_NODE: u32 = 6;
+/// How far a 2D node may lie off the plane of the others, as a share of the
+/// model's size: round-off of mapping the section into 3D, not a shape.
+const PLANE_TOLERANCE: f64 = 1e-6;
+/// The smallest component of the 2D model's unit normal that still counts as
+/// a direction a pair of held axes spans in the plane.
+const SPAN_TOLERANCE: f64 = 1e-9;
 
 fn invalid(reason: String) -> FemError {
     FemError::StatisticsInput { reason }
@@ -133,6 +147,13 @@ fn check_input(input: &PeakInput<'_>) -> Result<(), FemError> {
         )));
     }
     check_nodes("a shell facet", input.shell_triangles, node_count)?;
+    if !input.plane_triangles.len().is_multiple_of(3) {
+        return Err(invalid(format!(
+            "{} 2D triangle indices, which is not a multiple of 3",
+            input.plane_triangles.len()
+        )));
+    }
+    check_nodes("a 2D triangle", input.plane_triangles, node_count)?;
     check_elements(input.element_nodes, input.element_offsets)?;
     check_nodes("an element", input.element_nodes, node_count)?;
     let used = used_nodes(input, node_count);
@@ -164,10 +185,15 @@ fn check_input(input: &PeakInput<'_>) -> Result<(), FemError> {
     Ok(())
 }
 
-/// Whether an element or a shell facet uses each node.
+/// Whether an element, a shell facet or a 2D triangle uses each node.
 fn used_nodes(input: &PeakInput<'_>, node_count: usize) -> Vec<bool> {
     let mut used = vec![false; node_count];
-    for &node in input.element_nodes.iter().chain(input.shell_triangles) {
+    for &node in input
+        .element_nodes
+        .iter()
+        .chain(input.shell_triangles)
+        .chain(input.plane_triangles)
+    {
         used[node as usize] = true;
     }
     used
@@ -193,16 +219,108 @@ fn check_elements(nodes: &[u32], offsets: &[u32]) -> Result<(), FemError> {
     }
 }
 
-/// Whether `selection` concentrates its support or load: a point, or an edge
-/// with a node off every shell facet, which is a line on a solid.
-fn concentrated(selection: &Selection, shell_nodes: &HashSet<u32>) -> bool {
-    match selection.geometry {
-        PickGeometry::Point => true,
-        PickGeometry::Edge => !selection
-            .nodes
+/// The nodes on surface elements, whose edges bound the part: shell facets and
+/// 2D triangles. With a 2D model, also its nodes and its plane's unit normal.
+struct Surfaces {
+    boundary: HashSet<u32>,
+    plane: Option<(HashSet<u32>, [f64; 3])>,
+}
+
+fn point(points: &[f64], node: u32) -> [f64; 3] {
+    let at = 3 * node as usize;
+    [points[at], points[at + 1], points[at + 2]]
+}
+
+/// The unit normal of the plane the 2D triangles lie in, from the largest
+/// one, or None without any. Refuses triangles that do not span a plane or do
+/// not share one.
+fn plane_normal(points: &[f64], triangles: &[u32]) -> Result<Option<[f64; 3]>, FemError> {
+    let Some(normal) = triangles
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|&[first, second, third]| {
+            let corner = point(points, first);
+            cross(
+                sub(point(points, second), corner),
+                sub(point(points, third), corner),
+            )
+        })
+        .max_by(|lhs, rhs| dot(*lhs, *lhs).total_cmp(&dot(*rhs, *rhs)))
+    else {
+        return Ok(None);
+    };
+    let length = dot(normal, normal).sqrt();
+    if length == 0.0 || !length.is_finite() {
+        return Err(invalid(
+            "the 2D triangles have no area, so they span no plane".to_owned(),
+        ));
+    }
+    let normal = normal.map(|component| component / length);
+    let origin = point(points, triangles[0]);
+    let size = triangles
+        .iter()
+        .map(|&node| {
+            let offset = sub(point(points, node), origin);
+            dot(offset, offset).sqrt()
+        })
+        .fold(0.0, f64::max);
+    if let Some(&off) = triangles
+        .iter()
+        .find(|&&node| dot(sub(point(points, node), origin), normal).abs() > PLANE_TOLERANCE * size)
+    {
+        return Err(invalid(format!(
+            "node {off} of a 2D triangle lies off the plane of the others; a 2D model lies in one plane"
+        )));
+    }
+    Ok(Some(normal))
+}
+
+impl Surfaces {
+    fn new(input: &PeakInput<'_>) -> Result<Self, FemError> {
+        let plane_nodes: HashSet<u32> = input.plane_triangles.iter().copied().collect();
+        let mut boundary: HashSet<u32> = input.shell_triangles.iter().copied().collect();
+        boundary.extend(&plane_nodes);
+        let plane =
+            plane_normal(input.points, input.plane_triangles)?.map(|normal| (plane_nodes, normal));
+        Ok(Self { boundary, plane })
+    }
+
+    /// Whether `dofs` holds every translation the nodes of `selection` have:
+    /// all three on a solid or a shell; both in-plane ones on a 2D model, that
+    /// is two held axes whose directions in the plane differ.
+    fn clamps(&self, dofs: &[u32], selection: &Selection) -> bool {
+        if TRANSLATIONS.iter().all(|dof| dofs.contains(dof)) {
+            return true;
+        }
+        let Some((nodes, normal)) = &self.plane else {
+            return false;
+        };
+        if !selection.nodes.iter().all(|node| nodes.contains(node)) {
+            return false;
+        }
+        // Axes i and j project onto independent directions of the plane
+        // exactly when the plane's normal has a component along the third.
+        let held = |axis: usize| dofs.iter().any(|&dof| dof as usize == axis);
+        [(0_usize, 1_usize, 2_usize), (1, 2, 0), (2, 0, 1)]
             .iter()
-            .all(|node| shell_nodes.contains(node)),
-        PickGeometry::Face | PickGeometry::Unrecorded => false,
+            .any(|&(first, second, third)| {
+                held(first) && held(second) && normal[third].abs() > SPAN_TOLERANCE
+            })
+    }
+
+    /// Whether `selection` concentrates its support or load: a point, or an
+    /// edge with a node off every surface element, which is a line on a
+    /// solid.
+    fn concentrated(&self, selection: &Selection) -> bool {
+        match selection.geometry {
+            PickGeometry::Point => true,
+            PickGeometry::Edge => !selection
+                .nodes
+                .iter()
+                .all(|node| self.boundary.contains(node)),
+            PickGeometry::Face | PickGeometry::Unrecorded => false,
+        }
     }
 }
 
@@ -210,17 +328,20 @@ fn concentrated(selection: &Selection, shell_nodes: &HashSet<u32>) -> bool {
 fn holds(
     group: &BoundaryGroup,
     near: &HashSet<u32>,
-    shell_nodes: &HashSet<u32>,
+    surfaces: &Surfaces,
     couplings: &[CouplingSurface],
 ) -> bool {
-    let (clamp, through_coupling) = match &group.condition {
-        Condition::Support { dofs } => (TRANSLATIONS.iter().all(|dof| dofs.contains(dof)), true),
-        Condition::Load => (false, false),
+    let (dofs, through_coupling): (&[u32], bool) = match &group.condition {
+        Condition::Support { dofs } => (dofs, true),
+        Condition::Load => (&[], false),
     };
     group
         .selections
         .iter()
-        .filter(|selection| clamp || concentrated(selection, shell_nodes))
+        .filter(|selection| {
+            (through_coupling && surfaces.clamps(dofs, selection))
+                || surfaces.concentrated(selection)
+        })
         .flat_map(|selection| &selection.nodes)
         .any(|member| {
             near.contains(member)
@@ -255,8 +376,9 @@ fn neighbourhood(node: u32, element_nodes: &[u32], element_offsets: &[u32]) -> H
 /// [`FemError::StatisticsInput`] for a field without nodes, coordinates not in
 /// triples, a value count that differs from the node count, an infinite
 /// value or a NaN at a node an element uses, no node with a value, shell
-/// facets not in triples, element offsets that do not run from 0 up to the
-/// element node count, a support dof above 5, or a shell facet, element,
+/// facets or 2D triangles not in triples, 2D triangles that span no plane or
+/// not one plane, element offsets that do not run from 0 up to the element
+/// node count, a support dof above 5, or a shell facet, 2D triangle, element,
 /// selection or coupling on a node the model does not have.
 pub fn field_peak(input: &PeakInput<'_>) -> Result<FieldPeak, FemError> {
     check_input(input)?;
@@ -271,13 +393,13 @@ pub fn field_peak(input: &PeakInput<'_>) -> Result<FieldPeak, FemError> {
     }
     let peak = u32::try_from(node)
         .map_err(|_| invalid(format!("node {node} does not fit a 32-bit index")))?;
-    let shell_nodes: HashSet<u32> = input.shell_triangles.iter().copied().collect();
+    let surfaces = Surfaces::new(input)?;
     let near = neighbourhood(peak, input.element_nodes, input.element_offsets);
     let idealised = input
         .groups
         .iter()
         .enumerate()
-        .filter(|(_, group)| holds(group, &near, &shell_nodes, input.couplings))
+        .filter(|(_, group)| holds(group, &near, &surfaces, input.couplings))
         .map(|(index, _)| index)
         .collect();
     let at = 3 * node;
