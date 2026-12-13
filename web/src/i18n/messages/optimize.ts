@@ -345,6 +345,50 @@ export const optimizeMessages = defineMessages({
     pt: (requirement: string, raw: string) =>
       `${requirement} — digitado "${raw}"`,
   },
+  requirementMissing: {
+    en: (requirement: string) => `Enter ${requirement}`,
+    de: (requirement: string) => `Bitte eingeben: ${requirement}`,
+    fr: (requirement: string) => `À saisir : ${requirement}`,
+    it: (requirement: string) => `Da inserire: ${requirement}`,
+    es: (requirement: string) => `Introduce: ${requirement}`,
+    pt: (requirement: string) => `Introduza: ${requirement}`,
+  },
+  autoLength: {
+    en: "auto",
+    de: "auto",
+    fr: "auto",
+    it: "auto",
+    es: "auto",
+    pt: "auto",
+  },
+  loadPathBroken: {
+    en: (length: string) =>
+      `The design falls apart: at l = ${length} the load is no longer joined to the supports. Use a smaller l, or leave it empty.`,
+    de: (length: string) =>
+      `Das Design zerfällt: Bei l = ${length} ist die Last nicht mehr mit den Lagern verbunden. Wählen Sie ein kleineres l oder lassen Sie es leer.`,
+    fr: (length: string) =>
+      `La forme se rompt : avec l = ${length}, la charge n'est plus reliée aux appuis. Prenez un l plus petit, ou laissez-le vide.`,
+    it: (length: string) =>
+      `Il progetto si spezza: con l = ${length} il carico non è più collegato ai vincoli. Usa un l più piccolo o lascialo vuoto.`,
+    es: (length: string) =>
+      `El diseño se rompe: con l = ${length} la carga ya no está unida a los apoyos. Usa un l menor o déjalo vacío.`,
+    pt: (length: string) =>
+      `O projeto parte-se: com l = ${length} a carga deixa de estar ligada aos apoios. Use um l menor, ou deixe-o vazio.`,
+  },
+  stressAboveLimit: {
+    en: (peak: string, limit: string) =>
+      `The peak stress ${peak} is above the limit ${limit}.`,
+    de: (peak: string, limit: string) =>
+      `Die Spitzenspannung ${peak} liegt über der Grenze ${limit}.`,
+    fr: (peak: string, limit: string) =>
+      `La contrainte maximale ${peak} dépasse la limite ${limit}.`,
+    it: (peak: string, limit: string) =>
+      `La tensione di picco ${peak} supera il limite ${limit}.`,
+    es: (peak: string, limit: string) =>
+      `La tensión máxima ${peak} supera el límite ${limit}.`,
+    pt: (peak: string, limit: string) =>
+      `A tensão máxima ${peak} está acima do limite ${limit}.`,
+  },
   penaltyRequirement: {
     en: "penalty p ≥ 1",
     de: "Penalisierung p ≥ 1",

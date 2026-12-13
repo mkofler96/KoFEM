@@ -408,6 +408,34 @@ impl TopologyRun {
         }
     }
 
+    /// The compliance of the full part (KOF-629): one solve with every design
+    /// element solid, the passive regions as pinned.
+    ///
+    /// # Errors
+    /// A failed solve.
+    #[wasm_bindgen(js_name = fullCompliance)]
+    pub fn full_compliance(&mut self) -> Result<f64, JsError> {
+        match &mut self.optimizer {
+            Optimizer::Solid(optimizer) => optimizer.full_compliance(),
+            Optimizer::Mixed(optimizer) => optimizer.full_compliance(),
+            Optimizer::Plane(optimizer) => optimizer.full_compliance(),
+            Optimizer::LevelSet(optimizer) => optimizer.full_compliance(),
+        }
+        .map_err(|error| to_js(&error))
+    }
+
+    /// Whether the analysed design leaves its load to the void's ersatz
+    /// stiffness: cut between the load and the supports (level-set runs
+    /// only, KOF-629; undefined for SIMP).
+    #[wasm_bindgen(getter, js_name = loadPathBroken)]
+    #[must_use]
+    pub fn load_path_broken(&self) -> Option<bool> {
+        match &self.optimizer {
+            Optimizer::LevelSet(optimizer) => Some(optimizer.load_path_broken()),
+            Optimizer::Solid(_) | Optimizer::Mixed(_) | Optimizer::Plane(_) => None,
+        }
+    }
+
     /// The level-set update's settings the header logs: time step, volume
     /// step and `E_min/E₀`, or undefined for SIMP.
     #[wasm_bindgen(getter, js_name = levelSetUpdate)]

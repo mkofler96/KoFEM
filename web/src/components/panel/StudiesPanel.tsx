@@ -9,6 +9,7 @@ import { SolvePanel } from "./SolvePanel";
 import { OptimizePanel } from "./OptimizePanel";
 import { RefinementStudyPanel } from "./RefinementStudy";
 import { useT } from "../../i18n/useLocale";
+import { planeBodies } from "../../lib/planeModel";
 import { studiesMessages } from "../../i18n/messages/studies";
 import styles from "./Panel.module.css";
 
@@ -19,6 +20,9 @@ function AddStudy() {
   const addStudy = useModelStore((s) => s.addStudy);
   const text = useT(studiesMessages);
   const statics = studies.filter((st) => st.kind === "static");
+  // The refinement study re-meshes in 3D; a 2D model is not offered it
+  // (KOF-629), as useRefinementStudy refuses it.
+  const is2D = useModelStore((s) => planeBodies(s.properties).length > 0);
   // The kind of study built on a static case whose case picker is open.
   const [derived, setDerived] = useState<DerivedStudyKind | null>(null);
   // eslint-disable-next-line kofem/no-silent-fallback -- preselects the first static case in the picker; with none the optimization choice is disabled and this is never read
@@ -46,20 +50,22 @@ function AddStudy() {
           {statics.length === 0 ? text.topOptNeedsStatic : text.topOptHint}
         </span>
       </button>
-      <button
-        className={`${styles.addChoice} ${derived === "refinement" ? styles.addChoiceActive : ""}`}
-        data-testid="add-study-refinement"
-        disabled={statics.length === 0}
-        aria-expanded={derived === "refinement"}
-        onClick={() => setDerived("refinement")}
-      >
-        <span className={styles.addChoiceLabel}>{text.refinementKind}</span>
-        <span className={styles.addChoiceHint}>
-          {statics.length === 0
-            ? text.refinementNeedsStatic
-            : text.refinementHint}
-        </span>
-      </button>
+      {!is2D && (
+        <button
+          className={`${styles.addChoice} ${derived === "refinement" ? styles.addChoiceActive : ""}`}
+          data-testid="add-study-refinement"
+          disabled={statics.length === 0}
+          aria-expanded={derived === "refinement"}
+          onClick={() => setDerived("refinement")}
+        >
+          <span className={styles.addChoiceLabel}>{text.refinementKind}</span>
+          <span className={styles.addChoiceHint}>
+            {statics.length === 0
+              ? text.refinementNeedsStatic
+              : text.refinementHint}
+          </span>
+        </button>
+      )}
       {derived !== null && statics.length > 0 && (
         <div className={styles.inlineForm}>
           <div className={styles.formRow}>

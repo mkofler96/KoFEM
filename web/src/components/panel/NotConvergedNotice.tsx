@@ -7,7 +7,8 @@ import {
   type TopOptConvergence,
 } from "../../lib/topOptConvergence";
 import { useRunGate } from "../../hooks/useRunGate";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatPrecision } from "../../i18n/numbers";
 import { optimizeMessages } from "../../i18n/messages/optimize";
 import styles from "./Panel.module.css";
 
@@ -18,12 +19,30 @@ export function NotConvergedNotice({
   run,
   onRerun,
 }: {
-  run: TopOptConvergence;
+  run: TopOptConvergence & { loadPathBroken?: boolean; lengthScale?: number };
   onRerun: () => void;
 }) {
   const notice = notConvergedNotice(run);
   const gate = useRunGate("optimize");
   const text = useT(optimizeMessages);
+  const intl = useIntlTag();
+  // A level set cut between load and supports (KOF-629): more iterations do
+  // not join it again, a smaller length scale does.
+  if (run.loadPathBroken === true) {
+    if (run.lengthScale === undefined)
+      throw new Error(
+        "NotConvergedNotice: a design with a broken load path must carry its length scale",
+      );
+    return (
+      <div
+        className={styles.errorBanner}
+        role="alert"
+        data-testid="topopt-load-path-broken"
+      >
+        {text.loadPathBroken(`${formatPrecision(run.lengthScale, 3, intl)} mm`)}
+      </div>
+    );
+  }
   if (notice === null) return null;
   return (
     <div

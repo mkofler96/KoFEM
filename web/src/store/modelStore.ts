@@ -260,6 +260,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       // eslint-disable-next-line kofem/no-silent-fallback -- topOpt is genuinely optional: pre-TO analysis files carry no settings block, and the defaults are the intended starting setup, not fabricated solver data
       s.topOpt = a.topOpt ?? { ...DEFAULT_TOPOPT_SETTINGS };
       s.densityResult = null;
+      s.parkedDesign = null;
       s.liveDensity = null;
       s.viewRepr = a.viewRepr;
       s.deformScale = AUTO_DEFORM_SCALE;

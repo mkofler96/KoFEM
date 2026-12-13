@@ -1110,6 +1110,9 @@ function postDensityResult(id: number, result: TopOptRunResult) {
       history: result.history,
       converged: result.converged,
       iterations: result.iterations,
+      lengthScale: result.lengthScale,
+      fullCompliance: result.fullCompliance,
+      loadPathBroken: result.loadPathBroken,
     },
     transfer,
   );
@@ -1355,11 +1358,11 @@ function isWasmTrap(err: unknown): boolean {
 const RUST_STAGES: readonly FailureStage[] = ["shell_idealisation", "solving"];
 
 // The user's text of an error: its name and message. Its stack is for the
-// console only (KOF-490).
+// console only (KOF-490). The plain name "Error" says nothing the message does
+// not, so only a specific one (TypeError, RangeError, …) is kept (KOF-629).
 function errorSummary(err: unknown): string {
-  return err instanceof Error
-    ? `${err.name}: ${err.message}`
-    : describeTaskError(err);
+  if (!(err instanceof Error)) return describeTaskError(err);
+  return err.name === "Error" ? err.message : `${err.name}: ${err.message}`;
 }
 
 function reportTaskError(id: number, type: string, failure: unknown): void {

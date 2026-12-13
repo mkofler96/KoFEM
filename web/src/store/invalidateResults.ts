@@ -17,6 +17,7 @@
 
 import type { ModelState } from "./modelStore";
 import type { RunKind } from "./runSlice";
+import type { TopOptSettings } from "../lib/solve/contracts.js";
 
 function outdateRun(s: Pick<ModelState, "activeRun">, kind: RunKind): void {
   if (s.activeRun?.kind === kind) s.activeRun.outdated = true;
@@ -31,10 +32,32 @@ export function invalidateStaticResult(
   outdateRun(s, "solve");
 }
 
-// A change only the optimization reads, such as its volume fraction.
+// A change of the model the optimization reads. A design set aside while the
+// panel showed other settings (topOptSlice) was made on the old model too.
 export function invalidateDesign(
-  s: Pick<ModelState, "densityResult" | "activeRun">,
+  s: Pick<ModelState, "densityResult" | "parkedDesign" | "activeRun">,
 ): void {
+  s.densityResult = null;
+  s.parkedDesign = null;
+  outdateRun(s, "optimize");
+}
+
+// A change of the optimization's own settings, such as its volume fraction.
+// The design they no longer describe is set aside rather than dropped, and
+// comes back once the settings are again the ones it ran with (KOF-629): a
+// look at another method or objective does not cost a finished run.
+export function settingsChanged(
+  s: Pick<ModelState, "densityResult" | "parkedDesign" | "activeRun">,
+  sameRun: (run: TopOptSettings) => boolean,
+): void {
+  const design = s.densityResult ?? s.parkedDesign;
+  if (design?.run !== undefined && sameRun(design.run)) {
+    s.densityResult = design;
+    s.parkedDesign = null;
+    return;
+  }
+  // A design without its settings cannot be matched again.
+  s.parkedDesign = design?.run === undefined ? null : design;
   s.densityResult = null;
   outdateRun(s, "optimize");
 }
@@ -45,7 +68,11 @@ export function invalidateDesign(
 export function invalidateResults(
   s: Pick<
     ModelState,
-    "result" | "refinementLevelShown" | "densityResult" | "activeRun"
+    | "result"
+    | "refinementLevelShown"
+    | "densityResult"
+    | "parkedDesign"
+    | "activeRun"
   >,
 ): void {
   invalidateStaticResult(s);

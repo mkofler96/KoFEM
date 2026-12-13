@@ -442,3 +442,77 @@ fn settings_out_of_range_are_refused_at_their_bounds() {
         run(&settings).unwrap_or_else(|error| panic!("{settings:?} was refused: {error}"));
     }
 }
+
+// ── (6) A design that no longer carries its load (KOF-629) ──────────────────
+
+/// The KOF-629 cantilever, 1000×100×100 mm on about 30 mm cells, scaled to
+/// 10×1×1 on the same 33×3×3 cubes: clamped at x = 0, a downward load spread
+/// over the x = 10 face.
+fn slender_cantilever() -> Problem {
+    let (mesh, vertices) = topology_support::slab([33, 3, 3], [10.0, 1.0, 1.0], |_, _, _| true);
+    let mut fixed = Vec::new();
+    let mut tip = Vec::new();
+    for (vertex, point) in vertices.iter().enumerate() {
+        if point[0] < topology_support::TOL {
+            fixed.extend((0..3).map(|component| (3 * vertex + component) as u32));
+        }
+        if point[0] > 10.0 - topology_support::TOL {
+            tip.push(vertex);
+        }
+    }
+    let mut forces = vec![0.0; 3 * vertices.len()];
+    for &vertex in &tip {
+        forces[3 * vertex + 1] -= 1.0 / tip.len() as f64;
+    }
+    Problem {
+        mesh,
+        vertices,
+        fixed,
+        forces,
+    }
+}
+
+#[test]
+fn a_connected_design_carries_its_load_in_material() {
+    let result = base_run();
+    assert!(!result.load_path_broken, "the MBB design is one piece");
+    assert!(
+        result.void_work_share < 0.01,
+        "void share {}",
+        result.void_work_share
+    );
+}
+
+#[test]
+fn a_length_scale_of_half_the_section_cuts_the_cantilever_and_says_so() {
+    // ℓ = 0.45 of a unit section: the diffusion levels φ across the section,
+    // so the volume target is met by emptying whole cross-sections, starting
+    // at the low-energy tip, and the cut separates the load from the clamp.
+    let problem = slender_cantilever();
+    let settings = LevelSetSettings {
+        volume_fraction: 0.5,
+        regularization_length: Some(0.45),
+        max_iterations: 100,
+        ..LevelSetSettings::default()
+    };
+    let result = optimize_level_set(problem.model(SimpSolver::default()), &settings, |_, _| {})
+        .expect("the run finishes");
+    assert!(!result.converged);
+    assert!(
+        result.load_path_broken,
+        "void share {}",
+        result.void_work_share
+    );
+    assert!(result.void_work_share > 0.5);
+}
+
+#[test]
+fn the_full_part_compliance_is_the_first_step() {
+    let mut optimizer =
+        LevelSetOptimizer::new(problem().model(SimpSolver::default()), &base_settings())
+            .expect("a run");
+    let first = optimizer.step().expect("a step").entry.compliance;
+    optimizer.step().expect("a second step");
+    let full = optimizer.full_compliance().expect("the full part");
+    assert!((full - first).abs() <= 1e-9 * first, "{full} vs {first}");
+}

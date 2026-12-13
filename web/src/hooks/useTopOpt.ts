@@ -225,6 +225,9 @@ export function useTopOpt() {
       history: TopOptHistoryEntry[];
       converged: boolean;
       iterations: number;
+      lengthScale: number;
+      fullCompliance: number;
+      loadPathBroken?: boolean;
     }>(
       "optimize_topology",
       {
@@ -246,16 +249,9 @@ export function useTopOpt() {
       },
       "optimize",
     )
-      .then(({ density, levelSet, history, converged, iterations }) => {
+      .then((result) => {
         if (!runIsActive(run)) throw new WorkerResetError();
-        setDensityResult({
-          density,
-          levelSet,
-          history,
-          converged,
-          iterations,
-          run: settings,
-        });
+        setDensityResult({ ...result, run: settings });
         trackSolveCompleted({
           ...workflow,
           analysis_type: "topology",

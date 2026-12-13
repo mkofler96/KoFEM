@@ -235,10 +235,21 @@ fn a_stress_limit_rounds_off_the_l_bracket_corner() {
         ..l_settings()
     };
     match run(&problem, &unreachable) {
-        Err(FemError::TopologyInput { reason }) => assert!(
-            reason.contains("was not met") && reason.contains("lowest max von Mises"),
-            "{reason}"
-        ),
+        Err(FemError::TopologyInput { reason }) => {
+            assert!(
+                reason.starts_with("The stress limit ") && reason.contains("was not met"),
+                "{reason}"
+            );
+            // Rounded for the user (KOF-629): no number runs past three
+            // significant digits' worth of decimals.
+            let longest_fraction = reason
+                .split(|character: char| !(character.is_ascii_digit() || character == '.'))
+                .filter_map(|number| number.split_once('.'))
+                .map(|(_, fraction)| fraction.trim_end_matches('.').len())
+                .max()
+                .unwrap_or(0);
+            assert!(longest_fraction <= 3, "{reason}");
+        }
         other => panic!("expected the unreachable limit to be refused, got {other:?}"),
     }
 }

@@ -276,3 +276,20 @@ test("a load out of the plane warns on its card and refuses the solve, until it 
   expect(peak).toBeGreaterThan(2.4 * NOMINAL);
   expect(peak).toBeLessThan(3.6 * NOMINAL);
 });
+
+// KOF-629: what a 2D model cannot run is not offered. The level set and the
+// refinement study (which re-meshes in 3D) are refused for it, so the
+// Optimize panel has no method choice and Studies → + Add no refinement.
+test("a 2D model is offered neither the level set nor a refinement study @pipeline", async ({
+  page,
+}) => {
+  await choosePlaneStress(page);
+  await openTree(page, "topopt");
+  await expect(page.getByTestId("optimize-panel")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Level set", exact: true }),
+  ).toHaveCount(0);
+  await page.getByTestId("tree-add-studies").click();
+  await expect(page.getByTestId("add-study-static")).toBeVisible();
+  await expect(page.getByTestId("add-study-refinement")).toHaveCount(0);
+});

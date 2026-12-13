@@ -422,6 +422,7 @@ export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
       s.probing = false;
       s.remeshNotice = null;
       s.densityResult = null;
+      s.parkedDesign = null;
       s.selectedFace = null;
       s.pendingFaces = [];
       s.pickMode = null;
