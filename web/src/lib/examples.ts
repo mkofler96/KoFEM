@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { useModelStore } from "../store/modelStore";
 import { parseAnalysisFile } from "./analysisFile";
 import { categorizeError, setWorkflow, startTimer, track } from "./analytics";
+import { markSaved } from "./unsavedWork";
 import { clearWorkerLogs } from "../hooks/useWorkerLogs";
 import { sendToWorker } from "../workers/sharedWorker";
 import type { CadFaceProperties } from "./cadFaceProperties";
@@ -85,6 +86,7 @@ export async function openExample(
     store.loadAnalysis(analysis);
     store.setGeometryFormat("step");
     store.setStepBytes(stepBytes, cadFaces);
+    markSaved(useModelStore.getState());
     clearWorkerLogs();
     useExampleLoad.setState({ opened: { id, name: analysis.modelName } });
     setWorkflow("example", id);

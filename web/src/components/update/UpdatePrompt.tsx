@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useModelStore } from "../../store/modelStore";
 import { reloadToUpdate, useOffline } from "../../lib/offline";
+import { confirmLeave, stayOnPage } from "../../lib/unsavedWork";
 import { useT } from "../../i18n/useLocale";
 import { offlineMessages } from "../../i18n/messages/offline";
 import styles from "./UpdatePrompt.module.css";
@@ -13,12 +13,9 @@ export function UpdatePrompt() {
   if (update === "none") return null;
 
   function handleReload() {
-    if (
-      useModelStore.getState().hasStarted &&
-      !window.confirm(text.confirmReload)
-    )
-      return;
+    if (!confirmLeave(text.confirmReload)) return;
     reloadToUpdate().catch((error: unknown) => {
+      stayOnPage();
       console.error(error);
       window.alert((error as Error).message);
     });

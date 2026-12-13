@@ -57,6 +57,12 @@ export async function gotoExample(page: Page, id: string): Promise<void> {
     .toBeGreaterThan(0);
 }
 
+// Change an opened example through its Solve panel, so it holds unsaved work
+// (KOF-619).
+export async function changeExample(page: Page): Promise<void> {
+  await page.getByTestId("large-deformation").check();
+}
+
 // Leave the start screen for an empty analysis: the Geometry panel opens on
 // its import cards. Small screens keep the start panel in the closed drawer.
 export async function startEmptyAnalysis(page: Page): Promise<void> {

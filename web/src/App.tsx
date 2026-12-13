@@ -17,6 +17,7 @@ import { useModelStore } from "./store/modelStore";
 import { SMALL_SCREEN_QUERY, showStartScreen } from "./store/viewSlice";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { isExampleId, openExample } from "./lib/examples";
+import { guardUnsavedWork } from "./lib/unsavedWork";
 import {
   durationBucket,
   track,
@@ -65,6 +66,7 @@ function useWorkflowAnalytics() {
 function Workspace() {
   useWorkflowAnalytics();
   useExampleFromUrl();
+  useEffect(guardUnsavedWork, []);
   useTreeSelectionSync();
   // Model tree left, viewport centre, properties right. Small screens have no
   // room for the tree column; the properties drawer carries it instead.

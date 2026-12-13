@@ -12,12 +12,13 @@ import { resetWorker } from "../../workers/sharedWorker";
 import { setWorkflow } from "../../lib/analytics";
 import { clearWorkerLogs } from "../../hooks/useWorkerLogs";
 import { FeedbackMenu } from "./FeedbackMenu";
-import { SiteMenu, confirmLeave } from "./SiteMenu";
+import { SiteMenu, leaveForSite } from "./SiteMenu";
 import { SettingsMenu } from "./SettingsMenu";
 import { tr, useT } from "../../i18n/useLocale";
 import { topbarMessages } from "../../i18n/messages/topbar";
 import { InstallButton } from "./InstallButton";
 import { pageChannel } from "../../lib/channel";
+import { confirmDiscard, markSaved } from "../../lib/unsavedWork";
 import styles from "./TopBar.module.css";
 
 const DEV_CHANNEL = pageChannel(document) === "dev";
@@ -28,12 +29,13 @@ export function TopBar() {
   const text = useT(topbarMessages);
 
   function handleNewAnalysis() {
+    if (!confirmDiscard(text.confirmNewAnalysis)) return;
     const store = useModelStore.getState();
-    if (store.hasStarted && !window.confirm(text.confirmNewAnalysis)) return;
     // Drop the worker too: it may still hold the imported OCCT shape, and any
     // in-flight mesh/solve belongs to the analysis being discarded.
     resetWorker();
     store.reset();
+    markSaved(useModelStore.getState());
     clearWorkerLogs();
     setWorkflow("none");
   }
@@ -49,6 +51,7 @@ export function TopBar() {
     anchor.download = analysisFileName(state.modelName);
     anchor.click();
     URL.revokeObjectURL(url);
+    markSaved(state);
   }
 
   async function handleLoadFile(e: ChangeEvent<HTMLInputElement>) {
@@ -70,7 +73,7 @@ export function TopBar() {
           className={styles.home}
           href="/"
           aria-label={text.home}
-          onClick={confirmLeave}
+          onClick={leaveForSite}
         >
           <img
             className={styles.mark}
