@@ -119,11 +119,7 @@ function groupNodalForces(
     );
   };
 
-  for (const l of rebuildLoads(
-    [g],
-    [...input.nodes],
-    [...input.couplingGroups],
-  )) {
+  for (const l of rebuildLoads([g], [...input.couplingGroups])) {
     // A point on a hidden body has nothing on screen to sit on; a coupling's
     // reference point belongs to no element and is always drawn.
     if (!surface.visibleNodes.has(l.nodeId) && !surface.refPoints.has(l.nodeId))

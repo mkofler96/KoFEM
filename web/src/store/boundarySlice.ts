@@ -105,7 +105,7 @@ function rebuildAllLoads(s: {
   loads: Load[];
   surfaceLoads: SurfaceLoad[];
 }): void {
-  s.loads = rebuildLoads(s.loadGroups, s.nodes, s.couplingGroups);
+  s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
   s.surfaceLoads = rebuildSurfaceLoads(
     s.loadGroups,
     s.elements,

@@ -1207,7 +1207,7 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
   s.contactGroups = carried.contactGroups;
   s.couplingGroups = carried.couplingGroups;
   s.constraints = rebuildConstraints(carried.bcGroups);
-  s.loads = rebuildLoads(carried.loadGroups, meshNodes, carried.couplingGroups);
+  s.loads = rebuildLoads(carried.loadGroups, carried.couplingGroups);
   s.surfaceLoads = rebuildSurfaceLoads(
     carried.loadGroups,
     elements,

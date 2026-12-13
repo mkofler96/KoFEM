@@ -706,7 +706,7 @@ fn clip_polygon(subject: &[Point2], clip: &[Point2]) -> Vec<Point2> {
 
 /// Dunavant's 7-point rule on a triangle (degree 5): barycentric points and
 /// weights summing to one.
-const DUNAVANT_7: [[f64; 4]; 7] = {
+pub(crate) const DUNAVANT_7: [[f64; 4]; 7] = {
     const A1: f64 = 0.059_715_871_789_769_8;
     const B1: f64 = 0.470_142_064_105_115_1;
     const A2: f64 = 0.797_426_985_353_087_3;

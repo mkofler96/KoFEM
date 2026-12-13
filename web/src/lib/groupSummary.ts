@@ -142,7 +142,7 @@ export type LoadFigures = { area: GroupArea } & (
 );
 
 // How many times the solve applies a moment group's vector: in full on each
-// face selection (momentToNodalForces), and shared by its nodal selections
+// face selection (rebuildSurfaceLoads), and shared by its nodal selections
 // (rebuildLoads), told apart by the solve's own test.
 function momentApplications(
   group: NamedLoadGroup,

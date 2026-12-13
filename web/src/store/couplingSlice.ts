@@ -129,7 +129,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
         refNode.z = point[2];
       }
       // Moving the point changes the lever arms of a moment applied to it.
-      s.loads = rebuildLoads(s.loadGroups, s.nodes, s.couplingGroups);
+      s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
       invalidateResults(s);
     }),
 
@@ -193,7 +193,7 @@ function removeCoupling(
   s.bcGroups = withoutPoint(s.bcGroups);
   s.loadGroups = withoutPoint(s.loadGroups);
   s.constraints = rebuildConstraints(s.bcGroups);
-  s.loads = rebuildLoads(s.loadGroups, s.nodes, s.couplingGroups);
+  s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
   s.surfaceLoads = rebuildSurfaceLoads(
     s.loadGroups,
     s.elements,

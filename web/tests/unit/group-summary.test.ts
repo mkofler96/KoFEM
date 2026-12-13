@@ -227,7 +227,7 @@ describe("loadSummaryText", () => {
 
 describe("a moment on several selections", () => {
   // The solve applies a moment group's full vector to each face selection
-  // (momentToNodalForces), unlike a force, which is one total for the group.
+  // (rebuildSurfaceLoads), unlike a force, which is one total for the group.
   test("says it is applied to each, and the total the solve gets", () => {
     expect(
       loadSummaryText(

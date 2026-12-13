@@ -18,7 +18,6 @@
 //   resultsSlice  — solver output, solve settings, stage transitions
 //   runSlice      — what the solver worker is busy with, one run at a time
 //   viewSlice     — transient viewport presentation settings
-//   momentLoad    — pure math (moment → equivalent nodal forces), no Zustand
 //
 // Whole-model lifecycle actions that cut across every slice (loadAnalysis,
 // reset) live here. All public types and helpers are re-exported so consumers
@@ -189,7 +188,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.couplingGroups = a.couplingGroups;
       s.temperature = a.temperature;
       s.constraints = rebuildConstraints(a.bcGroups);
-      s.loads = rebuildLoads(a.loadGroups, s.nodes, a.couplingGroups);
+      s.loads = rebuildLoads(a.loadGroups, a.couplingGroups);
       s.surfaceLoads = rebuildSurfaceLoads(
         a.loadGroups,
         a.elements,
