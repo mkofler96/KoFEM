@@ -32,6 +32,7 @@ import {
 import { useT } from "../../i18n/useLocale";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import type { ShellRoute, ShellRouteReason } from "../../wasm/pkg/kofem_wasm";
+import { useTiedBodies } from "../../hooks/useTiedBodies";
 import styles from "./Panel.module.css";
 import { BeamChoiceNote, useBeamChoice } from "./BeamChoice";
 import { beamMessages } from "../../i18n/messages/beams";
@@ -203,6 +204,7 @@ function BodyDetail({ id }: { id: number }) {
   const planeText = useT(planeMessages);
   const beamText = useT(beamMessages);
   const beamChoice = useBeamChoice(id);
+  const tied = useTiedBodies();
   if (!prop) return null;
   const roleLabels: Record<OptimizationRole, string> = {
     design: text.roleDesign,
@@ -236,7 +238,9 @@ function BodyDetail({ id }: { id: number }) {
           (r): r is MeshRoute => r.body === prop.id && r.path === "mesh",
         )
       : undefined;
-  const unbonded = unconnectedBodies(interfaces, properties).includes(prop.id);
+  const unbonded = unconnectedBodies(interfaces, properties, tied).includes(
+    prop.id,
+  );
   // The material a body the mesh added was offered (KOF-413). A deleted one has
   // nothing to keep; the solve's pre-flight names that case.
   const offeredMaterial = materials.find((m) => m.id === prop.materialId);

@@ -298,3 +298,28 @@ function stabilisationOf(
     );
   return { nodeId: id(vertex), share, limit };
 }
+
+// A contact error from the Rust module with each pair it numbers ("contact
+// pair 0", from 0 in the order given) named as the user names the contact
+// (KOF-627). A pair numbered past the contacts given is one the solve grew
+// where the bodies meet (crates/kofem-fem/src/contact.rs).
+export function namedContactPairs(
+  message: string,
+  names: readonly string[],
+): string {
+  const named = (index: string) => {
+    const name = names[Number(index)];
+    return name === undefined ? null : `"${name}"`;
+  };
+  return message
+    .replace(/\bcontact pairs (\d+) and (\d+)\b/g, (whole, first, second) => {
+      const [a, b] = [named(first), named(second)];
+      return a !== null && b !== null ? `contacts ${a} and ${b}` : whole;
+    })
+    .replace(/\bcontact pair (\d+)\b/g, (_, index) => {
+      const name = named(index);
+      return name !== null
+        ? `contact ${name}`
+        : "a contact the solve added where the bodies meet";
+    });
+}

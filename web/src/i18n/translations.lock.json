@@ -1399,6 +1399,14 @@
     "es": "85bc4c0fbda5",
     "pt": "9f792b3b7453"
   },
+  "boundaryChecks.ts:boundaryChecksMessages.tieNoSurfaceA": {
+    "en": "b57af79e1e96",
+    "de": "ade405a15004",
+    "fr": "42f8a78929fc",
+    "it": "61cea7c4b1c4",
+    "es": "ffdc1b93b48b",
+    "pt": "30356ff40807"
+  },
   "boundaryChecks.ts:boundaryChecksMessages.tieNodeMissing": {
     "en": "c7ef885517d6",
     "de": "bbe9f0e4bb33",
@@ -1407,6 +1415,14 @@
     "es": "340d4c37db65",
     "pt": "73e4f3d65b19"
   },
+  "boundaryChecks.ts:boundaryChecksMessages.tieOneBody": {
+    "en": "92152d37cbe3",
+    "de": "b24185d13c35",
+    "fr": "bdcb789ed7a6",
+    "it": "2bd3a5bf118b",
+    "es": "00716073a49d",
+    "pt": "869c888dbe63"
+  },
   "boundaryChecks.ts:boundaryChecksMessages.tiePullsApart": {
     "en": "cf306044622b",
     "de": "490551b1b359",
@@ -1414,6 +1430,14 @@
     "it": "f321ed4c050f",
     "es": "14020a0cc21f",
     "pt": "ed6a449a84a3"
+  },
+  "boundaryChecks.ts:boundaryChecksMessages.tieSameFaces": {
+    "en": "c1d3983e9e4e",
+    "de": "2cb9dbef4a82",
+    "fr": "5110c8c69224",
+    "it": "acf416b5d63e",
+    "es": "ec619ed6700d",
+    "pt": "506d5d92ccee"
   },
   "boundaryChecks.ts:boundaryChecksMessages.tieSharedFace": {
     "en": "e7bdffabc52b",
@@ -1470,6 +1494,14 @@
     "it": "2dfe4891d8ed",
     "es": "2dfe4891d8ed",
     "pt": "2dfe4891d8ed"
+  },
+  "dialogs.ts:dialogMessages.alsoDeletes": {
+    "en": "842a934cda6e",
+    "de": "3ed91a0f6679",
+    "fr": "7c39c661dec0",
+    "it": "22dbf17d0cb4",
+    "es": "637a4c49724e",
+    "pt": "39cc9f14b33a"
   },
   "dialogs.ts:dialogMessages.cancel": {
     "en": "d4fe38f56aca",

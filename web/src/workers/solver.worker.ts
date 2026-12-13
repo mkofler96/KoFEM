@@ -115,7 +115,7 @@ import {
   type Preconditioner,
   type SolverMethod,
 } from "../lib/solve/amg.js";
-import { constraintTieCount } from "../lib/tie.js";
+import { constraintTieCount, tieRefusal } from "../lib/tie.js";
 import { solidModelRefusal } from "../lib/solve/refusals.js";
 import { tieWeighting } from "../lib/solve/tieMortar.js";
 import {
@@ -1012,6 +1012,8 @@ function rigidBodyCheck(model: SolveModel): string | null {
       // The builders' progress lines are the solve's to report, not the check's.
       const quiet: SolveLog = () => undefined;
       const beams = withBeamModel(model);
+      const tieProblem = tieRefusal(beams.tieGroups ?? [], beams.elements);
+      if (tieProblem !== null) return tieProblem;
       return unheldBodiesMessage(
         { freeRigidMotions },
         routedRigidBodyInput(beams, routeVolume(beams), quiet),
@@ -1041,6 +1043,10 @@ async function handleVolumeSolve(id: number, given: VolumeSolvePayload) {
   // Beam bodies' sections and joints (KOF-552) come from the Rust module,
   // here in the worker that loads it.
   const payload = withBeamModel(given);
+  // Before any route builds its ties, which would fail on one that ties
+  // nothing without saying why.
+  const tieProblem = tieRefusal(payload.tieGroups ?? [], payload.elements);
+  if (tieProblem !== null) throw new Error(tieProblem);
   const route = routeVolume(payload);
   solvePreconditioner(
     requestedSolver(payload),

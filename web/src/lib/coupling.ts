@@ -194,6 +194,88 @@ function smallestEigenvector(matrix: number[][]): Vec3 {
   return [vectors[0][best], vectors[1][best], vectors[2][best]];
 }
 
+// A derived reference point as the coordinate boxes show it (KOF-627): each
+// coordinate to seven significant digits of the point's largest, so round-off
+// in the centroid (4.999999999999999) and the mesh's noise do not reach the
+// boxes, and a point a few nanometres from the origin reads 0.
+export function roundedPoint(point: Vec3): Vec3 {
+  const scale = Math.max(...point.map(Math.abs));
+  if (scale === 0) return [0, 0, 0];
+  const step = 10 ** (Math.floor(Math.log10(scale)) - 6);
+  return point.map((value) =>
+    Number((Math.round(value / step) * step).toPrecision(12)),
+  ) as Vec3;
+}
+
+// The area centroid Σ Aₜ cₜ / Σ Aₜ of the outer element faces (each face of
+// one element only, or a shell facet) lying entirely on the picked node set,
+// split into triangles; null where they span no area (picked points or
+// edges).
+function areaCentroid(
+  nodeIds: Set<number>,
+  elements: CouplingElement[],
+  positionOf: (id: number) => Vec3 | undefined,
+): Vec3 | null {
+  const TET_FACES = [
+    [0, 1, 2],
+    [0, 1, 3],
+    [0, 2, 3],
+    [1, 2, 3],
+  ];
+  const HEX_FACES = [
+    [0, 1, 2, 3],
+    [4, 5, 6, 7],
+    [0, 1, 5, 4],
+    [1, 2, 6, 5],
+    [2, 3, 7, 6],
+    [3, 0, 4, 7],
+  ];
+  // Each picked face by its sorted nodes, with how many elements have it.
+  const faces = new Map<string, { nodes: number[]; count: number }>();
+  const add = (nodes: number[]) => {
+    const key = [...nodes].sort((x, y) => x - y).join(",");
+    const known = faces.get(key);
+    if (known) known.count++;
+    else faces.set(key, { nodes, count: 1 });
+  };
+  for (const el of elements) {
+    const local =
+      el.type === "CTRIA3"
+        ? [[0, 1, 2]]
+        : el.type === "CTETRA"
+          ? TET_FACES
+          : el.type === "CHEXA"
+            ? HEX_FACES
+            : [];
+    for (const face of local) {
+      const verts = face.map((i) => el.nodeIds[i]);
+      if (verts.every((n) => nodeIds.has(n))) add(verts);
+    }
+  }
+  let area = 0;
+  const moment: Vec3 = [0, 0, 0];
+  for (const { nodes, count } of faces.values()) {
+    if (count !== 1) continue;
+    const corners = nodes.map((id) => {
+      const position = positionOf(id);
+      if (!position)
+        throw new Error(
+          `Picked node ${id} has no position — the model is inconsistent`,
+        );
+      return position;
+    });
+    for (let k = 1; k + 1 < corners.length; k++) {
+      const [a, b, c] = [corners[0], corners[k], corners[k + 1]];
+      const triangle = 0.5 * Math.hypot(...cross(sub(b, a), sub(c, a)));
+      area += triangle;
+      for (let axis = 0; axis < 3; axis++)
+        moment[axis] += (triangle * (a[axis] + b[axis] + c[axis])) / 3;
+    }
+  }
+  if (!(area > 0)) return null;
+  return [moment[0] / area, moment[1] / area, moment[2] / area];
+}
+
 // The element boundary faces lying entirely on a picked node set — the same
 // membership test the surface loads use, so "the picked surface" means one
 // thing across the app. Triangles only: the axis fit needs facet normals, and a
@@ -350,7 +432,10 @@ export function referencePointOptions(
   }
   if (points.length === 0) return [];
 
-  const centroid = centroidOf(points);
+  // The faces' area centroid: where the mesh puts its nodes does not move
+  // it (KOF-627). Picked points span no face; their centre is their mean.
+  const centroid =
+    areaCentroid(nodeIds, elements, positionOf) ?? centroidOf(points);
   const options: ReferencePointOption[] = [
     { label: tr(boundaryMessages).selectionCentre, point: centroid },
   ];

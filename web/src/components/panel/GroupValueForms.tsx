@@ -32,6 +32,7 @@ import {
   LoadVectorInputs,
   PressureInput,
   ReferencePointInputs,
+  referencePointCoords,
   SupportDirections,
   TieExtentInputs,
 } from "./BcLoadFormControls";
@@ -354,11 +355,7 @@ export function CouplingValueForm({
           })
         }
         onPickOption={(option) =>
-          setCoords([
-            formatExact(option.point[0], intlTag()),
-            formatExact(option.point[1], intlTag()),
-            formatExact(option.point[2], intlTag()),
-          ])
+          setCoords(referencePointCoords(option.point, intlTag()))
         }
       />
       <div className={styles.formBtns}>

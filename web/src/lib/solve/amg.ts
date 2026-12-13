@@ -79,6 +79,7 @@ import { surfaceLoadValues } from "./surfaceLoadValues.js";
 import {
   ContactTravelError,
   ContactUnheldError,
+  namedContactPairs,
   contactPairs,
   readContact,
   runContactSolve,
@@ -732,9 +733,10 @@ function generalContactLog(
 
 // A ContactUnheldError or ContactTravelError as the refusal the app words for
 // it, naming the body of `model` and the motion its load drives it in or how
-// far it would move; any other error as it is.
+// far it would move; any other error with its contacts named as the user
+// names them.
 function refuseUnheld(
-  model: Pick<AmgSolidModel, "nodes" | "elements" | "properties">,
+  model: Pick<AmgSolidModel, "nodes" | "elements" | "properties" | "contacts">,
 ): (err: unknown) => never {
   return (err) => {
     if (err instanceof ContactTravelError)
@@ -750,7 +752,15 @@ function refuseUnheld(
         ),
         { cause: err },
       );
-    if (!(err instanceof ContactUnheldError)) throw err;
+    if (!(err instanceof ContactUnheldError)) {
+      if (!(err instanceof Error)) throw err;
+      const named = namedContactPairs(
+        err.message,
+        (model.contacts ?? []).map((contact) => contact.name),
+      );
+      if (named === err.message) throw err;
+      throw new Error(named, { cause: err });
+    }
     throw new Error(
       contactUnheldMessage(
         {
@@ -786,7 +796,10 @@ async function solveLargeDeformation<T>(
     refVid,
   }: {
     contacts: readonly ContactDefinition[];
-    model: Pick<AmgSolidModel, "nodes" | "elements" | "properties">;
+    model: Pick<
+      AmgSolidModel,
+      "nodes" | "elements" | "properties" | "contacts"
+    >;
     refVid: VertexIndexer;
   },
   budget: number,

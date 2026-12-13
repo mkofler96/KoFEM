@@ -6,6 +6,14 @@ import { defineMessages } from "../messages";
 // The modal questions: deleting a boundary object, continuing a solve past
 // its iteration limit, and loading an example.
 export const dialogMessages = defineMessages({
+  alsoDeletes: {
+    en: (names: string) => `This also deletes ${names}.`,
+    de: (names: string) => `Damit wird auch ${names} gelöscht.`,
+    fr: (names: string) => `Cela supprime aussi ${names}.`,
+    it: (names: string) => `Questo elimina anche ${names}.`,
+    es: (names: string) => `Esto también elimina ${names}.`,
+    pt: (names: string) => `Isso também exclui ${names}.`,
+  },
   deleteTitle: {
     en: (name: string) => `Delete ${name}?`,
     de: (name: string) => `${name} löschen?`,

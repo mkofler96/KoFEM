@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { formatExact, parseDecimal } from "../../i18n/numbers";
+import { parseDecimal } from "../../i18n/numbers";
 import { useEffect, useMemo, useState } from "react";
 import { useModelStore, referencePointOptions } from "../../store/modelStore";
 import type {
@@ -17,9 +17,11 @@ import {
   PickedFaceList,
   PickGeometryToggle,
   ReferencePointInputs,
+  referencePointCoords,
 } from "./BcLoadFormControls";
 import { CouplingValueForm } from "./GroupValueForms";
 import { GroupCard } from "./GroupCard";
+import { couplingDependents } from "../../store/couplingSlice";
 import {
   focusedId,
   showsItem,
@@ -80,6 +82,8 @@ export function CouplingSection({
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
+  const bcGroups = useModelStore((s) => s.bcGroups);
+  const loadGroups = useModelStore((s) => s.loadGroups);
   const pickMode = useModelStore((s) => s.pickMode);
   const pickGeometry = useModelStore((s) => s.pickGeometry);
   const setPickGeometry = useModelStore((s) => s.setPickGeometry);
@@ -95,6 +99,7 @@ export function CouplingSection({
     (s) => s.removeFaceFromCouplingGroup,
   );
   const deleteCouplingGroup = useModelStore((s) => s.deleteCouplingGroup);
+  const renameCouplingGroup = useModelStore((s) => s.renameCouplingGroup);
   const setCouplingDraft = useModelStore((s) => s.setCouplingDraft);
   const {
     pickTargetGroupId,
@@ -145,11 +150,7 @@ export function CouplingSection({
   const [followedCentre, setFollowedCentre] = useState("");
   if (centre && placedLabel === null && centreKey !== followedCentre) {
     setFollowedCentre(centreKey);
-    setCoords([
-      formatExact(centre.point[0], intlTag()),
-      formatExact(centre.point[1], intlTag()),
-      formatExact(centre.point[2], intlTag()),
-    ]);
+    setCoords(referencePointCoords(centre.point, intlTag()));
   }
 
   // Mirror the coupling being built into the store so the viewport can draw it:
@@ -193,11 +194,7 @@ export function CouplingSection({
 
   function placeAt(option: ReferencePointOption) {
     setPlacedLabel(option.label);
-    setCoords([
-      formatExact(option.point[0], intlTag()),
-      formatExact(option.point[1], intlTag()),
-      formatExact(option.point[2], intlTag()),
-    ]);
+    setCoords(referencePointCoords(option.point, intlTag()));
   }
 
   function startCouplingPick(groupId: number | null) {
@@ -365,6 +362,11 @@ export function CouplingSection({
               setEditingId(editingId === group.id ? null : group.id)
             }
             onDelete={() => deleteCouplingGroup(group.id)}
+            onRename={(name) => renameCouplingGroup(group.id, name)}
+            deleteAlso={couplingDependents(
+              { couplingGroups, bcGroups, loadGroups },
+              group.id,
+            )}
             onRemoveFace={(faceId) =>
               removeFaceFromCouplingGroup(group.id, faceId)
             }
