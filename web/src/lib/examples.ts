@@ -77,6 +77,7 @@ export async function openExample(
     const { cadFaces } = await sendToWorker<{ cadFaces: CadFaceProperties[] }>(
       "parse_step",
       { bytes: stepBytes, format: "step" },
+      "geometry",
     );
     if (signal?.aborted) return;
 

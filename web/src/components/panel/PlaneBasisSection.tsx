@@ -128,6 +128,7 @@ export function PlaneBasisSection({ body }: { body: Property }) {
           properties,
           bodies: [{ body: body.id, basis }],
           sizes: basisSectionSizes(bodyPoints),
+          log: "geometry",
         });
         setBodyPlaneBasis(body.id, {
           basis,

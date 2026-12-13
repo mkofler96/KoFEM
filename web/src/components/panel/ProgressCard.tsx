@@ -13,6 +13,7 @@ import {
   type ProgressView,
 } from "../../lib/analysisProgress";
 import { useEngineStatus, type EnginePhase } from "../../store/engineStore";
+import { useModelStore } from "../../store/modelStore";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { progressMessages } from "../../i18n/messages/progress";
 import { meshMessages } from "../../i18n/messages/mesh";
@@ -36,7 +37,15 @@ export function ProgressCard({
   const progress = useRunProgress(channel);
   const phase = useEngineStatus((s) => s.phase);
   const wasReady = useEngineStatus((s) => s.wasReady);
-  const view = progressView(progress, engineState(phase, wasReady));
+  // A finished mesh or solve is "done" while what it made is still there.
+  const resultCleared = useModelStore((s) =>
+    channel === "mesh" ? s.nodes.length === 0 : s.result === null,
+  );
+  const view = progressView(
+    progress,
+    engineState(phase, wasReady),
+    resultCleared,
+  );
   const [logOpen, setLogOpen] = useRunLogOpen(channel);
   const text = useT(progressMessages);
   const meshText = useT(meshMessages);

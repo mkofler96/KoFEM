@@ -214,7 +214,11 @@ export function useSolver() {
           surfaceTriangles,
           surfaceFaceIds,
         };
-    sendToWorker<{ message: string | null }>("rigid_body_check", checked)
+    sendToWorker<{ message: string | null }>(
+      "rigid_body_check",
+      checked,
+      "solve",
+    )
       .then(({ message }) => {
         if (current) setUnheld(message);
       })
@@ -252,14 +256,18 @@ export function useSolver() {
       setThinWalls(NO_THIN_WALLS);
       return;
     }
-    sendToWorker<{ findings: ThinWallFinding[] }>("thin_wall_check", {
-      nodes,
-      elements,
-      properties,
-      surfaceTriangles,
-      surfaceFaceIds,
-      elementOrder,
-    })
+    sendToWorker<{ findings: ThinWallFinding[] }>(
+      "thin_wall_check",
+      {
+        nodes,
+        elements,
+        properties,
+        surfaceTriangles,
+        surfaceFaceIds,
+        elementOrder,
+      },
+      "solve",
+    )
       .then(({ findings }) => {
         if (current) setThinWalls({ status: "done", findings });
       })
@@ -381,7 +389,7 @@ export function useSolver() {
       reactions: ReactionSummary | null;
       contact: ContactResult | null;
       plane: PlaneResult | null;
-    }>("solve", payload)
+    }>("solve", payload, "solve")
       .then(
         ({
           displacements,

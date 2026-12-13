@@ -360,23 +360,27 @@ export function useTopOpt() {
       history: TopOptHistoryEntry[];
       converged: boolean;
       iterations: number;
-    }>("optimize_topology", {
-      nodes,
-      elements,
-      materials,
-      properties,
-      constraints,
-      loads,
-      surfaceLoads,
-      temperature,
-      tieGroups,
-      couplings: couplingGroups,
-      contacts: contactGroups,
-      generalContact,
-      largeDeformation: largeDeformationRun,
-      ...(plane.input === null ? {} : { plane: plane.input }),
-      settings: { ...settings, passive },
-    })
+    }>(
+      "optimize_topology",
+      {
+        nodes,
+        elements,
+        materials,
+        properties,
+        constraints,
+        loads,
+        surfaceLoads,
+        temperature,
+        tieGroups,
+        couplings: couplingGroups,
+        contacts: contactGroups,
+        generalContact,
+        largeDeformation: largeDeformationRun,
+        ...(plane.input === null ? {} : { plane: plane.input }),
+        settings: { ...settings, passive },
+      },
+      "optimize",
+    )
       .then(({ density, levelSet, history, converged, iterations }) => {
         if (!runIsActive(run)) throw new WorkerResetError();
         setDensityResult({

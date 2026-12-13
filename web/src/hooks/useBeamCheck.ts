@@ -21,7 +21,8 @@ export function useBeamCheckRequest(): (body: number) => Promise<BeamCheck> {
       requestBeamCheck(
         { stepBytes, format, interfaces, properties },
         body,
-        (type, payload) => sendToWorker<{ check: BeamCheck }>(type, payload),
+        (type, payload) =>
+          sendToWorker<{ check: BeamCheck }>(type, payload, "geometry"),
       ),
     [stepBytes, format, interfaces, properties],
   );

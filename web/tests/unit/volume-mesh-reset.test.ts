@@ -52,6 +52,7 @@ const input = {
   geometryFormat: "step" as const,
   properties: [],
   sizes,
+  log: "mesh" as const,
 };
 
 describe("runVolumeMesh worker lifecycle", () => {
@@ -103,9 +104,11 @@ describe("runVolumeMesh worker lifecycle", () => {
     const { sendToWorker } = await import("../../src/workers/sharedWorker.ts");
     const task = runVolumeMesh(input);
     const meshing = liveWorker();
-    const waiting = sendToWorker<{ message: string }>("rigid_body_check", {
-      nodes: [],
-    });
+    const waiting = sendToWorker<{ message: string }>(
+      "rigid_body_check",
+      { nodes: [] },
+      "solve",
+    );
     meshing.reply({
       id: meshRequest(meshing).id,
       ok: false,

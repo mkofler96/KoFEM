@@ -328,6 +328,20 @@ export const resultsMessages = defineMessages({
     es: (reason: string) => `No se puede leer en esta malla. ${reason}`,
     pt: (reason: string) => `Não é possível ler nesta malha. ${reason}`,
   },
+  // A typed point off the surface reads the nearest surface point (KOF-622).
+  probeSnapped: {
+    en: (point: string, distance: string) =>
+      `Read at ${point}, ${distance} mm away`,
+    de: (point: string, distance: string) =>
+      `Abgelesen bei ${point}, ${distance} mm entfernt`,
+    fr: (point: string, distance: string) => `Lu en ${point}, à ${distance} mm`,
+    it: (point: string, distance: string) =>
+      `Letto in ${point}, a ${distance} mm`,
+    es: (point: string, distance: string) =>
+      `Leído en ${point}, a ${distance} mm`,
+    pt: (point: string, distance: string) =>
+      `Lido em ${point}, a ${distance} mm`,
+  },
   probeAt: {
     en: (point: string) => `at ${point}`,
     de: (point: string) => `bei ${point}`,

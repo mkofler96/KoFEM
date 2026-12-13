@@ -198,11 +198,11 @@ export function useGeometryEdit() {
     setSplitError(null);
     setIsSplitting(true);
     try {
-      const reply = await sendToWorker<Reply>(type, {
-        bytes: stepBytes,
-        format: geometryFormat,
-        ...edit,
-      });
+      const reply = await sendToWorker<Reply>(
+        type,
+        { bytes: stepBytes, format: geometryFormat, ...edit },
+        "geometry",
+      );
       if (!runIsActive(runId)) return false;
       applyGeometryEdit(
         reply.bytes,

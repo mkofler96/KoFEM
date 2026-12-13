@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 import { create } from "zustand";
-import { setLogCallback, setStageCallback } from "../workers/sharedWorker";
 import type { StageProgress } from "../workers/solverTypes";
 import {
   advanceProgress,
@@ -12,6 +11,13 @@ import {
   startProgress,
   type AnalysisProgress,
 } from "../lib/analysisProgress";
+
+// The log a worker request writes to (KOF-622). Each request names its own
+// when it is sent (sharedWorker.sendToWorker), so a line reaches the log of
+// the run that wrote it whichever panel is open, and keeps arriving while that
+// run's panel is closed. "geometry" is the log of a CAD import or shape edit:
+// no panel shows it, a problem report carries it.
+export type LogChannel = "geometry" | "mesh" | "solve" | "optimize";
 
 // A worker log line with a monotonically increasing id, so log lists can use
 // a stable React key even though the text itself may repeat.
@@ -92,39 +98,43 @@ export function workerLogLines(): Record<string, string[]> {
 // (or loop) subscribers.
 const NO_LOGS: WorkerLogEntry[] = [];
 
-// Collects the shared worker's log stream (WASM stdout/stderr plus the
-// worker's own status lines) into the given channel for display in a log
-// panel. PropertiesPanel mounts one step panel at a time, so the sharedWorker's
-// single log-callback slot always belongs to whichever panel is active — the
-// mesh log while meshing on the Geometry tab, the solver log while solving on
-// the Solve tab, the optimizer log while optimizing on the Optimize tab.
-//
-// The worker's stages go to the same channel, where they move the run's
-// progress on once the hook's owner has started one (startRun).
-export function useWorkerLogs(channel: "mesh" | "solve" | "optimize") {
+/** A worker line, into the log of the request that wrote it. */
+export function appendWorkerLog(channel: LogChannel, text: string): void {
+  useWorkerLogStore.getState().append(channel, text);
+}
+
+/** A stage the worker reached, for the progress card of its run. */
+export function advanceWorkerRun(
+  channel: LogChannel,
+  stage: StageProgress,
+): void {
+  useWorkerLogStore
+    .getState()
+    .setProgress(channel, (current) => advanceProgress(current, stage));
+}
+
+/** A run starts with an empty log and a card at its first stage. */
+export function startWorkerRun(channel: LogChannel): void {
+  const { clear, setProgress } = useWorkerLogStore.getState();
+  clear(channel);
+  setProgress(channel, () => startProgress(performance.now()));
+}
+
+/** A channel's run progress, outside React. */
+export function runProgress(channel: LogChannel): AnalysisProgress | null {
+  return useWorkerLogStore.getState().progress[channel] ?? null;
+}
+
+// A panel's log and the run it follows. The lines arrive whether or not the
+// panel is mounted (appendWorkerLog); a run ends done or failed, and one
+// refused before it reached the worker has no card.
+export function useWorkerLogs(channel: LogChannel) {
   const logs = useWorkerLogStore((s) => s.channels[channel] ?? NO_LOGS);
-  const append = useWorkerLogStore((s) => s.append);
   const clear = useWorkerLogStore((s) => s.clear);
   const setProgress = useWorkerLogStore((s) => s.setProgress);
 
-  useEffect(() => {
-    setLogCallback((msg) => append(channel, msg));
-    setStageCallback((stage: StageProgress) =>
-      setProgress(channel, (current) => advanceProgress(current, stage)),
-    );
-    return () => {
-      setLogCallback(null);
-      setStageCallback(null);
-    };
-  }, [channel, append, setProgress]);
-
   const clearLogs = useCallback(() => clear(channel), [channel, clear]);
-  // A run starts with an empty log and a card at its first stage; it ends
-  // done or failed. One refused before it reached the worker has no card.
-  const startRun = useCallback(() => {
-    clear(channel);
-    setProgress(channel, () => startProgress(performance.now()));
-  }, [channel, clear, setProgress]);
+  const startRun = useCallback(() => startWorkerRun(channel), [channel]);
   const finishRun = useCallback(
     () =>
       setProgress(channel, (current) =>
@@ -165,10 +175,7 @@ export function useRunLogOpen(
 }
 
 // A channel's lines, read only: for a view that draws from a log (the
-// optimization's convergence chart) without owning the worker's single
-// log-callback slot, which stays with the open panel.
-export function useWorkerLogLines(
-  channel: "mesh" | "solve" | "optimize",
-): WorkerLogEntry[] {
+// optimization's convergence chart).
+export function useWorkerLogLines(channel: LogChannel): WorkerLogEntry[] {
   return useWorkerLogStore((s) => s.channels[channel] ?? NO_LOGS);
 }

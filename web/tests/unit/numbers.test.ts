@@ -1,0 +1,93 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// One number format per language (KOF-622): a German screen never shows "."
+// as both the thousands and the decimal separator, and a number field reads
+// the decimal comma the language writes.
+
+import { describe, expect, test } from "bun:test";
+import {
+  formatExponential,
+  formatFixed,
+  formatNumber,
+  formatPoint,
+  formatSignificant,
+  parseDecimal,
+} from "../../src/i18n/numbers";
+
+const DE = "de-DE";
+const EN = "en-US";
+const FR = "fr-FR";
+
+describe("formatting", () => {
+  test("German writes a decimal comma and groups thousands with a point", () => {
+    expect(formatNumber(10000, DE)).toBe("10.000");
+    expect(formatFixed(1.909, 3, DE)).toBe("1,909");
+    expect(formatSignificant(2.9537841, 3, DE)).toBe("2,95");
+    expect(formatExponential(1909, 3, DE)).toBe("1,909e+3");
+  });
+
+  test("English keeps the decimal point", () => {
+    expect(formatFixed(1.909, 3, EN)).toBe("1.909");
+    expect(formatExponential(-0.0123, 2, EN)).toBe("-1.23e-2");
+    expect(formatSignificant(2.9537841, 3, EN)).toBe("2.95");
+  });
+
+  test("a German number's decimals always follow a comma", () => {
+    expect([
+      formatNumber(12345.678, DE, { maximumFractionDigits: 2 }),
+      formatFixed(12345.678, 2, DE),
+      formatSignificant(12345.678, 6, DE),
+      formatExponential(12345.678, 3, DE),
+    ]).toEqual(["12.345,68", "12345,68", "12345,7", "1,235e+4"]);
+  });
+
+  test("a point's coordinates are told apart from a decimal comma", () => {
+    expect(formatPoint([500, 50.5, 100], DE)).toBe("(500; 50,5; 100)");
+    expect(formatPoint([500, 50.5, 100], EN)).toBe("(500, 50.5, 100)");
+  });
+});
+
+describe("parseDecimal", () => {
+  test("German reads the decimal comma", () => {
+    expect(parseDecimal("500,5", DE)).toBe(500.5);
+    expect(parseDecimal("0,3", DE)).toBe(0.3);
+    expect(parseDecimal(" -2,5e3 ", DE)).toBe(-2500);
+  });
+
+  test("a decimal point is read in every language", () => {
+    expect(parseDecimal("0.3", DE)).toBe(0.3);
+    expect(parseDecimal("0.3", FR)).toBe(0.3);
+    expect(parseDecimal("2.95", EN)).toBe(2.95);
+  });
+
+  test("French reads the decimal comma", () => {
+    expect(parseDecimal("0,25", FR)).toBe(0.25);
+  });
+
+  test("English refuses a comma: it would be a thousands separator", () => {
+    expect(parseDecimal("1,5", EN)).toBeNaN();
+    expect(parseDecimal("1,000", EN)).toBeNaN();
+  });
+
+  test("German refuses a point that reads as a thousands separator", () => {
+    // "1.000" is one thousand to a German reader and one to the app.
+    expect(parseDecimal("1.000", DE)).toBeNaN();
+    expect(parseDecimal("12.500.000", DE)).toBeNaN();
+    expect(parseDecimal("0.125", DE)).toBe(0.125);
+    expect(parseDecimal("1.25", DE)).toBe(1.25);
+  });
+
+  test("empty, partial and doubled input is not a number", () => {
+    for (const text of ["", "  ", "12abc", "1,2,3", "1.2,3", ",", "-", "e3"])
+      expect(parseDecimal(text, DE)).toBeNaN();
+  });
+
+  test("what the app formats, it reads back", () => {
+    for (const intl of [DE, EN, FR, "it-IT", "es-ES", "pt-BR"])
+      for (const value of [0.3, 500.5, -2.75, 1.909e-4, 6.02e23])
+        expect(parseDecimal(formatSignificant(value, 6, intl), intl)).toBe(
+          value,
+        );
+  });
+});

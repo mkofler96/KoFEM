@@ -16,17 +16,14 @@ import { useProbeReadings } from "../../hooks/useProbeReadings";
 import { useModelStore } from "../../store/modelStore";
 import { refinementChartVisible } from "../../store/studySlice";
 import { probeLabel } from "../../lib/resultProbe";
-import { formatHandCheckValue } from "../../lib/handCheck";
+import { formatHandCheckValue, formatVectorMm } from "../../lib/handCheck";
 import { resultUnit, type ResultUnit } from "../../lib/resultField";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
 import { resultsMessages } from "../../i18n/messages/results";
 import { ScreenSized } from "./ScreenSized";
 import styles from "./ProbeLayer.module.css";
 
 type Vec3 = [number, number, number];
-
-const formatVector = (v: readonly number[]) =>
-  `(${v.map((c) => formatHandCheckValue(c, "")).join(", ")}) mm`;
 
 // A label is hovered and focused, never a click on the model behind it: the
 // viewport's pointer events listen on the canvas's parent, which the label's
@@ -57,6 +54,7 @@ function ProbeMarker({
   deformScale,
 }: MarkerProps) {
   const text = useT(resultsMessages);
+  const intl = useIntlTag();
   const position: Vec3 = [
     at[0] + u[0] * deformScale,
     at[1] + u[1] * deformScale,
@@ -91,13 +89,13 @@ function ProbeMarker({
           onPointerUp={keepFromModel}
           onClick={keepFromModel}
         >
-          {name} {formatHandCheckValue(value, unit)}
+          {name} {formatHandCheckValue(value, unit, intl)}
           <div
             className={styles.details}
             data-testid={`probe-label-details-${testId}`}
           >
-            {text.probeAt(formatVector(at))}
-            <br />U = {formatVector(u)}
+            {text.probeAt(formatVectorMm(at, intl))}
+            <br />U = {formatVectorMm(u, intl)}
           </div>
         </div>
       </Html>

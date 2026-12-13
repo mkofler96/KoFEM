@@ -175,6 +175,18 @@ describe("readProbes", () => {
     expectVec(value.displacement, field([10, 5, 0.1]));
   });
 
+  test("a reading says how far the point read is from the point placed (KOF-622)", () => {
+    const [off, on] = readProbes(
+      [onFace(1, [9, 5, 0.1], 2), onFace(2, [10, 5, 0.1], 2)],
+      coarse,
+      "Uy",
+      "top",
+      DEFAULT_AVERAGING,
+    );
+    expect(expectValue(off).offset).toBeCloseTo(1, 12);
+    expect(expectValue(on).offset).toBeCloseTo(0, 12);
+  });
+
   test("after a re-mesh the probe reads the same point of its CAD face on the new triangles", () => {
     const probes = [onFace(1, [2, 3, 0], 1), onFace(2, [10, 4, 6], 2)];
     const before = readProbes(

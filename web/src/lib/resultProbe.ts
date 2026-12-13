@@ -57,6 +57,10 @@ export type ProbeReading =
       kind: "value";
       // The point read, on the current mesh's undeformed surface (mm).
       at: Vec3;
+      // Its distance from the point the probe was placed at (mm): a point
+      // typed off the surface is read at the nearest surface point
+      // (KOF-447), and the panel says so (KOF-622).
+      offset: number;
       // The displacement vector there (mm).
       displacement: Vec3;
       // The plotted field there, interpolated from the values the colour map
@@ -359,6 +363,7 @@ export function readProbes(
       return {
         kind: "value",
         at,
+        offset: Math.sqrt(bestDist),
         displacement: blend(
           weights,
           displacement(i),

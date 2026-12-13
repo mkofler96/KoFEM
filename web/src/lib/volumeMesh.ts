@@ -18,6 +18,7 @@ import {
   type Property,
 } from "../store/geometrySlice";
 import { restartWorker, sendToWorker } from "../workers/sharedWorker";
+import type { LogChannel } from "../hooks/useWorkerLogs";
 import { WorkerResetError } from "./workerError";
 import {
   parseElementSize,
@@ -82,6 +83,8 @@ export interface VolumeMeshInput {
   // Validated sizes: max > 0, 0 ≤ min ≤ every max, region sizes keyed by CAD
   // solid id, face sizes by CAD face id.
   sizes: MeshSizes;
+  // The log of the run that meshes: the Mesh button's, or a study's.
+  log: LogChannel;
 }
 
 export interface VolumeMesh {
@@ -144,33 +147,37 @@ export async function runVolumeMesh(
         midSurfaceLinks: MidSurfaceLinks | null;
       }
     | { overlaps: MeshOverlap[] }
-  >("volume_mesh", {
-    mesher: isFeatureEnabled("netgenRs") ? "netgen-rs" : "netgen",
-    bytes: stepBytes,
-    format: geometryFormat,
-    maxElementSize: sizes.max,
-    minElementSize: sizes.min,
-    solidMaxSizes: solidSizes,
-    faceMaxSizes: Object.entries(sizes.faces).map(([face, size]) => ({
-      face: Number(face),
-      max_size: size,
-    })),
-    // Bodies the user marked Shell, plus the property table: meshing
-    // idealises them to a mid-surface shell mesh — from the CAD faces where
-    // they pair (KOF-498), else from the volume mesh — and returns the
-    // CTRIA3 (+ CTETRA) model (#397). Only CAD bodies can be idealised — the
-    // PSHELLs a previous mesh derived are shells already, and passing their
-    // ids would send the thin-wall extraction hunting for bodies the fresh
-    // mesh has never heard of.
-    shellBodyIds: properties
-      .filter(
-        (p) => isCadBody(p) && p.discretization === "shell" && !p.suppressed,
-      )
-      .map((p) => p.id),
-    suppressedBodyIds,
-    properties,
-    beamBodies,
-  });
+  >(
+    "volume_mesh",
+    {
+      mesher: isFeatureEnabled("netgenRs") ? "netgen-rs" : "netgen",
+      bytes: stepBytes,
+      format: geometryFormat,
+      maxElementSize: sizes.max,
+      minElementSize: sizes.min,
+      solidMaxSizes: solidSizes,
+      faceMaxSizes: Object.entries(sizes.faces).map(([face, size]) => ({
+        face: Number(face),
+        max_size: size,
+      })),
+      // Bodies the user marked Shell, plus the property table: meshing
+      // idealises them to a mid-surface shell mesh — from the CAD faces where
+      // they pair (KOF-498), else from the volume mesh — and returns the
+      // CTRIA3 (+ CTETRA) model (#397). Only CAD bodies can be idealised — the
+      // PSHELLs a previous mesh derived are shells already, and passing their
+      // ids would send the thin-wall extraction hunting for bodies the fresh
+      // mesh has never heard of.
+      shellBodyIds: properties
+        .filter(
+          (p) => isCadBody(p) && p.discretization === "shell" && !p.suppressed,
+        )
+        .map((p) => p.id),
+      suppressedBodyIds,
+      properties,
+      beamBodies,
+    },
+    input.log,
+  );
   const reply = await request.catch((err: unknown) => {
     if (!(err instanceof WorkerResetError)) restartWorker();
     throw err;
@@ -198,14 +205,18 @@ async function meshBeamBodiesFirst(
   const beams = properties.filter(isBeamBody);
   // Without face ids (an analysis saved before them) the joint would be a guess.
   if (interfaces === null) throw new Error(tr(beamMessages).interfacesUnknown);
-  const request = sendToWorker<{ beams: [number, BeamBody][] }>("beam_bodies", {
-    bytes: input.stepBytes,
-    format: input.geometryFormat,
-    bodies: beams.map((p) => ({
-      body: p.id,
-      sharedFaces: sharedFacesOf(p.id, interfaces, suppressed),
-    })),
-  });
+  const request = sendToWorker<{ beams: [number, BeamBody][] }>(
+    "beam_bodies",
+    {
+      bytes: input.stepBytes,
+      format: input.geometryFormat,
+      bodies: beams.map((p) => ({
+        body: p.id,
+        sharedFaces: sharedFacesOf(p.id, interfaces, suppressed),
+      })),
+    },
+    input.log,
+  );
   const reply = await request.catch((err: unknown) => {
     if (!(err instanceof WorkerResetError)) restartWorker();
     throw err;
@@ -224,6 +235,8 @@ export interface PlaneMeshInput {
   properties: Property[];
   bodies: { body: number; basis: PlaneBasis }[];
   sizes: MeshSizes;
+  // The log of the run that meshes.
+  log: LogChannel;
 }
 
 // Mesh the bodies' 2D domains at `sizes` as one domain (KOF-522) — or, for
@@ -233,22 +246,26 @@ export async function runPlaneMesh(
   input: PlaneMeshInput,
 ): Promise<PlaneBasisMesh> {
   const { sizes } = input;
-  const request = sendToWorker<{ mesh: PlaneBasisMesh }>("plane_basis", {
-    bytes: input.stepBytes,
-    format: input.geometryFormat,
-    bodies: input.bodies,
-    maxElementSize: sizes.max,
-    minElementSize: sizes.min,
-    solidMaxSizes: solidMaxSizes(
-      input.properties.filter(isCadBody).map((p) => p.id),
-      sizes.regions,
-      sizes.max,
-    ),
-    faceMaxSizes: Object.entries(sizes.faces).map(([face, size]) => ({
-      face: Number(face),
-      max_size: size,
-    })),
-  });
+  const request = sendToWorker<{ mesh: PlaneBasisMesh }>(
+    "plane_basis",
+    {
+      bytes: input.stepBytes,
+      format: input.geometryFormat,
+      bodies: input.bodies,
+      maxElementSize: sizes.max,
+      minElementSize: sizes.min,
+      solidMaxSizes: solidMaxSizes(
+        input.properties.filter(isCadBody).map((p) => p.id),
+        sizes.regions,
+        sizes.max,
+      ),
+      faceMaxSizes: Object.entries(sizes.faces).map(([face, size]) => ({
+        face: Number(face),
+        max_size: size,
+      })),
+    },
+    input.log,
+  );
   const reply = await request.catch((err: unknown) => {
     if (!(err instanceof WorkerResetError)) restartWorker();
     throw err;

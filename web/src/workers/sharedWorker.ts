@@ -19,33 +19,27 @@ import type { StageProgress } from "./solverTypes";
 import { useEngineStatus, type EngineFailureStage } from "../store/engineStore";
 import { useLocaleStore } from "../i18n/useLocale";
 import type { Locale } from "../i18n/locale";
+import {
+  advanceWorkerRun,
+  appendWorkerLog,
+  type LogChannel,
+} from "../hooks/useWorkerLogs";
 
 let _worker: Worker | null = null;
 let _msgId = 0;
 let _cgTaskId: number | null = null;
 // The requests in the worker, in the order they were sent. Each keeps its
-// message until it is answered, for restartWorker() to send it again.
+// message until it is answered, for restartWorker() to send it again, and the
+// log its lines and stages go to (KOF-622).
 const _pending = new Map<
   number,
   {
     message: { id: number; type: string; payload: unknown; locale: Locale };
+    log: LogChannel | null;
     resolve: (v: unknown) => void;
     reject: (e: Error) => void;
   }
 >();
-let _logCallback: ((message: string) => void) | null = null;
-
-export function setLogCallback(cb: ((message: string) => void) | null) {
-  _logCallback = cb;
-}
-
-// The stage a mesh or solve is in (KOF-540), for the progress card of the
-// panel that owns the log callback.
-let _stageCallback: ((stage: StageProgress) => void) | null = null;
-
-export function setStageCallback(cb: ((stage: StageProgress) => void) | null) {
-  _stageCallback = cb;
-}
 
 // Intermediate results a long-running call streams before it resolves — today
 // only the topology optimizer's per-iteration density (KOF-240).
@@ -162,18 +156,19 @@ function createWorker(): Worker {
       return;
     }
     if (stageProgress !== undefined) {
-      // Netgen's steps come from the engine's own output, which has no
-      // request id (0). A stage of a request no longer pending (resetWorker
-      // ended it) is dropped.
-      if (_worker === worker && (id === 0 || _pending.has(id)))
-        _stageCallback?.(stageProgress);
+      // A stage of a request no longer pending (resetWorker ended it) is
+      // dropped.
+      const request = _worker === worker ? _pending.get(id) : undefined;
+      if (request?.log) advanceWorkerRun(request.log, stageProgress);
       return;
     }
     if (log !== undefined) {
-      // Always emit to browser console so Playwright and DevTools see it
-      // regardless of which panel is active (log callback may be null).
+      // Every line reaches the browser console, where Playwright and DevTools
+      // see it. A line of the engine starting (id 0) belongs to no run, and
+      // one of a request resetWorker ended to no run still wanted.
       console.log("[wasm]", log);
-      _logCallback?.(log);
+      const request = _worker === worker ? _pending.get(id) : undefined;
+      if (request?.log) appendWorkerLog(request.log, log);
       return;
     }
     if (progress !== undefined) {
@@ -262,9 +257,15 @@ function getWorker(): Worker {
   return _worker;
 }
 
+/**
+ * Send a request to the worker. Its log lines and stages go to the `log` of
+ * the run that sends it, whichever panel is open; with null, to the browser
+ * console only.
+ */
 export function sendToWorker<T = unknown>(
   type: string,
   payload: unknown,
+  log: LogChannel | null,
 ): Promise<T> {
   // A failed engine stays failed until retryEngine(); a request must not
   // silently start a second attempt behind the status bar's back.
@@ -281,7 +282,12 @@ export function sendToWorker<T = unknown>(
     // the refusals and errors it builds are in the language sent along.
     const { locale } = useLocaleStore.getState();
     const message = { id, type, payload, locale };
-    _pending.set(id, { message, resolve: (v) => resolve(v as T), reject });
+    _pending.set(id, {
+      message,
+      log,
+      resolve: (v) => resolve(v as T),
+      reject,
+    });
     getWorker().postMessage(message);
   });
 }
