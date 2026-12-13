@@ -21,6 +21,8 @@ import type {
 } from "../../store/modelStore";
 import {
   DOF_LABELS,
+  LOAD_VECTOR_DEFAULTS,
+  PRESSURE_DEFAULT,
   parsePressure,
   parseLoadVector,
   parseTieDistance,
@@ -181,17 +183,24 @@ export function LoadValueForm({
   onCancel(): void;
 }) {
   const initialKind = loadKind(group);
-  const initialVec = loadComponents(group);
   const [kindSel, setKindSel] = useState<LoadKind>(initialKind);
-  const [vec, setVec] = useState<[string, string, string]>([
-    formatExact(initialVec[0], intlTag()),
-    formatExact(initialVec[1], intlTag()),
-    formatExact(initialVec[2], intlTag()),
-  ]);
+  // One vector per kind, the group's own in its kind's (see
+  // LOAD_VECTOR_DEFAULTS).
+  const [vectors, setVectors] = useState<
+    Record<"force" | "moment", [string, string, string]>
+  >(() => {
+    const own = loadComponents(group).map((value) =>
+      formatExact(value, intlTag()),
+    ) as [string, string, string];
+    return {
+      force: initialKind === "force" ? own : [...LOAD_VECTOR_DEFAULTS.force],
+      moment: initialKind === "moment" ? own : [...LOAD_VECTOR_DEFAULTS.moment],
+    };
+  });
   const [pressureVal, setPressureVal] = useState(
     initialKind === "pressure"
       ? formatExact(group.totalForce, intlTag())
-      : "10",
+      : PRESSURE_DEFAULT,
   );
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
@@ -203,7 +212,7 @@ export function LoadValueForm({
       onSave("pressure", pressure);
       return;
     }
-    const components = parseLoadVector(vec, kindSel, setError);
+    const components = parseLoadVector(vectors[kindSel], kindSel, setError);
     if (components === null) return;
     onSave(kindSel, 0, components);
   }
@@ -222,12 +231,12 @@ export function LoadValueForm({
       ) : (
         <LoadVectorInputs
           kind={kindSel}
-          vec={vec}
+          vec={vectors[kindSel]}
           onChange={(index, value) =>
-            setVec((prev) => {
-              const next = [...prev] as [string, string, string];
+            setVectors((prev) => {
+              const next = [...prev[kindSel]] as [string, string, string];
               next[index] = value;
-              return next;
+              return { ...prev, [kindSel]: next };
             })
           }
         />

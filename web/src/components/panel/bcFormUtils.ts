@@ -20,6 +20,18 @@ export const DOF_LABELS = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
 export const FORCE_LABELS = ["Fx", "Fy", "Fz"];
 export const MOMENT_LABELS = ["Mx", "My", "Mz"];
 
+// What a load's fields hold before the user types: a force and a moment are
+// different quantities, so each kind keeps its own vector, and switching the
+// Type shows that kind's values, in the create form and the edit form alike
+// (KOF-626).
+export const LOAD_VECTOR_DEFAULTS: Readonly<
+  Record<"force" | "moment", readonly [string, string, string]>
+> = {
+  force: ["0", "-10000", "0"],
+  moment: ["0", "0", "1000"],
+};
+export const PRESSURE_DEFAULT = "10";
+
 // "Ux, Uy, Uz = 0" for a support that holds its directions at one value,
 // "Ux = 0.5, Uy = 0.1" for one that holds each at its own.
 export function supportGroupMeta(group: NamedBcGroup): string {
