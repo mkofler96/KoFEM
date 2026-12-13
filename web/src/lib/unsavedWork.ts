@@ -38,6 +38,8 @@ const IS_WORK: Record<keyof AnalysisState, boolean> = {
   planeMesh: true,
   result: true,
   topOpt: true,
+  // A finished optimization took a run to make (KOF-632).
+  densityResult: true,
   elementOrder: true,
   largeDeformation: true,
   loadIncrements: true,
@@ -57,6 +59,8 @@ const IS_WORK: Record<keyof AnalysisState, boolean> = {
   nextCouplingGroupId: false,
   nextFaceEntryId: false,
   nextMatId: false,
+  // The CAD faces' measures follow the geometry imported with them.
+  cadFaces: false,
 };
 const WORK = (Object.keys(IS_WORK) as (keyof AnalysisState)[]).filter(
   (part) => IS_WORK[part],

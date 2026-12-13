@@ -8,8 +8,8 @@
 //! put its peak on the reference point.
 
 use kofem_fem::{
-    field_peak, nodal_percentiles, nodal_recovery, nodal_recovery_corners, percentile,
-    report_stats, ElementMesh, PeakInput, StatisticsMesh,
+    field_peak, nodal_percentiles, nodal_recovery, nodal_recovery_corners, report_stats,
+    ElementMesh, PeakInput, ReportStress, StatisticsMesh,
 };
 
 /// A 2 × 1 × 1 mm column of two unit cubes along x, each split into six
@@ -170,12 +170,30 @@ fn the_report_numbers_leave_out_a_node_without_a_value() {
     let element_values: Vec<f64> = (1..=12).map(|element| 10.0 * f64::from(element)).collect();
     let von_mises = nodal_recovery(&elements(&column), &element_values).expect("recovery");
     let displacements = vec![0.0; column.points.len()];
-    let stats =
-        report_stats(&displacements, &von_mises, &elements(&column)).expect("report numbers");
+    let stats = report_stats(
+        &displacements,
+        ReportStress::Nodal(&von_mises),
+        &elements(&column),
+    )
+    .expect("report numbers");
     let used = used_values(&column, &von_mises);
     let expected_max = used.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     assert!((stats.max_von_mises - expected_max).abs() < 1e-12);
-    let expected_p99 = percentile(&used, 99.0).expect("percentile of the used nodes");
+    let [expected_p99] = nodal_percentiles(
+        &StatisticsMesh {
+            points: &column.points,
+            values: &von_mises,
+            tets: &column.tets,
+            tet_nodes: 4,
+            hexes: &[],
+            shell_triangles: &[],
+            shell_thicknesses: &[],
+        },
+        &[0.99],
+    )
+    .expect("percentile of the used nodes")[..] else {
+        unreachable!("one quantile asked")
+    };
     assert!(
         (stats.p99_von_mises - expected_p99).abs() < 1e-12,
         "p99 {} over the nodes with a value is {expected_p99}",
@@ -203,7 +221,12 @@ fn a_missing_value_at_a_node_an_element_uses_is_refused() {
     })
     .is_err());
     let displacements = vec![0.0; column.points.len()];
-    assert!(report_stats(&displacements, &sigma3, &elements(&column)).is_err());
+    assert!(report_stats(
+        &displacements,
+        ReportStress::Nodal(&sigma3),
+        &elements(&column)
+    )
+    .is_err());
     assert!(nodal_percentiles(
         &StatisticsMesh {
             points: &column.points,

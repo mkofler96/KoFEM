@@ -14,7 +14,8 @@ import { clearWorkerLogs } from "../../hooks/useWorkerLogs";
 import { FeedbackMenu } from "./FeedbackMenu";
 import { SiteMenu, leaveForSite } from "./SiteMenu";
 import { SettingsMenu } from "./SettingsMenu";
-import { tr, useT } from "../../i18n/useLocale";
+import { useT } from "../../i18n/useLocale";
+import { showLoadFailure } from "../../store/loadFailure";
 import { topbarMessages } from "../../i18n/messages/topbar";
 import { InstallButton } from "./InstallButton";
 import { pageChannel } from "../../lib/channel";
@@ -61,7 +62,7 @@ export function TopBar() {
     try {
       await loadAnalysisFile(file);
     } catch (err) {
-      window.alert(tr(topbarMessages).loadFailed((err as Error).message));
+      showLoadFailure(err);
     }
   }
 

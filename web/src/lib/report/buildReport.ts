@@ -26,19 +26,26 @@ import {
   loadKind,
   type BcFaceEntry,
 } from "../../store/boundaryGroups";
-import { contactSummaryOf, type GeneralContactSetting } from "../contact";
+import {
+  contactSummaryOf,
+  type ContactResult,
+  type GeneralContactSetting,
+} from "../contact";
 import { bodyOfNode } from "../solve/rigidBody";
 import { tieMethod } from "../tie";
 import type { BeamSection, TemperatureLoad } from "../../workers/solverTypes";
 import type { ReactionSummary, Vec3 } from "../solve/reactions";
 import type { Legend } from "../legend";
+import type { ResultAveraging } from "../resultAveraging";
+import type { ShellSurface } from "../stressFields";
 import type { FigureImage, ReportFigures } from "./figures";
 import type { ReportAssets } from "./assets";
 import type { RefinementStudyRun } from "../../store/studySlice";
 import type { DensityResult } from "../../store/topOptSlice";
 import { verdictLine, type StudyLevel } from "../refinementStudy";
 import { safetyRowLabel, type SafetyFactorRow } from "../safetyFactor";
-import { elementBodyName, solidName } from "../regions";
+import { connectionFaceName, elementBodyName, solidName } from "../regions";
+import { faceEntryName } from "../facePick";
 import { tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { boundaryMessages } from "../../i18n/messages/boundary";
@@ -80,6 +87,25 @@ export interface ReportInput {
   // The legend of the view the figures show, and the field's name.
   legend: Legend;
   figureField: string;
+  // What the Results view did and showed (KOF-632): its averaging, the shell
+  // surface its stress is read on (null without shells), the factor the
+  // figures draw the displacements at, the notes it showed beside the
+  // result, and the probes with what each reads of `probeField`.
+  averaging: ResultAveraging;
+  shellSurface: ShellSurface | null;
+  deformFactor: number;
+  resultNotes: string[];
+  probes: ReportProbe[];
+  probeField: string;
+  probeUnit: string;
+}
+
+// A probe as the report lists it: its name, its point on the undeformed
+// surface (mm) and the value it reads.
+export interface ReportProbe {
+  name: string;
+  at: Vec3;
+  value: number;
 }
 
 // The topology optimization's run, the density cutoff the view applies and
@@ -136,11 +162,24 @@ export interface ReportContact {
   force: number;
   iterations: number;
   rows: ContactResultRow[];
+  // What "Contact between all bodies" found besides the picked contacts: its
+  // interfaces, how many touch, and what they carried together; null when
+  // it was off.
+  general: ReportGeneralContact | null;
   figure: ReportContactFigure | null;
   // The body whose stabilising springs carry the largest share of its load
   // under large deformation (KOF-597), and the most they may; null where
   // they carry nothing.
   stabilisation: { body: number; share: number; limit: number } | null;
+}
+
+export interface ReportGeneralContact {
+  interfaces: number;
+  touchingInterfaces: number;
+  force: number;
+  touching: number;
+  total: number;
+  peak: number;
 }
 
 export interface ReportRefinement {
@@ -229,6 +268,13 @@ export interface ReportDocument {
   contact: ReportContact | null;
   legend: Legend;
   figureField: string;
+  averaging: ResultAveraging;
+  shellSurface: ShellSurface | null;
+  deformFactor: number;
+  resultNotes: string[];
+  probes: ReportProbe[];
+  probeField: string;
+  probeUnit: string;
 }
 
 const DOF_NAMES = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
@@ -379,17 +425,25 @@ function refinement(study: RefinementStudyRun | null): ReportRefinement | null {
 const nodeCount = (faces: BcFaceEntry[]) =>
   new Set(faces.flatMap((face) => face.nodeIds)).size;
 
-function connectionRow(group: {
-  id: number;
-  name: string;
-  facesA: BcFaceEntry[];
-  facesB: BcFaceEntry[];
-}): ConnectionRow {
+// A face of a tie or contact names the body it is on (KOF-632).
+function connectionRow(
+  group: {
+    id: number;
+    name: string;
+    facesA: BcFaceEntry[];
+    facesB: BcFaceEntry[];
+  },
+  input: ReportInput,
+): ConnectionRow {
+  const names = (faces: BcFaceEntry[]) =>
+    faces.map((face, i) =>
+      connectionFaceName(face, i, input.elements, input.properties),
+    );
   return {
     id: group.id,
     name: group.name,
-    facesA: group.facesA.map((face) => face.label),
-    facesB: group.facesB.map((face) => face.label),
+    facesA: names(group.facesA),
+    facesB: names(group.facesB),
     nodesA: nodeCount(group.facesA),
     nodesB: nodeCount(group.facesB),
   };
@@ -401,11 +455,11 @@ function sliding(finite: boolean, run: SolveRun | null): ReportSliding {
     : "small";
 }
 
-function tieRow(group: TieGroup): TieRow {
+function tieRow(group: TieGroup, input: ReportInput): TieRow {
   const text = tr(reportMessages);
   const boundary = tr(boundaryMessages);
   return {
-    ...connectionRow(group),
+    ...connectionRow(group, input),
     method:
       tieMethod(group) === "mpc" ? boundary.methodMpc : boundary.methodMerge,
     extent:
@@ -415,7 +469,38 @@ function tieRow(group: TieGroup): TieRow {
   };
 }
 
+// What general contact found on the interfaces it grew itself: every
+// contact condition past the picked contacts (lib/contact ContactResult).
+function generalOutcome(
+  solved: ContactResult,
+  picked: number,
+): ReportGeneralContact | null {
+  const general = solved.general;
+  if (general === null) return null;
+  let touching = 0;
+  let total = 0;
+  let force = 0;
+  let peak = 0;
+  solved.contactIndex.forEach((contact, node) => {
+    if (contact < picked) return;
+    total++;
+    touching += solved.closed[node];
+    force += solved.pressure[node] * solved.area[node];
+    peak = Math.max(peak, solved.pressure[node]);
+  });
+  return {
+    interfaces: general.interfaces,
+    touchingInterfaces: general.touchingInterfaces,
+    force,
+    touching,
+    total,
+    peak,
+  };
+}
+
 // A solve clears its result when a contact changes, so the two come together.
+// "Contact between all bodies" finds its own interfaces (KOF-632), so its
+// result needs no picked contact.
 function contactOutcome(input: ReportInput): ReportContact | null {
   const text = tr(reportMessages);
   const solved = input.result?.contact ?? null;
@@ -424,7 +509,8 @@ function contactOutcome(input: ReportInput): ReportContact | null {
       throw new Error(text.noContactResult);
     return null;
   }
-  if (input.contactGroups.length === 0) throw new Error(text.noContacts);
+  if (input.contactGroups.length === 0 && solved.general === null)
+    throw new Error(text.noContacts);
   return {
     force: solved.force,
     iterations: solved.iterations,
@@ -433,6 +519,7 @@ function contactOutcome(input: ReportInput): ReportContact | null {
       name: group.name,
       ...contactSummaryOf(index, solved),
     })),
+    general: generalOutcome(solved, input.contactGroups.length),
     figure: input.contactFigure,
     stabilisation:
       solved.stabilisation === null
@@ -470,18 +557,18 @@ export function buildReport(input: ReportInput): ReportDocument {
     solidStressOnly: input.elements.some((e) => e.type === "CBEAM"),
     supports: input.bcGroups.map((group) => ({
       name: group.name,
-      faces: group.faces.map((face) => face.label),
+      faces: group.faces.map((face, i) => faceEntryName(face, i)),
       dofs: group.dofs.map((dof) => DOF_NAMES[dof]).join(", "),
       values: group.values,
     })),
     loads: input.loadGroups.map((group) => ({
       name: group.name,
-      faces: group.faces.map((face) => face.label),
+      faces: group.faces.map((face, i) => faceEntryName(face, i)),
       ...loadValue(group),
     })),
-    ties: input.tieGroups.map(tieRow),
+    ties: input.tieGroups.map((group) => tieRow(group, input)),
     contacts: input.contactGroups.map((group) => ({
-      ...connectionRow(group),
+      ...connectionRow(group, input),
       sliding: sliding(group.finiteSliding, run),
     })),
     generalContact:
@@ -533,5 +620,12 @@ export function buildReport(input: ReportInput): ReportDocument {
     contact: contactOutcome(input),
     legend: input.legend,
     figureField: input.figureField,
+    averaging: input.averaging,
+    shellSurface: input.shellSurface,
+    deformFactor: input.deformFactor,
+    resultNotes: input.resultNotes,
+    probes: input.probes,
+    probeField: input.probeField,
+    probeUnit: input.probeUnit,
   };
 }

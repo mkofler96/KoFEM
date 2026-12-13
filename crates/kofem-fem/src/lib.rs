@@ -128,7 +128,7 @@ pub use reactions::{
     nodal_residual, summarize_reactions, summarize_reactions_at, widen_translations, NodalReaction,
     ReactionSummary, SupportReaction,
 };
-pub use report::{percentile, report_stats, ReportStats};
+pub use report::{report_stats, ReportStats, ReportStress};
 pub use rigid_body::{free_rigid_motions, FreeMotion, RigidBodyModel, RigidContact, RigidLink};
 pub use safety_factor::{safety_factors, SafetyFactor, SafetyInput, SafetyScope, SafetyStress};
 pub use section::{section_cut, SectionCut, SectionMesh, SectionPlane};

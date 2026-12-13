@@ -18,6 +18,7 @@ import { orderedDesignElements } from "./designElements";
 import { tr } from "../i18n/useLocale";
 import { geometryMessages } from "../i18n/messages/geometry";
 import { meshMessages } from "../i18n/messages/mesh";
+import { faceEntryName, type PickGeometry } from "./facePick";
 
 export type OptimizationRole = "design" | "solid" | "void";
 
@@ -243,4 +244,34 @@ export function passiveElements(
   });
   if (solid.length === 0 && empty.length === 0) return undefined;
   return { solid, void: empty };
+}
+
+// A face of a contact or tie as its list names it (KOF-632): the face, and
+// the body it is on, "Face 7 · Body 2". A face picked between two bodies
+// names the body it was picked on; any other is on the body of its elements.
+export function connectionFaceName(
+  entry: {
+    label: string;
+    nodeIds: readonly number[];
+    geometry?: PickGeometry;
+    cadFaceId?: number;
+    solidId?: number;
+  },
+  index: number,
+  elements: readonly Pick<Element, "nodeIds" | "propertyId">[],
+  properties: Property[],
+): string {
+  const face = faceEntryName(entry, index);
+  if (entry.solidId !== undefined)
+    return `${face} · ${solidName(properties, entry.solidId)}`;
+  const [first] = entry.nodeIds;
+  const element = elements.find((e) => e.nodeIds.includes(first));
+  if (element === undefined)
+    throw new Error(`${face} lies on no element — the model is inconsistent`);
+  const property = properties.find((p) => p.id === element.propertyId);
+  if (property === undefined)
+    throw new Error(
+      `${face} lies on elements of property ${element.propertyId}, which the model does not have`,
+    );
+  return `${face} · ${elementBodyName(properties, property)}`;
 }

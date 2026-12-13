@@ -1,0 +1,43 @@
+// SPDX-FileCopyrightText: 2026 Michael Kofler
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Why the last Load analysis failed, shown in the app's own dialog
+// (LoadFailedDialog, KOF-632) until the user closes it. Not part of the
+// model: the model the user had open stays as it was.
+
+import { create } from "zustand";
+import { NotKofemFileError } from "../lib/loadAnalysisFile";
+import { tr } from "../i18n/useLocale";
+import { topbarMessages } from "../i18n/messages/topbar";
+
+export interface LoadFailure {
+  // What the user reads: "Not a KoFEM file (.vtu or .zip)", or why a KoFEM
+  // file could not be opened.
+  title: string;
+  // The reader's own reason for a file that is not a KoFEM file, for a
+  // problem report; null when the title says it all.
+  detail: string | null;
+}
+
+export const useLoadFailure = create<{ failure: LoadFailure | null }>(() => ({
+  failure: null,
+}));
+
+// What to tell the user about a failed load.
+export function loadFailureOf(err: unknown): LoadFailure {
+  const text = tr(topbarMessages);
+  if (err instanceof NotKofemFileError)
+    return { title: text.notKofemFile, detail: err.detail };
+  return {
+    title: text.loadFailed(err instanceof Error ? err.message : String(err)),
+    detail: null,
+  };
+}
+
+export function showLoadFailure(err: unknown): void {
+  useLoadFailure.setState({ failure: loadFailureOf(err) });
+}
+
+export function closeLoadFailure(): void {
+  useLoadFailure.setState({ failure: null });
+}

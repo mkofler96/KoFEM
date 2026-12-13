@@ -57,7 +57,7 @@ pub use mixed::MixedModel;
 pub use outline::{outer_faces, unique_edges, MeshOuterFaces};
 pub use plane::{PlaneModel, PlaneSettings, PLANE_STRESS_STRIDE};
 pub use quality::{tet_quality, TetMeshQuality};
-pub use report::report_stats;
+pub use report::{report_stats, report_stats_element_nodes};
 pub use rigid_body::{free_rigid_motions_js, FreeMotions};
 pub use shell::ShellModel;
 pub use shellize::{
