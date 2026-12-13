@@ -133,3 +133,28 @@ describe("a pressure on shell facets", () => {
     ]);
   });
 });
+
+// A pressure on a beam's end face acts over the section along the beam's
+// outward axis (lib/solveLoads), so its arrow sits on the end node and
+// pushes back along the beam (Codex review on PR #795).
+describe("a pressure on a beam end face", () => {
+  const nodes: Node[] = [
+    { id: 1, x: 0, y: 0, z: 0 },
+    { id: 2, x: 0, y: 5, z: 0 },
+    { id: 3, x: 0, y: 10, z: 0 },
+  ];
+  const elements: Element[] = [
+    { id: 1, type: "CBEAM", nodeIds: [1, 2], propertyId: 1 },
+    { id: 2, type: "CBEAM", nodeIds: [2, 3], propertyId: 1 },
+  ];
+
+  test("a positive pressure on the y = 10 end pushes along −y", () => {
+    const { pos, dir } = arrow(pressure(3, [3]), nodes, elements);
+    expect(dir).toEqual([0, -1, 0]);
+    expect(pos).toEqual([0, 10, 0]);
+  });
+
+  test("a tension on it pulls along +y", () => {
+    expect(arrow(pressure(-3, [3]), nodes, elements).dir).toEqual([0, 1, 0]);
+  });
+});

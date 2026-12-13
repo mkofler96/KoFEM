@@ -75,6 +75,8 @@ interface MeshSurface {
   owners: ReadonlyMap<string, Element>;
   // The boundary edges of a 2D section, as node ids.
   planeEdges: readonly number[][];
+  // A beam's end node: its neighbour along the beam, for the outward axis.
+  beamEnds: ReadonlyMap<number, number>;
   // Nodes of the elements on screen, and the couplings' reference points.
   visibleNodes: ReadonlySet<number>;
   refPoints: ReadonlySet<number>;
@@ -113,6 +115,17 @@ function meshSurface(
       if (el.type === "CPLANE3") planeEdges.set(faceKey(ids), ids);
     }
   }
+  const beamUses = new Map<number, number[]>();
+  for (const el of elements)
+    if (el.type === "CBEAM")
+      for (const id of el.nodeIds)
+        beamUses.set(id, [
+          ...(beamUses.get(id) ?? []),
+          ...el.nodeIds.filter((other) => other !== id),
+        ]);
+  const beamEnds = new Map<number, number>();
+  for (const [id, neighbours] of beamUses)
+    if (neighbours.length === 1) beamEnds.set(id, neighbours[0]);
   const single = new Map<string, Element>();
   for (const [key, owner] of owners) if (owner !== null) single.set(key, owner);
   return {
@@ -122,6 +135,7 @@ function meshSurface(
     planeEdges: [...planeEdges]
       .filter(([key]) => single.has(key))
       .map(([, ids]) => ids),
+    beamEnds,
     visibleNodes,
     refPoints: referencePointIds([...couplingGroups]),
   };
@@ -130,7 +144,8 @@ function meshSurface(
 // The face's normal scaled by its area (by its length on an edge), pointing
 // the way a positive pressure pushes against: away from the element that
 // owns a solid face or a 2D section's edge, along the winding of a shell
-// facet, which has no inside. Null for a face no single element owns.
+// facet, which has no inside, out of the beam at a beam's end node (unit
+// length). Null for a face no single element owns.
 function outwardNormal(
   ids: readonly number[],
   corners: readonly Vec3[],
@@ -139,6 +154,14 @@ function outwardNormal(
 ): Vec3 | null {
   const key = faceKey([...ids]);
   if (ids.length > 2 && surface.shell.has(key)) return areaNormal(corners);
+  if (ids.length === 1) {
+    const neighbour = surface.beamEnds.get(ids[0]);
+    const before = neighbour === undefined ? null : posOf(neighbour);
+    if (before === null) return null;
+    const axis = sub(corners[0], before);
+    const length = norm(axis);
+    return length < 1e-30 ? null : scaled(axis, 1 / length);
+  }
   const owner = surface.owners.get(key);
   if (owner === undefined) return null;
   const inside: Vec3 = [0, 0, 0];
@@ -312,7 +335,8 @@ export function pressureArrow(
   const selected = g.faces.filter((f) => !isNodalFace(f, surface.refPoints));
   const nodeSet = new Set(selected.flatMap((f) => f.nodeIds));
   // The faces of a solid or a shell as the solve loads them (a shell's
-  // bottom face wound the other way); a 2D section's edges on the selection.
+  // bottom face wound the other way) and a beam's end node; a 2D section's
+  // edges on the selection.
   const [surfaceLoad] = rebuildSurfaceLoads(
     [{ ...g, faces: selected }],
     [...input.elements],
@@ -320,7 +344,7 @@ export function pressureArrow(
     input.midSurfaceLinks,
   );
   const faces = [
-    ...(surfaceLoad?.faces.filter((ids) => ids.length > 2) ?? []),
+    ...(surfaceLoad?.faces.filter((ids) => ids.length !== 2) ?? []),
     ...surface.planeEdges.filter((ids) => ids.every((id) => nodeSet.has(id))),
   ];
   const middle: Vec3 = [0, 0, 0];

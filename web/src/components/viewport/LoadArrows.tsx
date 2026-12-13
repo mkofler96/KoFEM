@@ -33,6 +33,12 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
   const loadDisplay = useModelStore((s) => s.loadDisplay);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
   const midSurfaceLinks = useModelStore((s) => s.midSurfaceLinks);
+  // A beam's end node takes a pressure along the beam's axis.
+  const allElements = useModelStore((s) => s.elements);
+  const beamElements = useMemo(
+    () => allElements.filter((element) => element.type === "CBEAM"),
+    [allElements],
+  );
   const { nodeMap, modelSize, hexElements, tetElements, triElements } =
     topology;
 
@@ -46,7 +52,12 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
   // than nodal forces.
   const loadArrows = useMemo(() => {
     if (loadGroups.length === 0 || nodes.length === 0) return [];
-    const elements = [...tetElements, ...hexElements, ...triElements];
+    const elements = [
+      ...tetElements,
+      ...hexElements,
+      ...triElements,
+      ...beamElements,
+    ];
 
     const up = new Vector3(0, 1, 0);
     const arrows: {
@@ -114,6 +125,7 @@ export function LoadArrows({ topology, showResult }: LoadArrowsProps) {
     tetElements,
     hexElements,
     triElements,
+    beamElements,
     couplingGroups,
     midSurfaceLinks,
   ]);
