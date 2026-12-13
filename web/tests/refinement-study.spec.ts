@@ -237,6 +237,26 @@ test("one click solves three ever finer meshes and judges convergence @pipeline"
   await page.getByTestId("refinement-chart-row").click();
   await expect(chart).toBeVisible();
 
+  // A level is no out-of-date mesh: the study made it from the sizes typed,
+  // and they have not changed (KOF-630). The Mesh panel still says which
+  // sizes it was made with.
+  await rows.nth(1).click();
+  await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
+  const meshEntry = page.getByTestId("tree-mesh-1");
+  await expect(meshEntry).not.toContainText("out of date");
+  await meshEntry.click();
+  await expect(page.getByTestId("mesh-sizes-changed")).toContainText(
+    "made with target 11.3 mm, min 1.13 mm",
+  );
+  // A size typed since makes it one.
+  await page.getByTestId("max-element-size").fill("12");
+  await expect(meshEntry).toContainText("out of date");
+  await page.getByTestId("max-element-size").fill(String(MESH));
+  // The study's result is the first plot.
+  await page.getByTestId("tree-plot-1").click();
+  await page.getByTestId("refinement-chart-row").click();
+  await expect(chart).toBeVisible();
+
   // An edit after the study makes its levels another model's: they lock, and
   // the panel says to run the study again.
   await page.evaluate(() =>
