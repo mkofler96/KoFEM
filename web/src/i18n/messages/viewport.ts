@@ -219,26 +219,31 @@ export const modelSummaryMessages = defineMessages({
     pt: (count: number) =>
       count > 1 ? `${count} cargas em faces` : `${count} carga em face`,
   },
-  nodalLoadDofs: {
-    en: (count: number) => `${count} nodal load DOF${count > 1 ? "s" : ""}`,
+  edgeLoads: {
+    en: (count: number) => `${count} edge load${count > 1 ? "s" : ""}`,
     de: (count: number) =>
-      count > 1
-        ? `${count} belastete Knoten-FHG`
-        : `${count} belasteter Knoten-FHG`,
+      count > 1 ? `${count} Kantenlasten` : `${count} Kantenlast`,
     fr: (count: number) =>
-      count > 1 ? `${count} DDL nodaux chargés` : `${count} DDL nodal chargé`,
+      count > 1 ? `${count} charges linéiques` : `${count} charge linéique`,
     it: (count: number) =>
-      count > 1
-        ? `${count} GDL nodali caricati`
-        : `${count} GDL nodale caricato`,
+      count > 1 ? `${count} carichi su spigolo` : `${count} carico su spigolo`,
     es: (count: number) =>
-      count > 1
-        ? `${count} GDL nodales cargados`
-        : `${count} GDL nodal cargado`,
+      count > 1 ? `${count} cargas en aristas` : `${count} carga en arista`,
     pt: (count: number) =>
-      count > 1
-        ? `${count} GDL nodais carregados`
-        : `${count} GDL nodal carregado`,
+      count > 1 ? `${count} cargas em arestas` : `${count} carga em aresta`,
+  },
+  pointLoads: {
+    en: (count: number) => `${count} point load${count > 1 ? "s" : ""}`,
+    de: (count: number) =>
+      count > 1 ? `${count} Punktlasten` : `${count} Punktlast`,
+    fr: (count: number) =>
+      count > 1 ? `${count} charges ponctuelles` : `${count} charge ponctuelle`,
+    it: (count: number) =>
+      count > 1 ? `${count} carichi puntuali` : `${count} carico puntuale`,
+    es: (count: number) =>
+      count > 1 ? `${count} cargas puntuales` : `${count} carga puntual`,
+    pt: (count: number) =>
+      count > 1 ? `${count} cargas pontuais` : `${count} carga pontual`,
   },
   loadsApplied: {
     en: (parts: string) => `Loads applied · ${parts}`,

@@ -35,9 +35,14 @@ export interface ModelCounts {
   nodes: number;
   hexes: number;
   tets: number;
+  // CTRIA3, CBEAM and CPLANE3 elements: a mesh shows every type it has.
+  shells: number;
+  beams: number;
+  planes: number;
   fixedNodes: number;
   faceLoads: number;
-  nodalLoadDofs: number;
+  edgeLoads: number;
+  pointLoads: number;
 }
 
 export type CountKind = keyof ModelCounts;
@@ -45,8 +50,8 @@ export type CountKind = keyof ModelCounts;
 const STEP_COUNTS: Record<TreeGroup, CountKind[]> = {
   geometry: [],
   materials: [],
-  mesh: ["nodes", "hexes", "tets"],
-  boundary: ["fixedNodes", "faceLoads", "nodalLoadDofs"],
+  mesh: ["nodes", "hexes", "tets", "shells", "beams", "planes"],
+  boundary: ["fixedNodes", "faceLoads", "edgeLoads", "pointLoads"],
   studies: [],
   results: [],
 };

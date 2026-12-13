@@ -38,6 +38,16 @@ test("a body switched Solid → Shell → Solid solves as if never switched @pip
   await mesh(page);
   await solve(page);
   expect((await solved(page)).elementTypes).toEqual(["CTETRA", "CTRIA3"]);
+  // Two bodies of one material, whatever the shell sections (KOF-628), and a
+  // status bar that lists the shells with the tetrahedra.
+  await openTree(page, "static");
+  await expect(
+    page.getByText("Materials assigned · 2 bodies · 1 material"),
+  ).toBeVisible();
+  await expect(page.getByText("Loads applied · 1 face load")).toBeVisible();
+  await page.getByTestId("tree-mesh-1").click();
+  await expect(page.getByTestId("status-bar")).toContainText("CTRIA3");
+  await expect(page.getByTestId("status-bar")).toContainText("CTETRA");
 
   await setElementType(page, 2, "solid");
   await mesh(page);
