@@ -8,7 +8,10 @@
 // is meshed at which size and how.
 
 import { beforeAll, describe, expect, test } from "bun:test";
-import { loadFem } from "../support/wasm.mjs";
+import { readFileSync } from "fs";
+import { join as joinPath } from "path";
+import { TESSELLATION_OPTIONS } from "../../src/lib/engineOptions.ts";
+import { loadEngine, loadFem } from "../support/wasm.mjs";
 import {
   estimateMesh,
   LARGE_MESH_ELEMENTS,
@@ -113,11 +116,14 @@ describe("the estimate", () => {
       ).toBeCloseTo(one, 3);
   });
 
-  test("counts the triangles of a face with a size of its own", () => {
-    // Face 1, the 1000 × 100 mm bottom, at 0.5 mm: 800 000 triangles.
-    const own = estimateMesh(beam, [body(1)], sizes(20, { faces: { 1: 0.5 } }));
-    const rest = count(BEAM.volume, BEAM.area - 1e5, 20);
-    expect(own).toBeCloseTo(rest + (2 * 1e5) / 0.5 ** 2, 0);
+  // Netgen grades the volume from a finer face too (KOF-630): the
+  // tetrahedra under the face come on top of its triangles.
+  test("counts a face with a size of its own and the volume under it", () => {
+    // Face 1 of a cube, 100 × 100 mm, at 2 mm: 5000 triangles.
+    const cube = packTessellation(box(0, [100, 100, 100], 1, 1));
+    const own = estimateMesh(cube, [body(1)], sizes(20, { faces: { 1: 2 } }));
+    const rest = count(CUBE.volume, CUBE.area - 1e4, 20);
+    expect(own).toBeGreaterThan(rest + (2 * 1e4) / 2 ** 2);
   });
 
   // A section through a closed body is at most half its surface: from both
@@ -192,4 +198,82 @@ describe("the question before a mesh", () => {
     expect(large(0.5)).toBe(true);
     expect(large(5)).toBe(false);
   });
+});
+
+// Tetrahedra C++ Netgen made of real parts at the app's options
+// (NETGEN_OPTIONS, min size = max size / 10), in engine engine-2e3c4281d03e on
+// 13 Dec 2026 (KOF-630), each part at the size suggested for 50 000 elements
+// and at twice that. Meshing takes minutes, so the counts are recorded; the
+// estimate is checked against them. The bracket of new_bracket_2.stp was
+// estimated at 50 000 and Netgen made 518 041: its short edges and small
+// fillets refine the mesh far below the max size.
+const NETGEN_TETRAHEDRA = [
+  { file: "new_bracket_2.stp", size: 2.71, tetrahedra: 518_041 },
+  { file: "new_bracket_2.stp", size: 8, tetrahedra: 177_548 },
+  { file: "Wall Bracket.stp", size: 3.22, tetrahedra: 50_744 },
+  { file: "Wall Bracket.stp", size: 6.44, tetrahedra: 37_095 },
+  { file: "crane_holder_only.step", size: 2.95, tetrahedra: 63_364 },
+  { file: "crane_holder_only.step", size: 5.9, tetrahedra: 16_284 },
+  { file: "tube.stp", size: 1.78, tetrahedra: 30_780 },
+  { file: "tube.stp", size: 3.56, tetrahedra: 3_574 },
+  { file: "two_boxes.stp", size: 0.817, tetrahedra: 35_916 },
+  { file: "two_boxes.stp", size: 1.634, tetrahedra: 4_873 },
+  { file: "I_beam.step", size: 4.9, tetrahedra: 41_352 },
+  { file: "I_beam.step", size: 9.8, tetrahedra: 4_808 },
+  { file: "full-crane-hook.step", size: 3.84, tetrahedra: 56_310 },
+  { file: "full-crane-hook.step", size: 7.68, tetrahedra: 23_779 },
+  { file: "fin_two_parts.step", size: 2.82, tetrahedra: 35_380 },
+  { file: "fin_two_parts.step", size: 5.64, tetrahedra: 6_068 },
+];
+
+// How far the estimate may be from Netgen's count, either way. The furthest
+// is the tube at 3.56 mm, 2.05 times too high: the 6·V/h³ + 2·A/h² the
+// estimate starts from overcounts a thin tube's wall.
+const ESTIMATE_FACTOR = 2.1;
+
+const tessellations = new Map();
+async function tessellationOf(file) {
+  if (tessellations.has(file)) return tessellations.get(file);
+  const engine = await loadEngine();
+  const step = readFileSync(
+    joinPath(import.meta.dir, "../../../test_files", file),
+  );
+  const tessellated = engine.tessellate_step(
+    new Uint8Array(step),
+    JSON.stringify(TESSELLATION_OPTIONS),
+  );
+  const xyz = tessellated.vertices;
+  const corners = tessellated.triangles;
+  const points = [];
+  for (let i = 0; i < xyz.length; i += 3)
+    points.push([xyz[i], xyz[i + 1], xyz[i + 2]]);
+  const triangles = [];
+  for (let i = 0; i < corners.length; i += 3)
+    triangles.push([corners[i], corners[i + 1], corners[i + 2]]);
+  const surface = {
+    packed: packTessellation({
+      points,
+      triangles,
+      bodyIds: Array.from(tessellated.triangleBodyIds),
+      faceIds: Array.from(tessellated.triangleFaceIds),
+    }),
+    bodies: tessellated.bodyCount,
+  };
+  tessellations.set(file, surface);
+  return surface;
+}
+
+describe("on real parts", () => {
+  for (const { file, size, tetrahedra } of NETGEN_TETRAHEDRA)
+    test(`${file} at ${size} mm is within ${ESTIMATE_FACTOR}× of Netgen's ${tetrahedra}`, async () => {
+      const { packed, bodies } = await tessellationOf(file);
+      const properties = Array.from({ length: bodies }, (_, i) => body(i + 1));
+      const estimate = estimateMesh(
+        packed,
+        properties,
+        sizes(size, { min: size / 10 }),
+      );
+      expect(estimate).toBeGreaterThan(tetrahedra / ESTIMATE_FACTOR);
+      expect(estimate).toBeLessThan(tetrahedra * ESTIMATE_FACTOR);
+    });
 });

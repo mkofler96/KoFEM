@@ -4,7 +4,9 @@
 //! Browser binding for the element count the Mesh panel shows before meshing
 //! (`kofem_fem::mesh_estimate`, KOF-618).
 
-use kofem_fem::mesh_estimate::{estimate_elements, BodyMeshing, BodySize, Tessellation};
+use kofem_fem::mesh_estimate::{
+    estimate_elements, BodyMeshing, BodySize, MeshingParameters, Tessellation,
+};
 use wasm_bindgen::prelude::*;
 
 use crate::to_js;
@@ -19,7 +21,8 @@ const SECTION: u8 = 1;
 /// face ids). Body `bodies[i]` is meshed at `sizes[i]`, as a volume
 /// (`meshings[i]` 0) or a 2D section (1) on the basis face `basis_faces[i]`,
 /// 0 for a cut plane (CAD face ids start at 1). Face `face_ids[j]` has the
-/// size `face_sizes[j]`.
+/// size `face_sizes[j]`. `min_size`, `grading`, `elements_per_edge` and
+/// `elements_per_curve` are the Netgen parameters the mesh is made with.
 ///
 /// # Errors
 /// Arrays of different lengths, a meshing other than 0 or 1, a basis face on
@@ -40,6 +43,10 @@ pub fn estimate_mesh_elements(
     basis_faces: &[u32],
     face_ids: &[u32],
     face_sizes: &[f64],
+    min_size: f64,
+    grading: f64,
+    elements_per_edge: f64,
+    elements_per_curve: f64,
 ) -> Result<f64, JsError> {
     let refuse = |reason: String| Err(JsError::new(&format!("mesh estimate: {reason}")));
     if sizes.len() != bodies.len()
@@ -93,5 +100,11 @@ pub fn estimate_mesh_elements(
         bodies: triangle_bodies,
         faces: triangle_faces,
     };
-    estimate_elements(&tessellation, &listed, &faces).map_err(|error| to_js(&error))
+    let parameters = MeshingParameters {
+        min_size,
+        grading,
+        elements_per_edge,
+        elements_per_curve,
+    };
+    estimate_elements(&tessellation, &listed, &faces, &parameters).map_err(|error| to_js(&error))
 }

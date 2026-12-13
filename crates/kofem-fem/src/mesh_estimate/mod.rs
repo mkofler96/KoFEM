@@ -10,6 +10,19 @@
 //! which suggests a part's first size from the same formula: 6·V/h³
 //! tetrahedra for the interior plus 2·A/h² triangles for the boundary. A body
 //! meshed as a 2D section is 2·A/h² triangles of the section alone.
+//!
+//! Netgen does not mesh a body at its max size throughout: short edges,
+//! curved faces and faces with a size of their own refine it, down to the
+//! min size (KOF-630). For a body meshed as a volume the count adds what
+//! Netgen's size field ([`field`]) refines over the max size. That needs the
+//! CAD faces: on a tessellation saved without face ids the count is the
+//! formula alone. A 2D section is counted at its size alone.
+
+mod curvature;
+mod edges;
+mod field;
+mod inside;
+mod vector;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,6 +33,28 @@ use crate::mesh::{cross, dot, sub};
 const TETS_PER_VOLUME_CELL: f64 = 6.0;
 /// Triangles per h² of surface: a square of edge h splits into two.
 const TRIANGLES_PER_AREA_CELL: f64 = 2.0;
+
+/// The Netgen parameters the size field depends on, as the app meshes with
+/// them (`web/src/lib/engineOptions.ts` and the min size).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MeshingParameters {
+    /// No size goes below this (`minh`); 0 for none.
+    pub min_size: f64,
+    /// How fast the size may grow away from a finer one (`grading`).
+    pub grading: f64,
+    /// Elements at least along every CAD edge (`segmentsperedge`).
+    pub elements_per_edge: f64,
+    /// Elements per radius of curvature (`curvaturesafety`).
+    pub elements_per_curve: f64,
+}
+
+/// A tessellation triangle of a body meshed as a volume.
+struct Triangle {
+    points: [u32; 3],
+    corners: [[f64; 3]; 3],
+    body: u32,
+    face: u32,
+}
 
 /// The display tessellation of a CAD file.
 #[derive(Debug, Clone, Copy)]
@@ -144,8 +179,9 @@ fn check_size(size: f64, of: &str) -> Result<f64, FemError> {
 }
 
 /// About how many elements a mesh of `bodies` has: each body at its own size,
-/// plus the triangles a finer size on one of its faces (`face_sizes`, face id
-/// and size) adds there. A 2D body on a basis face is meshed at that face's
+/// plus what Netgen's size field (`parameters`) refines below it: at short
+/// edges, curved faces and faces with a finer size of their own
+/// (`face_sizes`, face id and size). A 2D body on a basis face is meshed at that face's
 /// size where it is finer, as the engine does (`domain_sizes` in
 /// `engine/cpp/plane_basis.cpp`). A body left out of `bodies` (suppressed, or
 /// a beam) counts for nothing.
@@ -154,12 +190,15 @@ fn check_size(size: f64, of: &str) -> Result<f64, FemError> {
 /// [`FemError::MeshEstimateInput`] for a tessellation whose arrays do not
 /// match or that names a missing point, a size that is not positive and
 /// finite, a body listed twice or without triangles, a basis face that is not
-/// one of its body's faces, or a face size on a tessellation without face ids.
+/// one of its body's faces, a face size on a tessellation without face ids,
+/// or parameters out of range.
 pub fn estimate_elements(
     tessellation: &Tessellation,
     bodies: &[BodySize],
     face_sizes: &[(u32, f64)],
+    parameters: &MeshingParameters,
 ) -> Result<f64, FemError> {
+    check_parameters(parameters)?;
     let measures = measure(tessellation)?;
     if !face_sizes.is_empty() && tessellation.faces.is_empty() {
         return Err(invalid(
@@ -176,6 +215,7 @@ pub fn estimate_elements(
     }
     let mut seen = BTreeSet::new();
     let mut elements = 0.0;
+    let mut volume_sizes = BTreeMap::<u32, f64>::new();
     for listed in bodies {
         let body = listed.body;
         let size = check_size(listed.size, &format!("body {body}"))?;
@@ -207,18 +247,69 @@ pub fn estimate_elements(
                 let volume = measure.six_volume.abs() / 6.0;
                 elements += TETS_PER_VOLUME_CELL * volume / size.powi(3)
                     + TRIANGLES_PER_AREA_CELL * measure.area / size.powi(2);
-                for (face, &face_size) in &finest_face {
-                    match measures.faces.get(face) {
-                        Some(&(area, owner)) if owner == body && face_size < size => {
-                            elements += TRIANGLES_PER_AREA_CELL
-                                * area
-                                * (1.0 / face_size.powi(2) - 1.0 / size.powi(2));
-                        }
-                        _ => {}
-                    }
-                }
+                volume_sizes.insert(body, size);
             }
         }
     }
+    if !volume_sizes.is_empty() && !tessellation.faces.is_empty() {
+        let (triangles, points) = volume_triangles(tessellation, &volume_sizes)?;
+        elements += field::refinement(&triangles, &points, &volume_sizes, &finest_face, parameters);
+    }
     Ok(elements)
+}
+
+fn check_parameters(parameters: &MeshingParameters) -> Result<(), FemError> {
+    let MeshingParameters {
+        min_size,
+        grading,
+        elements_per_edge,
+        elements_per_curve,
+    } = *parameters;
+    if !(min_size.is_finite() && min_size >= 0.0) {
+        return Err(invalid(format!(
+            "the min size {min_size} is not zero or positive and finite"
+        )));
+    }
+    for (value, name) in [
+        (grading, "grading"),
+        (elements_per_edge, "elements per edge"),
+        (elements_per_curve, "elements per curve"),
+    ] {
+        if !(value.is_finite() && value > 0.0) {
+            return Err(invalid(format!(
+                "the {name} {value} is not positive and finite"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The triangles of the bodies in `sizes`, with their corners, and all points.
+fn volume_triangles(
+    tessellation: &Tessellation,
+    sizes: &BTreeMap<u32, f64>,
+) -> Result<(Vec<Triangle>, Vec<[f64; 3]>), FemError> {
+    let (xyz, _) = tessellation.points.as_chunks::<3>();
+    let points: Vec<[f64; 3]> = xyz.to_vec();
+    let (corners, _) = tessellation.triangles.as_chunks::<3>();
+    let mut triangles = Vec::new();
+    for (k, &indices) in corners.iter().enumerate() {
+        let body = tessellation.bodies[k];
+        if !sizes.contains_key(&body) {
+            continue;
+        }
+        let corner = |i: usize| {
+            points
+                .get(indices[i] as usize)
+                .copied()
+                .ok_or_else(|| invalid(format!("a triangle names point {}", indices[i])))
+        };
+        triangles.push(Triangle {
+            points: indices,
+            corners: [corner(0)?, corner(1)?, corner(2)?],
+            body,
+            face: tessellation.faces[k],
+        });
+    }
+    Ok((triangles, points))
 }

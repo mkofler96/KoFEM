@@ -9,6 +9,8 @@
 // because each body may have a size of its own.
 
 import { estimateMeshElements } from "../wasm/fem/kofem_wasm.js";
+import { parseStored } from "../i18n/numbers";
+import { NETGEN_OPTIONS } from "./engineOptions";
 import { isPlaneDiscretization } from "./planeModel";
 import { parseElementSize, typedRegionSizes } from "./regions";
 import { parseFaceSize } from "./faceSizes";
@@ -30,20 +32,21 @@ import {
  */
 export const LARGE_MESH_ELEMENTS = 2_000_000;
 
-/** The sizes the count depends on: all but the min size. */
-export type EstimateSizes = Omit<MeshSizes, "min">;
-
 /**
  * The sizes as typed, or null while one of them is not a size: meshing
- * refuses those, and the Mesh button says why.
+ * refuses those, and the Mesh button says why. The min size counts too: it
+ * is what stops Netgen refining at short edges and small fillets.
  */
 export function estimateSizes(
   maxElementSize: string,
+  minElementSize: string,
   properties: Property[],
   faceSizes: FaceSize[],
-): EstimateSizes | null {
+): MeshSizes | null {
   const max = parseElementSize(maxElementSize);
   if (max === null) return null;
+  const min = parseStored(minElementSize);
+  if (!Number.isFinite(min) || min < 0 || min > max) return null;
   const regions: Record<number, number> = {};
   for (const { id, size } of typedRegionSizes(properties)) {
     if (size === null) return null;
@@ -55,7 +58,7 @@ export function estimateSizes(
     if (size === null) return null;
     for (const id of entry.faceIds) faces[id] = size;
   }
-  return { max, regions, faces };
+  return { max, min, regions, faces };
 }
 
 /** The tessellation as estimateMeshElements takes it, packed once per geometry. */
@@ -99,7 +102,7 @@ const CUT_PLANE = 0;
 export function estimateMesh(
   tessellation: PackedTessellation,
   properties: Property[],
-  sizes: EstimateSizes,
+  sizes: MeshSizes,
 ): number {
   const meshed = properties.filter(
     (p) => isCadBody(p) && !p.suppressed && p.discretization !== "beam",
@@ -128,6 +131,10 @@ export function estimateMesh(
     ),
     Uint32Array.from(faces, ([face]) => Number(face)),
     Float64Array.from(faces, ([, size]) => size),
+    sizes.min,
+    NETGEN_OPTIONS.grading,
+    NETGEN_OPTIONS.elementsperedge,
+    NETGEN_OPTIONS.elementspercurve,
   );
 }
 

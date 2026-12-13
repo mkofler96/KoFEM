@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { interfaceSplitRefusal } from "../lib/interfaceSplit";
 import { useModelStore } from "../store/modelStore";
 import { selectRunning } from "../store/runSlice";
@@ -16,13 +16,11 @@ import { planeMeshTarget } from "../lib/planeModel";
 import { WorkerResetError } from "../lib/workerError";
 import { useWorkerLogs } from "./useWorkerLogs";
 import {
-  estimateMesh,
   estimateSizes,
   LARGE_MESH_ELEMENTS,
   packTessellation,
 } from "../lib/meshEstimate";
-import { loadFemModule } from "../lib/femModule";
-import { useFemModule } from "./useFemModule";
+import { estimateOffThread } from "../workers/estimateClient";
 import { cancelRun } from "../workers/cancelRun";
 import {
   categorizeError,
@@ -43,6 +41,10 @@ import { meshMessages } from "../i18n/messages/mesh";
 // the Mesh entry and can be compared with the sizes of the current mesh.
 export type MeshEstimate =
   { kind: "elements"; elements: number } | { kind: "failed"; reason: string };
+
+// How long typing must pause before the estimate is asked for: it can take a
+// second on a detailed part, and the sizes typed on the way are not meant.
+const ESTIMATE_PAUSE_MS = 250;
 
 export function useMesh() {
   const stepSurface = useModelStore((s) => s.stepSurface);
@@ -73,32 +75,41 @@ export function useMesh() {
   } | null>(null);
   const { logs, startRun, finishRun, failRun, dropRun } = useWorkerLogs("mesh");
 
-  const fem = useFemModule();
   // stepSurface is replaced wholesale when the geometry changes. Null for a
   // tessellation that cannot be estimated (packTessellation).
   const tessellation = useMemo(
     () => (stepSurface ? packTessellation(stepSurface) : null),
     [stepSurface],
   );
-  // Null while the Rust module loads or a size typed so far is not a size,
-  // which the Mesh button then reports.
-  const estimate = useMemo((): MeshEstimate | null => {
-    if (tessellation === null) return null;
-    if (fem.error !== null) return { kind: "failed", reason: fem.error };
-    const sizes = estimateSizes(maxElementSize, properties, faceSizes);
-    if (!fem.ready || sizes === null) return null;
-    try {
-      return {
-        kind: "elements",
-        elements: estimateMesh(tessellation, properties, sizes),
-      };
-    } catch (err) {
-      return {
-        kind: "failed",
-        reason: err instanceof Error ? err.message : String(err),
-      };
+  // Null until the sizes typed are sizes and the estimate worker answered;
+  // the last answer stays while the next is worked out.
+  const [estimate, setEstimate] = useState<MeshEstimate | null>(null);
+  useEffect(() => {
+    const sizes =
+      tessellation === null
+        ? null
+        : estimateSizes(maxElementSize, minElementSize, properties, faceSizes);
+    if (tessellation === null || sizes === null) {
+      setEstimate(null);
+      return;
     }
-  }, [tessellation, fem, maxElementSize, properties, faceSizes]);
+    let live = true;
+    const pause = setTimeout(() => {
+      estimateOffThread(tessellation, properties, sizes).then(
+        (elements) => live && setEstimate({ kind: "elements", elements }),
+        (err: unknown) =>
+          live &&
+          setEstimate({
+            kind: "failed",
+            reason: err instanceof Error ? err.message : String(err),
+          }),
+      );
+    }, ESTIMATE_PAUSE_MS);
+    return () => {
+      live = false;
+      clearTimeout(pause);
+    };
+  }, [tessellation, maxElementSize, minElementSize, properties, faceSizes]);
 
   // What the user asked to mesh; the result's element types say the same once
   // there is a result.
@@ -173,8 +184,7 @@ export function useMesh() {
     if (tessellation !== null) {
       let elements: number;
       try {
-        await loadFemModule();
-        elements = estimateMesh(tessellation, properties, sizes);
+        elements = await estimateOffThread(tessellation, properties, sizes);
       } catch (err) {
         rejectInput(err instanceof Error ? err.message : String(err));
         return;
