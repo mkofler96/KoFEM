@@ -15,11 +15,7 @@ import {
   SupportDirections,
 } from "./BcLoadFormControls";
 import { BcValueForm } from "./GroupValueForms";
-import {
-  parseSupport,
-  useOffersRotations,
-  withoutRotations,
-} from "./supportForm";
+import { parseSupport, onlyShown, useSupportDirections } from "./supportForm";
 import { GroupCard } from "./GroupCard";
 import {
   focusedId,
@@ -74,24 +70,26 @@ export function BcSection({
   const [editingBcId, setEditingBcId] = useState<number | null>(
     focusedId(focus),
   );
-  useStartOnAdd(focus, () => setPickMode("bc", null));
-  const [checkedDofs, setCheckedDofs] = useState([
-    true,
-    true,
-    true,
-    false,
-    false,
-    false,
-  ]);
+  // A 2D model's supports act on its section's edges: picking starts there.
+  function startSupportPick() {
+    setPickMode("bc", null);
+    if (plane !== null) setPickGeometry("edge");
+  }
+  useStartOnAdd(focus, startSupportPick);
+  const directions = useSupportDirections(allPickedFaces);
+  const [checkedDofs, setCheckedDofs] = useState(() =>
+    onlyShown([true, true, true, false, false, false], directions),
+  );
   // The value typed beside each direction's box, read for the ticked ones.
   const [dofValues, setDofValues] = useState(DOF_LABELS.map(() => "0"));
-  const offersRotations = useOffersRotations(allPickedFaces);
-  // When the pick changes to one without rotations, their boxes disappear and
-  // their ticks go with them: the form holds only what it shows.
-  const [shownRotations, setShownRotations] = useState(offersRotations);
-  if (offersRotations !== shownRotations) {
-    setShownRotations(offersRotations);
-    if (!offersRotations) setCheckedDofs(withoutRotations);
+  // When the offered directions change (a pick with or without rotations),
+  // the hidden boxes go and their ticks with them: the form holds only what
+  // it shows.
+  const directionsKey = directions.join(",");
+  const [shownKey, setShownKey] = useState(directionsKey);
+  if (directionsKey !== shownKey) {
+    setShownKey(directionsKey);
+    setCheckedDofs((prev) => onlyShown(prev, directions));
   }
 
   const targetBcGroup =
@@ -124,10 +122,7 @@ export function BcSection({
   return (
     <>
       {pickMode !== "bc" && focus.type === "add" && (
-        <button
-          className={styles.pickBtn}
-          onClick={() => setPickMode("bc", null)}
-        >
+        <button className={styles.pickBtn} onClick={startSupportPick}>
           {text.addBc}
         </button>
       )}
@@ -169,7 +164,7 @@ export function BcSection({
               <SupportDirections
                 checkedDofs={checkedDofs}
                 values={dofValues}
-                showRotations={offersRotations}
+                directions={directions}
                 onToggle={(index) =>
                   setCheckedDofs((prev) =>
                     prev.map((checked, i) =>

@@ -37,7 +37,7 @@ import {
   SupportDirections,
   TieExtentInputs,
 } from "./BcLoadFormControls";
-import { parseSupport, useOffersRotations } from "./supportForm";
+import { parseSupport, useSupportDirections } from "./supportForm";
 import { intlTag, useLocale, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
@@ -66,7 +66,7 @@ export function BcValueForm({
   );
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
-  const offersRotations = useOffersRotations(group.faces);
+  const directions = useSupportDirections(group.faces, group.dofs);
 
   function handleSave() {
     const support = parseSupport(checkedDofs, dofValues, setError);
@@ -84,7 +84,7 @@ export function BcValueForm({
       <SupportDirections
         checkedDofs={checkedDofs}
         values={dofValues}
-        showRotations={offersRotations}
+        directions={directions}
         onToggle={(index) =>
           setCheckedDofs((prev) =>
             prev.map((checked, i) => (i === index ? !checked : checked)),
