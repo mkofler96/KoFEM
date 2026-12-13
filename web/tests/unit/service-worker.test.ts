@@ -85,9 +85,9 @@ describe("the cache key ties the engine and the app together", () => {
       cacheName(next.version),
       "someone-else",
     ];
-    expect(cachesToDelete(names, next.version, 1)).toEqual([
-      cacheName(base.version),
-    ]);
+    expect(
+      cachesToDelete(names, next.version, { windows: 1, updatePending: false }),
+    ).toEqual([cacheName(base.version)]);
   });
 
   test("a previous build's cache stays while another window may still run it", () => {
@@ -96,7 +96,18 @@ describe("the cache key ties the engine and the app together", () => {
       cachesToDelete(
         [cacheName(base.version), cacheName(next.version)],
         next.version,
-        2,
+        { windows: 2, updatePending: false },
+      ),
+    ).toEqual([]);
+  });
+
+  test("a release installing or waiting to take over keeps its cache", () => {
+    const next = precacheManifest(build({ [ENGINE]: "next" }), WORKER);
+    expect(
+      cachesToDelete(
+        [cacheName(base.version), cacheName(next.version)],
+        base.version,
+        { windows: 1, updatePending: true },
       ),
     ).toEqual([]);
   });
