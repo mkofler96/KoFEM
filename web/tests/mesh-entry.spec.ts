@@ -102,7 +102,7 @@ test("the mesh entry shows settings first, then the mesh with Regenerate (KOF-25
 });
 
 // The properties that make a button look like the panel's main action.
-async function actionLook(
+function actionLook(
   page: Page,
   testId: string | null,
 ): Promise<Record<string, string>> {
