@@ -343,7 +343,7 @@ export default {
         (${sourceLink("web/src/workers/solver.worker.ts", "// stay fully constrained. Defaults to 1 (linear)", "solver.worker.ts")}).</li>
       <li>The Rust module adds the order-2 edge, face and centre nodes from the
         vertices; element geometry comes from vertex positions only
-        (${sourceLink("crates/kofem-fem/src/mesh.rs", "pub fn with_order(self,", "mesh.rs")}).</li>
+        (${sourceLink("crates/kofem-fem/src/mesh.rs", "/// The same mesh with elements of `order`. Quadratic elements", "mesh.rs")}).</li>
       <li>Per-element ${tex("λ")} and ${tex("μ")} are computed from each body’s ${tex("E")} and ${tex("ν")}, and the
         element stiffness is integrated with the rules in the table above
         (${sourceLink("crates/kofem-fem/src/element.rs", "pub fn tet4_stiffness(corners:", "element.rs")};

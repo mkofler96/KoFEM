@@ -170,7 +170,7 @@ export default {
         <tbody>
           <tr><th scope="row">Mesh and connectivity</th><td>App, Rust</td><td>The app packs vertices and tetrahedra/hexahedra with a material index per element
             (${sourceLink("web/src/lib/solve/amg.ts", "export function createRustSolidModel(", "amg.ts")}); the Rust mesh checks every element and adds the order-2 nodes
-            (${sourceLink("crates/kofem-fem/src/mesh.rs", "pub fn with_order(self,", "mesh.rs")}).</td></tr>
+            (${sourceLink("crates/kofem-fem/src/mesh.rs", "/// The same mesh with elements of `order`. Quadratic elements", "mesh.rs")}).</td></tr>
           <tr><th scope="row">DOF numbering</th><td>Rust</td><td>Three DOFs per node, interleaved, ${tex("3a + i")}
             (${sourceLink("crates/kofem-fem/src/mesh.rs", "/// Solid mesh", "mesh.rs")}).</td></tr>
           <tr><th scope="row">Material per element</th><td>Rust</td><td>${tex("λ")} and ${tex("μ")} from each body’s ${tex("E")} and ${tex("ν")}

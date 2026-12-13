@@ -961,9 +961,9 @@
         <tbody>
           <tr><th scope="row">Mesh and connectivity</th><td>App, Rust</td><td>The app packs vertices and tetrahedra/hexahedra with a material index per element
             (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L870">amg.ts</a>); the Rust mesh checks every element and adds the order-2 nodes
-            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/mesh.rs#L305">mesh.rs</a>).</td></tr>
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/mesh.rs#L356">mesh.rs</a>).</td></tr>
           <tr><th scope="row">DOF numbering</th><td>Rust</td><td>Three DOFs per node, interleaved, <math><mn>3</mn><mi>a</mi><mo>+</mo><mi>i</mi></math>
-            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/mesh.rs#L102">mesh.rs</a>).</td></tr>
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/mesh.rs#L146">mesh.rs</a>).</td></tr>
           <tr><th scope="row">Material per element</th><td>Rust</td><td><math><mi>λ</mi></math> and <math><mi>μ</mi></math> from each body’s <math><mi>E</mi></math> and <math><mi>ν</mi></math>
             (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/material.rs#L72">material.rs</a>).</td></tr>
           <tr><th scope="row">Element stiffness and quadrature</th><td>Rust</td><td>The isotropic integrand with the rules of the elements page

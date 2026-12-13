@@ -998,13 +998,13 @@
         <span class="math-nowrap"><math><mi>u</mi><mo>×</mo><mi>v</mi></math>.</span> For a face, the normal points out of the material; for a
         cut plane, it is the normal as given. The solver projects every mesh
         node onto <math><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>u</mi><mo>,</mo><mi>v</mi><mo stretchy="false" lspace="0" rspace="0">)</mo></math> and refuses a node that lies off the plane
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#L508">mesh.rs</a>). Displacements,
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#L531">mesh.rs</a>). Displacements,
         stresses, loads and supports are all in this frame; on this page
         <math><mi>x</mi></math> and <math><mi>y</mi></math> stand for <math><mi>u</mi></math> and <span class="math-nowrap"><math><mi>v</mi></math>.</span></li>
       <li><strong>Thickness and depth.</strong> Every 2D model needs
         <math><mi>t</mi><mo>&gt;</mo></math>​<math><mn>0</mn></math> in mm: the plate thickness under plane stress, the depth of
         the slice under plane strain
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#L191">mesh.rs</a>). When the body
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#L202">mesh.rs</a>). When the body
         is a prism along the plane's normal, the basis also reports its extent
         along the normal, which is the natural thickness or depth.</li>
       <li><strong>The idealisation.</strong> Plane stress or plane strain picks
