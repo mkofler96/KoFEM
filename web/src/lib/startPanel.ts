@@ -13,8 +13,7 @@ export const TUTORIAL_FIGURE = "/samples/wall-bracket.png";
 
 /**
  * The start screen's picture of a figure (KOF-625): a small copy the build
- * makes for the tile, next to the figure (web/vite-start-tiles.ts). The
- * figures are drawn for a page about 1200 px wide, a tile about 176.
+ * makes for the tile, next to the figure (web/vite-start-tiles.ts).
  */
 export function tileUrlOf(figure: string): string {
   if (!figure.endsWith(".png"))

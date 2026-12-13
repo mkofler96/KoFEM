@@ -35,13 +35,11 @@ export function linkedExample(): string | null {
 
 // The example being fetched, so the empty viewport does not offer the sample
 // meanwhile, and the last one opened, so the site menu leads back to its page.
-// A linked example is loading from the first render on: the start screen
-// does not fetch its pictures for the moment before it closes (KOF-625).
 export const useExampleLoad = create<{
   loading: string | null;
   opened: OpenedExample | null;
 }>(() => ({
-  loading: linkedExample(),
+  loading: null,
   opened: null,
 }));
 

@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { showStartScreen } from "../../store/viewSlice";
-import { openExample, useExampleLoad } from "../../lib/examples";
+import { linkedExample, openExample, useExampleLoad } from "../../lib/examples";
 import { useGeometry } from "../../hooks/useGeometry";
 import { categorizeError, track } from "../../lib/analytics";
 import { SAMPLE, startSampleGuide } from "../../lib/sampleGuide";
@@ -79,12 +79,18 @@ export function StartScreen() {
   const setOpening = useModelStore((s) => s.setStartOpening);
   const [error, setError] = useState<string | null>(null);
   const text = useT(geometryMessages);
-  // No picture loads while an example link opens its model, which closes
-  // this screen unseen (KOF-625); once shown, the pictures stay.
-  const [pictures, setPictures] = useState(loadingExample === null);
+  // An example link's model closes this screen unseen: no pictures until its
+  // load has started and ended.
+  const [linkLoad, setLinkLoad] = useState<"waiting" | "started" | "ended">(
+    () => (linkedExample() === null ? "ended" : "waiting"),
+  );
   useEffect(() => {
-    if (loadingExample === null) setPictures(true);
-  }, [loadingExample]);
+    if (linkLoad === "waiting" && loadingExample !== null)
+      setLinkLoad("started");
+    else if (linkLoad === "started" && loadingExample === null)
+      setLinkLoad("ended");
+  }, [linkLoad, loadingExample]);
+  const pictures = linkLoad === "ended";
 
   useEffect(() => {
     let live = true;
@@ -219,10 +225,7 @@ export function StartScreen() {
   );
 }
 
-// An example section shows the tiles of its first row, as many as its grid
-// has columns at the screen's width; its "all" link leads to the rest. Only
-// the tiles shown are drawn, so only their pictures load (KOF-625), and a
-// wider screen draws, and loads, more.
+// One row: as many tiles as the grid has columns.
 function FirstRow({
   examples,
   tile,

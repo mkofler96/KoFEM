@@ -1,13 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The start screen's pictures (KOF-625). A tile shows the figure of a page, a
-// PNG drawn about 1200 px wide, in a frame about 176 px wide; all 34 figures
-// came to 10.1 MB, which a first visit downloaded beside the engine. The build
-// makes a small copy of each figure, sized for the frame, and the start screen
-// loads only those (src/lib/startPanel.ts names them). They are made from the
-// figures on every build, so a new example has its picture with nothing to
-// remember, and a missing figure fails the build. The pages keep the figures.
+// Small WebP copies of the example figures for the start screen's tiles
+// (KOF-625), made on every build; a missing figure fails the build.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
