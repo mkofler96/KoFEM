@@ -292,7 +292,7 @@ describe("studyFingerprint", () => {
       {
         id: 1,
         dofs: [0, 1, 2],
-        value: 0,
+        values: [0, 0, 0],
         faces: [{ cadFaceId: 3, nodeIds: [1, 2] }],
       },
     ],

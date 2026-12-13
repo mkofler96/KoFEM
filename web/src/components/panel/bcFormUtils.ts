@@ -5,8 +5,10 @@ import { loadKind, loadComponents } from "../../store/modelStore";
 import type {
   FaceSelection,
   LoadKind,
+  NamedBcGroup,
   NamedLoadGroup,
 } from "../../store/modelStore";
+import { sharedValue } from "../../store/boundaryGroups";
 import { fmt } from "../../lib/modelDisplay";
 import { pickName } from "../../lib/facePick";
 import type { PickGeometry } from "../../lib/facePick";
@@ -16,6 +18,17 @@ import { boundaryMessages } from "../../i18n/messages/boundary";
 export const DOF_LABELS = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
 export const FORCE_LABELS = ["Fx", "Fy", "Fz"];
 export const MOMENT_LABELS = ["Mx", "My", "Mz"];
+
+// "Ux, Uy, Uz = 0" for a support that holds its directions at one value,
+// "Ux = 0.5, Uy = 0.1" for one that holds each at its own.
+export function supportGroupMeta(group: NamedBcGroup): string {
+  const shared = sharedValue(group);
+  return shared !== null
+    ? `${group.dofs.map((dof) => DOF_LABELS[dof]).join(", ")} = ${shared}`
+    : group.dofs
+        .map((dof, i) => `${DOF_LABELS[dof]} = ${group.values[i]}`)
+        .join(", ");
+}
 
 // One-line summary of a load group for the group list: pressure magnitude, or
 // the non-zero force/moment components (e.g. "Fx = 100, Fz = -50 N").

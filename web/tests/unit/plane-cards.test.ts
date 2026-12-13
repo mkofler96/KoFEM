@@ -101,7 +101,7 @@ const support = (dofs: number[]): NamedBcGroup => ({
   id: 1,
   name: "Fixed",
   dofs,
-  value: 0,
+  values: dofs.map(() => 0),
   faces: [onFace(1, 4)],
 });
 

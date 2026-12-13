@@ -50,7 +50,11 @@ export async function bootstrapPlateOnBlocks(page: Page): Promise<void> {
           __kofemStore: {
             setState(s: object): void;
             getState(): {
-              createBcGroup(faces: Face[], dofs: number[], value: number): void;
+              createBcGroup(
+                faces: Face[],
+                dofs: number[],
+                values: number[],
+              ): void;
               createLoadGroup(faces: Face[], dof: number, total: number): void;
             };
           };
@@ -103,7 +107,7 @@ export async function bootstrapPlateOnBlocks(page: Page): Promise<void> {
         mode: "geometry",
       });
       const state = store.getState();
-      state.createBcGroup([base], [0, 1, 2], 0);
+      state.createBcGroup([base], [0, 1, 2], [0, 0, 0]);
       state.createLoadGroup([top], 2, -100);
     },
     { model, base, top },

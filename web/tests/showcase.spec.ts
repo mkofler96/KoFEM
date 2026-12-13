@@ -151,7 +151,11 @@ test.describe("Full workflow showcase", () => {
       const loadedIds = nodes.filter((n) => n[ax] > max - tol).map((n) => n.id);
       store
         .getState()
-        .createBcGroup([{ label: "Face 1", nodeIds: fixedIds }], [0, 1, 2], 0);
+        .createBcGroup(
+          [{ label: "Face 1", nodeIds: fixedIds }],
+          [0, 1, 2],
+          [0, 0, 0],
+        );
       store
         .getState()
         .createLoadGroup([{ label: "Face 1", nodeIds: loadedIds }], 1, -2000);

@@ -582,7 +582,7 @@ export async function buildFromRecipe(
       id: i + 1,
       name: s.name,
       dofs: [...s.dofs],
-      value: s.value,
+      values: s.dofs.map(() => s.value),
       faces: entries(supportFaces[i], `${where}.supports[${i}]`),
     };
   });

@@ -70,7 +70,7 @@ async function solvePushedColumn(page: Page): Promise<void> {
             createBcGroup(
               faces: FaceArg[],
               dofs: number[],
-              value: number,
+              values: number[],
             ): void;
             createCouplingGroup(
               faces: FaceArg[],
@@ -124,7 +124,7 @@ async function solvePushedColumn(page: Page): Promise<void> {
     state.createBcGroup(
       [{ label: "Face 1", nodeIds: model.clamped }],
       [0, 1, 2],
-      0,
+      [0, 0, 0],
     );
     state.createCouplingGroup(
       [{ label: "Face 2", nodeIds: model.pushed }],

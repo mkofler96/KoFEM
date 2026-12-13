@@ -857,7 +857,7 @@ export function evaluateHandCheck(
     check.assumes.supports,
     (g, support) =>
       sameMembers(g.dofs, support.dofs) &&
-      sameValue(g.value, support.value) &&
+      g.values.every((value) => sameValue(value, support.value)) &&
       onFaces(g.faces, support.cadFaceIds),
   );
   const materialUnchanged = sameMaterials(check.assumes, model);
