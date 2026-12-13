@@ -162,7 +162,10 @@ export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
   updateMaterial: (id, patch) =>
     set((s) => {
       const material = s.materials.find((m) => m.id === id);
-      if (!material) return;
+      if (!material)
+        throw new Error(
+          `Cannot update material: material ${id} does not exist`,
+        );
       const before = { ...material };
       Object.assign(material, patch);
       if (!s.properties.some((p) => p.materialId === id)) return;

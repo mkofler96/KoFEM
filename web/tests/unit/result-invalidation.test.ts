@@ -272,6 +272,13 @@ describe("a material edit", () => {
     expect(standing()).toEqual(BOTH);
   });
 
+  test("of a material that does not exist is refused", () => {
+    expect(() => model().updateMaterial(9, { young: 70000 })).toThrow(
+      "material 9 does not exist",
+    );
+    expect(standing()).toEqual(BOTH);
+  });
+
   test("of a material no body is made of keeps both results", () => {
     model().updateMaterial(3, { young: 70000 });
     expect(standing()).toEqual(BOTH);
