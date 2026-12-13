@@ -118,6 +118,21 @@ export function restoreWaiting(
   };
 }
 
+// The first node id free for a new reference point: past every node of the
+// mesh and past the points of the couplings that wait, which keep their ids
+// while they are no nodes of the mesh. Giving one of those ids to another
+// point would make the loads on the two points one point's when the body
+// comes back.
+export function nextReferenceNodeId(
+  nodeIds: Iterable<number>,
+  waitingCouplings: readonly { refNodeId: number }[],
+): number {
+  let highest = -1;
+  for (const id of nodeIds) highest = Math.max(highest, id);
+  for (const c of waitingCouplings) highest = Math.max(highest, c.refNodeId);
+  return highest + 1;
+}
+
 // The group ids whose selections wait, for the model tree to mark them.
 export function waitingGroupIds(waiting: WaitingGroups): {
   bc: Set<number>;

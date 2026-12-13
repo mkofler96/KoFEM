@@ -35,7 +35,12 @@ import type { ContactGroup } from "../store/contactSlice";
 import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
 import { surfaceTriangleOwners } from "./interfaceSplit";
-import type { ModelGroups, WaitingEntry, WaitingGroups } from "./waitingGroups";
+import {
+  nextReferenceNodeId,
+  type ModelGroups,
+  type WaitingEntry,
+  type WaitingGroups,
+} from "./waitingGroups";
 
 export interface CarriedGroups {
   bcGroups: NamedBcGroup[];
@@ -316,8 +321,7 @@ export function carryGroupsToMesh(
   };
 
   // Couplings first: a support or load on a reference point follows the point.
-  let nextNodeId =
-    [...nodeIds].reduce((highest, id) => Math.max(highest, id), -1) + 1;
+  let nextNodeId = nextReferenceNodeId(nodeIds, waitingCouplings);
   const couplingGroups: CouplingGroup[] = [];
   const referenceNodes: Node[] = [];
   for (const coupling of groups.couplingGroups) {
