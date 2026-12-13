@@ -3,7 +3,8 @@
 
 // Material slice: material definitions and their CRUD actions.
 
-import type { SliceCreator } from "./modelStore";
+import type { ModelState, SliceCreator } from "./modelStore";
+import { invalidateResults, invalidateStaticResult } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
 import { namesMessages } from "../i18n/messages/names";
 import type { MaterialLaw } from "../lib/materialLaw";
@@ -123,6 +124,23 @@ export function canDeleteMaterial(
   );
 }
 
+// Whether the static solve and the optimization would read the difference
+// between two states of one material in use: E and ν, and α through a
+// temperature change. Not its name, colour or density, which no solve reads,
+// and not its yield strength, which the safety factor reads as it is now
+// (lib/safetyFactor).
+function changesTheAnalysis(
+  s: Pick<ModelState, "temperature">,
+  before: Material,
+  after: Material,
+): boolean {
+  return (
+    before.young !== after.young ||
+    before.poisson !== after.poisson ||
+    (s.temperature !== null && before.expansion !== after.expansion)
+  );
+}
+
 export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
   materials: [defaultMaterial()],
   nextMatId: 2,
@@ -143,8 +161,16 @@ export const createMaterialSlice: SliceCreator<MaterialSlice> = (set) => ({
 
   updateMaterial: (id, patch) =>
     set((s) => {
-      const idx = s.materials.findIndex((m) => m.id === id);
-      if (idx >= 0) Object.assign(s.materials[idx], patch);
+      const material = s.materials.find((m) => m.id === id);
+      if (!material) return;
+      const before = { ...material };
+      Object.assign(material, patch);
+      if (!s.properties.some((p) => p.materialId === id)) return;
+      if (changesTheAnalysis(s, before, material)) invalidateResults(s);
+      // Only a large-deformation solve reads the law, and the optimization
+      // refuses large deformation.
+      else if (s.largeDeformation && before.law !== material.law)
+        invalidateStaticResult(s);
     }),
 
   deleteMaterial: (id) =>
