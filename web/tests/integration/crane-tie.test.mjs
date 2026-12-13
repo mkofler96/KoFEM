@@ -36,7 +36,6 @@ import { loadRustSolvers } from "../support/rust-solvers.mjs";
 import {
   meshStep,
   extractThinWallShells,
-  shellThinWallRule,
   shellWallTets,
   buildCoupledModel,
   dropCouplingsOnFixedNodes,
@@ -120,9 +119,7 @@ describe("the coupled crane assembly", () => {
     const Module = await loadEngine();
     solvers = await loadRustSolvers();
     mesh = meshStep(Module, STEP, { maxElementSize: 6 });
-    shells = extractThinWallShells(mesh, {
-      maxWall: shellThinWallRule().max_wall,
-    });
+    shells = extractThinWallShells(mesh);
     const wallTets = shellWallTets(mesh, shells);
     const { byBody, byFace } = surfaceVertices(mesh);
     pinVerts = byBody.get(TIE_PIN_BODY);
