@@ -410,9 +410,13 @@ export function remeshNotice(carried: CarriedGroups): string | null {
 
 function carriedText(carried: CarriedGroups): string | null {
   if (carried.kept === 0 && carried.dropped.length === 0) return null;
+  // A support or load whose selections all wait for a suppressed body is
+  // named as waiting, not as kept.
+  const applied = (groups: { faces: unknown[] }[]) =>
+    groups.filter((group) => group.faces.length > 0).length;
   const groups =
-    carried.bcGroups.length +
-    carried.loadGroups.length +
+    applied(carried.bcGroups) +
+    applied(carried.loadGroups) +
     carried.tieGroups.length +
     carried.contactGroups.length;
   const couplings = carried.couplingGroups.length;

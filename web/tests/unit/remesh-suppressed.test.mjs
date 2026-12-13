@@ -127,6 +127,13 @@ describe("meshing with a body suppressed (KOF-628)", () => {
     expect(remeshNotice(suppressed)).not.toMatch(/pick again/i);
   });
 
+  test("the notice counts as kept only what still applies", () => {
+    // Clamp and Push; Fin load and Point load wait.
+    expect(remeshNotice(suppressed)).toMatch(
+      /^Kept 2 support\/load\/tie groups/,
+    );
+  });
+
   test("the notice says what waits for the body", () => {
     expect(remeshNotice(suppressed)).toMatch(
       /Waiting for suppressed bodies: Push, Fin load, Point load, Tie1, Coupling1/,
