@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useState, type ReactNode } from "react";
-import type { Study } from "../../store/modelStore";
+import { useModelStore, type Study } from "../../store/modelStore";
 import { useSolver } from "../../hooks/useSolver";
-import { useEngineGate } from "../../store/engineStore";
+import { useRunGate } from "../../hooks/useRunGate";
 import { ProgressCard } from "./ProgressCard";
 import { PreflightChecks } from "./PreflightChecks";
 import {
@@ -39,7 +39,6 @@ export function SolvePanel({
     solve,
     error,
     setError,
-    isRunning,
     allOk,
     checks,
     elementOrder,
@@ -56,7 +55,11 @@ export function SolvePanel({
   const [incrementsDraft, setIncrementsDraft] = useState<string | null>(null);
   const incrementsText = incrementsDraft ?? String(loadIncrements);
   const incrementsValid = isLoadIncrementCount(Number(incrementsText));
-  const engine = useEngineGate();
+  const gate = useRunGate("solve");
+  // A study solves each level with the settings as they are then.
+  const settingsLocked = useModelStore(
+    (s) => s.activeRun?.kind === "solve" || s.activeRun?.kind === "study",
+  );
   const text = useT(solveMessages);
   const studyText = useT(studiesMessages);
   const methodLabel = ({ method, unavailable, recommended }: SolverOption) => {
@@ -94,7 +97,7 @@ export function SolvePanel({
               className={styles.formSelect}
               data-testid="solver-method"
               value={solverChoice.selected.method}
-              disabled={isRunning}
+              disabled={settingsLocked}
               onChange={(e) => {
                 if (isPreconditioner(e.target.value))
                   setSolverMethod(e.target.value);
@@ -120,7 +123,7 @@ export function SolvePanel({
             type="checkbox"
             data-testid="large-deformation"
             checked={largeDeformation}
-            disabled={isRunning}
+            disabled={settingsLocked}
             onChange={(e) => setLargeDeformation(e.target.checked)}
           />
         </label>
@@ -136,7 +139,7 @@ export function SolvePanel({
                 max={MAX_LOAD_INCREMENTS}
                 step={1}
                 value={incrementsText}
-                disabled={isRunning}
+                disabled={settingsLocked}
                 aria-invalid={!incrementsValid}
                 onChange={(e) => {
                   const typed = e.target.value;
@@ -173,13 +176,11 @@ export function SolvePanel({
 
         <button
           className={styles.solveBtn}
-          disabled={
-            !allOk || solverNote !== null || isRunning || engine.blocked
-          }
-          title={engine.reason}
+          disabled={!allOk || solverNote !== null || gate.blocked}
+          title={gate.reason}
           onClick={solve}
         >
-          {isRunning ? text.solving : text.runStaticSolve}
+          {gate.running ? text.solving : text.runStaticSolve}
         </button>
 
         <ProgressCard channel="solve" logs={logs} />

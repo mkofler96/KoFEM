@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { selectRunning } from "../../store/runSlice";
 import type { DensityResult, TopOptView } from "../../store/modelStore";
 import { useTopOpt } from "../../hooks/useTopOpt";
 import { resultUnit } from "../../lib/resultField";
@@ -31,7 +32,7 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
   // again" request.
   const { cancel, error, setError } = useTopOpt();
   const densityResult = useModelStore((s) => s.densityResult);
-  const isOptimizing = useModelStore((s) => s.isOptimizing);
+  const isOptimizing = useModelStore(selectRunning("optimize"));
   const liveDensity = useModelStore((s) => s.liveDensity);
   const maxIterations = useModelStore((s) => s.topOpt.maxIterations);
   const view = useModelStore((s) => s.topOptView);

@@ -183,17 +183,31 @@ export function solidsWithOwnSize(properties: Property[]): Property[] {
 // number — meshing must not guess what was meant.
 export function regionMaxSizes(properties: Property[]): Map<number, number> {
   const sizes = new Map<number, number>();
-  for (const p of properties.filter(isCadBody)) {
-    const raw = p.maxElementSize?.trim();
-    if (raw === undefined || raw === "") continue;
-    const size = parseFloat(raw);
-    if (!Number.isFinite(size) || size <= 0)
+  for (const { id, raw, size } of typedRegionSizes(properties)) {
+    if (size === null)
       throw new Error(
-        tr(meshMessages).regionSizeInvalid(solidName(properties, p.id), raw),
+        tr(meshMessages).regionSizeInvalid(solidName(properties, id), raw),
       );
-    sizes.set(p.id, size);
+    sizes.set(id, size);
   }
   return sizes;
+}
+
+/** The regions with a size of their own as typed; `size` is null for text that is not one. */
+export function typedRegionSizes(
+  properties: Property[],
+): { id: number; raw: string; size: number | null }[] {
+  return properties.filter(isCadBody).flatMap((p) => {
+    const raw = p.maxElementSize?.trim();
+    if (raw === undefined || raw === "") return [];
+    return [{ id: p.id, raw, size: parseElementSize(raw) }];
+  });
+}
+
+/** A max element size as typed, or null for text that is not one. */
+export function parseElementSize(text: string): number | null {
+  const size = parseFloat(text);
+  return Number.isFinite(size) && size > 0 ? size : null;
 }
 
 // The elements topology optimization must keep solid or empty, as indices in

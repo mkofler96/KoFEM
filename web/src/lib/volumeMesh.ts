@@ -17,12 +17,14 @@ import {
   type Node,
   type Property,
 } from "../store/geometrySlice";
+import { restartWorker, sendToWorker } from "../workers/sharedWorker";
+import { WorkerResetError } from "./workerError";
 import {
-  resetWorker,
-  sendToWorker,
-  WorkerResetError,
-} from "../workers/sharedWorker";
-import { regionMaxSizes, solidMaxSizes, solidName } from "./regions";
+  parseElementSize,
+  regionMaxSizes,
+  solidMaxSizes,
+  solidName,
+} from "./regions";
 import { parseFaceSizes } from "./faceSizes";
 import { tr } from "../i18n/useLocale";
 import { meshMessages } from "../i18n/messages/mesh";
@@ -44,9 +46,9 @@ export function parseMeshSizes(
   properties: Property[],
   faceSizes: FaceSize[],
 ): MeshSizes {
-  const max = parseFloat(maxElementSize);
+  const max = parseElementSize(maxElementSize);
   const min = parseFloat(minElementSize);
-  if (!Number.isFinite(max) || max <= 0)
+  if (max === null)
     throw new Error(tr(meshMessages).maxSizeInvalid(maxElementSize));
   if (!Number.isFinite(min) || min < 0)
     throw new Error(tr(meshMessages).minSizeInvalid(minElementSize));
@@ -106,13 +108,13 @@ export type VolumeMeshReply =
 const isBeamBody = (p: Property): boolean =>
   isCadBody(p) && p.discretization === "beam" && !p.suppressed;
 
-// Mesh the geometry at `sizes`. Resets the worker after Netgen ran, on a mesh,
+// Mesh the geometry at `sizes`. Restarts the worker after Netgen ran, on a mesh,
 // an overlap refusal or a failure: Netgen's Ng_Init() installs global C++
 // state in the engine module, and later engine calls get a clean instance. A
 // failed mesh must not be retried in the same module either: one that ran out
 // of memory leaks the Netgen mesh and OCC geometry, and every retry there
 // fails, ending in Aborted() (KOF-418). A mesh ended by resetWorker() itself
-// (New model) already has a fresh worker, which must survive.
+// (Cancel, New analysis) already has a fresh worker, which must survive.
 export async function runVolumeMesh(
   input: VolumeMeshInput,
 ): Promise<VolumeMeshReply> {
@@ -170,10 +172,10 @@ export async function runVolumeMesh(
     beamBodies,
   });
   const reply = await request.catch((err: unknown) => {
-    if (!(err instanceof WorkerResetError)) resetWorker();
+    if (!(err instanceof WorkerResetError)) restartWorker();
     throw err;
   });
-  resetWorker();
+  restartWorker();
   if ("overlaps" in reply)
     return { kind: "overlaps", overlaps: reply.overlaps };
   return {
@@ -205,10 +207,10 @@ async function meshBeamBodiesFirst(
     })),
   });
   const reply = await request.catch((err: unknown) => {
-    if (!(err instanceof WorkerResetError)) resetWorker();
+    if (!(err instanceof WorkerResetError)) restartWorker();
     throw err;
   });
-  resetWorker();
+  restartWorker();
   // A region without a size of its own meshes at the global size.
   return reply.beams.map(([body, beam]) => {
     const own = sizes.regions[body];
@@ -248,10 +250,10 @@ export async function runPlaneMesh(
     })),
   });
   const reply = await request.catch((err: unknown) => {
-    if (!(err instanceof WorkerResetError)) resetWorker();
+    if (!(err instanceof WorkerResetError)) restartWorker();
     throw err;
   });
-  resetWorker();
+  restartWorker();
   return reply.mesh;
 }
 

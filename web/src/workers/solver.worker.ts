@@ -171,8 +171,8 @@ function onCgLimit(progress: CgLimitProgress): Promise<number> {
 }
 
 // True once tessellate_step has loaded the OCCT STEP shape into THIS worker's
-// WASM module. The worker is torn down after every mesh (resetWorker in
-// LeftPanel) to start from a clean module after Netgen, so a re-mesh
+// WASM module. The worker is torn down after every mesh (restartWorker in
+// lib/volumeMesh) to start from a clean module after Netgen, so a re-mesh
 // starts in a fresh module where this is false and the geometry must be
 // reloaded from the original STEP bytes before meshing.
 let geometryLoaded = false;
@@ -371,7 +371,7 @@ function loadGeometryOnce(bytes: Uint8Array, format: string): void {
 
 // ── volume_mesh ───────────────────────────────────────────────────────────────
 
-// Ship this worker's Istanbul counters to the page. useMesh calls resetWorker()
+// Ship this worker's Istanbul counters to the page. lib/volumeMesh calls restartWorker()
 // (terminate) as soon as the volume_mesh response resolves, so counters left in
 // the worker are destroyed before the coverage fixture can harvest them — the
 // entire mesh-time auto-shell idealisation reported as unexecuted. Messages are

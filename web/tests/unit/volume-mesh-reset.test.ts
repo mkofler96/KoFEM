@@ -94,4 +94,31 @@ describe("runVolumeMesh worker lifecycle", () => {
     await task.catch(() => undefined);
     expect(fresh.terminated).toBe(false);
   });
+
+  // The worker answers one request after another. One asked for while Netgen
+  // runs (the check of a model's supports, a file being read) has nothing to
+  // do with the mesh, and used to be rejected by its reset (KOF-617).
+  test("a request waiting behind the mesh moves to the fresh worker", async () => {
+    const { runVolumeMesh } = await import("../../src/lib/volumeMesh.ts");
+    const { sendToWorker } = await import("../../src/workers/sharedWorker.ts");
+    const task = runVolumeMesh(input);
+    const meshing = liveWorker();
+    const waiting = sendToWorker<{ message: string }>("rigid_body_check", {
+      nodes: [],
+    });
+    meshing.reply({
+      id: meshRequest(meshing).id,
+      ok: false,
+      error: "Ng_OCC_GenerateSurfaceMesh failed (code 1)",
+      stage: "meshing",
+    });
+    await task.catch(() => undefined);
+
+    const fresh = liveWorker();
+    expect(fresh).not.toBe(meshing);
+    const moved = fresh.posted.filter((m) => m.type === "rigid_body_check");
+    expect(moved).toHaveLength(1);
+    fresh.reply({ id: moved[0].id, ok: true, message: "held" });
+    expect((await waiting).message).toBe("held");
+  });
 });

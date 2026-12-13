@@ -68,10 +68,9 @@ export function parseFaceSizes(
 ): Record<number, number> {
   const faces: Record<number, number> = {};
   for (const entry of entries) {
-    const typed = entry.size.trim();
-    const size = Number(typed);
-    if (typed === "" || !Number.isFinite(size) || size <= 0)
-      throw new Error(tr(meshMessages).faceSizeInvalid(typed));
+    const size = parseFaceSize(entry.size);
+    if (size === null)
+      throw new Error(tr(meshMessages).faceSizeInvalid(entry.size.trim()));
     if (min > size)
       throw new Error(
         tr(meshMessages).minExceedsFaceSize(
@@ -83,6 +82,13 @@ export function parseFaceSizes(
     for (const id of entry.faceIds) faces[id] = size;
   }
   return faces;
+}
+
+/** A face size as typed, or null for text that is not one. */
+export function parseFaceSize(typed: string): number | null {
+  const text = typed.trim();
+  const size = Number(text);
+  return text === "" || !Number.isFinite(size) || size <= 0 ? null : size;
 }
 
 // Text that is not a number never matches: meshing rejects it with its own

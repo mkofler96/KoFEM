@@ -3,6 +3,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { selectRunning } from "../../store/runSlice";
 import type {
   ResultPlot,
   ResultType,
@@ -715,7 +716,7 @@ function Empty({ message, footer }: { message: string; footer: ReactNode }) {
 function PlotDetail({ plot }: { plot: ResultPlot }) {
   const result = useModelStore((s) => s.result);
   const densityResult = useModelStore((s) => s.densityResult);
-  const isOptimizing = useModelStore((s) => s.isOptimizing);
+  const isOptimizing = useModelStore(selectRunning("optimize"));
   const topOptRunRequested = useModelStore((s) => s.topOptRunRequested);
   const topOptError = useModelStore((s) => s.topOptError);
   const setPlotField = useModelStore((s) => s.setPlotField);

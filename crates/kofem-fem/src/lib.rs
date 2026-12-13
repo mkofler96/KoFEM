@@ -48,6 +48,7 @@ pub mod interface_split;
 mod loose_body;
 pub mod material;
 pub mod mesh;
+pub mod mesh_estimate;
 pub mod mesh_outline;
 pub mod mesh_statistics;
 pub mod mortar;

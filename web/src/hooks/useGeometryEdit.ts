@@ -9,6 +9,7 @@ import { isCadBody } from "../store/geometrySlice";
 import { booleanBodySources } from "../lib/booleanBodies";
 import type { RepairHingesOptions } from "../wasm/pkg/kofem_wasm";
 import type { CadFaceProperties } from "../lib/cadFaceProperties";
+import { runningText } from "./useRunGate";
 import { tr } from "../i18n/useLocale";
 import { geometryMessages } from "../i18n/messages/geometry";
 
@@ -50,7 +51,6 @@ export function useGeometryEdit() {
   const properties = useModelStore((s) => s.properties);
   const applyGeometryEdit = useModelStore((s) => s.applyGeometryEdit);
   const undoGeometryEdit = useModelStore((s) => s.undoGeometryEdit);
-  const setRunning = useModelStore((s) => s.setRunning);
   const splitError = useModelStore((s) => s.splitError);
   const setSplitError = useModelStore((s) => s.setSplitError);
   const [isSplitting, setIsSplitting] = useState(false);
@@ -189,15 +189,21 @@ export function useGeometryEdit() {
     bodySources?: (reply: Reply) => number[],
     piecesAs?: "regions" | "bodies",
   ): Promise<boolean> {
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const runId = beginRun("geometry");
+    if (runId === null) {
+      setSplitError(runningText());
+      return false;
+    }
     setSplitError(null);
     setIsSplitting(true);
-    setRunning(true);
     try {
       const reply = await sendToWorker<Reply>(type, {
         bytes: stepBytes,
         format: geometryFormat,
         ...edit,
       });
+      if (!runIsActive(runId)) return false;
       applyGeometryEdit(
         reply.bytes,
         reply.cadFaces,
@@ -213,6 +219,8 @@ export function useGeometryEdit() {
       );
       return true;
     } catch (err) {
+      // New analysis replaced the model and the worker with it.
+      if (!runIsActive(runId)) return false;
       // The worker may already hold the edited shape the store did not take;
       // replace it so the next mesh reloads the file the store has.
       resetWorker();
@@ -223,7 +231,7 @@ export function useGeometryEdit() {
       return false;
     } finally {
       setIsSplitting(false);
-      setRunning(false);
+      endRun(runId);
     }
   }
 

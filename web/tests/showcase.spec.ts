@@ -171,7 +171,7 @@ test.describe("Full workflow showcase", () => {
               constraints: unknown[];
               loads: unknown[];
               surfaceLoads: unknown[];
-              isRunning: boolean;
+              activeRun: { kind: string } | null;
             };
           };
         }
@@ -182,7 +182,7 @@ test.describe("Full workflow showcase", () => {
         // Force/pressure loads reach the solver as surface tractions; moments as
         // nodal forces. Count both so the gate holds for either kind.
         loads: state.loads.length + state.surfaceLoads.length,
-        isRunning: state.isRunning,
+        isRunning: state.activeRun !== null,
       };
     });
     console.log(
@@ -228,7 +228,7 @@ test.describe("Full workflow showcase", () => {
               constraints: unknown[];
               loads: unknown[];
               surfaceLoads: unknown[];
-              isRunning: boolean;
+              activeRun: { kind: string } | null;
             };
           };
         }
@@ -238,7 +238,7 @@ test.describe("Full workflow showcase", () => {
         nodes: state.nodes.length,
         constraints: state.constraints.length,
         loads: state.loads.length + state.surfaceLoads.length,
-        isRunning: state.isRunning,
+        isRunning: state.activeRun !== null,
       };
     });
     console.log(

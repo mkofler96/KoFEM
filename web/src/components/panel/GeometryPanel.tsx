@@ -16,6 +16,7 @@ import { PlaneBasisSection } from "./PlaneBasisSection";
 import { itemSelection, type TreeTarget } from "../../store/viewSlice";
 import { useGeometry } from "../../hooks/useGeometry";
 import { useEngineGate } from "../../store/engineStore";
+import { useRunGate } from "../../hooks/useRunGate";
 import { SplitSection } from "./SplitSection";
 import { BooleanSection } from "./BooleanSection";
 import { EYE_ICON, EYE_OFF_ICON } from "./bodyIcons";
@@ -97,11 +98,11 @@ const IGES_CARD_ICON = (
 
 // STEP / IGES import cards with their hidden file inputs.
 function ImportSection() {
-  const { isImporting, isRunning, stepImportError, importCadFile } =
-    useGeometry();
+  const { isImporting, stepImportError, importCadFile } = useGeometry();
   // A file picked while the engine loads waits for it; a failed engine
   // blocks the import with the reason on hover.
   const engine = useEngineGate();
+  const gate = useRunGate("geometry");
   const text = useT(geometryMessages);
   const importLabel = engine.waiting ? text.waitingForEngine : text.importing;
 
@@ -139,8 +140,8 @@ function ImportSection() {
       <div className={styles.cardGrid}>
         <button
           className={styles.importCard}
-          disabled={isImporting || isRunning || engine.blocked}
-          title={engine.reason}
+          disabled={isImporting || gate.blocked}
+          title={gate.reason}
           onClick={() => stepRef.current?.click()}
         >
           {STEP_CARD_ICON}
@@ -152,8 +153,8 @@ function ImportSection() {
 
         <button
           className={styles.importCard}
-          disabled={isImporting || isRunning || engine.blocked}
-          title={engine.reason}
+          disabled={isImporting || gate.blocked}
+          title={gate.reason}
           onClick={() => igesRef.current?.click()}
         >
           {IGES_CARD_ICON}

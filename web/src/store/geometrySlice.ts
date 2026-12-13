@@ -384,14 +384,13 @@ export interface GeometrySlice {
   stepSurface: StepTessellation | null;
   // Raw bytes of the imported STEP file, retained so the geometry can be
   // reloaded into the mesher for a re-mesh. The worker is torn down after every
-  // mesh (resetWorker), discarding the OCCT shape it held, so re-meshing must
+  // mesh (restartWorker), discarding the OCCT shape it held, so re-meshing must
   // re-supply the original file. Not persisted in saved analyses (no STEP there).
   stepBytes: Uint8Array | null;
   // Format of the retained stepBytes — selects the OCCT reader on re-mesh.
   geometryFormat: GeometryFormat;
   // What each CAD face of stepBytes is (lib/cadFaceProperties), by face id − 1.
   cadFaces: CadFaceProperties[] | null;
-  isMeshing: boolean;
   volMesh: VolMesh | null;
   // Netgen surface element vertex indices (0-based, same node IDs as the volume
   // mesh) and their OCC face indices (1-based).  Both arrays have one entry per
@@ -501,7 +500,6 @@ export interface GeometrySlice {
   setGeometryFormat(format: GeometryFormat): void;
   setVolMesh(mesh: VolMesh | null): void;
   setSurfaceFaceIds(ids: number[] | null): void;
-  setMeshing(v: boolean): void;
   setMaxElementSize(size: string): void;
   setMinElementSize(size: string): void;
   // Pick faces for a refinement (KOF-517), starting from `faceIds` (the faces
@@ -680,7 +678,6 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   stepBytes: null,
   geometryFormat: "step",
   cadFaces: null,
-  isMeshing: false,
   volMesh: null,
   surfaceTriangles: null,
   surfaceFaceIds: null,
@@ -911,10 +908,6 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
   setSurfaceFaceIds: (ids) =>
     set((s) => {
       s.surfaceFaceIds = ids;
-    }),
-  setMeshing: (v) =>
-    set((s) => {
-      s.isMeshing = v;
     }),
   setMaxElementSize: (size) =>
     set((s) => {

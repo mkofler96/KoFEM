@@ -26,7 +26,7 @@ interface ContactResultState {
 
 type Store = {
   getState(): {
-    isRunning: boolean;
+    activeRun: { kind: string } | null;
     result: {
       contact?: ContactResultState | null;
       run?: { largeDeformation: { increments: number } | null };
@@ -202,7 +202,7 @@ test("a contact solves with large deformation and carries the uniaxial force", a
     const state = (
       window as unknown as { __kofemStore: Store }
     ).__kofemStore.getState();
-    return !state.isRunning && state.result !== null;
+    return state.activeRun === null && state.result !== null;
   }, null);
 
   const solved = await page.evaluate(() => {
@@ -261,7 +261,7 @@ test("the Solve panel states the share of a body's load stabilising springs carr
     const state = (
       window as unknown as { __kofemStore: Store }
     ).__kofemStore.getState();
-    return !state.isRunning && state.result !== null;
+    return state.activeRun === null && state.result !== null;
   }, null);
   // The solve opens its result; the row is in the study's Solve panel.
   await openTree(page, "static");

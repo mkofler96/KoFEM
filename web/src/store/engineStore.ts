@@ -34,7 +34,7 @@ export interface EngineStatus {
   total: number;
   failure: EngineFailure | null;
   /** The engine was ready at least once on this page. A later start is the
-   *  restart every mesh triggers (sharedWorker.resetWorker), read from cache. */
+   *  restart every mesh triggers (sharedWorker.restartWorker), read from cache. */
   wasReady: boolean;
 }
 

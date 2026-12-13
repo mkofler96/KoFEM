@@ -3,6 +3,7 @@
 
 import { useMemo, useState } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { selectRunning } from "../../store/runSlice";
 import { topOptChartVisible } from "../../store/topOptSlice";
 import { SMALL_SCREEN_QUERY } from "../../store/viewSlice";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -50,7 +51,7 @@ function format(value: number): string {
 export function TopOptChart() {
   const visible = useModelStore(topOptChartVisible);
   const densityResult = useModelStore((s) => s.densityResult);
-  const isOptimizing = useModelStore((s) => s.isOptimizing);
+  const isOptimizing = useModelStore(selectRunning("optimize"));
   const settings = useModelStore((s) => s.topOpt);
   const logs = useWorkerLogLines("optimize");
   const [chosen, setChosen] = useState<TopOptChartField>("compliance");

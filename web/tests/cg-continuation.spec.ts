@@ -180,7 +180,7 @@ test("CG pauses, resumes repeatedly without changing results, and stops explicit
   await expect(dialog).toBeVisible();
   await page.evaluate(() => (window as TestWindow).__kofem.resetWorker());
   expect(await outcome(page)).toEqual({
-    error: expect.stringContaining("Worker reset"),
+    error: expect.stringContaining("The engine was restarted"),
   });
   await expect(dialog).toBeHidden();
 });

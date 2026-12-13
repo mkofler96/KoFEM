@@ -57,7 +57,7 @@ beforeEach(() => {
     model().createMaterial({ name, ...STRUCTURAL_STEEL, law: "linearElastic" });
   const sideA = [face("A", 1, 2), face("B", 3)];
   const sideB = [face("C", 4), face("D", 5)];
-  model().createBcGroup(sideA, [0, 1, 2], 0);
+  model().createBcGroup(sideA, [0, 1, 2], [0, 0, 0]);
   model().createLoadGroup(sideB, 2, 100, "force", [0, 0, 100]);
   model().createTieGroup(sideA, sideB, "surface", 0.5, "mpc");
   model().createContactGroup(sideA, sideB);
@@ -94,9 +94,9 @@ const SLICES: {
     name: "supports and loads",
     create: createBoundarySlice,
     changes: {
-      createBcGroup: () => model().createBcGroup([face("E", 5)], [0], 0),
+      createBcGroup: () => model().createBcGroup([face("E", 5)], [0], [0]),
       addFaceToBcGroup: () => model().addFaceToBcGroup(1, face("E", 5)),
-      updateBcGroup: () => model().updateBcGroup(1, [0], 0.1),
+      updateBcGroup: () => model().updateBcGroup(1, [0], [0.1]),
       removeFaceFromBcGroup: () =>
         model().removeFaceFromBcGroup(1, firstFace(model().bcGroups[0].faces)),
       deleteBcGroup: () => model().deleteBcGroup(1),
