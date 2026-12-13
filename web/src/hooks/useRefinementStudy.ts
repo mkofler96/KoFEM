@@ -419,8 +419,8 @@ export function useRefinementStudy() {
             rotations?: Float64Array;
           }>("solve", solvePayload(model));
         assertActive();
-        get().setResult({ displacements, vonMises, stress, rotations });
         assertUnchanged();
+        get().setResult({ displacements, vonMises, stress, rotations });
         const level = levelMetrics(get(), sizes);
         checkLevelDisplacement(level.maxDisplacement, sizes.max);
         const levels = [...current.levels, level];

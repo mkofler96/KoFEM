@@ -448,3 +448,56 @@ test("a change of the model closes an opened refinement level", () => {
   model().updateLoadGroup(1, "force", 500, [0, 0, 500]);
   expect(model().refinementLevelShown).toBeNull();
 });
+
+// A solve or an optimization works on the model it was started with: what
+// would clear its finished result makes the run outdated, and the worker is
+// taken off it (workers/cancelRun).
+describe("a run whose model changes under it", () => {
+  type Run = NonNullable<ModelState["activeRun"]>["kind"];
+
+  const outdated = (kind: Run, edit: () => void): boolean => {
+    if (model().beginRun(kind) === null)
+      throw new Error(`the ${kind} run did not start`);
+    edit();
+    return model().activeRun?.outdated === true;
+  };
+  const changeLoad = () =>
+    model().updateLoadGroup(1, "force", 500, [0, 0, 500]);
+
+  test("a changed load outdates a solve and an optimization", () => {
+    expect(outdated("solve", changeLoad)).toBe(true);
+    model().endRun(model().activeRun!.id);
+    expect(outdated("optimize", changeLoad)).toBe(true);
+  });
+
+  test("a new name outdates nothing", () => {
+    expect(outdated("solve", () => model().renameLoadGroup(1, "Crate"))).toBe(
+      false,
+    );
+  });
+
+  test("a solve setting outdates only a solve", () => {
+    expect(outdated("solve", () => model().setElementOrder(2))).toBe(true);
+    model().endRun(model().activeRun!.id);
+    expect(outdated("optimize", () => model().setElementOrder(1))).toBe(false);
+  });
+
+  test("an optimization setting outdates only an optimization", () => {
+    const change = () => model().setTopOptSetting("volumeFraction", "0.3");
+    expect(outdated("solve", change)).toBe(false);
+    model().endRun(model().activeRun!.id);
+    expect(outdated("optimize", change)).toBe(true);
+    model().endRun(model().activeRun!.id);
+    expect(
+      outdated("optimize", () => model().setRegionOptimizationRole(1, "solid")),
+    ).toBe(true);
+  });
+
+  // A mesh puts the groups on its new nodes when it ends, and a refinement
+  // study meshes its own levels and checks its fingerprint itself.
+  test("a mesh and a refinement study go on", () => {
+    expect(outdated("mesh", changeLoad)).toBe(false);
+    model().endRun(model().activeRun!.id);
+    expect(outdated("study", changeLoad)).toBe(false);
+  });
+});

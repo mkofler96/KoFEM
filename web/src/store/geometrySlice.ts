@@ -6,7 +6,7 @@
 
 import { current } from "immer";
 import type { ModelState, SliceCreator } from "./modelStore";
-import { invalidateResults } from "./invalidateResults";
+import { invalidateDesign, invalidateResults } from "./invalidateResults";
 import { addSelection, noHiddenBoundary } from "./viewSlice";
 import { carryGroupsToMesh, remeshNotice } from "../lib/remeshGroups";
 import { modelShellRim } from "../lib/shellRim";
@@ -782,7 +782,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
           `Cannot set the optimization role: region ${propertyId} does not exist`,
         );
       // The static solve does not read the role.
-      if (role !== roleOf(prop)) s.densityResult = null;
+      if (role !== roleOf(prop)) invalidateDesign(s);
       if (role === "design") delete prop.optimizationRole;
       else prop.optimizationRole = role;
     }),

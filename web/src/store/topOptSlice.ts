@@ -13,6 +13,7 @@ import type {
   TopOptSettings,
 } from "../lib/solve/contracts.js";
 import type { ModelState, SliceCreator } from "./modelStore";
+import { invalidateDesign } from "./invalidateResults";
 import { selectRunning } from "./runSlice";
 import {
   raisedIterationLimit,
@@ -184,22 +185,22 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
   setTopOptMethod: (method) =>
     set((s) => {
       s.topOpt.method = method;
-      s.densityResult = null;
+      invalidateDesign(s);
     }),
   setTopOptObjective: (objective) =>
     set((s) => {
       s.topOpt.objective = objective;
-      s.densityResult = null;
+      invalidateDesign(s);
     }),
   setTopOptSetting: (field, value) =>
     set((s) => {
       s.topOpt[field] = value;
-      s.densityResult = null;
+      invalidateDesign(s);
     }),
   setStressConstraint: (enabled) =>
     set((s) => {
       s.topOpt.stressConstraint = enabled;
-      s.densityResult = null;
+      invalidateDesign(s);
     }),
   // Switching method resets P to that method's default: a P-norm exponent and a
   // KS parameter live on different scales, so carrying one over is never right.
@@ -207,7 +208,7 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
     set((s) => {
       s.topOpt.stressAggregation = aggregation;
       s.topOpt.stressP = DEFAULT_STRESS_P[aggregation];
-      s.densityResult = null;
+      invalidateDesign(s);
     }),
   setDensityResult: (result) =>
     set((s) => {
