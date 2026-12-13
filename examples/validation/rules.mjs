@@ -32,7 +32,11 @@
 //              no closed form: its read-out is the final compliance the
 //              Results panel shows after the run, so its analysis file
 //              instead opens on the Optimize step with the recipe's
-//              settings, and its record publishes that value (fe).
+//              settings, and its record publishes that value (fe);
+//   mesh sizes its analysis file records the sizes it was meshed with
+//              (meshSizes: the recipe's max and min, and each face and region
+//              size), so the opened example's Mesh panel shows them and a
+//              re-mesh without changes gives the same mesh (KOF-621).
 //
 //   bun examples/validation/rules.mjs
 //
@@ -195,6 +199,7 @@ function violations(id) {
         out.push(
           `${kind} "${group.name}", ${face.label}: CAD face ${face.cadFaceId} is not in the example's geometry`,
         );
+  if (recipe) out.push(...meshSizeViolations(id, recipe, setup));
   const hc = setup.handCheck;
   if (recipe?.optimize) out.push(...optimizationViolations(id, recipe, setup));
   else if (!hc) out.push(`${id}.vtu has no handCheck`);
@@ -217,6 +222,42 @@ function violations(id) {
     if (missing.length)
       out.push(
         `${id}.vtu: handCheck is not in the probe shape (lacks ${missing.join(", ")})`,
+      );
+  }
+  return out;
+}
+
+// The sizes the analysis file records against the recipe's Mesh step: the
+// global max and min (min defaults to max / 10, as the pipeline meshes), and
+// one size per picked face and per sized region. The face and region ids are
+// resolved on the geometry by the build, so here only their sizes are
+// compared.
+function meshSizeViolations(id, recipe, setup) {
+  const sizes = setup.meshSizes;
+  if (sizes === undefined)
+    return [`${id}.vtu does not record the sizes it was meshed with`];
+  const { maxElementSize, minElementSize } = recipe.mesh;
+  const min = minElementSize ?? maxElementSize / 10;
+  const out = [];
+  if (sizes.max !== maxElementSize)
+    out.push(
+      `${id}.vtu records max size ${sizes.max} mm, the recipe meshes at ${maxElementSize} mm`,
+    );
+  if (sizes.min !== min)
+    out.push(
+      `${id}.vtu records min size ${sizes.min} mm, the recipe meshes at ${min} mm`,
+    );
+  const sorted = (values) => values.map(Number).sort((a, b) => a - b);
+  const sizeSet = (entries) => [...new Set(entries.map((e) => e.size))];
+  const expected = {
+    faces: sizeSet(recipe.mesh.localSizes ?? []),
+    regions: sizeSet(recipe.mesh.regionSizes ?? []),
+  };
+  for (const [key, want] of Object.entries(expected)) {
+    const got = [...new Set(Object.values(sizes[key]))];
+    if (JSON.stringify(sorted(got)) !== JSON.stringify(sorted(want)))
+      out.push(
+        `${id}.vtu records ${key} sizes [${sorted(got).join(", ")}] mm, the recipe sets [${sorted(want).join(", ")}] mm`,
       );
   }
   return out;

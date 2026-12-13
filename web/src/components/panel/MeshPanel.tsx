@@ -12,7 +12,7 @@ import type { BodyMeshStatistics } from "../../lib/meshStatistics";
 import { useRunGate } from "../../hooks/useRunGate";
 import { LargeMeshDialog } from "./LargeMeshDialog";
 import {
-  meshSizesChanged,
+  meshSizesNote,
   suppressionMismatch,
   type MeshSizes,
 } from "../../store/geometrySlice";
@@ -176,15 +176,15 @@ function MeshSettings({
     answerLargeMesh,
   } = mesh;
 
-  const sizesChanged =
-    hasMesh &&
-    meshSizesChanged(
-      meshSizes,
-      maxElementSize,
-      minElementSize,
-      properties,
-      faceSizes,
-    );
+  const sizesNote = meshSizesNote(
+    hasMesh,
+    meshSizes,
+    maxElementSize,
+    minElementSize,
+    properties,
+    faceSizes,
+  );
+  const sizesChanged = sizesNote === "changed";
   const bodies = suppressionMismatch(properties, meshSuppressedIds, hasMesh);
   const bodiesChanged =
     bodies.stillMeshed.length > 0 || bodies.missing.length > 0;
@@ -246,6 +246,11 @@ function MeshSettings({
       {sizesChanged && meshSizes && (
         <p className={styles.formNote} data-testid="mesh-sizes-changed">
           {text.sizesChanged(formatSizes(meshSizes, text))}
+        </p>
+      )}
+      {sizesNote === "unrecorded" && (
+        <p className={styles.formNote} data-testid="mesh-sizes-unrecorded">
+          {text.sizesUnrecorded}
         </p>
       )}
       {bodiesChanged && (

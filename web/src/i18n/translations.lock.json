@@ -4551,6 +4551,14 @@
     "es": "bd3404180eb8",
     "pt": "60a00f9bcfc4"
   },
+  "mesh.ts:meshMessages.sizesUnrecorded": {
+    "en": "cd728d25bdb0",
+    "de": "5a96c9f13f99",
+    "fr": "34b56a270042",
+    "it": "1b4711368f32",
+    "es": "0e170a229c7c",
+    "pt": "e7facd2f89f5"
+  },
   "mesh.ts:meshMessages.splitFaces": {
     "en": "b9997ba29c55",
     "de": "b4630576b79e",

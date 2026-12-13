@@ -251,6 +251,34 @@ export interface MeshSizes {
   faces: Record<number, number>;
 }
 
+// What the Mesh panel says about the sizes of the mesh on screen: nothing
+// while the settings are the ones it was made with (or there is no mesh),
+// "changed" when other sizes are typed, and "unrecorded" when they are not
+// known — an analysis file that does not record them (KOF-621) — so the
+// suggestion in the fields is not taken for the mesh's sizes.
+export type MeshSizesNote = "none" | "changed" | "unrecorded";
+
+export function meshSizesNote(
+  hasMesh: boolean,
+  meshSizes: MeshSizes | null,
+  maxElementSize: string,
+  minElementSize: string,
+  properties: Property[],
+  faceSizes: FaceSize[],
+): MeshSizesNote {
+  if (!hasMesh) return "none";
+  if (meshSizes === null) return "unrecorded";
+  return meshSizesChanged(
+    meshSizes,
+    maxElementSize,
+    minElementSize,
+    properties,
+    faceSizes,
+  )
+    ? "changed"
+    : "none";
+}
+
 // Whether the sizes typed in the mesh settings differ from the ones the current
 // mesh was made with — the mesh then no longer shows what the settings say, and
 // Regenerate applies them. False without a mesh or when its sizes are unknown
@@ -450,7 +478,7 @@ export interface GeometrySlice {
   minElementSize: string;
   // The sizes the current mesh was made with, to tell when the settings have
   // moved on (meshSizesChanged). Null without a mesh, and for a loaded
-  // analysis, whose file does not record them.
+  // analysis whose file does not record them.
   meshSizes: MeshSizes | null;
   // Element sizes on selected CAD faces (KOF-394). Saved with the analysis;
   // dropped with the geometry they number the faces of.

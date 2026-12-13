@@ -242,6 +242,31 @@ export function buildAnalysisSetup(build, title) {
       : build.handCheck
         ? { handCheck: build.handCheck }
         : {}),
+    // The sizes the mesh was made with, as the store records them for a mesh
+    // (lib/volumeMesh.ts parseMeshSizes), so the opened example's Mesh panel
+    // shows them and Regenerate without changes makes the same mesh
+    // (KOF-621).
+    meshSizes: meshSizesOf(build.meshSettings),
+  };
+}
+
+// The MeshSizes of a recipe build: the global max and min, each sized
+// region's max by solid id and each picked face's size by CAD face id.
+function meshSizesOf({
+  maxElementSize,
+  minElementSize,
+  localSizes,
+  regionSizes,
+}) {
+  return {
+    max: maxElementSize,
+    min: minElementSize,
+    regions: { ...regionSizes },
+    faces: Object.fromEntries(
+      localSizes.flatMap(({ faceIds, size }) =>
+        faceIds.map((face) => [face, size]),
+      ),
+    ),
   };
 }
 

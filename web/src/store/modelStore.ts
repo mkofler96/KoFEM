@@ -205,7 +205,9 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.nextMatId = a.nextMatId;
       s.stepSurface = a.stepSurface;
       // A file that records the sizes its mesh was made with opens with them in
-      // the settings; one that does not starts at the geometry's suggestion.
+      // the settings; one that does not starts at the geometry's suggestion,
+      // and the Mesh panel says the mesh's own sizes are unknown
+      // (meshSizesNote).
       s.meshSizes = a.meshSizes;
       if (a.meshSizes) {
         s.maxElementSize = String(a.meshSizes.max);

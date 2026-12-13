@@ -140,6 +140,14 @@ export const meshMessages = defineMessages({
     pt: (sizes: string) =>
       `Gere de novo para aplicar os novos tamanhos — a malha atual foi gerada com ${sizes}.`,
   },
+  sizesUnrecorded: {
+    en: "The file does not record the sizes of this mesh. The fields show a suggestion for the part.",
+    de: "Die Datei enthält die Größen dieses Netzes nicht. Die Felder zeigen einen Vorschlag für das Bauteil.",
+    fr: "Le fichier n'indique pas les tailles de ce maillage. Les champs proposent une valeur pour la pièce.",
+    it: "Il file non riporta le dimensioni di questa mesh. I campi mostrano un suggerimento per il pezzo.",
+    es: "El archivo no registra los tamaños de esta malla. Los campos muestran una sugerencia para la pieza.",
+    pt: "O arquivo não registra os tamanhos desta malha. Os campos mostram uma sugestão para a peça.",
+  },
   bodiesChanged: {
     en: "Regenerate to match the bodies — one was suppressed or restored after this mesh was made.",
     de: "Neu erzeugen, um den Körpern zu entsprechen – einer wurde nach dem Erstellen dieses Netzes unterdrückt oder wiederhergestellt.",

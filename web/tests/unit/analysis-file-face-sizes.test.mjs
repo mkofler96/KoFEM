@@ -45,8 +45,23 @@ function withMeta(change) {
 
 test("a file without face sizes loads with none and saves unchanged", () => {
   expect(analysis.faceSizes).toEqual([]);
-  expect(analysis.meshSizes).toBeNull();
+  // The example records the sizes it was meshed with (KOF-621).
+  expect(analysis.meshSizes).toEqual({
+    max: 25,
+    min: 2.5,
+    regions: {},
+    faces: {},
+  });
   expect(serializeAnalysis(analysis)).toBe(text);
+});
+
+test("a file without the mesh's sizes loads without them and saves without", () => {
+  const unrecorded = editMeta(text, (m) => {
+    delete m.meshSizes;
+  });
+  const loaded = parseAnalysisFile(unrecorded);
+  expect(loaded.meshSizes).toBeNull();
+  expect(parseAnalysisFile(serializeAnalysis(loaded)).meshSizes).toBeNull();
 });
 
 test("face sizes and the mesh's sizes round-trip", () => {
