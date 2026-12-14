@@ -183,6 +183,18 @@ describe("the estimate", () => {
   });
 });
 
+describe("the packed tessellation", () => {
+  // The estimate client keeps its answers per packed tessellation: a Mesh
+  // panel opened again packs the same object (KOF-630).
+  test("is packed once per geometry", () => {
+    const surface = box(0, [100, 100, 100], 1, 1);
+    expect(packTessellation(surface)).toBe(packTessellation(surface));
+    expect(packTessellation({ ...surface })).not.toBe(
+      packTessellation(surface),
+    );
+  });
+});
+
 describe("a tessellation saved without body ids", () => {
   test("has no estimate: which triangle is whose body is not known", () => {
     const { bodyIds: _, ...old } = box(0, [100, 100, 100], 1, 1);

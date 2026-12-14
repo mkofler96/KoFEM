@@ -70,21 +70,30 @@ export interface PackedTessellation {
   faces: Uint32Array;
 }
 
+// Each geometry's tessellation, packed once: the estimate client keeps its
+// answers per packed tessellation (workers/estimateClient.ts).
+const packed = new WeakMap<StepTessellation, PackedTessellation>();
+
 /**
  * The tessellation packed for the estimate, or null for one saved without
  * body ids (StepTessellation.bodyIds): which triangles bound which body is
- * then not known, so neither is any body's size.
+ * then not known, so neither is any body's size. The same surface gives the
+ * same object.
  */
 export function packTessellation(
   surface: StepTessellation,
 ): PackedTessellation | null {
   if (surface.bodyIds === undefined) return null;
-  return {
+  const known = packed.get(surface);
+  if (known !== undefined) return known;
+  const fresh = {
     points: Float64Array.from(surface.points.flat()),
     triangles: Uint32Array.from(surface.triangles.flat()),
     bodies: Uint32Array.from(surface.bodyIds),
     faces: Uint32Array.from(surface.faceIds ?? []),
   };
+  packed.set(surface, fresh);
+  return fresh;
 }
 
 // How estimateMeshElements takes a body's meshing.
