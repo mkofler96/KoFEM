@@ -28,6 +28,7 @@ import {
 } from "../../store/boundaryGroups";
 import {
   contactSummaryOf,
+  contactSummaryWhere,
   type ContactResult,
   type GeneralContactSetting,
 } from "../contact";
@@ -477,24 +478,12 @@ function generalOutcome(
 ): ReportGeneralContact | null {
   const general = solved.general;
   if (general === null) return null;
-  let touching = 0;
-  let total = 0;
-  let force = 0;
-  let peak = 0;
-  solved.contactIndex.forEach((contact, node) => {
-    if (contact < picked) return;
-    total++;
-    touching += solved.closed[node];
-    force += solved.pressure[node] * solved.area[node];
-    peak = Math.max(peak, solved.pressure[node]);
-  });
+  // The conditions general contact grew follow the picked contacts.
+  const found = contactSummaryWhere(solved, (contact) => contact >= picked);
   return {
     interfaces: general.interfaces,
     touchingInterfaces: general.touchingInterfaces,
-    force,
-    touching,
-    total,
-    peak,
+    ...found,
   };
 }
 

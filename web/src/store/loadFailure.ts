@@ -6,7 +6,7 @@
 // model: the model the user had open stays as it was.
 
 import { create } from "zustand";
-import { NotKofemFileError } from "../lib/loadAnalysisFile";
+import { NotKofemFileError } from "../lib/notKofemFile";
 import { tr } from "../i18n/useLocale";
 import { topbarMessages } from "../i18n/messages/topbar";
 
@@ -15,7 +15,7 @@ export interface LoadFailure {
   // file could not be opened.
   title: string;
   // The reader's own reason for a file that is not a KoFEM file, for a
-  // problem report; null when the title says it all.
+  // problem report; null when the title already gives the reason.
   detail: string | null;
 }
 

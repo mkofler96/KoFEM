@@ -15,30 +15,10 @@ import type { CadFaceProperties } from "./cadFaceProperties";
 // or a problem report holding one.
 export const ANALYSIS_FILE_ACCEPT = ".vtu,.zip";
 
-// A file that is neither a KoFEM analysis nor a problem report, or one too
-// broken to read (KOF-632). The user is told that in a word; the parser's
-// reason is kept as the detail.
-export class NotKofemFileError extends Error {
-  constructor(readonly detail: string) {
-    super(detail);
-    this.name = "NotKofemFileError";
-  }
-}
-
-async function parsed<T>(parse: () => T | Promise<T>): Promise<T> {
-  try {
-    return await parse();
-  } catch (err) {
-    throw new NotKofemFileError(
-      err instanceof Error ? err.message : String(err),
-    );
-  }
-}
-
 /**
  * Open a saved analysis (.vtu) or a problem report (.zip) in place of the
- * current model. Throws when the file cannot be read, a NotKofemFileError
- * when it is no KoFEM file; the model is then left as it was.
+ * current model. Throws when the file cannot be read (a NotKofemFileError
+ * when it is no KoFEM file at all); the model is then left as it was.
  */
 export async function loadAnalysisFile(file: File): Promise<void> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -46,7 +26,7 @@ export async function loadAnalysisFile(file: File): Promise<void> {
   if (looksLikeZip(bytes)) {
     // A problem report (lib/bugReport): its analysis, then the CAD file it
     // was built from, so the model can be re-meshed and solved again.
-    const report = await parsed(() => parseReport(bytes));
+    const report = await parseReport(bytes);
     // Loaded into the engine first, so a file it cannot read leaves the
     // current model as it was.
     const cad = report.cad && {
@@ -68,11 +48,7 @@ export async function loadAnalysisFile(file: File): Promise<void> {
       store.setStepBytes(cadBytes, cadFaces);
     }
   } else {
-    loadAnalysis(
-      await parsed(() =>
-        parseAnalysisFile(new TextDecoder("utf-8").decode(bytes)),
-      ),
-    );
+    loadAnalysis(parseAnalysisFile(new TextDecoder("utf-8").decode(bytes)));
     clearWorkerLogs();
   }
   markSaved(useModelStore.getState());

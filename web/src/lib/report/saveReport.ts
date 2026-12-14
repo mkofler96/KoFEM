@@ -25,12 +25,12 @@ import {
   fieldPeakLocation,
   fieldPercentiles,
   packElements,
+  peakOnBoundaryNote,
   toFamilyOrder,
   type PackedElements,
 } from "../resultStatistics";
 import { probeLabel, readProbes } from "../resultProbe";
 import { appliedDeformFactor, modelExtent } from "../deformScale";
-import { formatExponential } from "../../i18n/numbers";
 import { fieldLegend, reactionLegend } from "../legend";
 import { APP_VERSION } from "../version";
 import { track, workflowParams } from "../analytics";
@@ -48,10 +48,7 @@ import { safetyFactors, safetyModel } from "../safetyFactor";
 import { renderReport } from "./renderReport";
 import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
-import {
-  resultFieldMessages,
-  resultsMessages,
-} from "../../i18n/messages/results";
+import { resultFieldMessages } from "../../i18n/messages/results";
 import { downloadName } from "../downloadName";
 
 // The report's numbers from the fields the app draws. The von Mises stress
@@ -161,8 +158,8 @@ async function captureFigures(
 }
 
 // The note Results shows beside a von Mises peak on an idealised support or
-// load (ResultsPanel PeakLocationRow), worded as it shows it, with the P99
-// the report states.
+// load (ResultsPanel PeakLocationRow, which shows it on the von Mises plot
+// only), by the function the panel words it with.
 function peakNotes(vonMises: PlottedField, state: ModelState): string[] {
   const { nodes, elements } = state;
   const peak = fieldPeakLocation(
@@ -174,8 +171,6 @@ function peakNotes(vonMises: PlottedField, state: ModelState): string[] {
     state.couplingGroups,
   );
   if (peak.on.length === 0) return [];
-  const results = tr(resultsMessages);
-  const intl = intlTag();
   const [p99] = fieldPercentiles(
     vonMises,
     nodes,
@@ -183,18 +178,7 @@ function peakNotes(vonMises: PlottedField, state: ModelState): string[] {
     state.properties,
     [0.99],
   );
-  return [
-    results.peakOnBoundary(
-      new Intl.ListFormat(intl).format(
-        peak.on.map(({ kind, name }) =>
-          kind === "support"
-            ? results.peakSupport(name)
-            : results.peakLoad(name),
-        ),
-      ),
-      `${formatExponential(p99, 3, intl)} ${resultUnit("Von Mises stress")}`,
-    ),
-  ];
+  return [peakOnBoundaryNote(peak.on, p99, resultUnit("Von Mises stress"))];
 }
 
 // The placed probes with what each reads of the plotted field, as Results

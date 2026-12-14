@@ -10,6 +10,7 @@ import {
 import type { CadFaceProperties } from "./cadFaceProperties";
 import type { DensityResult } from "../store/topOptSlice";
 import { orderedDesignElements } from "./designElements";
+import { NotKofemFileError } from "./notKofemFile";
 import { isMaterialLaw, type MaterialLaw } from "./materialLaw";
 import type { PlaneMesh } from "../store/geometrySlice";
 import type { BeamBody } from "./beamBodies";
@@ -335,10 +336,10 @@ function encodeVtkBinary(text: string): { b64: string; byteLength: number } {
 function decodeVtkBinary(b64: string): string {
   const bytes = base64ToBytes(b64);
   if (bytes.length < 4)
-    throw new Error(tr(fileRefusalMessages).payloadTooShort);
+    throw new NotKofemFileError(tr(fileRefusalMessages).payloadTooShort);
   const len = new DataView(bytes.buffer).getUint32(0, true);
   if (4 + len > bytes.length)
-    throw new Error(
+    throw new NotKofemFileError(
       tr(fileRefusalMessages).payloadHeader(len, bytes.length - 4),
     );
   return new TextDecoder().decode(bytes.subarray(4, 4 + len));
@@ -1234,19 +1235,21 @@ function parseMetadata(xml: string): KofemFieldData {
   const match = xml.match(
     /<DataArray[^>]*Name="KoFEM"[^>]*>([\s\S]*?)<\/DataArray>/,
   );
-  if (!match) throw new Error(tr(fileRefusalMessages).noKofemEntry);
+  if (!match) throw new NotKofemFileError(tr(fileRefusalMessages).noKofemEntry);
   let raw: unknown;
   try {
     raw = JSON.parse(decodeVtkBinary(match[1].trim()));
   } catch (err) {
-    throw new Error(tr(fileRefusalMessages).notJson((err as Error).message));
+    throw new NotKofemFileError(
+      tr(fileRefusalMessages).notJson((err as Error).message),
+    );
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
-    throw new Error(tr(fileRefusalMessages).notObject);
+    throw new NotKofemFileError(tr(fileRefusalMessages).notObject);
   const meta = raw as Record<string, unknown>;
 
   if (meta.format !== ANALYSIS_FILE_FORMAT)
-    throw new Error(
+    throw new NotKofemFileError(
       tr(fileRefusalMessages).wrongFormat(
         ANALYSIS_FILE_FORMAT,
         String(meta.format),
@@ -1401,14 +1404,14 @@ function parseMetadata(xml: string): KofemFieldData {
 
 export function parseAnalysisFile(text: string): AnalysisState {
   if (!/<VTKFile[^>]*type="UnstructuredGrid"/.test(text))
-    throw new Error(tr(fileRefusalMessages).notVtu);
+    throw new NotKofemFileError(tr(fileRefusalMessages).notVtu);
 
   const meta = parseMetadata(text);
 
   const piece = text.match(
     /<Piece[^>]*NumberOfPoints="(\d+)"[^>]*NumberOfCells="(\d+)"/,
   );
-  if (!piece) throw new Error(tr(fileRefusalMessages).noPiece);
+  if (!piece) throw new NotKofemFileError(tr(fileRefusalMessages).noPiece);
   const nPoints = Number(piece[1]);
   const nCells = Number(piece[2]);
 

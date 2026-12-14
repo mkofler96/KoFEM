@@ -15,7 +15,8 @@ import {
 } from "../wasm/fem/kofem_wasm.js";
 import type { Element, Node, Property } from "../store/modelStore";
 import type { PickGeometry } from "./facePick";
-import { tr } from "../i18n/useLocale";
+import { intlTag, tr } from "../i18n/useLocale";
+import { formatExponential } from "../i18n/numbers";
 import { resultsMessages } from "../i18n/messages/results";
 
 /** The share of the model's volume each percentile row in Results stands for. */
@@ -227,6 +228,30 @@ export interface PeakLocation {
   // The idealised supports and loads on the node or beside it, within its
   // elements, supports first.
   on: { kind: "support" | "load"; name: string }[];
+}
+
+/**
+ * The note beside a peak on idealised supports or loads (KOF-495): where it
+ * is, and the volume-weighted P99 (in `unit`) to judge the part on instead.
+ * The Results panel and the report both word it here (KOF-632).
+ */
+export function peakOnBoundaryNote(
+  on: PeakLocation["on"],
+  p99: number | undefined,
+  unit: string,
+): string {
+  const text = tr(resultsMessages);
+  const intl = intlTag();
+  return text.peakOnBoundary(
+    new Intl.ListFormat(intl).format(
+      on.map(({ kind, name }) =>
+        kind === "support" ? text.peakSupport(name) : text.peakLoad(name),
+      ),
+    ),
+    p99 === undefined
+      ? undefined
+      : `${formatExponential(p99, 3, intl)} ${unit}`,
+  );
 }
 
 /**
