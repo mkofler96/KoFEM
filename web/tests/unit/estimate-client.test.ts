@@ -45,12 +45,12 @@ const sizes = { max: 5, min: 0.5, regions: {}, faces: {} };
 
 function setUp() {
   const workers: FakeWorker[] = [];
-  const estimate = createEstimator(() => {
+  const { estimate, known } = createEstimator(() => {
     const worker = new FakeWorker();
     workers.push(worker);
     return worker;
   });
-  return { workers, estimate };
+  return { workers, estimate, known };
 }
 
 describe("the estimate client", () => {
@@ -82,6 +82,22 @@ describe("the estimate client", () => {
     ]);
     expect(sent[0].key).toBe(sent[1].key);
     expect(sent[2].key).not.toBe(sent[0].key);
+  });
+
+  // The Mesh panel asks again each time it opens, and the answer can take
+  // a second on a detailed part (KOF-630).
+  test("answers the same question again without the worker", async () => {
+    const { workers, estimate, known } = setUp();
+    const surface = packed();
+    const first = estimate(surface, [], sizes);
+    const [worker] = workers;
+    expect(known(surface, [], sizes)).toBeUndefined();
+    worker.answer({ id: worker.received[0].id, ok: true, elements: 430_000 });
+    expect(await first).toBe(430_000);
+    expect(known(surface, [], sizes)).toBe(430_000);
+    expect(await estimate(surface, [], { ...sizes })).toBe(430_000);
+    expect(worker.received).toHaveLength(1);
+    expect(known(surface, [], { ...sizes, max: 2 })).toBeUndefined();
   });
 
   test("passes on the worker's refusal", async () => {

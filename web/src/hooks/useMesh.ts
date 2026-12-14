@@ -20,7 +20,7 @@ import {
   LARGE_MESH_ELEMENTS,
   packTessellation,
 } from "../lib/meshEstimate";
-import { estimateOffThread } from "../workers/estimateClient";
+import { estimateOffThread, knownEstimate } from "../workers/estimateClient";
 import { cancelRun } from "../workers/cancelRun";
 import {
   categorizeError,
@@ -91,6 +91,11 @@ export function useMesh() {
         : estimateSizes(maxElementSize, minElementSize, properties, faceSizes);
     if (tessellation === null || sizes === null) {
       setEstimate(null);
+      return;
+    }
+    const known = knownEstimate(tessellation, properties, sizes);
+    if (known !== undefined) {
+      setEstimate({ kind: "elements", elements: known });
       return;
     }
     let live = true;

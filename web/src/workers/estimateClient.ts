@@ -17,11 +17,25 @@ export interface EstimatePort {
   terminate(): void;
 }
 
-export type Estimator = (
+type Question = (
   tessellation: PackedTessellation,
   properties: Property[],
   sizes: MeshSizes,
 ) => Promise<number>;
+
+export interface Estimator {
+  estimate: Question;
+  // The answer already given to this question, if any: the Mesh panel asks
+  // again each time it opens, and an answer can take a second (KOF-630).
+  known: (
+    tessellation: PackedTessellation,
+    properties: Property[],
+    sizes: MeshSizes,
+  ) => number | undefined;
+}
+
+// The answers kept per tessellation, the oldest dropped first.
+const KEPT_ANSWERS = 32;
 
 /**
  * An estimator over the worker `open` starts. A worker that crashes fails
@@ -34,6 +48,25 @@ export function createEstimator(open: () => EstimatePort): Estimator {
   const keys = new WeakMap<PackedTessellation, number>();
   let nextKey = 1;
   let nextId = 1;
+  const answers = new WeakMap<PackedTessellation, Map<string, number>>();
+  const questionOf = (properties: Property[], sizes: MeshSizes) =>
+    JSON.stringify([properties, sizes]);
+  const known: Estimator["known"] = (tessellation, properties, sizes) =>
+    answers.get(tessellation)?.get(questionOf(properties, sizes));
+  const keep = (
+    tessellation: PackedTessellation,
+    question: string,
+    elements: number,
+  ) => {
+    const kept = answers.get(tessellation) ?? new Map<string, number>();
+    kept.delete(question);
+    kept.set(question, elements);
+    for (const oldest of kept.keys()) {
+      if (kept.size <= KEPT_ANSWERS) break;
+      kept.delete(oldest);
+    }
+    answers.set(tessellation, kept);
+  };
   const waiting = new Map<
     number,
     { resolve: (elements: number) => void; reject: (error: Error) => void }
@@ -61,7 +94,10 @@ export function createEstimator(open: () => EstimatePort): Estimator {
     return opened;
   }
 
-  return (tessellation, properties, sizes) => {
+  const estimate: Question = (tessellation, properties, sizes) => {
+    const question = questionOf(properties, sizes);
+    const answered = answers.get(tessellation)?.get(question);
+    if (answered !== undefined) return Promise.resolve(answered);
     port ??= connect();
     let key = keys.get(tessellation);
     if (key === undefined) {
@@ -81,23 +117,30 @@ export function createEstimator(open: () => EstimatePort): Estimator {
       properties,
       sizes,
     });
-    return answer;
+    return answer.then((elements) => {
+      keep(tessellation, question, elements);
+      return elements;
+    });
   };
+  return { estimate, known };
 }
 
 let shared: Estimator | null = null;
 
-/** The element estimate of `sizes`, from the app's estimate worker. */
-export function estimateOffThread(
-  tessellation: PackedTessellation,
-  properties: Property[],
-  sizes: MeshSizes,
-): Promise<number> {
+function app(): Estimator {
   shared ??= createEstimator(
     () =>
       new Worker(new URL("./estimate.worker.ts", import.meta.url), {
         type: "module",
       }),
   );
-  return shared(tessellation, properties, sizes);
+  return shared;
 }
+
+/** The element estimate of `sizes`, from the app's estimate worker. */
+export const estimateOffThread: Question = (...question) =>
+  app().estimate(...question);
+
+/** The estimate of `sizes` the worker already gave, if any. */
+export const knownEstimate: Estimator["known"] = (...question) =>
+  app().known(...question);
