@@ -9,7 +9,7 @@
 //! it. Volumes and edges are taken from the corners: the solver's quadratic
 //! elements are subparametric, so they have the geometry of their corners.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::count::count_as_f64;
 use crate::element::{cube_rule, hex8_reference_gradients, hex_jacobian};
@@ -52,7 +52,66 @@ pub struct BodyStatistics {
 struct Totals {
     elements: usize,
     volume: f64,
-    edges: BTreeSet<[u32; 2]>,
+    edges: Edges,
+}
+
+/// Element edges, each as many times as elements have it, counted once in
+/// the end. A set of a million-element mesh's edges took the Mesh panel
+/// seconds (KOF-630); here each edge goes into the list of its lower node,
+/// and only those short lists are sorted. The edges come out in the order
+/// the set gave, from the lowest node up, so the sum is the same.
+#[derive(Default)]
+struct Edges(Vec<[u32; 2]>);
+
+impl Edges {
+    fn insert(&mut self, from: u32, to: u32) {
+        self.0.push([from.min(to), from.max(to)]);
+    }
+
+    /// The number of distinct edges and their total length.
+    fn distinct_length(self, points: &[[f64; 3]]) -> (usize, f64) {
+        let Some(lowest) = self.0.iter().map(|&[from, _]| from as usize).min() else {
+            return (0, 0.0);
+        };
+        let highest = self
+            .0
+            .iter()
+            .map(|&[from, _]| from as usize)
+            .max()
+            .unwrap_or(lowest);
+        // The upper ends of each lower node's edges, node by node.
+        let mut start = vec![0usize; highest - lowest + 2];
+        for &[from, _] in &self.0 {
+            start[from as usize - lowest + 1] += 1;
+        }
+        for node in 1..start.len() {
+            start[node] += start[node - 1];
+        }
+        let mut filled = start.clone();
+        let mut upper = vec![0u32; self.0.len()];
+        for &[from, to] in &self.0 {
+            let slot = &mut filled[from as usize - lowest];
+            upper[*slot] = to;
+            *slot += 1;
+        }
+        let (mut count, mut length) = (0usize, 0.0);
+        for node in 0..start.len() - 1 {
+            let ends = &mut upper[start[node]..start[node + 1]];
+            ends.sort_unstable();
+            let from = points[lowest + node];
+            let mut previous = None;
+            for &to in ends.iter() {
+                if previous == Some(to) {
+                    continue;
+                }
+                previous = Some(to);
+                let edge = sub(points[to as usize], from);
+                count += 1;
+                length += dot(edge, edge).sqrt();
+            }
+        }
+        (count, length)
+    }
 }
 
 /// Local corner pairs of a shell facet's three edges.
@@ -115,8 +174,7 @@ pub fn body_statistics(
         totals.elements += 1;
         totals.volume += volume;
         for &[first, second] in edges {
-            let (from, to) = (corners[first], corners[second]);
-            totals.edges.insert([from.min(to), from.max(to)]);
+            totals.edges.insert(corners[first], corners[second]);
         }
     };
     for (tet, &body) in tets.iter().zip(tet_bodies) {
@@ -143,18 +201,11 @@ pub fn body_statistics(
     Ok(bodies
         .into_iter()
         .map(|(body, totals)| {
-            let length: f64 = totals
-                .edges
-                .iter()
-                .map(|&[from, to]| {
-                    let edge = sub(points[to as usize], points[from as usize]);
-                    dot(edge, edge).sqrt()
-                })
-                .sum();
+            let (count, length) = totals.edges.distinct_length(&points);
             BodyStatistics {
                 body,
                 elements: totals.elements,
-                mean_edge_length: length / count_as_f64(totals.edges.len()),
+                mean_edge_length: length / count_as_f64(count),
                 volume: totals.volume,
                 mass: density_of.get(&body).map(|density| density * totals.volume),
             }
@@ -205,11 +256,10 @@ pub fn mesh_mean_edge_length(mesh: &EdgeMesh) -> Result<f64, FemError> {
         points.len(),
     )?;
     let facets = elements("shell facets", mesh.shell_triangles, 3, &[3], points.len())?;
-    let mut edges: BTreeSet<[u32; 2]> = BTreeSet::new();
+    let mut edges = Edges::default();
     let mut add = |corners: &[u32], local: &[[usize; 2]]| {
         for &[first, second] in local {
-            let (from, to) = (corners[first], corners[second]);
-            edges.insert([from.min(to), from.max(to)]);
+            edges.insert(corners[first], corners[second]);
         }
     };
     for tet in &tets {
@@ -221,19 +271,13 @@ pub fn mesh_mean_edge_length(mesh: &EdgeMesh) -> Result<f64, FemError> {
     for facet in &facets {
         add(facet, &FACET_EDGES);
     }
-    if edges.is_empty() {
+    let (count, length) = edges.distinct_length(&points);
+    if count == 0 {
         return Err(invalid(
             "the mesh has no elements, so it has no element size".to_owned(),
         ));
     }
-    let length: f64 = edges
-        .iter()
-        .map(|&[from, to]| {
-            let edge = sub(points[to as usize], points[from as usize]);
-            dot(edge, edge).sqrt()
-        })
-        .sum();
-    Ok(length / count_as_f64(edges.len()))
+    Ok(length / count_as_f64(count))
 }
 
 fn check_densities(densities: &[(u32, f64)]) -> Result<BTreeMap<u32, f64>, FemError> {
