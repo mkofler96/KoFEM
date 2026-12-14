@@ -96,7 +96,7 @@ function AddResultPlot() {
   return (
     <div className={styles.addChooser}>
       {!hasStatic && (
-        <span className={styles.hint} data-testid="add-static-first">
+        <span className={styles.addChoiceHint} data-testid="add-static-first">
           {text.runStaticFirst}
         </span>
       )}
