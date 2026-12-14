@@ -1120,7 +1120,7 @@
           <picture class="figure-image theme-light conv"><source srcset="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png" width="440" height="250" alt="Plate with a hole in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png" width="440" height="250" alt="Plate with a hole in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
-        <p>Linear and quadratic triangles rise to 3.14 from below together, from 35 % low at 8 mm to 1.1 % low at 1 mm. Straight-sided triangles make the hole a polygon whose sides shrink only with the mesh, so the higher order gains nothing here.</p>
+        <p>Linear and quadratic triangles rise to 3.14 from below together, from 35 % low at 8 mm to 1.1 % low at 1 mm.</p>
         <p>The read-out is a stress at a point, recovered at triangle corners; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1200,13 +1200,12 @@
 
       <h2 id="discussion">Discussion</h2>
         <p>KoFEM's <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> differs from Howland's 3.14 by
-        −0.12&nbsp;%. In the convergence study, which refines the whole
-        section at one element size, linear and quadratic triangles rise to
-        3.14 from below together, from 34&nbsp;% to
-        1.2&nbsp;% low. The triangles are straight-sided, so the
-        hole is a polygon, and its sides shrink only as the whole mesh does.
-        An element size on the hole face, as on this example's mesh, gets
-        closer with far fewer triangles.</p>
+        −0.12&nbsp;%. KoFEM does not yet place the mid-side nodes of
+        quadratic triangles on a curved edge: the hole stays the polygon of
+        the linear mesh, so in the convergence study, which refines the whole
+        section at one element size, quadratic triangles gain little over
+        linear ones. An element size on the hole face, as on this example's
+        mesh, gets closer with far fewer triangles.</p>
         <p>Meshes refined at the hole settle a few tenths of a percent above
         3.14.
         Howland's value has three significant figures, and this strip is

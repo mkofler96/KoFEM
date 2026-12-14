@@ -5,18 +5,10 @@
 // (cases/plate-with-hole-2d.mjs, KOF-525).
 
 import { quarterPlateFigure } from "../lib/figures.mjs";
+import { risesFromBelow, seriesErrors } from "../lib/study-series.mjs";
 import { REF } from "./refs.mjs";
 
 const THEORY = "/theory/solid-mechanics/plane-stress-and-plane-strain/";
-
-/** The errors (%) of one series of the page's convergence study. */
-function seriesErrors(study, order) {
-  if (!study) throw new Error("plate-with-hole-2d: the page needs its study");
-  const series = study.series.find((s) => s.order === order);
-  if (!series)
-    throw new Error(`plate-with-hole-2d: the study has no P${order} series`);
-  return series.points.map((p) => p.errPct);
-}
 
 export default {
   searchTitle: "Plate with a hole in 2D plane stress: FEM vs Kirsch",
@@ -66,14 +58,12 @@ export default {
         triangles that meet at a node; a probe placed at A by its coordinates
         reads ${tex("σ_{xx}")} there, which on the free edge at A is the hoop
         stress.</p>`,
-  discussion: ({ row, pct, pctAbs, tex, url, study }) => {
-    const p2 = seriesErrors(study, 2);
-    const p1 = seriesErrors(study, 1);
-    const rises = (errs) =>
-      errs.every((err, k) => err < 0 && (k === 0 || err > errs[k - 1]));
+  discussion: ({ row, pct, tex, url, study }) => {
+    const p2 = seriesErrors("plate-with-hole-2d", study, 2);
+    const p1 = seriesErrors("plate-with-hole-2d", study, 1);
     if (
-      !rises(p1) ||
-      !rises(p2) ||
+      !risesFromBelow(p1) ||
+      !risesFromBelow(p2) ||
       !(Math.abs(row.errPct) < Math.abs(p2.at(-1)))
     )
       throw new Error(
@@ -81,13 +71,12 @@ export default {
       );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} differs from Howland's 3.14 by
-        ${pct(row.errPct)}. In the convergence study, which refines the whole
-        section at one element size, linear and quadratic triangles rise to
-        3.14 from below together, from ${pctAbs(p2[0], 0)} to
-        ${pctAbs(p2.at(-1), 1)} low. The triangles are straight-sided, so the
-        hole is a polygon, and its sides shrink only as the whole mesh does.
-        An element size on the hole face, as on this example's mesh, gets
-        closer with far fewer triangles.</p>
+        ${pct(row.errPct)}. KoFEM does not yet place the mid-side nodes of
+        quadratic triangles on a curved edge: the hole stays the polygon of
+        the linear mesh, so in the convergence study, which refines the whole
+        section at one element size, quadratic triangles gain little over
+        linear ones. An element size on the hole face, as on this example's
+        mesh, gets closer with far fewer triangles.</p>
         <p>Meshes refined at the hole settle a few tenths of a percent above
         3.14.
         Howland's value has three significant figures, and this strip is

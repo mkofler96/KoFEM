@@ -472,7 +472,7 @@ export default [
     id: "plate-with-hole-2d",
     caseId: "plate-with-hole-2d",
     title: "Plate with a hole in 2D, P1 vs. P2",
-    note: "Linear and quadratic triangles rise to 3.14 from below together, from 35 % low at 8 mm to 1.1 % low at 1 mm. Straight-sided triangles make the hole a polygon whose sides shrink only with the mesh, so the higher order gains nothing here.",
+    note: "Linear and quadratic triangles rise to 3.14 from below together, from 35 % low at 8 mm to 1.1 % low at 1 mm.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [
@@ -516,7 +516,7 @@ export default [
     id: "nafems-le1-2d",
     caseId: "nafems-le1-2d",
     title: "NAFEMS LE1 in 2D, P1 vs. P2",
-    note: "Linear and quadratic triangles approach the target from below together, from about 6 % low at 100 mm to under 0.5 % at 25 mm. Straight-sided triangles make the inner ellipse a polygon whose sides shrink only with the mesh, so the higher order gains little here.",
+    note: "Linear and quadratic triangles approach the target from below together, from about 6 % low at 100 mm to under 0.5 % at 25 mm.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [

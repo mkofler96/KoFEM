@@ -4,16 +4,8 @@
 // Page text: the solid page's strip with a hole, as a shell mid-surface.
 
 import { quarterPlateFigure } from "../lib/figures.mjs";
+import { risesFromBelow, seriesErrors } from "../lib/study-series.mjs";
 import { REF } from "./refs.mjs";
-
-/** The shell series of the page's convergence study (errors in %). */
-function shellErrors(study) {
-  if (!study)
-    throw new Error("plate-with-hole-shell: the page needs its study");
-  const [series] = study.series;
-  if (!series) throw new Error("plate-with-hole-shell: the study is empty");
-  return series.points.map((p) => p.errPct);
-}
 
 export default {
   description:
@@ -58,11 +50,11 @@ export default {
         mirror plane forbids, plus ${tex("u_{z}")}, which only stops the plate
         floating: an in-plane load never moves it out of its plane.</p>`,
   discussion: ({ row, rowOf, pct, pctAbs, tex, url, study }) => {
-    const errs = shellErrors(study);
-    const rises = errs.every(
-      (err, k) => err < 0 && (k === 0 || err > errs[k - 1]),
-    );
-    if (!rises || !(Math.abs(row.errPct) < Math.abs(errs.at(-1))))
+    const errs = seriesErrors("plate-with-hole-shell", study, 1);
+    if (
+      !risesFromBelow(errs) ||
+      !(Math.abs(row.errPct) < Math.abs(errs.at(-1)))
+    )
       throw new Error(
         "plate-with-hole-shell: the page says the study rises to 3.14 from below on every finer mesh, and that this example's mesh is closer than the finest; it is not",
       );
@@ -89,5 +81,12 @@ export default {
         need several layers or quadratic elements to do the same (see the
         <a href="${url("cantilever-beam")}">cantilever</a>).</p>`;
   },
-  references: [REF.kirsch, REF.howland, REF.peterson, REF.batoz, REF.felippa2003, REF.cmpw],
+  references: [
+    REF.kirsch,
+    REF.howland,
+    REF.peterson,
+    REF.batoz,
+    REF.felippa2003,
+    REF.cmpw,
+  ],
 };

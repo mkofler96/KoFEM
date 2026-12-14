@@ -5,18 +5,10 @@
 // (cases/nafems-le1-2d.mjs, KOF-525).
 
 import { ellipticMembraneFigure } from "../lib/figures.mjs";
+import { risesFromBelow, seriesErrors } from "../lib/study-series.mjs";
 import { REF } from "./refs.mjs";
 
 const THEORY = "/theory/solid-mechanics/plane-stress-and-plane-strain/";
-
-/** The errors (%) of one series of the page's convergence study. */
-function seriesErrors(study, order) {
-  if (!study) throw new Error("nafems-le1-2d: the page needs its study");
-  const series = study.series.find((s) => s.order === order);
-  if (!series)
-    throw new Error(`nafems-le1-2d: the study has no P${order} series`);
-  return series.points.map((p) => p.errPct);
-}
 
 export default {
   description:
@@ -55,24 +47,21 @@ export default {
         towards D. Each triangle's stress is recovered at its corners and
         averaged over the triangles that meet at a node; a probe placed at D
         by its coordinates reads ${tex("σ_{yy}")} there.</p>`,
-  discussion: ({ row, pct, pctAbs, study }) => {
-    const p2 = seriesErrors(study, 2);
-    const p1 = seriesErrors(study, 1);
-    const rises = (errs) =>
-      errs.every((err, k) => err < 0 && (k === 0 || err > errs[k - 1]));
-    if (!rises(p1) || !rises(p2))
+  discussion: ({ row, pct, study }) => {
+    const p2 = seriesErrors("nafems-le1-2d", study, 2);
+    const p1 = seriesErrors("nafems-le1-2d", study, 1);
+    if (!risesFromBelow(p1) || !risesFromBelow(p2))
       throw new Error(
         "nafems-le1-2d: the page says both series approach the target from below; they do not",
       );
     return `
         <p>KoFEM reads ${pct(row.errPct)} from the NAFEMS target on this mesh,
-        refined along the inner ellipse. In the convergence study, which
-        refines the whole ring at one element size, linear and quadratic
-        triangles approach the target from below together, from
-        ${pctAbs(p2[0], 0)} to ${pctAbs(p2.at(-1), 1)} low. The triangles are
-        straight-sided, so the inner ellipse is a polygon whose sides shrink
-        only as the whole mesh does: refining along the ellipse is what gets
-        close cheaply.
+        refined along the inner ellipse. KoFEM does not yet place the mid-side
+        nodes of quadratic triangles on a curved edge: the ellipse stays the
+        polygon of the linear mesh, so in the convergence study, which refines
+        the whole ring at one element size, quadratic triangles gain little
+        over linear ones. Refining along the ellipse is what gets close
+        cheaply.
         The band is ±${row.tolPct}&nbsp;%.</p>`;
   },
   references: [REF.nafems],

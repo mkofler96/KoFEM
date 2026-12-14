@@ -6,18 +6,10 @@
 
 import { lameFigure } from "../lib/figures.mjs";
 import { hoopStress } from "../cases/lame-cylinder-2d.mjs";
+import { seriesErrors } from "../lib/study-series.mjs";
 import { REF } from "./refs.mjs";
 
 const THEORY = "/theory/solid-mechanics/plane-stress-and-plane-strain/";
-
-/** The errors (%) of one series of the page's convergence study. */
-function seriesErrors(study, order) {
-  if (!study) throw new Error("lame-cylinder-2d: the page needs its study");
-  const series = study.series.find((s) => s.order === order);
-  if (!series)
-    throw new Error(`lame-cylinder-2d: the study has no P${order} series`);
-  return series.points.map((p) => p.errPct);
-}
 
 export default {
   searchTitle: "Thick-walled cylinder, 2D plane strain: FEM vs Lamé",
@@ -70,8 +62,8 @@ export default {
         ${tex("y = 0")} reads ${tex("σ_{yy}")}, which there is the hoop
         stress.</p>`,
   discussion: ({ row, pct, pctAbs, url, study }) => {
-    const p2 = seriesErrors(study, 2);
-    const p1 = seriesErrors(study, 1);
+    const p2 = seriesErrors("lame-cylinder-2d", study, 2);
+    const p1 = seriesErrors("lame-cylinder-2d", study, 1);
     return `
         <p>KoFEM's hoop stress at the bore differs from Lamé's by
         ${pct(row.errPct)}. In the convergence study quadratic triangles

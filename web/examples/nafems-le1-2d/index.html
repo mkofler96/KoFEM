@@ -1106,7 +1106,7 @@
           <picture class="figure-image theme-light conv"><source srcset="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE1 in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE1 in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
-        <p>Linear and quadratic triangles approach the target from below together, from about 6 % low at 100 mm to under 0.5 % at 25 mm. Straight-sided triangles make the inner ellipse a polygon whose sides shrink only with the mesh, so the higher order gains little here.</p>
+        <p>Linear and quadratic triangles approach the target from below together, from about 6 % low at 100 mm to under 0.5 % at 25 mm.</p>
         <p>The read-out is a stress at a point, recovered at triangle corners; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1172,13 +1172,12 @@
 
       <h2 id="discussion">Discussion</h2>
         <p>KoFEM reads −0.22&nbsp;% from the NAFEMS target on this mesh,
-        refined along the inner ellipse. In the convergence study, which
-        refines the whole ring at one element size, linear and quadratic
-        triangles approach the target from below together, from
-        6&nbsp;% to 0.4&nbsp;% low. The triangles are
-        straight-sided, so the inner ellipse is a polygon whose sides shrink
-        only as the whole mesh does: refining along the ellipse is what gets
-        close cheaply.
+        refined along the inner ellipse. KoFEM does not yet place the mid-side
+        nodes of quadratic triangles on a curved edge: the ellipse stays the
+        polygon of the linear mesh, so in the convergence study, which refines
+        the whole ring at one element size, quadratic triangles gain little
+        over linear ones. Refining along the ellipse is what gets close
+        cheaply.
         The band is ±0.5&nbsp;%.</p>
 
       <h2 id="reproduce">Reproduce</h2>
