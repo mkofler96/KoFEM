@@ -148,20 +148,6 @@ export const resultFieldMessages = defineMessages({
 // The Results panel: adding plots, a plot's field, scale, probes and section
 // cut, and the support reactions.
 export const resultsMessages = defineMessages({
-  staticSolveHint: {
-    en: (unit: string) =>
-      unit === "" ? "Static solve" : `Static solve · ${unit}`,
-    de: (unit: string) =>
-      unit === "" ? "Statische Berechnung" : `Statische Berechnung · ${unit}`,
-    fr: (unit: string) =>
-      unit === "" ? "Calcul statique" : `Calcul statique · ${unit}`,
-    it: (unit: string) =>
-      unit === "" ? "Calcolo statico" : `Calcolo statico · ${unit}`,
-    es: (unit: string) =>
-      unit === "" ? "Cálculo estático" : `Cálculo estático · ${unit}`,
-    pt: (unit: string) =>
-      unit === "" ? "Cálculo estático" : `Cálculo estático · ${unit}`,
-  },
   runStaticFirst: {
     en: "Run a static study first",
     de: "Führen Sie zuerst eine statische Studie aus",

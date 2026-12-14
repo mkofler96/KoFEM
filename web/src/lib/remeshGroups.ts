@@ -308,10 +308,11 @@ export function carryGroupsToMesh(
   };
 }
 
-// One sentence for the mesh panel: what came across, and what the user has to
-// pick again. Null when there was nothing to carry.
+// One sentence for the mesh panel: what the user has to pick again, and what
+// came across beside it. Null when nothing was cleared: a group that kept its
+// faces leaves the user nothing to decide (KOF-633).
 export function remeshNotice(carried: CarriedGroups): string | null {
-  if (carried.kept === 0 && carried.dropped.length === 0) return null;
+  if (carried.dropped.length === 0) return null;
   const groups =
     carried.bcGroups.length +
     carried.loadGroups.length +
@@ -326,6 +327,5 @@ export function remeshNotice(carried: CarriedGroups): string | null {
       ? text.keptAndKept(keptGroups, keptCouplings)
       : (keptGroups ?? keptCouplings);
   const keptText = kept !== null ? text.keptOnFaces(kept) : text.noGroupKept;
-  if (carried.dropped.length === 0) return keptText;
   return text.pickAgain(keptText, carried.dropped.join("; "));
 }

@@ -6,7 +6,7 @@
 // A decoder that fails must say so rather than be swallowed (KOF-567).
 
 import { describe, expect, test } from "bun:test";
-import { describeError } from "../../src/lib/engineError.ts";
+import { describeError, errorSummary } from "../../src/lib/engineError.ts";
 
 describe("describeError", () => {
   test("a C++ exception pointer is decoded to its type and what() text", () => {
@@ -45,6 +45,25 @@ describe("describeError", () => {
     err.stack = "at solve (worker.ts:1)";
     expect(describeError(err, null)).toBe(
       "TypeError: x is undefined\nat solve (worker.ts:1)",
+    );
+  });
+});
+
+describe("errorSummary", () => {
+  test("a plain Error is its message alone, without the stack", () => {
+    const err = new Error("Young's modulus must be positive");
+    expect(errorSummary(err, null)).toBe("Young's modulus must be positive");
+  });
+
+  test("an Error of a named kind keeps its name", () => {
+    expect(errorSummary(new RangeError("index out of range"), null)).toBe(
+      "RangeError: index out of range",
+    );
+  });
+
+  test("a C++ exception pointer is decoded as describeError does", () => {
+    expect(errorSummary(8, () => ["std::bad_alloc", ""])).toBe(
+      "std::bad_alloc",
     );
   });
 });

@@ -57,7 +57,11 @@ import {
   type ThinWallCheckInput,
 } from "../lib/solve/thinWall.js";
 import { describeShellRoute } from "../lib/cadShell.js";
-import { describeError } from "../lib/engineError.js";
+import {
+  describeError,
+  errorSummary,
+  type ExceptionDecoder,
+} from "../lib/engineError.js";
 import {
   netgenStep,
   withStageReport,
@@ -186,12 +190,14 @@ function onCgLimit(progress: CgLimitProgress): Promise<number> {
 // reloaded from the original STEP bytes before meshing.
 let geometryLoaded = false;
 
+// The loaded engine's C++ exception decoder, or null before it has loaded.
+function exceptionDecoder(): ExceptionDecoder | null {
+  return Module === null ? null : Module.getExceptionMessage;
+}
+
 // The text of anything a task threw, a C++ exception decoded by the engine.
 function describeTaskError(err: unknown): string {
-  return describeError(
-    err,
-    Module === null ? null : Module.getExceptionMessage,
-  );
+  return describeError(err, exceptionDecoder());
 }
 
 // The engine's load progress, streamed to sharedWorker's status store
@@ -1354,14 +1360,6 @@ function isWasmTrap(err: unknown): boolean {
 // WebAssembly trap in them is the Rust module's (KOF-454).
 const RUST_STAGES: readonly FailureStage[] = ["shell_idealisation", "solving"];
 
-// The user's text of an error: its name and message. Its stack is for the
-// console only (KOF-490).
-function errorSummary(err: unknown): string {
-  return err instanceof Error
-    ? `${err.name}: ${err.message}`
-    : describeTaskError(err);
-}
-
 function reportTaskError(id: number, type: string, failure: unknown): void {
   const { stage, error: raw } = splitStage(failure);
   const err =
@@ -1377,7 +1375,7 @@ function reportTaskError(id: number, type: string, failure: unknown): void {
       ? `The solver engine failed to load: ${err.message} Retry from the status bar.`
       : explained
         ? err.message
-        : errorSummary(err);
+        : errorSummary(err, exceptionDecoder());
   const errorMessage = trap
     ? `WASM trap (code bug, not OOM): ${detail}`
     : detail;

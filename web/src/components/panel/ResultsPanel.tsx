@@ -72,7 +72,7 @@ function fieldSlug(field: ResultType): string {
 
 // Results → + Add: pick the result to plot — a field of the static solve, or
 // the optimization's density. A result its study has not produced yet cannot
-// be picked.
+// be picked (KOF-633).
 function AddResultPlot() {
   const result = useModelStore((s) => s.result);
   const hasStatic = result !== null;
@@ -94,6 +94,11 @@ function AddResultPlot() {
   const fields = useT(resultFieldMessages);
   return (
     <div className={styles.addChooser}>
+      {!hasStatic && (
+        <span className={styles.addChoiceHint} data-testid="add-static-first">
+          {text.runStaticFirst}
+        </span>
+      )}
       {staticFields.map((field) => (
         <button
           key={field}
@@ -103,11 +108,6 @@ function AddResultPlot() {
           onClick={() => addResultPlot("static", field)}
         >
           <span className={styles.addChoiceLabel}>{fields[field]}</span>
-          <span className={styles.addChoiceHint}>
-            {hasStatic
-              ? text.staticSolveHint(resultUnit(field))
-              : text.runStaticFirst}
-          </span>
         </button>
       ))}
       <button
@@ -132,13 +132,11 @@ function AddResultPlot() {
         onClick={addReactions}
       >
         <span className={styles.addChoiceLabel}>{text.reactions}</span>
-        <span className={styles.addChoiceHint}>
-          {!hasStatic
-            ? text.runStaticFirst
-            : showReactions
-              ? text.alreadyListed
-              : text.reactionsHint}
-        </span>
+        {hasStatic && (
+          <span className={styles.addChoiceHint}>
+            {showReactions ? text.alreadyListed : text.reactionsHint}
+          </span>
+        )}
       </button>
       <button
         className={styles.addChoice}
