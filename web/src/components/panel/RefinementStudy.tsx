@@ -21,7 +21,10 @@ import { resultTypesOf } from "../../lib/resultField";
 import type { ResultType } from "../../store/resultsSlice";
 import { useRunGate } from "../../hooks/useRunGate";
 import { useSolver } from "../../hooks/useSolver";
-import { useRefinementStudy } from "../../hooks/useRefinementStudy";
+import {
+  cancelRefinementStudy,
+  useRefinementStudy,
+} from "../../hooks/useRefinementStudy";
 import { LogSection } from "./LogSection";
 import { tr, useIntlTag, useT } from "../../i18n/useLocale";
 import { formatFixed, formatPrecision } from "../../i18n/numbers";
@@ -176,6 +179,7 @@ export function RefinementStudyPanel({
         >
           {running ? text.runningStudy : text.runStudy}
         </button>
+        {running && <CancelStudy />}
         {blocked !== null ? (
           <div className={own.note} data-testid="refinement-study-refusal">
             {blocked}
@@ -193,6 +197,20 @@ export function RefinementStudyPanel({
         {footer}
       </div>
     </div>
+  );
+}
+
+function CancelStudy() {
+  const text = useT(studiesMessages);
+  return (
+    <button
+      className={styles.cancelBtn}
+      style={{ width: "100%", marginTop: 8 }}
+      data-testid="refinement-study-cancel"
+      onClick={cancelRefinementStudy}
+    >
+      {text.cancel}
+    </button>
   );
 }
 
@@ -316,7 +334,11 @@ export function RefinementResult({ run }: { run: RefinementStudyRun }) {
           {text.stressRising}
         </div>
       )}
-      {run.stopNote && <div className={own.note}>{run.stopNote}</div>}
+      {run.stopNote && (
+        <div className={own.note} data-testid="refinement-study-stop-note">
+          {run.stopNote}
+        </div>
+      )}
 
       <div className={own.list}>
         <button
@@ -339,6 +361,8 @@ export function RefinementResult({ run }: { run: RefinementStudyRun }) {
           />
         ))}
       </div>
+
+      {run.status === "running" && <CancelStudy />}
 
       {stale ? (
         <div className={own.note} data-testid="refinement-study-stale">

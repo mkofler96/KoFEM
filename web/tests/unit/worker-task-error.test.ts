@@ -67,7 +67,7 @@ describe("inStage and splitStage (worker side)", () => {
   });
 
   test("an error outside any step has no step", () => {
-    const err = new Error("The solver worker is busy with another operation");
+    const err = new Error("The engine is not loaded yet");
     expect(splitStage(err)).toEqual({ stage: null, error: err });
   });
 });

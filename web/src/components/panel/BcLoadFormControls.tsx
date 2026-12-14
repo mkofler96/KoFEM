@@ -297,20 +297,22 @@ export function DofCheckboxes({
 export function SupportDirections({
   checkedDofs,
   values,
-  showRotations,
+  directions,
   onToggle,
   onValueChange,
 }: {
   checkedDofs: boolean[];
   values: string[];
-  showRotations: boolean;
+  // The DOF indices offered (useSupportDirections).
+  directions: readonly number[];
   onToggle(index: number): void;
   onValueChange(index: number, raw: string): void;
 }) {
   const text = useT(boundaryMessages);
+  const shown = directions.map((i) => [DOF_LABELS[i], i] as const);
   return (
     <>
-      {DOF_LABELS.slice(0, showRotations ? 6 : 3).map((dofLabel, i) => (
+      {shown.map(([dofLabel, i]) => (
         <div key={dofLabel} className={styles.formRow}>
           <label className={`${styles.formLabel} ${styles.dofCheck}`}>
             <input

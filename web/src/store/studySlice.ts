@@ -263,6 +263,12 @@ export interface StudySlice {
   // Show a level — make its mesh and solve the model's again — or, with null,
   // the convergence chart.
   showRefinementLevel(level: number | null): void;
+  // Put the model back on the last level the study solved, with its result:
+  // the study ended before it solved the level after (Cancel, or a mesh over
+  // the study's size limit), whose mesh may already be on the model. Nothing
+  // changes when the model is on that level, when no level was solved, or
+  // when the model was edited since the study began.
+  returnToLastRefinementLevel(): void;
 }
 
 export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
@@ -428,6 +434,18 @@ export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
       s.pickMode = null;
       s.activeResult = "static";
       s.legendRange = null;
+    });
+  },
+  returnToLastRefinementLevel: () => {
+    const run = get().refinementStudy;
+    if (run === null) throw new Error("There is no refinement study to end");
+    const snapshot = run.snapshots[run.snapshots.length - 1];
+    if (snapshot === undefined || get().nodes === snapshot.nodes) return;
+    // An edit since the study began makes its levels another model's: the
+    // level's groups and result would undo the edit.
+    if (studyFingerprint(get()) !== run.fingerprint) return;
+    set((s) => {
+      Object.assign(s, snapshot);
     });
   },
   showRefinementResult: () =>

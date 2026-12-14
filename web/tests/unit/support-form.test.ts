@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import "../support/browser-globals.mjs";
 
-const { parseSupport, withoutRotations } =
+const { onlyShown, parseSupport } =
   await import("../../src/components/panel/supportForm");
 
 // Ticked directions with the value typed beside each; the others show "0".
@@ -63,10 +63,20 @@ describe("the directions and values of a support form (KOF-620)", () => {
 
 describe("the boxes of a form that stops offering rotations (KOF-620)", () => {
   test("the rotations are unticked and the translations kept", () => {
-    expect(withoutRotations([true, false, true, true, true, false])).toEqual([
+    expect(
+      onlyShown([true, false, true, true, true, false], [0, 1, 2]),
+    ).toEqual([true, false, true, false, false, false]);
+  });
+});
+
+// A 2D model offers the directions in its plane (KOF-626): a plate on its
+// top face holds Ux and Uy, and a Uz ticked before is not held unseen.
+describe("the boxes of a form on a 2D model", () => {
+  test("a direction out of the plane is unticked", () => {
+    expect(onlyShown([true, true, true, false, false, false], [0, 1])).toEqual([
+      true,
       true,
       false,
-      true,
       false,
       false,
       false,

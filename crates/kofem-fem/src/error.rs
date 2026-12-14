@@ -138,6 +138,8 @@ pub enum FemError {
          force cannot be spread over them"
     )]
     SurfaceLoadArea { load: usize, area: f64 },
+    #[error("moment load: {reason}")]
+    MomentLoad { reason: &'static str },
     #[error(
         "triangle {triangle}: the recovered stress is {value}, not a finite number — the \
          displacements it was recovered from are not finite or overflow"

@@ -6,6 +6,7 @@ import { useModelStore } from "../store/modelStore";
 import { selectRunning } from "../store/runSlice";
 import type { TopOptHistoryEntry } from "../lib/solve/contracts.js";
 import {
+  loadCounts,
   loadsSummary,
   materialCheckLabel,
   meshCheckLabel,
@@ -332,7 +333,7 @@ export function useTopOpt() {
           ? solveText.deletedMaterial
           : unconfirmedMaterial !== null
             ? unconfirmedMaterial
-            : materialCheckLabel(materials, properties.length),
+            : materialCheckLabel(materials, properties),
     ],
     [
       bcOk,
@@ -342,7 +343,9 @@ export function useTopOpt() {
     ],
     [
       loadOk,
-      loadOk ? loadsSummary(loads.length, surfaceLoads.length) : text.noLoads,
+      loadOk
+        ? loadsSummary(loadCounts(loadGroups, couplingGroups))
+        : text.noLoads,
     ],
   ];
 

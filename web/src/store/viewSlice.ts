@@ -159,6 +159,19 @@ export function itemSelection(
   return { group, target: { type: "item", kind, id } };
 }
 
+// Where the panel goes once material `removedId` is removed: to the first
+// material left, not to an empty new-material form (KOF-628). A material is
+// removable only while another remains (materialSlice), so one always does.
+export function materialLeftSelection(
+  materials: readonly { id: number }[],
+  removedId: number,
+): TreeSelection {
+  const left = materials.find((m) => m.id !== removedId);
+  if (!left)
+    throw new Error(`Removing material ${removedId} would leave no material`);
+  return itemSelection("materials", "material", left.id);
+}
+
 export function addSelection(group: TreeGroup): TreeSelection {
   return { group, target: { type: "add", kind: null } };
 }

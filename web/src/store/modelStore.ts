@@ -18,7 +18,6 @@
 //   resultsSlice  — solver output, solve settings, stage transitions
 //   runSlice      — what the solver worker is busy with, one run at a time
 //   viewSlice     — transient viewport presentation settings
-//   momentLoad    — pure math (moment → equivalent nodal forces), no Zustand
 //
 // Whole-model lifecycle actions that cut across every slice (loadAnalysis,
 // reset) live here. All public types and helpers are re-exported so consumers
@@ -64,6 +63,7 @@ import {
   type TopOptSlice,
 } from "./topOptSlice";
 import { invalidateResults } from "./invalidateResults";
+import { NOTHING_WAITS } from "../lib/waitingGroups";
 import { createStudySlice, type StudySlice } from "./studySlice";
 import { createRunSlice, type RunSlice } from "./runSlice";
 import {
@@ -187,9 +187,10 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.tieGroups = a.tieGroups;
       s.contactGroups = a.contactGroups;
       s.couplingGroups = a.couplingGroups;
+      s.waitingGroups = a.waitingGroups;
       s.temperature = a.temperature;
       s.constraints = rebuildConstraints(a.bcGroups);
-      s.loads = rebuildLoads(a.loadGroups, s.nodes, a.couplingGroups);
+      s.loads = rebuildLoads(a.loadGroups, a.couplingGroups);
       s.surfaceLoads = rebuildSurfaceLoads(
         a.loadGroups,
         a.elements,
@@ -328,6 +329,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.tieGroups = [];
       s.contactGroups = [];
       s.couplingGroups = [];
+      s.waitingGroups = NOTHING_WAITS;
       s.temperature = null;
       s.constraints = [];
       s.loads = [];

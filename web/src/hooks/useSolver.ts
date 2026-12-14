@@ -5,6 +5,7 @@ import type { ElementStress } from "../lib/stressFields";
 import { useEffect, useMemo, useState } from "react";
 import { useModelStore } from "../store/modelStore";
 import {
+  loadCounts,
   loadsSummary,
   materialCheckLabel,
   meshCheckLabel,
@@ -55,6 +56,23 @@ import type { SolveRun } from "../store/resultsSlice";
 import { solveMessages } from "../i18n/messages/solve";
 
 const NO_THIN_WALLS: ThinWallCheck = { status: "done", findings: [] };
+
+// A pre-flight check of the model on screen. A cancelled run ends the worker
+// and every request in it (resetWorker): the check did not fail, so it is
+// asked again in the fresh worker while its answer is still `wanted`.
+async function sendCheck<T>(
+  type: string,
+  payload: unknown,
+  wanted: () => boolean,
+): Promise<T> {
+  for (;;) {
+    try {
+      return await sendToWorker<T>(type, payload, "solve");
+    } catch (err) {
+      if (!(err instanceof WorkerResetError) || !wanted()) throw err;
+    }
+  }
+}
 
 // Static solve: owns the pre-flight readiness checks, the worker's solve
 // protocol and result storage (displacements + von Mises), the solver log
@@ -214,10 +232,10 @@ export function useSolver() {
           surfaceTriangles,
           surfaceFaceIds,
         };
-    sendToWorker<{ message: string | null }>(
+    sendCheck<{ message: string | null }>(
       "rigid_body_check",
       checked,
-      "solve",
+      () => current,
     )
       .then(({ message }) => {
         if (current) setUnheld(message);
@@ -256,7 +274,7 @@ export function useSolver() {
       setThinWalls(NO_THIN_WALLS);
       return;
     }
-    sendToWorker<{ findings: ThinWallFinding[] }>(
+    sendCheck<{ findings: ThinWallFinding[] }>(
       "thin_wall_check",
       {
         nodes,
@@ -266,7 +284,7 @@ export function useSolver() {
         surfaceFaceIds,
         elementOrder,
       },
-      "solve",
+      () => current,
     )
       .then(({ findings }) => {
         if (current) setThinWalls({ status: "done", findings });
@@ -460,7 +478,7 @@ export function useSolver() {
           ? text.deletedMaterial
           : unconfirmedMaterial !== null
             ? unconfirmedMaterial
-            : materialCheckLabel(materials, properties.length),
+            : materialCheckLabel(materials, properties),
     ],
     [
       bcOk,
@@ -473,7 +491,7 @@ export function useSolver() {
     [
       drivingOk,
       loadOk
-        ? loadsSummary(loads.length, surfaceLoads.length)
+        ? loadsSummary(loadCounts(loadGroups, couplingGroups))
         : prescribedOk
           ? text.prescribedDrives
           : temperatureOk
