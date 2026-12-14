@@ -316,7 +316,6 @@ test("edges on a shell's collapsed side faces survive a re-mesh @pipeline", asyn
     expect(f.count).toBeGreaterThan(2);
     expect(f.count).toBeLessThan(before[i].count);
   });
-  // Every group kept, so the mesh panel has nothing to tell (KOF-633).
   await expect(page.getByTestId("remesh-notice")).toHaveCount(0);
 });
 

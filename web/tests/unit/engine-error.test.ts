@@ -49,8 +49,6 @@ describe("describeError", () => {
   });
 });
 
-// KOF-633: a failed task reads "Solver error: <reason>", not
-// "Solver error: Error: <reason>". The name stays where it says something.
 describe("errorSummary", () => {
   test("a plain Error is its message alone, without the stack", () => {
     const err = new Error("Young's modulus must be positive");

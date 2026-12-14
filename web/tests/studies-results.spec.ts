@@ -33,8 +33,7 @@ test("a static study runs and its result is plotted, field by field", async ({
   await bootstrapCantilever(page);
   const title = page.getByTestId("panel-title");
 
-  // Nothing to plot before a run, and one line says why (KOF-633), not one
-  // per card.
+  // Nothing to plot before a run.
   await page.getByTestId("tree-add-results").click();
   await expect(page.getByTestId("add-plot-von-mises-stress")).toBeDisabled();
   await expect(page.getByTestId("add-reactions")).toBeDisabled();

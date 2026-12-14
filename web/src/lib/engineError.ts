@@ -40,9 +40,8 @@ export function describeError(
 
 /**
  * The user's text of anything a worker task threw: its message without the
- * stack (KOF-490). A plain `Error` adds no name, so a reason reads
- * "Solver error: <reason>", not "Solver error: Error: <reason>" (KOF-633); a
- * named kind such as `RangeError` keeps its name, which says what failed.
+ * stack (KOF-490). A plain `Error` adds no name; a named kind such as
+ * `RangeError` keeps it (KOF-633).
  */
 export function errorSummary(
   err: unknown,

@@ -72,8 +72,7 @@ function fieldSlug(field: ResultType): string {
 
 // Results → + Add: pick the result to plot — a field of the static solve, or
 // the optimization's density. A result its study has not produced yet cannot
-// be picked. Before a solve one line says why for all the static cards, not
-// one per card; after it a field's card is its name (KOF-633).
+// be picked (KOF-633).
 function AddResultPlot() {
   const result = useModelStore((s) => s.result);
   const hasStatic = result !== null;
