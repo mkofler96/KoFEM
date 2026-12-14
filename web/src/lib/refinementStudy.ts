@@ -148,12 +148,23 @@ export interface StudyLevel {
 }
 
 // An element size as the user would type it: 16, 11.3, 8.
+// The significant digits of a level's element size: the study lists its
+// levels and meshes them at the same sizes.
+const LEVEL_SIZE_DIGITS = 3;
+
 export function sizeLabel(mm: number): string {
-  return formatSignificant(mm, 3, intlTag());
+  return formatSignificant(mm, LEVEL_SIZE_DIGITS, intlTag());
+}
+
+function levelSize(mm: number): number {
+  return Number(mm.toPrecision(LEVEL_SIZE_DIGITS));
 }
 
 // The element sizes of level `level`: every size of the base mesh divided by
-// ratio^level.
+// ratio^level, to the digits the study lists them with (KOF-630: 20 / √2² is
+// 9.999999999999998 in floating point, and the Mesh panel showed it). Level 0
+// is the base mesh, at the sizes as typed. The convergence fit takes each
+// level's measured mean edge length, so the rounding does not enter it.
 export function levelSizes(
   base: MeshSizes,
   level: number,
@@ -167,17 +178,26 @@ export function levelSizes(
     throw new Error(
       `A refinement ratio must be above 1 to refine — got ${ratio}`,
     );
+  if (level === 0) return base;
   const scale = ratio ** level;
+  const finer = (size: number) => levelSize(size / scale);
   return {
-    max: base.max / scale,
-    min: base.min / scale,
+    max: finer(base.max),
+    min: finer(base.min),
     regions: Object.fromEntries(
-      Object.entries(base.regions).map(([id, size]) => [id, size / scale]),
+      Object.entries(base.regions).map(([id, size]) => [id, finer(size)]),
     ),
     faces: Object.fromEntries(
-      Object.entries(base.faces).map(([id, size]) => [id, size / scale]),
+      Object.entries(base.faces).map(([id, size]) => [id, finer(size)]),
     ),
   };
+}
+
+// Nodes the solver works on, of a mesh with `vertices` vertices: a quadratic
+// tetrahedron adds a node on each edge, about seven per vertex on a Netgen
+// mesh.
+export function solverNodes(vertices: number, elementOrder: number): number {
+  return elementOrder === 2 ? 8 * vertices : vertices;
 }
 
 // Nodes the next level's mesh will have, roughly: a mesh `dimension`-

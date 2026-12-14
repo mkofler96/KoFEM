@@ -26,6 +26,7 @@ import {
   nextLevelNodes,
   parseRefinementSettings,
   sizeLabel,
+  solverNodes,
   studyFingerprint,
   STUDY_NODE_BUDGET,
   type RefinementSettings,
@@ -43,6 +44,7 @@ import { shellFaceNodes } from "../lib/cadShell";
 import { computeResultRange } from "../lib/resultField";
 import { sendToWorker } from "../workers/sharedWorker";
 import { WorkerResetError } from "../lib/workerError";
+import { cancelRun } from "../workers/cancelRun";
 import { intlTag, tr, useLocale } from "../i18n/useLocale";
 import { studiesMessages } from "../i18n/messages/studies";
 import { planeMessages } from "../i18n/messages/plane";
@@ -159,12 +161,6 @@ function entryCount(s: StudySource): number {
   );
 }
 
-// Nodes the solver works on: a quadratic tetrahedron adds a node on each edge,
-// about seven per vertex on a Netgen mesh.
-function solverNodes(vertices: number, elementOrder: number): number {
-  return elementOrder === 2 ? 8 * vertices : vertices;
-}
-
 function levelSnapshot(s: ModelState): RefinementLevelSnapshot {
   return {
     nodes: s.nodes,
@@ -220,6 +216,27 @@ function levelMetrics(s: ModelState, sizes: MeshSizes): StudyLevel {
     maxDisplacement: disp.max,
     maxVonMises: vm === null ? null : vm.max,
   };
+}
+
+// End the running study with the levels it solved: the worker is ended
+// with the mesh or solve it was in (cancelRun), and the model goes back to
+// the last solved level.
+export function cancelRefinementStudy(): void {
+  const model = useModelStore.getState();
+  const study = model.refinementStudy;
+  if (study === null || study.status !== "running") return;
+  cancelRun("study");
+  model.returnToLastRefinementLevel();
+  model.setRefinementStudy({
+    ...study,
+    status: "done",
+    step: null,
+    phase: null,
+    stopNote: tr(studiesMessages).cancelledAfter(
+      study.levels.length,
+      study.plannedSizes.length,
+    ),
+  });
 }
 
 export function useRefinementStudy() {
@@ -403,6 +420,22 @@ export function useRefinementStudy() {
               `${text.groupsLost(sizeLabel(sizes.max))} ${get().remeshNotice ?? ""}`.trim(),
             );
           checkLevelMaterials(get().properties, sizes.max);
+          // The estimate that let this level be meshed can fall short of
+          // what Netgen makes: the limit holds for the mesh that is solved.
+          const meshed = solverNodes(get().nodes.length, get().elementOrder);
+          if (meshed > STUDY_NODE_BUDGET) {
+            const note = text.meshTooLarge(
+              sizeLabel(sizes.max),
+              meshed.toLocaleString(intlTag()),
+              STUDY_NODE_BUDGET.toLocaleString(intlTag()),
+            );
+            get().returnToLastRefinementLevel();
+            if (current.levels.length < 2) throw new Error(text.coarsen(note));
+            publish({
+              stopNote: text.stoppedAfter(current.levels.length, note),
+            });
+            break;
+          }
         }
         const model = get();
         publish({
@@ -453,5 +486,11 @@ export function useRefinementStudy() {
     }
   }
 
-  return { run, refusal, settingsErrors: errors, plannedSizes, start };
+  return {
+    run,
+    refusal,
+    settingsErrors: errors,
+    plannedSizes,
+    start,
+  };
 }
