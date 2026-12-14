@@ -62,6 +62,13 @@ test("a static study runs and its result is plotted, field by field", async ({
   await expect(page.getByTestId("add-plot-von-mises-stress")).toHaveText(
     "Von Mises stress",
   );
+  // The fields are listed by kind, under a heading each.
+  const group = (name: string) => page.getByRole("group", { name });
+  await expect(group("Displacement").getByTestId("add-plot-uy")).toBeVisible();
+  await expect(
+    group("Stress").getByTestId("add-plot-normal-stress-sigmaxx"),
+  ).toBeVisible();
+  await expect(group("More").getByTestId("add-reactions")).toBeVisible();
   await expect(page.getByText("Run a static study first")).toHaveCount(0);
   await page.getByTestId("add-plot-von-mises-stress").click();
   await expect(title).toHaveText("Von Mises stress");

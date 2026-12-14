@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { selectRunning } from "../../store/runSlice";
 import type {
@@ -13,8 +13,10 @@ import { SMALL_SCREEN_QUERY, type TreeTarget } from "../../store/viewSlice";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { plotLabel } from "../../store/studySlice";
 import {
+  groupResultFields,
   isElementField,
   resultCarriesField,
+  type ResultGroup,
   resultFieldSymbol,
   resultTypesOf,
   resultUnit,
@@ -70,6 +72,50 @@ function fieldSlug(field: ResultType): string {
     .replace(/^-|-$/g, "");
 }
 
+// The overall value of a kind, listed above its components.
+const LEADING_FIELDS: readonly ResultType[] = [
+  "Displacement (magnitude)",
+  "Von Mises stress",
+];
+
+function useGroupNames(): Record<ResultGroup, string> {
+  const text = useT(resultsMessages);
+  return {
+    displacement: text.groupDisplacement,
+    stress: text.groupStress,
+    strain: text.groupStrain,
+    contact: text.groupContact,
+  };
+}
+
+// A heading and the cards under it, two to a row, or three where they fill
+// the rows (Ux, Uy, Uz).
+function AddGroup({
+  label,
+  testId,
+  columns,
+  children,
+}: {
+  label: string;
+  testId: string;
+  columns: 2 | 3;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} data-testid={testId}>
+      <div id={id} className={styles.sectionLabel}>
+        {label}
+      </div>
+      <div
+        className={`${styles.addGrid} ${columns === 3 ? styles.addGrid3 : ""}`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 // Results → + Add: pick the result to plot — a field of the static solve, or
 // the optimization's density. A result its study has not produced yet cannot
 // be picked (KOF-633).
@@ -92,6 +138,7 @@ function AddResultPlot() {
   );
   const text = useT(resultsMessages);
   const fields = useT(resultFieldMessages);
+  const groupNames = useGroupNames();
   return (
     <div className={styles.addChooser}>
       {!hasStatic && (
@@ -99,67 +146,91 @@ function AddResultPlot() {
           {text.runStaticFirst}
         </span>
       )}
-      {staticFields.map((field) => (
+      {groupResultFields(staticFields).map(({ group, fields: inGroup }) => {
+        const components = inGroup.filter((f) => !LEADING_FIELDS.includes(f));
+        const columns = components.length === 3 ? 3 : 2;
+        return (
+          <AddGroup
+            key={group}
+            label={groupNames[group]}
+            testId={`add-group-${group}`}
+            columns={columns}
+          >
+            {inGroup.map((field) => {
+              // The overall value, and a component left alone in its row,
+              // take the full width.
+              const wide =
+                LEADING_FIELDS.includes(field) ||
+                (columns === 2 &&
+                  components.length % 2 === 1 &&
+                  field === components.at(-1));
+              return (
+                <button
+                  key={field}
+                  className={`${styles.addChoice} ${wide ? styles.addChoiceWide : ""}`}
+                  data-testid={`add-plot-${fieldSlug(field)}`}
+                  disabled={!hasStatic}
+                  onClick={() => addResultPlot("static", field)}
+                >
+                  <span className={styles.addChoiceLabel}>{fields[field]}</span>
+                </button>
+              );
+            })}
+          </AddGroup>
+        );
+      })}
+      <AddGroup label={text.groupMore} testId="add-group-more" columns={2}>
         <button
-          key={field}
-          className={styles.addChoice}
-          data-testid={`add-plot-${fieldSlug(field)}`}
-          disabled={!hasStatic}
-          onClick={() => addResultPlot("static", field)}
+          className={`${styles.addChoice} ${styles.addChoiceWide}`}
+          data-testid="add-plot-section"
+          disabled={!shownPlot || shownPlot.section !== null}
+          onClick={() => shownPlot && addPlotSection(shownPlot.id)}
         >
-          <span className={styles.addChoiceLabel}>{fields[field]}</span>
-        </button>
-      ))}
-      <button
-        className={styles.addChoice}
-        data-testid="add-plot-section"
-        disabled={!shownPlot || shownPlot.section !== null}
-        onClick={() => shownPlot && addPlotSection(shownPlot.id)}
-      >
-        <span className={styles.addChoiceLabel}>{text.sectionCut}</span>
-        <span className={styles.addChoiceHint}>
-          {!shownPlot
-            ? text.showStaticFieldFirst
-            : shownPlot.section !== null
-              ? text.alreadyHasCut(plotLabel(shownPlot))
-              : text.cutThrough(plotLabel(shownPlot))}
-        </span>
-      </button>
-      <button
-        className={styles.addChoice}
-        data-testid="add-reactions"
-        disabled={!hasStatic || showReactions}
-        onClick={addReactions}
-      >
-        <span className={styles.addChoiceLabel}>{text.reactions}</span>
-        {hasStatic && (
+          <span className={styles.addChoiceLabel}>{text.sectionCut}</span>
           <span className={styles.addChoiceHint}>
-            {showReactions ? text.alreadyListed : text.reactionsHint}
+            {!shownPlot
+              ? text.showStaticFieldFirst
+              : shownPlot.section !== null
+                ? text.alreadyHasCut(plotLabel(shownPlot))
+                : text.cutThrough(plotLabel(shownPlot))}
           </span>
-        )}
-      </button>
-      <button
-        className={styles.addChoice}
-        data-testid="add-plot-density"
-        disabled={!hasDensity}
-        onClick={() => addResultPlot("density", null)}
-      >
-        <span className={styles.addChoiceLabel}>{text.density}</span>
-        <span className={styles.addChoiceHint}>
-          {hasDensity ? text.densityHint : text.runTopOptFirst}
-        </span>
-      </button>
-      <button
-        className={styles.addChoice}
-        data-testid="add-plot-refinement"
-        disabled={!hasRefinement}
-        onClick={() => addResultPlot("refinement", null)}
-      >
-        <span className={styles.addChoiceLabel}>{text.meshRefinement}</span>
-        <span className={styles.addChoiceHint}>
-          {hasRefinement ? text.refinementHint : text.runRefinementFirst}
-        </span>
-      </button>
+        </button>
+        <button
+          className={`${styles.addChoice} ${styles.addChoiceWide}`}
+          data-testid="add-reactions"
+          disabled={!hasStatic || showReactions}
+          onClick={addReactions}
+        >
+          <span className={styles.addChoiceLabel}>{text.reactions}</span>
+          {hasStatic && (
+            <span className={styles.addChoiceHint}>
+              {showReactions ? text.alreadyListed : text.reactionsHint}
+            </span>
+          )}
+        </button>
+        <button
+          className={`${styles.addChoice} ${styles.addChoiceWide}`}
+          data-testid="add-plot-density"
+          disabled={!hasDensity}
+          onClick={() => addResultPlot("density", null)}
+        >
+          <span className={styles.addChoiceLabel}>{text.density}</span>
+          <span className={styles.addChoiceHint}>
+            {hasDensity ? text.densityHint : text.runTopOptFirst}
+          </span>
+        </button>
+        <button
+          className={`${styles.addChoice} ${styles.addChoiceWide}`}
+          data-testid="add-plot-refinement"
+          disabled={!hasRefinement}
+          onClick={() => addResultPlot("refinement", null)}
+        >
+          <span className={styles.addChoiceLabel}>{text.meshRefinement}</span>
+          <span className={styles.addChoiceHint}>
+            {hasRefinement ? text.refinementHint : text.runRefinementFirst}
+          </span>
+        </button>
+      </AddGroup>
     </div>
   );
 }
@@ -762,6 +833,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
   const refinementStudy = useModelStore((s) => s.refinementStudy);
   const text = useT(resultsMessages);
   const fields = useT(resultFieldMessages);
+  const groupNames = useGroupNames();
 
   const footer = (
     <button
@@ -818,11 +890,17 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
           value={resultType}
           onChange={(e) => setPlotField(plot.id, e.target.value as ResultType)}
         >
-          {resultTypesOf(result).map((type) => (
-            <option key={type} value={type}>
-              {fields[type]}
-            </option>
-          ))}
+          {groupResultFields(resultTypesOf(result)).map(
+            ({ group, fields: inGroup }) => (
+              <optgroup key={group} label={groupNames[group]}>
+                {inGroup.map((type) => (
+                  <option key={type} value={type}>
+                    {fields[type]}
+                  </option>
+                ))}
+              </optgroup>
+            ),
+          )}
         </select>
 
         {surfaceChoice && (

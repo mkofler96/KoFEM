@@ -566,6 +566,32 @@ export function resultTypesOf(
   );
 }
 
+export type ResultGroup = "displacement" | "stress" | "strain" | "contact";
+
+const RESULT_GROUPS: readonly ResultGroup[] = [
+  "displacement",
+  "stress",
+  "strain",
+  "contact",
+];
+
+function resultGroupOf(resultType: ResultType): ResultGroup {
+  if (isContactField(resultType)) return "contact";
+  if (resultType === "Out-of-plane strain εzz") return "strain";
+  return isElementField(resultType) ? "stress" : "displacement";
+}
+
+/** `fields` by kind, in the order of RESULT_GROUPS and each in its own order,
+ *  without the kinds it has none of. */
+export function groupResultFields(
+  fields: readonly ResultType[],
+): { group: ResultGroup; fields: ResultType[] }[] {
+  return RESULT_GROUPS.map((group) => ({
+    group,
+    fields: fields.filter((field) => resultGroupOf(field) === group),
+  })).filter(({ fields: inGroup }) => inGroup.length > 0);
+}
+
 // Min/max of the plotted field. Returns null when the field cannot be
 // computed (e.g. von Mises requested but unavailable).
 export function computeResultRange(

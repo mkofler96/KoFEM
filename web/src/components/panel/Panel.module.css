@@ -1255,6 +1255,25 @@ label.sectionHeadAction {
     background 100ms ease;
 }
 
+/* Results → + Add: the cards of one kind, two to a row. */
+.addGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.addGrid3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.addGrid .addChoice {
+  padding: 8px 10px;
+}
+
+.addChoiceWide {
+  grid-column: 1 / -1;
+}
+
 .addChoice:hover:not(:disabled),
 .addChoiceActive {
   border-color: var(--accent);

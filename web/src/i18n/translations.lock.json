@@ -8727,6 +8727,46 @@
     "es": "12b14c03f5de",
     "pt": "cc018698cf35"
   },
+  "results.ts:resultsMessages.groupContact": {
+    "en": "e349bf04f7ac",
+    "de": "3fd09af4325b",
+    "fr": "e349bf04f7ac",
+    "it": "58e96193ad44",
+    "es": "824edd4371ae",
+    "pt": "647daca068aa"
+  },
+  "results.ts:resultsMessages.groupDisplacement": {
+    "en": "1a6f9bf86ea8",
+    "de": "caa2576ce4c5",
+    "fr": "2eb90b0807d4",
+    "it": "5dcf20c32afb",
+    "es": "d6a1811a8048",
+    "pt": "a33355cc4435"
+  },
+  "results.ts:resultsMessages.groupMore": {
+    "en": "eaa063e8c7ea",
+    "de": "8982bceefa18",
+    "fr": "cfcf78a0fdcd",
+    "it": "bc88e50b5e13",
+    "es": "dfdb5bf9d2dc",
+    "pt": "ba3bea91b202"
+  },
+  "results.ts:resultsMessages.groupStrain": {
+    "en": "8f316183fa05",
+    "de": "8e5c1b58841c",
+    "fr": "cf1845a0c5a5",
+    "it": "746af1521a4a",
+    "es": "fecd2e14a516",
+    "pt": "142cb10d2bd1"
+  },
+  "results.ts:resultsMessages.groupStress": {
+    "en": "48051d6fa473",
+    "de": "f09dd88db18c",
+    "fr": "2f11a837e12f",
+    "it": "c9d597f986df",
+    "es": "8fa93ce04999",
+    "pt": "95e718352a0d"
+  },
   "results.ts:resultsMessages.handCalculation": {
     "en": "9445f7c28a75",
     "de": "26b4b7d5c8d5",
