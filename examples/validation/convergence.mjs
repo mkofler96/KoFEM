@@ -102,7 +102,7 @@ export default [
     id: "beam-torsion",
     caseId: "beam-torsion",
     title: "Square beam in torsion, P1 vs. P2",
-    note: "Linear tetrahedra lock and twist far too little. Quadratic ones are within 1.5 % on every mesh and, from 25 mm down, settle towards the reference from above as the loaded face's local deformation shrinks.",
+    note: "Linear tetrahedra lock and twist far too little. Quadratic ones are within 2.2 % on every mesh and within 0.3 % from 25 mm down, so close that the error changes sign and no rate can be read from them.",
     dimension: 3,
     expect: {
       readout: "energy",
