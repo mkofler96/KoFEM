@@ -11,6 +11,7 @@ import type { MeshOverlap, ShellRoute } from "../wasm/pkg/kofem_wasm";
 import type { MidSurfaceLinks } from "./cadShell";
 import {
   isCadBody,
+  withoutMeshDerivations,
   type Element,
   type GeometryFormat,
   type FaceSize,
@@ -180,7 +181,9 @@ export async function runVolumeMesh(
         )
         .map((p) => p.id),
       suppressedBodyIds,
-      properties,
+      // The bodies as the user set them: what the previous mesh derived
+      // (its shell sections, its beam data) is not the new mesh's (KOF-628).
+      properties: withoutMeshDerivations(properties),
       beamBodies,
     },
     input.log,

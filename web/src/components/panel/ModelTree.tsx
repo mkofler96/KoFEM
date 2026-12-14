@@ -8,6 +8,7 @@ import {
   addSelection,
   isDrawnBoundaryKind,
   itemSelection,
+  materialLeftSelection,
   meshSelection,
   type AddKind,
   type TreeGroup,
@@ -225,9 +226,11 @@ export function ModelTree() {
       const back: TreeSelection =
         kind === "section"
           ? itemSelection("results", "plot", itemId)
-          : group === "mesh"
-            ? meshSelection(items.mesh.some((i) => i.kind === "mesh"))
-            : addSelection(group);
+          : kind === "material"
+            ? materialLeftSelection(materials, itemId)
+            : group === "mesh"
+              ? meshSelection(items.mesh.some((i) => i.kind === "mesh"))
+              : addSelection(group);
       selectTreeNode(back);
     }
     run(itemId);

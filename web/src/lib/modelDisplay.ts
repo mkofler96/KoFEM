@@ -5,6 +5,9 @@ import { intlTag, tr } from "../i18n/useLocale";
 import { formatExponential, formatPrecision } from "../i18n/numbers";
 import { modelSummaryMessages } from "../i18n/messages/viewport";
 import { solveMessages } from "../i18n/messages/solve";
+import type { PickGeometry } from "./facePick";
+import type { Property } from "../store/geometrySlice";
+import { isNodalFace } from "../store/boundaryRebuild";
 
 // eslint-disable-next-line kofem/no-silent-fallback -- display precision of a formatter, not model data
 export function fmt(v: number, digits = 3) {
@@ -14,21 +17,46 @@ export function fmt(v: number, digits = 3) {
   return formatPrecision(v, digits + 1, intl);
 }
 
-// What is loaded, as the pre-flight checks and the status bar show it. Forces
-// and pressures on faces (and shell edges) reach the solver as surface loads,
-// moments and point loads as nodal DOFs — counting only the DOFs told a
-// face-loaded model it had "0 load DOFs" (KOF-250).
-export function loadCounts(nodalLoadDofs: number, faceLoads: number): string[] {
+// What is loaded, as the pre-flight checks and the status bar show it: the
+// load groups by what they act on (KOF-628). A group of point picks, or on a
+// coupling's reference point, is a point load; a group of edge picks an edge
+// load; any other a face load. A group with nothing to apply to (it waits for
+// a suppressed body) is not counted.
+export interface LoadCounts {
+  face: number;
+  edge: number;
+  point: number;
+}
+
+export function loadCounts(
+  loadGroups: readonly {
+    faces: readonly { nodeIds: number[]; geometry?: PickGeometry }[];
+  }[],
+  couplingGroups: readonly { refNodeId: number }[],
+): LoadCounts {
+  const refPoints = new Set(couplingGroups.map((c) => c.refNodeId));
+  const counts: LoadCounts = { face: 0, edge: 0, point: 0 };
+  for (const { faces } of loadGroups) {
+    if (faces.length === 0) continue;
+    if (faces.every((face) => isNodalFace(face, refPoints))) counts.point++;
+    else if (faces.every((face) => face.geometry === "edge")) counts.edge++;
+    else counts.face++;
+  }
+  return counts;
+}
+
+export function loadCountLabels(counts: LoadCounts): string[] {
   const text = tr(modelSummaryMessages);
   const parts: string[] = [];
-  if (faceLoads > 0) parts.push(text.faceLoads(faceLoads));
-  if (nodalLoadDofs > 0) parts.push(text.nodalLoadDofs(nodalLoadDofs));
+  if (counts.face > 0) parts.push(text.faceLoads(counts.face));
+  if (counts.edge > 0) parts.push(text.edgeLoads(counts.edge));
+  if (counts.point > 0) parts.push(text.pointLoads(counts.point));
   return parts;
 }
 
-export function loadsSummary(nodalLoadDofs: number, faceLoads: number): string {
+export function loadsSummary(counts: LoadCounts): string {
   return tr(modelSummaryMessages).loadsApplied(
-    loadCounts(nodalLoadDofs, faceLoads).join(" · "),
+    loadCountLabels(counts).join(" · "),
   );
 }
 
@@ -46,13 +74,29 @@ export function meshCheckLabel(
 }
 
 // The material row of the Solve and Optimize pre-flight checks, once every
-// body resolves to a material. `materials` is non-empty.
+// body resolves to a material: the bodies of the analysis and the materials
+// they use (KOF-628). A shell section a mesh derived is part of its body, and
+// a suppressed body is out of the analysis.
 export function materialCheckLabel(
-  materials: readonly { name: string; young: number }[],
-  bodyCount: number,
+  materials: readonly { id: number; name: string; young: number }[],
+  properties: readonly Pick<
+    Property,
+    "id" | "materialId" | "suppressed" | "sourceBodyId"
+  >[],
 ): string {
   const text = tr(solveMessages);
-  if (bodyCount > 1) return text.materialsAssigned(bodyCount, materials.length);
-  const [material] = materials;
+  const bodies = properties.filter(
+    (p) => p.sourceBodyId === undefined && !p.suppressed,
+  );
+  const used = materials.filter((m) =>
+    bodies.some((p) => p.materialId === m.id),
+  );
+  if (bodies.length > 1)
+    return text.materialsAssigned(bodies.length, used.length);
+  const [material] = used;
+  if (material === undefined)
+    throw new Error(
+      "materialCheckLabel: no body of the analysis has a material",
+    );
   return text.materialAssigned(material.name, fmt(material.young, 3));
 }
