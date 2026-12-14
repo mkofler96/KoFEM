@@ -15,6 +15,8 @@
 // kofem/viewport-through-fixture), so no test can skip the wait.
 
 import { expect, type Page } from "@playwright/test";
+import { freeInsets, type PixelRect } from "../../src/lib/viewFit";
+import { GIZMO_MARGIN } from "../../src/components/viewport/viewCovers";
 import type {
   ViewCamera,
   ViewportHooks,
@@ -335,4 +337,50 @@ export async function wheelViewportAt(
   await page.mouse.move(at.x, at.y);
   await page.mouse.wheel(0, deltaY);
   await settleViewport(page);
+}
+
+/** The part of the view the colour bar, the axis gizmo and the Fit View
+ *  button leave free, in page pixels: where Fit view frames the model
+ *  (KOF-631). */
+export async function freeViewRect(page: Page): Promise<PixelRect> {
+  const canvas = await viewportBox(page);
+  const relative = async (testId: string): Promise<PixelRect[]> => {
+    const box = await page.getByTestId(testId).boundingBox();
+    return box === null
+      ? []
+      : [
+          {
+            left: box.x - canvas.x,
+            top: box.y - canvas.y,
+            right: box.x + box.width - canvas.x,
+            bottom: box.y + box.height - canvas.y,
+          },
+        ];
+  };
+  const fitButton = await page
+    .getByRole("button", { name: "Fit View" })
+    .boundingBox();
+  if (fitButton === null) throw new Error("the Fit View button is not shown");
+  const size = { width: canvas.width, height: canvas.height };
+  const insets = freeInsets(size, [
+    ...(await relative("colorbar")),
+    {
+      left: fitButton.x - canvas.x,
+      top: fitButton.y - canvas.y,
+      right: fitButton.x + fitButton.width - canvas.x,
+      bottom: fitButton.y + fitButton.height - canvas.y,
+    },
+    {
+      left: size.width - 2 * GIZMO_MARGIN,
+      top: size.height - 2 * GIZMO_MARGIN,
+      right: size.width,
+      bottom: size.height,
+    },
+  ]);
+  return {
+    left: canvas.x + insets.left,
+    top: canvas.y + insets.top,
+    right: canvas.x + canvas.width - insets.right,
+    bottom: canvas.y + canvas.height - insets.bottom,
+  };
 }

@@ -11,6 +11,7 @@ import {
   fitDistance,
   placeCamera,
   projectionOf,
+  shiftView,
   VIEW_FOV,
   type ProjectionCamera,
 } from "../../lib/projection";
@@ -26,10 +27,6 @@ export interface DrawnResult {
   // The factor the scene multiplies the displacements by.
   scale: number;
 }
-
-// The share of the free part of the view left empty around the model on its
-// tighter side: room for the Min and Max labels and the support symbols.
-const FIT_MARGIN = 0.12;
 
 // Put the camera on `direction` from `center` at view distance `distance`,
 // and orbit about `center`. The canvas renders on demand: a move that only
@@ -80,7 +77,6 @@ function fitView(
     fovDegrees: VIEW_FOV,
     size: state.size,
     insets: freeInsets(state.size, viewCovers(state.gl.domElement)),
-    margin: FIT_MARGIN,
   });
   frameAt(
     orbit,
@@ -89,6 +85,8 @@ function fitView(
     new THREE.Vector3(...direction),
     fit.distance,
   );
+  shiftView(state.camera as ProjectionCamera, state.size, fit.shift);
+  state.invalidate();
   return true;
 }
 

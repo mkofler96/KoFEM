@@ -16,6 +16,7 @@ import {
 import {
   placeCamera,
   VIEW_FOV,
+  shiftView,
   switchProjection,
 } from "../../src/lib/projection";
 import { PerspectiveCamera } from "three";
@@ -38,7 +39,7 @@ function framed(points: Vec3[], input: ViewFitInput) {
   const fit = fitViewToPoints((visit) => {
     for (const p of points) visit(...p);
   }, input);
-  let camera = new PerspectiveCamera();
+  const camera = new PerspectiveCamera();
   camera.up.set(...input.up);
   placeCamera(
     camera,
@@ -47,6 +48,7 @@ function framed(points: Vec3[], input: ViewFitInput) {
     fit.distance,
     input.size,
   );
+  shiftView(camera, input.size, fit.shift);
   const view =
     input.projection === "orthographic"
       ? switchProjection(
@@ -75,7 +77,7 @@ function expectCentredInFree(
   bounds: ReturnType<typeof framed>,
   input: ViewFitInput,
 ) {
-  const { size, insets, margin } = input;
+  const { size, insets } = input;
   const free = {
     left: insets.left,
     right: size.width - insets.right,
@@ -96,12 +98,12 @@ function expectCentredInFree(
     (free.top + free.bottom) / 2,
     2,
   );
-  // Tight on one side: it fills the free rectangle less the margin.
+  // Large: it fills a good part of the free rectangle on one side.
   const fill = Math.max(
     (bounds.right - bounds.left) / (free.right - free.left),
     (bounds.bottom - bounds.top) / (free.bottom - free.top),
   );
-  expect(fill).toBeCloseTo(1 - margin, 2);
+  expect(fill).toBeGreaterThan(0.5);
 }
 
 const noInsets: Insets = { left: 0, top: 0, right: 0, bottom: 0 };
@@ -113,7 +115,6 @@ const desktop = (insets: Insets): ViewFitInput => ({
   fovDegrees: VIEW_FOV,
   size: { width: 880, height: 828 },
   insets,
-  margin: 0.1,
 });
 
 describe("fitViewToPoints", () => {
@@ -121,6 +122,17 @@ describe("fitViewToPoints", () => {
     // The axial bar: 1000 × 100 × 100 mm, its near end drawn larger.
     const bar = box([0, 0, 0], [1000, 100, 100]);
     expectCentredInFree(framed(bar, desktop(noInsets)), desktop(noInsets));
+  });
+
+  test("looks at, and so turns about, the centre of what is drawn", () => {
+    const bar = box([0, -20, 0], [1000, 100, 300]);
+    const fit = fitViewToPoints(
+      (visit) => {
+        for (const p of bar) visit(...p);
+      },
+      desktop({ left: 110, top: 48, right: 150, bottom: 0 }),
+    );
+    expect(fit.target).toEqual([500, 40, 150]);
   });
 
   test("frames in the rectangle the colour bar and gizmo leave free", () => {

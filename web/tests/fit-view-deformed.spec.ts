@@ -13,6 +13,7 @@ import { waitForStore } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 import {
   drawnPositions,
+  freeViewRect,
   type Point,
   projectPoints,
   viewportBox,
@@ -43,7 +44,8 @@ async function solveAtLargeScale(page: Page): Promise<void> {
 }
 
 // After Fit view: the deformed shape and the undeformed overlay lie inside
-// the viewport, and fill a good part of it.
+// the viewport, and fill a good part of the part of it the overlays leave
+// free (KOF-631).
 async function expectDeformedShapeFramed(page: Page): Promise<void> {
   const flat = await drawnPositions(page, "result-surface");
   const deformed: Point[] = [];
@@ -68,11 +70,12 @@ async function expectDeformedShapeFramed(page: Page): Promise<void> {
   expect(outside).toHaveLength(0);
 
   // Framed, not lost in the distance.
+  const free = await freeViewRect(page);
   const xs = screen.flatMap((p) => (p ? [p.x] : []));
   const ys = screen.flatMap((p) => (p ? [p.y] : []));
   const span = Math.max(
-    (Math.max(...xs) - Math.min(...xs)) / box.width,
-    (Math.max(...ys) - Math.min(...ys)) / box.height,
+    (Math.max(...xs) - Math.min(...xs)) / (free.right - free.left),
+    (Math.max(...ys) - Math.min(...ys)) / (free.bottom - free.top),
   );
   expect(span).toBeGreaterThan(0.5);
 }

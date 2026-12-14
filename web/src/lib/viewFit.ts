@@ -6,22 +6,19 @@
 // and the Fit view button lie over the canvas; the model is framed in the
 // rectangle they leave free, centred there, not behind them.
 //
-// The camera's direction is fixed (fitViewOrientation); its position across
-// and along that direction is solved for exactly. Under perspective a part's
-// near end is drawn larger than its far end, so the centre of its bounding
-// sphere is not the centre of its picture: centring the sphere left an
-// isometric bar about 80 px right of the view's centre. Each drawn point p,
-// in the camera's axes (right a, up b, forward w), is inside the view when
-//   −tL ≤ (a − ca) / (w − cw) ≤ tR   and   −tB ≤ (b − cb) / (w − cw) ≤ tT,
-// with t the tangents from the camera axis to the free rectangle's edges.
-// Across, the points bound ca − tR·cw ≥ max(a − tR·w) and
-// ca + tL·cw ≤ min(a + tL·w): the camera stands as close as both directions
-// allow. In the direction that is then not tight it is moved across until the
-// picture's extremes lie as far inside the free rectangle on one side as on
-// the other; the picture's centre falls monotonically as the camera moves, so
-// bisection finds it. An orthographic camera is the limit without depth,
-// where the centre is found directly.
-// No store or React imports; pure, so the fit is checked without a browser.
+// The camera looks at the centre of the drawn points' box from the fixed
+// direction of fitViewOrientation, so the view still turns about the model's
+// centre, and stands where the box's sphere fills the free rectangle's
+// narrower side, so a turn to another view keeps the model in it. Under
+// perspective a part's near end is drawn larger than its far end, so the box
+// centre is not the centre of its picture: centring the box left an
+// isometric bar about 80 px right of the view's centre. So the picture is
+// measured: each point, at (a, b) across the view and w along it from the
+// box centre, is drawn at the tangents a / (w + d), b / (w + d) from the
+// camera axis at view distance d (a / d, b / d for an orthographic camera),
+// and the picture is moved as a whole until its centre is the free
+// rectangle's (the camera's view offset). No store or React imports; pure,
+// so the fit is checked without a browser.
 //
 // TypeScript, not Rust: Fit view runs in every mode, before the Rust module
 // has loaded, and works on the viewport's own pixel rectangle.
@@ -94,9 +91,6 @@ export interface ViewFitInput {
   fovDegrees: number;
   size: CanvasSize;
   insets: Insets;
-  // The share of the free rectangle's half-width and half-height left empty
-  // around the model on its tighter side.
-  margin: number;
 }
 
 /** Where Fit view puts the camera: the orbit target, on the camera's axis,
@@ -144,10 +138,31 @@ export function forEachDrawnPoint(
   if (stepSurface) for (const [x, y, z] of stepSurface.points) visit(x, y, z);
 }
 
-// The tangents from the camera axis to the free rectangle's edges, shrunk by
-// the margin: right, left, top, bottom, each positive on its own side.
-function tangents(input: ViewFitInput): [number, number, number, number] {
-  const { size, insets, margin, fovDegrees } = input;
+/**
+ * Where Fit view puts the camera: the orbit target (the drawn points' box
+ * centre), the view distance from it (lib/projection placeCamera), and how
+ * far the picture is moved on the canvas (px, right and down) so that its
+ * centre is the free rectangle's.
+ */
+export interface ViewFit {
+  target: Vec3;
+  distance: number;
+  shift: [number, number];
+}
+
+/**
+ * The camera that frames every point `forEach` visits in the free
+ * rectangle, centred there, looking along −`direction` at the points' box
+ * centre from where the box's sphere fills the free rectangle's narrower
+ * side. Throws when there is nothing to
+ * frame, the points have no extent across the view, or the overlays leave
+ * no free rectangle.
+ */
+export function fitViewToPoints(
+  forEach: (visit: (x: number, y: number, z: number) => void) => void,
+  input: ViewFitInput,
+): ViewFit {
+  const { size, insets } = input;
   if (!(size.width > 0 && size.height > 0))
     throw new Error(`Fit view: viewport ${size.width}×${size.height} px`);
   const freeWidth = size.width - insets.left - insets.right;
@@ -156,143 +171,84 @@ function tangents(input: ViewFitInput): [number, number, number, number] {
     throw new Error(
       `Fit view: the overlays leave no part of the ${size.width}×${size.height} px view free`,
     );
-  const vertical = Math.tan((fovDegrees * Math.PI) / 360);
-  const horizontal = vertical * (size.width / size.height);
-  const keep = 1 - margin;
-  // From the centre of the canvas (tangent 0) to an edge at pixel x.
-  const across = (x: number) => (2 * x) / size.width - 1;
-  const down = (y: number) => 1 - (2 * y) / size.height;
-  const right = across(size.width - insets.right) * horizontal;
-  const left = -across(insets.left) * horizontal;
-  const top = down(insets.top) * vertical;
-  const bottom = -down(size.height - insets.bottom) * vertical;
-  // Shrink about the free rectangle's own centre, so the margin is even.
-  const shrink = (high: number, low: number): [number, number] => {
-    const mid = (high - low) / 2;
-    const half = ((high + low) / 2) * keep;
-    return [mid + half, half - mid];
-  };
-  const [r, l] = shrink(right, left);
-  const [t, b] = shrink(top, bottom);
-  return [r, l, t, b];
-}
-
-const BISECTIONS = 60;
-
-/**
- * Where across one screen direction the perspective camera at forward
- * position `cw` stands, within `[low, high]` (where every point is in view),
- * so that the picture's extremes along it, tangents (x − c) / (w − cw), lie
- * centred between the tangents `high` (positive side) and −`low`.
- */
-function centreAcross(
-  coordinates: readonly number[],
-  depths: readonly number[],
-  cw: number,
-  tHigh: number,
-  tLow: number,
-  [low, high]: [number, number],
-): number {
-  const offCentre = (c: number) => {
-    let most = -Infinity;
-    let least = Infinity;
-    for (let i = 0; i < coordinates.length; i++) {
-      const tangent = (coordinates[i] - c) / (depths[i] - cw);
-      most = Math.max(most, tangent);
-      least = Math.min(least, tangent);
-    }
-    return most + least - (tHigh - tLow);
-  };
-  let below = Math.min(low, high);
-  let above = Math.max(low, high);
-  for (let step = 0; step < BISECTIONS; step++) {
-    const mid = (below + above) / 2;
-    if (offCentre(mid) > 0) below = mid;
-    else above = mid;
-  }
-  return (below + above) / 2;
-}
-
-/**
- * The camera that frames every point `forEach` visits as tightly as the
- * free rectangle allows, centred in it, looking along −`direction`.
- * Throws when there is nothing to frame or no free rectangle.
- */
-export function fitViewToPoints(
-  forEach: (visit: (x: number, y: number, z: number) => void) => void,
-  input: ViewFitInput,
-): ViewFit {
   const forward = unit(input.direction.map((c) => -c) as Vec3);
   const right = unit(cross(forward, input.up));
   const up = cross(right, forward);
-  const [tR, tL, tT, tB] = tangents(input);
-  const perspective = input.projection === "perspective";
-  // Perspective: the bounds of a − tR·w and so on; orthographic: of a, b.
-  let maxRight = -Infinity;
-  let minLeft = Infinity;
-  let maxTop = -Infinity;
-  let minBottom = Infinity;
-  let nearest = Infinity;
-  let farthest = -Infinity;
+
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const zs: number[] = [];
+  forEach((x, y, z) => {
+    xs.push(x);
+    ys.push(y);
+    zs.push(z);
+  });
+  if (xs.length === 0) throw new Error("Fit view: the model draws nothing");
+  const mid = (values: number[]) =>
+    (Math.min(...values) + Math.max(...values)) / 2;
+  const target: Vec3 = [mid(xs), mid(ys), mid(zs)];
   const across: number[] = [];
   const upward: number[] = [];
   const depths: number[] = [];
-  let count = 0;
-  forEach((x, y, z) => {
-    const point: Vec3 = [x, y, z];
-    const side = dot(point, right);
-    const height = dot(point, up);
-    const depth = dot(point, forward);
-    // The orthographic bounds are of the position across alone.
-    const reach = perspective ? depth : 0;
-    across.push(side);
-    upward.push(height);
-    depths.push(reach);
-    maxRight = Math.max(maxRight, side - tR * reach);
-    minLeft = Math.min(minLeft, side + tL * reach);
-    maxTop = Math.max(maxTop, height - tT * reach);
-    minBottom = Math.min(minBottom, height + tB * reach);
-    nearest = Math.min(nearest, depth);
-    farthest = Math.max(farthest, depth);
-    count++;
+  xs.forEach((x, i) => {
+    const offset: Vec3 = [x - target[0], ys[i] - target[1], zs[i] - target[2]];
+    across.push(dot(offset, right));
+    upward.push(dot(offset, up));
+    depths.push(dot(offset, forward));
   });
-  if (count === 0) throw new Error("Fit view: the model draws nothing");
-  const middle = (nearest + farthest) / 2;
-  let ca: number;
-  let cb: number;
-  let distance: number;
-  if (perspective) {
-    // As close as both directions allow: the smaller forward position.
-    const cw = Math.min(
-      (minLeft - maxRight) / (tL + tR),
-      (minBottom - maxTop) / (tB + tT),
-    );
-    ca = centreAcross(across, depths, cw, tR, tL, [
-      maxRight + tR * cw,
-      minLeft - tL * cw,
-    ]);
-    cb = centreAcross(upward, depths, cw, tT, tB, [
-      maxTop + tT * cw,
-      minBottom - tB * cw,
-    ]);
-    distance = middle - cw;
-  } else {
-    // maxRight and minLeft are the largest and smallest a here. The view
-    // reaches t·distance across from its axis, as the perspective camera's
-    // does in the target's plane.
-    distance = Math.max(
-      (maxRight - minLeft) / (tL + tR),
-      (maxTop - minBottom) / (tB + tT),
-    );
-    ca = (maxRight + minLeft + (tL - tR) * distance) / 2;
-    cb = (maxTop + minBottom + (tB - tT) * distance) / 2;
-  }
+
+  // Tangent (perspective) or length per view distance (orthographic) from
+  // the canvas centre to its edges.
+  const vertical = Math.tan((input.fovDegrees * Math.PI) / 360);
+  const horizontal = vertical * (size.width / size.height);
+  // The picture at view distance d, in those units: its extremes across and
+  // up.
+  const perspective = input.projection === "perspective";
+  const picture = (d: number) => {
+    let left = Infinity;
+    let rightmost = -Infinity;
+    let bottom = Infinity;
+    let top = -Infinity;
+    for (let i = 0; i < across.length; i++) {
+      const scale = perspective ? 1 / (depths[i] + d) : 1 / d;
+      left = Math.min(left, across[i] * scale);
+      rightmost = Math.max(rightmost, across[i] * scale);
+      bottom = Math.min(bottom, upward[i] * scale);
+      top = Math.max(top, upward[i] * scale);
+    }
+    return { left, right: rightmost, bottom, top };
+  };
+  // The box's sphere fills the free rectangle's narrower side: the cone a
+  // perspective camera sees a sphere of radius R in from distance d has the
+  // half-angle asin(R / d), which every point in the sphere lies within; an
+  // orthographic view reaches t·d across.
+  const radius =
+    Math.hypot(
+      Math.max(...xs) - Math.min(...xs),
+      Math.max(...ys) - Math.min(...ys),
+      Math.max(...zs) - Math.min(...zs),
+    ) / 2;
+  const room = Math.min(
+    (freeWidth / size.width) * horizontal,
+    (freeHeight / size.height) * vertical,
+  );
+  const distance = perspective
+    ? radius * Math.sqrt(1 + 1 / (room * room))
+    : radius / room;
   if (!(distance > 0 && Number.isFinite(distance)))
     throw new Error(
       "Fit view: the model has no extent across the view to frame",
     );
-  const target: Vec3 = [0, 1, 2].map(
-    (k) => ca * right[k] + cb * up[k] + middle * forward[k],
-  ) as Vec3;
-  return { target, distance };
+
+  // Move the picture's centre onto the free rectangle's (px, right, down).
+  const drawn = picture(distance);
+  const toPixelsAcross = size.width / 2 / horizontal;
+  const toPixelsUp = size.height / 2 / vertical;
+  const pictureX =
+    size.width / 2 + ((drawn.left + drawn.right) / 2) * toPixelsAcross;
+  const pictureY =
+    size.height / 2 - ((drawn.bottom + drawn.top) / 2) * toPixelsUp;
+  const freeX = insets.left + freeWidth / 2;
+  const freeY = insets.top + freeHeight / 2;
+  return { target, distance, shift: [freeX - pictureX, freeY - pictureY] };
 }
