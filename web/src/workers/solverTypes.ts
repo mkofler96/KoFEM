@@ -123,14 +123,17 @@ export interface Load {
 //   force    — total force vector spread as a uniform traction over the face
 //   pressure — scalar magnitude applied as -p·n̂ (outward normal; + pushes in)
 //   traction — traction vector applied directly
+//   moment   — moment vector, spread as the linear traction that carries it
 // `name` (the load group's) and `unmatchedSelections` (selections that span no
 // face of the mesh) let the solve refuse a load it cannot apply in full, by
 // name (surfaceLoadRefusal, KOF-411).
 export interface SurfaceLoad {
-  type: "force" | "pressure" | "traction";
+  type: "force" | "pressure" | "traction" | "moment";
   faces: number[][];
   force?: [number, number, number];
   pressure?: number;
+  // A moment's vector (N·mm) about the faces' area centroid.
+  moment?: [number, number, number];
   name?: string;
   unmatchedSelections?: number;
   // Per face: the area it stands for, per unit of its own area. A shell

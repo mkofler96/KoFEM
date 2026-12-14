@@ -279,6 +279,15 @@ export function planeLoadProblem(
   return "problem" in action ? action.problem : null;
 }
 
+/** The global axes (0 x, 1 y, 2 z) with a component in the plane: the
+ *  directions a support can hold there (supportAction), all a support form
+ *  offers on a 2D model. */
+export function inPlaneAxes(frame: Pick<PlaneFrame, "u" | "v">): number[] {
+  return [0, 1, 2].filter(
+    (axis) => Math.hypot(frame.u[axis], frame.v[axis]) > RELATIVE_ZERO,
+  );
+}
+
 /** Why the support group cannot act in the 2D section, or null when it can. */
 export function planeSupportProblem(
   group: NamedBcGroup,

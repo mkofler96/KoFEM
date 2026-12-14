@@ -121,6 +121,39 @@ test("editing a load group can switch its kind to pressure", async ({
   }
 });
 
+// KOF-626: a moment and a force are different quantities (N·mm, N), so
+// switching the Type keeps each kind's own values, as the create form does,
+// rather than carrying 100000 N·mm over as 100000 N.
+test("switching a load's type keeps the moment and the force values apart", async ({
+  page,
+}) => {
+  await bootstrapCantilever(page);
+  await page.evaluate(() => {
+    const state = (
+      window as unknown as { __kofemStore: Store }
+    ).__kofemStore.getState();
+    state.updateLoadGroup(state.loadGroups[0].id, "moment", 0, [0, 0, 100000]);
+  });
+
+  await page.locator('[data-testid^="tree-load-"]').click();
+  const form = page.getByTestId("load-edit-form");
+  const inputs = form.locator("input");
+  await expect(inputs.nth(2)).toHaveValue("100000");
+
+  // Force starts from the create form's force, not from the moment.
+  await form.locator("select").selectOption("force");
+  await expect(inputs.nth(0)).toHaveValue("0");
+  await expect(inputs.nth(1)).toHaveValue("-10000");
+  await expect(inputs.nth(2)).toHaveValue("0");
+
+  // A force typed in, then back to Moment: the moment is still there.
+  await inputs.nth(1).fill("-500");
+  await form.locator("select").selectOption("moment");
+  await expect(inputs.nth(2)).toHaveValue("100000");
+  await form.locator("select").selectOption("force");
+  await expect(inputs.nth(1)).toHaveValue("-500");
+});
+
 test("an all-zero force vector is rejected with an error", async ({ page }) => {
   await bootstrapCantilever(page);
 

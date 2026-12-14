@@ -177,9 +177,9 @@ export function groupDirichlet(constraints: Constraint[], vid: VertexIndexer) {
 }
 
 // Group translational force loads by vertex index, accumulating [fx,fy,fz]. A
-// moment on a face reaches the solve as nodal forces (momentToNodalForces); one
-// still on a rotational DOF (3–5) has nowhere to act on a solid node and is
-// refused rather than dropped (KOF-352).
+// moment on a face reaches the solve as a surface load; a nodal one on a
+// rotational DOF (3–5) has nowhere to act on a solid node and is refused
+// rather than dropped (KOF-352).
 export function groupPointLoads(loads: Load[], vid: VertexIndexer) {
   const loadMap = new Map<number, [number, number, number]>();
   for (const load of loads) {

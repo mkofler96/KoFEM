@@ -28,7 +28,7 @@
 //               face a shell collapsed to its rim, an Edge entry with the rim
 //               nodes of that face (web/src/lib/shellRim.ts); the solver
 //               arrays are built by the app's own rebuildConstraints,
-//               rebuildLoads (momentToNodalForces) and rebuildSurfaceLoads;
+//               rebuildLoads and rebuildSurfaceLoads;
 //   solve       the app's default solver: the all-solid AMG path of the worker
 //               (weldTies → solveSolidInRust → expandTiedDisplacements) in the
 //               Rust module, with the recipe's element order; an all-shell
