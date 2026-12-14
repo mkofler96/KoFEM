@@ -357,7 +357,7 @@ const ERROR_RULES: [PlainCategory, RegExp][] = [
   ],
   [
     "worker_failure",
-    /Worker crashed|Worker error|worker .*terminated|WASM module not initialised|worker is busy/i,
+    /Worker crashed|Worker error|worker .*terminated|WASM module not initialised/i,
   ],
   // i18n/loadLocale.ts fetches a language's text on demand.
   ["app_load_failure", /text of KoFEM (could not be loaded|is incomplete)/i],

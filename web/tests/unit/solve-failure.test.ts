@@ -133,13 +133,6 @@ describe("failures outside the solve step have a category", () => {
     expect(categorizeError(err)).toBe("resource_limit");
   });
 
-  test("a request the busy worker refuses is worker_failure", () => {
-    const message = "Error: The solver worker is busy with another operation";
-    expect(
-      categorizeError(new WorkerTaskError(message, null, message, null)),
-    ).toBe("worker_failure");
-  });
-
   test("a language whose text did not load is app_load_failure", () => {
     const message =
       "Error: The Deutsch text of KoFEM could not be loaded: Failed to fetch dynamically imported module";
