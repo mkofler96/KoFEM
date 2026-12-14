@@ -889,53 +889,6 @@ function checkFaceSizes(value: unknown): void {
   if (!valid) throw new Error(tr(fileRefusalMessages).faceSizes);
 }
 
-const isMeasure = (v: unknown): boolean =>
-  typeof v === "number" && Number.isFinite(v) && v >= 0;
-
-// One CAD face as cadFaceProperties decodes it: its kind and area, and the
-// direction and radius its kind has.
-function isCadFace(value: unknown): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  const face = value as Record<string, unknown>;
-  if (!isMeasure(face.area)) return false;
-  if (face.kind === "plane") return isVec3(face.normal);
-  if (face.kind === "cylinder")
-    return isVec3(face.axis) && isPositive(face.radius);
-  if (face.kind === "cone") return isVec3(face.axis);
-  return face.kind === "other";
-}
-
-const isHistoryEntry = (value: unknown): boolean =>
-  typeof value === "object" &&
-  value !== null &&
-  ["it", "objective", "compliance", "volume", "max_change"].every(
-    (key) => typeof (value as Record<string, unknown>)[key] === "number",
-  );
-
-function checkTopOptRun(value: unknown): void {
-  const run =
-    typeof value === "object" && value !== null
-      ? (value as Record<string, unknown>)
-      : null;
-  const valid =
-    run !== null &&
-    typeof run.converged === "boolean" &&
-    Number.isInteger(run.iterations) &&
-    (run.iterations as number) > 0 &&
-    Array.isArray(run.history) &&
-    run.history.length > 0 &&
-    run.history.every(isHistoryEntry) &&
-    typeof run.levelSet === "boolean" &&
-    (run.run === undefined ||
-      (typeof run.run === "object" && run.run !== null));
-  if (!valid) throw new Error(tr(fileRefusalMessages).topOptRun);
-}
-
-function checkCadFaces(value: unknown): void {
-  if (!Array.isArray(value) || !value.every(isCadFace))
-    throw new Error(tr(fileRefusalMessages).cadFaces);
-}
-
 function checkLargeDeformation(value: unknown): void {
   const increments =
     typeof value === "object" && value !== null
@@ -1118,6 +1071,53 @@ const isVec3 = (value: unknown): boolean =>
   Array.isArray(value) &&
   value.length === 3 &&
   value.every((c) => typeof c === "number" && Number.isFinite(c));
+
+const isMeasure = (v: unknown): boolean =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0;
+
+// One CAD face as cadFaceProperties decodes it: its kind and area, and the
+// direction and radius its kind has.
+function isCadFace(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const face = value as Record<string, unknown>;
+  if (!isMeasure(face.area)) return false;
+  if (face.kind === "plane") return isVec3(face.normal);
+  if (face.kind === "cylinder")
+    return isVec3(face.axis) && isPositive(face.radius);
+  if (face.kind === "cone") return isVec3(face.axis);
+  return face.kind === "other";
+}
+
+const isHistoryEntry = (value: unknown): boolean =>
+  typeof value === "object" &&
+  value !== null &&
+  ["it", "objective", "compliance", "volume", "max_change"].every(
+    (key) => typeof (value as Record<string, unknown>)[key] === "number",
+  );
+
+function checkTopOptRun(value: unknown): void {
+  const run =
+    typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : null;
+  const valid =
+    run !== null &&
+    typeof run.converged === "boolean" &&
+    Number.isInteger(run.iterations) &&
+    (run.iterations as number) > 0 &&
+    Array.isArray(run.history) &&
+    run.history.length > 0 &&
+    run.history.every(isHistoryEntry) &&
+    typeof run.levelSet === "boolean" &&
+    (run.run === undefined ||
+      (typeof run.run === "object" && run.run !== null));
+  if (!valid) throw new Error(tr(fileRefusalMessages).topOptRun);
+}
+
+function checkCadFaces(value: unknown): void {
+  if (!Array.isArray(value) || !value.every(isCadFace))
+    throw new Error(tr(fileRefusalMessages).cadFaces);
+}
 
 // A 2D mesh names a 2D body with a basis, its plane's frame and its section
 // edges (KOF-522); anything else would be solved as some other model.
