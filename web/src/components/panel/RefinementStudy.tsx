@@ -200,7 +200,6 @@ export function RefinementStudyPanel({
   );
 }
 
-// Ends the running study with the levels it has solved.
 function CancelStudy() {
   const text = useT(studiesMessages);
   return (

@@ -11,11 +11,8 @@ import { serialTasks } from "../../src/workers/taskQueue";
 
 // A task that runs until the test releases it.
 function gate() {
-  let release = () => {};
-  const done = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { release, done };
+  const { promise: done, resolve: release } = Promise.withResolvers<void>();
+  return { release: () => release(), done };
 }
 
 describe("serialTasks", () => {

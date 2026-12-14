@@ -147,11 +147,11 @@ export interface StudyLevel {
   maxVonMises: number | null;
 }
 
-// An element size as the user would type it: 16, 11.3, 8.
 // The significant digits of a level's element size: the study lists its
 // levels and meshes them at the same sizes.
 const LEVEL_SIZE_DIGITS = 3;
 
+// An element size as the user would type it: 16, 11.3, 8.
 export function sizeLabel(mm: number): string {
   return formatSignificant(mm, LEVEL_SIZE_DIGITS, intlTag());
 }
@@ -161,10 +161,9 @@ function levelSize(mm: number): number {
 }
 
 // The element sizes of level `level`: every size of the base mesh divided by
-// ratio^level, to the digits the study lists them with (KOF-630: 20 / √2² is
-// 9.999999999999998 in floating point, and the Mesh panel showed it). Level 0
-// is the base mesh, at the sizes as typed. The convergence fit takes each
-// level's measured mean edge length, so the rounding does not enter it.
+// ratio^level, rounded to the digits the study lists (KOF-630). Level 0 is the
+// base mesh as typed; the convergence fit uses measured edge lengths, so the
+// rounding does not enter it.
 export function levelSizes(
   base: MeshSizes,
   level: number,

@@ -1412,9 +1412,6 @@ async function speak(locale: Locale | undefined): Promise<void> {
   useLocaleStore.setState({ locale });
 }
 
-// One request at a time: a request that arrives while another holds the engine
-// (a solve paused for the CG continuation prompt, or the engine still loading)
-// waits its turn.
 const inTurn = serialTasks();
 
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {

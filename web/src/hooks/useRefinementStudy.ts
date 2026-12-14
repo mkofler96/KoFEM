@@ -218,9 +218,6 @@ function levelMetrics(s: ModelState, sizes: MeshSizes): StudyLevel {
   };
 }
 
-// End the running study with the levels it solved: the worker is ended
-// with the mesh or solve it was in (cancelRun), and the model goes back to
-// the last solved level.
 export function cancelRefinementStudy(): void {
   const model = useModelStore.getState();
   const study = model.refinementStudy;

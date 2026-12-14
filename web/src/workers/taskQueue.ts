@@ -12,9 +12,11 @@ export function serialTasks(): (
   task: () => Promise<void> | void,
 ) => Promise<void> {
   let tail: Promise<void> = Promise.resolve();
+  // The caller hears of a failure through `run`; the queue only waits for it.
+  const settled = (): void => undefined;
   return (task) => {
     const run = tail.then(task);
-    tail = run.catch(() => {});
+    tail = run.then(settled, settled);
     return run;
   };
 }
