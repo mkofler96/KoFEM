@@ -1,24 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Where Fit view puts the camera so that what the viewport draws fills the
-// part of the view nothing covers (KOF-631). The colour bar, the axis gizmo
-// and the Fit view button lie over the canvas; the model is framed in the
-// rectangle they leave free, centred there, not behind them.
-//
-// The camera looks at the centre of the drawn points' box from the fixed
-// direction of fitViewOrientation, so the view still turns about the model's
-// centre, and stands where the box's sphere fills the free rectangle's
-// narrower side, so a turn to another view keeps the model in it. Under
-// perspective a part's near end is drawn larger than its far end, so the box
-// centre is not the centre of its picture: centring the box left an
-// isometric bar about 80 px right of the view's centre. So the picture is
-// measured: each point, at (a, b) across the view and w along it from the
-// box centre, is drawn at the tangents a / (w + d), b / (w + d) from the
-// camera axis at view distance d (a / d, b / d for an orthographic camera),
-// and the picture is moved as a whole until its centre is the free
-// rectangle's (the camera's view offset). No store or React imports; pure,
-// so the fit is checked without a browser.
+// Where Fit view puts the camera: what the viewport draws is framed in the
+// rectangle the colour bar, the axis gizmo and the Fit view button leave
+// free, and centred there. The camera looks at the drawn points' box centre,
+// so the view still turns about the model, from where the box's sphere fills
+// that rectangle, so a turn keeps the model in it. Under perspective a
+// part's near end is drawn larger, so its picture is not centred on the box
+// centre; the picture is measured and moved as a whole onto the rectangle's
+// centre with the camera's view offset.
 //
 // TypeScript, not Rust: Fit view runs in every mode, before the Rust module
 // has loaded, and works on the viewport's own pixel rectangle.
@@ -175,18 +165,24 @@ export function fitViewToPoints(
   const right = unit(cross(forward, input.up));
   const up = cross(right, forward);
 
+  // The points and their box, accumulated: a mesh has too many points to
+  // spread into Math.min.
   const xs: number[] = [];
   const ys: number[] = [];
   const zs: number[] = [];
+  const low: Vec3 = [Infinity, Infinity, Infinity];
+  const high: Vec3 = [-Infinity, -Infinity, -Infinity];
   forEach((x, y, z) => {
     xs.push(x);
     ys.push(y);
     zs.push(z);
+    [x, y, z].forEach((c, k) => {
+      low[k] = Math.min(low[k], c);
+      high[k] = Math.max(high[k], c);
+    });
   });
   if (xs.length === 0) throw new Error("Fit view: the model draws nothing");
-  const mid = (values: number[]) =>
-    (Math.min(...values) + Math.max(...values)) / 2;
-  const target: Vec3 = [mid(xs), mid(ys), mid(zs)];
+  const target: Vec3 = [0, 1, 2].map((k) => (low[k] + high[k]) / 2) as Vec3;
   const across: number[] = [];
   const upward: number[] = [];
   const depths: number[] = [];
@@ -223,11 +219,7 @@ export function fitViewToPoints(
   // half-angle asin(R / d), which every point in the sphere lies within; an
   // orthographic view reaches t·d across.
   const radius =
-    Math.hypot(
-      Math.max(...xs) - Math.min(...xs),
-      Math.max(...ys) - Math.min(...ys),
-      Math.max(...zs) - Math.min(...zs),
-    ) / 2;
+    Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2;
   const room = Math.min(
     (freeWidth / size.width) * horizontal,
     (freeHeight / size.height) * vertical,

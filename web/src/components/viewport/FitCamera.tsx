@@ -48,7 +48,7 @@ function frameAt(
 
 // Fit view: what the scene draws, framed in the part of the view the colour
 // bar, the gizmo and the Fit view button leave free, centred there
-// (lib/viewFit, KOF-631). False when there is nothing to frame yet.
+// (lib/viewFit). False when there is nothing to frame yet.
 function fitView(
   orbit: OrbitControlsImpl,
   state: RootState,
@@ -120,8 +120,8 @@ export function FitCamera({ result }: { result: DrawnResult | null }) {
   }, [fitViewTrigger, orbit, get]); // deps intentionally omit scene state — refit only on trigger
 
   // A new solve is drawn at its own scale, which can take the deformed shape
-  // far past the undeformed one: the view is fitted to it once it is drawn
-  // (KOF-631). A result already there when the view mounts keeps its view.
+  // far past the undeformed one: the view is fitted to it once it is drawn.
+  // A result already there when the view mounts keeps its view.
   const fittedResult = useRef(solved);
   useEffect(() => {
     if (!orbit || result === null || fittedResult.current === solved) return;
@@ -160,7 +160,7 @@ export function FitCamera({ result }: { result: DrawnResult | null }) {
       fitDistance(radius, state.size),
     );
     // The node, on the camera axis, is drawn at the centre of the part of
-    // the view the overlays leave free (KOF-631).
+    // the view the overlays leave free.
     const insets = freeInsets(state.size, viewCovers(state.gl.domElement));
     shiftView(state.camera as ProjectionCamera, state.size, [
       (insets.left - insets.right) / 2,

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Results marks what must not be taken as it is (KOF-631): a safety factor
-// below 1 and a displacement larger than the part, each with a ⚠ whose hint
-// says why. A factor of 0.934 read like a safe one, and a deflection of
+// below 1 in the warning colour, and a displacement larger than the part with
+// a ⚠ whose hint says why. A factor of 0.934 read like a safe one, and a deflection of
 // 9.5e8 mm on a 200 mm part came with no hint.
 
 import { test, expect } from "./coverage";
@@ -48,22 +48,17 @@ test("a safety factor below 1 is marked, one above 1 is not @pipeline", async ({
   await editSteel(page, { yield: "90" });
   await page.getByTestId("tree-plot-1").click();
   await page.getByTestId("plot-field").selectOption("Von Mises stress");
-  const mark = page.getByTestId("safety-factor-p99-model-unsafe");
-  await expect(mark).toBeVisible();
-  await expect(mark).toHaveAttribute(
-    "title",
-    "Below 1: the stress exceeds the material’s yield strength.",
+  // The factor itself says it is below 1; it is drawn in the warning colour.
+  const warn = "rgb(194, 65, 12)";
+  await expect(page.getByTestId("safety-factor-p99-model")).toHaveCSS(
+    "color",
+    warn,
   );
 
   await editSteel(page, { yield: "250" });
   await page.getByTestId("tree-plot-1").click();
-  await expect(page.getByTestId("safety-factor-p99-model")).toBeVisible();
-  await expect(page.getByTestId("safety-factor-p99-model-unsafe")).toHaveCount(
-    0,
-  );
-  await expect(page.getByTestId("safety-factor-max-model-unsafe")).toHaveCount(
-    0,
-  );
+  for (const id of ["safety-factor-p99-model", "safety-factor-max-model"])
+    await expect(page.getByTestId(id)).not.toHaveCSS("color", warn);
 });
 
 test("a displacement larger than the part is marked @pipeline", async ({

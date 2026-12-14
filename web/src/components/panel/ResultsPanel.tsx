@@ -282,7 +282,7 @@ function ProbeRow({
   warning = null,
 }: {
   testId: string;
-  // Why the value must not be taken as it is (KOF-631), shown on hover over
+  // Why the value must not be taken as it is, shown on hover over
   // a mark beside it; null for none.
   warning?: string | null;
   // The probe's name, for the remove button; `name` is the row's key text.
@@ -544,14 +544,6 @@ function SafetyFactorSection() {
                   >
                     {formatSafetyFactor(factor)}
                   </span>
-                  {unsafe(factor) && (
-                    <HintIcon
-                      symbol="⚠"
-                      hint={text.safetyBelowOne}
-                      testId={`safety-factor-${id}-${key}-unsafe`}
-                      tone="warning"
-                    />
-                  )}
                 </span>
               </div>
             ))}
@@ -683,7 +675,7 @@ function ProbeSection({ field }: { field: ResultType }) {
 function ProbeAtPoint({ symbol }: { symbol: string }) {
   const addProbeAt = useModelStore((s) => s.addProbeAt);
   const plane = useModelStore((s) => s.planeMesh?.frame ?? null);
-  // A 2D model asks only for the coordinates in its plane (KOF-631).
+  // A 2D model asks only for the coordinates in its plane.
   const axes = probePointAxes(plane);
   const [coords, setCoords] = useState(["", "", ""]);
   const [error, setError] = useState<string | null>(null);
@@ -800,10 +792,6 @@ function Empty({ message, footer }: { message: string; footer: ReactNode }) {
   );
 }
 
-// One result plot: the density view of an optimization, or a field of the
-// static solve with its scale, legend and summary.
-// The plot's name (KOF-631), renamed as the user types, as a group is. Left
-// empty, the plot is named after its field.
 function PlotNameField({ plot }: { plot: ResultPlot }) {
   const renamePlot = useModelStore((s) => s.renamePlot);
   const [draft, setDraft] = useState(plot.name ?? "");
@@ -829,6 +817,8 @@ function PlotNameField({ plot }: { plot: ResultPlot }) {
   );
 }
 
+// One result plot: the density view of an optimization, or a field of the
+// static solve with its scale, legend and summary.
 function PlotDetail({ plot }: { plot: ResultPlot }) {
   const result = useModelStore((s) => s.result);
   const densityResult = useModelStore((s) => s.densityResult);

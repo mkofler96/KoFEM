@@ -110,7 +110,7 @@ export function placeCamera(
  * Move what `camera` draws on a viewport of `size` pixels by `shift` (px,
  * right and down) as a whole, without turning or moving the camera: Fit view
  * centres the picture in the part of the view the overlays leave free
- * (KOF-631), while the camera still looks at, and turns about, the model's
+ *, while the camera still looks at, and turns about, the model's
  * centre. No shift draws the camera axis at the viewport's centre again.
  */
 export function shiftView(

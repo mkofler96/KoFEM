@@ -279,7 +279,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
         });
       s.nextStudyId = s.studies.length + 1;
       s.resultPlots = a.result ? [newPlot(1, "static", a.resultType)] : [];
-      // The plots start afresh, so the drawn settings do (KOF-631).
+      // The plots start afresh, so the drawn settings do.
       drawNewView(s);
       s.shownPlotId = null;
       s.showReactions = false;
@@ -375,7 +375,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.nextStudyId = 1;
       s.resultPlots = [];
       s.shownPlotId = null;
-      // The plots start afresh, so the drawn settings do (KOF-631).
+      // The plots start afresh, so the drawn settings do.
       drawNewView(s);
       s.showReactions = false;
       s.reactionsShown = false;

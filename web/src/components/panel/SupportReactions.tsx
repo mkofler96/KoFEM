@@ -131,7 +131,7 @@ interface VectorRowData {
 
 // A table of vectors: a row per support (or sum), its x, y, z components and
 // length; `symbol` heads the columns (F or M). A table of very large or small
-// values is shown in a power of ten, named in its corner (KOF-631), so its
+// values is shown in a power of ten, named in its corner, so its
 // numbers stay short and the table fits the panel.
 function VectorTable({
   label,
@@ -157,7 +157,7 @@ function VectorTable({
     `${symbol}z`,
     `|${symbol}|`,
   ];
-  const headCells = heads.map((head, i) => <th key={i}>{head}</th>);
+  const headCells = heads.map((head) => <th key={head}>{head}</th>);
   const row = (data: VectorRowData) => (
     <VectorRow key={data.key} data={data} scale={scale} unit={unit} />
   );
@@ -185,7 +185,6 @@ function VectorRow({
   const text = useT(resultsMessages);
   return (
     <tr data-testid={data.testId} data-force={data.force?.join(",")}>
-      {/* A long name is shortened; the whole name shows on hover. */}
       <td title={data.name}>{data.name}</td>
       {data.vector === null ? (
         <td colSpan={4} className={styles.reactionMissing}>

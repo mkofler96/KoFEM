@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Each result plot keeps its own settings (lib/plotView, KOF-631). The store's
+// Each result plot keeps its own settings (lib/plotView). The store's
 // legendRange, resultAveraging, deformScale and probes are the ones drawn:
 // the shown plot's, copied from it when it is shown (showPlot) and written
 // back to it with every change, through editView. Every change goes through
@@ -43,6 +43,14 @@ export function editView(s: ModelState, edit: (view: PlotView) => void): void {
   const view = plot?.view ?? drawnView(s);
   edit(view);
   drawView(s, view);
+}
+
+/** Draw the shown plot's settings for the field on show. With no plot
+ *  shown there is no range kept for that field, so none is drawn. */
+export function redrawField(s: ModelState): void {
+  const plot = shownPlot(s);
+  if (plot) drawView(s, plot.view);
+  else s.legendRange = null;
 }
 
 /** Change every plot's settings and the drawn ones with `edit`: for a change

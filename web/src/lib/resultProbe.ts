@@ -29,7 +29,7 @@ import {
   type ResultAveraging,
 } from "./resultField";
 import type { ShellSurface } from "./stressFields";
-import type { PlaneFrame } from "./planeBasis";
+import { axisAcross, type PlaneFrame } from "./planeBasis";
 import { tr } from "../i18n/useLocale";
 import { resultFieldMessages, resultsMessages } from "../i18n/messages/results";
 
@@ -407,16 +407,8 @@ export function readProbes(
 
 export type ProbeAxis = "x" | "y" | "z";
 const PROBE_AXES: readonly ProbeAxis[] = ["x", "y", "z"];
-const ACROSS_TOLERANCE = 1e-9;
 
-// The axis a 2D model's plane lies across, or -1 for a tilted plane.
-function axisAcross(plane: Pick<PlaneFrame, "normal">): number {
-  return plane.normal.findIndex(
-    (c) => Math.abs(Math.abs(c) - 1) < ACROSS_TOLERANCE,
-  );
-}
-
-/** The coordinates a probe at a typed point asks for (KOF-631): x, y and z
+/** The coordinates a probe at a typed point asks for: x, y and z
  *  on a 3D model; on a 2D model whose plane lies across an axis, the two in
  *  the plane, as the third is the plane's. A tilted plane asks for all three
  *  and the probe reads the nearest point of the section. */
@@ -424,7 +416,7 @@ export function probePointAxes(
   plane: Pick<PlaneFrame, "normal"> | null,
 ): ProbeAxis[] {
   if (plane === null) return [...PROBE_AXES];
-  const across = axisAcross(plane);
+  const across = axisAcross(plane.normal);
   return PROBE_AXES.filter((_, k) => k !== across);
 }
 

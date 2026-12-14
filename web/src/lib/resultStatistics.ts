@@ -267,7 +267,7 @@ export function fieldPeakLocation(
           : [],
       ),
     );
-  // A shell's edge and a 2D model's edge bound the part (KOF-631).
+  // A shell's edge and a 2D model's edge bound the part.
   const shellTriangles = trianglesOf("CTRIA3");
   const planeTriangles = trianglesOf("CPLANE3");
   const groups = [

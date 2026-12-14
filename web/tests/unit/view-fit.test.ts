@@ -180,6 +180,19 @@ describe("fitViewToPoints", () => {
   });
 });
 
+test("frames a mesh of a million points", () => {
+  // Spread into Math.min, this many points overflow the call stack.
+  const count = 1_000_000;
+  const fit = fitViewToPoints(
+    (visit) => {
+      for (let i = 0; i < count; i++) visit(i / count, (i % 7) / 7, 0);
+    },
+    desktop({ left: 0, top: 0, right: 0, bottom: 0 }),
+  );
+  expect(fit.distance).toBeGreaterThan(0);
+  expect(fit.target[0]).toBeCloseTo((count - 1) / count / 2, 9);
+});
+
 describe("freeInsets", () => {
   const size = { width: 880, height: 828 };
 

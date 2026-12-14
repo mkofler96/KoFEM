@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// What each result plot keeps of its own (KOF-631): the colour bar limits
+// What each result plot keeps of its own: the colour bar limits
 // the user set, how the element field is averaged to the nodes, the
 // deformation scale and the probes. Plain data (numbers, strings, arrays and
 // records of them), so a plot can be written to and read from the analysis
-// file as it is. No store or React imports.
+// file as it is.
 
 import { DEFAULT_AVERAGING, type ResultAveraging } from "./resultAveraging";
 import { AUTO_DEFORM_SCALE, type DeformScale } from "./deformScale";

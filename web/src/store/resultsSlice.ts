@@ -29,7 +29,7 @@ import {
 import type { Material } from "./materialSlice";
 import type { Property } from "./geometrySlice";
 import { invalidateStaticResult } from "./invalidateResults";
-import { editEveryView, editView } from "./plotView";
+import { editEveryView, editView, redrawField } from "./plotView";
 import {
   SHELL_SURFACES,
   STRESS_FIELDS,
@@ -242,7 +242,7 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
   setResultType: (t) =>
     set((s) => {
       s.resultType = t;
-      editView(s, () => {});
+      redrawField(s);
     }),
   // The element order and the large deformation change the static solve's
   // answer, so they clear its result; the optimization reads neither, so its

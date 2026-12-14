@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Where the viewport's labels go (KOF-631): the Min and Max labels and the
+// Where the viewport's labels go: the Min and Max labels and the
 // probes' labels sit beside their marker, inside the canvas, off the overlays
 // on it (the colour bar, the axis gizmo, the Fit view button) and off each
 // other. Each label takes the first place beside its marker that is free, in
 // the order of `labels`; with none free, the place that covers the least.
-// Pure, so the layout is checked without a browser.
 
 import type { PixelRect } from "./viewFit";
 
@@ -30,8 +29,7 @@ export const LABEL_GAP = 6;
 // A marker's half size (px): no label covers another label's marker.
 const MARKER_HALF = 4;
 
-// The places beside a marker, nearest first: right of it as before, then
-// left, then above and below, then the four diagonals; then the same again
+// The places beside a marker, nearest first: right of it, then left, then above and below, then the four diagonals; then the same again
 // one label height further out.
 function candidates(label: LabelToPlace): LabelPlace[] {
   const { x, y, width: w, height: h } = label;

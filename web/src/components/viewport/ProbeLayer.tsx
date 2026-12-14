@@ -128,7 +128,7 @@ function ProbeLabel({
 
 // The labels, in one layer over the whole canvas, placed every frame beside
 // their markers, off the colour bar, the gizmo and the Fit view button and off
-// each other (lib/labelLayout, KOF-631). Earlier labels choose first: Max,
+// each other (lib/labelLayout). Earlier labels choose first: Max,
 // Min, then the probes.
 function ProbeLabels({
   items,
@@ -201,7 +201,7 @@ function ProbeLabels({
 const ON_PLANE = 1e-9;
 
 // Whether the section cut keeps the drawn point: a probe on the part it
-// removed would float in the air beside the cut (KOF-631). One on the plane
+// removed would float in the air beside the cut. One on the plane
 // stays.
 function keptBy(section: DrawnSection | null, point: Vec3): boolean {
   return (

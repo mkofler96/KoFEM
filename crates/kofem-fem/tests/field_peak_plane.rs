@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The singularity note on a 2D (plane stress or plane strain) model
-//! (KOF-631). A 2D model's edge is the boundary of the part, as a shell's edge
+//!. A 2D model's edge is the boundary of the part, as a shell's edge
 //! is: a symmetry support along it leaves the part free to slide, so the peak
 //! at the hole edge of a plate on its symmetry line is the real stress. A 2D
 //! clamp holds both in-plane translations, which is all a 2D node has, so a

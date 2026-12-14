@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// What the Results panel marks as a result the user must not take as it is
-// (KOF-631). No store or React imports.
+// What the Results panel marks as a result the user must not take as it is.
 
 import type { ResultType } from "../store/resultsSlice";
 

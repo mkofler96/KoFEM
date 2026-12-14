@@ -14,7 +14,7 @@
 //! it is loaded: a peak there is a real stress, such as the hole edge of a
 //! plate on its symmetry line or the bore of a pressurised cylinder.
 //!
-//! A 2D (plane stress or plane strain) model is read the same way (KOF-631):
+//! A 2D (plane stress or plane strain) model is read the same way:
 //! its edge is the boundary of the part, as a shell's is, and its nodes move
 //! only in its plane, so a clamp there holds both in-plane translations.
 

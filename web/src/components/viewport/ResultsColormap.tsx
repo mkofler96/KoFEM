@@ -29,7 +29,7 @@ interface ResultsColormapProps {
   onFacePick?: (e: ThreeEvent<MouseEvent>) => void;
   // The section plane's clipping plane (SectionLayer draws the cut), or none.
   clippingPlanes: THREE.Plane[];
-  // The Wireframe representation (KOF-631): the surface drawn as its
+  // The Wireframe representation: the surface drawn as its
   // triangles' edges in the field's colours, so the plot can be seen through.
   wireframe: boolean;
 }

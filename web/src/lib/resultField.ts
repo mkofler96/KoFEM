@@ -19,6 +19,7 @@ import {
 } from "./stressFields";
 import { isContactField, type ContactField } from "./contact";
 import { isPlaneField, planeFieldOf } from "./planeResult";
+import { axisAcross } from "./planeBasis";
 import { RESULT_TYPES } from "../store/resultsSlice";
 import {
   fromFamilyOrder,
@@ -553,7 +554,7 @@ export function resultCarriesField(
 }
 
 // The fields a 2D result's plane holds at zero, for a plane whose normal lies
-// along axis x, y or z (KOF-631): the translation along it, the two shears
+// along axis x, y or z: the translation along it, the two shears
 // across it, and the normal stress along it, which is zero under plane stress
 // and the out-of-plane σzz under plane strain. A tilted plane holds none of
 // the global components at zero.
@@ -562,7 +563,6 @@ const ZERO_ACROSS: readonly (readonly ResultType[])[] = [
   ["Uy", "Normal stress σyy", "Shear stress τxy", "Shear stress τyz"],
   ["Uz", "Normal stress σzz", "Shear stress τyz", "Shear stress τzx"],
 ];
-const AXIS_TOLERANCE = 1e-9;
 
 // The fields a result offers: the contact fields only where it solved a
 // contact, the out-of-plane field of a 2D result's own idealisation only, and
@@ -575,12 +575,8 @@ export function resultTypesOf(
   if (plane !== null && planeNormal === null)
     throw new Error("a 2D result's fields need its plane's normal");
   const axis =
-    plane === null || planeNormal === null
-      ? -1
-      : planeNormal.findIndex(
-          (c) => Math.abs(Math.abs(c) - 1) < AXIS_TOLERANCE,
-        );
-  const zero: readonly ResultType[] = axis < 0 ? [] : ZERO_ACROSS[axis];
+    plane === null || planeNormal === null ? null : axisAcross(planeNormal);
+  const zero: readonly ResultType[] = axis === null ? [] : ZERO_ACROSS[axis];
   return RESULT_TYPES.filter((type) =>
     isContactField(type)
       ? !!result?.contact

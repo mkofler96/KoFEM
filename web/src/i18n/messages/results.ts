@@ -1181,16 +1181,7 @@ export const resultsMessages = defineMessages({
     es: "Factor de seguridad frente a la fluencia",
     pt: "Fator de segurança ao escoamento",
   },
-  // On hover over the mark of a safety factor below 1 (KOF-631).
-  safetyBelowOne: {
-    en: "Below 1: the stress exceeds the material’s yield strength.",
-    de: "Unter 1: Die Spannung übersteigt die Streckgrenze des Werkstoffs.",
-    fr: "Inférieur à 1 : la contrainte dépasse la limite d’élasticité du matériau.",
-    it: "Inferiore a 1: la tensione supera il limite di snervamento del materiale.",
-    es: "Menor que 1: la tensión supera el límite elástico del material.",
-    pt: "Abaixo de 1: a tensão excede a tensão de escoamento do material.",
-  },
-  // On hover over the mark of a displacement larger than the part (KOF-631).
+  // On hover over the mark of a displacement larger than the part.
   beyondThePart: {
     en: "Larger than the part: a linear solve holds only for small displacements. Check the loads and units.",
     de: "Größer als das Bauteil: Eine lineare Berechnung gilt nur für kleine Verschiebungen. Prüfen Sie Lasten und Einheiten.",

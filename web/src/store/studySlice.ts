@@ -58,8 +58,8 @@ export type PlotSource = ActiveResult | "refinement";
 
 // One result view: which run it shows and, for a static run, which field and
 // its section cut (KOF-390), a result output the user adds under the plot;
-// the name the user gave it, or null for its field's; and its own settings
-// (KOF-631). Plain data, as the analysis file can hold it.
+// the name the user gave it, or null for its field's; and its own settings.
+// Plain data, as the analysis file can hold it.
 export interface ResultPlot {
   id: number;
   source: PlotSource;

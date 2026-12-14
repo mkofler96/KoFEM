@@ -39,18 +39,23 @@ export function SectionControls({
   const intl = useIntlTag();
 
   // Where the plane lies, in mm along its axis on the drawn model, as the
-  // viewport places it (useResultSection, KOF-631).
+  // viewport places it (useResultSection).
   const nodes = useModelStore((s) => s.nodes);
   const result = useModelStore((s) => s.result);
   const factor = useDeformFactor().factor;
-  const points = useMemo(
-    () =>
-      result && result.displacements.length === nodes.length * 3
-        ? deformedPoints(nodes, result.displacements, factor)
-        : null,
-    [nodes, result, factor],
-  );
-  const level = points && sectionLevel(points, section.axis, section.position);
+  const placed = useMemo((): { level: number } | { error: string } | null => {
+    if (result === null) return null;
+    try {
+      const points = deformedPoints(nodes, result.displacements, factor);
+      return { level: sectionLevel(points, section.axis, section.position) };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  }, [nodes, result, factor, section.axis, section.position]);
+  const level = placed !== null && "level" in placed ? placed.level : null;
+  const levelError = placed !== null && "error" in placed ? placed.error : null;
+  // The viewport's reason the cut cannot be drawn, else why it cannot be placed.
+  const cannotDraw = error ?? levelError;
   const update = (change: Partial<ResultSection>) =>
     setPlotSection(plotId, { ...section, ...change });
 
@@ -109,9 +114,9 @@ export function SectionControls({
           {text.flip}
         </button>
       </div>
-      {error && (
+      {cannotDraw !== null && (
         <div className={styles.fieldError} data-testid="section-error">
-          {text.sectionCannotDraw(error)}
+          {text.sectionCannotDraw(cannotDraw)}
         </div>
       )}
       <label className={styles.statRow} style={{ justifyContent: "start" }}>

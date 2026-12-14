@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// What lies over the 3D view (KOF-631): the elements marked
+// What lies over the 3D view: the elements marked
 // data-view-cover (the colour bars, the Fit view button) and the axis gizmo
 // in the bottom right corner. Fit view frames the model clear of them and the
 // result labels are placed off them.

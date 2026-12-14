@@ -106,6 +106,14 @@ describe("per-plot settings", () => {
     expect(plotLabel(plot(vonMises))).toBe("Von Mises stress");
   });
 
+  test("with no plot shown, a new field drops the old field's range", () => {
+    store().reset();
+    store().setResultType("Von Mises stress");
+    store().setLegendRange({ min: 0, max: 40 });
+    store().setResultType("Uy");
+    expect(store().legendRange).toBeNull();
+  });
+
   test("averaging does not carry over to the next model", () => {
     twoPlots();
     store().setResultAveraging({

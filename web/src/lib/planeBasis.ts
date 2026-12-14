@@ -55,6 +55,17 @@ export interface PlaneFrame {
   normal: Vec3;
 }
 
+// How far a unit normal's component may be from ±1 and still lie along its
+// axis: round-off of the frame, not a tilt.
+const ALONG_AXIS = 1e-9;
+
+/** The axis (0, 1 or 2 for x, y, z) a plane with unit `normal` lies across,
+ *  or null for a plane tilted to every axis. */
+export function axisAcross(normal: readonly number[]): 0 | 1 | 2 | null {
+  const axis = normal.findIndex((c) => Math.abs(Math.abs(c) - 1) < ALONG_AXIS);
+  return axis === 0 || axis === 1 || axis === 2 ? axis : null;
+}
+
 export interface PlaneBasisMesh {
   /** xyz per node (mm). */
   vertices: Float64Array;

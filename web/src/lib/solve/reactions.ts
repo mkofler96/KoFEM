@@ -235,7 +235,7 @@ export function reactionBalance(summary: ReactionSummary): ReactionBalance {
 
 // The magnitudes a reactions table shows as they are; outside, a table is
 // scaled by a power of ten so its numbers stay short enough to read and to
-// fit the panel (KOF-631).
+// fit the panel.
 const PLAIN_ABOVE = 1e-2;
 const PLAIN_BELOW = 1e5;
 
