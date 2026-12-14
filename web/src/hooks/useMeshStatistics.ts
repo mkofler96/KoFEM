@@ -13,34 +13,6 @@ export type MeshStatisticsReading =
   | { kind: "value"; bodies: BodyMeshStatistics[] }
   | { kind: "unreadable"; reason: string };
 
-// The last statistics and what they were computed from. The Mesh panel
-// computes them when it opens, about a second on a million-element mesh
-// (KOF-630); opened again on the same mesh, it takes them from here.
-let last: {
-  nodes: unknown;
-  elements: unknown;
-  properties: unknown;
-  materials: unknown;
-  bodies: BodyMeshStatistics[];
-} | null = null;
-
-function cachedStatistics(
-  ...args: Parameters<typeof meshBodyStatistics>
-): BodyMeshStatistics[] {
-  const [nodes, elements, properties, materials] = args;
-  if (
-    last !== null &&
-    last.nodes === nodes &&
-    last.elements === elements &&
-    last.properties === properties &&
-    last.materials === materials
-  )
-    return last.bodies;
-  const bodies = meshBodyStatistics(...args);
-  last = { nodes, elements, properties, materials, bodies };
-  return bodies;
-}
-
 // Each body's mean element edge length, volume and mass in the current mesh
 // (KOF-497): null without a mesh or while the Rust module loads.
 export function useMeshStatistics(): MeshStatisticsReading | null {
@@ -56,7 +28,7 @@ export function useMeshStatistics(): MeshStatisticsReading | null {
     try {
       return {
         kind: "value",
-        bodies: cachedStatistics(nodes, elements, properties, materials),
+        bodies: meshBodyStatistics(nodes, elements, properties, materials),
       };
     } catch (err) {
       return {

@@ -18,10 +18,8 @@
 //! `crates/meshing/src/basegeom.rs`), fed from the tessellation instead of
 //! the CAD curves and surfaces ([`super::edges`], [`super::curvature`]).
 //!
-//! On a part with short edges and small fillets this field, not the max
-//! size, sets the element count: the bracket of `test_files/new_bracket_2.stp`
-//! has 518 041 tetrahedra at a max size of 2.71 mm, where 6·V/h³ + 2·A/h²
-//! gives 50 000.
+//! On a part with short edges and small fillets this field, not the target
+//! size, sets the element count.
 
 use std::collections::{BTreeMap, HashMap};
 

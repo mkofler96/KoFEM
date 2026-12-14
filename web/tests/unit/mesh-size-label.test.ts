@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // A mesh size as the app shows it (KOF-630): a study level's size is the
-// typed size divided by a ratio, and "made with max 9.999999999999998 mm" is
+// typed size divided by a ratio, and "made with 9.999999999999998 mm" is
 // float noise, not a size anyone chose. Shown to three significant digits,
 // like the study's level sizes.
 

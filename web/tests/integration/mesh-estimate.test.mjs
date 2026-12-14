@@ -213,12 +213,12 @@ describe("the question before a mesh", () => {
 });
 
 // Tetrahedra C++ Netgen made of real parts at the app's options
-// (NETGEN_OPTIONS, min size = max size / 10), in engine engine-2e3c4281d03e on
+// (NETGEN_OPTIONS, min size = target size / 10), in engine engine-2e3c4281d03e on
 // 13 Dec 2026 (KOF-630), each part at the size suggested for 50 000 elements
 // and at twice that. Meshing takes minutes, so the counts are recorded; the
 // estimate is checked against them. The bracket of new_bracket_2.stp was
 // estimated at 50 000 and Netgen made 518 041: its short edges and small
-// fillets refine the mesh far below the max size.
+// fillets refine the mesh far below the target size.
 const NETGEN_TETRAHEDRA = [
   { file: "new_bracket_2.stp", size: 2.71, tetrahedra: 518_041 },
   { file: "new_bracket_2.stp", size: 8, tetrahedra: 177_548 },

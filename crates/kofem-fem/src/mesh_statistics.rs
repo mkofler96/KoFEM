@@ -55,11 +55,8 @@ struct Totals {
     edges: Edges,
 }
 
-/// Element edges, each as many times as elements have it, counted once in
-/// the end. A set of a million-element mesh's edges took the Mesh panel
-/// seconds (KOF-630); here each edge goes into the list of its lower node,
-/// and only those short lists are sorted. The edges come out in the order
-/// the set gave, from the lowest node up, so the sum is the same.
+/// Element edges with repeats; each is filed under its lower node and only
+/// those short lists are sorted, so edges are visited in (lower, upper) order.
 #[derive(Default)]
 struct Edges(Vec<[u32; 2]>);
 

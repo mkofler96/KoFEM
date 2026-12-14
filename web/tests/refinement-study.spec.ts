@@ -527,11 +527,11 @@ test("the static case's checks wait for a running study @pipeline", async ({
   await waitUntilHeld(page);
 
   await openTree(page, "static");
+  // The supports row shows a ring until the rigid-body check has run; the
+  // thin-wall warnings come only once that check has run.
   const pending = page.getByTestId("check-pending");
-  await expect(pending).toHaveCount(2);
-  await expect(pending.first()).toContainText(
-    "Checking that the supports hold every body",
-  );
+  await expect(pending).toHaveCount(1);
+  await expect(pending).toContainText("BCs applied");
 
   await releaseGate(page);
   await openTree(page, "refinement");

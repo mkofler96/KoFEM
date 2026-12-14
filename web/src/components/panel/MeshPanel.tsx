@@ -288,8 +288,7 @@ function MeshSettings({
       </button>
       {isMeshing && (
         <button
-          className={styles.cancelBtn}
-          style={{ width: "100%", marginTop: 8 }}
+          className={`${styles.cancelBtn} ${styles.cancelRun}`}
           data-testid="mesh-cancel"
           onClick={cancelMesh}
         >

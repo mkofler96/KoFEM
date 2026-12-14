@@ -12,15 +12,23 @@ import type { SliceCreator } from "./modelStore";
 // "study" is the mesh refinement study with the meshes and solves of its levels.
 export type RunKind = "geometry" | "mesh" | "solve" | "study" | "optimize";
 
+// How a run ended: on its own, or by the user's Cancel (workers/cancelRun).
+export type RunEnd = "finished" | "cancelled";
+
 export interface RunSlice {
   // `outdated`: the model it works on has changed, so what it computes is no
   // longer wanted (store/invalidateResults), and workers/cancelRun ends it.
   activeRun: { id: number; kind: RunKind; outdated?: true } | null;
   beginRun(kind: RunKind): number | null;
+  // The last run that ended, and how. A run New analysis took away has none.
+  lastRunEnd: { id: number; how: RunEnd } | null;
   // Nothing happens when `id` was ended before: a cancelled run's promise
   // settles after the next run may have begun.
-  endRun(id: number): void;
+  endRun(id: number, how: RunEnd): void;
   runIsActive(id: number): boolean;
+  // How run `id` ended, for the code still awaiting it; null while it runs
+  // or when it is not the last run that ended.
+  runEnd(id: number): RunEnd | null;
 }
 
 /** A store selector: whether a `kind` run is going. */
@@ -33,6 +41,7 @@ let lastRunId = 0;
 
 export const createRunSlice: SliceCreator<RunSlice> = (set, get) => ({
   activeRun: null,
+  lastRunEnd: null,
 
   beginRun: (kind) => {
     if (get().activeRun !== null) return null;
@@ -40,8 +49,13 @@ export const createRunSlice: SliceCreator<RunSlice> = (set, get) => ({
     set({ activeRun: { id, kind } });
     return id;
   },
-  endRun: (id) => {
-    if (get().runIsActive(id)) set({ activeRun: null });
+  endRun: (id, how) => {
+    if (get().runIsActive(id))
+      set({ activeRun: null, lastRunEnd: { id, how } });
   },
   runIsActive: (id) => get().activeRun?.id === id,
+  runEnd: (id) => {
+    const last = get().lastRunEnd;
+    return last !== null && last.id === id ? last.how : null;
+  },
 });

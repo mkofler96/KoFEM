@@ -25,7 +25,7 @@ describe("the run in the solver worker", () => {
     const mesh = begin("mesh");
     expect(store().beginRun("solve")).toBeNull();
     expect(store().activeRun).toEqual({ id: mesh, kind: "mesh" });
-    store().endRun(mesh);
+    store().endRun(mesh, "finished");
     expect(store().activeRun).toBeNull();
     expect(store().beginRun("solve")).not.toBeNull();
   });
@@ -36,17 +36,17 @@ describe("the run in the solver worker", () => {
     const mesh = begin("mesh");
     expect(meshing(store())).toBe(true);
     expect(selectRunning("solve")(store())).toBe(false);
-    store().endRun(mesh);
+    store().endRun(mesh, "finished");
     expect(meshing(store())).toBe(false);
   });
 
   // A cancelled run's promise settles after the next run may have started.
   test("a run that was ended cannot end the next one", () => {
     const cancelled = begin("mesh");
-    store().endRun(cancelled);
+    store().endRun(cancelled, "finished");
     const solve = begin("solve");
     expect(store().runIsActive(cancelled)).toBe(false);
-    store().endRun(cancelled);
+    store().endRun(cancelled, "finished");
     expect(store().runIsActive(solve)).toBe(true);
   });
 
@@ -56,5 +56,20 @@ describe("the run in the solver worker", () => {
     expect(store().runIsActive(mesh)).toBe(false);
     expect(store().activeRun).toBeNull();
     expect(store().beginRun("solve")).not.toBeNull();
+  });
+
+  // A run that the user cancelled says so, for the code still awaiting it
+  // (KOF-630); one that New analysis took away or that finished does not.
+  test("a cancelled run is told from one that ended otherwise", () => {
+    const study = begin("study");
+    store().endRun(study, "cancelled");
+    expect(store().runEnd(study)).toBe("cancelled");
+    const mesh = begin("mesh");
+    store().endRun(mesh, "finished");
+    expect(store().runEnd(mesh)).toBe("finished");
+    expect(store().runEnd(study)).toBeNull();
+    const solve = begin("solve");
+    store().reset();
+    expect(store().runEnd(solve)).toBeNull();
   });
 });

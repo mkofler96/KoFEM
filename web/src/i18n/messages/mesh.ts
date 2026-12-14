@@ -58,28 +58,28 @@ export const meshMessages = defineMessages({
   },
 
   maxSize: {
-    en: (size: string) => `max ${size} mm`,
-    de: (size: string) => `max. ${size} mm`,
-    fr: (size: string) => `max ${size} mm`,
-    it: (size: string) => `max ${size} mm`,
-    es: (size: string) => `máx. ${size} mm`,
-    pt: (size: string) => `máx. ${size} mm`,
+    en: (size: string) => `target ${size} mm`,
+    de: (size: string) => `Ziel ${size} mm`,
+    fr: (size: string) => `cible ${size} mm`,
+    it: (size: string) => `obiettivo ${size} mm`,
+    es: (size: string) => `objetivo ${size} mm`,
+    pt: (size: string) => `alvo ${size} mm`,
   },
   maxElementSize: {
-    en: "Max element size",
-    de: "Max. Elementgröße",
-    fr: "Taille max. d'élément",
-    it: "Dimensione max elemento",
-    es: "Tamaño máx. de elemento",
-    pt: "Tamanho máx. do elemento",
+    en: "Target element size",
+    de: "Ziel-Elementgröße",
+    fr: "Taille cible d'élément",
+    it: "Dimensione obiettivo elemento",
+    es: "Tamaño objetivo de elemento",
+    pt: "Tamanho-alvo do elemento",
   },
   maxElementSizeTip: {
-    en: "The element size Netgen aims for, in mm: element edges come out about this long, some longer. Short edges and curved faces are meshed finer, down to the min size.",
-    de: "Die Elementgröße, die Netgen anstrebt, in mm: Elementkanten werden etwa so lang, manche länger. Kurze Kanten und gekrümmte Flächen werden feiner vernetzt, bis zur Mindestgröße.",
-    fr: "La taille d'élément visée par Netgen, en mm : les arêtes des éléments ont à peu près cette longueur, certaines plus. Les arêtes courtes et les faces courbes sont maillées plus finement, jusqu'à la taille min.",
-    it: "La dimensione degli elementi a cui punta Netgen, in mm: gli spigoli degli elementi vengono lunghi circa così, alcuni di più. Spigoli corti e facce curve sono meshati più fini, fino alla dimensione minima.",
-    es: "El tamaño de elemento al que apunta Netgen, en mm: las aristas de los elementos salen más o menos así de largas, algunas más. Las aristas cortas y las caras curvas se mallan más finas, hasta el tamaño mínimo.",
-    pt: "O tamanho de elemento que o Netgen procura, em mm: as arestas dos elementos saem mais ou menos com este comprimento, algumas maiores. Arestas curtas e faces curvas são malhadas mais finas, até ao tamanho mínimo.",
+    en: "Element size to aim for, in mm. Short edges and curves are meshed finer.",
+    de: "Angestrebte Elementgröße in mm. Kurze Kanten und Rundungen werden feiner vernetzt.",
+    fr: "Taille d'élément visée, en mm. Les arêtes courtes et les courbes sont maillées plus finement.",
+    it: "Dimensione degli elementi da ottenere, in mm. Spigoli corti e curve sono meshati più fini.",
+    es: "Tamaño de elemento buscado, en mm. Las aristas cortas y las curvas se mallan más finas.",
+    pt: "Tamanho de elemento pretendido, em mm. Arestas curtas e curvas são malhadas mais finas.",
   },
   minElementSize: {
     en: "Min element size",
@@ -90,12 +90,12 @@ export const meshMessages = defineMessages({
     pt: "Tamanho mín. do elemento",
   },
   minElementSizeTip: {
-    en: "The smallest size Netgen refines to at short edges, small fillets and curved faces, in mm. 0 lets it refine without limit.",
-    de: "Die kleinste Größe, auf die Netgen an kurzen Kanten, kleinen Verrundungen und gekrümmten Flächen verfeinert, in mm. Mit 0 verfeinert es unbegrenzt.",
-    fr: "La plus petite taille à laquelle Netgen raffine aux arêtes courtes, petits congés et faces courbes, en mm. 0 le laisse raffiner sans limite.",
-    it: "La dimensione più piccola a cui Netgen raffina su spigoli corti, piccoli raccordi e facce curve, in mm. Con 0 raffina senza limite.",
-    es: "El tamaño más pequeño al que Netgen refina en aristas cortas, redondeos pequeños y caras curvas, en mm. Con 0 refina sin límite.",
-    pt: "O menor tamanho para o qual o Netgen refina em arestas curtas, arredondamentos pequenos e faces curvas, em mm. Com 0 refina sem limite.",
+    en: "Smallest element size, in mm. 0 means no limit.",
+    de: "Kleinste Elementgröße in mm. 0 heißt ohne Grenze.",
+    fr: "Plus petite taille d'élément, en mm. 0 signifie sans limite.",
+    it: "Dimensione minima degli elementi, in mm. 0 significa nessun limite.",
+    es: "Tamaño mínimo de elemento, en mm. 0 significa sin límite.",
+    pt: "Tamanho mínimo do elemento, em mm. 0 significa sem limite.",
   },
   elementOrder: {
     en: "Element order",
@@ -543,17 +543,17 @@ export const meshMessages = defineMessages({
   },
   maxSizeInvalid: {
     en: (typed: string) =>
-      `Max element size must be a positive number of mm — got "${typed}".`,
+      `Target element size must be a positive number of mm — got "${typed}".`,
     de: (typed: string) =>
-      `Die max. Elementgröße muss eine positive Zahl in mm sein – eingegeben: „${typed}“.`,
+      `Die Ziel-Elementgröße muss eine positive Zahl in mm sein – eingegeben: „${typed}“.`,
     fr: (typed: string) =>
-      `La taille max. d'élément doit être un nombre positif en mm — saisi : « ${typed} ».`,
+      `La taille cible d'élément doit être un nombre positif en mm — saisi : « ${typed} ».`,
     it: (typed: string) =>
-      `La dimensione max degli elementi deve essere un numero positivo in mm — inserito "${typed}".`,
+      `La dimensione obiettivo degli elementi deve essere un numero positivo in mm — inserito "${typed}".`,
     es: (typed: string) =>
-      `El tamaño máx. de elemento debe ser un número positivo en mm; se introdujo "${typed}".`,
+      `El tamaño objetivo de elemento debe ser un número positivo en mm; se introdujo "${typed}".`,
     pt: (typed: string) =>
-      `O tamanho máx. do elemento deve ser um número positivo em mm — foi digitado "${typed}".`,
+      `O tamanho-alvo do elemento deve ser um número positivo em mm — foi digitado "${typed}".`,
   },
   minSizeInvalid: {
     en: (typed: string) =>
@@ -571,45 +571,45 @@ export const meshMessages = defineMessages({
   },
   minExceedsMax: {
     en: (min: string, max: string) =>
-      `Min element size (${min} mm) must not exceed max element size (${max} mm).`,
+      `Min element size (${min} mm) must not exceed target element size (${max} mm).`,
     de: (min: string, max: string) =>
-      `Die min. Elementgröße (${min} mm) darf die max. Elementgröße (${max} mm) nicht überschreiten.`,
+      `Die min. Elementgröße (${min} mm) darf die Ziel-Elementgröße (${max} mm) nicht überschreiten.`,
     fr: (min: string, max: string) =>
-      `La taille min. d'élément (${min} mm) ne doit pas dépasser la taille max. d'élément (${max} mm).`,
+      `La taille min. d'élément (${min} mm) ne doit pas dépasser la taille cible d'élément (${max} mm).`,
     it: (min: string, max: string) =>
-      `La dimensione min degli elementi (${min} mm) non deve superare la dimensione max (${max} mm).`,
+      `La dimensione min degli elementi (${min} mm) non deve superare la dimensione obiettivo (${max} mm).`,
     es: (min: string, max: string) =>
-      `El tamaño mín. de elemento (${min} mm) no debe superar el tamaño máx. de elemento (${max} mm).`,
+      `El tamaño mín. de elemento (${min} mm) no debe superar el tamaño objetivo de elemento (${max} mm).`,
     pt: (min: string, max: string) =>
-      `O tamanho mín. do elemento (${min} mm) não pode passar do tamanho máx. do elemento (${max} mm).`,
+      `O tamanho mín. do elemento (${min} mm) não pode passar do tamanho-alvo do elemento (${max} mm).`,
   },
   minExceedsRegionMax: {
     en: (min: number, solid: string, size: number) =>
-      `Min element size (${min} mm) must not exceed the max element size of ${solid} (${size} mm).`,
+      `Min element size (${min} mm) must not exceed the target element size of ${solid} (${size} mm).`,
     de: (min: number, solid: string, size: number) =>
-      `Die min. Elementgröße (${min} mm) darf die max. Elementgröße von ${solid} (${size} mm) nicht überschreiten.`,
+      `Die min. Elementgröße (${min} mm) darf die Ziel-Elementgröße von ${solid} (${size} mm) nicht überschreiten.`,
     fr: (min: number, solid: string, size: number) =>
-      `La taille min. d'élément (${min} mm) ne doit pas dépasser la taille max. d'élément de ${solid} (${size} mm).`,
+      `La taille min. d'élément (${min} mm) ne doit pas dépasser la taille cible d'élément de ${solid} (${size} mm).`,
     it: (min: number, solid: string, size: number) =>
-      `La dimensione min degli elementi (${min} mm) non deve superare la dimensione max di ${solid} (${size} mm).`,
+      `La dimensione min degli elementi (${min} mm) non deve superare la dimensione obiettivo di ${solid} (${size} mm).`,
     es: (min: number, solid: string, size: number) =>
-      `El tamaño mín. de elemento (${min} mm) no debe superar el tamaño máx. de elemento de ${solid} (${size} mm).`,
+      `El tamaño mín. de elemento (${min} mm) no debe superar el tamaño objetivo de elemento de ${solid} (${size} mm).`,
     pt: (min: number, solid: string, size: number) =>
-      `O tamanho mín. do elemento (${min} mm) não pode passar do tamanho máx. do elemento de ${solid} (${size} mm).`,
+      `O tamanho mín. do elemento (${min} mm) não pode passar do tamanho-alvo do elemento de ${solid} (${size} mm).`,
   },
   regionSizeInvalid: {
     en: (solid: string, typed: string) =>
-      `The max element size of ${solid} must be a positive number of mm — got "${typed}".`,
+      `The target element size of ${solid} must be a positive number of mm — got "${typed}".`,
     de: (solid: string, typed: string) =>
-      `Die max. Elementgröße von ${solid} muss eine positive Zahl in mm sein – eingegeben: „${typed}“.`,
+      `Die Ziel-Elementgröße von ${solid} muss eine positive Zahl in mm sein – eingegeben: „${typed}“.`,
     fr: (solid: string, typed: string) =>
-      `La taille max. d'élément de ${solid} doit être un nombre positif en mm — saisi : « ${typed} ».`,
+      `La taille cible d'élément de ${solid} doit être un nombre positif en mm — saisi : « ${typed} ».`,
     it: (solid: string, typed: string) =>
-      `La dimensione max degli elementi di ${solid} deve essere un numero positivo in mm — inserito "${typed}".`,
+      `La dimensione obiettivo degli elementi di ${solid} deve essere un numero positivo in mm — inserito "${typed}".`,
     es: (solid: string, typed: string) =>
-      `El tamaño máx. de elemento de ${solid} debe ser un número positivo en mm; se introdujo "${typed}".`,
+      `El tamaño objetivo de elemento de ${solid} debe ser un número positivo en mm; se introdujo "${typed}".`,
     pt: (solid: string, typed: string) =>
-      `O tamanho máx. do elemento de ${solid} deve ser um número positivo em mm — foi digitado "${typed}".`,
+      `O tamanho-alvo do elemento de ${solid} deve ser um número positivo em mm — foi digitado "${typed}".`,
   },
   unconfirmedMaterial: {
     en: (count: number, bodies: string) =>
@@ -974,12 +974,12 @@ export const meshMessages = defineMessages({
     pt: "Aresta média",
   },
   meanEdgeTip: {
-    en: "Mean length of the element edges in this body's mesh. On thin walls it is far below the max size.",
-    de: "Mittlere Länge der Elementkanten im Netz dieses Körpers. An dünnen Wänden liegt sie weit unter der max. Größe.",
-    fr: "Longueur moyenne des arêtes des éléments du maillage de ce corps. Sur les parois minces, elle est bien inférieure à la taille max.",
-    it: "Lunghezza media dei lati degli elementi nella mesh di questo corpo. Sulle pareti sottili è molto inferiore alla dimensione max.",
-    es: "Longitud media de las aristas de los elementos en la malla de este cuerpo. En paredes delgadas queda muy por debajo del tamaño máx.",
-    pt: "Comprimento médio das arestas dos elementos na malha deste corpo. Em paredes finas fica bem abaixo do tamanho máx.",
+    en: "Mean length of the element edges in this body's mesh. On thin walls it is far below the target size.",
+    de: "Mittlere Länge der Elementkanten im Netz dieses Körpers. An dünnen Wänden liegt sie weit unter der Zielgröße.",
+    fr: "Longueur moyenne des arêtes des éléments du maillage de ce corps. Sur les parois minces, elle est bien inférieure à la taille cible.",
+    it: "Lunghezza media dei lati degli elementi nella mesh di questo corpo. Sulle pareti sottili è molto inferiore alla dimensione obiettivo.",
+    es: "Longitud media de las aristas de los elementos en la malla de este cuerpo. En paredes delgadas queda muy por debajo del tamaño objetivo.",
+    pt: "Comprimento médio das arestas dos elementos na malha deste corpo. Em paredes finas fica bem abaixo do tamanho-alvo.",
   },
   volume: {
     en: "Volume",
@@ -1087,8 +1087,6 @@ export const meshMessages = defineMessages({
     es: "Mallar de todos modos",
     pt: "Gerar mesmo assim",
   },
-  // Netgen takes the size as the one to aim for, not a bound: at 5 mm the
-  // edges average 6.2 mm and reach 10.9 mm (KOF-630).
   maxSizeLabel: {
     en: "Target size",
     de: "Zielgröße",

@@ -54,21 +54,6 @@ import { extrapolateZeroSize } from "../lib/zeroSizeExtrapolation";
 import { loadFemModule } from "../lib/femModule";
 import { cancelRun } from "../workers/cancelRun";
 
-// The study runs the user cancelled, as against ones New analysis ended.
-const cancelledRuns = new Set<number>();
-
-/**
- * Stop the running study (KOF-630). The mesh or solve it is in is one call in
- * the solver worker, so the worker is ended with it; the study then leaves
- * the model on the last level it finished.
- */
-export function cancelRefinementStudy(): void {
-  const { activeRun } = useModelStore.getState();
-  if (activeRun === null || activeRun.kind !== "study") return;
-  cancelledRuns.add(activeRun.id);
-  cancelRun("study");
-}
-
 type StudySource = Pick<
   ModelState,
   | "stepBytes"
@@ -474,7 +459,7 @@ export function useRefinementStudy() {
       publish({ status: "done", step: null, phase: null });
     } catch (err) {
       if (!get().runIsActive(run)) {
-        if (cancelledRuns.delete(run)) {
+        if (get().runEnd(run) === "cancelled") {
           get().restoreRefinementSnapshot(
             current.snapshots.at(-1) ?? unstudied,
           );
@@ -495,9 +480,13 @@ export function useRefinementStudy() {
         error: err instanceof Error ? err.message : String(err),
       });
     } finally {
-      get().endRun(run);
+      get().endRun(run, "finished");
     }
   }
 
-  return { run, refusal, settingsErrors: errors, plannedSizes, start };
+  // The mesh or solve a study is in is one call in the solver worker, so the
+  // worker is ended with it; start() then returns to the last level solved.
+  const cancel = () => cancelRun("study");
+
+  return { run, refusal, settingsErrors: errors, plannedSizes, start, cancel };
 }

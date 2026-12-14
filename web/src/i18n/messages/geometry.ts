@@ -338,12 +338,12 @@ export const geometryMessages = defineMessages({
       `Idealizado como cascas pela última malha — ${count} seção(ões) de espessura: ${thicknesses}. Suas paredes levam o material deste corpo.`,
   },
   maxElementSize: {
-    en: "Max element size",
-    de: "Max. Elementgröße",
-    fr: "Taille max. d'élément",
-    it: "Dimensione max elemento",
-    es: "Tamaño máx. de elemento",
-    pt: "Tamanho máx. do elemento",
+    en: "Target element size",
+    de: "Ziel-Elementgröße",
+    fr: "Taille cible d'élément",
+    it: "Dimensione obiettivo elemento",
+    es: "Tamaño objetivo de elemento",
+    pt: "Tamanho-alvo do elemento",
   },
   optimization: {
     en: "Optimization",

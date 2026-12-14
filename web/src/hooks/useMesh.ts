@@ -276,7 +276,7 @@ export function useMesh() {
       setMeshError(tr(meshMessages).volumeMeshFailed(detail));
       trackMeshFailed(categorizeError(err), elapsed());
     } finally {
-      endRun(run);
+      endRun(run, "finished");
     }
   }
 

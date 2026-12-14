@@ -236,7 +236,7 @@ export function useGeometryEdit() {
       return false;
     } finally {
       setIsSplitting(false);
-      endRun(runId);
+      endRun(runId, "finished");
     }
   }
 

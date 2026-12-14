@@ -297,6 +297,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       applyTreeSelection(s, modeSelection(a.mode, s));
       s.stepImportError = null;
       s.activeRun = null;
+      s.lastRunEnd = null;
       s.selectedFace = null;
       s.pendingFaces = [];
       s.pickMode = null;
@@ -402,6 +403,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.startScreen = true;
       s.stepImportError = null;
       s.activeRun = null;
+      s.lastRunEnd = null;
       s.hasStarted = false;
       s.highlightBodyId = null;
       s.highlightInterfaceId = null;

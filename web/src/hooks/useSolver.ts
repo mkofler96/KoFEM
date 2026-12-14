@@ -390,7 +390,7 @@ export function useSolver() {
     } catch (err) {
       // A 2D model's group that cannot act in the plane (lib/planeLoads); the
       // panel names it before the solve, so this is the same refusal.
-      endRun(runId);
+      endRun(runId, "finished");
       dropRun();
       if (!(err instanceof Error)) throw err;
       setError(failureNotice(classifyFailure(err), err.message));
@@ -456,7 +456,7 @@ export function useSolver() {
           ...failure,
         });
       })
-      .finally(() => endRun(runId));
+      .finally(() => endRun(runId, "finished"));
   }
 
   // Expose for Playwright E2E tests — allows bypassing the button's disabled-state
@@ -467,19 +467,19 @@ export function useSolver() {
     ).__kofemTriggerSolve = solve;
   });
 
+  const supportsApplied = text.bcsApplied(
+    new Set(constraints.map((c) => c.nodeId)).size,
+  );
   const supportsRow: Check =
     constraints.length === 0
       ? [false, text.noBoundaryConditions]
       : rigidBody.status === "pending"
-        ? [null, text.checkingSupports]
+        ? [null, supportsApplied]
         : rigidBody.status === "failed"
           ? [false, text.supportsCheckFailed(rigidBody.reason)]
           : unheld !== null
             ? [false, unheld]
-            : [
-                bcOk,
-                text.bcsApplied(new Set(constraints.map((c) => c.nodeId)).size),
-              ];
+            : [bcOk, supportsApplied];
   const checks: Check[] = [
     [meshOk, meshCheckLabel(nodes.length, elements.length, meshStale)],
     [
@@ -503,9 +503,6 @@ export function useSolver() {
             ? text.temperatureDrives
             : text.nothingDrives,
     ],
-    ...(thinWalls.status === "pending"
-      ? [[null, text.checkingWalls] satisfies Check]
-      : []),
     ...thinWallNotes.map((warning): Check => [false, warning]),
     ...incompressible.map((f): [boolean, string] => [
       false,

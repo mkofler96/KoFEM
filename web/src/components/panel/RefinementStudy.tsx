@@ -21,10 +21,7 @@ import { resultTypesOf } from "../../lib/resultField";
 import type { ResultType } from "../../store/resultsSlice";
 import { useRunGate } from "../../hooks/useRunGate";
 import { useSolver } from "../../hooks/useSolver";
-import {
-  cancelRefinementStudy,
-  useRefinementStudy,
-} from "../../hooks/useRefinementStudy";
+import { useRefinementStudy } from "../../hooks/useRefinementStudy";
 import { LogSection } from "./LogSection";
 import { tr, useIntlTag, useT } from "../../i18n/useLocale";
 import { formatFixed, formatPrecision } from "../../i18n/numbers";
@@ -108,7 +105,7 @@ export function RefinementStudyPanel({
   footer: ReactNode;
 }) {
   const { allOk, checks, elementOrder, logs } = useSolver();
-  const { run, refusal, settingsErrors, plannedSizes, start } =
+  const { run, refusal, settingsErrors, plannedSizes, start, cancel } =
     useRefinementStudy();
   const ratio = useModelStore((s) => s.refinementInput.ratio);
   const setSetting = useModelStore((s) => s.setRefinementSetting);
@@ -181,10 +178,9 @@ export function RefinementStudyPanel({
         </button>
         {running && (
           <button
-            className={styles.cancelBtn}
-            style={{ width: "100%", marginTop: 8 }}
+            className={`${styles.cancelBtn} ${styles.cancelRun}`}
             data-testid="refinement-study-cancel"
-            onClick={cancelRefinementStudy}
+            onClick={cancel}
           >
             {text.cancel}
           </button>

@@ -13,7 +13,7 @@ import { resetWorker } from "./sharedWorker";
 export function cancelRun(kind: RunKind): void {
   const { activeRun, endRun } = useModelStore.getState();
   if (activeRun === null || activeRun.kind !== kind) return;
-  endRun(activeRun.id);
+  endRun(activeRun.id, "cancelled");
   resetWorker();
 }
 
