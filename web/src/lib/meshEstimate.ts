@@ -49,13 +49,13 @@ export function estimateSizes(
   if (!Number.isFinite(min) || min < 0 || min > max) return null;
   const regions: Record<number, number> = {};
   for (const { id, size } of typedRegionSizes(properties)) {
-    if (size === null) return null;
+    if (size === null || size < min) return null;
     regions[id] = size;
   }
   const faces: Record<number, number> = {};
   for (const entry of faceSizes) {
     const size = parseFaceSize(entry.size);
-    if (size === null) return null;
+    if (size === null || size < min) return null;
     for (const id of entry.faceIds) faces[id] = size;
   }
   return { max, min, regions, faces };
@@ -144,6 +144,8 @@ export function estimateMesh(
     NETGEN_OPTIONS.grading,
     NETGEN_OPTIONS.elementsperedge,
     NETGEN_OPTIONS.elementspercurve,
+    // Past the question's threshold the count need not be exact.
+    LARGE_MESH_ELEMENTS,
   );
 }
 

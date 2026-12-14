@@ -46,6 +46,11 @@ pub struct MeshingParameters {
     pub elements_per_edge: f64,
     /// Elements per radius of curvature (`curvaturesafety`).
     pub elements_per_curve: f64,
+    /// How far the count is worked out: a face whose own triangles alone
+    /// are more is counted by its area, without the size field around it,
+    /// so the estimate is past this at once (a typo needs no sampling of a
+    /// billion points to be found far too fine).
+    pub count_up_to: f64,
 }
 
 /// A tessellation triangle of a body meshed as a volume.
@@ -252,10 +257,45 @@ pub fn estimate_elements(
         }
     }
     if !volume_sizes.is_empty() && !tessellation.faces.is_empty() {
+        let (sampled, past_count) =
+            face_sizes_to_sample(&measures, &volume_sizes, &finest_face, parameters);
         let (triangles, points) = volume_triangles(tessellation, &volume_sizes)?;
-        elements += field::refinement(&triangles, &points, &volume_sizes, &finest_face, parameters);
+        elements += past_count
+            + field::refinement(&triangles, &points, &volume_sizes, &sampled, parameters);
     }
     Ok(elements)
+}
+
+/// The finer face sizes of the volume bodies, floored at the min size as
+/// Netgen floors them, that the size field samples; and the triangles of the
+/// faces past `count_up_to`, counted by their area instead.
+fn face_sizes_to_sample(
+    measures: &Measures,
+    volume_sizes: &BTreeMap<u32, f64>,
+    finest_face: &BTreeMap<u32, f64>,
+    parameters: &MeshingParameters,
+) -> (BTreeMap<u32, f64>, f64) {
+    let mut sampled = BTreeMap::new();
+    let mut past_count = 0.0;
+    for (&face, &typed) in finest_face {
+        let Some(&(area, owner)) = measures.faces.get(&face) else {
+            continue;
+        };
+        let Some(&own) = volume_sizes.get(&owner) else {
+            continue;
+        };
+        let size = typed.max(parameters.min_size);
+        if size >= own {
+            continue;
+        }
+        let triangles = TRIANGLES_PER_AREA_CELL * area / size.powi(2);
+        if triangles > parameters.count_up_to {
+            past_count += triangles - TRIANGLES_PER_AREA_CELL * area / own.powi(2);
+        } else {
+            sampled.insert(face, size);
+        }
+    }
+    (sampled, past_count)
 }
 
 fn check_parameters(parameters: &MeshingParameters) -> Result<(), FemError> {
@@ -264,6 +304,7 @@ fn check_parameters(parameters: &MeshingParameters) -> Result<(), FemError> {
         grading,
         elements_per_edge,
         elements_per_curve,
+        count_up_to,
     } = *parameters;
     if !(min_size.is_finite() && min_size >= 0.0) {
         return Err(invalid(format!(
@@ -274,6 +315,7 @@ fn check_parameters(parameters: &MeshingParameters) -> Result<(), FemError> {
         (grading, "grading"),
         (elements_per_edge, "elements per edge"),
         (elements_per_curve, "elements per curve"),
+        (count_up_to, "count limit"),
     ] {
         if !(value.is_finite() && value > 0.0) {
             return Err(invalid(format!(

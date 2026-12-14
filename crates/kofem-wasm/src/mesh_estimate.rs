@@ -22,7 +22,8 @@ const SECTION: u8 = 1;
 /// (`meshings[i]` 0) or a 2D section (1) on the basis face `basis_faces[i]`,
 /// 0 for a cut plane (CAD face ids start at 1). Face `face_ids[j]` has the
 /// size `face_sizes[j]`. `min_size`, `grading`, `elements_per_edge` and
-/// `elements_per_curve` are the Netgen parameters the mesh is made with.
+/// `elements_per_curve` are the Netgen parameters the mesh is made with;
+/// a face whose own triangles exceed `count_up_to` is counted by its area.
 ///
 /// # Errors
 /// Arrays of different lengths, a meshing other than 0 or 1, a basis face on
@@ -47,6 +48,7 @@ pub fn estimate_mesh_elements(
     grading: f64,
     elements_per_edge: f64,
     elements_per_curve: f64,
+    count_up_to: f64,
 ) -> Result<f64, JsError> {
     let refuse = |reason: String| Err(JsError::new(&format!("mesh estimate: {reason}")));
     if sizes.len() != bodies.len()
@@ -105,6 +107,7 @@ pub fn estimate_mesh_elements(
         grading,
         elements_per_edge,
         elements_per_curve,
+        count_up_to,
     };
     estimate_elements(&tessellation, &listed, &faces, &parameters).map_err(|error| to_js(&error))
 }

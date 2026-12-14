@@ -65,6 +65,19 @@ describe("the sizes the count is for", () => {
     expect(() => parseMeshSizes(max, "0", properties, faceSizes)).toThrow();
   });
 
+  // Meshing refuses a region or face size below the min size; so does the
+  // estimate, which would otherwise sample a face at a size Netgen never
+  // gets (KOF-630).
+  test("are none for a region or face size below the min", () => {
+    expect(estimateSizes("10", "1", [body(1, "0.5")], [])).toBeNull();
+    expect(
+      estimateSizes("10", "1", [], [{ faceIds: [1], size: "0.001" }]),
+    ).toBeNull();
+    expect(() =>
+      parseMeshSizes("10", "1", [], [{ faceIds: [1], size: "0.001" }]),
+    ).toThrow();
+  });
+
   test.each([
     ["a min that is not a size", "x"],
     ["a negative min", "-1"],

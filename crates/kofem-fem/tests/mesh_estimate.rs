@@ -81,6 +81,7 @@ const APP: MeshingParameters = MeshingParameters {
     grading: 0.3,
     elements_per_edge: 2.0,
     elements_per_curve: 2.0,
+    count_up_to: 2e6,
 };
 
 fn estimate_elements(
@@ -170,6 +171,37 @@ fn a_finer_face_size_adds_its_triangles_and_the_tetrahedra_under_them() {
     // Graded at 0.3 from 2 mm, the size reaches 20 mm 60 mm into the cube:
     // less than that layer at 2 mm throughout.
     assert!(n < rest + triangles + 6.0 * 1e4 * 60.0 / 8.0, "{n}");
+}
+
+// A face size far below anything meshable (a typo) is not sampled point by
+// point: its own triangles alone are past `count_up_to`, so the estimate
+// says so at once (KOF-630).
+#[test]
+fn a_face_size_past_the_count_is_counted_by_its_area() {
+    let cube = Boxes::new().add(0.0, [100.0, 100.0, 100.0], 1, 1);
+    let n = estimate_elements(&cube.tessellation(), &[volume(1, 20.0)], &[(1, 1e-3)]).unwrap();
+    assert!(n >= 2.0 * 1e4 / 1e-6, "{n}");
+}
+
+// The min size floors a face size as it floors every other: the face is
+// sampled at the size Netgen gets, not the one typed.
+#[test]
+fn a_face_size_below_the_min_size_counts_as_the_min_size() {
+    let cube = Boxes::new().add(0.0, [100.0, 100.0, 100.0], 1, 1);
+    let with_min = MeshingParameters {
+        min_size: 2.0,
+        ..APP
+    };
+    let at = |face: f64| {
+        estimate_with(
+            &cube.tessellation(),
+            &[volume(1, 20.0)],
+            &[(1, face)],
+            &with_min,
+        )
+        .unwrap()
+    };
+    close(at(1e-3), at(2.0));
 }
 
 /// A cylinder of `radius` and `length` along z as the engine tessellates
