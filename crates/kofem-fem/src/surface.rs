@@ -242,6 +242,81 @@ impl BoundaryFaces {
         faces
     }
 
+    /// The unit outward normal of the boundary at each vertex of `mesh`: the
+    /// sum of the outward area vectors of the boundary faces it is a corner
+    /// of, normalised (an edge or corner vertex gets the mean direction of
+    /// its faces); zero for a vertex on no boundary face.
+    #[must_use]
+    pub fn vertex_normals(&self, mesh: &TetMesh) -> Vec<[f64; 3]> {
+        let mut sums = vec![[0.0; 3]; mesh.vertices().len()];
+        self.each_outward(mesh, |corners, area| {
+            for &corner in corners {
+                add_to(&mut sums[corner as usize], area);
+            }
+        });
+        sums.into_iter().map(unit_or_zero).collect()
+    }
+
+    /// The unit outward normal of the boundary faces each of `groups` groups
+    /// of vertices covers (`group` says which group a vertex is in, if any):
+    /// the sum of the outward area vectors of the faces whose corners are
+    /// all in it, normalised; zero for a group that covers no face.
+    #[must_use]
+    pub fn group_normals(
+        &self,
+        mesh: &TetMesh,
+        groups: usize,
+        group: impl Fn(u32) -> Option<usize>,
+    ) -> Vec<[f64; 3]> {
+        let mut sums = vec![[0.0; 3]; groups];
+        self.each_outward(mesh, |corners, area| {
+            let Some(first) = group(corners[0]) else {
+                return;
+            };
+            if first < groups && corners.iter().all(|&corner| group(corner) == Some(first)) {
+                add_to(&mut sums[first], area);
+            }
+        });
+        sums.into_iter().map(unit_or_zero).collect()
+    }
+
+    /// Visit every boundary face with its corners and its outward area
+    /// vector (twice the area for a triangle; for a quadrilateral the cross
+    /// product of its diagonals, also twice its area).
+    fn each_outward(&self, mesh: &TetMesh, mut visit: impl FnMut(&[u32], [f64; 3])) {
+        let points = mesh.vertices();
+        let point = |vertex: u32| points[vertex as usize];
+        let outward = |area: [f64; 3], from: [f64; 3], inside: [f64; 3]| {
+            if dot(area, sub(inside, from)) > 0.0 {
+                area.map(|value| -value)
+            } else {
+                area
+            }
+        };
+        for face in &self.triangles {
+            let [first, second, third] = face.corners.map(point);
+            visit(
+                &face.corners,
+                outward(
+                    cross(sub(second, first), sub(third, first)),
+                    first,
+                    point(face.opposite),
+                ),
+            );
+        }
+        for face in &self.quads {
+            let [first, second, third, fourth] = face.corners.map(point);
+            visit(
+                &face.corners,
+                outward(
+                    cross(sub(third, first), sub(fourth, second)),
+                    first,
+                    face.inside,
+                ),
+            );
+        }
+    }
+
     /// Boundary triangles plus boundary quadrilaterals.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -621,4 +696,20 @@ fn barycentric(corners: &[[f64; 3]; 3], point: [f64; 3]) -> Option<[f64; 3]> {
         let (first, second) = (corners[(corner + 1) % 3], corners[(corner + 2) % 3]);
         dot(normal, cross(sub(first, point), sub(second, point))) / doubled
     }))
+}
+
+fn add_to(sum: &mut [f64; 3], value: [f64; 3]) {
+    for axis in 0..3 {
+        sum[axis] += value[axis];
+    }
+}
+
+/// `vector` scaled to unit length, or zero where it has none.
+fn unit_or_zero(vector: [f64; 3]) -> [f64; 3] {
+    let length = dot(vector, vector).sqrt();
+    if length > 0.0 {
+        vector.map(|value| value / length)
+    } else {
+        [0.0; 3]
+    }
 }

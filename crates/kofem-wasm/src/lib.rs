@@ -72,10 +72,11 @@ use kofem_fem::{
     assemble_stiffness, corner_stress_tensors, fold_onto_vertices, fold_onto_vertices_at,
     load_on_held_nodes, nodal_residual, prepare_coupled_static, prepare_static,
     prepare_tied_static, solve_pcg_with, summarize_reactions, summarize_reactions_at, von_mises,
-    widen_translations, AmgSettings, BoundaryFaces, CgSettings, CoupledReduction, Coupling,
-    CouplingKind, ElementOrder, FemError, IcPreconditioner, Isotropic, PcgRun, PcgStatus,
-    PreconditionerChoice, PreparedCoupled, PreparedIc, PreparedTied, ReactionSummary, ShellSurface,
-    StoppingRule, SurfaceLoadKind, TetMesh, TieReport, ALL_DOFS, DOFS_PER_NODE,
+    widen_translations, with_outward_normals, AmgSettings, BoundaryFaces, CgSettings,
+    CoupledReduction, Coupling, CouplingKind, ElementOrder, FemError, IcPreconditioner, Isotropic,
+    PcgRun, PcgStatus, PreconditionerChoice, PreparedCoupled, PreparedIc, PreparedTied,
+    ReactionSummary, ShellSurface, StoppingRule, SurfaceLoadKind, TetMesh, TieReport, ALL_DOFS,
+    DOFS_PER_NODE,
 };
 use kofem_fem::{
     corner_stress_tensors_thermal, count_as_f64, index_as_u32, thermal_load,
@@ -134,17 +135,18 @@ fn with_class(js_error: JsError, error: &FemError) -> JsError {
 }
 
 /// Values per support in a `supportReactions` result: force, moment about the
-/// centroid, centroid, held vertex count.
-pub const REACTION_STRIDE: usize = 10;
+/// centroid, centroid, held vertex count, outward normal.
+pub const REACTION_STRIDE: usize = 13;
 
 /// Values per held vertex at the end of a `supportReactions` result.
-pub const NODAL_STRIDE: usize = 7;
+pub const NODAL_STRIDE: usize = 10;
 
 /// A reaction summary as `supportReactions` returns it: `REACTION_STRIDE`
 /// values per support (Fx, Fy, Fz, Mx, My, Mz, the centroid x, y, z, the
-/// vertices it holds), then the applied force (3), the applied force on
-/// supported DOFs (3), the number of held vertices and `NODAL_STRIDE` values
-/// for each (support, x, y, z, Fx, Fy, Fz).
+/// vertices it holds, its outward normal nx, ny, nz), then the applied force
+/// (3), the applied force on supported DOFs (3), the number of held vertices
+/// and `NODAL_STRIDE` values for each (support, x, y, z, Fx, Fy, Fz, nx, ny,
+/// nz). A normal is zero where there is no body surface.
 fn flatten_reactions(summary: &ReactionSummary) -> Vec<f64> {
     let mut out = Vec::with_capacity(REACTION_STRIDE * summary.supports.len() + 7);
     for support in &summary.supports {
@@ -152,6 +154,7 @@ fn flatten_reactions(summary: &ReactionSummary) -> Vec<f64> {
         out.extend_from_slice(&support.moment);
         out.extend_from_slice(&support.centroid);
         out.push(count_as_f64(support.vertices));
+        out.extend_from_slice(&support.normal);
     }
     out.extend_from_slice(&summary.applied);
     out.extend_from_slice(&summary.applied_on_supports);
@@ -161,6 +164,7 @@ fn flatten_reactions(summary: &ReactionSummary) -> Vec<f64> {
         out.push(count_as_f64(node.support));
         out.extend_from_slice(&node.position);
         out.extend_from_slice(&node.force);
+        out.extend_from_slice(&node.normal);
     }
     out
 }
@@ -491,7 +495,10 @@ impl ElasticModel {
         // because one of its ends is.
         summary.applied_on_supports =
             load_on_held_nodes(&self.mesh, &wide_forces, owners).map_err(|error| to_js(&error))?;
-        Ok(flatten_reactions(&summary))
+        // A reaction is drawn on the outer side of the surface it acts on.
+        Ok(flatten_reactions(&with_outward_normals(
+            summary, &self.mesh,
+        )))
     }
 
     /// Where every node is once moved by `displacements` (3 per node).

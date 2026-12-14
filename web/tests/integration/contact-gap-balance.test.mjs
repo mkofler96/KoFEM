@@ -125,6 +125,10 @@ describe("a contact model's support carries the whole load", () => {
       const [support] = reactions.supports;
       expect(Math.abs(support.force[0] - LOAD) / LOAD).toBeLessThan(1e-6);
       expect(reactionBalance(reactions).balanced).toBe(true);
+      // The held face is A's top: its arrows are drawn above it.
+      expect(
+        support.normal.map((value) => Math.round(value * 1e9) / 1e9),
+      ).toEqual([0, 0, 1]);
     });
 
   test("gap 0.2 mm, large deformation", async () => {
