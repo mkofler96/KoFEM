@@ -149,3 +149,39 @@ export function parseTopOptSettings(state: TopOptSettingsState): {
     errors,
   };
 }
+
+// Two settings blocks hold the same fields with the same values, whatever
+// order their keys were written in; a key set to undefined counts as absent.
+export function sameTopOptSettings(
+  lhs: TopOptSettings,
+  rhs: TopOptSettings,
+): boolean {
+  return sameValue(lhs, rhs);
+}
+
+function sameValue(lhs: unknown, rhs: unknown): boolean {
+  if (Array.isArray(lhs) || Array.isArray(rhs))
+    return (
+      Array.isArray(lhs) &&
+      Array.isArray(rhs) &&
+      lhs.length === rhs.length &&
+      lhs.every((value, index) => sameValue(value, rhs[index]))
+    );
+  if (
+    typeof lhs !== "object" ||
+    typeof rhs !== "object" ||
+    lhs === null ||
+    rhs === null
+  )
+    return Object.is(lhs, rhs);
+  const defined = (record: object) =>
+    Object.entries(record).filter(([, value]) => value !== undefined);
+  const left = defined(lhs);
+  const right = new Map(defined(rhs));
+  return (
+    left.length === right.size &&
+    left.every(
+      ([key, value]) => right.has(key) && sameValue(value, right.get(key)),
+    )
+  );
+}

@@ -14,7 +14,7 @@ import type {
 } from "../lib/solve/contracts.js";
 import type { ModelState, SliceCreator } from "./modelStore";
 import { settingsChanged } from "./invalidateResults";
-import { parseTopOptSettings } from "../lib/topOptSettings";
+import { parseTopOptSettings, sameTopOptSettings } from "../lib/topOptSettings";
 import { selectRunning } from "./runSlice";
 import {
   raisedIterationLimit,
@@ -81,14 +81,10 @@ export interface DensityResult extends TopOptConvergence {
   // The settings the run was made with, for the analysis report (KOF-391);
   // the panel's fields can change after the run.
   run?: TopOptSettings;
-  // The filter radius (SIMP) or ℓ (level set) the run used, in model length
-  // units: what the mesh set when the field was left blank (KOF-629).
+  // As TopOptRunResult (lib/solve/topOptRust.ts) returns them; optional, as
+  // a design made before KOF-629 has none.
   lengthScale?: number;
-  // The compliance of the full part, every design element solid: the
-  // reference a minimum-volume limit is set against (KOF-629).
   fullCompliance?: number;
-  // Level set only: the design no longer joins the load to the supports
-  // (KOF-629).
   loadPathBroken?: boolean;
 }
 
@@ -167,7 +163,20 @@ export function startingComplianceLimit(fullCompliance: number): string {
 // The settings the panel describes are the ones `run` was made with.
 function describesRun(state: TopOptSettingsState, run: TopOptSettings) {
   const { settings } = parseTopOptSettings(state);
-  return settings !== null && JSON.stringify(settings) === JSON.stringify(run);
+  return settings !== null && sameTopOptSettings(settings, run);
+}
+
+// The length an empty radius field stands for, as far as a run has measured
+// it: only a run that left the field empty, with the method now chosen,
+// sized it the way auto would now (SIMP and the level set size it
+// differently).
+export function autoLengthOf(
+  design: DensityResult | null,
+  method: TopOptMethod,
+): number | undefined {
+  const run = design?.run;
+  if (run === undefined || run.filterRadius !== "auto") return undefined;
+  return run.method === method ? design?.lengthScale : undefined;
 }
 
 export interface TopOptSlice {

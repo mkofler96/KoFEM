@@ -11,9 +11,10 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import "../support/browser-globals.mjs";
 
 const { useModelStore } = await import("../../src/store/modelStore");
-const { DEFAULT_TOPOPT_SETTINGS, startingComplianceLimit } =
+const { DEFAULT_TOPOPT_SETTINGS, autoLengthOf, startingComplianceLimit } =
   await import("../../src/store/topOptSlice");
-const { parseTopOptSettings } = await import("../../src/lib/topOptSettings");
+const { parseTopOptSettings, sameTopOptSettings } =
+  await import("../../src/lib/topOptSettings");
 
 const model = () => useModelStore.getState();
 
@@ -160,5 +161,69 @@ describe("startingComplianceLimit", () => {
 
   test("refuses a full part without compliance", () => {
     expect(() => startingComplianceLimit(0)).toThrow("must be > 0");
+  });
+});
+
+// Settings compare by their fields, not by how their object was built: a run
+// read back from a saved analysis lists its keys in another order (review of
+// #801).
+describe("sameTopOptSettings", () => {
+  const { settings } = parseTopOptSettings(DEFAULT_TOPOPT_SETTINGS);
+  if (settings === null) throw new Error("the default settings parse");
+
+  test("the same fields in another order are the same settings", () => {
+    const reordered = Object.fromEntries(
+      Object.entries(settings).reverse(),
+    ) as typeof settings;
+    expect(sameTopOptSettings(settings, reordered)).toBe(true);
+  });
+
+  test("a field left undefined is a field left out", () => {
+    expect(
+      sameTopOptSettings(settings, { ...settings, stress: undefined }),
+    ).toBe(true);
+  });
+
+  test("another value is other settings", () => {
+    expect(
+      sameTopOptSettings(settings, {
+        ...settings,
+        constraints: { volumeFraction: 0.3 },
+      }),
+    ).toBe(false);
+    expect(sameTopOptSettings(settings, { ...settings, filterRadius: 2 })).toBe(
+      false,
+    );
+  });
+});
+
+// The radius field's placeholder names a length only when it is the one auto
+// gives: a run that left the field empty, with the method now chosen (review
+// of #801).
+describe("autoLengthOf", () => {
+  const run = (filterRadius: "auto" | number, method: "simp" | "level_set") => {
+    const { settings } = parseTopOptSettings({
+      ...DEFAULT_TOPOPT_SETTINGS,
+      method,
+      filterRadius: filterRadius === "auto" ? "" : String(filterRadius),
+    });
+    if (settings === null) throw new Error("the settings parse");
+    return { ...finished(), run: settings, lengthScale: 21.4 };
+  };
+
+  test("a run sized by the mesh with this method gives its length", () => {
+    expect(autoLengthOf(run("auto", "simp"), "simp")).toBe(21.4);
+  });
+
+  test("a typed radius is not what auto would use", () => {
+    expect(autoLengthOf(run(5, "simp"), "simp")).toBeUndefined();
+  });
+
+  test("the other method's auto length is not this method's", () => {
+    expect(autoLengthOf(run("auto", "simp"), "level_set")).toBeUndefined();
+  });
+
+  test("no design, no length", () => {
+    expect(autoLengthOf(null, "simp")).toBeUndefined();
   });
 });

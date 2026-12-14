@@ -3,6 +3,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { autoLengthOf } from "../../store/topOptSlice";
 import type { Study, TopOptNumericField } from "../../store/modelStore";
 import { useTopOpt, type FieldErrors } from "../../hooks/useTopOpt";
 import { resultUnit } from "../../lib/resultField";
@@ -138,11 +139,11 @@ export function OptimizePanel({
   const rerunTopOptWithMoreIterations = useModelStore(
     (s) => s.rerunTopOptWithMoreIterations,
   );
-  // An empty radius is sized from the mesh: once a run has done so, the
-  // field shows the length it used (KOF-629).
+  // An empty radius is sized from the mesh: once a run has done so with this
+  // method, the field shows that length (KOF-629).
   const intl = useIntlTag();
-  const usedLength = useModelStore(
-    (s) => (s.densityResult ?? s.parkedDesign)?.lengthScale,
+  const usedLength = useModelStore((s) =>
+    autoLengthOf(s.densityResult ?? s.parkedDesign, s.topOpt.method),
   );
   const autoLength =
     usedLength === undefined
