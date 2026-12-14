@@ -211,9 +211,8 @@ test("an example with a split re-meshes with its groups on the same CAD faces @p
   await expect(page.getByTestId("meshing-error")).toHaveCount(0);
 
   const remeshed = await modelState(page);
-  expect(remeshed.remeshNotice, "both groups kept, none cleared").toBe(
-    "Kept 2 support/load/tie groups on their CAD faces.",
-  );
+  // Nothing cleared, so nothing to tell (KOF-633).
+  expect(remeshed.remeshNotice, "both groups kept, none cleared").toBeNull();
   expect(remeshed.groups.map((g) => g.cadFaceIds)).toEqual(
     opened.groups.map((g) => g.cadFaceIds),
   );
@@ -332,10 +331,11 @@ for (const id of ORDER as string[]) {
       .toBe(true);
     await expect(page.getByTestId("meshing-error")).toHaveCount(0);
 
-    const groups = recipe.supports.length + recipe.loads.length + ties;
-    expect((await storeFlags(page)).remeshNotice, "every group kept").toBe(
-      `Kept ${groups} support/load/tie group${groups === 1 ? "" : "s"} on their CAD faces.`,
-    );
+    // Every group kept: nothing cleared, so nothing to tell (KOF-633).
+    expect(
+      (await storeFlags(page)).remeshNotice,
+      "every group kept",
+    ).toBeNull();
     const after = groupEntries(await snapshot(page));
     expect(after.map((faces) => faces.map((f) => f.cadFaceId))).toEqual(
       entries.map((faces) => faces.map((f) => f.cadFaceId)),

@@ -316,9 +316,8 @@ test("edges on a shell's collapsed side faces survive a re-mesh @pipeline", asyn
     expect(f.count).toBeGreaterThan(2);
     expect(f.count).toBeLessThan(before[i].count);
   });
-  await expect(page.getByTestId("remesh-notice")).toContainText(
-    "Kept 3 support/load/tie groups on their CAD faces.",
-  );
+  // Every group kept, so the mesh panel has nothing to tell (KOF-633).
+  await expect(page.getByTestId("remesh-notice")).toHaveCount(0);
 });
 
 // A pick session matches clicks against the undeformed mesh, so it must not

@@ -37,3 +37,17 @@ export function describeError(
   const [type, message] = decoded;
   return message ? `${type}: ${message}` : type;
 }
+
+/**
+ * The user's text of anything a worker task threw: its message without the
+ * stack (KOF-490). A plain `Error` adds no name, so a reason reads
+ * "Solver error: <reason>", not "Solver error: Error: <reason>" (KOF-633); a
+ * named kind such as `RangeError` keeps its name, which says what failed.
+ */
+export function errorSummary(
+  err: unknown,
+  decode: ExceptionDecoder | null,
+): string {
+  if (!(err instanceof Error)) return describeError(err, decode);
+  return err.name === "Error" ? err.message : `${err.name}: ${err.message}`;
+}

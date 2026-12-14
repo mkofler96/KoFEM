@@ -218,9 +218,8 @@ test("one click solves three ever finer meshes and judges convergence @pipeline"
   expect(after.hasResult).toBe(true);
   expect(after.nodes).toBeGreaterThan(before.nodes);
   expect(after.groupFaces).toEqual(before.groupFaces);
-  expect(after.remeshNotice).toBe(
-    "Kept 2 support/load/tie groups on their CAD faces.",
-  );
+  // Every group came across, so there is nothing to tell (KOF-633).
+  expect(after.remeshNotice).toBeNull();
   expect(after.maxElementSize).toBe(before.maxElementSize);
 
   // Opening a level shows its mesh and result in 3D in place of the chart: it

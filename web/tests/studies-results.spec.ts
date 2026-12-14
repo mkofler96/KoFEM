@@ -33,9 +33,12 @@ test("a static study runs and its result is plotted, field by field", async ({
   await bootstrapCantilever(page);
   const title = page.getByTestId("panel-title");
 
-  // Nothing to plot before a run.
+  // Nothing to plot before a run, and one line says why (KOF-633), not one
+  // per card.
   await page.getByTestId("tree-add-results").click();
   await expect(page.getByTestId("add-plot-von-mises-stress")).toBeDisabled();
+  await expect(page.getByTestId("add-reactions")).toBeDisabled();
+  await expect(page.getByText("Run a static study first")).toHaveCount(1);
 
   await page.getByTestId("tree-add-studies").click();
   await page.getByTestId("add-study-static").click();
@@ -55,7 +58,12 @@ test("a static study runs and its result is plotted, field by field", async ({
   ]);
 
   // + Add → Von Mises stress: a second plot, shown as soon as it is made.
+  // A field's card is its name alone.
   await page.getByTestId("tree-add-results").click();
+  await expect(page.getByTestId("add-plot-von-mises-stress")).toHaveText(
+    "Von Mises stress",
+  );
+  await expect(page.getByText("Run a static study first")).toHaveCount(0);
   await page.getByTestId("add-plot-von-mises-stress").click();
   await expect(title).toHaveText("Von Mises stress");
   expect((await state(page)).resultType).toBe("Von Mises stress");

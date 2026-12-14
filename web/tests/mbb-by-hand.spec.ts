@@ -187,9 +187,8 @@ test("the MBB beam example can be built by hand, and survives a finer re-mesh @p
   );
   // Re-resolved, not kept: each entry holds the NEW mesh's nodes of its face.
   for (const face of finerPicked) expect(face.onMesh).toBe(true);
-  await expect(page.getByTestId("remesh-notice")).toContainText(
-    "Kept 3 support/load/tie groups on their CAD faces.",
-  );
+  // Every group kept, so the mesh panel has nothing to tell (KOF-633).
+  await expect(page.getByTestId("remesh-notice")).toHaveCount(0);
 
   // ── …and it is the model the gallery ships ──────────────────────────────────
   // Same split, same file, same CAD face numbering: the example's supports and
