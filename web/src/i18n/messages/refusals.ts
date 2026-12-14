@@ -629,6 +629,38 @@ export const refusalMessages = defineMessages({
     pt: (body: number, motion: string) =>
       `O corpo ${body} só é segurado pelo contato, que não consegue retê-lo: a carga o faria ${motion}.`,
   },
+  contactProblem: {
+    en: (contact: string, reason: string) => `Contact ${contact}: ${reason}`,
+    de: (contact: string, reason: string) => `Kontakt ${contact}: ${reason}`,
+    fr: (contact: string, reason: string) => `Contact ${contact} : ${reason}`,
+    it: (contact: string, reason: string) => `Contatto ${contact}: ${reason}`,
+    es: (contact: string, reason: string) => `Contacto ${contact}: ${reason}`,
+    pt: (contact: string, reason: string) => `Contato ${contact}: ${reason}`,
+  },
+  contactsProblem: {
+    en: (contacts: string, reason: string) => `Contacts ${contacts}: ${reason}`,
+    de: (contacts: string, reason: string) => `Kontakte ${contacts}: ${reason}`,
+    fr: (contacts: string, reason: string) =>
+      `Contacts ${contacts} : ${reason}`,
+    it: (contacts: string, reason: string) => `Contatti ${contacts}: ${reason}`,
+    es: (contacts: string, reason: string) =>
+      `Contactos ${contacts}: ${reason}`,
+    pt: (contacts: string, reason: string) => `Contatos ${contacts}: ${reason}`,
+  },
+  contactAddedProblem: {
+    en: (reason: string) =>
+      `A contact the solve added where the bodies meet: ${reason}`,
+    de: (reason: string) =>
+      `Ein Kontakt, den die Berechnung dort ergänzt hat, wo sich die Körper berühren: ${reason}`,
+    fr: (reason: string) =>
+      `Un contact ajouté par le calcul là où les corps se touchent : ${reason}`,
+    it: (reason: string) =>
+      `Un contatto aggiunto dal calcolo dove i corpi si toccano: ${reason}`,
+    es: (reason: string) =>
+      `Un contacto que el cálculo añadió donde los cuerpos se tocan: ${reason}`,
+    pt: (reason: string) =>
+      `Um contato que o cálculo adicionou onde os corpos se tocam: ${reason}`,
+  },
   contactTooFar: {
     en: (body: number, travel: string, size: string) =>
       `Body ${body} would have to move ${travel} mm to reach the contact that holds it, more than its own size (${size} mm). A small-deformation solve does not follow a move that large: close the gap in the model, or add a support.`,

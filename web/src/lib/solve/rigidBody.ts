@@ -43,12 +43,7 @@ import {
   type PureShellSolve,
 } from "./autoShell.js";
 import type { VolumeRoute } from "./route.js";
-import {
-  bodyMembership,
-  tieRefusal,
-  tieSides,
-  type TieDefinition,
-} from "../tie.js";
+import { bodyMembership, tieSides, type TieDefinition } from "../tie.js";
 import {
   coupledNodeIds,
   couplingDofMask,
@@ -244,10 +239,6 @@ export function modelRigidBodyInput(
       for (const vertex of vertices) rotational.add(vertex);
   }
   if (model.tieGroups && model.tieGroups.length > 0) {
-    // A tie that can tie nothing would leave its bodies loose, and the
-    // refusal would then blame their supports.
-    const refusal = tieRefusal(model.tieGroups, elements);
-    if (refusal !== null) throw new Error(refusal);
     const bodyOf = bodyMembership(elements);
     for (const tie of model.tieGroups) {
       const sides = tieSides(tie, bodyOf);
@@ -581,7 +572,7 @@ function directionName(direction: Vec3): string {
 }
 
 // "X", "X and Y", "X, Y and Z".
-function listed(items: string[]): string {
+export function listed(items: string[]): string {
   return items.length <= 1
     ? items.join("")
     : tr(refusalMessages).listTwo(

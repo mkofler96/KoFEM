@@ -223,83 +223,14 @@ export function roundedPoint(point: Vec3, size: number): Vec3 {
   ) as Vec3;
 }
 
-// The area centroid Σ Aₜ cₜ / Σ Aₜ of the outer element faces (each face of
-// one element only, or a shell facet) lying entirely on the picked node set,
-// split into triangles; null where they span no area (picked points or
-// edges).
-function areaCentroid(
+// The element faces lying entirely on a picked node set, each once, as its
+// corner nodes (a hex face keeps its four): the same membership test the
+// surface loads use, so "the picked surface" means one thing across the app
+// and the selection centre and the cylinder fit read the same faces.
+function pickedFaces(
   nodeIds: Set<number>,
   elements: CouplingElement[],
-  positionOf: (id: number) => Vec3 | undefined,
-): Vec3 | null {
-  const TET_FACES = [
-    [0, 1, 2],
-    [0, 1, 3],
-    [0, 2, 3],
-    [1, 2, 3],
-  ];
-  const HEX_FACES = [
-    [0, 1, 2, 3],
-    [4, 5, 6, 7],
-    [0, 1, 5, 4],
-    [1, 2, 6, 5],
-    [2, 3, 7, 6],
-    [3, 0, 4, 7],
-  ];
-  // Each picked face by its sorted nodes, with how many elements have it.
-  const faces = new Map<string, { nodes: number[]; count: number }>();
-  const add = (nodes: number[]) => {
-    const key = [...nodes].sort((x, y) => x - y).join(",");
-    const known = faces.get(key);
-    if (known) known.count++;
-    else faces.set(key, { nodes, count: 1 });
-  };
-  for (const el of elements) {
-    const local =
-      el.type === "CTRIA3"
-        ? [[0, 1, 2]]
-        : el.type === "CTETRA"
-          ? TET_FACES
-          : el.type === "CHEXA"
-            ? HEX_FACES
-            : [];
-    for (const face of local) {
-      const verts = face.map((i) => el.nodeIds[i]);
-      if (verts.every((n) => nodeIds.has(n))) add(verts);
-    }
-  }
-  let area = 0;
-  const moment: Vec3 = [0, 0, 0];
-  for (const { nodes, count } of faces.values()) {
-    if (count !== 1) continue;
-    const corners = nodes.map((id) => {
-      const position = positionOf(id);
-      if (!position)
-        throw new Error(
-          `Picked node ${id} has no position — the model is inconsistent`,
-        );
-      return position;
-    });
-    for (let k = 1; k + 1 < corners.length; k++) {
-      const [a, b, c] = [corners[0], corners[k], corners[k + 1]];
-      const triangle = 0.5 * Math.hypot(...cross(sub(b, a), sub(c, a)));
-      area += triangle;
-      for (let axis = 0; axis < 3; axis++)
-        moment[axis] += (triangle * (a[axis] + b[axis] + c[axis])) / 3;
-    }
-  }
-  if (!(area > 0)) return null;
-  return [moment[0] / area, moment[1] / area, moment[2] / area];
-}
-
-// The element boundary faces lying entirely on a picked node set — the same
-// membership test the surface loads use, so "the picked surface" means one
-// thing across the app. Triangles only: the axis fit needs facet normals, and a
-// hex face is split into its two triangles by the caller's winding either way.
-function pickedTriangles(
-  nodeIds: Set<number>,
-  elements: CouplingElement[],
-): [number, number, number][] {
+): number[][] {
   const TET_FACES = [
     [0, 1, 2],
     [0, 1, 3],
@@ -315,30 +246,70 @@ function pickedTriangles(
     [3, 0, 4, 7],
   ];
   const seen = new Set<string>();
-  const tris: [number, number, number][] = [];
-  const add = (a: number, b: number, c: number) => {
-    const key = [a, b, c].sort((x, y) => x - y).join(",");
-    if (seen.has(key)) return;
-    seen.add(key);
-    tris.push([a, b, c]);
-  };
+  const faces: number[][] = [];
   for (const el of elements) {
-    if (el.type === "CTRIA3") {
-      if (el.nodeIds.every((n) => nodeIds.has(n)))
-        add(el.nodeIds[0], el.nodeIds[1], el.nodeIds[2]);
-      continue;
-    }
     const local =
-      el.type === "CTETRA" ? TET_FACES : el.type === "CHEXA" ? HEX_FACES : null;
-    if (!local) continue;
+      el.type === "CTRIA3"
+        ? [[0, 1, 2]]
+        : el.type === "CTETRA"
+          ? TET_FACES
+          : el.type === "CHEXA"
+            ? HEX_FACES
+            : [];
     for (const face of local) {
       const verts = face.map((i) => el.nodeIds[i]);
       if (!verts.every((n) => nodeIds.has(n))) continue;
-      add(verts[0], verts[1], verts[2]);
-      if (verts.length === 4) add(verts[0], verts[2], verts[3]);
+      const key = [...verts].sort((x, y) => x - y).join(",");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      faces.push(verts);
     }
   }
-  return tris;
+  return faces;
+}
+
+// The picked faces as triangles, a hex face as its two: the axis fit needs
+// facet normals.
+function pickedTriangles(
+  nodeIds: Set<number>,
+  elements: CouplingElement[],
+): [number, number, number][] {
+  return pickedFaces(nodeIds, elements).flatMap(
+    (face): [number, number, number][] =>
+      face.length === 4
+        ? [
+            [face[0], face[1], face[2]],
+            [face[0], face[2], face[3]],
+          ]
+        : [[face[0], face[1], face[2]]],
+  );
+}
+
+// The area centroid Σ Aₜ cₜ / Σ Aₜ of the picked faces (pickedTriangles);
+// null where they span no area (picked points or edges).
+function areaCentroid(
+  nodeIds: Set<number>,
+  elements: CouplingElement[],
+  positionOf: (id: number) => Vec3 | undefined,
+): Vec3 | null {
+  let area = 0;
+  const moment: Vec3 = [0, 0, 0];
+  for (const triangle of pickedTriangles(nodeIds, elements)) {
+    const [a, b, c] = triangle.map((id) => {
+      const position = positionOf(id);
+      if (!position)
+        throw new Error(
+          `Picked node ${id} has no position — the model is inconsistent`,
+        );
+      return position;
+    });
+    const size = 0.5 * Math.hypot(...cross(sub(b, a), sub(c, a)));
+    area += size;
+    for (let axis = 0; axis < 3; axis++)
+      moment[axis] += (size * (a[axis] + b[axis] + c[axis])) / 3;
+  }
+  if (!(area > 0)) return null;
+  return [moment[0] / area, moment[1] / area, moment[2] / area];
 }
 
 // Axis of the cylinder a picked surface lies on, or null when it is not one.

@@ -6599,6 +6599,14 @@
     "es": "48c346909491",
     "pt": "c0cc88b6b2ef"
   },
+  "refusals.ts:refusalMessages.contactAddedProblem": {
+    "en": "8df1d7831578",
+    "de": "88b339c4fde1",
+    "fr": "9e312318fecc",
+    "it": "4529b95f5e5b",
+    "es": "757fcea28107",
+    "pt": "455790a2aec6"
+  },
   "refusals.ts:refusalMessages.contactBarelyHolds": {
     "en": "ddf8dd643037",
     "de": "084ba89531a5",
@@ -6623,6 +6631,14 @@
     "es": "4df34eee7edb",
     "pt": "f81f651c060e"
   },
+  "refusals.ts:refusalMessages.contactProblem": {
+    "en": "3ca00ddbe998",
+    "de": "e46c93dc8d19",
+    "fr": "93a9ad91bd73",
+    "it": "8a3ce156da65",
+    "es": "40750c65056b",
+    "pt": "9dd6ff59d138"
+  },
   "refusals.ts:refusalMessages.contactTooFar": {
     "en": "3acad7618f63",
     "de": "dd7baeedda3c",
@@ -6630,6 +6646,14 @@
     "it": "6b33bd117110",
     "es": "4feb2e45f43d",
     "pt": "7b4992e9a445"
+  },
+  "refusals.ts:refusalMessages.contactsProblem": {
+    "en": "e79a38604b71",
+    "de": "cb72be26b029",
+    "fr": "f963a27b0221",
+    "it": "2b4d01fc3141",
+    "es": "9456eae29445",
+    "pt": "c8f45c21f71f"
   },
   "refusals.ts:refusalMessages.edgeLoadOnIdealisedShell": {
     "en": "185732554b7e",

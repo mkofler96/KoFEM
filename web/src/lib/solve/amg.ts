@@ -79,7 +79,7 @@ import { surfaceLoadValues } from "./surfaceLoadValues.js";
 import {
   ContactTravelError,
   ContactUnheldError,
-  namedContactPairs,
+  contactPairRefusal,
   contactPairs,
   readContact,
   runContactSolve,
@@ -753,13 +753,12 @@ function refuseUnheld(
         { cause: err },
       );
     if (!(err instanceof ContactUnheldError)) {
-      if (!(err instanceof Error)) throw err;
-      const named = namedContactPairs(
-        err.message,
+      const refusal = contactPairRefusal(
+        err,
         (model.contacts ?? []).map((contact) => contact.name),
       );
-      if (named === err.message) throw err;
-      throw new Error(named, { cause: err });
+      if (refusal === null) throw err;
+      throw new Error(refusal, { cause: err });
     }
     throw new Error(
       contactUnheldMessage(

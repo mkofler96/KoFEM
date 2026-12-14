@@ -25,6 +25,9 @@ import type {
 import type { VertexIndexer } from "../solveMeshPacking.js";
 import type { Node } from "../../workers/solverTypes.js";
 import { release } from "./rustFailure.js";
+import { tr } from "../../i18n/useLocale.js";
+import { refusalMessages } from "../../i18n/messages/refusals.js";
+import { listed } from "./rigidBody.js";
 
 export interface ContactFemModule {
   ContactPairs: typeof ContactPairs;
@@ -299,27 +302,46 @@ function stabilisationOf(
   return { nodeId: id(vertex), share, limit };
 }
 
-// A contact error from the Rust module with each pair it numbers ("contact
-// pair 0", from 0 in the order given) named as the user names the contact
-// (KOF-627). A pair numbered past the contacts given is one the solve grew
-// where the bodies meet (crates/kofem-fem/src/contact.rs).
-export function namedContactPairs(
-  message: string,
+// The refusal for a contact error the Rust module raised about particular
+// pairs (FemError::ContactPair, KOF-627), with each named as the user names
+// the contact, from `names` in the order the pairs were given; null for any
+// other error. The module sets the pairs on the error as `contactPairs`,
+// whether the solve added each as `contactPairsAdded`, and the reason, in
+// the module's words, as `contactPairReason`.
+export function contactPairRefusal(
+  err: unknown,
   names: readonly string[],
-): string {
-  const named = (index: string) => {
-    const name = names[Number(index)];
-    return name === undefined ? null : `"${name}"`;
+): string | null {
+  if (!(err instanceof Error)) return null;
+  const { contactPairs, contactPairsAdded, contactPairReason } = err as {
+    contactPairs?: unknown;
+    contactPairsAdded?: unknown;
+    contactPairReason?: unknown;
   };
-  return message
-    .replace(/\bcontact pairs (\d+) and (\d+)\b/g, (whole, first, second) => {
-      const [a, b] = [named(first), named(second)];
-      return a !== null && b !== null ? `contacts ${a} and ${b}` : whole;
-    })
-    .replace(/\bcontact pair (\d+)\b/g, (_, index) => {
-      const name = named(index);
-      return name !== null
-        ? `contact ${name}`
-        : "a contact the solve added where the bodies meet";
-    });
+  if (contactPairs === undefined) return null;
+  if (
+    !(contactPairs instanceof Uint32Array) ||
+    !(contactPairsAdded instanceof Uint8Array) ||
+    contactPairsAdded.length !== contactPairs.length ||
+    typeof contactPairReason !== "string"
+  )
+    throw new Error(
+      "a contact-pair error lacks its pairs, whether they were added, or its reason",
+      { cause: err },
+    );
+  const text = tr(refusalMessages);
+  if (contactPairsAdded.some((added) => added === 1))
+    return text.contactAddedProblem(contactPairReason);
+  const named = [...contactPairs].map((pair) => {
+    const name = names[pair];
+    if (name === undefined)
+      throw new Error(
+        `contact pair ${pair} is one the user picked, but only ${names.length} contact(s) were given — the model is inconsistent`,
+        { cause: err },
+      );
+    return `"${name}"`;
+  });
+  return named.length === 1
+    ? text.contactProblem(named[0], contactPairReason)
+    : text.contactsProblem(listed(named), contactPairReason);
 }

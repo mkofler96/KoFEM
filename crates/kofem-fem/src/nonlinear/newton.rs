@@ -1255,6 +1255,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             error,
             FemError::ContactUnheld { .. }
                 | FemError::ContactTravel { .. }
+                | FemError::ContactPair { .. }
                 | FemError::ContactStabilised { .. }
                 | FemError::ContactPenetration { .. }
         ) {

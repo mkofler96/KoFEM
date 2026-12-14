@@ -475,7 +475,7 @@ fn surfaces_that_do_not_face_each_other_are_refused() {
         }],
     );
     assert!(
-        matches!(result, Err(FemError::Contact { .. })),
+        matches!(&result, Err(FemError::ContactPair { pairs, added, .. }) if pairs == &[0] && added == &[false]),
         "got {:?}",
         result.err()
     );
@@ -487,7 +487,7 @@ fn surfaces_that_do_not_face_each_other_are_refused() {
         }],
     );
     assert!(
-        matches!(empty, Err(FemError::Contact { .. })),
+        matches!(&empty, Err(FemError::ContactPair { pairs, .. }) if pairs == &[0]),
         "got {:?}",
         empty.err()
     );
@@ -785,9 +785,16 @@ fn a_face_in_two_contacts_is_refused() {
         &model.top_traction(|_, _| TRACTION),
         settings(1),
     );
-    let Err(FemError::TangentSolve { reason, .. }) = result else {
+    // The pairs come as data, for the app to name them as the user does.
+    let Err(FemError::ContactPair {
+        pairs,
+        added,
+        reason,
+    }) = result
+    else {
         panic!("expected a refusal, got {:?}", result.err());
     };
+    assert_eq!((pairs, added), (vec![0, 1], vec![false, false]));
     assert!(reason.contains("two contacts"), "{reason}");
 }
 

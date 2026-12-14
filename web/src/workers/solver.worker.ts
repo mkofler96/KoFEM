@@ -49,6 +49,7 @@ import {
   type SolvePayload,
   type StageProgress,
   type TopOptPayload,
+  type VolumeSolveModel,
   type VolumeSolvePayload,
   unknownSolveModelKind,
 } from "./solverTypes.js";
@@ -1011,9 +1012,13 @@ function rigidBodyCheck(model: SolveModel): string | null {
     case "volume": {
       // The builders' progress lines are the solve's to report, not the check's.
       const quiet: SolveLog = () => undefined;
-      const beams = withBeamModel(model);
-      const tieProblem = tieRefusal(beams.tieGroups ?? [], beams.elements);
-      if (tieProblem !== null) return tieProblem;
+      let beams: VolumeSolveModel;
+      try {
+        beams = volumeModel(model);
+      } catch (err) {
+        if (err instanceof TieRefusal) return err.message;
+        throw err;
+      }
       return unheldBodiesMessage(
         { freeRigidMotions },
         routedRigidBodyInput(beams, routeVolume(beams), quiet),
@@ -1039,14 +1044,21 @@ async function handleSolve(id: number, payload: SolvePayload) {
   }
 }
 
+// A tie that can tie nothing (tieRefusal), refused before any route builds
+// the model's ties, which would fail on it without saying why (KOF-627).
+class TieRefusal extends Error {}
+
+// A volume model as every route takes it, for the solve and its pre-check:
+// its ties checked, and its Beam bodies' sections and joints (KOF-552) from
+// the Rust module, here in the worker that loads it.
+function volumeModel<M extends VolumeSolveModel>(given: M): M {
+  const refusal = tieRefusal(given.tieGroups ?? [], given.elements);
+  if (refusal !== null) throw new TieRefusal(refusal);
+  return withBeamModel(given);
+}
+
 async function handleVolumeSolve(id: number, given: VolumeSolvePayload) {
-  // Beam bodies' sections and joints (KOF-552) come from the Rust module,
-  // here in the worker that loads it.
-  const payload = withBeamModel(given);
-  // Before any route builds its ties, which would fail on one that ties
-  // nothing without saying why.
-  const tieProblem = tieRefusal(payload.tieGroups ?? [], payload.elements);
-  if (tieProblem !== null) throw new Error(tieProblem);
+  const payload = volumeModel(given);
   const route = routeVolume(payload);
   solvePreconditioner(
     requestedSolver(payload),

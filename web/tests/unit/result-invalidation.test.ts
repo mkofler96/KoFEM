@@ -142,7 +142,9 @@ const SLICES: {
       deleteTieGroup: () => model().deleteTieGroup(1),
       clearTies: () => model().clearTies(),
     },
-    keeps: {},
+    keeps: {
+      renameTieGroup: () => model().renameTieGroup(1, "Pin to eye"),
+    },
   },
   {
     name: "contacts",
@@ -163,7 +165,9 @@ const SLICES: {
       setGeneralContact: () =>
         model().setGeneralContact({ limit: null, finiteSliding: false }),
     },
-    keeps: {},
+    keeps: {
+      renameContactGroup: () => model().renameContactGroup(1, "Seat"),
+    },
   },
   {
     name: "couplings",
@@ -188,7 +192,9 @@ const SLICES: {
       deleteCouplingGroup: () => model().deleteCouplingGroup(1),
       clearCouplings: () => model().clearCouplings(),
     },
-    keeps: {},
+    keeps: {
+      renameCouplingGroup: () => model().renameCouplingGroup(1, "Bolt"),
+    },
   },
   {
     name: "materials",

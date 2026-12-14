@@ -1,46 +1,66 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// A contact error names the contact as the user does (KOF-627): the Rust
-// module numbers the pairs from 0, the app names them "Contact 1" and up.
+// A contact error names the contact as the user does (KOF-627). The Rust
+// module numbers the pairs from 0 and says which ones the solve added; it
+// sets them on the error as `contactPairs` and `contactPairsAdded`, with
+// the reason as `contactPairReason`, and the app words the sentence.
 
 import { describe, expect, test } from "bun:test";
-import { namedContactPairs } from "../../src/lib/solve/contactRun";
+import { contactPairRefusal } from "../../src/lib/solve/contactRun";
 
 const names = ["Contact 1", "Bolt seat"];
+
+const pairError = (pairs: number[], added: number[], reason: string) =>
+  Object.assign(
+    new Error(`contact: contact pair ${pairs.join(" and ")}: ${reason}`),
+    {
+      contactPairs: Uint32Array.from(pairs),
+      contactPairsAdded: Uint8Array.from(added),
+      contactPairReason: reason,
+    },
+  );
 
 describe("a contact error", () => {
   test("names the contact it is about", () => {
     expect(
-      namedContactPairs(
-        "contact: contact pair 0: supports hold both surfaces along the contact normal",
+      contactPairRefusal(
+        pairError(
+          [0],
+          [0],
+          "supports hold both surfaces along the contact normal",
+        ),
         names,
       ),
     ).toBe(
-      'contact: contact "Contact 1": supports hold both surfaces along the contact normal',
+      'Contact "Contact 1": supports hold both surfaces along the contact normal',
     );
   });
 
   test("names both contacts of a pair of them", () => {
     expect(
-      namedContactPairs(
-        "contact: contact pairs 0 and 1 both press the face of nodes 3, 4, 5",
+      contactPairRefusal(
+        pairError([0, 1], [0, 0], "both press one face"),
         names,
       ),
-    ).toBe(
-      'contact: contacts "Contact 1" and "Bolt seat" both press the face of nodes 3, 4, 5',
+    ).toBe('Contacts "Contact 1" and "Bolt seat": both press one face');
+  });
+
+  test("says when the solve added the contact", () => {
+    expect(contactPairRefusal(pairError([2], [1], "no overlap"), names)).toBe(
+      "A contact the solve added where the bodies meet: no overlap",
     );
   });
 
-  test("calls a contact the solve added one", () => {
-    expect(namedContactPairs("contact pair 2: no overlap", names)).toBe(
-      "a contact the solve added where the bodies meet: no overlap",
-    );
+  test("is no contact-pair error without the module's fields", () => {
+    expect(
+      contactPairRefusal(new Error("contact pair 0: x"), names),
+    ).toBeNull();
   });
 
-  test("leaves other errors as they are", () => {
-    expect(namedContactPairs("no contact pair is given", names)).toBe(
-      "no contact pair is given",
+  test("names a picked pair the app did not give as an inconsistency", () => {
+    expect(() => contactPairRefusal(pairError([5], [0], "x"), names)).toThrow(
+      "contact pair 5",
     );
   });
 });

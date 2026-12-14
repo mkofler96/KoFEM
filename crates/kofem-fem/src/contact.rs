@@ -246,6 +246,17 @@ fn contact_error(reason: String) -> FemError {
     FemError::Contact { reason }
 }
 
+/// [`FemError::ContactPair`] for the pairs `pairs` (indices into the pairs
+/// the contact holds, the user's first), those from `first_added` on added
+/// by the solve: general contact found them or a contact grew into them.
+pub(crate) fn pair_error(pairs: &[usize], first_added: usize, reason: String) -> FemError {
+    FemError::ContactPair {
+        pairs: pairs.to_vec(),
+        added: pairs.iter().map(|&pair| pair >= first_added).collect(),
+        reason,
+    }
+}
+
 /// Two surfaces that may come into contact: the element faces of the slave
 /// side (the finer mesh) and of the master side, nodes numbered as the mesh
 /// vertices.
@@ -568,7 +579,7 @@ impl ContactInterface {
             .map(|(index, pair)| {
                 let nodal = |faces: &[MortarFace]| {
                     nodal_integrals(faces)
-                        .map_err(|error| contact_error(format!("contact pair {index}: {error}")))
+                        .map_err(|error| pair_error(&[index], first_found, error.to_string()))
                 };
                 Ok([nodal(&pair.slave)?, nodal(&pair.master)?])
             })
@@ -680,7 +691,7 @@ impl ContactInterface {
             .enumerate()
             .filter(|(index, _)| finite(*index))
         {
-            let fail = |reason: String| contact_error(format!("contact pair {index}: {reason}"));
+            let fail = |reason: String| pair_error(&[index], self.first_found, reason);
             for ((way, undeformed), faces) in ways
                 .iter_mut()
                 .zip(undeformed)
@@ -723,7 +734,7 @@ impl ContactInterface {
         let mut both_ways = Vec::with_capacity(pairs.len());
         let mut slave_faces = Vec::with_capacity(pairs.len());
         for (index, pair) in pairs.iter().enumerate() {
-            let fail = |reason: &str| contact_error(format!("contact pair {index}: {reason}"));
+            let fail = |reason: &str| pair_error(&[index], first_found, reason.to_owned());
             if pair.slave.is_empty() {
                 return Err(fail("the slave surface has no faces"));
             }
@@ -1206,6 +1217,9 @@ struct Growth {
     sides: Vec<[BTreeSet<usize>; 2]>,
     /// Faces the pairs held as picked.
     picked_faces: usize,
+    /// The pairs the user picked, the first of `picked`; those after them
+    /// the contacts grew into.
+    given: usize,
     grown_faces: usize,
 }
 
@@ -1331,9 +1345,7 @@ impl ContactCg {
             .enumerate()
             .map(|(index, (first, second))| {
                 ContactPair::between(mesh, &boundary, first, second).map_err(|error| match error {
-                    FemError::Contact { reason } => {
-                        contact_error(format!("contact pair {index}: {reason}"))
-                    }
+                    FemError::Contact { reason } => pair_error(&[index], picked.len(), reason),
                     other => other,
                 })
             })
@@ -1511,6 +1523,7 @@ impl ContactCg {
             })
             .collect();
         let growth = Growth {
+            given: picked.len(),
             picked,
             bodies,
             faces,
@@ -1711,18 +1724,26 @@ impl ContactCg {
                 .find(|&way| stuck(&ways[way]).is_none())
                 .ok_or_else(|| {
                     let node = ways.iter().find_map(|side| stuck(side)).unwrap_or_default();
-                    contact_error(format!(
-                        "contact pair {index}: supports hold both surfaces along the contact \
-                         normal (at node {node}) where the other surface can still move — \
-                         release the support on one of them"
-                    ))
+                    pair_error(
+                        &[index],
+                        first_found,
+                        format!(
+                            "supports hold both surfaces along the contact normal (at node \
+                             {node}) where the other surface can still move — release the \
+                             support on one of them"
+                        ),
+                    )
                 })?;
             for face in &self.interface.slave_faces[index][way] {
                 if let Some(other) = faces_of.insert(face, index) {
-                    return Err(contact_error(format!(
-                        "contact pairs {other} and {index} both press the face of nodes \
-                         {face:?} — a face can be in two contacts only as their common edge"
-                    )));
+                    return Err(pair_error(
+                        &[other, index],
+                        first_found,
+                        format!(
+                            "both press the face of nodes {face:?} — a face can be in two \
+                             contacts only as their common edge"
+                        ),
+                    ));
                 }
             }
             chosen.extend(ways[way].iter().cloned());
@@ -3228,9 +3249,7 @@ impl Growth {
         let pairs = (0..self.picked.len())
             .map(|index| {
                 let named = |error: FemError| match error {
-                    FemError::Contact { reason } => {
-                        contact_error(format!("contact pair {index}: {reason}"))
-                    }
+                    FemError::Contact { reason } => pair_error(&[index], self.given, reason),
                     other => other,
                 };
                 let Some(bodies) = self.bodies[index] else {

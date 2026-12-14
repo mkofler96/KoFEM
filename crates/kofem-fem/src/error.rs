@@ -348,6 +348,16 @@ pub enum FemError {
     Beam { reason: String },
     #[error("contact: {reason}")]
     Contact { reason: String },
+    #[error("contact: {}: {reason}", contact_pairs(pairs))]
+    ContactPair {
+        /// The pairs it is about, as indices into the contact's pairs: the
+        /// user's first, in the order given.
+        pairs: Vec<usize>,
+        /// Whether the solve added each pair (general contact found it, or
+        /// a contact grew into it) rather than the user picking it.
+        added: Vec<bool>,
+        reason: String,
+    },
     #[error(
         "general contact: after {rounds} round(s) of adding contact where the deformed surfaces \
          pass through each other, node {node} still passes {depth:e} through a surface — the \
@@ -504,4 +514,19 @@ pub enum SectionError {
         angle: f64,
         limit: f64,
     },
+}
+
+/// "contact pair 0", or "contact pairs 0 and 1", for a message.
+fn contact_pairs(pairs: &[usize]) -> String {
+    match pairs {
+        [one] => format!("contact pair {one}"),
+        _ => format!(
+            "contact pairs {}",
+            pairs
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(" and ")
+        ),
+    }
 }

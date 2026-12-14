@@ -78,7 +78,8 @@ use kofem_fem::{
     StoppingRule, SurfaceLoadKind, TetMesh, TieReport, ALL_DOFS, DOFS_PER_NODE,
 };
 use kofem_fem::{
-    corner_stress_tensors_thermal, count_as_f64, thermal_load, thermal_strains_at_centres,
+    corner_stress_tensors_thermal, count_as_f64, index_as_u32, thermal_load,
+    thermal_strains_at_centres,
 };
 use wasm_bindgen::prelude::*;
 
@@ -88,6 +89,10 @@ use stiffness::{Loan, Stiffness};
 extern "C" {
     #[wasm_bindgen(js_namespace = Reflect, js_name = set)]
     fn reflect_set(target: &JsValue, key: &str, value: &str) -> bool;
+    #[wasm_bindgen(js_namespace = Reflect, js_name = set)]
+    fn reflect_set_u32s(target: &JsValue, key: &str, value: Vec<u32>) -> bool;
+    #[wasm_bindgen(js_namespace = Reflect, js_name = set)]
+    fn reflect_set_u8s(target: &JsValue, key: &str, value: Vec<u8>) -> bool;
 }
 
 fn to_js(error: &FemError) -> JsError {
@@ -103,6 +108,27 @@ fn with_class(js_error: JsError, error: &FemError) -> JsError {
     reflect_set(&target, "failureClass", class.category());
     if let Some(reason) = class.reason() {
         reflect_set(&target, "numericalReason", reason);
+    }
+    // The pairs a contact error is about, so the app names them as the user
+    // does (KOF-627): `contactPairs` indexes the pairs given, and
+    // `contactPairsAdded` is 1 for a pair the solve added.
+    if let FemError::ContactPair {
+        pairs,
+        added,
+        reason,
+    } = error
+    {
+        reflect_set_u32s(
+            &target,
+            "contactPairs",
+            pairs.iter().copied().map(index_as_u32).collect(),
+        );
+        reflect_set_u8s(
+            &target,
+            "contactPairsAdded",
+            added.iter().map(|&added| u8::from(added)).collect(),
+        );
+        reflect_set(&target, "contactPairReason", reason);
     }
     js_error
 }
