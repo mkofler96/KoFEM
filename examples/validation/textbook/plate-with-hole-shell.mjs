@@ -59,11 +59,12 @@ export default {
         floating: an in-plane load never moves it out of its plane.</p>`,
   discussion: ({ row, rowOf, pct, pctAbs, tex, url, study }) => {
     const errs = shellErrors(study);
-    const rises = errs.every((err, k) => k === 0 || err > errs[k - 1]);
-    const close = errs.every((err) => Math.abs(err) <= 1.1);
-    if (!rises || !close)
+    const rises = errs.every(
+      (err, k) => err < 0 && (k === 0 || err > errs[k - 1]),
+    );
+    if (!rises || !(Math.abs(row.errPct) < Math.abs(errs.at(-1))))
       throw new Error(
-        "plate-with-hole-shell: the page says the study rises on every finer mesh and stays within 1.1 % of 3.14; it does not",
+        "plate-with-hole-shell: the page says the study rises to 3.14 from below on every finer mesh, and that this example's mesh is closer than the finest; it is not",
       );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} is ${pct(row.errPct)} from
@@ -75,11 +76,12 @@ export default {
         that meet at A differ there. The plotted value at a node is a linear
         fit to the stresses of the triangles around it, evaluated at the node
         (patch recovery), so it is not held down to the stress a fraction of
-        an element inside the plate. In the mesh study above the plate and
-        its hole edge are refined together, the hole edge always at an eighth
-        of the plate's size, and ${tex("K_{\\mathrm{t}}")} rises on every
-        finer mesh, from ${pctAbs(errs[0], 2)} below 3.14 to
-        ${pctAbs(errs.at(-1), 2)} above it, every level within 1.1 %.</p>
+        an element inside the plate. In the mesh study above the whole plate
+        is refined at one element size, and ${tex("K_{\\mathrm{t}}")} rises
+        to 3.14 from below on every finer mesh, from
+        ${pctAbs(errs[0], 1)} to ${pctAbs(errs.at(-1), 1)} below it. This
+        example's own mesh, with the hole edge at an eighth of the plate's
+        size, is closer than the finest of them.</p>
         <p>For a peak stress, refine where the stress peaks: an element size
         on the face that carries the peak moves the reading far more than a
         finer mesh everywhere. Shells pay off when a thin wall bends: one
