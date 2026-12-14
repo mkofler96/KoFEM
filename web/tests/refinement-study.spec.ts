@@ -191,9 +191,8 @@ test("one click solves three ever finer meshes and judges convergence @pipeline"
       meanEdge: Number(tr.getAttribute("data-mean-edge")),
     })),
   );
-  expect(levels[0].size).toBeCloseTo(MESH, 9);
-  expect(levels[1].size).toBeCloseTo(MESH / Math.SQRT2, 9);
-  expect(levels[2].size).toBeCloseTo(MESH / 2, 9);
+  // Each level is meshed at the size the study lists (KOF-630).
+  expect(levels.map((l) => l.size)).toEqual([MESH, 11.3, MESH / 2]);
   expect(levels[1].elements).toBeGreaterThan(levels[0].elements);
   expect(levels[2].elements).toBeGreaterThan(levels[1].elements);
   for (const l of levels) expect(l.maxDisplacement).toBeGreaterThan(0);
@@ -474,10 +473,10 @@ test("a load changed during a study leaves no result of the old load @pipeline",
   await expect(page.getByTestId("tree-plot-2")).toHaveCount(0);
 });
 
-// A study can take minutes. Cancel stops it where it is and leaves the model
-// on the last level it finished: the mesh it was on before the level being
-// made, with that mesh's result (KOF-630).
-test("a running study stops on Cancel and leaves the previous mesh @pipeline", async ({
+// KOF-630: a study of three levels ran for minutes with no way to stop it.
+// Cancel ends it with the levels solved so far, and leaves the model on the
+// finest of them with its result: the half-made level is dropped.
+test("Cancel stops a study and keeps the levels it solved @pipeline", async ({
   page,
 }) => {
   await installWorkerGate(page);
@@ -485,28 +484,82 @@ test("a running study stops on Cancel and leaves the previous mesh @pipeline", a
   await openTree(page, "mesh");
   await page.getByTestId("max-element-size").fill(String(MESH));
   await page.getByTestId("min-element-size").fill(String(MESH / 10));
-  const before = await studyState(page);
   await openTree(page, "refinement");
-  // Level 1 solves the opened mesh; level 2 meshes at 11.3 mm. Hold there.
-  await holdAfter(page, { stageProgress: { stage: "meshing" } });
+  // Held in the first level's solve, then re-armed to hold in the second's.
+  await holdAfter(page, { stageProgress: { stage: "assembling" } });
   await page.getByTestId("refinement-study-run").click();
   await waitUntilHeld(page);
-
-  await openTree(page, "refinement");
-  await page.getByTestId("refinement-study-cancel").click();
-  await expect(page.getByTestId("refinement-study-cancel")).toHaveCount(0);
-  const run = page.getByTestId("refinement-study-run");
-  await expect(run).toHaveText("▶  Run mesh refinement study");
-  await expect(run).toBeEnabled();
-  const after = await studyState(page);
-  expect(after.nodes).toBe(before.nodes);
-  expect(after.hasResult).toBe(true);
-  await expect(page.getByTestId("refinement-study-error")).toHaveCount(0);
-
-  // What the ended worker still had to say changes nothing.
+  await holdAfter(page, { stageProgress: { stage: "assembling" } });
   await releaseGate(page);
-  expect((await studyState(page)).nodes).toBe(before.nodes);
-  await expect(run).toBeEnabled();
+  await waitUntilHeld(page);
+
+  const rows = page.getByTestId("refinement-study-level");
+  await expect(rows).toHaveCount(1);
+  const solved = await rows.nth(0).getAttribute("data-nodes");
+  await page.getByTestId("refinement-study-cancel").click();
+  await releaseGate(page);
+
+  await expect(page.getByTestId("refinement-study-stop-note")).toHaveText(
+    "Cancelled after 1 of 3 levels.",
+  );
+  await expect(page.getByTestId("refinement-study-cancel")).toHaveCount(0);
+  await expect(page.getByTestId("refinement-study-error")).toHaveCount(0);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0)).toBeEnabled();
+  const after = await studyState(page);
+  expect(String(after.nodes)).toBe(solved);
+  expect(after.hasResult).toBe(true);
+
+  // The worker is free again: the study runs anew.
+  await openTree(page, "refinement");
+  await expect(page.getByTestId("refinement-study-run")).toBeEnabled();
+  await expect(page.getByTestId("refinement-study-run")).toHaveText(
+    /Run mesh refinement study/,
+  );
+});
+
+// An edit while a level solves makes the solved levels another model's: Cancel
+// then keeps the edit instead of putting an old level, with its groups and
+// result, back over it.
+test("Cancel after an edit keeps the edit @pipeline", async ({ page }) => {
+  await installWorkerGate(page);
+  await openExample(page);
+  await openTree(page, "mesh");
+  await page.getByTestId("max-element-size").fill(String(MESH));
+  await page.getByTestId("min-element-size").fill(String(MESH / 10));
+  await openTree(page, "refinement");
+  await holdAfter(page, { stageProgress: { stage: "assembling" } });
+  await page.getByTestId("refinement-study-run").click();
+  await waitUntilHeld(page);
+  await holdAfter(page, { stageProgress: { stage: "assembling" } });
+  await releaseGate(page);
+  await waitUntilHeld(page);
+  await expect(page.getByTestId("refinement-study-level")).toHaveCount(1);
+
+  await page.getByTestId("tree-load-1").click();
+  const form = page.getByTestId("load-edit-form");
+  await form.locator("input").nth(1).fill("-2000");
+  await form.getByRole("button", { name: "Save" }).click();
+  await page.getByTestId("tree-plot-1").click();
+  await page.getByTestId("refinement-study-cancel").click();
+  await releaseGate(page);
+
+  await expect(page.getByTestId("refinement-study-stop-note")).toBeVisible();
+  const load = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __kofemStore: {
+            getState(): {
+              loadGroups: { components?: number[] }[];
+              result: unknown;
+            };
+          };
+        }
+      ).__kofemStore.getState().loadGroups[0].components,
+  );
+  expect(load).toEqual([0, -2000, 0]);
+  expect((await studyState(page)).hasResult).toBe(false);
 });
 
 // The Solve panel's pre-flight runs its thin-wall and rigid-body checks in

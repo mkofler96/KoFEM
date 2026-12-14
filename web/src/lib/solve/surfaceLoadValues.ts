@@ -21,10 +21,11 @@ export function surfaceLoadValues(
       throw new Error(`Surface load ${index} (pressure) has no pressure value`);
     return Float64Array.of(surfaceLoad.pressure);
   }
-  const force: unknown = surfaceLoad.force;
+  const isMoment = surfaceLoad.type === "moment";
+  const force: unknown = isMoment ? surfaceLoad.moment : surfaceLoad.force;
   if (force === undefined)
     throw new Error(
-      `Surface load ${index} (${surfaceLoad.type}) has no force vector`,
+      `Surface load ${index} (${surfaceLoad.type}) has no ${isMoment ? "moment" : "force"} vector`,
     );
   // Exactly three finite numbers: Float64Array.from would read the string
   // "123" as [1, 2, 3] and an object with a length as NaNs.
@@ -34,7 +35,7 @@ export function surfaceLoadValues(
     !force.every((value) => typeof value === "number" && Number.isFinite(value))
   )
     throw new Error(
-      `Surface load ${index} (${surfaceLoad.type}): the force vector must be three finite numbers, got ${JSON.stringify(force)}`,
+      `Surface load ${index} (${surfaceLoad.type}): the ${isMoment ? "moment" : "force"} vector must be three finite numbers, got ${JSON.stringify(force)}`,
     );
   return Float64Array.from(force as number[]);
 }

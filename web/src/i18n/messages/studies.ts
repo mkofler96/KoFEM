@@ -551,6 +551,20 @@ export const studiesMessages = defineMessages({
     pt: (size: string, nodes: string, budget: string) =>
       `A malha em ${size} mm tem ${nodes} nós, mais do que um navegador resolve com folga (${budget}).`,
   },
+  cancelledAfter: {
+    en: (solved: number, planned: number) =>
+      `Cancelled after ${solved} of ${planned} levels.`,
+    de: (solved: number, planned: number) =>
+      `Nach ${solved} von ${planned} Stufen abgebrochen.`,
+    fr: (solved: number, planned: number) =>
+      `Annulée après ${solved} niveaux sur ${planned}.`,
+    it: (solved: number, planned: number) =>
+      `Annullato dopo ${solved} livelli su ${planned}.`,
+    es: (solved: number, planned: number) =>
+      `Cancelado tras ${solved} de ${planned} niveles.`,
+    pt: (solved: number, planned: number) =>
+      `Cancelado após ${solved} de ${planned} níveis.`,
+  },
   coarsen: {
     en: (note: string) =>
       `${note} Coarsen the mesh to run the study from a coarser start.`,
@@ -564,20 +578,6 @@ export const studiesMessages = defineMessages({
       `${note} Usa una malla más gruesa para empezar el estudio desde un punto más grueso.`,
     pt: (note: string) =>
       `${note} Use uma malha mais grossa para começar o estudo de um ponto mais grosso.`,
-  },
-  cancelledAfter: {
-    en: (levels: number) =>
-      `Cancelled after ${levels} ${levels === 1 ? "level" : "levels"}.`,
-    de: (levels: number) =>
-      `Nach ${levels} ${levels === 1 ? "Stufe" : "Stufen"} abgebrochen.`,
-    fr: (levels: number) =>
-      `Annulée après ${levels} ${levels === 1 ? "niveau" : "niveaux"}.`,
-    it: (levels: number) =>
-      `Annullato dopo ${levels} ${levels === 1 ? "livello" : "livelli"}.`,
-    es: (levels: number) =>
-      `Cancelado tras ${levels} ${levels === 1 ? "nivel" : "niveles"}.`,
-    pt: (levels: number) =>
-      `Cancelado após ${levels} ${levels === 1 ? "nível" : "níveis"}.`,
   },
   stoppedAfter: {
     en: (levels: number, note: string) =>

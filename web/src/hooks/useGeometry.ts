@@ -136,7 +136,7 @@ export function useGeometry() {
       return false;
     } finally {
       setIsImporting(false);
-      endRun(run, "finished");
+      endRun(run);
     }
   }
 

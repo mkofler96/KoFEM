@@ -20,6 +20,15 @@ export const DOF_LABELS = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
 export const FORCE_LABELS = ["Fx", "Fy", "Fz"];
 export const MOMENT_LABELS = ["Mx", "My", "Mz"];
 
+// Each load kind keeps its own default vector.
+export const LOAD_VECTOR_DEFAULTS: Readonly<
+  Record<"force" | "moment", readonly [string, string, string]>
+> = {
+  force: ["0", "-10000", "0"],
+  moment: ["0", "0", "1000"],
+};
+export const PRESSURE_DEFAULT = "10";
+
 // "Ux, Uy, Uz = 0" for a support that holds its directions at one value,
 // "Ux = 0.5, Uy = 0.1" for one that holds each at its own.
 export function supportGroupMeta(group: NamedBcGroup): string {

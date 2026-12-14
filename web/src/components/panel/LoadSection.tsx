@@ -10,6 +10,8 @@ import { loadFigures, loadSummaryText } from "../../lib/groupSummary";
 import { planeLoadProblem } from "../../lib/planeLoads";
 import { usePlaneGroupInput } from "../../hooks/usePlaneGroupInput";
 import {
+  LOAD_VECTOR_DEFAULTS,
+  PRESSURE_DEFAULT,
   loadGroupMeta,
   parseLoadVector,
   parsePressure,
@@ -95,16 +97,12 @@ export function LoadSection({
   // Force and moment carry a [x,y,z] vector; pressure is a single scalar.
   const [loadKindSel, setLoadKindSel] = useState<LoadKind>("force");
   const [forceVec, setForceVec] = useState<[string, string, string]>([
-    "0",
-    "-10000",
-    "0",
+    ...LOAD_VECTOR_DEFAULTS.force,
   ]);
   const [momentVec, setMomentVec] = useState<[string, string, string]>([
-    "0",
-    "0",
-    "1000",
+    ...LOAD_VECTOR_DEFAULTS.moment,
   ]);
-  const [pressureVal, setPressureVal] = useState("10");
+  const [pressureVal, setPressureVal] = useState(PRESSURE_DEFAULT);
   // Whether every picked selection is a coupling's REFERENCE POINT — clicked in
   // the viewport like anything else. Such a point carries rotational DOFs, so
   // it is the one place a MOMENT can act on a solid model: the couple is

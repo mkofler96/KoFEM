@@ -21,8 +21,8 @@
 //      tip deflection as the same force applied straight to the coupled face.
 //   4. A MOMENT at the reference point bends the beam — the whole point of the
 //      feature, and impossible on a solid mesh without it (a solid node has no
-//      rotational DOF, and momentToNodalForces cannot build a couple from one
-//      node). rebuildLoads must turn it into a rotational DOF load.
+//      rotational DOF, and a face moment's traction needs a face, which one
+//      node is not). rebuildLoads must turn it into a rotational DOF load.
 //      Both kinds of load on a point are pinned here, including that exactly one
 //      builder claims the face: rebuildLoads applies it as a nodal DOF load and
 //      rebuildSurfaceLoads leaves it alone, so it is neither dropped nor applied
@@ -458,8 +458,8 @@ describe("kinematic coupling on an all-solid cantilever", () => {
 
 describe("loads on a reference point or a picked node", () => {
   // The model layer is what turns a moment group on a reference point into a
-  // rotational DOF load. Without this, momentToNodalForces would see a one-node
-  // face, find every lever arm zero, and drop the load with a console warning.
+  // rotational DOF load. A one-node face has no area for the face moment's
+  // traction to act over.
   test("a moment on a reference point becomes a rotational DOF load", () => {
     const loads = rebuildLoads(
       [
@@ -475,7 +475,6 @@ describe("loads on a reference point or a picked node", () => {
           ],
         },
       ],
-      withRef.nodes,
       [
         {
           ...coupling,
@@ -510,7 +509,6 @@ describe("loads on a reference point or a picked node", () => {
           ],
         },
       ],
-      withRef.nodes,
       [
         {
           ...coupling,
@@ -588,7 +586,7 @@ describe("loads on a reference point or a picked node", () => {
   };
 
   test("a force on a picked node becomes a nodal DOF load", () => {
-    const nodeLoads = rebuildLoads([pointPickGroup], withRef.nodes, []);
+    const nodeLoads = rebuildLoads([pointPickGroup], []);
     const built = JSON.stringify(nodeLoads);
     expect(nodeLoads, built).toHaveLength(1);
     expect(nodeLoads[0].nodeId, built).toBe(centreTipId);

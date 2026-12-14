@@ -460,7 +460,7 @@ describe("a run whose model changes under it", () => {
     if (run === null) throw new Error(`the ${kind} run did not start`);
     edit();
     const marked = model().activeRun?.outdated === true;
-    model().endRun(run, "finished");
+    model().endRun(run);
     return marked;
   };
   const changeLoad = () =>

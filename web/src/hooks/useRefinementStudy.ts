@@ -24,10 +24,9 @@ import {
   checkLevelDisplacement,
   checkLevelMaterials,
   nextLevelNodes,
-  nodeBudget,
   parseRefinementSettings,
-  solverNodes,
   sizeLabel,
+  solverNodes,
   studyFingerprint,
   STUDY_NODE_BUDGET,
   type RefinementSettings,
@@ -45,6 +44,7 @@ import { shellFaceNodes } from "../lib/cadShell";
 import { computeResultRange } from "../lib/resultField";
 import { sendToWorker } from "../workers/sharedWorker";
 import { WorkerResetError } from "../lib/workerError";
+import { cancelRun } from "../workers/cancelRun";
 import { intlTag, tr, useLocale } from "../i18n/useLocale";
 import { studiesMessages } from "../i18n/messages/studies";
 import { planeMessages } from "../i18n/messages/plane";
@@ -52,7 +52,6 @@ import { planeBodies } from "../lib/planeModel";
 import { meshMeanEdgeLength } from "../lib/meshStatistics";
 import { extrapolateZeroSize } from "../lib/zeroSizeExtrapolation";
 import { loadFemModule } from "../lib/femModule";
-import { cancelRun } from "../workers/cancelRun";
 
 type StudySource = Pick<
   ModelState,
@@ -219,6 +218,24 @@ function levelMetrics(s: ModelState, sizes: MeshSizes): StudyLevel {
   };
 }
 
+export function cancelRefinementStudy(): void {
+  const model = useModelStore.getState();
+  const study = model.refinementStudy;
+  if (study === null || study.status !== "running") return;
+  cancelRun("study");
+  model.returnToLastRefinementLevel();
+  model.setRefinementStudy({
+    ...study,
+    status: "done",
+    step: null,
+    phase: null,
+    stopNote: tr(studiesMessages).cancelledAfter(
+      study.levels.length,
+      study.plannedSizes.length,
+    ),
+  });
+}
+
 export function useRefinementStudy() {
   const run = useModelStore((s) => s.refinementStudy);
   const stepBytes = useModelStore((s) => s.stepBytes);
@@ -319,8 +336,6 @@ export function useRefinementStudy() {
         throw new Error(tr(studiesMessages).modelChanged);
     };
 
-    // Where a cancel leaves the model when no level has finished yet.
-    const unstudied = levelSnapshot(s0);
     const run = s0.beginRun("study");
     if (run === null) return;
     // Over before its end: New analysis took its model away.
@@ -395,25 +410,6 @@ export function useRefinementStudy() {
             get().setMeshOverlaps(reply.overlaps);
             throw new Error(text.overlaps(sizeLabel(sizes.max)));
           }
-          // The mesh made can be larger than estimated: one over the budget
-          // is not solved, and the model stays on the level before.
-          const budget = nodeBudget(
-            reply.mesh.nodes.length,
-            get().elementOrder,
-            current.levels.length,
-          );
-          if (budget.kind !== "within") {
-            const note = text.meshTooLarge(
-              sizeLabel(sizes.max),
-              budget.nodes.toLocaleString(intlTag()),
-              STUDY_NODE_BUDGET.toLocaleString(intlTag()),
-            );
-            if (budget.kind === "refuse") throw new Error(text.coarsen(note));
-            publish({
-              stopNote: text.stoppedAfter(current.levels.length, note),
-            });
-            break;
-          }
           const before = entryCount(get());
           applyVolumeMesh(get().applyMeshResult, reply.mesh, sizes);
           if (entryCount(get()) !== before)
@@ -421,6 +417,22 @@ export function useRefinementStudy() {
               `${text.groupsLost(sizeLabel(sizes.max))} ${get().remeshNotice ?? ""}`.trim(),
             );
           checkLevelMaterials(get().properties, sizes.max);
+          // The estimate that let this level be meshed can fall short of
+          // what Netgen makes: the limit holds for the mesh that is solved.
+          const meshed = solverNodes(get().nodes.length, get().elementOrder);
+          if (meshed > STUDY_NODE_BUDGET) {
+            const note = text.meshTooLarge(
+              sizeLabel(sizes.max),
+              meshed.toLocaleString(intlTag()),
+              STUDY_NODE_BUDGET.toLocaleString(intlTag()),
+            );
+            get().returnToLastRefinementLevel();
+            if (current.levels.length < 2) throw new Error(text.coarsen(note));
+            publish({
+              stopNote: text.stoppedAfter(current.levels.length, note),
+            });
+            break;
+          }
         }
         const model = get();
         publish({
@@ -458,20 +470,7 @@ export function useRefinementStudy() {
       }
       publish({ status: "done", step: null, phase: null });
     } catch (err) {
-      if (!get().runIsActive(run)) {
-        if (get().runEnd(run) === "cancelled") {
-          get().restoreRefinementSnapshot(
-            current.snapshots.at(-1) ?? unstudied,
-          );
-          publish({
-            status: "done",
-            step: null,
-            phase: null,
-            stopNote: tr(studiesMessages).cancelledAfter(current.levels.length),
-          });
-        }
-        return;
-      }
+      if (!get().runIsActive(run)) return;
       console.error("[refinement study] failed:", err);
       publish({
         status: "failed",
@@ -480,13 +479,15 @@ export function useRefinementStudy() {
         error: err instanceof Error ? err.message : String(err),
       });
     } finally {
-      get().endRun(run, "finished");
+      get().endRun(run);
     }
   }
 
-  // The mesh or solve a study is in is one call in the solver worker, so the
-  // worker is ended with it; start() then returns to the last level solved.
-  const cancel = () => cancelRun("study");
-
-  return { run, refusal, settingsErrors: errors, plannedSizes, start, cancel };
+  return {
+    run,
+    refusal,
+    settingsErrors: errors,
+    plannedSizes,
+    start,
+  };
 }

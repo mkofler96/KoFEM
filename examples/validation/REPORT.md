@@ -17,10 +17,10 @@ cd web && bun run validate:report
 | Bar under end pressure | tip displacement u | -4.7380e-3 mm | u = −p·L / E | -0.50% | 2% | ✅ |
 | Cantilever beam under tip load | tip deflection δ | -1.9040 mm | −P·L³ / (3·E·I) | -0.04% | 1% | ✅ |
 | Bimetallic strip under a temperature change | tip deflection δ | -2.9380 mm | −κ·L² / 2 | +0.81% | 2% | ✅ |
-| Square beam under torsion | angle of twist θ | 8.8561e-4 rad | θ = T·L / (G·K) | +0.74% | 5% | ✅ |
+| Square beam under torsion | angle of twist θ | 8.8175e-4 rad | θ = T·L / (G·K) | +0.30% | 5% | ✅ |
 | Plate with a hole | stress-concentration factor Kt | 3.2029 | Howland's Kt for 2a/W = 0.2 | +2.00% | 3% | ✅ |
 | Plate with a hole (shells) | stress-concentration factor Kt | 3.1330 | Howland's Kt for 2a/W = 0.2 | -0.22% | 8% | ✅ |
-| Hollow shaft under torsion | angle of twist θ | 1.4774e-3 rad | θ = T·L / (G·J) | +1.97% | 5% | ✅ |
+| Hollow shaft under torsion | angle of twist θ | 1.4605e-3 rad | θ = T·L / (G·J) | +0.80% | 5% | ✅ |
 | Cook's membrane | loaded-edge deflection | 23.936 mm | converged plane-stress value | -0.10% | 1% | ✅ |
 | Cook's membrane, nearly incompressible | top-corner deflection | 8.0474 mm | converged plane-strain value | -0.34% | 1% | ✅ |
 | Cook's membrane, nearly incompressible, P1 (expected failure) | top-corner deflection | 4.5789 mm | converged plane-strain value | -43.30% | -43.30 ± 2% | ⚠️ as recorded |

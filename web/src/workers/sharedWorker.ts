@@ -9,7 +9,6 @@ import { durationBucket, trackOnce } from "../lib/analytics";
 import {
   isFailureStage,
   rustFailureClass,
-  WorkerBusyError,
   WorkerCrashError,
   WorkerResetError,
   WorkerTaskError,
@@ -41,25 +40,6 @@ const _pending = new Map<
     reject: (e: Error) => void;
   }
 >();
-
-// Who waits for the worker to have no request left (whenWorkerIdle).
-let _idleWaiters: (() => void)[] = [];
-
-function notifyIfIdle(): void {
-  if (_pending.size > 0) return;
-  const waiters = _idleWaiters;
-  _idleWaiters = [];
-  for (const wake of waiters) wake();
-}
-
-/**
- * Resolves once no request is in the worker: at once when none is. A request
- * the worker refused as busy (WorkerBusyError) can be sent again then.
- */
-export function whenWorkerIdle(): Promise<void> {
-  if (_pending.size === 0) return Promise.resolve();
-  return new Promise((resolve) => _idleWaiters.push(resolve));
-}
 
 // Intermediate results a long-running call streams before it resolves — today
 // only the topology optimizer's per-iteration density (KOF-240).
@@ -211,16 +191,12 @@ function createWorker(): Worker {
       return;
     }
     _pending.delete(id);
-    // Whoever waits for the worker to be free runs after this answer is in.
-    queueMicrotask(notifyIfIdle);
     if (_cgTaskId === id) {
       dismissCgContinuation();
       _cgTaskId = null;
     }
     if (ok) {
       pending.resolve(rest);
-    } else if (rest.busy === true) {
-      pending.reject(new WorkerBusyError());
     } else {
       // A failure that arrived without a message still needs a text.
       const msg = (rest.error as string | undefined) ?? "Worker error";
@@ -255,7 +231,6 @@ function createWorker(): Worker {
     const err = new WorkerCrashError(e.message ?? "Worker crashed");
     for (const p of _pending.values()) p.reject(err);
     _pending.clear();
-    queueMicrotask(notifyIfIdle);
     // An uncaught error does not end a worker by itself; end it, so the
     // replacement below is the only engine holding memory.
     worker.terminate();
@@ -354,7 +329,6 @@ function replaceWorker(): void {
 export function resetWorker(): void {
   for (const p of _pending.values()) p.reject(new WorkerResetError());
   _pending.clear();
-  queueMicrotask(notifyIfIdle);
   replaceWorker();
 }
 

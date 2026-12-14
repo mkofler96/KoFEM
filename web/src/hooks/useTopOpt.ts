@@ -284,7 +284,7 @@ export function useTopOpt() {
       .finally(() => {
         setProgressCallback(null);
         setLiveDensity(null);
-        endRun(run, "finished");
+        endRun(run);
       });
   }
 

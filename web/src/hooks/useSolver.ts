@@ -11,7 +11,6 @@ import {
   meshCheckLabel,
 } from "../lib/modelDisplay";
 import { sendToWorker } from "../workers/sharedWorker";
-import { sendCheck } from "../workers/checkRequest";
 import type { Check } from "../lib/preflight";
 import { WorkerResetError } from "../lib/workerError";
 import { planeSolveModel, solvePayload } from "../lib/solve/payload";
@@ -58,6 +57,23 @@ import type { SolveRun } from "../store/resultsSlice";
 import { solveMessages } from "../i18n/messages/solve";
 
 const NO_THIN_WALLS: ThinWallCheck = { status: "done", findings: [] };
+
+// A pre-flight check of the model on screen. A cancelled run ends the worker
+// and every request in it (resetWorker): the check did not fail, so it is
+// asked again in the fresh worker while its answer is still `wanted`.
+async function sendCheck<T>(
+  type: string,
+  payload: unknown,
+  wanted: () => boolean,
+): Promise<T> {
+  for (;;) {
+    try {
+      return await sendToWorker<T>(type, payload, "solve");
+    } catch (err) {
+      if (!(err instanceof WorkerResetError) || !wanted()) throw err;
+    }
+  }
+}
 
 // The worker's rigid-body check: pending while it waits for the worker
 // (KOF-630), then the solve's refusal for a loose body, or null.
@@ -390,7 +406,7 @@ export function useSolver() {
     } catch (err) {
       // A 2D model's group that cannot act in the plane (lib/planeLoads); the
       // panel names it before the solve, so this is the same refusal.
-      endRun(runId, "finished");
+      endRun(runId);
       dropRun();
       if (!(err instanceof Error)) throw err;
       setError(failureNotice(classifyFailure(err), err.message));
@@ -456,7 +472,7 @@ export function useSolver() {
           ...failure,
         });
       })
-      .finally(() => endRun(runId, "finished"));
+      .finally(() => endRun(runId));
   }
 
   // Expose for Playwright E2E tests — allows bypassing the button's disabled-state

@@ -130,16 +130,5 @@ export class WorkerResetError extends Error {
   }
 }
 
-/**
- * What a request rejects with when the worker refused it because it was busy
- * with another (KOF-618: it runs one thing at a time). The request did not
- * run.
- */
-export class WorkerBusyError extends Error {
-  constructor() {
-    super("The solver worker is busy with another operation");
-  }
-}
-
 /** What a request in flight rejects with when the worker dies mid-task. */
 export class WorkerCrashError extends Error {}

@@ -264,9 +264,12 @@ export interface StudySlice {
   // Show a level — make its mesh and solve the model's again — or, with null,
   // the convergence chart.
   showRefinementLevel(level: number | null): void;
-  // Make a snapshot's mesh and solve the model's again: where a cancelled
-  // study leaves the model (KOF-630).
-  restoreRefinementSnapshot(snapshot: RefinementLevelSnapshot): void;
+  // Put the model back on the last level the study solved, with its result:
+  // the study ended before it solved the level after (Cancel, or a mesh over
+  // the study's size limit), whose mesh may already be on the model. Nothing
+  // changes when the model is on that level, when no level was solved, or
+  // when the model was edited since the study began.
+  returnToLastRefinementLevel(): void;
 }
 
 /**
@@ -299,22 +302,6 @@ export function meshIsStudyLevel(
       s.faceSizes,
     )
   );
-}
-
-// The model takes a level's mesh and solve; what belonged to the mesh it had
-// goes.
-function applySnapshot(s: ModelState, snapshot: RefinementLevelSnapshot) {
-  Object.assign(s, snapshot);
-  // Probes on CAD faces read the level's mesh; others belonged to the old.
-  s.probes = s.probes.filter((p) => p.cadFaceId !== undefined);
-  s.probing = false;
-  s.remeshNotice = null;
-  s.densityResult = null;
-  s.selectedFace = null;
-  s.pendingFaces = [];
-  s.pickMode = null;
-  s.activeResult = "static";
-  s.legendRange = null;
 }
 
 export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
@@ -467,15 +454,32 @@ export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
         "The model changed since the study ran, so its levels are another model's. Run the study again.",
       );
     set((s) => {
-      applySnapshot(s, snapshot);
+      Object.assign(s, snapshot);
       s.refinementLevelShown = level;
+      // Probes on CAD faces read the level's mesh; others belonged to the old.
+      s.probes = s.probes.filter((p) => p.cadFaceId !== undefined);
+      s.probing = false;
+      s.remeshNotice = null;
+      s.densityResult = null;
+      s.selectedFace = null;
+      s.pendingFaces = [];
+      s.pickMode = null;
+      s.activeResult = "static";
+      s.legendRange = null;
     });
   },
-  restoreRefinementSnapshot: (snapshot) =>
+  returnToLastRefinementLevel: () => {
+    const run = get().refinementStudy;
+    if (run === null) throw new Error("There is no refinement study to end");
+    const snapshot = run.snapshots[run.snapshots.length - 1];
+    if (snapshot === undefined || get().nodes === snapshot.nodes) return;
+    // An edit since the study began makes its levels another model's: the
+    // level's groups and result would undo the edit.
+    if (studyFingerprint(get()) !== run.fingerprint) return;
     set((s) => {
-      applySnapshot(s, snapshot);
-      s.refinementLevelShown = null;
-    }),
+      Object.assign(s, snapshot);
+    });
+  },
   showRefinementResult: () =>
     set((s) => {
       const plot = ensurePlot(s, "refinement");

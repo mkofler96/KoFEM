@@ -29,6 +29,8 @@
 //! * a total force F is spread as the uniform traction F / A over the matched
 //!   area A, which must be positive (a quadrilateral's area integrated with
 //!   the order-4 rule: 3² points);
+//! * a moment M acts as the linear traction of [`crate::moment_load`], with
+//!   the total moment M and zero net force over the matched faces;
 //! * overlapping loads simply add up.
 
 use std::collections::BTreeMap;
@@ -38,6 +40,7 @@ use crate::error::FemError;
 use crate::mesh::{
     cross, dot, local_edge, local_hex_edge, sub, ElementOrder, TetMesh, FACES_OF_HEX,
 };
+use crate::moment_load::{distribute_moment, triangle_samples, MomentSample};
 use crate::mortar::MortarFace;
 
 /// What one surface load applies.
@@ -49,6 +52,8 @@ pub enum SurfaceLoadKind {
     Traction([f64; 3]),
     /// Total force, spread uniformly over the faces' area.
     Force([f64; 3]),
+    /// Moment about the faces' area centroid (N·mm).
+    Moment([f64; 3]),
 }
 
 /// How a load's face selection matched the mesh boundary.
@@ -340,41 +345,17 @@ impl BoundaryFaces {
             .sum()
     }
 
-    /// Add the nodal forces of one surface load to `forces` (3 per node).
-    /// `triangles` and `quadrilaterals` hold the selected faces as vertex
-    /// triples and quadruples; `load` names the load in errors.
+    /// The boundary faces a load's selection names, sorted and distinct.
     ///
     /// # Errors
     /// [`FemError::SurfaceLoadUnmatched`] when any selected face is not on
-    /// the boundary (the load is then not applied at all), [`FemError::SurfaceLoadArea`] for a total force over zero
-    /// area, [`FemError::NonFinite`] for a non-finite load value,
-    /// [`FemError::ForceLength`] when `forces` does not fit the mesh.
-    pub fn apply(
+    /// the boundary, or none is selected.
+    fn matched(
         &self,
-        mesh: &TetMesh,
         load: usize,
         triangles: &[[u32; 3]],
         quadrilaterals: &[[u32; 4]],
-        kind: SurfaceLoadKind,
-        forces: &mut [f64],
-    ) -> Result<SurfaceLoadReport, FemError> {
-        let count = mesh.dof_count();
-        if forces.len() != count {
-            return Err(FemError::ForceLength {
-                len: forces.len(),
-                count,
-            });
-        }
-        let values: &[f64] = match &kind {
-            SurfaceLoadKind::Pressure(pressure) => std::slice::from_ref(pressure),
-            SurfaceLoadKind::Traction(vector) | SurfaceLoadKind::Force(vector) => vector,
-        };
-        if let Some(&value) = values.iter().find(|value| !value.is_finite()) {
-            return Err(FemError::NonFinite {
-                what: "a surface load value",
-                value,
-            });
-        }
+    ) -> Result<(Vec<usize>, Vec<usize>), FemError> {
         let selected = triangles.len() + quadrilaterals.len();
         let mut matched_triangles: Vec<usize> = triangles
             .iter()
@@ -397,6 +378,54 @@ impl BoundaryFaces {
         matched_triangles.dedup();
         matched_quads.sort_unstable();
         matched_quads.dedup();
+        Ok((matched_triangles, matched_quads))
+    }
+
+    /// Add the nodal forces of one surface load to `forces` (3 per node).
+    /// `triangles` and `quadrilaterals` hold the selected faces as vertex
+    /// triples and quadruples; `load` names the load in errors.
+    ///
+    /// # Errors
+    /// [`FemError::SurfaceLoadUnmatched`] when any selected face is not on
+    /// the boundary (the load is then not applied at all), [`FemError::SurfaceLoadArea`] for a total force over zero
+    /// area, [`FemError::MomentLoad`] for a moment on faces along a line,
+    /// [`FemError::NonFinite`] for a non-finite load value,
+    /// [`FemError::ForceLength`] when `forces` does not fit the mesh.
+    pub fn apply(
+        &self,
+        mesh: &TetMesh,
+        load: usize,
+        triangles: &[[u32; 3]],
+        quadrilaterals: &[[u32; 4]],
+        kind: SurfaceLoadKind,
+        forces: &mut [f64],
+    ) -> Result<SurfaceLoadReport, FemError> {
+        let count = mesh.dof_count();
+        if forces.len() != count {
+            return Err(FemError::ForceLength {
+                len: forces.len(),
+                count,
+            });
+        }
+        let values: &[f64] = match &kind {
+            SurfaceLoadKind::Pressure(pressure) => std::slice::from_ref(pressure),
+            SurfaceLoadKind::Traction(vector)
+            | SurfaceLoadKind::Force(vector)
+            | SurfaceLoadKind::Moment(vector) => vector,
+        };
+        if let Some(&value) = values.iter().find(|value| !value.is_finite()) {
+            return Err(FemError::NonFinite {
+                what: "a surface load value",
+                value,
+            });
+        }
+        let (matched_triangles, matched_quads) = self.matched(load, triangles, quadrilaterals)?;
+        if let SurfaceLoadKind::Moment(moment) = kind {
+            self.apply_moment(mesh, moment, &matched_triangles, &matched_quads, forces)?;
+            return Ok(SurfaceLoadReport {
+                matched: matched_triangles.len() + matched_quads.len(),
+            });
+        }
         let area_vectors: Vec<[f64; 3]> = matched_triangles
             .iter()
             .map(|&index| self.area_vector(mesh, index))
@@ -427,6 +456,7 @@ impl BoundaryFaces {
                 SurfaceLoadKind::Force(force) => {
                     force.map(|component| component * area / total_area)
                 }
+                SurfaceLoadKind::Moment(_) => unreachable!("a moment returned above"),
             }
         };
         for (&index, area_vector) in matched_triangles.iter().zip(&area_vectors) {
@@ -463,6 +493,68 @@ impl BoundaryFaces {
         Ok(SurfaceLoadReport {
             matched: matched_triangles.len() + matched_quads.len(),
         })
+    }
+
+    /// Add the nodal forces of a moment on the matched boundary faces: the
+    /// linear traction of [`crate::moment_load`], integrated with each face's
+    /// own shape functions, at the edge (and face) nodes of a quadratic mesh
+    /// too.
+    fn apply_moment(
+        &self,
+        mesh: &TetMesh,
+        moment: [f64; 3],
+        triangles: &[usize],
+        quads: &[usize],
+        forces: &mut [f64],
+    ) -> Result<(), FemError> {
+        let quadratic = mesh.order() == ElementOrder::Quadratic;
+        let mut samples = Vec::new();
+        for &index in triangles {
+            let face = &self.triangles[index];
+            let vector = self.area_vector(mesh, index);
+            samples.extend(triangle_samples(
+                face.corners,
+                quadratic.then_some(face.loaded),
+                dot(vector, vector).sqrt(),
+            ));
+        }
+        for &index in quads {
+            let face = &self.quads[index];
+            let patch = QuadPatch::new(mesh, face);
+            let nodes = if quadratic {
+                &face.nodes[..]
+            } else {
+                &face.nodes[..4]
+            };
+            for (point, weight) in square_rule(3) {
+                let normal = patch.normal(point);
+                samples.push(MomentSample {
+                    weight: weight * dot(normal, normal).sqrt(),
+                    shapes: nodes
+                        .iter()
+                        .copied()
+                        .zip(quad_face_shape(quadratic, point))
+                        .collect(),
+                });
+            }
+        }
+        let loads = distribute_moment(moment, &samples, mesh.node_coordinates())?;
+        if loads
+            .moments
+            .iter()
+            .any(|(_, nodal)| nodal.iter().any(|&value| value != 0.0))
+        {
+            return Err(FemError::MomentLoad {
+                reason: "the selected solid faces lie along a line, and a solid's nodes have \
+                         no rotations to take a twist about it",
+            });
+        }
+        for (node, force) in loads.forces {
+            for axis in 0..3 {
+                forces[3 * node as usize + axis] += force[axis];
+            }
+        }
+        Ok(())
     }
 }
 
