@@ -159,6 +159,14 @@ export function FitCamera({ result }: { result: DrawnResult | null }) {
       direction,
       fitDistance(radius, state.size),
     );
+    // The node, on the camera axis, is drawn at the centre of the part of
+    // the view the overlays leave free (KOF-631).
+    const insets = freeInsets(state.size, viewCovers(state.gl.domElement));
+    shiftView(state.camera as ProjectionCamera, state.size, [
+      (insets.left - insets.right) / 2,
+      (insets.top - insets.bottom) / 2,
+    ]);
+    state.invalidate();
   }, [frameNodeTrigger, orbit, get]);
 
   return null;
