@@ -41,14 +41,6 @@
 // in the app's steel.
 const STEEL_CLAMP = { angleDeg: 90, poisson: 0.3, where: "the clamped edges" };
 
-// Torsion moments are applied as point forces at the vertices of the loaded
-// face (momentToNodalForces), where the twist is read: each gives locally by
-// about F/(E·h) with F ∝ h², so the read-out carries an error ∝ h.
-const VERTEX_MOMENT = {
-  rate: 1,
-  why: "the moment is applied as point forces at the vertices of the loaded face, where the twist is read, and their local give shrinks only as h",
-};
-
 // The NAFEMS read-outs (KOF-446) are stresses at a point, which the rate
 // check (lib/rates.mjs) has no theory for: it knows energy-type results and
 // displacements at a point.
@@ -115,7 +107,6 @@ export default [
     expect: {
       readout: "energy",
       corner: STEEL_CLAMP,
-      loadCap: VERTEX_MOMENT,
     },
     series: [
       {
@@ -203,7 +194,6 @@ export default [
     expect: {
       readout: "energy",
       corner: STEEL_CLAMP,
-      loadCap: VERTEX_MOMENT,
     },
     series: [
       {
