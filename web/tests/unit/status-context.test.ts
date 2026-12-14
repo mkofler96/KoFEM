@@ -97,15 +97,20 @@ describe("stepCounts", () => {
     nodes: 3144,
     hexes: 0,
     tets: 9570,
+    shells: 812,
+    beams: 0,
+    planes: 0,
     fixedNodes: 75,
     faceLoads: 1,
-    nodalLoadDofs: 150,
+    edgeLoads: 2,
+    pointLoads: 0,
   };
 
-  test("the Mesh step shows the mesh's nodes and elements", () => {
+  test("the Mesh step shows the mesh's nodes and every element type (KOF-628)", () => {
     expect(stepCounts("mesh", counts)).toEqual([
       { kind: "nodes", value: 3144 },
       { kind: "tets", value: 9570 },
+      { kind: "shells", value: 812 },
     ]);
   });
 
@@ -113,14 +118,15 @@ describe("stepCounts", () => {
     const { nodes: _known, ...pending } = counts;
     expect(stepCounts("mesh", pending)).toEqual([
       { kind: "tets", value: 9570 },
+      { kind: "shells", value: 812 },
     ]);
   });
 
-  test("Boundary conditions show fixed nodes and loads, face loads first", () => {
+  test("Boundary conditions show fixed nodes and the loads by what they act on", () => {
     expect(stepCounts("boundary", counts)).toEqual([
       { kind: "fixedNodes", value: 75 },
       { kind: "faceLoads", value: 1 },
-      { kind: "nodalLoadDofs", value: 150 },
+      { kind: "edgeLoads", value: 2 },
     ]);
   });
 
@@ -136,7 +142,7 @@ describe("stepCounts", () => {
 
   test("a count of zero is left out", () => {
     expect(
-      stepCounts("boundary", { ...counts, fixedNodes: 0, nodalLoadDofs: 0 }),
+      stepCounts("boundary", { ...counts, fixedNodes: 0, edgeLoads: 0 }),
     ).toEqual([{ kind: "faceLoads", value: 1 }]);
   });
 });

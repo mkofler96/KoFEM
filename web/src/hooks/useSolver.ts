@@ -5,6 +5,7 @@ import type { ElementStress } from "../lib/stressFields";
 import { useEffect, useMemo, useState } from "react";
 import { useModelStore } from "../store/modelStore";
 import {
+  loadCounts,
   loadsSummary,
   materialCheckLabel,
   meshCheckLabel,
@@ -460,7 +461,7 @@ export function useSolver() {
           ? text.deletedMaterial
           : unconfirmedMaterial !== null
             ? unconfirmedMaterial
-            : materialCheckLabel(materials, properties.length),
+            : materialCheckLabel(materials, properties),
     ],
     [
       bcOk,
@@ -473,7 +474,7 @@ export function useSolver() {
     [
       drivingOk,
       loadOk
-        ? loadsSummary(loads.length, surfaceLoads.length)
+        ? loadsSummary(loadCounts(loadGroups, couplingGroups))
         : prescribedOk
           ? text.prescribedDrives
           : temperatureOk

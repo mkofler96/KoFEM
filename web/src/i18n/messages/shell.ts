@@ -650,30 +650,6 @@ export const statusMessages = defineMessages({
     es: (count: number) => `${count} nodos fijos`,
     pt: (count: number) => `${count} nós fixos`,
   },
-  faceLoads: {
-    en: (count: number) => `${count} face load${count > 1 ? "s" : ""}`,
-    de: (count: number) =>
-      count > 1 ? `${count} Flächenlasten` : `${count} Flächenlast`,
-    fr: (count: number) =>
-      `${count} charge${count > 1 ? "s" : ""} sur face${count > 1 ? "s" : ""}`,
-    it: (count: number) =>
-      count > 1 ? `${count} carichi su faccia` : `${count} carico su faccia`,
-    es: (count: number) =>
-      count > 1 ? `${count} cargas en cara` : `${count} carga en cara`,
-    pt: (count: number) =>
-      count > 1 ? `${count} cargas em face` : `${count} carga em face`,
-  },
-  nodalLoadDofs: {
-    en: (count: number) => `${count} nodal load DOF${count > 1 ? "s" : ""}`,
-    de: (count: number) =>
-      count > 1
-        ? `${count} Knotenlast-Freiheitsgrade`
-        : `${count} Knotenlast-Freiheitsgrad`,
-    fr: (count: number) => `${count} DDL de charge nodale`,
-    it: (count: number) => `${count} GdL di carico nodale`,
-    es: (count: number) => `${count} GDL de carga nodal`,
-    pt: (count: number) => `${count} GDL de carga nodal`,
-  },
   reprGeometry: {
     en: "Geometry",
     de: "Geometrie",

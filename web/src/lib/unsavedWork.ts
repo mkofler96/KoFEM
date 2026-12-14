@@ -25,6 +25,7 @@ const IS_WORK: Record<keyof AnalysisState, boolean> = {
   tieGroups: true,
   contactGroups: true,
   couplingGroups: true,
+  waitingGroups: true,
   temperature: true,
   stepSurface: true,
   interfaces: true,

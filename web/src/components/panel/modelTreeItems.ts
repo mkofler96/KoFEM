@@ -21,6 +21,7 @@ import { bodyGroups, solidName } from "../../lib/regions";
 import { listRefinements } from "../../lib/refinements";
 import type { BoundarySymbol } from "./BoundarySymbolIcon";
 import { loadKind } from "../../store/boundaryGroups";
+import { waitingGroupIds } from "../../lib/waitingGroups";
 import {
   addSelection,
   MESH_ITEM_ID,
@@ -65,6 +66,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   const materials = useModelStore((s) => s.materials);
   const bcGroups = useModelStore((s) => s.bcGroups);
   const loadGroups = useModelStore((s) => s.loadGroups);
+  const waitingGroups = useModelStore((s) => s.waitingGroups);
   const tieGroups = useModelStore((s) => s.tieGroups);
   const contactGroups = useModelStore((s) => s.contactGroups);
   const generalContact = useModelStore((s) => s.generalContact);
@@ -92,6 +94,16 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     // The tree's note on a body or region whose material the mesh offered
     // and nobody has chosen yet (KOF-413).
     const chooseMaterial = text.chooseMaterial;
+    // A support or load picked only on suppressed bodies waits for them
+    // (KOF-628): it stays listed, out of the analysis.
+    const waiting = waitingGroupIds(waitingGroups);
+    const waitingItem = (
+      group: { id: number; faces: unknown[] },
+      ids: Set<number>,
+    ) =>
+      group.faces.length === 0 && ids.has(group.id)
+        ? { detail: text.suppressed, inactive: true }
+        : {};
     return {
       // The store always carries a default body; it is only a body of the
       // model once there is geometry.
@@ -191,12 +203,14 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
           id: g.id,
           label: g.name,
           symbol: "support" as const,
+          ...waitingItem(g, waiting.bc),
         })),
         ...loadGroups.map((g) => ({
           kind: "load" as const,
           id: g.id,
           label: g.name,
           symbol: loadKind(g),
+          ...waitingItem(g, waiting.load),
         })),
         ...tieGroups.map((g) => ({
           kind: "tie" as const,
@@ -300,6 +314,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     materials,
     bcGroups,
     loadGroups,
+    waitingGroups,
     tieGroups,
     contactGroups,
     generalContact,

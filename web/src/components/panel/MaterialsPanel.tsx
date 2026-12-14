@@ -12,7 +12,8 @@ import {
   pickMaterialColor,
   STRUCTURAL_STEEL,
 } from "../../store/materialSlice";
-import type { TreeTarget } from "../../store/viewSlice";
+import { materialLeftSelection, type TreeTarget } from "../../store/viewSlice";
+import { requestDelete } from "../../store/confirmDelete";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { materialsMessages } from "../../i18n/messages/materials";
 import { namesMessages } from "../../i18n/messages/names";
@@ -258,6 +259,8 @@ function MaterialDetail({ id }: { id: number }) {
   const properties = useModelStore((s) => s.properties);
   const updateMaterial = useModelStore((s) => s.updateMaterial);
   const deleteMaterial = useModelStore((s) => s.deleteMaterial);
+  const materials = useModelStore((s) => s.materials);
+  const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   // Remount the form on save so its fields show the stored values again.
   const [revision, setRevision] = useState(0);
   const text = useT(materialsMessages);
@@ -292,7 +295,12 @@ function MaterialDetail({ id }: { id: number }) {
       {deletable && (
         <button
           className={styles.outlineBtn}
-          onClick={() => deleteMaterial(mat.id)}
+          onClick={() =>
+            requestDelete(mat.name, () => {
+              selectTreeNode(materialLeftSelection(materials, mat.id));
+              deleteMaterial(mat.id);
+            })
+          }
         >
           {text.removeMaterial}
         </button>
