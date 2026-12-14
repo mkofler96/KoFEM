@@ -366,6 +366,14 @@ for (const [device, viewport] of [
     if (!box) throw new Error("The start button has no layout box");
     // Big enough to tap.
     expect(box.height).toBeGreaterThanOrEqual(40);
+    // Tinted like the header's Start Solver, not a solid fill.
+    const alpha = await start.evaluate((link) => {
+      const parts = getComputedStyle(link).backgroundColor.match(/[\d.]+/g);
+      if (!parts) throw new Error("Unreadable background colour");
+      return parts.length === 4 ? Number(parts[3]) : 1;
+    });
+    expect(alpha).toBeLessThan(0.3);
+    await expect(start).toHaveCSS("box-shadow", /inset/);
     await start.click();
     await expect(page).toHaveURL(/\/app\/$/);
   });
