@@ -275,24 +275,8 @@ p {
   color: var(--body);
 }
 
-.intro-start {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 20px;
-  margin: 0 0 22px;
-  border-radius: 6px;
-  font-size: 15px;
-  font-weight: 500;
-  text-decoration: none;
-}
-.intro-start:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-/* The privacy link in the lede (KOF-392). */
+/* The privacy link in the lede (KOF-392): the one hero element that takes
+   clicks. */
 .intro-local {
   pointer-events: auto;
   color: var(--accent);
@@ -323,10 +307,7 @@ p {
 @media (max-width: 700px) {
   .intro h1 {
     font-size: clamp(28px, 7.5vw, 36px);
-    margin-bottom: 14px;
-  }
-  .intro-start {
-    margin-bottom: 14px;
+    margin-bottom: 16px;
   }
   .intro p {
     font-size: 15px;
@@ -339,25 +320,15 @@ p {
   }
 }
 
-/* Start Solver on the landing, in the header and the hero: tinted to match
-   the mesh instead of a solid fill. */
-.site-links .site-launch,
-.intro-start {
-  color: var(--text);
-  background: rgba(131, 182, 237, 0.12);
-  /* An inset shadow, not a border: the outline adds no width, so the header
-     still fits a 320 px screen. */
-  box-shadow: inset 0 0 0 1px rgba(131, 182, 237, 0.38);
-  transition:
-    background 0.15s,
-    box-shadow 0.15s;
+/* Start Solver on the landing: solid, in the accent colour. */
+.site-links .site-launch {
+  color: var(--bg);
+  background: var(--accent);
+  font-weight: 600;
 }
-.site-links .site-launch:hover,
-.intro-start:hover {
-  color: var(--text);
-  opacity: 1;
-  background: rgba(131, 182, 237, 0.22);
-  box-shadow: inset 0 0 0 1px rgba(131, 182, 237, 0.6);
+.site-links .site-launch:hover {
+  color: var(--bg);
+  opacity: 0.88;
 }
 
 /* The overview below the scroll story: plain text that scrolls normally.
