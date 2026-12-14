@@ -63,6 +63,7 @@ import {
   type TopOptSlice,
 } from "./topOptSlice";
 import { invalidateResults } from "./invalidateResults";
+import { NOTHING_WAITS } from "../lib/waitingGroups";
 import { createStudySlice, type StudySlice } from "./studySlice";
 import { createRunSlice, type RunSlice } from "./runSlice";
 import {
@@ -186,6 +187,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.tieGroups = a.tieGroups;
       s.contactGroups = a.contactGroups;
       s.couplingGroups = a.couplingGroups;
+      s.waitingGroups = a.waitingGroups;
       s.temperature = a.temperature;
       s.constraints = rebuildConstraints(a.bcGroups);
       s.loads = rebuildLoads(a.loadGroups, a.couplingGroups);
@@ -326,6 +328,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.tieGroups = [];
       s.contactGroups = [];
       s.couplingGroups = [];
+      s.waitingGroups = NOTHING_WAITS;
       s.temperature = null;
       s.constraints = [];
       s.loads = [];

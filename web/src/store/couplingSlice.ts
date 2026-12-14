@@ -4,6 +4,7 @@
 // Coupling slice: surface-to-point couplings (see lib/coupling.ts) and the
 // lifecycle of the reference-point node each one owns.
 
+import { nextReferenceNodeId } from "../lib/waitingGroups";
 import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { SliceCreator } from "./modelStore";
 import { invalidateResults } from "./invalidateResults";
@@ -83,8 +84,10 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
     dofs: number[],
   ) =>
     set((s) => {
-      const refNodeId =
-        s.nodes.reduce((highest, node) => Math.max(highest, node.id), -1) + 1;
+      const refNodeId = nextReferenceNodeId(
+        s.nodes.map((node) => node.id),
+        s.waitingGroups.couplings.map((w) => w.group),
+      );
       s.nodes.push({ id: refNodeId, x: point[0], y: point[1], z: point[2] });
       s.couplingGroups.push({
         id: s.nextCouplingGroupId,
@@ -181,15 +184,16 @@ function removeCoupling(
   s.couplingGroups = s.couplingGroups.filter((c) => c.id !== id);
   s.nodes = s.nodes.filter((node) => node.id !== group.refNodeId);
 
+  // A group left with nothing by the point goes with it. One that had no
+  // selection applied before (all of it waits for a suppressed body,
+  // lib/waitingGroups) is no business of this coupling and stays.
   const withoutPoint = <T extends { faces: BcFaceEntry[] }>(groups: T[]): T[] =>
-    groups
-      .map((g) => ({
-        ...g,
-        faces: g.faces.filter(
-          (face) => !face.nodeIds.includes(group.refNodeId),
-        ),
-      }))
-      .filter((g) => g.faces.length > 0);
+    groups.flatMap((g) => {
+      const faces = g.faces.filter(
+        (face) => !face.nodeIds.includes(group.refNodeId),
+      );
+      return faces.length === 0 && g.faces.length > 0 ? [] : [{ ...g, faces }];
+    });
   s.bcGroups = withoutPoint(s.bcGroups);
   s.loadGroups = withoutPoint(s.loadGroups);
   s.constraints = rebuildConstraints(s.bcGroups);

@@ -223,14 +223,40 @@ std::vector<int> solid_sources(const TopoDS_Shape& input, BOPAlgo_Splitter& spli
     return sources;
 }
 
-// A split's result in the input's solid order, and where each solid came from.
+// Entry j: the 1-based input face that face j+1 of `result` is, unchanged, or
+// 0 for a face the split made or changed (KOF-628). A face the splitter
+// neither modified nor deleted is the input face itself, so the app keeps
+// the supports and loads picked on it. The ids are the faces' order in
+// `result`, which the STEP file written from it keeps.
+std::vector<int> face_sources(const TopoDS_Shape& input, BOPAlgo_Splitter& splitter,
+                              const TopoDS_Shape& result) {
+    TopTools_IndexedMapOfShape before;
+    TopTools_IndexedMapOfShape after;
+    TopExp::MapShapes(input, TopAbs_FACE, before);
+    TopExp::MapShapes(result, TopAbs_FACE, after);
+    std::vector<int> sources(static_cast<size_t>(after.Extent()), 0);
+    for (int i = 1; i <= before.Extent(); ++i) {
+        const TopoDS_Shape& face = before(i);
+        if (!splitter.Modified(face).IsEmpty() || splitter.IsDeleted(face))
+            continue;
+        const int j = after.FindIndex(face);
+        if (j > 0)
+            sources[static_cast<size_t>(j - 1)] = i;
+    }
+    return sources;
+}
+
+// A split's result in the input's solid order, and where each solid and face
+// came from.
 struct SplitShape {
     TopoDS_Shape shape;
     std::vector<int> body_sources;  // entry j: the old id of new body j+1
+    std::vector<int> face_sources;  // entry j: the old id of new face j+1, or 0
 };
 
 SplitShape split_result(const TopoDS_Shape& input, BOPAlgo_Splitter& splitter) {
-    return {in_solid_order(input, splitter), solid_sources(input, splitter)};
+    const TopoDS_Shape shape = in_solid_order(input, splitter);
+    return {shape, solid_sources(input, splitter), face_sources(input, splitter, shape)};
 }
 
 // Why the plane left `face` whole, for an error that tells the user what to
@@ -1047,5 +1073,6 @@ val split_geometry(const std::string& opts_json) {
     val result = val::object();
     result.set("bytes", uint8_array(bytes));
     result.set("bodySources", val::array(edited.body_sources));
+    result.set("faceSources", val::array(edited.face_sources));
     return result;
 }

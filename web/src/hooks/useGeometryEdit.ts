@@ -78,7 +78,7 @@ export function useGeometryEdit() {
     }
     // The pieces of a split body stay regions of it (KOF-257): connected at
     // the cut, each with the settings of the body it came from.
-    return run<EditReply & { bodySources: number[] }>(
+    return run<EditReply & { bodySources: number[]; faceSources: number[] }>(
       "split_geometry",
       {
         split: {
@@ -90,6 +90,7 @@ export function useGeometryEdit() {
       },
       (reply) => reply.bodySources,
       "regions",
+      (reply) => reply.faceSources,
     );
   }
 
@@ -188,6 +189,9 @@ export function useGeometryEdit() {
     edit: Record<string, unknown>,
     bodySources?: (reply: Reply) => number[],
     piecesAs?: "regions" | "bodies",
+    // Which old face each face of the edited geometry is, when the edit left
+    // it unchanged: the groups on it are kept.
+    faceSources?: (reply: Reply) => number[],
   ): Promise<boolean> {
     const { beginRun, endRun, runIsActive } = useModelStore.getState();
     const runId = beginRun("geometry");
@@ -216,6 +220,7 @@ export function useGeometryEdit() {
         reply.bodyCount,
         bodySources?.(reply),
         piecesAs,
+        faceSources?.(reply),
       );
       return true;
     } catch (err) {

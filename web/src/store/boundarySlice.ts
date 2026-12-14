@@ -32,6 +32,7 @@ import {
   type Load,
   type SurfaceLoad,
 } from "./boundaryRebuild";
+import { NOTHING_WAITS, type WaitingGroups } from "../lib/waitingGroups";
 
 export interface BoundarySlice {
   // flat arrays derived from bcGroups / loadGroups — used by solver and visualization
@@ -42,6 +43,8 @@ export interface BoundarySlice {
 
   bcGroups: NamedBcGroup[];
   loadGroups: NamedLoadGroup[];
+  // What waits for a suppressed body to be meshed again (KOF-628).
+  waitingGroups: WaitingGroups;
   nextBcGroupId: number;
   nextLoadGroupId: number;
   // Shared by every group type (BC, load, tie, coupling), so face entry ids
@@ -120,6 +123,7 @@ export const createBoundarySlice: SliceCreator<BoundarySlice> = (set) => ({
   surfaceLoads: [],
   bcGroups: [],
   loadGroups: [],
+  waitingGroups: NOTHING_WAITS,
   nextBcGroupId: 1,
   nextLoadGroupId: 1,
   nextFaceEntryId: 1,
