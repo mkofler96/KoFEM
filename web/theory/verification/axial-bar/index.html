@@ -871,7 +871,7 @@
         tetrahedra, as a user builds it in the app.)</li>
       <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/examples/validation/lib/app-model.mjs#L96">The app-model adapter</a>
         selects the loaded boundary quads and sends a face-force group.
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L352">Boundary assembly</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L394">Boundary assembly</a>
         divides force by selected area and integrates
         <math><msub><mi>f</mi><mrow><mi>a</mi><mi>i</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><msub><mo largeop="true">∫</mo><mrow><msub><mi>Γ</mi><mi>N</mi></msub></mrow></msub><msub><mi>N</mi><mi>a</mi></msub><msub><mi>t</mi><mi>i</mi></msub><mspace width="0.17em"/><mi>d</mi><mi>S</mi></math>.</span>
         Thus the traction is 100 MPa and nodal contributions sum to 1000000 N.

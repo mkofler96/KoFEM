@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-13",
-  "engine": "engine-2e3c4281d03e",
-  "fem": "fem-768d6482e650",
+  "generated": "2026-12-14",
+  "engine": "engine-35fc0488ff07",
+  "fem": "fem-eb8d4bff5d85",
   "cases": [
     {
       "id": "axial-bar",
@@ -318,8 +318,8 @@
       "reference": 0.0008791208791208791,
       "referenceLabel": "θ = T·L / (G·K)",
       "tolPct": 5,
-      "fe": 0.000885612633383213,
-      "errPct": 0.7384370473404775,
+      "fe": 0.0008817482094155306,
+      "errPct": 0.2988588210166073,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -370,10 +370,10 @@
         "field": "displacement",
         "unit": "mm",
         "min": 0,
-        "max": 0.06470591879792892,
+        "max": 0.06268334018471186,
         "deform": 2000,
         "width": 1200,
-        "height": 461
+        "height": 459
       }
     },
     {
@@ -544,8 +544,8 @@
       "reference": 0.0014488895379514283,
       "referenceLabel": "θ = T·L / (G·J)",
       "tolPct": 5,
-      "fe": 0.0014773978984179011,
-      "errPct": 1.9676006845063272,
+      "fe": 0.0014604912751970843,
+      "errPct": 0.8007330401501539,
       "pass": true,
       "mesh": {
         "order": 2,
@@ -600,13 +600,13 @@
       "readout": {
         "field": "|U|",
         "stat": "Max",
-        "value": "7.500e-2 mm"
+        "value": "7.302e-2 mm"
       },
       "figure": {
         "field": "displacement",
         "unit": "mm",
         "min": 0,
-        "max": 0.07500232750096664,
+        "max": 0.07301937530323295,
         "deform": 500,
         "width": 1200,
         "height": 900
@@ -1392,8 +1392,8 @@
       "reference": 60,
       "referenceLabel": "NAFEMS LE2 target, 6·m / t²",
       "tolPct": 3,
-      "fe": 60.84996362864756,
-      "errPct": 1.4166060477459297,
+      "fe": 60.849963628676775,
+      "errPct": 1.4166060477946254,
       "pass": true,
       "mesh": {
         "order": 1,
@@ -1449,8 +1449,8 @@
       "figure": {
         "field": "vonMises",
         "unit": "MPa",
-        "min": 49.09364145475558,
-        "max": 66.46165288004212,
+        "min": 49.09364145487951,
+        "max": 66.46165288009782,
         "deform": 5,
         "width": 1200,
         "height": 900
@@ -2586,8 +2586,8 @@
               "dofs": 939,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 0.00048436157754173145,
-              "errPct": -44.90387055462805,
+              "fe": 0.00048177640901139404,
+              "errPct": -45.19793347495393,
               "ci": false
             },
             {
@@ -2600,8 +2600,8 @@
               "dofs": 2733,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 0.0006444778752037111,
-              "errPct": -26.69064169557786,
+              "fe": 0.0006435701151454657,
+              "errPct": -26.79389940220327,
               "ci": false
             },
             {
@@ -2614,8 +2614,8 @@
               "dofs": 19269,
               "maxElementSize": 12.5,
               "minElementSize": 1.25,
-              "fe": 0.0008108314322073566,
-              "errPct": -7.767924586413183,
+              "fe": 0.0008110853292601666,
+              "errPct": -7.739043796656054,
               "ci": false
             }
           ]
@@ -2635,8 +2635,8 @@
               "dofs": 5904,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 0.0008798659048153676,
-              "errPct": 0.08474667274806022,
+              "fe": 0.0008603435551647233,
+              "errPct": -2.135920600012726,
               "ci": false
             },
             {
@@ -2649,8 +2649,8 @@
               "dofs": 16596,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 0.0008917399425084439,
-              "errPct": 1.435418460335495,
+              "fe": 0.0008803078976231879,
+              "errPct": 0.13502335463762327,
               "ci": false
             },
             {
@@ -2663,8 +2663,8 @@
               "dofs": 133131,
               "maxElementSize": 12.5,
               "minElementSize": 1.25,
-              "fe": 0.000885612633383213,
-              "errPct": 0.7384370473404775,
+              "fe": 0.0008817482094155306,
+              "errPct": 0.2988588210166073,
               "ci": true
             },
             {
@@ -2677,8 +2677,8 @@
               "dofs": 221763,
               "maxElementSize": 10,
               "minElementSize": 1,
-              "fe": 0.0008833273516755361,
-              "errPct": 0.47848625309222825,
+              "fe": 0.0008802316300889348,
+              "errPct": 0.126347922616332,
               "ci": false
             }
           ]
@@ -2689,7 +2689,7 @@
           "series": "P2 (quadratic)",
           "mesh": "10 mm",
           "dofs": 221763,
-          "value": 0.0008833273516755361
+          "value": 0.0008802316300889348
         },
         "series": [
           {
@@ -2706,17 +2706,16 @@
               0.3461684446902582
             ],
             "relErrors": [
-              -0.451662425460989,
-              -0.27039746478897575,
-              -0.08207140799010224
+              -0.45267087373045495,
+              -0.2688627707226992,
+              -0.07855466500537134
             ],
-            "observed": 1.603824693344745,
-            "expected": 1,
+            "observed": 1.6485743715327807,
+            "expected": 1.4223458659429322,
             "smooth": 2,
             "readout": "an energy-type result converges at 2p on a smooth solution",
             "caps": [
-              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42",
-              "the moment is applied as point forces at the vertices of the loaded face, where the twist is read, and their local give shrinks only as h, which caps it at 1"
+              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42"
             ],
             "pass": true
           },
@@ -2734,17 +2733,16 @@
               0.3461684446902582
             ],
             "relErrors": [
-              -0.003918645622829043,
-              0.009523752227246728,
-              0.0025871288864112367
+              -0.022594138002291618,
+              0.00008664484624962229,
+              0.001722932095092514
             ],
             "observed": null,
-            "expected": 1,
+            "expected": 1.4223458659429322,
             "smooth": 4,
             "readout": "an energy-type result converges at 2p on a smooth solution",
             "caps": [
-              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42",
-              "the moment is applied as point forces at the vertices of the loaded face, where the twist is read, and their local give shrinks only as h, which caps it at 1"
+              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42"
             ],
             "pass": true
           }
@@ -3139,8 +3137,8 @@
               "dofs": 2907,
               "maxElementSize": 20,
               "minElementSize": 2,
-              "fe": 0.001356834397767469,
-              "errPct": -6.353496092884704,
+              "fe": 0.0013588623176253075,
+              "errPct": -6.2135323617154015,
               "ci": false
             },
             {
@@ -3153,8 +3151,8 @@
               "dofs": 9432,
               "maxElementSize": 10,
               "minElementSize": 1,
-              "fe": 0.0013632018217554318,
-              "errPct": -5.914026842732922,
+              "fe": 0.0013631680072591025,
+              "errPct": -5.916360664286849,
               "ci": false
             },
             {
@@ -3167,8 +3165,8 @@
               "dofs": 23373,
               "maxElementSize": 7.5,
               "minElementSize": 0.75,
-              "fe": 0.0014225895034144747,
-              "errPct": -1.815185619611755,
+              "fe": 0.0014216750571839913,
+              "errPct": -1.8782992115406707,
               "ci": false
             }
           ]
@@ -3188,8 +3186,8 @@
               "dofs": 17274,
               "maxElementSize": 20,
               "minElementSize": 2,
-              "fe": 0.0015289447446722847,
-              "errPct": 5.52528019727755,
+              "fe": 0.0015051419135649758,
+              "errPct": 3.8824474979012042,
               "ci": false
             },
             {
@@ -3202,8 +3200,8 @@
               "dofs": 23487,
               "maxElementSize": 15,
               "minElementSize": 1.5,
-              "fe": 0.0014919150133211425,
-              "errPct": 2.9695483501487314,
+              "fe": 0.0014721850874281554,
+              "errPct": 1.6078209460787813,
               "ci": false
             },
             {
@@ -3216,8 +3214,8 @@
               "dofs": 56694,
               "maxElementSize": 10,
               "minElementSize": 1,
-              "fe": 0.0014773978984179011,
-              "errPct": 1.9676006845063272,
+              "fe": 0.0014604912751970843,
+              "errPct": 0.8007330401501539,
               "ci": true
             },
             {
@@ -3230,8 +3228,8 @@
               "dofs": 153312,
               "maxElementSize": 7.5,
               "minElementSize": 0.75,
-              "fe": 0.0014686730891057482,
-              "errPct": 1.3654285324119093,
+              "fe": 0.0014551935003559383,
+              "errPct": 0.43508923485107,
               "ci": false
             },
             {
@@ -3244,8 +3242,8 @@
               "dofs": 345183,
               "maxElementSize": 5,
               "minElementSize": 0.5,
-              "fe": 0.0014593313122196988,
-              "errPct": 0.7206742815628335,
+              "fe": 0.0014516103987169155,
+              "errPct": 0.18778938588611863,
               "ci": false
             }
           ]
@@ -3256,7 +3254,7 @@
           "series": "P2 (quadratic)",
           "mesh": "5 mm",
           "dofs": 345183,
-          "value": 0.0014593313122196988
+          "value": 0.0014516103987169155
         },
         "series": [
           {
@@ -3273,17 +3271,16 @@
               0.45554316557219315
             ],
             "relErrors": [
-              -0.07023553431216933,
-              -0.06587228661464843,
-              -0.0251771537399128
+              -0.06389323276658006,
+              -0.06092708590127736,
+              -0.020622159747122316
             ],
-            "observed": 1.2944243607630306,
-            "expected": 1,
+            "observed": 1.426297214968528,
+            "expected": 1.4223458659429322,
             "smooth": 2,
             "readout": "an energy-type result converges at 2p on a smooth solution",
             "caps": [
-              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42",
-              "the moment is applied as point forces at the vertices of the loaded face, where the twist is read, and their local give shrinks only as h, which caps it at 1"
+              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42"
             ],
             "pass": true
           },
@@ -3301,17 +3298,16 @@
               0.45554316557219315
             ],
             "relErrors": [
-              0.022327829759153626,
-              0.012380044234590144,
-              0.006401409198737855
+              0.014173698899805336,
+              0.006117947686251507,
+              0.002468363165619358
             ],
-            "observed": 1.8180660499607741,
-            "expected": 1,
+            "observed": 2.5418308406639887,
+            "expected": 1.4223458659429322,
             "smooth": 4,
             "readout": "an energy-type result converges at 2p on a smooth solution",
             "caps": [
-              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42",
-              "the moment is applied as point forces at the vertices of the loaded face, where the twist is read, and their local give shrinks only as h, which caps it at 1"
+              "the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r^λ with λ = 0.71, which caps it at 2λ = 1.42"
             ],
             "pass": true
           }
@@ -3823,8 +3819,8 @@
               "dofs": 792,
               "maxElementSize": 50,
               "minElementSize": 5,
-              "fe": 60.37266208498801,
-              "errPct": 0.621103474980013,
+              "fe": 60.37266208499906,
+              "errPct": 0.6211034749984279,
               "ci": false
             },
             {
@@ -3837,8 +3833,8 @@
               "dofs": 3168,
               "maxElementSize": 25,
               "minElementSize": 2.5,
-              "fe": 60.84996362864756,
-              "errPct": 1.4166060477459297,
+              "fe": 60.849963628676775,
+              "errPct": 1.4166060477946254,
               "ci": true
             },
             {
@@ -3851,8 +3847,8 @@
               "dofs": 12444,
               "maxElementSize": 12.5,
               "minElementSize": 1.25,
-              "fe": 60.93928066916381,
-              "errPct": 1.5654677819396785,
+              "fe": 60.93928066895271,
+              "errPct": 1.5654677815878533,
               "ci": false
             }
           ]

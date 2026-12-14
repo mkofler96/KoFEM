@@ -4,10 +4,25 @@
 import { test, expect } from "./coverage";
 import { bootstrapCantilever } from "./fixtures/cantilever";
 
+// A moment on a face reaches the solve as a surface load over the face's
+// element faces, which the Rust module spreads by the area each node carries
+// (KOF-626). The resultants and the stress against the hand calculation are
+// pinned in crates/kofem-fem/tests/moment_load.rs and
+// tests/integration/moment-load.test.mjs; here the app's store and worker.
+
+type SurfaceLoad = {
+  type: string;
+  moment?: [number, number, number];
+  faces: number[][];
+  name?: string;
+  unmatchedSelections?: number;
+};
+
 type Store = {
   getState(): {
     nodes: { id: number; x: number; y: number; z: number }[];
     loads: { nodeId: number; dof: number; value: number }[];
+    surfaceLoads: SurfaceLoad[];
     clearLoads(): void;
     createLoadGroup(
       faces: { label: string; nodeIds: number[] }[],
@@ -17,203 +32,80 @@ type Store = {
   };
 };
 
-// ── Moment-load conversion math ───────────────────────────────────────────────
+for (const [axis, dof] of [
+  ["x", 3],
+  ["y", 4],
+  ["z", 5],
+] as const)
+  test(`M${axis} on the end face reaches the solve as a moment over its quadrilaterals`, async ({
+    page,
+  }) => {
+    await bootstrapCantilever(page);
+    const result = await page.evaluate((momentDof) => {
+      const store = (window as unknown as { __kofemStore: Store }).__kofemStore;
+      // End face of the cantilever (x = 1): 3 × 3 nodes, 2 × 2 hex faces.
+      const endNodes = store
+        .getState()
+        .nodes.filter((n) => Math.abs(n.x - 1.0) < 1e-9);
+      store.getState().clearLoads();
+      store
+        .getState()
+        .createLoadGroup(
+          [{ label: "End face", nodeIds: endNodes.map((n) => n.id) }],
+          momentDof,
+          1000,
+        );
+      const { loads, surfaceLoads } = store.getState();
+      return { nodeCount: endNodes.length, loads, surfaceLoads };
+    }, dof);
 
-test("Mz moment produces tangential forces with zero net force and correct net moment", async ({
-  page,
-}) => {
-  await bootstrapCantilever(page);
-
-  const result = await page.evaluate(() => {
-    const store = (window as unknown as { __kofemStore: Store }).__kofemStore;
-
-    // End face of cantilever (x ≈ 1.0) — 9 nodes on a 3×3 grid
-    const endNodes = store
-      .getState()
-      .nodes.filter((n) => Math.abs(n.x - 1.0) < 1e-9);
-    store.getState().clearLoads();
-    store.getState().createLoadGroup(
-      [{ label: "End face", nodeIds: endNodes.map((n) => n.id) }],
-      5, // Mz
-      1000,
-    );
-
-    // Re-read loads from fresh state after mutations
-    const loads = store.getState().loads;
-
-    // Centroid of the face
-    const cx = endNodes.reduce((s, n) => s + n.x, 0) / endNodes.length;
-    const cy = endNodes.reduce((s, n) => s + n.y, 0) / endNodes.length;
-
-    const nodeById = new Map(endNodes.map((n) => [n.id, n]));
-    let netFx = 0,
-      netFy = 0,
-      netFz = 0,
-      netMz = 0;
-    for (const l of loads) {
-      const n = nodeById.get(l.nodeId)!;
-      const rx = n.x - cx,
-        ry = n.y - cy;
-      if (l.dof === 0) {
-        netFx += l.value;
-        netMz -= ry * l.value;
-      }
-      if (l.dof === 1) {
-        netFy += l.value;
-        netMz += rx * l.value;
-      }
-      if (l.dof === 2) netFz += l.value;
-    }
-
-    return { nodeCount: endNodes.length, netFx, netFy, netFz, netMz, loads };
+    expect(result.nodeCount).toBe(9);
+    expect(result.loads).toEqual([]);
+    expect(result.surfaceLoads).toHaveLength(1);
+    const [load] = result.surfaceLoads;
+    const moment = [0, 0, 0];
+    moment[dof - 3] = 1000;
+    expect(load.type).toBe("moment");
+    expect(load.moment).toEqual(moment);
+    expect(load.unmatchedSelections).toBe(0);
+    expect(load.faces).toHaveLength(4);
+    for (const face of load.faces) expect(face).toHaveLength(4);
   });
 
-  expect(result.nodeCount).toBe(9); // 3×3 end face
-  // All resulting loads must be force DOFs (0–2), not moment DOFs
-  expect(result.loads.every((l) => l.dof <= 2)).toBe(true);
-  // Net force must be zero (pure couple)
-  expect(result.netFx).toBeCloseTo(0, 9);
-  expect(result.netFy).toBeCloseTo(0, 9);
-  expect(result.netFz).toBeCloseTo(0, 9);
-  // Net moment about z must equal the applied moment exactly
-  expect(result.netMz).toBeCloseTo(1000, 6);
-});
-
-test("Mx moment produces correct net moment about x and zero net force", async ({
+test("a moment on an edge of a solid spans no face and is kept for the solve to refuse", async ({
   page,
 }) => {
   await bootstrapCantilever(page);
 
   const result = await page.evaluate(() => {
     const store = (window as unknown as { __kofemStore: Store }).__kofemStore;
-
-    const endNodes = store
-      .getState()
-      .nodes.filter((n) => Math.abs(n.x - 1.0) < 1e-9);
-    store.getState().clearLoads();
-    store.getState().createLoadGroup(
-      [{ label: "End face", nodeIds: endNodes.map((n) => n.id) }],
-      3, // Mx
-      500,
-    );
-
-    const loads = store.getState().loads;
-    const cy = endNodes.reduce((s, n) => s + n.y, 0) / endNodes.length;
-    const cz = endNodes.reduce((s, n) => s + n.z, 0) / endNodes.length;
-
-    const nodeById = new Map(endNodes.map((n) => [n.id, n]));
-    let netFx = 0,
-      netFy = 0,
-      netFz = 0,
-      netMx = 0;
-    for (const l of loads) {
-      const n = nodeById.get(l.nodeId)!;
-      const ry = n.y - cy,
-        rz = n.z - cz;
-      if (l.dof === 0) netFx += l.value;
-      if (l.dof === 1) {
-        netFy += l.value;
-        netMx -= rz * l.value;
-      }
-      if (l.dof === 2) {
-        netFz += l.value;
-        netMx += ry * l.value;
-      }
-    }
-
-    return { netFx, netFy, netFz, netMx, loads };
-  });
-
-  expect(result.loads.every((l) => l.dof <= 2)).toBe(true);
-  expect(result.netFx).toBeCloseTo(0, 9);
-  expect(result.netFy).toBeCloseTo(0, 9);
-  expect(result.netFz).toBeCloseTo(0, 9);
-  expect(result.netMx).toBeCloseTo(500, 6);
-});
-
-test("My moment produces correct net moment about y and zero net force", async ({
-  page,
-}) => {
-  await bootstrapCantilever(page);
-
-  const result = await page.evaluate(() => {
-    const store = (window as unknown as { __kofemStore: Store }).__kofemStore;
-
-    const endNodes = store
-      .getState()
-      .nodes.filter((n) => Math.abs(n.x - 1.0) < 1e-9);
-    store.getState().clearLoads();
-    store.getState().createLoadGroup(
-      [{ label: "End face", nodeIds: endNodes.map((n) => n.id) }],
-      4, // My
-      750,
-    );
-
-    const loads = store.getState().loads;
-    const cx = endNodes.reduce((s, n) => s + n.x, 0) / endNodes.length;
-    const cz = endNodes.reduce((s, n) => s + n.z, 0) / endNodes.length;
-
-    const nodeById = new Map(endNodes.map((n) => [n.id, n]));
-    let netFx = 0,
-      netFy = 0,
-      netFz = 0,
-      netMy = 0;
-    for (const l of loads) {
-      const n = nodeById.get(l.nodeId)!;
-      const rx = n.x - cx,
-        rz = n.z - cz;
-      if (l.dof === 0) {
-        netFx += l.value;
-        netMy += rz * l.value;
-      }
-      if (l.dof === 1) netFy += l.value;
-      if (l.dof === 2) {
-        netFz += l.value;
-        netMy -= rx * l.value;
-      }
-    }
-
-    return { netFx, netFy, netFz, netMy, loads };
-  });
-
-  expect(result.loads.every((l) => l.dof <= 2)).toBe(true);
-  expect(result.netFx).toBeCloseTo(0, 9);
-  expect(result.netFy).toBeCloseTo(0, 9);
-  expect(result.netFz).toBeCloseTo(0, 9);
-  expect(result.netMy).toBeCloseTo(750, 6);
-});
-
-test("moment over a face whose nodes all lie on the moment axis becomes nodal moments", async ({
-  page,
-}) => {
-  await bootstrapCantilever(page);
-
-  const result = await page.evaluate(() => {
-    const store = (window as unknown as { __kofemStore: Store }).__kofemStore;
-
-    // The y=0, z=0 edge of the cantilever: a line of nodes collinear with the
-    // global x axis. An Mx moment about that axis has no lever arm for a ring
-    // of nodal forces, so it acts on the rotational DOF about x instead (a
-    // shell edge takes it; a solid node refuses it at the solve).
-    const axisNodes = store
+    // The y = 0, z = 0 edge of the cantilever: a line of nodes, no face of
+    // the solid, so there is no area for the moment's traction.
+    const edgeNodes = store
       .getState()
       .nodes.filter((n) => Math.abs(n.y) < 1e-9 && Math.abs(n.z) < 1e-9);
     store.getState().clearLoads();
     store.getState().createLoadGroup(
-      [{ label: "x-axis edge", nodeIds: axisNodes.map((n) => n.id) }],
-      3, // Mx — about the very axis the selected edge lies on
+      [{ label: "x-axis edge", nodeIds: edgeNodes.map((n) => n.id) }],
+      3, // Mx
       1000,
     );
-    return { nodeCount: axisNodes.length, loads: store.getState().loads };
+    const { loads, surfaceLoads } = store.getState();
+    return { nodeCount: edgeNodes.length, loads, surfaceLoads };
   });
 
-  expect(result.nodeCount).toBeGreaterThan(1); // a real edge, not a single node
-  // Every load is a moment about x on one of the edge's nodes …
-  expect(result.loads.length).toBe(result.nodeCount);
-  for (const load of result.loads) expect(load.dof).toBe(3);
-  // … and together they carry the whole moment.
-  const total = result.loads.reduce((sum, l) => sum + l.value, 0);
-  expect(total).toBeCloseTo(1000, 6);
+  expect(result.nodeCount).toBeGreaterThan(1);
+  expect(result.loads).toEqual([]);
+  // Refused by name at the solve (surfaceLoadRefusal), not dropped.
+  expect(result.surfaceLoads).toEqual([
+    {
+      type: "moment",
+      moment: [1000, 0, 0],
+      faces: [],
+      name: expect.any(String),
+      unmatchedSelections: 1,
+    },
+  ]);
 });
 
 // ── Solve integration ─────────────────────────────────────────────────────────
@@ -224,7 +116,7 @@ test("solve worker completes when loads include a moment (Mz)", async ({
   await bootstrapCantilever(page);
 
   // Replace the default Fy force load with a Mz moment load, then feed the
-  // resulting (force-only) solver payload straight into the worker — no UI.
+  // solver payload straight into the worker — no UI.
   const result = (await page.evaluate(async () => {
     const store = (window as unknown as { __kofemStore: Store }).__kofemStore;
     const state = store.getState();
@@ -232,7 +124,7 @@ test("solve worker completes when loads include a moment (Mz)", async ({
     state.clearLoads();
     state.createLoadGroup(
       [{ label: "End face", nodeIds: endNodes.map((n) => n.id) }],
-      5, // Mz — 1 kN·m torsion at the free end
+      5, // Mz — 1 kN·m at the free end
       1000,
     );
 
@@ -245,6 +137,7 @@ test("solve worker completes when loads include a moment (Mz)", async ({
       properties: unknown[];
       constraints: unknown[];
       loads: unknown[];
+      surfaceLoads: unknown[];
     };
     const kofem = (
       window as unknown as {
@@ -262,10 +155,13 @@ test("solve worker completes when loads include a moment (Mz)", async ({
       properties: freshState.properties,
       constraints: freshState.constraints,
       loads: freshState.loads,
+      surfaceLoads: freshState.surfaceLoads,
     });
   })) as { displacements: number[] };
 
-  // 3 displacement components per node — a complete solve with no NaNs.
+  // 3 displacement components per node — a complete solve with no NaNs, and
+  // the moment bends the beam.
   expect(result.displacements.length).toBeGreaterThan(0);
   expect(result.displacements.every((v) => Number.isFinite(v))).toBe(true);
+  expect(Math.max(...result.displacements.map(Math.abs))).toBeGreaterThan(0);
 });

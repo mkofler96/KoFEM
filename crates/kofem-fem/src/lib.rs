@@ -51,6 +51,7 @@ pub mod mesh;
 pub mod mesh_estimate;
 pub mod mesh_outline;
 pub mod mesh_statistics;
+pub mod moment_load;
 pub mod mortar;
 pub mod mortar_linearised;
 pub mod nonlinear;

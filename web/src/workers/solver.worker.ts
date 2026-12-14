@@ -153,6 +153,7 @@ import { useLocaleStore } from "../i18n/useLocale";
 import { loadLocale } from "../i18n/loadLocale";
 import { inEnglish } from "../i18n/english";
 import type { Locale } from "../i18n/locale";
+import { serialTasks } from "./taskQueue";
 
 let Module: KofemModule | null = null;
 let activeTask: number | null = null;
@@ -1411,15 +1412,20 @@ async function speak(locale: Locale | undefined): Promise<void> {
   useLocaleStore.setState({ locale });
 }
 
-self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
-  const { id, type, payload, locale } = event.data;
+const inTurn = serialTasks();
+
+self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   // Asyncify has suspended WASM. Only its matching decision may resume it;
   // no other request may enter the engine while its C++ stack is retained.
-  if (type === "cg_continue") {
-    handleCgReply(id, payload as CgContinuationReply);
+  if (event.data.type === "cg_continue") {
+    handleCgReply(event.data.id, event.data.payload as CgContinuationReply);
     return;
   }
-  let ownsTask = false;
+  inTurn(() => handleRequest(event.data));
+};
+
+async function handleRequest(request: WorkerRequest): Promise<void> {
+  const { id, type, locale } = request;
   try {
     // The engine loads while the request's language arrives; nothing is
     // translated before both have settled.
@@ -1429,19 +1435,14 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     ]);
     if (language.status === "rejected") throw language.reason;
     if (engine.status === "rejected") throw engine.reason;
-    if (activeTask !== null)
-      throw new Error("The solver worker is busy with another operation");
     activeTask = id;
-    ownsTask = true;
-    const operation = dispatchRequest(event.data);
+    const operation = dispatchRequest(request);
     if (operation !== null) await operation;
   } catch (err) {
     reportTaskError(id, type, err);
   } finally {
-    if (ownsTask) {
-      activeTask = null;
-      cgReply = null;
-    }
+    activeTask = null;
+    cgReply = null;
     flushCoverage();
   }
-};
+}

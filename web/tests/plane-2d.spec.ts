@@ -180,6 +180,31 @@ test("a plate with a hole as 2D plane stress on its top face shows σyy @pipelin
   );
 });
 
+// KOF-626: a 2D model's supports act on the section's edges and hold the
+// directions in its plane, so the support form starts on Edge and offers
+// those alone: Ux and Uy for a plate on its top face, no Uz, no rotations.
+test("the support form on a 2D body starts on Edge and offers Ux, Uy @pipeline", async ({
+  page,
+}) => {
+  await choosePlaneStress(page);
+  await page.getByTestId("plane-basis-pick-face").click();
+  await lookFrom(page, [0, 0, 1]);
+  await clickModelAt(page, [30, 30, THICKNESS]);
+  await meshIt(page);
+
+  await lookFrom(page, [0, 0, 1]);
+  await addBoundary(page, "bc");
+  await expect(page.getByTestId("pick-geometry-edge")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await clickModelAt(page, [0, -(HALF - 1), THICKNESS]);
+  await expect(page.getByRole("checkbox", { name: "Ux" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Uy" })).toBeVisible();
+  for (const hidden of ["Uz", "Rx", "Ry", "Rz"])
+    await expect(page.getByRole("checkbox", { name: hidden })).toHaveCount(0);
+});
+
 test("the same plate on a cut plane through its middle @pipeline", async ({
   page,
 }) => {

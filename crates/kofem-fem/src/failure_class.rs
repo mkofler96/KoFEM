@@ -112,6 +112,7 @@ impl FemError {
             | Self::InvalidSettings { .. }
             | Self::SurfaceLoadUnmatched { .. }
             | Self::SurfaceLoadArea { .. }
+            | Self::MomentLoad { .. }
             | Self::ShellEdgeLoad { .. }
             | Self::Coupling { .. }
             | Self::CouplingInput { .. }

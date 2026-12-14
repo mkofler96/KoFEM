@@ -22,6 +22,7 @@ mod large_deformation;
 mod mesh_estimate;
 mod mesh_statistics;
 mod mixed;
+mod moment;
 mod outline;
 mod plane;
 mod quality;
@@ -1292,10 +1293,11 @@ pub(crate) fn add_surface_load(
         },
         "traction" => SurfaceLoadKind::Traction(vector(values)?),
         "force" => SurfaceLoadKind::Force(vector(values)?),
+        "moment" => SurfaceLoadKind::Moment(vector(values)?),
         other => {
             return Err(JsError::new(&format!(
                 "surface load {load}: unknown kind \"{other}\"; expected \"pressure\", \
-                 \"traction\" or \"force\""
+                 \"traction\", \"force\" or \"moment\""
             )))
         }
     };

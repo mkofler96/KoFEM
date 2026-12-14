@@ -7,7 +7,7 @@
 // whole-model lifecycle actions rebuild through these.
 
 import type { MidSurfaceLinks } from "../lib/cadShell";
-import type { Element, Node } from "./geometrySlice";
+import type { Element } from "./geometrySlice";
 import type { PickGeometry } from "../lib/facePick";
 import { referencePointIds } from "../lib/coupling";
 import {
@@ -17,7 +17,6 @@ import {
   type NamedLoadGroup,
 } from "./boundaryGroups";
 import type { CouplingGroup } from "./couplingSlice";
-import { momentToNodalForces } from "./momentLoad";
 
 export interface Constraint {
   nodeId: number;
@@ -41,6 +40,8 @@ export interface Load {
 //   force    — total force vector, spread by the engine as a uniform traction
 //   pressure — scalar magnitude, applied as -p·n̂ (outward normal; + pushes in)
 //   traction — traction vector applied directly (not surfaced in the UI yet)
+//   moment   — moment vector, spread by the Rust module as the linear traction
+//              that carries it, by the area each node carries (KOF-626)
 //
 // `name` is the load group's, for errors that refer to the load.
 // `unmatchedSelections` counts the group's selections that span no loadable
@@ -49,10 +50,12 @@ export interface Load {
 // (surfaceLoadRefusal) instead of dropping it, or putting its total on the
 // selections that did match (KOF-411).
 export interface SurfaceLoad {
-  type: "force" | "pressure" | "traction";
+  type: "force" | "pressure" | "traction" | "moment";
   faces: number[][];
   force?: [number, number, number];
   pressure?: number;
+  // A moment's vector (N·mm) about the faces' area centroid.
+  moment?: [number, number, number];
   name?: string;
   unmatchedSelections?: number;
   // Per face: the area it stands for, per unit of its own area. A shell
@@ -270,7 +273,7 @@ function loadedFaces(
 // claim is applied twice, and a load neither claims disappears without a word.
 export function isNodalFace(
   face: { nodeIds: number[]; geometry?: PickGeometry },
-  refPoints: Set<number>,
+  refPoints: ReadonlySet<number>,
 ): boolean {
   if (face.geometry === "point") return true;
   return (
@@ -280,11 +283,8 @@ export function isNodalFace(
 
 export function rebuildLoads(
   loadGroups: NamedLoadGroup[],
-  nodes: Node[],
   couplingGroups: CouplingGroup[] = [],
 ): Load[] {
-  const nodeById = new Map<number, Node>();
-  for (const n of nodes) nodeById.set(n.id, n);
   const refPoints = referencePointIds(couplingGroups);
 
   const result: Load[] = [];
@@ -300,9 +300,9 @@ export function rebuildLoads(
     //   force  — rebuildSurfaceLoads integrates a traction over the boundary
     //            faces lying on the selection, and a lone node spans none, so
     //            the load would be integrated over nothing and vanish.
-    //   moment — momentToNodalForces turns a couple into a ring of tangential
-    //            forces about the face centroid, and a single node IS its own
-    //            centroid, so every lever arm is zero and the couple vanishes.
+    //   moment — rebuildSurfaceLoads spreads a couple as a traction about the
+    //            faces' centroid, and a single node spans no face and IS its
+    //            own centroid, so every lever arm is zero.
     //
     // A reference point carries six real DOFs (it is a coupling reference — see
     // shell_core's is_coupling_ref), so it takes both the force and the couple,
@@ -325,13 +325,6 @@ export function rebuildLoads(
             dof: (kind === "moment" ? 3 : 0) + axis,
             value: vector[axis] / pointNodeIds.length,
           });
-
-    // Faces of ordinary mesh nodes keep their existing routes: a force is a
-    // work-equivalent surface traction (rebuildSurfaceLoads, not here), a moment
-    // becomes equivalent nodal forces.
-    if (kind !== "moment") continue;
-    const meshFaces = g.faces.filter((face) => !pointFaces.has(face));
-    result.push(...momentToNodalForces(vector, meshFaces, nodeById, g.name));
   }
   return result;
 }
@@ -373,7 +366,10 @@ export function rebuildSurfaceLoads(
   const result: SurfaceLoad[] = [];
   for (const g of loadGroups) {
     const kind = loadKind(g);
-    if (kind === "moment") continue; // moments stay as equivalent point loads
+    if (kind === "moment") {
+      result.push(...momentSurfaceLoads(g, elements, loadable, refPoints));
+      continue;
+    }
     const faces: number[][] = [];
     const areaScales: number[] = [];
     const seen = new Set<string>();
@@ -425,4 +421,32 @@ export function rebuildSurfaceLoads(
     }
   }
   return result;
+}
+
+// A moment group's surface loads: one per face selection, as the group's
+// moment acts in full on each selection (lib/groupSummary counts it so), over
+// the element faces it spans. The solve spreads it in Rust as the linear
+// traction that carries it, by the area each node carries (KOF-626). Winding
+// and a curved shell face's area ratio change nothing about a moment, so
+// neither is carried. A selection spanning no face is kept with no faces, for
+// the solve to refuse by name (surfaceLoadRefusal).
+function momentSurfaceLoads(
+  g: NamedLoadGroup,
+  elements: Element[],
+  loadable: ReadonlySet<string>,
+  refPoints: ReadonlySet<number>,
+): SurfaceLoad[] {
+  const moment = loadComponents(g);
+  return g.faces
+    .filter((f) => !isNodalFace(f, refPoints))
+    .map((f) => {
+      const faces = loadedFaces(f, elements, loadable);
+      return {
+        type: "moment",
+        moment,
+        faces,
+        name: g.name,
+        unmatchedSelections: faces.length === 0 ? 1 : 0,
+      };
+    });
 }

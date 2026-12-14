@@ -377,10 +377,11 @@ export default {
         the traction
         (${sourceLink("web/src/lib/solve/amg.ts", "function addSurfaceLoads(", "addSurfaceLoads")},
         ${sourceLink("crates/kofem-fem/src/surface.rs", "pub fn apply(", "surface.rs")}).</li>
-      <li><strong>Point loads and moments.</strong> Point picks share the group total; moments become nodal
-        forces per face
-        (${sourceLink("web/src/store/boundaryRebuild.ts", "export function rebuildLoads(", "rebuildLoads")},
-        ${sourceLink("web/src/store/momentLoad.ts", "export function", "momentLoad.ts")}); nodal forces are added to
+      <li><strong>Point loads and moments.</strong> Point picks share the group total
+        (${sourceLink("web/src/store/boundaryRebuild.ts", "export function rebuildLoads(", "rebuildLoads")});
+        a moment on faces acts as the linear traction of a rigid rotation about
+        their area centroid, integrated over each face
+        (${sourceLink("crates/kofem-fem/src/moment_load.rs", "pub fn distribute_moment(", "moment_load.rs")}); nodal forces are added to
         ${tex("\\mathbf{f}")} before the solve
         (${sourceLink("web/src/lib/solve/amg.ts", "const forces = new Float64Array(elastic.dofCount);", "amg.ts")}).</li>
     </ul>

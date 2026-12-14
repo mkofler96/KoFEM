@@ -140,8 +140,12 @@ describe("pressure is intensive: merging must not scale it", () => {
   });
 });
 
-describe("moment groups still bypass the surface path", () => {
-  test("a moment group emits no surface load (it becomes equivalent nodal forces)", () => {
+// A moment acts in full on each selection (lib/groupSummary says so on the
+// card), unlike a force, whose vector is the group's total: one moment
+// surface load per selection, each with the whole vector, which the Rust
+// module spreads by the area each node carries (KOF-626).
+describe("a moment group takes the surface path, one load per selection", () => {
+  test("two face selections emit two moment loads, each with the full moment", () => {
     const group = {
       id: 1,
       name: "Load1",
@@ -151,6 +155,13 @@ describe("moment groups still bypass the surface path", () => {
       kind: "moment",
       faces: [faceOf(0, 1), faceOf(1, 2)],
     };
-    expect(rebuildSurfaceLoads([group], elements, [])).toHaveLength(0);
+    const loads = rebuildSurfaceLoads([group], elements, []);
+    expect(loads, JSON.stringify(loads)).toHaveLength(2);
+    for (const load of loads) {
+      expect(load.type).toBe("moment");
+      expect(load.moment).toEqual([0, 0, 1000]);
+      expect(load.faces).toHaveLength(1);
+      expect(load.unmatchedSelections).toBe(0);
+    }
   });
 });
