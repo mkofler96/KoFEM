@@ -5,24 +5,18 @@
 //
 // Each study re-solves cases on a sequence of meshes, so the model is exactly
 // the CI case with only the mesh changed. Errors are against the reference of
-// the series' case, and every study includes the mesh that case is gated on in
-// CI (run.mjs checks that one level reproduces it). Run by `run.mjs --report`;
-// a full run takes about half a minute, which is why the default CI run does
-// not repeat it.
+// the series' case. Run by `run.mjs --report`; a full run takes about
+// half a minute, which is why the default CI run does not repeat it.
 //
-// A study is data only (recipeStudy below): each level is a Netgen max
-// element size in mm, solved through lib/pipeline.mjs with the series' element
-// order and the case's recipe otherwise unchanged. A series may solve its
-// case at another order than the case's own (the cantilever's P1 series), as
-// long as one level of the study is the case's own mesh:
+// A study is data only (recipeStudy below): each level is one Netgen element
+// size in mm for the whole part, solved through lib/pipeline.mjs with the
+// series' element order. The case's own face and region sizes are dropped
+// (studyLevelRecipe), so a level refines everywhere at once, not only where
+// the case refines its mesh locally. A series may solve its case at another
+// order than the case's own (the cantilever's P1 series):
 //
 //   recipeStudy({ id, caseId, title, note, dimension, expect | (expect: null, noRate),
-//                 series: [{ label, caseId, order: 1 | 2, levels: [mm, …],
-//                            scaleLocalSizes? }] })
-//
-// With scaleLocalSizes, the case's face sizes (mesh.localSizes) follow each
-// level in their ratio to its max element size, so a refined hole edge stays
-// refined in proportion instead of fixed.
+//                 series: [{ label, caseId, order: 1 | 2, levels: [mm, …] }] })
 //
 // Rates (lib/rates.mjs, KOF-399): each series' observed rate is fitted over
 // its finest levels against the result extrapolated to zero element size,
@@ -278,7 +272,6 @@ export default [
         caseId: "plate-with-hole-shell",
         order: 1,
         levels: [4, 2, 1, 0.5],
-        scaleLocalSizes: true,
       },
     ],
   }),
@@ -487,15 +480,13 @@ export default [
         label: "P1 (linear)",
         caseId: "plate-with-hole-2d",
         order: 1,
-        levels: [8, 4, 2],
-        scaleLocalSizes: true,
+        levels: [8, 4, 2, 1],
       },
       {
         label: "P2 (quadratic)",
         caseId: "plate-with-hole-2d",
         order: 2,
-        levels: [8, 4, 2],
-        scaleLocalSizes: true,
+        levels: [8, 4, 2, 1],
       },
     ],
   }),
@@ -533,15 +524,13 @@ export default [
         label: "P1 (linear)",
         caseId: "nafems-le1-2d",
         order: 1,
-        levels: [100, 50],
-        scaleLocalSizes: true,
+        levels: [100, 50, 25],
       },
       {
         label: "P2 (quadratic)",
         caseId: "nafems-le1-2d",
         order: 2,
         levels: [100, 50, 25],
-        scaleLocalSizes: true,
       },
     ],
   }),
