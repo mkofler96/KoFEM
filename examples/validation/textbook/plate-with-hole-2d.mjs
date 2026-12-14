@@ -69,15 +69,27 @@ export default {
   discussion: ({ row, pct, pctAbs, tex, url, study }) => {
     const p2 = seriesErrors(study, 2);
     const p1 = seriesErrors(study, 1);
+    const rises = (errs) =>
+      errs.every((err, k) => err < 0 && (k === 0 || err > errs[k - 1]));
+    if (
+      !rises(p1) ||
+      !rises(p2) ||
+      !(Math.abs(row.errPct) < Math.abs(p2.at(-1)))
+    )
+      throw new Error(
+        "plate-with-hole-2d: the page says both series rise to 3.14 from below and that this example's mesh is closer than the finest; they do not",
+      );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} differs from Howland's 3.14 by
-        ${pct(row.errPct)}. In the convergence study, which refines the hole
-        edge with the rest of the mesh, quadratic triangles stay within
-        ${pctAbs(Math.max(...p2.map(Math.abs)), 1)} of 3.14 on every mesh,
-        while linear triangles still read ${pctAbs(Math.abs(p1.at(-1)), 1)}
-        low on the finest: their constant stress per triangle cannot follow
-        the steep drop away from the hole.</p>
-        <p>Refined meshes settle a few tenths of a percent above 3.14.
+        ${pct(row.errPct)}. In the convergence study, which refines the whole
+        section at one element size, linear and quadratic triangles rise to
+        3.14 from below together, from ${pctAbs(p2[0], 0)} to
+        ${pctAbs(p2.at(-1), 1)} low. The triangles are straight-sided, so the
+        hole is a polygon, and its sides shrink only as the whole mesh does.
+        An element size on the hole face, as on this example's mesh, gets
+        closer with far fewer triangles.</p>
+        <p>Meshes refined at the hole settle a few tenths of a percent above
+        3.14.
         Howland's value has three significant figures, and this strip is
         long but not infinitely long, so the band is
         ±${row.tolPct}&nbsp;%. The

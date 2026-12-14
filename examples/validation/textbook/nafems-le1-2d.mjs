@@ -58,14 +58,21 @@ export default {
   discussion: ({ row, pct, pctAbs, study }) => {
     const p2 = seriesErrors(study, 2);
     const p1 = seriesErrors(study, 1);
+    const rises = (errs) =>
+      errs.every((err, k) => err < 0 && (k === 0 || err > errs[k - 1]));
+    if (!rises(p1) || !rises(p2))
+      throw new Error(
+        "nafems-le1-2d: the page says both series approach the target from below; they do not",
+      );
     return `
-        <p>KoFEM reads ${pct(row.errPct)} from the NAFEMS target. Quadratic
-        triangles refined along the inner ellipse are within
-        ${pctAbs(Math.max(...p2.map(Math.abs)), 2)} of it on every mesh of
-        the convergence study, which refines the inner edge with the rest.
-        Linear triangles read ${pctAbs(Math.abs(p1.at(-1)), 1)} low on this
-        mesh, as NAFEMS' own coarse meshes of linear triangles read low: a
-        constant stress per triangle cannot follow the steep rise towards D.
+        <p>KoFEM reads ${pct(row.errPct)} from the NAFEMS target on this mesh,
+        refined along the inner ellipse. In the convergence study, which
+        refines the whole ring at one element size, linear and quadratic
+        triangles approach the target from below together, from
+        ${pctAbs(p2[0], 0)} to ${pctAbs(p2.at(-1), 1)} low. The triangles are
+        straight-sided, so the inner ellipse is a polygon whose sides shrink
+        only as the whole mesh does: refining along the ellipse is what gets
+        close cheaply.
         The band is ±${row.tolPct}&nbsp;%.</p>`;
   },
   references: [REF.nafems],

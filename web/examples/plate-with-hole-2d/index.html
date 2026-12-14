@@ -1118,9 +1118,9 @@
         <figure class="chart">
           <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span><span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png" width="440" height="250" alt="Plate with a hole in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png" width="440" height="250" alt="Plate with a hole in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
-          <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
+          <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
-        <p>Quadratic triangles stay within half a percent of 3.14 on every mesh and settle a few tenths of a percent above it, the hole edge refined with the rest. Linear triangles read 1–7 % low and come up only slowly.</p>
+        <p>Linear and quadratic triangles rise to 3.14 from below together, from 35 % low at 8 mm to 1.1 % low at 1 mm. Straight-sided triangles make the hole a polygon whose sides shrink only with the mesh, so the higher order gains nothing here.</p>
         <p>The read-out is a stress at a point, recovered at triangle corners; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1139,44 +1139,58 @@
                 <tr>
                   <td>P1 (linear)</td>
                   <td>8 mm</td>
-                  <td class="num">468</td>
-                  <td class="num">2.9236</td>
-                  <td class="num">−6.89&nbsp;%</td>
+                  <td class="num">322</td>
+                  <td class="num">2.0478</td>
+                  <td class="num">−34.78&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>4 mm</td>
-                  <td class="num">1,436</td>
-                  <td class="num">3.1026</td>
-                  <td class="num">−1.19&nbsp;%</td>
+                  <td class="num">1,166</td>
+                  <td class="num">2.5415</td>
+                  <td class="num">−19.06&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>2 mm</td>
-                  <td class="num">5,024</td>
-                  <td class="num">3.1536</td>
-                  <td class="num">+0.43&nbsp;%</td>
+                  <td class="num">4,460</td>
+                  <td class="num">2.9400</td>
+                  <td class="num">−6.37&nbsp;%</td>
+                </tr>
+                <tr>
+                  <td>P1 (linear)</td>
+                  <td>1 mm</td>
+                  <td class="num">17,506</td>
+                  <td class="num">3.1054</td>
+                  <td class="num">−1.10&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>8 mm</td>
-                  <td class="num">1,726</td>
-                  <td class="num">2.9598</td>
-                  <td class="num">−5.74&nbsp;%</td>
+                  <td class="num">1,180</td>
+                  <td class="num">2.0655</td>
+                  <td class="num">−34.22&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
-                  <td>4 mm (this example)</td>
-                  <td class="num">5,470</td>
-                  <td class="num">3.1361</td>
-                  <td class="num">−0.12&nbsp;%</td>
+                  <td>4 mm</td>
+                  <td class="num">4,458</td>
+                  <td class="num">2.5290</td>
+                  <td class="num">−19.46&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>2 mm</td>
-                  <td class="num">19,574</td>
-                  <td class="num">3.1453</td>
-                  <td class="num">+0.17&nbsp;%</td>
+                  <td class="num">17,438</td>
+                  <td class="num">2.9401</td>
+                  <td class="num">−6.37&nbsp;%</td>
+                </tr>
+                <tr>
+                  <td>P2 (quadratic)</td>
+                  <td>1 mm</td>
+                  <td class="num">69,226</td>
+                  <td class="num">3.1033</td>
+                  <td class="num">−1.17&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1186,13 +1200,15 @@
 
       <h2 id="discussion">Discussion</h2>
         <p>KoFEM's <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> differs from Howland's 3.14 by
-        −0.12&nbsp;%. In the convergence study, which refines the hole
-        edge with the rest of the mesh, quadratic triangles stay within
-        5.7&nbsp;% of 3.14 on every mesh,
-        while linear triangles still read 0.4&nbsp;%
-        low on the finest: their constant stress per triangle cannot follow
-        the steep drop away from the hole.</p>
-        <p>Refined meshes settle a few tenths of a percent above 3.14.
+        −0.12&nbsp;%. In the convergence study, which refines the whole
+        section at one element size, linear and quadratic triangles rise to
+        3.14 from below together, from 34&nbsp;% to
+        1.2&nbsp;% low. The triangles are straight-sided, so the
+        hole is a polygon, and its sides shrink only as the whole mesh does.
+        An element size on the hole face, as on this example's mesh, gets
+        closer with far fewer triangles.</p>
+        <p>Meshes refined at the hole settle a few tenths of a percent above
+        3.14.
         Howland's value has three significant figures, and this strip is
         long but not infinitely long, so the band is
         ±1&nbsp;%. The
