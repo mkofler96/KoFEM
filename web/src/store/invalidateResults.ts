@@ -50,6 +50,10 @@ export function settingsChanged(
   s: Pick<ModelState, "densityResult" | "parkedDesign" | "activeRun">,
   sameRun: (run: TopOptSettings) => boolean,
 ): void {
+  // A run going was started with the settings before this change: its answer
+  // would land under settings it was not made with, also when they are set
+  // back to a parked design's.
+  outdateRun(s, "optimize");
   const design = s.densityResult ?? s.parkedDesign;
   if (design?.run !== undefined && sameRun(design.run)) {
     s.densityResult = design;
@@ -59,7 +63,6 @@ export function settingsChanged(
   // A design without its settings cannot be matched again.
   s.parkedDesign = design?.run === undefined ? null : design;
   s.densityResult = null;
-  outdateRun(s, "optimize");
 }
 
 // A change of the model both the static solve and the optimization read. A

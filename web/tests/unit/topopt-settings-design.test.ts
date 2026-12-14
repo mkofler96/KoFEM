@@ -99,6 +99,21 @@ describe("a finished design and the settings it ran with", () => {
   });
 });
 
+// A run started with other settings works on those: setting the fields back
+// to a parked design's restores that design, and the run, whose answer would
+// now replace it under settings it was not made with, is outdated.
+test("a run going under other settings is outdated when a parked design comes back", () => {
+  const design = finished();
+  model().setDensityResult(design);
+  model().setTopOptSetting("volumeFraction", "0.3");
+  const run = model().beginRun("optimize");
+  if (run === null) throw new Error("the run did not start");
+  model().setTopOptSetting("volumeFraction", "0.5");
+  expect(model().densityResult).toBe(design);
+  expect(model().activeRun?.outdated).toBe(true);
+  model().endRun(run);
+});
+
 describe("switching the objective", () => {
   test("back to minimum compliance takes the stress limit off", () => {
     model().setTopOptObjective("min_volume");

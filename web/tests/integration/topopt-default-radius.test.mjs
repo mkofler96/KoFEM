@@ -24,6 +24,12 @@ beforeAll(async () => {
   fem = await loadFem();
 });
 
+// The run hands every streamed design to a callback for the live view; these
+// tests check only the design it returns.
+function ignoreStreamedDesigns() {
+  return undefined;
+}
+
 // What the panel sends for a new optimization.
 function defaultSettings() {
   const { settings, errors } = parseTopOptSettings(DEFAULT_TOPOPT_SETTINGS);
@@ -213,7 +219,7 @@ describe("the default filter radius follows the mesh", () => {
       fem,
       { ...model, settings: defaultSettings() },
       (line) => lines.push(line),
-      () => {},
+      ignoreStreamedDesigns,
     );
     // 1.5 mean element sizes: the cube root of the mean tet volume.
     const meanSize = Math.cbrt((1000 * 100 * 100) / tets.length);
@@ -232,7 +238,7 @@ describe("the default filter radius follows the mesh", () => {
         fem,
         { ...model, settings: { ...defaultSettings(), maxIterations: 1 } },
         (line) => lines.push(line),
-        () => {},
+        ignoreStreamedDesigns,
       );
       return loggedRadius(lines);
     };
@@ -248,7 +254,7 @@ describe("the default filter radius follows the mesh", () => {
       input,
       defaultSettings(),
       (line) => lines.push(line),
-      () => {},
+      ignoreStreamedDesigns,
     );
     // 1.5 mean element sizes: the square root of the mean triangle area.
     expect(loggedRadius(lines)).toBeCloseTo(1.5 * Math.sqrt(12.5), 2);
@@ -277,7 +283,7 @@ describe("a level set that cuts the part says so", () => {
         },
       },
       (line) => lines.push(line),
-      () => {},
+      ignoreStreamedDesigns,
     );
     return { result, lines, tets, atRoot, atTip };
   };

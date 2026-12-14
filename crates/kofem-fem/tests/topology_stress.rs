@@ -249,11 +249,7 @@ fn a_stress_limit_rounds_off_the_l_bracket_corner() {
                 .expect("the lowest peak stress is named");
             // A fraction only below 100, to three significant digits.
             if reached.contains('.') {
-                let significant = reached
-                    .chars()
-                    .filter(char::is_ascii_digit)
-                    .skip_while(|&digit| digit == '0')
-                    .count();
+                let significant = reached.replace('.', "").trim_start_matches('0').len();
                 assert!(significant <= 3, "{reason}");
             }
         }
