@@ -455,7 +455,7 @@ export const boundaryMessages = defineMessages({
     pt: "Novo apoio",
   },
   applyBc: {
-    en: "Apply BC",
+    en: "Apply support",
     de: "Lagerung anwenden",
     fr: "Appliquer l'appui",
     it: "Applica vincolo",
@@ -463,7 +463,7 @@ export const boundaryMessages = defineMessages({
     pt: "Aplicar apoio",
   },
   editBc: {
-    en: "Edit BC",
+    en: "Edit support",
     de: "Lagerung bearbeiten",
     fr: "Modifier l'appui",
     it: "Modifica vincolo",
@@ -471,7 +471,7 @@ export const boundaryMessages = defineMessages({
     pt: "Editar apoio",
   },
   deleteBc: {
-    en: "Delete BC",
+    en: "Delete support",
     de: "Lagerung löschen",
     fr: "Supprimer l'appui",
     it: "Elimina vincolo",

@@ -1200,7 +1200,7 @@ async function addSupport(page: Page, support: Support): Promise<void> {
         .getByRole("textbox", { name: `${DOF_LABELS[dof]} value` })
         .fill(String(support.value));
   }
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   await expect(page.getByTestId("panel-title")).toHaveText(/^Support \d+$/);
   await nameGroup(page, support.name);
 }

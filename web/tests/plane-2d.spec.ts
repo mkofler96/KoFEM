@@ -109,7 +109,7 @@ async function supportAndPull(
   await addBoundary(page, "bc");
   await page.getByTestId("pick-geometry-edge").click();
   await clickModelAt(page, [0, -(HALF - 1), level]);
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
 
   await addBoundary(page, "load");
   await page.getByTestId("pick-geometry-edge").click();

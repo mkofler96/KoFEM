@@ -3,9 +3,8 @@
 
 // The material form (KOF-633). Every field has an accessible name that
 // contains its visible symbol, so a screen reader and a test reach "E (MPa)"
-// as Young's modulus. The density says on hover what it is used for, the
-// body masses in the Mesh panel and the report, and no longer shows a note
-// that the solver ignores it.
+// as Young's modulus. The density says on hover what it is used for: the
+// body masses in the Mesh panel.
 
 import { test, expect } from "./coverage";
 import { gotoApp, startEmptyAnalysis } from "./fixtures/app";
@@ -33,5 +32,4 @@ test("every material field is named, and the density explains itself on hover", 
   ).toBeVisible();
 
   await expect(density).toHaveAttribute("title", /mass/);
-  await expect(page.getByText(/not used by the current/i)).toHaveCount(0);
 });

@@ -264,7 +264,7 @@
     "pt": "f407e15e7a88"
   },
   "boundary.ts:boundaryMessages.applyBc": {
-    "en": "72f43e9e8625",
+    "en": "22a063e94fae",
     "de": "a372116776ed",
     "fr": "bff20504e9f0",
     "it": "a5ce9962bab9",
@@ -440,7 +440,7 @@
     "pt": "d0a1739a7808"
   },
   "boundary.ts:boundaryMessages.deleteBc": {
-    "en": "e442584b16f5",
+    "en": "dcf1caa5638b",
     "de": "e9d952dd7850",
     "fr": "f3b7b1af329d",
     "it": "dc0787d26f45",
@@ -512,7 +512,7 @@
     "pt": "29ee276f93b7"
   },
   "boundary.ts:boundaryMessages.editBc": {
-    "en": "c25ad86b9d75",
+    "en": "25ed2e41c200",
     "de": "bc8a6cdb142e",
     "fr": "23ed37e6adb7",
     "it": "b842dce0dde6",
@@ -10527,14 +10527,6 @@
     "es": "46be680d8b55",
     "pt": "179257f82df3"
   },
-  "solve.ts:solveMessages.bcsApplied": {
-    "en": "c47b8e7f31a6",
-    "de": "ac69c5b5a5d4",
-    "fr": "a86480ec41d8",
-    "it": "7d508440d839",
-    "es": "927d7caa6493",
-    "pt": "f0904a68b7f4"
-  },
   "solve.ts:solveMessages.cgNotConverged": {
     "en": "d45b60d2d1e2",
     "de": "54ac609e31d6",
@@ -10998,6 +10990,14 @@
     "it": "2d1d0fa03cf2",
     "es": "1f9e73fa9f1e",
     "pt": "79a8f7f5ce92"
+  },
+  "solve.ts:solveMessages.supportsApplied": {
+    "en": "77e9ef8eb63b",
+    "de": "20760f065eae",
+    "fr": "a2a0fbc1108e",
+    "it": "e7ad110842eb",
+    "es": "1043b99c00a6",
+    "pt": "bd07a17eb1ee"
   },
   "solve.ts:solveMessages.temperatureDrives": {
     "en": "dbdddbed2098",

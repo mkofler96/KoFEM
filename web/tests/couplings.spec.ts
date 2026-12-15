@@ -264,7 +264,7 @@ test("a BC can act on a coupling's reference point, and goes when the coupling d
   await expect(
     page.getByRole("checkbox", { name: "Rx", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
 
   const withBc = await state(page);
   expect(withBc.bcGroups).toHaveLength(1);
@@ -304,7 +304,7 @@ test("a rotation ticked for a reference point is not held on the face picked ins
   // A solid's face has no rotations, so the form no longer shows Rx.
   await pickFace(page, model.endFace);
   await expect(direction("Rx")).toHaveCount(0);
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   await expect(page.getByTestId("constraints-error")).toContainText(
     "Constrain at least one DOF",
   );
@@ -328,7 +328,7 @@ test("the rotations a reference point is held in can be edited", async ({
   await addBoundary(page, "bc");
   await pickFace(page, [refNodeId]);
   await page.getByRole("checkbox", { name: "Rx", exact: true }).check();
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   expect((await state(page)).bcGroups[0].dofs).toEqual([0, 1, 2, 3]);
 
   await page.locator('[data-testid^="tree-bc-"]').click();

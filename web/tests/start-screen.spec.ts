@@ -158,8 +158,6 @@ test("an example tile opens that example", async ({ page }) => {
   await expect(startScreen(page)).toBeHidden();
 });
 
-// The tile and the guide it starts carry one name (KOF-633); before, the tile
-// said "Interactive Tutorial" and the guide "SAMPLE".
 test("the Tutorial tile starts the guided tutorial", async ({ page }) => {
   await gotoApp(page);
   await startScreen(page)

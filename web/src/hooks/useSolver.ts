@@ -486,7 +486,9 @@ export function useSolver() {
         ? text.noSupport
         : unheld !== null
           ? unheld
-          : text.bcsApplied(new Set(constraints.map((c) => c.nodeId)).size),
+          : text.supportsApplied(
+              new Set(constraints.map((c) => c.nodeId)).size,
+            ),
     ],
     [
       drivingOk,
