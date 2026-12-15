@@ -173,11 +173,10 @@ export function LoadSection({
     endPick();
   }
 
-  // How the load about to be created reaches the model. The routes differ — a
-  // traction spread over faces, a concentrated nodal load, a couple carried by
-  // a coupling — but the user decides nothing from which one it is, so it is a
-  // hover hint (KOF-633).
-  function applicationHint(): string {
+  // How the load about to be created reaches the model; none for a load the
+  // form refuses.
+  function applicationHint(): string | undefined {
+    if (momentOnSolidNode) return undefined;
     if (loadKindSel === "pressure") return text.notePressure;
     if (loadKindSel === "force") {
       if (onlyReferencePoints) return text.noteForceReference;
@@ -249,7 +248,7 @@ export function LoadSection({
               <LoadKindSelect
                 value={loadKindSel}
                 onChange={setLoadKindSel}
-                hint={momentOnSolidNode ? undefined : applicationHint()}
+                hint={applicationHint()}
               />
               {/* Step 2 — prescribe each component on its own. */}
               {loadKindSel === "pressure" ? (

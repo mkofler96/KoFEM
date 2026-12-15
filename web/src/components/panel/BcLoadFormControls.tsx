@@ -167,8 +167,6 @@ export function LoadVectorInputs({
   );
 }
 
-// `hint` says how a load of this kind reaches the picked selection; it changes
-// no decision, so it shows on hover (KOF-633).
 export function LoadKindSelect({
   value,
   onChange,

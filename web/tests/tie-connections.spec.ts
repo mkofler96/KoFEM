@@ -13,6 +13,12 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { boxHexMesh } from "../../examples/validation/lib/mesh.mjs";
+import {
+  hexBoxPart,
+  nodesAtX,
+  openInConstraints,
+  pickFace,
+} from "./fixtures/injectedModel";
 import { addBoundary } from "./fixtures/tree";
 
 interface TieGroupState {
@@ -29,12 +35,6 @@ type Store = {
   getState(): {
     tieGroups: TieGroupState[];
     pickTieSide: "a" | "b";
-    setSelectedFace(face: {
-      nodeIds: number[];
-      label: string;
-      axis: "X" | "Y" | "Z";
-      isMax: boolean;
-    }): void;
   };
   setState(s: object): void;
 };
@@ -44,81 +44,36 @@ const GAP = 0.5;
 // Two independently-meshed hex boxes separated by a 0.5 mm gap — the pin/eye
 // contact in miniature, and the case a tie exists for.
 function twoGappedBoxes() {
-  const boxA = boxHexMesh(10, 4, 4, 5, 2, 2);
-  const boxB = boxHexMesh(10, 4, 4, 5, 2, 2);
-  const off = 1000;
-
-  const nodes: { id: number; x: number; y: number; z: number }[] = [];
-  boxA.vertices.forEach((v: number[], i: number) =>
-    nodes.push({ id: i, x: v[0], y: v[1], z: v[2] }),
-  );
-  boxB.vertices.forEach((v: number[], i: number) =>
-    nodes.push({ id: off + i, x: v[0] + 10 + GAP, y: v[1], z: v[2] }),
-  );
-
-  const elements: {
-    id: number;
-    type: string;
-    nodeIds: number[];
-    propertyId: number;
-  }[] = [];
-  boxA.hexahedra.forEach((h: number[], i: number) =>
-    elements.push({ id: i, type: "CHEXA", nodeIds: [...h], propertyId: 1 }),
-  );
-  boxB.hexahedra.forEach((h: number[], i: number) =>
-    elements.push({
-      id: off + i,
-      type: "CHEXA",
-      nodeIds: h.map((n) => off + n),
-      propertyId: 2,
-    }),
-  );
-
-  const facingA = nodes
-    .filter((node) => Math.abs(node.x - 10) < 1e-9)
-    .map((node) => node.id);
-  const facingB = nodes
-    .filter((node) => Math.abs(node.x - (10 + GAP)) < 1e-9)
-    .map((node) => node.id);
-
-  return { nodes, elements, facingA, facingB };
+  const boxA = hexBoxPart(boxHexMesh(10, 4, 4, 5, 2, 2), {
+    nodeOffset: 0,
+    elementOffset: 0,
+    propertyId: 1,
+    shiftX: 0,
+  });
+  const boxB = hexBoxPart(boxHexMesh(10, 4, 4, 5, 2, 2), {
+    nodeOffset: 1000,
+    elementOffset: 1000,
+    propertyId: 2,
+    shiftX: 10 + GAP,
+  });
+  const nodes = [...boxA.nodes, ...boxB.nodes];
+  return {
+    name: "Two boxes",
+    nodes,
+    elements: [...boxA.elements, ...boxB.elements],
+    properties: [
+      { id: 1, materialId: 1 },
+      { id: 2, materialId: 1 },
+    ],
+    facingA: nodesAtX(nodes, 10),
+    facingB: nodesAtX(nodes, 10 + GAP),
+  };
 }
 
 async function openConstraintsMode(page: Page) {
   const model = twoGappedBoxes();
-  await page.goto("/app/");
-  await page.waitForFunction(
-    () => !!(window as unknown as { __kofemStore?: unknown }).__kofemStore,
-  );
-  await page.evaluate((injected) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore.setState({
-      nodes: injected.nodes,
-      elements: injected.elements,
-      properties: [
-        { id: 1, materialId: 1 },
-        { id: 2, materialId: 1 },
-      ],
-      modelName: "Two boxes",
-      hasStarted: true,
-      viewRepr: "surface",
-      mode: "constraints",
-    });
-  }, model);
+  await openInConstraints(page, model);
   return model;
-}
-
-// Write a picked face into the live pick session, the way a viewport click does.
-async function pickFace(page: Page, nodeIds: number[]) {
-  await page.evaluate((ids) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore
-      .getState()
-      .setSelectedFace({
-        nodeIds: ids,
-        label: `Face (${ids.length} nodes)`,
-        axis: "X",
-        isMax: true,
-      });
-  }, nodeIds);
 }
 
 const tieState = (page: Page) =>
