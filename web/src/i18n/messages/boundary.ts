@@ -55,7 +55,7 @@ export const boundaryMessages = defineMessages({
     pt: "Superfícies que pressionam onde se tocam e podem se separar",
   },
   addContact: {
-    en: "+ Add Contact",
+    en: "+ Add contact",
     de: "+ Kontakt hinzufügen",
     fr: "+ Ajouter un contact",
     it: "+ Aggiungi contatto",
@@ -63,7 +63,7 @@ export const boundaryMessages = defineMessages({
     pt: "+ Adicionar contato",
   },
   newContactForm: {
-    en: "New Contact",
+    en: "New contact",
     de: "Neuer Kontakt",
     fr: "Nouveau contact",
     it: "Nuovo contatto",
@@ -439,7 +439,7 @@ export const boundaryMessages = defineMessages({
   },
   // Supports
   addBc: {
-    en: "+ Add BC",
+    en: "+ Add support",
     de: "+ Lagerung hinzufügen",
     fr: "+ Ajouter un appui",
     it: "+ Aggiungi vincolo",
@@ -447,7 +447,7 @@ export const boundaryMessages = defineMessages({
     pt: "+ Adicionar apoio",
   },
   newBc: {
-    en: "New BC",
+    en: "New support",
     de: "Neue Lagerung",
     fr: "Nouvel appui",
     it: "Nuovo vincolo",
@@ -496,7 +496,7 @@ export const boundaryMessages = defineMessages({
   },
   // Loads
   addLoad: {
-    en: "+ Add Load",
+    en: "+ Add load",
     de: "+ Last hinzufügen",
     fr: "+ Ajouter une charge",
     it: "+ Aggiungi carico",
@@ -504,7 +504,7 @@ export const boundaryMessages = defineMessages({
     pt: "+ Adicionar carga",
   },
   newLoad: {
-    en: "New Load",
+    en: "New load",
     de: "Neue Last",
     fr: "Nouvelle charge",
     it: "Nuovo carico",
@@ -762,18 +762,18 @@ export const boundaryMessages = defineMessages({
   },
   // Ties
   addTie: {
-    en: "+ Add Tie",
+    en: "+ Add tie",
     de: "+ Verbindung hinzufügen",
     fr: "+ Ajouter une liaison",
-    it: "+ Aggiungi tie",
+    it: "+ Aggiungi vincolo tie",
     es: "+ Añadir unión",
     pt: "+ Adicionar ligação",
   },
   newTie: {
-    en: "New Tie",
+    en: "New tie",
     de: "Neue Verbindung",
     fr: "Nouvelle liaison",
-    it: "Nuovo tie",
+    it: "Nuovo vincolo tie",
     es: "Nueva unión",
     pt: "Nova ligação",
   },
@@ -998,7 +998,7 @@ export const boundaryMessages = defineMessages({
   },
   // Couplings
   addCoupling: {
-    en: "+ Add Coupling",
+    en: "+ Add coupling",
     de: "+ Kopplung hinzufügen",
     fr: "+ Ajouter un couplage",
     it: "+ Aggiungi accoppiamento",
@@ -1006,7 +1006,7 @@ export const boundaryMessages = defineMessages({
     pt: "+ Adicionar acoplamento",
   },
   newCoupling: {
-    en: "New Coupling",
+    en: "New coupling",
     de: "Neue Kopplung",
     fr: "Nouveau couplage",
     it: "Nuovo accoppiamento",

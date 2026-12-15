@@ -343,7 +343,7 @@ export function useTopOpt() {
       bcOk,
       bcOk
         ? solveText.bcsApplied(new Set(constraints.map((c) => c.nodeId)).size)
-        : solveText.noBoundaryConditions,
+        : solveText.noSupport,
     ],
     [
       loadOk,

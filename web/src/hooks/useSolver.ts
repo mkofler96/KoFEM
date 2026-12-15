@@ -483,7 +483,7 @@ export function useSolver() {
     [
       bcOk,
       constraints.length === 0
-        ? text.noBoundaryConditions
+        ? text.noSupport
         : unheld !== null
           ? unheld
           : text.bcsApplied(new Set(constraints.map((c) => c.nodeId)).size),

@@ -343,13 +343,13 @@ export const solveMessages = defineMessages({
     pt: (name: string, young: string) =>
       `Material atribuído · ${name} · E=${young} MPa`,
   },
-  noBoundaryConditions: {
-    en: "No boundary conditions",
-    de: "Keine Randbedingungen",
-    fr: "Aucune condition aux limites",
-    it: "Nessuna condizione al contorno",
-    es: "Sin condiciones de contorno",
-    pt: "Nenhuma condição de contorno",
+  noSupport: {
+    en: "No support",
+    de: "Keine Lagerung",
+    fr: "Aucun appui",
+    it: "Nessun vincolo",
+    es: "Sin apoyo",
+    pt: "Nenhum apoio",
   },
   bcsApplied: {
     en: (nodes: number) => `BCs applied · ${nodes} nodes fixed`,

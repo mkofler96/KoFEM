@@ -98,9 +98,9 @@ export function SampleGuide() {
       className={styles.guide}
       data-testid="sample-guide"
       data-step={step}
-      aria-label={text.sampleGuide}
+      aria-label={text.tutorial}
     >
-      <span className={styles.title}>{text.sample}</span>
+      <span className={styles.title}>{text.tutorial}</span>
       <ol className={styles.steps}>
         {GUIDE_STEPS.map((s, i) => {
           const state =

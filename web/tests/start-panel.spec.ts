@@ -62,7 +62,7 @@ test.describe("at desktop width", () => {
       "NAFEMS",
     ]);
     await expect(
-      startScreen(page).getByRole("button", { name: "Interactive Tutorial" }),
+      startScreen(page).getByRole("button", { name: "Tutorial", exact: true }),
     ).toBeVisible();
     await expect(startPanel(page)).not.toContainText("Tutorial");
   });
@@ -128,7 +128,7 @@ test.describe("at desktop width", () => {
     await gotoApp(page);
     const requested = page.waitForRequest("**/samples/wall-bracket.step");
     await startScreen(page)
-      .getByRole("button", { name: "Interactive Tutorial" })
+      .getByRole("button", { name: "Tutorial", exact: true })
       .click();
     await requested;
     for (const entry of ENTRIES)
@@ -183,7 +183,7 @@ test.describe("on a phone", () => {
   test("the drawer starts closed and carries the panel", async ({ page }) => {
     await gotoApp(page);
     await expect(
-      startScreen(page).getByRole("button", { name: "Interactive Tutorial" }),
+      startScreen(page).getByRole("button", { name: "Tutorial", exact: true }),
     ).toBeVisible();
     await expect(startPanel(page)).toHaveCount(0);
 
