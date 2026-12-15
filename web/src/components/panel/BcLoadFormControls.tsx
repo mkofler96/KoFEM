@@ -19,6 +19,7 @@ import {
 import { useModelStore } from "../../store/modelStore";
 import { useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // What a click selects. `options` is explicit because not every geometry suits
@@ -166,19 +167,27 @@ export function LoadVectorInputs({
   );
 }
 
+// `hint` says how a load of this kind reaches the picked selection; it changes
+// no decision, so it shows on hover (KOF-633).
 export function LoadKindSelect({
   value,
   onChange,
+  hint,
 }: {
   value: LoadKind;
   onChange(kind: LoadKind): void;
+  hint?: string;
 }) {
   const text = useT(boundaryMessages);
   return (
     <div className={styles.formRow}>
-      <span className={styles.formLabel}>{text.type}</span>
+      <span className={styles.formLabel}>
+        {text.type}
+        {hint && <HintIcon symbol="ⓘ" hint={hint} testId="load-hint" />}
+      </span>
       <select
         className={styles.formSelect}
+        aria-label={text.type}
         value={value}
         onChange={(e) => onChange(e.target.value as LoadKind)}
       >

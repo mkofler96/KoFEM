@@ -225,7 +225,11 @@ export function LoadValueForm({
           <button onClick={() => setError(null)}>×</button>
         </div>
       )}
-      <LoadKindSelect value={kindSel} onChange={setKindSel} />
+      <LoadKindSelect
+        value={kindSel}
+        onChange={setKindSel}
+        hint={kindSel === "pressure" ? text.notePressure : undefined}
+      />
       {kindSel === "pressure" ? (
         <PressureInput value={pressureVal} onChange={setPressureVal} />
       ) : (

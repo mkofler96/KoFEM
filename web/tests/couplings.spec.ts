@@ -393,7 +393,9 @@ test("a load can be applied at a single picked node", async ({ page }) => {
   await page.getByTestId("pick-geometry-point").click();
   await pickFace(page, [model.endFace[0]]);
   await expect(
-    page.getByText("applied at the picked node as a concentrated force"),
+    page.getByRole("img", {
+      name: "Acts at the picked node alone, as a concentrated force.",
+    }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Apply Load" }).click();
 
