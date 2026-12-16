@@ -419,14 +419,6 @@ export const meshMessages = defineMessages({
         ? "A malha de superfície se sobrepõe em 1 lugar, destacado na vista. Simplifique a geometria ali no CAD e importe de novo."
         : `A malha de superfície se sobrepõe em ${places} lugares, destacados na vista. Simplifique a geometria ali no CAD e importe de novo.`,
   },
-  logs: {
-    en: "LOGS",
-    de: "PROTOKOLL",
-    fr: "JOURNAL",
-    it: "LOG",
-    es: "REGISTRO",
-    pt: "REGISTRO",
-  },
   waiting: {
     en: "Waiting…",
     de: "Warte…",
