@@ -17,8 +17,8 @@
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
-import { boxHexMesh } from "../../examples/validation/lib/mesh.mjs";
 import { addBoundary } from "./fixtures/tree";
+import { hexBox, openInConstraints, pickFace } from "./fixtures/injectedModel";
 import {
   clickModelAt,
   drawnScreenRadii,
@@ -61,69 +61,13 @@ type Store = {
       dofs: number[],
       point: [number, number, number],
     ): void;
-    setSelectedFace(face: {
-      nodeIds: number[];
-      label: string;
-      axis: "X" | "Y" | "Z";
-      isMax: boolean;
-    }): void;
   };
-  setState(s: object): void;
 };
 
-// One hex box, 10 × 4 × 4 mm. Its x = 10 face is the surface a coupling grips.
-function box() {
-  const mesh = boxHexMesh(10, 4, 4, 5, 2, 2);
-  const nodes = mesh.vertices.map((v: number[], i: number) => ({
-    id: i,
-    x: v[0],
-    y: v[1],
-    z: v[2],
-  }));
-  const elements = mesh.hexahedra.map((h: number[], i: number) => ({
-    id: i,
-    type: "CHEXA",
-    nodeIds: [...h],
-    propertyId: 1,
-  }));
-  const endFace = nodes
-    .filter((node) => Math.abs(node.x - 10) < 1e-9)
-    .map((node) => node.id);
-  return { nodes, elements, endFace };
-}
-
 async function openConstraintsMode(page: Page) {
-  const model = box();
-  await page.goto("/app/");
-  await page.waitForFunction(() =>
-    Boolean((window as unknown as { __kofemStore?: unknown }).__kofemStore),
-  );
-  await page.evaluate((injected) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore.setState({
-      nodes: injected.nodes,
-      elements: injected.elements,
-      properties: [{ id: 1, materialId: 1 }],
-      modelName: "Box",
-      hasStarted: true,
-      viewRepr: "surface",
-      mode: "constraints",
-    });
-  }, model);
+  const model = hexBox();
+  await openInConstraints(page, model);
   return model;
-}
-
-// Write a picked face into the live pick session, the way a viewport click does.
-async function pickFace(page: Page, nodeIds: number[]) {
-  await page.evaluate((ids) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore
-      .getState()
-      .setSelectedFace({
-        nodeIds: ids,
-        label: `Face (${ids.length} nodes)`,
-        axis: "X",
-        isMax: true,
-      });
-  }, nodeIds);
 }
 
 const state = (page: Page) =>
@@ -400,7 +344,9 @@ test("a load can be applied at a single picked node", async ({ page }) => {
   await page.getByTestId("pick-geometry-point").click();
   await pickFace(page, [model.endFace[0]]);
   await expect(
-    page.getByText("applied at the picked node as a concentrated force"),
+    page.getByRole("img", {
+      name: "Acts at the picked node alone, as a concentrated force.",
+    }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Apply Load" }).click();
 

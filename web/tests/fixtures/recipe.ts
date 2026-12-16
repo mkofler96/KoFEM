@@ -1232,11 +1232,7 @@ function loadVector(load: Load): Point {
 async function addLoad(page: Page, load: Load): Promise<void> {
   await addBoundary(page, "load");
   await pickBoundary(page, load.faces, `"${load.name}"`);
-  await page
-    .getByText("Type", { exact: true })
-    .locator("..")
-    .locator("select")
-    .selectOption(load.kind);
+  await page.getByRole("combobox", { name: "Type" }).selectOption(load.kind);
   const input = (label: string) =>
     page.getByText(label, { exact: true }).locator("..").locator("input");
   if (load.kind === "pressure") {

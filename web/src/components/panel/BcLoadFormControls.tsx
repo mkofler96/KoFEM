@@ -21,6 +21,7 @@ import { useIntlTag, useT } from "../../i18n/useLocale";
 import { formatExact } from "../../i18n/numbers";
 import { roundedPoint } from "../../lib/coupling";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // What a click selects. `options` is explicit because not every geometry suits
@@ -171,16 +172,22 @@ export function LoadVectorInputs({
 export function LoadKindSelect({
   value,
   onChange,
+  hint,
 }: {
   value: LoadKind;
   onChange(kind: LoadKind): void;
+  hint?: string;
 }) {
   const text = useT(boundaryMessages);
   return (
     <div className={styles.formRow}>
-      <span className={styles.formLabel}>{text.type}</span>
+      <span className={styles.formLabel}>
+        {text.type}
+        {hint && <HintIcon symbol="ⓘ" hint={hint} testId="load-hint" />}
+      </span>
       <select
         className={styles.formSelect}
+        aria-label={text.type}
         value={value}
         onChange={(e) => onChange(e.target.value as LoadKind)}
       >
