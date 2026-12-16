@@ -215,9 +215,6 @@ function BodyDetail({ id }: { id: number }) {
 
   const hidden = hiddenBodyIds.includes(prop.id);
   const bodies = properties.filter(isCadBody);
-  // Several bodies, not just several regions of one: the regions of a body are
-  // connected by construction, so the bonding note is about bodies only.
-  const assembly = bodyGroups(properties).length > 1;
   const suppressed = prop.suppressed === true;
   // The last body still in the model cannot go — there would be nothing left.
   const lastBody =
@@ -367,12 +364,10 @@ function BodyDetail({ id }: { id: number }) {
           ))}
         </select>
       </div>
-      {unbonded ? (
+      {unbonded && (
         <p className={styles.fieldError} data-testid="body-unbonded-note">
           {text.unbondedNote}
         </p>
-      ) : (
-        assembly && <p className={styles.formNote}>{text.bodiesNote}</p>
       )}
       {isRegion && (
         <button

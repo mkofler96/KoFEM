@@ -385,14 +385,6 @@ export const geometryMessages = defineMessages({
     es: "Mantener vacío",
     pt: "Manter vazio",
   },
-  bodiesNote: {
-    en: "Touching bodies are bonded at their shared faces — a body that touches nothing floats, so constrain it or check the assembly.",
-    de: "Sich berührende Körper sind an ihren gemeinsamen Flächen fest verbunden – ein Körper, der nichts berührt, schwebt frei; lagern Sie ihn oder prüfen Sie die Baugruppe.",
-    fr: "Les corps en contact sont liés par leurs faces communes — un corps qui ne touche rien flotte : maintenez-le ou vérifiez l'assemblage.",
-    it: "I corpi a contatto sono incollati sulle facce comuni — un corpo che non tocca nulla è libero: vincolalo o controlla l'assieme.",
-    es: "Los cuerpos que se tocan quedan unidos en sus caras comunes; un cuerpo que no toca nada queda libre, así que restríngelo o revisa el ensamblaje.",
-    pt: "Corpos que se tocam ficam colados nas faces comuns — um corpo que não toca nada fica solto; restrinja-o ou verifique a montagem.",
-  },
   unbondedNote: {
     en: "Not bonded to any other body — it floats unless a support or tie holds it.",
     de: "Mit keinem anderen Körper verbunden – er schwebt frei, solange ihn keine Lagerung oder Verbindung hält.",
