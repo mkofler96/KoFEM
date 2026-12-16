@@ -39,7 +39,12 @@ interface CouplingGroupState {
 type Store = {
   getState(): {
     couplingGroups: CouplingGroupState[];
-    bcGroups: { id: number; dofs: number[]; faces: { nodeIds: number[] }[] }[];
+    bcGroups: {
+      id: number;
+      name: string;
+      dofs: number[];
+      faces: { nodeIds: number[] }[];
+    }[];
     loadGroups: {
       id: number;
       faces: { nodeIds: number[]; geometry?: string }[];
@@ -272,12 +277,14 @@ test("a BC can act on a coupling's reference point, and goes when the coupling d
 
   // Deleting the coupling takes the reference point with it, so the BC that
   // named it must go too rather than constrain a node that no longer exists.
+  // The question names it (KOF-627).
   await page.locator('[data-testid^="tree-coupling-"]').click();
   await page.getByTitle("Delete coupling").click();
-  await page
-    .getByRole("dialog", { name: /^Delete / })
-    .getByRole("button", { name: "Delete" })
-    .click();
+  const dialog = page.getByRole("dialog", { name: /^Delete / });
+  await expect(dialog.getByTestId("confirm-delete-also")).toHaveText(
+    `This also deletes ${withBc.bcGroups[0].name}.`,
+  );
+  await dialog.getByRole("button", { name: "Delete" }).click();
   const after = await state(page);
   expect(after.couplingGroups).toHaveLength(0);
   expect(after.bcGroups).toHaveLength(0);
@@ -508,4 +515,30 @@ test("an open coupling editor relabels its point options on a language switch", 
 
   await expect(placeAt).toContainText("Mittelpunkt der Auswahl");
   await expect(placeAt).not.toContainText("Selection centre");
+});
+
+// "Place at" shows where the point is (KOF-627): the selection centre the
+// boxes were filled from, shown rounded, and custom coordinates once one is
+// typed over.
+test("Place at shows the position the point sits at", async ({ page }) => {
+  const model = await openConstraintsMode(page);
+  await addBoundary(page, "coupling");
+  await pickFace(page, model.endFace);
+  const placeAt = page.getByTestId("coupling-place-at");
+  await expect(placeAt.locator("option:checked")).toHaveText(
+    "Selection centre",
+  );
+  await expect(page.getByTestId("coupling-point-x")).toHaveValue("10");
+  await expect(page.getByTestId("coupling-point-y")).toHaveValue("2");
+  await expect(page.getByTestId("coupling-point-z")).toHaveValue("2");
+
+  await page.getByTestId("coupling-point-y").fill("3");
+  await expect(placeAt.locator("option:checked")).toHaveText(
+    "Custom coordinates",
+  );
+  await placeAt.selectOption({ label: "Selection centre" });
+  await expect(placeAt.locator("option:checked")).toHaveText(
+    "Selection centre",
+  );
+  await expect(page.getByTestId("coupling-point-y")).toHaveValue("2");
 });

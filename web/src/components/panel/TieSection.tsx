@@ -25,6 +25,7 @@ import { intlTag, tr, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
 import { faceEntryName } from "../../lib/facePick";
+import { GroupNameField, removeFaceAsking } from "./GroupCard";
 import styles from "./Panel.module.css";
 import {
   focusedId,
@@ -75,6 +76,7 @@ export function TieSection({
   const createTieGroup = useModelStore((s) => s.createTieGroup);
   const addFaceToTieGroup = useModelStore((s) => s.addFaceToTieGroup);
   const updateTieGroup = useModelStore((s) => s.updateTieGroup);
+  const renameTieGroup = useModelStore((s) => s.renameTieGroup);
   const removeFaceFromTieGroup = useModelStore((s) => s.removeFaceFromTieGroup);
   const deleteTieGroup = useModelStore((s) => s.deleteTieGroup);
   const {
@@ -276,6 +278,11 @@ export function TieSection({
                 </button>
               </div>
             </div>
+            <GroupNameField
+              key={group.id}
+              name={group.name}
+              onRename={(name) => renameTieGroup(group.id, name)}
+            />
 
             {editingTieId === group.id && (
               <TieValueForm
@@ -324,8 +331,18 @@ export function TieSection({
                     <button
                       className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
                       title={text.removeFace}
+                      data-testid={`tie-remove-face-${group.id}-${side}-${face.id}`}
                       onClick={() =>
-                        removeFaceFromTieGroup(group.id, side, face.id)
+                        removeFaceAsking(
+                          tieFaces(group, side),
+                          face.id,
+                          (faceId) =>
+                            removeFaceFromTieGroup(group.id, side, faceId),
+                          () =>
+                            requestDelete(group.name, () =>
+                              removeFaceFromTieGroup(group.id, side, face.id),
+                            ),
+                        )
                       }
                     >
                       ×

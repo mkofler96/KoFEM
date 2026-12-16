@@ -257,3 +257,86 @@ test("a tie with nothing picked is rejected", async ({ page }) => {
   );
   expect(await tieState(page)).toHaveLength(0);
 });
+
+// × on the last face of a side removes the whole tie, so it asks first, as
+// ✕ on the tie does (KOF-627); × on a face that leaves others does not.
+test("× on the last face of a side asks before it deletes the tie", async ({
+  page,
+}) => {
+  const model = await openConstraintsMode(page);
+  await addBoundary(page, "tie");
+  await pickFace(page, model.facingA);
+  await page.getByTestId("tie-side-b").click();
+  await pickFace(page, model.facingB);
+  await page.getByTestId("apply-tie").click();
+  const [tie] = await tieState(page);
+  const lastOfB = page.getByTestId(
+    `tie-remove-face-${tie.id}-b-${tie.facesB[0].id}`,
+  );
+  await lastOfB.click();
+  const dialog = page.getByRole("dialog", { name: `Delete ${tie.name}?` });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(await tieState(page)).toHaveLength(1);
+
+  await lastOfB.click();
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  expect(await tieState(page)).toHaveLength(0);
+});
+
+// Ties, contacts and couplings are renamed from their panels as supports
+// and loads are (KOF-627), and the model tree follows.
+test("a tie, a contact and a coupling are renamed from their panels", async ({
+  page,
+}) => {
+  const model = await openConstraintsMode(page);
+  const name = page.getByTestId("group-name");
+
+  await addBoundary(page, "tie");
+  await pickFace(page, model.facingA);
+  await page.getByTestId("tie-side-b").click();
+  await pickFace(page, model.facingB);
+  await page.getByTestId("apply-tie").click();
+  await expect(name).toHaveValue("Tie 1");
+  await name.fill("Pin to eye");
+  await expect(page.locator('[data-testid^="tree-tie-"]')).toHaveText(
+    "Pin to eye",
+  );
+
+  await addBoundary(page, "contact");
+  await pickFace(page, model.facingA);
+  await page.getByTestId("contact-side-b").click();
+  await pickFace(page, model.facingB);
+  await page.getByTestId("apply-contact").click();
+  await expect(name).toHaveValue("Contact 1");
+  await name.fill("Gap faces");
+  await expect(page.locator('[data-testid^="tree-contact-"]')).toHaveText(
+    "Gap faces",
+  );
+
+  await addBoundary(page, "coupling");
+  await pickFace(page, model.facingA);
+  await page.getByTestId("apply-coupling").click();
+  await expect(name).toHaveValue("Coupling 1");
+  await name.fill("Bolt centre");
+  await expect(page.locator('[data-testid^="tree-coupling-"]')).toHaveText(
+    "Bolt centre",
+  );
+
+  const names = await page.evaluate(() => {
+    const st = (
+      window as unknown as {
+        __kofemStore: {
+          getState(): Record<
+            "tieGroups" | "contactGroups" | "couplingGroups",
+            { name: string }[]
+          >;
+        };
+      }
+    ).__kofemStore.getState();
+    return [st.tieGroups, st.contactGroups, st.couplingGroups].map((groups) =>
+      groups.map((group) => group.name),
+    );
+  });
+  expect(names).toEqual([["Pin to eye"], ["Gap faces"], ["Bolt centre"]]);
+});
