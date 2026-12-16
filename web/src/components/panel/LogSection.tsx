@@ -7,10 +7,10 @@ import { useT } from "../../i18n/useLocale";
 import { meshMessages } from "../../i18n/messages/mesh";
 import styles from "./Panel.module.css";
 
-// VSCode-style collapsable log panel showing the worker's log stream — used
-// by both the mesher (Geometry tab) and the solver (Solve tab) so long-running
-// WASM operations report live progress the same way. Renders nothing until
-// the operation starts or produces its first line.
+// A folded log of the worker's lines for the optimization and the refinement
+// study. It starts closed, like the mesh and solve logs (KOF-540): the raw
+// lines change no decision, so they wait until the user asks (KOF-633).
+// Renders nothing until the run starts or produces its first line.
 export function LogSection({
   logs,
   busy,
@@ -18,7 +18,7 @@ export function LogSection({
   logs: WorkerLogEntry[];
   busy: boolean;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
   const text = useT(meshMessages);
 
@@ -32,15 +32,25 @@ export function LogSection({
 
   return (
     <div className={styles.logSection}>
-      <button className={styles.logHeader} onClick={() => setOpen((v) => !v)}>
+      <button
+        type="button"
+        className={styles.logHeader}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
         <span
+          aria-hidden="true"
           className={`${styles.logChevron} ${open ? styles.logChevronOpen : ""}`}
         >
           ▶
         </span>
         <span>{text.logs}</span>
         {busy && (
-          <span className={styles.logSpinner} data-testid="log-busy">
+          <span
+            aria-hidden="true"
+            className={styles.logSpinner}
+            data-testid="log-busy"
+          >
             ●
           </span>
         )}
