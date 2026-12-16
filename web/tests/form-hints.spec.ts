@@ -1,9 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The temperature form and an interface explain themselves on hover, not in
-// grey text under their fields (KOF-633): the formula syntax and what Bonded
-// means are one ⓘ away, and a body's panel no longer repeats the bonding.
+// Form notes live on an ⓘ beside their field (KOF-633).
 
 import path from "path";
 import { test, expect } from "./coverage";
