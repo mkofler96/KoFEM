@@ -1,7 +1,7 @@
 {
-  "sourceRevision": "9f65a0f07dcd434b57155e21c67b0dc9c12a1fb3",
-  "femModule": "fem-86b88e36a24a",
-  "recordedAt": "2026-12-18T18:49:02.114Z",
+  "sourceRevision": "f652b0ce75d701b721cf8857df13a05f1163bf92",
+  "femModule": "fem-64495cef9d70",
+  "recordedAt": "2026-12-18T22:52:37.332Z",
   "material": {
     "young": 210000,
     "poisson": 0.3,
@@ -68,6 +68,90 @@
         "ezzAtTop": -0.0004242331320654545,
         "szzAtTop": 0,
         "displacementError": 0.0007612036269936296
+      }
+    ]
+  },
+  "recovery": {
+    "runs": [
+      {
+        "order": 1,
+        "cells": [
+          12,
+          16
+        ],
+        "dofs": 442,
+        "hoopAtTopMean": 248.4614487501777,
+        "hoopAtTopPatch": 287.48904540114927
+      },
+      {
+        "order": 2,
+        "cells": [
+          6,
+          8
+        ],
+        "dofs": 442,
+        "hoopAtTopMean": 278.720687019623,
+        "hoopAtTopPatch": 233.10420950055035
+      },
+      {
+        "order": 1,
+        "cells": [
+          24,
+          32
+        ],
+        "dofs": 1650,
+        "hoopAtTopMean": 272.26682988531087,
+        "hoopAtTopPatch": 302.216709498507
+      },
+      {
+        "order": 2,
+        "cells": [
+          12,
+          16
+        ],
+        "dofs": 1650,
+        "hoopAtTopMean": 292.35827003476334,
+        "hoopAtTopPatch": 278.2309909402235
+      },
+      {
+        "order": 1,
+        "cells": [
+          48,
+          64
+        ],
+        "dofs": 6370,
+        "hoopAtTopMean": 285.6477942494528,
+        "hoopAtTopPatch": 303.8495845362075
+      },
+      {
+        "order": 2,
+        "cells": [
+          24,
+          32
+        ],
+        "dofs": 6370,
+        "hoopAtTopMean": 297.64452050716267,
+        "hoopAtTopPatch": 293.95741454530446
+      },
+      {
+        "order": 1,
+        "cells": [
+          96,
+          128
+        ],
+        "dofs": 25026,
+        "hoopAtTopMean": 292.704743643171,
+        "hoopAtTopPatch": 302.68970794992276
+      },
+      {
+        "order": 2,
+        "cells": [
+          48,
+          64
+        ],
+        "dofs": 25026,
+        "hoopAtTopMean": 299.3406423594237,
+        "hoopAtTopPatch": 298.4229015051387
       }
     ]
   },

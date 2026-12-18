@@ -12,7 +12,8 @@
 // The cases are the Kirsch and Lamé models of the Rust solver's own tests
 // (crates/kofem-fem/tests/plane_analytical.rs and its plane_support mesh
 // fixture), rebuilt here on the same structured meshes, plus the same
-// cylinder at Poisson's ratios approaching 0.5 for the locking section. The
+// cylinder at Poisson's ratios approaching 0.5 for the locking section, and
+// the Kirsch peak read by each nodal averaging for the results chapter. The
 // quadratic triangles on the arcs have their mid-side nodes on the circles,
 // as the app places them on a curved CAD edge (KOF-635).
 // The meshes (plane-meshes.mjs) are built in JavaScript because the Theory
@@ -127,7 +128,7 @@ const KIRSCH = { hole: 10, outer: 100, tension: 100, grading: 12 };
 
 const kirschLoad = { ...KIRSCH, young: YOUNG, poisson: POISSON };
 
-async function kirsch(order, radial, around) {
+async function solveKirsch(order, radial, around) {
   const grid = quarterAnnulus(
     KIRSCH.hole,
     KIRSCH.outer,
@@ -163,6 +164,11 @@ async function kirsch(order, radial, around) {
     ],
     loads,
   });
+  return { grid, result };
+}
+
+async function kirsch(order, radial, around) {
+  const { grid, result } = await solveKirsch(order, radial, around);
   // σθθ = σuu at θ = 90°, σvv at θ = 0.
   const peak = nodalState(grid, result, grid.vertexAt([0, KIRSCH.hole]));
   const trough = nodalState(grid, result, grid.vertexAt([KIRSCH.hole, 0]));
@@ -198,6 +204,41 @@ async function kirsch(order, radial, around) {
     ezzAtTop: peak.ezz,
     szzAtTop: peak.szz,
     displacementError: worst / largest,
+  };
+}
+
+// σθθ at the top of the hole, (0, a), as the plotted field reads it: the
+// corner states taken to the nodes by the app's own averaging
+// (kofem_fem::element_nodal_field), Average or Patch recovery.
+async function kirschRecovery(order, radial, around) {
+  const { grid, result } = await solveKirsch(order, radial, around);
+  const corners = grid.triangles.length;
+  const hoop = Float64Array.from(
+    { length: corners },
+    (_, k) => result.cornerStress[PLANE_STRESS_STRIDE * k],
+  );
+  const top = grid.triangles.indexOf(grid.vertexAt([0, KIRSCH.hole]));
+  const read = (method) =>
+    fem.elementNodalField(
+      Float64Array.from(embed(grid.points)),
+      new Uint32Array(),
+      4,
+      new Uint32Array(),
+      Uint32Array.from(grid.triangles),
+      new Float64Array(corners / 3).fill(THICKNESS),
+      new Uint32Array(corners / 3),
+      hoop,
+      method,
+      1,
+      true,
+      order,
+    )[top];
+  return {
+    order,
+    cells: [radial, around],
+    dofs: result.displacements.length,
+    hoopAtTopMean: read("mean"),
+    hoopAtTopPatch: read("patch"),
   };
 }
 
@@ -287,6 +328,9 @@ const record = {
       await kirsch(2, 12, 16),
     ],
   },
+  // Linear and quadratic triangles on the same nodes (linear 2n × 2m cells,
+  // quadratic n × m), each read by the corner mean and by patch recovery.
+  recovery: { runs: [] },
   lame: {
     ...LAME,
     runs: [
@@ -302,6 +346,16 @@ const record = {
   // strip as the reference for each ν.
   locking: { ...STRIP, cylinder: [], strip: [] },
 };
+for (const [radial, around] of [
+  [6, 8],
+  [12, 16],
+  [24, 32],
+  [48, 64],
+])
+  record.recovery.runs.push(
+    await kirschRecovery(1, 2 * radial, 2 * around),
+    await kirschRecovery(2, radial, around),
+  );
 for (const poisson of LOCKING_POISSON) {
   record.locking.cylinder.push(
     await lame("plane_strain", 1, 32, 64, poisson),
@@ -348,6 +402,7 @@ if (!report) {
   const expected = flatten({
     material: committed.material,
     kirsch: committed.kirsch,
+    recovery: committed.recovery,
     lame: committed.lame,
     locking: committed.locking,
   });

@@ -2,11 +2,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { equation, tex } from "../operators/math.mjs";
+import { figure } from "../figures/index.mjs";
+import { kirschReference } from "../solid-mechanics/plane-formulas.mjs";
+import { loadPlaneRecord } from "../solid-mechanics/plane-record.mjs";
 import { recoverySource } from "./sources.mjs";
 
 const stress = "crates/kofem-fem/src/stress.rs";
 const recovery = "crates/kofem-fem/src/patch_recovery.rs";
 const plotted = "web/src/lib/resultField.ts";
+// The finest level of the recorded Kirsch read-out study: each element order
+// and averaging, as a relative error of σθθ at the top of the hole.
+const plane = loadPlaneRecord();
+const kirschExact = kirschReference({
+  ...plane.kirsch,
+  young: plane.material.young,
+  poisson: plane.material.poisson,
+}).hoopAtTop;
+const finest = Math.max(...plane.recovery.runs.map((run) => run.dofs));
+const finestError = (order, key) => {
+  const run = plane.recovery.runs.find(
+    (candidate) => candidate.order === order && candidate.dofs === finest,
+  );
+  return `${((100 * Math.abs(run[key] - kirschExact)) / kirschExact).toFixed(2)} %`;
+};
 const abaqus = (page, label, guide = "SIMACAECAERefMap") =>
   `<a href="https://docs.software.vt.edu/abaqusv2026/English/${guide}/${page}.htm">${label}</a>`;
 
@@ -158,6 +176,7 @@ export default {
       the average 2.0 % low, and along the hole edge the average stays within
       0.08 σ of a fine-mesh reference where patch recovery is off by up to
       0.3 σ.</p>
+    ${figure("plane-recovery", `The peak hoop stress of the <a href="/theory/solid-mechanics/plane-stress-and-plane-strain/#kirsch">Kirsch plate</a>, read four ways. At each count the linear and the quadratic mesh have the same nodes. On the finest meshes (${finest.toLocaleString("en-US")} unknowns) the quadratic average is off by ${finestError(2, "hoopAtTopMean")}, quadratic patch recovery by ${finestError(2, "hoopAtTopPatch")}, linear patch recovery by ${finestError(1, "hoopAtTopPatch")} and the linear average by ${finestError(1, "hoopAtTopMean")}.`)}
     <p>The average weighs each element by the weight in the table above:</p>
     ${equation("σ_a = \\frac{\\sum_{e∋a} V_e\\,σ_{e,a}}{\\sum_{e∋a} V_e}", "The averaged value at node a is the sum over elements containing a of weight times that element's corner value, divided by the sum of their weights")}
     <p>Here ${tex("e ∋ a")} runs over the elements containing node

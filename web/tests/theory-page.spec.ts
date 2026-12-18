@@ -822,6 +822,15 @@ test("nodal and element results explain what KoFEM samples and averages", async 
       name: /How KoFEM finds each element.s stress at its corners/,
     }),
   ).toContainText("area × thickness");
+  // The four ways of reading a 2D model's peak stress, from the recorded
+  // Kirsch solves, side by side at the same number of unknowns.
+  const methods = page.locator("main figure.theory-figure").filter({
+    has: page.getByRole("img", {
+      name: /^Error of the hoop stress at the hole of the Kirsch plate/,
+    }),
+  });
+  await expect(methods).toBeVisible();
+  await expect(methods.locator("figcaption")).toContainText("same nodes");
   await expect(
     page
       .locator('main a[href*="crates/kofem-fem/src/safety_factor.rs"]')
