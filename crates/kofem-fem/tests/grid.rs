@@ -44,3 +44,17 @@ fn a_far_ring_scans_only_the_cells_that_hold_items() -> Result<(), CellSizeError
     assert_eq!(everything, vec![0, 1]);
     Ok(())
 }
+
+/// Past the outermost ring around a point no cell holds an item, so a search
+/// that has scanned it has seen every item.
+#[test]
+fn the_outermost_ring_reaches_the_farthest_occupied_cell() -> Result<(), CellSizeError> {
+    let points = [[0.5, 0.5, 0.5], [3.5, -1.5, 0.5]];
+    let grid = grid(&points)?;
+    assert_eq!(grid.outermost_ring([0.5; 3]), Some(3));
+    assert_eq!(grid.outermost_ring([-10.5, 0.5, 0.5]), Some(14));
+    assert_eq!(grid.outermost_ring([2.5, 0.5, 0.5]), Some(2));
+    let empty = SpatialGrid::new(0..0, |_| [0.0; 3], 1.0)?;
+    assert_eq!(empty.outermost_ring([0.5; 3]), None);
+    Ok(())
+}

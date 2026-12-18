@@ -24,10 +24,7 @@ import {
   shellDirichlet,
   surfaceLoadsToVertices,
 } from "../../src/lib/solve/bcs";
-import {
-  maxFacetStressPerNode,
-  buildNearestVertexLocator,
-} from "../../src/lib/solve/shellMapping";
+import { maxFacetStressPerNode } from "../../src/lib/solve/shellMapping";
 import { buildShellEngineInputs } from "../../src/lib/solve/shell";
 import { expandTiedDisplacements, weldTies } from "../../src/lib/solve/solid";
 import { buildSolidEngineInputs } from "../support/solid-engine-inputs";
@@ -190,9 +187,6 @@ test("shell mapping recovers the worst adjacent-facet stress per node", () => {
     [2, 7],
     [3, 7],
   ]);
-  const nearest = buildNearestVertexLocator([0, 0, 0, 10, 0, 0, 0, 10, 0]);
-  expect(nearest([9, 1, 0])).toBe(1);
-  expect(nearest([0.2, 8, 0])).toBe(2);
 });
 
 test("shell builder packs remapped facets, thickness, material and BCs", () => {
