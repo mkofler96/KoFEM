@@ -65,9 +65,22 @@ describe("the store", () => {
         removed: true,
       },
     ]);
-    expect(unconnectedBodies(state().interfaces, state().properties)).toEqual([
-      1, 2,
-    ]);
+    expect(
+      unconnectedBodies(state().interfaces, state().properties, []),
+    ).toEqual([1, 2]);
+  });
+
+  // A tie that joins the two bodies holds them (KOF-627): they are not
+  // called unbonded, and no note says they float.
+  test("bodies a tie joins are not unbonded once their interface is removed", () => {
+    state().removeInterface(1);
+    const joined = [[1, 2]];
+    expect(
+      unconnectedBodies(state().interfaces, state().properties, joined),
+    ).toEqual([]);
+    expect(
+      unconnectedBodies(state().interfaces, state().properties, [[1]]),
+    ).toEqual([1, 2]);
   });
 
   test("removing twice or an unknown id is refused", () => {

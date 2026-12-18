@@ -115,6 +115,15 @@ export function LoadSection({
       face.nodeIds.every((id) => refPoints.has(id)),
     );
 
+  // Whether the picked selection cannot carry the chosen load: a moment on an
+  // ordinary solid node, which has no rotation. applyLoad refuses it; saying so
+  // before Apply is the one note here the user has to act on.
+  const momentOnSolidNode =
+    loadKindSel === "moment" &&
+    pickGeometry === "point" &&
+    !onlyReferencePoints &&
+    !isPureShell;
+
   const targetLoadGroup =
     pickTargetGroupId !== null
       ? (loadGroups.find((group) => group.id === pickTargetGroupId) ?? null)
@@ -149,12 +158,7 @@ export function LoadSection({
       // has one on every solve path; an ordinary mesh node is offered one only
       // on the pure-shell path (shellPointLoads carries DOFs 3..5). The solve
       // refuses a moment on a solid node rather than drop it (KOF-411).
-      if (
-        loadKindSel === "moment" &&
-        pickGeometry === "point" &&
-        !onlyReferencePoints &&
-        !isPureShell
-      ) {
+      if (momentOnSolidNode) {
         onError(text.momentOnSolidNode);
         return;
       }
@@ -169,11 +173,10 @@ export function LoadSection({
     endPick();
   }
 
-  // How the load about to be created will actually reach the solver. The three
-  // routes are genuinely different physics — an integrated traction, a
-  // concentrated nodal load, and a couple carried by a coupling — so which one
-  // a selection lands on is worth saying before it is applied.
-  function applicationNote(): string {
+  // How the load about to be created reaches the model; none for a load the
+  // form refuses.
+  function applicationHint(): string | undefined {
+    if (momentOnSolidNode) return undefined;
     if (loadKindSel === "pressure") return text.notePressure;
     if (loadKindSel === "force") {
       if (onlyReferencePoints) return text.noteForceReference;
@@ -182,10 +185,7 @@ export function LoadSection({
       return text.noteForceFace;
     }
     if (onlyReferencePoints) return text.noteMomentReference;
-    if (pickGeometry === "point")
-      return isPureShell
-        ? text.noteMomentShellPoint
-        : text.noteMomentSolidPoint;
+    if (pickGeometry === "point") return text.noteMomentShellPoint;
     return text.noteMomentFace;
   }
 
@@ -245,7 +245,11 @@ export function LoadSection({
           {allPickedFaces.length > 0 && !targetLoadGroup && (
             <>
               {/* Step 1 — pick the load kind. */}
-              <LoadKindSelect value={loadKindSel} onChange={setLoadKindSel} />
+              <LoadKindSelect
+                value={loadKindSel}
+                onChange={setLoadKindSel}
+                hint={applicationHint()}
+              />
               {/* Step 2 — prescribe each component on its own. */}
               {loadKindSel === "pressure" ? (
                 <PressureInput value={pressureVal} onChange={setPressureVal} />
@@ -256,7 +260,11 @@ export function LoadSection({
                   onChange={updateVecComponent}
                 />
               )}
-              <div className={styles.pickNote}>{applicationNote()}</div>
+              {momentOnSolidNode && (
+                <div className={styles.pickNote}>
+                  {text.noteMomentSolidPoint}
+                </div>
+              )}
               <button className={styles.loadBtn} onClick={applyLoad}>
                 {text.applyLoad}
               </button>

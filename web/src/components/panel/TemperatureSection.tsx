@@ -12,6 +12,7 @@ import { loadFemModule } from "../../lib/femModule";
 import { checkFieldExpression } from "../../wasm/fem/kofem_wasm.js";
 import { useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // The parser's verdict on a formula: null when it parses, else its message.
@@ -53,11 +54,11 @@ export function TemperatureSection() {
   return (
     <div data-testid="temperature-section">
       <div className={styles.sectionLabel}>{text.kindTemperature}</div>
-      <div className={`${styles.formNote} ${styles.formNoteFull}`}>
-        {text.temperatureNote}
-      </div>
       <div className={styles.formRow}>
-        <span className={styles.formLabel}>ΔT (°C)</span>
+        <span className={styles.formLabel}>
+          ΔT (°C)
+          <HintIcon symbol="ⓘ" hint={text.temperatureNote} />
+        </span>
         <input
           className={styles.formInput}
           data-testid="temperature-formula"

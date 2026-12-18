@@ -246,6 +246,17 @@ fn contact_error(reason: String) -> FemError {
     FemError::Contact { reason }
 }
 
+/// [`FemError::ContactPair`] for the pairs `pairs` (indices into the pairs
+/// the contact holds, the user's first), those from `first_added` on added
+/// by the solve: general contact found them or a contact grew into them.
+pub(crate) fn pair_error(pairs: &[usize], first_added: usize, reason: String) -> FemError {
+    FemError::ContactPair {
+        pairs: pairs.to_vec(),
+        added: pairs.iter().map(|&pair| pair >= first_added).collect(),
+        reason,
+    }
+}
+
 /// Two surfaces that may come into contact: the element faces of the slave
 /// side (the finer mesh) and of the master side, nodes numbered as the mesh
 /// vertices.
@@ -568,7 +579,7 @@ impl ContactInterface {
             .map(|(index, pair)| {
                 let nodal = |faces: &[MortarFace]| {
                     nodal_integrals(faces)
-                        .map_err(|error| contact_error(format!("contact pair {index}: {error}")))
+                        .map_err(|error| pair_error(&[index], first_found, error.to_string()))
                 };
                 Ok([nodal(&pair.slave)?, nodal(&pair.master)?])
             })
@@ -680,7 +691,7 @@ impl ContactInterface {
             .enumerate()
             .filter(|(index, _)| finite(*index))
         {
-            let fail = |reason: String| contact_error(format!("contact pair {index}: {reason}"));
+            let fail = |reason: String| pair_error(&[index], self.first_found, reason);
             for ((way, undeformed), faces) in ways
                 .iter_mut()
                 .zip(undeformed)
@@ -723,7 +734,7 @@ impl ContactInterface {
         let mut both_ways = Vec::with_capacity(pairs.len());
         let mut slave_faces = Vec::with_capacity(pairs.len());
         for (index, pair) in pairs.iter().enumerate() {
-            let fail = |reason: &str| contact_error(format!("contact pair {index}: {reason}"));
+            let fail = |reason: &str| pair_error(&[index], first_found, reason.to_owned());
             if pair.slave.is_empty() {
                 return Err(fail("the slave surface has no faces"));
             }
@@ -881,6 +892,11 @@ pub struct ContactState {
     pub grown_faces: usize,
     /// What the elimination did with the model's ties.
     pub ties: TieReport,
+    /// The force the closed conditions put on each node, 3 per node: what
+    /// the solution's K·u − f holds besides the supports' reactions. A
+    /// support that holds a node the contact pushes on reacts K·u − f less
+    /// this (KOF-627).
+    pub nodal_force: Vec<f64>,
 }
 
 impl ContactState {
@@ -1201,6 +1217,9 @@ struct Growth {
     sides: Vec<[BTreeSet<usize>; 2]>,
     /// Faces the pairs held as picked.
     picked_faces: usize,
+    /// The pairs the user picked, the first of `picked`; those after them
+    /// the contacts grew into.
+    given: usize,
     grown_faces: usize,
 }
 
@@ -1326,9 +1345,7 @@ impl ContactCg {
             .enumerate()
             .map(|(index, (first, second))| {
                 ContactPair::between(mesh, &boundary, first, second).map_err(|error| match error {
-                    FemError::Contact { reason } => {
-                        contact_error(format!("contact pair {index}: {reason}"))
-                    }
+                    FemError::Contact { reason } => pair_error(&[index], picked.len(), reason),
                     other => other,
                 })
             })
@@ -1506,6 +1523,7 @@ impl ContactCg {
             })
             .collect();
         let growth = Growth {
+            given: picked.len(),
             picked,
             bodies,
             faces,
@@ -1565,6 +1583,16 @@ impl ContactCg {
         Ok(true)
     }
 
+    /// The model's ties as the reduction that carries a tied node's
+    /// reaction onto the nodes it follows, for the support reactions
+    /// ([`CoupledReduction::reactions`]); `None` without ties or before the
+    /// first settle.
+    #[must_use]
+    pub fn tie_reduction(&self) -> Option<&CoupledReduction> {
+        let setup = self.setup.as_ref()?;
+        (!setup.couplings.is_empty()).then_some(&setup.tie_reduction)
+    }
+
     /// The contact state at the last settled iterate; `None` before the
     /// first.
     #[must_use]
@@ -1594,6 +1622,7 @@ impl ContactCg {
             shared: setup.shared.clone(),
             grown_faces: self.growth.as_ref().map_or(0, |growth| growth.grown_faces),
             ties: setup.ties,
+            nodal_force: setup.nodal_force(self.mesh.dof_count()),
         })
     }
 
@@ -1695,18 +1724,26 @@ impl ContactCg {
                 .find(|&way| stuck(&ways[way]).is_none())
                 .ok_or_else(|| {
                     let node = ways.iter().find_map(|side| stuck(side)).unwrap_or_default();
-                    contact_error(format!(
-                        "contact pair {index}: supports hold both surfaces along the contact \
-                         normal (at node {node}) where the other surface can still move — \
-                         release the support on one of them"
-                    ))
+                    pair_error(
+                        &[index],
+                        first_found,
+                        format!(
+                            "supports hold both surfaces along the contact normal (at node \
+                             {node}) where the other surface can still move — release the \
+                             support on one of them"
+                        ),
+                    )
                 })?;
             for face in &self.interface.slave_faces[index][way] {
                 if let Some(other) = faces_of.insert(face, index) {
-                    return Err(contact_error(format!(
-                        "contact pairs {other} and {index} both press the face of nodes \
-                         {face:?} — a face can be in two contacts only as their common edge"
-                    )));
+                    return Err(pair_error(
+                        &[other, index],
+                        first_found,
+                        format!(
+                            "both press the face of nodes {face:?} — a face can be in two \
+                             contacts only as their common edge"
+                        ),
+                    ));
                 }
             }
             chosen.extend(ways[way].iter().cloned());
@@ -2218,6 +2255,28 @@ impl Setup {
 }
 
 impl Setup {
+    /// The force the closed conditions put on the nodes (`count` DOFs, 3
+    /// per node): condition j, pushing with Pⱼ = pⱼ Dⱼⱼ, moves its slave
+    /// basis by −Pⱼ τ nⱼ and its masters by Pⱼ wⱼₖ nⱼ, as
+    /// [`Setup::closed_reactions`] takes it out of the residual.
+    fn nodal_force(&self, count: usize) -> Vec<f64> {
+        let mut force = vec![0.0; count];
+        for active in self.nodes.iter().filter(|active| active.closed) {
+            let slave = &self.slaves[active.index];
+            let push = active.pressure * slave.area;
+            for axis in 0..3 {
+                let along = push * active.normal[axis];
+                for &(node, coefficient) in &slave.basis {
+                    force[3 * node + axis] -= coefficient * along;
+                }
+                for (&master, &weight) in slave.masters.iter().zip(&slave.weights) {
+                    force[3 * master + axis] += weight * along;
+                }
+            }
+        }
+        force
+    }
+
     /// After an active set update: release the loose bodies' springs at the
     /// first steady settle after a correction, or check that what the
     /// closed set holds is held once they are out (see the module notes).
@@ -2302,6 +2361,13 @@ impl ContactCg {
         };
         let (free, release) = setup.hold(free, residual, &check, self.corrections > 0)?;
         let springs_out = setup.loose.is_empty() || (setup.released && !release);
+        // Only once the springs are out is a body held, rather than carried
+        // along them; how far the solution then moves it is its own.
+        if springs_out {
+            for body in &setup.loose {
+                body.check_travel(displacements, check.points)?;
+            }
+        }
         let settled = Settled {
             residual: free,
             pending: update.flipped || update.overlap || release,
@@ -2570,6 +2636,43 @@ fn allowed_step(gap: f64, change: f64, touching: f64) -> f64 {
     }
 }
 
+/// `gap`, or zero where it is within `round_off` of it: a node whose gap
+/// the coordinates cannot tell from zero touches (KOF-627). Taken as open, a
+/// touching node at a gap of an ulp stops each correction where it meets the
+/// other surface ([`Setup::shorten`]), and the surfaces close one node per
+/// active-set iteration.
+fn touching_or(gap: f64, round_off: f64) -> f64 {
+    if gap.abs() <= round_off {
+        0.0
+    } else {
+        gap
+    }
+}
+
+/// A bound on the rounding error in the initial gap of `slave` along
+/// `normal` at `points`: the gap sums the products of the normal, the
+/// weights and the coordinates of its m masters and basis nodes, 3m terms
+/// in all, and each product and sum rounds by at most ε relative, so the
+/// error is at most 3m·ε times the sum of the terms' magnitudes (the
+/// standard forward error bound of a floating-point sum of products).
+fn gap_round_off(slave: &SlaveNode, normal: [f64; 3], points: &[[f64; 3]]) -> f64 {
+    let terms = slave
+        .masters
+        .iter()
+        .copied()
+        .zip(slave.weights.iter().copied())
+        .chain(slave.basis.iter().copied());
+    let mut magnitude = 0.0;
+    let mut count = 0;
+    for (node, coefficient) in terms {
+        for axis in 0..3 {
+            magnitude += (normal[axis] * coefficient * points[node][axis]).abs();
+            count += 1;
+        }
+    }
+    count_as_f64(count) * f64::EPSILON * magnitude
+}
+
 /// Each slave condition's normal as the supports leave it, its gap at zero
 /// displacement and whether it starts closed (it touches), on the mesh's
 /// `points`; and the slave nodes whose whole normal a support holds, which
@@ -2606,9 +2709,12 @@ fn active_nodes(
                 *value += coefficient * points[node][axis];
             }
         }
-        let initial_gap = (0..3)
-            .map(|axis| normal[axis] * (followed[axis] - own[axis]))
-            .sum::<f64>();
+        let initial_gap = touching_or(
+            (0..3)
+                .map(|axis| normal[axis] * (followed[axis] - own[axis]))
+                .sum::<f64>(),
+            gap_round_off(slave, normal, points),
+        );
         nodes.push(ActiveNode {
             index,
             normal,
@@ -3143,9 +3249,7 @@ impl Growth {
         let pairs = (0..self.picked.len())
             .map(|index| {
                 let named = |error: FemError| match error {
-                    FemError::Contact { reason } => {
-                        contact_error(format!("contact pair {index}: {reason}"))
-                    }
+                    FemError::Contact { reason } => pair_error(&[index], self.given, reason),
                     other => other,
                 };
                 let Some(bodies) = self.bodies[index] else {

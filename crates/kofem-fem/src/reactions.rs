@@ -25,9 +25,12 @@
 
 use crate::count::{count_as_f64, index_as_u32};
 use crate::coupling::DOFS_PER_NODE;
+use std::collections::BTreeMap;
+
 use crate::error::FemError;
 use crate::mesh::{cross, sub, ElementOrder, TetMesh};
 use crate::sparse::CsrMatrix;
+use crate::surface::BoundaryFaces;
 
 /// The resultant reaction of one support.
 #[derive(Debug, Clone, PartialEq)]
@@ -45,6 +48,11 @@ pub struct SupportReaction {
     /// Vertices the support holds in this solve; 0 when none of its nodes
     /// reached it.
     pub vertices: usize,
+    /// The unit outward normal of the body surface it holds, the mean of its
+    /// vertices' ([`with_outward_normals`]); zero where it holds no body
+    /// surface (a shell, a 2D section, a reference point), or before the
+    /// normals are given.
+    pub normal: [f64; 3],
 }
 
 /// The reaction force at one vertex a support holds, for drawing.
@@ -52,9 +60,15 @@ pub struct SupportReaction {
 pub struct NodalReaction {
     /// The support that holds the vertex's first held translation.
     pub support: usize,
+    /// The vertex, in the numbering the summary was given.
+    pub vertex: usize,
     pub position: [f64; 3],
     /// The reaction on the vertex's held translations; 0 on a free one.
     pub force: [f64; 3],
+    /// The unit outward normal of the body surface at the vertex
+    /// ([`with_outward_normals`]); zero inside a body, off one, or before
+    /// the normals are given.
+    pub normal: [f64; 3],
 }
 
 /// Every support's reaction, and the applied loads they should balance.
@@ -369,6 +383,7 @@ pub fn summarize_reactions_at(
             moment: [0.0; 3],
             centroid,
             vertices: count,
+            normal: [0.0; 3],
         })
         .collect();
 
@@ -386,8 +401,10 @@ pub fn summarize_reactions_at(
             }
             nodal.push(NodalReaction {
                 support,
+                vertex,
                 position: vertices[vertex],
                 force,
+                normal: [0.0; 3],
             });
         }
         for axis in 0..3 {
@@ -488,4 +505,33 @@ fn owner_table(
         owned.push(row);
     }
     Ok(owned)
+}
+
+/// `summary` with the outward normal of the body surface at each held
+/// vertex ([`BoundaryFaces::vertex_normals`]), and at each support the
+/// normal of the boundary faces its held vertices cover
+/// ([`BoundaryFaces::group_normals`]), on `mesh`, whose vertices the
+/// summary numbers: the view draws a reaction on the outer side of the
+/// surface it acts on (KOF-627).
+#[must_use]
+pub fn with_outward_normals(mut summary: ReactionSummary, mesh: &TetMesh) -> ReactionSummary {
+    let boundary = BoundaryFaces::new(mesh);
+    let normals = boundary.vertex_normals(mesh);
+    let support_of: BTreeMap<usize, usize> = summary
+        .nodal
+        .iter()
+        .map(|nodal| (nodal.vertex, nodal.support))
+        .collect();
+    let support_normals = boundary.group_normals(mesh, summary.supports.len(), |vertex| {
+        support_of.get(&(vertex as usize)).copied()
+    });
+    for nodal in &mut summary.nodal {
+        if let Some(&normal) = normals.get(nodal.vertex) {
+            nodal.normal = normal;
+        }
+    }
+    for (support, normal) in summary.supports.iter_mut().zip(support_normals) {
+        support.normal = normal;
+    }
+    summary
 }

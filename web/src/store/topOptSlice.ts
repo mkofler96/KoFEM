@@ -13,7 +13,8 @@ import type {
   TopOptSettings,
 } from "../lib/solve/contracts.js";
 import type { ModelState, SliceCreator } from "./modelStore";
-import { invalidateDesign } from "./invalidateResults";
+import { settingsChanged } from "./invalidateResults";
+import { parseTopOptSettings, sameTopOptSettings } from "../lib/topOptSettings";
 import { selectRunning } from "./runSlice";
 import {
   raisedIterationLimit,
@@ -58,7 +59,8 @@ export interface TopOptSettingsState {
   stressAggregation: StressAggregation;
   stressP: string;
   // SIMP penalty p (≥ 1), filter radius r_min (> 0, model length units; the
-  // level set's regularization length ℓ when method is "level_set"),
+  // level set's regularization length ℓ when method is "level_set"; blank
+  // leaves it to the mesh, see lib/solve/contracts.ts),
   // MMA move limit (∈ (0, 1]), iteration cap (integer > 0), and the
   // convergence tolerance on max |Δρ| (> 0).
   penalty: string;
@@ -79,11 +81,16 @@ export interface DensityResult extends TopOptConvergence {
   // The settings the run was made with, for the analysis report (KOF-391);
   // the panel's fields can change after the run.
   run?: TopOptSettings;
+  // As TopOptRunResult (lib/solve/topOptRust.ts) returns them; optional, as
+  // a design made before KOF-629 has none.
+  lengthScale?: number;
+  fullCompliance?: number;
+  loadPathBroken?: boolean;
 }
 
 // Sensible starting point. complianceLimit has no universal default — it is in
-// the model's own work units — so it starts empty and is required before a
-// min_volume run, shown as an inline error rather than guessed.
+// the model's own work units — so it starts empty; choosing minimum volume
+// fills it from the last run's full part when there is one (KOF-629).
 export const DEFAULT_TOPOPT_SETTINGS: TopOptSettingsState = {
   method: "simp",
   objective: "min_compliance",
@@ -94,7 +101,9 @@ export const DEFAULT_TOPOPT_SETTINGS: TopOptSettingsState = {
   stressAggregation: "pnorm",
   stressP: "8",
   penalty: "3",
-  filterRadius: "1.5",
+  // Blank: the optimizer sizes the filter from the mesh (KOF-629). A fixed
+  // length is wrong for every mesh but one.
+  filterRadius: "",
   moveLimit: "0.2",
   maxIterations: "50",
   tolerance: "0.01",
@@ -139,9 +148,43 @@ export interface LiveDensity {
   density: Float64Array;
 }
 
+// A minimum-volume limit to start from: twice the full part's compliance,
+// i.e. half its stiffness, the counterpart of the volume fraction 0.5 a
+// minimum-compliance run starts with. Two significant digits: a round number
+// the user reads as a starting point, not as a result.
+export function startingComplianceLimit(fullCompliance: number): string {
+  if (!(Number.isFinite(fullCompliance) && fullCompliance > 0))
+    throw new Error(
+      `startingComplianceLimit: the full part's compliance must be > 0, got ${fullCompliance}`,
+    );
+  return String(Number((2 * fullCompliance).toPrecision(2)));
+}
+
+// The settings the panel describes are the ones `run` was made with.
+function describesRun(state: TopOptSettingsState, run: TopOptSettings) {
+  const { settings } = parseTopOptSettings(state);
+  return settings !== null && sameTopOptSettings(settings, run);
+}
+
+// The length an empty radius field stands for, as far as a run has measured
+// it: only a run that left the field empty, with the method now chosen,
+// sized it the way auto would now (SIMP and the level set size it
+// differently).
+export function autoLengthOf(
+  design: DensityResult | null,
+  method: TopOptMethod,
+): number | undefined {
+  const run = design?.run;
+  if (run === undefined || run.filterRadius !== "auto") return undefined;
+  return run.method === method ? design?.lengthScale : undefined;
+}
+
 export interface TopOptSlice {
   topOpt: TopOptSettingsState;
   densityResult: DensityResult | null;
+  // A finished design whose settings the panel no longer shows: it comes
+  // back when they are set back (KOF-629). A model change drops it.
+  parkedDesign: DensityResult | null;
   liveDensity: LiveDensity | null;
   // A run asked for from outside the Optimize panel (KOF-412: "Run again" on
   // Results). The panel starts it when it mounts, and clears the request.
@@ -173,34 +216,48 @@ export interface TopOptSlice {
 export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
   topOpt: { ...DEFAULT_TOPOPT_SETTINGS },
   densityResult: null,
+  parkedDesign: null,
   liveDensity: null,
   topOptRunRequested: false,
   topOptView: "density",
   topOptError: null,
 
   // Changing any setting makes an existing density stale — it was computed with
-  // the previous setup. Clear it so the Optimize/Results nav steps no longer read
-  // as complete and Results stops showing a density that no longer matches the
-  // configured run (mirrors how the mesh/BC setters invalidate a static result).
+  // the previous setup. Set it aside so the Optimize/Results nav steps no
+  // longer read as complete and Results stops showing a density that no longer
+  // matches the configured run; setting the fields back brings it back.
   setTopOptMethod: (method) =>
     set((s) => {
       s.topOpt.method = method;
-      invalidateDesign(s);
+      settingsChanged(s, (run) => describesRun(s.topOpt, run));
     }),
+  // Minimum compliance starts without a stress limit: one left on from a
+  // minimum-volume setup would bound a run nobody asked to bound (KOF-629).
+  // Minimum volume needs a limit: an empty one starts at twice the last
+  // run's full part.
   setTopOptObjective: (objective) =>
     set((s) => {
+      if (objective === s.topOpt.objective) return;
       s.topOpt.objective = objective;
-      invalidateDesign(s);
+      if (objective === "min_compliance") s.topOpt.stressConstraint = false;
+      const full = (s.densityResult ?? s.parkedDesign)?.fullCompliance;
+      if (
+        objective === "min_volume" &&
+        s.topOpt.complianceLimit.trim() === "" &&
+        full !== undefined
+      )
+        s.topOpt.complianceLimit = startingComplianceLimit(full);
+      settingsChanged(s, (run) => describesRun(s.topOpt, run));
     }),
   setTopOptSetting: (field, value) =>
     set((s) => {
       s.topOpt[field] = value;
-      invalidateDesign(s);
+      settingsChanged(s, (run) => describesRun(s.topOpt, run));
     }),
   setStressConstraint: (enabled) =>
     set((s) => {
       s.topOpt.stressConstraint = enabled;
-      invalidateDesign(s);
+      settingsChanged(s, (run) => describesRun(s.topOpt, run));
     }),
   // Switching method resets P to that method's default: a P-norm exponent and a
   // KS parameter live on different scales, so carrying one over is never right.
@@ -208,11 +265,12 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
     set((s) => {
       s.topOpt.stressAggregation = aggregation;
       s.topOpt.stressP = DEFAULT_STRESS_P[aggregation];
-      invalidateDesign(s);
+      settingsChanged(s, (run) => describesRun(s.topOpt, run));
     }),
   setDensityResult: (result) =>
     set((s) => {
       s.densityResult = result;
+      s.parkedDesign = null;
       // A completed run is the freshly produced output; make Results show it in
       // preference to any static result left from an earlier solve.
       if (result) {
@@ -236,6 +294,7 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
         );
       s.topOpt.maxIterations = String(raisedIterationLimit(run.iterations));
       s.densityResult = null;
+      s.parkedDesign = null;
       s.topOptRunRequested = true;
     }),
   setTopOptView: (view) =>

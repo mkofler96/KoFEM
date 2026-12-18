@@ -3,6 +3,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
+import { autoLengthOf } from "../../store/topOptSlice";
 import type { Study, TopOptNumericField } from "../../store/modelStore";
 import { useTopOpt, type FieldErrors } from "../../hooks/useTopOpt";
 import { resultUnit } from "../../lib/resultField";
@@ -10,7 +11,10 @@ import { LogSection } from "./LogSection";
 import { useRunGate } from "../../hooks/useRunGate";
 import { NotConvergedNotice } from "./NotConvergedNotice";
 import { PreflightChecks } from "./PreflightChecks";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatSignificant } from "../../i18n/numbers";
+import { planeBodies } from "../../lib/planeModel";
+import { COMPLIANCE_UNIT } from "../../lib/topOptSettings";
 import { optimizeMessages } from "../../i18n/messages/optimize";
 import { studiesMessages } from "../../i18n/messages/studies";
 import { studyName } from "../../store/studySlice";
@@ -29,15 +33,21 @@ function SettingField({
   label,
   hint,
   errors,
+  unit,
+  placeholder,
 }: {
   field: TopOptNumericField;
   label: string;
   hint?: string;
   errors: FieldErrors;
+  unit?: string;
+  placeholder?: string;
 }) {
   const value = useModelStore((s) => s.topOpt[field]);
   const setTopOptSetting = useModelStore((s) => s.setTopOptSetting);
-  const err = errors[field];
+  // An empty field is not wrong, only unfinished: the pre-flight row asks for
+  // it, and the field shows no error before anything was typed (KOF-629).
+  const err = value.trim() === "" ? undefined : errors[field];
   const text = useShownText(value, (typed) => setTopOptSetting(field, typed));
   return (
     <>
@@ -51,11 +61,13 @@ function SettingField({
           type="text"
           inputMode="decimal"
           value={text.value}
+          placeholder={placeholder}
           aria-label={label}
           aria-invalid={err !== undefined}
           onChange={(e) => text.onChange(e.target.value)}
           onBlur={text.onBlur}
         />
+        {unit && <span className={styles.unitSuffix}>{unit}</span>}
       </div>
       {err && <div className={styles.fieldError}>{err}</div>}
     </>
@@ -83,6 +95,9 @@ export function OptimizePanel({
   const stressAggregation = useModelStore((s) => s.topOpt.stressAggregation);
   const setStressAggregation = useModelStore((s) => s.setStressAggregation);
   const levelSet = method === "level_set";
+  // A 2D model is optimized with SIMP only (KOF-611): it is not offered the
+  // level set, unless a saved setup chose it and needs a way back.
+  const is2D = useModelStore((s) => planeBodies(s.properties).length > 0);
   // The max-stress constraint is SIMP-only (KOF-236): its controls are hidden in
   // level-set mode, and useTopOpt neither validates nor sends it there.
   const stressOn = !levelSet && stressConstraint;
@@ -124,6 +139,16 @@ export function OptimizePanel({
   const rerunTopOptWithMoreIterations = useModelStore(
     (s) => s.rerunTopOptWithMoreIterations,
   );
+  // An empty radius is sized from the mesh: once a run has done so with this
+  // method, the field shows that length (KOF-629).
+  const intl = useIntlTag();
+  const usedLength = useModelStore((s) =>
+    autoLengthOf(s.densityResult ?? s.parkedDesign, s.topOpt.method),
+  );
+  const autoLength =
+    usedLength === undefined
+      ? text.autoLength
+      : `${text.autoLength} · ${formatSignificant(usedLength, 3, intl)}`;
 
   return (
     <div className={styles.panel} data-testid="optimize-panel">
@@ -144,25 +169,29 @@ export function OptimizePanel({
         </div>
         <div className={styles.formNote}>{designDomain}</div>
 
-        <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
-          {text.method}
-        </div>
-        <div className={styles.segToggle}>
-          <button
-            className={`${styles.segBtn} ${!levelSet ? styles.segBtnActive : ""}`}
-            title={text.simpNote}
-            onClick={() => setTopOptMethod("simp")}
-          >
-            SIMP
-          </button>
-          <button
-            className={`${styles.segBtn} ${levelSet ? styles.segBtnActive : ""}`}
-            title={text.levelSetNote}
-            onClick={() => setTopOptMethod("level_set")}
-          >
-            {text.levelSet}
-          </button>
-        </div>
+        {(!is2D || levelSet) && (
+          <>
+            <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
+              {text.method}
+            </div>
+            <div className={styles.segToggle}>
+              <button
+                className={`${styles.segBtn} ${!levelSet ? styles.segBtnActive : ""}`}
+                title={text.simpNote}
+                onClick={() => setTopOptMethod("simp")}
+              >
+                SIMP
+              </button>
+              <button
+                className={`${styles.segBtn} ${levelSet ? styles.segBtnActive : ""}`}
+                title={text.levelSetNote}
+                onClick={() => setTopOptMethod("level_set")}
+              >
+                {text.levelSet}
+              </button>
+            </div>
+          </>
+        )}
 
         <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
           {text.objective}
@@ -196,6 +225,7 @@ export function OptimizePanel({
             label={text.complianceLimit}
             hint={stressOn ? text.complianceStressHint : text.complianceHint}
             errors={errors}
+            unit={COMPLIANCE_UNIT}
           />
         )}
 
@@ -227,6 +257,8 @@ export function OptimizePanel({
               label={text.lengthScale}
               hint={text.lengthScaleHint}
               errors={errors}
+              unit="mm"
+              placeholder={autoLength}
             />
           </>
         ) : (
@@ -243,6 +275,8 @@ export function OptimizePanel({
               label={text.filterRadius}
               hint={text.filterRadiusHint}
               errors={errors}
+              unit="mm"
+              placeholder={autoLength}
             />
           </>
         )}
@@ -338,7 +372,7 @@ export function OptimizePanel({
           </button>
         )}
 
-        <LogSection logs={logs} busy={isOptimizing} />
+        <LogSection channel="optimize" logs={logs} busy={isOptimizing} />
         {footer}
       </div>
     </div>

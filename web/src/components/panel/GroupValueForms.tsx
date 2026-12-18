@@ -34,6 +34,7 @@ import {
   LoadVectorInputs,
   PressureInput,
   ReferencePointInputs,
+  referencePointCoords,
   SupportDirections,
   TieExtentInputs,
 } from "./BcLoadFormControls";
@@ -225,7 +226,11 @@ export function LoadValueForm({
           <button onClick={() => setError(null)}>×</button>
         </div>
       )}
-      <LoadKindSelect value={kindSel} onChange={setKindSel} />
+      <LoadKindSelect
+        value={kindSel}
+        onChange={setKindSel}
+        hint={kindSel === "pressure" ? text.notePressure : undefined}
+      />
       {kindSel === "pressure" ? (
         <PressureInput value={pressureVal} onChange={setPressureVal} />
       ) : (
@@ -363,11 +368,7 @@ export function CouplingValueForm({
           })
         }
         onPickOption={(option) =>
-          setCoords([
-            formatExact(option.point[0], intlTag()),
-            formatExact(option.point[1], intlTag()),
-            formatExact(option.point[2], intlTag()),
-          ])
+          setCoords(referencePointCoords(option, intlTag()))
         }
       />
       <div className={styles.formBtns}>

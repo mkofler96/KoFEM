@@ -193,7 +193,7 @@ export function RefinementStudyPanel({
           )
         )}
 
-        <LogSection logs={logs} busy={gate.running} />
+        <LogSection channel="solve" logs={logs} busy={gate.running} />
         {footer}
       </div>
     </div>

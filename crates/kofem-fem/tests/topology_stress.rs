@@ -235,10 +235,24 @@ fn a_stress_limit_rounds_off_the_l_bracket_corner() {
         ..l_settings()
     };
     match run(&problem, &unreachable) {
-        Err(FemError::TopologyInput { reason }) => assert!(
-            reason.contains("was not met") && reason.contains("lowest max von Mises"),
-            "{reason}"
-        ),
+        Err(FemError::TopologyInput { reason }) => {
+            assert!(
+                reason.starts_with("The stress limit ") && reason.contains("was not met"),
+                "{reason}"
+            );
+            // The stress reached is rounded for the user (KOF-629), not
+            // given with the 17 digits of an f64.
+            let reached = reason
+                .rsplit_once(" was ")
+                .and_then(|(_, rest)| rest.split_once(' '))
+                .map(|(number, _)| number)
+                .expect("the lowest peak stress is named");
+            // A fraction only below 100, to three significant digits.
+            if reached.contains('.') {
+                let significant = reached.replace('.', "").trim_start_matches('0').len();
+                assert!(significant <= 3, "{reason}");
+            }
+        }
         other => panic!("expected the unreachable limit to be refused, got {other:?}"),
     }
 }

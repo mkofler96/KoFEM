@@ -15,6 +15,7 @@ import {
 import { buildVertexIndexer } from "../solveMeshPacking.js";
 import { buildShellizeMesh } from "./autoShell.js";
 import type {
+  Constraint,
   Element,
   Node,
   Property,
@@ -38,9 +39,11 @@ export interface ThinWallFinding {
   curved: boolean;
 }
 
-// KOF-567
+// KOF-567; "pending" while the check waits for the solver worker (KOF-630).
 export type ThinWallCheck =
-  { status: "done"; findings: ThinWallFinding[] } | { status: "failed" };
+  | { status: "done"; findings: ThinWallFinding[] }
+  | { status: "failed" }
+  | { status: "pending" };
 
 export interface ThinWallCheckInput {
   nodes: Node[];
@@ -49,6 +52,43 @@ export interface ThinWallCheckInput {
   surfaceTriangles?: [number, number, number][];
   surfaceFaceIds?: number[];
   elementOrder: number;
+  // The supports' held DOFs; absent or empty for none.
+  constraints?: Constraint[];
+}
+
+// A normal this close to an axis is along it: Uz holds a face whose normal is z.
+const ALONG_AXIS = 1 - 1e-6;
+
+// Whether every node of CAD face `face` is held along `normal` (unit), or in
+// all three directions. A wall held so on a whole face cannot bend through its
+// thickness, which is what linear elements get too stiff in: the tied
+// thick-walled cylinder, a plane-strain slice held in z on its end faces, is
+// within 1 % of Lamé with 2.5 elements through those faces (KOF-630).
+function heldAcross(
+  face: number,
+  normal: readonly [number, number, number] | null,
+  triangles: [number, number, number][],
+  faceIds: number[],
+  held: Map<number, Set<number>>,
+): boolean {
+  const axis =
+    normal === null
+      ? -1
+      : normal.findIndex((component) => Math.abs(component) >= ALONG_AXIS);
+  let any = false;
+  for (let t = 0; t < triangles.length; t++) {
+    if (faceIds[t] !== face) continue;
+    for (const nodeId of triangles[t]) {
+      const dofs = held.get(nodeId);
+      if (dofs === undefined) return false;
+      const fixed =
+        (axis >= 0 && dofs.has(axis)) ||
+        [0, 1, 2].every((dof) => dofs.has(dof));
+      if (!fixed) return false;
+      any = true;
+    }
+  }
+  return any;
 }
 
 // Mean edge length of the surface triangles on one CAD face.
@@ -99,6 +139,12 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
   if (elements.some((e) => e.type !== "CTETRA")) return [];
 
   const vid = buildVertexIndexer(nodes);
+  const held = new Map<number, Set<number>>();
+  for (const { nodeId, dof } of input.constraints ?? []) {
+    const dofs = held.get(nodeId) ?? new Set<number>();
+    dofs.add(dof);
+    held.set(nodeId, dofs);
+  }
   const findings: ThinWallFinding[] = [];
   const maxWall = shellThinWallRule().max_wall;
   for (const property of properties) {
@@ -122,17 +168,26 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
       ...detectPlanarWalls(mesh, { maxWall }).map((wall) => ({
         body: wall.body,
         face: wall.keep,
+        partner: wall.partner,
+        normal: wall.normal,
         thk: wall.thk,
         curved: false,
       })),
       ...detectCurvedWalls(mesh, { maxWall }).map((wall) => ({
         ...wall,
+        normal: null,
         curved: true,
       })),
     ];
     let worst: ThinWallFinding | null = null;
     for (const wall of measured) {
       if (wall.body !== property.id) continue;
+      if (
+        [wall.face, wall.partner].some((face) =>
+          heldAcross(face, wall.normal, bodyTris, bodyFaces, held),
+        )
+      )
+        continue;
       const edge = meanFaceEdge(nodes, bodyTris, bodyFaces, wall.face);
       const elementsThrough = wall.thk / edge;
       if (worst === null || elementsThrough < worst.elementsThrough)
@@ -218,6 +273,7 @@ export function thinWallWarnings(
   check: ThinWallCheck,
   remedies: ThinWallRemedies,
 ): string[] {
+  if (check.status === "pending") return [];
   if (check.status === "failed") {
     const text = tr(refusalMessages);
     return [
