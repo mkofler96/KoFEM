@@ -17,7 +17,12 @@ import {
 import { DensityThresholdControl } from "./DensityThresholdControl";
 import { NotConvergedNotice } from "./NotConvergedNotice";
 import { useIntlTag, useT } from "../../i18n/useLocale";
-import { formatExponential, formatFixed } from "../../i18n/numbers";
+import {
+  formatExponential,
+  formatFixed,
+  formatSignificant,
+} from "../../i18n/numbers";
+import { COMPLIANCE_UNIT } from "../../lib/topOptSettings";
 import { optimizeMessages } from "../../i18n/messages/optimize";
 import { FailureBanner } from "./FailureBanner";
 import styles from "./Panel.module.css";
@@ -80,7 +85,7 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
                 ? text.starting
                 : text.iterationOf(live.it, maxIterations)}
             </div>
-          ) : densityResult?.converged ? (
+          ) : densityResult?.converged && !densityResult.loadPathBroken ? (
             <div className={own.converged} data-testid="topopt-converged">
               {text.convergedAfter(densityResult.iterations)}
             </div>
@@ -125,7 +130,12 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
 }
 
 // The finished run: its numbers and the shape's export.
-function TopOptSummary({ density, levelSet, history }: DensityResult) {
+function TopOptSummary({
+  density,
+  levelSet,
+  history,
+  lengthScale,
+}: DensityResult) {
   // Changing any TO setting clears the density result, so the store's settings
   // are the ones this run used — including its σ_allow (KOF-236).
   const stressConstraint = useModelStore((s) => s.topOpt.stressConstraint);
@@ -175,7 +185,7 @@ function TopOptSummary({ density, levelSet, history }: DensityResult) {
               data-testid="topopt-final-compliance"
               data-value={last.compliance}
             >
-              {formatExponential(last.compliance, 3, intl)}
+              {formatExponential(last.compliance, 3, intl)} {COMPLIANCE_UNIT}
             </span>
           </div>
           {last.max_stress !== undefined && (
@@ -193,7 +203,34 @@ function TopOptSummary({ density, levelSet, history }: DensityResult) {
               </span>
             </div>
           )}
+          {/* The run accepts a design within its 2 % slack of the limit
+              (STRESS_LIMIT_SLACK); the user still sees it is above
+              (KOF-629). */}
+          {last.max_stress !== undefined &&
+            Number.isFinite(stressLimit) &&
+            last.max_stress > stressLimit && (
+              <div
+                className={styles.warnNotice}
+                role="status"
+                data-testid="topopt-stress-above-limit"
+              >
+                {text.stressAboveLimit(
+                  `${formatSignificant(last.max_stress, 4, intl)} ${resultUnit("Von Mises stress")}`,
+                  `${formatSignificant(stressLimit, 4, intl)} ${resultUnit("Von Mises stress")}`,
+                )}
+              </div>
+            )}
         </>
+      )}
+      {lengthScale !== undefined && (
+        <div className={styles.statRow}>
+          <span className={styles.statKey}>
+            {levelSet ? text.lengthScale : text.filterRadius}
+          </span>
+          <span className={styles.statVal} data-testid="topopt-length-scale">
+            {formatSignificant(lengthScale, 3, intl)} mm
+          </span>
+        </div>
       )}
       <div className={styles.statRow}>
         <span className={styles.statKey}>{text.densityRange}</span>

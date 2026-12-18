@@ -14,6 +14,7 @@
 // written. Where the app has no control for a step the recipe asks for, the
 // driver throws a MissingUiCapability naming it instead of reaching around the UI.
 
+import { COMPLIANCE_UNIT } from "../../src/lib/topOptSettings";
 import type { ShellSurface, StressField } from "../../src/lib/stressFields";
 import { expect, type Page } from "@playwright/test";
 import { geometryCounts, importStepText } from "./split";
@@ -1417,7 +1418,9 @@ export async function readFinalCompliance(page: Page): Promise<number> {
   expect(value, "the panel shows the last iteration's compliance").toBe(
     last.compliance,
   );
-  await expect(shown).toHaveText(last.compliance.toExponential(3));
+  await expect(shown).toHaveText(
+    `${last.compliance.toExponential(3)} ${COMPLIANCE_UNIT}`,
+  );
   return value;
 }
 

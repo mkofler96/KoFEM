@@ -337,3 +337,63 @@ fn min_volume_meets_the_compliance_limit_and_agrees_with_min_compliance() {
         assert!(matches!(refused, Err(FemError::TopologyInput { .. })));
     }
 }
+
+// KOF-629: the compliance of the full part, the reference a minimum-volume
+// limit is chosen against.
+#[test]
+fn the_full_part_compliance_is_the_solid_design_and_the_first_min_volume_step() {
+    let problem = mbb();
+    let full = vec![1.0; problem.mesh.element_count()];
+    let expected = compliance_of(&problem, &full, &base_settings());
+
+    let mut min_compliance =
+        SimpOptimizer::new(problem.model(SimpSolver::default()), &base_settings()).expect("a run");
+    min_compliance.step().expect("a step");
+    let measured = min_compliance.full_compliance().expect("the full part");
+    assert!(
+        (measured - expected).abs() <= 1e-9 * expected,
+        "{measured} vs {expected}"
+    );
+
+    let min_volume_settings = SimpSettings {
+        objective: Objective::MinVolume,
+        compliance_limit: Some(2.0 * expected),
+        ..base_settings()
+    };
+    let mut min_volume =
+        SimpOptimizer::new(problem.model(SimpSolver::default()), &min_volume_settings)
+            .expect("a run");
+    let first = min_volume.step().expect("a step").entry.compliance;
+    assert!(
+        (first - expected).abs() <= 1e-9 * expected,
+        "{first} vs {expected}"
+    );
+}
+
+// The full part during a run: the run reuses its multigrid hierarchy for up
+// to three designs (AMG_REBUILD_EVERY), and one built for a gray design does
+// not fit the solid part, so the full part is solved with a hierarchy of its
+// own and the run's is left as it was. The result is the fresh model's, to
+// the bit, whenever it is asked for.
+#[test]
+fn the_full_part_solves_alone_at_any_step() {
+    let problem = mbb();
+    let settings = base_settings();
+    let reference = SimpOptimizer::new(problem.model(SimpSolver::default()), &settings)
+        .expect("a run")
+        .full_compliance()
+        .expect("the full part before a step");
+    for steps in [1, 5] {
+        let mut optimizer =
+            SimpOptimizer::new(problem.model(SimpSolver::default()), &settings).expect("a run");
+        for _ in 0..steps {
+            optimizer.step().expect("a step");
+        }
+        let measured = optimizer.full_compliance().expect("the full part");
+        assert_eq!(
+            measured.to_bits(),
+            reference.to_bits(),
+            "after {steps} steps"
+        );
+    }
+}
