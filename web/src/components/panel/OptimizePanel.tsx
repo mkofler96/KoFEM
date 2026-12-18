@@ -372,7 +372,7 @@ export function OptimizePanel({
           </button>
         )}
 
-        <LogSection logs={logs} busy={isOptimizing} />
+        <LogSection channel="optimize" logs={logs} busy={isOptimizing} />
         {footer}
       </div>
     </div>
