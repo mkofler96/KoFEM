@@ -146,6 +146,9 @@ describe("detectInterfaces", () => {
   });
 });
 
+// A model without ties.
+const NO_TIES = [];
+
 describe("unconnectedBodies", () => {
   // Body 4 touches nothing.
   const withLoose = detectInterfaces(
@@ -159,27 +162,35 @@ describe("unconnectedBodies", () => {
   );
 
   test("a body with no interface is flagged", () => {
-    expect(unconnectedBodies(withLoose, bodies(4))).toEqual([4]);
+    expect(unconnectedBodies(withLoose, bodies(4), NO_TIES)).toEqual([4]);
   });
 
   test("suppressing its only partner leaves a body unbonded", () => {
     expect(
-      unconnectedBodies(withLoose, bodies(4, { 2: { suppressed: true } })),
+      unconnectedBodies(
+        withLoose,
+        bodies(4, { 2: { suppressed: true } }),
+        NO_TIES,
+      ),
     ).toEqual([1, 3, 4]);
   });
 
   test("a suppressed body is not flagged itself", () => {
     expect(
-      unconnectedBodies(withLoose, bodies(4, { 4: { suppressed: true } })),
+      unconnectedBodies(
+        withLoose,
+        bodies(4, { 4: { suppressed: true } }),
+        NO_TIES,
+      ),
     ).toEqual([]);
   });
 
   test("one body left in the model: nothing to bond to, no flag", () => {
-    expect(unconnectedBodies([], bodies(1))).toHaveLength(0);
+    expect(unconnectedBodies([], bodies(1), NO_TIES)).toHaveLength(0);
   });
 
   test("interfaces unknown: no flag", () => {
-    expect(unconnectedBodies(null, bodies(3))).toHaveLength(0);
+    expect(unconnectedBodies(null, bodies(3), NO_TIES)).toHaveLength(0);
   });
 
   test("regions bonded only to each other leave their body unbonded", () => {
@@ -187,22 +198,25 @@ describe("unconnectedBodies", () => {
       unconnectedBodies(
         withLoose,
         bodies(4, { 2: { body: 1 }, 3: { body: 3 } }),
+        NO_TIES,
       ),
     ).toEqual([4]);
     expect(
       unconnectedBodies(
         withLoose,
         bodies(4, { 2: { body: 1 }, 3: { body: 1 }, 4: { body: 4 } }),
+        NO_TIES,
       ),
     ).toEqual([1, 2, 3, 4]);
   });
 
   test("a derived shell section is not a body", () => {
     expect(
-      unconnectedBodies(found, [
-        ...bodies(3),
-        { id: 4, materialId: 1, sourceBodyId: 2 },
-      ]),
+      unconnectedBodies(
+        found,
+        [...bodies(3), { id: 4, materialId: 1, sourceBodyId: 2 }],
+        NO_TIES,
+      ),
     ).toHaveLength(0);
   });
 });

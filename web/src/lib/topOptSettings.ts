@@ -10,6 +10,9 @@ import { tr } from "../i18n/useLocale";
 import { parseStored } from "../i18n/numbers";
 import { optimizeMessages } from "../i18n/messages/optimize";
 
+// Compliance fᵀu in the app's units: forces in N, displacements in mm.
+export const COMPLIANCE_UNIT = "N·mm";
+
 export type FieldErrors = Partial<Record<TopOptNumericField, string>>;
 
 // Parse and validate the raw setting strings into the TopOptSettings block.
@@ -38,7 +41,10 @@ export function parseTopOptSettings(state: TopOptSettingsState): {
   ): number => {
     const parsed = parseStored(raw);
     if (!Number.isFinite(parsed) || !ok(parsed))
-      errors[field] = text.requirementGot(requirement, raw);
+      errors[field] =
+        raw.trim() === ""
+          ? text.requirementMissing(requirement)
+          : text.requirementGot(requirement, raw);
     return parsed;
   };
 
@@ -56,12 +62,16 @@ export function parseTopOptSettings(state: TopOptSettingsState): {
         text.penaltyRequirement,
       )
     : undefined;
-  const filterRadius = num(
-    "filterRadius",
-    state.filterRadius,
-    (value) => value > 0,
-    simp ? text.filterRequirement : text.lengthRequirement,
-  );
+  // Blank asks the optimizer to size it from the mesh (KOF-629).
+  const filterRadius: TopOptSettings["filterRadius"] =
+    state.filterRadius.trim() === ""
+      ? "auto"
+      : num(
+          "filterRadius",
+          state.filterRadius,
+          (value) => value > 0,
+          simp ? text.filterRequirement : text.lengthRequirement,
+        );
   const moveLimit = simp
     ? num(
         "moveLimit",
@@ -138,4 +148,40 @@ export function parseTopOptSettings(state: TopOptSettingsState): {
     },
     errors,
   };
+}
+
+// Two settings blocks hold the same fields with the same values, whatever
+// order their keys were written in; a key set to undefined counts as absent.
+export function sameTopOptSettings(
+  lhs: TopOptSettings,
+  rhs: TopOptSettings,
+): boolean {
+  return sameValue(lhs, rhs);
+}
+
+function sameValue(lhs: unknown, rhs: unknown): boolean {
+  if (Array.isArray(lhs) || Array.isArray(rhs))
+    return (
+      Array.isArray(lhs) &&
+      Array.isArray(rhs) &&
+      lhs.length === rhs.length &&
+      lhs.every((value, index) => sameValue(value, rhs[index]))
+    );
+  if (
+    typeof lhs !== "object" ||
+    typeof rhs !== "object" ||
+    lhs === null ||
+    rhs === null
+  )
+    return Object.is(lhs, rhs);
+  const defined = (record: object) =>
+    Object.entries(record).filter(([, value]) => value !== undefined);
+  const left = defined(lhs);
+  const right = new Map(defined(rhs));
+  return (
+    left.length === right.size &&
+    left.every(
+      ([key, value]) => right.has(key) && sameValue(value, right.get(key)),
+    )
+  );
 }

@@ -119,12 +119,28 @@ test("a 2D plate optimizes in its plane, one density per triangle @pipeline", as
   );
 });
 
+// A 2D model is not offered the level set (KOF-629). A setup that chose it
+// anyway, as a saved analysis can, is refused in the checklist, and the
+// method choice stays until it is back on SIMP.
 test("a 2D model refuses the level-set method in the checklist @pipeline", async ({
   page,
 }) => {
   await plateIn2D(page);
   await openTree(page, "topopt");
-  await page.getByRole("button", { name: "Level set", exact: true }).click();
+  const levelSet = page.getByRole("button", { name: "Level set", exact: true });
+  await expect(levelSet).toHaveCount(0);
+
+  await page.evaluate(() =>
+    (
+      window as unknown as {
+        __kofemStore: {
+          getState(): { setTopOptMethod(method: "level_set"): void };
+        };
+      }
+    ).__kofemStore
+      .getState()
+      .setTopOptMethod("level_set"),
+  );
   await expect(
     page.getByText(
       "The level-set method optimizes solid models only. Use SIMP to optimize a 2D model.",
@@ -133,4 +149,9 @@ test("a 2D model refuses the level-set method in the checklist @pipeline", async
   await expect(
     page.getByRole("button", { name: /Run optimization/ }),
   ).toBeDisabled();
+  await page.getByRole("button", { name: "SIMP", exact: true }).click();
+  await expect(levelSet).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /Run optimization/ }),
+  ).toBeEnabled();
 });

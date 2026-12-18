@@ -49,6 +49,7 @@ import {
   type SolvePayload,
   type StageProgress,
   type TopOptPayload,
+  type VolumeSolveModel,
   type VolumeSolvePayload,
   unknownSolveModelKind,
 } from "./solverTypes.js";
@@ -115,7 +116,7 @@ import {
   type Preconditioner,
   type SolverMethod,
 } from "../lib/solve/amg.js";
-import { constraintTieCount } from "../lib/tie.js";
+import { constraintTieCount, tieRefusal } from "../lib/tie.js";
 import { solidModelRefusal } from "../lib/solve/refusals.js";
 import { tieWeighting } from "../lib/solve/tieMortar.js";
 import {
@@ -1012,7 +1013,13 @@ function rigidBodyCheck(model: SolveModel): string | null {
     case "volume": {
       // The builders' progress lines are the solve's to report, not the check's.
       const quiet: SolveLog = () => undefined;
-      const beams = withBeamModel(model);
+      let beams: VolumeSolveModel;
+      try {
+        beams = volumeModel(model);
+      } catch (err) {
+        if (err instanceof TieRefusal) return err.message;
+        throw err;
+      }
       return unheldBodiesMessage(
         { freeRigidMotions },
         routedRigidBodyInput(beams, routeVolume(beams), quiet),
@@ -1038,10 +1045,21 @@ async function handleSolve(id: number, payload: SolvePayload) {
   }
 }
 
+// A tie that can tie nothing (tieRefusal), refused before any route builds
+// the model's ties, which would fail on it without saying why (KOF-627).
+class TieRefusal extends Error {}
+
+// A volume model as every route takes it, for the solve and its pre-check:
+// its ties checked, and its Beam bodies' sections and joints (KOF-552) from
+// the Rust module, here in the worker that loads it.
+function volumeModel<M extends VolumeSolveModel>(given: M): M {
+  const refusal = tieRefusal(given.tieGroups ?? [], given.elements);
+  if (refusal !== null) throw new TieRefusal(refusal);
+  return withBeamModel(given);
+}
+
 async function handleVolumeSolve(id: number, given: VolumeSolvePayload) {
-  // Beam bodies' sections and joints (KOF-552) come from the Rust module,
-  // here in the worker that loads it.
-  const payload = withBeamModel(given);
+  const payload = volumeModel(given);
   const route = routeVolume(payload);
   solvePreconditioner(
     requestedSolver(payload),
@@ -1111,6 +1129,9 @@ function postDensityResult(id: number, result: TopOptRunResult) {
       history: result.history,
       converged: result.converged,
       iterations: result.iterations,
+      lengthScale: result.lengthScale,
+      fullCompliance: result.fullCompliance,
+      loadPathBroken: result.loadPathBroken,
     },
     transfer,
   );
@@ -1356,11 +1377,11 @@ function isWasmTrap(err: unknown): boolean {
 const RUST_STAGES: readonly FailureStage[] = ["shell_idealisation", "solving"];
 
 // The user's text of an error: its name and message. Its stack is for the
-// console only (KOF-490).
+// console only (KOF-490). The plain name "Error" says nothing the message does
+// not, so only a specific one (TypeError, RangeError, …) is kept (KOF-629).
 function errorSummary(err: unknown): string {
-  return err instanceof Error
-    ? `${err.name}: ${err.message}`
-    : describeTaskError(err);
+  if (!(err instanceof Error)) return describeTaskError(err);
+  return err.name === "Error" ? err.message : `${err.name}: ${err.message}`;
 }
 
 function reportTaskError(id: number, type: string, failure: unknown): void {

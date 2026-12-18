@@ -411,6 +411,27 @@ impl SimpModel {
         Ok(())
     }
 
+    /// [`SimpModel::evaluate_compliance`] of a design unrelated to the run's,
+    /// such as the full part (KOF-629): with a preconditioner of its own, and
+    /// the run's hierarchy kept for its next design. A hierarchy reused
+    /// across a jump in stiffness contrast does not converge.
+    ///
+    /// # Errors
+    /// As [`SimpModel::solve`].
+    pub fn evaluate_compliance_alone(
+        &mut self,
+        rho: &[f64],
+        penalty: f64,
+        emin_rel: f64,
+    ) -> Result<ComplianceEvaluation, FemError> {
+        let system = self.system.take();
+        let scale = std::mem::take(&mut self.scale);
+        let evaluation = self.evaluate_compliance(rho, penalty, emin_rel);
+        self.system = system;
+        self.scale = scale;
+        evaluation
+    }
+
     /// Solve K(ρ)·u = f and return the compliance and its element
     /// sensitivities (see [`ComplianceEvaluation`]).
     ///

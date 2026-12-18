@@ -349,17 +349,22 @@ getters!(CurvedWallSet {
 });
 
 /// Planar thin walls (opposite planar face pairs), one entry per wall: the
-/// kept face, the thickness and the body, as the linear thin-wall check
-/// measures them. Detection only, so it never refuses a body.
+/// kept face, the face opposite it, the kept face's unit normal (x, y, z per
+/// wall), the thickness and the body, as the linear thin-wall check measures
+/// them. Detection only, so it never refuses a body.
 #[wasm_bindgen]
 pub struct PlanarWallSet {
     keep: Vec<i32>,
+    partner: Vec<i32>,
+    normal: Vec<f64>,
     thickness: Vec<f64>,
     body: Vec<i32>,
 }
 
 getters!(PlanarWallSet {
     "keep" => keep: Vec<i32>,
+    "partner" => partner: Vec<i32>,
+    "normal" => normal: Vec<f64>,
     "thickness" => thickness: Vec<f64>,
     "body" => body: Vec<i32>,
 });
@@ -371,6 +376,8 @@ pub fn planar_walls(mesh: &ShellizeInput, max_wall: f64) -> PlanarWallSet {
     let walls = detect_wall_pairs(&mesh.mesh, &face_props(&mesh.mesh), max_wall);
     PlanarWallSet {
         keep: walls.iter().map(|wall| wall.keep).collect(),
+        partner: walls.iter().map(|wall| wall.partner).collect(),
+        normal: walls.iter().flat_map(|wall| wall.normal).collect(),
         thickness: walls.iter().map(|wall| wall.thickness).collect(),
         body: walls.iter().map(|wall| wall.body).collect(),
     }

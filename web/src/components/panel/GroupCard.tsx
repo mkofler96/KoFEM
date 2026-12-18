@@ -30,6 +30,7 @@ export function GroupCard({
   onDelete,
   onRemoveFace,
   onRename,
+  deleteAlso = [],
 }: {
   name: string;
   meta: string;
@@ -47,6 +48,8 @@ export function GroupCard({
   onRemoveFace(faceId: number): void;
   // Given a trimmed, non-blank name. Absent: the group has no Name field.
   onRename?(name: string): void;
+  // What deleting the group deletes with it, named when it asks.
+  deleteAlso?: string[];
 }) {
   const text = useT(boundaryMessages);
   return (
@@ -75,7 +78,7 @@ export function GroupCard({
           <button
             className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
             title={deleteTitle}
-            onClick={() => requestDelete(name, onDelete)}
+            onClick={() => requestDelete(name, onDelete, deleteAlso)}
           >
             ✕
           </button>
@@ -111,7 +114,11 @@ export function GroupCard({
           <button
             className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
             title={text.removeFace}
-            onClick={() => onRemoveFace(face.id)}
+            onClick={() =>
+              removeFaceAsking(faces, face.id, onRemoveFace, () =>
+                requestDelete(name, () => onRemoveFace(face.id), deleteAlso),
+              )
+            }
           >
             ×
           </button>
@@ -121,10 +128,22 @@ export function GroupCard({
   );
 }
 
+// Remove face `faceId` of `faces`, or, where it is the last and so removing
+// it deletes its group, `ask` first as deleting the group does (KOF-627).
+export function removeFaceAsking(
+  faces: readonly { id: number }[],
+  faceId: number,
+  remove: (faceId: number) => void,
+  ask: () => void,
+): void {
+  if (faces.length === 1 && faces[0].id === faceId) ask();
+  else remove(faceId);
+}
+
 // The group's name, renamed as the user types (KOF-339): the model tree and the
 // panel title follow each keystroke. A blank name is never applied; the group
 // keeps its last name and the field says so until a name is typed.
-function GroupNameField({
+export function GroupNameField({
   name,
   onRename,
 }: {

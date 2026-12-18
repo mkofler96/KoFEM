@@ -6,9 +6,18 @@
 // 1 mm cube not at all. This sizes the mesh to the geometry instead, aiming at
 // a target element count.
 
+import { formatSignificant } from "../i18n/numbers";
+
 // Element count a default mesh aims for: fine enough to see a stress field,
 // coarse enough to mesh and solve in the browser.
 export const TARGET_ELEMENT_COUNT = 50_000;
+
+// A mesh size as the app shows it, to three significant digits: a study
+// level's size is a typed size over a ratio, and its float noise
+// (9.999999999999998) is no size anyone chose (KOF-630).
+export function meshSizeLabel(mm: number, intlTag: string): string {
+  return formatSignificant(mm, 3, intlTag);
+}
 
 // Sizes in the mesh settings before any geometry is imported. The settings
 // only show once a part is loaded, and its own suggestion (suggestElementSizes)

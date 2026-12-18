@@ -33,14 +33,22 @@ describe("the sizes the count is for", () => {
     ...(maxElementSize === undefined ? {} : { maxElementSize }),
   });
 
-  test("are the max, region and face sizes as typed, without the min", () => {
+  // The min size stops Netgen refining at short edges and small fillets, so
+  // the count depends on it (KOF-630).
+  test("are the max, min, region and face sizes as typed", () => {
     expect(
       estimateSizes(
         "10",
+        "0.5",
         [body(1), body(2, " 2.5 "), body(3, "")],
         [{ faceIds: [4, 7], size: "0.5" }],
       ),
-    ).toEqual({ max: 10, regions: { 2: 2.5 }, faces: { 4: 0.5, 7: 0.5 } });
+    ).toEqual({
+      max: 10,
+      min: 0.5,
+      regions: { 2: 2.5 },
+      faces: { 4: 0.5, 7: 0.5 },
+    });
   });
 
   // Whatever meshing would refuse has no count; the Mesh button says why.
@@ -53,7 +61,29 @@ describe("the sizes the count is for", () => {
   ] as const)("are none for %s", (_, max, bodies, faces) => {
     const properties = [...bodies];
     const faceSizes = faces.map((f) => ({ ...f, faceIds: [...f.faceIds] }));
-    expect(estimateSizes(max, properties, faceSizes)).toBeNull();
+    expect(estimateSizes(max, "0", properties, faceSizes)).toBeNull();
     expect(() => parseMeshSizes(max, "0", properties, faceSizes)).toThrow();
+  });
+
+  // Meshing refuses a region or face size below the min size; so does the
+  // estimate, which would otherwise sample a face at a size Netgen never
+  // gets (KOF-630).
+  test("are none for a region or face size below the min", () => {
+    expect(estimateSizes("10", "1", [body(1, "0.5")], [])).toBeNull();
+    expect(
+      estimateSizes("10", "1", [], [{ faceIds: [1], size: "0.001" }]),
+    ).toBeNull();
+    expect(() =>
+      parseMeshSizes("10", "1", [], [{ faceIds: [1], size: "0.001" }]),
+    ).toThrow();
+  });
+
+  test.each([
+    ["a min that is not a size", "x"],
+    ["a negative min", "-1"],
+    ["a min above the max", "20"],
+  ])("are none for %s", (_, min) => {
+    expect(estimateSizes("10", min, [], [])).toBeNull();
+    expect(() => parseMeshSizes("10", min, [], [])).toThrow();
   });
 });

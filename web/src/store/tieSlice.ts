@@ -11,7 +11,7 @@ import { invalidateResults } from "./invalidateResults";
 import { tr } from "../i18n/useLocale";
 import { namesMessages } from "../i18n/messages/names";
 import type { TieDefinition, TieExtent, TieMethod } from "../lib/tie";
-import { faceEntry, type BcFaceEntry } from "./boundaryGroups";
+import { faceEntry, validGroupName, type BcFaceEntry } from "./boundaryGroups";
 
 // A bonded tie between two picked surfaces — the connector condition that
 // replaced the model-wide "tie distance" (see lib/tie.ts). `extent` says whether
@@ -68,6 +68,7 @@ export interface TieSlice {
   ): void;
   removeFaceFromTieGroup(groupId: number, side: TieSide, faceId: number): void;
   deleteTieGroup(id: number): void;
+  renameTieGroup(id: number, name: string): void;
   clearTies(): void;
 }
 
@@ -139,6 +140,16 @@ export const createTieSlice: SliceCreator<TieSlice> = (set) => ({
         s.tieGroups = s.tieGroups.filter((tie) => tie.id !== groupId);
       invalidateResults(s);
     }),
+
+  // A name is not physics: the connection and the result stand.
+  renameTieGroup: (id: number, name: string) => {
+    const valid = validGroupName(name);
+    set((s) => {
+      const group = s.tieGroups.find((g) => g.id === id);
+      if (!group) return;
+      group.name = valid;
+    });
+  },
 
   deleteTieGroup: (id: number) =>
     set((s) => {

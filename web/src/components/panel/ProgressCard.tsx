@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useEffect, useRef } from "react";
 import {
   useRunLogOpen,
   useRunProgress,
   type WorkerLogEntry,
 } from "../../hooks/useWorkerLogs";
+import { LogToggle, RunLog } from "./RunLog";
 import {
   progressView,
   type EngineState,
@@ -107,36 +107,10 @@ export function ProgressCard({
         >
           {title(view)}
         </span>
-        <button
-          type="button"
-          className={styles.progressLogToggle}
-          aria-expanded={logOpen}
-          onClick={() => setLogOpen(!logOpen)}
-        >
-          {logOpen ? text.hideLog : text.showLog}
-        </button>
+        <LogToggle open={logOpen} setOpen={setLogOpen} />
       </div>
       {!ended && <ProgressBar view={view} />}
       {logOpen && <RunLog logs={logs} />}
-    </div>
-  );
-}
-
-function RunLog({ logs }: { logs: WorkerLogEntry[] }) {
-  const text = useT(meshMessages);
-  const ref = useRef<HTMLDivElement | null>(null);
-  // Its own scroll only: the panel around it must not move.
-  useEffect(() => {
-    const el = ref.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [logs]);
-  return (
-    <div ref={ref} className={styles.progressLog} data-testid="progress-log">
-      {logs.length === 0 ? (
-        <div className={styles.logEmpty}>{text.waiting}</div>
-      ) : (
-        logs.map((entry) => <div key={entry.id}>{entry.text}</div>)
-      )}
     </div>
   );
 }

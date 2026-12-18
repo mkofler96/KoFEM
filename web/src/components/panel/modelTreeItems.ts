@@ -8,7 +8,7 @@ import {
   meshSizesChanged,
   meshStaleMessage,
 } from "../../store/geometrySlice";
-import { plotLabel, studyName } from "../../store/studySlice";
+import { meshIsStudyLevel, plotLabel, studyName } from "../../store/studySlice";
 import { studiesMessages } from "../../i18n/messages/studies";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import {
@@ -33,6 +33,7 @@ import {
 } from "../../store/viewSlice";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { shellMessages } from "../../i18n/messages/shell";
+import { useTiedBodies } from "../../hooks/useTiedBodies";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 
 export interface TreeItem {
@@ -68,6 +69,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   const loadGroups = useModelStore((s) => s.loadGroups);
   const waitingGroups = useModelStore((s) => s.waitingGroups);
   const tieGroups = useModelStore((s) => s.tieGroups);
+  const tied = useTiedBodies();
   const contactGroups = useModelStore((s) => s.contactGroups);
   const generalContact = useModelStore((s) => s.generalContact);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
@@ -90,7 +92,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
   return useMemo(() => {
     const colorOf = (materialId: number) =>
       materials.find((m) => m.id === materialId)?.color;
-    const unbonded = new Set(unconnectedBodies(interfaces, properties));
+    const unbonded = new Set(unconnectedBodies(interfaces, properties, tied));
     // The tree's note on a body or region whose material the mesh offered
     // and nobody has chosen yet (KOF-413).
     const chooseMaterial = text.chooseMaterial;
@@ -311,6 +313,7 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
     hasGeometry,
     properties,
     interfaces,
+    tied,
     materials,
     bcGroups,
     loadGroups,
@@ -343,13 +346,14 @@ export function useMeshOutOfDate(): boolean {
     if (s.nodes.length === 0) return false;
     return (
       meshStaleMessage(s) !== null ||
-      meshSizesChanged(
+      (meshSizesChanged(
         s.meshSizes,
         s.maxElementSize,
         s.minElementSize,
         s.properties,
         s.faceSizes,
-      )
+      ) &&
+        !meshIsStudyLevel(s))
     );
   });
 }

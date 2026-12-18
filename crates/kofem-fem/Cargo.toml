@@ -7,6 +7,9 @@ license = "AGPL-3.0-or-later AND BSD-3-Clause"
 description = "Linear-elastic finite-element assembly and solvers for KoFEM"
 
 [dependencies]
+# Netgen's size-field octree (LocalH), for the element estimate.
+netgen-gprim = { workspace = true }
+netgen-mesh = { workspace = true }
 thiserror = { workspace = true }
 
 [lints]
