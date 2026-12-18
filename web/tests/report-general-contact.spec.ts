@@ -43,7 +43,7 @@ test("a report saves after a solve with contact between all bodies @pipeline", a
     page,
     fileURLToPath(new URL("./fixtures/hook-interlock.step", import.meta.url)),
   );
-  await page.getByLabel("Max size").fill("1");
+  await page.getByTestId("max-element-size").fill("1");
   await page.getByRole("button", { name: /Generate mesh/i }).click();
   await expect
     .poll(() =>
