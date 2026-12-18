@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { useMeshNodeCount } from "../../hooks/useMeshStatistics";
 import { Fragment } from "react";
 import { useModelStore, loadKind } from "../../store/modelStore";
 import { APP_VERSION } from "../../lib/version";
@@ -213,6 +214,7 @@ export function StatusBar() {
     picked &&
     cadFaceLabel(picked.id, picked.face, text, intl, MODEL_UNITS.length);
 
+  const nodeCount = useMeshNodeCount();
   const hasGeometry = nodes.length > 0 || !!stepSurface;
   const hasSurface = nodes.length > 0;
 
@@ -225,7 +227,7 @@ export function StatusBar() {
     elements.filter((e) => e.type === type).length;
   const loaded = loadCounts(loadGroups, couplingGroups);
   const counts = stepCounts(treeGroup, {
-    nodes: nodes.length,
+    ...(nodeCount?.kind === "value" && { nodes: nodeCount.nodes }),
     hexes: ofType("CHEXA"),
     tets: ofType("CTETRA"),
     shells: ofType("CTRIA3"),

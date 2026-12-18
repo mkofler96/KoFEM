@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, tex } from "../operators/math.mjs";
 import { mfemSource } from "./sources.mjs";
-import { codeSource } from "../numerical-methods/sources.mjs";
+
 import { figure } from "../figures/index.mjs";
 
 export default {
@@ -200,22 +201,22 @@ export default {
     <ul>
       <li><strong>Bilinear form.</strong> The element stiffness implements
         exactly ${tex("a(\\mathbf{u}, \\mathbf{w})")} above, ported from MFEM’s elasticity integrator
-        (${codeSource("crates/kofem-fem/src/element.rs", 5, "element.rs")};
+        (${sourceLink("crates/kofem-fem/src/element.rs", "//! Linear (4-node)", "element.rs")};
         ${mfemSource("fem/bilininteg.hpp", 3009, "MFEM ElasticityIntegrator")}).
         It uses piecewise-constant ${tex("λ")} and ${tex("μ")}, one pair per body
-        (${codeSource("crates/kofem-fem/src/assembly.rs", 40, "assembly.rs")}). The mixed
+        (${sourceLink("crates/kofem-fem/src/assembly.rs", "pub fn assemble_stiffness(mesh:", "assembly.rs")}). The mixed
         solid–shell solve uses the same solid stiffness.</li>
       <li><strong>Linear form.</strong> Face forces become uniform tractions ${tex("\\mathbf{F}/A")},
         tractions are applied directly, and pressures as ${tex("-p_{\\mathrm{load}}\\mathbf{n}")};
         they are integrated against the test functions on the selected faces
-        (${codeSource("crates/kofem-fem/src/surface.rs", 229, "surface.rs")}). Nodal forces are added to
-        the load vector (${codeSource("web/src/lib/solve/amg.ts", 380, "amg.ts")}).
+        (${sourceLink("crates/kofem-fem/src/surface.rs", "pub fn apply(", "surface.rs")}). Nodal forces are added to
+        the load vector (${sourceLink("web/src/lib/solve/amg.ts", "const forces = new Float64Array(elastic.dofCount);", "amg.ts")}).
         There is <strong>no body-force term</strong>: ${tex("\\mathbf{b} = \\mathbf{0}")}, so self-weight is not modelled.</li>
       <li><strong>Essential conditions.</strong> Fixed and prescribed translation
         components are collected
-        (${codeSource("web/src/lib/solve/amg.ts", 353, "amg.ts")}), and the constrained
+        (${sourceLink("web/src/lib/solve/amg.ts", "export function rustSolidBoundaryConditions(", "amg.ts")}), and the constrained
         equations are replaced by the prescribed values
-        (${codeSource("crates/kofem-fem/src/constraints.rs", 66, "constraints.rs")}). This is how ${tex("\\mathbf{u} ∈ U")}
+        (${sourceLink("crates/kofem-fem/src/constraints.rs", "pub fn apply_dirichlet(matrix:", "constraints.rs")}). This is how ${tex("\\mathbf{u} ∈ U")}
         and ${tex("\\mathbf{w} ∈ W_0")} are enforced.</li>
     </ul>
     <p>The shell path solves a different weak form with rotations; see

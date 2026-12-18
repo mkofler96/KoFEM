@@ -9,8 +9,6 @@ export const evidence = JSON.parse(
     "utf8",
   ),
 );
-// Code links point at the reviewed revision of the optimizer and the app.
-export { codeSource as source } from "../numerical-methods/sources.mjs";
 export const number = (value, digits = 4) =>
   Number(value.toPrecision(digits)).toString();
 export const table = (caption, headings, rows) =>

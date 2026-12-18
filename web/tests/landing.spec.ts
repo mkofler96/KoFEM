@@ -310,22 +310,28 @@ test("on a phone the headline sits lower and the bracket higher, with room betwe
   expect((intro.y + intro.height) / 844).toBeLessThan(vertical - 0.12);
 });
 
-test("the landing Start Solver button is a quiet tinted button, not a solid fill", async ({
+test("the landing Start Solver button is solid, in the accent colour", async ({
   page,
 }) => {
   await page.goto("/");
   const launch = page.getByRole("link", { name: /Start Solver/i });
   await expect(launch).toBeVisible();
-  const alpha = await launch.evaluate((link) => {
-    const color = getComputedStyle(link).backgroundColor;
-    const parts = color.match(/[\d.]+/g);
-    if (!parts) throw new Error(`Unreadable background colour: ${color}`);
-    return parts.length === 4 ? Number(parts[3]) : 1;
-  });
-  expect(alpha).toBeLessThan(0.3);
-  // The outline must not widen the button: the header has to fit 320 px.
+  const [background, accent] = await launch.evaluate((link) => [
+    getComputedStyle(link).backgroundColor,
+    getComputedStyle(link).getPropertyValue("--accent").trim(),
+  ]);
+  expect(background).not.toMatch(/rgba\(.*, 0(\.\d+)?\)$/);
+  const probe = await page.evaluate((colour) => {
+    const element = document.createElement("span");
+    element.style.color = colour;
+    document.body.append(element);
+    const resolved = getComputedStyle(element).color;
+    element.remove();
+    return resolved;
+  }, accent);
+  expect(background).toBe(probe);
+  // No border: the header has to fit 320 px.
   await expect(launch).toHaveCSS("border-top-width", "0px");
-  await expect(launch).toHaveCSS("box-shadow", /inset/);
 });
 
 test("the bracket shows its CAD feature edges before the mesh draws in", async ({

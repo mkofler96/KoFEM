@@ -113,10 +113,10 @@ pub use field_statistics::{
 pub use incomplete_cholesky::IncompleteCholesky;
 pub use interface_split::{split_interfaces, surface_owners, InterfaceSplit, InterfaceSplitError};
 pub use material::{Isotropic, MaterialLaw};
-pub use mesh::{ElementOrder, ElementShape, Pieces, TetMesh};
+pub use mesh::{ElementOrder, ElementShape, Pieces, SolidNodes, TetMesh};
 pub use mesh_outline::{outer_faces, unique_edges, OuterFaces};
 pub use mesh_statistics::{
-    body_statistics, mesh_mean_edge_length, BodyMesh, BodyStatistics, EdgeMesh,
+    body_statistics, mesh_mean_edge_length, mesh_node_count, BodyMesh, BodyStatistics, EdgeMesh,
 };
 pub use mortar::{mortar_integrals, mortar_weights, MortarFace, MortarRow, SlaveIntegrals};
 pub use patch_recovery::{

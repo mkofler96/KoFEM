@@ -174,7 +174,7 @@ function AddResultPlot() {
   );
 }
 
-// The example's hand calculation beside its solved value (KOF-261).
+// The example's reference value beside its solved value (KOF-261).
 function HandCheckNote({
   check,
   result,
@@ -256,7 +256,7 @@ function HandCheckNote({
           <span data-testid="hand-check-fe" data-value={String(outcome.fe)}>
             {shown(outcome.fe)}
           </span>
-          ; {text.handCalculation} {check.formula} ={" "}
+          ; {text.reference} {check.formula} ={" "}
           <span
             data-testid="hand-check-reference"
             data-value={String(check.reference)}

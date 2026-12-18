@@ -32,7 +32,8 @@ export function pickedCadFaceId(s: StatusPickState): number | undefined {
 }
 
 export interface ModelCounts {
-  nodes: number;
+  // Absent while the Rust module that counts them is not ready.
+  nodes?: number;
   hexes: number;
   tets: number;
   // CTRIA3, CBEAM and CPLANE3 elements: a mesh shows every type it has.
@@ -61,7 +62,8 @@ export function stepCounts(
   group: TreeGroup,
   counts: ModelCounts,
 ): { kind: CountKind; value: number }[] {
-  return STEP_COUNTS[group]
-    .filter((kind) => counts[kind] > 0)
-    .map((kind) => ({ kind, value: counts[kind] }));
+  return STEP_COUNTS[group].flatMap((kind) => {
+    const value = counts[kind];
+    return value !== undefined && value > 0 ? [{ kind, value }] : [];
+  });
 }

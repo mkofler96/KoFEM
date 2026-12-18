@@ -45,9 +45,11 @@ the Evidence, and judge the risk from Merge Danger, before opening the diff.
 5. Write the body with the template below and open the PR against `develop`.
    Title: imperative, user-facing, no issue key. Do not touch `CHANGELOG.md`.
    Open it only once step 4 is done, including either case above.
-6. **After every push**, update the `kofem-pr-head` marker to the new head
-   SHA; the Desk refuses a review whose marker is stale. If the evidence
-   changed, publish a new revision of the HTML first.
+6. **After every push**, publish a new revision of the HTML for the new
+   head (see [Review HTML](#review-html), steps 3 to 6), then update the
+   `kofem-pr-head` marker to the new head SHA; the Desk refuses a review whose
+   marker is stale. Do this for every push, including a merge or a fix that
+   seems not to change the evidence: the page names the head it shows.
 
 ## Template
 

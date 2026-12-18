@@ -14,7 +14,10 @@ use std::collections::BTreeMap;
 use crate::count::count_as_f64;
 use crate::element::{cube_rule, hex8_reference_gradients, hex_jacobian};
 use crate::error::FemError;
-use crate::mesh::{cross, determinant, dot, sub, EDGES_OF_HEX, EDGES_OF_TET};
+use crate::mesh::{
+    cross, determinant, dot, sub, ElementOrder, SolidNodes, EDGES_OF_HEX, EDGES_OF_TET,
+};
+use crate::plane::mesh::connect;
 
 /// The elements of a mesh and the body each belongs to.
 #[derive(Debug, Clone, Copy)]
@@ -360,4 +363,60 @@ fn triangle_area(corners: &[[f64; 3]; 3]) -> f64 {
     let [origin, first, second] = *corners;
     let normal = cross(sub(first, origin), sub(second, origin));
     dot(normal, normal).sqrt() / 2.0
+}
+
+/// The nodes a solve has unknowns at: the corners, and on a quadratic mesh
+/// the nodes the solve adds, numbered as the solve numbers them. `points`
+/// holds x, y, z per corner (the mesher's vertices, shell and beam nodes
+/// included); either `tets` (four corners each) and `hexes` (eight, CHEXA
+/// order), counted by [`SolidNodes`], or `triangles` of a 2D model (three
+/// each), counted by the 2D mesh's [`connect`]. Shell facets and beams stay
+/// linear, so they add none.
+///
+/// # Errors
+/// 2D triangles beside solid elements, or the checks of [`SolidNodes::new`],
+/// [`SolidNodes::with_order`] or of the 2D connectivity.
+pub fn mesh_node_count(
+    points: &[f64],
+    tets: &[u32],
+    hexes: &[u32],
+    triangles: &[u32],
+    order: ElementOrder,
+) -> Result<usize, FemError> {
+    if !points.len().is_multiple_of(3) {
+        return Err(FemError::VertexArrayLength { len: points.len() });
+    }
+    if !triangles.len().is_multiple_of(3) {
+        return Err(FemError::TriangleArrayLength {
+            len: triangles.len(),
+        });
+    }
+    let vertex_count = points.len() / 3;
+    if tets.is_empty() && hexes.is_empty() && triangles.is_empty() {
+        return Ok(vertex_count);
+    }
+    if triangles.is_empty() {
+        return Ok(SolidNodes::new(points, tets, hexes)?
+            .with_order(order)?
+            .node_count());
+    }
+    if !tets.is_empty() || !hexes.is_empty() {
+        return Err(FemError::SolidsWith2dTriangles {
+            solids: tets.len() / 4 + hexes.len() / 8,
+            triangles: triangles.len() / 3,
+        });
+    }
+    let corners = triangles.as_chunks::<3>().0;
+    if let Some((triangle, &vertex)) = corners.iter().enumerate().find_map(|(triangle, ids)| {
+        ids.iter()
+            .find(|&&vertex| vertex as usize >= vertex_count)
+            .map(|vertex| (triangle, vertex))
+    }) {
+        return Err(FemError::TriangleVertexOutOfRange {
+            triangle,
+            vertex,
+            count: vertex_count,
+        });
+    }
+    Ok(vertex_count + connect(corners, vertex_count, order)?.midpoints.len())
 }
