@@ -1106,7 +1106,7 @@
           <picture class="figure-image theme-light conv"><source srcset="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE1 in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE1 in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
-        <p>Both approach the target from below. Quadratic triangles, their mid-side nodes on the ellipses, are 2.2 % low at 100 mm and 0.2 % at 25 mm; linear ones 6.5 % and 0.5 %.</p>
+        <p>Both approach the target from below. On the same mesh quadratic triangles, their mid-side nodes on the ellipses, are closer: 2.2 % low at 100 mm and 0.2 % at 25 mm, against 6.5 % and 0.5 %. For the same unknowns linear triangles are closer.</p>
         <p>The read-out is a stress at a point, recovered at triangle corners; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1177,7 +1177,8 @@
         which refines the whole ring at one element size, they read
         −2.20&nbsp;% at 100&nbsp;mm and −0.21&nbsp;% at
         25&nbsp;mm, where linear triangles read −6.50&nbsp;%
-        and −0.46&nbsp;%. Refining along the inner ellipse gets close
+        and −0.46&nbsp;%. For the same number of unknowns linear
+        triangles are closer. Refining along the inner ellipse gets close
         with fewer triangles.
         The band is ±0.5&nbsp;%.</p>
 

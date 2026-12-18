@@ -71,10 +71,13 @@ export default {
       !risesFromBelow(p1) ||
       !risesFromBelow(p2) ||
       !closerOnEveryMesh(p2, p1) ||
+      // A quadratic level has about the unknowns of the next linear one.
+      !(Math.abs(p2[0]) < Math.abs(p1[1])) ||
+      !(Math.abs(p1.at(-1)) < Math.abs(p2.at(-2))) ||
       !(Math.abs(row.errPct) < Math.abs(p2.at(-1)))
     )
       throw new Error(
-        "plate-with-hole-2d: the page says both series rise to 3.14 from below, quadratic triangles closer on every mesh, and that this example's mesh is closer than the finest; they do not",
+        "plate-with-hole-2d: the page says both series rise to 3.14 from below, quadratic triangles closer on every mesh but level with linear ones for the same unknowns, and that this example's mesh is closer than the finest; they do not",
       );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} differs from Howland's 3.14 by
@@ -83,8 +86,10 @@ export default {
         whole section at one element size, they read ${pct(p2.at(-2))} at
         ${sizes.at(-2)}&nbsp;mm and ${pct(p2.at(-1))} at
         ${sizes.at(-1)}&nbsp;mm, where linear triangles read
-        ${pct(p1.at(-2))} and ${pct(p1.at(-1))}. An element size on the hole
-        face, as on this example's mesh, gets closer with far fewer
+        ${pct(p1.at(-2))} and ${pct(p1.at(-1))}. For the same number of
+        unknowns the two are close: quadratic triangles lead on the coarsest
+        meshes, linear ones on the finest. An element size on the hole face,
+        as on this example's mesh, gets closer with far fewer
         triangles.</p>
         <p>Meshes refined at the hole settle a few tenths of a percent above
         3.14.

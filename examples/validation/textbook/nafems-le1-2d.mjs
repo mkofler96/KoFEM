@@ -59,10 +59,12 @@ export default {
     if (
       !risesFromBelow(p1) ||
       !risesFromBelow(p2) ||
-      !closerOnEveryMesh(p2, p1)
+      !closerOnEveryMesh(p2, p1) ||
+      // A quadratic level has about the unknowns of the next linear one.
+      !closerOnEveryMesh(p1.slice(1), p2.slice(0, -1))
     )
       throw new Error(
-        "nafems-le1-2d: the page says both series approach the target from below, quadratic triangles closer on every mesh; they do not",
+        "nafems-le1-2d: the page says both series approach the target from below, quadratic triangles closer on every mesh, linear ones closer for the same unknowns; they do not",
       );
     return `
         <p>KoFEM reads ${pct(row.errPct)} from the NAFEMS target on this mesh,
@@ -71,7 +73,8 @@ export default {
         which refines the whole ring at one element size, they read
         ${pct(p2[0])} at ${sizes[0]}&nbsp;mm and ${pct(p2.at(-1))} at
         ${sizes.at(-1)}&nbsp;mm, where linear triangles read ${pct(p1[0])}
-        and ${pct(p1.at(-1))}. Refining along the inner ellipse gets close
+        and ${pct(p1.at(-1))}. For the same number of unknowns linear
+        triangles are closer. Refining along the inner ellipse gets close
         with fewer triangles.
         The band is ±${row.tolPct}&nbsp;%.</p>`;
   },

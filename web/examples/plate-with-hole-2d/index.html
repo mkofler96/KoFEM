@@ -1120,7 +1120,7 @@
           <picture class="figure-image theme-light conv"><source srcset="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png" width="440" height="250" alt="Plate with a hole in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png" width="440" height="250" alt="Plate with a hole in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
-        <p>Both rise to 3.14 from below. Quadratic triangles, their mid-side nodes on the hole's arc, are 2.0 % low at 2 mm and 0.3 % at 1 mm; linear ones 6.4 % and 1.1 %.</p>
+        <p>Both rise to 3.14 from below. On the same mesh quadratic triangles, their mid-side nodes on the hole's arc, are much closer: 2.0 % low at 2 mm and 0.3 % at 1 mm, against 6.4 % and 1.1 %. For the same unknowns the two are close.</p>
         <p>The read-out is a stress at a point, recovered at triangle corners; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1205,8 +1205,10 @@
         whole section at one element size, they read −1.98&nbsp;% at
         2&nbsp;mm and −0.30&nbsp;% at
         1&nbsp;mm, where linear triangles read
-        −6.37&nbsp;% and −1.10&nbsp;%. An element size on the hole
-        face, as on this example's mesh, gets closer with far fewer
+        −6.37&nbsp;% and −1.10&nbsp;%. For the same number of
+        unknowns the two are close: quadratic triangles lead on the coarsest
+        meshes, linear ones on the finest. An element size on the hole face,
+        as on this example's mesh, gets closer with far fewer
         triangles.</p>
         <p>Meshes refined at the hole settle a few tenths of a percent above
         3.14.

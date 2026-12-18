@@ -472,7 +472,7 @@ export default [
     id: "plate-with-hole-2d",
     caseId: "plate-with-hole-2d",
     title: "Plate with a hole in 2D, P1 vs. P2",
-    note: "Both rise to 3.14 from below. Quadratic triangles, their mid-side nodes on the hole's arc, are 2.0 % low at 2 mm and 0.3 % at 1 mm; linear ones 6.4 % and 1.1 %.",
+    note: "Both rise to 3.14 from below. On the same mesh quadratic triangles, their mid-side nodes on the hole's arc, are much closer: 2.0 % low at 2 mm and 0.3 % at 1 mm, against 6.4 % and 1.1 %. For the same unknowns the two are close.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [
@@ -516,7 +516,7 @@ export default [
     id: "nafems-le1-2d",
     caseId: "nafems-le1-2d",
     title: "NAFEMS LE1 in 2D, P1 vs. P2",
-    note: "Both approach the target from below. Quadratic triangles, their mid-side nodes on the ellipses, are 2.2 % low at 100 mm and 0.2 % at 25 mm; linear ones 6.5 % and 0.5 %.",
+    note: "Both approach the target from below. On the same mesh quadratic triangles, their mid-side nodes on the ellipses, are closer: 2.2 % low at 100 mm and 0.2 % at 25 mm, against 6.5 % and 0.5 %. For the same unknowns linear triangles are closer.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [
