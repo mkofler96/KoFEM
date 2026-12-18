@@ -8,8 +8,8 @@
 
 use kofem_fem::plane::{
     assemble_plane_stiffness, plane_corner_stresses, plane_reactions, plane_stresses, EdgeGroup,
-    EdgeLoad, EdgeLoadKind, EdgeSupport, Idealisation, PlaneFrame, PlaneLoadCase, PlaneMesh,
-    PlaneSection, PlaneStress, PLANE_NODE_DOFS,
+    EdgeLoad, EdgeLoadKind, EdgeMidpoint, EdgeSupport, Idealisation, PlaneFrame, PlaneLoadCase,
+    PlaneMesh, PlaneSection, PlaneStress, PLANE_NODE_DOFS,
 };
 use kofem_fem::{prepare_ic_static, ElementOrder, FemError};
 use wasm_bindgen::prelude::*;
@@ -104,17 +104,27 @@ pub struct PlaneModel {
 #[wasm_bindgen]
 impl PlaneModel {
     /// `vertices`: x, y, z per vertex, on the plane. `triangles`: three
-    /// vertex indices each. `material_of_triangle`: an index into
-    /// `materials`, which holds (E, ν) pairs. `frame`: twelve values, the
-    /// plane's origin, u axis, v axis and normal (= u × v).
+    /// vertex indices each. `edge_segments`: the vertex pairs of the edges on
+    /// the domain's CAD edges, and `edge_midpoints` x, y, z of the point of
+    /// that CAD edge each takes its quadratic midpoint at (the engine's
+    /// `plane_basis`). `material_of_triangle`: an index into `materials`,
+    /// which holds (E, ν) pairs. `frame`: twelve values, the plane's origin,
+    /// u axis, v axis and normal (= u × v).
     ///
     /// # Errors
-    /// The first malformed array, index, frame, vertex off the plane,
-    /// degenerate triangle, material or thickness.
+    /// The first malformed array, index, frame, vertex or midpoint off the
+    /// plane, midpoint of no edge, degenerate or inverted triangle, material
+    /// or thickness.
     #[wasm_bindgen(constructor)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a flat wasm-bindgen signature: the mesh's typed arrays in, one call per solve"
+    )]
     pub fn new(
         vertices: &[f64],
         triangles: &[u32],
+        edge_segments: &[u32],
+        edge_midpoints: &[f64],
         material_of_triangle: &[u32],
         materials: &[f64],
         frame: &[f64],
@@ -135,9 +145,25 @@ impl PlaneModel {
                 materials.len()
             )));
         }
+        let (pairs, rest) = edge_segments.as_chunks::<2>();
+        let (points, extra) = edge_midpoints.as_chunks::<3>();
+        if !rest.is_empty() || !extra.is_empty() || pairs.len() != points.len() {
+            return Err(invalid(format!(
+                "{} edge segment values and {} edge midpoint values; expected a vertex pair \
+                 and x, y, z per segment",
+                edge_segments.len(),
+                edge_midpoints.len()
+            )));
+        }
+        let on_curves: Vec<EdgeMidpoint> = pairs
+            .iter()
+            .zip(points)
+            .map(|(&ends, &point)| EdgeMidpoint { ends, point })
+            .collect();
         let mesh = PlaneMesh::new(
             vertices,
             triangles,
+            &on_curves,
             material_of_triangle,
             materials.as_chunks::<2>().0,
             frame,

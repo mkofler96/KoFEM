@@ -17,8 +17,8 @@
 )]
 
 use kofem_fem::plane::{
-    assemble_plane_stiffness, solve_plane_static, EdgeGroup, EdgeLoad, EdgeLoadKind, EdgeSupport,
-    Idealisation, PlaneFrame, PlaneLoadCase, PlaneMesh, PlaneSection, PlaneSolution,
+    assemble_plane_stiffness, solve_plane_static, EdgeGroup, EdgeLoad, EdgeLoadKind, EdgeMidpoint,
+    EdgeSupport, Idealisation, PlaneFrame, PlaneLoadCase, PlaneMesh, PlaneSection, PlaneSolution,
 };
 use kofem_fem::{CgSettings, ElementOrder, StoppingRule};
 
@@ -171,6 +171,26 @@ pub fn quarter_annulus(inner: f64, outer: f64, radial: usize, around: usize, gra
     }
 }
 
+/// The points of the circle of `radius` about (0, 0) halfway along each of
+/// `edges` (by angle): where a CAD arc puts their quadratic midpoints.
+pub fn arc_midpoints(grid: &Grid, edges: &[[u32; 2]], radius: f64) -> Vec<EdgeMidpoint> {
+    edges
+        .iter()
+        .map(|&ends| {
+            let [first, second] = ends.map(|vertex| {
+                let [along_u, along_v] = grid.points[vertex as usize];
+                along_v.atan2(along_u)
+            });
+            let angle = f64::midpoint(first, second);
+            let point = embed(&[[radius * angle.cos(), radius * angle.sin()]]);
+            EdgeMidpoint {
+                ends,
+                point: [point[0], point[1], point[2]],
+            }
+        })
+        .collect()
+}
+
 pub struct Solved {
     pub mesh: PlaneMesh,
     pub solution: PlaneSolution,
@@ -179,6 +199,9 @@ pub struct Solved {
 
 pub struct Model<'grid> {
     pub grid: &'grid Grid,
+    /// The midpoints of the edges on a curve; every other edge's is the
+    /// middle of its chord.
+    pub edge_midpoints: Vec<EdgeMidpoint>,
     pub materials: Vec<[f64; 2]>,
     pub material_of_triangle: Vec<u32>,
     pub thickness: f64,
@@ -190,6 +213,7 @@ impl<'grid> Model<'grid> {
     pub fn new(grid: &'grid Grid, idealisation: Idealisation, order: ElementOrder) -> Self {
         Self {
             grid,
+            edge_midpoints: Vec::new(),
             materials: vec![[210_000.0, 0.3]],
             material_of_triangle: vec![0; grid.triangles.len() / 3],
             thickness: 5.0,
@@ -210,6 +234,7 @@ impl<'grid> Model<'grid> {
         PlaneMesh::new(
             &embed(&self.grid.points),
             &self.grid.triangles,
+            &self.edge_midpoints,
             &self.material_of_triangle,
             &self.materials,
             frame(),

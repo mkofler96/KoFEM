@@ -370,6 +370,15 @@ export interface PlaneMesh {
   bases: PlaneBasis[];
   frame: PlaneFrame;
   edges: PlaneEdge[];
+  // The point of its CAD edge each mesh edge on one takes its quadratic
+  // midpoint at, so the triangles follow a curved edge (KOF-635).
+  edgeMidpoints: PlaneEdgeMidpoint[];
+}
+
+export interface PlaneEdgeMidpoint {
+  a: number;
+  b: number;
+  point: [number, number, number];
 }
 
 export interface VolMesh {

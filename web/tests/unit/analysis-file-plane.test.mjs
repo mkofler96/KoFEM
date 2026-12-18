@@ -69,6 +69,7 @@ function planeModel() {
       { a: 2, b: 3, face: 3 },
       { a: 3, b: 0, face: 4 },
     ],
+    edgeMidpoints: [{ a: 0, b: 1, point: [1, -0.1, 5] }],
   };
   state.result = null;
   return state;
@@ -99,6 +100,21 @@ describe("a 2D model in an analysis file", () => {
   test("saving again gives the same file", () => {
     const text = serializeAnalysis(planeModel());
     expect(serializeAnalysis(parseAnalysisFile(text))).toBe(text);
+  });
+
+  // Before KOF-635 a quadratic 2D triangle was straight-sided: a mesh saved
+  // then has no curve points, and opens as it was solved.
+  test("a 2D mesh saved without curve points opens with straight-sided triangles", () => {
+    const saved = planeModel();
+    delete saved.planeMesh.edgeMidpoints;
+    const opened = parseAnalysisFile(serializeAnalysis(saved));
+    expect(opened.planeMesh.edgeMidpoints).toEqual([]);
+  });
+
+  test("a curve point that is not a vertex pair and a point is refused", () => {
+    const saved = planeModel();
+    saved.planeMesh.edgeMidpoints = [{ a: 0, b: 1, point: [1, 5] }];
+    expect(() => parseAnalysisFile(serializeAnalysis(saved))).toThrow();
   });
 
   test("a 2D mesh of a body that is not 2D is refused", () => {
