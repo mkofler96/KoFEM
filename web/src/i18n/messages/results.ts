@@ -733,18 +733,26 @@ export const resultsMessages = defineMessages({
     pt: "Em equilíbrio",
   },
   offBy: {
+    en: (amount: string) => `Off by ${amount} N.`,
+    de: (amount: string) => `Abweichung ${amount} N.`,
+    fr: (amount: string) => `Écart de ${amount} N.`,
+    it: (amount: string) => `Scarto di ${amount} N.`,
+    es: (amount: string) => `Diferencia de ${amount} N.`,
+    pt: (amount: string) => `Diferença de ${amount} N.`,
+  },
+  offBySprings: {
     en: (amount: string) =>
-      `Off by ${amount} N. The solve may have stopped short of its tolerance, or a coupling or tie carries load to a node no support lists.`,
+      `Off by ${amount} N, which the stabilising springs of a body only contact holds carry.`,
     de: (amount: string) =>
-      `Abweichung ${amount} N. Die Berechnung hat ihre Toleranz eventuell nicht erreicht, oder eine Kopplung oder Verbindung leitet Last an einen Knoten, den keine Lagerung enthält.`,
+      `Abweichung ${amount} N, die die stabilisierenden Federn eines nur durch Kontakt gehaltenen Körpers tragen.`,
     fr: (amount: string) =>
-      `Écart de ${amount} N. Le calcul s'est peut-être arrêté avant sa tolérance, ou un couplage ou une liaison transmet de la charge à un nœud qu'aucun appui ne contient.`,
+      `Écart de ${amount} N, porté par les ressorts de stabilisation d'un corps tenu seulement par le contact.`,
     it: (amount: string) =>
-      `Scarto di ${amount} N. Il calcolo potrebbe essersi fermato prima della tolleranza, oppure un accoppiamento o un vincolo tie porta carico a un nodo che nessun vincolo contiene.`,
+      `Scarto di ${amount} N, portato dalle molle di stabilizzazione di un corpo tenuto solo dal contatto.`,
     es: (amount: string) =>
-      `Diferencia de ${amount} N. Puede que el cálculo se detuviera antes de su tolerancia, o que un acoplamiento o una unión lleve carga a un nodo que ningún apoyo incluye.`,
+      `Diferencia de ${amount} N, que llevan los resortes de estabilización de un cuerpo sujeto solo por el contacto.`,
     pt: (amount: string) =>
-      `Diferença de ${amount} N. O cálculo pode ter parado antes da tolerância, ou um acoplamento ou ligação leva carga a um nó que nenhum apoio inclui.`,
+      `Diferença de ${amount} N, carregada pelas molas de estabilização de um corpo segurado só pelo contato.`,
   },
   loadOnSupports: {
     en: (amount: string) =>

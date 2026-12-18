@@ -1041,7 +1041,8 @@ label.sectionHeadAction {
 }
 
 .checkOk,
-.checkFail {
+.checkFail,
+.checkPending {
   flex-shrink: 0;
   width: 15px;
   height: 15px;
@@ -1057,6 +1058,15 @@ label.sectionHeadAction {
 .checkFail {
   background: var(--warn-soft);
   color: var(--warn);
+}
+.checkPending {
+  color: var(--muted);
+}
+
+/* Cancel under a run's button, as wide as it. */
+.cancelRun {
+  width: 100%;
+  margin-top: 8px;
 }
 
 .checkLabel {

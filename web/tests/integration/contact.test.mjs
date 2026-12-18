@@ -490,3 +490,47 @@ test("a contact picked on half the facing surfaces grows over the rest", async (
   expect(Math.abs(contact.force - expected) / expected).toBeLessThan(1e-5);
   expect(logs.some((line) => line.startsWith("Contact grew over"))).toBe(true);
 });
+
+// A contact error names the contacts as the user does (KOF-627): the module
+// says which pairs, the app words the sentence.
+test("two contacts pressing the same faces are refused by name", async () => {
+  const { nodes, elements } = gappedBoxes("CHEXA");
+  const constraints = [];
+  for (const node of nodes) {
+    if (node.x === 0) constraints.push({ nodeId: node.id, dof: 0 });
+    if (node.y === 0) constraints.push({ nodeId: node.id, dof: 1 });
+    if (node.z === 0) constraints.push({ nodeId: node.id, dof: 2 });
+  }
+  for (const nodeId of onPlane(nodes, 2 * LENGTH + GAP))
+    constraints.push({ nodeId, dof: 0, prescribedValue: -2 * GAP });
+  const pair = (name) => ({
+    name,
+    facesA: [{ nodeIds: onPlane(nodes, LENGTH) }],
+    facesB: [{ nodeIds: onPlane(nodes, LENGTH + GAP) }],
+    finiteSliding: false,
+  });
+  const vid = buildVertexIndexer(nodes);
+  await expect(
+    solveSolidInRust(
+      fem,
+      {
+        nodes,
+        elements,
+        materials,
+        properties,
+        constraints,
+        loads: [],
+        contacts: [pair("Bolt seat"), pair("Washer")],
+      },
+      1,
+      "amg",
+      vid,
+      vid,
+      undefined,
+      neverAsk,
+      () => undefined,
+    ),
+  ).rejects.toThrow(
+    'Contacts "Bolt seat" and "Washer": both press the face of nodes',
+  );
+});

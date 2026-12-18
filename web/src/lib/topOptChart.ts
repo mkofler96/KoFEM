@@ -12,6 +12,7 @@ import type { TopOptConvergence } from "./topOptConvergence";
 import type { TopOptSettingsState } from "../store/topOptSlice";
 import { tr } from "../i18n/useLocale";
 import { optimizeMessages } from "../i18n/messages/optimize";
+import { COMPLIANCE_UNIT } from "./topOptSettings";
 
 export type TopOptChartField = "compliance" | "volume" | "stress";
 
@@ -116,6 +117,24 @@ export function topOptChartLayout(
   };
 }
 
+// The value axis's labels: the top, middle and bottom of the range, top
+// first. A flat range has the one value, in the middle: three labels at one
+// height would draw over each other (and share their key, KOF-629).
+export function chartTicks(
+  range: { min: number; max: number } | null,
+  box: TopOptChartBox,
+): { value: number; y: number }[] {
+  if (range === null) return [];
+  if (!(range.max > range.min))
+    return [{ value: range.max, y: (box.top + box.bottom) / 2 }];
+  return [range.max, (range.max + range.min) / 2, range.min].map((value) => ({
+    value,
+    y:
+      box.top +
+      ((range.max - value) / (range.max - range.min)) * (box.bottom - box.top),
+  }));
+}
+
 // The bound of the run's constraint on a field, drawn as a dashed line: the
 // volume target of minimum compliance, the compliance limit of minimum
 // volume, or a SIMP run's stress limit. Changing a setting clears the result,
@@ -166,7 +185,7 @@ export function chartStatus(
 
 export function chartAxis(field: TopOptChartField, stressUnit: string): string {
   const text = tr(optimizeMessages);
-  if (field === "compliance") return text.compliance;
+  if (field === "compliance") return `${text.compliance} (${COMPLIANCE_UNIT})`;
   if (field === "volume") return text.volumeFractionAxis;
   return text.stressAxis(stressUnit);
 }

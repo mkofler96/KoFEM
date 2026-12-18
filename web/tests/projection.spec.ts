@@ -116,6 +116,7 @@ test("faces are picked in orthographic projection @pipeline", async ({
   await openTree(page, "split");
   await page.getByTestId("split-open").click();
   await projectionButton(page, "Perspective").click();
+  await expect(projectionButton(page, "Orthographic")).toBeVisible();
   expect((await viewCamera(page)).type).toBe("OrthographicCamera");
 
   const picked = page.locator('[data-testid^="split-face-"]');
@@ -136,6 +137,7 @@ test("Fit View and the standard views frame the model in orthographic projection
 }) => {
   await importStepText(page, BLOCK);
   await projectionButton(page, "Perspective").click();
+  await expect(projectionButton(page, "Orthographic")).toBeVisible();
   await lookFrom(page, [0, 0, 1]);
   await page.getByRole("button", { name: "Fit View" }).click();
   expect((await viewCamera(page)).type).toBe("OrthographicCamera");
@@ -154,6 +156,7 @@ test("orbit and zoom work in orthographic projection @pipeline", async ({
 }) => {
   await importStepText(page, BLOCK);
   await projectionButton(page, "Perspective").click();
+  await expect(projectionButton(page, "Orthographic")).toBeVisible();
   const before = await viewCamera(page);
   const { points, box } = await cornersOnScreen(page);
   const width = (ps: { x: number }[]) =>
@@ -193,6 +196,7 @@ test("results show and are probed in orthographic projection @pipeline", async (
   await page.getByLabel("Deformation scale").fill("0");
 
   await projectionButton(page, "Perspective").click();
+  await expect(projectionButton(page, "Orthographic")).toBeVisible();
   expect((await viewCamera(page)).type).toBe("OrthographicCamera");
   await lookFrom(page, [0, 1, 0]);
   await page.getByTestId("probe-toggle").click();

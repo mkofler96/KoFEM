@@ -15,6 +15,7 @@ import type { CouplingDefinition, CouplingKind } from "../lib/coupling";
 import { ALL_DOFS } from "../lib/coupling";
 import {
   faceEntry,
+  validGroupName,
   type BcFaceEntry,
   type NamedBcGroup,
   type NamedLoadGroup,
@@ -68,6 +69,7 @@ export interface CouplingSlice {
   ): void;
   removeFaceFromCouplingGroup(groupId: number, faceId: number): void;
   deleteCouplingGroup(id: number): void;
+  renameCouplingGroup(id: number, name: string): void;
   clearCouplings(): void;
 }
 
@@ -147,6 +149,16 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       invalidateResults(s);
     }),
 
+  // A name is not physics: the connection and the result stand.
+  renameCouplingGroup: (id: number, name: string) => {
+    const valid = validGroupName(name);
+    set((s) => {
+      const group = s.couplingGroups.find((g) => g.id === id);
+      if (!group) return;
+      group.name = valid;
+    });
+  },
+
   deleteCouplingGroup: (id: number) =>
     set((s) => {
       removeCoupling(s, id);
@@ -159,6 +171,23 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       invalidateResults(s);
     }),
 });
+
+// The supports and loads that act on coupling `id`'s reference point, which
+// deleting the coupling deletes with it (removeCoupling), by name.
+export function couplingDependents(
+  s: {
+    couplingGroups: CouplingGroup[];
+    bcGroups: NamedBcGroup[];
+    loadGroups: NamedLoadGroup[];
+  },
+  id: number,
+): string[] {
+  const group = s.couplingGroups.find((c) => c.id === id);
+  if (!group) return [];
+  const onPoint = (g: { faces: BcFaceEntry[] }) =>
+    g.faces.some((face) => face.nodeIds.includes(group.refNodeId));
+  return [...s.bcGroups, ...s.loadGroups].filter(onPoint).map((g) => g.name);
+}
 
 // Drop a coupling and the reference point node it owns, together with the BCs
 // and loads that were applied to that point. Leaving them behind would leave

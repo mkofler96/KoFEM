@@ -65,6 +65,20 @@ pub trait DesignModel {
         penalty: f64,
         emin_rel: f64,
     ) -> Result<ComplianceEvaluation, FemError>;
+    /// [`DesignModel::evaluate_compliance`] of a design unrelated to the
+    /// run's, leaving the solver state the run carries between its designs
+    /// as it was. A model that carries none evaluates as usual.
+    ///
+    /// # Errors
+    /// As [`DesignModel::evaluate_compliance`].
+    fn evaluate_compliance_alone(
+        &mut self,
+        rho: &[f64],
+        penalty: f64,
+        emin_rel: f64,
+    ) -> Result<ComplianceEvaluation, FemError> {
+        self.evaluate_compliance(rho, penalty, emin_rel)
+    }
     /// The all-solid model that evaluates the stress constraint, or `None`
     /// where the constraint is not supported.
     fn stress_model(&mut self) -> Option<&mut SimpModel>;
@@ -94,6 +108,15 @@ impl DesignModel for SimpModel {
         emin_rel: f64,
     ) -> Result<ComplianceEvaluation, FemError> {
         Self::evaluate_compliance(self, rho, penalty, emin_rel)
+    }
+
+    fn evaluate_compliance_alone(
+        &mut self,
+        rho: &[f64],
+        penalty: f64,
+        emin_rel: f64,
+    ) -> Result<ComplianceEvaluation, FemError> {
+        Self::evaluate_compliance_alone(self, rho, penalty, emin_rel)
     }
 
     fn stress_model(&mut self) -> Option<&mut SimpModel> {
@@ -514,6 +537,29 @@ impl<M: DesignModel> SimpOptimizer<M> {
         Ok(rho)
     }
 
+    /// The compliance of the full part: every design element solid, the
+    /// passive regions as pinned (KOF-629). A minimum-volume run starts from
+    /// it; a limit is chosen against it.
+    ///
+    /// # Errors
+    /// A failed solve.
+    pub fn full_compliance(&mut self) -> Result<f64, FemError> {
+        let full: Vec<f64> = self
+            .pins
+            .iter()
+            .map(|pin| match pin {
+                Pin::Active | Pin::Solid => 1.0,
+                Pin::Void => self.settings.rho_min,
+            })
+            .collect();
+        let rho = self.physical(&full)?;
+        let (penalty, emin) = (self.settings.penalty, self.settings.emin_rel);
+        Ok(self
+            .model
+            .evaluate_compliance_alone(&rho, penalty, emin)?
+            .compliance)
+    }
+
     /// The filter radius in use (the default when the settings name none).
     #[must_use]
     pub fn filter_radius(&self) -> f64 {
@@ -821,20 +867,38 @@ impl<M: DesignModel> SimpOptimizer<M> {
             " within the volume budget"
         };
         let reached = match self.lowest_stress {
-            None => "no iterate even met the volume budget alongside it".to_owned(),
+            None => "no design even met the volume budget alongside it".to_owned(),
             Some((peak, at)) => format!(
-                "the lowest max von Mises stress reached{budget} was {peak} (iteration {at})"
+                "the lowest peak von Mises stress{budget} was {} (iteration {at})",
+                rounded(peak)
             ),
         };
-        let (loads, advice) = if min_volume {
-            ("", "")
+        let advice = if min_volume {
+            "Raise the limit, or allow more iterations."
         } else {
-            (" and this volume fraction", ", raise the volume fraction")
+            "Raise the limit or the volume fraction, or allow more iterations."
         };
+        // The limit as the user gave it; only computed stresses are rounded.
         topology_error(format!(
-            "maximum-stress limit {limit} was not met{budget} by any of the {iterations} \
-             iterations — {reached}. The limit looks infeasible for these loads{loads}: raise \
-             it{advice} or allow more iterations."
+            "The stress limit {limit} was not met in {iterations} iterations: {reached}. {advice}"
         ))
     }
+}
+
+/// A stress for a message: three significant digits, without a fraction
+/// once it reaches 100 (2037.92 → "2038", 1.23456 → "1.23").
+fn rounded(value: f64) -> String {
+    let magnitude = value.abs();
+    if !(magnitude.is_finite() && magnitude > 0.0) {
+        return format!("{value}");
+    }
+    let digits = 2.0 - magnitude.log10().floor();
+    // A whole number of decimals in 0..=15 for any finite non-zero value.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0..=15 first"
+    )]
+    let decimals = digits.clamp(0.0, 15.0) as usize;
+    format!("{value:.decimals$}")
 }

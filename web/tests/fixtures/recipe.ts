@@ -14,6 +14,7 @@
 // written. Where the app has no control for a step the recipe asks for, the
 // driver throws a MissingUiCapability naming it instead of reaching around the UI.
 
+import { COMPLIANCE_UNIT } from "../../src/lib/topOptSettings";
 import type { ShellSurface, StressField } from "../../src/lib/stressFields";
 import { expect, type Page } from "@playwright/test";
 import { geometryCounts, importStepText } from "./split";
@@ -1233,11 +1234,7 @@ function loadVector(load: Load): Point {
 async function addLoad(page: Page, load: Load): Promise<void> {
   await addBoundary(page, "load");
   await pickBoundary(page, load.faces, `"${load.name}"`);
-  await page
-    .getByText("Type", { exact: true })
-    .locator("..")
-    .locator("select")
-    .selectOption(load.kind);
+  await page.getByRole("combobox", { name: "Type" }).selectOption(load.kind);
   const input = (label: string) =>
     page.getByText(label, { exact: true }).locator("..").locator("input");
   if (load.kind === "pressure") {
@@ -1422,7 +1419,9 @@ export async function readFinalCompliance(page: Page): Promise<number> {
   expect(value, "the panel shows the last iteration's compliance").toBe(
     last.compliance,
   );
-  await expect(shown).toHaveText(last.compliance.toExponential(3));
+  await expect(shown).toHaveText(
+    `${last.compliance.toExponential(3)} ${COMPLIANCE_UNIT}`,
+  );
   return value;
 }
 

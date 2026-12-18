@@ -213,3 +213,62 @@ test("TO live density: the viewport updates per iteration during the run @pipeli
   );
   expect(liveAfter).toBeNull();
 });
+
+// KOF-629: the optimizer accepts a peak stress within 2 % above its limit
+// (STRESS_LIMIT_SLACK), as a run that ended at 120.9 MPa against 120 did.
+// The run summary says it is above, rather than leave the user to compare.
+test("TO results: a peak stress above its limit is pointed out", async ({
+  page,
+}) => {
+  await bootstrapCantilever(page);
+  await page.evaluate(() => {
+    type Entry = {
+      it: number;
+      objective: number;
+      compliance: number;
+      volume: number;
+      max_change: number;
+      stress: number;
+      max_stress: number;
+    };
+    const store = (
+      window as unknown as {
+        __kofemStore: {
+          getState(): {
+            elements: unknown[];
+            setStressConstraint(on: boolean): void;
+            setTopOptSetting(field: "maxStress", value: string): void;
+            setDensityResult(result: {
+              density: Float64Array;
+              history: Entry[];
+              converged: boolean;
+              iterations: number;
+            }): void;
+            showTopOptResult(): void;
+          };
+        };
+      }
+    ).__kofemStore.getState();
+    store.setStressConstraint(true);
+    store.setTopOptSetting("maxStress", "120");
+    const entry = (it: number, peak: number): Entry => ({
+      it,
+      objective: 80,
+      compliance: 80,
+      volume: 0.5,
+      max_change: 0.005,
+      stress: peak / 120,
+      max_stress: peak,
+    });
+    store.setDensityResult({
+      density: new Float64Array(store.elements.length).fill(0.5),
+      history: [entry(1, 118.9), entry(2, 120.9)],
+      converged: true,
+      iterations: 2,
+    });
+    store.showTopOptResult();
+  });
+  await expect(page.getByTestId("topopt-stress-above-limit")).toHaveText(
+    "The peak stress 120.9 MPa is above the limit 120 MPa.",
+  );
+});

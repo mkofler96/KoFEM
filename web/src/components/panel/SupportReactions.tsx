@@ -7,10 +7,12 @@
 
 import { useModelStore } from "../../store/modelStore";
 import {
+  balanceNote,
   powerOfTen,
   reactionBalance,
   reactionComponent as component,
   reactionTableExponent,
+  type BalanceNote,
   type ReactionSummary,
   type Vec3,
 } from "../../lib/solve/reactions";
@@ -22,6 +24,9 @@ const magnitude = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
 
 export function SupportReactions({ summary }: { summary: ReactionSummary }) {
   const bcGroups = useModelStore((s) => s.bcGroups);
+  const springs = useModelStore(
+    (s) => (s.result?.contact?.stabilisation ?? null) !== null,
+  );
   const text = useT(resultsMessages);
   const balance = reactionBalance(summary);
   const scale = Math.max(
@@ -35,6 +40,12 @@ export function SupportReactions({ summary }: { summary: ReactionSummary }) {
   const anyRotation = summary.supports.some((support) =>
     bcGroups.at(support.support)?.dofs.some((dof) => dof >= 3),
   );
+  const noteText = (note: BalanceNote) =>
+    note.kind === "balanced"
+      ? text.balanced
+      : note.kind === "springs"
+        ? text.offBySprings(note.amount)
+        : text.offBy(note.amount);
   const nameOf = (support: number) =>
     bcGroups.at(support)?.name ?? text.support(support + 1);
   return (
@@ -84,7 +95,13 @@ export function SupportReactions({ summary }: { summary: ReactionSummary }) {
         data-testid="reaction-balance"
         data-balanced={String(balance.balanced)}
       >
-        {balance.balanced ? text.balanced : text.offBy(component(offBy, scale))}
+        {noteText(
+          balanceNote({
+            balanced: balance.balanced,
+            offBy: component(offBy, scale),
+            springs,
+          }),
+        )}
       </p>
       {balance.loadOnSupports && (
         <p className={styles.formNote}>

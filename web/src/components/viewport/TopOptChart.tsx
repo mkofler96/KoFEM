@@ -13,6 +13,7 @@ import {
   chartBound,
   chartFields,
   chartStatus,
+  chartTicks,
   topOptChartLayout,
   type TopOptChartField,
 } from "../../lib/topOptChart";
@@ -94,18 +95,7 @@ export function TopOptChart() {
     densityResult,
   );
   const range = layout.range;
-  const ticks =
-    range === null
-      ? []
-      : [range.max, (range.max + range.min) / 2, range.min].map((v) => ({
-          value: v,
-          y:
-            range.max > range.min
-              ? box.top +
-                ((range.max - v) / (range.max - range.min)) *
-                  (box.bottom - box.top)
-              : (box.top + box.bottom) / 2,
-        }));
+  const ticks = chartTicks(range, box);
   const main = layout.series.find((s) => s.kind === "value");
   const peak = layout.series.find((s) => s.kind === "maxStress");
   const lastPoint = main?.points[main.points.length - 1];
