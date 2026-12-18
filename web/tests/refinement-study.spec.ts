@@ -236,6 +236,26 @@ test("one click solves three ever finer meshes and judges convergence @pipeline"
   await page.getByTestId("refinement-chart-row").click();
   await expect(chart).toBeVisible();
 
+  // A level is no out-of-date mesh: the study made it from the sizes typed,
+  // and they have not changed (KOF-630). The Mesh panel still says which
+  // sizes it was made with.
+  await rows.nth(1).click();
+  await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
+  const meshEntry = page.getByTestId("tree-mesh-1");
+  await expect(meshEntry).not.toContainText("out of date");
+  await meshEntry.click();
+  await expect(page.getByTestId("mesh-sizes-changed")).toContainText(
+    "made with target 11.3 mm, min 1.13 mm",
+  );
+  // A size typed since makes it one.
+  await page.getByTestId("max-element-size").fill("12");
+  await expect(meshEntry).toContainText("out of date");
+  await page.getByTestId("max-element-size").fill(String(MESH));
+  // The study's result is the first plot.
+  await page.getByTestId("tree-plot-1").click();
+  await page.getByTestId("refinement-chart-row").click();
+  await expect(chart).toBeVisible();
+
   // An edit after the study makes its levels another model's: they lock, and
   // the panel says to run the study again.
   await page.evaluate(() =>
@@ -540,4 +560,41 @@ test("Cancel after an edit keeps the edit @pipeline", async ({ page }) => {
   );
   expect(load).toEqual([0, -2000, 0]);
   expect((await studyState(page)).hasResult).toBe(false);
+});
+
+// The Solve panel's pre-flight runs its thin-wall and rigid-body checks in
+// the solver worker, which runs one thing at a time. Opened while a study
+// runs, the checks wait for the study instead of failing: no false "please
+// report this problem", and no check passed that did not run (KOF-630).
+test("the static case's checks wait for a running study @pipeline", async ({
+  page,
+}) => {
+  await installWorkerGate(page);
+  await openExample(page);
+  await openTree(page, "mesh");
+  await page.getByTestId("max-element-size").fill(String(MESH));
+  await page.getByTestId("min-element-size").fill(String(MESH / 10));
+  await openTree(page, "refinement");
+  await holdAfter(page, { stageProgress: { stage: "meshing" } });
+  await page.getByTestId("refinement-study-run").click();
+  await waitUntilHeld(page);
+
+  await openTree(page, "static");
+  // The supports row shows a ring until the rigid-body check has run; the
+  // thin-wall warnings come only once that check has run.
+  const pending = page.getByTestId("check-pending");
+  await expect(pending).toHaveCount(1);
+  await expect(pending).toContainText("BCs applied");
+
+  await releaseGate(page);
+  await openTree(page, "refinement");
+  await expect(page.getByTestId("refinement-study-run")).toHaveText(
+    "▶  Run mesh refinement study",
+  );
+  await openTree(page, "static");
+  await expect(pending).toHaveCount(0);
+  await expect(page.getByText("please report this problem")).toHaveCount(0);
+  await expect(
+    page.getByTestId("check-ok").filter({ hasText: "BCs applied" }),
+  ).toHaveCount(1);
 });

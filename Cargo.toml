@@ -21,6 +21,7 @@ kofem-shellize = { path = "crates/kofem-shellize" }
 # netgen-rs, the Rust port of Netgen, pinned by revision. `modern` turns on its
 # own algorithms (frontal-Delaunay surfaces, exact Delaunay volumes) in place
 # of the ones that repeat C++ Netgen's mesh.
+netgen-gprim = { git = "https://github.com/mkofler96/netgen-rs", rev = "650008129353e564ecef8d7b4e6b0609045d3831" }
 netgen-mesh = { git = "https://github.com/mkofler96/netgen-rs", rev = "650008129353e564ecef8d7b4e6b0609045d3831" }
 netgen-meshing = { git = "https://github.com/mkofler96/netgen-rs", rev = "650008129353e564ecef8d7b4e6b0609045d3831" }
 netgen-nglib = { git = "https://github.com/mkofler96/netgen-rs", rev = "650008129353e564ecef8d7b4e6b0609045d3831" }

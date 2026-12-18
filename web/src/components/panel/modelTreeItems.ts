@@ -8,7 +8,7 @@ import {
   meshSizesChanged,
   meshStaleMessage,
 } from "../../store/geometrySlice";
-import { plotLabel, studyName } from "../../store/studySlice";
+import { meshIsStudyLevel, plotLabel, studyName } from "../../store/studySlice";
 import { studiesMessages } from "../../i18n/messages/studies";
 import { geometryMessages } from "../../i18n/messages/geometry";
 import {
@@ -346,13 +346,14 @@ export function useMeshOutOfDate(): boolean {
     if (s.nodes.length === 0) return false;
     return (
       meshStaleMessage(s) !== null ||
-      meshSizesChanged(
+      (meshSizesChanged(
         s.meshSizes,
         s.maxElementSize,
         s.minElementSize,
         s.properties,
         s.faceSizes,
-      )
+      ) &&
+        !meshIsStudyLevel(s))
     );
   });
 }
