@@ -409,10 +409,20 @@ test("the contact pressure figure's legend is the range its plot draws", async (
   await solvePushedAcrossGap(page);
   await page.getByTestId("tree-add-results").click();
   await page.getByTestId("add-plot-contact-pressure").click();
+  // The plot keeps its limits (KOF-631), so they are set as the legend
+  // editor sets them, on the plot shown.
   await page.evaluate(() =>
-    (window as unknown as { __kofemStore: Store }).__kofemStore.setState({
-      legendRange: { min: 0, max: 1000 },
-    }),
+    (
+      window as unknown as {
+        __kofemStore: {
+          getState(): {
+            setLegendRange(range: { min: number; max: number }): void;
+          };
+        };
+      }
+    ).__kofemStore
+      .getState()
+      .setLegendRange({ min: 0, max: 1000 }),
   );
 
   const { report } = await saveReport(page, browser, "tree-plot-2");

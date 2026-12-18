@@ -19,6 +19,7 @@ import {
 } from "./stressFields";
 import { isContactField, type ContactField } from "./contact";
 import { isPlaneField, planeFieldOf } from "./planeResult";
+import { axisAcross } from "./planeBasis";
 import { RESULT_TYPES } from "../store/resultsSlice";
 import {
   fromFamilyOrder,
@@ -552,17 +553,36 @@ export function resultCarriesField(
   return true;
 }
 
+// The fields a 2D result's plane holds at zero, for a plane whose normal lies
+// along axis x, y or z: the translation along it, the two shears
+// across it, and the normal stress along it, which is zero under plane stress
+// and the out-of-plane σzz under plane strain. A tilted plane holds none of
+// the global components at zero.
+const ZERO_ACROSS: readonly (readonly ResultType[])[] = [
+  ["Ux", "Normal stress σxx", "Shear stress τxy", "Shear stress τzx"],
+  ["Uy", "Normal stress σyy", "Shear stress τxy", "Shear stress τyz"],
+  ["Uz", "Normal stress σzz", "Shear stress τyz", "Shear stress τzx"],
+];
+
 // The fields a result offers: the contact fields only where it solved a
-// contact, the out-of-plane field of a 2D result's own idealisation only.
+// contact, the out-of-plane field of a 2D result's own idealisation only, and
+// on a 2D result none its plane (unit `planeNormal`) holds at zero.
 export function resultTypesOf(
   result: Pick<SolverResult, "contact" | "plane"> | null,
+  planeNormal: readonly number[] | null,
 ): ResultType[] {
+  const plane = result?.plane ?? null;
+  if (plane !== null && planeNormal === null)
+    throw new Error("a 2D result's fields need its plane's normal");
+  const axis =
+    plane === null || planeNormal === null ? null : axisAcross(planeNormal);
+  const zero: readonly ResultType[] = axis === null ? [] : ZERO_ACROSS[axis];
   return RESULT_TYPES.filter((type) =>
     isContactField(type)
       ? !!result?.contact
       : isPlaneField(type)
-        ? !!result?.plane && planeFieldOf(result.plane.idealisation) === type
-        : true,
+        ? plane !== null && planeFieldOf(plane.idealisation) === type
+        : !zero.includes(type),
   );
 }
 

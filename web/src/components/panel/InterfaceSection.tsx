@@ -42,7 +42,7 @@ export function InterfaceSection({ id }: { id: number }) {
       <div className={styles.formRow}>
         <span className={styles.formLabel}>
           {text.interfaceType}
-          <HintIcon symbol="ⓘ" hint={typeNotes[iface.type]} />
+          <HintIcon symbol="ⓘ" hint={typeNotes[iface.type]} tone="hint" />
         </span>
         <select
           className={styles.formSelect}

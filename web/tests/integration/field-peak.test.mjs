@@ -73,6 +73,20 @@ describe("fieldPeakLocation", () => {
     );
   });
 
+  test("hands over the 2D triangles, so an edge of a 2D model is not a line (KOF-631)", () => {
+    const plane = [
+      { id: 3, type: "CPLANE3", nodeIds: [11, 12, 15] },
+      { id: 4, type: "CPLANE3", nodeIds: [12, 13, 15] },
+    ];
+    const withApex = [...nodes, node(15, 20, 10, 0)];
+    const twoD = Float64Array.from([1, 2, 9, 3, 0, 1]);
+    const symmetry = support("Symmetry", [face([11, 12, 13], "edge")], [1]);
+    const clamp = support("Clamp", [face([11, 12, 13], "edge")], [0, 1]);
+    expect(
+      fieldPeakLocation(twoD, withApex, plane, [symmetry, clamp], [], []).on,
+    ).toEqual([{ kind: "support", name: "Clamp" }]);
+  });
+
   test("hands over the elements, so a clamp one element from the peak is named", () => {
     const clamp = support("Clamp", [face([14], "face")]);
     expect(fieldPeakLocation(values, nodes, solid, [clamp], [], []).on).toEqual(

@@ -57,7 +57,7 @@ export function TemperatureSection() {
       <div className={styles.formRow}>
         <span className={styles.formLabel}>
           ΔT (°C)
-          <HintIcon symbol="ⓘ" hint={text.temperatureNote} />
+          <HintIcon symbol="ⓘ" hint={text.temperatureNote} tone="hint" />
         </span>
         <input
           className={styles.formInput}
