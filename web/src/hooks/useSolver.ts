@@ -483,12 +483,12 @@ export function useSolver() {
     ).__kofemTriggerSolve = solve;
   });
 
-  const supportsApplied = text.bcsApplied(
+  const supportsApplied = text.supportsApplied(
     new Set(constraints.map((c) => c.nodeId)).size,
   );
   const supportsRow: Check =
     constraints.length === 0
-      ? [false, text.noBoundaryConditions]
+      ? [false, text.noSupport]
       : rigidBody.status === "pending"
         ? [null, supportsApplied]
         : rigidBody.status === "failed"

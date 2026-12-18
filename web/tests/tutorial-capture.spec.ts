@@ -186,7 +186,7 @@ test.describe("Tutorial figure capture", () => {
 
     await page.locator('[data-testid^="tree-bc-"]').first().click();
     await Promise.race([
-      expect(page.getByTitle("Delete BC")).toBeVisible(),
+      expect(page.getByTitle("Delete support")).toBeVisible(),
       fatalError,
     ]);
     await settleViewport(page);

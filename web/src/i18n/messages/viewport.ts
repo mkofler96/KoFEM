@@ -59,21 +59,13 @@ export const viewportMessages = defineMessages({
     es: "Ajustar vista",
     pt: "Ajustar vista",
   },
-  sampleGuide: {
-    en: "Sample guide",
-    de: "Beispielanleitung",
-    fr: "Guide de l'exemple",
-    it: "Guida all'esempio",
-    es: "Guía del ejemplo",
-    pt: "Guia do exemplo",
-  },
-  sample: {
-    en: "Sample",
-    de: "Beispiel",
-    fr: "Exemple",
-    it: "Esempio",
-    es: "Ejemplo",
-    pt: "Exemplo",
+  tutorial: {
+    en: "Tutorial",
+    de: "Tutorial",
+    fr: "Tutoriel",
+    it: "Tutorial",
+    es: "Tutorial",
+    pt: "Tutorial",
   },
   meshTitle: {
     en: "Mesh",

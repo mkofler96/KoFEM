@@ -137,6 +137,7 @@ function MaterialForm({
         <input
           className={styles.formInput}
           value={name}
+          aria-label={text.name}
           onChange={(e) => setName(e.target.value)}
         />
       </div>
@@ -171,6 +172,8 @@ function MaterialForm({
           type="text"
           inputMode="decimal"
           value={young}
+          aria-label={text.youngLabel}
+          title={text.youngLabel}
           onChange={(e) => setYoung(e.target.value)}
         />
       </div>
@@ -181,6 +184,8 @@ function MaterialForm({
           type="text"
           inputMode="decimal"
           value={poisson}
+          aria-label={text.poissonLabel}
+          title={text.poissonLabel}
           onChange={(e) => setPoisson(e.target.value)}
         />
       </div>
@@ -207,11 +212,11 @@ function MaterialForm({
           type="text"
           inputMode="decimal"
           value={density}
+          aria-label={text.densityLabel}
           onChange={(e) => setDensity(e.target.value)}
           title={text.densityTitle}
         />
       </div>
-      <p className={styles.formNote}>{text.densityNote}</p>
       <div className={styles.formRow}>
         <span className={styles.formLabel}>α (1/°C)</span>
         <input

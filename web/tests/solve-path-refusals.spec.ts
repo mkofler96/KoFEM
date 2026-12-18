@@ -106,7 +106,7 @@ test("Solve panel shows no route refusal before the part is meshed", async ({
   // supports and loads not set yet, but no row says the solve is refused.
   await expect(page.getByTestId("check-fail")).toHaveText([
     /mesh/i,
-    "No boundary conditions",
+    "No support",
     "No loads, prescribed displacement or temperature change",
   ]);
 });
