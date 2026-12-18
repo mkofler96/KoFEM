@@ -12,7 +12,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { docsFrame, escapeHtml, renderDocsPage } from "../docs-layout.mjs";
 import { withSitemapBlock, writeOrCheck } from "../figure-assets.mjs";
-import { releases } from "./releases.mjs";
+import { releases as publishedReleases } from "./releases.mjs";
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = "https://kofem.org";
@@ -45,6 +45,10 @@ const dateLabel = (date, month = "long") =>
 
 const time = (date) => `<time datetime="${date}">${dateLabel(date)}</time>`;
 
+// A release whose date is null is the upcoming one: its page is written
+// before the release, and the release PR sets the date (docs/notes/README.md).
+const upcoming = (release) => release.date === null;
+
 // The [id, title] of every <h2> in an article, for its "On this page" list.
 function headings(where, html) {
   const found = [...html.matchAll(/<h2([^>]*)>([\s\S]*?)<\/h2>/g)];
@@ -71,8 +75,9 @@ function checkFields(where, item, fields) {
       throw new Error(`${where} has no ${field}`);
 }
 
-function checkReleases() {
+function checkReleases(releases) {
   const versions = new Set();
+  let upcomingVersion = null;
   for (const release of releases) {
     const where = `Release ${release.version}`;
     if (!/^\d+\.\d+\.\d+$/.test(release.version))
@@ -81,7 +86,13 @@ function checkReleases() {
       throw new Error(`${where} is listed twice`);
     versions.add(release.version);
     checkFields(where, release, ["summary", "body"]);
-    checkDate(where, release.date);
+    if (upcoming(release)) {
+      if (upcomingVersion !== null)
+        throw new Error(
+          `${where} is upcoming, but so is ${upcomingVersion}: only the next release can be`,
+        );
+      upcomingVersion = release.version;
+    } else checkDate(where, release.date);
     const slugs = new Set();
     for (const note of release.notes) {
       const noteWhere = `${where}, note ${note.slug}`;
@@ -109,7 +120,7 @@ function navigation(ordered, currentPath) {
   return `<ul class="notes-nav"><li>${link("/notes/", "Notes overview")}</li>${ordered
     .map(
       (release) =>
-        `<li>${link(releasePath(release), `v${release.version} · ${dateLabel(release.date, "short")}`)}${noteList(release, (note) => link(notePath(release, note), note.title))}</li>`,
+        `<li>${link(releasePath(release), `v${release.version} · ${upcoming(release) ? "upcoming" : dateLabel(release.date, "short")}`)}${noteList(release, (note) => link(notePath(release, note), note.title))}</li>`,
     )
     .join("")}</ul>`;
 }
@@ -144,7 +155,7 @@ function page({ ordered, title, description, path, crumbs, body, schema }) {
 const articleSchema = (headline, date, author) => ({
   "@type": "TechArticle",
   headline,
-  datePublished: date,
+  ...(date === null ? {} : { datePublished: date }),
   ...(author ? { author: { "@type": "Person", name: author } } : {}),
   isPartOf: { "@type": "CollectionPage", url: `${SITE}/notes/` },
 });
@@ -164,7 +175,7 @@ function overviewPage(ordered) {
           .map(
             (release) => `<section class="notes-release">
           <h2 id="v${release.version.replaceAll(".", "-")}"><a href="${releasePath(release)}">KoFEM ${release.version}</a></h2>
-          <p class="notes-meta">${time(release.date)}</p>
+          <p class="notes-meta">${upcoming(release) ? "Not released yet" : time(release.date)}</p>
           <p>${escapeHtml(release.summary)}</p>
           ${noteList(release, (note) => `<a href="${notePath(release, note)}">${escapeHtml(note.title)}</a>`)}
         </section>`,
@@ -182,10 +193,14 @@ function releasePage(ordered, release) {
     crumbs: `<a href="/">KoFEM</a> / <a href="/notes/">Notes</a> / v${release.version}`,
     schema: articleSchema(`KoFEM ${release.version}`, release.date),
     body: `<h1>KoFEM ${release.version}</h1>
-        <p class="notes-meta">Released ${time(release.date)}</p>
+        <p class="notes-meta">${upcoming(release) ? "Not released yet" : `Released ${time(release.date)}`}</p>
         <p class="lede">${escapeHtml(release.summary)}</p>
         ${release.body}
-        <p class="notes-changelog">Fixes and smaller changes are in the <a href="${GITHUB}/blob/v${release.version}/CHANGELOG.md">full list of changes</a>.</p>`,
+        ${
+          upcoming(release)
+            ? ""
+            : `<p class="notes-changelog">Fixes and smaller changes are in the <a href="${GITHUB}/blob/v${release.version}/CHANGELOG.md">full list of changes</a>.</p>`
+        }`,
   });
 }
 
@@ -203,10 +218,17 @@ function notePage(ordered, release, note) {
   });
 }
 
-/** Every notes page as [path under web/, html], the overview first. */
-export function renderNotesPages() {
-  checkReleases();
-  const ordered = [...releases].sort((a, b) => b.date.localeCompare(a.date));
+/**
+ * Every notes page as [path under web/, html], the overview first. The
+ * upcoming release, if any, comes first, then the rest newest first.
+ */
+export function renderNotesPages(releases = publishedReleases) {
+  checkReleases(releases);
+  const ordered = [...releases].sort((a, b) =>
+    upcoming(a) || upcoming(b)
+      ? Number(upcoming(b)) - Number(upcoming(a))
+      : b.date.localeCompare(a.date),
+  );
   const file = (path) => `${path.slice(1)}index.html`;
   return [
     ["notes/index.html", overviewPage(ordered)],
