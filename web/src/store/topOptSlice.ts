@@ -5,8 +5,8 @@
 // Optimize panel configures, and the run status. Settings are the persisted
 // half — they travel in the saved analysis file alongside the solve settings —
 // so they live here in the store rather than in the panel's component state.
-// The density field the run produces is a transient result and is NOT
-// serialized; loading an analysis restores the settings but not a stale run.
+// A finished run travels in the file too (KOF-632, lib/analysisFile); a
+// settings change still clears it, as it no longer matches the setup.
 
 import type {
   TopOptHistoryEntry,

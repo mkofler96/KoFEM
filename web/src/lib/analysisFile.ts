@@ -7,6 +7,10 @@ import {
   type WaitingConnection,
   type WaitingGroups,
 } from "./waitingGroups";
+import type { CadFaceProperties } from "./cadFaceProperties";
+import type { DensityResult } from "../store/topOptSlice";
+import { orderedDesignElements } from "./designElements";
+import { NotKofemFileError } from "./notKofemFile";
 import { isMaterialLaw, type MaterialLaw } from "./materialLaw";
 import type { PlaneMesh } from "../store/geometrySlice";
 import type { BeamBody } from "./beamBodies";
@@ -162,9 +166,12 @@ export interface AnalysisState {
   } | null;
   resultType: ResultType;
   // Topology-optimization setup (KOF-232). Absent in files written before TO
-  // existed — such a file restores the default settings. The density field a
-  // run produces is a transient result and is not saved.
+  // existed — such a file restores the default settings.
   topOpt?: TopOptSettingsState;
+  // The finished optimization (KOF-632), or null for none: its density per
+  // design element (orderedDesignElements), level set per node, history,
+  // convergence and the settings it ran with.
+  densityResult: DensityResult | null;
   // FE polynomial order of the solve (1 linear, 2 quadratic).
   elementOrder: number;
   // The Solve panel's large-deformation option and its load increments.
@@ -178,6 +185,10 @@ export interface AnalysisState {
   faceSizes: FaceSize[];
   // The element sizes the mesh was made with, or null when unknown.
   meshSizes: MeshSizes | null;
+  // What each CAD face is and measures (KOF-632), so a group on whole CAD
+  // faces shows its area once the file is opened without its STEP file;
+  // null when unknown.
+  cadFaces: CadFaceProperties[] | null;
 }
 
 // Setup state embedded as JSON in the "KoFEM" FieldData string array.
@@ -249,6 +260,10 @@ interface KofemFieldData {
   planeResult?: { idealisation: PlaneIdealisation };
   // Topology-optimization setup. Absent in files written before TO existed.
   topOpt?: TopOptSettingsState;
+  // A finished optimization (KOF-632), its density (and level set) in the
+  // "Density" (and "LevelSet") field data. Written only with one, so files
+  // without it are unchanged.
+  topOptRun?: SavedTopOptRun;
   // Absent in files written before the order was saved; they were solved with
   // whatever order the session had, and reopen linear (the app's default).
   elementOrder?: number;
@@ -262,6 +277,9 @@ interface KofemFieldData {
   // Written only when there are some (KOF-394), so files without face sizes
   // are unchanged.
   faceSizes?: FaceSize[];
+  // Written only with CAD geometry, so files without it are unchanged
+  // (KOF-632).
+  cadFaces?: CadFaceProperties[];
   // Written only when known: absent in files written before the sizes were
   // saved, and for a mesh whose sizes the session did not know.
   meshSizes?: MeshSizes;
@@ -318,10 +336,10 @@ function encodeVtkBinary(text: string): { b64: string; byteLength: number } {
 function decodeVtkBinary(b64: string): string {
   const bytes = base64ToBytes(b64);
   if (bytes.length < 4)
-    throw new Error(tr(fileRefusalMessages).payloadTooShort);
+    throw new NotKofemFileError(tr(fileRefusalMessages).payloadTooShort);
   const len = new DataView(bytes.buffer).getUint32(0, true);
   if (4 + len > bytes.length)
-    throw new Error(
+    throw new NotKofemFileError(
       tr(fileRefusalMessages).payloadHeader(len, bytes.length - 4),
     );
   return new TextDecoder().decode(bytes.subarray(4, 4 + len));
@@ -349,6 +367,26 @@ function dataArray(
   const comp =
     components !== undefined ? ` NumberOfComponents="${components}"` : "";
   return `<DataArray type="${type}" Name="${name}"${comp} format="ascii">\n${body}\n</DataArray>`;
+}
+
+// A finished optimization as the file's JSON holds it; the fields travel as
+// field data.
+interface SavedTopOptRun {
+  converged: boolean;
+  iterations: number;
+  history: DensityResult["history"];
+  run?: DensityResult["run"];
+  levelSet: boolean;
+}
+
+function savedTopOptRun(result: DensityResult): SavedTopOptRun {
+  return {
+    converged: result.converged,
+    iterations: result.iterations,
+    history: result.history,
+    ...(result.run ? { run: result.run } : {}),
+    levelSet: result.levelSet !== undefined,
+  };
 }
 
 // A contact result as the file's JSON holds it: plain arrays.
@@ -629,6 +667,10 @@ export function serializeAnalysis(state: AnalysisState): string {
       : {}),
     ...(state.faceSizes.length > 0 ? { faceSizes: state.faceSizes } : {}),
     ...(state.meshSizes ? { meshSizes: state.meshSizes } : {}),
+    ...(state.cadFaces ? { cadFaces: state.cadFaces } : {}),
+    ...(state.densityResult
+      ? { topOptRun: savedTopOptRun(state.densityResult) }
+      : {}),
   };
 
   const pointData: string[] = [
@@ -676,6 +718,25 @@ export function serializeAnalysis(state: AnalysisState): string {
         ["StressBottom", bottom],
       ] as const)
         fieldData.push(dataArray("Float64", name, joinTuples(values, 6), 6));
+  }
+  // A finished optimization: one density per design element, in the order
+  // the optimizer takes them, and its level set per node.
+  if (state.densityResult) {
+    fieldData.push(
+      dataArray(
+        "Float64",
+        "Density",
+        joinTuples(state.densityResult.density, 1),
+      ),
+    );
+    if (state.densityResult.levelSet)
+      fieldData.push(
+        dataArray(
+          "Float64",
+          "LevelSet",
+          joinTuples(state.densityResult.levelSet, 1),
+        ),
+      );
   }
   // σzz or εzz per triangle corner of a 2D result.
   if (result?.plane)
@@ -1012,6 +1073,53 @@ const isVec3 = (value: unknown): boolean =>
   value.length === 3 &&
   value.every((c) => typeof c === "number" && Number.isFinite(c));
 
+const isMeasure = (v: unknown): boolean =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0;
+
+// One CAD face as cadFaceProperties decodes it: its kind and area, and the
+// direction and radius its kind has.
+function isCadFace(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const face = value as Record<string, unknown>;
+  if (!isMeasure(face.area)) return false;
+  if (face.kind === "plane") return isVec3(face.normal);
+  if (face.kind === "cylinder")
+    return isVec3(face.axis) && isPositive(face.radius);
+  if (face.kind === "cone") return isVec3(face.axis);
+  return face.kind === "other";
+}
+
+const isHistoryEntry = (value: unknown): boolean =>
+  typeof value === "object" &&
+  value !== null &&
+  ["it", "objective", "compliance", "volume", "max_change"].every(
+    (key) => typeof (value as Record<string, unknown>)[key] === "number",
+  );
+
+function checkTopOptRun(value: unknown): void {
+  const run =
+    typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : null;
+  const valid =
+    run !== null &&
+    typeof run.converged === "boolean" &&
+    Number.isInteger(run.iterations) &&
+    (run.iterations as number) > 0 &&
+    Array.isArray(run.history) &&
+    run.history.length > 0 &&
+    run.history.every(isHistoryEntry) &&
+    typeof run.levelSet === "boolean" &&
+    (run.run === undefined ||
+      (typeof run.run === "object" && run.run !== null));
+  if (!valid) throw new Error(tr(fileRefusalMessages).topOptRun);
+}
+
+function checkCadFaces(value: unknown): void {
+  if (!Array.isArray(value) || !value.every(isCadFace))
+    throw new Error(tr(fileRefusalMessages).cadFaces);
+}
+
 // A 2D mesh names a 2D body with a basis, its plane's frame and its section
 // edges (KOF-522); anything else would be solved as some other model.
 function checkPlaneMesh(value: unknown, properties: Property[]): void {
@@ -1127,19 +1235,21 @@ function parseMetadata(xml: string): KofemFieldData {
   const match = xml.match(
     /<DataArray[^>]*Name="KoFEM"[^>]*>([\s\S]*?)<\/DataArray>/,
   );
-  if (!match) throw new Error(tr(fileRefusalMessages).noKofemEntry);
+  if (!match) throw new NotKofemFileError(tr(fileRefusalMessages).noKofemEntry);
   let raw: unknown;
   try {
     raw = JSON.parse(decodeVtkBinary(match[1].trim()));
   } catch (err) {
-    throw new Error(tr(fileRefusalMessages).notJson((err as Error).message));
+    throw new NotKofemFileError(
+      tr(fileRefusalMessages).notJson((err as Error).message),
+    );
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
-    throw new Error(tr(fileRefusalMessages).notObject);
+    throw new NotKofemFileError(tr(fileRefusalMessages).notObject);
   const meta = raw as Record<string, unknown>;
 
   if (meta.format !== ANALYSIS_FILE_FORMAT)
-    throw new Error(
+    throw new NotKofemFileError(
       tr(fileRefusalMessages).wrongFormat(
         ANALYSIS_FILE_FORMAT,
         String(meta.format),
@@ -1188,6 +1298,8 @@ function parseMetadata(xml: string): KofemFieldData {
   checkMaterialLaws(meta.materials as Record<string, unknown>[]);
   if (meta.faceSizes !== undefined) checkFaceSizes(meta.faceSizes);
   if (meta.meshSizes !== undefined) checkMeshSizes(meta.meshSizes);
+  if (meta.cadFaces !== undefined) checkCadFaces(meta.cadFaces);
+  if (meta.topOptRun !== undefined) checkTopOptRun(meta.topOptRun);
   if (meta.largeDeformation !== undefined)
     checkLargeDeformation(meta.largeDeformation);
   if (meta.generalContact !== undefined)
@@ -1292,14 +1404,14 @@ function parseMetadata(xml: string): KofemFieldData {
 
 export function parseAnalysisFile(text: string): AnalysisState {
   if (!/<VTKFile[^>]*type="UnstructuredGrid"/.test(text))
-    throw new Error(tr(fileRefusalMessages).notVtu);
+    throw new NotKofemFileError(tr(fileRefusalMessages).notVtu);
 
   const meta = parseMetadata(text);
 
   const piece = text.match(
     /<Piece[^>]*NumberOfPoints="(\d+)"[^>]*NumberOfCells="(\d+)"/,
   );
-  if (!piece) throw new Error(tr(fileRefusalMessages).noPiece);
+  if (!piece) throw new NotKofemFileError(tr(fileRefusalMessages).noPiece);
   const nPoints = Number(piece[1]);
   const nCells = Number(piece[2]);
 
@@ -1487,5 +1599,36 @@ export function parseAnalysisFile(text: string): AnalysisState {
     handCheck: meta.handCheck ?? null,
     faceSizes: meta.faceSizes ?? [],
     meshSizes: meta.meshSizes ?? null,
+    cadFaces: meta.cadFaces ?? null,
+    densityResult:
+      meta.topOptRun === undefined
+        ? null
+        : restoredTopOptRun(text, meta.topOptRun, elements, nPoints),
+  };
+}
+
+function restoredTopOptRun(
+  text: string,
+  saved: SavedTopOptRun,
+  elements: Element[],
+  nPoints: number,
+): DensityResult {
+  const density = parseNumbers(dataArrayContent(text, "Density"), "Density");
+  expectLength(
+    density.length,
+    orderedDesignElements(elements).length,
+    "Density",
+  );
+  const levelSet = saved.levelSet
+    ? parseNumbers(dataArrayContent(text, "LevelSet"), "LevelSet")
+    : null;
+  if (levelSet !== null) expectLength(levelSet.length, nPoints, "LevelSet");
+  return {
+    density: Float64Array.from(density),
+    ...(levelSet !== null ? { levelSet: Float64Array.from(levelSet) } : {}),
+    history: saved.history,
+    converged: saved.converged,
+    iterations: saved.iterations,
+    ...(saved.run ? { run: saved.run } : {}),
   };
 }

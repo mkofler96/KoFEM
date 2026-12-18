@@ -120,23 +120,38 @@ export interface ContactStabilisation {
   limit: number;
 }
 
-// What the contact at `index` in the solve's contacts carried: its slave
-// nodes, how many of them touch, the normal force over them and the highest
-// pressure on any of them.
-export function contactSummaryOf(
-  index: number,
+export interface ContactSummary {
+  touching: number;
+  total: number;
+  force: number;
+  peak: number;
+}
+
+// What the contact conditions `counts` picks (by their contact's index in
+// the solve) carried: their slave nodes, how many of them touch, the normal
+// force over them and the highest pressure on any of them.
+export function contactSummaryWhere(
   result: ContactResult,
-): { touching: number; total: number; force: number; peak: number } {
+  counts: (contact: number) => boolean,
+): ContactSummary {
   let touching = 0;
   let total = 0;
   let force = 0;
   let peak = 0;
   result.contactIndex.forEach((contact, node) => {
-    if (contact !== index) return;
+    if (!counts(contact)) return;
     total++;
     touching += result.closed[node];
     force += result.pressure[node] * result.area[node];
     peak = Math.max(peak, result.pressure[node]);
   });
   return { touching, total, force, peak };
+}
+
+// What the contact at `index` in the solve's contacts carried.
+export function contactSummaryOf(
+  index: number,
+  result: ContactResult,
+): ContactSummary {
+  return contactSummaryWhere(result, (contact) => contact === index);
 }

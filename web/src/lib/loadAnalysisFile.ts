@@ -17,8 +17,8 @@ export const ANALYSIS_FILE_ACCEPT = ".vtu,.zip";
 
 /**
  * Open a saved analysis (.vtu) or a problem report (.zip) in place of the
- * current model. Throws when the file cannot be read; the model is then left
- * as it was.
+ * current model. Throws when the file cannot be read (a NotKofemFileError
+ * when it is no KoFEM file at all); the model is then left as it was.
  */
 export async function loadAnalysisFile(file: File): Promise<void> {
   const bytes = new Uint8Array(await file.arrayBuffer());

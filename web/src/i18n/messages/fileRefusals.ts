@@ -226,6 +226,22 @@ export const fileRefusalMessages = defineMessages({
     es: "Archivo de análisis no válido: «faceSizes» debe listar entradas de ids de caras y un tamaño",
     pt: 'Arquivo de análise inválido: "faceSizes" deve listar entradas de ids de faces e um tamanho',
   },
+  topOptRun: {
+    en: 'Invalid analysis file: "topOptRun" must hold the optimization\'s convergence, iterations and history',
+    de: "Ungültige Analysedatei: „topOptRun“ muss Konvergenz, Iterationen und Verlauf der Optimierung enthalten",
+    fr: "Fichier d'analyse invalide : « topOptRun » doit contenir la convergence, les itérations et l'historique de l'optimisation",
+    it: "File di analisi non valido: «topOptRun» deve contenere convergenza, iterazioni e cronologia dell'ottimizzazione",
+    es: "Archivo de análisis no válido: «topOptRun» debe contener la convergencia, las iteraciones y el historial de la optimización",
+    pt: 'Arquivo de análise inválido: "topOptRun" deve conter a convergência, as iterações e o histórico da otimização',
+  },
+  cadFaces: {
+    en: 'Invalid analysis file: "cadFaces" must list each CAD face with its kind, area and direction',
+    de: "Ungültige Analysedatei: „cadFaces“ muss jede CAD-Fläche mit Art, Fläche und Richtung auflisten",
+    fr: "Fichier d'analyse invalide : « cadFaces » doit lister chaque face CAO avec son type, son aire et sa direction",
+    it: "File di analisi non valido: «cadFaces» deve elencare ogni faccia CAD con tipo, area e direzione",
+    es: "Archivo de análisis no válido: «cadFaces» debe listar cada cara CAD con su tipo, área y dirección",
+    pt: 'Arquivo de análise inválido: "cadFaces" deve listar cada face CAD com seu tipo, área e direção',
+  },
   meshSizes: {
     en: 'Invalid analysis file: "meshSizes" must hold max, min, regions and faces sizes',
     de: "Ungültige Analysedatei: „meshSizes“ muss die Größen max, min, regions und faces enthalten",

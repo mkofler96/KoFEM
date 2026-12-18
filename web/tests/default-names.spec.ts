@@ -96,7 +96,7 @@ test.describe("German browser", () => {
       .locator(`input[type="file"][accept=".vtu,.zip"]`)
       .setInputFiles(file);
     await expect(page.getByTestId("start-panel").getByRole("alert")).toHaveText(
-      "Analyse konnte nicht geladen werden: Keine KoFEM-Analysedatei: der FieldData-Eintrag „KoFEM“ fehlt – nur von KoFEM gespeicherte .vtu-Dateien können geladen werden",
+      "Keine KoFEM-Datei (.vtu oder .zip)",
     );
   });
 });

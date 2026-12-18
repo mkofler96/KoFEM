@@ -14,6 +14,8 @@ export interface FigureImage {
   src: string;
   width: number;
   height: number;
+  // The markers labelled in it (KOF-632): "P1", "Max", …
+  labels?: string[];
 }
 
 export interface ReportFigures {

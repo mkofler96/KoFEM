@@ -79,6 +79,9 @@ function ProbeMarker({
       <ScreenSized pixels={MARKER_PIXELS}>
         <mesh
           name={`probe-marker-${item.testId}`}
+          // The report labels its figures' markers with this (ReportCapture).
+          // skipcq: JS-0455 -- typed React Three Fiber property
+          userData={{ reportLabel: item.name }}
           // skipcq: JS-0455 -- typed React Three Fiber property
           raycast={() => null}
         >
