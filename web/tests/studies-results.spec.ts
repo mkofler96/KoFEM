@@ -51,6 +51,13 @@ test("a static study runs and its result is plotted, field by field", async ({
       source: "static",
       field: "Displacement (magnitude)",
       section: null,
+      name: null,
+      view: {
+        legendRanges: {},
+        averaging: { method: "element", threshold: 1, acrossBodies: true },
+        deformScale: { mode: "auto" },
+        probes: [],
+      },
     },
   ]);
 

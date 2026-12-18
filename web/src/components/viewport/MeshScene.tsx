@@ -281,10 +281,11 @@ export function MeshScene() {
           deformScale={deformScale}
           onFacePick={probing ? onProbePick : undefined}
           clippingPlanes={clippingPlanes}
+          wireframe={repr === "wireframe"}
         />
       )}
       {section && <SectionLayer topology={topology} section={section} />}
-      {showField && <ProbeLayer deformScale={deformScale} />}
+      {showField && <ProbeLayer deformScale={deformScale} section={section} />}
       {reactionsView && <ReactionArrows modelSize={modelSize} />}
       <BoundaryConditionLayer topology={topology} showResult={showResult} />
       {!showResult && repr !== "geometry" && (

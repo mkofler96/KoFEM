@@ -29,6 +29,7 @@ import {
 import type { Material } from "./materialSlice";
 import type { Property } from "./geometrySlice";
 import { invalidateStaticResult } from "./invalidateResults";
+import { editEveryView, editView, redrawField } from "./plotView";
 import {
   SHELL_SURFACES,
   STRESS_FIELDS,
@@ -136,7 +137,8 @@ export interface ResultsSlice {
   // Colorbar limits for the displayed field, or null for the field's own
   // min/max. A single stress concentration otherwise takes the whole colour
   // map and flattens everything else to blue, hiding the second-highest
-  // stressed region (#390); clamping to a manual range brings it back.
+  // stressed region (#390); clamping to a manual range brings it back. The
+  // shown plot's, as are resultAveraging, probes and deformScale (plotView).
   legendRange: LegendRange | null;
   // The shell surface the stress components are read on. Von Mises is always
   // the worse of the two surfaces; a solid element ignores the choice.
@@ -226,18 +228,21 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
     set((s) => {
       s.result = result;
       s.resultType = "Displacement (magnitude)";
-      s.legendRange = null;
+      // Limits set on the last result's values do not fit the new ones.
+      editEveryView(s, (view) => {
+        view.legendRanges = {};
+      });
       // A static solve just finished — it, not any earlier density field, is
       // what Results should show.
       s.activeResult = "static";
       ensurePlot(s, "static");
     }),
-  // Switching the field changes both the quantity and its unit, so limits
-  // picked for the previous one no longer mean anything — back to auto.
+  // Switching the field changes both the quantity and its unit, so the
+  // limits drawn are the ones set for the new field, if any.
   setResultType: (t) =>
     set((s) => {
       s.resultType = t;
-      s.legendRange = null;
+      redrawField(s);
     }),
   // The element order and the large deformation change the static solve's
   // answer, so they clear its result; the optimization reads neither, so its
@@ -272,7 +277,9 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
       if (!SHELL_SURFACES.includes(surface))
         throw new Error(`unknown shell surface ${JSON.stringify(surface)}`);
       s.shellSurface = surface;
-      s.legendRange = null;
+      editView(s, (view) => {
+        delete view.legendRanges[s.resultType];
+      });
     }),
   // The field's values change with the averaging, so manual limits picked
   // for the old ones go back to auto, as for a new surface.
@@ -286,8 +293,10 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
         throw new Error(
           `an averaging threshold is a share from 0 to 1, got ${averaging.threshold}`,
         );
-      s.resultAveraging = { ...averaging };
-      s.legendRange = null;
+      editView(s, (view) => {
+        view.averaging = { ...averaging };
+        view.legendRanges = {};
+      });
     }),
   setLegendRange: (range) =>
     set((s) => {
@@ -302,7 +311,10 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
         throw new Error(
           `legend range needs finite limits with min < max, got min=${range?.min}, max=${range?.max}`,
         );
-      s.legendRange = range;
+      editView(s, (view) => {
+        if (range === null) delete view.legendRanges[s.resultType];
+        else view.legendRanges[s.resultType] = { ...range };
+      });
     }),
 
   setProbing: (on) =>
@@ -330,11 +342,13 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
       if (!point.every(Number.isFinite))
         throw new Error(`probe point must be finite, got ${point.join(", ")}`);
       const id = s.nextProbeId++;
-      s.probes.push(
-        "cadFaceId" in anchor
-          ? { id, point, cadFaceId: anchor.cadFaceId }
-          : { id, point, triangle: anchor.triangle },
-      );
+      editView(s, (view) => {
+        view.probes.push(
+          "cadFaceId" in anchor
+            ? { id, point, cadFaceId: anchor.cadFaceId }
+            : { id, point, triangle: anchor.triangle },
+        );
+      });
     }),
   addProbeAt: (point) =>
     set((s) => {
@@ -344,13 +358,17 @@ export const createResultsSlice: SliceCreator<ResultsSlice> = (set) => ({
         surfaceFaceIds: s.surfaceFaceIds,
       });
       const id = s.nextProbeId++;
-      s.probes.push({ id, ...anchor });
+      editView(s, (view) => {
+        view.probes.push({ id, ...anchor });
+      });
     }),
   removeProbe: (id) =>
     set((s) => {
-      const at = s.probes.findIndex((p) => p.id === id);
-      if (at < 0) throw new Error(`no probe P${id} to remove`);
-      s.probes.splice(at, 1);
+      if (!s.probes.some((p) => p.id === id))
+        throw new Error(`no probe P${id} to remove`);
+      editView(s, (view) => {
+        view.probes = view.probes.filter((p) => p.id !== id);
+      });
     }),
 
   setMode: (mode) =>

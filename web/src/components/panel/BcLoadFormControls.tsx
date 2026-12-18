@@ -183,7 +183,9 @@ export function LoadKindSelect({
     <div className={styles.formRow}>
       <span className={styles.formLabel}>
         {text.type}
-        {hint && <HintIcon symbol="ⓘ" hint={hint} testId="load-hint" />}
+        {hint && (
+          <HintIcon symbol="ⓘ" hint={hint} testId="load-hint" tone="hint" />
+        )}
       </span>
       <select
         className={styles.formSelect}

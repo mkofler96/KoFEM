@@ -31,6 +31,7 @@ export function DensityColorBar() {
   return (
     <div
       data-testid="density-colorbar"
+      data-view-cover
       style={{
         position: "absolute",
         left: 12,

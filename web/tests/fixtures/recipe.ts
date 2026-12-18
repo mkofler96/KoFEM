@@ -44,6 +44,7 @@ import {
   TESSELLATION_OPTIONS,
 } from "../../src/lib/engineOptions";
 import { solidMaxSizes } from "../../src/lib/regions";
+import { probePointAxes } from "../../src/lib/resultProbe";
 
 // ── The recipe contract, typed (mirrors the JSDoc in lib/recipe.mjs) ──────────
 
@@ -1634,12 +1635,23 @@ export async function readStressAtPoint(
   if (probe.surface !== undefined)
     await page.getByTestId("shell-surface").selectOption(probe.surface);
   const before = await page.locator('[data-testid^="probe-row-"]').count();
-  for (const [axis, value] of [
-    ["x", probe.at[0]],
-    ["y", probe.at[1]],
-    ["z", probe.at[2]],
-  ] as const)
-    await page.getByTestId(`probe-at-${axis}`).fill(String(value));
+  // A 2D model asks only for the coordinates in its plane (KOF-631).
+  const plane = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __kofemStore: {
+            getState(): {
+              planeMesh: { frame: { normal: [number, number, number] } } | null;
+            };
+          };
+        }
+      ).__kofemStore.getState().planeMesh?.frame ?? null,
+  );
+  for (const axis of probePointAxes(plane))
+    await page
+      .getByTestId(`probe-at-${axis}`)
+      .fill(String(probe.at[["x", "y", "z"].indexOf(axis)]));
   await page.getByTestId("probe-at-add").click();
   await expect(page.locator('[data-testid^="probe-row-"]')).toHaveCount(
     before + 1,

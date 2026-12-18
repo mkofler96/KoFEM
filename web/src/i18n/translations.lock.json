@@ -8663,6 +8663,14 @@
     "es": "f257eeae91fc",
     "pt": "fd73a2ebb0de"
   },
+  "results.ts:resultsMessages.beyondThePart": {
+    "en": "619ccda38413",
+    "de": "2a3d406b47e3",
+    "fr": "01ace089ccb9",
+    "it": "9ea44e704a59",
+    "es": "d2be4d11b862",
+    "pt": "da833a8fbfa8"
+  },
   "results.ts:resultsMessages.cannotReadOnMesh": {
     "en": "2b9893a52f82",
     "de": "f1c983aad9e3",
@@ -8783,6 +8791,14 @@
     "es": "eb66c7c3bbc5",
     "pt": "cff5d71cd531"
   },
+  "results.ts:resultsMessages.enterCoordinates": {
+    "en": "3c99f231c1a8",
+    "de": "46035c625e17",
+    "fr": "980f7e6d29c8",
+    "it": "39e8067f799d",
+    "es": "4aeb04793d72",
+    "pt": "f656e818d0fc"
+  },
   "results.ts:resultsMessages.enterFactor": {
     "en": "f1baab025ef0",
     "de": "7b1482666d31",
@@ -8798,14 +8814,6 @@
     "it": "852fdd53c57e",
     "es": "5ac6ab520eca",
     "pt": "9a89722149f4"
-  },
-  "results.ts:resultsMessages.enterXyz": {
-    "en": "34eb01aa7ec5",
-    "de": "14dacf982b11",
-    "fr": "7d553f09ad68",
-    "it": "4686ecaf1462",
-    "es": "585edaf6e572",
-    "pt": "7d61c2177056"
   },
   "results.ts:resultsMessages.field": {
     "en": "ceb3bb24c1fc",
@@ -9238,6 +9246,14 @@
     "it": "ef9b871ec656",
     "es": "d661becc5ff8",
     "pt": "4cff94989656"
+  },
+  "results.ts:resultsMessages.plotName": {
+    "en": "304eedc56d4e",
+    "de": "304eedc56d4e",
+    "fr": "163122bfd224",
+    "it": "26c0fd50a696",
+    "es": "c2dcd907b1a2",
+    "pt": "26c0fd50a696"
   },
   "results.ts:resultsMessages.probeAt": {
     "en": "1789417fb06d",

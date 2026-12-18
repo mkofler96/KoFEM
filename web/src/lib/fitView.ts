@@ -7,6 +7,7 @@
 // scale 0, it is the undeformed mesh and the CAD tessellation.
 
 import type { PlaneFrame } from "./planeBasis";
+import { forEachDrawnPoint } from "./viewFit";
 
 type Vec3 = [number, number, number];
 
@@ -49,11 +50,7 @@ export interface Box {
   max: Vec3;
 }
 
-export function fitViewBox({
-  nodes,
-  stepSurface,
-  deformed,
-}: FitViewInput): Box | null {
+export function fitViewBox(input: FitViewInput): Box | null {
   const min: Vec3 = [Infinity, Infinity, Infinity];
   const max: Vec3 = [-Infinity, -Infinity, -Infinity];
   let empty = true;
@@ -67,24 +64,7 @@ export function fitViewBox({
     if (z > max[2]) max[2] = z;
   };
 
-  if (deformed !== null && deformed.scale !== 0) {
-    const { displacements: u, scale, showUndeformed } = deformed;
-    if (u.length !== 3 * nodes.length)
-      throw new Error(
-        `Fit view: the result has ${u.length / 3} displacements for ${nodes.length} nodes`,
-      );
-    nodes.forEach((n, i) => {
-      add(
-        n.x + u[3 * i] * scale,
-        n.y + u[3 * i + 1] * scale,
-        n.z + u[3 * i + 2] * scale,
-      );
-      if (showUndeformed) add(n.x, n.y, n.z);
-    });
-  } else {
-    for (const n of nodes) add(n.x, n.y, n.z);
-    if (stepSurface) for (const [x, y, z] of stepSurface.points) add(x, y, z);
-  }
+  forEachDrawnPoint(input, add);
 
   return empty ? null : { min, max };
 }
