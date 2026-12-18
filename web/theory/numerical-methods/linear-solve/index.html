@@ -1063,16 +1063,16 @@
       <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#L131">Preconditioned CG</a>
         runs in resumable steps and tests the
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#L27">residual-norm stopping rule</a>.
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L355">amg.ts</a> sets the tolerance
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L361">amg.ts</a> sets the tolerance
         and the default budget.</li>
       <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/cgRun.ts#L45">iterateToConvergence</a>
         logs progress every ten iterations and owns the budgets; the
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#L219">progress policy</a>
         decides whether to offer more.
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/workers/solver.worker.ts#L173">The worker</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/workers/solver.worker.ts#L174">The worker</a>
         and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/CgContinuationDialog.tsx#L53">continuation dialog</a>
         connect it to the app. The worker
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/workers/solver.worker.ts#L1366">returns errors to the caller</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/workers/solver.worker.ts#L1387">returns errors to the caller</a>
         rather than returning a partial field.</li>
     </ul>
     <p>The worked example above was checked independently of the

@@ -904,7 +904,7 @@
         <math><mi mathvariant="bold" class="math-bold">K</mi><mi mathvariant="bold" class="math-bold">u</mi><mo>−</mo><mi mathvariant="bold" class="math-bold">f</mi></math> at the supported DOFs. The
         Results panel lists each support’s resultant force and moment beside the
         applied loads, so their balance can be checked
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/reactions.rs#L309">reactions.rs</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/reactions.rs#L323">reactions.rs</a>).</li>
     </ul>
 
     <h2 id="prescribed-example">Worked example: a prescribed displacement</h2>
@@ -1134,7 +1134,7 @@
 
     <h2 id="implementation">KoFEM implementation and evidence</h2>
     <p>KoFEM’s solid solve runs in its Rust finite-element module, driven by
-      <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L373">solveSolidInRust</a>.</p>
+      <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L379">solveSolidInRust</a>.</p>
     <ul>
       <li><strong>Groups to payload.</strong> Each node of a support group gets
         the group’s value per checked component
@@ -1144,10 +1144,10 @@
         prescribed rotation is refused
         (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solveMeshPacking.ts#L143">solveMeshPacking.ts</a>).
         Solve requires a support and a load or a non-zero prescribed value
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/hooks/useSolver.ts#L138">useSolver.ts</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/hooks/useSolver.ts#L148">useSolver.ts</a>).</li>
       <li><strong>Constraint collection.</strong> Fixed, per-component and
         prescribed DOFs are collected
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L931">amg.ts</a>), extended to the order-2 edge
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L962">amg.ts</a>), extended to the order-2 edge
         and face nodes of every boundary face whose corners are all held
         (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/static_solve.rs#L258">boundary-node extension</a>) and
         checked for conflicts
@@ -1160,15 +1160,15 @@
         the solver matches faces to boundary faces, warns or stops on
         unmatched faces, divides a force by the matched area and integrates
         the traction
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L1209">addSurfaceLoads</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L394">surface.rs</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L1240">addSurfaceLoads</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L469">surface.rs</a>).</li>
       <li><strong>Point loads and moments.</strong> Point picks share the group total
         (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/boundaryRebuild.ts#L284">rebuildLoads</a>);
         a moment on faces acts as the linear traction of a rigid rotation about
         their area centroid, integrated over each face
         (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/moment_load.rs#L67">moment_load.rs</a>); nodal forces are added to
         <math><mi mathvariant="bold" class="math-bold">f</mi></math> before the solve
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L957">amg.ts</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L988">amg.ts</a>).</li>
     </ul>
     <p>Two public examples exercise these paths in the browser: the
       <a href="/examples/axial-bar/">axial bar</a> checks a fixed face and a

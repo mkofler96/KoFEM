@@ -973,7 +973,7 @@
     <h2 id="in-kofem">KoFEM implementation</h2>
     <p>The solve finds the loose bodies from the supports and ties before its
       first correction
-      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/loose_body.rs#L911">loose bodies</a>).
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/loose_body.rs#L935">loose bodies</a>).
       The spring is a fraction of a body's mean diagonal
       (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/loose_body.rs#L144">stabilisation</a>);
       under small deformation the springs leave the balance once the set has
@@ -981,19 +981,19 @@
       (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/contact.rs#L83">release</a>), under
       large deformation they are anchored again while they hold more than
       their share
-      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/finite_contact.rs#L458">anchoring</a>).
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/finite_contact.rs#L520">anchoring</a>).
       The held-or-not check takes the unheld part of each body's resultant
-      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/loose_body.rs#L1074">unheld resultant</a>)
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/loose_body.rs#L1098">unheld resultant</a>)
       and refuses a body whose part does not halve
-      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/loose_body.rs#L1041">check</a>). The
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/loose_body.rs#L1065">check</a>). The
       operator's shifts are the deficit
       (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/loose_body.rs#L232">deficit</a>), the
       regularisation
       (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/loose_body.rs#L187">regularisation</a>)
       and the trust bound
-      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/finite_contact.rs#L1648">damping</a>),
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/finite_contact.rs#L1683">damping</a>),
       and the stability check runs restricted conjugate gradients
-      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/finite_contact.rs#L1451">stability check</a>).
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/finite_contact.rs#L1486">stability check</a>).
       Both contact solves, under small and large deformation, use it; contact
       acts between solids of linear tetrahedra.</p>
 

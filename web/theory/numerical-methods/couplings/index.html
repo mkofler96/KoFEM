@@ -1026,10 +1026,10 @@
       <em>Distributing (RBE3)</em> or <em>Kinematic (RBE2)</em>. The point
       starts at the centre of the selection; for a cylindrical selection the
       ends of its axis are offered too, and any position can be typed in
-      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/coupling.ts#L330">reference point options</a>).
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/coupling.ts#L399">reference point options</a>).
       The solve weights each coupled node of a distributing coupling by its
       share of the picked faces' area
-      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L320">area shares</a>),
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L395">area shares</a>),
       on a quadratic mesh on the faces' edge nodes
       (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#L2035">surface couplings</a>).</p>
     <p>The Rust solver writes each coupling as dependent degrees of freedom:

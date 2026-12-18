@@ -871,12 +871,12 @@
         tetrahedra, as a user builds it in the app.)</li>
       <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/examples/validation/lib/app-model.mjs#L96">The app-model adapter</a>
         selects the loaded boundary quads and sends a face-force group.
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L394">Boundary assembly</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L469">Boundary assembly</a>
         divides force by selected area and integrates
         <math><msub><mi>f</mi><mrow><mi>a</mi><mi>i</mi></mrow></msub><mo>=</mo></math>​<span class="math-nowrap"><math><msub><mo largeop="true">∫</mo><mrow><msub><mi>Γ</mi><mi>N</mi></msub></mrow></msub><msub><mi>N</mi><mi>a</mi></msub><msub><mi>t</mi><mi>i</mi></msub><mspace width="0.17em"/><mi>d</mi><mi>S</mi></math>.</span>
         Thus the traction is 100 MPa and nodal contributions sum to 1000000 N.
         See <a href="/theory/numerical-methods/loads-and-constraints/">loads and constraints</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L373">The solid solve</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L379">The solid solve</a>
         builds the Rust model, assembles isotropic elasticity and eliminates
         the fixed end. The
         <a href="/theory/operators/integration-by-parts/#weak-form">weak form</a>

@@ -1066,7 +1066,7 @@
       only 2.6%. KoFEM warns before the solve when a solid body has a wall
       with fewer than about four order-1 elements across it, and suggests
       order 2 or a shell
-      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/thinWall.ts#L31">thinWall.ts</a>).</p>
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/thinWall.ts#L32">thinWall.ts</a>).</p>
     <p>For a thin-walled or bending-dominated solid:</p>
     <ul>
       <li>compare order 1 with order 2 on the same mesh before trusting the
@@ -1104,7 +1104,7 @@
       <li>The app offers <em>Linear (1st order)</em> and
         <em>Quadratic (2nd order)</em>; the worker sends that order to the
         solid solve
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/workers/solver.worker.ts#L937">solver.worker.ts</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/workers/solver.worker.ts#L938">solver.worker.ts</a>).</li>
       <li>The Rust module adds the order-2 edge, face and centre nodes from the
         vertices; element geometry comes from vertex positions only
         (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/mesh.rs#L356">mesh.rs</a>).</li>
@@ -1114,7 +1114,7 @@
         <a href="https://github.com/mfem/mfem/blob/v4.7/fem/bilininteg.cpp#L3054">MFEM default rule</a>).</li>
       <li>Surface loads on triangular and quadrilateral faces are integrated
         as described above
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L394">surface.rs</a>;
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L469">surface.rs</a>;
         <a href="https://github.com/mfem/mfem/blob/v4.7/fem/lininteg.cpp#L387">MFEM face rule</a> for quadrilaterals).</li>
       <li>The mixed solid–shell solve reuses this solid stiffness at order 1
         (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#L422">coupled_static.rs</a>).</li>

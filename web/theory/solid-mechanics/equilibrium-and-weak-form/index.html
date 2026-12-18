@@ -1006,12 +1006,12 @@
       <li><strong>Linear form.</strong> Face forces become uniform tractions <span class="math-nowrap"><math><mi mathvariant="bold" class="math-bold">F</mi><mo lspace="0" rspace="0">/</mo><mi>A</mi></math>,</span>
         tractions are applied directly, and pressures as <span class="math-nowrap"><math><mo form="prefix" lspace="0" rspace="0">−</mo><msub><mi>p</mi><mrow><mi mathvariant="normal">load</mi></mrow></msub><mi mathvariant="bold" class="math-bold">n</mi></math>;</span>
         they are integrated against the test functions on the selected faces
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L394">surface.rs</a>). Nodal forces are added to
-        the load vector (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L957">amg.ts</a>).
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L469">surface.rs</a>). Nodal forces are added to
+        the load vector (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L988">amg.ts</a>).
         There is <strong>no body-force term</strong>: <math><mi mathvariant="bold" class="math-bold">b</mi><mo>=</mo></math>​<span class="math-nowrap"><math><mi mathvariant="bold" class="math-bold">0</mi></math>,</span> so self-weight is not modelled.</li>
       <li><strong>Essential conditions.</strong> Fixed and prescribed translation
         components are collected
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L931">amg.ts</a>), and the constrained
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L962">amg.ts</a>), and the constrained
         equations are replaced by the prescribed values
         (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/constraints.rs#L149">constraints.rs</a>). This is how <math><mi mathvariant="bold" class="math-bold">u</mi><mo>∈</mo><mi>U</mi></math>
         and <math><mi mathvariant="bold" class="math-bold">w</mi><mo>∈</mo><msub><mi>W</mi><mn>0</mn></msub></math> are enforced.</li>
