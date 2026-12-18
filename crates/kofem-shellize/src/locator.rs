@@ -89,13 +89,12 @@ impl ShellNodeLocator {
     ///
     /// The rings around `point` are walked outward until the best node is no
     /// farther than the rings reach: every node not yet seen lies in a cell
-    /// at least one ring further out, so at least that far away. Stopping at
-    /// the first ring that holds any node would miss a nearer node just
-    /// across a cell boundary (KOF-636). The same rule pairs tie nodes in
-    /// `web/src/lib/tie.ts`.
+    /// at least one ring further out, so at least that far away (KOF-636).
+    /// The same rule pairs tie nodes in `web/src/lib/tie.ts`.
     ///
     /// # Errors
-    /// A coordinate of `point` that is not finite.
+    /// A coordinate of `point` that is not finite, or a locator without
+    /// nodes (the constructors refuse one).
     pub fn nearest(&self, point: Vec3) -> Result<usize, ShellizeError> {
         if let Some(&value) = point.iter().find(|value| !value.is_finite()) {
             return Err(ShellizeError::NonFinite {
@@ -103,8 +102,10 @@ impl ShellNodeLocator {
                 value,
             });
         }
+        let Some(outermost) = self.grid.outermost_ring(point) else {
+            return Err(ShellizeError::EmptyMidSurface { what: "node" });
+        };
         let mut best = (0, f64::INFINITY);
-        let outermost = self.grid.outermost_ring(point).unwrap_or(0);
         for ring in 0..=outermost {
             for node in self.grid.candidates(point, ring, ring) {
                 let distance = dist2(point, self.points[node]);

@@ -39,12 +39,10 @@ function centroid(
   return [cx / k, cy / k, cz / k];
 }
 
-// Map `nodes` and the centroids of `elements` onto the shell mid-surface
-// (`vertices` x, y, z per node, `triangles` three node indices per facet) in
-// one call into the Rust locator (crates/kofem-shellize/src/locator.rs),
-// which finds the truly nearest node (KOF-636). Asking the map for a node or
-// element that was not mapped throws. The Rust module must be loaded first
-// (loadFemModule).
+// Map `nodes` and the centroids of `elements` onto the nearest shell
+// mid-surface node, in one call into the Rust locator
+// (crates/kofem-shellize/src/locator.rs). The Rust module must be loaded
+// first (loadFemModule).
 export function mapToShellNodes(
   shell: { vertices: ArrayLike<number>; triangles: ArrayLike<number> },
   nodes: Node[],

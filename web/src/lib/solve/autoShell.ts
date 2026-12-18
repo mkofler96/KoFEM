@@ -885,7 +885,6 @@ export function preparePureShellSolve(
     elements,
     new Map(nodes.map((nd) => [nd.id, nd])),
   );
-  const shellOf = (nodeId: number): number => shellNodes.ofNode(nodeId);
 
   // Reuse the coupled BC/load mapping (work-equivalent loads, 6·node+dof), then
   // fold it into the shell solver's fixed_vertices/fixed_dofs/point_loads form.
@@ -894,7 +893,12 @@ export function preparePureShellSolve(
   // because only the coupled assembler applies one.
   const noReferencePoints: (poolIndex: number) => boolean = () => false;
   const dirichlet = coupledToShellDirichlet(
-    coupledFixedDofs(constraints, shellOf, () => true, noReferencePoints),
+    coupledFixedDofs(
+      constraints,
+      shellNodes.ofNode,
+      () => true,
+      noReferencePoints,
+    ),
   );
   // Faces wound outward from their tets, so a pressure pushes into the body.
   // Every node is a shell node, so every node takes a nodal moment.
@@ -909,7 +913,7 @@ export function preparePureShellSolve(
   const nodalLoads = coupledLoads(
     loads,
     pressures.remaining,
-    shellOf,
+    shellNodes.ofNode,
     () => true,
     nodes,
     vid,
@@ -938,7 +942,11 @@ export function preparePureShellSolve(
     bcsJson: JSON.stringify({ ...dirichlet, point_loads }),
     shellBody: shells.shellBody,
     dirichlet,
-    supports: supportOwners(constraints, shells.shellVerts.length / 3, shellOf),
+    supports: supportOwners(
+      constraints,
+      shells.shellVerts.length / 3,
+      shellNodes.ofNode,
+    ),
     mapResult: (result) => {
       // Displacements: every store node takes its nearest mid-surface node's
       // three translations (the mid-surface is offset ~t/2 from the original
