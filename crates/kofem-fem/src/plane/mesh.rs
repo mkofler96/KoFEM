@@ -505,10 +505,17 @@ fn connect(
             if order == ElementOrder::Quadratic {
                 let midpoint = *edge.midpoint.get_or_insert_with(|| {
                     let (start, end) = (nodes[first as usize], nodes[second as usize]);
-                    nodes.push(on_curves.get(&edge_key(first, second)).copied().unwrap_or([
-                        f64::midpoint(start[0], end[0]),
-                        f64::midpoint(start[1], end[1]),
-                    ]));
+                    nodes.push(
+                        on_curves
+                            .get(&edge_key(first, second))
+                            .copied()
+                            .unwrap_or_else(|| {
+                                [
+                                    f64::midpoint(start[0], end[0]),
+                                    f64::midpoint(start[1], end[1]),
+                                ]
+                            }),
+                    );
                     index_as_u32(nodes.len() - 1)
                 });
                 elements.push(midpoint);
