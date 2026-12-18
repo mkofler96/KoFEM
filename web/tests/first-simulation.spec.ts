@@ -164,7 +164,7 @@ test("a newcomer takes the CAD sample from mesh to result with the guide @pipeli
   //    highlighted bolt holes and applies it.
   await page.getByTestId("sample-guide-action").click();
   for (const hole of [34, 35, 36]) await clickCadFace(page, hole);
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   await expect(guideAt(page, "load")).toBeVisible();
 
   // 3. A load on the highlighted bore, Fy as the guide says.

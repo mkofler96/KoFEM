@@ -211,7 +211,7 @@ export function StartScreen() {
         <ul className={styles.tiles}>
           {tile(
             "tutorial",
-            text.interactiveTutorial,
+            text.tutorial,
             thumbnail(tileUrlOf(TUTORIAL_FIGURE)),
             () => void openSample(),
           )}

@@ -945,13 +945,13 @@ export const geometryMessages = defineMessages({
     es: "Tutoriales",
     pt: "Tutoriais",
   },
-  interactiveTutorial: {
-    en: "Interactive Tutorial",
-    de: "Interaktives Tutorial",
-    fr: "Tutoriel interactif",
-    it: "Tutorial interattivo",
-    es: "Tutorial interactivo",
-    pt: "Tutorial interativo",
+  tutorial: {
+    en: "Tutorial",
+    de: "Tutorial",
+    fr: "Tutoriel",
+    it: "Tutorial",
+    es: "Tutorial",
+    pt: "Tutorial",
   },
   showcases: {
     en: "Showcases",

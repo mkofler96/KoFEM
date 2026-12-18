@@ -8,8 +8,6 @@ export const evidence = JSON.parse(
     "utf8",
   ),
 );
-export const source = (path, line, label) =>
-  `<a href="https://github.com/mkofler96/KoFEM/blob/${evidence.sourceRevision}/${path}#L${line}">${label}</a>`;
 export const number = (value, digits = 6) =>
   Number(value.toPrecision(digits)).toString();
 export const percentError = (measured, reference) =>

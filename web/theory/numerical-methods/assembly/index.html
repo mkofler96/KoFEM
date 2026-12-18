@@ -953,31 +953,31 @@
     <p>KoFEM’s solid solve runs in its Rust finite-element module; the
       element integrals follow MFEM 4.7, from which they are ported. The app
       drives the solve from
-      <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/amg.ts#L197">solveSolidInRust</a>.</p>
+      <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L379">solveSolidInRust</a>.</p>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Map from textbook steps to the KoFEM implementation; scroll horizontally if needed">
       <table class="responsibility-table">
         <caption>Textbook step to production code</caption>
         <thead><tr><th scope="col">Step</th><th scope="col">Where</th><th scope="col">What happens</th></tr></thead>
         <tbody>
           <tr><th scope="row">Mesh and connectivity</th><td>App, Rust</td><td>The app packs vertices and tetrahedra/hexahedra with a material index per element
-            (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/amg.ts#L301">amg.ts</a>); the Rust mesh checks every element and adds the order-2 nodes
-            (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/mesh.rs#L278">mesh.rs</a>).</td></tr>
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L901">amg.ts</a>); the Rust mesh checks every element and adds the order-2 nodes
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/mesh.rs#L356">mesh.rs</a>).</td></tr>
           <tr><th scope="row">DOF numbering</th><td>Rust</td><td>Three DOFs per node, interleaved, <math><mn>3</mn><mi>a</mi><mo>+</mo><mi>i</mi></math>
-            (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/mesh.rs#L99">mesh.rs</a>).</td></tr>
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/mesh.rs#L146">mesh.rs</a>).</td></tr>
           <tr><th scope="row">Material per element</th><td>Rust</td><td><math><mi>λ</mi></math> and <math><mi>μ</mi></math> from each body’s <math><mi>E</mi></math> and <math><mi>ν</mi></math>
-            (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/material.rs#L45">material.rs</a>).</td></tr>
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/material.rs#L72">material.rs</a>).</td></tr>
           <tr><th scope="row">Element stiffness and quadrature</th><td>Rust</td><td>The isotropic integrand with the rules of the elements page
-            (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/element.rs#L133">element.rs</a>).</td></tr>
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/element.rs#L161">element.rs</a>).</td></tr>
           <tr><th scope="row">Scatter-add into <math><mi mathvariant="bold" class="math-bold">K</mi></math></th><td>Rust</td><td>A sparse pattern from the node neighbours, then each element matrix added into it
-            (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/assembly.rs#L40">assembly.rs</a>).</td></tr>
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/assembly.rs#L50">assembly.rs</a>).</td></tr>
           <tr><th scope="row">Surface loads</th><td>App, Rust</td><td>The app sends each force, traction or pressure group’s faces; Rust matches them to boundary faces and integrates <math><msub><mi>N</mi><mi>a</mi></msub><mi mathvariant="bold" class="math-bold">t</mi></math>
-            (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/surface.rs#L229">surface.rs</a>).</td></tr>
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L469">surface.rs</a>).</td></tr>
           <tr><th scope="row">Point loads</th><td>App</td><td>Added directly to the load vector at a vertex’s three DOFs
-            (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/amg.ts#L380">amg.ts</a>).</td></tr>
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L988">amg.ts</a>).</td></tr>
           <tr><th scope="row">Supports</th><td>App, Rust</td><td>The app lists constrained DOFs; Rust extends them to the order-2 nodes of the supported faces and eliminates them
-            (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/static_solve.rs#L102">static_solve.rs</a>).</td></tr>
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/static_solve.rs#L136">static_solve.rs</a>).</td></tr>
           <tr><th scope="row">Mixed solid–shell</th><td>Rust</td><td>The same order-1 solid matrix, combined with the shell facets through the coupling equations
-            (<a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/coupled_static.rs#L406">coupled_static.rs</a>).</td></tr>
+            (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#L663">coupled_static.rs</a>).</td></tr>
         </tbody>
       </table>
     </div>

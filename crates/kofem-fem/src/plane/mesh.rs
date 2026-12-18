@@ -137,6 +137,17 @@ pub(crate) struct Edge {
 /// Every edge of a triangulation by its sorted vertex pair.
 pub(crate) type EdgeMap = HashMap<(u32, u32), Edge>;
 
+/// Which nodes each triangle has ([`connect`]): the vertices, and on a
+/// quadratic mesh one midpoint node per edge, numbered after them.
+pub(crate) struct Connection {
+    /// The nodes of every triangle, as [`PlaneMesh`] stores them.
+    pub(crate) elements: Vec<u32>,
+    pub(crate) edges: EdgeMap,
+    /// The two vertices of each midpoint node, node `vertex_count + k` being
+    /// the midpoint of `midpoints[k]`.
+    pub(crate) midpoints: Vec<[u32; 2]>,
+}
+
 /// A validated 2D triangulation in its plane's (u, v) frame. See the
 /// module documentation for the node numbering.
 #[derive(Debug, Clone)]
@@ -209,7 +220,18 @@ impl PlaneMesh {
         check_shapes(&nodes, corners)?;
         let vertex_count = nodes.len();
         check_fans(corners, vertex_count)?;
-        let (elements, edges) = connect(corners, &mut nodes, order)?;
+        let Connection {
+            elements,
+            edges,
+            midpoints,
+        } = connect(corners, vertex_count, order)?;
+        for [first, second] in midpoints {
+            let (start, end) = (nodes[first as usize], nodes[second as usize]);
+            nodes.push([
+                f64::midpoint(start[0], end[0]),
+                f64::midpoint(start[1], end[1]),
+            ]);
+        }
         let mut used = vec![false; vertex_count];
         for &vertex in triangles {
             used[vertex as usize] = true;
@@ -461,15 +483,16 @@ fn check_fans(corners: &[[u32; 3]], vertex_count: usize) -> Result<(), FemError>
     Ok(())
 }
 
-/// The element node lists and the edge map; for a quadratic mesh, appends
-/// each edge's midpoint to `nodes` the first time the edge appears.
-fn connect(
+/// Which nodes each triangle has, from its corners alone: for a quadratic
+/// mesh, an edge's midpoint node is numbered the first time the edge appears.
+pub(crate) fn connect(
     corners: &[[u32; 3]],
-    nodes: &mut Vec<[f64; 2]>,
+    vertex_count: usize,
     order: ElementOrder,
-) -> Result<(Vec<u32>, EdgeMap), FemError> {
+) -> Result<Connection, FemError> {
     let mut edges = EdgeMap::new();
     let mut elements = Vec::new();
+    let mut midpoints = Vec::new();
     for corner in corners {
         elements.extend_from_slice(corner);
         for (local, [from, to]) in TRIANGLE_EDGES.iter().enumerate() {
@@ -482,12 +505,8 @@ fn connect(
             edge.triangles += 1;
             if order == ElementOrder::Quadratic {
                 let midpoint = *edge.midpoint.get_or_insert_with(|| {
-                    let (start, end) = (nodes[first as usize], nodes[second as usize]);
-                    nodes.push([
-                        f64::midpoint(start[0], end[0]),
-                        f64::midpoint(start[1], end[1]),
-                    ]);
-                    index_as_u32(nodes.len() - 1)
+                    midpoints.push([first, second]);
+                    index_as_u32(vertex_count + midpoints.len() - 1)
                 });
                 elements.push(midpoint);
             }
@@ -501,7 +520,11 @@ fn connect(
             ),
         });
     }
-    Ok((elements, edges))
+    Ok(Connection {
+        elements,
+        edges,
+        midpoints,
+    })
 }
 
 /// (u, v) of every vertex, refusing one that lies off the plane.

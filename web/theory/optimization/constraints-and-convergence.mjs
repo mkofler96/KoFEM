@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, tex } from "../operators/math.mjs";
-import { evidence, number, source, table } from "./evidence.mjs";
+import { evidence, number, table } from "./evidence.mjs";
 import { figure } from "../figures/index.mjs";
 
 const { mbb, meshIndependence: mi } = evidence;
@@ -254,15 +255,15 @@ export default {
       <li>Sigmund (2001), <cite>A 99 line topology optimization code written in Matlab</cite>, Structural and Multidisciplinary Optimization 21, 120–127; and Andreassen et al. (2011), <cite>Efficient topology optimization in MATLAB using 88 lines of code</cite>, Structural and Multidisciplinary Optimization 43, 1–16.</li>
       <li>Svanberg (1987), <cite>The method of moving asymptotes — a new method for structural optimization</cite>, International Journal for Numerical Methods in Engineering 24, 359–373.</li>
       <li>Le, Norato, Bruns, Ha and Tortorelli (2010), <cite>Stress-based topology optimization for continua</cite>, Structural and Multidisciplinary Optimization 41, 605–620; and Bruggi (2008), <cite>On an alternative approach to stress constraints relaxation in topology optimization</cite>, Structural and Multidisciplinary Optimization 36, 125–141.</li>
-      <li>${source("crates/kofem-fem/src/topology/optimize.rs", 553, "iteration loop")},
-        ${source("crates/kofem-fem/src/topology/optimize.rs", 732, "stopping rule")},
-        ${source("crates/kofem-fem/src/topology/filter.rs", 195, "sensitivity filter")},
-        ${source("crates/kofem-fem/src/topology/filter.rs", 57, "default radius")},
-        ${source("crates/kofem-fem/src/topology/mma.rs", 376, "MMA optimizer")},
-        ${source("crates/kofem-fem/src/topology/stress.rs", 271, "relaxed, aggregated stress and adjoint")},
-        ${source("web/src/lib/solve/topOptRust.ts", 75, "stress density floor")} and
-        ${source("web/src/lib/solve/topOptRust.ts", 489, "the worker’s step loop")}.</li>
-      <li>${source("web/src/store/topOptSlice.ts", 72, "app defaults")} and
-        ${source("examples/validation/topopt/README.md", 1, "benchmark descriptions and bands")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/topology/optimize.rs", "pub fn step(&mut", "iteration loop")},
+        ${sourceLink("crates/kofem-fem/src/topology/optimize.rs", "let converged =", "stopping rule")},
+        ${sourceLink("crates/kofem-fem/src/topology/filter.rs", "pub fn filter_sensitivity(&self,", "sensitivity filter")},
+        ${sourceLink("crates/kofem-fem/src/topology/filter.rs", "pub fn default_filter_radius(volumes:", "default radius")},
+        ${sourceLink("crates/kofem-fem/src/topology/mma.rs", "pub struct Mma", "MMA optimizer")},
+        ${sourceLink("crates/kofem-fem/src/topology/stress.rs", "pub fn evaluate_stress(", "relaxed, aggregated stress and adjoint")},
+        ${sourceLink("web/src/lib/solve/topOptRust.ts", "const STRESS_RHO_MIN", "stress density floor")} and
+        ${sourceLink("web/src/lib/solve/topOptRust.ts", "function runToCompletion(", "the worker’s step loop")}.</li>
+      <li>${sourceLink("web/src/store/topOptSlice.ts", "export const DEFAULT_TOPOPT_SETTINGS:", "app defaults")} and
+        ${sourceLink("examples/validation/topopt/README.md", "# KoFEM topology-optimization", "benchmark descriptions and bands")}.</li>
     </ol>`,
 };

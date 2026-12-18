@@ -5,7 +5,7 @@
 //! (`kofem_fem::mesh_statistics`): mean element edge length, volume and mass,
 //! and the whole mesh's mean edge length the refinement study measures.
 
-use kofem_fem::{BodyMesh, BodyStatistics, EdgeMesh};
+use kofem_fem::{BodyMesh, BodyStatistics, EdgeMesh, ElementOrder};
 use wasm_bindgen::prelude::*;
 
 use crate::to_js;
@@ -137,4 +137,32 @@ pub fn mesh_mean_edge_length(
         shell_triangles,
     };
     kofem_fem::mesh_mean_edge_length(&mesh).map_err(|error| to_js(&error))
+}
+
+/// The nodes a solve has unknowns at: `points` x, y, z per corner, `tets`
+/// four corners each, `hexes` eight, `triangles` three per 2D triangle, at
+/// `order` 1 (linear) or 2 (quadratic). The count the Mesh step shows, so it
+/// agrees with the solve and the example pages.
+///
+/// # Errors
+/// An order other than 1 or 2, or the checks of
+/// [`kofem_fem::mesh_node_count`].
+#[wasm_bindgen(js_name = meshNodeCount)]
+pub fn mesh_node_count(
+    points: &[f64],
+    tets: &[u32],
+    hexes: &[u32],
+    triangles: &[u32],
+    order: u32,
+) -> Result<usize, JsError> {
+    let order = match order {
+        1 => ElementOrder::Linear,
+        2 => ElementOrder::Quadratic,
+        other => {
+            return Err(JsError::new(&format!(
+                "node count: element order {other} is not supported; expected 1 (linear) or 2 (quadratic)"
+            )))
+        }
+    };
+    kofem_fem::mesh_node_count(points, tets, hexes, triangles, order).map_err(|error| to_js(&error))
 }

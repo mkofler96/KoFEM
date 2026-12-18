@@ -68,7 +68,7 @@ async function plateIn2D(page: Page): Promise<void> {
   await addBoundary(page, "bc");
   await page.getByTestId("pick-geometry-edge").click();
   await clickModelAt(page, [0, -(HALF - 1), THICKNESS]);
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
 
   await addBoundary(page, "load");
   await page.getByTestId("pick-geometry-edge").click();

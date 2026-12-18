@@ -888,7 +888,7 @@
     <p>The mean normal stress is 60 MPa, so the deviatoric diagonal is
       (60, 0, −60) MPa. The shear terms contribute twice:</p>
     <div class="equation" tabindex="0" role="region" aria-label="The example has von Mises stress square root of 13500, approximately 116.19 MPa; scroll horizontally if needed"><math display="block"><msub><mi>σ</mi><mrow><mi mathvariant="normal">vm</mi></mrow></msub><mo>=</mo><msqrt><mrow><mfrac><mrow><mn>3</mn></mrow><mrow><mn>2</mn></mrow></mfrac><mo stretchy="false" lspace="0" rspace="0">(</mo><msup><mn>60</mn><mn>2</mn></msup><mo>+</mo><msup><mn>0</mn><mn>2</mn></msup><mo>+</mo><mo stretchy="false" lspace="0" rspace="0">(</mo><mo form="prefix" lspace="0" rspace="0">−</mo><mn>60</mn><msup><mo stretchy="false" lspace="0" rspace="0">)</mo><mn>2</mn></msup><mo>+</mo><mn>2</mn><mo>×</mo><msup><mn>30</mn><mn>2</mn></msup><mo stretchy="false" lspace="0" rspace="0">)</mo></mrow></msqrt><mo>=</mo><msqrt><mrow><mn>13500</mn></mrow></msqrt><mo>≈</mo><mn>116.19</mn><mspace width="0.17em"/><mi mathvariant="normal">MPa</mi><mo lspace="0" rspace="0">.</mo></math></div>
-    <p>A <a href="https://github.com/mkofler96/KoFEM/blob/develop/web/theory/results/stress-example.mjs">checkable calculation</a>
+    <p>A <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/theory/results/stress-example.mjs">checkable calculation</a>
       verifies the tensor, shear factor and invariant, including hydrostatic,
       pure-shear and reversed-sign checks.</p>
 
@@ -1011,20 +1011,20 @@
     <h2 id="sources">Implementation and references</h2>
     <p>KoFEM’s solid solve runs in its Rust finite-element module.</p>
     <ul class="refs">
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/stress.rs#L144">Element corner stresses</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/stress.rs#L59">element-centre recovery</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/amg.ts#L283">vertex displacements and result arrays after the linear solve</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/patch_recovery.rs#L142">Nodal averaging and patch recovery</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/web/src/lib/resultField.ts#L256">plotted field</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/web/src/components/viewport/ResultsColormap.tsx#L110">legend mapping and boundary colours per element</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/components/viewport/MeshScene.tsx#L59">automatic deformation scaling</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/components/viewport/useMeshTopology.ts#L170">model span</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/components/panel/ResultsPanel.tsx#L372">summary and display controls</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/store/resultsSlice.ts#L12">static result interface</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#L144">Element corner stresses</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#L76">element-centre recovery</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L483">vertex displacements and result arrays after the linear solve</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/patch_recovery.rs#L188">Nodal averaging and patch recovery</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/resultField.ts#L325">plotted field</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/viewport/ResultsColormap.tsx#L113">legend mapping and boundary colours per element</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/deformScale.ts#L19">automatic deformation scaling</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/viewport/useMeshTopology.ts#L99">model span</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/panel/ResultsPanel.tsx#L921">summary and display controls</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/resultsSlice.ts#L47">static result interface</a>.</li>
       <li>Shells use membrane-plus-bending stress at the worse of their two
-        surfaces: <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/shell/stress.rs#L20">shell result</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-wasm/src/mixed.rs#L228">coupled result</a>. Auto-shell
-        additionally <a href="https://github.com/mkofler96/KoFEM/blob/0db1e95ae2016d2c625932babf68d8ff672d9f69/web/src/lib/solve/autoShell.ts#L363">maps shell stresses onto original elements</a>.
+        surfaces: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/stress.rs#L27">shell result</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-wasm/src/mixed.rs#L497">coupled result</a>. Auto-shell
+        additionally <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/autoShell.ts#L443">maps shell stresses onto original elements</a>.
         These are different measures from solid centre samples; see the
         <a href="/theory/shells/formulation/">shell chapter</a>.</li>
       <li>Malvern, <cite>Introduction to the Mechanics of a Continuous Medium</cite>

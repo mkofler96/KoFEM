@@ -38,6 +38,22 @@ export const meshMessages = defineMessages({
     es: "Nodos",
     pt: "Nós",
   },
+  nodeCountPending: {
+    en: "Counting the nodes",
+    de: "Knoten werden gezählt",
+    fr: "Comptage des nœuds",
+    it: "Conteggio dei nodi",
+    es: "Contando los nodos",
+    pt: "Contando os nós",
+  },
+  nodeCountUnreadable: {
+    en: (reason: string) => `The nodes cannot be counted: ${reason}`,
+    de: (reason: string) => `Die Knoten lassen sich nicht zählen: ${reason}`,
+    fr: (reason: string) => `Impossible de compter les nœuds : ${reason}`,
+    it: (reason: string) => `Impossibile contare i nodi: ${reason}`,
+    es: (reason: string) => `No se pueden contar los nodos: ${reason}`,
+    pt: (reason: string) => `Não é possível contar os nós: ${reason}`,
+  },
   elements: {
     en: "Elements",
     de: "Elemente",
