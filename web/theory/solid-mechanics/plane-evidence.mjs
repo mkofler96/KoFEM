@@ -12,7 +12,9 @@
 // The cases are the Kirsch and Lamé models of the Rust solver's own tests
 // (crates/kofem-fem/tests/plane_analytical.rs and its plane_support mesh
 // fixture), rebuilt here on the same structured meshes, plus the same
-// cylinder at Poisson's ratios approaching 0.5 for the locking section.
+// cylinder at Poisson's ratios approaching 0.5 for the locking section. The
+// quadratic triangles on the arcs have their mid-side nodes on the circles,
+// as the app places them on a curved CAD edge (KOF-635).
 // The meshes (plane-meshes.mjs) are built in JavaScript because the Theory
 // Guide's evidence programs run in node against the shipped module and its
 // TypeScript driver; there is no Rust entry point that builds a test mesh
@@ -85,6 +87,11 @@ async function solve(grid, idealisation, order, poisson, edgeGroups, rest) {
       mesh: {
         vertices: embed(grid.points),
         triangles: grid.triangles,
+        edgeMidpoints: grid.curvePoints.map(({ a, b, point }) => ({
+          a,
+          b,
+          point: embed([point]),
+        })),
         materialOfTriangle: new Array(grid.triangles.length / 3).fill(0),
       },
       materials: [{ young_modulus: YOUNG, poisson_ratio: poisson }],

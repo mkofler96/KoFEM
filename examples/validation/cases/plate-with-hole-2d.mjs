@@ -34,16 +34,16 @@
 //     the traction σ, whatever the thickness.
 //   - Quadratic triangles with the hole edge refined to 0.5 mm: the peak sits
 //     on the hole edge and falls off over about a radius. Uniform meshes read
-//     −1.8 % at 2 mm and −0.2 % at 1 mm (17 000 triangles); the local size on
-//     the hole gets the same accuracy from about 1 300 triangles.
+//     −2.0 % at 2 mm and −0.3 % at 1 mm (17 000 triangles); the local size on
+//     the hole gets closer from about 1 300 triangles.
 //
 // Read-out: σxx at (0, a) on the top face, as a probe placed there by its
 // coordinates reads it: each triangle's stress at its corner there, averaged
 // over the triangles that meet at the node.
 //
-// Tolerance: 1 %. On meshes refined at the hole the read-out settles 0.2–0.5 %
-// above 3.14 (hole sizes 1, 0.5 and 0.25 mm; uniform 0.5 mm: +0.24 %): it
-// converges to about 3.15. Howland's 3.14 carries three significant
+// Tolerance: 1 %. On meshes refined at the hole the read-out settles about
+// 0.2 % above 3.14 (hole sizes 1 and 0.5 mm: +0.18 % and +0.17 %; uniform
+// 0.5 mm: +0.20 %): it converges to about 3.146. Howland's 3.14 carries three significant
 // figures (±0.16 %), and the finite strip is not his infinitely long one.
 // 1 % covers both with margin and still fails a mesh that does not resolve
 // the hole: a 2 mm hole size reads −3.9 %.

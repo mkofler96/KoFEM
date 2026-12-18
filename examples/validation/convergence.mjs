@@ -472,7 +472,7 @@ export default [
     id: "plate-with-hole-2d",
     caseId: "plate-with-hole-2d",
     title: "Plate with a hole in 2D, P1 vs. P2",
-    note: "Linear and quadratic triangles rise to 3.14 from below together, from 35 % low at 8 mm to 1.1 % low at 1 mm.",
+    note: "Both rise to 3.14 from below. Quadratic triangles, their mid-side nodes on the hole's arc, are 2.0 % low at 2 mm and 0.3 % at 1 mm; linear ones 6.4 % and 1.1 %.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [
@@ -494,7 +494,7 @@ export default [
     id: "lame-cylinder-2d",
     caseId: "lame-cylinder-2d",
     title: "Thick-walled cylinder in 2D, P1 vs. P2",
-    note: "Quadratic triangles approach Lamé's hoop stress from below, the error falling to a quarter each time the elements halve. Linear triangles read 3–11 % low.",
+    note: "Quadratic triangles approach Lamé's hoop stress from below, from 1.2 % low at 10 mm to 0.1 % at 2.5 mm. Linear triangles, recovered by patch recovery, are within 0.3 % on every mesh.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [
@@ -516,7 +516,7 @@ export default [
     id: "nafems-le1-2d",
     caseId: "nafems-le1-2d",
     title: "NAFEMS LE1 in 2D, P1 vs. P2",
-    note: "Linear and quadratic triangles approach the target from below together, from about 6 % low at 100 mm to under 0.5 % at 25 mm.",
+    note: "Both approach the target from below. Quadratic triangles, their mid-side nodes on the ellipses, are 2.2 % low at 100 mm and 0.2 % at 25 mm; linear ones 6.5 % and 0.5 %.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [

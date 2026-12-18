@@ -46,7 +46,7 @@
               "https://kofem.org/examples/plate-with-hole-2d/plate-with-hole-2d-quarter-plate-diagram.png",
               "https://kofem.org/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png"
             ],
-            "dateModified": "2026-12-14",
+            "dateModified": "2026-12-18",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -1006,7 +1006,7 @@
           <img src="/examples/plate-with-hole-2d.png" width="1200" height="720" alt="Plate with a hole in 2D: von mises stress on the undeformed shape" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">7.71&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">313&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">5.99&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">314&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1023,8 +1023,8 @@
           <tbody>
             <tr>
               <td class="num">3.1400</td>
-              <td class="num"><strong data-testid="fe-value">3.1361</strong></td>
-              <td class="num">−0.12&nbsp;%<br /><span class="band pass">within ±1&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">3.1454</strong></td>
+              <td class="num">+0.17&nbsp;%<br /><span class="band pass">within ±1&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1079,7 +1079,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 4 mm maximum element size: 1,300 quadratic 6-node 2D triangles (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>2,735 nodes, 5,470 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build fem-eb8d4bff5d85); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-35fc0488ff07</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build fem-86b88e36a24a); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-07087884861f</td></tr>
         </table>
       </div>
         <p>The strip is symmetric about <math><mi>x</mi><mo>=</mo><mn>0</mn></math> and <math><mi>y</mi><mo>=</mo><mn>0</mn></math>,
@@ -1109,8 +1109,8 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>stress-concentration factor Kt</td></tr>
           <tr><th scope="row">Reference</th><td>Howland's Kt for 2a/W = 0.2 = 3.1400 <span class="meta">(Kirsch (1898); Howland (1930); Peterson's)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>3.1361</td></tr>
-          <tr><th scope="row">Difference</th><td>−0.12&nbsp;% <span class="band pass">within ±1&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>3.1454</td></tr>
+          <tr><th scope="row">Difference</th><td>+0.17&nbsp;% <span class="band pass">within ±1&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="plate-with-hole-2d">
@@ -1120,7 +1120,7 @@
           <picture class="figure-image theme-light conv"><source srcset="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png" width="440" height="250" alt="Plate with a hole in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-2d/plate-with-hole-2d-mesh-convergence.png" width="440" height="250" alt="Plate with a hole in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
           <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
-        <p>Linear and quadratic triangles rise to 3.14 from below together, from 35 % low at 8 mm to 1.1 % low at 1 mm.</p>
+        <p>Both rise to 3.14 from below. Quadratic triangles, their mid-side nodes on the hole's arc, are 2.0 % low at 2 mm and 0.3 % at 1 mm; linear ones 6.4 % and 1.1 %.</p>
         <p>The read-out is a stress at a point, recovered at triangle corners; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1168,29 +1168,29 @@
                   <td>P2 (quadratic)</td>
                   <td>8 mm</td>
                   <td class="num">1,180</td>
-                  <td class="num">2.0655</td>
-                  <td class="num">−34.22&nbsp;%</td>
+                  <td class="num">2.7159</td>
+                  <td class="num">−13.51&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>4 mm</td>
                   <td class="num">4,458</td>
-                  <td class="num">2.5290</td>
-                  <td class="num">−19.46&nbsp;%</td>
+                  <td class="num">2.9512</td>
+                  <td class="num">−6.01&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>2 mm</td>
                   <td class="num">17,438</td>
-                  <td class="num">2.9401</td>
-                  <td class="num">−6.37&nbsp;%</td>
+                  <td class="num">3.0779</td>
+                  <td class="num">−1.98&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>1 mm</td>
                   <td class="num">69,226</td>
-                  <td class="num">3.1033</td>
-                  <td class="num">−1.17&nbsp;%</td>
+                  <td class="num">3.1306</td>
+                  <td class="num">−0.30&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1200,12 +1200,14 @@
 
       <h2 id="discussion">Discussion</h2>
         <p>KoFEM's <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> differs from Howland's 3.14 by
-        −0.12&nbsp;%. KoFEM does not yet place the mid-side nodes of
-        quadratic triangles on a curved edge: the hole stays the polygon of
-        the linear mesh, so in the convergence study, which refines the whole
-        section at one element size, quadratic triangles gain little over
-        linear ones. An element size on the hole face, as on this example's
-        mesh, gets closer with far fewer triangles.</p>
+        +0.17&nbsp;%. The quadratic triangles' mid-side nodes on the
+        hole edge lie on its arc. In the convergence study, which refines the
+        whole section at one element size, they read −1.98&nbsp;% at
+        2&nbsp;mm and −0.30&nbsp;% at
+        1&nbsp;mm, where linear triangles read
+        −6.37&nbsp;% and −1.10&nbsp;%. An element size on the hole
+        face, as on this example's mesh, gets closer with far fewer
+        triangles.</p>
         <p>Meshes refined at the hole settle a few tenths of a percent above
         3.14.
         Howland's value has three significant figures, and this strip is

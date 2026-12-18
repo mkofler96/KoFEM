@@ -5,7 +5,12 @@
 // (cases/plate-with-hole-2d.mjs, KOF-525).
 
 import { quarterPlateFigure } from "../lib/figures.mjs";
-import { risesFromBelow, seriesErrors } from "../lib/study-series.mjs";
+import {
+  closerOnEveryMesh,
+  risesFromBelow,
+  seriesErrors,
+  seriesSizes,
+} from "../lib/study-series.mjs";
 import { REF } from "./refs.mjs";
 
 const THEORY = "/theory/solid-mechanics/plane-stress-and-plane-strain/";
@@ -61,22 +66,26 @@ export default {
   discussion: ({ row, pct, tex, url, study }) => {
     const p2 = seriesErrors("plate-with-hole-2d", study, 2);
     const p1 = seriesErrors("plate-with-hole-2d", study, 1);
+    const sizes = seriesSizes("plate-with-hole-2d", study, 2);
     if (
       !risesFromBelow(p1) ||
       !risesFromBelow(p2) ||
+      !closerOnEveryMesh(p2, p1) ||
       !(Math.abs(row.errPct) < Math.abs(p2.at(-1)))
     )
       throw new Error(
-        "plate-with-hole-2d: the page says both series rise to 3.14 from below and that this example's mesh is closer than the finest; they do not",
+        "plate-with-hole-2d: the page says both series rise to 3.14 from below, quadratic triangles closer on every mesh, and that this example's mesh is closer than the finest; they do not",
       );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} differs from Howland's 3.14 by
-        ${pct(row.errPct)}. KoFEM does not yet place the mid-side nodes of
-        quadratic triangles on a curved edge: the hole stays the polygon of
-        the linear mesh, so in the convergence study, which refines the whole
-        section at one element size, quadratic triangles gain little over
-        linear ones. An element size on the hole face, as on this example's
-        mesh, gets closer with far fewer triangles.</p>
+        ${pct(row.errPct)}. The quadratic triangles' mid-side nodes on the
+        hole edge lie on its arc. In the convergence study, which refines the
+        whole section at one element size, they read ${pct(p2.at(-2))} at
+        ${sizes.at(-2)}&nbsp;mm and ${pct(p2.at(-1))} at
+        ${sizes.at(-1)}&nbsp;mm, where linear triangles read
+        ${pct(p1.at(-2))} and ${pct(p1.at(-1))}. An element size on the hole
+        face, as on this example's mesh, gets closer with far fewer
+        triangles.</p>
         <p>Meshes refined at the hole settle a few tenths of a percent above
         3.14.
         Howland's value has three significant figures, and this strip is

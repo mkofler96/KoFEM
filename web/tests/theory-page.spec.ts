@@ -502,7 +502,7 @@ test("solid-mechanics articles check the elastic law and the weak form", async (
         exact: true,
       }),
     }),
-  ).toContainText("297.91");
+  ).toContainText("297.74");
   await expect(page.locator("#out-of-plane-loads")).toBeVisible();
   await expect(page.locator('.pager a[rel="next"]')).toHaveAttribute(
     "href",

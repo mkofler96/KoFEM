@@ -926,7 +926,8 @@
       the corner values; <strong>Patch recovery</strong>, a least-squares fit
       at each node to accurate samples of the elements around it;
       <strong>By element type</strong>, the default, which takes the average
-      for solid elements and patch recovery for shell and 2D triangles; or
+      for solid elements and quadratic 2D triangles and patch recovery for
+      shell facets and linear 2D triangles; or
       <strong>Unaveraged</strong>, every element’s own values, with the jumps
       between them. The average at node <math><mi>a</mi></math> is</p>
     <div class="equation" tabindex="0" role="region" aria-label="A displayed node takes the weighted mean of the corner values of the elements sharing that node; scroll horizontally if needed"><math display="block"><msubsup><mi>σ</mi><mi>a</mi><mrow><mi mathvariant="normal">avg</mi></mrow></msubsup><mo>=</mo><mfrac><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>w</mi><mi>e</mi></msub><msub><mi>σ</mi><mrow><mi>e</mi><mo>,</mo><mi>a</mi></mrow></msub></mrow><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>w</mi><mi>e</mi></msub></mrow></mfrac><mo lspace="0" rspace="0">.</mo></math></div>

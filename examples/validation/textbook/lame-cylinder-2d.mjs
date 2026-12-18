@@ -6,7 +6,7 @@
 
 import { lameFigure } from "../lib/figures.mjs";
 import { hoopStress } from "../cases/lame-cylinder-2d.mjs";
-import { seriesErrors } from "../lib/study-series.mjs";
+import { risesFromBelow, seriesErrors } from "../lib/study-series.mjs";
 import { REF } from "./refs.mjs";
 
 const THEORY = "/theory/solid-mechanics/plane-stress-and-plane-strain/";
@@ -64,15 +64,26 @@ export default {
   discussion: ({ row, pct, pctAbs, url, study }) => {
     const p2 = seriesErrors("lame-cylinder-2d", study, 2);
     const p1 = seriesErrors("lame-cylinder-2d", study, 1);
+    const ratios = p2.slice(1).map((err, k) => p2[k] / err);
+    const linearWorst = Math.max(...p1.map(Math.abs));
+    if (
+      !risesFromBelow(p2) ||
+      !ratios.every((ratio) => ratio > 3 && ratio < 5) ||
+      !(linearWorst < 0.5)
+    )
+      throw new Error(
+        "lame-cylinder-2d: the page says quadratic triangles approach from below, the error falling to a third or a quarter per halving, and linear ones stay within half a percent; they do not",
+      );
     return `
         <p>KoFEM's hoop stress at the bore differs from Lamé's by
         ${pct(row.errPct)}. In the convergence study quadratic triangles
         approach it from below, from ${pctAbs(Math.abs(p2[0]), 2)} on the
-        coarsest mesh to ${pctAbs(Math.abs(p2.at(-1)), 2)} on this one, a
-        quarter of the error each time the elements halve. Linear triangles
-        read ${pctAbs(Math.abs(p1.at(-1)), 1)} low on the same mesh: the hoop
-        stress falls across the wall, and a constant stress per triangle
-        cannot follow it to the bore. The band is ±${row.tolPct}&nbsp;%.</p>
+        coarsest mesh to ${pctAbs(Math.abs(p2.at(-1)), 2)} on this one, the
+        error falling to a third or a quarter each time the elements halve.
+        Linear triangles stay within ${pctAbs(linearWorst, 1)} on every mesh:
+        their stress is constant in each triangle, and the plot recovers its
+        fall across the wall by patch recovery. The band is
+        ±${row.tolPct}&nbsp;%.</p>
         <p>The <a href="${url("tie-lame-cylinder")}">tied cylinder</a> page
         solves a cylinder in 3D, built from two rings tied across a gap.</p>`;
   },

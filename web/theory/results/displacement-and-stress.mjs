@@ -130,7 +130,8 @@ export default {
       the corner values; <strong>Patch recovery</strong>, a least-squares fit
       at each node to accurate samples of the elements around it;
       <strong>By element type</strong>, the default, which takes the average
-      for solid elements and patch recovery for shell and 2D triangles; or
+      for solid elements and quadratic 2D triangles and patch recovery for
+      shell facets and linear 2D triangles; or
       <strong>Unaveraged</strong>, every element’s own values, with the jumps
       between them. The average at node ${tex("a")} is</p>
     ${equation("σ_a^{\\mathrm{avg}} = \\frac{\\sum_{e∋a} w_e σ_{e,a}}{\\sum_{e∋a} w_e}.", "A displayed node takes the weighted mean of the corner values of the elements sharing that node")}
