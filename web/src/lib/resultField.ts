@@ -18,7 +18,7 @@ import {
   type StressField,
 } from "./stressFields";
 import { isContactField, type ContactField } from "./contact";
-import { isPlaneField, planeFieldOf } from "./planeResult";
+import { isPlaneField, planeFieldOf, triangleOrderOf } from "./planeResult";
 import { RESULT_TYPES } from "../store/resultsSlice";
 import {
   fromFamilyOrder,
@@ -223,6 +223,7 @@ export function averagedField(
     averaging.method,
     averaging.threshold,
     averaging.acrossBodies,
+    triangleOrderOf(result),
   );
   return {
     elementValues: fromFamilyOrder(averaged, offsets, order),
@@ -286,6 +287,7 @@ function vonMisesField(
     averaging.method,
     averaging.threshold,
     averaging.acrossBodies,
+    triangleOrderOf(result),
   );
   return {
     elementValues: fromFamilyOrder(averaged, offsets, order),

@@ -62,7 +62,7 @@ impl MixedModel {
 }
 
 /// The element order a caller names: 1 linear, 2 quadratic.
-fn element_order(order: u8) -> Result<ElementOrder, JsError> {
+pub(crate) fn element_order(order: u8) -> Result<ElementOrder, JsError> {
     match order {
         1 => Ok(ElementOrder::Linear),
         2 => Ok(ElementOrder::Quadratic),

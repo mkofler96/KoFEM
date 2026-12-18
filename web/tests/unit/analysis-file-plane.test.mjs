@@ -90,11 +90,31 @@ describe("a 2D model in an analysis file", () => {
     saved.result = {
       displacements: new Float64Array(12),
       vonMises: new Float64Array(2),
-      plane: { idealisation: "plane_strain", outOfPlane },
+      plane: { idealisation: "plane_strain", order: 1, outOfPlane },
     };
     const opened = parseAnalysisFile(serializeAnalysis(saved));
     expect(opened.result.plane.idealisation).toBe("plane_strain");
     expect([...opened.result.plane.outOfPlane]).toEqual([...outOfPlane]);
+  });
+
+  // The plot reads quadratic triangles by the mean, linear ones by patch
+  // recovery (KOF-635): a result opens with the order it was solved at.
+  test("its result comes back with the order it was solved at", () => {
+    for (const order of [1, 2]) {
+      const saved = planeModel();
+      saved.elementOrder = order;
+      saved.result = {
+        displacements: new Float64Array(12),
+        vonMises: new Float64Array(2),
+        plane: {
+          idealisation: "plane_stress",
+          order,
+          outOfPlane: new Float64Array(6),
+        },
+      };
+      const opened = parseAnalysisFile(serializeAnalysis(saved));
+      expect(opened.result.plane.order).toBe(order);
+    }
   });
 
   test("saving again gives the same file", () => {

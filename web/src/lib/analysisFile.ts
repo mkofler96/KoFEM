@@ -1417,6 +1417,9 @@ export function parseAnalysisFile(text: string): AnalysisState {
       expectLength(values.length, corners, "OutOfPlane");
       result.plane = {
         idealisation: meta.planeResult.idealisation,
+        // The result was solved at the model's order: changing the order
+        // clears the result, so a file never holds one of another order.
+        order: meta.elementOrder === 2 ? 2 : 1,
         outOfPlane: new Float64Array(values),
       };
     }

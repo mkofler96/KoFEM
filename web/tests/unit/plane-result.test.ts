@@ -30,6 +30,7 @@ const result = {
   displacements: new Float64Array(9),
   plane: {
     idealisation: "plane_stress" as const,
+    order: 1 as const,
     outOfPlane: Float64Array.from([1, 2, 3]),
   },
 };
