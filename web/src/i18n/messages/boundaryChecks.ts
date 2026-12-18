@@ -21,6 +21,48 @@ export const boundaryChecksMessages = defineMessages({
     pt: (tie: string, node: number) =>
       `A ligação "${tie}" faz referência ao nó ${node}, que não está na malha — selecione suas superfícies novamente depois de refazer a malha`,
   },
+  tieSameFaces: {
+    en: (tie: string) =>
+      `Tie "${tie}" has the same faces as Surface A and Surface B, so it ties nothing. Pick Surface B on the other body.`,
+    de: (tie: string) =>
+      `Verbindung "${tie}" hat als Fläche A und Fläche B dieselben Flächen und verbindet daher nichts. Wählen Sie Fläche B auf dem anderen Körper.`,
+    fr: (tie: string) =>
+      `La liaison "${tie}" a les mêmes faces comme surface A et surface B, elle ne lie donc rien. Sélectionnez la surface B sur l'autre corps.`,
+    it: (tie: string) =>
+      `Il tie "${tie}" ha le stesse facce come superficie A e superficie B, quindi non collega nulla. Seleziona la superficie B sull'altro corpo.`,
+    es: (tie: string) =>
+      `La unión "${tie}" tiene las mismas caras como superficie A y superficie B, así que no une nada. Selecciona la superficie B en el otro cuerpo.`,
+    pt: (tie: string) =>
+      `A ligação "${tie}" tem as mesmas faces como superfície A e superfície B, então não liga nada. Selecione a superfície B no outro corpo.`,
+  },
+  tieOneBody: {
+    en: (tie: string) =>
+      `Tie "${tie}" has Surface B empty, so it splits Surface A between the two bodies that meet on it, but Surface A lies on one body only. Pick Surface B on the other body.`,
+    de: (tie: string) =>
+      `Verbindung "${tie}" hat keine Fläche B und teilt daher Fläche A zwischen den zwei Körpern, die sich dort treffen, aber Fläche A liegt nur auf einem Körper. Wählen Sie Fläche B auf dem anderen Körper.`,
+    fr: (tie: string) =>
+      `La liaison "${tie}" n'a pas de surface B : elle partage donc la surface A entre les deux corps qui s'y rejoignent, mais la surface A ne se trouve que sur un corps. Sélectionnez la surface B sur l'autre corps.`,
+    it: (tie: string) =>
+      `Il tie "${tie}" ha la superficie B vuota, quindi divide la superficie A tra i due corpi che vi si incontrano, ma la superficie A sta su un solo corpo. Seleziona la superficie B sull'altro corpo.`,
+    es: (tie: string) =>
+      `La unión "${tie}" tiene la superficie B vacía, así que reparte la superficie A entre los dos cuerpos que se encuentran en ella, pero la superficie A está en un solo cuerpo. Selecciona la superficie B en el otro cuerpo.`,
+    pt: (tie: string) =>
+      `A ligação "${tie}" tem a superfície B vazia, então divide a superfície A entre os dois corpos que se encontram nela, mas a superfície A está em um só corpo. Selecione a superfície B no outro corpo.`,
+  },
+  tieNoSurfaceA: {
+    en: (tie: string) =>
+      `Tie "${tie}" has no faces on Surface A. Pick its faces, or delete the tie.`,
+    de: (tie: string) =>
+      `Verbindung "${tie}" hat keine Flächen auf Fläche A. Wählen Sie ihre Flächen oder löschen Sie die Verbindung.`,
+    fr: (tie: string) =>
+      `La liaison "${tie}" n'a aucune face sur la surface A. Sélectionnez ses faces ou supprimez la liaison.`,
+    it: (tie: string) =>
+      `Il tie "${tie}" non ha facce sulla superficie A. Seleziona le sue facce o elimina il tie.`,
+    es: (tie: string) =>
+      `La unión "${tie}" no tiene caras en la superficie A. Selecciona sus caras o elimina la unión.`,
+    pt: (tie: string) =>
+      `A ligação "${tie}" não tem faces na superfície A. Selecione suas faces ou exclua a ligação.`,
+  },
   tiePullsApart: {
     en: (tie: string, gap: string, problem: string) =>
       `Tie "${tie}" pulls nodes up to ${gap} mm apart together, which ${problem}. Tie surfaces that touch or nearly touch, or set the connection to a region with a search distance below the element size.`,

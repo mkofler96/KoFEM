@@ -38,6 +38,11 @@ function DeletePrompt({ request }: { request: DeleteRequest }) {
       }}
     >
       <h2 id="confirm-delete-title">{text.deleteTitle(request.name)}</h2>
+      {request.also.length > 0 && (
+        <p data-testid="confirm-delete-also">
+          {text.alsoDeletes(request.also.join(", "))}
+        </p>
+      )}
       <p>{text.cannotUndo}</p>
       <label className={styles.checkbox}>
         <input

@@ -23,6 +23,28 @@ export const solveMessages = defineMessages({
     es: "correcto",
     pt: "aprovado",
   },
+  checkPending: {
+    en: "being checked",
+    de: "wird geprüft",
+    fr: "en cours de vérification",
+    it: "in verifica",
+    es: "en comprobación",
+    pt: "em verificação",
+  },
+  supportsCheckFailed: {
+    en: (reason: string) =>
+      `Whether the supports hold every body could not be checked: ${reason}`,
+    de: (reason: string) =>
+      `Ob die Lager jeden Körper halten, konnte nicht geprüft werden: ${reason}`,
+    fr: (reason: string) =>
+      `Impossible de vérifier que les appuis tiennent chaque corps : ${reason}`,
+    it: (reason: string) =>
+      `Non è stato possibile verificare che i vincoli trattengano ogni corpo: ${reason}`,
+    es: (reason: string) =>
+      `No se pudo comprobar que los apoyos sujetan cada cuerpo: ${reason}`,
+    pt: (reason: string) =>
+      `Não foi possível verificar se os apoios seguram cada corpo: ${reason}`,
+  },
   checkFailed: {
     en: "failed",
     de: "nicht bestanden",

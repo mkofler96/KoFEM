@@ -10,6 +10,7 @@ use kofem_fem::finite_contact::Stabilisation;
 use kofem_fem::general_contact::{GeneralContact, GeneralReport, DEFAULT_ROUNDS};
 use kofem_fem::index_as_u32;
 use kofem_fem::nonlinear::{LinearElastic, NewtonRun, NewtonStatus};
+use kofem_fem::widen_translations;
 use kofem_fem::FemError;
 use kofem_fem::TetMesh;
 use wasm_bindgen::prelude::*;
@@ -118,6 +119,10 @@ pub struct ContactRun {
     /// Why the solve was refused, when a body only contact holds is loaded
     /// in a motion nothing holds.
     pub(crate) unheld: Option<(usize, UnheldMotion)>,
+    /// Why the solve was refused, when reaching the contact that holds a
+    /// body would carry it further than its own size: a vertex of it, how
+    /// far and its size.
+    pub(crate) travel: Option<(usize, f64, f64)>,
     pub(crate) status: NewtonStatus,
     pub(crate) preconditioner: String,
     /// The mesh's vertices: the nodes the app has, numbered first.
@@ -138,13 +143,39 @@ impl ContactRun {
         self.status = match self.run.advance(budget) {
             Ok(status) => status,
             Err(error) => {
-                if let FemError::ContactUnheld { node, motion } = error {
-                    self.unheld = Some((node, motion));
+                match error {
+                    FemError::ContactUnheld { node, motion } => self.unheld = Some((node, motion)),
+                    FemError::ContactTravel { node, travel, size } => {
+                        self.travel = Some((node, travel, size));
+                    }
+                    _ => {}
                 }
                 return Err(to_js(&error));
             }
         };
         Ok(self.status == NewtonStatus::Converged)
+    }
+
+    /// After `advance` refused a body that reaching its contact would carry
+    /// further than its own size: a vertex of it.
+    #[wasm_bindgen(getter, js_name = travelNode)]
+    #[must_use]
+    pub fn travel_node(&self) -> Option<u32> {
+        self.travel.map(|(node, _, _)| index_as_u32(node))
+    }
+
+    /// How far the solve would carry that body, in model units.
+    #[wasm_bindgen(getter, js_name = travelDistance)]
+    #[must_use]
+    pub fn travel_distance(&self) -> Option<f64> {
+        self.travel.map(|(_, travel, _)| travel)
+    }
+
+    /// That body's size, its bounding-box diagonal.
+    #[wasm_bindgen(getter, js_name = travelSize)]
+    #[must_use]
+    pub fn travel_size(&self) -> Option<f64> {
+        self.travel.map(|(_, _, size)| size)
     }
 
     /// After `advance` refused a body only contact holds: a vertex of it.
@@ -263,6 +294,7 @@ impl ContactRun {
                 report: report.clone(),
                 touching_interfaces: state.touching_interfaces(),
             });
+        let reduction = self.run.solver().tie_reduction().cloned();
         let solution = self.run.into_solution().map_err(|error| to_js(&error))?;
         let iterations = solution
             .increments
@@ -278,14 +310,21 @@ impl ContactRun {
             general,
             stabilisation: None,
             elastic: ElasticSolution {
-                full_dofs: solution.displacements.clone(),
+                // A tied solve's reactions go through its ties, which take
+                // all six DOFs of a node.
+                full_dofs: if reduction.is_some() {
+                    widen_translations(&solution.displacements)
+                } else {
+                    solution.displacements.clone()
+                },
                 displacements: solution.displacements,
                 iterations: cg_iterations,
                 relative_residual: solution.relative_residual,
                 unused_vertices: solution.unused_vertices,
                 level_sizes: Vec::new(),
-                reduction: None,
+                reduction,
                 internal_force: None,
+                contact_force: Some(state.nodal_force.clone()),
             },
             state,
             iterations,

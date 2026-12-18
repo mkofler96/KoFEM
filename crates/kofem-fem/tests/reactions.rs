@@ -23,10 +23,10 @@ use kofem_fem::{
     assemble_shell_stiffness, assemble_stiffness, fold_onto_vertices, fold_onto_vertices_at,
     load_on_held_nodes, nodal_residual, prepare_coupled_static, prepare_mixed_static,
     solve_coupled_static, solve_mixed_static, solve_shell_static, solve_static,
-    summarize_reactions, summarize_reactions_at, widen_translations, CgSettings, Coupling,
-    CouplingKind, ElementOrder, FemError, Isotropic, MixedParts, MixedPreconditioner,
-    PreconditionerChoice, ReactionSummary, ShellMesh, ShellPart, StoppingRule, TetMesh,
-    DOFS_PER_NODE,
+    summarize_reactions, summarize_reactions_at, widen_translations, with_outward_normals,
+    BoundaryFaces, CgSettings, Coupling, CouplingKind, ElementOrder, FemError, Isotropic,
+    MixedParts, MixedPreconditioner, PreconditionerChoice, ReactionSummary, ShellMesh, ShellPart,
+    StoppingRule, TetMesh, DOFS_PER_NODE,
 };
 use support::box_mesh;
 
@@ -162,6 +162,55 @@ fn a_solid_cantilever_clamp_carries_the_tip_load_and_its_moment() {
         .expect("valid owners");
         assert_cantilever(&summary, [0.0, HEIGHT / 2.0, HEIGHT / 2.0]);
     }
+}
+
+/// The outward normal of the body surface at each held vertex, and of each
+/// support, so the view draws a reaction outside the body (KOF-627): the
+/// clamp at x = 0 faces −x; a vertex on the clamp's edge also faces the side
+/// it lies on, and one inside the body has none.
+#[test]
+fn the_clamp_carries_the_outward_normal_of_its_face() {
+    let bar = Bar::new(ElementOrder::Linear);
+    let normals = BoundaryFaces::new(&bar.mesh).vertex_normals(&bar.mesh);
+    let points = bar.mesh.vertices();
+    let at = |position: [f64; 3]| {
+        points
+            .iter()
+            .position(|point| near(*point, position))
+            .expect("a grid vertex")
+    };
+    assert!(near(normals[at([0.0, 5.0, 5.0])], [-1.0, 0.0, 0.0]));
+    assert!(near(normals[at([50.0, 5.0, 5.0])], [0.0, 0.0, 0.0]));
+    let edge = normals[at([0.0, 0.0, 5.0])];
+    assert!(
+        edge[0] < 0.0 && edge[1] < 0.0 && edge[2].abs() < 1e-12,
+        "{edge:?}"
+    );
+    assert!(
+        (edge[0].hypot(edge[1]) - 1.0).abs() < 1e-12,
+        "unit: {edge:?}"
+    );
+
+    let reactions = vec![0.0; DOFS_PER_NODE * points.len()];
+    let summary = summarize_reactions(points, &reactions, &reactions, &bar.clamp_owners(), 1)
+        .expect("valid owners");
+    let summary = with_outward_normals(summary, &bar.mesh);
+    let normal = summary.supports[0].normal;
+    assert!(
+        (normal[0] + 1.0).abs() < 1e-12 && normal[1].abs() < 1e-12 && normal[2].abs() < 1e-12,
+        "{normal:?}"
+    );
+    let centre = summary
+        .nodal
+        .iter()
+        .find(|nodal| near(nodal.position, [0.0, 5.0, 5.0]))
+        .expect("the clamp's centre vertex");
+    assert!(near(centre.normal, [-1.0, 0.0, 0.0]), "{:?}", centre.normal);
+}
+
+/// Two points within round-off of each other.
+fn near(first: [f64; 3], second: [f64; 3]) -> bool {
+    (0..3).all(|axis| (first[axis] - second[axis]).abs() <= 1e-12)
 }
 
 #[test]

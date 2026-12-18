@@ -188,6 +188,42 @@ describe("linear thin-wall check", () => {
     expect(found).toHaveLength(0);
   });
 
+  // A wall held across its thickness on a whole face cannot bend through
+  // it, so the stiffness linear elements add in bending does not arise: the
+  // tied thick-walled cylinder, a plane-strain slice held in z on both end
+  // faces, was flagged though it is within 1 % of Lamé (KOF-630).
+  const heldOnFace = (input, face, dof) => ({
+    ...input,
+    constraints: [
+      ...new Set(
+        input.surfaceTriangles.flatMap((tri, t) =>
+          input.surfaceFaceIds[t] === face ? tri : [],
+        ),
+      ),
+    ].map((nodeId) => ({ nodeId, dof })),
+  });
+
+  test("a wall held across its thickness on one face: no finding", () => {
+    const input = model(boxes([slab([60, 40], [6, 4, 1])]), 1);
+    // Face 4 is the slab's z = 0 side; dof 2 is Uz.
+    expect(thinWallFindings(heldOnFace(input, 4, 2))).toHaveLength(0);
+  });
+
+  test("a wall held along itself only: still flagged", () => {
+    const input = model(boxes([slab([60, 40], [6, 4, 1])]), 1);
+    expect(thinWallFindings(heldOnFace(input, 4, 0))).toHaveLength(1);
+  });
+
+  test("a wall held across its thickness on part of a face: still flagged", () => {
+    const input = heldOnFace(
+      model(boxes([slab([60, 40], [6, 4, 1])]), 1),
+      4,
+      2,
+    );
+    input.constraints = input.constraints.slice(1);
+    expect(thinWallFindings(input)).toHaveLength(1);
+  });
+
   test("body marked Shell: not checked", () => {
     const input = model(boxes([slab([60, 40], [6, 4, 1])]), 1);
     input.properties[0].discretization = "shell";

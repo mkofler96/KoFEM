@@ -158,8 +158,12 @@ test("edge picking a shell rim creates an edge BC and an edge load", async ({
 
   await edgePickOnViewport(page);
 
-  // A force on an edge is applied as a work-equivalent line load.
-  await expect(page.getByText(/line load along the edge/)).toBeVisible();
+  // A force on an edge is spread along it by length; the form says so on hover.
+  await expect(
+    page.getByRole("img", {
+      name: "Spread evenly along the picked edges, by length.",
+    }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Apply Load" }).click();
   const afterLoad = await readPickState(page);

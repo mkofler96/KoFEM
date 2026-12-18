@@ -17,8 +17,8 @@
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
-import { boxHexMesh } from "../../examples/validation/lib/mesh.mjs";
 import { addBoundary } from "./fixtures/tree";
+import { hexBox, openInConstraints, pickFace } from "./fixtures/injectedModel";
 import {
   clickModelAt,
   drawnScreenRadii,
@@ -39,7 +39,12 @@ interface CouplingGroupState {
 type Store = {
   getState(): {
     couplingGroups: CouplingGroupState[];
-    bcGroups: { id: number; dofs: number[]; faces: { nodeIds: number[] }[] }[];
+    bcGroups: {
+      id: number;
+      name: string;
+      dofs: number[];
+      faces: { nodeIds: number[] }[];
+    }[];
     loadGroups: {
       id: number;
       faces: { nodeIds: number[]; geometry?: string }[];
@@ -56,69 +61,13 @@ type Store = {
       dofs: number[],
       point: [number, number, number],
     ): void;
-    setSelectedFace(face: {
-      nodeIds: number[];
-      label: string;
-      axis: "X" | "Y" | "Z";
-      isMax: boolean;
-    }): void;
   };
-  setState(s: object): void;
 };
 
-// One hex box, 10 × 4 × 4 mm. Its x = 10 face is the surface a coupling grips.
-function box() {
-  const mesh = boxHexMesh(10, 4, 4, 5, 2, 2);
-  const nodes = mesh.vertices.map((v: number[], i: number) => ({
-    id: i,
-    x: v[0],
-    y: v[1],
-    z: v[2],
-  }));
-  const elements = mesh.hexahedra.map((h: number[], i: number) => ({
-    id: i,
-    type: "CHEXA",
-    nodeIds: [...h],
-    propertyId: 1,
-  }));
-  const endFace = nodes
-    .filter((node) => Math.abs(node.x - 10) < 1e-9)
-    .map((node) => node.id);
-  return { nodes, elements, endFace };
-}
-
 async function openConstraintsMode(page: Page) {
-  const model = box();
-  await page.goto("/app/");
-  await page.waitForFunction(() =>
-    Boolean((window as unknown as { __kofemStore?: unknown }).__kofemStore),
-  );
-  await page.evaluate((injected) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore.setState({
-      nodes: injected.nodes,
-      elements: injected.elements,
-      properties: [{ id: 1, materialId: 1 }],
-      modelName: "Box",
-      hasStarted: true,
-      viewRepr: "surface",
-      mode: "constraints",
-    });
-  }, model);
+  const model = hexBox();
+  await openInConstraints(page, model);
   return model;
-}
-
-// Write a picked face into the live pick session, the way a viewport click does.
-async function pickFace(page: Page, nodeIds: number[]) {
-  await page.evaluate((ids) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore
-      .getState()
-      .setSelectedFace({
-        nodeIds: ids,
-        label: `Face (${ids.length} nodes)`,
-        axis: "X",
-        isMax: true,
-      });
-  }, nodeIds);
 }
 
 const state = (page: Page) =>
@@ -272,12 +221,14 @@ test("a BC can act on a coupling's reference point, and goes when the coupling d
 
   // Deleting the coupling takes the reference point with it, so the BC that
   // named it must go too rather than constrain a node that no longer exists.
+  // The question names it (KOF-627).
   await page.locator('[data-testid^="tree-coupling-"]').click();
   await page.getByTitle("Delete coupling").click();
-  await page
-    .getByRole("dialog", { name: /^Delete / })
-    .getByRole("button", { name: "Delete" })
-    .click();
+  const dialog = page.getByRole("dialog", { name: /^Delete / });
+  await expect(dialog.getByTestId("confirm-delete-also")).toHaveText(
+    `This also deletes ${withBc.bcGroups[0].name}.`,
+  );
+  await dialog.getByRole("button", { name: "Delete" }).click();
   const after = await state(page);
   expect(after.couplingGroups).toHaveLength(0);
   expect(after.bcGroups).toHaveLength(0);
@@ -393,7 +344,9 @@ test("a load can be applied at a single picked node", async ({ page }) => {
   await page.getByTestId("pick-geometry-point").click();
   await pickFace(page, [model.endFace[0]]);
   await expect(
-    page.getByText("applied at the picked node as a concentrated force"),
+    page.getByRole("img", {
+      name: "Acts at the picked node alone, as a concentrated force.",
+    }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Apply Load" }).click();
 
@@ -508,4 +461,30 @@ test("an open coupling editor relabels its point options on a language switch", 
 
   await expect(placeAt).toContainText("Mittelpunkt der Auswahl");
   await expect(placeAt).not.toContainText("Selection centre");
+});
+
+// "Place at" shows where the point is (KOF-627): the selection centre the
+// boxes were filled from, shown rounded, and custom coordinates once one is
+// typed over.
+test("Place at shows the position the point sits at", async ({ page }) => {
+  const model = await openConstraintsMode(page);
+  await addBoundary(page, "coupling");
+  await pickFace(page, model.endFace);
+  const placeAt = page.getByTestId("coupling-place-at");
+  await expect(placeAt.locator("option:checked")).toHaveText(
+    "Selection centre",
+  );
+  await expect(page.getByTestId("coupling-point-x")).toHaveValue("10");
+  await expect(page.getByTestId("coupling-point-y")).toHaveValue("2");
+  await expect(page.getByTestId("coupling-point-z")).toHaveValue("2");
+
+  await page.getByTestId("coupling-point-y").fill("3");
+  await expect(placeAt.locator("option:checked")).toHaveText(
+    "Custom coordinates",
+  );
+  await placeAt.selectOption({ label: "Selection centre" });
+  await expect(placeAt.locator("option:checked")).toHaveText(
+    "Selection centre",
+  );
+  await expect(page.getByTestId("coupling-point-y")).toHaveValue("2");
 });

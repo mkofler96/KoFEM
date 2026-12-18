@@ -17,6 +17,7 @@ import {
   type StudyLevel,
 } from "../lib/refinementStudy";
 import { endPickSessionOutside } from "./pickSlice";
+import { meshSizesChanged } from "./geometrySlice";
 import type { ReactionDisplay } from "../lib/reactionArrows";
 import {
   addSelection,
@@ -271,6 +272,38 @@ export interface StudySlice {
   returnToLastRefinementLevel(): void;
 }
 
+/**
+ * Whether the model's mesh is a level of the refinement study, made from the
+ * mesh sizes typed now (KOF-630). Its sizes differ from the typed ones by the
+ * study's ratio; that does not make it out of date.
+ */
+export function meshIsStudyLevel(
+  s: Pick<
+    ModelState,
+    | "refinementStudy"
+    | "nodes"
+    | "maxElementSize"
+    | "minElementSize"
+    | "properties"
+    | "faceSizes"
+  >,
+): boolean {
+  const study = s.refinementStudy;
+  if (study === null) return false;
+  const first = study.snapshots[0];
+  return (
+    first !== undefined &&
+    study.snapshots.some((level) => level.nodes === s.nodes) &&
+    !meshSizesChanged(
+      first.meshSizes,
+      s.maxElementSize,
+      s.minElementSize,
+      s.properties,
+      s.faceSizes,
+    )
+  );
+}
+
 export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
   studies: [],
   nextStudyId: 1,
@@ -428,6 +461,7 @@ export const createStudySlice: SliceCreator<StudySlice> = (set, get) => ({
       s.probing = false;
       s.remeshNotice = null;
       s.densityResult = null;
+      s.parkedDesign = null;
       s.selectedFace = null;
       s.pendingFaces = [];
       s.pickMode = null;

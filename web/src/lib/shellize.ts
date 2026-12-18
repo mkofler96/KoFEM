@@ -388,6 +388,8 @@ export function extractThinWallShells(
 
 export interface PlanarWall {
   keep: number; // CAD face kept as the mid-surface source
+  partner: number; // the face opposite it
+  normal: [number, number, number]; // unit normal of `keep`
   thk: number; // mm
   body: number;
 }
@@ -404,8 +406,12 @@ export function detectPlanarWalls(
     using(rustPlanarWalls(mesh, maxWall), (set) => {
       const thickness = set.thickness;
       const body = set.body;
+      const partner = set.partner;
+      const normal = set.normal;
       return Array.from(set.keep, (keep, i) => ({
         keep,
+        partner: partner[i],
+        normal: [normal[3 * i], normal[3 * i + 1], normal[3 * i + 2]],
         thk: thickness[i],
         body: body[i],
       }));
