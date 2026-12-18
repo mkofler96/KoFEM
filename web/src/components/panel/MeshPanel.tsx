@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { formatExact, formatNumber } from "../../i18n/numbers";
+import { formatNumber } from "../../i18n/numbers";
+import { meshSizeLabel } from "../../lib/meshSizing";
 import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { useMesh } from "../../hooks/useMesh";
@@ -52,7 +53,7 @@ function formatSizes(
   text: MeshText,
   intlTag: string,
 ): string {
-  return text.sizes(formatExact(max, intlTag), formatExact(min, intlTag));
+  return text.sizes(meshSizeLabel(max, intlTag), meshSizeLabel(min, intlTag));
 }
 
 // The Mesh entry of the model tree: the mesh's size, its settings and
@@ -287,8 +288,7 @@ function MeshSettings({
       </button>
       {isMeshing && (
         <button
-          className={styles.cancelBtn}
-          style={{ width: "100%", marginTop: 8 }}
+          className={`${styles.cancelBtn} ${styles.cancelRun}`}
           data-testid="mesh-cancel"
           onClick={cancelMesh}
         >

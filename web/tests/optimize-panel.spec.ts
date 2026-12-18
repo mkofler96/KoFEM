@@ -67,6 +67,45 @@ test("Optimize panel: gates, runs, streams logs, hands off to Results @pipeline"
   ).toHaveCount(0);
 });
 
+// KOF-629: a new optimization leaves the filter radius to the mesh, and says
+// in mm which radius that was once a run has used it. Minimum volume opens
+// without an error and with its unit.
+test("Optimize panel: the filter radius follows the mesh, and minimum volume opens clean @pipeline", async ({
+  page,
+}) => {
+  await bootstrapCantilever(page);
+  await goToOptimizePanel(page);
+
+  const radius = page.getByLabel("Filter r_min");
+  await expect(radius).toHaveValue("");
+  await expect(radius).toHaveAttribute("placeholder", "auto");
+  await expect(page.getByTestId("check-fail")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Advanced" }).click();
+  await page.getByLabel("Max iters").fill("4");
+  await page.getByRole("button", { name: /Run optimization/ }).click();
+  await expect(page.getByTestId("topopt-length-scale")).toHaveText(/ mm$/u);
+  const used = (await page.getByTestId("topopt-length-scale").innerText())
+    .replace(" mm", "")
+    .trim();
+  await expect(page.getByTestId("topopt-final-compliance")).toContainText(
+    "N·mm",
+  );
+
+  await goToOptimizePanel(page);
+  await expect(page.getByLabel("Filter r_min")).toHaveAttribute(
+    "placeholder",
+    `auto · ${used}`,
+  );
+
+  // Minimum volume starts at twice the full part's compliance of that run,
+  // with no error under its field.
+  await page.getByRole("button", { name: "Min volume" }).click();
+  await expect(page.getByLabel("Compliance ≤")).not.toHaveValue("");
+  await expect(page.locator('[class*="fieldError"]')).toHaveCount(0);
+  await expect(page.getByText("N·mm", { exact: true })).toBeVisible();
+});
+
 test("Optimize panel: invalid volume fraction blocks the run", async ({
   page,
 }) => {
@@ -192,12 +231,15 @@ test("Optimize panel: max-stress constraint @pipeline", async ({ page }) => {
   const runButton = page.getByRole("button", { name: /Run optimization/ });
   await expect(runButton).toBeEnabled();
 
+  // The empty limit is asked for in the pre-flight, not flagged under its
+  // field as if it were wrong (KOF-629).
   await page.getByTestId("topopt-stress-constraint").check();
   await expect(
     page
-      .locator('[class*="fieldError"]')
+      .getByTestId("check-fail")
       .filter({ hasText: /max stress σ_allow > 0/u }),
   ).toBeVisible();
+  await expect(page.locator('[class*="fieldError"]')).toHaveCount(0);
   await expect(runButton).toBeDisabled();
 
   // A deliberately loose limit keeps the run feasible and short.

@@ -126,10 +126,12 @@ impl FemError {
             | Self::Thickness { .. }
             | Self::Section(_)
             | Self::Contact { .. }
+            | Self::ContactPair { .. }
             | Self::Plane { .. }
             | Self::CrossSection { .. }
             | Self::Beam { .. }
             | Self::ContactUnheld { .. }
+            | Self::ContactTravel { .. }
             | Self::ContactStabilised { .. }
             | Self::PartialHexTetInterface { .. }
             | Self::AxisymmetricNonPositive { .. }

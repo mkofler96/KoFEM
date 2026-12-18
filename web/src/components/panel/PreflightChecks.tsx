@@ -3,6 +3,7 @@
 
 import { useT } from "../../i18n/useLocale";
 import { solveMessages } from "../../i18n/messages/solve";
+import type { Check } from "../../lib/preflight";
 import styles from "./Panel.module.css";
 
 const TICK = (
@@ -29,9 +30,16 @@ const CROSS = (
   </svg>
 );
 
+const PENDING = (
+  <svg viewBox="0 0 8 8" width="6" height="6" aria-hidden="true">
+    <circle cx="4" cy="4" r="2.5" fill="none" stroke="currentColor" />
+  </svg>
+);
+
 // The readiness list a study shows before it runs: one badge per check, green
-// tick when it holds, amber cross when it does not.
-export function PreflightChecks({ checks }: { checks: [boolean, string][] }) {
+// tick when it holds, amber cross when it does not, a ring while it is still
+// being checked.
+export function PreflightChecks({ checks }: { checks: Check[] }) {
   const text = useT(solveMessages);
   return (
     <>
@@ -40,13 +48,27 @@ export function PreflightChecks({ checks }: { checks: [boolean, string][] }) {
         <div
           key={label}
           className={styles.checkRow}
-          data-testid={ok ? "check-ok" : "check-fail"}
+          data-testid={
+            ok === null ? "check-pending" : ok ? "check-ok" : "check-fail"
+          }
         >
           <span
-            className={ok ? styles.checkOk : styles.checkFail}
-            aria-label={ok ? text.checkPassed : text.checkFailed}
+            className={
+              ok === null
+                ? styles.checkPending
+                : ok
+                  ? styles.checkOk
+                  : styles.checkFail
+            }
+            aria-label={
+              ok === null
+                ? text.checkPending
+                : ok
+                  ? text.checkPassed
+                  : text.checkFailed
+            }
           >
-            {ok ? TICK : CROSS}
+            {ok === null ? PENDING : ok ? TICK : CROSS}
           </span>
           <span className={styles.checkLabel}>{label}</span>
         </div>

@@ -143,13 +143,21 @@ function objectiveBound(settings: TopOptSettings): number | undefined {
 // contours at φ = 0. `converged` is false when the run stopped at its
 // iteration limit (KOF-412): its design is not an optimum. `iterations` is
 // how many it ran; a capped run that fell back to an earlier feasible design
-// ran more than its history keeps.
+// ran more than its history keeps. `lengthScale` is the filter radius (SIMP)
+// or ℓ (level set) the run used, in model length units: the one the mesh set
+// when the settings left it "auto" (KOF-629). `fullCompliance` is the
+// compliance of the full part, the reference for a minimum-volume limit.
+// `loadPathBroken` (level set only) says the returned design no longer joins
+// the load to the supports.
 export interface TopOptRunResult {
   density: Float64Array;
   levelSet?: Float64Array;
   history: TopOptHistoryEntry[];
   converged: boolean;
   iterations: number;
+  lengthScale: number;
+  fullCompliance: number;
+  loadPathBroken?: boolean;
 }
 
 // The level-set run's arguments from the wire settings: the method takes
@@ -590,7 +598,36 @@ function runToCompletion(
   log(
     `[topopt] complete: ${history.length} iteration(s), ${converged ? "converged" : "hit max_iterations"}; returning ${returning}`,
   );
-  return levelSet === undefined
-    ? { density, history, converged, iterations }
-    : { density, levelSet, history, converged, iterations };
+  const lengthScale = run.filterRadius;
+  // One more solve on a minimum-compliance SIMP run; the others started from
+  // the full part.
+  const fullCompliance = run.fullCompliance();
+  const loadPathBroken = run.loadPathBroken;
+  if (loadPathBroken === true)
+    log(
+      "[topopt] the design no longer joins the load to the supports: the void carries most of the load",
+    );
+  if (levelSet === undefined)
+    return {
+      density,
+      history,
+      converged,
+      iterations,
+      lengthScale,
+      fullCompliance,
+    };
+  if (loadPathBroken === undefined)
+    throw new Error(
+      "The level-set run did not say whether its design carries the load.",
+    );
+  return {
+    density,
+    levelSet,
+    history,
+    converged,
+    iterations,
+    lengthScale,
+    fullCompliance,
+    loadPathBroken,
+  };
 }

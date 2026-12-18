@@ -71,49 +71,15 @@ describe("supportOwners", () => {
 });
 
 describe("parseReactions", () => {
-  test("reads force, moment, centroid and vertex count per support, the loads, then each held node", () => {
+  test("reads force, moment, centroid, vertex count and normal per support, the loads, then each held node", () => {
     const flat = Float64Array.from([
-      1,
-      2,
-      3,
-      4,
-      5,
-      6,
-      7,
-      8,
-      9,
-      12, // support 0
-      -1,
-      -2,
-      -3,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0, // support 1
-      10,
-      20,
-      30,
-      0,
-      0,
-      1,
-      2, // held nodes: support, position, force
-      0,
-      0,
-      5,
-      5,
-      1,
-      2,
-      3,
-      1,
-      0,
-      0,
-      0,
-      -1,
-      0,
-      0,
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 12, -1, 0, 0], // support 0
+      ...[-1, -2, -3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // support 1
+      ...[10, 20, 30], // applied
+      ...[0, 0, 1], // applied on supports
+      2, // held nodes: support, position, force, normal
+      ...[0, 0, 5, 5, 1, 2, 3, -1, 0, 0],
+      ...[1, 0, 0, 0, -1, 0, 0, 0, 0, 0],
     ]);
     const summary = parseReactions(flat, 2);
     expect(summary.supports[0]).toEqual({
@@ -122,24 +88,25 @@ describe("parseReactions", () => {
       moment: [4, 5, 6],
       centroid: [7, 8, 9],
       vertices: 12,
+      normal: [-1, 0, 0],
     });
     expect(summary.supports[1].vertices).toBe(0);
     expect(summary.applied).toEqual([10, 20, 30]);
     expect(summary.appliedOnSupports).toEqual([0, 0, 1]);
     expect(summary.nodal).toEqual([
-      { support: 0, position: [0, 5, 5], force: [1, 2, 3] },
-      { support: 1, position: [0, 0, 0], force: [-1, 0, 0] },
+      { support: 0, position: [0, 5, 5], force: [1, 2, 3], normal: [-1, 0, 0] },
+      { support: 1, position: [0, 0, 0], force: [-1, 0, 0], normal: [0, 0, 0] },
     ]);
   });
 
   test("a result of the wrong length is refused", () => {
-    expect(() => parseReactions(new Float64Array(15), 1)).toThrow(
-      /expected at least 17/,
+    expect(() => parseReactions(new Float64Array(18), 1)).toThrow(
+      /expected at least 20/,
     );
     // One held node announced, none given.
-    const short = new Float64Array(17);
-    short[16] = 1;
-    expect(() => parseReactions(short, 1)).toThrow(/expected 24/);
+    const short = new Float64Array(20);
+    short[19] = 1;
+    expect(() => parseReactions(short, 1)).toThrow(/expected 30/);
   });
 });
 

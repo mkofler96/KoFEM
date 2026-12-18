@@ -131,7 +131,7 @@ use crate::amg::Preconditioner;
 use crate::cg::{PcgRun, PcgStatus, Restricted, StoppingRule};
 use crate::constraints::Dirichlet;
 use crate::contact::{
-    handover, ContactPair, ContactState, UnheldMotion, KEPT_WEIGHT, SAME_SURFACE,
+    handover, pair_error, ContactPair, ContactState, UnheldMotion, KEPT_WEIGHT, SAME_SURFACE,
 };
 use crate::count::{count_as_f64, index_as_u32};
 use crate::coupled_static::{
@@ -164,6 +164,50 @@ fn contact_error(reason: String) -> FemError {
 struct WoundPair {
     slave: Vec<[usize; 3]>,
     master: Vec<[usize; 3]>,
+}
+
+/// Each of `pairs` wound out of its elements ([`wound`]), refusing a pair
+/// with a side without faces, a face node outside `mesh`, or a node on both
+/// its sides.
+fn wound_pairs(mesh: &TetMesh, pairs: &[ContactPair]) -> Result<Vec<WoundPair>, FemError> {
+    let mut wound_pairs = Vec::with_capacity(pairs.len());
+    for (index, pair) in pairs.iter().enumerate() {
+        if pair.slave.is_empty() || pair.master.is_empty() {
+            return Err(pair_error(
+                &[index],
+                pairs.len(),
+                "a surface has no faces".to_owned(),
+            ));
+        }
+        let pair = WoundPair {
+            slave: wound(&pair.slave, "slave")?,
+            master: wound(&pair.master, "master")?,
+        };
+        let sides: [BTreeSet<usize>; 2] =
+            [&pair.slave, &pair.master].map(|faces| faces.iter().flatten().copied().collect());
+        if let Some(&node) = sides[0]
+            .union(&sides[1])
+            .find(|&&node| node >= mesh.node_count())
+        {
+            return Err(pair_error(
+                &[index],
+                pairs.len(),
+                format!("face node {node} is outside the mesh"),
+            ));
+        }
+        if let Some(node) = sides[0].intersection(&sides[1]).next() {
+            return Err(pair_error(
+                &[index],
+                pairs.len(),
+                format!(
+                    "node {node} is on both sides: a pair's surfaces must lie on \
+                     different parts of the bodies"
+                ),
+            ));
+        }
+        wound_pairs.push(pair);
+    }
+    Ok(wound_pairs)
 }
 
 /// The faces of `faces` as triangles whose normal points out of their
@@ -358,6 +402,24 @@ struct Evaluated {
     /// The node positions at the iterate, where the loose bodies are
     /// (empty without loose bodies).
     positions: Vec<[f64; 3]>,
+}
+
+impl Evaluated {
+    /// The force the closed conditions put on the nodes (`count` DOFs, 3
+    /// per node): −pⱼ Gⱼ for each condition j (see the module notes), what
+    /// the internal force holds besides the supports' reactions (KOF-627).
+    fn nodal_force(&self, count: usize) -> Vec<f64> {
+        let mut force = vec![0.0; count];
+        for (node, &pressure) in self.nodes.iter().zip(&self.pressure) {
+            if pressure == 0.0 {
+                continue;
+            }
+            for (dof, value) in node.force_direction() {
+                force[dof] -= pressure * value;
+            }
+        }
+        force
+    }
 }
 
 /// The correction solve in progress, or the stability check.
@@ -578,35 +640,7 @@ impl FiniteContact {
         if pairs.is_empty() {
             return Err(contact_error("no contact pair is given".into()));
         }
-        let mut wound_pairs = Vec::with_capacity(pairs.len());
-        for (index, pair) in pairs.iter().enumerate() {
-            if pair.slave.is_empty() || pair.master.is_empty() {
-                return Err(contact_error(format!(
-                    "contact pair {index}: a surface has no faces"
-                )));
-            }
-            let pair = WoundPair {
-                slave: wound(&pair.slave, "slave")?,
-                master: wound(&pair.master, "master")?,
-            };
-            let sides: [BTreeSet<usize>; 2] =
-                [&pair.slave, &pair.master].map(|faces| faces.iter().flatten().copied().collect());
-            if let Some(&node) = sides[0]
-                .union(&sides[1])
-                .find(|&&node| node >= mesh.node_count())
-            {
-                return Err(contact_error(format!(
-                    "contact pair {index}: face node {node} is outside the mesh"
-                )));
-            }
-            if let Some(node) = sides[0].intersection(&sides[1]).next() {
-                return Err(contact_error(format!(
-                    "node {node} is on both sides of contact pair {index}: a pair's surfaces \
-                     must lie on different parts of the bodies"
-                )));
-            }
-            wound_pairs.push(pair);
-        }
+        let wound_pairs = wound_pairs(mesh, pairs)?;
         let points = mesh.node_coordinates();
         let faces = || {
             wound_pairs
@@ -714,6 +748,7 @@ impl FiniteContact {
             shared: evaluated.shared.clone(),
             grown_faces: 0,
             ties: TieReport::default(),
+            nodal_force: evaluated.nodal_force(self.mesh.dof_count()),
         })
     }
 

@@ -5,7 +5,9 @@
 //! asks about above a threshold (KOF-618): measured on the display
 //! tessellation, body by body, at each body's own size.
 
-use kofem_fem::mesh_estimate::{estimate_elements, BodyMeshing, BodySize, Tessellation};
+use kofem_fem::mesh_estimate::{
+    estimate_elements as estimate_with, BodyMeshing, BodySize, MeshingParameters, Tessellation,
+};
 use kofem_fem::{index_as_u32, FemError};
 
 /// A box's twelve triangles by local corner: four bottom, then four top.
@@ -71,6 +73,23 @@ impl Boxes {
             faces: &self.faces,
         }
     }
+}
+
+/// The app's Netgen options (web/src/lib/engineOptions.ts), without a min size.
+const APP: MeshingParameters = MeshingParameters {
+    min_size: 0.0,
+    grading: 0.3,
+    elements_per_edge: 2.0,
+    elements_per_curve: 2.0,
+    count_up_to: 2e6,
+};
+
+fn estimate_elements(
+    tessellation: &Tessellation,
+    bodies: &[BodySize],
+    faces: &[(u32, f64)],
+) -> Result<f64, FemError> {
+    estimate_with(tessellation, bodies, faces, &APP)
 }
 
 fn volume(body: u32, size: f64) -> BodySize {
@@ -140,13 +159,139 @@ fn only_the_listed_bodies_count() {
     close(n, count(CUBE_VOLUME, CUBE_AREA, 10.0));
 }
 
+// Netgen grades the volume from a finer face too, so the tetrahedra under it
+// come on top of its triangles (KOF-630). The cube's face 1 is 100 × 100 mm.
 #[test]
-fn a_finer_face_size_adds_the_triangles_of_that_face() {
-    let beam = beam();
-    // Face 1, the 1000 × 100 mm bottom, at 0.5 mm.
-    let n = estimate_elements(&beam.tessellation(), &[volume(1, 20.0)], &[(1, 0.5)]).unwrap();
-    let rest = count(BEAM_VOLUME, BEAM_AREA - 1e5, 20.0);
-    close(n, rest + 2.0 * 1e5 / 0.25);
+fn a_finer_face_size_adds_its_triangles_and_the_tetrahedra_under_them() {
+    let cube = Boxes::new().add(0.0, [100.0, 100.0, 100.0], 1, 1);
+    let n = estimate_elements(&cube.tessellation(), &[volume(1, 20.0)], &[(1, 2.0)]).unwrap();
+    let rest = count(CUBE_VOLUME, CUBE_AREA - 1e4, 20.0);
+    let triangles = 2.0 * 1e4 / 4.0;
+    assert!(n > rest + triangles, "{n} <= {}", rest + triangles);
+    // Graded at 0.3 from 2 mm, the size reaches 20 mm 60 mm into the cube:
+    // less than that layer at 2 mm throughout.
+    assert!(n < rest + triangles + 6.0 * 1e4 * 60.0 / 8.0, "{n}");
+}
+
+// A face size far below anything meshable (a typo) is not sampled point by
+// point: its own triangles alone are past `count_up_to`, so the estimate
+// says so at once (KOF-630).
+#[test]
+fn a_face_size_past_the_count_is_counted_by_its_area() {
+    let cube = Boxes::new().add(0.0, [100.0, 100.0, 100.0], 1, 1);
+    let n = estimate_elements(&cube.tessellation(), &[volume(1, 20.0)], &[(1, 1e-3)]).unwrap();
+    assert!(n >= 2.0 * 1e4 / 1e-6, "{n}");
+}
+
+// The min size floors a face size as it floors every other: the face is
+// sampled at the size Netgen gets, not the one typed.
+#[test]
+fn a_face_size_below_the_min_size_counts_as_the_min_size() {
+    let cube = Boxes::new().add(0.0, [100.0, 100.0, 100.0], 1, 1);
+    let with_min = MeshingParameters {
+        min_size: 2.0,
+        ..APP
+    };
+    let at = |face: f64| {
+        estimate_with(
+            &cube.tessellation(),
+            &[volume(1, 20.0)],
+            &[(1, face)],
+            &with_min,
+        )
+        .unwrap()
+    };
+    close(at(1e-3), at(2.0));
+}
+
+/// A cylinder of `radius` and `length` along z as the engine tessellates
+/// one: `sides` facets around, face 1 the mantle, 2 and 3 the ends, each
+/// face with points of its own.
+fn cylinder(radius: f64, length: f64, sides: u32) -> Boxes {
+    let mut solid = Boxes::new();
+    let ring = |height: f64| -> Vec<[f64; 3]> {
+        (0..sides)
+            .map(|k| {
+                let angle = std::f64::consts::TAU * f64::from(k) / f64::from(sides);
+                [radius * angle.cos(), radius * angle.sin(), height]
+            })
+            .collect()
+    };
+    // Mantle: two rings, two outward triangles per facet.
+    let base = 0u32;
+    for point in ring(0.0).into_iter().chain(ring(length)) {
+        solid.points.extend(point);
+    }
+    for k in 0..sides {
+        let next = (k + 1) % sides;
+        let (low, low_next) = (base + k, base + next);
+        let (high, high_next) = (base + sides + k, base + sides + next);
+        solid
+            .triangles
+            .extend([low, low_next, high_next, low, high_next, high]);
+        solid.bodies.extend([1, 1]);
+        solid.faces.extend([1, 1]);
+    }
+    // Ends: a fan around a centre point, facing out.
+    for (face, height, outward_up) in [(2u32, 0.0, false), (3u32, length, true)] {
+        let centre = index_as_u32(solid.points.len() / 3);
+        solid.points.extend([0.0, 0.0, height]);
+        let first = centre + 1;
+        for point in ring(height) {
+            solid.points.extend(point);
+        }
+        for k in 0..sides {
+            let (here, next) = (first + k, first + (k + 1) % sides);
+            if outward_up {
+                solid.triangles.extend([centre, here, next]);
+            } else {
+                solid.triangles.extend([centre, next, here]);
+            }
+            solid.bodies.push(1);
+            solid.faces.push(face);
+        }
+    }
+    solid
+}
+
+// Netgen meshes a curved face at its radius over `elementspercurve`
+// (`ComputeH` in Netgen's occgenmesh.cpp): a 5 mm rod at a max size of 20 mm
+// is meshed at 2.5 mm, not at 20.
+#[test]
+fn a_curved_face_is_meshed_at_its_radius_over_the_elements_per_curve() {
+    let rod = cylinder(5.0, 200.0, 24);
+    let tessellation = rod.tessellation();
+    let n = estimate_elements(&tessellation, &[volume(1, 20.0)], &[]).unwrap();
+    let volume_at = |size: f64| {
+        let area = 24.0 * 5.0 * (std::f64::consts::PI / 12.0).sin() * 200.0;
+        count(std::f64::consts::PI * 25.0 * 200.0, area, size)
+    };
+    assert!(n > 0.5 * volume_at(2.5), "{n} vs {}", volume_at(2.5));
+    assert!(n < 1.5 * volume_at(2.5), "{n} vs {}", volume_at(2.5));
+}
+
+// Netgen gives every CAD edge at least `segmentsperedge` elements: a plate
+// 2 mm thick at 20 mm is refined along its 2 mm edges. The min size stops
+// that: at the max size there is no refinement.
+#[test]
+fn short_edges_refine_down_to_the_min_size() {
+    let plate = Boxes::new().add(0.0, [100.0, 100.0, 2.0], 1, 1);
+    let tessellation = plate.tessellation();
+    let bodies = [volume(1, 20.0)];
+    let at_min = |min_size: f64| {
+        estimate_with(
+            &tessellation,
+            &bodies,
+            &[],
+            &MeshingParameters { min_size, ..APP },
+        )
+        .unwrap()
+    };
+    let uniform = count(2e4, 2e4 + 800.0, 20.0);
+    assert!(at_min(0.0) > 2.0 * uniform, "{} vs {uniform}", at_min(0.0));
+    // The 2 mm edges ask for 1 mm.
+    assert!(at_min(1.5) < at_min(0.0));
+    close(at_min(20.0), uniform);
 }
 
 #[test]
@@ -230,6 +375,28 @@ fn malformed_input_is_refused() {
         },
     };
     assert!(refused(&whole, &[section_on(99)], &[], "face 99"));
+    let with = |parameters: MeshingParameters| {
+        matches!(
+            estimate_with(&whole, &[volume(1, 10.0)], &[], &parameters),
+            Err(FemError::MeshEstimateInput { .. })
+        )
+    };
+    assert!(with(MeshingParameters {
+        min_size: -1.0,
+        ..APP
+    }));
+    assert!(with(MeshingParameters {
+        grading: 0.0,
+        ..APP
+    }));
+    assert!(with(MeshingParameters {
+        elements_per_edge: f64::NAN,
+        ..APP
+    }));
+    assert!(with(MeshingParameters {
+        elements_per_curve: -2.0,
+        ..APP
+    }));
     assert!(refused(
         &Tessellation {
             bodies: &beam.bodies[1..],

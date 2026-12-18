@@ -16,7 +16,7 @@ import {
   type ContactDefinition,
   type GeneralContactSetting,
 } from "../lib/contact";
-import { faceEntry, type BcFaceEntry } from "./boundaryGroups";
+import { faceEntry, validGroupName, type BcFaceEntry } from "./boundaryGroups";
 import type { TieSide } from "./tieSlice";
 
 export interface ContactGroup extends ContactDefinition {
@@ -53,6 +53,7 @@ export interface ContactSlice {
     faceId: number,
   ): void;
   deleteContactGroup(id: number): void;
+  renameContactGroup(id: number, name: string): void;
   setContactSliding(id: number, finite: boolean): void;
   // Contact between all bodies (lib/contact): null when the model has none.
   generalContact: GeneralContactSetting | null;
@@ -106,6 +107,16 @@ export const createContactSlice: SliceCreator<ContactSlice> = (set) => ({
         );
       invalidateResults(s);
     }),
+
+  // A name is not physics: the connection and the result stand.
+  renameContactGroup: (id: number, name: string) => {
+    const valid = validGroupName(name);
+    set((s) => {
+      const group = s.contactGroups.find((g) => g.id === id);
+      if (!group) return;
+      group.name = valid;
+    });
+  },
 
   deleteContactGroup: (id) =>
     set((s) => {

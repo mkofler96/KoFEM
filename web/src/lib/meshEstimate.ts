@@ -9,6 +9,8 @@
 // because each body may have a size of its own.
 
 import { estimateMeshElements } from "../wasm/fem/kofem_wasm.js";
+import { parseStored } from "../i18n/numbers";
+import { NETGEN_OPTIONS } from "./engineOptions";
 import { isPlaneDiscretization } from "./planeModel";
 import { parseElementSize, typedRegionSizes } from "./regions";
 import { parseFaceSize } from "./faceSizes";
@@ -30,32 +32,33 @@ import {
  */
 export const LARGE_MESH_ELEMENTS = 2_000_000;
 
-/** The sizes the count depends on: all but the min size. */
-export type EstimateSizes = Omit<MeshSizes, "min">;
-
 /**
  * The sizes as typed, or null while one of them is not a size: meshing
- * refuses those, and the Mesh button says why.
+ * refuses those, and the Mesh button says why. The min size counts too: it
+ * is what stops Netgen refining at short edges and small fillets.
  */
 export function estimateSizes(
   maxElementSize: string,
+  minElementSize: string,
   properties: Property[],
   faceSizes: FaceSize[],
-): EstimateSizes | null {
+): MeshSizes | null {
   const max = parseElementSize(maxElementSize);
   if (max === null) return null;
+  const min = parseStored(minElementSize);
+  if (!Number.isFinite(min) || min < 0 || min > max) return null;
   const regions: Record<number, number> = {};
   for (const { id, size } of typedRegionSizes(properties)) {
-    if (size === null) return null;
+    if (size === null || size < min) return null;
     regions[id] = size;
   }
   const faces: Record<number, number> = {};
   for (const entry of faceSizes) {
     const size = parseFaceSize(entry.size);
-    if (size === null) return null;
+    if (size === null || size < min) return null;
     for (const id of entry.faceIds) faces[id] = size;
   }
-  return { max, regions, faces };
+  return { max, min, regions, faces };
 }
 
 /** The tessellation as estimateMeshElements takes it, packed once per geometry. */
@@ -67,21 +70,30 @@ export interface PackedTessellation {
   faces: Uint32Array;
 }
 
+// Each geometry's tessellation, packed once: the estimate client keeps its
+// answers per packed tessellation (workers/estimateClient.ts).
+const packed = new WeakMap<StepTessellation, PackedTessellation>();
+
 /**
  * The tessellation packed for the estimate, or null for one saved without
  * body ids (StepTessellation.bodyIds): which triangles bound which body is
- * then not known, so neither is any body's size.
+ * then not known, so neither is any body's size. The same surface gives the
+ * same object.
  */
 export function packTessellation(
   surface: StepTessellation,
 ): PackedTessellation | null {
   if (surface.bodyIds === undefined) return null;
-  return {
+  const known = packed.get(surface);
+  if (known !== undefined) return known;
+  const fresh = {
     points: Float64Array.from(surface.points.flat()),
     triangles: Uint32Array.from(surface.triangles.flat()),
     bodies: Uint32Array.from(surface.bodyIds),
     faces: Uint32Array.from(surface.faceIds ?? []),
   };
+  packed.set(surface, fresh);
+  return fresh;
 }
 
 // How estimateMeshElements takes a body's meshing.
@@ -99,7 +111,7 @@ const CUT_PLANE = 0;
 export function estimateMesh(
   tessellation: PackedTessellation,
   properties: Property[],
-  sizes: EstimateSizes,
+  sizes: MeshSizes,
 ): number {
   const meshed = properties.filter(
     (p) => isCadBody(p) && !p.suppressed && p.discretization !== "beam",
@@ -128,6 +140,12 @@ export function estimateMesh(
     ),
     Uint32Array.from(faces, ([face]) => Number(face)),
     Float64Array.from(faces, ([, size]) => size),
+    sizes.min,
+    NETGEN_OPTIONS.grading,
+    NETGEN_OPTIONS.elementsperedge,
+    NETGEN_OPTIONS.elementspercurve,
+    // Past the question's threshold the count need not be exact.
+    LARGE_MESH_ELEMENTS,
   );
 }
 

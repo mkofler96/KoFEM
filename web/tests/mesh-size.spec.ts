@@ -66,7 +66,7 @@ test("an unusable element size is refused with a specific message (KOF-222)", as
   await page.getByTestId(maxSize).fill("0");
   await page.getByRole("button", { name: /Generate mesh/ }).click();
   await expect(page.getByTestId("meshing-error")).toContainText(
-    "Max element size must be a positive number",
+    "Target element size must be a positive number",
   );
 
   // Min above max would silently invert the size field inside Netgen.
@@ -74,7 +74,7 @@ test("an unusable element size is refused with a specific message (KOF-222)", as
   await page.getByTestId(minSize).fill("5");
   await page.getByRole("button", { name: /Generate mesh/ }).click();
   await expect(page.getByTestId("meshing-error")).toContainText(
-    "must not exceed max element size",
+    "must not exceed target element size",
   );
 });
 

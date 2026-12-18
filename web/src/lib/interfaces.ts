@@ -183,14 +183,16 @@ export function interfaceMismatchMessage(
 }
 
 // The regions of the bodies that share no active, unremoved interface with any
-// other body: nothing bonds them to the rest, so they float unless a support or tie
-// holds them. A body's own regions are connected at their cuts, but that does
+// other body and that no tie joins to one (`tied`: the regions each tie joins,
+// tiedBodies in lib/tie.ts): nothing bonds them to the rest, so they float
+// unless a support holds them. A body's own regions are connected at their cuts, but that does
 // not hold the body to anything else. Empty for a single-body model (nothing to
 // bond to), and when the interfaces are unknown (null) — a flag there would be
 // a guess.
 export function unconnectedBodies(
   interfaces: BodyInterface[] | null,
   properties: Property[],
+  tied: readonly (readonly number[])[],
 ): number[] {
   if (interfaces === null) return [];
   const active = properties.filter((p) => isCadBody(p) && !p.suppressed);
@@ -204,6 +206,16 @@ export function unconnectedBodies(
     if (bodyA === undefined || bodyB === undefined || bodyA === bodyB) continue;
     connected.add(bodyA);
     connected.add(bodyB);
+  }
+  for (const regions of tied) {
+    const bodies = new Set(
+      regions.flatMap((id) => {
+        const body = bodyOfSolid.get(id);
+        return body === undefined ? [] : [body];
+      }),
+    );
+    if (bodies.size < 2) continue;
+    for (const body of bodies) connected.add(body);
   }
   return active
     .filter((p) => !connected.has(bodyOf(p)))

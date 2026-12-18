@@ -5,8 +5,9 @@
 // are checked by React Three Fiber's TypeScript types. Annotate only those props.
 
 // Results → Reactions in the view (KOF-387): an arrow per support, or per held
-// node, ending where the support pushes on the model. Drawn at the undeformed
-// position, where a support's nodes stay.
+// node, outside the body: ending where the support pushes on the model, or
+// starting where it pulls (KOF-627). Drawn at the undeformed position, where a
+// support's nodes stay.
 
 import { useMemo } from "react";
 import { Quaternion, Vector3 } from "three";
@@ -50,11 +51,13 @@ export function ReactionArrows({ modelSize }: { modelSize: number }) {
         const shaftLen = len - headLen;
         const shaftR = modelSize * (nodal ? 0.006 : 0.012);
         const headR = modelSize * (nodal ? 0.018 : 0.038);
-        // The group's origin is the tail; the head ends at the tip.
+        // The group's origin is the tail: at the point where the arrow
+        // starts there, else a length back so the head ends there.
+        const back = arrow.anchor === "base" ? 0 : len;
         const tail: [number, number, number] = [
-          arrow.tip[0] - arrow.direction[0] * len,
-          arrow.tip[1] - arrow.direction[1] * len,
-          arrow.tip[2] - arrow.direction[2] * len,
+          arrow.at[0] - arrow.direction[0] * back,
+          arrow.at[1] - arrow.direction[1] * back,
+          arrow.at[2] - arrow.direction[2] * back,
         ];
         return (
           <group
