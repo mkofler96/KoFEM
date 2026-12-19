@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Feature flags (KOF-612): unfinished work that can be tried on dev without
-// reaching production users. They are offered on the dev deployment and in
-// development builds only, every one is off until switched on in Settings,
-// and the choice is kept in this browser. A production build on the
-// production channel offers none and ignores whatever is stored.
+// reaching production users. Only development builds and the :dev image
+// contain them (vite-feature-flags.ts, KOF-642); a production build has none.
+// Where they are built in, they are offered on the dev deployment and in
+// development mode only, every one is off until switched on in Settings, and
+// the choice is kept in this browser. Anywhere else none is offered and
+// whatever is stored is ignored.
 
 import { create } from "zustand";
 import { pageChannel, type Channel } from "./channel";
@@ -57,11 +59,13 @@ export function enabledFlags(
   return offered ? stored : new Set();
 }
 
-// Outside a page (bun tests, the example scripts) nothing is offered. The
-// dev server and `build:dev` run in development mode; `import.meta.env.DEV`
-// is false in the latter, which Vite builds with NODE_ENV=production.
+// Outside a page (bun tests, the example scripts) nothing is offered, and
+// Vite's build constant is not defined there. The dev server and `build:dev`
+// run in development mode; `import.meta.env.DEV` is false in the latter,
+// which Vite builds with NODE_ENV=production.
 const OFFERED =
   typeof document !== "undefined" &&
+  __KOFEM_FEATURE_FLAGS__ &&
   flagsOffered({
     devBuild: import.meta.env.MODE === "development",
     channel: pageChannel(document),

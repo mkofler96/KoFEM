@@ -77,3 +77,23 @@ test("unknown addresses return 404 with the Page not found page", async ({
     expect((await request.get(path)).status(), path).toBe(200);
   }
 });
+
+// The production image is built without feature flags (KOF-642): Settings
+// offers none, even to a browser that stored one on the dev site, and the
+// netgen-rs mesher only a flag loads is not in the build.
+test("the production build offers no feature flags, even with one stored", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("kofem.featureFlags", JSON.stringify(["netgenRs"])),
+  );
+  await page.goto("/app/", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("button", { name: "Settings" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(page.getByRole("group", { name: "Feature flags" })).toHaveCount(
+    0,
+  );
+});

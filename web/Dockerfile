@@ -68,6 +68,12 @@ ENV VITE_GIT_VERSION=$VITE_GIT_VERSION
 ARG VITE_GA_ID=
 ENV VITE_GA_ID=$VITE_GA_ID
 
+# Feature flags (vite-feature-flags.ts): "on" for the :dev image CI builds from
+# develop; empty (the default) for the production image, which then contains
+# no flag and nothing only a flag loads (the netgen-rs mesher).
+ARG VITE_FEATURE_FLAGS=
+ENV VITE_FEATURE_FLAGS=$VITE_FEATURE_FLAGS
+
 RUN bun run build
 
 # Defensive: production images must never contain source maps.
