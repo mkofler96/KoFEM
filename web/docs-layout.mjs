@@ -192,21 +192,6 @@ const FIGURE_SVG_STYLE = `
         font-size: 11px;
         font-family: var(--mono);
       }
-      svg.conv .tol {
-        stroke: var(--caution);
-        stroke-width: 1;
-        stroke-dasharray: 4 3;
-      }
-      svg.conv .tol-label {
-        fill: var(--muted);
-        font-size: 10.5px;
-        font-family: var(--sans);
-      }
-      svg.conv .ci-ring {
-        fill: none;
-        stroke: var(--text);
-        stroke-width: 1.2;
-      }
       svg.conv .line {
         fill: none;
         stroke-width: 2;

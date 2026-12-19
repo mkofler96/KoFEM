@@ -34,6 +34,7 @@ test("a mesh too small to fit takes the area-weighted mean at each node", () => 
     displacements: new Float64Array(12),
     plane: {
       idealisation: "plane_stress",
+      order: 1,
       outOfPlane: Float64Array.from([2, 2, 2, 7, 7, 7]),
     },
   };
@@ -50,4 +51,61 @@ test("a mesh too small to fit takes the area-weighted mean at each node", () => 
   // equal areas, so the shared nodes 0 and 2 take the mean of the two in
   // either triangle.
   expect([...field.elementValues]).toEqual([4.5, 2, 4.5, 4.5, 4.5, 7]);
+});
+
+// A 2 × 2 grid of unit squares, each cut along its diagonal: 8 triangles, the
+// centre node 4 shared by six of them. Corner values of x² + y vary within
+// each triangle, so a fit through their samples and their mean differ.
+const grid = (() => {
+  const gridNodes = [];
+  for (let j = 0; j <= 2; j++)
+    for (let i = 0; i <= 2; i++)
+      gridNodes.push({ id: 3 * j + i, x: i, y: j, z: 0 });
+  const gridElements = [];
+  for (let j = 0; j < 2; j++)
+    for (let i = 0; i < 2; i++) {
+      const corner = 3 * j + i;
+      for (const nodeIds of [
+        [corner, corner + 1, corner + 4],
+        [corner, corner + 4, corner + 3],
+      ])
+        gridElements.push({
+          id: gridElements.length,
+          type: "CPLANE3",
+          nodeIds,
+          propertyId: 1,
+        });
+    }
+  const values = Float64Array.from(
+    gridElements.flatMap((e) =>
+      e.nodeIds.map((id) => gridNodes[id].x ** 2 + gridNodes[id].y),
+    ),
+  );
+  return { nodes: gridNodes, elements: gridElements, values };
+})();
+
+const gridField = (order, method) =>
+  plottedField(
+    {
+      displacements: new Float64Array(3 * grid.nodes.length),
+      plane: { idealisation: "plane_stress", order, outOfPlane: grid.values },
+    },
+    "Out-of-plane strain εzz",
+    grid.nodes,
+    grid.elements,
+    properties,
+    "middle",
+    { ...DEFAULT_AVERAGING, method },
+  ).elementValues;
+
+// The default averaging reads a 2D model's linear triangles by patch recovery
+// and its quadratic ones by the mean, whose linear stress a linear fit only
+// smooths (KOF-635).
+test("the default averaging follows the order the triangles were solved at", () => {
+  const patch = [...gridField(1, "patch")];
+  const mean = [...gridField(1, "mean")];
+  expect(patch).not.toEqual(mean);
+  expect([...gridField(1, "element")]).toEqual(patch);
+  expect([...gridField(2, "element")]).toEqual(mean);
+  expect([...gridField(2, "patch")]).toEqual(patch);
 });

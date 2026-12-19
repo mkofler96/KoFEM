@@ -9,6 +9,7 @@ import type {
   PlaneSettings,
   SolveRun,
 } from "../../wasm/fem/kofem_wasm.js";
+import type { PlaneEdgeMidpoint } from "../../store/geometrySlice.js";
 import { iterateToConvergence, type ContinuationPrompt } from "./cgRun.js";
 import { parseReactions, type ReactionSummary } from "./reactions.js";
 import { release } from "./rustFailure.js";
@@ -49,6 +50,9 @@ export interface PlaneSolveInput {
     // x, y, z per vertex, on the frame's plane.
     vertices: readonly number[];
     triangles: readonly number[];
+    // Where a quadratic triangle puts the midpoint of an edge on a curved
+    // CAD edge: on the curve (KOF-635). Other edges take their chord's middle.
+    edgeMidpoints: readonly PlaneEdgeMidpoint[];
     materialOfTriangle: readonly number[];
   };
   materials: readonly { young_modulus: number; poisson_ratio: number }[];
@@ -119,6 +123,8 @@ export function createPlaneModel(
     model = new fem.PlaneModel(
       Float64Array.from(mesh.vertices),
       Uint32Array.from(mesh.triangles),
+      Uint32Array.from(mesh.edgeMidpoints.flatMap(({ a, b }) => [a, b])),
+      Float64Array.from(mesh.edgeMidpoints.flatMap(({ point }) => point)),
       Uint32Array.from(mesh.materialOfTriangle),
       Float64Array.from(
         input.materials.flatMap((m) => [m.young_modulus, m.poisson_ratio]),

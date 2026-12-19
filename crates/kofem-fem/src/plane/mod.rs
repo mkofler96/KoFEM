@@ -51,6 +51,6 @@ pub mod stress;
 
 pub use frame::PlaneFrame;
 pub use load_case::{AppliedCase, EdgeGroup, EdgeLoad, EdgeLoadKind, EdgeSupport, PlaneLoadCase};
-pub use mesh::{Idealisation, PlaneMaterial, PlaneMesh, PlaneSection};
+pub use mesh::{EdgeMidpoint, Idealisation, PlaneMaterial, PlaneMesh, PlaneSection};
 pub use solve::{assemble_plane_stiffness, solve_plane_static, PlaneSolution, PLANE_NODE_DOFS};
 pub use stress::{plane_corner_stresses, plane_reactions, plane_stresses, PlaneStress};

@@ -10,6 +10,7 @@
 import type {
   Element,
   Node,
+  PlaneEdgeMidpoint,
   PlaneMesh,
   Property,
 } from "../store/geometrySlice";
@@ -306,6 +307,17 @@ export function planeMeshModel(
       b: mesh.boundaryEdges[3 * e + 1],
       face: mesh.boundaryEdges[3 * e + 2],
     });
+  const edgeMidpoints: PlaneEdgeMidpoint[] = [];
+  for (let e = 0; e < mesh.edgeSegments.length / 2; e++)
+    edgeMidpoints.push({
+      a: mesh.edgeSegments[2 * e],
+      b: mesh.edgeSegments[2 * e + 1],
+      point: [
+        mesh.edgeMidpoints[3 * e],
+        mesh.edgeMidpoints[3 * e + 1],
+        mesh.edgeMidpoints[3 * e + 2],
+      ],
+    });
   return {
     nodes,
     elements: triangles.map((nodeIds, id) => ({
@@ -326,6 +338,6 @@ export function planeMeshModel(
             return face;
           })
         : null,
-    planeMesh: { bodyIds, bases, frame: mesh.frame, edges },
+    planeMesh: { bodyIds, bases, frame: mesh.frame, edges, edgeMidpoints },
   };
 }

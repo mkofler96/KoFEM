@@ -16,6 +16,7 @@
 #include "netgen_glue.h"
 #include "wasm_util.h"
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
@@ -31,6 +32,8 @@
 #include <GeomAbs_SurfaceType.hxx>
 #include <GeomLib_IsPlanarSurface.hxx>
 #include <Geom_Surface.hxx>
+#include <Precision.hxx>
+#include <ShapeAnalysis_Curve.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -673,6 +676,33 @@ val plane_basis_owned(const std::string& opts_json) {
                         {p, q, domain.edge_face[static_cast<size_t>(edge->second - 1)]});
     }
 
+    // Where a quadratic triangle puts the midside node of each mesh edge on a
+    // CAD edge: the point of the curve nearest the chord's midpoint, so the
+    // element follows a curved boundary (an isoparametric 6-node triangle;
+    // Zienkiewicz, Taylor & Zhu, The Finite Element Method: Its Basis and
+    // Fundamentals, 7th ed., §6.2, a closed book). On a circular arc that is the
+    // arc's midpoint; unlike the curve's mean parameter it needs no care where a
+    // closed curve's parameter wraps.
+    std::vector<int> edge_segments;
+    std::vector<double> edge_midpoints;
+    edge_segments.reserve(2 * mesh.segments.size());
+    edge_midpoints.reserve(3 * mesh.segments.size());
+    for (const FacesSurfaceMesh::Segment& segment : mesh.segments) {
+        if (segment.edge.IsNull() || segment.edge.ShapeType() != TopAbs_EDGE)
+            throw std::runtime_error(std::string(kCaller) + ": an edge of the 2D mesh of " +
+                                     body + " lies on no CAD edge");
+        const auto [p, q] = segment.nodes;
+        const gp_Pnt chord_middle(
+            (node(mesh.vertices, p).XYZ() + node(mesh.vertices, q).XYZ()) / 2.0);
+        const BRepAdaptor_Curve curve(TopoDS::Edge(segment.edge));
+        gp_Pnt on_curve;
+        double parameter = 0.0;
+        (void)ShapeAnalysis_Curve().Project(curve, chord_middle, Precision::Confusion(),
+                                            on_curve, parameter);
+        edge_segments.insert(edge_segments.end(), {p, q});
+        edge_midpoints.insert(edge_midpoints.end(), {on_curve.X(), on_curve.Y(), on_curve.Z()});
+    }
+
     std::vector<double> uv;
     uv.reserve(2 * mesh.vertices.size() / 3);
     for (size_t i = 0; i < mesh.vertices.size() / 3; ++i) {
@@ -695,6 +725,8 @@ val plane_basis_owned(const std::string& opts_json) {
     result.set("uv", float64_array(uv));
     result.set("triangles", int32_array(triangles));
     result.set("boundaryEdges", int32_array(boundary));
+    result.set("edgeSegments", int32_array(edge_segments));
+    result.set("edgeMidpoints", float64_array(edge_midpoints));
     std::vector<int> triangle_bodies;
     triangle_bodies.reserve(mesh.face.size());
     for (const int face : mesh.face)

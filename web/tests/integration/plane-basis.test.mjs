@@ -220,6 +220,53 @@ describe("a plate with a hole", () => {
     expect(mesh.depth).toBeCloseTo(THICK, 9);
   });
 
+  // KOF-635: a quadratic triangle's midpoint on the hole lies on the circle,
+  // and on a straight side at the middle of its chord; every boundary edge,
+  // on a face basis and on a cut plane, has its point.
+  test("each boundary edge has its midpoint on its CAD edge", () => {
+    for (const basis of [
+      { kind: "face", face: top() },
+      { kind: "plane", origin: [0, 0, THICK / 2], normal: [0, 0, 1] },
+    ]) {
+      const mesh = meshPlaneBasis(engine, { body: 1, basis, mesh: MESH });
+      const point = (array, k) => [0, 1, 2].map((i) => array[3 * k + i]);
+      const midpoints = new Map();
+      for (let e = 0; e < mesh.edgeSegments.length / 2; e++) {
+        const [a, b] = [mesh.edgeSegments[2 * e], mesh.edgeSegments[2 * e + 1]];
+        midpoints.set(
+          `${Math.min(a, b)} ${Math.max(a, b)}`,
+          point(mesh.edgeMidpoints, e),
+        );
+      }
+      let onHole = 0;
+      for (let e = 0; e < mesh.boundaryEdges.length / 3; e++) {
+        const [a, b] = [
+          mesh.boundaryEdges[3 * e],
+          mesh.boundaryEdges[3 * e + 1],
+        ];
+        const at = midpoints.get(`${Math.min(a, b)} ${Math.max(a, b)}`);
+        expect(at).toBeDefined();
+        const [p, q] = [point(mesh.vertices, a), point(mesh.vertices, b)];
+        if (mesh.boundaryEdges[3 * e + 2] === hole()) {
+          onHole++;
+          expect(Math.abs(Math.hypot(at[0], at[1]) - HOLE)).toBeLessThan(
+            1e-9 * HOLE,
+          );
+          // Off the chord's middle by the arc's sagitta.
+          const middle = [0, 1].map((i) => (p[i] + q[i]) / 2);
+          expect(
+            Math.hypot(at[0] - middle[0], at[1] - middle[1]),
+          ).toBeGreaterThan(1e-3);
+        } else
+          for (const i of [0, 1, 2])
+            expect(Math.abs(at[i] - (p[i] + q[i]) / 2)).toBeLessThan(
+              1e-9 * HALF,
+            );
+      }
+      expect(onHole).toBeGreaterThan(8);
+    }
+  });
+
   test("a cut plane gives the same domain and the same edge → face map as the face basis", () => {
     const face = meshPlaneBasis(engine, {
       body: 1,

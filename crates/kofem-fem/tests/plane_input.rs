@@ -21,6 +21,7 @@ fn build(model: &Model<'_>) -> Result<PlaneMesh, FemError> {
     PlaneMesh::new(
         &embed(&model.grid.points),
         &model.grid.triangles,
+        &model.edge_midpoints,
         &model.material_of_triangle,
         &model.materials,
         frame(),
@@ -239,6 +240,7 @@ fn vertices_off_the_plane_are_refused() {
     let error = PlaneMesh::new(
         &vertices,
         &grid.triangles,
+        &[],
         &model.material_of_triangle,
         &model.materials,
         frame(),
@@ -258,6 +260,7 @@ fn malformed_arrays_are_refused() {
         PlaneMesh::new(
             vertices,
             triangles,
+            &[],
             materials,
             &model.materials,
             frame(),
@@ -293,6 +296,7 @@ fn triangles_joined_only_at_a_vertex_are_refused() {
     let error = PlaneMesh::new(
         &embed(&points),
         &[0, 1, 2, 0, 3, 4],
+        &[],
         &[0, 0],
         &[[210_000.0, 0.3]],
         frame(),
