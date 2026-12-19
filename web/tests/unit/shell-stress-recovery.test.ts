@@ -10,15 +10,8 @@ import {
   maxFacetStressPerNode,
   shellStressAtCentroid,
 } from "../../src/lib/solve/shellMapping";
-import type { Element, Node } from "../../src/workers/solverTypes";
+import type { Element } from "../../src/workers/solverTypes";
 
-const nodes: Node[] = [
-  { id: 1, x: 0, y: 0, z: 0 },
-  { id: 2, x: 1, y: 0, z: 0 },
-  { id: 3, x: 0, y: 1, z: 0 },
-  { id: 4, x: 0, y: 0, z: 1 },
-];
-const nodeById = new Map(nodes.map((n) => [n.id, n]));
 const tet: Element = {
   id: 7,
   type: "CTETRA",
@@ -31,15 +24,11 @@ const vmByShellNode = maxFacetStressPerNode([0, 1, 2], [42]);
 
 describe("shellStressAtCentroid", () => {
   test("takes the stress of the nearest node's facets", () => {
-    expect(
-      shellStressAtCentroid(tet, nodeById, () => 1, vmByShellNode, "test"),
-    ).toBe(42);
+    expect(shellStressAtCentroid(tet, 1, vmByShellNode, "test")).toBe(42);
   });
 
   test("refuses a nearest node that no shell facet uses", () => {
-    expect(() =>
-      shellStressAtCentroid(tet, nodeById, () => 3, vmByShellNode, "test"),
-    ).toThrow(
+    expect(() => shellStressAtCentroid(tet, 3, vmByShellNode, "test")).toThrow(
       "test: element 7 lies nearest mid-surface node 3, which no shell facet uses",
     );
   });

@@ -78,7 +78,7 @@ use crate::error::FemError;
 use crate::field_statistics::{
     check_elements, check_finite, invalid, weighted_elements, ElementMesh,
 };
-use crate::mesh::{cross, dot, sub};
+use crate::mesh::{cross, dot, sub, ElementOrder};
 use crate::plane::element::RULE as TRIANGLE_RULE;
 use crate::shell::normals::FEATURE_ANGLE_DEG;
 
@@ -140,16 +140,24 @@ pub enum NodalAveraging {
     /// Superconvergent patch recovery, as [`nodal_recovery_corners`].
     PatchRecovery,
     /// Each group of elements at a node by the method that reads its kind
-    /// best: solid elements by the mean, triangles (shell facets, a 2D
-    /// model's plane triangles) by patch recovery. A triangle's corner value
-    /// on a free edge is an extrapolation of its linear stress that differs
-    /// from its neighbours' by the element's own error, and a free edge's
-    /// nodes alternate between one or two triangles and three or four, so a
-    /// mean there alternates with them; a fit through the triangles' samples
-    /// does not. A linear tetrahedron's stress is constant, and a fit through
-    /// those constants, extrapolated to a free surface, overshoots a peak
-    /// that their mean does not.
-    ByElementType,
+    /// best: solid elements and a 2D model's quadratic triangles by the mean,
+    /// other triangles (shell facets, a 2D model's linear triangles) by patch
+    /// recovery. Such a triangle's corner value on a free edge is an
+    /// extrapolation of its stress that differs from its neighbours' by the
+    /// element's own error, and a free edge's nodes alternate between one or
+    /// two triangles and three or four, so a mean there alternates with them;
+    /// a fit through the triangles' samples does not. A linear tetrahedron's
+    /// stress is constant, and a fit through those constants, extrapolated to
+    /// a free surface, overshoots a peak that their mean does not. A quadratic
+    /// triangle's stress is linear, and the linear fit (stable at a boundary
+    /// node, see the module documentation) smooths away the variation its
+    /// samples carry: a 2D plate's hole-edge peak read 1.2 % under the exact
+    /// factor at a 1 mm mesh, against 0.3 % by the mean (KOF-635).
+    ByElementType {
+        /// The order the triangles were solved at: a 2D model's plane
+        /// triangles at either, shell facets always linear.
+        triangles: ElementOrder,
+    },
 }
 
 impl NodalAveraging {
@@ -158,7 +166,9 @@ impl NodalAveraging {
         match self {
             Self::None | Self::Mean => false,
             Self::PatchRecovery => true,
-            Self::ByElementType => kind == Kind::Triangle,
+            Self::ByElementType { triangles } => {
+                kind == Kind::Triangle && triangles == ElementOrder::Linear
+            }
         }
     }
 }
@@ -199,7 +209,7 @@ pub fn element_nodal_field(
     }
     let at = |element: usize, k: usize| values[offsets[element] + k];
     let samples = match options.method {
-        NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => {
+        NodalAveraging::PatchRecovery | NodalAveraging::ByElementType { .. } => {
             corner_samples(&model, &offsets, |at| [values[at]])
         }
         NodalAveraging::None | NodalAveraging::Mean => Vec::new(),
@@ -211,17 +221,18 @@ pub fn element_nodal_field(
         options.threshold,
         |node, region, members| match options.method {
             NodalAveraging::Mean => model.group_mean(node, members, &at),
-            NodalAveraging::PatchRecovery | NodalAveraging::ByElementType => model.recovered(
-                node,
-                region,
-                options.method,
-                |group| model.group_mean(node, group, &at),
-                |origin, axes, patch| {
-                    model
-                        .fit(origin, axes, patch, &samples)
-                        .map(|[value]| value)
-                },
-            ),
+            NodalAveraging::PatchRecovery | NodalAveraging::ByElementType { .. } => model
+                .recovered(
+                    node,
+                    region,
+                    options.method,
+                    |group| model.group_mean(node, group, &at),
+                    |origin, axes, patch| {
+                        model
+                            .fit(origin, axes, patch, &samples)
+                            .map(|[value]| value)
+                    },
+                ),
             NodalAveraging::None => unreachable!("an unaveraged field returned above"),
         },
     ))

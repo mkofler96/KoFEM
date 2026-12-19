@@ -413,7 +413,8 @@ const kTick = (e) =>
   e >= 6 ? `${10 ** (e - 6)}M` : e >= 3 ? `${10 ** (e - 3)}k` : `${10 ** e}`;
 const pctTick = (e) => (e < 0 ? (10 ** e).toFixed(-e) : String(10 ** e));
 
-function chart(study, tolPct) {
+/** The study's differences from the reference against DOFs, log–log. */
+export function convergenceChart(study) {
   const points = study.series.flatMap((s) => s.points);
   for (const p of points)
     if (Math.abs(p.errPct) < 1e-9)
@@ -421,10 +422,7 @@ function chart(study, tolPct) {
         `study "${study.id}": an exact result (0 % error) cannot be placed on the log error axis`,
       );
   const [x0, x1] = decadeRange(points.map((p) => p.dofs));
-  const [y0, y1] = decadeRange([
-    ...points.map((p) => Math.abs(p.errPct)),
-    tolPct,
-  ]);
+  const [y0, y1] = decadeRange(points.map((p) => Math.abs(p.errPct)));
   const pw = W - PAD.l - PAD.r,
     ph = H - PAD.t - PAD.b;
   const X = (v) => PAD.l + ((Math.log10(v) - x0) / (x1 - x0)) * pw;
@@ -443,9 +441,6 @@ function chart(study, tolPct) {
       `<text class="tick" x="${PAD.l - 6}" y="${f(Y(10 ** e) + 3.5)}" text-anchor="end">${pctTick(e)}</text>`,
     );
 
-  const tolY = f(Y(tolPct));
-  const tol = `<line class="tol" x1="${PAD.l}" x2="${PAD.l + pw}" y1="${tolY}" y2="${tolY}"/><text class="tol-label" x="${PAD.l + pw - 4}" y="${f(Y(tolPct) - 5)}" text-anchor="end">tolerance ±${tolPct} %</text>`;
-
   const series = study.series
     .map((s, i) => {
       const path = s.points
@@ -460,10 +455,7 @@ function chart(study, tolPct) {
           const tip = `${s.label}, ${p.mesh}: ${int(p.dofs)} DOFs, difference ${p.errPct > 0 ? "+" : MINUS}${Math.abs(p.errPct).toFixed(2)} %${p.ci ? " (the example's mesh)" : ""}`;
           const cx = f(X(p.dofs)),
             cy = f(Y(Math.abs(p.errPct)));
-          const ci = p.ci
-            ? `<circle class="ci-ring" cx="${cx}" cy="${cy}" r="9"/>`
-            : "";
-          return `<g><title>${esc(tip)}</title><circle class="hit" cx="${cx}" cy="${cy}" r="10"/><circle class="mark s${i + 1}${under ? " under" : " over"}" cx="${cx}" cy="${cy}" r="4.5"/>${ci}</g>`;
+          return `<g><title>${esc(tip)}</title><circle class="hit" cx="${cx}" cy="${cy}" r="10"/><circle class="mark s${i + 1}${under ? " under" : " over"}" cx="${cx}" cy="${cy}" r="4.5"/></g>`;
         })
         .join("");
       return `<path class="line s${i + 1}" d="${path}"/>${marks}`;
@@ -475,7 +467,6 @@ function chart(study, tolPct) {
             ${grid.join("\n            ")}
             <line class="axis" x1="${PAD.l}" x2="${PAD.l + pw}" y1="${PAD.t + ph}" y2="${PAD.t + ph}"/>
             <line class="axis" x1="${PAD.l}" x2="${PAD.l}" y1="${PAD.t}" y2="${PAD.t + ph}"/>
-            ${tol}
             ${series}
             <text class="axis-title" x="${PAD.l + pw}" y="${H - 5}" text-anchor="end">degrees of freedom</text>
           </svg>`;
@@ -649,8 +640,8 @@ function convergenceSection(study, def, row) {
         <h3>Mesh convergence: ${esc(study.title)}</h3>
         <figure class="chart">
           <div class="legend">${legend}<span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
-          ${chart(study, row.tolPct)}
-          <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
+          ${convergenceChart(study)}
+          <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
         <p>${esc(def.note)}</p>${rateSection(study, def, row)}
         <details>

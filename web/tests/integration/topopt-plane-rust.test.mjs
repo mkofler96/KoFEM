@@ -62,6 +62,7 @@ function mbbBeam(nx, ny, elementOrder = 1) {
     mesh: {
       vertices,
       triangles,
+      edgeMidpoints: [],
       materialOfTriangle: new Array(triangles.length / 3).fill(0),
     },
     materials: [{ young_modulus: 210000, poisson_ratio: 0.3 }],

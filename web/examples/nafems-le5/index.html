@@ -46,7 +46,7 @@
               "https://kofem.org/examples/nafems-le5/nafems-le5-z-section-diagram.png",
               "https://kofem.org/examples/nafems-le5/nafems-le5-mesh-convergence.png"
             ],
-            "dateModified": "2026-12-14",
+            "dateModified": "2026-12-18",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -1074,7 +1074,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 70 mm maximum element size: 19,270 3-node shell triangles (OPT drilling membrane, DKT bending)</td></tr>
           <tr><th scope="row">Unknowns</th><td>9,838 nodes, 59,028 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients) in <span class="build-name" title="Build fem-eb8d4bff5d85">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-35fc0488ff07">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients) in <span class="build-name" title="Build fem-86b88e36a24a">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The beam is imported as one solid, its end face cut into web and
@@ -1102,7 +1102,7 @@
         <figure class="chart">
           <div class="legend"><span class="key"><span class="swatch s1"></span>Shell (linear)</span><span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/nafems-le5/nafems-le5-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/nafems-le5/nafems-le5-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE5, shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/nafems-le5/nafems-le5-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/nafems-le5/nafems-le5-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE5, shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
-          <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
+          <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
         <p>The axial stress at A settles about a percent above NAFEMS' value from the coarsest mesh on.</p>
         <p>The read-out is a stress at a point on a shell of flat facets; the rate check covers energy-type results and point displacements on solid meshes only.</p>

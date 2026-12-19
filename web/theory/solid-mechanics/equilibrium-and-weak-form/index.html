@@ -998,22 +998,22 @@
     <ul>
       <li><strong>Bilinear form.</strong> The element stiffness implements
         exactly <math><mi>a</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi mathvariant="bold" class="math-bold">u</mi><mo>,</mo><mi mathvariant="bold" class="math-bold">w</mi><mo stretchy="false" lspace="0" rspace="0">)</mo></math> above, ported from MFEM’s elasticity integrator
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/element.rs#L5">element.rs</a>;
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/element.rs#__KOFEM_LINE_OF__%2F%2F!%20Linear%20(4-node)">element.rs</a>;
         <a href="https://github.com/mfem/mfem/blob/v4.7/fem/bilininteg.hpp#L3009">MFEM ElasticityIntegrator</a>).
         It uses piecewise-constant <math><mi>λ</mi></math> and <span class="math-nowrap"><math><mi>μ</mi></math>,</span> one pair per body
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/assembly.rs#L50">assembly.rs</a>). The mixed
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/assembly.rs#__KOFEM_LINE_OF__pub%20fn%20assemble_stiffness(mesh%3A">assembly.rs</a>). The mixed
         solid–shell solve uses the same solid stiffness.</li>
       <li><strong>Linear form.</strong> Face forces become uniform tractions <span class="math-nowrap"><math><mi mathvariant="bold" class="math-bold">F</mi><mo lspace="0" rspace="0">/</mo><mi>A</mi></math>,</span>
         tractions are applied directly, and pressures as <span class="math-nowrap"><math><mo form="prefix" lspace="0" rspace="0">−</mo><msub><mi>p</mi><mrow><mi mathvariant="normal">load</mi></mrow></msub><mi mathvariant="bold" class="math-bold">n</mi></math>;</span>
         they are integrated against the test functions on the selected faces
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L469">surface.rs</a>). Nodal forces are added to
-        the load vector (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L988">amg.ts</a>).
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#__KOFEM_LINE_OF__pub%20fn%20apply(">surface.rs</a>). Nodal forces are added to
+        the load vector (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__const%20forces%20%3D%20new%20Float64Array(elastic.dofCount)%3B">amg.ts</a>).
         There is <strong>no body-force term</strong>: <math><mi mathvariant="bold" class="math-bold">b</mi><mo>=</mo></math>​<span class="math-nowrap"><math><mi mathvariant="bold" class="math-bold">0</mi></math>,</span> so self-weight is not modelled.</li>
       <li><strong>Essential conditions.</strong> Fixed and prescribed translation
         components are collected
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L962">amg.ts</a>), and the constrained
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__export%20function%20rustSolidBoundaryConditions(">amg.ts</a>), and the constrained
         equations are replaced by the prescribed values
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/constraints.rs#L149">constraints.rs</a>). This is how <math><mi mathvariant="bold" class="math-bold">u</mi><mo>∈</mo><mi>U</mi></math>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/constraints.rs#__KOFEM_LINE_OF__pub%20fn%20apply_dirichlet(matrix%3A">constraints.rs</a>). This is how <math><mi mathvariant="bold" class="math-bold">u</mi><mo>∈</mo><mi>U</mi></math>
         and <math><mi mathvariant="bold" class="math-bold">w</mi><mo>∈</mo><msub><mi>W</mi><mn>0</mn></msub></math> are enforced.</li>
     </ul>
     <p>The shell path solves a different weak form with rotations; see

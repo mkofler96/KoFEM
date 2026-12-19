@@ -26,6 +26,7 @@ const plane: PlaneSolveInput = {
   mesh: {
     vertices: [0, 0, 0, 1, 0, 0, 0, 1, 0],
     triangles: [0, 1, 2],
+    edgeMidpoints: [],
     materialOfTriangle: [0],
   },
   materials: [{ young_modulus: 210000, poisson_ratio: 0.3 }],

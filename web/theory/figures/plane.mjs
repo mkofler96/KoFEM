@@ -4,10 +4,12 @@
 // Figures for the plane stress and plane strain article: the two
 // idealisations, the quarter models of the worked example (meshes computed
 // from the same graded quarter annulus the evidence solves, coarsened), and
-// the locking study from the recorded solves (public/theory/plane.json).
+// the locking study and the stress read-out study from the recorded solves
+// (public/theory/plane.json).
 
 import {
   kirschArcForce,
+  kirschReference,
   nodalForces,
 } from "../solid-mechanics/plane-formulas.mjs";
 import { quarterAnnulus } from "../solid-mechanics/plane-meshes.mjs";
@@ -436,6 +438,154 @@ function locking() {
   return parts.join("\n");
 }
 
+// ── Reading the peak stress ───────────────────────────────────────────────
+
+// The relative error of σθθ at the top of the hole, for each element order
+// and nodal averaging, against the number of unknowns. Linear 2n × 2m and
+// quadratic n × m meshes have the same nodes, so each level is one count.
+function recoverySeries() {
+  const exact = kirschReference({
+    ...record.kirsch,
+    young: record.material.young,
+    poisson: record.material.poisson,
+  }).hoopAtTop;
+  const runs = record.recovery.runs;
+  const series = (order, key) =>
+    runs
+      .filter((run) => run.order === order)
+      .map((run) => ({ dofs: run.dofs, error: (run[key] - exact) / exact }));
+  return [
+    {
+      name: "Linear triangles, patch recovery",
+      label: "linear, patch recovery",
+      colour: palette.accent,
+      dashed: true,
+      square: false,
+      points: series(1, "hoopAtTopPatch"),
+    },
+    {
+      name: "Linear triangles, average",
+      label: "linear, average",
+      colour: palette.accent,
+      dashed: false,
+      square: false,
+      points: series(1, "hoopAtTopMean"),
+    },
+    {
+      name: "Quadratic triangles, patch recovery",
+      label: "quadratic, patch recovery",
+      colour: palette.accent2,
+      dashed: true,
+      square: true,
+      points: series(2, "hoopAtTopPatch"),
+    },
+    {
+      name: "Quadratic triangles, average",
+      label: "quadratic, average",
+      colour: palette.accent2,
+      dashed: false,
+      square: true,
+      points: series(2, "hoopAtTopMean"),
+    },
+  ];
+}
+
+const percent = (error) => `${(100 * error).toFixed(error < 0.01 ? 2 : 1)} %`;
+
+// The chart's alt text, from the same recorded runs as the chart.
+function recoveryAlt() {
+  const series = recoverySeries();
+  const counts = series[0].points.map(({ dofs }) =>
+    dofs.toLocaleString("en-US"),
+  );
+  const trends = series.map(
+    ({ name, points }) =>
+      `${name}: ${points.map(({ error }) => `${error > 0 ? "+" : "−"}${percent(Math.abs(error))}`).join(", ")}.`,
+  );
+  return `Error of the hoop stress at the hole of the Kirsch plate, at the top of the hole, against the number of unknowns (${counts.join(", ")}), on log scales, for linear and quadratic triangles on the same nodes, each read by the average and by patch recovery. ${trends.join(" ")}`;
+}
+
+function recovery() {
+  const series = recoverySeries();
+  const counts = series[0].points.map(({ dofs }) => dofs);
+  const [left, right, top, bottom] = [100, 470, 30, 290];
+  const X = scale([counts[0] / 1.5, counts.at(-1) * 1.5], [left, right], true);
+  const Y = scale([0.001, 0.3], [bottom, top], true);
+  const parts = [];
+  for (const value of [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2])
+    parts.push(
+      line([left, Y(value)], [right, Y(value)], "grid"),
+      text(
+        [left - 8, Y(value) + 4],
+        `${Math.round(100000 * value) / 1000} %`,
+        "small lbl",
+        "end",
+      ),
+    );
+  for (const count of counts)
+    parts.push(
+      line([X(count), bottom], [X(count), bottom + 5], "thin"),
+      text([X(count), bottom + 21], count.toLocaleString("en-US"), "small lbl"),
+    );
+  parts.push(
+    line([left, bottom], [right, bottom], "axis"),
+    line([left, top], [left, bottom], "axis"),
+    text([(left + right) / 2, bottom + 46], "unknowns", "lbl"),
+    text(
+      [30, (top + bottom) / 2],
+      "|error| of the hoop stress at (0, a)",
+      "lbl",
+      "middle",
+      `transform="rotate(-90 30 ${(top + bottom) / 2})"`,
+    ),
+  );
+  const ends = [];
+  for (const { colour, dashed, square, points, label } of series) {
+    const pts = points.map(({ dofs, error }) => [
+      X(dofs),
+      Y(Math.abs(error)),
+      error > 0,
+    ]);
+    parts.push(
+      polyline(
+        pts,
+        "",
+        `style="fill:none;stroke:${colour};stroke-width:2${dashed ? ";stroke-dasharray:6 4" : ""}"`,
+      ),
+    );
+    // A run that reads above the exact value has an open marker: the log
+    // scale shows the size of the error, not its sign.
+    for (const [x, y, above] of pts) {
+      const fill = above ? "#ffffff" : colour;
+      parts.push(
+        square
+          ? `<rect x="${(x - 4.5).toFixed(1)}" y="${(y - 4.5).toFixed(1)}" width="9" height="9" style="fill:${fill};stroke:${colour};stroke-width:2"/>`
+          : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" style="fill:${fill};stroke:${colour};stroke-width:2"/>`,
+      );
+    }
+    const [x, y] = pts.at(-1);
+    ends.push({ x, y, label, colour });
+  }
+  // Labels at the line ends, spread apart where the lines end close together.
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++)
+    ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 16);
+  for (const { x, y, label, colour } of ends)
+    parts.push(
+      text([x + 12, y + 4], label, "small", "start", `style="fill:${colour}"`),
+    );
+  parts.push(
+    `<circle cx="${left + 8}" cy="${bottom + 66}" r="4.5" style="fill:#ffffff;stroke:${palette.muted};stroke-width:2"/>`,
+    text(
+      [left + 20, bottom + 70],
+      "open marker: reads above the exact value",
+      "small lbl",
+      "start",
+    ),
+  );
+  return parts.join("\n");
+}
+
 export default [
   {
     id: "plane-idealisations",
@@ -461,5 +611,14 @@ export default [
     width: 720,
     height: 345,
     body: locking(),
+  },
+  {
+    id: "plane-recovery",
+    title:
+      "Error of the hoop stress at the hole by element order and nodal averaging",
+    alt: recoveryAlt(),
+    width: 600,
+    height: 375,
+    body: recovery(),
   },
 ];

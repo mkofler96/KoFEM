@@ -64,10 +64,12 @@ bash scripts/fetch-wasm-engine.sh
 bash scripts/build-fem-wasm.sh
 # Fetch the example dataset, the examples too large for git, into examples/dataset/.
 just fetch-dataset
+# Index the source lines the example and theory pages cite.
+(cd web && bun run source:lines)
 
 # Build context is web/ (Dockerfile lives at web/Dockerfile), plus the /examples/
 # files as the named contexts "gallery" and "dataset". Run from the repository root.
-docker build -t kofem-web --build-context gallery=./examples/gallery/site --build-context dataset=./examples/dataset/site ./web
+docker build -t kofem-web --build-context gallery=./examples/gallery/site --build-context dataset=./examples/dataset/site --build-arg VITE_GIT_VERSION=local-$(git rev-parse --short HEAD) ./web
 docker run kofem-web
 ```
 

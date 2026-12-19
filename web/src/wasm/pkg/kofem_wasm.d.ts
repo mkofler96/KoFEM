@@ -177,6 +177,8 @@ export interface PlaneBasisArrays {
   uv: Float64Array
   triangles: Int32Array
   boundaryEdges: Int32Array
+  edgeSegments: Int32Array
+  edgeMidpoints: Float64Array
   triangleBodies: Int32Array
   frame: {
     origin: [number, number, number]

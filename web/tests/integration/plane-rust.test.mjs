@@ -10,6 +10,8 @@
 // planar face does, so the payload's frame and the projection are exercised:
 //   - Lamé's thick cylinder under internal pressure (plane strain, quadratic
 //     and linear triangles), against σθθ, σrr, σzz and ur at the bore;
+//   - the same cylinder on a coarse mesh whose arcs take their quadratic
+//     midpoints on the circles (KOF-635), against the polygon of its corners;
 //   - a uniaxial patch of two materials in series (plane stress), exact;
 //   - the reactions, the stress layouts and the 3D translations;
 //   - payloads the path must refuse with an explicit error.
@@ -157,6 +159,7 @@ describe("Lamé thick cylinder, plane strain", () => {
         mesh: {
           vertices: embed(grid.points),
           triangles: grid.triangles,
+          edgeMidpoints: [],
           materialOfTriangle: new Array(grid.triangles.length / 3).fill(0),
         },
         materials: [{ young_modulus: young, poisson_ratio: poisson }],
@@ -208,6 +211,75 @@ describe("Lamé thick cylinder, plane strain", () => {
     });
 });
 
+// KOF-635: with the bore and the rim on their circles, a coarse quadratic
+// mesh's bore displacement is ten times closer to Lamé's than on the polygon
+// of its corners (crates/kofem-fem/tests/plane_curved.rs measures the rates).
+describe("Lamé on a coarse mesh, the arcs on their circles", () => {
+  const [inner, outer, pressure, young, poisson] = [50, 100, 10, 210000, 0.3];
+  const lameA = (pressure * inner * inner) / (outer * outer - inner * inner);
+  const lameB = lameA * outer * outer;
+  const ur =
+    ((1 + poisson) / young) *
+    ((1 - 2 * poisson) * lameA * inner + lameB / inner);
+  const [radial, around] = [4, 8];
+  const grid = quarterAnnulus(inner, outer, radial, around);
+  const id = (i, j) => j * (around + 1) + i;
+  // The point of the circle of `radius` halfway between the edge's ends.
+  const onArc = (radius, j) =>
+    Array.from({ length: around }, (_, i) => {
+      const angle = (Math.PI / 2) * ((i + 0.5) / around);
+      return {
+        a: id(i, j),
+        b: id(i + 1, j),
+        point: embed([[radius * Math.cos(angle), radius * Math.sin(angle)]]),
+      };
+    });
+  const input = (edgeMidpoints) => ({
+    idealisation: "plane_strain",
+    thickness: 7,
+    elementOrder: 2,
+    frame: FRAME,
+    mesh: {
+      vertices: embed(grid.points),
+      triangles: grid.triangles,
+      edgeMidpoints,
+      materialOfTriangle: new Array(grid.triangles.length / 3).fill(0),
+    },
+    materials: [{ young_modulus: young, poisson_ratio: poisson }],
+    edgeGroups: [
+      { edges: grid.theta0 },
+      { edges: grid.theta90 },
+      { edges: grid.inner },
+    ],
+    supports: [
+      { group: 0, uy: 0 },
+      { group: 1, ux: 0 },
+    ],
+    loads: [{ group: 2, kind: "pressure", pressure }],
+  });
+
+  test("the bore moves ten times closer to Lamé's than on the polygon", async () => {
+    const polygon = await solve(input([]));
+    const curve = await solve(
+      input([...onArc(inner, 0), ...onArc(outer, radial)]),
+    );
+    const polygonError = relative(polygon.displacements[0], ur);
+    const curveError = relative(curve.displacements[0], ur);
+    console.log(
+      `Lamé ${radial}×${around}: ur(a) error ${polygonError.toExponential(3)} on the polygon, ${curveError.toExponential(3)} on the circles`,
+    );
+    expect(curveError).toBeLessThan(polygonError / 10);
+  });
+
+  test("a curve point on no edge of the mesh is refused, naming the vertices", () => {
+    const refusal = checkPlaneLoadCase(
+      fem,
+      input([{ a: id(0, 0), b: id(2, 2), point: embed([[inner, 0]]) }]),
+    );
+    expect(refusal).toContain(`vertices ${id(0, 0)} and ${id(2, 2)}`);
+  });
+});
+
 describe("two materials in series, plane stress", () => {
   const grid = rectangle(8, 3, 40, 25);
   const [stiff, soft, stress, thickness] = [210000, 70000, 60, 5];
@@ -227,6 +299,7 @@ describe("two materials in series, plane stress", () => {
     mesh: {
       vertices: embed(grid.points),
       triangles: grid.triangles,
+      edgeMidpoints: [],
       materialOfTriangle,
     },
     materials: [
@@ -306,6 +379,7 @@ describe("refusals", () => {
     mesh: {
       vertices: embed(grid.points),
       triangles: [...grid.triangles],
+      edgeMidpoints: [],
       materialOfTriangle: new Array(grid.triangles.length / 3).fill(0),
     },
     materials: [{ young_modulus: 210000, poisson_ratio: 0.3 }],

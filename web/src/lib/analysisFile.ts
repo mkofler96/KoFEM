@@ -1270,6 +1270,10 @@ function checkPlaneMesh(value: unknown, properties: Property[]): void {
         Number.isInteger(e.a) &&
         Number.isInteger(e.b) &&
         Number.isInteger(e.face),
+    ) ||
+    !Array.isArray(mesh.edgeMidpoints) ||
+    !mesh.edgeMidpoints.every(
+      (m) => Number.isInteger(m.a) && Number.isInteger(m.b) && isVec3(m.point),
     )
   )
     throw new Error(tr(fileRefusalMessages).planeMesh);
@@ -1521,8 +1525,18 @@ function parseMetadata(xml: string): KofemFieldData {
   for (const t of meta.elementTypes as unknown[])
     if (!ELEMENT_TYPES.includes(t as ElementType))
       throw new Error(refuse.unknownElementType(String(t)));
-  if (meta.planeMesh !== undefined)
+  if (meta.planeMesh !== undefined) {
+    // Before KOF-635 a quadratic 2D triangle was straight-sided, and a 2D
+    // mesh was saved without curve points: it opens as it was solved.
+    const saved = meta.planeMesh as Partial<PlaneMesh> | null;
+    if (
+      saved !== null &&
+      typeof saved === "object" &&
+      !("edgeMidpoints" in saved)
+    )
+      saved.edgeMidpoints = [];
     checkPlaneMesh(meta.planeMesh, meta.properties as Property[]);
+  }
   for (const property of meta.properties as Property[])
     if (property.beamBody !== undefined) checkBeamBody(property);
   if (meta.planeResult !== undefined) checkPlaneResult(meta.planeResult);
@@ -1643,6 +1657,9 @@ export function parseAnalysisFile(text: string): AnalysisState {
       expectLength(values.length, corners, "OutOfPlane");
       result.plane = {
         idealisation: meta.planeResult.idealisation,
+        // The result was solved at the model's order: changing the order
+        // clears the result, so a file never holds one of another order.
+        order: meta.elementOrder === 2 ? 2 : 1,
         outOfPlane: new Float64Array(values),
       };
     }

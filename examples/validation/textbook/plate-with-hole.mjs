@@ -4,6 +4,7 @@
 // Page text: Kirsch stress concentration at a hole, in a strip of finite width.
 
 import { plateFigure } from "../lib/figures.mjs";
+import { fallsFromAbove, seriesErrors } from "../lib/study-series.mjs";
 import { REF } from "./refs.mjs";
 
 // Howland's Kt on the gross stress for a hole in a long strip, by 2a/W.
@@ -15,14 +16,6 @@ const HOWLAND = [
   [0.4, 3.74],
   [0.5, 4.32],
 ];
-
-/** The P2 series of the page's convergence study (errors in %). */
-function p2Errors(study) {
-  if (!study) throw new Error("plate-with-hole: the page needs its study");
-  const p2 = study.series.find((s) => s.order === 2);
-  if (!p2) throw new Error("plate-with-hole: the study has no P2 series");
-  return p2.points.map((p) => p.errPct);
-}
 
 export default {
   searchTitle: "Plate with a hole: FEM vs Kirsch solution",
@@ -104,13 +97,10 @@ export default {
         and the only stress is ${tex("σ_{θθ}")}, so there the von Mises
         stress equals ${tex("σ_{θθ}")}.</p>`,
   discussion: ({ row, pct, pctAbs, tex, url, study }) => {
-    const errs = p2Errors(study);
+    const errs = seriesErrors("plate-with-hole", study, 2);
     const lo = Math.min(...errs.map(Math.abs)),
       hi = Math.max(...errs.map(Math.abs));
-    const fromAbove = errs.every(
-      (err, k) => err > 0 && (k === 0 || err < errs[k - 1]),
-    );
-    if (!fromAbove)
+    if (!fallsFromAbove(errs))
       throw new Error(
         "plate-with-hole: the page says the quadratic study comes down to 3.14 from above on every finer mesh; it does not",
       );

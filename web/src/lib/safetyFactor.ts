@@ -22,6 +22,7 @@ import {
   familyTensors,
 } from "./resultField";
 import { elementBodyName } from "./regions";
+import { triangleOrderOf } from "./planeResult";
 import type { ResultAveraging } from "./resultAveraging";
 
 export const SAFETY_PERCENTILE = 0.99;
@@ -106,6 +107,7 @@ export function safetyFactors(
     averaging.method,
     averaging.threshold,
     averaging.acrossBodies,
+    triangleOrderOf(result),
   );
   try {
     const bodyOfRow = rows.bodies;

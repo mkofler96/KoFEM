@@ -35,7 +35,8 @@
 // body refines the edges where that face meets the plane, and a size on the
 // basis face the whole domain. The triangles carry corner nodes only: the
 // solver adds the quadratic nodes for the global element order, as it does for
-// every mesh the engine makes.
+// every mesh the engine makes, and takes the midside node of a mesh edge on a
+// CAD edge from edgeMidpoints, so that it lies on the curve.
 //
 // Returns
 //   { vertices:      Float64Array, xyz per node (mm)
@@ -46,6 +47,10 @@
 //                    run with the domain on its left; face is the 1-based CAD
 //                    face of the body the edge lies on: the face that crosses the
 //                    plane there, or for a face basis the face next to it
+//     edgeSegments:  Int32Array, [a, b] per mesh edge on a CAD edge of the
+//                    domain: its boundary, and where two bodies meet
+//     edgeMidpoints: Float64Array, xyz per edgeSegments entry: the point of the
+//                    CAD edge nearest the middle of the segment's chord
 //     triangleBodies: Int32Array, the 1-based body of each triangle
 //     frame:         { origin, u, v, normal }, each [x, y, z]: origin is the point
 //                    of the plane closest to the model origin; normal the face's
