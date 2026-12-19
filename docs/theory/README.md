@@ -55,11 +55,9 @@ Link KoFEM's own code with `sourceLink(path, anchor, label)` from
 `main` or a pinned commit (KOF-634): a pinned commit's lines go stale, and a
 squash-merged pull request's commit disappears. Cite a line by text that
 appears on that one line only (a function's signature, say); the generator
-fails when the text names no line or several. The page keeps the text, and the
-site build numbers it from `web/source-lines.json` (`bun run source:lines`,
-run by the dev and build pre-hooks), so moving cited code changes no page.
-Renaming the cited text does: the source-links test then fails, and the page
-needs a new anchor.
+fails when the text names no line or several, and the site build numbers it
+(`web/source-links.mjs`). When the cited text is renamed, the source-links test
+fails: give the page a new anchor.
 
 ## Figures and result viewers
 

@@ -1,15 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Write web/source-lines.json, the line of every source text the example and
-// Theory Guide pages cite, before a dev server or build: the build numbers the
-// cited lines from it (source-links.mjs). The pre-hooks in package.json run
-// this.
-//
-//   - In a checkout: index the pages against the tree they are built from.
-//   - Docker build context (web/ alone, no repo scripts/ and none of the cited
-//     files): use the index copied in, written by this script beforehand, and
-//     fail if it is missing.
+// Write web/source-lines.json, the line index the build numbers cited source
+// lines from (source-links.mjs). The package.json pre-hooks run this.
 
 import { existsSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -31,6 +24,7 @@ if (existsSync(repoScripts)) {
   );
   console.log(`Indexed ${cited} cited source lines in ${SOURCE_LINES}.`);
 } else {
+  // Docker context (web/ only): use the index copied in.
   readSourceLineIndex();
   console.log(
     `No repo scripts/ in this context — using ${SOURCE_LINES} as provisioned.`,

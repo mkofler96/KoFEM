@@ -4,8 +4,8 @@
 # (fetch them first with `just fetch-dataset`). The image serves both itself,
 # so a visitor never reaches the dataset's host. The source the example and
 # theory pages cite (crates/ among it) is outside web/ too, so its line index,
-# web/source-lines.json, is written beforehand (.github/actions/setup-web in
-# CI). See .github/workflows/ci.yml, "docker" steps:
+# web/source-lines.json, is written beforehand. See .github/workflows/ci.yml,
+# "docker" steps:
 #
 #   just fetch-dataset && (cd web && bun run source:lines)
 #   docker build --build-context gallery=./examples/gallery/site \

@@ -1,15 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The example and Theory Guide pages link KoFEM's own source on GitHub
-// (KOF-634). A link to `main` dies whenever a file is newer than the last
-// promotion, and a link to a pinned commit dies when that commit is a
-// squash-merged pull request's and GitHub drops it, or never had the file.
-// So every such link names the commit the site is built from, a placeholder
-// the build fills in, and points at a file that exists. A cited line is held
-// as its text and numbered by the build: a committed line number goes stale
-// whenever another change moves the line, and the theory check then fails on
-// develop for a page no one touched. These tests read the committed HTML.
+// Links from the example and Theory Guide pages to KoFEM's own source
+// (KOF-634; source-links.mjs says why they take this form). These tests read
+// the committed HTML.
 
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
@@ -152,7 +146,7 @@ describe("the build fills in its commit and the cited lines", () => {
   });
 
   test("a cited text with quotes, spaces and # survives the page", () => {
-    const anchor = `const LINE_OF = "__KOFEM_LINE_OF__";`;
+    const anchor = 'const LINE_OF = "__KOFEM_LINE_OF__";';
     const url = sourceUrl("web/source-links.mjs", anchor);
     expect(url).not.toMatch(/["' <>]/);
     const html = `<a href="${url}">a</a><a href='${url}'>b</a>`;
