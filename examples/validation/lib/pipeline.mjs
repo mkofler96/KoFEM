@@ -1651,25 +1651,23 @@ export function nodalVonMises(build) {
 }
 
 /**
- * The recipe with other mesher settings — a convergence-study level. Only the
- * mesh changes, so the model is the case's own.
+ * The recipe with other mesher settings. Only the mesh changes, so the model
+ * is the case's own.
  */
 export function withMesh(recipe, mesh) {
   return { ...recipe, mesh: { ...recipe.mesh, ...mesh } };
 }
 
 /**
- * The recipe's face sizes at another max element size, in the same ratio to it
- * as at the recipe's own: a convergence level that refines them with the rest.
+ * The recipe meshed at one element size everywhere: a convergence-study level.
+ * The case's face and region sizes are dropped, so each level refines the
+ * whole part and the levels differ only in that one size.
  */
-export function scaledLocalSizes(mesh, maxElementSize) {
-  if (!mesh.localSizes?.length)
-    throw new Error(
-      "scaledLocalSizes: the recipe's mesh has no face sizes to scale",
-    );
-  const ratio = maxElementSize / mesh.maxElementSize;
-  return mesh.localSizes.map((local) => ({
-    ...local,
-    size: local.size * ratio,
-  }));
+export function studyLevelRecipe(recipe, maxElementSize, order) {
+  return withMesh(recipe, {
+    maxElementSize,
+    order,
+    localSizes: [],
+    regionSizes: [],
+  });
 }

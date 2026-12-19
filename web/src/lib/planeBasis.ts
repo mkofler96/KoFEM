@@ -76,6 +76,12 @@ export interface PlaneBasisMesh {
   /** [a, b, face] per boundary edge, run with the domain on its left; `face`
    *  is the 1-based CAD face of the 3D body the edge lies on. */
   boundaryEdges: Int32Array;
+  /** [a, b] per mesh edge on a CAD edge of the domain: its boundary, and
+   *  where two bodies meet. */
+  edgeSegments: Int32Array;
+  /** xyz per edgeSegments entry: the point of its CAD edge where a quadratic
+   *  triangle puts the edge's midpoint, so it follows the curve (KOF-635). */
+  edgeMidpoints: Float64Array;
   /** The 1-based body of each triangle. */
   triangleBodies: Int32Array;
   frame: PlaneFrame;
@@ -157,11 +163,25 @@ function checkedPlaneBasis(raw: PlaneBasisArrays): PlaneBasisMesh {
       throw new Error(
         `plane_basis: triangle ${Math.floor(k / 3)} refers to node ${raw.triangles[k]} of ${nodes}`,
       );
+  if (
+    raw.edgeSegments.length % 2 !== 0 ||
+    raw.edgeMidpoints.length !== (3 * raw.edgeSegments.length) / 2
+  )
+    throw new Error(
+      `plane_basis: ${raw.edgeSegments.length / 2} edge segments and ${raw.edgeMidpoints.length / 3} edge midpoints`,
+    );
+  for (let k = 0; k < raw.edgeSegments.length; k++)
+    if (raw.edgeSegments[k] < 0 || raw.edgeSegments[k] >= nodes)
+      throw new Error(
+        `plane_basis: edge segment ${Math.floor(k / 2)} refers to node ${raw.edgeSegments[k]} of ${nodes}`,
+      );
   return {
     vertices: raw.vertices,
     uv: raw.uv,
     triangles: raw.triangles,
     boundaryEdges: raw.boundaryEdges,
+    edgeSegments: raw.edgeSegments,
+    edgeMidpoints: raw.edgeMidpoints,
     triangleBodies: raw.triangleBodies,
     frame: {
       origin: [...raw.frame.origin],

@@ -50,6 +50,6 @@ cd web && bun run validate:report
 | NAFEMS LE11: solid cylinder/taper/sphere, temperature loading | direct stress σzz at A | -103.77 MPa | NAFEMS LE11 target | -1.17% | 3% | ✅ |
 | Scordelis–Lo roof | vertical displacement at the middle of the free edge | -299.25 mm | MacNeal and Harder (1985) | -1.04% | 2% | ✅ |
 | Pinched cylinder with end diaphragms | displacement under the load | -1.8309e-5 mm | Belytschko et al. (1985) | +0.34% | 2% | ✅ |
-| Plate with a hole in 2D | stress-concentration factor Kt | 3.1361 | Howland's Kt for 2a/W = 0.2 | -0.12% | 1% | ✅ |
-| Thick-walled cylinder in 2D | hoop stress σθ at the bore | 16.656 MPa | Lamé: p·(a² + b²)/(b² − a²) | -0.06% | 0.5% | ✅ |
-| NAFEMS LE1 in 2D: elliptic membrane | tangential stress σyy at D | 92.492 MPa | NAFEMS LE1 target | -0.22% | 0.5% | ✅ |
+| Plate with a hole in 2D | stress-concentration factor Kt | 3.1454 | Howland's Kt for 2a/W = 0.2 | +0.17% | 1% | ✅ |
+| Thick-walled cylinder in 2D | hoop stress σθ at the bore | 16.651 MPa | Lamé: p·(a² + b²)/(b² − a²) | -0.09% | 0.5% | ✅ |
+| NAFEMS LE1 in 2D: elliptic membrane | tangential stress σyy at D | 92.648 MPa | NAFEMS LE1 target | -0.06% | 0.5% | ✅ |

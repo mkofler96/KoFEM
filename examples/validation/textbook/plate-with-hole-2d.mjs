@@ -5,18 +5,15 @@
 // (cases/plate-with-hole-2d.mjs, KOF-525).
 
 import { quarterPlateFigure } from "../lib/figures.mjs";
+import {
+  closerOnEveryMesh,
+  risesFromBelow,
+  seriesErrors,
+  seriesSizes,
+} from "../lib/study-series.mjs";
 import { REF } from "./refs.mjs";
 
 const THEORY = "/theory/solid-mechanics/plane-stress-and-plane-strain/";
-
-/** The errors (%) of one series of the page's convergence study. */
-function seriesErrors(study, order) {
-  if (!study) throw new Error("plate-with-hole-2d: the page needs its study");
-  const series = study.series.find((s) => s.order === order);
-  if (!series)
-    throw new Error(`plate-with-hole-2d: the study has no P${order} series`);
-  return series.points.map((p) => p.errPct);
-}
 
 export default {
   searchTitle: "Plate with a hole in 2D plane stress: FEM vs Kirsch",
@@ -66,18 +63,36 @@ export default {
         triangles that meet at a node; a probe placed at A by its coordinates
         reads ${tex("σ_{xx}")} there, which on the free edge at A is the hoop
         stress.</p>`,
-  discussion: ({ row, pct, pctAbs, tex, url, study }) => {
-    const p2 = seriesErrors(study, 2);
-    const p1 = seriesErrors(study, 1);
+  discussion: ({ row, pct, tex, url, study }) => {
+    const p2 = seriesErrors("plate-with-hole-2d", study, 2);
+    const p1 = seriesErrors("plate-with-hole-2d", study, 1);
+    const sizes = seriesSizes("plate-with-hole-2d", study, 2);
+    if (
+      !risesFromBelow(p1) ||
+      !risesFromBelow(p2) ||
+      !closerOnEveryMesh(p2, p1) ||
+      // A quadratic level has about the unknowns of the next linear one.
+      !(Math.abs(p2[0]) < Math.abs(p1[1])) ||
+      !(Math.abs(p1.at(-1)) < Math.abs(p2.at(-2))) ||
+      !(Math.abs(row.errPct) < Math.abs(p2.at(-1)))
+    )
+      throw new Error(
+        "plate-with-hole-2d: the page says both series rise to 3.14 from below, quadratic triangles closer on every mesh but level with linear ones for the same unknowns, and that this example's mesh is closer than the finest; they do not",
+      );
     return `
         <p>KoFEM's ${tex("K_{\\mathrm{t}}")} differs from Howland's 3.14 by
-        ${pct(row.errPct)}. In the convergence study, which refines the hole
-        edge with the rest of the mesh, quadratic triangles stay within
-        ${pctAbs(Math.max(...p2.map(Math.abs)), 1)} of 3.14 on every mesh,
-        while linear triangles still read ${pctAbs(Math.abs(p1.at(-1)), 1)}
-        low on the finest: their constant stress per triangle cannot follow
-        the steep drop away from the hole.</p>
-        <p>Refined meshes settle a few tenths of a percent above 3.14.
+        ${pct(row.errPct)}. The quadratic triangles' mid-side nodes on the
+        hole edge lie on its arc. In the convergence study, which refines the
+        whole section at one element size, they read ${pct(p2.at(-2))} at
+        ${sizes.at(-2)}&nbsp;mm and ${pct(p2.at(-1))} at
+        ${sizes.at(-1)}&nbsp;mm, where linear triangles read
+        ${pct(p1.at(-2))} and ${pct(p1.at(-1))}. For the same number of
+        unknowns the two are close: quadratic triangles lead on the coarsest
+        meshes, linear ones on the finest. An element size on the hole face,
+        as on this example's mesh, gets closer with far fewer
+        triangles.</p>
+        <p>Meshes refined at the hole settle a few tenths of a percent above
+        3.14.
         Howland's value has three significant figures, and this strip is
         long but not infinitely long, so the band is
         ±${row.tolPct}&nbsp;%. The

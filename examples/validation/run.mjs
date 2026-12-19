@@ -55,7 +55,7 @@ import {
 import {
   buildFromRecipe,
   rustFem,
-  scaledLocalSizes,
+  studyLevelRecipe,
   withMesh,
 } from "./lib/pipeline.mjs";
 import { analyseStudy } from "./lib/rates.mjs";
@@ -259,20 +259,14 @@ async function expectedFailureRow(c) {
   };
 }
 
-// One level of a convergence study: the case's recipe with only the mesher
-// settings changed (`level` is the max element size, mm).
-async function studyLevel(caseId, level, order, scaleLocalSizes) {
+// One level of a convergence study: the case's recipe meshed at the one
+// element size `level` (mm) everywhere, at the series' order.
+async function studyLevel(caseId, level, order) {
   const c = cases.find((x) => x.id === caseId);
   if (!c) throw new Error(`convergence study: unknown case "${caseId}"`);
   const build = await buildFromRecipe(
     caseId,
-    withMesh(c.recipe, {
-      maxElementSize: level,
-      order,
-      ...(scaleLocalSizes
-        ? { localSizes: scaledLocalSizes(c.recipe.mesh, level) }
-        : {}),
-    }),
+    studyLevelRecipe(c.recipe, level, order),
   );
   return { fe: build.fe, mesh: buildMeshStats(build) };
 }
@@ -358,12 +352,7 @@ if (report) {
       const ref = rowOf(s.caseId);
       const points = [];
       for (const level of s.levels) {
-        const { fe, mesh } = await studyLevel(
-          s.caseId,
-          level,
-          s.order,
-          s.scaleLocalSizes === true,
-        );
+        const { fe, mesh } = await studyLevel(s.caseId, level, s.order);
         const errPct = relErrPct(fe, ref.reference);
         const ci =
           mesh.order === ref.mesh.order &&
@@ -386,11 +375,6 @@ if (report) {
       series,
     });
   }
-  for (const s of convergence)
-    if (!s.series.some((series) => series.points.some((p) => p.ci)))
-      throw new Error(
-        `convergence study "${s.id}": no level matches the mesh its case is gated on — include it so the study connects to the published result`,
-      );
 
   // Observed against expected rates (lib/rates.mjs, KOF-399), stored with the
   // points they come from; the pages show them and CI re-derives them

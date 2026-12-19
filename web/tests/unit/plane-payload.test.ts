@@ -86,6 +86,7 @@ const source: SolveSource = {
       { a: 2, b: 3, face: 3 },
       { a: 3, b: 0, face: 4 },
     ],
+    edgeMidpoints: [{ a: 0, b: 1, point: [1, -0.1, 5] }],
   },
 };
 
@@ -99,6 +100,7 @@ describe("planeSolveInput", () => {
       mesh: {
         vertices: [0, 0, 5, 2, 0, 5, 2, 1, 5, 0, 1, 5],
         triangles: [0, 1, 2, 0, 2, 3],
+        edgeMidpoints: [{ a: 0, b: 1, point: [1, -0.1, 5] }],
         materialOfTriangle: [0, 0],
       },
       materials: [{ young_modulus: 210000, poisson_ratio: 0.3 }],

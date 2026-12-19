@@ -5,18 +5,15 @@
 // (cases/nafems-le1-2d.mjs, KOF-525).
 
 import { ellipticMembraneFigure } from "../lib/figures.mjs";
+import {
+  closerOnEveryMesh,
+  risesFromBelow,
+  seriesErrors,
+  seriesSizes,
+} from "../lib/study-series.mjs";
 import { REF } from "./refs.mjs";
 
 const THEORY = "/theory/solid-mechanics/plane-stress-and-plane-strain/";
-
-/** The errors (%) of one series of the page's convergence study. */
-function seriesErrors(study, order) {
-  if (!study) throw new Error("nafems-le1-2d: the page needs its study");
-  const series = study.series.find((s) => s.order === order);
-  if (!series)
-    throw new Error(`nafems-le1-2d: the study has no P${order} series`);
-  return series.points.map((p) => p.errPct);
-}
 
 export default {
   description:
@@ -55,17 +52,30 @@ export default {
         towards D. Each triangle's stress is recovered at its corners and
         averaged over the triangles that meet at a node; a probe placed at D
         by its coordinates reads ${tex("σ_{yy}")} there.</p>`,
-  discussion: ({ row, pct, pctAbs, study }) => {
-    const p2 = seriesErrors(study, 2);
-    const p1 = seriesErrors(study, 1);
+  discussion: ({ row, pct, study }) => {
+    const p2 = seriesErrors("nafems-le1-2d", study, 2);
+    const p1 = seriesErrors("nafems-le1-2d", study, 1);
+    const sizes = seriesSizes("nafems-le1-2d", study, 2);
+    if (
+      !risesFromBelow(p1) ||
+      !risesFromBelow(p2) ||
+      !closerOnEveryMesh(p2, p1) ||
+      // A quadratic level has about the unknowns of the next linear one.
+      !closerOnEveryMesh(p1.slice(1), p2.slice(0, -1))
+    )
+      throw new Error(
+        "nafems-le1-2d: the page says both series approach the target from below, quadratic triangles closer on every mesh, linear ones closer for the same unknowns; they do not",
+      );
     return `
-        <p>KoFEM reads ${pct(row.errPct)} from the NAFEMS target. Quadratic
-        triangles refined along the inner ellipse are within
-        ${pctAbs(Math.max(...p2.map(Math.abs)), 2)} of it on every mesh of
-        the convergence study, which refines the inner edge with the rest.
-        Linear triangles read ${pctAbs(Math.abs(p1.at(-1)), 1)} low on this
-        mesh, as NAFEMS' own coarse meshes of linear triangles read low: a
-        constant stress per triangle cannot follow the steep rise towards D.
+        <p>KoFEM reads ${pct(row.errPct)} from the NAFEMS target on this mesh,
+        refined along the inner ellipse. The quadratic triangles' mid-side
+        nodes on the two ellipses lie on the curves. In the convergence study,
+        which refines the whole ring at one element size, they read
+        ${pct(p2[0])} at ${sizes[0]}&nbsp;mm and ${pct(p2.at(-1))} at
+        ${sizes.at(-1)}&nbsp;mm, where linear triangles read ${pct(p1[0])}
+        and ${pct(p1.at(-1))}. For the same number of unknowns linear
+        triangles are closer. Refining along the inner ellipse gets close
+        with fewer triangles.
         The band is ±${row.tolPct}&nbsp;%.</p>`;
   },
   references: [REF.nafems],

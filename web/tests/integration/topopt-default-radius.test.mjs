@@ -182,6 +182,7 @@ function plate() {
     mesh: {
       vertices,
       triangles,
+      edgeMidpoints: [],
       materialOfTriangle: new Array(corners.length).fill(0),
     },
     materials: [{ young_modulus: 210000, poisson_ratio: 0.3 }],
