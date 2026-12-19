@@ -990,7 +990,7 @@
         the domain is the face itself. For a cut plane, it is the body's
         cross-section in that plane, which may have holes and several pieces.
         The domain is meshed with triangles, with the body's element size
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/engine/cpp/plane_basis.h#L64">plane_basis.h</a>).
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/engine/cpp/plane_basis.h#__KOFEM_LINE_OF__emscripten%3A%3Aval">plane_basis.h</a>).
         A plane that misses the body, lies on one of its faces, or a face that
         is not planar is refused with an error that names it.</li>
       <li><strong>The plane's frame.</strong> The basis also fixes an orthonormal
@@ -998,13 +998,13 @@
         <span class="math-nowrap"><math><mi>u</mi><mo>×</mo><mi>v</mi></math>.</span> For a face, the normal points out of the material; for a
         cut plane, it is the normal as given. The solver projects every mesh
         node onto <math><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>u</mi><mo>,</mo><mi>v</mi><mo stretchy="false" lspace="0" rspace="0">)</mo></math> and refuses a node that lies off the plane
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#L531">mesh.rs</a>). Displacements,
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#__KOFEM_LINE_OF__fn%20project(vertices%3A">mesh.rs</a>). Displacements,
         stresses, loads and supports are all in this frame; on this page
         <math><mi>x</mi></math> and <math><mi>y</mi></math> stand for <math><mi>u</mi></math> and <span class="math-nowrap"><math><mi>v</mi></math>.</span></li>
       <li><strong>Thickness and depth.</strong> Every 2D model needs
         <math><mi>t</mi><mo>&gt;</mo></math>​<math><mn>0</mn></math> in mm: the plate thickness under plane stress, the depth of
         the slice under plane strain
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#L202">mesh.rs</a>). When the body
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#__KOFEM_LINE_OF__if%20!(thickness.is_finite()">mesh.rs</a>). When the body
         is a prism along the plane's normal, the basis also reports its extent
         along the normal, which is the natural thickness or depth.</li>
       <li><strong>The idealisation.</strong> Plane stress or plane strain picks
@@ -1190,25 +1190,25 @@
     <h2 id="implementation">KoFEM implementation</h2>
     <ul>
       <li>The two D matrices are in
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#L103">PlaneMaterial::d_matrix</a>.
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#__KOFEM_LINE_OF__pub%20fn%20d_matrix(%26self%2C">PlaneMaterial::d_matrix</a>.
         The material check refuses <math><mi>E</mi><mo>≤</mo></math>​<span class="math-nowrap"><math><mn>0</mn></math>,</span> and <math><mi>ν</mi></math> outside
         <math><mo stretchy="false" lspace="0" rspace="0">(</mo><mo form="prefix" lspace="0" rspace="0">−</mo><mn>1</mn><mo>,</mo><mn>0.5</mn><mo stretchy="false" lspace="0" rspace="0">]</mo></math> under plane stress or outside <math><mo stretchy="false" lspace="0" rspace="0">(</mo><mo form="prefix" lspace="0" rspace="0">−</mo><mn>1</mn><mo>,</mo><mn>0.5</mn><mo stretchy="false" lspace="0" rspace="0">)</mo></math> under plane
-        strain (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#L46">mesh.rs</a>).</li>
+        strain (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/mesh.rs#__KOFEM_LINE_OF__impl%20PlaneMaterial%20%7B">mesh.rs</a>).</li>
       <li>The area-coordinate gradients, <span class="math-nowrap"><math><mi mathvariant="bold" class="math-bold">B</mi></math>,</span> the quadrature rules and
         <math><mi>t</mi><mo largeop="true">∫</mo><msup><mi mathvariant="bold" class="math-bold">B</mi><mi>T</mi></msup><mi mathvariant="bold" class="math-bold">D</mi><mi mathvariant="bold" class="math-bold">B</mi><mspace width="0.17em"/><mi>d</mi><mi>A</mi></math> are in
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/element.rs#L107">element.rs</a>; assembly
-        is in <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/solve.rs#L44">solve.rs</a>.</li>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/element.rs#__KOFEM_LINE_OF__pub(crate)%20fn%20triangle_stiffness(mesh%3A">element.rs</a>; assembly
+        is in <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/solve.rs#__KOFEM_LINE_OF__pub%20fn%20assemble_plane_stiffness(mesh%3A">solve.rs</a>.</li>
       <li>Edge forces, pressures and their nodal shares are in
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/load_case.rs#L224">load_case.rs</a>.</li>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/load_case.rs#__KOFEM_LINE_OF__fn%20forces(%26self%2C">load_case.rs</a>.</li>
       <li>Stress recovery, <math><msub><mi>σ</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub></math> and <span class="math-nowrap"><math><msub><mi>ε</mi><mrow><mi>z</mi><mi>z</mi></mrow></msub></math>,</span> von Mises and the principal
-        stresses are in <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/stress.rs#L77">stress.rs</a>.</li>
+        stresses are in <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/stress.rs#__KOFEM_LINE_OF__fn%20state_at(mesh%3A">stress.rs</a>.</li>
       <li>The system is solved by conjugate gradients with an incomplete-Cholesky
         preconditioner, to a relative residual of <math><mn>1</mn><mo>×</mo><msup><mn>10</mn><mrow><mo form="prefix" lspace="0" rspace="0">−</mo><mn>10</mn></mrow></msup></math>
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/planeRust.ts#L94">planeRust.ts</a>); the
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/planeRust.ts#__KOFEM_LINE_OF__const%20RELATIVE_TOLERANCE">planeRust.ts</a>); the
         <a href="/theory/numerical-methods/linear-solve/">Linear solve</a> page explains the
         stopping rule.</li>
       <li>The 2D basis, its frame and the prism depth come from the geometry
-        engine (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/engine/cpp/plane_basis.cpp#L405">plane_basis.cpp</a>).</li>
+        engine (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/engine/cpp/plane_basis.cpp#__KOFEM_LINE_OF__Frame%20frame_of(const">plane_basis.cpp</a>).</li>
     </ul>
     <p>Quadratic triangles place their midpoint nodes at the midpoints of
       straight edges, so a curved boundary is approximated by straight

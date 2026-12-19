@@ -1055,24 +1055,24 @@
     <h2 id="implementation">KoFEM implementation</h2>
     <p>KoFEM’s solid solve runs in its Rust finite-element module.</p>
     <ul>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/static_solve.rs#L136">prepare_static</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/static_solve.rs#__KOFEM_LINE_OF__pub%20fn%20prepare_static(">prepare_static</a>
         eliminates the constraints and builds the chosen preconditioner;
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#L4">the multigrid</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#L92">the Gauss–Seidel sweep</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__%2F%2F!%20Smoothed-aggregation">the multigrid</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__pub%20struct%20SymmetricGaussSeidel%20%7B">the Gauss–Seidel sweep</a>
         apply them.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#L131">Preconditioned CG</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#__KOFEM_LINE_OF__pub%20fn%20advance(">Preconditioned CG</a>
         runs in resumable steps and tests the
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#L27">residual-norm stopping rule</a>.
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L361">amg.ts</a> sets the tolerance
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#__KOFEM_LINE_OF__pub%20enum%20StoppingRule">residual-norm stopping rule</a>.
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__const%20RELATIVE_TOLERANCE">amg.ts</a> sets the tolerance
         and the default budget.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/cgRun.ts#L45">iterateToConvergence</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/cgRun.ts#__KOFEM_LINE_OF__export%20async%20function">iterateToConvergence</a>
         logs progress every ten iterations and owns the budgets; the
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#L219">progress policy</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#__KOFEM_LINE_OF__pub%20fn%20still_descending(%26self%2C">progress policy</a>
         decides whether to offer more.
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/workers/solver.worker.ts#L174">The worker</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/CgContinuationDialog.tsx#L53">continuation dialog</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/workers/solver.worker.ts#__KOFEM_LINE_OF__function%20onCgLimit(progress%3A">The worker</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/CgContinuationDialog.tsx#__KOFEM_LINE_OF__%3Ch2%20id%3D%22cg-limit-title%22%3E">continuation dialog</a>
         connect it to the app. The worker
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/workers/solver.worker.ts#L1387">returns errors to the caller</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/workers/solver.worker.ts#__KOFEM_LINE_OF__function%20reportTaskError(">returns errors to the caller</a>
         rather than returning a partial field.</li>
     </ul>
     <p>The worked example above was checked independently of the

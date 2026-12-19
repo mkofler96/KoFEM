@@ -1011,20 +1011,20 @@
     <h2 id="sources">Implementation and references</h2>
     <p>KoFEM’s solid solve runs in its Rust finite-element module.</p>
     <ul class="refs">
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#L144">Element corner stresses</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#L76">element-centre recovery</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L483">vertex displacements and result arrays after the linear solve</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/patch_recovery.rs#L188">Nodal averaging and patch recovery</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/resultField.ts#L326">plotted field</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/viewport/ResultsColormap.tsx#L117">legend mapping and boundary colours per element</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/deformScale.ts#L19">automatic deformation scaling</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/viewport/useMeshTopology.ts#L99">model span</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/panel/ResultsPanel.tsx#L993">summary and display controls</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/resultsSlice.ts#L48">static result interface</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#__KOFEM_LINE_OF__pub%20fn%20corner_stress_tensors(">Element corner stresses</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#__KOFEM_LINE_OF__pub%20fn%20von_mises(mesh%3A">element-centre recovery</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__const%20readSolution%20%3D%20(solution%3A%20ElasticSolution)%20%3D%3E%20%7B">vertex displacements and result arrays after the linear solve</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/patch_recovery.rs#__KOFEM_LINE_OF__pub%20fn%20element_nodal_field(">Nodal averaging and patch recovery</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/resultField.ts#__KOFEM_LINE_OF__export%20function%20plottedField(">plotted field</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/viewport/ResultsColormap.tsx#__KOFEM_LINE_OF__const%20nodeColor">legend mapping and boundary colours per element</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/deformScale.ts#__KOFEM_LINE_OF__const%20TARGET_DEFORM_FRACTION">automatic deformation scaling</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/viewport/useMeshTopology.ts#__KOFEM_LINE_OF__const%20modelSize%20%3D%20useMemo(">model span</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/components/panel/ResultsPanel.tsx#__KOFEM_LINE_OF__export%20function%20ResultsPanel(">summary and display controls</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/resultsSlice.ts#__KOFEM_LINE_OF__export%20interface%20SolverResult">static result interface</a>.</li>
       <li>Shells use membrane-plus-bending stress at the worse of their two
-        surfaces: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/stress.rs#L27">shell result</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-wasm/src/mixed.rs#L497">coupled result</a>. Auto-shell
-        additionally <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/autoShell.ts#L440">maps shell stresses onto original elements</a>.
+        surfaces: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/stress.rs#__KOFEM_LINE_OF__pub%20fn%20shell_von_mises(mesh%3A">shell result</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-wasm/src/mixed.rs#__KOFEM_LINE_OF__%23%5Bwasm_bindgen(js_name%20%3D%20vonMisesTets)%5D">coupled result</a>. Auto-shell
+        additionally <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/autoShell.ts#__KOFEM_LINE_OF__%2F%2F%20Von%20Mises%20per%20ORIGINAL">maps shell stresses onto original elements</a>.
         These are different measures from solid centre samples; see the
         <a href="/theory/shells/formulation/">shell chapter</a>.</li>
       <li>Malvern, <cite>Introduction to the Mechanics of a Continuous Medium</cite>
