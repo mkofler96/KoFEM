@@ -226,6 +226,14 @@ export const fileRefusalMessages = defineMessages({
     es: "Archivo de análisis no válido: «faceSizes» debe listar entradas de ids de caras y un tamaño",
     pt: 'Arquivo de análise inválido: "faceSizes" deve listar entradas de ids de faces e um tamanho',
   },
+  resultPlots: {
+    en: 'Invalid analysis file: "resultPlots" must list plots of the results the file holds, each with its field, settings and probes, and name the shown plot among them',
+    de: "Ungültige Analysedatei: „resultPlots“ muss Darstellungen der Ergebnisse der Datei auflisten, jede mit Feld, Einstellungen und Messpunkten, und die angezeigte unter ihnen nennen",
+    fr: "Fichier d'analyse invalide : « resultPlots » doit lister des tracés des résultats du fichier, chacun avec son champ, ses réglages et ses sondes, et nommer le tracé affiché parmi eux",
+    it: "File di analisi non valido: «resultPlots» deve elencare grafici dei risultati del file, ciascuno con campo, impostazioni e sonde, e indicare tra essi quello mostrato",
+    es: "Archivo de análisis no válido: «resultPlots» debe listar gráficos de los resultados del archivo, cada uno con su campo, ajustes y sondas, y nombrar entre ellos el mostrado",
+    pt: 'Arquivo de análise inválido: "resultPlots" deve listar gráficos dos resultados do arquivo, cada um com seu campo, ajustes e sondas, e indicar entre eles o exibido',
+  },
   topOptRun: {
     en: 'Invalid analysis file: "topOptRun" must hold the optimization\'s convergence, iterations and history',
     de: "Ungültige Analysedatei: „topOptRun“ muss Konvergenz, Iterationen und Verlauf der Optimierung enthalten",

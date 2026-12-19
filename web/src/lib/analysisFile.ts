@@ -11,6 +11,8 @@ import type { CadFaceProperties } from "./cadFaceProperties";
 import type { DensityResult } from "../store/topOptSlice";
 import { orderedDesignElements } from "./designElements";
 import { NotKofemFileError } from "./notKofemFile";
+import { AVERAGING_METHODS, type AveragingMethod } from "./resultAveraging";
+import type { ResultPlot } from "../store/studySlice";
 import { isMaterialLaw, type MaterialLaw } from "./materialLaw";
 import type { PlaneMesh } from "../store/geometrySlice";
 import type { BeamBody } from "./beamBodies";
@@ -172,6 +174,10 @@ export interface AnalysisState {
   // design element (orderedDesignElements), level set per node, history,
   // convergence and the settings it ran with.
   densityResult: DensityResult | null;
+  // The result plots, each with its own settings and probes (KOF-631), and
+  // the one shown; null in a file written before plots were saved (KOF-632).
+  resultPlots: ResultPlot[] | null;
+  shownPlotId: number | null;
   // FE polynomial order of the solve (1 linear, 2 quadratic).
   elementOrder: number;
   // The Solve panel's large-deformation option and its load increments.
@@ -264,6 +270,10 @@ interface KofemFieldData {
   // "Density" (and "LevelSet") field data. Written only with one, so files
   // without it are unchanged.
   topOptRun?: SavedTopOptRun;
+  // The result plots of the runs the file holds (KOF-632), and the one shown.
+  // Written only with a plot, so files without results are unchanged.
+  resultPlots?: ResultPlot[];
+  shownPlotId?: number;
   // Absent in files written before the order was saved; they were solved with
   // whatever order the session had, and reopen linear (the app's default).
   elementOrder?: number;
@@ -367,6 +377,24 @@ function dataArray(
   const comp =
     components !== undefined ? ` NumberOfComponents="${components}"` : "";
   return `<DataArray type="${type}" Name="${name}"${comp} format="ascii">\n${body}\n</DataArray>`;
+}
+
+// The plots of the runs the file holds, and the one shown. A refinement
+// study is not saved (its meshes are gone once the model is re-meshed), so
+// neither are its plots.
+function savedPlots(
+  state: AnalysisState,
+): Pick<KofemFieldData, "resultPlots" | "shownPlotId"> {
+  const plots = (state.resultPlots ?? []).filter((plot) =>
+    plot.source === "static"
+      ? state.result !== null
+      : plot.source === "density" && state.densityResult !== null,
+  );
+  if (plots.length === 0) return {};
+  const shown = plots.some((plot) => plot.id === state.shownPlotId)
+    ? { shownPlotId: state.shownPlotId as number }
+    : {};
+  return { resultPlots: plots, ...shown };
 }
 
 // A finished optimization as the file's JSON holds it; the fields travel as
@@ -671,6 +699,7 @@ export function serializeAnalysis(state: AnalysisState): string {
     ...(state.densityResult
       ? { topOptRun: savedTopOptRun(state.densityResult) }
       : {}),
+    ...savedPlots(state),
   };
 
   const pointData: string[] = [
@@ -1096,6 +1125,103 @@ const isHistoryEntry = (value: unknown): boolean =>
     (key) => typeof (value as Record<string, unknown>)[key] === "number",
   );
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+function isProbe(value: unknown): boolean {
+  if (!isRecord(value) || !isPositiveId(value.id) || !isVec3(value.point))
+    return false;
+  if (value.cadFaceId !== undefined)
+    return value.triangle === undefined && isPositiveId(value.cadFaceId);
+  return (
+    Array.isArray(value.triangle) &&
+    value.triangle.length === 3 &&
+    value.triangle.every((node) => Number.isInteger(node) && node >= 0)
+  );
+}
+
+function isPlotView(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { legendRanges, averaging, deformScale, probes } = value;
+  return (
+    isRecord(legendRanges) &&
+    Object.entries(legendRanges).every(
+      ([field, range]) =>
+        RESULT_TYPES.includes(field as ResultType) &&
+        isRecord(range) &&
+        isFiniteNumber(range.min) &&
+        isFiniteNumber(range.max),
+    ) &&
+    isRecord(averaging) &&
+    AVERAGING_METHODS.includes(averaging.method as AveragingMethod) &&
+    isFiniteNumber(averaging.threshold) &&
+    averaging.threshold >= 0 &&
+    averaging.threshold <= 1 &&
+    typeof averaging.acrossBodies === "boolean" &&
+    isRecord(deformScale) &&
+    (deformScale.mode === "auto" ||
+      (deformScale.mode === "manual" &&
+        isFiniteNumber(deformScale.factor) &&
+        deformScale.factor >= 0)) &&
+    Array.isArray(probes) &&
+    probes.every(isProbe)
+  );
+}
+
+function isPlot(value: unknown): boolean {
+  if (!isRecord(value) || !isPositiveId(value.id)) return false;
+  const { source, field, section, name, view } = value;
+  const fieldFits =
+    source === "static"
+      ? RESULT_TYPES.includes(field as ResultType)
+      : source === "density" && field === null;
+  const sectionFits =
+    section === null ||
+    (isRecord(section) &&
+      [0, 1, 2].includes(section.axis as number) &&
+      isFiniteNumber(section.position) &&
+      typeof section.flipped === "boolean");
+  return (
+    fieldFits &&
+    sectionFits &&
+    (name === null || typeof name === "string") &&
+    isPlotView(view)
+  );
+}
+
+// The plots' shape, ids that name one plot and one probe each, and a shown
+// plot among them; whether each plot's run is in the file is checked once
+// the results are read (restoredPlots).
+function checkResultPlots(plots: unknown, shown: unknown): void {
+  const refuse = () => new Error(tr(fileRefusalMessages).resultPlots);
+  if (!Array.isArray(plots) || plots.length === 0 || !plots.every(isPlot))
+    throw refuse();
+  const valid = plots as ResultPlot[];
+  const ids = valid.map((plot) => plot.id);
+  const probeIds = valid.flatMap((plot) =>
+    plot.view.probes.map((probe) => probe.id),
+  );
+  if (new Set(ids).size !== ids.length) throw refuse();
+  if (new Set(probeIds).size !== probeIds.length) throw refuse();
+  if (shown !== undefined && !ids.includes(shown as number)) throw refuse();
+}
+
+function restoredPlots(
+  meta: KofemFieldData,
+  result: AnalysisState["result"],
+  densityResult: DensityResult | null,
+): ResultPlot[] | null {
+  if (meta.resultPlots === undefined) return null;
+  const ranMissing = meta.resultPlots.some((plot) =>
+    plot.source === "static" ? result === null : densityResult === null,
+  );
+  if (ranMissing) throw new Error(tr(fileRefusalMessages).resultPlots);
+  return meta.resultPlots;
+}
+
 function checkTopOptRun(value: unknown): void {
   const run =
     typeof value === "object" && value !== null
@@ -1300,6 +1426,8 @@ function parseMetadata(xml: string): KofemFieldData {
   if (meta.meshSizes !== undefined) checkMeshSizes(meta.meshSizes);
   if (meta.cadFaces !== undefined) checkCadFaces(meta.cadFaces);
   if (meta.topOptRun !== undefined) checkTopOptRun(meta.topOptRun);
+  if (meta.resultPlots !== undefined || meta.shownPlotId !== undefined)
+    checkResultPlots(meta.resultPlots, meta.shownPlotId);
   if (meta.largeDeformation !== undefined)
     checkLargeDeformation(meta.largeDeformation);
   if (meta.generalContact !== undefined)
@@ -1546,7 +1674,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
     couplingGroups.reduce((highest, c) => Math.max(highest, c.id), 0) + 1;
 
   const interfaces = restoreInterfaces(meta.stepSurface, meta.interfaces);
-  return {
+  const analysis: Omit<AnalysisState, "resultPlots" | "shownPlotId"> = {
     modelName: meta.modelName,
     mode: meta.mode,
     viewRepr: savedViewRepr(meta.viewRepr),
@@ -1604,6 +1732,12 @@ export function parseAnalysisFile(text: string): AnalysisState {
       meta.topOptRun === undefined
         ? null
         : restoredTopOptRun(text, meta.topOptRun, elements, nPoints),
+  };
+  return {
+    ...analysis,
+    resultPlots: restoredPlots(meta, result, analysis.densityResult),
+    // eslint-disable-next-line kofem/no-silent-fallback -- a file saves which plot was shown only when it saved plots; without one the app opens on the plot of its active result, as for a file written before plots were saved
+    shownPlotId: meta.shownPlotId ?? null,
   };
 }
 

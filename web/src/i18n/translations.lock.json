@@ -2631,6 +2631,14 @@
     "es": "6ce861c469fc",
     "pt": "f85bc7cf13b4"
   },
+  "fileRefusals.ts:fileRefusalMessages.resultPlots": {
+    "en": "511ec1f41f1d",
+    "de": "6a84723d00a3",
+    "fr": "571f13c91405",
+    "it": "2040b66aa473",
+    "es": "f14fca17cd01",
+    "pt": "b1ac13ff4939"
+  },
   "fileRefusals.ts:fileRefusalMessages.supportBlankName": {
     "en": "62ea4a88aff3",
     "de": "436f4fdce8ff",

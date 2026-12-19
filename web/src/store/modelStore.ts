@@ -76,6 +76,7 @@ import {
   DEFAULT_DENSITY_THRESHOLD,
   addSelection,
   applyTreeSelection,
+  itemSelection,
   modeSelection,
   noHiddenBoundary,
   type ViewSlice,
@@ -255,7 +256,6 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.loadIncrements = a.loadIncrements;
       s.generalContact = a.generalContact;
       s.handCheck = a.handCheck;
-      s.nextProbeId = 1;
       s.probing = false;
       // A saved analysis opens on its static result.
       s.activeResult = "static";
@@ -269,7 +269,7 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
       s.liveDensity = null;
       s.viewRepr = a.viewRepr;
       s.densityThreshold = DEFAULT_DENSITY_THRESHOLD;
-      // Studies and plots are not saved. A meshed analysis reopens with the
+      // Studies are not saved. A meshed analysis reopens with the
       // static study its supports and loads describe — and with the
       // optimization of it when it was saved in that step or with a finished
       // run — and a saved result with its field plotted.
@@ -288,20 +288,40 @@ const createAnalysisActions: SliceCreator<AnalysisActions> = (set) => ({
           staticId: 1,
         });
       s.nextStudyId = s.studies.length + 1;
-      s.resultPlots = a.result ? [newPlot(1, "static", a.resultType)] : [];
-      // The plots start afresh, so the drawn settings do.
+      // A file that saved its plots reopens with them, each with its own
+      // settings and probes (KOF-632); an older one with a plot of each run.
+      if (a.resultPlots !== null) {
+        s.resultPlots = a.resultPlots;
+        s.nextPlotId = Math.max(...a.resultPlots.map((p) => p.id)) + 1;
+      } else {
+        s.resultPlots = a.result ? [newPlot(1, "static", a.resultType)] : [];
+        s.nextPlotId = s.resultPlots.length + 1;
+        if (a.densityResult !== null) ensurePlot(s, "density");
+      }
+      s.nextProbeId =
+        Math.max(
+          0,
+          ...s.resultPlots.flatMap((p) =>
+            p.view.probes.map((probe) => probe.id),
+          ),
+        ) + 1;
+      // Nothing is shown yet: the tree selection below shows a plot and draws
+      // its settings.
       drawNewView(s);
       s.shownPlotId = null;
       s.showReactions = false;
       s.reactionsShown = false;
       s.section = null;
-      s.nextPlotId = s.resultPlots.length + 1;
-      if (a.densityResult !== null) ensurePlot(s, "density");
       s.refinementStudy = null;
       s.refinementLevelShown = null;
       s.refinementInput = { ...DEFAULT_REFINEMENT_INPUT };
       s.mode = a.mode;
-      applyTreeSelection(s, modeSelection(a.mode, s));
+      applyTreeSelection(
+        s,
+        a.mode === "results" && a.shownPlotId !== null
+          ? itemSelection("results", "plot", a.shownPlotId)
+          : modeSelection(a.mode, s),
+      );
       s.stepImportError = null;
       s.activeRun = null;
       s.selectedFace = null;

@@ -40,6 +40,8 @@ const IS_WORK: Record<keyof AnalysisState, boolean> = {
   topOpt: true,
   // A finished optimization took a run to make (KOF-632).
   densityResult: true,
+  // Plots, their settings and probes are set up by hand (KOF-632).
+  resultPlots: true,
   elementOrder: true,
   largeDeformation: true,
   loadIncrements: true,
@@ -61,6 +63,7 @@ const IS_WORK: Record<keyof AnalysisState, boolean> = {
   nextMatId: false,
   // The CAD faces' measures follow the geometry imported with them.
   cadFaces: false,
+  shownPlotId: false,
 };
 const WORK = (Object.keys(IS_WORK) as (keyof AnalysisState)[]).filter(
   (part) => IS_WORK[part],
