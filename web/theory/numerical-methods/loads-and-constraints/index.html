@@ -904,7 +904,7 @@
         <math><mi mathvariant="bold" class="math-bold">K</mi><mi mathvariant="bold" class="math-bold">u</mi><mo>−</mo><mi mathvariant="bold" class="math-bold">f</mi></math> at the supported DOFs. The
         Results panel lists each support’s resultant force and moment beside the
         applied loads, so their balance can be checked
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/reactions.rs#L323">reactions.rs</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/reactions.rs#__KOFEM_LINE_OF__pub%20fn%20summarize_reactions(">reactions.rs</a>).</li>
     </ul>
 
     <h2 id="prescribed-example">Worked example: a prescribed displacement</h2>
@@ -1134,41 +1134,41 @@
 
     <h2 id="implementation">KoFEM implementation and evidence</h2>
     <p>KoFEM’s solid solve runs in its Rust finite-element module, driven by
-      <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L379">solveSolidInRust</a>.</p>
+      <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__export%20async%20function%20solveSolidInRust(">solveSolidInRust</a>.</p>
     <ul>
       <li><strong>Groups to payload.</strong> Each node of a support group gets
         the group’s value per checked component
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/boundaryRebuild.ts#L67">boundaryRebuild.ts</a>). The solid path sorts
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/boundaryRebuild.ts#__KOFEM_LINE_OF__export%20function%20rebuildConstraints(">boundaryRebuild.ts</a>). The solid path sorts
         zero values into fully fixed vertices or single components and non-zero
         values into prescribed DOFs; fixed rotations are ignored and a
         prescribed rotation is refused
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solveMeshPacking.ts#L143">solveMeshPacking.ts</a>).
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solveMeshPacking.ts#__KOFEM_LINE_OF__export%20function%20groupDirichlet(constraints%3A">solveMeshPacking.ts</a>).
         Solve requires a support and a load or a non-zero prescribed value
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/hooks/useSolver.ts#L148">useSolver.ts</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/hooks/useSolver.ts#__KOFEM_LINE_OF__const%20bcOk%20%3D">useSolver.ts</a>).</li>
       <li><strong>Constraint collection.</strong> Fixed, per-component and
         prescribed DOFs are collected
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L962">amg.ts</a>), extended to the order-2 edge
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__export%20function%20rustSolidBoundaryConditions(">amg.ts</a>), extended to the order-2 edge
         and face nodes of every boundary face whose corners are all held
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/static_solve.rs#L258">boundary-node extension</a>) and
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/static_solve.rs#__KOFEM_LINE_OF__pub(crate)%20fn%20extend_to_boundary_nodes(">boundary-node extension</a>) and
         checked for conflicts
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/constraints.rs#L79">conflict check</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/constraints.rs#__KOFEM_LINE_OF__pub%20fn%20new(dof_count%3A">conflict check</a>).</li>
       <li><strong>Elimination.</strong> Prescribed columns move to the
         right-hand side and constrained rows become identity rows
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/constraints.rs#L149">apply_dirichlet</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/constraints.rs#__KOFEM_LINE_OF__pub%20fn%20apply_dirichlet(matrix%3A">apply_dirichlet</a>).</li>
       <li><strong>Surface loads.</strong> One surface load per force or pressure
-        group (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/boundaryRebuild.ts#L351">rebuildSurfaceLoads</a>);
+        group (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/boundaryRebuild.ts#__KOFEM_LINE_OF__export%20function%20rebuildSurfaceLoads(">rebuildSurfaceLoads</a>);
         the solver matches faces to boundary faces, warns or stops on
         unmatched faces, divides a force by the matched area and integrates
         the traction
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L1240">addSurfaceLoads</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#L469">surface.rs</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__function%20addSurfaceLoads(">addSurfaceLoads</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#__KOFEM_LINE_OF__pub%20fn%20apply(">surface.rs</a>).</li>
       <li><strong>Point loads and moments.</strong> Point picks share the group total
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/boundaryRebuild.ts#L284">rebuildLoads</a>);
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/boundaryRebuild.ts#__KOFEM_LINE_OF__export%20function%20rebuildLoads(">rebuildLoads</a>);
         a moment on faces acts as the linear traction of a rigid rotation about
         their area centroid, integrated over each face
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/moment_load.rs#L67">moment_load.rs</a>); nodal forces are added to
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/moment_load.rs#__KOFEM_LINE_OF__pub%20fn%20distribute_moment(">moment_load.rs</a>); nodal forces are added to
         <math><mi mathvariant="bold" class="math-bold">f</mi></math> before the solve
-        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L988">amg.ts</a>).</li>
+        (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__const%20forces%20%3D%20new%20Float64Array(elastic.dofCount)%3B">amg.ts</a>).</li>
     </ul>
     <p>Two public examples exercise these paths in the browser: the
       <a href="/examples/axial-bar/">axial bar</a> checks a fixed face and a
