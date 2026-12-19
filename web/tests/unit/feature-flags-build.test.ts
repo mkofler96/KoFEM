@@ -1,10 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Feature flags are built into development builds and builds made with
-// VITE_FEATURE_FLAGS=on (the :dev image) only (KOF-642). A production build
-// leaves them out, and with them the netgen-rs mesher's module.
-
 import { expect, test } from "bun:test";
 import { featureFlagsBuilt, flagOnlyFiles } from "../../vite-feature-flags";
 

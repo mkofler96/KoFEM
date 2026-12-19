@@ -1,14 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Which builds contain the feature flags (KOF-612, KOF-642). Development builds
-// (the dev server, `build:dev`, the e2e tests) and builds made with
-// VITE_FEATURE_FLAGS=on (the :dev image CI publishes from `develop`) contain
-// them; there, src/lib/featureFlags.ts still offers them only on the dev
-// channel or in development mode. Every other build, the production image
-// above all, leaves them out: `__KOFEM_FEATURE_FLAGS__` is false, so the code
-// only a flag reaches, the netgen-rs mesher and its 28 MB module, is not
-// bundled at all. The plugin fails such a build if any of it is.
+// Feature flags (KOF-642) are built into development builds and builds made
+// with VITE_FEATURE_FLAGS=on (the :dev image) only. A build without them must
+// not bundle what only a flag loads: the netgen-rs module.
 
 import type { Plugin } from "vite";
 
@@ -40,23 +35,18 @@ export function flagOnlyFiles(fileNames: readonly string[]): string[] {
 }
 
 /**
- * The define that tells the app whether it has feature flags, for Vite's
- * `define` (it reaches the workers as well).
- */
-export function featureFlagsDefine(built: boolean): Record<string, string> {
-  return { __KOFEM_FEATURE_FLAGS__: JSON.stringify(built) };
-}
-
-/**
- * In a build without feature flags: resolves the flag-only module to one that
- * refuses, and fails the build if anything only a flag loads is bundled all
- * the same. It goes in the app's plugins and the workers' too, since the
- * mesher is reached from the solver worker.
+ * Defines `__KOFEM_FEATURE_FLAGS__`. In a build without feature flags it also
+ * resolves the flag-only module to one that refuses, and fails the build if
+ * anything only a flag loads is bundled all the same. It goes in the workers'
+ * plugins too, since the mesher is reached from the solver worker.
  */
 export function featureFlagsGuard(built: boolean): Plugin {
   return {
     name: "kofem-feature-flags",
     enforce: "pre",
+    config: () => ({
+      define: { __KOFEM_FEATURE_FLAGS__: JSON.stringify(built) },
+    }),
     resolveId(source) {
       if (built || !FLAG_ONLY_MODULE.test(source)) return null;
       return ABSENT_MODULE;

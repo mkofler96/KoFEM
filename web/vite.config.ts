@@ -23,11 +23,7 @@ import {
   analyticsSnippet,
   injectAnalytics,
 } from "./vite-analytics";
-import {
-  featureFlagsBuilt,
-  featureFlagsDefine,
-  featureFlagsGuard,
-} from "./vite-feature-flags";
+import { featureFlagsBuilt, featureFlagsGuard } from "./vite-feature-flags";
 import { localeChunks } from "./vite-locales";
 import { serviceWorker } from "./vite-service-worker";
 import { siteFiles } from "./vite-site-files";
@@ -242,31 +238,26 @@ const coveragePlugins: PluginOption[] = process.env.COVERAGE
 
 export default defineConfig(({ mode }) => {
   const tiles = startTiles();
+  const env = loadEnv(mode, process.cwd(), "");
   // The example and theory pages link KoFEM's source at this commit
   // (source-links.mjs).
-  const commit = buildCommit(loadEnv(mode, process.cwd(), ""));
-  // Whether this build contains the feature flags (vite-feature-flags.ts).
+  const commit = buildCommit(env);
   const flagsBuilt = featureFlagsBuilt({
     mode,
-    value: loadEnv(mode, process.cwd(), "").VITE_FEATURE_FLAGS,
+    value: env.VITE_FEATURE_FLAGS,
   });
   // VITE_GA_ID (empty prefix loads it from .env files and the process env). When
   // set at build time it is baked in; when unset the snippet ships a placeholder
   // for runtime substitution by the Docker entrypoint (or stays inert on other
   // static hosts). See vite-analytics.ts.
-  const gaSnippet = analyticsSnippet(
-    loadEnv(mode, process.cwd(), "").VITE_GA_ID,
-  );
+  const gaSnippet = analyticsSnippet(env.VITE_GA_ID);
 
   return {
     // Multi-page: "/" serves the static marketing landing (index.html); the
     // React solver app lives at "/app/" (app/index.html). MPA mode disables the
     // SPA history fallback so the two entries are served independently.
     appType: "mpa",
-    define: {
-      __KOFEM_ENGINE_BYTES__: JSON.stringify(engineBytes()),
-      ...featureFlagsDefine(flagsBuilt),
-    },
+    define: { __KOFEM_ENGINE_BYTES__: JSON.stringify(engineBytes()) },
     plugins: [
       {
         name: "site-layout",

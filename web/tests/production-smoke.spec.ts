@@ -78,9 +78,7 @@ test("unknown addresses return 404 with the Page not found page", async ({
   }
 });
 
-// The production image is built without feature flags (KOF-642): Settings
-// offers none, even to a browser that stored one on the dev site, and the
-// netgen-rs mesher only a flag loads is not in the build.
+// KOF-642
 test("the production build offers no feature flags, even with one stored", async ({
   page,
 }) => {

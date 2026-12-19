@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Feature flags (KOF-612): unfinished work that can be tried on dev without
-// reaching production users. Only development builds and the :dev image
-// contain them (vite-feature-flags.ts, KOF-642); a production build has none.
-// Where they are built in, they are offered on the dev deployment and in
-// development mode only, every one is off until switched on in Settings, and
-// the choice is kept in this browser. Anywhere else none is offered and
-// whatever is stored is ignored.
+// reaching production users. They are offered on the dev deployment and in
+// development builds only, every one is off until switched on in Settings,
+// and the choice is kept in this browser. A production build on the
+// production channel offers none and ignores whatever is stored.
+// Production builds contain none (vite-feature-flags.ts).
 
 import { create } from "zustand";
 import { pageChannel, type Channel } from "./channel";
