@@ -176,7 +176,7 @@ pub struct ShellizeMesh {
     pub(crate) surf_face: Vec<i32>,
 }
 
-fn checked_vertices(vertices: &[f64]) -> Result<Vec<Vec3>, ShellizeError> {
+pub(crate) fn checked_vertices(vertices: &[f64]) -> Result<Vec<Vec3>, ShellizeError> {
     if !vertices.len().is_multiple_of(3) {
         return Err(ShellizeError::ArrayLength {
             what: "vertex array",
