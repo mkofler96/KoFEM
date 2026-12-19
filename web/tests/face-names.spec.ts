@@ -26,7 +26,7 @@ test("a picked face is named as the status bar names it, in the panel and on its
   await expect(page.getByTestId("picked-face")).toHaveText(/^Face 4 · /);
   const panel = page.locator("body");
   await expect(panel.getByText(/^Face 4 \(\d+ nodes\)$/)).toBeVisible();
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
 
   await addBoundary(page, "load");
   await lookFrom(page, [1, 0.3, 0.3]);
