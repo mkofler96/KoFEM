@@ -275,34 +275,34 @@ export const resultsMessages = defineMessages({
     pt: "Execute primeiro um estudo de refinamento da malha",
   },
   handCheckChanged: {
-    en: "The loads, supports or material changed, so the hand calculation no longer applies.",
-    de: "Lasten, Lagerungen oder Werkstoff wurden geändert, daher gilt die Handrechnung nicht mehr.",
-    fr: "Les charges, les appuis ou le matériau ont changé : le calcul manuel ne s'applique plus.",
-    it: "Carichi, vincoli o materiale sono cambiati, quindi il calcolo manuale non vale più.",
-    es: "Las cargas, los apoyos o el material cambiaron, así que el cálculo manual ya no es válido.",
-    pt: "As cargas, os apoios ou o material mudaram, então o cálculo manual não vale mais.",
+    en: "The loads, supports or material changed, so the reference value no longer applies.",
+    de: "Lasten, Lagerungen oder Werkstoff wurden geändert, daher gilt der Referenzwert nicht mehr.",
+    fr: "Les charges, les appuis ou le matériau ont changé : la valeur de référence ne s'applique plus.",
+    it: "Carichi, vincoli o materiale sono cambiati, quindi il valore di riferimento non vale più.",
+    es: "Las cargas, los apoyos o el material cambiaron, así que el valor de referencia ya no es válido.",
+    pt: "As cargas, os apoios ou o material mudaram, então o valor de referência não vale mais.",
   },
   handCheckUnreadable: {
     en: (reason: string) =>
-      `The hand calculation cannot be compared on this mesh. ${reason}`,
+      `The reference value cannot be compared on this mesh. ${reason}`,
     de: (reason: string) =>
-      `Die Handrechnung lässt sich auf diesem Netz nicht vergleichen. ${reason}`,
+      `Der Referenzwert lässt sich auf diesem Netz nicht vergleichen. ${reason}`,
     fr: (reason: string) =>
-      `Le calcul manuel ne peut pas être comparé sur ce maillage. ${reason}`,
+      `La valeur de référence ne peut pas être comparée sur ce maillage. ${reason}`,
     it: (reason: string) =>
-      `Il calcolo manuale non può essere confrontato su questa mesh. ${reason}`,
+      `Il valore di riferimento non può essere confrontato su questa mesh. ${reason}`,
     es: (reason: string) =>
-      `El cálculo manual no se puede comparar en esta malla. ${reason}`,
+      `El valor de referencia no se puede comparar en esta malla. ${reason}`,
     pt: (reason: string) =>
-      `O cálculo manual não pode ser comparado nesta malha. ${reason}`,
+      `O valor de referência não pode ser comparado nesta malha. ${reason}`,
   },
-  handCalculation: {
-    en: "hand calculation",
-    de: "Handrechnung",
-    fr: "calcul manuel",
-    it: "calcolo manuale",
-    es: "cálculo manual",
-    pt: "cálculo manual",
+  reference: {
+    en: "reference",
+    de: "Referenz",
+    fr: "référence",
+    it: "riferimento",
+    es: "referencia",
+    pt: "referência",
   },
   remove: {
     en: (name: string) => `Remove ${name}`,
@@ -426,13 +426,15 @@ export const resultsMessages = defineMessages({
       `Haz clic en el modelo para leer ${symbol} en ese punto.`,
     pt: (symbol: string) => `Clique no modelo para ler ${symbol} nesse ponto.`,
   },
-  enterXyz: {
-    en: "Enter x, y and z as numbers.",
-    de: "Geben Sie x, y und z als Zahlen ein.",
-    fr: "Saisissez x, y et z sous forme de nombres.",
-    it: "Inserisci x, y e z come numeri.",
-    es: "Introduce x, y y z como números.",
-    pt: "Informe x, y e z como números.",
+  // `axes`: the coordinates asked for, joined as a list in the language
+  // ("x, y and z"; "x and y" on a 2D model).
+  enterCoordinates: {
+    en: (axes: string) => `Enter ${axes} as numbers.`,
+    de: (axes: string) => `Geben Sie ${axes} als Zahlen ein.`,
+    fr: (axes: string) => `Saisissez ${axes} sous forme de nombres.`,
+    it: (axes: string) => `Inserisci ${axes} come numeri.`,
+    es: (axes: string) => `Introduce ${axes} como números.`,
+    pt: (axes: string) => `Informe ${axes} como números.`,
   },
   readAtPoint: {
     en: (symbol: string) => `Or read ${symbol} at a point (mm):`,
@@ -457,6 +459,14 @@ export const resultsMessages = defineMessages({
     it: "Aggiungi",
     es: "Añadir",
     pt: "Adicionar",
+  },
+  plotName: {
+    en: "Name",
+    de: "Name",
+    fr: "Nom",
+    it: "Nome",
+    es: "Nombre",
+    pt: "Nome",
   },
   deletePlot: {
     en: "Delete plot",
@@ -1178,6 +1188,15 @@ export const resultsMessages = defineMessages({
     it: "Coefficiente di sicurezza allo snervamento",
     es: "Factor de seguridad frente a la fluencia",
     pt: "Fator de segurança ao escoamento",
+  },
+  // On hover over the mark of a displacement larger than the part.
+  beyondThePart: {
+    en: "Larger than the part: a linear solve holds only for small displacements. Check the loads and units.",
+    de: "Größer als das Bauteil: Eine lineare Berechnung gilt nur für kleine Verschiebungen. Prüfen Sie Lasten und Einheiten.",
+    fr: "Plus grand que la pièce : un calcul linéaire ne vaut que pour de petits déplacements. Vérifiez les charges et les unités.",
+    it: "Più grande del pezzo: un calcolo lineare vale solo per piccoli spostamenti. Controlla carichi e unità.",
+    es: "Mayor que la pieza: un cálculo lineal solo vale para desplazamientos pequeños. Revisa las cargas y las unidades.",
+    pt: "Maior que a peça: um cálculo linear só vale para pequenos deslocamentos. Verifique as cargas e as unidades.",
   },
   safetyOnMax: {
     en: "On max σ_vm",

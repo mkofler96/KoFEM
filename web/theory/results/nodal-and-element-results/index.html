@@ -1089,16 +1089,16 @@
 
     <h2 id="sources">Implementation and references</h2>
     <ul class="refs">
-      <li>Corner stress: <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/stress.rs#L144">corner stress tensors</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/piece.rs#L315">the Gauss-point extrapolation of hexahedra and the corners of transition elements</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/shell/stress.rs#L86">shell corner tensors per surface</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/plane/stress.rs#L116">2D corner stresses</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/stress.rs#L108">von Mises from each corner tensor</a>.</li>
-      <li>Plotted field: <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/patch_recovery.rs#L142">the averaging methods, threshold and bodies</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/patch_recovery.rs#L98">patch recovery from corner values</a>;
-        the app calls them in <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/web/src/lib/resultField.ts#L122">the von Mises field</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/web/src/lib/resultField.ts#L256">the plotted field</a>.
-        Safety factor: <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/safety_factor.rs#L180">the averaging it reads</a>.</li>
+      <li>Corner stress: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#L144">corner stress tensors</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/piece.rs#L315">the Gauss-point extrapolation of hexahedra and the corners of transition elements</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/stress.rs#L92">shell corner tensors per surface</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/stress.rs#L116">2D corner stresses</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#L108">von Mises from each corner tensor</a>.</li>
+      <li>Plotted field: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/patch_recovery.rs#L198">the averaging methods, threshold and bodies</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/patch_recovery.rs#L122">patch recovery from corner values</a>;
+        the app calls them in <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/resultField.ts#L129">the von Mises field</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/resultField.ts#L328">the plotted field</a>.
+        Safety factor: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/safety_factor.rs#L196">the averaging it reads</a>.</li>
       <li>Dassault Systèmes, Abaqus/CAE User’s Guide (2026):
         <a href="https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-resconceptcompute.htm">Understanding how results are computed</a>,
         <a href="https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-resconceptaverage.htm">Understanding result value averaging</a>,
@@ -1119,8 +1119,8 @@
         (patch recovery, and the average for a patch of fewer than five
         hexahedra or quadratic tetrahedra).</li>
       <li>Bathe, <cite>Finite Element Procedures</cite>, second edition (2014),
-        displacement interpolation, stress calculation and its accuracy;
-        <a href="https://web.mit.edu/kjb/www/Books/FEP_2nd_Edition_4th_Printing.pdf">open copy from the author</a>.
+        displacement interpolation, stress calculation and its accuracy; no
+        open copy is currently available.
         Hughes, <cite>The Finite Element Method: Linear Static and Dynamic
         Finite Element Analysis</cite> (2000), Lagrange shape functions; not
         openly available.</li>

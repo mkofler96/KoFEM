@@ -16,6 +16,7 @@ import { dirname, extname, join } from "node:path";
 import react from "@vitejs/plugin-react";
 import istanbul from "vite-plugin-istanbul";
 import { injectSiteLayout } from "./site-layout.mjs";
+import { buildCommit, withBuildCommit } from "./source-links.mjs";
 import { llmsTxt } from "./src/lib/siteCapabilities";
 import {
   analyticsPlugin,
@@ -71,7 +72,7 @@ const THREE_VENDOR: Record<string, string> = {
   ),
 };
 
-const copyStaticPages = (snippet: string): PluginOption => ({
+const copyStaticPages = (snippet: string, commit: string): PluginOption => ({
   name: "copy-static-pages",
   apply: "build",
   closeBundle() {
@@ -86,9 +87,12 @@ const copyStaticPages = (snippet: string): PluginOption => ({
     writeFileSync(htmlEntry("./dist/llms.txt"), llmsTxt());
     for (const page of STATIC_PAGES) {
       const html = injectAnalytics(
-        injectSiteLayout(
-          readFileSync(htmlEntry(`./${page}`), "utf8"),
-          `/${page}`,
+        withBuildCommit(
+          injectSiteLayout(
+            readFileSync(htmlEntry(`./${page}`), "utf8"),
+            `/${page}`,
+          ),
+          commit,
         ),
         snippet,
       );
@@ -233,6 +237,9 @@ const coveragePlugins: PluginOption[] = process.env.COVERAGE
 
 export default defineConfig(({ mode }) => {
   const tiles = startTiles();
+  // The example and theory pages link KoFEM's source at this commit
+  // (source-links.mjs).
+  const commit = buildCommit(loadEnv(mode, process.cwd(), ""));
   // VITE_GA_ID (empty prefix loads it from .env files and the process env). When
   // set at build time it is baked in; when unset the snippet ships a placeholder
   // for runtime substitution by the Docker entrypoint (or stays inert on other
@@ -252,12 +259,13 @@ export default defineConfig(({ mode }) => {
         name: "site-layout",
         transformIndexHtml: {
           order: "pre",
-          handler: (html, context) => injectSiteLayout(html, context.path),
+          handler: (html, context) =>
+            withBuildCommit(injectSiteLayout(html, context.path), commit),
         },
       },
       localeChunks(),
       react(),
-      copyStaticPages(gaSnippet),
+      copyStaticPages(gaSnippet, commit),
       serveGallery(),
       analyticsPlugin(gaSnippet),
       tiles.plugin,

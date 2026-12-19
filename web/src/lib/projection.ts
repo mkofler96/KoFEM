@@ -107,6 +107,33 @@ export function placeCamera(
 }
 
 /**
+ * Move what `camera` draws on a viewport of `size` pixels by `shift` (px,
+ * right and down) as a whole, without turning or moving the camera: Fit view
+ * centres the picture in the part of the view the overlays leave free
+ *, while the camera still looks at, and turns about, the model's
+ * centre. No shift draws the camera axis at the viewport's centre again.
+ */
+export function shiftView(
+  camera: ProjectionCamera,
+  size: ViewSize,
+  shift: readonly [number, number],
+): void {
+  if (!shift.every(Number.isFinite))
+    throw new Error(`shiftView: shift ${shift.join(", ")} px`);
+  if (shift[0] === 0 && shift[1] === 0) camera.clearViewOffset();
+  else
+    camera.setViewOffset(
+      size.width,
+      size.height,
+      -shift[0],
+      -shift[1],
+      size.width,
+      size.height,
+    );
+  camera.updateProjectionMatrix();
+}
+
+/**
  * A new camera in `projection` showing what `camera`, looking at `target`,
  * shows: the same direction, roll, target and apparent size in the target's
  * plane. Refuses a camera that is already in `projection`.
@@ -129,6 +156,13 @@ export function switchProjection(
       : new OrthographicCamera();
   next.up.copy(camera.up);
   placeCamera(next, target, direction, viewDistance(camera, target), size);
+  // The picture stays where Fit view moved it.
+  const { view } = camera;
+  if (view?.enabled)
+    shiftView(next, size, [
+      (-view.offsetX * size.width) / view.fullWidth,
+      (-view.offsetY * size.height) / view.fullHeight,
+    ]);
   return next;
 }
 

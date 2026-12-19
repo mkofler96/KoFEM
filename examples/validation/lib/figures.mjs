@@ -146,8 +146,8 @@ export function barFigure({ load }) {
     sym((x0 + x1) / 2, bot + 18, "L"),
     triad(30, 196),
   );
-  // Cross-section inset.
-  const sx = 560,
+  // Cross-section inset, far enough right to leave the load's label whole.
+  const sx = 610,
     s = 54;
   parts.push(
     `<rect class="body" x="${sx - s / 2}" y="${yc - s / 2}" width="${s}" height="${s}"/>`,
@@ -158,7 +158,7 @@ export function barFigure({ load }) {
     label(sx, yc - s / 2 - 12, `section ${math("A = W H")}`),
   );
   return svg(
-    640,
+    690,
     214,
     `Prismatic bar clamped at the left end and loaded axially at the right end`,
     parts.join("\n    "),

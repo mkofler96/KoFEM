@@ -1031,7 +1031,7 @@
       
       <h2 id="problem">The problem</h2>
       <figure class="diagram">
-        <picture class="figure-image theme-light fig"><source srcset="/examples/surface-pressure/surface-pressure-diagram.svg" type="image/svg+xml" /><img src="/examples/surface-pressure/surface-pressure-diagram.png" width="640" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark fig"><source srcset="/examples/surface-pressure/surface-pressure-diagram-dark.svg" type="image/svg+xml" /><img src="/examples/surface-pressure/surface-pressure-diagram.png" width="640" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture>
+        <picture class="figure-image theme-light fig"><source srcset="/examples/surface-pressure/surface-pressure-diagram.svg" type="image/svg+xml" /><img src="/examples/surface-pressure/surface-pressure-diagram.png" width="690" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark fig"><source srcset="/examples/surface-pressure/surface-pressure-diagram-dark.svg" type="image/svg+xml" /><img src="/examples/surface-pressure/surface-pressure-diagram.png" width="690" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture>
         <figcaption>Prismatic bar of length L along x, W × H section. Sketch, not to scale.</figcaption>
       </figure>
       
@@ -1072,7 +1072,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 25 mm maximum element size: 2,991 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>911 nodes, 2,733 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-86b88e36a24a); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-07087884861f</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-86b88e36a24a">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The bar, its Netgen mesh and its clamp are the

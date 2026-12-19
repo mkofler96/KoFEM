@@ -31,7 +31,7 @@ use std::collections::HashMap;
 
 use crate::count::{count_as_f64, index_as_u32};
 use crate::error::FemError;
-use crate::mesh::{local_hex_edge, ElementOrder, TetMesh, EDGES_OF_HEX, FACES_OF_HEX};
+use crate::mesh::{local_hex_edge, ElementOrder, SolidNodes, EDGES_OF_HEX, FACES_OF_HEX};
 use crate::piece::{Blend, Piece, PieceGeometry};
 
 /// Which diagonal of a hex face the tets split it along, by the positions in
@@ -202,7 +202,7 @@ fn mean(points: &[[f64; 3]]) -> [f64; 3] {
 /// numbering the nodes it adds from `first_node`.
 pub(crate) fn split_hexes(
     interfaces: &[InterfaceFace],
-    mesh: &TetMesh,
+    mesh: &SolidNodes,
     first_node: usize,
 ) -> Transitions {
     let mut transitions = Transitions {
@@ -229,7 +229,7 @@ pub(crate) fn split_hexes(
 /// One transition hex while its pieces are built: its nodes, its apex and,
 /// on a quadratic mesh, the nodes added inside it.
 struct HexInside<'mesh> {
-    mesh: &'mesh TetMesh,
+    mesh: &'mesh SolidNodes,
     hex: usize,
     corners: [u32; 8],
     corner_points: [[f64; 3]; 8],
@@ -375,7 +375,7 @@ impl HexInside<'_> {
 fn hex_inside<'mesh>(
     hex: usize,
     interface: [Option<Diagonal>; 6],
-    mesh: &'mesh TetMesh,
+    mesh: &'mesh SolidNodes,
     first_node: usize,
     out: &mut Transitions,
 ) -> HexInside<'mesh> {
@@ -438,7 +438,7 @@ fn hex_inside<'mesh>(
 fn split_one(
     hex: usize,
     interface: [Option<Diagonal>; 6],
-    mesh: &TetMesh,
+    mesh: &SolidNodes,
     first_node: usize,
     out: &mut Transitions,
 ) -> Split {

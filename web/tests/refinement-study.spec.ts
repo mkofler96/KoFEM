@@ -584,7 +584,7 @@ test("the static case's checks wait for a running study @pipeline", async ({
   // thin-wall warnings come only once that check has run.
   const pending = page.getByTestId("check-pending");
   await expect(pending).toHaveCount(1);
-  await expect(pending).toContainText("BCs applied");
+  await expect(pending).toContainText("Supports applied");
 
   await releaseGate(page);
   await openTree(page, "refinement");
@@ -595,6 +595,6 @@ test("the static case's checks wait for a running study @pipeline", async ({
   await expect(pending).toHaveCount(0);
   await expect(page.getByText("please report this problem")).toHaveCount(0);
   await expect(
-    page.getByTestId("check-ok").filter({ hasText: "BCs applied" }),
+    page.getByTestId("check-ok").filter({ hasText: "Supports applied" }),
   ).toHaveCount(1);
 });

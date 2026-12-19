@@ -195,7 +195,7 @@ export function renderTheoryPages() {
       mathematics from displacement and strain to the linear system and its
       results. Worked examples make each concept concrete.</p>
     <p class="note">Follow the axial-bar path through the published articles below.
-      Planned topics remain visible in the contents. Shell formulations and coupling follow the solid path, then SIMP topology optimization.</p>
+${topics.some((topic) => !published(topic)) ? "      Planned topics remain visible in the contents.\n" : ""}      Shell formulations and coupling follow the solid path, then SIMP topology optimization.</p>
     <p><a class="button" href="/theory/foundations/what-is-fem/">Start reading: What is FEM? →</a></p>
     <p><a href="/theory/foundations/reading-a-study/">Follow one complete study</a> from assumptions to <a href="/theory/verification/axial-bar/">executed displacement and stress checks</a>.</p>
     ${sections

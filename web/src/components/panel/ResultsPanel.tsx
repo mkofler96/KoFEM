@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { selectRunning } from "../../store/runSlice";
 import type {
@@ -27,7 +27,12 @@ import {
   type HandCheck,
 } from "../../lib/handCheck";
 import { isStressField, type ShellSurface } from "../../lib/stressFields";
-import { probeLabel, readsElsewhere } from "../../lib/resultProbe";
+import {
+  probeLabel,
+  probePoint,
+  probePointAxes,
+  readsElsewhere,
+} from "../../lib/resultProbe";
 import { useProbeReadings } from "../../hooks/useProbeReadings";
 import {
   useFieldPercentiles,
@@ -57,6 +62,8 @@ import {
 import { reportMessages } from "../../i18n/messages/report";
 import { saveReport } from "../../lib/report/saveReport";
 import { HintIcon } from "./HintIcon";
+import { beyondThePart, unsafe } from "../../lib/resultWarnings";
+import { modelExtent } from "../../lib/deformScale";
 import styles from "./Panel.module.css";
 
 // "Von Mises stress" → "von-mises-stress", "Normal stress σxx" →
@@ -75,9 +82,10 @@ function fieldSlug(field: ResultType): string {
 // be picked.
 function AddResultPlot() {
   const result = useModelStore((s) => s.result);
+  const planeNormal = useModelStore((s) => s.planeMesh?.frame.normal ?? null);
   const hasStatic = result !== null;
   // The contact fields only once a solve found a contact.
-  const staticFields = resultTypesOf(result);
+  const staticFields = resultTypesOf(result, planeNormal);
   const hasDensity = useModelStore((s) => s.densityResult !== null);
   const hasRefinement = useModelStore(
     (s) => s.refinementStudy?.status === "done",
@@ -166,7 +174,7 @@ function AddResultPlot() {
   );
 }
 
-// The example's hand calculation beside its solved value (KOF-261).
+// The example's reference value beside its solved value (KOF-261).
 function HandCheckNote({
   check,
   result,
@@ -248,7 +256,7 @@ function HandCheckNote({
           <span data-testid="hand-check-fe" data-value={String(outcome.fe)}>
             {shown(outcome.fe)}
           </span>
-          ; {text.handCalculation} {check.formula} ={" "}
+          ; {text.reference} {check.formula} ={" "}
           <span
             data-testid="hand-check-reference"
             data-value={String(check.reference)}
@@ -271,8 +279,12 @@ function ProbeRow({
   formatValue,
   reading,
   onRemove,
+  warning = null,
 }: {
   testId: string;
+  // Why the value must not be taken as it is, shown on hover over
+  // a mark beside it; null for none.
+  warning?: string | null;
   // The probe's name, for the remove button; `name` is the row's key text.
   label: string;
   name: string;
@@ -314,7 +326,7 @@ function ProbeRow({
         <span className={styles.statValWithAction}>
           {reading?.kind === "value" ? (
             <span
-              className={styles.statVal}
+              className={`${styles.statVal} ${warning !== null ? styles.statValWarning : ""}`}
               data-testid={`probe-value-${testId}`}
               data-value={String(reading.value)}
             >
@@ -323,11 +335,20 @@ function ProbeRow({
           ) : (
             <span className={styles.statVal}>—</span>
           )}
+          {warning !== null && (
+            <HintIcon
+              symbol="⚠"
+              hint={warning}
+              testId={`probe-warning-${testId}`}
+              tone="warning"
+            />
+          )}
           {elsewhere !== null && (
             <HintIcon
               symbol="⤳"
               hint={elsewhere}
               testId={`probe-snapped-${testId}`}
+              tone="hint"
             />
           )}
           {onRemove && (
@@ -370,6 +391,11 @@ function MinMaxSection({ field }: { field: ResultType }) {
   const setShowExtremes = useModelStore((s) => s.setShowExtremeProbes);
   const { extremes } = useProbeReadings();
   const percentiles = useFieldPercentiles();
+  const nodes = useModelStore((s) => s.nodes);
+  const largeDeformation = useModelStore(
+    (s) => (s.result?.run?.largeDeformation ?? null) !== null,
+  );
+  const extent = useMemo(() => modelExtent(nodes), [nodes]);
   const unit = resultUnit(field);
   const symbol = resultFieldSymbol(field);
   const text = useT(resultsMessages);
@@ -402,6 +428,16 @@ function MinMaxSection({ field }: { field: ResultType }) {
             name={`${text[end]} ${symbol}`}
             formatValue={(v) => `${formatExponential(v, 3, intl)} ${unit}`}
             reading={{ kind: "value", ...extremes[end] }}
+            warning={
+              beyondThePart(
+                field,
+                extremes[end].value,
+                extent,
+                largeDeformation,
+              )
+                ? text.beyondThePart
+                : null
+            }
           />
         ))}
       <PercentileRows percentiles={percentiles} symbol={symbol} unit={unit} />
@@ -500,12 +536,14 @@ function SafetyFactorSection() {
             {entries.map(({ id, label, factor }) => (
               <div key={id} className={styles.statRow}>
                 <span className={styles.statKey}>{label}</span>
-                <span
-                  className={styles.statVal}
-                  data-testid={`safety-factor-${id}-${key}`}
-                  data-value={String(factor)}
-                >
-                  {formatSafetyFactor(factor)}
+                <span className={styles.statValWithAction}>
+                  <span
+                    className={`${styles.statVal} ${unsafe(factor) ? styles.statValWarning : ""}`}
+                    data-testid={`safety-factor-${id}-${key}`}
+                    data-value={String(factor)}
+                  >
+                    {formatSafetyFactor(factor)}
+                  </span>
                 </span>
               </div>
             ))}
@@ -636,18 +674,25 @@ function ProbeSection({ field }: { field: ResultType }) {
 // them, so a published value at a named point can be read exactly.
 function ProbeAtPoint({ symbol }: { symbol: string }) {
   const addProbeAt = useModelStore((s) => s.addProbeAt);
+  const plane = useModelStore((s) => s.planeMesh?.frame ?? null);
+  // A 2D model asks only for the coordinates in its plane.
+  const axes = probePointAxes(plane);
   const [coords, setCoords] = useState(["", "", ""]);
   const [error, setError] = useState<string | null>(null);
   const text = useT(resultsMessages);
   const intl = useIntlTag();
   const add = () => {
-    const point = coords.map((c) => parseDecimal(c, intl));
-    if (!point.every(Number.isFinite)) {
-      setError(text.enterXyz);
+    const typed = axes.map((_, i) => parseDecimal(coords[i], intl));
+    if (!typed.every(Number.isFinite)) {
+      setError(
+        text.enterCoordinates(
+          new Intl.ListFormat(intl, { type: "conjunction" }).format(axes),
+        ),
+      );
       return;
     }
     try {
-      addProbeAt([point[0], point[1], point[2]]);
+      addProbeAt(probePoint(plane, typed));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -659,7 +704,7 @@ function ProbeAtPoint({ symbol }: { symbol: string }) {
         {text.readAtPoint(symbol)}
       </div>
       <div className={styles.coordRow}>
-        {(["x", "y", "z"] as const).map((axis, i) => (
+        {axes.map((axis, i) => (
           <input
             key={axis}
             className={styles.formInput}
@@ -747,6 +792,31 @@ function Empty({ message, footer }: { message: string; footer: ReactNode }) {
   );
 }
 
+function PlotNameField({ plot }: { plot: ResultPlot }) {
+  const renamePlot = useModelStore((s) => s.renamePlot);
+  const [draft, setDraft] = useState(plot.name ?? "");
+  const inputId = useId();
+  const text = useT(resultsMessages);
+  return (
+    <div className={styles.formRow}>
+      <label className={styles.formLabel} htmlFor={inputId}>
+        {text.plotName}
+      </label>
+      <input
+        id={inputId}
+        className={styles.formInput}
+        data-testid="plot-name"
+        value={draft}
+        placeholder={plotLabel({ ...plot, name: null })}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          renamePlot(plot.id, e.target.value);
+        }}
+      />
+    </div>
+  );
+}
+
 // One result plot: the density view of an optimization, or a field of the
 // static solve with its scale, legend and summary.
 function PlotDetail({ plot }: { plot: ResultPlot }) {
@@ -762,6 +832,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
   const setShellSurface = useModelStore((s) => s.setShellSurface);
   const handCheck = useModelStore((s) => s.handCheck);
   const refinementStudy = useModelStore((s) => s.refinementStudy);
+  const planeNormal = useModelStore((s) => s.planeMesh?.frame.normal ?? null);
   const text = useT(resultsMessages);
   const fields = useT(resultFieldMessages);
 
@@ -813,6 +884,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
     <div className={styles.panel}>
       <div className={styles.tabContent}>
         {handCheck && <HandCheckNote check={handCheck} result={result} />}
+        <PlotNameField key={plot.id} plot={plot} />
         <div className={styles.sectionLabel}>{text.field}</div>
         <select
           className={styles.formSelect}
@@ -820,7 +892,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
           value={resultType}
           onChange={(e) => setPlotField(plot.id, e.target.value as ResultType)}
         >
-          {resultTypesOf(result).map((type) => (
+          {resultTypesOf(result, planeNormal).map((type) => (
             <option key={type} value={type}>
               {fields[type]}
             </option>

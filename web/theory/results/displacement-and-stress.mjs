@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
 import { gradient, worked } from "./stress-example.mjs";
-import { recoverySource, source } from "./sources.mjs";
-import { codeSource } from "../numerical-methods/sources.mjs";
 import { figure } from "../figures/index.mjs";
 import { resultViewer } from "../viewers/index.mjs";
 
@@ -92,7 +91,7 @@ export default {
     <p>The mean normal stress is 60 MPa, so the deviatoric diagonal is
       (60, 0, −60) MPa. The shear terms contribute twice:</p>
     ${equation("σ_{\\mathrm{vm}} = \\sqrt{\\frac{3}{2}(60^2+0^2+(-60)^2+2 × 30^2)} = \\sqrt{13500} \\approx 116.19\\,\\mathrm{MPa}.", "The example has von Mises stress square root of 13500, approximately 116.19 MPa")}
-    <p>A <a href="https://github.com/mkofler96/KoFEM/blob/develop/web/theory/results/stress-example.mjs">checkable calculation</a>
+    <p>A ${sourceLink("web/theory/results/stress-example.mjs", undefined, "checkable calculation")}
       verifies the tensor, shear factor and invariant, including hydrostatic,
       pure-shear and reversed-sign checks.</p>
 
@@ -204,20 +203,20 @@ export default {
     <h2 id="sources">Implementation and references</h2>
     <p>KoFEM’s solid solve runs in its Rust finite-element module.</p>
     <ul class="refs">
-      <li>${recoverySource("crates/kofem-fem/src/stress.rs", 144, "Element corner stresses")},
-        ${codeSource("crates/kofem-fem/src/stress.rs", 59, "element-centre recovery")}
-        and ${codeSource("web/src/lib/solve/amg.ts", 283, "vertex displacements and result arrays after the linear solve")}.</li>
-      <li>${recoverySource("crates/kofem-fem/src/patch_recovery.rs", 142, "Nodal averaging and patch recovery")},
-        ${recoverySource("web/src/lib/resultField.ts", 256, "plotted field")},
-        ${recoverySource("web/src/components/viewport/ResultsColormap.tsx", 110, "legend mapping and boundary colours per element")},
-        ${source("web/src/components/viewport/MeshScene.tsx", 59, "automatic deformation scaling")},
-        ${source("web/src/components/viewport/useMeshTopology.ts", 170, "model span")},
-        ${source("web/src/components/panel/ResultsPanel.tsx", 372, "summary and display controls")}
-        and ${source("web/src/store/resultsSlice.ts", 12, "static result interface")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/stress.rs", "pub fn corner_stress_tensors(", "Element corner stresses")},
+        ${sourceLink("crates/kofem-fem/src/stress.rs", "pub fn von_mises(mesh:", "element-centre recovery")}
+        and ${sourceLink("web/src/lib/solve/amg.ts", "const readSolution = (solution: ElasticSolution) => {", "vertex displacements and result arrays after the linear solve")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/patch_recovery.rs", "pub fn element_nodal_field(", "Nodal averaging and patch recovery")},
+        ${sourceLink("web/src/lib/resultField.ts", "export function plottedField(", "plotted field")},
+        ${sourceLink("web/src/components/viewport/ResultsColormap.tsx", "const nodeColor", "legend mapping and boundary colours per element")},
+        ${sourceLink("web/src/lib/deformScale.ts", "const TARGET_DEFORM_FRACTION", "automatic deformation scaling")},
+        ${sourceLink("web/src/components/viewport/useMeshTopology.ts", "const modelSize = useMemo(", "model span")},
+        ${sourceLink("web/src/components/panel/ResultsPanel.tsx", "export function ResultsPanel(", "summary and display controls")}
+        and ${sourceLink("web/src/store/resultsSlice.ts", "export interface SolverResult", "static result interface")}.</li>
       <li>Shells use membrane-plus-bending stress at the worse of their two
-        surfaces: ${codeSource("crates/kofem-fem/src/shell/stress.rs", 20, "shell result")}
-        and ${codeSource("crates/kofem-wasm/src/mixed.rs", 228, "coupled result")}. Auto-shell
-        additionally ${source("web/src/lib/solve/autoShell.ts", 363, "maps shell stresses onto original elements")}.
+        surfaces: ${sourceLink("crates/kofem-fem/src/shell/stress.rs", "pub fn shell_von_mises(mesh:", "shell result")}
+        and ${sourceLink("crates/kofem-wasm/src/mixed.rs", "#[wasm_bindgen(js_name = vonMisesTets)]", "coupled result")}. Auto-shell
+        additionally ${sourceLink("web/src/lib/solve/autoShell.ts", "// Von Mises per ORIGINAL", "maps shell stresses onto original elements")}.
         These are different measures from solid centre samples; see the
         <a href="/theory/shells/formulation/">shell chapter</a>.</li>
       <li>Malvern, <cite>Introduction to the Mechanics of a Continuous Medium</cite>

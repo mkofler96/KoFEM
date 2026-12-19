@@ -326,6 +326,13 @@
   cursor: help;
 }
 
+/* A value the user must not take as it is, and the mark beside it. Joined to
+   .statVal, as it sets the colour of every value. */
+.hintIconWarning,
+.statVal.statValWarning {
+  color: var(--warn);
+}
+
 .hintIcon:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;

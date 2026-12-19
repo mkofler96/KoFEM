@@ -3,7 +3,12 @@
 
 import { useEffect } from "react";
 import { useStore, useThree } from "@react-three/fiber";
-import { Mesh, Vector3, type BufferGeometry } from "three";
+import {
+  Mesh,
+  MeshStandardMaterial,
+  Vector3,
+  type BufferGeometry,
+} from "three";
 import { viewSettled } from "./viewSettled";
 import { useModelStore } from "../../store/modelStore";
 import type { ResultType } from "../../store/resultsSlice";
@@ -51,6 +56,9 @@ export interface ViewportHooks {
   // The vertex positions (x, y, z, …) of the visible meshes named `name`, in
   // model space — where the result surface is drawn (ResultsColormap).
   drawnPositions(name: string): number[];
+  // Whether each visible mesh named `name` is drawn as its triangles' edges
+  // (the Wireframe representation) rather than filled.
+  drawnWireframes(name: string): boolean[];
   // The result field `type` per node, in the store's node order, as the
   // result surface colours it (plottedField): the largest value drawn at each
   // node, so a test reads a stress the way the app plots it instead of
@@ -127,6 +135,22 @@ export function ViewportTestHooks() {
           if (object.name === name) count++;
         });
         return count;
+      },
+      drawnWireframes(name) {
+        const wireframes: boolean[] = [];
+        scene.traverseVisible((object) => {
+          if (object.name !== name || !(object instanceof Mesh)) return;
+          const materials: unknown[] = Array.isArray(object.material)
+            ? object.material
+            : [object.material];
+          wireframes.push(
+            materials.every(
+              (material) =>
+                material instanceof MeshStandardMaterial && material.wireframe,
+            ),
+          );
+        });
+        return wireframes;
       },
       drawnSegments(name) {
         let total = 0;

@@ -263,7 +263,7 @@ test("a new support holds each direction at the value typed beside it", async ({
   expect(uy.width).toBe(ux.width);
   expect(uy.y).toBeGreaterThanOrEqual(ux.y + ux.height);
   expect(uz.y).toBeGreaterThanOrEqual(uy.y + uy.height);
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
 
   const created = await page.evaluate(() => {
     const state = (
@@ -335,7 +335,7 @@ test("a new support with every DOF unchecked is rejected with the same error", a
   const direction = (name: string) =>
     page.getByRole("checkbox", { name, exact: true });
   for (const name of ["Ux", "Uy", "Uz"]) await direction(name).uncheck();
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
 
   await expect(page.getByTestId("constraints-error")).toContainText(
     "Constrain at least one DOF",
@@ -344,7 +344,7 @@ test("a new support with every DOF unchecked is rejected with the same error", a
 
   // The pick is still there: one direction is all that was missing.
   await direction("Uy").check();
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   await expect(page.getByTestId("constraints-error")).toHaveCount(0);
   expect(await supportDofs()).toEqual([...before, [1]]);
 });

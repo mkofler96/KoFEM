@@ -1,17 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { readFileSync } from "node:fs";
 import { equation, tex } from "../operators/math.mjs";
 import { figure } from "../figures/index.mjs";
 import { SCREW_PROFILE_ENLARGEMENT } from "../figures/couplings.mjs";
 import { solvedViewer } from "../viewers/index.mjs";
 
-// The coupling solver code, reviewed at this revision: the distributing
-// coupling's fit about the centroid and the coupled solve's rotation flags.
-const revision = "e30299bcb482db14591d3abafecc7bbe7de18967";
-const codeSource = (path, line, label) =>
-  `<a href="https://github.com/mkofler96/KoFEM/blob/${revision}/${path}#L${line}">${label}</a>`;
 
 const record = JSON.parse(
   readFileSync(
@@ -261,29 +257,29 @@ export default {
       <em>Distributing (RBE3)</em> or <em>Kinematic (RBE2)</em>. The point
       starts at the centre of the selection; for a cylindrical selection the
       ends of its axis are offered too, and any position can be typed in
-      (${codeSource("web/src/lib/coupling.ts", 321, "reference point options")}).
+      (${sourceLink("web/src/lib/coupling.ts", "export function referencePointOptions(", "reference point options")}).
       The solve weights each coupled node of a distributing coupling by its
       share of the picked faces' area
-      (${codeSource("crates/kofem-fem/src/surface.rs", 216, "area shares")}),
+      (${sourceLink("crates/kofem-fem/src/surface.rs", "pub fn area_shares(", "area shares")}),
       on a quadratic mesh on the faces' edge nodes
-      (${codeSource("crates/kofem-fem/src/coupled_static.rs", 985, "surface couplings")}).</p>
+      (${sourceLink("crates/kofem-fem/src/coupled_static.rs", "for vertex in 0..vertices", "surface couplings")}).</p>
     <p>The Rust solver writes each coupling as dependent degrees of freedom:
-      ${codeSource("crates/kofem-fem/src/coupling.rs", 195, "kinematic")}
+      ${sourceLink("crates/kofem-fem/src/coupling.rs", "fn add_kinematic(", "kinematic")}
       couplings make the coupled nodes dependent;
-      ${codeSource("crates/kofem-fem/src/coupling.rs", 246, "distributing")}
+      ${sourceLink("crates/kofem-fem/src/coupling.rs", "for (&node, &weight) in coupling.nodes.iter().zip(&weights)", "distributing")}
       couplings make the point dependent, fitted about the centroid and
       carried to the point as above
-      (${codeSource("crates/kofem-fem/src/coupling.rs", 307, "the carry")}). A
+      (${sourceLink("crates/kofem-fem/src/coupling.rs", "// A point at the centroid has no lever arm", "the carry")}). A
       distributing coupling whose nodes lie on one line is refused when its
       point has rotations; a gap tie's node, which only needs its
       translation, follows the part of the motion such a row can measure
-      (${codeSource("crates/kofem-fem/src/coupled_static.rs", 449, "rotation flags")}).
+      (${sourceLink("crates/kofem-fem/src/coupled_static.rs", "if let Some(flag) = has_rotation.get_mut(coupling.reference)", "rotation flags")}).
       The coupled solid solve then reduces the system as described in
       <a href="/theory/shells/solid-coupling/#reduction">solid–shell
       coupling</a>.</p>
     <p>Ties across a gap use distributing couplings too: each node of one
       surface is the point of a coupling to the patch of the other surface
-      around it (${codeSource("crates/kofem-shellize/src/ties.rs", 153, "tie couplings")}),
+      around it (${sourceLink("crates/kofem-shellize/src/ties.rs", "pub fn tie_couplings(", "tie couplings")}),
       with equal weights: the patch is a few nearby nodes, not a surface.
       Its node is never at the patch's centroid, so carrying the fitted motion
       to the node, rotation included, is what makes such a tie transmit

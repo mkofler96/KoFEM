@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { tex } from "../operators/math.mjs";
-import { source, table } from "./evidence.mjs";
+import { table } from "./evidence.mjs";
 
 export default {
   slug: "optimization/interpreting-designs",
@@ -153,13 +154,13 @@ export default {
 
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
-      <li>${source("web/src/lib/solve/topOptRust.ts", 515, "density streaming")} and
-        ${source("web/src/hooks/useTopOpt.ts", 347, "cancellation")}.</li>
-      <li>${source("web/src/store/viewSlice.ts", 24, "default threshold")},
-        ${source("web/src/lib/densityField.ts", 253, "thresholded STL export")} and
-        ${source("web/src/lib/analysisFile.ts", 99, "settings, not densities, in saved files")}.</li>
-      <li>${source("web/src/lib/regions.ts", 143, "regions kept solid or empty")} and
-        ${source("crates/kofem-fem/src/topology/optimize.rs", 115, "how the optimizer holds them")}.</li>
+      <li>${sourceLink("web/src/lib/solve/topOptRust.ts", "if (step.stream)", "density streaming")} and
+        ${sourceLink("web/src/hooks/useTopOpt.ts", "cancel: () => cancelRun(\"optimize\"),", "cancellation")}.</li>
+      <li>${sourceLink("web/src/store/viewSlice.ts", "export const DEFAULT_DENSITY_THRESHOLD", "default threshold")},
+        ${sourceLink("web/src/lib/densityField.ts", "export function buildDensityStl(", "thresholded STL export")} and
+        ${sourceLink("web/src/lib/analysisFile.ts", "// Topology-optimization setup (KOF-232).", "settings, not densities, in saved files")}.</li>
+      <li>${sourceLink("web/src/lib/regions.ts", "export function passiveElements(", "regions kept solid or empty")} and
+        ${sourceLink("crates/kofem-fem/src/topology/optimize.rs", "/// Elements kept", "how the optimizer holds them")}.</li>
       <li>Bendsøe and Sigmund, <cite>Topology Optimization: Theory, Methods and Applications</cite>, Springer (2003), on interpreting and post-processing density results.</li>
     </ol>`,
 };

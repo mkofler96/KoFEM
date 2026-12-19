@@ -37,10 +37,58 @@ const result = {
 
 describe("the out-of-plane field", () => {
   test("a result offers the field of its idealisation only", () => {
-    const fields = resultTypesOf(result);
+    const fields = resultTypesOf(result, [0, 0, 1]);
     expect(fields).toContain("Out-of-plane strain εzz");
     expect(fields).not.toContain("Out-of-plane stress σzz");
-    expect(resultTypesOf(null)).not.toContain("Out-of-plane strain εzz");
+    expect(resultTypesOf(null, null)).not.toContain("Out-of-plane strain εzz");
+  });
+
+  test("a 2D result lists σzz once and no field the plane holds at zero (KOF-631)", () => {
+    const strain = {
+      ...result,
+      plane: { ...result.plane, idealisation: "plane_strain" as const },
+    };
+    const fields = resultTypesOf(strain, [0, 0, 1]);
+    expect(fields.filter((f) => f.endsWith("σzz"))).toEqual([
+      "Out-of-plane stress σzz",
+    ]);
+    for (const zero of ["Uz", "Shear stress τyz", "Shear stress τzx"])
+      expect(fields).not.toContain(zero);
+    expect(fields).toContain("Uy");
+    expect(fields).toContain("Shear stress τxy");
+    expect(resultTypesOf(result, [0, 0, 1])).not.toContain("Normal stress σzz");
+  });
+
+  test("a 2D section across y drops what is zero across y", () => {
+    const fields = resultTypesOf(result, [0, -1, 0]);
+    for (const zero of [
+      "Uy",
+      "Normal stress σyy",
+      "Shear stress τxy",
+      "Shear stress τyz",
+    ])
+      expect(fields).not.toContain(zero);
+    expect(fields).toContain("Uz");
+    expect(fields).toContain("Shear stress τzx");
+  });
+
+  test("a tilted 2D section keeps every global component", () => {
+    const tilt = 1 / Math.sqrt(3);
+    const fields = resultTypesOf(result, [tilt, tilt, tilt]);
+    for (const kept of [
+      "Ux",
+      "Uy",
+      "Uz",
+      "Normal stress σzz",
+      "Shear stress τxy",
+      "Shear stress τyz",
+      "Shear stress τzx",
+    ])
+      expect(fields).toContain(kept);
+  });
+
+  test("a 2D result needs its plane's normal", () => {
+    expect(() => resultTypesOf(result, null)).toThrow();
   });
 
   test("εzz has no unit, σzz is in MPa", () => {

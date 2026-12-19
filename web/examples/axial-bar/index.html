@@ -1037,7 +1037,7 @@
       
       <h2 id="problem">The problem</h2>
       <figure class="diagram">
-        <picture class="figure-image theme-light fig"><source srcset="/examples/axial-bar/axial-bar-diagram.svg" type="image/svg+xml" /><img src="/examples/axial-bar/axial-bar-diagram.png" width="640" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark fig"><source srcset="/examples/axial-bar/axial-bar-diagram-dark.svg" type="image/svg+xml" /><img src="/examples/axial-bar/axial-bar-diagram.png" width="640" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture>
+        <picture class="figure-image theme-light fig"><source srcset="/examples/axial-bar/axial-bar-diagram.svg" type="image/svg+xml" /><img src="/examples/axial-bar/axial-bar-diagram.png" width="690" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark fig"><source srcset="/examples/axial-bar/axial-bar-diagram-dark.svg" type="image/svg+xml" /><img src="/examples/axial-bar/axial-bar-diagram.png" width="690" height="214" alt="Prismatic bar clamped at the left end and loaded axially at the right end" loading="lazy" decoding="async" /></picture>
         <figcaption>Prismatic bar of length L along x, W × H section. Sketch, not to scale.</figcaption>
       </figure>
       
@@ -1093,7 +1093,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 25 mm maximum element size: 2,991 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>911 nodes, 2,733 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-86b88e36a24a); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-07087884861f</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-86b88e36a24a">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The bar is the STEP file a user imports, meshed by Netgen with
@@ -1158,7 +1158,7 @@
             </tbody>
           </table>
         </div>
-        <p>Expected: an energy-type result converges at 2p on a smooth solution (P1: 2, P2: 4), but the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r<sup>λ</sup> with λ = 0.71, which caps it at 2λ = 1.42. The error shrinks as h<sup>rate</sup>. <a href="https://github.com/mkofler96/KoFEM/blob/main/examples/validation/lib/rates.mjs">Method</a>.</p>
+        <p>Expected: an energy-type result converges at 2p on a smooth solution (P1: 2, P2: 4), but the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r<sup>λ</sup> with λ = 0.71, which caps it at 2λ = 1.42. The error shrinks as h<sup>rate</sup>. <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/examples/validation/lib/rates.mjs">Method</a>.</p>
         <details>
           <summary>Data</summary>
           <div class="table-wrap">

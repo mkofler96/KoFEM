@@ -382,6 +382,7 @@ fn the_beam_display_field_peak_is_found_on_the_clamped_end_face() {
         points: &drawn.positions,
         values: &values,
         shell_triangles: &[],
+        plane_triangles: &[],
         element_nodes: &drawn.triangles,
         element_offsets: &offsets,
         groups: &groups,
