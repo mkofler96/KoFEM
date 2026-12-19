@@ -6,9 +6,10 @@
 // promotion, and a link to a pinned commit dies when that commit is a
 // squash-merged pull request's and GitHub drops it, or never had the file.
 // So every such link names the commit the site is built from, a placeholder
-// the build fills in, and points at a file, and a line, that exist in the
-// tree the pages were generated from. CI fails when a committed page no
-// longer matches its generator, so these tests read the committed HTML.
+// the build fills in, and points at a file that exists. A cited line is held
+// as its text and numbered by the build: a committed line number goes stale
+// whenever another change moves the line, and the theory check then fails on
+// develop for a page no one touched. These tests read the committed HTML.
 
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
@@ -17,10 +18,14 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   BUILD_COMMIT,
+  LINE_OF,
   REPO_URL,
   buildCommit,
+  readSourceLineIndex,
   sourceLine,
-  withBuildCommit,
+  sourceLineIndex,
+  sourceUrl,
+  withBuildSource,
 } from "../../source-links.mjs";
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -34,13 +39,21 @@ const pages = ["examples", "theory"].flatMap((dir) =>
 );
 
 const LINK = new RegExp(
-  `${REPO_URL.replaceAll(".", "\\.")}/(blob|tree)/([^/"#]+)/?([^"#]*)(?:#L(\\d+))?`,
+  `${REPO_URL.replaceAll(".", "\\.")}/(blob|tree)/([^/"#]+)/?([^"#]*)(?:#(?:L(\\d+)|${LINE_OF}([^"]*)))?`,
   "g",
 );
 
 const links = pages.flatMap((page) =>
   [...readFileSync(resolve(web, page), "utf8").matchAll(LINK)].map(
-    ([url, kind, ref, path, line]) => ({ page, url, kind, ref, path, line }),
+    ([url, kind, ref, path, line, cited]) => ({
+      page,
+      url,
+      kind,
+      ref,
+      path,
+      line,
+      anchor: cited === undefined ? undefined : decodeURIComponent(cited),
+    }),
   ),
 );
 
@@ -76,30 +89,83 @@ describe("links to KoFEM's source on the example and theory pages", () => {
     expect(pinned).toEqual([]);
   });
 
-  test("point at a file and a line the generated tree has", () => {
-    const missing = links.flatMap(({ page, url, kind, path, line }) => {
-      const file = resolve(repo, path);
-      if (!existsSync(file)) return [`${page}: ${url} (no such file)`];
-      if (kind === "tree" || line === undefined) return [];
-      const lines = readFileSync(file, "utf8").split("\n").length;
-      return Number(line) <= lines
-        ? []
-        : [`${page}: ${url} (the file has ${lines} lines)`];
-    });
+  test("point at a file the tree has", () => {
+    const missing = links
+      .filter(({ path }) => !existsSync(resolve(repo, path)))
+      .map(({ page, url }) => `${page}: ${url} (no such file)`);
     expect(missing).toEqual([]);
+  });
+
+  test("cite a line by its text, never by its number", () => {
+    const numbered = links
+      .filter(({ line }) => line !== undefined)
+      .map(({ page, url }) => `${page}: ${url}`);
+    expect(numbered).toEqual([]);
+  });
+
+  test("cite a text that names one line of its file", () => {
+    const unresolved = links.flatMap(({ page, path, anchor }) => {
+      if (anchor === undefined) return [];
+      try {
+        sourceLine(path, anchor);
+        return [];
+      } catch (error) {
+        return [`${page}: ${String(error)}`];
+      }
+    });
+    expect(unresolved).toEqual([]);
   });
 });
 
-describe("the build fills in its commit", () => {
-  test("every placeholder becomes the commit", () => {
-    const html = `<a href="${REPO_URL}/blob/${BUILD_COMMIT}/a.rs#L3">a</a> <a href="${REPO_URL}/tree/${BUILD_COMMIT}/examples">b</a>`;
-    expect(withBuildCommit(html, "1a2b3c4")).toBe(
+describe("the build fills in its commit and the cited lines", () => {
+  const cited = `<a href="${REPO_URL}/blob/${BUILD_COMMIT}/a.rs#${LINE_OF}pub%20fn%20a(">a</a>`;
+
+  test("every placeholder becomes the commit, every cited text its line", () => {
+    const html = `${cited} <a href="${REPO_URL}/tree/${BUILD_COMMIT}/examples">b</a>`;
+    expect(
+      withBuildSource(html, "1a2b3c4", { "a.rs": { "pub fn a(": 3 } }),
+    ).toBe(
       `<a href="${REPO_URL}/blob/1a2b3c4/a.rs#L3">a</a> <a href="${REPO_URL}/tree/1a2b3c4/examples">b</a>`,
     );
   });
 
   test("refuses something that is not a commit hash", () => {
-    expect(() => withBuildCommit("x", "local")).toThrow("Not a commit hash");
+    expect(() => withBuildSource("x", "local", {})).toThrow(
+      "Not a commit hash",
+    );
+  });
+
+  test("refuses a cited text the line index does not hold", () => {
+    expect(() =>
+      withBuildSource(cited, "1a2b3c4", { "a.rs": { "pub fn b(": 3 } }),
+    ).toThrow('a.rs: no line for "pub fn a("');
+  });
+
+  test("numbers a cited text at the line the tree has it on", () => {
+    const anchor = "export const BUILD_COMMIT";
+    const html = `<a href="${sourceUrl("web/source-links.mjs", anchor)}">a</a>`;
+    expect(sourceLineIndex([html])).toEqual({
+      "web/source-links.mjs": {
+        [anchor]: sourceLine("web/source-links.mjs", anchor),
+      },
+    });
+  });
+
+  test("a cited text with quotes, spaces and # survives the page", () => {
+    const anchor = `const LINE_OF = "__KOFEM_LINE_OF__";`;
+    const url = sourceUrl("web/source-links.mjs", anchor);
+    expect(url).not.toMatch(/["' <>]/);
+    const html = `<a href="${url}">a</a><a href='${url}'>b</a>`;
+    const line = sourceLine("web/source-links.mjs", anchor);
+    expect(withBuildSource(html, "1a2b3c4", sourceLineIndex([html]))).toBe(
+      `<a href="${REPO_URL}/blob/1a2b3c4/web/source-links.mjs#L${line}">a</a><a href='${REPO_URL}/blob/1a2b3c4/web/source-links.mjs#L${line}'>b</a>`,
+    );
+  });
+
+  test("a build without its line index says how to write it", () => {
+    expect(() =>
+      readSourceLineIndex(resolve(web, "no-such-source-lines.json")),
+    ).toThrow("bun run source:lines");
   });
 
   test("a checkout builds at its HEAD", () => {

@@ -927,13 +927,13 @@
 
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/topOptRust.ts#L579">density streaming</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/hooks/useTopOpt.ts#L376">cancellation</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/viewSlice.ts#L33">default threshold</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/densityField.ts#L260">thresholded STL export</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/analysisFile.ts#L164">settings, not densities, in saved files</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/regions.ts#L218">regions kept solid or empty</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/optimize.rs#L150">how the optimizer holds them</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/topOptRust.ts#__KOFEM_LINE_OF__if%20(step.stream)">density streaming</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/hooks/useTopOpt.ts#__KOFEM_LINE_OF__cancel%3A%20()%20%3D%3E%20cancelRun(%22optimize%22)%2C">cancellation</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/viewSlice.ts#__KOFEM_LINE_OF__export%20const%20DEFAULT_DENSITY_THRESHOLD">default threshold</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/densityField.ts#__KOFEM_LINE_OF__export%20function%20buildDensityStl(">thresholded STL export</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/analysisFile.ts#__KOFEM_LINE_OF__%2F%2F%20Topology-optimization%20setup%20(KOF-232).">settings, not densities, in saved files</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/regions.ts#__KOFEM_LINE_OF__export%20function%20passiveElements(">regions kept solid or empty</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/optimize.rs#__KOFEM_LINE_OF__%2F%2F%2F%20Elements%20kept">how the optimizer holds them</a>.</li>
       <li>Bendsøe and Sigmund, <cite>Topology Optimization: Theory, Methods and Applications</cite>, Springer (2003), on interpreting and post-processing density results.</li>
     </ol><nav class="pager" aria-label="Reading order">
       <a class="prev" rel="prev" href="/theory/optimization/constraints-and-convergence/"><small>Previous</small>← Constraints and convergence</a>

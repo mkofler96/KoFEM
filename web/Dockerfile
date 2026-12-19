@@ -2,10 +2,12 @@
 # which live outside web/: "gallery" = ./examples/gallery/site and "dataset" =
 # ./examples/dataset/site, the example dataset's files too large for git
 # (fetch them first with `just fetch-dataset`). The image serves both itself,
-# so a visitor never reaches the dataset's host. See .github/workflows/ci.yml,
-# "docker" steps:
+# so a visitor never reaches the dataset's host. The source the example and
+# theory pages cite (crates/ among it) is outside web/ too, so its line index,
+# web/source-lines.json, is written beforehand (.github/actions/setup-web in
+# CI). See .github/workflows/ci.yml, "docker" steps:
 #
-#   just fetch-dataset
+#   just fetch-dataset && (cd web && bun run source:lines)
 #   docker build --build-context gallery=./examples/gallery/site \
 #     --build-context dataset=./examples/dataset/site \
 #     --build-arg VITE_GIT_VERSION=local-$(git rev-parse --short HEAD) ./web
@@ -41,14 +43,14 @@ RUN bun install --frozen-lockfile
 # and src/wasm/fem the Rust finite-element module, so populate both first:
 #
 #   bash scripts/fetch-wasm-engine.sh && bash scripts/build-fem-wasm.sh &&
-#     just fetch-dataset && docker build --build-context gallery=./examples/gallery/site \
+#     just fetch-dataset && (cd web && bun run source:lines) && docker build --build-context gallery=./examples/gallery/site \
 #     --build-context dataset=./examples/dataset/site \
 #     --build-arg VITE_GIT_VERSION=local-$(git rev-parse --short HEAD) ./web
 #
 # The `bun run build` below would normally prepare them via its package.json
 # pre-hook, but the build context is web/ alone and the repo's scripts/ is not in
 # it; the hook detects that and uses what was copied in (and fails if the Rust
-# module is missing). No Emscripten or Rust needed inside the image.
+# module or the source line index is missing). No Emscripten or Rust needed inside the image.
 COPY . .
 # vite.config.ts reads the example files from ../examples/gallery/site and
 # ../examples/dataset/site.

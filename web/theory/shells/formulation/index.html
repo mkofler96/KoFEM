@@ -1021,20 +1021,20 @@
       <li>Felippa (2003), <cite>A study of optimal membrane triangles with drilling freedoms</cite>, Computer Methods in Applied Mechanics and Engineering 192, 2125–2168: the OPT membrane and its strain recovery, eq. (49). The Rust tests reproduce its Cook’s membrane and end-moment cantilever tables. An <a href="https://www.scipedia.com/public/Felippa_2003b">open copy</a> is on Scipedia.</li>
       <li>Felippa and Haugen (2005), <cite>A unified formulation of small-strain corotational finite elements: I. Theory</cite>, Computer Methods in Applied Mechanics and Engineering 194, 2285–2335: the rigid-body projector.</li>
       <li>Timoshenko and Woinowsky-Krieger, <cite>Theory of Plates and Shells</cite>, 2nd ed. (1959), uniformly loaded square plates.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/membrane.rs#L4">OPT membrane</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/element.rs#L146">DKT interpolation and stiffness</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/element.rs#L25">local basis</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/normals.rs#L40">drilling axes</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/element.rs#L366">rigid-body projector</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/stress.rs#L27">surface stress recovery</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/shellRust.ts#L60">the app’s shell solve</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/autoShell.ts#L114">one-Shell-body guard</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/shell.ts#L25">shell material and thickness resolution</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/walls.rs#L171">wall pairing</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/mid_surface.rs#L1244">mid-surface construction</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solveLoads.ts#L53">load distribution</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/edge_load.rs#L45">edge-load drilling moments</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/shell.rs#L181">the plate cases</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/membrane.rs#__KOFEM_LINE_OF__%2F%2F!%20Membrane%20triangle%20with%20corner%20drilling%20rotations">OPT membrane</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/element.rs#__KOFEM_LINE_OF__pub(crate)%20fn%20dkt_curvature_b(">DKT interpolation and stiffness</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/element.rs#__KOFEM_LINE_OF__pub(crate)%20struct%20FacetFrame%20%7B">local basis</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/normals.rs#__KOFEM_LINE_OF__pub(crate)%20fn%20drilling_axes(">drilling axes</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/element.rs#__KOFEM_LINE_OF__%2F%2F%2F%20The%20element-independent%20rigid-body%20projector">rigid-body projector</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/stress.rs#__KOFEM_LINE_OF__pub%20fn%20shell_von_mises(">surface stress recovery</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/shellRust.ts#__KOFEM_LINE_OF__export%20async%20function">the app’s shell solve</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/autoShell.ts#__KOFEM_LINE_OF__export%20function%20requireOneShellBody(shellBodyIds%3A">one-Shell-body guard</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/shell.ts#__KOFEM_LINE_OF__export%20function%20resolveShellSection(">shell material and thickness resolution</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/walls.rs#__KOFEM_LINE_OF__pub%20fn%20detect_wall_pairs(">wall pairing</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/mid_surface.rs#__KOFEM_LINE_OF__pub%20fn%20extract_thin_wall_shells(">mid-surface construction</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solveLoads.ts#__KOFEM_LINE_OF__export%20function%20distributeSurfaceLoad(">load distribution</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/edge_load.rs#__KOFEM_LINE_OF__pub%20fn%20shell_edge_drilling_moments(">edge-load drilling moments</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/shell.rs#__KOFEM_LINE_OF__fn%20plate_centre(">the plate cases</a>.</li>
     </ol><nav class="pager" aria-label="Reading order">
       <a class="prev" rel="prev" href="/theory/verification/strategy/"><small>Previous</small>← Verification strategy</a>
       <a class="next" rel="next" href="/theory/shells/solid-coupling/"><small>Next</small>Solid–shell coupling →</a></nav>
