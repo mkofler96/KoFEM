@@ -984,20 +984,20 @@
     <ol class="refs">
       <li>Bendsøe and Sigmund, <cite>Topology Optimization: Theory, Methods and Applications</cite>, Springer (2003); and Bendsøe and Sigmund (1999), <cite>Material interpolation schemes in topology optimization</cite>, Archive of Applied Mechanics 69, 635–654.</li>
       <li>Andreassen, Clausen, Schevenels, Lazarov and Sigmund (2011), <cite>Efficient topology optimization in MATLAB using 88 lines of code</cite>, Structural and Multidisciplinary Optimization 43, 1–16. Source of the modified SIMP form used here.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#L32">interpolation and slope</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#L153">once-per-run element stiffness cache</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#L440">compliance and self-adjoint sensitivity</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/formulation.rs#L107">objective and constraint rows</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-wasm/src/topology.rs#L145">prescribed-displacement guard</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/mixed.rs#L80">shell and coupled SIMP</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/plane.rs#L48">2D SIMP</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/route.ts#L245">design-domain routing</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#L117">per-element materials</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/regions.ts#L218">solid and empty regions</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__pub%20fn%20simp_scale(rho%3A">interpolation and slope</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__pub%20fn%20new(">once-per-run element stiffness cache</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__pub%20fn%20evaluate_compliance(">compliance and self-adjoint sensitivity</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/formulation.rs#__KOFEM_LINE_OF__pub%20fn%20formulate(inputs%3A">objective and constraint rows</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-wasm/src/topology.rs#__KOFEM_LINE_OF__fn%20check_homogeneous(fixed_dofs%3A">prescribed-displacement guard</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/mixed.rs#__KOFEM_LINE_OF__pub%20struct%20MixedSimpModel">shell and coupled SIMP</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/plane.rs#__KOFEM_LINE_OF__pub%20struct%20PlaneSimpModel">2D SIMP</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/route.ts#__KOFEM_LINE_OF__export%20function%20routeTopOpt(payload%3A">design-domain routing</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__each%20has%20its%20own%20material%2C%20so%20a">per-element materials</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/regions.ts#__KOFEM_LINE_OF__export%20function%20passiveElements(">solid and empty regions</a>.</li>
       <li>Checks of the per-iteration math, including finite-difference
-        sensitivities: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/topology_simp.rs#L122">solid SIMP</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/topology_mixed.rs#L117">shell and coupled SIMP</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/topology_plane.rs#L80">2D SIMP</a>.</li>
+        sensitivities: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/topology_simp.rs#__KOFEM_LINE_OF__fn%20assert_sensitivities_match_finite_differences(mut">solid SIMP</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/topology_mixed.rs#__KOFEM_LINE_OF__fn%20assert_sensitivities(model%3A">shell and coupled SIMP</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/topology_plane.rs#__KOFEM_LINE_OF__fn%20linear_triangle_sensitivity_matches_central_differences()">2D SIMP</a>.</li>
     </ol><nav class="pager" aria-label="Reading order">
       <a class="prev" rel="prev" href="/theory/beams/formulation/"><small>Previous</small>← Beams</a>
       <a class="next" rel="next" href="/theory/optimization/constraints-and-convergence/"><small>Next</small>Constraints and convergence →</a></nav>
