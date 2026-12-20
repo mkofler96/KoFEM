@@ -9,7 +9,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   thinWallFindings,
-  thinWallMessage,
   thinWallRemedies,
   thinWallWarnings,
   type ThinWallRemedies,
@@ -29,32 +28,75 @@ const remedies = (quadratic: boolean, shell: boolean): ThinWallRemedies => ({
 });
 
 describe("the thin-wall warning", () => {
+  const warn = (open: ThinWallRemedies) =>
+    thinWallWarnings({ status: "done", findings: [finding] }, open);
+
   test("with both remedies open it advises quadratic elements or a shell", () => {
-    expect(thinWallMessage(finding, remedies(true, true))).toBe(
-      "Thin wall on body 2: about 2.0 linear elements across 3.0 mm — results may be far too stiff. Use quadratic elements (Mesh panel) or set the body to Shell.",
-    );
+    expect(warn(remedies(true, true))).toEqual([
+      {
+        message:
+          "Thin wall on body 2: results may be far too stiff. Use quadratic elements (Mesh panel) or set the body to Shell.",
+        detail: "Body 2: about 2.0 linear elements across 3.0 mm.",
+      },
+    ]);
   });
 
   test("where a shell is refused it advises quadratic elements only", () => {
-    const message = thinWallMessage(finding, remedies(true, false));
+    const [{ message }] = warn(remedies(true, false));
     expect(message).toBe(
-      "Thin wall on body 2: about 2.0 linear elements across 3.0 mm — results may be far too stiff. Use quadratic elements (Mesh panel).",
+      "Thin wall on body 2: results may be far too stiff. Use quadratic elements (Mesh panel).",
     );
   });
 
   test("where quadratic elements are refused it advises a shell only", () => {
-    const message = thinWallMessage(finding, remedies(false, true));
+    const [{ message }] = warn(remedies(false, true));
     expect(message).toContain("Set the body to Shell.");
     expect(message).not.toMatch(/quadratic/);
   });
 
   test("where neither is taken it advises a finer mesh", () => {
-    const message = thinWallMessage(finding, remedies(false, false));
+    const [{ message }] = warn(remedies(false, false));
     expect(message).toStartWith(
-      "Thin wall on body 2: about 2.0 linear elements across 3.0 mm — results may be far too stiff.",
+      "Thin wall on body 2: results may be far too stiff.",
     );
     expect(message).not.toMatch(/Use quadratic|Set the body to Shell/i);
     expect(message).toContain("refine the mesh across the wall");
+  });
+
+  // KOF-633: one warning for all bodies, not 30–40 words per body; how thin
+  // each wall is goes on hover.
+  test("thin walls on several bodies are one warning", () => {
+    const other = { ...finding, bodyId: 5, thickness: 1.5, elementsThrough: 1 };
+    const open: ThinWallRemedies = {
+      quadratic: true,
+      shellBodies: new Set([2, 5]),
+    };
+    expect(
+      thinWallWarnings({ status: "done", findings: [finding, other] }, open),
+    ).toEqual([
+      {
+        message:
+          "Thin walls on bodies 2, 5: results may be far too stiff. Use quadratic elements (Mesh panel) or set the bodies to Shell.",
+        detail:
+          "Body 2: about 2.0 linear elements across 3.0 mm. Body 5: about 1.0 linear elements across 1.5 mm.",
+      },
+    ]);
+  });
+
+  test("bodies that take different remedies are told apart", () => {
+    const other = { ...finding, bodyId: 5 };
+    const open: ThinWallRemedies = {
+      quadratic: true,
+      shellBodies: new Set([5]),
+    };
+    const warnings = thinWallWarnings(
+      { status: "done", findings: [finding, other] },
+      open,
+    );
+    expect(warnings.map((w) => w.message)).toEqual([
+      "Thin wall on body 2: results may be far too stiff. Use quadratic elements (Mesh panel).",
+      "Thin wall on body 5: results may be far too stiff. Use quadratic elements (Mesh panel) or set the body to Shell.",
+    ]);
   });
 });
 
@@ -99,8 +141,12 @@ describe("the remedies a model's routing takes", () => {
     const open = thinWallRemedies(contactModel, [2]);
     expect(open.quadratic).toBe(true);
     expect(open.shellBodies.has(2)).toBe(false);
-    expect(thinWallMessage(finding, open)).not.toMatch(/Shell/);
-    expect(thinWallMessage(finding, open)).toContain("Use quadratic elements");
+    const [{ message }] = thinWallWarnings(
+      { status: "done", findings: [finding] },
+      open,
+    );
+    expect(message).not.toMatch(/Shell/);
+    expect(message).toContain("Use quadratic elements");
   });
 
   test("a model without contact takes both", () => {
@@ -122,7 +168,11 @@ describe("the remedies a model's routing takes", () => {
     );
     expect(open.quadratic).toBe(false);
     expect(open.shellBodies.has(2)).toBe(false);
-    expect(thinWallMessage(finding, open)).toContain("refine");
+    const [{ message }] = thinWallWarnings(
+      { status: "done", findings: [finding] },
+      open,
+    );
+    expect(message).toContain("refine");
   });
 });
 
@@ -135,12 +185,16 @@ describe("the thin-wall check result", () => {
     expect(
       thinWallWarnings({ status: "failed" }, remedies(true, true)),
     ).toEqual([
-      "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. To be safe, use quadratic elements (Mesh panel), and please report this problem.",
+      {
+        message:
+          "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. To be safe, use quadratic elements (Mesh panel), and please report this problem.",
+        detail: null,
+      },
     ]);
   });
 
   test("where quadratic elements are refused it advises a finer mesh", () => {
-    const [warning] = thinWallWarnings(
+    const [{ message: warning }] = thinWallWarnings(
       { status: "failed" },
       remedies(false, false),
     );
@@ -148,11 +202,8 @@ describe("the thin-wall check result", () => {
     expect(warning).toContain("refine the mesh across thin walls");
   });
 
-  test("a finished check warns once per finding", () => {
+  test("a finished check without findings warns of nothing", () => {
     const open = remedies(true, true);
-    expect(
-      thinWallWarnings({ status: "done", findings: [finding] }, open),
-    ).toEqual([thinWallMessage(finding, open)]);
     expect(thinWallWarnings({ status: "done", findings: [] }, open)).toEqual(
       [],
     );
