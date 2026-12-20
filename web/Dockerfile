@@ -70,6 +70,10 @@ ENV VITE_GIT_VERSION=$VITE_GIT_VERSION
 ARG VITE_GA_ID=
 ENV VITE_GA_ID=$VITE_GA_ID
 
+# "on" for the :dev image (vite-feature-flags.ts)
+ARG VITE_FEATURE_FLAGS=
+ENV VITE_FEATURE_FLAGS=$VITE_FEATURE_FLAGS
+
 RUN bun run build
 
 # Defensive: production images must never contain source maps.

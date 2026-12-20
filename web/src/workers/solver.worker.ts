@@ -441,6 +441,10 @@ function checkMesher(payload: VolumeMeshPayload): void {
       `volume_mesh: the mesher (netgen or netgen-rs) is missing from the request, got ${String(payload.mesher)}`,
     );
   if (payload.mesher === "netgen-rs") {
+    if (!__KOFEM_FEATURE_FLAGS__)
+      throw new Error(
+        "volume_mesh: this build has no feature flags, so it cannot mesh with netgen-rs",
+      );
     const refusal = netgenRsRefusal(payload);
     if (refusal !== null) throw new Error(refusal);
   }

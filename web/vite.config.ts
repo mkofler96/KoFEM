@@ -27,6 +27,7 @@ import {
   analyticsSnippet,
   injectAnalytics,
 } from "./vite-analytics";
+import { featureFlagsBuilt, featureFlagsGuard } from "./vite-feature-flags";
 import { localeChunks } from "./vite-locales";
 import { serviceWorker } from "./vite-service-worker";
 import { siteFiles } from "./vite-site-files";
@@ -243,19 +244,22 @@ const coveragePlugins: PluginOption[] = process.env.COVERAGE
 
 export default defineConfig(({ mode }) => {
   const tiles = startTiles();
+  const env = loadEnv(mode, process.cwd(), "");
   // The example and theory pages link KoFEM's source at this commit, each
   // cited line numbered from the tree's line index (source-links.mjs).
-  const commit = buildCommit(loadEnv(mode, process.cwd(), ""));
+  const commit = buildCommit(env);
   const sourceLines = readSourceLineIndex();
   const withSource = (html: string) =>
     withBuildSource(html, commit, sourceLines);
+  const flagsBuilt = featureFlagsBuilt({
+    mode,
+    value: env.VITE_FEATURE_FLAGS,
+  });
   // VITE_GA_ID (empty prefix loads it from .env files and the process env). When
   // set at build time it is baked in; when unset the snippet ships a placeholder
   // for runtime substitution by the Docker entrypoint (or stays inert on other
   // static hosts). See vite-analytics.ts.
-  const gaSnippet = analyticsSnippet(
-    loadEnv(mode, process.cwd(), "").VITE_GA_ID,
-  );
+  const gaSnippet = analyticsSnippet(env.VITE_GA_ID);
 
   return {
     // Multi-page: "/" serves the static marketing landing (index.html); the
@@ -279,11 +283,16 @@ export default defineConfig(({ mode }) => {
       analyticsPlugin(gaSnippet),
       tiles.plugin,
       serviceWorker({ startScreenFiles: tiles.files }),
+      featureFlagsGuard(flagsBuilt),
       ...coveragePlugins,
     ],
     worker: {
       format: "es",
-      plugins: () => [localeChunks(), ...coveragePlugins],
+      plugins: () => [
+        localeChunks(),
+        featureFlagsGuard(flagsBuilt),
+        ...coveragePlugins,
+      ],
     },
     build: {
       target: "esnext",

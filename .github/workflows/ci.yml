@@ -437,8 +437,14 @@ jobs:
       - name: Smoke-test production image
         run: |
           VERSION=v${{ needs.version.outputs.version }}-$(git rev-parse --short HEAD)
-          # Same stamp as publish-image, so its build is all cache hits.
-          if [ "${GITHUB_REF}" = "refs/heads/develop" ]; then VERSION="${VERSION/-/-dev-}"; fi
+          # Same stamp and feature flags as publish-image, so its build is all
+          # cache hits: the :dev image has the dev-only feature flags, every
+          # other build is a production build without them.
+          FEATURE_FLAGS=""
+          if [ "${GITHUB_REF}" = "refs/heads/develop" ]; then
+            VERSION="${VERSION/-/-dev-}"
+            FEATURE_FLAGS="on"
+          fi
           docker buildx build \
             --load \
             --platform linux/amd64 \
@@ -446,6 +452,7 @@ jobs:
             --build-context gallery=./examples/gallery/site \
             --build-context dataset=./examples/dataset/site \
             --build-arg VITE_GIT_VERSION=${VERSION} \
+            --build-arg VITE_FEATURE_FLAGS=${FEATURE_FLAGS} \
             --cache-from=type=gha \
             --cache-to=type=gha,mode=max \
             --tag kofem-web:smoke \
@@ -580,11 +587,13 @@ jobs:
             echo "main build: pushing :latest"
             PUSH_FLAG="--push"
             TAG_ARGS="--tag ${IMAGE}:latest --tag ${IMAGE}:${VERSION}"
+            FEATURE_FLAGS=""
           elif [ "${GITHUB_REF}" = "refs/heads/develop" ]; then
             VERSION="${VERSION/-/-dev-}"
             echo "develop build: pushing :dev"
             PUSH_FLAG="--push"
             TAG_ARGS="--tag ${IMAGE}:dev --tag ${IMAGE}:${VERSION}"
+            FEATURE_FLAGS="on"
           else
             echo "ERROR: publish-image runs only for main and develop, not ${GITHUB_REF}" >&2
             exit 1
@@ -597,6 +606,7 @@ jobs:
             --build-context gallery=./examples/gallery/site \
             --build-context dataset=./examples/dataset/site \
             --build-arg VITE_GIT_VERSION=${VERSION} \
+            --build-arg VITE_FEATURE_FLAGS=${FEATURE_FLAGS} \
             --cache-from=type=gha \
             --cache-to=type=gha,mode=max \
             --metadata-file "$RUNNER_TEMP/image-metadata.json" \

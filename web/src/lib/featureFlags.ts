@@ -6,6 +6,7 @@
 // development builds only, every one is off until switched on in Settings,
 // and the choice is kept in this browser. A production build on the
 // production channel offers none and ignores whatever is stored.
+// Production builds contain none (vite-feature-flags.ts).
 
 import { create } from "zustand";
 import { pageChannel, type Channel } from "./channel";
@@ -57,11 +58,13 @@ export function enabledFlags(
   return offered ? stored : new Set();
 }
 
-// Outside a page (bun tests, the example scripts) nothing is offered. The
-// dev server and `build:dev` run in development mode; `import.meta.env.DEV`
-// is false in the latter, which Vite builds with NODE_ENV=production.
+// Outside a page (bun tests, the example scripts) nothing is offered, and
+// Vite's build constant is not defined there. The dev server and `build:dev`
+// run in development mode; `import.meta.env.DEV` is false in the latter,
+// which Vite builds with NODE_ENV=production.
 const OFFERED =
   typeof document !== "undefined" &&
+  __KOFEM_FEATURE_FLAGS__ &&
   flagsOffered({
     devBuild: import.meta.env.MODE === "development",
     channel: pageChannel(document),
