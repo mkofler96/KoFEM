@@ -12,7 +12,7 @@ import { boundaryMessages } from "../../i18n/messages/boundary";
 import { contactSummaryOf } from "../../lib/contact";
 import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
 import { FiniteSlidingRow } from "./FiniteSlidingRow";
-import { faceEntryName } from "../../lib/facePick";
+import { connectionFaceName } from "../../lib/regions";
 import { GroupNameField, removeFaceAsking } from "./GroupCard";
 import styles from "./Panel.module.css";
 import {
@@ -34,6 +34,8 @@ export function ContactSection({
   focus: SectionFocus;
 }) {
   const contactGroups = useModelStore((s) => s.contactGroups);
+  const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
   const pickMode = useModelStore((s) => s.pickMode);
   const pickTieSide = useModelStore((s) => s.pickTieSide);
   const setPickTieSide = useModelStore((s) => s.setPickTieSide);
@@ -255,7 +257,7 @@ export function ContactSection({
                   <div key={face.id} className={styles.bcFaceRow}>
                     <span className={styles.bcFaceIndent}>└</span>
                     <span className={styles.bcFaceName}>
-                      {faceEntryName(face, i)}
+                      {connectionFaceName(face, i, elements, properties)}
                     </span>
                     <button
                       className={`${styles.iconBtn} ${styles.iconBtnDanger}`}

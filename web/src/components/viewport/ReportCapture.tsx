@@ -9,7 +9,7 @@
 
 import { useEffect } from "react";
 import { useStore, useThree } from "@react-three/fiber";
-import { Box3, Sphere, Vector3, type Camera } from "three";
+import { Box3, Sphere, Vector3, type Camera, type Object3D } from "three";
 import {
   registerFigureCapture,
   type FigureImage,
@@ -28,8 +28,63 @@ const ISOMETRIC = new Vector3(1, 1, 1).normalize();
 // Margin kept around the drawn pixels, in canvas pixels.
 const PAD = 12;
 
-// The canvas cropped to the box of its drawn (non-transparent) pixels.
-function cropped(canvas: HTMLCanvasElement): FigureImage {
+// A marker's name where the view draws it, in canvas pixels.
+interface MarkerLabel {
+  text: string;
+  x: number;
+  y: number;
+}
+
+// The probe and peak markers the view draws, named and placed where `view`
+// projects them (KOF-632). The viewport labels them in HTML over the canvas,
+// which a figure read off the canvas does not hold.
+function markerLabels(
+  scene: Object3D,
+  view: Camera,
+  canvas: HTMLCanvasElement,
+): MarkerLabel[] {
+  const labels: MarkerLabel[] = [];
+  const at = new Vector3();
+  scene.traverseVisible((object) => {
+    const text: unknown = object.userData.reportLabel;
+    if (typeof text !== "string") return;
+    object.getWorldPosition(at).project(view);
+    if (Math.abs(at.x) > 1 || Math.abs(at.y) > 1 || Math.abs(at.z) > 1) return;
+    labels.push({
+      text,
+      x: ((at.x + 1) / 2) * canvas.width,
+      y: ((1 - at.y) / 2) * canvas.height,
+    });
+  });
+  return labels;
+}
+
+// Each label beside its marker, dark on a light halo so it reads on any
+// colour of the field.
+function drawLabels(
+  context: CanvasRenderingContext2D,
+  labels: readonly MarkerLabel[],
+): void {
+  const size = Math.round(13 * window.devicePixelRatio);
+  context.font = `600 ${size}px sans-serif`;
+  context.textBaseline = "middle";
+  context.lineJoin = "round";
+  context.lineWidth = size / 4;
+  context.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  context.fillStyle = "#0d1117";
+  for (const { text, x, y } of labels) {
+    const left = x + size * 0.6;
+    context.strokeText(text, left, y);
+    context.fillText(text, left, y);
+  }
+}
+
+// The canvas, its markers labelled, cropped to the box of its drawn
+// (non-transparent) pixels.
+function cropped(
+  canvas: HTMLCanvasElement,
+  labels: readonly MarkerLabel[],
+): FigureImage {
   const { width, height } = canvas;
   const copy = document.createElement("canvas");
   copy.width = width;
@@ -37,6 +92,7 @@ function cropped(canvas: HTMLCanvasElement): FigureImage {
   const context = copy.getContext("2d");
   if (context === null) throw new Error(tr(reportMessages).noViewport);
   context.drawImage(canvas, 0, 0);
+  drawLabels(context, labels);
   const alpha = context.getImageData(0, 0, width, height).data;
   let [x0, y0, x1, y1] = [width, height, -1, -1];
   for (let y = 0; y < height; y++)
@@ -72,6 +128,7 @@ function cropped(canvas: HTMLCanvasElement): FigureImage {
     src: out.toDataURL("image/png"),
     width: cropWidth,
     height: cropHeight,
+    labels: labels.map((label) => label.text),
   };
 }
 
@@ -85,7 +142,10 @@ export function ReportCapture() {
         const draw = (view: Camera) => {
           view.updateMatrixWorld();
           gl.render(scene, view);
-          return cropped(gl.domElement);
+          return cropped(
+            gl.domElement,
+            markerLabels(scene, view, gl.domElement),
+          );
         };
         const current = draw(camera);
         if (!withIsometric) return { current, isometric: null };

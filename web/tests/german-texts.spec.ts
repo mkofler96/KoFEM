@@ -47,7 +47,8 @@ test.describe("German browser", () => {
     await expect(page.getByText("Körper 1", { exact: true })).toHaveCount(2);
     await expect(page.getByText("Body 1", { exact: true })).toHaveCount(0);
     await page.getByTestId("tree-bc-1").click();
-    await expect(page.getByText("Fläche 1", { exact: true })).toBeVisible();
-    await expect(page.getByText("Face 1", { exact: true })).toHaveCount(0);
+    // The clamp is on CAD face 4, named as the status bar names it (KOF-632).
+    await expect(page.getByText("Fläche 4", { exact: true })).toBeVisible();
+    await expect(page.getByText("Face 4", { exact: true })).toHaveCount(0);
   });
 });
