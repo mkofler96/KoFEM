@@ -79,7 +79,7 @@ test("unknown addresses return 404 with the Page not found page", async ({
 });
 
 // KOF-642
-test("the production build offers no feature flags, even with one stored", async ({
+test("the production build offers no feature flags, even with one stored @production", async ({
   page,
 }) => {
   await page.addInitScript(() =>

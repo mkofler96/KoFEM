@@ -75,14 +75,17 @@ export default defineConfig({
       name: "ui",
       // @capture: the on-demand figure capture, which writes committed PNGs
       // and would churn them on a routine run (playwright.capture.config.ts).
-      grepInvert: /@pipeline|@capture/,
+      // @production: what only a production build does. This suite serves a
+      // development build, so the image smoke test runs them
+      // (playwright.docker.config.ts).
+      grepInvert: /@pipeline|@capture|@production/,
       timeout: 120_000,
       expect: { timeout: 30_000 },
     },
     {
       name: "pipeline",
       grep: /@pipeline/,
-      grepInvert: /@capture/,
+      grepInvert: /@capture|@production/,
       timeout: 600_000,
       expect: { timeout: 240_000 },
     },
