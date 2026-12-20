@@ -12,6 +12,7 @@ import { NODAL_RESULTS_THEORY_HREF } from "../../lib/siteLinks";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { formatExact } from "../../i18n/numbers";
 import { resultsMessages } from "../../i18n/messages/results";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 export function StressAveragingSection({ bodies }: { bodies: number }) {
@@ -37,6 +38,7 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
       <select
         className={`${styles.formSelect} ${styles.averagingSelect}`}
         data-testid="nodal-averaging"
+        aria-label={text.averaging}
         value={averaging.method}
         onChange={(e) =>
           setAveraging({
@@ -54,12 +56,20 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
       {averaged && (
         <>
           <label className={styles.formRow}>
-            <span className={styles.formLabel}>{text.averagingThreshold}</span>
+            <span className={styles.formLabel}>
+              {text.averagingThresholdLabel}
+              <HintIcon
+                symbol="ⓘ"
+                hint={text.averagingThresholdHint}
+                tone="hint"
+              />
+            </span>
             <input
               className={styles.formInput}
               type="text"
               inputMode="decimal"
               data-testid="averaging-threshold"
+              aria-label={text.averagingThreshold}
               aria-invalid={parsePercent(typed) === null}
               value={typed}
               onChange={(e) => {

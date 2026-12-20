@@ -705,64 +705,128 @@ export const refusalMessages = defineMessages({
     es: "Añade apoyos o únelos a otros cuerpos.",
     pt: "Adicione apoios ou ligue-os a outros corpos.",
   },
+  // One warning for the bodies that take the same remedies (KOF-633); how
+  // thin each wall is goes in thinWallDetail, on hover.
   thinWall: {
-    en: (body: number, across: string, thickness: string) =>
-      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Use quadratic elements (Mesh panel) or set the body to Shell.`,
-    de: (body: number, across: string, thickness: string) =>
-      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente (Netz-Bereich) oder setzen Sie den Körper auf Schale.`,
-    fr: (body: number, across: string, thickness: string) =>
-      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques (panneau Maillage) ou passez le corps en Coque.`,
-    it: (body: number, across: string, thickness: string) =>
-      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici (pannello Mesh) o imposta il corpo su Guscio.`,
-    es: (body: number, across: string, thickness: string) =>
-      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos (panel Malla) o cambia el cuerpo a Lámina.`,
-    pt: (body: number, across: string, thickness: string) =>
-      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha) ou mude o corpo para Casca.`,
+    en: (bodies: string, count: number) =>
+      count === 1
+        ? `Thin wall on body ${bodies}: results may be far too stiff. Use quadratic elements (Mesh panel) or set the body to Shell.`
+        : `Thin walls on bodies ${bodies}: results may be far too stiff. Use quadratic elements (Mesh panel) or set the bodies to Shell.`,
+    de: (bodies: string, count: number) =>
+      count === 1
+        ? `Dünne Wand an Körper ${bodies}: die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente (Netz-Bereich) oder setzen Sie den Körper auf Schale.`
+        : `Dünne Wände an den Körpern ${bodies}: die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente (Netz-Bereich) oder setzen Sie die Körper auf Schale.`,
+    fr: (bodies: string, count: number) =>
+      count === 1
+        ? `Paroi mince sur le corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques (panneau Maillage) ou passez le corps en Coque.`
+        : `Parois minces sur les corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques (panneau Maillage) ou passez les corps en Coque.`,
+    it: (bodies: string, count: number) =>
+      count === 1
+        ? `Parete sottile sul corpo ${bodies}: i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici (pannello Mesh) o imposta il corpo su Guscio.`
+        : `Pareti sottili sui corpi ${bodies}: i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici (pannello Mesh) o imposta i corpi su Guscio.`,
+    es: (bodies: string, count: number) =>
+      count === 1
+        ? `Pared delgada en el cuerpo ${bodies}: los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos (panel Malla) o cambia el cuerpo a Lámina.`
+        : `Paredes delgadas en los cuerpos ${bodies}: los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos (panel Malla) o cambia los cuerpos a Lámina.`,
+    pt: (bodies: string, count: number) =>
+      count === 1
+        ? `Parede fina no corpo ${bodies}: os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha) ou mude o corpo para Casca.`
+        : `Paredes finas nos corpos ${bodies}: os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha) ou mude os corpos para Casca.`,
   },
   // The model refuses a shell (contact, KOF-505), so only quadratic elements.
   thinWallQuadratic: {
-    en: (body: number, across: string, thickness: string) =>
-      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Use quadratic elements (Mesh panel).`,
-    de: (body: number, across: string, thickness: string) =>
-      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente (Netz-Bereich).`,
-    fr: (body: number, across: string, thickness: string) =>
-      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques (panneau Maillage).`,
-    it: (body: number, across: string, thickness: string) =>
-      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici (pannello Mesh).`,
-    es: (body: number, across: string, thickness: string) =>
-      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos (panel Malla).`,
-    pt: (body: number, across: string, thickness: string) =>
-      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha).`,
+    en: (bodies: string, count: number) =>
+      count === 1
+        ? `Thin wall on body ${bodies}: results may be far too stiff. Use quadratic elements (Mesh panel).`
+        : `Thin walls on bodies ${bodies}: results may be far too stiff. Use quadratic elements (Mesh panel).`,
+    de: (bodies: string, count: number) =>
+      count === 1
+        ? `Dünne Wand an Körper ${bodies}: die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente (Netz-Bereich).`
+        : `Dünne Wände an den Körpern ${bodies}: die Ergebnisse können viel zu steif sein. Verwenden Sie quadratische Elemente (Netz-Bereich).`,
+    fr: (bodies: string, count: number) =>
+      count === 1
+        ? `Paroi mince sur le corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques (panneau Maillage).`
+        : `Parois minces sur les corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Utilisez des éléments quadratiques (panneau Maillage).`,
+    it: (bodies: string, count: number) =>
+      count === 1
+        ? `Parete sottile sul corpo ${bodies}: i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici (pannello Mesh).`
+        : `Pareti sottili sui corpi ${bodies}: i risultati possono essere decisamente troppo rigidi. Usa elementi quadratici (pannello Mesh).`,
+    es: (bodies: string, count: number) =>
+      count === 1
+        ? `Pared delgada en el cuerpo ${bodies}: los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos (panel Malla).`
+        : `Paredes delgadas en los cuerpos ${bodies}: los resultados pueden ser demasiado rígidos. Usa elementos cuadráticos (panel Malla).`,
+    pt: (bodies: string, count: number) =>
+      count === 1
+        ? `Parede fina no corpo ${bodies}: os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha).`
+        : `Paredes finas nos corpos ${bodies}: os resultados podem ficar rígidos demais. Use elementos quadráticos (painel Malha).`,
   },
   // The model refuses quadratic elements, so only a shell.
   thinWallShell: {
-    en: (body: number, across: string, thickness: string) =>
-      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. Set the body to Shell.`,
-    de: (body: number, across: string, thickness: string) =>
-      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Setzen Sie den Körper auf Schale.`,
-    fr: (body: number, across: string, thickness: string) =>
-      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Passez le corps en Coque.`,
-    it: (body: number, across: string, thickness: string) =>
-      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Imposta il corpo su Guscio.`,
-    es: (body: number, across: string, thickness: string) =>
-      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Cambia el cuerpo a Lámina.`,
-    pt: (body: number, across: string, thickness: string) =>
-      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Mude o corpo para Casca.`,
+    en: (bodies: string, count: number) =>
+      count === 1
+        ? `Thin wall on body ${bodies}: results may be far too stiff. Set the body to Shell.`
+        : `Thin walls on bodies ${bodies}: results may be far too stiff. Set the bodies to Shell.`,
+    de: (bodies: string, count: number) =>
+      count === 1
+        ? `Dünne Wand an Körper ${bodies}: die Ergebnisse können viel zu steif sein. Setzen Sie den Körper auf Schale.`
+        : `Dünne Wände an den Körpern ${bodies}: die Ergebnisse können viel zu steif sein. Setzen Sie die Körper auf Schale.`,
+    fr: (bodies: string, count: number) =>
+      count === 1
+        ? `Paroi mince sur le corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Passez le corps en Coque.`
+        : `Parois minces sur les corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Passez les corps en Coque.`,
+    it: (bodies: string, count: number) =>
+      count === 1
+        ? `Parete sottile sul corpo ${bodies}: i risultati possono essere decisamente troppo rigidi. Imposta il corpo su Guscio.`
+        : `Pareti sottili sui corpi ${bodies}: i risultati possono essere decisamente troppo rigidi. Imposta i corpi su Guscio.`,
+    es: (bodies: string, count: number) =>
+      count === 1
+        ? `Pared delgada en el cuerpo ${bodies}: los resultados pueden ser demasiado rígidos. Cambia el cuerpo a Lámina.`
+        : `Paredes delgadas en los cuerpos ${bodies}: los resultados pueden ser demasiado rígidos. Cambia los cuerpos a Lámina.`,
+    pt: (bodies: string, count: number) =>
+      count === 1
+        ? `Parede fina no corpo ${bodies}: os resultados podem ficar rígidos demais. Mude o corpo para Casca.`
+        : `Paredes finas nos corpos ${bodies}: os resultados podem ficar rígidos demais. Mude os corpos para Casca.`,
   },
   // The model refuses both, so the one remedy left is a finer mesh.
   thinWallRefine: {
+    en: (bodies: string, count: number) =>
+      count === 1
+        ? `Thin wall on body ${bodies}: results may be far too stiff. This model takes neither quadratic elements nor shells: refine the mesh across the wall (Mesh panel).`
+        : `Thin walls on bodies ${bodies}: results may be far too stiff. This model takes neither quadratic elements nor shells: refine the mesh across the walls (Mesh panel).`,
+    de: (bodies: string, count: number) =>
+      count === 1
+        ? `Dünne Wand an Körper ${bodies}: die Ergebnisse können viel zu steif sein. Dieses Modell erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie das Netz über die Wand (Netz-Bereich).`
+        : `Dünne Wände an den Körpern ${bodies}: die Ergebnisse können viel zu steif sein. Dieses Modell erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie das Netz über die Wände (Netz-Bereich).`,
+    fr: (bodies: string, count: number) =>
+      count === 1
+        ? `Paroi mince sur le corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Ce modèle n'accepte ni éléments quadratiques ni coques : affinez le maillage dans l'épaisseur de la paroi (panneau Maillage).`
+        : `Parois minces sur les corps ${bodies} : les résultats peuvent être beaucoup trop rigides. Ce modèle n'accepte ni éléments quadratiques ni coques : affinez le maillage dans l'épaisseur des parois (panneau Maillage).`,
+    it: (bodies: string, count: number) =>
+      count === 1
+        ? `Parete sottile sul corpo ${bodies}: i risultati possono essere decisamente troppo rigidi. Questo modello non accetta né elementi quadratici né gusci: infittisci la mesh attraverso la parete (pannello Mesh).`
+        : `Pareti sottili sui corpi ${bodies}: i risultati possono essere decisamente troppo rigidi. Questo modello non accetta né elementi quadratici né gusci: infittisci la mesh attraverso le pareti (pannello Mesh).`,
+    es: (bodies: string, count: number) =>
+      count === 1
+        ? `Pared delgada en el cuerpo ${bodies}: los resultados pueden ser demasiado rígidos. Este modelo no admite elementos cuadráticos ni láminas: refina la malla a través de la pared (panel Malla).`
+        : `Paredes delgadas en los cuerpos ${bodies}: los resultados pueden ser demasiado rígidos. Este modelo no admite elementos cuadráticos ni láminas: refina la malla a través de las paredes (panel Malla).`,
+    pt: (bodies: string, count: number) =>
+      count === 1
+        ? `Parede fina no corpo ${bodies}: os resultados podem ficar rígidos demais. Este modelo não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`
+        : `Paredes finas nos corpos ${bodies}: os resultados podem ficar rígidos demais. Este modelo não aceita elementos quadráticos nem cascas: refine a malha através das paredes (painel Malha).`,
+  },
+  thinWallDetail: {
     en: (body: number, across: string, thickness: string) =>
-      `Thin wall on body ${body}: about ${across} linear elements across ${thickness} mm — results may be far too stiff. This model takes neither quadratic elements nor shells: refine the mesh across the wall (Mesh panel).`,
+      `Body ${body}: about ${across} linear elements across ${thickness} mm.`,
     de: (body: number, across: string, thickness: string) =>
-      `Dünne Wand an Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm – die Ergebnisse können viel zu steif sein. Dieses Modell erlaubt weder quadratische Elemente noch Schalen: Verfeinern Sie das Netz über die Wand (Netz-Bereich).`,
+      `Körper ${body}: etwa ${across} lineare Elemente über ${thickness} mm.`,
     fr: (body: number, across: string, thickness: string) =>
-      `Paroi mince sur le corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur — les résultats peuvent être beaucoup trop rigides. Ce modèle n'accepte ni éléments quadratiques ni coques : affinez le maillage dans l'épaisseur de la paroi (panneau Maillage).`,
+      `Corps ${body} : environ ${across} éléments linéaires dans ${thickness} mm d'épaisseur.`,
     it: (body: number, across: string, thickness: string) =>
-      `Parete sottile sul corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore — i risultati possono essere decisamente troppo rigidi. Questo modello non accetta né elementi quadratici né gusci: infittisci la mesh attraverso la parete (pannello Mesh).`,
+      `Corpo ${body}: circa ${across} elementi lineari su ${thickness} mm di spessore.`,
     es: (body: number, across: string, thickness: string) =>
-      `Pared delgada en el cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor; los resultados pueden ser demasiado rígidos. Este modelo no admite elementos cuadráticos ni láminas: refina la malla a través de la pared (panel Malla).`,
+      `Cuerpo ${body}: unos ${across} elementos lineales en ${thickness} mm de espesor.`,
     pt: (body: number, across: string, thickness: string) =>
-      `Parede fina no corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura — os resultados podem ficar rígidos demais. Este modelo não aceita elementos quadráticos nem cascas: refine a malha através da parede (painel Malha).`,
+      `Corpo ${body}: cerca de ${across} elementos lineares em ${thickness} mm de espessura.`,
   },
   // The check failing is a defect in KoFEM, not in the model, so the user is
   // told what to do without the check rather than why it failed.

@@ -37,10 +37,14 @@ test("a thin tube with linear elements gets the thin-wall warning, with the Shel
     .getByTestId("check-fail")
     .filter({ hasText: "Thin wall on body 1" });
   await expect(warning).toHaveCount(1);
-  await expect(warning).toContainText("2.0 mm");
   await expect(warning).toContainText(
     "Use quadratic elements (Mesh panel) or set the body to Shell.",
   );
+  // How thin the wall is goes on hover (KOF-633), on a symbol named by it.
+  await expect(warning).not.toContainText("2.0 mm");
+  await expect(
+    warning.getByRole("img", { name: /across 2\.0 mm/ }),
+  ).toHaveAttribute("title", /Body 1: about [\d.]+ linear elements/);
 });
 
 // KOF-505: a model with contact solves with quadratic elements but not with

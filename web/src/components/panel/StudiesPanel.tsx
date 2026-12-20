@@ -124,7 +124,7 @@ function StudyDetail({ id }: { id: number }) {
     </button>
   );
   if (study.kind === "static")
-    return <SolvePanel study={study} header={null} footer={footer} />;
+    return <SolvePanel header={null} footer={footer} />;
 
   const statics = studies.filter((st) => st.kind === "static");
   const staticCase = statics.find((st) => st.id === study.staticId) ?? null;

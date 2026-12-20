@@ -3,9 +3,10 @@
 
 /**
  * A pre-flight row: whether it passes, or null while it is still being
- * checked (KOF-630), and what it says.
+ * checked (KOF-630), what it says, and the detail that goes on hover
+ * (KOF-633).
  */
-export type Check = [boolean | null, string];
+export type Check = [boolean | null, string, string?];
 
 /**
  * The pre-flight of a study built on a static case, such as an optimization

@@ -365,7 +365,11 @@ export function useSolver() {
             elementOrder,
             largeDeformation: largeDeformationRun,
             warnings: [
-              ...thinWallNotes,
+              ...thinWallNotes.map(({ message, detail }) =>
+                [message, detail]
+                  .filter((part) => part !== undefined)
+                  .join(" "),
+              ),
               ...incompressible.map(incompressibleMessage),
             ],
             materials,
@@ -519,7 +523,11 @@ export function useSolver() {
             ? text.temperatureDrives
             : text.nothingDrives,
     ],
-    ...thinWallNotes.map((warning): Check => [false, warning]),
+    ...thinWallNotes.map(({ message, detail }): Check => [
+      false,
+      message,
+      detail,
+    ]),
     ...incompressible.map((f): [boolean, string] => [
       false,
       incompressibleMessage(f),

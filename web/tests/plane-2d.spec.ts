@@ -89,6 +89,15 @@ async function choosePlaneStress(page: Page): Promise<void> {
   );
 }
 
+// The plate's top face as the basis, once the body panel shows it: the pick
+// resolves after the click, and meshing before it would find no basis.
+async function pickTopFace(page: Page): Promise<void> {
+  await page.getByTestId("plane-basis-pick-face").click();
+  await lookFrom(page, [0, 0, 1]);
+  await clickModelAt(page, [30, 30, THICKNESS]);
+  await expect(page.getByTestId("body-plane-basis-1")).toContainText("Face");
+}
+
 async function meshIt(page: Page): Promise<void> {
   await openTree(page, "add-mesh");
   await page.getByTestId("max-element-size").fill("4");
@@ -142,12 +151,9 @@ test("a plate with a hole as 2D plane stress on its top face shows σyy @pipelin
   page,
 }) => {
   await choosePlaneStress(page);
-  await page.getByTestId("plane-basis-pick-face").click();
-  await lookFrom(page, [0, 0, 1]);
-  await clickModelAt(page, [30, 30, THICKNESS]);
+  await pickTopFace(page);
 
   // The plate is a prism along z: the thickness comes from the part.
-  await expect(page.getByTestId("body-plane-basis-1")).toContainText("Face");
   await expect(page.getByTestId("body-plane-thickness-1")).toHaveValue("5");
   const set = await planeState(page);
   expect(set.basis?.kind).toBe("face");
@@ -187,9 +193,7 @@ test("the support form on a 2D body starts on Edge and offers Ux, Uy @pipeline",
   page,
 }) => {
   await choosePlaneStress(page);
-  await page.getByTestId("plane-basis-pick-face").click();
-  await lookFrom(page, [0, 0, 1]);
-  await clickModelAt(page, [30, 30, THICKNESS]);
+  await pickTopFace(page);
   await meshIt(page);
 
   await lookFrom(page, [0, 0, 1]);
@@ -249,9 +253,7 @@ test("a 2D body without a thickness is refused in the Mesh step @pipeline", asyn
   page,
 }) => {
   await choosePlaneStress(page);
-  await page.getByTestId("plane-basis-pick-face").click();
-  await lookFrom(page, [0, 0, 1]);
-  await clickModelAt(page, [30, 30, THICKNESS]);
+  await pickTopFace(page);
   await expect(page.getByTestId("body-plane-thickness-1")).toHaveValue("5");
   await page.getByTestId("body-plane-thickness-1").fill("");
 
@@ -267,9 +269,7 @@ test("a load out of the plane warns on its card and refuses the solve, until it 
   page,
 }) => {
   await choosePlaneStress(page);
-  await page.getByTestId("plane-basis-pick-face").click();
-  await lookFrom(page, [0, 0, 1]);
-  await clickModelAt(page, [30, 30, THICKNESS]);
+  await pickTopFace(page);
   await expect(page.getByTestId("body-plane-thickness-1")).toHaveValue("5");
   await meshIt(page);
   await supportAndPull(page, THICKNESS, ["0", "0", "500"]);

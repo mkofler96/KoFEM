@@ -288,7 +288,9 @@ export function ModelTree() {
           onClick={onClick}
         >
           <span className={styles.marker}>{marker}</span>
-          <span className={styles.label}>{label}</span>
+          <span className={styles.label} title={label}>
+            {label}
+          </span>
           {detail && <span className={styles.detail}>{detail}</span>}
         </button>
         {actions && <span className={styles.actions}>{actions}</span>}

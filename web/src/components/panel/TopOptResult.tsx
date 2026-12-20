@@ -25,6 +25,7 @@ import {
 import { COMPLIANCE_UNIT } from "../../lib/topOptSettings";
 import { optimizeMessages } from "../../i18n/messages/optimize";
 import { FailureBanner } from "./FailureBanner";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 import own from "./RefinementStudy.module.css";
 
@@ -241,6 +242,11 @@ function TopOptSummary({
 
       <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
         {text.export}
+        <HintIcon
+          symbol="ⓘ"
+          hint={smooth ? text.smoothExport : text.facetedExport}
+          tone="hint"
+        />
       </div>
       <button
         className={styles.outlineBtn}
@@ -249,13 +255,11 @@ function TopOptSummary({
       >
         {text.exportStl}
       </button>
-      <div className={styles.formNote} style={{ marginTop: 6 }}>
-        {!anyKept
-          ? text.nothingKept
-          : smooth
-            ? text.smoothExport
-            : text.facetedExport}
-      </div>
+      {!anyKept && (
+        <div className={styles.formNote} style={{ marginTop: 6 }}>
+          {text.nothingKept}
+        </div>
+      )}
     </>
   );
 }

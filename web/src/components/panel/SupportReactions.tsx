@@ -18,6 +18,7 @@ import {
 } from "../../lib/solve/reactions";
 import { useT } from "../../i18n/useLocale";
 import { resultsMessages } from "../../i18n/messages/results";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 const magnitude = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
@@ -102,14 +103,16 @@ export function SupportReactions({ summary }: { summary: ReactionSummary }) {
             springs,
           }),
         )}
+        {balance.loadOnSupports && (
+          <HintIcon
+            symbol="ⓘ"
+            hint={text.loadOnSupports(
+              component(magnitude(summary.appliedOnSupports), scale),
+            )}
+            tone="hint"
+          />
+        )}
       </p>
-      {balance.loadOnSupports && (
-        <p className={styles.formNote}>
-          {text.loadOnSupports(
-            component(magnitude(summary.appliedOnSupports), scale),
-          )}
-        </p>
-      )}
     </div>
   );
 }

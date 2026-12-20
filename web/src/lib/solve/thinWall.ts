@@ -23,7 +23,8 @@ import type {
 } from "../../workers/solverTypes.js";
 import { routeSolve } from "./route.js";
 import { ModelRefusal, type RefusalKind } from "./refusals.js";
-import { tr } from "../../i18n/useLocale.js";
+import { intlTag, tr } from "../../i18n/useLocale.js";
+import { formatFixed, formatList } from "../../i18n/numbers.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
 
 // Below this many linear elements through a wall the bending stiffness is
@@ -247,40 +248,68 @@ export function thinWallRemedies(
   return { quadratic: takes({ ...model, elementOrder: 2 }), shellBodies };
 }
 
-export function thinWallMessage(
-  finding: ThinWallFinding,
-  remedies: ThinWallRemedies,
-): string {
-  const text = tr(refusalMessages);
-  const shell = remedies.shellBodies.has(finding.bodyId);
-  const message = remedies.quadratic
-    ? shell
-      ? text.thinWall
-      : text.thinWallQuadratic
-    : shell
-      ? text.thinWallShell
-      : text.thinWallRefine;
-  return message(
-    finding.bodyId,
-    finding.elementsThrough.toFixed(1),
-    finding.thickness.toFixed(1),
-  );
+// One pre-flight warning: what the user must do, in the row, and how thin
+// each wall is, on hover (KOF-633).
+export interface ThinWallWarning {
+  message: string;
+  detail?: string;
 }
 
-// The pre-flight warnings of a thin-wall check: one per finding, or one that
-// says the walls went unchecked and how to stay safe without the check.
+type Remedy =
+  "thinWall" | "thinWallQuadratic" | "thinWallShell" | "thinWallRefine";
+
+function remedyOf(bodyId: number, remedies: ThinWallRemedies): Remedy {
+  const shell = remedies.shellBodies.has(bodyId);
+  return remedies.quadratic
+    ? shell
+      ? "thinWall"
+      : "thinWallQuadratic"
+    : shell
+      ? "thinWallShell"
+      : "thinWallRefine";
+}
+
+// The pre-flight warnings of a thin-wall check: one for all the bodies that
+// take the same remedies, or one that says the walls went unchecked and how
+// to stay safe without the check.
 export function thinWallWarnings(
   check: ThinWallCheck,
   remedies: ThinWallRemedies,
-): string[] {
+): ThinWallWarning[] {
   if (check.status === "pending") return [];
-  if (check.status === "failed") {
-    const text = tr(refusalMessages);
+  const text = tr(refusalMessages);
+  if (check.status === "failed")
     return [
-      remedies.quadratic
-        ? text.thinWallCheckFailed
-        : text.thinWallCheckFailedRefine,
+      {
+        message: remedies.quadratic
+          ? text.thinWallCheckFailed
+          : text.thinWallCheckFailedRefine,
+      },
     ];
+  const groups = new Map<Remedy, ThinWallFinding[]>();
+  for (const finding of check.findings) {
+    const remedy = remedyOf(finding.bodyId, remedies);
+    const group = groups.get(remedy);
+    if (group) group.push(finding);
+    else groups.set(remedy, [finding]);
   }
-  return check.findings.map((finding) => thinWallMessage(finding, remedies));
+  const intl = intlTag();
+  return [...groups].map(([remedy, findings]) => ({
+    message: text[remedy](
+      formatList(
+        findings.map((finding) => String(finding.bodyId)),
+        intl,
+      ),
+      findings.length,
+    ),
+    detail: findings
+      .map((finding) =>
+        text.thinWallDetail(
+          finding.bodyId,
+          formatFixed(finding.elementsThrough, 1, intl),
+          formatFixed(finding.thickness, 1, intl),
+        ),
+      )
+      .join(" "),
+  }));
 }

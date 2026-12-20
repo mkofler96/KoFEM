@@ -4,6 +4,7 @@
 import { useT } from "../../i18n/useLocale";
 import { solveMessages } from "../../i18n/messages/solve";
 import type { Check } from "../../lib/preflight";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 const TICK = (
@@ -44,7 +45,7 @@ export function PreflightChecks({ checks }: { checks: Check[] }) {
   return (
     <>
       <div className={styles.sectionLabel}>{text.preflight}</div>
-      {checks.map(([ok, label]) => (
+      {checks.map(([ok, label, detail]) => (
         <div
           key={label}
           className={styles.checkRow}
@@ -70,7 +71,12 @@ export function PreflightChecks({ checks }: { checks: Check[] }) {
           >
             {ok === null ? PENDING : ok ? TICK : CROSS}
           </span>
-          <span className={styles.checkLabel}>{label}</span>
+          <span className={styles.checkLabel}>
+            {label}
+            {detail !== undefined && (
+              <HintIcon symbol="ⓘ" hint={detail} tone="hint" />
+            )}
+          </span>
         </div>
       ))}
     </>
