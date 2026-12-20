@@ -12,7 +12,6 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import {
-  measureFullPart,
   optimizePlaneInRust,
   optimizeShellInRust,
   optimizeSolidInRust,
@@ -38,6 +37,11 @@ beforeAll(async () => {
 
 function ignore() {
   return undefined;
+}
+
+// The worker's full-part step: measure the built run without a step.
+function fullCompliance(run) {
+  return run.fullCompliance();
 }
 
 // What the panel sends for a new optimization.
@@ -212,7 +216,7 @@ describe("the full part's compliance before any run", () => {
       fem,
       { ...model, settings: fullPartSettings(undefined) },
       ignore,
-      measureFullPart,
+      fullCompliance,
     );
     expectSameStart(measured, finished.fullCompliance);
   });
@@ -231,14 +235,14 @@ describe("the full part's compliance before any run", () => {
       fem,
       { ...model, settings: fullPartSettings(passive) },
       ignore,
-      measureFullPart,
+      fullCompliance,
     );
     expectSameStart(measured, finished.fullCompliance);
     const whole = solidTopologyRun(
       fem,
       { ...model, settings: fullPartSettings(undefined) },
       ignore,
-      measureFullPart,
+      fullCompliance,
     );
     expect(measured).toBeGreaterThan(whole);
   });
@@ -257,7 +261,7 @@ describe("the full part's compliance before any run", () => {
       input,
       fullPartSettings(undefined),
       ignore,
-      measureFullPart,
+      fullCompliance,
     );
     expectSameStart(measured, finished.fullCompliance);
   });
@@ -276,7 +280,7 @@ describe("the full part's compliance before any run", () => {
       inputs,
       fullPartSettings(undefined),
       ignore,
-      measureFullPart,
+      fullCompliance,
     );
     expectSameStart(measured, finished.fullCompliance);
   });
@@ -287,7 +291,7 @@ describe("the full part's compliance before any run", () => {
       fem,
       { ...model, settings: fullPartSettings(undefined) },
       ignore,
-      measureFullPart,
+      fullCompliance,
     );
     const finished = optimizeSolidInRust(
       fem,

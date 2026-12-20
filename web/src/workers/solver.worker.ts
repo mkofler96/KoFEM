@@ -98,6 +98,7 @@ import {
   topOptPlaneInput,
   routeVolume,
   topOptStartLog,
+  type TopOptDomain,
 } from "../lib/solve/route.js";
 import { buildShellEngineInputs } from "../lib/solve/shell.js";
 import { solveShellInRust } from "../lib/solve/shellRust.js";
@@ -141,7 +142,6 @@ import {
 import {
   coupledTopologyRun,
   finishOptimization,
-  measureFullPart,
   planeTopologyRun,
   shellTopologyRun,
   solidTopologyRun,
@@ -1163,41 +1163,39 @@ function postDensityResult(id: number, result: TopOptRunResult) {
 // calling resetWorker() (terminate), which discards the in-flight run; the
 // streamed live density is discarded with it — no best-so-far is kept.
 function handleTopOpt(id: number, payload: TopOptPayload) {
-  const log = logTo(id);
   postDensityResult(
     id,
     onTopologyRun(
       id,
       payload,
-      finishOptimization(payload.settings, log, densityStreamer(id)),
-      true,
+      finishOptimization(payload.settings, logTo(id), densityStreamer(id)),
+      (domain, elementCount) =>
+        self.postMessage({
+          id,
+          log: topOptStartLog(payload, elementCount, domain),
+        }),
     ),
   );
 }
 
-// The full part's compliance for a minimum-volume limit before any run
-// (KOF-629): the optimization's run on fullPartSettings, built for the
-// model's design domain as handleTopOpt builds it, measured without a step.
-// Cancelled as an optimization is, by ending the worker.
+// The minimum-volume starting limit (KOF-629): the optimization's run,
+// measured without a step.
 function handleFullPartCompliance(id: number, payload: TopOptPayload) {
-  const compliance = onTopologyRun(id, payload, measureFullPart, false);
+  const compliance = onTopologyRun(id, payload, (run) => run.fullCompliance());
   self.postMessage({ id, ok: true, compliance });
 }
 
-// Build the topology run of the payload's design domain (routeTopOpt) and
-// `finish` it. `announce` logs the optimization's start line.
+// Build the topology run of the payload's design domain (routeTopOpt), tell
+// `announce` its domain and element count, and `finish` it.
 function onTopologyRun<R>(
   id: number,
   payload: TopOptPayload,
   finish: FinishRun<R>,
-  announce: boolean,
+  announce?: (domain: TopOptDomain, elementCount: number) => void,
 ): R {
   const domain = routeTopOpt(payload);
   const log = logTo(id);
-  const startLog = (nElems: number) => {
-    if (announce)
-      self.postMessage({ id, log: topOptStartLog(payload, nElems, domain) });
-  };
+  const startLog = (elementCount: number) => announce?.(domain, elementCount);
 
   if (domain === "plane") {
     // The 2D load case refuses a part its supports leave free in the plane,

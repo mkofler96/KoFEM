@@ -177,22 +177,26 @@ export function useTopOpt() {
     topOptGeneralContactRefusal(generalContact);
   const largeDeformationRefusal =
     topOptLargeDeformationRefusal(largeDeformationRun);
-  const allOk =
+  // What the model must be for the optimizer to take it, whatever the
+  // settings: the full-part solve for a minimum-volume limit waits for it too.
+  const modelOk =
     plane.refusal === null &&
-    !levelSetPlaneBlock &&
-    !stressOn2D &&
     tieRefusal === null &&
     contactRefusal === null &&
     largeDeformationRefusal === null &&
     !noDesignRegion &&
-    !levelSetShellBlock &&
-    !levelSetCouplingBlock &&
-    !levelSetObjectiveBlock &&
     meshOk &&
     matOk &&
     bcOk &&
     loadOk &&
-    !hasPrescribed &&
+    !hasPrescribed;
+  const allOk =
+    modelOk &&
+    !levelSetPlaneBlock &&
+    !stressOn2D &&
+    !levelSetShellBlock &&
+    !levelSetCouplingBlock &&
+    !levelSetObjectiveBlock &&
     !stressOnShell &&
     settingsOk;
 
@@ -314,28 +318,12 @@ export function useTopOpt() {
     else setError(plainNotice(tr(optimizeMessages).rerunBlocked));
   });
 
-  // Minimum volume on a model no run has measured (KOF-629): solve the full
-  // part once, when the model is one the optimizer takes and the worker is
-  // free, and fill the limit from it. The worker does one thing at a time
-  // (KOF-617), so this waits for the run it has and is cancelled as an
-  // optimization is.
+  // Minimum volume with no measured full part (KOF-629): solve it once while
+  // the worker is free, as a run of its own (KOF-617).
   const fullPartWanted = useModelStore((s) => s.fullPartWanted);
   const workerFree = useModelStore((s) => s.activeRun === null);
-  // With every region kept solid or empty the optimizer has nothing to pin
-  // against and refuses the run; the limit is left to the user.
-  const modelTakesOptimizer =
-    !noDesignRegion &&
-    plane.refusal === null &&
-    tieRefusal === null &&
-    contactRefusal === null &&
-    largeDeformationRefusal === null &&
-    meshOk &&
-    matOk &&
-    bcOk &&
-    loadOk &&
-    !hasPrescribed;
   useEffect(() => {
-    if (!fullPartWanted || !workerFree || !modelTakesOptimizer) return;
+    if (!fullPartWanted || !workerFree || !modelOk) return;
     const { beginRun, endRun, runIsActive } = useModelStore.getState();
     const run = beginRun("fullPart");
     if (run === null) return;
@@ -351,12 +339,12 @@ export function useTopOpt() {
       .catch((err: Error) => {
         // Cancelled, or the model changed and it is solved again.
         if (!runIsActive(run)) return;
-        console.error("[topopt] the full part failed:", err.message);
+        console.error("[topopt] the full-part solve failed:", err.message);
         useModelStore.getState().abandonFullPart();
         setError(
           failureNotice(
             classifyFailure(err),
-            tr(optimizeMessages).optimizationError(err.message),
+            tr(optimizeMessages).fullPartError(err.message),
           ),
         );
       })

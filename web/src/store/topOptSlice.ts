@@ -214,15 +214,9 @@ export interface TopOptSlice {
   // Why the last run failed, for whichever panel is open: the run hands off to
   // Results as it starts, so the Optimize panel is gone by the time it fails.
   topOptError: FailureNotice | null;
-  // The full part's compliance, solved for a minimum-volume limit on a model
-  // no run has measured (KOF-629). Dropped with the design when the model
-  // changes.
   fullPartCompliance: number | null;
-  // Minimum volume waits for a limit the app can fill: useTopOpt solves the
-  // full part while this holds.
   fullPartWanted: boolean;
-  // The limit the app filled in, so a change of the model can tell it from
-  // one the user typed and refill it.
+  // Tells a limit the app filled (KOF-629) from one the user typed.
   filledComplianceLimit: string | null;
 
   setTopOptMethod(method: TopOptMethod): void;
@@ -235,8 +229,6 @@ export interface TopOptSlice {
   setTopOptView(view: TopOptView): void;
   setTopOptError(error: FailureNotice | null): void;
   setFullPartCompliance(compliance: number): void;
-  // The full-part solve failed or was cancelled: the limit is left to the
-  // user.
   abandonFullPart(): void;
   // Open Results → Density, adding its plot when there is none yet: where a
   // run goes as it starts.

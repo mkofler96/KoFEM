@@ -5543,6 +5543,14 @@
     "es": "e152f3ebcc02",
     "pt": "8be630c36edb"
   },
+  "optimize.ts:optimizeMessages.fullPartError": {
+    "en": "ec625c5500aa",
+    "de": "47b9fd8f4585",
+    "fr": "4929ceeca37f",
+    "it": "71fb64c34d8e",
+    "es": "05be8ddfee19",
+    "pt": "9921e79386ab"
+  },
   "optimize.ts:optimizeMessages.iteration": {
     "en": "964504dcb3d8",
     "de": "964504dcb3d8",

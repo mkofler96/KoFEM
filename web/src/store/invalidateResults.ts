@@ -45,9 +45,8 @@ type DesignState = Pick<
 
 // A change of the model the optimization reads. A design set aside while the
 // panel showed other settings (topOptSlice) was made on the old model too.
-// The full part's compliance is the old model's as well (KOF-629): a
-// minimum-volume limit the app filled from it is cleared, and on minimum
-// volume solved for again; one the user typed stays.
+// So is the full part's compliance (KOF-629): a limit filled from it is
+// cleared and, on minimum volume, solved for again.
 export function invalidateDesign(s: DesignState): void {
   s.densityResult = null;
   s.parkedDesign = null;

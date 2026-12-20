@@ -309,9 +309,8 @@ function iterationLine(entry: TopOptHistoryEntry): string {
     : `${line} sigma=${general(entry.stress, 6)} sigma_max=${general(entry.max_stress, 6)}`;
 }
 
-// What is done with a run once it is built: step it to its end
-// (finishOptimization), or measure the full part (measureFullPart). The run is
-// freed after.
+// What is done with a run once it is built, before it is freed: step it to
+// its end (finishOptimization), or measure the full part.
 export type FinishRun<R> = (run: TopologyRun) => R;
 
 // Step the run to its end: the optimization. `onDensity` receives the design
@@ -323,14 +322,6 @@ export function finishOptimization(
   onDensity: (iteration: number, density: Float64Array) => void,
 ): FinishRun<TopOptRunResult> {
   return (run) => runToCompletion(run, settings.objective, log, onDensity);
-}
-
-// The compliance of the full part, without a step: one solve with every
-// design element solid (KOF-629). On the run of fullPartSettings
-// (lib/topOptSettings) it is the value a finished run returns as
-// `fullCompliance`, the reference a minimum-volume limit starts from.
-export function measureFullPart(run: TopologyRun): number {
-  return run.fullCompliance();
 }
 
 // Optimize an all-solid model of linear tetrahedra and hexahedra (one design
