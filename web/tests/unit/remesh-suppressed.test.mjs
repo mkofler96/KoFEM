@@ -124,11 +124,12 @@ const suppressed = carry(groups, withoutBody2, [2]);
 describe("meshing with a body suppressed (KOF-628)", () => {
   test("nothing on the suppressed body is cleared", () => {
     expect(suppressed.dropped).toEqual([]);
-    expect(remeshNotice(suppressed)).not.toMatch(/pick again/i);
   });
 
-  test("with nothing cleared, the notice says only what waits (KOF-633)", () => {
-    expect(remeshNotice(suppressed)).toMatch(/^Waiting for suppressed bodies:/);
+  // What is on a suppressed body is suppressed with it and comes back with
+  // it; the tree shows that, so the mesh panel has nothing to add (KOF-633).
+  test("suppressing a body leaves no notice", () => {
+    expect(remeshNotice(suppressed)).toBeNull();
   });
 
   test("the notice counts as kept only what still applies", () => {
@@ -146,13 +147,11 @@ describe("meshing with a body suppressed (KOF-628)", () => {
       [2],
     );
     expect(lostFace.dropped).not.toEqual([]);
-    expect(remeshNotice(lostFace)).toMatch(/^Kept 2 support\/load\/tie groups/);
-  });
-
-  test("the notice says what waits for the body", () => {
-    expect(remeshNotice(suppressed)).toMatch(
-      /Waiting for suppressed bodies: Push, Fin load, Point load, Tie1, Coupling1/,
-    );
+    const notice = remeshNotice(lostFace);
+    expect(notice).toMatch(/^Kept 2 support\/load\/tie groups/);
+    expect(notice).toContain("Lost");
+    for (const name of ["Fin load", "Point load", "Tie1", "Coupling1"])
+      expect(notice).not.toContain(name);
   });
 
   test("a load partly on the suppressed body applies to the rest only", () => {

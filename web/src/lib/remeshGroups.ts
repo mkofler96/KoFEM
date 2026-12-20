@@ -55,9 +55,8 @@ export interface CarriedGroups {
   kept: number;
   // One line per entry, group or coupling that could not be carried.
   dropped: string[];
-  // What waits for a suppressed body, and the names of its groups.
+  // What is set aside with a suppressed body, to come back with it.
   waiting: WaitingGroups;
-  waitingNames: string[];
 }
 
 // Node ids of every CAD face on the new mesh's surface.
@@ -382,43 +381,17 @@ export function carryGroupsToMesh(
     kept,
     dropped,
     waiting,
-    waitingNames: waitingNames(groups, waiting),
   };
 }
 
-// The names of what waits, in the order the model lists it.
-function waitingNames(groups: ModelGroups, waiting: WaitingGroups): string[] {
-  const ids = (entries: WaitingEntry[]) =>
-    new Set(entries.map((w) => w.groupId));
-  const bc = ids(waiting.bcEntries);
-  const load = ids(waiting.loadEntries);
-  return [
-    ...groups.bcGroups.filter((g) => bc.has(g.id)).map((g) => g.name),
-    ...groups.loadGroups.filter((g) => load.has(g.id)).map((g) => g.name),
-    ...waiting.ties.map((w) => w.group.name),
-    ...waiting.contacts.map((w) => w.group.name),
-    ...waiting.couplings.map((w) => w.group.name),
-  ];
-}
-
-// One sentence for the mesh panel: what the user has to pick again with what
-// came across beside it, and what waits for a suppressed body. Null when
-// there is neither.
+// One sentence for the mesh panel: what the user has to pick again, with what
+// came across beside it. Null when nothing was cleared: a group that kept its
+// faces leaves the user nothing to decide, and what is on a suppressed body is
+// suppressed with it, as the tree shows (KOF-633).
 export function remeshNotice(carried: CarriedGroups): string | null {
-  const carriedNotice = carriedText(carried);
-  if (carried.waitingNames.length === 0) return carriedNotice;
-  const waits = tr(meshMessages).waitingForSuppressed(
-    carried.waitingNames.join(", "),
-  );
-  return carriedNotice === null ? waits : `${carriedNotice} ${waits}`;
-}
-
-// Null when nothing was cleared: a group that kept its faces leaves the user
-// nothing to decide (KOF-633).
-function carriedText(carried: CarriedGroups): string | null {
   if (carried.dropped.length === 0) return null;
-  // A support or load whose selections all wait for a suppressed body is
-  // named as waiting, not as kept.
+  // A support or load picked only on suppressed bodies is suppressed with
+  // them, not kept.
   const applied = (groups: { faces: unknown[] }[]) =>
     groups.filter((group) => group.faces.length > 0).length;
   const groups =
