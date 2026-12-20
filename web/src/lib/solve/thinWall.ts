@@ -24,7 +24,7 @@ import type {
 import { routeSolve } from "./route.js";
 import { ModelRefusal, type RefusalKind } from "./refusals.js";
 import { intlTag, tr } from "../../i18n/useLocale.js";
-import { formatFixed } from "../../i18n/numbers.js";
+import { formatFixed, formatList } from "../../i18n/numbers.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
 
 // Below this many linear elements through a wall the bending stiffness is
@@ -252,7 +252,7 @@ export function thinWallRemedies(
 // each wall is, on hover (KOF-633).
 export interface ThinWallWarning {
   message: string;
-  detail: string | null;
+  detail?: string;
 }
 
 type Remedy =
@@ -284,7 +284,6 @@ export function thinWallWarnings(
         message: remedies.quadratic
           ? text.thinWallCheckFailed
           : text.thinWallCheckFailedRefine,
-        detail: null,
       },
     ];
   const groups = new Map<Remedy, ThinWallFinding[]>();
@@ -297,7 +296,10 @@ export function thinWallWarnings(
   const intl = intlTag();
   return [...groups].map(([remedy, findings]) => ({
     message: text[remedy](
-      findings.map((finding) => String(finding.bodyId)).join(", "),
+      formatList(
+        findings.map((finding) => String(finding.bodyId)),
+        intl,
+      ),
       findings.length,
     ),
     detail: findings

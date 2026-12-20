@@ -656,8 +656,6 @@ export const resultsMessages = defineMessages({
     es: "Umbral de promedio (%)",
     pt: "Limite de média (%)",
   },
-  // The row's label under the Nodal averaging heading; averagingThreshold
-  // names the field for a screen reader (KOF-633).
   averagingThresholdLabel: {
     en: "Threshold (%)",
     de: "Schwelle (%)",
@@ -1046,8 +1044,6 @@ export const resultsMessages = defineMessages({
     es: "Umbral de densidad",
     pt: "Limiar de densidade",
   },
-  // What the threshold shows, on hover by the slider (KOF-633). Only a
-  // level-set run has a boundary of its own.
   smoothNote: {
     en: "Shows the surface where the density crosses the threshold.",
     de: "Zeigt die Fläche, an der die Dichte die Schwelle kreuzt.",

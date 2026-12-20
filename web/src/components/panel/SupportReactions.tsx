@@ -103,8 +103,6 @@ export function SupportReactions({ summary }: { summary: ReactionSummary }) {
             springs,
           }),
         )}
-        {/* Why the reactions miss that share of the load; it changes no
-            decision, so it is one hover away (KOF-633). */}
         {balance.loadOnSupports && (
           <HintIcon
             symbol="ⓘ"

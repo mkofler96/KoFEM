@@ -188,7 +188,6 @@ describe("the thin-wall check result", () => {
       {
         message:
           "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. To be safe, use quadratic elements (Mesh panel), and please report this problem.",
-        detail: null,
       },
     ]);
   });

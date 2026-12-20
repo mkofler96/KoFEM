@@ -323,7 +323,6 @@ export const geometryMessages = defineMessages({
     es: "Lámina",
     pt: "Casca",
   },
-  // A Shell body's wall thickness, as the last mesh found it (KOF-633).
   shellThickness: {
     en: (thicknesses: string) => `t = ${thicknesses}`,
     de: (thicknesses: string) => `t = ${thicknesses}`,
@@ -333,12 +332,12 @@ export const geometryMessages = defineMessages({
     pt: (thicknesses: string) => `t = ${thicknesses}`,
   },
   shellThicknessHint: {
-    en: "Wall thickness of the shells the last mesh made of this body. Its walls carry this body's material.",
-    de: "Wanddicke der Schalen, die das letzte Netz aus diesem Körper gemacht hat. Die Wände tragen den Werkstoff dieses Körpers.",
-    fr: "Épaisseur des coques que le dernier maillage a faites de ce corps. Ses parois portent le matériau de ce corps.",
-    it: "Spessore dei gusci che l'ultima mesh ha ricavato da questo corpo. Le sue pareti hanno il materiale di questo corpo.",
-    es: "Espesor de las láminas que la última malla hizo de este cuerpo. Sus paredes llevan el material de este cuerpo.",
-    pt: "Espessura das cascas que a última malha fez deste corpo. Suas paredes levam o material deste corpo.",
+    en: "Wall thickness of the shells the last mesh made of this body.",
+    de: "Wanddicke der Schalen, die das letzte Netz aus diesem Körper gemacht hat.",
+    fr: "Épaisseur des coques que le dernier maillage a faites de ce corps.",
+    it: "Spessore dei gusci che l'ultima mesh ha ricavato da questo corpo.",
+    es: "Espesor de las láminas que la última malla hizo de este cuerpo.",
+    pt: "Espessura das cascas que a última malha fez deste corpo.",
   },
   maxElementSize: {
     en: "Target element size",
