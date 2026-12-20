@@ -111,3 +111,56 @@ test("the full-part solve can be cancelled, and leaves the limit to the user @pi
   await limit.fill("1e4");
   await expect(run).toBeEnabled();
 });
+
+test("with no region left to design, minimum volume solves nothing and leaves the limit to the user @pipeline", async ({
+  page,
+}) => {
+  await openOptimization(page);
+  const panel = page.getByTestId("optimize-panel");
+  await page.evaluate(() => {
+    const store = (
+      window as unknown as {
+        __kofemStore: {
+          getState(): {
+            properties: { id: number; suppressed?: boolean }[];
+            setRegionOptimizationRole(id: number, role: "solid"): void;
+          };
+        };
+      }
+    ).__kofemStore;
+    for (const { id } of store.getState().properties)
+      store.getState().setRegionOptimizationRole(id, "solid");
+  });
+  await expect(
+    panel.getByText(/Every region is set to Keep solid or Keep empty/),
+  ).toBeVisible();
+
+  // Note any full-part solve that begins.
+  await page.evaluate(() => {
+    const recorder = window as unknown as {
+      __kofemStore: {
+        getState(): { activeRun: { kind: string } | null };
+        subscribe(listener: () => void): void;
+      };
+      __fullPartBegun?: boolean;
+    };
+    recorder.__fullPartBegun = false;
+    recorder.__kofemStore.subscribe(() => {
+      if (recorder.__kofemStore.getState().activeRun?.kind === "fullPart")
+        recorder.__fullPartBegun = true;
+    });
+  });
+  await panel.getByRole("button", { name: "Min volume" }).click();
+  await expect(panel.getByLabel("Compliance ≤")).toBeVisible();
+  // React runs the effects of that click before it handles the next one.
+  await panel.getByRole("button", { name: "Advanced" }).click();
+  await expect(panel.getByLabel("Max iters")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __fullPartBegun?: boolean }).__fullPartBegun,
+    ),
+  ).toBe(false);
+  await expect(panel.getByLabel("Compliance ≤")).toHaveValue("");
+  await expect(panel.getByTestId("optimize-error")).toHaveCount(0);
+});

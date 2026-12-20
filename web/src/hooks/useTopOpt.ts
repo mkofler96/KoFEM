@@ -321,7 +321,10 @@ export function useTopOpt() {
   // optimization is.
   const fullPartWanted = useModelStore((s) => s.fullPartWanted);
   const workerFree = useModelStore((s) => s.activeRun === null);
+  // With every region kept solid or empty the optimizer has nothing to pin
+  // against and refuses the run; the limit is left to the user.
   const modelTakesOptimizer =
+    !noDesignRegion &&
     plane.refusal === null &&
     tieRefusal === null &&
     contactRefusal === null &&
