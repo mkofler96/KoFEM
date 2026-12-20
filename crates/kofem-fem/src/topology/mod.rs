@@ -30,7 +30,8 @@ pub use level_set::{
 pub use mixed::{MixedSimpModel, MixedSolver};
 pub use mma::Mma;
 pub use optimize::{
-    optimize, DesignModel, HistoryEntry, SimpOptimizer, SimpResult, SimpSettings, StepReport,
+    optimize, DesignModel, HistoryEntry, KeepSolid, SimpOptimizer, SimpResult, SimpSettings,
+    StepReport,
 };
 pub use plane::PlaneSimpModel;
 pub use simp::{
@@ -40,6 +41,52 @@ pub use simp::{
 pub use stress::{Aggregation, StressConstraint, StressEvaluation};
 
 use crate::error::FemError;
+
+/// The elements, in ascending order, with a node `marked` marks. `nodes_of`
+/// lists an element's nodes.
+///
+/// What a run keeps solid ([`KeepSolid`]): the regions where the loads and
+/// supports act. Where the bending moment vanishes, at a loaded free end,
+/// the strain energy is lowest, so an energy-driven update removes that
+/// material first and cuts the load path. Keeping such regions out of the
+/// design domain is the usual remedy (Bendsøe and Sigmund, *Topology
+/// Optimization*, Springer 2003, §1.1, non-design areas; closed access).
+fn elements_touching<Nodes: IntoIterator<Item = usize>>(
+    element_count: usize,
+    nodes_of: impl Fn(usize) -> Nodes,
+    marked: impl Fn(usize) -> bool,
+) -> Vec<usize> {
+    (0..element_count)
+        .filter(|&element| nodes_of(element).into_iter().any(&marked))
+        .collect()
+}
+
+/// Whether a node (`dofs_per_node` DOFs) carries a support or an applied
+/// load: a DOF `held` marks, or a non-zero entry of `forces`.
+fn held_or_loaded<'a>(
+    dofs_per_node: usize,
+    held: impl Fn(usize) -> bool + 'a,
+    forces: &'a [f64],
+) -> impl Fn(usize) -> bool + 'a {
+    move |node: usize| {
+        (dofs_per_node * node..dofs_per_node * (node + 1))
+            .any(|dof| held(dof) || forces.get(dof).is_some_and(|&force| force != 0.0))
+    }
+}
+
+/// `nodes` as a mask over `node_count` nodes, refusing a node off the mesh.
+fn node_mask(node_count: usize, nodes: &[usize]) -> Result<Vec<bool>, FemError> {
+    let mut mask = vec![false; node_count];
+    for &node in nodes {
+        *mask.get_mut(node).ok_or_else(|| {
+            topology_error(format!(
+                "the elements kept solid are asked for at node {node}, but the mesh has \
+                 {node_count} nodes"
+            ))
+        })? = true;
+    }
+    Ok(mask)
+}
 
 fn topology_error(reason: impl Into<String>) -> FemError {
     FemError::TopologyInput {

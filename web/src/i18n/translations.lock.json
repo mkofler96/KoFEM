@@ -2695,6 +2695,14 @@
     "es": "253ba5b07e72",
     "pt": "5097a0248ae6"
   },
+  "fileRefusals.ts:fileRefusalMessages.topOptBoolean": {
+    "en": "0ef6767308d5",
+    "de": "da5a578b3dae",
+    "fr": "d814533217a1",
+    "it": "9771cce54de5",
+    "es": "98d7c244e723",
+    "pt": "ec247b159cc7"
+  },
   "fileRefusals.ts:fileRefusalMessages.topOptMethod": {
     "en": "26096cb0ea15",
     "de": "9a744b32ea10",
@@ -2726,14 +2734,6 @@
     "it": "786a27eec3bd",
     "es": "1b628dcc9427",
     "pt": "13175aa91c4e"
-  },
-  "fileRefusals.ts:fileRefusalMessages.topOptStressConstraint": {
-    "en": "3fbf3735a366",
-    "de": "acd2bf2c67fe",
-    "fr": "15a9a3aaa77e",
-    "it": "a74b0cfb4a93",
-    "es": "cf3f374debd9",
-    "pt": "00cffba38cb7"
   },
   "fileRefusals.ts:fileRefusalMessages.topOptString": {
     "en": "fde0c8ae9836",
@@ -5598,6 +5598,22 @@
     "it": "52039893c137",
     "es": "ac24d044a582",
     "pt": "aeedf8924558"
+  },
+  "optimize.ts:optimizeMessages.keepLoadsAndSupportsSolid": {
+    "en": "8ad381e6e000",
+    "de": "23a7a71fbd1d",
+    "fr": "b1a8353bbf7a",
+    "it": "286a474df069",
+    "es": "763cbff58f71",
+    "pt": "df99b171d67a"
+  },
+  "optimize.ts:optimizeMessages.keepLoadsAndSupportsSolidHint": {
+    "en": "5ed08a9c7913",
+    "de": "f08d5646a20a",
+    "fr": "cb6dc00d76be",
+    "it": "a47f0f199da8",
+    "es": "72593f35625b",
+    "pt": "694f370d5c93"
   },
   "optimize.ts:optimizeMessages.ksHint": {
     "en": "7ba5002723af",

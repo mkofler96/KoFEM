@@ -254,6 +254,42 @@ impl MixedSimpModel {
         DOFS_PER_NODE * self.node_count
     }
 
+    /// The elements with a node that carries a support or an applied load
+    /// (a held DOF or a non-zero force), in ascending order.
+    #[must_use]
+    pub fn elements_at_loads_and_supports(&self) -> Vec<usize> {
+        let mut held = vec![false; self.dof_count()];
+        for &dof in &self.fixed_dofs {
+            held[dof as usize] = true;
+        }
+        super::elements_touching(
+            self.element_count(),
+            |element| self.nodes_of(element),
+            super::held_or_loaded(DOFS_PER_NODE, |dof| held[dof], &self.forces),
+        )
+    }
+
+    /// The elements with a node in `nodes` (node pool indices), in ascending
+    /// order.
+    ///
+    /// # Errors
+    /// A node off the mesh.
+    pub fn elements_at_nodes(&self, nodes: &[usize]) -> Result<Vec<usize>, FemError> {
+        let mask = super::node_mask(self.node_count, nodes)?;
+        Ok(super::elements_touching(
+            self.element_count(),
+            |element| self.nodes_of(element),
+            |node| mask[node],
+        ))
+    }
+
+    /// An element's nodes, once per DOF it has there.
+    fn nodes_of(&self, element: usize) -> impl Iterator<Item = usize> + '_ {
+        self.element_dofs(element)
+            .iter()
+            .map(|&dof| dof / DOFS_PER_NODE)
+    }
+
     fn element_dofs(&self, element: usize) -> &[usize] {
         &self.dofs[self.dof_offsets[element]..self.dof_offsets[element + 1]]
     }
@@ -423,6 +459,14 @@ impl DesignModel for MixedSimpModel {
 
     fn dof_count(&self) -> usize {
         Self::dof_count(self)
+    }
+
+    fn elements_at_loads_and_supports(&self) -> Vec<usize> {
+        Self::elements_at_loads_and_supports(self)
+    }
+
+    fn elements_at_nodes(&self, nodes: &[usize]) -> Result<Vec<usize>, FemError> {
+        Self::elements_at_nodes(self, nodes)
     }
 
     fn evaluate_compliance(

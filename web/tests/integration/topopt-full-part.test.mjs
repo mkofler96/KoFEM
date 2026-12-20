@@ -20,6 +20,7 @@ import {
   solidTopologyRun,
 } from "../../src/lib/solve/topOptRust.ts";
 import { buildShellEngineInputs } from "../../src/lib/solve/shell.ts";
+import { keepSolidAtVertices } from "../../src/lib/solve/keepSolid.ts";
 import {
   DEFAULT_TOPOPT_SETTINGS,
   startingComplianceLimit,
@@ -267,19 +268,24 @@ describe("the full part's compliance before any run", () => {
   });
 
   test("a shell plate gives the value a finished run reports", () => {
-    const inputs = buildShellEngineInputs(shellPlate(8));
+    const plate = shellPlate(8);
+    const inputs = buildShellEngineInputs(plate);
+    // The plate's point loads sit on every node its supports leave free, so
+    // keeping loads and supports solid would leave nothing to design.
     const finished = optimizeShellInRust(
       fem,
       inputs,
-      defaultSettings(),
+      { ...defaultSettings(), keepLoadsAndSupportsSolid: false },
       ignore,
       ignore,
+      keepSolidAtVertices(plate),
     );
     const measured = shellTopologyRun(
       fem,
       inputs,
       fullPartSettings(undefined),
       ignore,
+      keepSolidAtVertices(plate),
       fullCompliance,
     );
     expectSameStart(measured, finished.fullCompliance);

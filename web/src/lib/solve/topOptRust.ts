@@ -219,11 +219,27 @@ function lengthScale(settings: TopOptSettings): number | undefined {
   return settings.filterRadius === "auto" ? undefined : settings.filterRadius;
 }
 
+// Where a run keeps its elements solid when the settings ask it to
+// (KOF-644): at every node the assembled supports and forces act on, on a
+// solid or 2D model, whose loads all act on its boundary; or at the given
+// nodes in the model's own numbering, on a shell or coupled model, where a
+// pressure on the facets acts on the design itself (lib/solve/keepSolid.ts).
+const LOADS_AND_SUPPORTS = "loads_and_supports";
+type KeepSolidAt = typeof LOADS_AND_SUPPORTS | Uint32Array;
+
+// The run header's mention of the elements kept solid.
+function keepSolidNote(settings: TopOptSettings): string {
+  return settings.keepLoadsAndSupportsSolid === true
+    ? ", solid at loads and supports"
+    : "";
+}
+
 // Translate the wire settings into the Rust settings, refusing missing or
 // contradictory fields. Returns the settings and the run header to log.
 function buildSettings(
   fem: { TopologySettings: typeof TopologySettings },
   settings: TopOptSettings,
+  keepSolidAt: KeepSolidAt,
 ): {
   rust: TopologySettings;
   header: string;
@@ -283,6 +299,11 @@ function buildSettings(
         Uint32Array.from(settings.passive.solid ?? []),
         Uint32Array.from(settings.passive.void ?? []),
       );
+    if (settings.keepLoadsAndSupportsSolid === true) {
+      if (keepSolidAt === LOADS_AND_SUPPORTS)
+        rust.setKeepSolidAtLoadsAndSupports();
+      else rust.setKeepSolidAtNodes(keepSolidAt);
+    }
     // Without a bound only a stress-limited min_volume run gets this far.
     const formulation = !present(bound)
       ? "min_volume"
@@ -291,7 +312,7 @@ function buildSettings(
         : `min_compliance volfrac=${bound.toFixed(3)}`;
     return {
       rust,
-      header: `${formulation}${stressNote}`,
+      header: `${formulation}${stressNote}${keepSolidNote(settings)}`,
       penalty,
       moveLimit,
     };
@@ -387,10 +408,11 @@ export function solidTopologyRun<R>(
         levelSetArgs.streamEvery,
         levelSetArgs.passiveSolid,
         levelSetArgs.passiveVoid,
+        settings.keepLoadsAndSupportsSolid === true,
       );
       try {
         log(
-          `[topopt] level_set min_compliance volfrac=${levelSetArgs.volumeFraction.toFixed(3)}: ` +
+          `[topopt] level_set min_compliance volfrac=${levelSetArgs.volumeFraction.toFixed(3)}${keepSolidNote(settings)}: ` +
             `${describeSolidElements(tetCount, hexCount)}, ${run.dofCount} dofs, ` +
             `l=${general(run.filterRadius, 4)}, maxit=${levelSetArgs.maxIterations}, ` +
             `tol=${general(settings.tolerance, 4)} — solving with Rust multigrid CG`,
@@ -404,6 +426,7 @@ export function solidTopologyRun<R>(
     return runRust(
       fem,
       settings,
+      LOADS_AND_SUPPORTS,
       (rust) =>
         new fem.TopologyRun(elastic, fixedDofs, fixedValues, forces, rust),
       (run, header, penalty, moveLimit) =>
@@ -422,6 +445,7 @@ export function solidTopologyRun<R>(
 function runRust<R>(
   fem: { TopologySettings: typeof TopologySettings },
   settings: TopOptSettings,
+  keepSolidAt: KeepSolidAt,
   start: (rust: TopologySettings) => TopologyRun,
   describe: (
     run: TopologyRun,
@@ -432,7 +456,11 @@ function runRust<R>(
   log: (line: string) => void,
   finish: FinishRun<R>,
 ): R {
-  const { rust, header, penalty, moveLimit } = buildSettings(fem, settings);
+  const { rust, header, penalty, moveLimit } = buildSettings(
+    fem,
+    settings,
+    keepSolidAt,
+  );
   let run: TopologyRun;
   try {
     run = start(rust);
@@ -463,20 +491,23 @@ function describeLoop(
 
 // Optimize the facets of a pure-shell model (one design density per facet) with
 // SIMP in Rust. Takes the shell solve's payload (buildShellEngineInputs).
-// Several shell materials keep their stiffness ratios. Throws on an ill-posed
-// problem.
+// Several shell materials keep their stiffness ratios. `keepSolidAt` are the
+// vertices whose facets the run keeps solid when the settings ask it to
+// (keepSolidAtVertices). Throws on an ill-posed problem.
 export function optimizeShellInRust(
   fem: ShellTopologyFemModule,
   inputs: ShellTopologyInputs,
   settings: TopOptSettings,
   log: (line: string) => void,
   onDensity: (iteration: number, density: Float64Array) => void,
+  keepSolidAt: Uint32Array,
 ): TopOptRunResult {
   return shellTopologyRun(
     fem,
     inputs,
     settings,
     log,
+    keepSolidAt,
     finishOptimization(settings, log, onDensity),
   );
 }
@@ -493,6 +524,7 @@ export function shellTopologyRun<R>(
   inputs: ShellTopologyInputs,
   settings: TopOptSettings,
   log: (line: string) => void,
+  keepSolidAt: Uint32Array,
   finish: FinishRun<R>,
 ): R {
   const { model, bcs, forces, nodeCount, triangleCount } = createShellModel(
@@ -503,6 +535,7 @@ export function shellTopologyRun<R>(
     return runRust(
       fem,
       settings,
+      keepSolidAt,
       (rust) =>
         fem.TopologyRun.shell(
           model,
@@ -527,19 +560,23 @@ export function shellTopologyRun<R>(
 // Optimize a coupled model — tets and shell facets over one node pool, joined
 // by couplings that are not design variables — with SIMP in Rust (one density
 // per element, tets first, then facets). Takes the coupled solve's arguments
-// (buildCoupledEngineInputs). Throws on an ill-posed problem.
+// (buildCoupledEngineInputs). `keepSolidAt` are the pool nodes whose elements
+// the run keeps solid when the settings ask it to (keepSolidAtPool). Throws on
+// an ill-posed problem.
 export function optimizeCoupledInRust(
   fem: CoupledTopologyFemModule,
   args: CoupledEngineArgs,
   settings: TopOptSettings,
   log: (line: string) => void,
   onDensity: (iteration: number, density: Float64Array) => void,
+  keepSolidAt: Uint32Array,
 ): TopOptRunResult {
   return coupledTopologyRun(
     fem,
     args,
     settings,
     log,
+    keepSolidAt,
     finishOptimization(settings, log, onDensity),
   );
 }
@@ -550,6 +587,7 @@ export function coupledTopologyRun<R>(
   args: CoupledEngineArgs,
   settings: TopOptSettings,
   log: (line: string) => void,
+  keepSolidAt: Uint32Array,
   finish: FinishRun<R>,
 ): R {
   const { model, couplings, fixedDofs, fixedValues, forces } = createMixedModel(
@@ -560,6 +598,7 @@ export function coupledTopologyRun<R>(
     return runRust(
       fem,
       settings,
+      keepSolidAt,
       (rust) =>
         fem.TopologyRun.coupled(
           model,
@@ -618,6 +657,7 @@ export function planeTopologyRun<R>(
     return runRust(
       fem,
       settings,
+      LOADS_AND_SUPPORTS,
       (rust) => fem.TopologyRun.plane(model, rust, PLANE_CG_TOLERANCE),
       (run, header, penalty, moveLimit) =>
         `[topopt] 2d ${input.idealisation.replace("_", " ")} ${header}: ` +

@@ -964,7 +964,8 @@
     <h2 id="domains">Solid, shell, coupled and 2D design domains</h2>
     <p>The app routes an optimization the same way as a static solve: by the
       element mix of the FEM discretisation. Each element in the model is a
-      design variable; there is no separate design-space selection yet.</p>
+      design variable unless it is kept solid or empty (below); there is no
+      separate design-space selection yet.</p>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Design domains in KoFEM; scroll horizontally if needed"><table class="shell-table">
     <caption>Design domains in KoFEM</caption><thead><tr><th scope="col">Model</th><th scope="col">Design variables and current rules</th></tr></thead>
     <tbody><tr><th scope="row">All solid</th><td>One density per tetrahedron or hexahedron, order 1. Each element keeps its own body’s material, and the density scales that element’s stiffness. Optional maximum-stress constraint. A separate level-set method is also available for minimum compliance; it is not described here.</td></tr><tr><th scope="row">All shell</th><td>One density per triangular shell facet. Element volume is facet area × thickness, so per-facet thickness is respected. Each facet keeps its own body’s material. No stress constraint.</td></tr><tr><th scope="row">Mixed shell and solid, or any coupling</th><td>One density field over the tetrahedra followed by the facets. Couplings are geometric constraints, not design variables, and remain intact. Every body keeps its own material, so the relative stiffness of the bodies is kept. No stress constraint.</td></tr><tr><th scope="row">2D plane stress or plane strain</th><td>One density per triangle, linear or quadratic: a quadratic triangle’s stiffness scales as a whole. Element volume is triangle area × thickness, and the default filter radius is 1.5 times the square root of the mean triangle area, so the depth of a plane strain slice does not widen it. Supports and loads are the 2D solve’s, on the section’s edges. SIMP only, without a stress constraint.</td></tr></tbody></table></div>
@@ -977,8 +978,20 @@
       <a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">plane stress and plane strain</a>.
       A region’s optimization role can keep it solid or empty. Its elements
       are then not design variables, but they count toward the volume and
-      take part in the filter. Supported and loaded elements in a design
-      region are design variables too.</p>
+      take part in the filter.</p>
+    <p>By default the elements of a design region at a support or a load are
+      kept solid in the same way, with both methods. Where a load enters a
+      part the bending moment, and with it the strain energy, can be nearly
+      zero, as at the loaded end of a cantilever, so an update driven by
+      strain energy removes that material first and cuts the load off the
+      design. On a 2D model these are the triangles at a supported or loaded
+      edge. On a shell, a pressure or a force spread over the facets acts
+      across the whole design and keeps no facet; an edge or a point load
+      keeps the facets it touches. A support or load on a coupling’s
+      reference point keeps the elements of the surface the coupling grips.
+      A region kept empty stays empty. Clear <em>Keep loads and supports
+      solid</em> in the Optimize panel to leave these elements to the design;
+      an analysis saved before the option existed opens with it cleared.</p>
 
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
@@ -993,7 +1006,10 @@
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/plane.rs#__KOFEM_LINE_OF__pub%20struct%20PlaneSimpModel">2D SIMP</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/route.ts#__KOFEM_LINE_OF__export%20function%20routeTopOpt(payload%3A">design-domain routing</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__each%20has%20its%20own%20material%2C%20so%20a">per-element materials</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/regions.ts#__KOFEM_LINE_OF__export%20function%20passiveElements(">solid and empty regions</a>.</li>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/regions.ts#__KOFEM_LINE_OF__export%20function%20passiveElements(">solid and empty regions</a>, and the
+        elements kept solid at loads and supports:
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/mod.rs#__KOFEM_LINE_OF__fn%20elements_touching%3C">the elements touching them</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/keepSolid.ts#__KOFEM_LINE_OF__export%20function%20keepSolidNodeIds(">the nodes of shell and coupled models</a>.</li>
       <li>Checks of the per-iteration math, including finite-difference
         sensitivities: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/topology_simp.rs#__KOFEM_LINE_OF__fn%20assert_sensitivities_match_finite_differences(mut">solid SIMP</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/topology_mixed.rs#__KOFEM_LINE_OF__fn%20assert_sensitivities(model%3A">shell and coupled SIMP</a> and

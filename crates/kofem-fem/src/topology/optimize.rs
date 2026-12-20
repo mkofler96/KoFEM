@@ -46,6 +46,15 @@ pub trait DesignModel {
     fn centroids(&self) -> &[[f64; 3]];
     /// Unknowns of each solve.
     fn dof_count(&self) -> usize;
+    /// The elements with a node that carries a support or an applied load,
+    /// in ascending order: what [`KeepSolid::AtLoadsAndSupports`] keeps solid.
+    fn elements_at_loads_and_supports(&self) -> Vec<usize>;
+    /// The elements with a node in `nodes`, in ascending order: what
+    /// [`KeepSolid::AtNodes`] keeps solid.
+    ///
+    /// # Errors
+    /// A node off the mesh.
+    fn elements_at_nodes(&self, nodes: &[usize]) -> Result<Vec<usize>, FemError>;
     /// The length the default filter radius is a multiple of: the cube root
     /// of the mean element volume, unless the domain measures its elements
     /// otherwise.
@@ -101,6 +110,14 @@ impl DesignModel for SimpModel {
         self.mesh().dof_count()
     }
 
+    fn elements_at_loads_and_supports(&self) -> Vec<usize> {
+        Self::elements_at_loads_and_supports(self)
+    }
+
+    fn elements_at_nodes(&self, nodes: &[usize]) -> Result<Vec<usize>, FemError> {
+        Self::elements_at_nodes(self, nodes)
+    }
+
     fn evaluate_compliance(
         &mut self,
         rho: &[f64],
@@ -122,6 +139,21 @@ impl DesignModel for SimpModel {
     fn stress_model(&mut self) -> Option<&mut SimpModel> {
         Some(self)
     }
+}
+
+/// Which elements a run keeps solid where its loads and supports act
+/// (KOF-644).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeepSolid {
+    /// The elements with a node that carries a support or an applied load
+    /// ([`DesignModel::elements_at_loads_and_supports`]): every load is
+    /// introduced at its nodes, as on a solid or a 2D part.
+    AtLoadsAndSupports,
+    /// The elements with a node in the list
+    /// ([`DesignModel::elements_at_nodes`]), in the model's node numbering:
+    /// for a model where a load acts on the design itself, a pressure on a
+    /// shell, whose nodes the caller leaves out.
+    AtNodes(Vec<usize>),
 }
 
 /// The settings of one run; [`SimpSettings::default`] holds the ADR-0002
@@ -151,6 +183,10 @@ pub struct SimpSettings {
     /// variables but count toward the volume and take part in the filter.
     pub passive_solid: Vec<usize>,
     pub passive_void: Vec<usize>,
+    /// The elements kept solid where the loads and supports act, except
+    /// those the passive lists already pin. `None`: every element is left to
+    /// the design.
+    pub keep_solid: Option<KeepSolid>,
     pub stress: Option<StressConstraint>,
     /// Report the design for display every this many iterations (and always
     /// the last one).
@@ -172,6 +208,7 @@ impl Default for SimpSettings {
             rho_min: 0.0,
             passive_solid: Vec::new(),
             passive_void: Vec::new(),
+            keep_solid: None,
             stress: None,
             stream_every: 1,
         }
@@ -430,13 +467,28 @@ impl<M: DesignModel> SimpOptimizer<M> {
                 *slot = pin;
             }
         }
+        let keep = settings.keep_solid.is_some();
+        let kept = match &settings.keep_solid {
+            None => Vec::new(),
+            Some(KeepSolid::AtLoadsAndSupports) => model.elements_at_loads_and_supports(),
+            Some(KeepSolid::AtNodes(nodes)) => model.elements_at_nodes(nodes)?,
+        };
+        for element in kept {
+            if pins[element] == Pin::Active {
+                pins[element] = Pin::Solid;
+            }
+        }
         let active: Vec<usize> = (0..count)
             .filter(|&element| pins[element] == Pin::Active)
             .collect();
         if active.is_empty() {
-            return Err(topology_error(
-                "every element is pinned — no design variables",
-            ));
+            return Err(topology_error(if keep {
+                "every element is pinned — no design variables: every element the regions \
+                 leave to the design touches a support or a load. Stop keeping the elements at \
+                 loads and supports solid"
+            } else {
+                "every element is pinned — no design variables"
+            }));
         }
 
         let volumes = model.volumes();
@@ -452,9 +504,14 @@ impl<M: DesignModel> SimpOptimizer<M> {
             .sum();
         let least = solid_volume + settings.rho_min * (total_volume - solid_volume);
         if !min_volume && least > volume_cap * (1.0 + 1e-9) {
+            let pinned = if keep {
+                "the pinned-solid volume, which includes the elements at loads and supports"
+            } else {
+                "the pinned-solid volume"
+            };
             return Err(topology_error(format!(
                 "volume fraction {} is infeasible — the minimum reachable volume fraction is \
-                 {} given rho_min and the pinned-solid volume",
+                 {} given rho_min and {pinned}",
                 settings.volume_fraction,
                 least / total_volume
             )));

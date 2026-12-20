@@ -1492,7 +1492,7 @@ function parseMetadata(xml: string): KofemFieldData {
     } else {
       if (typeof to.stressConstraint !== "boolean")
         throw new Error(
-          refuse.topOptStressConstraint(typeof to.stressConstraint),
+          refuse.topOptBoolean("stressConstraint", typeof to.stressConstraint),
         );
       for (const field of ["maxStress", "stressP"] as const)
         if (typeof to[field] !== "string")
@@ -1502,6 +1502,17 @@ function parseMetadata(xml: string): KofemFieldData {
       )
         throw new Error(refuse.topOptAggregation(String(to.stressAggregation)));
     }
+    // Legacy: a file written before KOF-644 ran without the layer at loads
+    // and supports, so its setup is the one with the option off.
+    if (to.keepLoadsAndSupportsSolid === undefined)
+      to.keepLoadsAndSupportsSolid = false;
+    if (typeof to.keepLoadsAndSupportsSolid !== "boolean")
+      throw new Error(
+        refuse.topOptBoolean(
+          "keepLoadsAndSupportsSolid",
+          typeof to.keepLoadsAndSupportsSolid,
+        ),
+      );
   }
 
   if (

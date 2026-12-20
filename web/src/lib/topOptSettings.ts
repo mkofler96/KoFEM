@@ -145,6 +145,10 @@ export function parseTopOptSettings(state: TopOptSettingsState): {
       moveLimit,
       maxIterations,
       tolerance,
+      // Off, the settings are those of a run made before the option.
+      ...(state.keepLoadsAndSupportsSolid
+        ? { keepLoadsAndSupportsSolid: true }
+        : {}),
     },
     errors,
   };

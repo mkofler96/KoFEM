@@ -271,6 +271,38 @@ impl SimpModel {
         &self.mesh
     }
 
+    /// The elements with a node that carries a support or an applied load
+    /// (a held DOF or a non-zero force), in ascending order.
+    #[must_use]
+    pub fn elements_at_loads_and_supports(&self) -> Vec<usize> {
+        super::elements_touching(
+            self.element_count(),
+            |element| self.nodes_of(element),
+            super::held_or_loaded(3, |dof| self.constrained[dof], &self.forces),
+        )
+    }
+
+    /// The elements with a node in `nodes` (mesh node indices), in ascending
+    /// order.
+    ///
+    /// # Errors
+    /// A node off the mesh.
+    pub fn elements_at_nodes(&self, nodes: &[usize]) -> Result<Vec<usize>, FemError> {
+        let mask = super::node_mask(self.mesh.node_count(), nodes)?;
+        Ok(super::elements_touching(
+            self.element_count(),
+            |element| self.nodes_of(element),
+            |node| mask[node],
+        ))
+    }
+
+    fn nodes_of(&self, element: usize) -> impl Iterator<Item = usize> + '_ {
+        self.mesh
+            .element_nodes(element)
+            .iter()
+            .map(|&node| node as usize)
+    }
+
     /// Global DOFs of `element`, in its stiffness order.
     pub(crate) fn element_dofs(&self, element: usize) -> impl Iterator<Item = usize> + '_ {
         self.mesh

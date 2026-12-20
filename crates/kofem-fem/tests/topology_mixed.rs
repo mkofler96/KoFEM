@@ -20,8 +20,8 @@
 )]
 
 use kofem_fem::topology::{
-    optimize, MixedSimpModel, MixedSolver, Objective, SimpOptimizer, SimpResult, SimpSettings,
-    StressConstraint, COMPLIANCE_LIMIT_SLACK,
+    optimize, KeepSolid, MixedSimpModel, MixedSolver, Objective, SimpOptimizer, SimpResult,
+    SimpSettings, StressConstraint, COMPLIANCE_LIMIT_SLACK,
 };
 use kofem_fem::{
     assemble_shell_stiffness, solve_shell_static, AmgSettings, CgSettings, Coupling, CouplingKind,
@@ -139,6 +139,83 @@ fn assert_sensitivities(model: &mut MixedSimpModel, rho: &[f64], elements: &[usi
             "element {element}: dc/drho {} vs central difference {central} ({error:.3} %)",
             analytic[element]
         );
+    }
+}
+
+#[test]
+fn the_facets_at_loads_and_supports_touch_the_supported_edge_or_the_load() {
+    // The simply-supported plate under its central point load: the facets
+    // of the boundary cells, and the six around the loaded centre node.
+    let n = 4;
+    let model = plate_model(n, false, tight());
+    let middle = (n / 2) * (n + 1) + n / 2;
+    let id = |i: usize, j: usize| i * (n + 1) + j;
+    let mut expected = Vec::new();
+    for i in 0..n {
+        for j in 0..n {
+            let [a0, a1, a2, a3] = [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)];
+            let boundary = |vertex: usize| {
+                let (vi, vj) = (vertex / (n + 1), vertex % (n + 1));
+                vi == 0 || vj == 0 || vi == n || vj == n
+            };
+            for facet in [[a0, a1, a2], [a0, a2, a3]] {
+                expected.push(
+                    facet
+                        .iter()
+                        .any(|&vertex| boundary(vertex) || vertex == middle),
+                );
+            }
+        }
+    }
+    let expected: Vec<usize> = (0..expected.len())
+        .filter(|&facet| expected[facet])
+        .collect();
+    assert_eq!(model.elements_at_loads_and_supports(), expected);
+}
+
+#[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "a pinned density is copied, never computed, so it must be exact"
+)]
+fn a_pressure_on_the_shell_keeps_only_the_facets_at_the_given_nodes() {
+    // The pressure loads every inner node, so the facets at its loads are
+    // the whole plate: nothing would be left to design.
+    let n = 16;
+    let everything = SimpOptimizer::new(
+        plate_model(n, true, MixedSolver::default()),
+        &SimpSettings {
+            keep_solid: Some(KeepSolid::AtLoadsAndSupports),
+            ..plate_settings()
+        },
+    );
+    assert!(
+        matches!(&everything, Err(FemError::TopologyInput { reason }) if reason.contains("loads and supports")),
+        "{:?}",
+        everything.err()
+    );
+    // Spread over the design, it introduces nothing: the run keeps the
+    // facets at the supported edges, the nodes it is given.
+    let edge: Vec<usize> = (0..(n + 1) * (n + 1))
+        .filter(|&vertex| {
+            let (i, j) = (vertex / (n + 1), vertex % (n + 1));
+            i == 0 || j == 0 || i == n || j == n
+        })
+        .collect();
+    let model = plate_model(n, true, MixedSolver::default());
+    let kept = model.elements_at_nodes(&edge).expect("nodes of the plate");
+    assert_eq!(kept.len(), 2 * (4 * n - 4));
+    let result = run(
+        model,
+        &SimpSettings {
+            max_iterations: 10,
+            keep_solid: Some(KeepSolid::AtNodes(edge)),
+            filter_radius: Some(2.5 * 100.0 / n as f64),
+            ..plate_settings()
+        },
+    );
+    for &facet in &kept {
+        assert_eq!(result.density[facet], 1.0, "facet {facet}");
     }
 }
 

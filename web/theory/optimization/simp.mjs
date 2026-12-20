@@ -195,7 +195,8 @@ export default {
     <h2 id="domains">Solid, shell, coupled and 2D design domains</h2>
     <p>The app routes an optimization the same way as a static solve: by the
       element mix of the FEM discretisation. Each element in the model is a
-      design variable; there is no separate design-space selection yet.</p>
+      design variable unless it is kept solid or empty (below); there is no
+      separate design-space selection yet.</p>
     ${table(
       "Design domains in KoFEM",
       ["Model", "Design variables and current rules"],
@@ -227,8 +228,20 @@ export default {
       <a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">plane stress and plane strain</a>.
       A region’s optimization role can keep it solid or empty. Its elements
       are then not design variables, but they count toward the volume and
-      take part in the filter. Supported and loaded elements in a design
-      region are design variables too.</p>
+      take part in the filter.</p>
+    <p>By default the elements of a design region at a support or a load are
+      kept solid in the same way, with both methods. Where a load enters a
+      part the bending moment, and with it the strain energy, can be nearly
+      zero, as at the loaded end of a cantilever, so an update driven by
+      strain energy removes that material first and cuts the load off the
+      design. On a 2D model these are the triangles at a supported or loaded
+      edge. On a shell, a pressure or a force spread over the facets acts
+      across the whole design and keeps no facet; an edge or a point load
+      keeps the facets it touches. A support or load on a coupling’s
+      reference point keeps the elements of the surface the coupling grips.
+      A region kept empty stays empty. Clear <em>Keep loads and supports
+      solid</em> in the Optimize panel to leave these elements to the design;
+      an analysis saved before the option existed opens with it cleared.</p>
 
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
@@ -243,7 +256,10 @@ export default {
         ${sourceLink("crates/kofem-fem/src/topology/plane.rs", "pub struct PlaneSimpModel", "2D SIMP")},
         ${sourceLink("web/src/lib/solve/route.ts", "export function routeTopOpt(payload:", "design-domain routing")},
         ${sourceLink("crates/kofem-fem/src/topology/simp.rs", "each has its own material, so a", "per-element materials")} and
-        ${sourceLink("web/src/lib/regions.ts", "export function passiveElements(", "solid and empty regions")}.</li>
+        ${sourceLink("web/src/lib/regions.ts", "export function passiveElements(", "solid and empty regions")}, and the
+        elements kept solid at loads and supports:
+        ${sourceLink("crates/kofem-fem/src/topology/mod.rs", "fn elements_touching<", "the elements touching them")} and
+        ${sourceLink("web/src/lib/solve/keepSolid.ts", "export function keepSolidNodeIds(", "the nodes of shell and coupled models")}.</li>
       <li>Checks of the per-iteration math, including finite-difference
         sensitivities: ${sourceLink("crates/kofem-fem/tests/topology_simp.rs", "fn assert_sensitivities_match_finite_differences(mut", "solid SIMP")},
         ${sourceLink("crates/kofem-fem/tests/topology_mixed.rs", "fn assert_sensitivities(model:", "shell and coupled SIMP")} and

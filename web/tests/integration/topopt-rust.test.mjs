@@ -422,6 +422,35 @@ const LEVEL_SET_SETTINGS = {
   tolerance: 0.01,
 };
 
+// KOF-644: a solid run that keeps the elements at its loads and supports
+// solid keeps every tet with a corner on the clamped face or the pressed top.
+describe("solid topology optimization keeping the loads and supports solid", () => {
+  const model = tetCantilever();
+  const marked = new Set([
+    ...model.constraints.map(({ nodeId }) => nodeId),
+    ...model.surfaceLoads.flatMap(({ faces }) => faces.flat()),
+  ]);
+  const kept = model.elements.flatMap((element, index) =>
+    element.nodeIds.some((nodeId) => marked.has(nodeId)) ? [index] : [],
+  );
+
+  for (const [method, settings] of [
+    ["SIMP", { ...MBB_SETTINGS, filterRadius: "auto" }],
+    ["the level-set method", LEVEL_SET_SETTINGS],
+  ])
+    test(`${method} keeps them, and leaves them to the design when off`, () => {
+      const keeping = optimizeInRust(model, {
+        ...settings,
+        maxIterations: 15,
+        keepLoadsAndSupportsSolid: true,
+      });
+      expect(keeping.logs[0]).toContain("solid at loads and supports");
+      for (const element of kept) expect(keeping.density[element]).toBe(1);
+      const free = optimizeInRust(model, { ...settings, maxIterations: 15 });
+      expect(kept.some((element) => free.density[element] < 1)).toBe(true);
+    });
+});
+
 // Largest absolute difference of two equally long arrays.
 const largestDifference = (lhs, rhs) =>
   Math.max(...Array.from(lhs, (value, index) => Math.abs(value - rhs[index])));

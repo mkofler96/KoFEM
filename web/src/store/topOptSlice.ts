@@ -68,6 +68,10 @@ export interface TopOptSettingsState {
   moveLimit: string;
   maxIterations: string;
   tolerance: string;
+  // Keep the elements at the supports and loads solid (KOF-644): an
+  // energy-driven design otherwise removes the material where the load
+  // enters, which carries little strain energy at a free end.
+  keepLoadsAndSupportsSolid: boolean;
 }
 
 // A completed run's output: one density per element (solve/element order) plus
@@ -107,12 +111,17 @@ export const DEFAULT_TOPOPT_SETTINGS: TopOptSettingsState = {
   moveLimit: "0.2",
   maxIterations: "50",
   tolerance: "0.01",
+  keepLoadsAndSupportsSolid: true,
 };
 
 // The numeric fields, so the setter and the panel can iterate them generically.
 export type TopOptNumericField = Exclude<
   keyof TopOptSettingsState,
-  "objective" | "method" | "stressConstraint" | "stressAggregation"
+  | "objective"
+  | "method"
+  | "stressConstraint"
+  | "stressAggregation"
+  | "keepLoadsAndSupportsSolid"
 >;
 
 // Default aggregation parameter per method: the P-norm is tight at 8, while KS
@@ -223,6 +232,7 @@ export interface TopOptSlice {
   setTopOptObjective(objective: TopOptObjective): void;
   setTopOptSetting(field: TopOptNumericField, value: string): void;
   setStressConstraint(enabled: boolean): void;
+  setKeepLoadsAndSupportsSolid(keep: boolean): void;
   setStressAggregation(aggregation: StressAggregation): void;
   setDensityResult(result: DensityResult | null): void;
   setLiveDensity(live: LiveDensity | null): void;
@@ -287,6 +297,11 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
   setStressConstraint: (enabled) =>
     set((s) => {
       s.topOpt.stressConstraint = enabled;
+      settingsChanged(s, (run) => describesRun(s.topOpt, run));
+    }),
+  setKeepLoadsAndSupportsSolid: (keep) =>
+    set((s) => {
+      s.topOpt.keepLoadsAndSupportsSolid = keep;
       settingsChanged(s, (run) => describesRun(s.topOpt, run));
     }),
   // Switching method resets P to that method's default: a P-norm exponent and a

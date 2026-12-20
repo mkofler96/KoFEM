@@ -156,6 +156,22 @@ export const optimizeMessages = defineMessages({
     pt: (unit: string) =>
       `Limite de tensão σ_allow em ${unit}, sobre a tensão de von Mises relaxada dos elementos (modelos totalmente sólidos)`,
   },
+  keepLoadsAndSupportsSolid: {
+    en: "Keep loads and supports solid",
+    de: "Lasten und Lager massiv halten",
+    fr: "Garder pleins les charges et appuis",
+    it: "Mantieni pieni carichi e vincoli",
+    es: "Mantener macizas cargas y apoyos",
+    pt: "Manter maciços cargas e apoios",
+  },
+  keepLoadsAndSupportsSolidHint: {
+    en: "Keeps the elements where loads and supports act as material, so the design stays attached to them. A pressure on a shell acts over the whole design and keeps nothing.",
+    de: "Hält die Elemente, an denen Lasten und Lager angreifen, als Material, sodass das Design mit ihnen verbunden bleibt. Ein Druck auf eine Schale wirkt auf das ganze Design und hält nichts.",
+    fr: "Garde en matière les éléments où agissent les charges et les appuis, pour que la conception y reste attachée. Une pression sur une coque agit sur toute la conception et ne garde rien.",
+    it: "Mantiene come materiale gli elementi su cui agiscono carichi e vincoli, così il progetto resta collegato a essi. Una pressione su un guscio agisce su tutto il progetto e non mantiene nulla.",
+    es: "Mantiene como material los elementos donde actúan las cargas y los apoyos, para que el diseño siga unido a ellos. Una presión sobre una lámina actúa en todo el diseño y no mantiene nada.",
+    pt: "Mantém como material os elementos onde atuam as cargas e os apoios, para que o projeto continue ligado a eles. Uma pressão sobre uma casca atua em todo o projeto e não mantém nada.",
+  },
   levelSetParameters: {
     en: "Level-set parameters",
     de: "Level-Set-Parameter",
