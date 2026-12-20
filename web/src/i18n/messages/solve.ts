@@ -61,22 +61,6 @@ export const solveMessages = defineMessages({
     es: "Ajustes del solucionador",
     pt: "Configurações do solucionador",
   },
-  step: {
-    en: "Step",
-    de: "Schritt",
-    fr: "Étape",
-    it: "Passo",
-    es: "Paso",
-    pt: "Etapa",
-  },
-  staticStep: {
-    en: (study: string) => `Static · ${study}`,
-    de: (study: string) => `Statisch · ${study}`,
-    fr: (study: string) => `Statique · ${study}`,
-    it: (study: string) => `Statico · ${study}`,
-    es: (study: string) => `Estático · ${study}`,
-    pt: (study: string) => `Estático · ${study}`,
-  },
   solver: {
     en: "Solver",
     de: "Löser",
@@ -272,14 +256,6 @@ export const solveMessages = defineMessages({
     it: "Coppie di facce escluse",
     es: "Pares de caras omitidos",
     pt: "Pares de faces omitidos",
-  },
-  output: {
-    en: "Output",
-    de: "Ausgabe",
-    fr: "Sorties",
-    it: "Output",
-    es: "Salida",
-    pt: "Saída",
   },
   elementOrder: {
     en: "Element order",

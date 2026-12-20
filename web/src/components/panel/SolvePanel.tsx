@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useState, type ReactNode } from "react";
-import { useModelStore, type Study } from "../../store/modelStore";
+import { useModelStore } from "../../store/modelStore";
 import { useSolver } from "../../hooks/useSolver";
 import { useRunGate } from "../../hooks/useRunGate";
 import { ProgressCard } from "./ProgressCard";
@@ -19,8 +19,6 @@ import {
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { parseDecimal } from "../../i18n/numbers";
 import { solveMessages } from "../../i18n/messages/solve";
-import { studiesMessages } from "../../i18n/messages/studies";
-import { studyName } from "../../store/studySlice";
 import { FailureBanner } from "./FailureBanner";
 import { ContactStabilisationRow } from "./ContactStabilisationRow";
 import styles from "./Panel.module.css";
@@ -28,11 +26,9 @@ import styles from "./Panel.module.css";
 // One static study: the pre-flight check, the solver settings and the run.
 // `header` / `footer` carry the study's own controls.
 export function SolvePanel({
-  study,
   header,
   footer,
 }: {
-  study: Study;
   header: ReactNode;
   footer: ReactNode;
 }) {
@@ -65,7 +61,6 @@ export function SolvePanel({
     (s) => s.activeRun?.kind === "solve" || s.activeRun?.kind === "study",
   );
   const text = useT(solveMessages);
-  const studyText = useT(studiesMessages);
   const methodLabel = ({ method, unavailable, recommended }: SolverOption) => {
     const name = preconditionerName(method);
     if (unavailable !== null) return text.methodNotAvailableOption(name);
@@ -87,12 +82,6 @@ export function SolvePanel({
 
         <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
           {text.solverSettings}
-        </div>
-        <div className={styles.statRow}>
-          <span className={styles.statKey}>{text.step}</span>
-          <span className={styles.statVal}>
-            {text.staticStep(studyName(studyText, study))}
-          </span>
         </div>
         {solverChoice !== null && (
           <div className={styles.formRow}>
@@ -163,10 +152,6 @@ export function SolvePanel({
             <ContactStabilisationRow />
           </>
         )}
-        <div className={styles.statRow}>
-          <span className={styles.statKey}>{text.output}</span>
-          <span className={styles.statVal}>U, S, RF</span>
-        </div>
         {/* The element order is set with the mesh controls (issue #286) —
             echoed here read-only so the pre-solve summary stays complete. */}
         <div className={styles.statRow}>

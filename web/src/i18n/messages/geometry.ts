@@ -323,19 +323,22 @@ export const geometryMessages = defineMessages({
     es: "Lámina",
     pt: "Casca",
   },
-  shellSections: {
-    en: (count: number, thicknesses: string) =>
-      `Idealised as shells by the last mesh — ${count} thickness section(s): ${thicknesses}. Its walls carry this body's material.`,
-    de: (count: number, thicknesses: string) =>
-      `Vom letzten Netz als Schalen idealisiert – ${count} Dickenabschnitt(e): ${thicknesses}. Die Wände tragen den Werkstoff dieses Körpers.`,
-    fr: (count: number, thicknesses: string) =>
-      `Idéalisé en coques par le dernier maillage — ${count} section(s) d'épaisseur : ${thicknesses}. Ses parois portent le matériau de ce corps.`,
-    it: (count: number, thicknesses: string) =>
-      `Idealizzato a gusci dall'ultima mesh — ${count} sezione/i di spessore: ${thicknesses}. Le sue pareti hanno il materiale di questo corpo.`,
-    es: (count: number, thicknesses: string) =>
-      `Idealizado como láminas por la última malla — ${count} sección(es) de espesor: ${thicknesses}. Sus paredes llevan el material de este cuerpo.`,
-    pt: (count: number, thicknesses: string) =>
-      `Idealizado como cascas pela última malha — ${count} seção(ões) de espessura: ${thicknesses}. Suas paredes levam o material deste corpo.`,
+  // A Shell body's wall thickness, as the last mesh found it (KOF-633).
+  shellThickness: {
+    en: (thicknesses: string) => `t = ${thicknesses}`,
+    de: (thicknesses: string) => `t = ${thicknesses}`,
+    fr: (thicknesses: string) => `t = ${thicknesses}`,
+    it: (thicknesses: string) => `t = ${thicknesses}`,
+    es: (thicknesses: string) => `t = ${thicknesses}`,
+    pt: (thicknesses: string) => `t = ${thicknesses}`,
+  },
+  shellThicknessHint: {
+    en: "Wall thickness of the shells the last mesh made of this body. Its walls carry this body's material.",
+    de: "Wanddicke der Schalen, die das letzte Netz aus diesem Körper gemacht hat. Die Wände tragen den Werkstoff dieses Körpers.",
+    fr: "Épaisseur des coques que le dernier maillage a faites de ce corps. Ses parois portent le matériau de ce corps.",
+    it: "Spessore dei gusci che l'ultima mesh ha ricavato da questo corpo. Le sue pareti hanno il materiale di questo corpo.",
+    es: "Espesor de las láminas que la última malla hizo de este cuerpo. Sus paredes llevan el material de este cuerpo.",
+    pt: "Espessura das cascas que a última malha fez deste corpo. Suas paredes levam o material deste corpo.",
   },
   maxElementSize: {
     en: "Target element size",

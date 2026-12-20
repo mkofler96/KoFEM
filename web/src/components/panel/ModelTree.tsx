@@ -288,7 +288,10 @@ export function ModelTree() {
           onClick={onClick}
         >
           <span className={styles.marker}>{marker}</span>
-          <span className={styles.label}>{label}</span>
+          {/* The row's width cuts a long name off (KOF-633). */}
+          <span className={styles.label} title={label}>
+            {label}
+          </span>
           {detail && <span className={styles.detail}>{detail}</span>}
         </button>
         {actions && <span className={styles.actions}>{actions}</span>}

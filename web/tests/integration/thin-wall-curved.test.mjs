@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { annulusStep } from "../../../examples/gallery/step-prism.mjs";
 import {
   thinWallFindings,
-  thinWallMessage,
+  thinWallWarnings,
 } from "../../src/lib/solve/thinWall.ts";
 import { loadEngine, loadFem } from "../support/wasm.mjs";
 
@@ -96,10 +96,10 @@ describe("linear thin-wall check on a tube", () => {
     // be set to Shell like a flat wall.
     const [finding] = thinWallFindings(tube);
     expect(finding.curved).toBe(true);
-    const message = thinWallMessage(finding, {
-      quadratic: true,
-      shellBodies: new Set([finding.bodyId]),
-    });
+    const [{ message }] = thinWallWarnings(
+      { status: "done", findings: [finding] },
+      { quadratic: true, shellBodies: new Set([finding.bodyId]) },
+    );
     expect(message).toContain("quadratic");
     expect(message).toContain("set the body to Shell");
   });

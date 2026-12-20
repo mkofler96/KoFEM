@@ -9,7 +9,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import {
   thinWallFindings,
-  thinWallMessage,
+  thinWallWarnings,
 } from "../../src/lib/solve/thinWall.ts";
 import { loadFem } from "../support/wasm.mjs";
 
@@ -165,12 +165,11 @@ describe("linear thin-wall check", () => {
       model(boxes([slab([60, 40], [6, 4, 1])]), 1),
     );
     expect(finding.curved).toBe(false);
-    expect(
-      thinWallMessage(finding, {
-        quadratic: true,
-        shellBodies: new Set([finding.bodyId]),
-      }),
-    ).toContain("Shell");
+    const [warning] = thinWallWarnings(
+      { status: "done", findings: [finding] },
+      { quadratic: true, shellBodies: new Set([finding.bodyId]) },
+    );
+    expect(warning.message).toContain("Shell");
   });
 
   test("fine mesh: no finding", () => {
