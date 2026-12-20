@@ -68,7 +68,7 @@ describe("solvePreconditioner", () => {
     expect(() =>
       solvePreconditioner("amg", autoShell, shellBodyReason, [tet]),
     ).toThrow(
-      "AMG multigrid is not available for this model (it does not support bodies solved as shells). Choose another solver.",
+      "Multigrid is not available for this model (it does not support bodies solved as shells). Choose another solver.",
     );
   });
 

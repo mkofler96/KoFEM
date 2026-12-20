@@ -293,7 +293,7 @@ test("a load out of the plane warns on its card and refuses the solve, until it 
   await form.getByRole("button", { name: "Save" }).click();
   await expect(warning).toHaveCount(0);
   // 10 kN over the 100 mm edge of the 5 mm plate: the 20 MPa far field.
-  await expect(page.getByTestId("group-summary")).toHaveText(
+  await expect(page.getByTestId("group-summary")).toHaveAccessibleName(
     "100 mm × 5 mm → 20 MPa",
   );
 

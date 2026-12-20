@@ -1338,16 +1338,16 @@ async function solve(page: Page): Promise<void> {
 // settings must then read exactly as typed.
 async function optimize(page: Page, step: OptimizeStep): Promise<void> {
   await openTree(page, "topopt");
-  await page.getByRole("button", { name: "SIMP", exact: true }).click();
+  await page.getByRole("button", { name: "Density", exact: true }).click();
   await page
     .getByRole("button", { name: "Min compliance", exact: true })
     .click();
   const stress = page.getByTestId("topopt-stress-constraint");
   if (await stress.isChecked()) await stress.click();
   const fields: [string, number][] = [
-    ["Volume frac.", step.volumeFraction],
+    ["Volume fraction", step.volumeFraction],
     ["Penalty p", step.penalty],
-    ["Filter r_min", step.filterRadius],
+    ["Filter radius", step.filterRadius],
   ];
   for (const [label, value] of fields)
     await page.getByLabel(label, { exact: true }).fill(String(value));

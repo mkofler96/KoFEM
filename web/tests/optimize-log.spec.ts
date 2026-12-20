@@ -19,7 +19,7 @@ test("Optimize panel: the run log starts folded, stays unfolded, and scrolls onl
 }) => {
   await bootstrapCantilever(page);
   await openTree(page, "topopt");
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("6");
   await runOptimization(page);

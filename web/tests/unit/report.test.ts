@@ -1156,7 +1156,7 @@ describe("a report with ties (KOF-504)", () => {
         facesB: ["Face 4 · Body 1"],
         nodesA: 2,
         nodesB: 3,
-        method: "Constraint (MPC)",
+        method: "Constraint",
         extent: "Full surface",
       },
       {

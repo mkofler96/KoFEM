@@ -43,7 +43,7 @@ test("Optimize panel: gates, runs, streams logs, hands off to Results @pipeline"
   // A filter radius sized to the beam (elements are 0.1 m) and a small iteration
   // cap keep the run fast and deterministic; the iteration field lives under the
   // collapsible "Advanced" group.
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("8");
 
@@ -76,7 +76,7 @@ test("Optimize panel: the filter radius follows the mesh, and minimum volume ope
   await bootstrapCantilever(page);
   await goToOptimizePanel(page);
 
-  const radius = page.getByLabel("Filter r_min");
+  const radius = page.getByLabel("Filter radius", { exact: true });
   await expect(radius).toHaveValue("");
   await expect(radius).toHaveAttribute("placeholder", "auto");
   await expect(page.getByTestId("check-fail")).toHaveCount(0);
@@ -93,10 +93,9 @@ test("Optimize panel: the filter radius follows the mesh, and minimum volume ope
   );
 
   await goToOptimizePanel(page);
-  await expect(page.getByLabel("Filter r_min")).toHaveAttribute(
-    "placeholder",
-    `auto · ${used}`,
-  );
+  await expect(
+    page.getByLabel("Filter radius", { exact: true }),
+  ).toHaveAttribute("placeholder", `auto · ${used}`);
 
   // Minimum volume starts at twice the full part's compliance of that run,
   // with no error under its field.
@@ -119,7 +118,7 @@ test("Optimize panel: invalid volume fraction blocks the run", async ({
   // the field and the run is disabled — no silent fallback to a default (house
   // rule). The same requirement also surfaces in the pre-flight check row, so
   // target the inline field error specifically.
-  await page.getByLabel("Volume frac.").fill("1.5");
+  await page.getByLabel("Volume fraction", { exact: true }).fill("1.5");
   await expect(
     page
       .locator('[class*="fieldError"]')
@@ -128,7 +127,7 @@ test("Optimize panel: invalid volume fraction blocks the run", async ({
   await expect(runButton).toBeDisabled();
 
   // Correcting it re-enables the run.
-  await page.getByLabel("Volume frac.").fill("0.4");
+  await page.getByLabel("Volume fraction", { exact: true }).fill("0.4");
   await expect(runButton).toBeEnabled();
 });
 
@@ -179,7 +178,7 @@ test("Optimize panel: a model of two materials runs, each body keeping its own (
   const runButton = page.getByRole("button", { name: /Run optimization/ });
   await expect(runButton).toBeEnabled();
 
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("2");
   await runButton.click();
@@ -247,7 +246,7 @@ test("Optimize panel: max-stress constraint @pipeline", async ({ page }) => {
   await expect(runButton).toBeEnabled();
 
   // The aggregation controls live under Advanced, only while the constraint is on.
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await expect(page.getByLabel("Aggregation P")).toHaveValue("8");
   await page.getByRole("button", { name: "KS", exact: true }).click();
@@ -319,7 +318,7 @@ test("Optimize panel: a Keep solid region stays at full density @pipeline", asyn
   expect(kept.filter(Boolean).length).toBeGreaterThan(0);
 
   await goToOptimizePanel(page);
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("8");
   await page.getByRole("button", { name: /Run optimization/ }).click();
