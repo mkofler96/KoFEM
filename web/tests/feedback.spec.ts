@@ -413,12 +413,12 @@ test("in the email path the report ZIP downloads on request, with or without the
     .toEqual({ cadBytes: TUBE.length, surface: true, format: "step" });
 });
 
-test("a ZIP that is not a KoFEM report is refused with the reason", async ({
+test("a ZIP that is not a KoFEM report is refused in the app's dialog", async ({
   page,
 }) => {
-  let dialogMessage = "";
+  const native: string[] = [];
   page.on("dialog", async (d) => {
-    dialogMessage = d.message();
+    native.push(d.message());
     await d.dismiss();
   });
   await gotoApp(page);
@@ -431,9 +431,15 @@ test("a ZIP that is not a KoFEM report is refused with the reason", async ({
     mimeType: "application/zip",
     buffer: Buffer.concat([local, empty]),
   });
-  await expect
-    .poll(() => dialogMessage)
-    .toContain("not a KoFEM problem report");
+  const dialog = page.getByTestId("load-failed-dialog");
+  await expect(dialog.getByRole("heading")).toHaveText(
+    "Not a KoFEM file (.vtu or .zip)",
+  );
+  // The technical reason stays at hand for a problem report.
+  await expect(dialog.getByTestId("load-failed-detail")).toContainText(
+    "not a KoFEM problem report",
+  );
+  expect(native).toEqual([]);
 });
 
 test("a report carries only the current model's log, not one from before New analysis @pipeline", async ({

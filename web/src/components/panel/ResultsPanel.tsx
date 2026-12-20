@@ -40,6 +40,7 @@ import {
   type PercentileReadings,
 } from "../../hooks/useFieldPercentiles";
 import { usePeakLocation } from "../../hooks/usePeakLocation";
+import { peakOnBoundaryNote } from "../../lib/resultStatistics";
 import { useSafetyFactors } from "../../hooks/useSafetyFactors";
 import { useFemModule } from "../../hooks/useFemModule";
 import { formatSafetyFactor, SAFETY_PERCENTILE } from "../../lib/safetyFactor";
@@ -461,7 +462,6 @@ function PeakLocationRow({
   const setSidebarOpen = useModelStore((s) => s.setSidebarOpen);
   const small = useMediaQuery(SMALL_SCREEN_QUERY);
   const text = useT(resultsMessages);
-  const locale = useLocale();
   const intl = useIntlTag();
   if (peak === null) return null;
   if (peak.kind === "unreadable")
@@ -505,16 +505,7 @@ function PeakLocationRow({
       </div>
       {peak.on.length > 0 && (
         <p className={styles.peakNote} data-testid="peak-note" role="note">
-          {text.peakOnBoundary(
-            new Intl.ListFormat(locale).format(
-              peak.on.map(({ kind, name }) =>
-                kind === "support"
-                  ? text.peakSupport(name)
-                  : text.peakLoad(name),
-              ),
-            ),
-            p99 && `${formatExponential(p99.value, 3, intl)} ${unit}`,
-          )}
+          {peakOnBoundaryNote(peak.on, p99?.value, unit)}
         </p>
       )}
     </>

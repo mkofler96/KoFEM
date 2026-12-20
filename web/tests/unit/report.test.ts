@@ -148,6 +148,13 @@ function input(
       clampsBelow: false,
     },
     figureField: "Displacement (magnitude)",
+    averaging: { method: "element", threshold: 1, acrossBodies: true },
+    shellSurface: null,
+    deformFactor: 10,
+    resultNotes: [],
+    probes: [],
+    probeField: "Displacement (magnitude)",
+    probeUnit: "mm",
   };
 }
 
@@ -841,6 +848,7 @@ const contactResult: ContactResult = {
   contactIndex: new Uint32Array([0, 0, 1, 1, 1]),
   force: 16,
   iterations: 3,
+  general: null,
   stabilisation: null,
 };
 
@@ -853,7 +861,12 @@ function contactInput(
       { id: 1, materialId: 1 },
       { id: 2, materialId: 1 },
     ],
-    [element(1, "CTETRA", 1), element(2, "CTETRA", 2)],
+    // Body 1 holds nodes 1–4, body 2 nodes 5–9: each surface lies on one.
+    [
+      element(1, "CTETRA", 1),
+      { id: 2, type: "CTETRA", nodeIds: [5, 6, 7, 8], propertyId: 2 },
+      { id: 3, type: "CTETRA", nodeIds: [6, 7, 8, 9], propertyId: 2 },
+    ],
     { ...result(solveRun), contact },
   );
   return { ...base, contactGroups };
@@ -877,8 +890,8 @@ describe("a report with contact (KOF-504)", () => {
       {
         id: 1,
         name: "Contact1",
-        facesA: ["Face 3"],
-        facesB: ["Face 4"],
+        facesA: ["Face 3 · Body 1"],
+        facesB: ["Face 4 · Body 1"],
         nodesA: 2,
         nodesB: 2,
         sliding: "small",
@@ -886,8 +899,8 @@ describe("a report with contact (KOF-504)", () => {
       {
         id: 2,
         name: "Contact2",
-        facesA: ["Face 5"],
-        facesB: ["Face 6", "Face 7"],
+        facesA: ["Face 5 · Body 2"],
+        facesB: ["Face 6 · Body 2", "Face 7 · Body 2"],
         nodesA: 2,
         nodesB: 3,
         sliding: "finite",
@@ -915,7 +928,7 @@ describe("a report with contact (KOF-504)", () => {
       html.indexOf("Mesh and solver"),
     );
     expect(boundary).toContain('data-testid="report-contact-def-1"');
-    expect(boundary).toContain("Face 6, Face 7");
+    expect(boundary).toContain("Face 6 · Body 2, Face 7 · Body 2");
     expect(html).toContain(
       'data-testid="report-contact-1" data-force="10" data-touching="1" data-total="2" data-peak="5"',
     );
@@ -1041,6 +1054,42 @@ describe("a report with contact (KOF-504)", () => {
     expect(html).toContain("Contact pressure [MPa]");
   });
 
+  // KOF-632: "Contact between all bodies" finds its own interfaces, so a
+  // general contact solve has a result with no picked contact behind it.
+  test("a general contact solve without picked contacts reports what it found", () => {
+    const general = {
+      limit: 0.5,
+      interfaces: 2,
+      touchingInterfaces: 1,
+      candidatePairs: 40,
+      leftOut: 0,
+      rounds: 0,
+      overlaps: [],
+      narrowGaps: [],
+    };
+    const doc = buildReport({
+      ...contactInput(run("solid"), { ...contactResult, general }),
+      contactGroups: [],
+      generalContact: { limit: null, finiteSliding: false },
+    });
+    expect(doc.contact?.rows).toEqual([]);
+    expect(doc.contact?.general).toEqual({
+      interfaces: 2,
+      touchingInterfaces: 1,
+      force: 16,
+      touching: 4,
+      total: 5,
+      peak: 5,
+    });
+    const html = renderReport(doc);
+    expect(html).toContain(
+      'data-testid="report-contact-general" data-force="16" data-touching="4" data-total="5" data-peak="5"',
+    );
+    expect(html).toContain(
+      'data-testid="report-contact-interfaces" data-value="1" data-total="2"',
+    );
+  });
+
   test("a contact result without the contacts that made it is refused", () => {
     expect(() => buildReport({ ...contactInput(), contactGroups: [] })).toThrow(
       /contact/,
@@ -1091,7 +1140,10 @@ describe("a report with ties (KOF-504)", () => {
   test("lists each tie with its surfaces, node counts, method and extent", () => {
     const base = input(
       [{ id: 1, materialId: 1 }],
-      [element(1, "CTETRA", 1)],
+      [
+        element(1, "CTETRA", 1),
+        { id: 2, type: "CTETRA", nodeIds: [4, 5, 6, 7], propertyId: 1 },
+      ],
       result(run("solid")),
     );
     const doc = buildReport({ ...base, tieGroups: ties });
@@ -1099,8 +1151,8 @@ describe("a report with ties (KOF-504)", () => {
       {
         id: 1,
         name: "Tie1",
-        facesA: ["Face 3"],
-        facesB: ["Face 4"],
+        facesA: ["Face 3 · Body 1"],
+        facesB: ["Face 4 · Body 1"],
         nodesA: 2,
         nodesB: 3,
         method: "Constraint (MPC)",
@@ -1109,8 +1161,8 @@ describe("a report with ties (KOF-504)", () => {
       {
         id: 2,
         name: "Tie2",
-        facesA: ["Face 5"],
-        facesB: ["Face 6"],
+        facesA: ["Face 5 · Body 1"],
+        facesB: ["Face 6 · Body 1"],
         nodesA: 1,
         nodesB: 1,
         method: "Node merge",
@@ -1124,5 +1176,174 @@ describe("a report with ties (KOF-504)", () => {
     );
     expect(boundary).toContain('data-testid="report-tie-1"');
     expect(boundary).toContain('data-testid="report-tie-2"');
+  });
+});
+
+// KOF-632: the report says what the app did — the averaging it used, the
+// notes it showed beside the result, the scale the figures are drawn at —
+// and what it read: the probes, the shell surface and the reaction moments.
+describe("the report states what the app showed (KOF-632)", () => {
+  const solid = () =>
+    input(
+      [{ id: 1, materialId: 1 }],
+      [element(1, "CTETRA", 1)],
+      result(run("solid")),
+    );
+
+  test("states the averaging the plot used", () => {
+    const html = (method: "element" | "mean" | "patch" | "none") =>
+      renderReport(
+        buildReport({
+          ...solid(),
+          averaging: { method, threshold: 1, acrossBodies: true },
+        }),
+      );
+    expect(html("none")).toContain(
+      'data-testid="report-averaging" data-method="none"',
+    );
+    expect(html("none")).toContain("unaveraged");
+    expect(html("none")).not.toContain(
+      "averaged from the elements around them",
+    );
+    expect(html("patch")).toContain("patch recovery");
+    expect(html("element")).toContain("averaged from the elements around them");
+  });
+
+  test("lists the notes Results showed beside the result as warnings", () => {
+    const note = "On support “Clamp”: likely a singularity. Use P99 = 150 MPa.";
+    const html = renderReport(buildReport({ ...solid(), resultNotes: [note] }));
+    expect(html).toContain(note);
+    expect(html).not.toContain("None shown during the analysis.");
+  });
+
+  test("says the figures are drawn deformed, and at what scale", () => {
+    const html = renderReport(buildReport({ ...solid(), deformFactor: 105 }));
+    expect(html).toContain(
+      'data-testid="report-deform-scale" data-value="105"',
+    );
+    expect(html).toContain("deformed ×105");
+    const flat = renderReport(buildReport({ ...solid(), deformFactor: 0 }));
+    expect(flat).toContain("undeformed");
+  });
+
+  test("lists each probe with its point and value", () => {
+    const html = renderReport(
+      buildReport({
+        ...solid(),
+        probes: [
+          { name: "P1", at: [10, 0, 5], value: 12.5 },
+          { name: "P2", at: [20, 1, 0], value: 0.25 },
+        ],
+        probeField: "Von Mises stress",
+        probeUnit: "MPa",
+      }),
+    );
+    expect(html).toContain('data-testid="report-probe-P1" data-value="12.5"');
+    expect(html).toContain('data-testid="report-probe-P2" data-value="0.25"');
+  });
+
+  test("states the shell surface the stress is read on", () => {
+    const html = renderReport(buildReport({ ...solid(), shellSurface: "top" }));
+    expect(html).toContain(
+      'data-testid="report-shell-surface" data-surface="top"',
+    );
+    expect(html).toContain("Top (+normal)");
+    expect(renderReport(buildReport(solid()))).not.toContain(
+      "report-shell-surface",
+    );
+  });
+
+  test("states each support's reaction moment about its centroid", () => {
+    const base = solid();
+    const reactions = base.result?.reactions;
+    if (!reactions) throw new Error("the fixture has reactions");
+    const html = renderReport(
+      buildReport({
+        ...base,
+        result: {
+          ...base.result!,
+          reactions: {
+            ...reactions,
+            supports: [
+              {
+                ...reactions.supports[0],
+                moment: [0, 0, 2500],
+                centroid: [0, 5, 0],
+              },
+            ],
+          },
+        },
+      }),
+    );
+    expect(html).toContain(
+      'data-testid="report-reaction-moment-0" data-moment="0,0,2500"',
+    );
+  });
+});
+
+// KOF-632: a support and a load on different faces never read "Face 1"
+// both; each face is named as the app names it, a contact face with its body.
+describe("the report names faces as the app does (KOF-632)", () => {
+  test("supports and loads name their CAD faces", () => {
+    const base = input(
+      [{ id: 1, materialId: 1 }],
+      [element(1, "CTETRA", 1)],
+      result(run("solid")),
+    );
+    const doc = buildReport({
+      ...base,
+      bcGroups: [
+        {
+          ...base.bcGroups[0],
+          faces: [
+            {
+              id: 1,
+              label: "Face 1",
+              nodeIds: [1],
+              geometry: "face",
+              cadFaceId: 2,
+            },
+          ],
+        },
+      ],
+      loadGroups: [
+        {
+          ...base.loadGroups[0],
+          faces: [
+            {
+              id: 2,
+              label: "Face 1",
+              nodeIds: [4],
+              geometry: "face",
+              cadFaceId: 7,
+            },
+          ],
+        },
+      ],
+    });
+    expect(doc.supports[0].faces).toEqual(["Face 2"]);
+    expect(doc.loads[0].faces).toEqual(["Face 7"]);
+  });
+
+  test("a contact face says which body it is on", () => {
+    const doc = buildReport({
+      ...contactInput(),
+      contactGroups: [
+        {
+          ...contactGroups[0],
+          facesA: [
+            {
+              id: 3,
+              label: "Face 1",
+              nodeIds: [1, 2],
+              geometry: "face",
+              cadFaceId: 4,
+            },
+          ],
+        },
+        contactGroups[1],
+      ],
+    });
+    expect(doc.contacts[0].facesA).toEqual(["Face 4 · Body 1"]);
   });
 });
