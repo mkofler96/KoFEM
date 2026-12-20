@@ -759,6 +759,20 @@ export const fileRefusalMessages = defineMessages({
     pt: (n: number, value: string) =>
       `Arquivo de análise inválido: a interface ${n} tem removed = ${value}; o valor é true ou ausente`,
   },
+  interfaceName: {
+    en: (n: number, value: string) =>
+      `Invalid analysis file: interface ${n} has name = ${value}; it is non-blank text or absent`,
+    de: (n: number, value: string) =>
+      `Ungültige Analysedatei: Kontaktfläche ${n} hat name = ${value}; erlaubt ist nicht leerer Text oder kein Eintrag`,
+    fr: (n: number, value: string) =>
+      `Fichier d'analyse invalide : l'interface ${n} a name = ${value} ; la valeur est un texte non vide ou absente`,
+    it: (n: number, value: string) =>
+      `File di analisi non valido: l'interfaccia ${n} ha name = ${value}; il valore è un testo non vuoto o assente`,
+    es: (n: number, value: string) =>
+      `Archivo de análisis no válido: la interfaz ${n} tiene name = ${value}; el valor es un texto no vacío o falta`,
+    pt: (n: number, value: string) =>
+      `Arquivo de análise inválido: a interface ${n} tem name = ${value}; o valor é um texto não vazio ou ausente`,
+  },
   interfaceType: {
     en: (n: number, type: string) =>
       `Invalid analysis file: interface ${n} has unknown type "${type}"`,

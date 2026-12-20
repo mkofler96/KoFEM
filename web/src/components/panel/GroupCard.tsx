@@ -140,10 +140,21 @@ export function removeFaceAsking(
   else remove(faceId);
 }
 
-// The group's name, renamed as the user types (KOF-339): the model tree and the
-// panel title follow each keystroke. A blank name is never applied; the group
+export function GroupNameField(props: {
+  name: string;
+  onRename(name: string): void;
+}) {
+  return (
+    <div className={styles.groupNameRow}>
+      <NameField {...props} />
+    </div>
+  );
+}
+
+// A name, renamed as the user types (KOF-339): the model tree and the panel
+// title follow each keystroke. A blank name is never applied; the object
 // keeps its last name and the field says so until a name is typed.
-export function GroupNameField({
+export function NameField({
   name,
   onRename,
 }: {
@@ -155,7 +166,7 @@ export function GroupNameField({
   const blank = draft.trim() === "";
   const text = useT(boundaryMessages);
   return (
-    <div className={styles.groupNameRow}>
+    <>
       <div className={styles.formRow}>
         <label className={styles.formLabel} htmlFor={inputId}>
           {text.name}
@@ -177,6 +188,6 @@ export function GroupNameField({
           {text.blankName(name)}
         </div>
       )}
-    </div>
+    </>
   );
 }

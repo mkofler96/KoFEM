@@ -2303,6 +2303,14 @@
     "es": "c5f04552ae5e",
     "pt": "958ab3904bc1"
   },
+  "fileRefusals.ts:fileRefusalMessages.interfaceName": {
+    "en": "55d02a64f00d",
+    "de": "c0252c873ecd",
+    "fr": "0a57a6e6b4dd",
+    "it": "7a788f7ee6e0",
+    "es": "88ca03463114",
+    "pt": "9b7024ded9e2"
+  },
   "fileRefusals.ts:fileRefusalMessages.interfaceNotObject": {
     "en": "a53b930b0d13",
     "de": "95422008f90a",
@@ -7615,6 +7623,22 @@
     "es": "381491a5783d",
     "pt": "bfcb974dab3b"
   },
+  "report.ts:reportMessages.interface": {
+    "en": "942d544e0e1a",
+    "de": "010fda913380",
+    "fr": "942d544e0e1a",
+    "it": "ba458acca73e",
+    "es": "51804a3ecdf3",
+    "pt": "942d544e0e1a"
+  },
+  "report.ts:reportMessages.interfaces": {
+    "en": "ec29c5e11d78",
+    "de": "b5d5fd4afd7a",
+    "fr": "ec29c5e11d78",
+    "it": "061e3f3d70ee",
+    "es": "ec29c5e11d78",
+    "pt": "ec29c5e11d78"
+  },
   "report.ts:reportMessages.isometricView": {
     "en": "cc6c6d0c1a23",
     "de": "f67056bbe79d",
@@ -7630,6 +7654,14 @@
     "it": "52039893c137",
     "es": "ac24d044a582",
     "pt": "aeedf8924558"
+  },
+  "report.ts:reportMessages.joinedBodies": {
+    "en": "7dcb37296c7c",
+    "de": "27572dca76e6",
+    "fr": "2b262b0a8871",
+    "it": "2b8c45f9abda",
+    "es": "6fd7ac1b6b0b",
+    "pt": "b1ad4440e3ee"
   },
   "report.ts:reportMessages.kind": {
     "en": "c218e485a37d",
