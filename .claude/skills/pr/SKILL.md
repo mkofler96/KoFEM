@@ -27,29 +27,25 @@ the Evidence, and judge the risk from Merge Danger, before opening the diff.
 3. Make the change, then run the repo checks for the areas you touched
    (`AGENTS.md` → Build and checks). Re-run the step-2 test and save the green
    output.
-4. **Build the review HTML before the PR, not after review.** Every PR for a
-   KOF issue gets one self-contained HTML page with its evidence, uploaded to
-   the issue's Resources, where the maintainer reviews it in the Operations
-   Desk. See [Review HTML](#review-html). If a user can see the change, it
-   must hold before/after screenshots taken with Playwright (the `run` skill,
-   or `web/tests/*.spec.ts` patterns) at desktop and phone width (about 1440
+4. **Build the review HTML before the PR, not after review.** Every PR gets
+   one self-contained, static HTML page with its evidence, published as the
+   PR's `Review` artifact (the pull request's **Artifacts** tab). See
+   [Review HTML](#review-html). If a user can see the change, it must hold
+   before/after screenshots taken with Playwright (the `run` skill, or
+   `web/tests/*.spec.ts` patterns) at desktop and phone width (about 1440
    and 390 px), the "before" from `develop`. Look at each screenshot; they
-   have found layout bugs that the tests did not. Two cases change the PR's
-   `## Interactive review` section, and both mark its checklist item N/A
-   with the reason:
-   - **No Linear issue:** there is nowhere to upload the page. Delete the
-     section and give the evidence in the PR body alone.
-   - **Upload failed or the Linear tools are missing:** replace the section's
-     marker and filename line with `Not uploaded: <reason>`, and send the
-     file to the user so they can attach it.
+   have found layout bugs that the tests did not.
 5. Write the body with the template below and open the PR against `develop`.
    Title: imperative, user-facing, no issue key. Do not touch `CHANGELOG.md`.
-   Open it only once step 4 is done, including either case above.
-6. **After every push**, publish a new revision of the HTML for the new
-   head (see [Review HTML](#review-html), steps 3 to 6), then update the
-   `kofem-pr-head` marker to the new head SHA; the Desk refuses a review whose
-   marker is stale. Do this for every push, including a merge or a fix that
-   seems not to change the evidence: the page names the head it shows.
+   Then publish the page from step 4 for the PR's head right away (see
+   [Review HTML](#review-html), steps 3 and 4), before you report the PR as
+   ready. If publishing fails, replace the `## Review` section's line with
+   `Not published: <reason>`, mark its checklist item N/A with the reason,
+   and send the file to the user.
+6. **After every push**, publish the page again for the new head (see
+   [Review HTML](#review-html), steps 3 and 4). Do this for every push,
+   including a merge or a fix that seems not to change the evidence: each
+   version names the commit it shows.
 
 ## Template
 
@@ -80,11 +76,9 @@ Fixes KOF-nn
 
 <checks run: e.g. `just check && just test-web && just test-e2e` — pass>
 
-## Interactive review
+## Review
 
-<!-- kofem-pr-head: FULL_HEAD_SHA -->
-
-`kof-nn-review-<short sha>.html` in [KOF-nn](https://linear.app/kofem/issue/KOF-nn)'s Resources.
+The `Review` artifact in this PR's Artifacts tab, for the head commit.
 
 ## Key Changes
 
@@ -111,7 +105,7 @@ Fixes KOF-nn
 - [ ] Every input accepted by the UI or an API is actually consumed downstream
 - [ ] All applicable solver paths covered (solid / shell / coupled), or N/A
 - [ ] **Sources:** every paper, book, standard or other implementation the change relies on is listed above and cited where it is used, or N/A
-- [ ] Review HTML for the current head is in the Linear issue's Resources and referenced above, or N/A with the reason
+- [ ] The `Review` artifact is published for the current head, or N/A with the reason
 - [ ] **Product principle:** every new notice, setting or warning changes a decision the user makes; displayed text is minimal, with explanations on hover, or N/A
 - [ ] **UI change:** the review HTML holds before/after screenshots at desktop and phone width, or N/A
 ~~~
@@ -297,51 +291,53 @@ your environment (e.g. no WASM build), say so in Evidence.
 ### Review HTML
 
 One page per revision, holding the evidence a reviewer needs and nothing the
-Desk already shows. It is the only evidence record on the issue. Write its
+PR page already shows. It is the PR's only evidence record. Write its
 content with the `kofem-operations:review-page` skill (template, worked
 example, check script); if it is not installed, ask the user to run
-`/plugin install kofem-operations@kofem-private`.
+`/plugin install kofem-operations@kofem-private`. Where that skill's template
+has a script, leave the script out: step 1 wins.
 
-1. **Write it.** One UTF-8 `.html` file under 5 MB, saved in the scratchpad,
-   never committed. Inline all CSS and JavaScript and embed images as `data:`
-   URIs (use JPEG if PNG screenshots push it past 5 MB); the Desk's sandbox
-   blocks every network request. Keep interactive state in memory. Start with
-   the first substantive section: no page header, PR stats, footer or files
-   table, since the Desk renders those from GitHub. It must read well at
-   phone width.
+1. **Write it.** One static UTF-8 `.html` file, saved in the scratchpad and
+   never committed. Inline all CSS and embed images as `data:` URIs (JPEG
+   keeps screenshots small). Artifacts must be static and self-contained:
+   the publish is refused if the page has a `<script>`, so there are no
+   scripts, event handlers or toggles. Show before and after side by side,
+   desktop and phone one after the other, and fold long output in
+   `<details>`, which needs no script. Inside `<pre>` and `<code>`, write
+   `<` as `&lt;`, `[` as `&#91;` and `]` as `&#93;`: the same check refuses
+   text that looks like markup or a code fence. Start with the first
+   substantive section: no page header, PR stats, footer or files table,
+   since the PR page shows those. It must read well at phone width.
 2. **Fill it.** For each piece of evidence, say what the reader is looking at
    and what it proves, for example: "Auto-shell now detects the I-beam
    flanges as thin-walled (t/L = 0.04, below the 0.1 threshold). Left:
    previous solid mesh, 48k tets. Right: mixed CTRIA3+CTETRA, 3.1k elements,
    tip deflection within 2% of the solid reference." Include the red and
    green runs, the numbers that show the fix, and for a UI change the
-   before/after screenshots side by side at both widths. A slider or toggle
-   between before and after is welcome where it makes the difference easier
-   to see. Leave out progress narration, routine green-run screenshots and CI
-   failure screenshots (those stay as the run's GitHub Actions artifact).
-3. **Name it** `kof-nn-review-<short sha>.html`, with the 7-character SHA of
-   the commit the evidence ran on: lowercase letters, digits, `.`, `_` and
-   `-` only. Every revision gets a new name.
-4. **Upload it** to the KOF issue's Resources, preparing, uploading and
-   finalizing in one go, because the signed URL expires after 60 seconds:
-   - `prepare_attachment_upload` with the issue, the filename, `text/html`
-     and the exact byte size (`wc -c < file`).
-   - PUT the raw bytes to `uploadRequest.url`, sending every header in
-     `uploadRequest.headers` verbatim:
-     `curl --fail -X PUT --data-binary @file -H '<name>: <value>' … '<url>'`.
-   - `create_attachment_from_upload` with the returned `assetUrl`, the issue,
-     and the exact filename as the title.
+   before/after screenshots side by side at both widths. Leave out progress
+   narration, routine green-run screenshots and CI failure screenshots (those
+   stay as the run's GitHub Actions artifact).
+3. **Check it.** Open the file with Playwright and confirm that every image
+   loads (`complete && naturalWidth > 0`) and that it reads well at 390 px.
+4. **Publish it** as the PR's `Review` artifact, tied to the commit the
+   evidence ran on (normally the head):
 
-   If this fails, follow the upload-failed case in workflow step 4.
-5. **Remove the previous revision** from Resources with `delete_attachment`
-   (the attachment ID from `get_issue`), so the issue holds one current
-   review.
-6. **Point the PR at it** with the `## Interactive review` section in the
-   template: the full 40-character head SHA in the marker, then the exact
-   filename and the issue link on one line. The Desk matches both exactly.
-7. **Check the links.** Once the PR is open, `get_issue` must show the PR
-   link and the HTML among the issue's attachments; the Desk only opens a
-   review on an issue linked to the PR.
+   ```bash
+   jq -n --rawfile body review.html --arg sha "$(git rev-parse HEAD)" \
+     '{type: "embedded_html", body: $body, commit_oid: $sha}' \
+     | gh api -X PUT repos/mkofler96/KoFEM/pulls/<n>/artifacts/Review --input - \
+     --jq '"\(.name) #\(.number) at \(.commit_oid)"'
+   ```
+
+   Always the name `Review`: publishing under the same name adds a version
+   and keeps the earlier ones, each tied to its commit, so there is nothing
+   to remove. A `403` names what the content check refused; fix the page
+   (step 1) and publish again. `GET repos/mkofler96/KoFEM/pulls/<n>/artifacts`
+   lists what the PR holds. The REST reference is
+   <https://docs.github.com/en/rest/pulls/artifacts>.
+
+The Artifacts tab is a GitHub preview: a reader turns it on once under
+**Feature preview** → **Pull Request Artifacts**.
 
 ### Sources
 

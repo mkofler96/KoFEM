@@ -6,11 +6,9 @@
 
 Fixes KOF-
 
-## Interactive review
+## Review
 
-<!-- kofem-pr-head: FULL_HEAD_SHA -->
-
-`kof-nn-review-<short sha>.html` in [KOF-nn](https://linear.app/kofem/issue/KOF-nn)'s Resources.
+The `Review` artifact in this PR's Artifacts tab, for the head commit.
 
 ## Key Changes
 
@@ -30,6 +28,6 @@ Fixes KOF-
 - [ ] Every input accepted by the UI or an API is actually consumed downstream
 - [ ] All applicable solver paths covered (solid / shell / coupled), or N/A
 - [ ] **Sources:** every paper, book, standard or other implementation the change relies on is listed above and cited where it is used, or N/A
-- [ ] Review HTML for the current head is in the Linear issue's Resources and referenced above, or N/A with the reason
+- [ ] The `Review` artifact is published for the current head, or N/A with the reason
 - [ ] **Product principle:** every new notice, setting or warning changes a decision the user makes; displayed text is minimal, with explanations on hover, or N/A
 - [ ] **UI change:** the review HTML holds before/after screenshots at desktop and phone width, or N/A
