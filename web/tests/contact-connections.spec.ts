@@ -366,14 +366,14 @@ test("a contact model's report lists the contact, its force and its pressure fig
 
   const definition = report.getByTestId("report-contact-def-1");
   await expect(definition).toHaveText("Contact 1");
-  // Surface A, surface B as the contact names them, their node counts (box
-  // A's coarser face has 3 × 3 nodes, box B's finer one 4 × 4), and how far
-  // the contact let them slide.
+  // Surface A, surface B as the contact names them, each face with the body
+  // it is on (KOF-632), their node counts (box A's coarser face has 3 × 3
+  // nodes, box B's finer one 4 × 4), and how far the contact let them slide.
   const [group] = await contactState(page);
-  const labels = (faces: { label: string }[]) =>
-    faces.map((face) => face.label).join(", ");
+  const labels = (faces: { label: string }[], body: number) =>
+    faces.map((face) => `${face.label} · Body ${body}`).join(", ");
   await expect(report.locator("tr", { has: definition })).toHaveText(
-    `Contact 1${labels(group.facesA)}${labels(group.facesB)}${model.facingA.length}/${model.facingB.length}Small sliding`,
+    `Contact 1${labels(group.facesA, 1)}${labels(group.facesB, 2)}${model.facingA.length}/${model.facingB.length}Small sliding`,
   );
 
   const result = report.getByTestId("report-contact-1");

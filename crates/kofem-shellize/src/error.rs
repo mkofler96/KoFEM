@@ -75,17 +75,10 @@ pub enum ShellizeError {
     )]
     FootprintNotConnected,
     #[error(
-        "shellNodeLocator: no shell mid-surface node found within {radius} units of query point \
-         ({point_x}, {point_y}, {point_z}) — a boundary condition or load on the shelled body could not be mapped \
-         onto the shell mesh. The node may lie farther from any thin wall than the search radius, \
-         or the model may be mis-scaled."
+        "the shell mid-surface has no {what} to map the Shell body's supports, loads and results \
+         onto"
     )]
-    NoShellNodeNear {
-        radius: f64,
-        point_x: f64,
-        point_y: f64,
-        point_z: f64,
-    },
+    EmptyMidSurface { what: &'static str },
     #[error(
         "The mesh is too coarse where curved walls meet (face {face}) to estimate the shell \
          normal there. Refine the mesh at that joint."

@@ -16,7 +16,11 @@ import { dirname, extname, join } from "node:path";
 import react from "@vitejs/plugin-react";
 import istanbul from "vite-plugin-istanbul";
 import { injectSiteLayout } from "./site-layout.mjs";
-import { buildCommit, withBuildCommit } from "./source-links.mjs";
+import {
+  buildCommit,
+  readSourceLineIndex,
+  withBuildSource,
+} from "./source-links.mjs";
 import { llmsTxt } from "./src/lib/siteCapabilities";
 import {
   analyticsPlugin,
@@ -73,7 +77,10 @@ const THREE_VENDOR: Record<string, string> = {
   ),
 };
 
-const copyStaticPages = (snippet: string, commit: string): PluginOption => ({
+const copyStaticPages = (
+  snippet: string,
+  withSource: (html: string) => string,
+): PluginOption => ({
   name: "copy-static-pages",
   apply: "build",
   closeBundle() {
@@ -88,12 +95,11 @@ const copyStaticPages = (snippet: string, commit: string): PluginOption => ({
     writeFileSync(htmlEntry("./dist/llms.txt"), llmsTxt());
     for (const page of STATIC_PAGES) {
       const html = injectAnalytics(
-        withBuildCommit(
+        withSource(
           injectSiteLayout(
             readFileSync(htmlEntry(`./${page}`), "utf8"),
             `/${page}`,
           ),
-          commit,
         ),
         snippet,
       );
@@ -239,9 +245,12 @@ const coveragePlugins: PluginOption[] = process.env.COVERAGE
 export default defineConfig(({ mode }) => {
   const tiles = startTiles();
   const env = loadEnv(mode, process.cwd(), "");
-  // The example and theory pages link KoFEM's source at this commit
-  // (source-links.mjs).
+  // The example and theory pages link KoFEM's source at this commit, each
+  // cited line numbered from the tree's line index (source-links.mjs).
   const commit = buildCommit(env);
+  const sourceLines = readSourceLineIndex();
+  const withSource = (html: string) =>
+    withBuildSource(html, commit, sourceLines);
   const flagsBuilt = featureFlagsBuilt({
     mode,
     value: env.VITE_FEATURE_FLAGS,
@@ -264,12 +273,12 @@ export default defineConfig(({ mode }) => {
         transformIndexHtml: {
           order: "pre",
           handler: (html, context) =>
-            withBuildCommit(injectSiteLayout(html, context.path), commit),
+            withSource(injectSiteLayout(html, context.path)),
         },
       },
       localeChunks(),
       react(),
-      copyStaticPages(gaSnippet, commit),
+      copyStaticPages(gaSnippet, withSource),
       serveGallery(),
       analyticsPlugin(gaSnippet),
       tiles.plugin,

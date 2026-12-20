@@ -1110,34 +1110,34 @@
       </table>
     </div>
     <ul>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/static_solve.rs#L241">The solid solve</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/static_solve.rs#__KOFEM_LINE_OF__SmoothedAggregation%3A%3Anew(matrix%2C%20node_coordinates">The solid solve</a>
         builds the hierarchy after eliminating the constraints and marks the
         constrained unknowns;
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#L867">the setup</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__pub%20fn%20with_node_blocks(">the setup</a>
         repeats aggregation and prolongator construction level by level.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#L325">Strong couplings</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#L376">the three-phase aggregation</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#L742">the rigid-body modes</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#L446">the tentative prolongator</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#L580">its smoothing</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#L614">the Galerkin product</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20strong_couplings(">Strong couplings</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20aggregate(couplings%3A">the three-phase aggregation</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20rigid_body_modes(">the rigid-body modes</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20tentative_prolongator(">the tentative prolongator</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20smooth_prolongator(">its smoothing</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__fn%20galerkin(matrix%3A">the Galerkin product</a>
         implement the steps above. A coarse unknown whose mode was dropped
         keeps a unit diagonal and a zero right-hand side.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#L1011">The V-cycle</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/amg.rs#__KOFEM_LINE_OF__impl%20Preconditioner%20for%20SmoothedAggregation%20%7B">The V-cycle</a>
         is applied by
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#L131">preconditioned CG</a>.
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#L1202">amg.ts</a> writes the
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/cg.rs#__KOFEM_LINE_OF__pub%20fn%20advance(">preconditioned CG</a>.
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/amg.ts#__KOFEM_LINE_OF__%60AMG%20preconditioner%20ready%3A%20multigrid%20levels">amg.ts</a> writes the
         unknowns of every level to the solve log, and a singular coarsest
         level raises
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/error.rs#L155">the setup error</a>.</li>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/error.rs#__KOFEM_LINE_OF__%22the%20coarsest%20multigrid">the setup error</a>.</li>
       <li>In topology optimization the stiffness changes with the densities
         each design. A threshold of 0 makes the aggregates follow the mesh
         rather than the densities, so
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#L393">the SIMP solve</a>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__amg.replace_fine_matrix(matrix)%3F%3B">the SIMP solve</a>
         keeps the coarse levels for
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#L74">three designs</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/simp.rs#__KOFEM_LINE_OF__pub%20const%20AMG_REBUILD_EVERY%3A">three designs</a>,
         swapping in only the new fine matrix, before rebuilding them.</li>
-      <li>In <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#L1150">a solve with couplings</a>,
+      <li>In <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#__KOFEM_LINE_OF__let%20amg%20%3D%20SmoothedAggregation%3A%3Awith_node_blocks(">a solve with couplings</a>,
         a coupling’s reference point carries rotations instead of
         translations, and its modes are set accordingly. Pure shell models do
         not use multigrid; they solve with incomplete Cholesky preconditioning.</li>

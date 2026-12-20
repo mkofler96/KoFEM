@@ -172,17 +172,14 @@ write the minimal code that makes it pass, then clean up with the suite green.
   return them with the issue. A comment starting **Decision recorded in the
   KoFEM Operations Desk** is the maintainer's decision, the newest one wins,
   and it overrides an `## Open decisions` section still in the description.
-- Record the evidence as one self-contained review HTML in the Linear
-  issue's Resources, where the maintainer reviews it in the Operations Desk.
-  Upload it before the PR is opened and reference it from the PR's
-  `## Interactive review` section; on later pushes upload a new revision,
-  remove the old one, and update the head marker. Say what the reader is
-  looking at and what it proves. The `pr` skill has the format, the upload
-  steps and what to leave out. No evidence comments on the issue.
+- Record the evidence as one self-contained, static review HTML, published
+  as the PR's `Review` artifact (its Artifacts tab) as soon as the PR is
+  open, and again for every later push. Say what the reader is looking at
+  and what it proves. The `pr` skill has the format, the publish steps and
+  what to leave out. No evidence comments on the issue.
 - Any change a user can see in the UI needs before/after screenshots
-  (Playwright, desktop and phone width) in that review HTML. GitHub does not
-  always accept images, so Linear is the record; the PR only references the
-  file.
+  (Playwright, desktop and phone width) in that review HTML, embedded as
+  `data:` images.
 - Feature PRs do not edit `CHANGELOG.md`. Releases require an explicit request;
   `prepare-release` creates the Linear plan and readiness tasks;
   `create-release` rechecks them and opens the version/changelog PR. The legacy

@@ -37,8 +37,9 @@ export default {
     <p><strong>Cancel</strong> terminates the solver worker. The partial run
       and its live density are discarded; there is no best-so-far design.
       Changing any optimization setting also clears an existing result. A
-      saved analysis file keeps the optimization settings but not the density
-      result, so re-run to restore it.</p>
+      saved analysis file keeps the optimization settings and a finished
+      run: its densities, history and convergence come back when the file is
+      opened.</p>
 
     <h2 id="threshold">Densities, gray elements and the threshold</h2>
     <p>A density between 0 and 1 is a numerical intermediate, not a
@@ -158,7 +159,7 @@ export default {
         ${sourceLink("web/src/hooks/useTopOpt.ts", "cancel: () => cancelRun(\"optimize\"),", "cancellation")}.</li>
       <li>${sourceLink("web/src/store/viewSlice.ts", "export const DEFAULT_DENSITY_THRESHOLD", "default threshold")},
         ${sourceLink("web/src/lib/densityField.ts", "export function buildDensityStl(", "thresholded STL export")} and
-        ${sourceLink("web/src/lib/analysisFile.ts", "// Topology-optimization setup (KOF-232).", "settings, not densities, in saved files")}.</li>
+        ${sourceLink("web/src/lib/analysisFile.ts", "// A finished optimization (KOF-632), its density", "settings and a finished run in saved files")}.</li>
       <li>${sourceLink("web/src/lib/regions.ts", "export function passiveElements(", "regions kept solid or empty")} and
         ${sourceLink("crates/kofem-fem/src/topology/optimize.rs", "/// Elements kept", "how the optimizer holds them")}.</li>
       <li>Bendsøe and Sigmund, <cite>Topology Optimization: Theory, Methods and Applications</cite>, Springer (2003), on interpreting and post-processing density results.</li>

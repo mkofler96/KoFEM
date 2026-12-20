@@ -5,24 +5,18 @@
 //
 // Each study re-solves cases on a sequence of meshes, so the model is exactly
 // the CI case with only the mesh changed. Errors are against the reference of
-// the series' case, and every study includes the mesh that case is gated on in
-// CI (run.mjs checks that one level reproduces it). Run by `run.mjs --report`;
-// a full run takes about half a minute, which is why the default CI run does
-// not repeat it.
+// the series' case. Run by `run.mjs --report`; a full run takes about
+// half a minute, which is why the default CI run does not repeat it.
 //
-// A study is data only (recipeStudy below): each level is a Netgen max
-// element size in mm, solved through lib/pipeline.mjs with the series' element
-// order and the case's recipe otherwise unchanged. A series may solve its
-// case at another order than the case's own (the cantilever's P1 series), as
-// long as one level of the study is the case's own mesh:
+// A study is data only (recipeStudy below): each level is one Netgen element
+// size in mm for the whole part, solved through lib/pipeline.mjs with the
+// series' element order. The case's own face and region sizes are dropped
+// (studyLevelRecipe), so a level refines everywhere at once, not only where
+// the case refines its mesh locally. A series may solve its case at another
+// order than the case's own (the cantilever's P1 series):
 //
 //   recipeStudy({ id, caseId, title, note, dimension, expect | (expect: null, noRate),
-//                 series: [{ label, caseId, order: 1 | 2, levels: [mm, …],
-//                            scaleLocalSizes? }] })
-//
-// With scaleLocalSizes, the case's face sizes (mesh.localSizes) follow each
-// level in their ratio to its max element size, so a refined hole edge stays
-// refined in proportion instead of fixed.
+//                 series: [{ label, caseId, order: 1 | 2, levels: [mm, …] }] })
 //
 // Rates (lib/rates.mjs, KOF-399): each series' observed rate is fitted over
 // its finest levels against the result extrapolated to zero element size,
@@ -269,7 +263,7 @@ export default [
     id: "plate-with-hole-shell",
     caseId: "plate-with-hole-shell",
     title: "Plate with a hole, shell triangles",
-    note: "Kt rises on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 1.1 % below Howland's 3.14 at 4 mm to 0.4 % above it at 0.5 mm.",
+    note: "Kt rises to Howland's 3.14 from below on every finer mesh, from 25 % below at 4 mm to 1.6 % below at 0.5 mm.",
     expect: null,
     noRate: NAFEMS_STRESS_SHELL,
     series: [
@@ -278,7 +272,6 @@ export default [
         caseId: "plate-with-hole-shell",
         order: 1,
         levels: [4, 2, 1, 0.5],
-        scaleLocalSizes: true,
       },
     ],
   }),
@@ -479,7 +472,7 @@ export default [
     id: "plate-with-hole-2d",
     caseId: "plate-with-hole-2d",
     title: "Plate with a hole in 2D, P1 vs. P2",
-    note: "Quadratic triangles stay within half a percent of 3.14 on every mesh and settle a few tenths of a percent above it, the hole edge refined with the rest. Linear triangles read 1–7 % low and come up only slowly.",
+    note: "Both rise to 3.14 from below. On the same mesh quadratic triangles, their mid-side nodes on the hole's arc, are much closer: 2.0 % low at 2 mm and 0.3 % at 1 mm, against 6.4 % and 1.1 %. For the same unknowns the two are close.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [
@@ -487,15 +480,13 @@ export default [
         label: "P1 (linear)",
         caseId: "plate-with-hole-2d",
         order: 1,
-        levels: [8, 4, 2],
-        scaleLocalSizes: true,
+        levels: [8, 4, 2, 1],
       },
       {
         label: "P2 (quadratic)",
         caseId: "plate-with-hole-2d",
         order: 2,
-        levels: [8, 4, 2],
-        scaleLocalSizes: true,
+        levels: [8, 4, 2, 1],
       },
     ],
   }),
@@ -503,7 +494,7 @@ export default [
     id: "lame-cylinder-2d",
     caseId: "lame-cylinder-2d",
     title: "Thick-walled cylinder in 2D, P1 vs. P2",
-    note: "Quadratic triangles approach Lamé's hoop stress from below, the error falling to a quarter each time the elements halve. Linear triangles read 3–11 % low.",
+    note: "Quadratic triangles approach Lamé's hoop stress from below, from 1.2 % low at 10 mm to 0.1 % at 2.5 mm. Linear triangles, recovered by patch recovery, are within 0.3 % on every mesh.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [
@@ -525,7 +516,7 @@ export default [
     id: "nafems-le1-2d",
     caseId: "nafems-le1-2d",
     title: "NAFEMS LE1 in 2D, P1 vs. P2",
-    note: "Refined along the inner ellipse, quadratic triangles are within 0.05 % of the target on every mesh. Linear triangles approach it from below, about 1 % low at 100 mm and 0.2 % at 50 mm.",
+    note: "Both approach the target from below. On the same mesh quadratic triangles, their mid-side nodes on the ellipses, are closer: 2.2 % low at 100 mm and 0.2 % at 25 mm, against 6.5 % and 0.5 %. For the same unknowns linear triangles are closer.",
     expect: null,
     noRate: PLANE_STRESS_POINT,
     series: [
@@ -533,15 +524,13 @@ export default [
         label: "P1 (linear)",
         caseId: "nafems-le1-2d",
         order: 1,
-        levels: [100, 50],
-        scaleLocalSizes: true,
+        levels: [100, 50, 25],
       },
       {
         label: "P2 (quadratic)",
         caseId: "nafems-le1-2d",
         order: 2,
         levels: [100, 50, 25],
-        scaleLocalSizes: true,
       },
     ],
   }),

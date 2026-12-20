@@ -417,6 +417,10 @@ jobs:
       - name: Fetch the example dataset
         run: just fetch-dataset
 
+      # The image is built from web/ alone, without the source its pages cite.
+      - name: Index the cited source lines
+        run: cd web && bun run source:lines
+
       - name: Set up Playwright Chromium
         uses: ./.github/actions/setup-playwright
         timeout-minutes: 5
@@ -549,6 +553,10 @@ jobs:
 
       - name: Fetch the example dataset
         run: just fetch-dataset
+
+      # The image is built from web/ alone, without the source its pages cite.
+      - name: Index the cited source lines
+        run: cd web && bun run source:lines
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

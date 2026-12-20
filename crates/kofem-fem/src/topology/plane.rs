@@ -111,7 +111,7 @@ impl PlaneSimpModel {
                         .sum::<f64>()
                         / 3.0
                 });
-                let measure = Geometry::of(&mesh, triangle).area * mesh.thickness();
+                let measure = Geometry::of(&mesh, triangle).area() * mesh.thickness();
                 (triangle_stiffness(&mesh, triangle), (measure, centre))
             })
             .unzip();

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use crate::count::index_as_u32;
 use crate::error::FemError;
 use crate::mesh::ElementOrder;
+use crate::plane::element::Geometry;
 use crate::plane::frame::PlaneFrame;
 
 /// The two 2D idealisations of a prismatic or thin part.
@@ -123,6 +124,15 @@ impl PlaneMaterial {
     }
 }
 
+/// Where a quadratic mesh puts the midside node of the edge between two
+/// vertices: a point of the CAD curve the edge lies on, x, y, z on the
+/// model's plane. An edge without one takes the middle of its chord.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EdgeMidpoint {
+    pub ends: [u32; 2],
+    pub point: [f64; 3],
+}
+
 /// One edge of the triangulation, keyed by its sorted vertex pair.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Edge {
@@ -180,15 +190,21 @@ pub(crate) const TRIANGLE_EDGES: [[usize; 2]; 3] = [[0, 1], [1, 2], [2, 0]];
 
 impl PlaneMesh {
     /// `vertices`: x, y, z per vertex, on the plane of `frame`. `triangles`:
-    /// three vertex indices each. `material_of_triangle`: an index into
+    /// three vertex indices each. `edge_midpoints`: the points of the curves
+    /// the edges on a curved CAD edge lie on, where a quadratic mesh puts
+    /// their midside nodes, so its triangles follow the curve; a linear mesh
+    /// checks them and adds no node. `material_of_triangle`: an index into
     /// `materials`, which holds (E, ν) pairs.
     ///
     /// # Errors
-    /// A [`FemError`] naming the first malformed array, index, vertex off the
-    /// plane, degenerate triangle, material or thickness.
+    /// A [`FemError`] naming the first malformed array, index, vertex or
+    /// midpoint off the plane, midpoint of no edge or of one edge twice,
+    /// degenerate triangle, triangle a midpoint turns inside out, material or
+    /// thickness.
     pub fn new(
         vertices: &[f64],
         triangles: &[u32],
+        edge_midpoints: &[EdgeMidpoint],
         material_of_triangle: &[u32],
         materials: &[[f64; 2]],
         frame: PlaneFrame,
@@ -216,22 +232,19 @@ impl PlaneMesh {
             .collect::<Result<Vec<_>, _>>()?;
         check_arrays(vertices, triangles, material_of_triangle, materials.len())?;
         let corners = triangles.as_chunks::<3>().0;
-        let mut nodes = project(vertices, &frame)?;
+        let extent = extent(vertices)?;
+        let mut nodes = project(vertices, &frame, extent)?;
         check_shapes(&nodes, corners)?;
         let vertex_count = nodes.len();
         check_fans(corners, vertex_count)?;
+        let on_curves = curve_points(edge_midpoints, &frame, extent)?;
         let Connection {
             elements,
             edges,
             midpoints,
         } = connect(corners, vertex_count, order)?;
-        for [first, second] in midpoints {
-            let (start, end) = (nodes[first as usize], nodes[second as usize]);
-            nodes.push([
-                f64::midpoint(start[0], end[0]),
-                f64::midpoint(start[1], end[1]),
-            ]);
-        }
+        place_midpoints(&mut nodes, &midpoints, &on_curves);
+        check_curved(&nodes, &elements, &edges, &on_curves, order)?;
         let mut used = vec![false; vertex_count];
         for &vertex in triangles {
             used[vertex as usize] = true;
@@ -527,9 +540,105 @@ pub(crate) fn connect(
     })
 }
 
-/// (u, v) of every vertex, refusing one that lies off the plane.
-fn project(vertices: &[f64], frame: &PlaneFrame) -> Result<Vec<[f64; 2]>, FemError> {
-    let points = vertices.as_chunks::<3>().0;
+/// Appends each midpoint node of `midpoints` to `nodes`: its point on the
+/// curve in `on_curves`, else the middle of its chord.
+fn place_midpoints(
+    nodes: &mut Vec<[f64; 2]>,
+    midpoints: &[[u32; 2]],
+    on_curves: &HashMap<(u32, u32), [f64; 2]>,
+) {
+    nodes.reserve(midpoints.len());
+    for &[first, second] in midpoints {
+        let (start, end) = (nodes[first as usize], nodes[second as usize]);
+        nodes.push(
+            on_curves
+                .get(&edge_key(first, second))
+                .copied()
+                .unwrap_or_else(|| {
+                    [
+                        f64::midpoint(start[0], end[0]),
+                        f64::midpoint(start[1], end[1]),
+                    ]
+                }),
+        );
+    }
+}
+
+/// Refuses a point of `on_curves` on no edge of the mesh, and (quadratic) a
+/// triangle its curved edge turns inside out.
+fn check_curved(
+    nodes: &[[f64; 2]],
+    elements: &[u32],
+    edges: &EdgeMap,
+    on_curves: &HashMap<(u32, u32), [f64; 2]>,
+    order: ElementOrder,
+) -> Result<(), FemError> {
+    let mut unmatched: Vec<_> = on_curves
+        .keys()
+        .filter(|ends| !edges.contains_key(ends))
+        .collect();
+    unmatched.sort_unstable();
+    if let Some((first, second)) = unmatched.first() {
+        return Err(FemError::Plane {
+            reason: format!(
+                "a curve point is given for vertices {first} and {second}, but no edge of the \
+                 mesh joins them"
+            ),
+        });
+    }
+    if order == ElementOrder::Quadratic {
+        for (triangle, element) in elements.as_chunks::<6>().0.iter().enumerate() {
+            let points = element.map(|node| nodes[node as usize]);
+            if !Geometry::quadratic(points).keeps_orientation() {
+                return Err(FemError::Plane {
+                    reason: format!(
+                        "triangle {triangle}: the midpoint of a curved edge turns it inside out; \
+                         the curve bends further than the element is deep, so the mesh is too \
+                         coarse for it"
+                    ),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The curve points of `edge_midpoints` in (u, v), by their edge's sorted
+/// key, refusing one that is not finite, off the plane, or given twice.
+fn curve_points(
+    edge_midpoints: &[EdgeMidpoint],
+    frame: &PlaneFrame,
+    extent: f64,
+) -> Result<HashMap<(u32, u32), [f64; 2]>, FemError> {
+    let mut on_curves = HashMap::with_capacity(edge_midpoints.len());
+    for EdgeMidpoint { ends, point } in edge_midpoints {
+        let [first, second] = *ends;
+        if let Some(value) = point.iter().find(|value| !value.is_finite()) {
+            return Err(FemError::NonFinite {
+                what: "an edge midpoint coordinate",
+                value: *value,
+            });
+        }
+        let at = on_plane(
+            frame,
+            *point,
+            extent,
+            &format!("the curve point of the edge between vertices {first} and {second}"),
+        )?;
+        if on_curves.insert(edge_key(first, second), at).is_some() {
+            return Err(FemError::Plane {
+                reason: format!(
+                    "the edge between vertices {first} and {second} is given a curve point twice"
+                ),
+            });
+        }
+    }
+    Ok(on_curves)
+}
+
+/// The diagonal of the vertices' bounding box: the scale [`OFF_PLANE`]
+/// measures against. Refuses a coordinate that is not finite.
+fn extent(vertices: &[f64]) -> Result<f64, FemError> {
     if let Some(value) = vertices.iter().find(|value| !value.is_finite()) {
         return Err(FemError::NonFinite {
             what: "a vertex coordinate",
@@ -538,31 +647,44 @@ fn project(vertices: &[f64], frame: &PlaneFrame) -> Result<Vec<[f64; 2]>, FemErr
     }
     let mut lower = [f64::INFINITY; 3];
     let mut upper = [f64::NEG_INFINITY; 3];
-    for point in points {
+    for point in vertices.as_chunks::<3>().0 {
         for axis in 0..3 {
             lower[axis] = lower[axis].min(point[axis]);
             upper[axis] = upper[axis].max(point[axis]);
         }
     }
-    let extent = (0..3)
+    Ok((0..3)
         .map(|axis| (upper[axis] - lower[axis]).powi(2))
         .sum::<f64>()
-        .sqrt();
-    points
+        .sqrt())
+}
+
+/// (u, v) of `point`, refusing it, as `what`, when it lies off the plane.
+fn on_plane(
+    frame: &PlaneFrame,
+    point: [f64; 3],
+    extent: f64,
+    what: &str,
+) -> Result<[f64; 2], FemError> {
+    let (coordinates, distance) = frame.project(point);
+    if distance.abs() > OFF_PLANE * extent {
+        Err(FemError::Plane {
+            reason: format!(
+                "{what} lies {distance} mm off the model's plane; a 2D mesh must lie in its plane"
+            ),
+        })
+    } else {
+        Ok(coordinates)
+    }
+}
+
+/// (u, v) of every vertex, refusing one that lies off the plane.
+fn project(vertices: &[f64], frame: &PlaneFrame, extent: f64) -> Result<Vec<[f64; 2]>, FemError> {
+    vertices
+        .as_chunks::<3>()
+        .0
         .iter()
         .enumerate()
-        .map(|(vertex, &point)| {
-            let (coordinates, distance) = frame.project(point);
-            if distance.abs() > OFF_PLANE * extent {
-                Err(FemError::Plane {
-                    reason: format!(
-                        "vertex {vertex} lies {distance} mm off the model's plane; a 2D mesh must \
-                         lie in its plane"
-                    ),
-                })
-            } else {
-                Ok(coordinates)
-            }
-        })
+        .map(|(vertex, &point)| on_plane(frame, point, extent, &format!("vertex {vertex}")))
         .collect()
 }

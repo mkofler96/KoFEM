@@ -8,7 +8,11 @@
 
 use kofem_fem::{
     element_nodal_field, element_node_percentiles, nodal_recovery_corners, tensor_von_mises,
-    AveragingOptions, ElementMesh, FemError, NodalAveraging,
+    AveragingOptions, ElementMesh, ElementOrder, FemError, NodalAveraging,
+};
+
+const BY_TYPE: NodalAveraging = NodalAveraging::ByElementType {
+    triangles: ElementOrder::Linear,
 };
 
 fn assert_close(actual: f64, expected: f64) {
@@ -237,13 +241,8 @@ fn by_element_type_averages_solid_elements_by_the_mean() {
         options(NodalAveraging::Mean, 1.0, true),
     )
     .unwrap();
-    let by_type = element_nodal_field(
-        &mesh(),
-        &[0, 0],
-        &VALUES,
-        options(NodalAveraging::ByElementType, 1.0, true),
-    )
-    .unwrap();
+    let by_type =
+        element_nodal_field(&mesh(), &[0, 0], &VALUES, options(BY_TYPE, 1.0, true)).unwrap();
     assert_all_close(&by_type, &mean);
 }
 
@@ -265,7 +264,28 @@ fn by_element_type_recovers_triangles_by_patch_recovery() {
             .any(|(recovered, averaged)| (recovered - averaged).abs() > 1e-6),
         "the grid's field must tell patch recovery from the mean"
     );
-    assert_all_close(&field(NodalAveraging::ByElementType), &patch);
+    assert_all_close(&field(BY_TYPE), &patch);
+}
+
+/// A quadratic triangle's stress is linear, as a quadratic tetrahedron's is,
+/// and patch recovery fits it linearly, so a fit only smooths away the
+/// variation it carries: the plotted field of a 2D model solved with quadratic
+/// triangles is their mean, as for solid elements (KOF-635).
+#[test]
+fn by_element_type_averages_quadratic_triangles_by_the_mean() {
+    let triangles = grid_triangles();
+    let thicknesses = [SHELL_THICKNESS; 8];
+    let shells = mixed_mesh(&[], &triangles, &thicknesses);
+    let values = grid_values(&triangles);
+    let field = |method| {
+        element_nodal_field(&shells, &[0; 8], &values, options(method, 1.0, true)).unwrap()
+    };
+    assert_all_close(
+        &field(NodalAveraging::ByElementType {
+            triangles: ElementOrder::Quadratic,
+        }),
+        &field(NodalAveraging::Mean),
+    );
 }
 
 #[test]
@@ -285,7 +305,7 @@ fn by_element_type_weighs_the_solid_mean_and_the_shell_patch_by_volume_where_the
         &mixed_mesh(&TETS, &triangles, &thicknesses),
         &[0; 10],
         &values,
-        options(NodalAveraging::ByElementType, 1.0, true),
+        options(BY_TYPE, 1.0, true),
     )
     .unwrap();
     // Away from node 0 each kind keeps its own method: the tetrahedra's mean

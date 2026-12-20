@@ -27,6 +27,7 @@ import {
   type AnalysisState,
 } from "./analysisFile";
 import type { GeometryFormat } from "../store/geometrySlice";
+import { NotKofemFileError } from "./notKofemFile";
 import type { TreeGroup } from "../store/viewSlice";
 import type { Diagnostics } from "./feedback";
 import { createZip, readZip, type ZipEntry } from "./zip";
@@ -212,13 +213,17 @@ function parseManifest(text: string): ReportManifest {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new Error(tr(fileRefusalMessages).manifestNotJson(REPORT_MANIFEST));
+    throw new NotKofemFileError(
+      tr(fileRefusalMessages).manifestNotJson(REPORT_MANIFEST),
+    );
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
-    throw new Error(tr(fileRefusalMessages).manifestNotObject(REPORT_MANIFEST));
+    throw new NotKofemFileError(
+      tr(fileRefusalMessages).manifestNotObject(REPORT_MANIFEST),
+    );
   const obj = raw as Record<string, unknown>;
   if (obj.format !== REPORT_FORMAT)
-    throw new Error(tr(fileRefusalMessages).reportWrongFormat);
+    throw new NotKofemFileError(tr(fileRefusalMessages).reportWrongFormat);
   if (obj.version !== REPORT_VERSION)
     throw new Error(
       tr(fileRefusalMessages).reportVersion(
@@ -287,15 +292,16 @@ export async function parseReport(bytes: Uint8Array): Promise<OpenedReport> {
   try {
     entries = await readZip(bytes);
   } catch (err) {
-    throw new Error(
+    throw new NotKofemFileError(
       tr(fileRefusalMessages).reportUnreadable((err as Error).message),
-      { cause: err },
     );
   }
   const byName = new Map(entries.map((e) => [e.name, e.data]));
   const manifestBytes = byName.get(REPORT_MANIFEST);
   if (!manifestBytes)
-    throw new Error(tr(fileRefusalMessages).reportNoManifest(REPORT_MANIFEST));
+    throw new NotKofemFileError(
+      tr(fileRefusalMessages).reportNoManifest(REPORT_MANIFEST),
+    );
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const manifest = parseManifest(decoder.decode(manifestBytes));
 

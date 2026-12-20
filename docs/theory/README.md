@@ -49,14 +49,15 @@ alt text and captions. Never copy measured results from the generated examples.
 
 Pages are read on the website and next to the app. Keep command lines,
 review dates, commit hashes and Linear issue references out of article text;
-they belong in this README, the PR and the review HTML on the Linear issue.
+they belong in this README, the PR and its review artifact.
 Link KoFEM's own code with `sourceLink(path, anchor, label)` from
 `web/source-links.mjs`. It links the commit the site is built from, never
 `main` or a pinned commit (KOF-634): a pinned commit's lines go stale, and a
 squash-merged pull request's commit disappears. Cite a line by text that
 appears on that one line only (a function's signature, say); the generator
-finds its number in the tree and fails when the text names no line or several.
-When cited code moves, regenerate the pages (`bun run theory:generate`).
+fails when the text names no line or several, and the site build numbers it
+(`web/source-links.mjs`). When the cited text is renamed, the source-links test
+fails: give the page a new anchor.
 
 ## Figures and result viewers
 
@@ -177,7 +178,7 @@ anchors consistent, introduce necessary concepts in the explanation, omit
 prerequisite labels and visible heading permalinks, and preserve published IDs.
 Check that each source link lands on the code its label names.
 
-In the PR and the issue’s review HTML, distinguish executed tests, source
+In the PR and its review artifact, distinguish executed tests, source
 review and reused evidence. Include the failing/passing reading-path check,
 site build, selected numerical output, screenshots at desktop/mobile widths,
 exact tested revision and any unresolved limitation. The public guide explains

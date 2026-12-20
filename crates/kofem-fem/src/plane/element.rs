@@ -1,14 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Shape-function gradients and stiffness of the straight-sided triangles,
-//! written in area coordinates (L1, L2, L3). On a straight-sided triangle
-//! ∂Li/∂x = bi/2A and ∂Li/∂y = ci/2A are constant, so the 3-node triangle's
-//! strain is constant and the 6-node triangle's is linear; the 3-point rule
-//! at area coordinates (2/3, 1/6, 1/6) and its permutations integrates `BᵀDB`
-//! of the 6-node triangle exactly.
+//! Shape-function gradients and stiffness of the 3- and 6-node triangles,
+//! written in area coordinates (L1, L2, L3). The 6-node triangle is
+//! isoparametric: its shape functions map its geometry as they interpolate
+//! the displacement, so an edge whose midside node lies off its chord (on a
+//! curved CAD edge, KOF-635) is the parabola through its three nodes. With
+//! ξ = L2, η = L3 and L1 = 1 − ξ − η, the Jacobian J = ∂(x, y)/∂(ξ, η) gives
+//! the gradients ∇N = J⁻¹·∂N/∂(ξ, η) and the area element det J dξ dη at
+//! each integration point (Zienkiewicz, Taylor & Zhu, The Finite Element
+//! Method: Its Basis and Fundamentals, 7th ed., 2013, §6.5, a closed book).
+//! On a straight-sided triangle J is constant, ∂Li/∂x = bi/2A and
+//! ∂Li/∂y = ci/2A, so the 3-node triangle's strain is constant and the
+//! 6-node triangle's is linear; the 3-point rule at area coordinates
+//! (2/3, 1/6, 1/6) and its permutations then integrates `BᵀDB` exactly, and
+//! on a curved one it is the full integration the element is used with
+//! (ibid. §6.8).
 
-use crate::plane::mesh::PlaneMesh;
+use crate::plane::mesh::{PlaneMesh, TRIANGLE_EDGES};
 
 /// Most nodes of one element: the 6-node triangle.
 pub const MAX_PLANE_NODES: usize = 6;
@@ -21,60 +30,131 @@ pub(crate) const RULE: [([f64; 3], f64); 3] = [
     ([1.0 / 6.0, 1.0 / 6.0, 2.0 / 3.0], 1.0 / 3.0),
 ];
 
-/// The geometry of one straight-sided triangle: its area and the constant
-/// gradients of its area coordinates.
+/// The area coordinates of the 6-node triangle's nodes: its corners, then
+/// the midpoints of edges 0–1, 1–2 and 2–0.
+const NODES: [[f64; 3]; 6] = [
+    [1.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0],
+    [0.0, 0.0, 1.0],
+    [0.5, 0.5, 0.0],
+    [0.0, 0.5, 0.5],
+    [0.5, 0.0, 0.5],
+];
+
+/// ∂Li/∂(ξ, η) for ξ = L2, η = L3.
+const AREA_DERIVATIVES: [[f64; 2]; 3] = [[-1.0, -1.0], [1.0, 0.0], [0.0, 1.0]];
+
+/// The geometry of one triangle: the (u, v) of its 3 or 6 nodes.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Geometry {
-    pub(crate) area: f64,
-    /// (∂Li/∂x, ∂Li/∂y) for i = 1..3.
-    pub(crate) gradients: [[f64; 2]; 3],
+    points: [[f64; 2]; MAX_PLANE_NODES],
+    count: usize,
+}
+
+/// The map at one point of a triangle.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MapAt {
+    /// det J: twice the area a straight-sided triangle has, signed by its
+    /// winding.
+    pub(crate) determinant: f64,
+    /// (∂N/∂x, ∂N/∂y) of each of the element's shape functions.
+    pub(crate) gradients: [[f64; 2]; MAX_PLANE_NODES],
 }
 
 impl Geometry {
     pub(crate) fn of(mesh: &PlaneMesh, triangle: usize) -> Self {
         let nodes = mesh.element_nodes(triangle);
-        let points = mesh.node_coordinates();
-        let [first, second, third] = [0, 1, 2].map(|corner| points[nodes[corner] as usize]);
-        let signed = (second[0] - first[0]) * (third[1] - first[1])
-            - (third[0] - first[0]) * (second[1] - first[1]);
-        let corners = [first, second, third];
-        // bi = y_j − y_k, ci = x_k − x_j over the cyclic (i, j, k); dividing
-        // by the signed doubled area makes them right for either winding.
-        let gradients = [0, 1, 2].map(|i| {
-            let (next, last) = (corners[(i + 1) % 3], corners[(i + 2) % 3]);
-            [(next[1] - last[1]) / signed, (last[0] - next[0]) / signed]
-        });
+        let coordinates = mesh.node_coordinates();
+        let mut points = [[0.0; 2]; MAX_PLANE_NODES];
+        for (point, &node) in points.iter_mut().zip(nodes) {
+            *point = coordinates[node as usize];
+        }
         Self {
-            area: signed.abs() / 2.0,
+            points,
+            count: nodes.len(),
+        }
+    }
+
+    /// The 6-node triangle on `points`: its corners, then the midpoints of
+    /// edges 0–1, 1–2 and 2–0.
+    pub(crate) fn quadratic(points: [[f64; 2]; MAX_PLANE_NODES]) -> Self {
+        Self { points, count: 6 }
+    }
+
+    /// ∂N/∂(L1, L2, L3) of each shape function at area coordinates `at`.
+    fn area_derivatives(&self, at: [f64; 3]) -> [[f64; 3]; MAX_PLANE_NODES] {
+        let mut out = [[0.0; 3]; MAX_PLANE_NODES];
+        if self.count == 3 {
+            // Ni = Li.
+            for (corner, row) in out.iter_mut().take(3).enumerate() {
+                row[corner] = 1.0;
+            }
+            return out;
+        }
+        for (corner, row) in out.iter_mut().take(3).enumerate() {
+            // Ni = Li(2Li − 1).
+            row[corner] = 4.0 * at[corner] - 1.0;
+        }
+        for (edge, [from, to]) in TRIANGLE_EDGES.iter().enumerate() {
+            // N = 4·Li·Lj on the edge from corner i to corner j.
+            out[3 + edge][*from] = 4.0 * at[*to];
+            out[3 + edge][*to] = 4.0 * at[*from];
+        }
+        out
+    }
+
+    /// det J and the shape-function gradients at area coordinates `at`.
+    pub(crate) fn at(&self, at: [f64; 3]) -> MapAt {
+        let by_area = self.area_derivatives(at);
+        let local: [[f64; 2]; MAX_PLANE_NODES] = by_area
+            .map(|row| [0, 1].map(|axis| (0..3).map(|k| row[k] * AREA_DERIVATIVES[k][axis]).sum()));
+        // J[a][b] = ∂x_b/∂ξ_a.
+        let mut jacobian = [[0.0; 2]; 2];
+        for (node, point) in self.points.iter().enumerate().take(self.count) {
+            for (row, derivative) in jacobian.iter_mut().zip(local[node]) {
+                row[0] += derivative * point[0];
+                row[1] += derivative * point[1];
+            }
+        }
+        let determinant = jacobian[0][0] * jacobian[1][1] - jacobian[0][1] * jacobian[1][0];
+        let mut gradients = [[0.0; 2]; MAX_PLANE_NODES];
+        for (gradient, [by_xi, by_eta]) in gradients.iter_mut().zip(local).take(self.count) {
+            *gradient = [
+                (jacobian[1][1] * by_xi - jacobian[0][1] * by_eta) / determinant,
+                (jacobian[0][0] * by_eta - jacobian[1][0] * by_xi) / determinant,
+            ];
+        }
+        MapAt {
+            determinant,
             gradients,
         }
     }
 
-    /// (∂N/∂x, ∂N/∂y) of each of the element's `count` (3 or 6) shape
-    /// functions at area coordinates `at`.
-    pub(crate) fn shape_gradients(
-        &self,
-        count: usize,
-        at: [f64; 3],
-    ) -> [[f64; 2]; MAX_PLANE_NODES] {
-        let grad = &self.gradients;
-        let mut out = [[0.0; 2]; MAX_PLANE_NODES];
-        if count == 3 {
-            out[..3].copy_from_slice(grad);
-            return out;
-        }
-        for axis in 0..2 {
-            for corner in 0..3 {
-                // Ni = Li(2Li − 1).
-                out[corner][axis] = (4.0 * at[corner] - 1.0) * grad[corner][axis];
-            }
-            for (edge, [from, to]) in crate::plane::mesh::TRIANGLE_EDGES.iter().enumerate() {
-                // N = 4·Li·Lj on the edge from corner i to corner j.
-                out[3 + edge][axis] =
-                    4.0 * (at[*from] * grad[*to][axis] + at[*to] * grad[*from][axis]);
-            }
-        }
-        out
+    /// The area ∫ dA: the 3-point rule is exact for the 6-node triangle's
+    /// quadratic det J.
+    pub(crate) fn area(&self) -> f64 {
+        RULE.iter()
+            .map(|&(at, weight)| weight * self.at(at).determinant)
+            .sum::<f64>()
+            .abs()
+            / 2.0
+    }
+
+    /// Whether det J keeps the sign of the corners' winding at the nodes and
+    /// at the integration points: a curved edge that bends past the far side
+    /// turns part of the element inside out. det J is quadratic, so this is
+    /// the check of its values where the element is built and integrated,
+    /// not a proof over the whole triangle.
+    pub(crate) fn keeps_orientation(&self) -> bool {
+        let corners = Self {
+            points: self.points,
+            count: 3,
+        };
+        let winding = corners.at(NODES[0]).determinant;
+        NODES
+            .iter()
+            .chain(RULE.iter().map(|(at, _)| at))
+            .all(|&at| self.at(at).determinant * winding > 0.0)
     }
 }
 
@@ -87,7 +167,7 @@ pub(crate) fn strain_at(
     displacements: &[f64],
 ) -> [f64; 3] {
     let nodes = mesh.element_nodes(triangle);
-    let gradients = Geometry::of(mesh, triangle).shape_gradients(nodes.len(), at);
+    let gradients = Geometry::of(mesh, triangle).at(at).gradients;
     let mut strain = [0.0; 3];
     for (local, &node) in nodes.iter().enumerate() {
         let [dx, dy] = gradients[local];
@@ -117,8 +197,11 @@ pub(crate) fn triangle_stiffness(mesh: &PlaneMesh, triangle: usize) -> Vec<f64> 
     };
     let mut stiffness = vec![0.0; width * width];
     for &(at, weight) in rule {
-        let gradients = geometry.shape_gradients(count, at);
-        let scale = weight * geometry.area * mesh.thickness();
+        let MapAt {
+            determinant,
+            gradients,
+        } = geometry.at(at);
+        let scale = weight * determinant.abs() / 2.0 * mesh.thickness();
         // B columns: node a's ux → (dx, 0, dy), uy → (0, dy, dx).
         let column = |dof: usize| -> [f64; 3] {
             let [dx, dy] = gradients[dof / 2];

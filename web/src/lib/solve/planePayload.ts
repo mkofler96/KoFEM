@@ -105,6 +105,7 @@ export function planeSolveInput(s: PlaneSource): PlaneSolveInput {
     mesh: {
       vertices: nodes.flatMap((n) => [n.x, n.y, n.z]),
       triangles: elements.flatMap((e) => e.nodeIds),
+      edgeMidpoints: planeMesh.edgeMidpoints,
       materialOfTriangle,
     },
     materials,
