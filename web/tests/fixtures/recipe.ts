@@ -1338,7 +1338,7 @@ async function solve(page: Page): Promise<void> {
 // settings must then read exactly as typed.
 async function optimize(page: Page, step: OptimizeStep): Promise<void> {
   await openTree(page, "topopt");
-  await page.getByRole("button", { name: "Density", exact: true }).click();
+  await page.getByRole("button", { name: "SIMP", exact: true }).click();
   await page
     .getByRole("button", { name: "Min compliance", exact: true })
     .click();

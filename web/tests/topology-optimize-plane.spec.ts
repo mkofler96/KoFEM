@@ -142,13 +142,13 @@ test("a 2D model refuses the level-set method in the checklist @pipeline", async
   );
   await expect(
     page.getByText(
-      "The level-set method optimizes solid models only. Use Density to optimize a 2D model.",
+      "The level-set method optimizes solid models only. Use SIMP to optimize a 2D model.",
     ),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: /Run optimization/ }),
   ).toBeDisabled();
-  await page.getByRole("button", { name: "Density", exact: true }).click();
+  await page.getByRole("button", { name: "SIMP", exact: true }).click();
   await expect(levelSet).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: /Run optimization/ }),

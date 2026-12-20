@@ -156,18 +156,16 @@ test("the density view explains its threshold on hover @pipeline", async ({
   await expect(page.getByText(/crosses the cutoff/)).toHaveCount(0);
 });
 
-test("the tie form names its method plainly and explains its choices on hover", async ({
-  page,
-}) => {
+test("the tie form explains its choices on hover", async ({ page }) => {
   await gotoExample(page, "tie-cantilever");
   await addBoundary(page, "tie");
   const method = page.getByRole("combobox", { name: "Method" });
-  await expect(method.locator("option:checked")).toHaveText("Constraint");
+  await expect(method.locator("option:checked")).toHaveText("Constraint (MPC)");
   await expect(page.getByText(/follow the opposite surface/)).toHaveCount(0);
   await expect(page.getByText(/whole of the two surfaces/i)).toHaveCount(0);
   await expect(page.getByText(/leave Surface B empty/i)).toHaveCount(0);
   await expect(
-    page.getByRole("img", { name: /follow the opposite surface.*\(MPC\)/ }),
+    page.getByRole("img", { name: /follow the opposite surface/ }),
   ).toBeVisible();
   await expect(
     page.getByRole("img", { name: /whole of the two surfaces/i }),
@@ -218,23 +216,23 @@ test("a load card without a value says so in view", async ({ page }) => {
   );
 });
 
-test("the solver and averaging choices have plain names, the exact terms on hover @pipeline", async ({
+test("the solver and averaging choices are explained on hover @pipeline", async ({
   page,
 }) => {
   await gotoExample(page, "axial-bar");
   await openTree(page, "static");
   const solver = page.getByRole("combobox", { name: "Solver" });
   await expect(solver.locator("option:checked")).toHaveText(
-    "Multigrid (recommended)",
+    "AMG multigrid (recommended)",
   );
-  await expect(page.getByRole("img", { name: /\(AMG\)/ })).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /conjugate gradients/ }),
+  ).toBeVisible();
   await solve(page);
   await page.getByTestId("plot-field").selectOption("Von Mises stress");
   const averaging = page.getByRole("combobox", { name: "Nodal averaging" });
   await expect(averaging.locator("option:checked")).toHaveText("Automatic");
-  await expect(averaging.locator("option")).not.toContainText([
-    "Patch recovery",
-  ]);
+  await expect(averaging.locator("option")).toContainText(["Patch recovery"]);
   await expect(page.getByRole("img", { name: /patch recovery/ })).toBeVisible();
 });
 
@@ -250,7 +248,7 @@ test("the status bar names element kinds plainly, the exact type on hover @pipel
   );
 });
 
-test("the optimization names its settings plainly and does not repeat the element count", async ({
+test("the optimization labels its settings in full and does not repeat the element count", async ({
   page,
 }) => {
   await gotoExample(page, "mbb-beam-topopt");
@@ -258,11 +256,10 @@ test("the optimization names its settings plainly and does not repeat the elemen
   const panel = page.getByTestId("optimize-panel");
   await expect(panel.getByText("Design domain")).toHaveCount(0);
   await expect(panel.getByText(/\d+ solid elements?/)).toHaveCount(0);
-  await expect(panel.getByRole("button", { name: "Density" })).toHaveAttribute(
-    "title",
-    /SIMP/,
-  );
-  await expect(panel.getByText(/SIMP|r_min|Volume frac\./)).toHaveCount(0);
+  await expect(
+    panel.getByRole("button", { name: "SIMP", exact: true }),
+  ).toBeVisible();
+  await expect(panel.getByText(/r_min|Volume frac\./)).toHaveCount(0);
   await expect(
     panel.getByRole("textbox", { name: "Filter radius" }),
   ).toBeVisible();

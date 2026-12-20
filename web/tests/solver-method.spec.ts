@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The Solve panel's solver choice: multigrid (AMG) is preselected and marked
+// The Solve panel's solver choice: AMG multigrid is preselected and marked
 // recommended, it solves linear- and quadratic-tet models through the Rust
 // module, and Gauss–Seidel solves the same models in Rust too (not in the
 // MFEM engine) to the same field. On a model with shells the method the solve
@@ -69,10 +69,10 @@ test("AMG is the recommended default and matches Gauss–Seidel", async ({
   const select = page.getByTestId("solver-method");
   await expect(select).toHaveValue("amg");
   await expect(select.locator("option:checked")).toHaveText(
-    "Multigrid (recommended)",
+    "AMG multigrid (recommended)",
   );
   await expect(select.locator("option")).toHaveText([
-    "Multigrid (recommended)",
+    "AMG multigrid (recommended)",
     "Gauss–Seidel",
   ]);
 
@@ -132,7 +132,7 @@ test("a shell model preselects incomplete Cholesky and refuses a method it canno
   await setBody(page, "solid");
   await expect(select).toHaveValue("amg");
   await expect(select.locator("option")).toHaveText([
-    "Multigrid (recommended)",
+    "AMG multigrid (recommended)",
     "Gauss–Seidel",
   ]);
   await expect(note).toHaveCount(0);
@@ -143,7 +143,7 @@ test("a shell model preselects incomplete Cholesky and refuses a method it canno
   await setBody(page, "shell");
   await expect(select).toHaveValue("incomplete-cholesky");
   await expect(select.locator("option")).toHaveText([
-    "Multigrid (not available)",
+    "AMG multigrid (not available)",
     "Gauss–Seidel (not available)",
     "Incomplete Cholesky",
   ]);
@@ -153,7 +153,7 @@ test("a shell model preselects incomplete Cholesky and refuses a method it canno
   // Choosing AMG says why it is not available and stops the solve.
   await select.selectOption("amg");
   await expect(note).toHaveText(
-    "Multigrid is not available for this model (it does not support bodies solved as shells). Choose another solver.",
+    "AMG multigrid is not available for this model (it does not support bodies solved as shells). Choose another solver.",
   );
   await expect(run).toBeDisabled();
   // Gauss–Seidel too: it does not run shells either (KOF-415).
@@ -185,7 +185,7 @@ test("a shell model preselects incomplete Cholesky and refuses a method it canno
   await setBody(page, "solid");
   await expect(select).toHaveValue("incomplete-cholesky");
   await expect(select.locator("option")).toHaveText([
-    "Multigrid (recommended)",
+    "AMG multigrid (recommended)",
     "Gauss–Seidel",
     "Incomplete Cholesky (not available)",
   ]);

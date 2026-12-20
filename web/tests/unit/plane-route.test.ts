@@ -128,7 +128,7 @@ test("the plane solve runs incomplete Cholesky and refuses AMG and Gauss–Seide
     "incomplete-cholesky",
   );
   expect(() => solvePreconditioner("amg", route, reason, [])).toThrow(
-    "Multigrid is not available for this model (it does not support 2D models).",
+    "AMG multigrid is not available for this model (it does not support 2D models).",
   );
   expect(() => solvePreconditioner("gauss-seidel", route, reason, [])).toThrow(
     "Gauss–Seidel is not available for this model (it does not support 2D models).",

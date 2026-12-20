@@ -41,7 +41,7 @@ test("the optimization's hints are on hover, not under the fields", async ({
     name: /fraction of material to keep/i,
   });
   await expect(hint).toHaveAttribute("title", /fraction of material to keep/i);
-  await expect(panel.getByRole("button", { name: "Density" })).toHaveAttribute(
+  await expect(panel.getByRole("button", { name: "SIMP" })).toHaveAttribute(
     "title",
     /Density per element/,
   );

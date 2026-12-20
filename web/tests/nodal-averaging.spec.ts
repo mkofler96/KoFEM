@@ -63,7 +63,7 @@ test("a stress plot is averaged by element type, the mean, patch recovery or not
   await expect(page.getByTestId("colorbar")).toBeVisible();
   expect(await legendMax(page)).toBeGreaterThan(0);
 
-  // The least-squares fit (patch recovery), with the threshold back.
+  // Patch recovery, with the threshold back.
   await method.selectOption("patch");
   await expect(page.getByTestId("averaging-threshold")).toHaveValue("100");
   expect((await readAveraging(page)).method).toBe("patch");

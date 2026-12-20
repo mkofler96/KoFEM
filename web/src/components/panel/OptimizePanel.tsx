@@ -176,7 +176,7 @@ export function OptimizePanel({
                 title={text.simpNote}
                 onClick={() => setTopOptMethod("simp")}
               >
-                {text.methodDensity}
+                SIMP
               </button>
               <button
                 className={`${styles.segBtn} ${levelSet ? styles.segBtnActive : ""}`}
