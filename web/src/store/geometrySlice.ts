@@ -4,6 +4,8 @@
 // Geometry slice: FEM nodes/elements, the imported CAD geometry (tessellation
 // + retained source bytes), and the meshing pipeline state.
 
+import { NOTHING_WAITS, restoreWaiting } from "../lib/waitingGroups";
+import { groupsAfterEdit } from "../lib/editGroups";
 import { current } from "immer";
 import type { ModelState, SliceCreator } from "./modelStore";
 import { invalidateDesign, invalidateResults } from "./invalidateResults";
@@ -27,6 +29,7 @@ import {
 import { tr } from "../i18n/useLocale";
 import { parseStored } from "../i18n/numbers";
 import { meshMessages } from "../i18n/messages/mesh";
+import { editEveryView } from "./plotView";
 import {
   bodyGroupOf,
   nextBodyNumber,
@@ -368,6 +371,15 @@ export interface PlaneMesh {
   bases: PlaneBasis[];
   frame: PlaneFrame;
   edges: PlaneEdge[];
+  // The point of its CAD edge each mesh edge on one takes its quadratic
+  // midpoint at, so the triangles follow a curved edge (KOF-635).
+  edgeMidpoints: PlaneEdgeMidpoint[];
+}
+
+export interface PlaneEdgeMidpoint {
+  a: number;
+  b: number;
+  point: [number, number, number];
 }
 
 export interface VolMesh {
@@ -535,6 +547,10 @@ export interface GeometrySlice {
     // they stay connected at the cut), or bodies of their own (a hinge repair
     // that separates them).
     piecesAs?: "regions" | "bodies",
+    // For an edit that knows which faces it left unchanged (a split): entry j
+    // is the old id of new face j+1, or 0. The supports, loads and
+    // connections on those faces are kept (lib/editGroups).
+    faceSources?: number[],
   ): void;
   undoGeometryEdit(): void;
   setSplitPicking(on: boolean): void;
@@ -553,7 +569,8 @@ export interface GeometrySlice {
     surfaceFaceIds?: number[] | null,
     // Property table returned by a mesh that idealised thin walls as shells
     // (#397): the solid bodies' own properties plus one PSHELL per distinct wall
-    // thickness. Absent for a plain all-solid mesh, which leaves properties as-is.
+    // thickness. Absent for a mesh that derived nothing from the bodies: the
+    // table is then the CAD bodies alone (withoutMeshDerivations).
     properties?: Property[] | null,
     // The bodies the mesh request left out as suppressed.
     meshSuppressedIds?: number[],
@@ -631,6 +648,7 @@ function dropAnalysis(s: ModelState): void {
   s.tieGroups = [];
   s.contactGroups = [];
   s.couplingGroups = [];
+  s.waitingGroups = NOTHING_WAITS;
   s.constraints = [];
   s.loads = [];
   s.surfaceLoads = [];
@@ -644,7 +662,9 @@ function dropAnalysis(s: ModelState): void {
   // The study's levels were meshes of the geometry that is gone.
   s.refinementStudy = null;
   // New or edited geometry renumbers the CAD faces the probes are on.
-  s.probes = [];
+  editEveryView(s, (view) => {
+    view.probes = [];
+  });
   s.probing = false;
   s.splitPicking = false;
   s.splitFaceIds = [];
@@ -982,6 +1002,7 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
     bodyCount,
     bodySources,
     piecesAs,
+    faceSources,
   ) =>
     set((s) => {
       if (!s.stepBytes || !s.cadFaces || !s.stepSurface)
@@ -1028,7 +1049,9 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
           cadBodies.length === Math.max(1, bodyCount)
             ? cadBodies
             : freshBodies(s, bodyCount);
+      const before = current(s);
       dropAnalysis(s);
+      if (faceSources) keepGroupsOnUnchangedFaces(s, before, faceSources);
       // An edit renumbers the CAD faces an example's hand check is written on.
       s.handCheck = null;
       suggestSizes(s, tessellation);
@@ -1141,6 +1164,69 @@ interface MeshToApply {
   planeMesh: PlaneMesh | null;
 }
 
+// After an edit that dropped the analysis: the groups on the faces it left
+// unchanged, back on their new face numbers and named in the notice with
+// what was cleared (lib/editGroups). The counters run on, so no id is reused.
+function keepGroupsOnUnchangedFaces(
+  s: ModelState,
+  before: ModelState,
+  faceSources: number[],
+): void {
+  const kept = groupsAfterEdit(
+    restoreWaiting(
+      {
+        bcGroups: before.bcGroups,
+        loadGroups: before.loadGroups,
+        tieGroups: before.tieGroups,
+        contactGroups: before.contactGroups,
+        couplingGroups: before.couplingGroups,
+      },
+      before.waitingGroups,
+    ),
+    faceSources,
+  );
+  s.bcGroups = kept.bcGroups;
+  s.loadGroups = kept.loadGroups;
+  s.tieGroups = kept.tieGroups;
+  s.contactGroups = kept.contactGroups;
+  s.couplingGroups = kept.couplingGroups;
+  s.nextBcGroupId = before.nextBcGroupId;
+  s.nextLoadGroupId = before.nextLoadGroupId;
+  s.nextTieGroupId = before.nextTieGroupId;
+  s.nextContactGroupId = before.nextContactGroupId;
+  s.nextCouplingGroupId = before.nextCouplingGroupId;
+  s.nextFaceEntryId = before.nextFaceEntryId;
+  s.remeshNotice = remeshNotice(kept);
+}
+
+// The bodies each CAD face of the tessellation belongs to: one, or two for a
+// face between bodies.
+function cadFaceBodies(
+  surface: StepTessellation | null,
+): Map<number, number[]> {
+  const out = new Map<number, number[]>();
+  const faceIds = surface?.faceIds;
+  if (!surface || !faceIds) return out;
+  faceIds.forEach((face, t) => {
+    const body = bodyOfTriangle(surface, t);
+    const bodies = out.get(face);
+    if (!bodies) out.set(face, [body]);
+    else if (!bodies.includes(body)) bodies.push(body);
+  });
+  return out;
+}
+
+// The CAD bodies without what a mesh derived from them: the shell sections
+// and the beam data (KOF-628). A mesh replaces both, so a mesh that derives
+// nothing leaves none of the previous mesh's behind.
+export function withoutMeshDerivations(properties: Property[]): Property[] {
+  return properties.filter(isCadBody).map((p) => {
+    if (p.beamBody === undefined) return p;
+    const { beamBody: _derived, ...body } = p;
+    return body;
+  });
+}
+
 // Make `mesh` the model's mesh: a volume, shell or mixed mesh
 // (applyMeshResult) or a 2D model's (applyPlaneMesh).
 function applyMesh(s: ModelState, mesh: MeshToApply): void {
@@ -1150,7 +1236,7 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
   s.meshSuppressedIds = mesh.meshSuppressedIds;
   s.meshRemovedInterfaceIds = mesh.meshRemovedInterfaceIds;
   s.elements = elements;
-  if (mesh.properties) s.properties = mesh.properties;
+  s.properties = mesh.properties ?? withoutMeshDerivations(s.properties);
   s.surfaceTriangles = surfaceTriangles;
   s.surfaceFaceIds = surfaceFaceIds;
   s.midSurfaceLinks = mesh.midSurfaceLinks;
@@ -1171,14 +1257,19 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
     },
     before.stepSurface,
   ).nodesByFace;
+  // What waited for a suppressed body goes back where it was, and waits
+  // again only if its body is still left out (lib/waitingGroups).
   const carried = carryGroupsToMesh(
-    {
-      bcGroups: before.bcGroups,
-      loadGroups: before.loadGroups,
-      tieGroups: before.tieGroups,
-      couplingGroups: before.couplingGroups,
-      contactGroups: before.contactGroups,
-    },
+    restoreWaiting(
+      {
+        bcGroups: before.bcGroups,
+        loadGroups: before.loadGroups,
+        tieGroups: before.tieGroups,
+        couplingGroups: before.couplingGroups,
+        contactGroups: before.contactGroups,
+      },
+      before.waitingGroups,
+    ),
     surfaceTriangles,
     surfaceFaceIds,
     new Set(nodes.map((n) => n.id)),
@@ -1197,7 +1288,12 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
       ),
     ]),
     elements,
+    {
+      bodies: new Set(mesh.meshSuppressedIds),
+      faceBodies: cadFaceBodies(before.stepSurface),
+    },
   );
+  s.waitingGroups = carried.waiting;
   // A carried coupling's reference point is a node of the new mesh too.
   const meshNodes = [...nodes, ...carried.referenceNodes];
   s.nodes = meshNodes;
@@ -1207,7 +1303,7 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
   s.contactGroups = carried.contactGroups;
   s.couplingGroups = carried.couplingGroups;
   s.constraints = rebuildConstraints(carried.bcGroups);
-  s.loads = rebuildLoads(carried.loadGroups, meshNodes, carried.couplingGroups);
+  s.loads = rebuildLoads(carried.loadGroups, carried.couplingGroups);
   s.surfaceLoads = rebuildSurfaceLoads(
     carried.loadGroups,
     elements,
@@ -1219,7 +1315,9 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
   invalidateResults(s);
   // Probes on CAD faces follow them onto the new mesh (lib/resultProbe);
   // one on a triangle without a CAD face is gone with its mesh.
-  s.probes = s.probes.filter((p) => p.cadFaceId !== undefined);
+  editEveryView(s, (view) => {
+    view.probes = view.probes.filter((p) => p.cadFaceId !== undefined);
+  });
   s.probing = false;
   s.selectedFace = null;
   s.pendingFaces = [];

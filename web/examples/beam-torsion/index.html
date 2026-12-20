@@ -47,7 +47,7 @@
               "https://kofem.org/examples/beam-torsion/beam-torsion-mesh-convergence.png",
               "https://kofem.org/examples/beam-torsion/beam-torsion-convergence-rate.png"
             ],
-            "dateModified": "2026-12-13",
+            "dateModified": "2026-12-18",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -1001,12 +1001,12 @@
         that KoFEM captures this 3-D behaviour.</p>
       </div>
       
-      <figure class="result result-viewer" data-viewer="/examples/beam-torsion.result.json" data-aspect="1200 / 461">
+      <figure class="result result-viewer" data-viewer="/examples/beam-torsion.result.json" data-aspect="1200 / 459">
         <div class="viewer-stage">
-          <img src="/examples/beam-torsion.png" width="1200" height="461" alt="Square beam under torsion: displacement magnitude |u| on the deformed shape, displacements drawn 2,000 times enlarged" />
+          <img src="/examples/beam-torsion.png" width="1200" height="459" alt="Square beam under torsion: displacement magnitude |u| on the deformed shape, displacements drawn 2,000 times enlarged" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">0.00&nbsp;mm</span><span class="bar" aria-hidden="true"></span><span data-legend="max">0.0647&nbsp;mm</span></div>
+        <div class="colorbar"><span data-legend="min">0.00&nbsp;mm</span><span class="bar" aria-hidden="true"></span><span data-legend="max">0.0627&nbsp;mm</span></div>
         <figcaption><span data-legend="name">Displacement magnitude |U|</span>, deformed shape, displacements drawn 2,000 times enlarged. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1023,8 +1023,8 @@
           <tbody>
             <tr>
               <td class="num">8.7912&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
-              <td class="num"><strong data-testid="fe-value">8.8561&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</strong></td>
-              <td class="num">+0.74&nbsp;%<br /><span class="band pass">within ±5&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">8.8175&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</strong></td>
+              <td class="num">+0.30&nbsp;%<br /><span class="band pass">within ±5&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1093,7 +1093,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 12.5 mm maximum element size: 28,470 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>44,377 nodes, 133,131 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid, KoFEM's Rust module, build fem-768d6482e650); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-2e3c4281d03e</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-86b88e36a24a">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The beam is the STEP file a user imports, meshed by Netgen with
@@ -1114,8 +1114,8 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>angle of twist θ</td></tr>
           <tr><th scope="row">Reference</th><td>θ = T·L / (G·K) = 8.7912&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad <span class="meta">(Timoshenko &amp; Goodier, Theory of Elasticity; Roark)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>8.8561&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td></tr>
-          <tr><th scope="row">Difference</th><td>+0.74&nbsp;% <span class="band pass">within ±5&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>8.8175&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td></tr>
+          <tr><th scope="row">Difference</th><td>+0.30&nbsp;% <span class="band pass">within ±5&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="beam-torsion">
@@ -1123,14 +1123,14 @@
         <figure class="chart">
           <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span><span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/beam-torsion/beam-torsion-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/beam-torsion/beam-torsion-mesh-convergence.png" width="440" height="250" alt="Square beam in torsion, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/beam-torsion/beam-torsion-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/beam-torsion/beam-torsion-mesh-convergence.png" width="440" height="250" alt="Square beam in torsion, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
-          <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
+          <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
-        <p>Linear tetrahedra lock and twist far too little. Quadratic ones are within 1.5 % on every mesh and, from 25 mm down, settle towards the reference from above as the loaded face's local deformation shrinks.</p>
+        <p>Linear tetrahedra lock and twist far too little. Quadratic ones are within 2.2 % on every mesh and within 0.3 % from 25 mm down, so close that the error changes sign and no rate can be read from them.</p>
         <h4>Convergence rate</h4>
         <figure class="chart">
           <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span><span class="key"><span class="dash"></span>expected slope</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/beam-torsion/beam-torsion-convergence-rate.svg" type="image/svg+xml" /><img src="/examples/beam-torsion/beam-torsion-convergence-rate.png" width="440" height="250" alt="Square beam in torsion, P1 vs. P2: discretisation error against element size, logarithmic axes, with the expected slopes dashed" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/beam-torsion/beam-torsion-convergence-rate-dark.svg" type="image/svg+xml" /><img src="/examples/beam-torsion/beam-torsion-convergence-rate.png" width="440" height="250" alt="Square beam in torsion, P1 vs. P2: discretisation error against element size, logarithmic axes, with the expected slopes dashed" loading="lazy" decoding="async" /></picture>
-          <figcaption>Error against the finest P2 mesh (10 mm, 8.8333&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad), fitted over the 3 finest meshes of each order coarser than that. Element size from the element count, h ∝ N<sup>−1/3</sup>.</figcaption>
+          <figcaption>Error against the finest P2 mesh (10 mm, 8.8023&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad), fitted over the 3 finest meshes of each order coarser than that. Element size from the element count, h ∝ N<sup>−1/3</sup>.</figcaption>
         </figure>
         <div class="table-wrap">
           <table>
@@ -1144,18 +1144,18 @@
             <tbody>
                 <tr>
                   <td>P1 (linear)</td>
-                  <td class="num">1.60</td>
-                  <td class="num">1.00</td>
+                  <td class="num">1.65</td>
+                  <td class="num">1.42</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td class="num">—</td>
-                  <td class="num">1.00</td>
+                  <td class="num">1.42</td>
                 </tr>
             </tbody>
           </table>
         </div>
-        <p>Expected: an energy-type result converges at 2p on a smooth solution (P1: 2, P2: 4), but the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r<sup>λ</sup> with λ = 0.71, which caps it at 2λ = 1.42; and the moment is applied as point forces at the vertices of the loaded face, where the twist is read, and their local give shrinks only as h, which caps it at 1. P2 (quadratic): its error does not fall monotonically on these meshes, so it has no rate yet. The error shrinks as h<sup>rate</sup>. <a href="https://github.com/mkofler96/KoFEM/blob/main/examples/validation/lib/rates.mjs">Method</a>.</p>
+        <p>Expected: an energy-type result converges at 2p on a smooth solution (P1: 2, P2: 4), but the clamped edges (clamped meeting free at 90°, ν = 0.3) are singular, u ~ r<sup>λ</sup> with λ = 0.71, which caps it at 2λ = 1.42. P2 (quadratic): its error does not fall monotonically on these meshes, so it has no rate yet. The error shrinks as h<sup>rate</sup>. <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/examples/validation/lib/rates.mjs">Method</a>.</p>
         <details>
           <summary>Data</summary>
           <div class="table-wrap">
@@ -1174,50 +1174,50 @@
                   <td>P1 (linear)</td>
                   <td>50 mm</td>
                   <td class="num">939</td>
-                  <td class="num">4.8436&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
-                  <td class="num">−44.90&nbsp;%</td>
+                  <td class="num">4.8178&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
+                  <td class="num">−45.20&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>25 mm</td>
                   <td class="num">2,733</td>
-                  <td class="num">6.4448&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
-                  <td class="num">−26.69&nbsp;%</td>
+                  <td class="num">6.4357&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
+                  <td class="num">−26.79&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>12.5 mm</td>
                   <td class="num">19,269</td>
-                  <td class="num">8.1083&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
-                  <td class="num">−7.77&nbsp;%</td>
+                  <td class="num">8.1109&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
+                  <td class="num">−7.74&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>50 mm</td>
                   <td class="num">5,904</td>
-                  <td class="num">8.7987&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
-                  <td class="num">+0.08&nbsp;%</td>
+                  <td class="num">8.6034&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
+                  <td class="num">−2.14&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>25 mm</td>
                   <td class="num">16,596</td>
-                  <td class="num">8.9174&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
-                  <td class="num">+1.44&nbsp;%</td>
+                  <td class="num">8.8031&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
+                  <td class="num">+0.14&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>12.5 mm (this example)</td>
                   <td class="num">133,131</td>
-                  <td class="num">8.8561&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
-                  <td class="num">+0.74&nbsp;%</td>
+                  <td class="num">8.8175&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
+                  <td class="num">+0.30&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>10 mm</td>
                   <td class="num">221,763</td>
-                  <td class="num">8.8333&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
-                  <td class="num">+0.48&nbsp;%</td>
+                  <td class="num">8.8023&thinsp;×&thinsp;10<sup>−4</sup>&nbsp;rad</td>
+                  <td class="num">+0.13&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1226,13 +1226,13 @@
       </section>
 
       <h2 id="discussion">Discussion</h2>
-        <p>KoFEM's twist differs from the reference by +0.74&nbsp;%.
+        <p>KoFEM's twist differs from the reference by +0.30&nbsp;%.
         Linear tetrahedra would be far too stiff: in the convergence study
-        above their error goes −44.90&nbsp;% → −26.69&nbsp;% → −7.77&nbsp;% as the element size halves.
+        above their error goes −45.20&nbsp;% → −26.79&nbsp;% → −7.74&nbsp;% as the element size halves.
         A linear tetrahedron has constant strain, so it follows the shear
         that varies across a twisted section poorly and locks. The case
         therefore uses quadratic tetrahedra, which are within a few percent
-        on every mesh (+0.08&nbsp;% → +1.44&nbsp;% → +0.74&nbsp;% → +0.48&nbsp;%).</p>
+        on every mesh (−2.14&nbsp;% → +0.14&nbsp;% → +0.30&nbsp;% → +0.13&nbsp;%).</p>
         <p>From 25&nbsp;mm down, the quadratic series comes down to the
         reference from above. Sections inside the bar rotate at the
         Saint-Venant rate to within a few tenths of a percent; the excess is

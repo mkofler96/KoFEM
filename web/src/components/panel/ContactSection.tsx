@@ -13,6 +13,7 @@ import { contactSummaryOf } from "../../lib/contact";
 import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
 import { FiniteSlidingRow } from "./FiniteSlidingRow";
 import { faceEntryName } from "../../lib/facePick";
+import { GroupNameField, removeFaceAsking } from "./GroupCard";
 import styles from "./Panel.module.css";
 import {
   showsItem,
@@ -39,6 +40,7 @@ export function ContactSection({
   const tieDraft = useModelStore((s) => s.tieDraft);
   const createContactGroup = useModelStore((s) => s.createContactGroup);
   const addFaceToContactGroup = useModelStore((s) => s.addFaceToContactGroup);
+  const renameContactGroup = useModelStore((s) => s.renameContactGroup);
   const removeFaceFromContactGroup = useModelStore(
     (s) => s.removeFaceFromContactGroup,
   );
@@ -219,6 +221,11 @@ export function ContactSection({
                 </button>
               </div>
             </div>
+            <GroupNameField
+              key={group.id}
+              name={group.name}
+              onRename={(name) => renameContactGroup(group.id, name)}
+            />
 
             {summary(group, index)}
 
@@ -253,8 +260,22 @@ export function ContactSection({
                     <button
                       className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
                       title={text.removeFace}
+                      data-testid={`contact-remove-face-${group.id}-${side}-${face.id}`}
                       onClick={() =>
-                        removeFaceFromContactGroup(group.id, side, face.id)
+                        removeFaceAsking(
+                          contactFaces(group, side),
+                          face.id,
+                          (faceId) =>
+                            removeFaceFromContactGroup(group.id, side, faceId),
+                          () =>
+                            requestDelete(group.name, () =>
+                              removeFaceFromContactGroup(
+                                group.id,
+                                side,
+                                face.id,
+                              ),
+                            ),
+                        )
                       }
                     >
                       ×

@@ -1,12 +1,30 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, tex } from "../operators/math.mjs";
-import { recoverySource } from "./sources.mjs";
+import { figure } from "../figures/index.mjs";
+import { kirschReference } from "../solid-mechanics/plane-formulas.mjs";
+import { loadPlaneRecord } from "../solid-mechanics/plane-record.mjs";
 
 const stress = "crates/kofem-fem/src/stress.rs";
 const recovery = "crates/kofem-fem/src/patch_recovery.rs";
 const plotted = "web/src/lib/resultField.ts";
+// The finest level of the recorded Kirsch read-out study: each element order
+// and averaging, as a relative error of σθθ at the top of the hole.
+const plane = loadPlaneRecord();
+const kirschExact = kirschReference({
+  ...plane.kirsch,
+  young: plane.material.young,
+  poisson: plane.material.poisson,
+}).hoopAtTop;
+const finest = Math.max(...plane.recovery.runs.map((run) => run.dofs));
+const finestError = (order, key) => {
+  const run = plane.recovery.runs.find(
+    (candidate) => candidate.order === order && candidate.dofs === finest,
+  );
+  return `${((100 * Math.abs(run[key] - kirschExact)) / kirschExact).toFixed(2)} %`;
+};
 const abaqus = (page, label, guide = "SIMACAECAERefMap") =>
   `<a href="https://docs.software.vt.edu/abaqusv2026/English/${guide}/${page}.htm">${label}</a>`;
 
@@ -128,10 +146,10 @@ export default {
       they differ. The Results panel’s <strong>Nodal averaging</strong>
       setting decides what the plot shows, for every stress field:</p>
     <ul>
-      <li><strong>By element type</strong> (the default): solid elements by
-        Average, shell facets and 2D triangles by Patch recovery. Where a
-        shell meets a solid, the two values are weighted by their elements’
-        volumes.</li>
+      <li><strong>By element type</strong> (the default): solid elements and
+        quadratic 2D triangles by Average, shell facets and linear 2D
+        triangles by Patch recovery. Where a shell meets a solid, the two
+        values are weighted by their elements’ volumes.</li>
       <li><strong>Average</strong>: each node takes the volume-weighted mean
         of the elements’ corner values.</li>
       <li><strong>Patch recovery</strong>: each node takes a least-squares
@@ -151,7 +169,14 @@ export default {
       the shell plate with a hole it zigzags by about 3.5 % from node to node
       along the hole and puts the peak one node off the symmetry line. Patch
       recovery reads the same edge smoothly, with the peak 0.2 % from
-      Howland’s value.</p>
+      Howland’s value. A quadratic 2D triangle’s stress is linear as well,
+      but its corner values carry that variation themselves, and a linear fit
+      through its samples smooths it away: on the 2D plate with a hole in
+      2 mm quadratic triangles, patch recovery reads the peak 6.5 % low and
+      the average 2.0 % low, and along the hole edge the average stays within
+      0.08 σ of a fine-mesh reference where patch recovery is off by up to
+      0.3 σ.</p>
+    ${figure("plane-recovery", `The peak hoop stress of the <a href="/theory/solid-mechanics/plane-stress-and-plane-strain/#kirsch">Kirsch plate</a>, read four ways. At each count the linear and the quadratic mesh have the same nodes. On the finest meshes (${finest.toLocaleString("en-US")} unknowns) the quadratic average is off by ${finestError(2, "hoopAtTopMean")}, quadratic patch recovery by ${finestError(2, "hoopAtTopPatch")}, linear patch recovery by ${finestError(1, "hoopAtTopPatch")} and the linear average by ${finestError(1, "hoopAtTopMean")}.`)}
     <p>The average weighs each element by the weight in the table above:</p>
     ${equation("σ_a = \\frac{\\sum_{e∋a} V_e\\,σ_{e,a}}{\\sum_{e∋a} V_e}", "The averaged value at node a is the sum over elements containing a of weight times that element's corner value, divided by the sum of their weights")}
     <p>Here ${tex("e ∋ a")} runs over the elements containing node
@@ -286,16 +311,16 @@ export default {
 
     <h2 id="sources">Implementation and references</h2>
     <ul class="refs">
-      <li>Corner stress: ${recoverySource(stress, 144, "corner stress tensors")},
-        ${recoverySource("crates/kofem-fem/src/piece.rs", 315, "the Gauss-point extrapolation of hexahedra and the corners of transition elements")},
-        ${recoverySource("crates/kofem-fem/src/shell/stress.rs", 86, "shell corner tensors per surface")},
-        ${recoverySource("crates/kofem-fem/src/plane/stress.rs", 116, "2D corner stresses")}
-        and ${recoverySource(stress, 108, "von Mises from each corner tensor")}.</li>
-      <li>Plotted field: ${recoverySource(recovery, 142, "the averaging methods, threshold and bodies")},
-        ${recoverySource(recovery, 98, "patch recovery from corner values")};
-        the app calls them in ${recoverySource(plotted, 122, "the von Mises field")}
-        and ${recoverySource(plotted, 256, "the plotted field")}.
-        Safety factor: ${recoverySource("crates/kofem-fem/src/safety_factor.rs", 180, "the averaging it reads")}.</li>
+      <li>Corner stress: ${sourceLink(stress, "pub fn corner_stress_tensors(", "corner stress tensors")},
+        ${sourceLink("crates/kofem-fem/src/piece.rs", "pub(crate) fn corner_samples(", "the Gauss-point extrapolation of hexahedra and the corners of transition elements")},
+        ${sourceLink("crates/kofem-fem/src/shell/stress.rs", "pub fn shell_corner_stress_tensors(", "shell corner tensors per surface")},
+        ${sourceLink("crates/kofem-fem/src/plane/stress.rs", "pub fn plane_corner_stresses(", "2D corner stresses")}
+        and ${sourceLink(stress, "pub fn tensor_von_mises(", "von Mises from each corner tensor")}.</li>
+      <li>Plotted field: ${sourceLink(recovery, "pub fn element_nodal_field(", "the averaging methods, threshold and bodies")},
+        ${sourceLink(recovery, "pub fn nodal_recovery_corners(", "patch recovery from corner values")};
+        the app calls them in ${sourceLink(plotted, "export function elementNodeVonMises(", "the von Mises field")}
+        and ${sourceLink(plotted, "export function plottedField(", "the plotted field")}.
+        Safety factor: ${sourceLink("crates/kofem-fem/src/safety_factor.rs", "let averaging =", "the averaging it reads")}.</li>
       <li>Dassault Systèmes, Abaqus/CAE User’s Guide (2026):
         ${abaqus("simacae-c-resconceptcompute", "Understanding how results are computed")},
         ${abaqus("simacae-c-resconceptaverage", "Understanding result value averaging")},
@@ -316,8 +341,8 @@ export default {
         (patch recovery, and the average for a patch of fewer than five
         hexahedra or quadratic tetrahedra).</li>
       <li>Bathe, <cite>Finite Element Procedures</cite>, second edition (2014),
-        displacement interpolation, stress calculation and its accuracy;
-        <a href="https://web.mit.edu/kjb/www/Books/FEP_2nd_Edition_4th_Printing.pdf">open copy from the author</a>.
+        displacement interpolation, stress calculation and its accuracy; no
+        open copy is currently available.
         Hughes, <cite>The Finite Element Method: Linear Static and Dynamic
         Finite Element Analysis</cite> (2000), Lagrange shape functions; not
         openly available.</li>

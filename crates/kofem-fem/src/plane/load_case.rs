@@ -63,22 +63,74 @@ fn refuse<T>(reason: String) -> Result<T, FemError> {
     Err(FemError::Plane { reason })
 }
 
-/// The nodes of a boundary edge and the share of a uniform edge load each
-/// takes: half each on a 2-node edge; 1/6, 1/6 and 2/3 to the midpoint on a
-/// 3-node edge.
-fn edge_nodes(order: ElementOrder, edge: &BoundaryEdge) -> Vec<(u32, f64)> {
+/// The nodes of a boundary edge: its ends, then its midpoint on a quadratic
+/// mesh.
+fn edge_nodes(order: ElementOrder, edge: &BoundaryEdge) -> Vec<u32> {
     let [first, second] = edge.ends;
     match (order, edge.midpoint) {
-        (ElementOrder::Linear, _) => vec![(first, 0.5), (second, 0.5)],
-        (ElementOrder::Quadratic, Some(midpoint)) => vec![
-            (first, 1.0 / 6.0),
-            (second, 1.0 / 6.0),
-            (midpoint, 2.0 / 3.0),
-        ],
+        (ElementOrder::Linear, _) => vec![first, second],
+        (ElementOrder::Quadratic, Some(midpoint)) => vec![first, second, midpoint],
         (ElementOrder::Quadratic, None) => {
             unreachable!("a quadratic mesh numbers a midpoint on every edge")
         }
     }
+}
+
+/// The 4-point Gauss–Legendre rule moved to [0, 1]: abscissae and weights
+/// summing to 1, exact for polynomials of degree 7 (NIST DLMF §3.5(v),
+/// <https://dlmf.nist.gov/3.5.v>). On [−1, 1] the nodes are the roots of
+/// P₄, ±√(3/7 ∓ (2/7)·√(6/5)), with weights (18 ± √30)/36.
+const EDGE_RULE: [(f64, f64); 4] = [
+    (0.069_431_844_202_973_71, 0.173_927_422_568_726_9),
+    (0.330_009_478_207_571_9, 0.326_072_577_431_273_1),
+    (0.669_990_521_792_428_1, 0.326_072_577_431_273_1),
+    (0.930_568_155_797_026_3, 0.173_927_422_568_726_9),
+];
+
+/// Each node of a boundary edge with ∫ N ds and ∫ N·x′ ds along the edge's
+/// curve x(s) = Σ N(s)·x, s ∈ [0, 1]: the share of a load spread by length,
+/// and the vector a unit pressure turns into once rotated a quarter. The
+/// 3-node edge is the parabola through its ends and its midpoint, straight
+/// when the midpoint is the middle of its chord, where the shares are 1/6,
+/// 1/6 and 2/3 of its length; the 2-node edge takes half each.
+fn edge_integrals(mesh: &PlaneMesh, edge: &BoundaryEdge) -> Vec<(u32, f64, [f64; 2])> {
+    let nodes = edge_nodes(mesh.order(), edge);
+    let points: Vec<[f64; 2]> = nodes
+        .iter()
+        .map(|&node| mesh.node_coordinates()[node as usize])
+        .collect();
+    let mut integrals: Vec<(u32, f64, [f64; 2])> =
+        nodes.iter().map(|&node| (node, 0.0, [0.0; 2])).collect();
+    for (along, weight) in EDGE_RULE {
+        // N and dN/ds of the ends, then (3-node) the midpoint.
+        let (values, slopes): (Vec<f64>, Vec<f64>) = if nodes.len() == 2 {
+            (vec![1.0 - along, along], vec![-1.0, 1.0])
+        } else {
+            (
+                vec![
+                    (1.0 - along) * (1.0 - 2.0 * along),
+                    along * (2.0 * along - 1.0),
+                    4.0 * along * (1.0 - along),
+                ],
+                vec![4.0 * along - 3.0, 4.0 * along - 1.0, 4.0 - 8.0 * along],
+            )
+        };
+        let tangent = [0, 1].map(|axis| {
+            slopes
+                .iter()
+                .zip(&points)
+                .map(|(slope, point)| slope * point[axis])
+                .sum::<f64>()
+        });
+        let speed = tangent[0].hypot(tangent[1]);
+        for ((_, length, vector), value) in integrals.iter_mut().zip(&values) {
+            *length += weight * value * speed;
+            for axis in 0..2 {
+                vector[axis] += weight * value * tangent[axis];
+            }
+        }
+    }
+    integrals
 }
 
 /// A boundary edge of a group: its two vertices, its midpoint on a
@@ -209,7 +261,7 @@ impl PlaneLoadCase {
                     });
                 }
                 for edge in edges {
-                    for (node, _) in edge_nodes(mesh.order(), edge) {
+                    for node in edge_nodes(mesh.order(), edge) {
                         let dof = 2 * node as usize + component;
                         held.owners[dof].get_or_insert(index);
                         held.fixed_dofs.push(index_as_u32(dof));
@@ -224,17 +276,6 @@ impl PlaneLoadCase {
     fn forces(&self, mesh: &PlaneMesh, groups: &[Vec<BoundaryEdge>]) -> Result<Vec<f64>, FemError> {
         let mut forces = vec![0.0; 2 * mesh.node_count()];
         let points = mesh.node_coordinates();
-        let length = |[first, second]: [u32; 2]| {
-            let (from, to) = (points[first as usize], points[second as usize]);
-            (to[0] - from[0]).hypot(to[1] - from[1])
-        };
-        let mut spread = |edge: &BoundaryEdge, total: [f64; 2]| {
-            for (node, weight) in edge_nodes(mesh.order(), edge) {
-                for (component, value) in total.iter().enumerate() {
-                    forces[2 * node as usize + component] += weight * value;
-                }
-            }
-        };
         for (index, load) in self.loads.iter().enumerate() {
             let edges = self.group(groups, "load", index, load.group)?;
             match load.kind {
@@ -245,10 +286,19 @@ impl PlaneLoadCase {
                             value,
                         });
                     }
-                    let group_length: f64 = edges.iter().map(|edge| length(edge.ends)).sum();
-                    for edge in edges {
-                        let share = length(edge.ends) / group_length;
-                        spread(edge, total.map(|value| share * value));
+                    let integrals: Vec<_> = edges
+                        .iter()
+                        .map(|edge| edge_integrals(mesh, edge))
+                        .collect();
+                    let group_length: f64 = integrals
+                        .iter()
+                        .flatten()
+                        .map(|&(_, length, _)| length)
+                        .sum();
+                    for (node, length, _) in integrals.into_iter().flatten() {
+                        for (component, value) in total.iter().enumerate() {
+                            forces[2 * node as usize + component] += length / group_length * value;
+                        }
                     }
                 }
                 EdgeLoadKind::Pressure(pressure) => {
@@ -261,16 +311,23 @@ impl PlaneLoadCase {
                     for edge in edges {
                         let [from, to] = edge.ends.map(|vertex| points[vertex as usize]);
                         let inside = points[edge.opposite as usize];
-                        // (dy, −dx) is normal to the edge and as long as it;
-                        // flip it to point away from the opposite vertex.
-                        let mut normal = [to[1] - from[1], from[0] - to[0]];
-                        if normal[0] * (inside[0] - from[0]) + normal[1] * (inside[1] - from[1])
+                        // (dy, −dx) turns the tangent a quarter to a normal as
+                        // long as it; flip it to point away from the opposite
+                        // vertex, which lies on one side of the chord.
+                        let chord_normal = [to[1] - from[1], from[0] - to[0]];
+                        let sense = if chord_normal[0] * (inside[0] - from[0])
+                            + chord_normal[1] * (inside[1] - from[1])
                             > 0.0
                         {
-                            normal = normal.map(|value| -value);
+                            -1.0
+                        } else {
+                            1.0
+                        };
+                        let scale = -pressure * mesh.thickness() * sense;
+                        for (node, _, [along_u, along_v]) in edge_integrals(mesh, edge) {
+                            forces[2 * node as usize] += scale * along_v;
+                            forces[2 * node as usize + 1] -= scale * along_u;
                         }
-                        let scale = -pressure * mesh.thickness();
-                        spread(edge, normal.map(|value| scale * value));
                     }
                 }
             }

@@ -10,8 +10,10 @@ import type { Page } from "@playwright/test";
 import { boxHexMesh } from "../../examples/validation/lib/mesh.mjs";
 import {
   dragViewport,
+  expectNear,
   hoverViewport,
   projectPoint,
+  viewCamera,
   touchViewport,
   viewportBox,
   wheelViewportAt,
@@ -100,11 +102,10 @@ test("a drag that starts off the model turns about the orbit target", async ({
 }) => {
   await openBox(page);
   const canvas = await viewportBox(page);
+  // Fit view looks at the box centre: the orbit target. It is drawn at the
+  // centre of the part of the view the overlays leave free (KOF-631).
+  expectNear((await viewCamera(page)).target, [5, 2, 2], 1e-9);
   const centre = await screenOf(page, [5, 2, 2]);
-  expectSamePixel(centre, {
-    x: canvas.x + canvas.width / 2,
-    y: canvas.y + canvas.height / 2,
-  });
 
   // Empty background near the left edge, halfway down.
   const start = { x: canvas.x + 30, y: canvas.y + canvas.height / 2 };

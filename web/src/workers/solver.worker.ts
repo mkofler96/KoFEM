@@ -49,6 +49,7 @@ import {
   type SolvePayload,
   type StageProgress,
   type TopOptPayload,
+  type VolumeSolveModel,
   type VolumeSolvePayload,
   unknownSolveModelKind,
 } from "./solverTypes.js";
@@ -119,7 +120,7 @@ import {
   type Preconditioner,
   type SolverMethod,
 } from "../lib/solve/amg.js";
-import { constraintTieCount } from "../lib/tie.js";
+import { constraintTieCount, tieRefusal } from "../lib/tie.js";
 import { solidModelRefusal } from "../lib/solve/refusals.js";
 import { tieWeighting } from "../lib/solve/tieMortar.js";
 import {
@@ -157,6 +158,7 @@ import { useLocaleStore } from "../i18n/useLocale";
 import { loadLocale } from "../i18n/loadLocale";
 import { inEnglish } from "../i18n/english";
 import type { Locale } from "../i18n/locale";
+import { serialTasks } from "./taskQueue";
 
 let Module: KofemModule | null = null;
 let activeTask: number | null = null;
@@ -1017,7 +1019,13 @@ function rigidBodyCheck(model: SolveModel): string | null {
     case "volume": {
       // The builders' progress lines are the solve's to report, not the check's.
       const quiet: SolveLog = () => undefined;
-      const beams = withBeamModel(model);
+      let beams: VolumeSolveModel;
+      try {
+        beams = volumeModel(model);
+      } catch (err) {
+        if (err instanceof TieRefusal) return err.message;
+        throw err;
+      }
       return unheldBodiesMessage(
         { freeRigidMotions },
         routedRigidBodyInput(beams, routeVolume(beams), quiet),
@@ -1043,10 +1051,21 @@ async function handleSolve(id: number, payload: SolvePayload) {
   }
 }
 
+// A tie that can tie nothing (tieRefusal), refused before any route builds
+// the model's ties, which would fail on it without saying why (KOF-627).
+class TieRefusal extends Error {}
+
+// A volume model as every route takes it, for the solve and its pre-check:
+// its ties checked, and its Beam bodies' sections and joints (KOF-552) from
+// the Rust module, here in the worker that loads it.
+function volumeModel<M extends VolumeSolveModel>(given: M): M {
+  const refusal = tieRefusal(given.tieGroups ?? [], given.elements);
+  if (refusal !== null) throw new TieRefusal(refusal);
+  return withBeamModel(given);
+}
+
 async function handleVolumeSolve(id: number, given: VolumeSolvePayload) {
-  // Beam bodies' sections and joints (KOF-552) come from the Rust module,
-  // here in the worker that loads it.
-  const payload = withBeamModel(given);
+  const payload = volumeModel(given);
   const route = routeVolume(payload);
   solvePreconditioner(
     requestedSolver(payload),
@@ -1116,6 +1135,9 @@ function postDensityResult(id: number, result: TopOptRunResult) {
       history: result.history,
       converged: result.converged,
       iterations: result.iterations,
+      lengthScale: result.lengthScale,
+      fullCompliance: result.fullCompliance,
+      loadPathBroken: result.loadPathBroken,
     },
     transfer,
   );
@@ -1409,15 +1431,20 @@ async function speak(locale: Locale | undefined): Promise<void> {
   useLocaleStore.setState({ locale });
 }
 
-self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
-  const { id, type, payload, locale } = event.data;
+const inTurn = serialTasks();
+
+self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   // Asyncify has suspended WASM. Only its matching decision may resume it;
   // no other request may enter the engine while its C++ stack is retained.
-  if (type === "cg_continue") {
-    handleCgReply(id, payload as CgContinuationReply);
+  if (event.data.type === "cg_continue") {
+    handleCgReply(event.data.id, event.data.payload as CgContinuationReply);
     return;
   }
-  let ownsTask = false;
+  inTurn(() => handleRequest(event.data));
+};
+
+async function handleRequest(request: WorkerRequest): Promise<void> {
+  const { id, type, locale } = request;
   try {
     // The engine loads while the request's language arrives; nothing is
     // translated before both have settled.
@@ -1427,19 +1454,14 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     ]);
     if (language.status === "rejected") throw language.reason;
     if (engine.status === "rejected") throw engine.reason;
-    if (activeTask !== null)
-      throw new Error("The solver worker is busy with another operation");
     activeTask = id;
-    ownsTask = true;
-    const operation = dispatchRequest(event.data);
+    const operation = dispatchRequest(request);
     if (operation !== null) await operation;
   } catch (err) {
     reportTaskError(id, type, err);
   } finally {
-    if (ownsTask) {
-      activeTask = null;
-      cgReply = null;
-    }
+    activeTask = null;
+    cgReply = null;
     flushCoverage();
   }
-};
+}

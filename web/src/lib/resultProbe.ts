@@ -29,6 +29,7 @@ import {
   type ResultAveraging,
 } from "./resultField";
 import type { ShellSurface } from "./stressFields";
+import { axisAcross, type PlaneFrame } from "./planeBasis";
 import { tr } from "../i18n/useLocale";
 import { resultFieldMessages, resultsMessages } from "../i18n/messages/results";
 
@@ -402,4 +403,39 @@ export function readProbes(
       };
     }
   });
+}
+
+export type ProbeAxis = "x" | "y" | "z";
+const PROBE_AXES: readonly ProbeAxis[] = ["x", "y", "z"];
+
+/** The coordinates a probe at a typed point asks for: x, y and z
+ *  on a 3D model; on a 2D model whose plane lies across an axis, the two in
+ *  the plane, as the third is the plane's. A tilted plane asks for all three
+ *  and the probe reads the nearest point of the section. */
+export function probePointAxes(
+  plane: Pick<PlaneFrame, "normal"> | null,
+): ProbeAxis[] {
+  if (plane === null) return [...PROBE_AXES];
+  const across = axisAcross(plane.normal);
+  return PROBE_AXES.filter((_, k) => k !== across);
+}
+
+/** The point a probe is asked at: `typed` holds the coordinates
+ *  probePointAxes asks for, in its order; a 2D plane gives the rest. */
+export function probePoint(
+  plane: Pick<PlaneFrame, "normal" | "origin"> | null,
+  typed: readonly number[],
+): Vec3 {
+  const axes = probePointAxes(plane);
+  if (typed.length !== axes.length)
+    throw new Error(
+      `a probe point needs ${axes.join(", ")}, got ${typed.length} values`,
+    );
+  const point: Vec3 = [0, 0, 0];
+  PROBE_AXES.forEach((axis, k) => {
+    const at = axes.indexOf(axis);
+    if (at >= 0) point[k] = typed[at];
+    else if (plane !== null) point[k] = plane.origin[k];
+  });
+  return point;
 }

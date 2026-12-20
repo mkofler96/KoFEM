@@ -537,6 +537,34 @@ export const studiesMessages = defineMessages({
     pt: (size: string, nodes: string, budget: string) =>
       `A malha em ${size} mm teria cerca de ${nodes} nós, mais do que um navegador resolve com folga (${budget}).`,
   },
+  meshTooLarge: {
+    en: (size: string, nodes: string, budget: string) =>
+      `The mesh at ${size} mm has ${nodes} nodes, more than a browser solves comfortably (${budget}).`,
+    de: (size: string, nodes: string, budget: string) =>
+      `Das Netz bei ${size} mm hat ${nodes} Knoten, mehr als ein Browser bequem löst (${budget}).`,
+    fr: (size: string, nodes: string, budget: string) =>
+      `Le maillage à ${size} mm a ${nodes} nœuds, plus qu'un navigateur ne résout confortablement (${budget}).`,
+    it: (size: string, nodes: string, budget: string) =>
+      `La mesh a ${size} mm ha ${nodes} nodi, più di quanti un browser risolva comodamente (${budget}).`,
+    es: (size: string, nodes: string, budget: string) =>
+      `La malla a ${size} mm tiene ${nodes} nodos, más de los que un navegador resuelve con holgura (${budget}).`,
+    pt: (size: string, nodes: string, budget: string) =>
+      `A malha em ${size} mm tem ${nodes} nós, mais do que um navegador resolve com folga (${budget}).`,
+  },
+  cancelledAfter: {
+    en: (solved: number, planned: number) =>
+      `Cancelled after ${solved} of ${planned} levels.`,
+    de: (solved: number, planned: number) =>
+      `Nach ${solved} von ${planned} Stufen abgebrochen.`,
+    fr: (solved: number, planned: number) =>
+      `Annulée après ${solved} niveaux sur ${planned}.`,
+    it: (solved: number, planned: number) =>
+      `Annullato dopo ${solved} livelli su ${planned}.`,
+    es: (solved: number, planned: number) =>
+      `Cancelado tras ${solved} de ${planned} niveles.`,
+    pt: (solved: number, planned: number) =>
+      `Cancelado após ${solved} de ${planned} níveis.`,
+  },
   coarsen: {
     en: (note: string) =>
       `${note} Coarsen the mesh to run the study from a coarser start.`,

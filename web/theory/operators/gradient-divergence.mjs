@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, matrixEquation, tex } from "./math.mjs";
 import { figure } from "../figures/index.mjs";
-import { codeSource } from "../numerical-methods/sources.mjs";
 
 export default {
   slug: "operators/gradient-divergence",
@@ -130,7 +130,7 @@ export default {
       <li><a href="https://ocw.mit.edu/courses/2-080j-structural-mechanics-fall-2013/">MIT OpenCourseWare: Structural Mechanics</a>,
         infinitesimal strain and stress equilibrium.</li>
       <li>KoFEM’s
-        ${codeSource("crates/kofem-fem/src/stress.rs", 59, "solid stress recovery")}
+        ${sourceLink("crates/kofem-fem/src/stress.rs", "pub fn von_mises(mesh:", "solid stress recovery")}
         obtains the displacement gradient ${tex("∂u_i/∂x_j")}, symmetrises it and
         applies the deviatoric part of the Lamé law, which is all von Mises
         needs. The mixed solid–shell solve uses the same recovery. The

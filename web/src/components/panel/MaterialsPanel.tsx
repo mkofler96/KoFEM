@@ -12,7 +12,8 @@ import {
   pickMaterialColor,
   STRUCTURAL_STEEL,
 } from "../../store/materialSlice";
-import type { TreeTarget } from "../../store/viewSlice";
+import { materialLeftSelection, type TreeTarget } from "../../store/viewSlice";
+import { requestDelete } from "../../store/confirmDelete";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { materialsMessages } from "../../i18n/messages/materials";
 import { namesMessages } from "../../i18n/messages/names";
@@ -136,6 +137,7 @@ function MaterialForm({
         <input
           className={styles.formInput}
           value={name}
+          aria-label={text.name}
           onChange={(e) => setName(e.target.value)}
         />
       </div>
@@ -170,6 +172,8 @@ function MaterialForm({
           type="text"
           inputMode="decimal"
           value={young}
+          aria-label={text.youngLabel}
+          title={text.youngLabel}
           onChange={(e) => setYoung(e.target.value)}
         />
       </div>
@@ -180,6 +184,8 @@ function MaterialForm({
           type="text"
           inputMode="decimal"
           value={poisson}
+          aria-label={text.poissonLabel}
+          title={text.poissonLabel}
           onChange={(e) => setPoisson(e.target.value)}
         />
       </div>
@@ -206,11 +212,11 @@ function MaterialForm({
           type="text"
           inputMode="decimal"
           value={density}
+          aria-label={text.densityLabel}
           onChange={(e) => setDensity(e.target.value)}
           title={text.densityTitle}
         />
       </div>
-      <p className={styles.formNote}>{text.densityNote}</p>
       <div className={styles.formRow}>
         <span className={styles.formLabel}>α (1/°C)</span>
         <input
@@ -258,6 +264,8 @@ function MaterialDetail({ id }: { id: number }) {
   const properties = useModelStore((s) => s.properties);
   const updateMaterial = useModelStore((s) => s.updateMaterial);
   const deleteMaterial = useModelStore((s) => s.deleteMaterial);
+  const materials = useModelStore((s) => s.materials);
+  const selectTreeNode = useModelStore((s) => s.selectTreeNode);
   // Remount the form on save so its fields show the stored values again.
   const [revision, setRevision] = useState(0);
   const text = useT(materialsMessages);
@@ -292,7 +300,12 @@ function MaterialDetail({ id }: { id: number }) {
       {deletable && (
         <button
           className={styles.outlineBtn}
-          onClick={() => deleteMaterial(mat.id)}
+          onClick={() =>
+            requestDelete(mat.name, () => {
+              selectTreeNode(materialLeftSelection(materials, mat.id));
+              deleteMaterial(mat.id);
+            })
+          }
         >
           {text.removeMaterial}
         </button>

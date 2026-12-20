@@ -19,7 +19,8 @@ use kofem_shellize::{
     build_coupled_model, build_explicit_coupled_model, build_shell_transition_model,
     detect_curved_walls, detect_wall_pairs, extract_thin_wall_shells, face_props, shell_body_tets,
     shell_wall_tets, CouplingKind, CouplingOptions, CouplingSet, ExtractOptions, ShellExtraction,
-    ShellizeError, ShellizeMesh, TieCouplingDrop, TieCouplingReport, TieSide, TieSurfaces, Wall,
+    ShellNodeLocator, ShellizeError, ShellizeMesh, TieCouplingDrop, TieCouplingReport, TieSide,
+    TieSurfaces, Wall,
 };
 use wasm_bindgen::prelude::*;
 
@@ -349,17 +350,22 @@ getters!(CurvedWallSet {
 });
 
 /// Planar thin walls (opposite planar face pairs), one entry per wall: the
-/// kept face, the thickness and the body, as the linear thin-wall check
-/// measures them. Detection only, so it never refuses a body.
+/// kept face, the face opposite it, the kept face's unit normal (x, y, z per
+/// wall), the thickness and the body, as the linear thin-wall check measures
+/// them. Detection only, so it never refuses a body.
 #[wasm_bindgen]
 pub struct PlanarWallSet {
     keep: Vec<i32>,
+    partner: Vec<i32>,
+    normal: Vec<f64>,
     thickness: Vec<f64>,
     body: Vec<i32>,
 }
 
 getters!(PlanarWallSet {
     "keep" => keep: Vec<i32>,
+    "partner" => partner: Vec<i32>,
+    "normal" => normal: Vec<f64>,
     "thickness" => thickness: Vec<f64>,
     "body" => body: Vec<i32>,
 });
@@ -371,6 +377,8 @@ pub fn planar_walls(mesh: &ShellizeInput, max_wall: f64) -> PlanarWallSet {
     let walls = detect_wall_pairs(&mesh.mesh, &face_props(&mesh.mesh), max_wall);
     PlanarWallSet {
         keep: walls.iter().map(|wall| wall.keep).collect(),
+        partner: walls.iter().map(|wall| wall.partner).collect(),
+        normal: walls.iter().flat_map(|wall| wall.normal).collect(),
         thickness: walls.iter().map(|wall| wall.thickness).collect(),
         body: walls.iter().map(|wall| wall.body).collect(),
     }
@@ -937,4 +945,28 @@ pub fn explicit_coupled_model(
     )
     .map_err(|error| to_js(&error))?;
     Ok(ExplicitCoupledResult::from(&model))
+}
+
+// ── Nearest mid-surface node ──────────────────────────────────────────────────
+
+/// The mid-surface node nearest each query point, by index into `vertices`:
+/// where a Shell body's supports, loads and results move between its solid
+/// nodes and its shell. `vertices` holds x, y, z per mid-surface node,
+/// `triangles` three node indices per facet, `queries` x, y, z per point.
+///
+/// # Errors
+/// A malformed or non-finite array, a facet naming a missing node, or a
+/// mid-surface with no node or no facet.
+#[wasm_bindgen(js_name = nearestShellNodes)]
+pub fn nearest_shell_nodes(
+    vertices: &[f64],
+    triangles: &[u32],
+    queries: &[f64],
+) -> Result<Vec<u32>, JsError> {
+    let locator =
+        ShellNodeLocator::from_flat(vertices, triangles).map_err(|error| to_js(&error))?;
+    let nearest = locator
+        .nearest_to_each(queries)
+        .map_err(|error| to_js(&error))?;
+    Ok(indices(nearest))
 }

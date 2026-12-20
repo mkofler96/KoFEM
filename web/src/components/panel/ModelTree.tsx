@@ -8,6 +8,7 @@ import {
   addSelection,
   isDrawnBoundaryKind,
   itemSelection,
+  materialLeftSelection,
   meshSelection,
   type AddKind,
   type TreeGroup,
@@ -20,6 +21,7 @@ import { useTreeItems } from "./modelTreeItems";
 import { EYE_ICON, EYE_OFF_ICON } from "./bodyIcons";
 import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
 import { requestDelete } from "../../store/confirmDelete";
+import { couplingDependents } from "../../store/couplingSlice";
 import { useT } from "../../i18n/useLocale";
 import { shellMessages } from "../../i18n/messages/shell";
 import styles from "./ModelTree.module.css";
@@ -225,9 +227,11 @@ export function ModelTree() {
       const back: TreeSelection =
         kind === "section"
           ? itemSelection("results", "plot", itemId)
-          : group === "mesh"
-            ? meshSelection(items.mesh.some((i) => i.kind === "mesh"))
-            : addSelection(group);
+          : kind === "material"
+            ? materialLeftSelection(materials, itemId)
+            : group === "mesh"
+              ? meshSelection(items.mesh.some((i) => i.kind === "mesh"))
+              : addSelection(group);
       selectTreeNode(back);
     }
     run(itemId);
@@ -409,8 +413,15 @@ export function ModelTree() {
                             testId={`tree-delete-${kind}-${item.id}`}
                             label={item.label}
                             onClick={() =>
-                              requestDelete(item.label, () =>
-                                deleteItem(id, kind, item.id),
+                              requestDelete(
+                                item.label,
+                                () => deleteItem(id, kind, item.id),
+                                kind === "coupling"
+                                  ? couplingDependents(
+                                      useModelStore.getState(),
+                                      item.id,
+                                    )
+                                  : [],
                               )
                             }
                           />

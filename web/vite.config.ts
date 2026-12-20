@@ -16,6 +16,11 @@ import { dirname, extname, join } from "node:path";
 import react from "@vitejs/plugin-react";
 import istanbul from "vite-plugin-istanbul";
 import { injectSiteLayout } from "./site-layout.mjs";
+import {
+  buildCommit,
+  readSourceLineIndex,
+  withBuildSource,
+} from "./source-links.mjs";
 import { llmsTxt } from "./src/lib/siteCapabilities";
 import {
   analyticsPlugin,
@@ -71,7 +76,10 @@ const THREE_VENDOR: Record<string, string> = {
   ),
 };
 
-const copyStaticPages = (snippet: string): PluginOption => ({
+const copyStaticPages = (
+  snippet: string,
+  withSource: (html: string) => string,
+): PluginOption => ({
   name: "copy-static-pages",
   apply: "build",
   closeBundle() {
@@ -86,9 +94,11 @@ const copyStaticPages = (snippet: string): PluginOption => ({
     writeFileSync(htmlEntry("./dist/llms.txt"), llmsTxt());
     for (const page of STATIC_PAGES) {
       const html = injectAnalytics(
-        injectSiteLayout(
-          readFileSync(htmlEntry(`./${page}`), "utf8"),
-          `/${page}`,
+        withSource(
+          injectSiteLayout(
+            readFileSync(htmlEntry(`./${page}`), "utf8"),
+            `/${page}`,
+          ),
         ),
         snippet,
       );
@@ -233,6 +243,12 @@ const coveragePlugins: PluginOption[] = process.env.COVERAGE
 
 export default defineConfig(({ mode }) => {
   const tiles = startTiles();
+  // The example and theory pages link KoFEM's source at this commit, each
+  // cited line numbered from the tree's line index (source-links.mjs).
+  const commit = buildCommit(loadEnv(mode, process.cwd(), ""));
+  const sourceLines = readSourceLineIndex();
+  const withSource = (html: string) =>
+    withBuildSource(html, commit, sourceLines);
   // VITE_GA_ID (empty prefix loads it from .env files and the process env). When
   // set at build time it is baked in; when unset the snippet ships a placeholder
   // for runtime substitution by the Docker entrypoint (or stays inert on other
@@ -252,12 +268,13 @@ export default defineConfig(({ mode }) => {
         name: "site-layout",
         transformIndexHtml: {
           order: "pre",
-          handler: (html, context) => injectSiteLayout(html, context.path),
+          handler: (html, context) =>
+            withSource(injectSiteLayout(html, context.path)),
         },
       },
       localeChunks(),
       react(),
-      copyStaticPages(gaSnippet),
+      copyStaticPages(gaSnippet, withSource),
       serveGallery(),
       analyticsPlugin(gaSnippet),
       tiles.plugin,

@@ -14,6 +14,7 @@
 // written. Where the app has no control for a step the recipe asks for, the
 // driver throws a MissingUiCapability naming it instead of reaching around the UI.
 
+import { COMPLIANCE_UNIT } from "../../src/lib/topOptSettings";
 import type { ShellSurface, StressField } from "../../src/lib/stressFields";
 import { expect, type Page } from "@playwright/test";
 import { geometryCounts, importStepText } from "./split";
@@ -43,6 +44,7 @@ import {
   TESSELLATION_OPTIONS,
 } from "../../src/lib/engineOptions";
 import { solidMaxSizes } from "../../src/lib/regions";
+import { probePointAxes } from "../../src/lib/resultProbe";
 
 // ── The recipe contract, typed (mirrors the JSDoc in lib/recipe.mjs) ──────────
 
@@ -1200,7 +1202,7 @@ async function addSupport(page: Page, support: Support): Promise<void> {
         .getByRole("textbox", { name: `${DOF_LABELS[dof]} value` })
         .fill(String(support.value));
   }
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
   await expect(page.getByTestId("panel-title")).toHaveText(/^Support \d+$/);
   await nameGroup(page, support.name);
 }
@@ -1232,11 +1234,7 @@ function loadVector(load: Load): Point {
 async function addLoad(page: Page, load: Load): Promise<void> {
   await addBoundary(page, "load");
   await pickBoundary(page, load.faces, `"${load.name}"`);
-  await page
-    .getByText("Type", { exact: true })
-    .locator("..")
-    .locator("select")
-    .selectOption(load.kind);
+  await page.getByRole("combobox", { name: "Type" }).selectOption(load.kind);
   const input = (label: string) =>
     page.getByText(label, { exact: true }).locator("..").locator("input");
   if (load.kind === "pressure") {
@@ -1421,7 +1419,9 @@ export async function readFinalCompliance(page: Page): Promise<number> {
   expect(value, "the panel shows the last iteration's compliance").toBe(
     last.compliance,
   );
-  await expect(shown).toHaveText(last.compliance.toExponential(3));
+  await expect(shown).toHaveText(
+    `${last.compliance.toExponential(3)} ${COMPLIANCE_UNIT}`,
+  );
   return value;
 }
 
@@ -1635,12 +1635,23 @@ export async function readStressAtPoint(
   if (probe.surface !== undefined)
     await page.getByTestId("shell-surface").selectOption(probe.surface);
   const before = await page.locator('[data-testid^="probe-row-"]').count();
-  for (const [axis, value] of [
-    ["x", probe.at[0]],
-    ["y", probe.at[1]],
-    ["z", probe.at[2]],
-  ] as const)
-    await page.getByTestId(`probe-at-${axis}`).fill(String(value));
+  // A 2D model asks only for the coordinates in its plane (KOF-631).
+  const plane = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __kofemStore: {
+            getState(): {
+              planeMesh: { frame: { normal: [number, number, number] } } | null;
+            };
+          };
+        }
+      ).__kofemStore.getState().planeMesh?.frame ?? null,
+  );
+  for (const axis of probePointAxes(plane))
+    await page
+      .getByTestId(`probe-at-${axis}`)
+      .fill(String(probe.at[["x", "y", "z"].indexOf(axis)]));
   await page.getByTestId("probe-at-add").click();
   await expect(page.locator('[data-testid^="probe-row-"]')).toHaveCount(
     before + 1,

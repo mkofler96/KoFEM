@@ -24,6 +24,9 @@ export interface SupportReaction {
   // Vertices the support holds in the solve; 0 when none of its nodes reached
   // it (an empty group, or one whose faces the mesh no longer has).
   vertices: number;
+  // The unit outward normal of the body surface it holds; zero where it
+  // holds none (a shell, a 2D section, a reference point).
+  normal: Vec3;
 }
 
 // The reaction force at one vertex a support holds, for drawing.
@@ -31,6 +34,8 @@ export interface NodalReaction {
   support: number;
   position: Vec3;
   force: Vec3;
+  // The unit outward normal of the body surface there; zero off a body.
+  normal: Vec3;
 }
 
 export interface ReactionSummary {
@@ -98,8 +103,8 @@ export function payloadSupportOwners(
 }
 
 // Values per support, and per held vertex, in the Rust result.
-const STRIDE = 10;
-const NODAL_STRIDE = 7;
+const STRIDE = 13;
+const NODAL_STRIDE = 10;
 
 const vec3 = (flat: Float64Array, at: number): Vec3 => [
   flat[at],
@@ -107,9 +112,10 @@ const vec3 = (flat: Float64Array, at: number): Vec3 => [
   flat[at + 2],
 ];
 
-// The Rust `supportReactions` result: per support force, moment, centroid and
-// vertex count, then the applied force and the applied force on supports,
-// then the number of held vertices and each one's support, position and force.
+// The Rust `supportReactions` result: per support force, moment, centroid,
+// vertex count and outward normal, then the applied force and the applied
+// force on supports, then the number of held vertices and each one's support,
+// position, force and outward normal.
 export function parseReactions(
   flat: Float64Array,
   supports: number,
@@ -138,6 +144,7 @@ export function parseReactions(
       support,
       position: vec3(flat, at + 1),
       force: vec3(flat, at + 4),
+      normal: vec3(flat, at + 7),
     });
   }
   const list: SupportReaction[] = [];
@@ -149,6 +156,7 @@ export function parseReactions(
       moment: vec3(flat, at + 3),
       centroid: vec3(flat, at + 6),
       vertices: flat[at + 9],
+      normal: vec3(flat, at + 10),
     });
   }
   const tail = STRIDE * supports;
@@ -231,4 +239,53 @@ export function reactionBalance(summary: ReactionSummary): ReactionBalance {
     balanced: norm(difference) <= BALANCE_TOLERANCE * scale,
     loadOnSupports: norm(summary.appliedOnSupports) > BALANCE_TOLERANCE * scale,
   };
+}
+
+// The magnitudes a reactions table shows as they are; outside, a table is
+// scaled by a power of ten so its numbers stay short enough to read and to
+// fit the panel.
+const PLAIN_ABOVE = 1e-2;
+const PLAIN_BELOW = 1e5;
+
+/** The power of ten, a multiple of 3, a table whose largest value is `scale`
+ *  is shown in, its values divided by it: 0 for a scale from 0.01 up to
+ *  100 000, else the one that brings the largest value to 1 up to 1000. */
+export function reactionTableExponent(scale: number): number {
+  if (!Number.isFinite(scale) || scale < 0)
+    throw new Error(`a reactions table's scale is ${scale}`);
+  if (scale === 0 || (scale >= PLAIN_ABOVE && scale < PLAIN_BELOW)) return 0;
+  return 3 * Math.floor(Math.log10(scale) / 3);
+}
+
+const SUPERSCRIPT = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+
+/** "×10⁹" for 9, "×10⁻⁶" for −6. */
+export function powerOfTen(exponent: number): string {
+  const digits = Array.from(
+    String(Math.abs(exponent)),
+    (d) => SUPERSCRIPT[Number(d)],
+  ).join("");
+  return `×10${exponent < 0 ? "⁻" : ""}${digits}`;
+}
+
+// What Results → Reactions says of the balance (KOF-627). Every solve path
+// takes the force of contact, ties and couplings out of the reactions, so the
+// one cause a result can show is the stabilising springs of a body only
+// contact holds (`springs`); any other imbalance is stated as it is.
+export type BalanceNote =
+  | { kind: "balanced" }
+  | { kind: "offBy"; amount: string }
+  | { kind: "springs"; amount: string };
+
+export function balanceNote({
+  balanced,
+  offBy,
+  springs,
+}: {
+  balanced: boolean;
+  offBy: string;
+  springs: boolean;
+}): BalanceNote {
+  if (balanced) return { kind: "balanced" };
+  return { kind: springs ? "springs" : "offBy", amount: offBy };
 }

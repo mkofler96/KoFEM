@@ -46,7 +46,7 @@
               "https://kofem.org/examples/nafems-le1-2d/nafems-le1-2d-elliptic-membrane-diagram.png",
               "https://kofem.org/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.png"
             ],
-            "dateModified": "2026-12-13",
+            "dateModified": "2026-12-18",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -1007,7 +1007,7 @@
           <img src="/examples/nafems-le1-2d.png" width="1200" height="900" alt="NAFEMS LE1 in 2D: elliptic membrane: von mises stress on the undeformed shape" />
           <p class="viewer-hint" hidden></p>
         </div>
-        <div class="colorbar"><span data-legend="min">0.0195&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">92.4&nbsp;MPa</span></div>
+        <div class="colorbar"><span data-legend="min">0.0143&nbsp;MPa</span><span class="bar" aria-hidden="true"></span><span data-legend="max">92.6&nbsp;MPa</span></div>
         <figcaption><span data-legend="name">Von Mises stress</span>, undeformed shape. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>
       
@@ -1024,8 +1024,8 @@
           <tbody>
             <tr>
               <td class="num">92.700&nbsp;MPa</td>
-              <td class="num"><strong data-testid="fe-value">92.492&nbsp;MPa</strong></td>
-              <td class="num">−0.22&nbsp;%<br /><span class="band pass">within ±0.5&nbsp;%</span></td>
+              <td class="num"><strong data-testid="fe-value">92.648&nbsp;MPa</strong></td>
+              <td class="num">−0.06&nbsp;%<br /><span class="band pass">within ±0.5&nbsp;%</span></td>
             </tr>
           </tbody>
         </table>
@@ -1072,7 +1072,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 50 mm maximum element size: 6,372 quadratic 6-node 2D triangles (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>13,095 nodes, 26,190 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner, KoFEM's Rust module, build fem-768d6482e650); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-2e3c4281d03e</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's 2D solver (conjugate gradients with an incomplete Cholesky preconditioner) in <span class="build-name" title="Build fem-86b88e36a24a">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The ring, 100&nbsp;mm thick, is made 2D (plane stress) on
@@ -1095,8 +1095,8 @@
         <table class="spec">
           <tr><th scope="row">Quantity</th><td>tangential stress σyy at D</td></tr>
           <tr><th scope="row">Reference</th><td>NAFEMS LE1 target = 92.700&nbsp;MPa <span class="meta">(NAFEMS TNSB Rev. 3 (1990), test LE1)</span></td></tr>
-          <tr><th scope="row">KoFEM</th><td>92.492&nbsp;MPa</td></tr>
-          <tr><th scope="row">Difference</th><td>−0.22&nbsp;% <span class="band pass">within ±0.5&nbsp;%</span></td></tr>
+          <tr><th scope="row">KoFEM</th><td>92.648&nbsp;MPa</td></tr>
+          <tr><th scope="row">Difference</th><td>−0.06&nbsp;% <span class="band pass">within ±0.5&nbsp;%</span></td></tr>
         </table>
       </div>
       <section class="study" id="convergence" data-study="nafems-le1-2d">
@@ -1104,9 +1104,9 @@
         <figure class="chart">
           <div class="legend"><span class="key"><span class="swatch s1"></span>P1 (linear)</span><span class="key"><span class="swatch s2"></span>P2 (quadratic)</span><span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE1 in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/nafems-le1-2d/nafems-le1-2d-mesh-convergence.png" width="440" height="250" alt="NAFEMS LE1 in 2D, P1 vs. P2: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
-          <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
+          <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
-        <p>Refined along the inner ellipse, quadratic triangles are within 0.05 % of the target on every mesh. Linear triangles approach it from below, about 1 % low at 100 mm and 0.2 % at 50 mm.</p>
+        <p>Both approach the target from below. On the same mesh quadratic triangles, their mid-side nodes on the ellipses, are closer: 2.2 % low at 100 mm and 0.2 % at 25 mm, against 6.5 % and 0.5 %. For the same unknowns linear triangles are closer.</p>
         <p>The read-out is a stress at a point, recovered at triangle corners; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1125,37 +1125,44 @@
                 <tr>
                   <td>P1 (linear)</td>
                   <td>100 mm</td>
-                  <td class="num">2,054</td>
-                  <td class="num">91.292&nbsp;MPa</td>
-                  <td class="num">−1.52&nbsp;%</td>
+                  <td class="num">1,296</td>
+                  <td class="num">86.678&nbsp;MPa</td>
+                  <td class="num">−6.50&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P1 (linear)</td>
                   <td>50 mm</td>
-                  <td class="num">6,724</td>
-                  <td class="num">93.090&nbsp;MPa</td>
-                  <td class="num">+0.42&nbsp;%</td>
+                  <td class="num">5,066</td>
+                  <td class="num">91.213&nbsp;MPa</td>
+                  <td class="num">−1.60&nbsp;%</td>
+                </tr>
+                <tr>
+                  <td>P1 (linear)</td>
+                  <td>25 mm</td>
+                  <td class="num">19,704</td>
+                  <td class="num">92.271&nbsp;MPa</td>
+                  <td class="num">−0.46&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>100 mm</td>
-                  <td class="num">7,858</td>
-                  <td class="num">91.141&nbsp;MPa</td>
-                  <td class="num">−1.68&nbsp;%</td>
+                  <td class="num">4,978</td>
+                  <td class="num">90.661&nbsp;MPa</td>
+                  <td class="num">−2.20&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
-                  <td>50 mm (this example)</td>
-                  <td class="num">26,190</td>
-                  <td class="num">92.492&nbsp;MPa</td>
-                  <td class="num">−0.22&nbsp;%</td>
+                  <td>50 mm</td>
+                  <td class="num">19,854</td>
+                  <td class="num">92.090&nbsp;MPa</td>
+                  <td class="num">−0.66&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>P2 (quadratic)</td>
                   <td>25 mm</td>
-                  <td class="num">91,462</td>
-                  <td class="num">92.606&nbsp;MPa</td>
-                  <td class="num">−0.10&nbsp;%</td>
+                  <td class="num">77,998</td>
+                  <td class="num">92.503&nbsp;MPa</td>
+                  <td class="num">−0.21&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1164,13 +1171,15 @@
       </section>
 
       <h2 id="discussion">Discussion</h2>
-        <p>KoFEM reads −0.22&nbsp;% from the NAFEMS target. Quadratic
-        triangles refined along the inner ellipse are within
-        1.68&nbsp;% of it on every mesh of
-        the convergence study, which refines the inner edge with the rest.
-        Linear triangles read 0.4&nbsp;% low on this
-        mesh, as NAFEMS' own coarse meshes of linear triangles read low: a
-        constant stress per triangle cannot follow the steep rise towards D.
+        <p>KoFEM reads −0.06&nbsp;% from the NAFEMS target on this mesh,
+        refined along the inner ellipse. The quadratic triangles' mid-side
+        nodes on the two ellipses lie on the curves. In the convergence study,
+        which refines the whole ring at one element size, they read
+        −2.20&nbsp;% at 100&nbsp;mm and −0.21&nbsp;% at
+        25&nbsp;mm, where linear triangles read −6.50&nbsp;%
+        and −0.46&nbsp;%. For the same number of unknowns linear
+        triangles are closer. Refining along the inner ellipse gets close
+        with fewer triangles.
         The band is ±0.5&nbsp;%.</p>
 
       <h2 id="reproduce">Reproduce</h2>

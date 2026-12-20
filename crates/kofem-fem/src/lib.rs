@@ -51,6 +51,7 @@ pub mod mesh;
 pub mod mesh_estimate;
 pub mod mesh_outline;
 pub mod mesh_statistics;
+pub mod moment_load;
 pub mod mortar;
 pub mod mortar_linearised;
 pub mod nonlinear;
@@ -112,10 +113,10 @@ pub use field_statistics::{
 pub use incomplete_cholesky::IncompleteCholesky;
 pub use interface_split::{split_interfaces, surface_owners, InterfaceSplit, InterfaceSplitError};
 pub use material::{Isotropic, MaterialLaw};
-pub use mesh::{ElementOrder, ElementShape, Pieces, TetMesh};
+pub use mesh::{ElementOrder, ElementShape, Pieces, SolidNodes, TetMesh};
 pub use mesh_outline::{outer_faces, unique_edges, OuterFaces};
 pub use mesh_statistics::{
-    body_statistics, mesh_mean_edge_length, BodyMesh, BodyStatistics, EdgeMesh,
+    body_statistics, mesh_mean_edge_length, mesh_node_count, BodyMesh, BodyStatistics, EdgeMesh,
 };
 pub use mortar::{mortar_integrals, mortar_weights, MortarFace, MortarRow, SlaveIntegrals};
 pub use patch_recovery::{
@@ -124,8 +125,8 @@ pub use patch_recovery::{
 };
 pub use reactions::{
     fold_onto_vertices, fold_onto_vertices_at, load_on_held_nodes, narrow_to_translations,
-    nodal_residual, summarize_reactions, summarize_reactions_at, widen_translations, NodalReaction,
-    ReactionSummary, SupportReaction,
+    nodal_residual, summarize_reactions, summarize_reactions_at, widen_translations,
+    with_outward_normals, NodalReaction, ReactionSummary, SupportReaction,
 };
 pub use report::{percentile, report_stats, ReportStats};
 pub use rigid_body::{free_rigid_motions, FreeMotion, RigidBodyModel, RigidContact, RigidLink};

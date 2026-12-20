@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {
+  NOTHING_WAITS,
+  nothingWaits,
+  type WaitingConnection,
+  type WaitingGroups,
+} from "./waitingGroups";
 import { isMaterialLaw, type MaterialLaw } from "./materialLaw";
 import type { PlaneMesh } from "../store/geometrySlice";
 import type { BeamBody } from "./beamBodies";
@@ -121,6 +127,8 @@ export interface AnalysisState {
   tieGroups: TieGroup[];
   contactGroups: ContactGroup[];
   couplingGroups: CouplingGroup[];
+  // What waits for a suppressed body to be meshed again (KOF-628).
+  waitingGroups: WaitingGroups;
   // A temperature change over the model (KOF-449), or null for none.
   temperature: TemperatureLoad | null;
   nextBcGroupId: number;
@@ -203,6 +211,9 @@ interface KofemFieldData {
   // existed — such a file simply has none. The reference points themselves need
   // no separate entry: they are nodes, and travel in the VTU point list.
   couplingGroups?: CouplingGroup[];
+  // What waits for a suppressed body (KOF-628). Absent when nothing waits,
+  // and in files written before anything could.
+  waitingGroups?: SavedWaitingGroups;
   // A temperature change (KOF-449). Absent in files written before it
   // existed — such a file has none.
   temperature?: TemperatureLoad | null;
@@ -594,6 +605,17 @@ export function serializeAnalysis(state: AnalysisState): string {
       ? { generalContact: savedGeneralContact(state.generalContact) }
       : {}),
     ...(state.handCheck ? { handCheck: state.handCheck } : {}),
+    ...(nothingWaits(state.waitingGroups)
+      ? {}
+      : {
+          waitingGroups: {
+            ...state.waitingGroups,
+            contacts: state.waitingGroups.contacts.map(({ at, group }) => ({
+              at,
+              group: savedContactGroup(group),
+            })),
+          },
+        }),
     // A model that never had a contact saves as it did before contact
     // existed (KOF-485).
     ...(state.contactGroups.length > 0 || state.nextContactGroupId > 1
@@ -879,6 +901,38 @@ function savedGeneralContact({
   return { ...setting, ...savedSliding(finiteSliding) };
 }
 
+type SavedWaitingGroups = Omit<WaitingGroups, "contacts" | "ties"> & {
+  ties: WaitingConnection<Omit<TieGroup, "method"> & { method?: TieMethod }>[];
+  contacts: WaitingConnection<SavedContactGroup>[];
+};
+
+function waitingGroupsOf(saved: SavedWaitingGroups | undefined): WaitingGroups {
+  if (saved === undefined) return NOTHING_WAITS;
+  const refuse = tr(fileRefusalMessages);
+  for (const key of [
+    "bcEntries",
+    "loadEntries",
+    "ties",
+    "contacts",
+    "couplings",
+  ] as const)
+    if (!Array.isArray(saved[key]))
+      throw new Error(
+        refuse.notArray(`waitingGroups.${key}`, typeof saved[key]),
+      );
+  return {
+    ...saved,
+    ties: saved.ties.map(({ at, group }) => ({
+      at,
+      group: { ...group, method: tieMethod(group) },
+    })),
+    contacts: saved.contacts.map(({ at, group }) => ({
+      at,
+      group: contactGroup(group),
+    })),
+  };
+}
+
 function contactGroup({ sliding, ...group }: SavedContactGroup): ContactGroup {
   return { ...group, finiteSliding: sliding === "finite" };
 }
@@ -982,6 +1036,10 @@ function checkPlaneMesh(value: unknown, properties: Property[]): void {
         Number.isInteger(e.a) &&
         Number.isInteger(e.b) &&
         Number.isInteger(e.face),
+    ) ||
+    !Array.isArray(mesh.edgeMidpoints) ||
+    !mesh.edgeMidpoints.every(
+      (m) => Number.isInteger(m.a) && Number.isInteger(m.b) && isVec3(m.point),
     )
   )
     throw new Error(tr(fileRefusalMessages).planeMesh);
@@ -1227,8 +1285,18 @@ function parseMetadata(xml: string): KofemFieldData {
   for (const t of meta.elementTypes as unknown[])
     if (!ELEMENT_TYPES.includes(t as ElementType))
       throw new Error(refuse.unknownElementType(String(t)));
-  if (meta.planeMesh !== undefined)
+  if (meta.planeMesh !== undefined) {
+    // Before KOF-635 a quadratic 2D triangle was straight-sided, and a 2D
+    // mesh was saved without curve points: it opens as it was solved.
+    const saved = meta.planeMesh as Partial<PlaneMesh> | null;
+    if (
+      saved !== null &&
+      typeof saved === "object" &&
+      !("edgeMidpoints" in saved)
+    )
+      saved.edgeMidpoints = [];
     checkPlaneMesh(meta.planeMesh, meta.properties as Property[]);
+  }
   for (const property of meta.properties as Property[])
     if (property.beamBody !== undefined) checkBeamBody(property);
   if (meta.planeResult !== undefined) checkPlaneResult(meta.planeResult);
@@ -1349,6 +1417,9 @@ export function parseAnalysisFile(text: string): AnalysisState {
       expectLength(values.length, corners, "OutOfPlane");
       result.plane = {
         idealisation: meta.planeResult.idealisation,
+        // The result was solved at the model's order: changing the order
+        // clears the result, so a file never holds one of another order.
+        order: meta.elementOrder === 2 ? 2 : 1,
         outOfPlane: new Float64Array(values),
       };
     }
@@ -1393,6 +1464,7 @@ export function parseAnalysisFile(text: string): AnalysisState {
     tieGroups,
     contactGroups,
     couplingGroups,
+    waitingGroups: waitingGroupsOf(meta.waitingGroups),
     // A file written before temperature changes existed (KOF-449) has none.
     temperature: meta.temperature ?? null,
     nextBcGroupId: meta.nextBcGroupId,

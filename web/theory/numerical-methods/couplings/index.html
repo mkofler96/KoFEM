@@ -1026,29 +1026,29 @@
       <em>Distributing (RBE3)</em> or <em>Kinematic (RBE2)</em>. The point
       starts at the centre of the selection; for a cylindrical selection the
       ends of its axis are offered too, and any position can be typed in
-      (<a href="https://github.com/mkofler96/KoFEM/blob/e30299bcb482db14591d3abafecc7bbe7de18967/web/src/lib/coupling.ts#L321">reference point options</a>).
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/coupling.ts#__KOFEM_LINE_OF__export%20function%20referencePointOptions(">reference point options</a>).
       The solve weights each coupled node of a distributing coupling by its
       share of the picked faces' area
-      (<a href="https://github.com/mkofler96/KoFEM/blob/e30299bcb482db14591d3abafecc7bbe7de18967/crates/kofem-fem/src/surface.rs#L216">area shares</a>),
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/surface.rs#__KOFEM_LINE_OF__pub%20fn%20area_shares(">area shares</a>),
       on a quadratic mesh on the faces' edge nodes
-      (<a href="https://github.com/mkofler96/KoFEM/blob/e30299bcb482db14591d3abafecc7bbe7de18967/crates/kofem-fem/src/coupled_static.rs#L985">surface couplings</a>).</p>
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#__KOFEM_LINE_OF__for%20vertex%20in%200..vertices">surface couplings</a>).</p>
     <p>The Rust solver writes each coupling as dependent degrees of freedom:
-      <a href="https://github.com/mkofler96/KoFEM/blob/e30299bcb482db14591d3abafecc7bbe7de18967/crates/kofem-fem/src/coupling.rs#L195">kinematic</a>
+      <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupling.rs#__KOFEM_LINE_OF__fn%20add_kinematic(">kinematic</a>
       couplings make the coupled nodes dependent;
-      <a href="https://github.com/mkofler96/KoFEM/blob/e30299bcb482db14591d3abafecc7bbe7de18967/crates/kofem-fem/src/coupling.rs#L246">distributing</a>
+      <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupling.rs#__KOFEM_LINE_OF__for%20(%26node%2C%20%26weight)%20in%20coupling.nodes.iter().zip(%26weights)">distributing</a>
       couplings make the point dependent, fitted about the centroid and
       carried to the point as above
-      (<a href="https://github.com/mkofler96/KoFEM/blob/e30299bcb482db14591d3abafecc7bbe7de18967/crates/kofem-fem/src/coupling.rs#L307">the carry</a>). A
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupling.rs#__KOFEM_LINE_OF__%2F%2F%20A%20point%20at%20the%20centroid%20has%20no%20lever%20arm">the carry</a>). A
       distributing coupling whose nodes lie on one line is refused when its
       point has rotations; a gap tie's node, which only needs its
       translation, follows the part of the motion such a row can measure
-      (<a href="https://github.com/mkofler96/KoFEM/blob/e30299bcb482db14591d3abafecc7bbe7de18967/crates/kofem-fem/src/coupled_static.rs#L449">rotation flags</a>).
+      (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#__KOFEM_LINE_OF__if%20let%20Some(flag)%20%3D%20has_rotation.get_mut(coupling.reference)">rotation flags</a>).
       The coupled solid solve then reduces the system as described in
       <a href="/theory/shells/solid-coupling/#reduction">solid–shell
       coupling</a>.</p>
     <p>Ties across a gap use distributing couplings too: each node of one
       surface is the point of a coupling to the patch of the other surface
-      around it (<a href="https://github.com/mkofler96/KoFEM/blob/e30299bcb482db14591d3abafecc7bbe7de18967/crates/kofem-shellize/src/ties.rs#L153">tie couplings</a>),
+      around it (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/ties.rs#__KOFEM_LINE_OF__pub%20fn%20tie_couplings(">tie couplings</a>),
       with equal weights: the patch is a few nearby nodes, not a surface.
       Its node is never at the patch's centroid, so carrying the fitted motion
       to the node, rotation included, is what makes such a tie transmit

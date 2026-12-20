@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { formatExact, formatNumber } from "../../i18n/numbers";
+import { formatNumber } from "../../i18n/numbers";
+import { meshSizeLabel } from "../../lib/meshSizing";
 import { useMemo } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { useMesh } from "../../hooks/useMesh";
 import {
+  useMeshNodeCount,
   useMeshStatistics,
   type MeshStatisticsReading,
 } from "../../hooks/useMeshStatistics";
@@ -52,7 +54,7 @@ function formatSizes(
   text: MeshText,
   intlTag: string,
 ): string {
-  return text.sizes(formatExact(max, intlTag), formatExact(min, intlTag));
+  return text.sizes(meshSizeLabel(max, intlTag), meshSizeLabel(min, intlTag));
 }
 
 // The Mesh entry of the model tree: the mesh's size, its settings and
@@ -121,25 +123,49 @@ export function MeshPanel() {
 }
 
 function MeshCounts() {
-  const nodeCount = useModelStore((s) => s.nodes.length);
+  const nodeCount = useMeshNodeCount();
   const elementCount = useModelStore((s) => s.elements.length);
   const text = useT(meshMessages);
   const intlTag = useIntlTag();
+  const noCount =
+    nodeCount === null
+      ? text.nodeCountPending
+      : nodeCount.kind === "unreadable"
+        ? text.nodeCountUnreadable(nodeCount.reason)
+        : null;
   return (
-    <div className={styles.statTiles} data-testid="mesh-summary">
-      <div className={styles.statTile}>
-        <span className={styles.statTileKey}>{text.nodes}</span>
-        <span className={styles.statTileVal}>
-          {formatNumber(nodeCount, intlTag)}
-        </span>
+    <>
+      <div className={styles.statTiles} data-testid="mesh-summary">
+        <div className={styles.statTile}>
+          <span className={styles.statTileKey}>{text.nodes}</span>
+          {nodeCount?.kind === "value" ? (
+            <span className={styles.statTileVal}>
+              {formatNumber(nodeCount.nodes, intlTag)}
+            </span>
+          ) : (
+            <span
+              className={styles.statTileVal}
+              role="img"
+              aria-label={noCount ?? undefined}
+              title={noCount ?? undefined}
+            >
+              –
+            </span>
+          )}
+        </div>
+        <div className={styles.statTile}>
+          <span className={styles.statTileKey}>{text.elements}</span>
+          <span className={styles.statTileVal}>
+            {formatNumber(elementCount, intlTag)}
+          </span>
+        </div>
       </div>
-      <div className={styles.statTile}>
-        <span className={styles.statTileKey}>{text.elements}</span>
-        <span className={styles.statTileVal}>
-          {formatNumber(elementCount, intlTag)}
-        </span>
-      </div>
-    </div>
+      {nodeCount?.kind === "unreadable" && (
+        <p className={styles.formNote} data-testid="mesh-node-count-error">
+          {text.nodeCountUnreadable(nodeCount.reason)}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -287,8 +313,7 @@ function MeshSettings({
       </button>
       {isMeshing && (
         <button
-          className={styles.cancelBtn}
-          style={{ width: "100%", marginTop: 8 }}
+          className={`${styles.cancelBtn} ${styles.cancelRun}`}
           data-testid="mesh-cancel"
           onClick={cancelMesh}
         >

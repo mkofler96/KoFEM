@@ -70,6 +70,25 @@ impl SpatialGrid {
         })
     }
 
+    /// The Chebyshev distance from `point`'s cell to the farthest cell that
+    /// can hold an item: once [`Self::candidates`] has walked the rings up to
+    /// it, every item has been seen. `None` when the grid holds no item.
+    #[must_use]
+    pub fn outermost_ring(&self, point: [f64; 3]) -> Option<i64> {
+        let centre = cell_of(point, self.cell_size);
+        (0..3)
+            .map(|axis| {
+                let (low, high) = self.occupied[axis];
+                (low <= high).then(|| {
+                    centre[axis]
+                        .saturating_sub(low)
+                        .max(high.saturating_sub(centre[axis]))
+                        .max(0)
+                })
+            })
+            .try_fold(0, |farthest, reach| reach.map(|reach| reach.max(farthest)))
+    }
+
     /// Every item in the cells whose Chebyshev distance from `point`'s cell
     /// lies in `inner..=outer`.
     pub fn candidates(

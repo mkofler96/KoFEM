@@ -1,14 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, tex } from "../operators/math.mjs";
-import { source, table } from "./evidence.mjs";
+import { table } from "./evidence.mjs";
 
-// The 2D design domain (KOF-611) is reviewed at this revision. Update the
-// snapshot and the line numbers together.
-const planeRevision = "98cd46a0c39d968563138d090ae0606e661e2188";
-const planeSource = (path, line, label) =>
-  `<a href="https://github.com/mkofler96/KoFEM/blob/${planeRevision}/${path}#L${line}">${label}</a>`;
 import {
   barStiffness,
   gray,
@@ -238,19 +234,19 @@ export default {
     <ol class="refs">
       <li>Bendsøe and Sigmund, <cite>Topology Optimization: Theory, Methods and Applications</cite>, Springer (2003); and Bendsøe and Sigmund (1999), <cite>Material interpolation schemes in topology optimization</cite>, Archive of Applied Mechanics 69, 635–654.</li>
       <li>Andreassen, Clausen, Schevenels, Lazarov and Sigmund (2011), <cite>Efficient topology optimization in MATLAB using 88 lines of code</cite>, Structural and Multidisciplinary Optimization 43, 1–16. Source of the modified SIMP form used here.</li>
-      <li>${source("crates/kofem-fem/src/topology/simp.rs", 34, "interpolation and slope")},
-        ${source("crates/kofem-fem/src/topology/simp.rs", 155, "once-per-run element stiffness cache")},
-        ${source("crates/kofem-fem/src/topology/simp.rs", 425, "compliance and self-adjoint sensitivity")},
-        ${source("crates/kofem-fem/src/topology/formulation.rs", 108, "objective and constraint rows")} and
-        ${source("crates/kofem-wasm/src/topology.rs", 147, "prescribed-displacement guard")}.</li>
-      <li>${source("crates/kofem-fem/src/topology/mixed.rs", 81, "shell and coupled SIMP")},
-        ${planeSource("crates/kofem-fem/src/topology/plane.rs", 48, "2D SIMP")},
-        ${source("web/src/lib/solve/route.ts", 88, "design-domain routing")},
-        ${source("web/src/hooks/useTopOpt.ts", 232, "one-material-per-domain check")} and
-        ${source("web/src/lib/regions.ts", 143, "solid and empty regions")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/topology/simp.rs", "pub fn simp_scale(rho:", "interpolation and slope")},
+        ${sourceLink("crates/kofem-fem/src/topology/simp.rs", "pub fn new(", "once-per-run element stiffness cache")},
+        ${sourceLink("crates/kofem-fem/src/topology/simp.rs", "pub fn evaluate_compliance(", "compliance and self-adjoint sensitivity")},
+        ${sourceLink("crates/kofem-fem/src/topology/formulation.rs", "pub fn formulate(inputs:", "objective and constraint rows")} and
+        ${sourceLink("crates/kofem-wasm/src/topology.rs", "fn check_homogeneous(fixed_dofs:", "prescribed-displacement guard")}.</li>
+      <li>${sourceLink("crates/kofem-fem/src/topology/mixed.rs", "pub struct MixedSimpModel", "shell and coupled SIMP")},
+        ${sourceLink("crates/kofem-fem/src/topology/plane.rs", "pub struct PlaneSimpModel", "2D SIMP")},
+        ${sourceLink("web/src/lib/solve/route.ts", "export function routeTopOpt(payload:", "design-domain routing")},
+        ${sourceLink("crates/kofem-fem/src/topology/simp.rs", "each has its own material, so a", "per-element materials")} and
+        ${sourceLink("web/src/lib/regions.ts", "export function passiveElements(", "solid and empty regions")}.</li>
       <li>Checks of the per-iteration math, including finite-difference
-        sensitivities: ${source("crates/kofem-fem/tests/topology_simp.rs", 123, "solid SIMP")},
-        ${source("crates/kofem-fem/tests/topology_mixed.rs", 119, "shell and coupled SIMP")} and
-        ${planeSource("crates/kofem-fem/tests/topology_plane.rs", 80, "2D SIMP")}.</li>
+        sensitivities: ${sourceLink("crates/kofem-fem/tests/topology_simp.rs", "fn assert_sensitivities_match_finite_differences(mut", "solid SIMP")},
+        ${sourceLink("crates/kofem-fem/tests/topology_mixed.rs", "fn assert_sensitivities(model:", "shell and coupled SIMP")} and
+        ${sourceLink("crates/kofem-fem/tests/topology_plane.rs", "fn linear_triangle_sensitivity_matches_central_differences()", "2D SIMP")}.</li>
     </ol>`,
 };

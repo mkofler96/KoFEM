@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
 import { figure } from "../figures/index.mjs";
-import { source } from "./sources.mjs";
 import { loadPlaneRecord } from "./plane-record.mjs";
 import { kirschReference, lameReference } from "./plane-formulas.mjs";
 
@@ -162,7 +162,9 @@ export default {
         plane stress, the depth of the slice the model stands for under plane
         strain.</li>
       <li><strong>Triangles:</strong> 3-node (linear) or 6-node (quadratic)
-        straight-sided triangles with two DOFs per node.</li>
+        triangles with two DOFs per node. A quadratic triangle's edge on a
+        curved edge of the part has its mid-side node on the curve; every
+        other edge is straight.</li>
     </ul>
     <p>Axisymmetric models, which also reduce a 3D part to a section, are not
       covered here. KoFEM does not solve them.</p>
@@ -285,7 +287,20 @@ export default {
       straight-sided triangle with corners ${tex("(x_i, y_i)")} and signed area
       ${tex("A_e")}, the area coordinates have constant gradients</p>
     ${equation("\\frac{∂L_i}{∂x} = \\frac{y_j - y_k}{2A_e}, \\quad \\frac{∂L_i}{∂y} = \\frac{x_k - x_j}{2A_e},", "The gradient of area coordinate L i: y j minus y k over twice the area, and x k minus x j over twice the area, for the cyclic triple i, j, k")}
-    <p>for the cyclic triple ${tex("(i, j, k)")}. The <a href="/theory/notation/#strain-displacement">strain–displacement matrix</a>
+    <p>for the cyclic triple ${tex("(i, j, k)")}. A 6-node triangle with an
+      edge on a curved edge of the part has that edge's mid-side node on the
+      curve, so its sides are no longer straight. It is mapped from the
+      reference triangle by its own shape functions (isoparametric):
+      ${tex("\\mathbf{x}(ξ, η) = \\sum_a N_a(ξ, η)\\,\\mathbf{x}_a")} with
+      ${tex("ξ = L_2")} and ${tex("η = L_3")}. The gradients then follow from the
+      Jacobian ${tex("J = ∂(x, y)/∂(ξ, η)")} at each point, as in
+      <a href="/theory/operators/reference-mapping/#gradient-transform">Reference mapping</a>:</p>
+    ${equation("∇N_a = J^{-T}\\,∇_{ξη} N_a, \\quad dA = |\\mathrm{det}J|\\,dξ\\,dη,", "The gradient of shape function a in x and y is the inverse transpose of the Jacobian times its gradient in xi and eta; the area element is the absolute Jacobian determinant times d xi d eta")}
+    <p>and on a straight-sided triangle ${tex("J")} is constant with
+      ${tex("\\mathrm{det}J = 2A_e")}, which gives the gradients above. A curve point
+      that would turn the triangle inside out, so that ${tex("\\mathrm{det}J")} changes
+      sign inside it, is refused with an error naming the triangle. The
+      <a href="/theory/notation/#strain-displacement">strain–displacement matrix</a>
       has two columns per node:</p>
     ${matrixEquation(
       "\\mathbf{B}_a =",
@@ -299,7 +314,7 @@ export default {
     <p>so that ${tex("\\mathbf{ε} = \\sum_a \\mathbf{B}_a(u_{x,a}, u_{y,a})^T")}. The element
       <a href="/theory/notation/#stiffness">stiffness</a> is the weak form's left side on
       one triangle:</p>
-    ${equation("\\mathbf{K}_e = t\\int_{A_e} \\mathbf{B}^T\\mathbf{D}\\mathbf{B}\\,dA \\approx t\\,A_e\\sum_q w_q\\,\\mathbf{B}(L_q)^T\\mathbf{D}\\,\\mathbf{B}(L_q).", "Element stiffness: thickness times the area integral of B transposed D B, evaluated as thickness times area times the weighted sum over quadrature points of B transposed D B")}
+    ${equation("\\mathbf{K}_e = t\\int_{A_e} \\mathbf{B}^T\\mathbf{D}\\mathbf{B}\\,dA \\approx t\\sum_q w_q\\,\\frac{|\\mathrm{det}J(L_q)|}{2}\\,\\mathbf{B}(L_q)^T\\mathbf{D}\\,\\mathbf{B}(L_q).", "Element stiffness: thickness times the area integral of B transposed D B, evaluated as thickness times the weighted sum over quadrature points of half the absolute Jacobian determinant times B transposed D B; on a straight-sided triangle half the determinant is the area")}
     <ul>
       <li><strong>3-node triangle:</strong> ${tex("\\mathbf{B}")} is constant, so the strain
         and stress are constant in each element (the constant-strain triangle).
@@ -307,11 +322,18 @@ export default {
       <li><strong>6-node triangle:</strong> ${tex("\\mathbf{B}")} is linear, so
         ${tex("\\mathbf{B}^T\\mathbf{D}\\mathbf{B}")} is quadratic. Three points at area
         coordinates ${tex("(2/3, 1/6, 1/6)")} and its permutations, each with weight
-        ⅓, integrate it exactly.</li>
+        ⅓, integrate it exactly. On a curved triangle the integrand is no
+        longer a polynomial, and the same rule integrates it approximately;
+        a rule exact for the straight-sided element keeps the element's
+        rate of convergence (Ciarlet and Raviart, 1972).</li>
     </ul>
     <p>A uniform edge load is shared among the edge's nodes by the integrals of
       their shape functions along it: half each on a 2-node edge, and
-      ${tex("1/6")}, ${tex("1/6")} and ${tex("2/3")} (the midpoint) on a 3-node edge.
+      ${tex("1/6")}, ${tex("1/6")} and ${tex("2/3")} (the midpoint) on a straight
+      3-node edge. On a curved edge the integrals run along the parabola
+      through its three nodes, by a 4-point Gauss–Legendre rule; a pressure
+      acts along the parabola's normal at each point, so its total is the
+      pressure times the chord, turned a quarter.
       <a href="/theory/numerical-methods/assembly/">Assembly</a> then adds the element
       matrices into the global system as in 3D, with DOFs ${tex("2a")} and
       ${tex("2a + 1")} for node ${tex("a")}.</p>
@@ -325,7 +347,7 @@ export default {
         the domain is the face itself. For a cut plane, it is the body's
         cross-section in that plane, which may have holes and several pieces.
         The domain is meshed with triangles, with the body's element size
-        (${source("engine/cpp/plane_basis.h", 56, "plane_basis.h")}).
+        (${sourceLink("engine/cpp/plane_basis.h", "emscripten::val", "plane_basis.h")}).
         A plane that misses the body, lies on one of its faces, or a face that
         is not planar is refused with an error that names it.</li>
       <li><strong>The plane's frame.</strong> The basis also fixes an orthonormal
@@ -333,13 +355,13 @@ export default {
         ${tex("u × v")}. For a face, the normal points out of the material; for a
         cut plane, it is the normal as given. The solver projects every mesh
         node onto ${tex("(u, v)")} and refuses a node that lies off the plane
-        (${source("crates/kofem-fem/src/plane/mesh.rs", 508, "mesh.rs")}). Displacements,
+        (${sourceLink("crates/kofem-fem/src/plane/mesh.rs", "fn project(vertices:", "mesh.rs")}). Displacements,
         stresses, loads and supports are all in this frame; on this page
         ${tex("x")} and ${tex("y")} stand for ${tex("u")} and ${tex("v")}.</li>
       <li><strong>Thickness and depth.</strong> Every 2D model needs
         ${tex("t > 0")} in mm: the plate thickness under plane stress, the depth of
         the slice under plane strain
-        (${source("crates/kofem-fem/src/plane/mesh.rs", 191, "mesh.rs")}). When the body
+        (${sourceLink("crates/kofem-fem/src/plane/mesh.rs", "if !(thickness.is_finite()", "mesh.rs")}). When the body
         is a prism along the plane's normal, the basis also reports its extent
         along the normal, which is the natural thickness or depth.</li>
       <li><strong>The idealisation.</strong> Plane stress or plane strain picks
@@ -538,30 +560,32 @@ export default {
     <h2 id="implementation">KoFEM implementation</h2>
     <ul>
       <li>The two D matrices are in
-        ${source("crates/kofem-fem/src/plane/mesh.rs", 103, "PlaneMaterial::d_matrix")}.
+        ${sourceLink("crates/kofem-fem/src/plane/mesh.rs", "pub fn d_matrix(&self,", "PlaneMaterial::d_matrix")}.
         The material check refuses ${tex("E ≤ 0")}, and ${tex("ν")} outside
         ${tex("(-1, 0.5]")} under plane stress or outside ${tex("(-1, 0.5)")} under plane
-        strain (${source("crates/kofem-fem/src/plane/mesh.rs", 52, "mesh.rs")}).</li>
+        strain (${sourceLink("crates/kofem-fem/src/plane/mesh.rs", "impl PlaneMaterial {", "mesh.rs")}).</li>
       <li>The area-coordinate gradients, ${tex("\\mathbf{B}")}, the quadrature rules and
         ${tex("t\\int\\mathbf{B}^T\\mathbf{D}\\mathbf{B}\\,dA")} are in
-        ${source("crates/kofem-fem/src/plane/element.rs", 107, "element.rs")}; assembly
-        is in ${source("crates/kofem-fem/src/plane/solve.rs", 42, "solve.rs")}.</li>
+        ${sourceLink("crates/kofem-fem/src/plane/element.rs", "pub(crate) fn triangle_stiffness(mesh:", "element.rs")}; assembly
+        is in ${sourceLink("crates/kofem-fem/src/plane/solve.rs", "pub fn assemble_plane_stiffness(mesh:", "solve.rs")}.</li>
       <li>Edge forces, pressures and their nodal shares are in
-        ${source("crates/kofem-fem/src/plane/load_case.rs", 224, "load_case.rs")}.</li>
+        ${sourceLink("crates/kofem-fem/src/plane/load_case.rs", "fn forces(&self,", "load_case.rs")}.</li>
       <li>Stress recovery, ${tex("σ_{zz}")} and ${tex("ε_{zz}")}, von Mises and the principal
-        stresses are in ${source("crates/kofem-fem/src/plane/stress.rs", 74, "stress.rs")}.</li>
+        stresses are in ${sourceLink("crates/kofem-fem/src/plane/stress.rs", "fn state_at(mesh:", "stress.rs")}.</li>
       <li>The system is solved by conjugate gradients with an incomplete-Cholesky
         preconditioner, to a relative residual of ${exponent(1e-10, 1)}
-        (${source("web/src/lib/solve/planeRust.ts", 91, "planeRust.ts")}); the
+        (${sourceLink("web/src/lib/solve/planeRust.ts", "const RELATIVE_TOLERANCE", "planeRust.ts")}); the
         <a href="/theory/numerical-methods/linear-solve/">Linear solve</a> page explains the
         stopping rule.</li>
       <li>The 2D basis, its frame and the prism depth come from the geometry
-        engine (${source("engine/cpp/plane_basis.cpp", 351, "plane_basis.cpp")}).</li>
+        engine (${sourceLink("engine/cpp/plane_basis.cpp", "Frame frame_of(const", "plane_basis.cpp")}).</li>
     </ul>
-    <p>Quadratic triangles place their midpoint nodes at the midpoints of
-      straight edges, so a curved boundary is approximated by straight
-      segments; refining the mesh along a hole reduces that error with the
-      rest. KoFEM has no axisymmetric elements, no quadrilaterals in 2D, no
+    <p>The geometry engine places each curved boundary edge's mid-side node
+      where the chord's midpoint projects onto the part's edge. A support
+      reaction is reported at the vertices: a mid-side node's share goes half
+      to each end, and on a curved edge the moment of that share about the
+      chord's middle is kept as a moment about the plane's normal, so the
+      reactions balance the loads. KoFEM has no axisymmetric elements, no quadrilaterals in 2D, no
       body loads in 2D, and no generalised plane strain (a section that may
       stretch uniformly along ${tex("z")}).</p>
 
@@ -574,6 +598,13 @@ export default {
       <li>Zienkiewicz, Taylor and Zhu, <cite>The Finite Element Method: Its Basis and
         Fundamentals</cite> (7th ed., 2013), plane triangles, consistent edge loads
         and nearly incompressible materials.</li>
+      <li>Ciarlet and Raviart, “The combined effect of curved boundaries and
+        numerical integration in isoparametric finite element methods”, in
+        <cite>The Mathematical Foundations of the Finite Element Method with
+        Applications to Partial Differential Equations</cite> (1972), the
+        quadrature a curved element needs (not openly available).</li>
+      <li><a href="https://dlmf.nist.gov/3.5.v">NIST Digital Library of
+        Mathematical Functions, §3.5(v)</a>, Gauss–Legendre rules.</li>
       <li>Hughes, <cite>The Finite Element Method: Linear Static and Dynamic Finite
         Element Analysis</cite> (2000), volumetric locking and the constraint count of
         linear triangles.</li>

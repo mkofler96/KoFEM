@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
-import { codeSource } from "./sources.mjs";
 import { figure } from "../figures/index.mjs";
 import { multigridStudy } from "../figures/multigrid.mjs";
 import { barExample } from "./multigrid-example.mjs";
@@ -347,34 +347,34 @@ export default {
       </table>
     </div>
     <ul>
-      <li>${codeSource("crates/kofem-fem/src/static_solve.rs", 165, "The solid solve")}
+      <li>${sourceLink("crates/kofem-fem/src/static_solve.rs", "SmoothedAggregation::new(matrix, node_coordinates", "The solid solve")}
         builds the hierarchy after eliminating the constraints and marks the
         constrained unknowns;
-        ${codeSource("crates/kofem-fem/src/amg.rs", 841, "the setup")}
+        ${sourceLink("crates/kofem-fem/src/amg.rs", "pub fn with_node_blocks(", "the setup")}
         repeats aggregation and prolongator construction level by level.</li>
-      <li>${codeSource("crates/kofem-fem/src/amg.rs", 326, "Strong couplings")},
-        ${codeSource("crates/kofem-fem/src/amg.rs", 377, "the three-phase aggregation")},
-        ${codeSource("crates/kofem-fem/src/amg.rs", 730, "the rigid-body modes")},
-        ${codeSource("crates/kofem-fem/src/amg.rs", 447, "the tentative prolongator")},
-        ${codeSource("crates/kofem-fem/src/amg.rs", 581, "its smoothing")} and
-        ${codeSource("crates/kofem-fem/src/amg.rs", 615, "the Galerkin product")}
+      <li>${sourceLink("crates/kofem-fem/src/amg.rs", "fn strong_couplings(", "Strong couplings")},
+        ${sourceLink("crates/kofem-fem/src/amg.rs", "fn aggregate(couplings:", "the three-phase aggregation")},
+        ${sourceLink("crates/kofem-fem/src/amg.rs", "fn rigid_body_modes(", "the rigid-body modes")},
+        ${sourceLink("crates/kofem-fem/src/amg.rs", "fn tentative_prolongator(", "the tentative prolongator")},
+        ${sourceLink("crates/kofem-fem/src/amg.rs", "fn smooth_prolongator(", "its smoothing")} and
+        ${sourceLink("crates/kofem-fem/src/amg.rs", "fn galerkin(matrix:", "the Galerkin product")}
         implement the steps above. A coarse unknown whose mode was dropped
         keeps a unit diagonal and a zero right-hand side.</li>
-      <li>${codeSource("crates/kofem-fem/src/amg.rs", 995, "The V-cycle")}
+      <li>${sourceLink("crates/kofem-fem/src/amg.rs", "impl Preconditioner for SmoothedAggregation {", "The V-cycle")}
         is applied by
-        ${codeSource("crates/kofem-fem/src/cg.rs", 129, "preconditioned CG")}.
-        ${codeSource("web/src/lib/solve/amg.ts", 581, "amg.ts")} writes the
+        ${sourceLink("crates/kofem-fem/src/cg.rs", "pub fn advance(", "preconditioned CG")}.
+        ${sourceLink("web/src/lib/solve/amg.ts", "`AMG preconditioner ready: multigrid levels", "amg.ts")} writes the
         unknowns of every level to the solve log, and a singular coarsest
         level raises
-        ${codeSource("crates/kofem-fem/src/error.rs", 102, "the setup error")}.</li>
+        ${sourceLink("crates/kofem-fem/src/error.rs", "\"the coarsest multigrid", "the setup error")}.</li>
       <li>In topology optimization the stiffness changes with the densities
         each design. A threshold of 0 makes the aggregates follow the mesh
         rather than the densities, so
-        ${codeSource("crates/kofem-fem/src/topology/simp.rs", 399, "the SIMP solve")}
+        ${sourceLink("crates/kofem-fem/src/topology/simp.rs", "amg.replace_fine_matrix(matrix)?;", "the SIMP solve")}
         keeps the coarse levels for
-        ${codeSource("crates/kofem-fem/src/topology/simp.rs", 76, "three designs")},
+        ${sourceLink("crates/kofem-fem/src/topology/simp.rs", "pub const AMG_REBUILD_EVERY:", "three designs")},
         swapping in only the new fine matrix, before rebuilding them.</li>
-      <li>In ${codeSource("crates/kofem-fem/src/coupled_static.rs", 510, "a solve with couplings")},
+      <li>In ${sourceLink("crates/kofem-fem/src/coupled_static.rs", "let amg = SmoothedAggregation::with_node_blocks(", "a solve with couplings")},
         a coupling’s reference point carries rotations instead of
         translations, and its modes are set accordingly. Pure shell models do
         not use multigrid; they solve with incomplete Cholesky preconditioning.</li>

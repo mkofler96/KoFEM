@@ -29,6 +29,9 @@ interface ResultsColormapProps {
   onFacePick?: (e: ThreeEvent<MouseEvent>) => void;
   // The section plane's clipping plane (SectionLayer draws the cut), or none.
   clippingPlanes: THREE.Plane[];
+  // The Wireframe representation: the surface drawn as its
+  // triangles' edges in the field's colours, so the plot can be seen through.
+  wireframe: boolean;
 }
 
 export function ResultsColormap({
@@ -36,6 +39,7 @@ export function ResultsColormap({
   deformScale,
   onFacePick,
   clippingPlanes,
+  wireframe,
 }: ResultsColormapProps) {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
@@ -190,6 +194,7 @@ export function ResultsColormap({
         vertexColors
         side={THREE.DoubleSide}
         clippingPlanes={clippingPlanes}
+        wireframe={wireframe}
       />
     </mesh>
   );

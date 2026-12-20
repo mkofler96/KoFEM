@@ -5,6 +5,8 @@ import { parseDecimal } from "../../i18n/numbers";
 import { useModelStore } from "../../store/modelStore";
 import { intlTag, tr } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { usePlaneGroupInput } from "../../hooks/usePlaneGroupInput";
+import { inPlaneAxes } from "../../lib/planeLoads";
 
 // Ux, Uy, Uz lead DOF_LABELS; Rx, Ry, Rz follow.
 const TRANSLATIONS = 3;
@@ -26,8 +28,35 @@ export function useOffersRotations(
   );
 }
 
-export function withoutRotations(checkedDofs: readonly boolean[]): boolean[] {
-  return checkedDofs.map((checked, dof) => checked && dof < TRANSLATIONS);
+// The directions a support form offers, as DOF indices: on a 2D model the
+// axes in its plane, which are all it can hold (KOF-626); otherwise the
+// translations, and the rotations where the selection has them. Directions
+// the group already holds stay, so an edit never drops one unseen.
+export function useSupportDirections(
+  selections: readonly { nodeIds: number[] }[],
+  held: readonly number[] = [],
+): number[] {
+  const offersRotations = useOffersRotations(selections);
+  const plane = usePlaneGroupInput();
+  const frame = plane?.context.section?.frame;
+  const offered =
+    plane === null
+      ? Array.from(
+          { length: offersRotations ? 6 : TRANSLATIONS },
+          (_, dof) => dof,
+        )
+      : frame === undefined
+        ? [0, 1, 2]
+        : inPlaneAxes(frame);
+  return [...new Set([...offered, ...held])].sort((a, b) => a - b);
+}
+
+// The ticks of the directions shown; a hidden direction is free.
+export function onlyShown(
+  checkedDofs: readonly boolean[],
+  shown: readonly number[],
+): boolean[] {
+  return checkedDofs.map((checked, dof) => checked && shown.includes(dof));
 }
 
 export function parseSupport(

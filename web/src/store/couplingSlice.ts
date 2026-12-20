@@ -4,6 +4,7 @@
 // Coupling slice: surface-to-point couplings (see lib/coupling.ts) and the
 // lifecycle of the reference-point node each one owns.
 
+import { nextReferenceNodeId } from "../lib/waitingGroups";
 import type { MidSurfaceLinks } from "../lib/cadShell";
 import type { SliceCreator } from "./modelStore";
 import { invalidateResults } from "./invalidateResults";
@@ -14,6 +15,7 @@ import type { CouplingDefinition, CouplingKind } from "../lib/coupling";
 import { ALL_DOFS } from "../lib/coupling";
 import {
   faceEntry,
+  validGroupName,
   type BcFaceEntry,
   type NamedBcGroup,
   type NamedLoadGroup,
@@ -67,6 +69,7 @@ export interface CouplingSlice {
   ): void;
   removeFaceFromCouplingGroup(groupId: number, faceId: number): void;
   deleteCouplingGroup(id: number): void;
+  renameCouplingGroup(id: number, name: string): void;
   clearCouplings(): void;
 }
 
@@ -83,8 +86,10 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
     dofs: number[],
   ) =>
     set((s) => {
-      const refNodeId =
-        s.nodes.reduce((highest, node) => Math.max(highest, node.id), -1) + 1;
+      const refNodeId = nextReferenceNodeId(
+        s.nodes.map((node) => node.id),
+        s.waitingGroups.couplings.map((w) => w.group),
+      );
       s.nodes.push({ id: refNodeId, x: point[0], y: point[1], z: point[2] });
       s.couplingGroups.push({
         id: s.nextCouplingGroupId,
@@ -129,7 +134,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
         refNode.z = point[2];
       }
       // Moving the point changes the lever arms of a moment applied to it.
-      s.loads = rebuildLoads(s.loadGroups, s.nodes, s.couplingGroups);
+      s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
       invalidateResults(s);
     }),
 
@@ -144,6 +149,16 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       invalidateResults(s);
     }),
 
+  // A name is not physics: the connection and the result stand.
+  renameCouplingGroup: (id: number, name: string) => {
+    const valid = validGroupName(name);
+    set((s) => {
+      const group = s.couplingGroups.find((g) => g.id === id);
+      if (!group) return;
+      group.name = valid;
+    });
+  },
+
   deleteCouplingGroup: (id: number) =>
     set((s) => {
       removeCoupling(s, id);
@@ -156,6 +171,23 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       invalidateResults(s);
     }),
 });
+
+// The supports and loads that act on coupling `id`'s reference point, which
+// deleting the coupling deletes with it (removeCoupling), by name.
+export function couplingDependents(
+  s: {
+    couplingGroups: CouplingGroup[];
+    bcGroups: NamedBcGroup[];
+    loadGroups: NamedLoadGroup[];
+  },
+  id: number,
+): string[] {
+  const group = s.couplingGroups.find((c) => c.id === id);
+  if (!group) return [];
+  const onPoint = (g: { faces: BcFaceEntry[] }) =>
+    g.faces.some((face) => face.nodeIds.includes(group.refNodeId));
+  return [...s.bcGroups, ...s.loadGroups].filter(onPoint).map((g) => g.name);
+}
 
 // Drop a coupling and the reference point node it owns, together with the BCs
 // and loads that were applied to that point. Leaving them behind would leave
@@ -181,19 +213,20 @@ function removeCoupling(
   s.couplingGroups = s.couplingGroups.filter((c) => c.id !== id);
   s.nodes = s.nodes.filter((node) => node.id !== group.refNodeId);
 
+  // A group left with nothing by the point goes with it. One that had no
+  // selection applied before (all of it waits for a suppressed body,
+  // lib/waitingGroups) is no business of this coupling and stays.
   const withoutPoint = <T extends { faces: BcFaceEntry[] }>(groups: T[]): T[] =>
-    groups
-      .map((g) => ({
-        ...g,
-        faces: g.faces.filter(
-          (face) => !face.nodeIds.includes(group.refNodeId),
-        ),
-      }))
-      .filter((g) => g.faces.length > 0);
+    groups.flatMap((g) => {
+      const faces = g.faces.filter(
+        (face) => !face.nodeIds.includes(group.refNodeId),
+      );
+      return faces.length === 0 && g.faces.length > 0 ? [] : [{ ...g, faces }];
+    });
   s.bcGroups = withoutPoint(s.bcGroups);
   s.loadGroups = withoutPoint(s.loadGroups);
   s.constraints = rebuildConstraints(s.bcGroups);
-  s.loads = rebuildLoads(s.loadGroups, s.nodes, s.couplingGroups);
+  s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
   s.surfaceLoads = rebuildSurfaceLoads(
     s.loadGroups,
     s.elements,

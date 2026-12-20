@@ -17,8 +17,11 @@ import {
   faceKey,
 } from "./bcFormUtils";
 import { useModelStore } from "../../store/modelStore";
-import { useT } from "../../i18n/useLocale";
+import { useIntlTag, useT } from "../../i18n/useLocale";
+import { formatExact } from "../../i18n/numbers";
+import { roundedPoint } from "../../lib/coupling";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // What a click selects. `options` is explicit because not every geometry suits
@@ -169,16 +172,24 @@ export function LoadVectorInputs({
 export function LoadKindSelect({
   value,
   onChange,
+  hint,
 }: {
   value: LoadKind;
   onChange(kind: LoadKind): void;
+  hint?: string;
 }) {
   const text = useT(boundaryMessages);
   return (
     <div className={styles.formRow}>
-      <span className={styles.formLabel}>{text.type}</span>
+      <span className={styles.formLabel}>
+        {text.type}
+        {hint && (
+          <HintIcon symbol="ⓘ" hint={hint} testId="load-hint" tone="hint" />
+        )}
+      </span>
       <select
         className={styles.formSelect}
+        aria-label={text.type}
         value={value}
         onChange={(e) => onChange(e.target.value as LoadKind)}
       >
@@ -297,20 +308,22 @@ export function DofCheckboxes({
 export function SupportDirections({
   checkedDofs,
   values,
-  showRotations,
+  directions,
   onToggle,
   onValueChange,
 }: {
   checkedDofs: boolean[];
   values: string[];
-  showRotations: boolean;
+  // The DOF indices offered (useSupportDirections).
+  directions: readonly number[];
   onToggle(index: number): void;
   onValueChange(index: number, raw: string): void;
 }) {
   const text = useT(boundaryMessages);
+  const shown = directions.map((i) => [DOF_LABELS[i], i] as const);
   return (
     <>
-      {DOF_LABELS.slice(0, showRotations ? 6 : 3).map((dofLabel, i) => (
+      {shown.map(([dofLabel, i]) => (
         <div key={dofLabel} className={styles.formRow}>
           <label className={`${styles.formLabel} ${styles.dofCheck}`}>
             <input
@@ -386,6 +399,14 @@ export function ReferencePointInputs({
   onPickOption(option: ReferencePointOption): void;
 }) {
   const text = useT(boundaryMessages);
+  const intl = useIntlTag();
+  // The option the boxes hold, as referencePointCoords fills them; custom
+  // coordinates once they hold anything else (KOF-627).
+  const placed = options.findIndex((option) =>
+    referencePointCoords(option, intl).every(
+      (coord, axis) => coord === coords[axis],
+    ),
+  );
   return (
     <>
       {options.length > 0 && (
@@ -394,7 +415,7 @@ export function ReferencePointInputs({
           <select
             className={styles.formSelect}
             data-testid="coupling-place-at"
-            value=""
+            value={placed === -1 ? "" : String(placed)}
             onChange={(e) => {
               const option = options[Number(e.target.value)];
               if (option) onPickOption(option);
@@ -424,4 +445,14 @@ export function ReferencePointInputs({
       ))}
     </>
   );
+}
+
+// A derived reference point as the coordinate boxes hold it: rounded for
+// display to its surface's scale (roundedPoint), in the app's language.
+export function referencePointCoords(
+  option: ReferencePointOption,
+  intl: string,
+): [string, string, string] {
+  const [x, y, z] = roundedPoint(option.point, option.size);
+  return [formatExact(x, intl), formatExact(y, intl), formatExact(z, intl)];
 }

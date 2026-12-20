@@ -150,7 +150,7 @@ test("ticking Don't ask again deletes without asking for the rest of the session
 test("deleting from the panel asks too", async ({ page }) => {
   await bootstrapCantilever(page);
   await bcEntry(page).click();
-  await page.getByTitle("Delete BC").click();
+  await page.getByTitle("Delete support").click();
   await expect(confirmDialog(page)).toHaveAccessibleName("Delete Support 1?");
   await confirmDelete(page);
   await expect(bcEntry(page)).toHaveCount(0);

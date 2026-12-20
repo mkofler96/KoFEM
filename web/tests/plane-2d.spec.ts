@@ -109,7 +109,7 @@ async function supportAndPull(
   await addBoundary(page, "bc");
   await page.getByTestId("pick-geometry-edge").click();
   await clickModelAt(page, [0, -(HALF - 1), level]);
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
 
   await addBoundary(page, "load");
   await page.getByTestId("pick-geometry-edge").click();
@@ -178,6 +178,31 @@ test("a plate with a hole as 2D plane stress on its top face shows σyy @pipelin
     "data-balanced",
     "true",
   );
+});
+
+// KOF-626: a 2D model's supports act on the section's edges and hold the
+// directions in its plane, so the support form starts on Edge and offers
+// those alone: Ux and Uy for a plate on its top face, no Uz, no rotations.
+test("the support form on a 2D body starts on Edge and offers Ux, Uy @pipeline", async ({
+  page,
+}) => {
+  await choosePlaneStress(page);
+  await page.getByTestId("plane-basis-pick-face").click();
+  await lookFrom(page, [0, 0, 1]);
+  await clickModelAt(page, [30, 30, THICKNESS]);
+  await meshIt(page);
+
+  await lookFrom(page, [0, 0, 1]);
+  await addBoundary(page, "bc");
+  await expect(page.getByTestId("pick-geometry-edge")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await clickModelAt(page, [0, -(HALF - 1), THICKNESS]);
+  await expect(page.getByRole("checkbox", { name: "Ux" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Uy" })).toBeVisible();
+  for (const hidden of ["Uz", "Rx", "Ry", "Rz"])
+    await expect(page.getByRole("checkbox", { name: hidden })).toHaveCount(0);
 });
 
 test("the same plate on a cut plane through its middle @pipeline", async ({
@@ -275,4 +300,21 @@ test("a load out of the plane warns on its card and refuses the solve, until it 
   const peak = await solveAndShowSyy(page);
   expect(peak).toBeGreaterThan(2.4 * NOMINAL);
   expect(peak).toBeLessThan(3.6 * NOMINAL);
+});
+
+// KOF-629: what a 2D model cannot run is not offered. The level set and the
+// refinement study (which re-meshes in 3D) are refused for it, so the
+// Optimize panel has no method choice and Studies → + Add no refinement.
+test("a 2D model is offered neither the level set nor a refinement study @pipeline", async ({
+  page,
+}) => {
+  await choosePlaneStress(page);
+  await openTree(page, "topopt");
+  await expect(page.getByTestId("optimize-panel")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Level set", exact: true }),
+  ).toHaveCount(0);
+  await page.getByTestId("tree-add-studies").click();
+  await expect(page.getByTestId("add-study-static")).toBeVisible();
+  await expect(page.getByTestId("add-study-refinement")).toHaveCount(0);
 });

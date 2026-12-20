@@ -14,6 +14,12 @@
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { boxHexMesh } from "../../examples/validation/lib/mesh.mjs";
+import {
+  hexBoxPart,
+  nodesAtX,
+  openInConstraints,
+  pickFace,
+} from "./fixtures/injectedModel";
 import { addBoundary, openTree } from "./fixtures/tree";
 import { saveReport } from "./fixtures/report";
 
@@ -40,12 +46,6 @@ type Store = {
       run?: { elementOrder: number };
     } | null;
     resultType: string;
-    setSelectedFace(face: {
-      nodeIds: number[];
-      label: string;
-      axis: "X" | "Y" | "Z";
-      isMax: boolean;
-    }): void;
   };
   setState(s: object): void;
 };
@@ -59,88 +59,48 @@ const OFFSET = 1000;
 
 // Two hex boxes along x, 0.5 mm apart, meshed independently (box B finer).
 function twoGappedBoxes() {
-  const boxA = boxHexMesh(LENGTH, SIDE, SIDE, 4, 2, 2);
-  const boxB = boxHexMesh(LENGTH, SIDE, SIDE, 4, 3, 3);
-  const nodes: { id: number; x: number; y: number; z: number }[] = [];
-  boxA.vertices.forEach((v: number[], i: number) =>
-    nodes.push({ id: i, x: v[0], y: v[1], z: v[2] }),
-  );
-  boxB.vertices.forEach((v: number[], i: number) =>
-    nodes.push({ id: OFFSET + i, x: v[0] + LENGTH + GAP, y: v[1], z: v[2] }),
-  );
-  const elements: {
-    id: number;
-    type: string;
-    nodeIds: number[];
-    propertyId: number;
-  }[] = [];
-  boxA.hexahedra.forEach((h: number[], i: number) =>
-    elements.push({ id: i + 1, type: "CHEXA", nodeIds: [...h], propertyId: 1 }),
-  );
-  boxB.hexahedra.forEach((h: number[], i: number) =>
-    elements.push({
-      id: OFFSET + i + 1,
-      type: "CHEXA",
-      nodeIds: h.map((n) => OFFSET + n),
-      propertyId: 2,
-    }),
-  );
-  const at = (x: number) =>
-    nodes.filter((node) => Math.abs(node.x - x) < 1e-9).map((node) => node.id);
+  const boxA = hexBoxPart(boxHexMesh(LENGTH, SIDE, SIDE, 4, 2, 2), {
+    nodeOffset: 0,
+    elementOffset: 1,
+    propertyId: 1,
+    shiftX: 0,
+  });
+  const boxB = hexBoxPart(boxHexMesh(LENGTH, SIDE, SIDE, 4, 3, 3), {
+    nodeOffset: OFFSET,
+    elementOffset: OFFSET + 1,
+    propertyId: 2,
+    shiftX: LENGTH + GAP,
+  });
+  const nodes = [...boxA.nodes, ...boxB.nodes];
   return {
+    name: "Two boxes",
     nodes,
-    elements,
-    facingA: at(LENGTH),
-    facingB: at(LENGTH + GAP),
-    farB: at(2 * LENGTH + GAP),
+    elements: [...boxA.elements, ...boxB.elements],
+    properties: [
+      { id: 1, materialId: 1 },
+      { id: 2, materialId: 1 },
+    ],
+    materials: [
+      {
+        id: 1,
+        name: "Steel",
+        young: 210000,
+        poisson: 0.3,
+        density: 7.85e-9,
+        law: "linearElastic",
+        color: "#4e79a7",
+      },
+    ],
+    facingA: nodesAtX(nodes, LENGTH),
+    facingB: nodesAtX(nodes, LENGTH + GAP),
+    farB: nodesAtX(nodes, 2 * LENGTH + GAP),
   };
 }
 
 async function openConstraintsMode(page: Page) {
   const model = twoGappedBoxes();
-  await page.goto("/app/");
-  await page.waitForFunction(
-    () => !!(window as unknown as { __kofemStore?: unknown }).__kofemStore,
-  );
-  await page.evaluate((injected) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore.setState({
-      nodes: injected.nodes,
-      elements: injected.elements,
-      materials: [
-        {
-          id: 1,
-          name: "Steel",
-          young: 210000,
-          poisson: 0.3,
-          density: 7.85e-9,
-          law: "linearElastic",
-          color: "#4e79a7",
-        },
-      ],
-      properties: [
-        { id: 1, materialId: 1 },
-        { id: 2, materialId: 1 },
-      ],
-      modelName: "Two boxes",
-      hasStarted: true,
-      viewRepr: "surface",
-      mode: "constraints",
-    });
-  }, model);
+  await openInConstraints(page, model);
   return model;
-}
-
-async function pickFace(page: Page, nodeIds: number[]) {
-  await page.evaluate((ids) => {
-    (window as unknown as { __kofemStore: Store }).__kofemStore
-      .getState()
-      .setSelectedFace({
-        nodeIds: ids,
-        label: `Face (${ids.length} nodes)`,
-        axis: "X",
-        isMax: true,
-      });
-  }, nodeIds);
 }
 
 const contactState = (page: Page) =>
@@ -449,10 +409,20 @@ test("the contact pressure figure's legend is the range its plot draws", async (
   await solvePushedAcrossGap(page);
   await page.getByTestId("tree-add-results").click();
   await page.getByTestId("add-plot-contact-pressure").click();
+  // The plot keeps its limits (KOF-631), so they are set as the legend
+  // editor sets them, on the plot shown.
   await page.evaluate(() =>
-    (window as unknown as { __kofemStore: Store }).__kofemStore.setState({
-      legendRange: { min: 0, max: 1000 },
-    }),
+    (
+      window as unknown as {
+        __kofemStore: {
+          getState(): {
+            setLegendRange(range: { min: number; max: number }): void;
+          };
+        };
+      }
+    ).__kofemStore
+      .getState()
+      .setLegendRange({ min: 0, max: 1000 }),
   );
 
   const { report } = await saveReport(page, browser, "tree-plot-2");

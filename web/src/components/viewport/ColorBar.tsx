@@ -85,6 +85,7 @@ export function ColorBar() {
     <div
       ref={box}
       data-testid="colorbar"
+      data-view-cover
       // Open, its popup goes above the probe labels (zIndexRange 0–20).
       style={{ ...BOX_STYLE, zIndex: editing ? 30 : 10 }}
     >
@@ -159,7 +160,7 @@ export function ColorBar() {
 // has no editor.
 function LegendBox({ legend }: { legend: Legend }) {
   return (
-    <div data-testid="colorbar" style={BOX_STYLE}>
+    <div data-testid="colorbar" data-view-cover style={BOX_STYLE}>
       <div style={{ marginBottom: 6, fontWeight: 600, whiteSpace: "nowrap" }}>
         {legend.title}
       </div>

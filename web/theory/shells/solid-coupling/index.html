@@ -1024,24 +1024,24 @@
 
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/697d96077af3493710aa099191fe9903132a54f7/crates/kofem-shellize/src/transition.rs#L79">three-thickness retained section</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/697d96077af3493710aa099191fe9903132a54f7/crates/kofem-shellize/src/footprint.rs#L185">physical footprint detection</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/coupling.rs#L438">footprint equations</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/coupling.rs#L594">chain resolution</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/coupled_static.rs#L657">constraint reduction</a>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/transition.rs#__KOFEM_LINE_OF__pub%20fn%20build_shell_transition_model(">three-thickness retained section</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/footprint.rs#__KOFEM_LINE_OF__pub%20fn%20shell_footprint_couplings(">physical footprint detection</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupling.rs#__KOFEM_LINE_OF__fn%20add_shell_footprint(">footprint equations</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupling.rs#__KOFEM_LINE_OF__pub%20fn%20resolve_chains(">chain resolution</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupled_static.rs#__KOFEM_LINE_OF__let%20mut%20dof_of_slot%3A">constraint reduction</a>
         in the Rust mixed solve, driven by
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/web/src/lib/solve/coupledRust.ts#L1">coupledRust.ts</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/coupling.rs#L346">relaxed seam MPC</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/src/coupling.rs#L246">distributing equations</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/697d96077af3493710aa099191fe9903132a54f7/crates/kofem-shellize/src/ties.rs#L153">coupled surface ties</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/697d96077af3493710aa099191fe9903132a54f7/web/src/lib/solve/solid.ts#L101">solid tie welding</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/697d96077af3493710aa099191fe9903132a54f7/web/src/lib/solve/coupled.ts#L39">app relaxation setting</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/697d96077af3493710aa099191fe9903132a54f7/web/src/lib/coupledMaterials.ts#L75">mixed-model materials</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/697d96077af3493710aa099191fe9903132a54f7/web/src/lib/solve/bcs.ts#L114">coupled support rules</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/697d96077af3493710aa099191fe9903132a54f7/web/src/lib/solveLoads.ts#L156">coupled loads</a>.</li>
-      <li><a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/tests/mixed.rs#L442">footprint motion checks</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/ae27e683fa8cb55c16103fdd398fc27a452daa76/crates/kofem-fem/tests/mixed.rs#L334">moment transfer checks</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/697d96077af3493710aa099191fe9903132a54f7/web/tests/integration/shell-footprint.test.mjs#L1">app-pipeline and WASM fixture</a>.
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/coupledRust.ts#__KOFEM_LINE_OF__%2F%2F%20SPDX-FileCopyrightText%3A">coupledRust.ts</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupling.rs#__KOFEM_LINE_OF__fn%20add_relaxed_mpc(">relaxed seam MPC</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/coupling.rs#__KOFEM_LINE_OF__for%20(%26node%2C%20%26weight)%20in%20coupling.nodes.iter().zip(%26weights)">distributing equations</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-shellize/src/ties.rs#__KOFEM_LINE_OF__pub%20fn%20tie_couplings(">coupled surface ties</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/solid.ts#__KOFEM_LINE_OF__export%20function%20weldTies(">solid tie welding</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/coupled.ts#__KOFEM_LINE_OF__%2F%2F%20%22A%20Relaxed%20MPC">app relaxation setting</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/coupledMaterials.ts#__KOFEM_LINE_OF__export%20function%20mixedCoupledMaterials(">mixed-model materials</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/bcs.ts#__KOFEM_LINE_OF__export%20function%20coupledFixedDofs(">coupled support rules</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solveLoads.ts#__KOFEM_LINE_OF__%2F%2F%20A%20moment%20(DOF%203..5)%20is%20applied%20directly%20where%20the%20node%20has%20rotational%20DOFs">coupled loads</a>.</li>
+      <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/mixed.rs#__KOFEM_LINE_OF__fn%20shell_footprint_follows_rigid_and_affine_motion()">footprint motion checks</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/tests/mixed.rs#__KOFEM_LINE_OF__fn%20distributing_coupling_transfers_the_root_moment()">moment transfer checks</a> and
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/tests/integration/shell-footprint.test.mjs">app-pipeline and WASM fixture</a>.
         The planar transition study ran on the former C++ core and has no
         Rust counterpart yet.</li>
       <li>Lu, Zhang and Yang (2023), <cite>A Relaxed MPC Method for Non-rigid Shell to Solid Coupling</cite>, Journal of Physics: Conference Series 2528, 012064. KoFEM’s centroid-weighted nonconforming seam is an implementation adaptation; it is not the paper’s coincident-node construction.</li>

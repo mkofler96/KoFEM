@@ -6,8 +6,9 @@ import { parseDecimal } from "../i18n/numbers";
 
 // How Results takes an element field to its nodes (KOF-428); the threshold
 // is a share of the range from 0 to 1 (kofem_fem::AveragingOptions).
-// "element" takes the mean for solid elements and patch recovery for
-// triangles (kofem_fem::NodalAveraging::ByElementType).
+// "element" takes the mean for solid elements and a 2D model's quadratic
+// triangles, and patch recovery for the other triangles
+// (kofem_fem::NodalAveraging::ByElementType).
 export const AVERAGING_METHODS = ["element", "mean", "patch", "none"] as const;
 export type AveragingMethod = (typeof AVERAGING_METHODS)[number];
 export interface ResultAveraging {

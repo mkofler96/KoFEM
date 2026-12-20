@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, matrixEquation, tex } from "../operators/math.mjs";
-import { codeSource } from "./sources.mjs";
 import { figure } from "../figures/index.mjs";
 
 export default {
@@ -162,31 +162,31 @@ export default {
     <p>KoFEM’s solid solve runs in its Rust finite-element module; the
       element integrals follow MFEM 4.7, from which they are ported. The app
       drives the solve from
-      ${codeSource("web/src/lib/solve/amg.ts", 197, "solveSolidInRust")}.</p>
+      ${sourceLink("web/src/lib/solve/amg.ts", "export async function solveSolidInRust(", "solveSolidInRust")}.</p>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Map from textbook steps to the KoFEM implementation; scroll horizontally if needed">
       <table class="responsibility-table">
         <caption>Textbook step to production code</caption>
         <thead><tr><th scope="col">Step</th><th scope="col">Where</th><th scope="col">What happens</th></tr></thead>
         <tbody>
           <tr><th scope="row">Mesh and connectivity</th><td>App, Rust</td><td>The app packs vertices and tetrahedra/hexahedra with a material index per element
-            (${codeSource("web/src/lib/solve/amg.ts", 301, "amg.ts")}); the Rust mesh checks every element and adds the order-2 nodes
-            (${codeSource("crates/kofem-fem/src/mesh.rs", 278, "mesh.rs")}).</td></tr>
+            (${sourceLink("web/src/lib/solve/amg.ts", "export function createRustSolidModel(", "amg.ts")}); the Rust mesh checks every element and adds the order-2 nodes
+            (${sourceLink("crates/kofem-fem/src/mesh.rs", "/// The same mesh with elements of `order`. Quadratic elements", "mesh.rs")}).</td></tr>
           <tr><th scope="row">DOF numbering</th><td>Rust</td><td>Three DOFs per node, interleaved, ${tex("3a + i")}
-            (${codeSource("crates/kofem-fem/src/mesh.rs", 99, "mesh.rs")}).</td></tr>
+            (${sourceLink("crates/kofem-fem/src/mesh.rs", "/// Solid mesh", "mesh.rs")}).</td></tr>
           <tr><th scope="row">Material per element</th><td>Rust</td><td>${tex("λ")} and ${tex("μ")} from each body’s ${tex("E")} and ${tex("ν")}
-            (${codeSource("crates/kofem-fem/src/material.rs", 45, "material.rs")}).</td></tr>
+            (${sourceLink("crates/kofem-fem/src/material.rs", "pub fn lame(&self)", "material.rs")}).</td></tr>
           <tr><th scope="row">Element stiffness and quadrature</th><td>Rust</td><td>The isotropic integrand with the rules of the elements page
-            (${codeSource("crates/kofem-fem/src/element.rs", 133, "element.rs")}).</td></tr>
+            (${sourceLink("crates/kofem-fem/src/element.rs", "pub fn tet4_stiffness(corners:", "element.rs")}).</td></tr>
           <tr><th scope="row">Scatter-add into ${tex("\\mathbf{K}")}</th><td>Rust</td><td>A sparse pattern from the node neighbours, then each element matrix added into it
-            (${codeSource("crates/kofem-fem/src/assembly.rs", 40, "assembly.rs")}).</td></tr>
+            (${sourceLink("crates/kofem-fem/src/assembly.rs", "pub fn assemble_stiffness(mesh:", "assembly.rs")}).</td></tr>
           <tr><th scope="row">Surface loads</th><td>App, Rust</td><td>The app sends each force, traction or pressure group’s faces; Rust matches them to boundary faces and integrates ${tex("N_a\\mathbf{t}")}
-            (${codeSource("crates/kofem-fem/src/surface.rs", 229, "surface.rs")}).</td></tr>
+            (${sourceLink("crates/kofem-fem/src/surface.rs", "pub fn apply(", "surface.rs")}).</td></tr>
           <tr><th scope="row">Point loads</th><td>App</td><td>Added directly to the load vector at a vertex’s three DOFs
-            (${codeSource("web/src/lib/solve/amg.ts", 380, "amg.ts")}).</td></tr>
+            (${sourceLink("web/src/lib/solve/amg.ts", "const forces = new Float64Array(elastic.dofCount);", "amg.ts")}).</td></tr>
           <tr><th scope="row">Supports</th><td>App, Rust</td><td>The app lists constrained DOFs; Rust extends them to the order-2 nodes of the supported faces and eliminates them
-            (${codeSource("crates/kofem-fem/src/static_solve.rs", 102, "static_solve.rs")}).</td></tr>
+            (${sourceLink("crates/kofem-fem/src/static_solve.rs", "pub fn prepare_static(", "static_solve.rs")}).</td></tr>
           <tr><th scope="row">Mixed solid–shell</th><td>Rust</td><td>The same order-1 solid matrix, combined with the shell facets through the coupling equations
-            (${codeSource("crates/kofem-fem/src/coupled_static.rs", 406, "coupled_static.rs")}).</td></tr>
+            (${sourceLink("crates/kofem-fem/src/coupled_static.rs", "pub fn prepare_mixed_static(", "coupled_static.rs")}).</td></tr>
         </tbody>
       </table>
     </div>

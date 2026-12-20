@@ -150,9 +150,10 @@ function Chevron({ open }: { open: boolean }) {
 // result its study has not produced yet cannot be picked (KOF-633).
 export function AddResultPlot() {
   const result = useModelStore((s) => s.result);
+  const planeNormal = useModelStore((s) => s.planeMesh?.frame.normal ?? null);
   const hasStatic = result !== null;
   // The contact fields only once a solve found a contact.
-  const staticFields = resultTypesOf(result);
+  const staticFields = resultTypesOf(result, planeNormal);
   const hasDensity = useModelStore((s) => s.densityResult !== null);
   const hasRefinement = useModelStore(
     (s) => s.refinementStudy?.status === "done",

@@ -14,6 +14,7 @@ type Store = {
     surfaceLoads: {
       type: string;
       force?: [number, number, number];
+      moment?: [number, number, number];
       faces: number[][];
     }[];
     loadGroups: {
@@ -105,7 +106,7 @@ test("a single-axis legacy force still maps onto the surface-load vector", async
 
 // ── Componentwise moment ──────────────────────────────────────────────────────
 
-test("a componentwise moment sums per-axis couples with zero net force", async ({
+test("a componentwise moment reaches the solve with its whole vector", async ({
   page,
 }) => {
   await bootstrapCantilever(page);
@@ -126,50 +127,16 @@ test("a componentwise moment sums per-axis couples with zero net force", async (
         "moment",
         [500, 0, 1000],
       );
-
-    const loads = store.getState().loads;
-    const cx = endNodes.reduce((s, n) => s + n.x, 0) / endNodes.length;
-    const cy = endNodes.reduce((s, n) => s + n.y, 0) / endNodes.length;
-    const cz = endNodes.reduce((s, n) => s + n.z, 0) / endNodes.length;
-
-    const nodeById = new Map(endNodes.map((n) => [n.id, n]));
-    let netFx = 0,
-      netFy = 0,
-      netFz = 0,
-      netMx = 0,
-      netMz = 0;
-    for (const l of loads) {
-      const n = nodeById.get(l.nodeId);
-      if (!n) throw new Error(`load references unknown node ${l.nodeId}`);
-      const rx = n.x - cx,
-        ry = n.y - cy,
-        rz = n.z - cz;
-      if (l.dof === 0) {
-        netFx += l.value;
-        netMz -= ry * l.value;
-      }
-      if (l.dof === 1) {
-        netFy += l.value;
-        netMx -= rz * l.value;
-        netMz += rx * l.value;
-      }
-      if (l.dof === 2) {
-        netFz += l.value;
-        netMx += ry * l.value;
-      }
-    }
-    return { netFx, netFy, netFz, netMx, netMz, loads };
+    const { loads, surfaceLoads } = store.getState();
+    return { loads, surfaceLoads };
   });
 
-  // Every resulting load is a force DOF (the moment is lumped to nodal forces).
-  expect(result.loads.every((l) => l.dof <= 2)).toBe(true);
-  // Pure couples: no net force in any direction.
-  expect(result.netFx).toBeCloseTo(0, 9);
-  expect(result.netFy).toBeCloseTo(0, 9);
-  expect(result.netFz).toBeCloseTo(0, 9);
-  // Net moment matches the applied vector on each axis.
-  expect(result.netMx).toBeCloseTo(500, 6);
-  expect(result.netMz).toBeCloseTo(1000, 6);
+  // One moment surface load carries both components; the Rust module spreads
+  // it (crates/kofem-fem/tests/moment_load.rs pins the resultants).
+  expect(result.loads).toEqual([]);
+  expect(result.surfaceLoads).toHaveLength(1);
+  expect(result.surfaceLoads[0].type).toBe("moment");
+  expect(result.surfaceLoads[0].moment).toEqual([500, 0, 1000]);
 });
 
 // ── Solve integration ─────────────────────────────────────────────────────────

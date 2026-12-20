@@ -49,6 +49,19 @@ async function probeValue(
 const DELTA = (1.0e6 * 1000) / (210000 * 100 * 100);
 const onTop = (x: number): Point => [x, 100, 50];
 
+// The length one pixel of the view spans at `point`, along x and z (mm).
+async function pixelLength(page: Page, point: Point): Promise<number> {
+  const at = await projectPoint(page, point);
+  const alongX = await projectPoint(page, [point[0] + 10, point[1], point[2]]);
+  const alongZ = await projectPoint(page, [point[0], point[1], point[2] + 10]);
+  if (!at || !alongX || !alongZ)
+    throw new Error("the point is behind the camera");
+  return Math.max(
+    10 / Math.hypot(alongX.x - at.x, alongX.y - at.y),
+    10 / Math.hypot(alongZ.x - at.x, alongZ.y - at.y),
+  );
+}
+
 test("probes read the field where the model is clicked, and can be removed @pipeline", async ({
   page,
 }) => {
@@ -79,7 +92,21 @@ test("probes read the field where the model is clicked, and can be removed @pipe
   await expect(page.getByTestId("probe-label-details-1")).toBeHidden();
   await page.getByTestId("probe-label-1").hover();
   await expect(page.getByTestId("probe-label-details-1")).toBeVisible();
-  await expect(page.getByTestId("probe-label-details-1")).toContainText("(500");
+  await expect(page.getByTestId("probe-label-details-1")).toContainText("at (");
+  // It reads where the click landed: within the length of a pixel there, as
+  // the mouse lands on whole pixels.
+  const pixel = await pixelLength(page, onTop(500));
+  const placed = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __kofemStore: { getState(): { probes: { point: number[] }[] } };
+        }
+      ).__kofemStore.getState().probes[0].point,
+  );
+  placed.forEach((c, axis) =>
+    expect(Math.abs(c - onTop(500)[axis])).toBeLessThanOrEqual(pixel),
+  );
 
   // The plotted field changes what the probes read.
   await page.getByTestId("plot-field").selectOption("Von Mises stress");

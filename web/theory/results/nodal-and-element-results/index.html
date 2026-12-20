@@ -921,10 +921,10 @@
       they differ. The Results panel’s <strong>Nodal averaging</strong>
       setting decides what the plot shows, for every stress field:</p>
     <ul>
-      <li><strong>By element type</strong> (the default): solid elements by
-        Average, shell facets and 2D triangles by Patch recovery. Where a
-        shell meets a solid, the two values are weighted by their elements’
-        volumes.</li>
+      <li><strong>By element type</strong> (the default): solid elements and
+        quadratic 2D triangles by Average, shell facets and linear 2D
+        triangles by Patch recovery. Where a shell meets a solid, the two
+        values are weighted by their elements’ volumes.</li>
       <li><strong>Average</strong>: each node takes the volume-weighted mean
         of the elements’ corner values.</li>
       <li><strong>Patch recovery</strong>: each node takes a least-squares
@@ -944,7 +944,17 @@
       the shell plate with a hole it zigzags by about 3.5 % from node to node
       along the hole and puts the peak one node off the symmetry line. Patch
       recovery reads the same edge smoothly, with the peak 0.2 % from
-      Howland’s value.</p>
+      Howland’s value. A quadratic 2D triangle’s stress is linear as well,
+      but its corner values carry that variation themselves, and a linear fit
+      through its samples smooths it away: on the 2D plate with a hole in
+      2 mm quadratic triangles, patch recovery reads the peak 6.5 % low and
+      the average 2.0 % low, and along the hole edge the average stays within
+      0.08 σ of a fine-mesh reference where patch recovery is off by up to
+      0.3 σ.</p>
+    <figure class="theory-figure full" id="figure-plane-recovery">
+      <a href="/theory/figures/plane-recovery.svg" class="figure-link"><picture class="figure-image"><source srcset="/theory/figures/plane-recovery.svg" type="image/svg+xml" /><img src="/theory/figures/plane-recovery.png" width="600" height="375" alt="Error of the hoop stress at the hole of the Kirsch plate, at the top of the hole, against the number of unknowns (442, 1,650, 6,370, 25,026), on log scales, for linear and quadratic triangles on the same nodes, each read by the average and by patch recovery. Linear triangles, patch recovery: −4.2 %, +0.74 %, +1.3 %, +0.90 %. Linear triangles, average: −17.2 %, −9.2 %, −4.8 %, −2.4 %. Quadratic triangles, patch recovery: −22.3 %, −7.3 %, −2.0 %, −0.53 %. Quadratic triangles, average: −7.1 %, −2.5 %, −0.79 %, −0.22 %." loading="lazy" decoding="async" /></picture></a>
+      <figcaption>The peak hoop stress of the <a href="/theory/solid-mechanics/plane-stress-and-plane-strain/#kirsch">Kirsch plate</a>, read four ways. At each count the linear and the quadratic mesh have the same nodes. On the finest meshes (25,026 unknowns) the quadratic average is off by 0.22 %, quadratic patch recovery by 0.53 %, linear patch recovery by 0.90 % and the linear average by 2.43 %.</figcaption>
+    </figure>
     <p>The average weighs each element by the weight in the table above:</p>
     <div class="equation" tabindex="0" role="region" aria-label="The averaged value at node a is the sum over elements containing a of weight times that element's corner value, divided by the sum of their weights; scroll horizontally if needed"><math display="block"><msub><mi>σ</mi><mi>a</mi></msub><mo>=</mo><mfrac><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>V</mi><mi>e</mi></msub><mspace width="0.17em"/><msub><mi>σ</mi><mrow><mi>e</mi><mo>,</mo><mi>a</mi></mrow></msub></mrow><mrow><msub><mo largeop="true">∑</mo><mrow><mi>e</mi><mo>∋</mo><mi>a</mi></mrow></msub><msub><mi>V</mi><mi>e</mi></msub></mrow></mfrac></math></div>
     <p>Here <math><mi>e</mi><mo>∋</mo><mi>a</mi></math> runs over the elements containing node
@@ -1079,16 +1089,16 @@
 
     <h2 id="sources">Implementation and references</h2>
     <ul class="refs">
-      <li>Corner stress: <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/stress.rs#L144">corner stress tensors</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/piece.rs#L315">the Gauss-point extrapolation of hexahedra and the corners of transition elements</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/shell/stress.rs#L86">shell corner tensors per surface</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/plane/stress.rs#L116">2D corner stresses</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/stress.rs#L108">von Mises from each corner tensor</a>.</li>
-      <li>Plotted field: <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/patch_recovery.rs#L142">the averaging methods, threshold and bodies</a>,
-        <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/patch_recovery.rs#L98">patch recovery from corner values</a>;
-        the app calls them in <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/web/src/lib/resultField.ts#L122">the von Mises field</a>
-        and <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/web/src/lib/resultField.ts#L256">the plotted field</a>.
-        Safety factor: <a href="https://github.com/mkofler96/KoFEM/blob/78b8d58cbd3cf3c45ad060fa507531fc842508ec/crates/kofem-fem/src/safety_factor.rs#L180">the averaging it reads</a>.</li>
+      <li>Corner stress: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#__KOFEM_LINE_OF__pub%20fn%20corner_stress_tensors(">corner stress tensors</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/piece.rs#__KOFEM_LINE_OF__pub(crate)%20fn%20corner_samples(">the Gauss-point extrapolation of hexahedra and the corners of transition elements</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/shell/stress.rs#__KOFEM_LINE_OF__pub%20fn%20shell_corner_stress_tensors(">shell corner tensors per surface</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/plane/stress.rs#__KOFEM_LINE_OF__pub%20fn%20plane_corner_stresses(">2D corner stresses</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/stress.rs#__KOFEM_LINE_OF__pub%20fn%20tensor_von_mises(">von Mises from each corner tensor</a>.</li>
+      <li>Plotted field: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/patch_recovery.rs#__KOFEM_LINE_OF__pub%20fn%20element_nodal_field(">the averaging methods, threshold and bodies</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/patch_recovery.rs#__KOFEM_LINE_OF__pub%20fn%20nodal_recovery_corners(">patch recovery from corner values</a>;
+        the app calls them in <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/resultField.ts#__KOFEM_LINE_OF__export%20function%20elementNodeVonMises(">the von Mises field</a>
+        and <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/resultField.ts#__KOFEM_LINE_OF__export%20function%20plottedField(">the plotted field</a>.
+        Safety factor: <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/safety_factor.rs#__KOFEM_LINE_OF__let%20averaging%20%3D">the averaging it reads</a>.</li>
       <li>Dassault Systèmes, Abaqus/CAE User’s Guide (2026):
         <a href="https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-resconceptcompute.htm">Understanding how results are computed</a>,
         <a href="https://docs.software.vt.edu/abaqusv2026/English/SIMACAECAERefMap/simacae-c-resconceptaverage.htm">Understanding result value averaging</a>,
@@ -1109,8 +1119,8 @@
         (patch recovery, and the average for a patch of fewer than five
         hexahedra or quadratic tetrahedra).</li>
       <li>Bathe, <cite>Finite Element Procedures</cite>, second edition (2014),
-        displacement interpolation, stress calculation and its accuracy;
-        <a href="https://web.mit.edu/kjb/www/Books/FEP_2nd_Edition_4th_Printing.pdf">open copy from the author</a>.
+        displacement interpolation, stress calculation and its accuracy; no
+        open copy is currently available.
         Hughes, <cite>The Finite Element Method: Linear Static and Dynamic
         Finite Element Analysis</cite> (2000), Lagrange shape functions; not
         openly available.</li>

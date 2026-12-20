@@ -1,14 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { sourceLink } from "../../source-links.mjs";
 import { equation, tex } from "../operators/math.mjs";
 
-// The contact solver code, reviewed at this revision: the loose bodies'
-// springs, their release and anchoring, the held-or-not check and the
-// stability check of the large-deformation contact solve.
-const revision = "22f64d4b9592c099a835a7a90bf0848f9626bd25";
-const codeSource = (path, line, label) =>
-  `<a href="https://github.com/mkofler96/KoFEM/blob/${revision}/${path}#L${line}">${label}</a>`;
 
 export default {
   slug: "numerical-methods/bodies-held-by-contact",
@@ -179,27 +174,27 @@ export default {
     <h2 id="in-kofem">KoFEM implementation</h2>
     <p>The solve finds the loose bodies from the supports and ties before its
       first correction
-      (${codeSource("crates/kofem-fem/src/loose_body.rs", 911, "loose bodies")}).
+      (${sourceLink("crates/kofem-fem/src/loose_body.rs", "pub(crate) fn loose_bodies(", "loose bodies")}).
       The spring is a fraction of a body's mean diagonal
-      (${codeSource("crates/kofem-fem/src/loose_body.rs", 144, "stabilisation")});
+      (${sourceLink("crates/kofem-fem/src/loose_body.rs", "pub(crate) fn stabilisation(&self,", "stabilisation")});
       under small deformation the springs leave the balance once the set has
       settled
-      (${codeSource("crates/kofem-fem/src/contact.rs", 81, "release")}), under
+      (${sourceLink("crates/kofem-fem/src/contact.rs", "//! While the set", "release")}), under
       large deformation they are anchored again while they hold more than
       their share
-      (${codeSource("crates/kofem-fem/src/finite_contact.rs", 458, "anchoring")}).
+      (${sourceLink("crates/kofem-fem/src/finite_contact.rs", "/// Where the springs", "anchoring")}).
       The held-or-not check takes the unheld part of each body's resultant
-      (${codeSource("crates/kofem-fem/src/loose_body.rs", 1074, "unheld resultant")})
+      (${sourceLink("crates/kofem-fem/src/loose_body.rs", "pub(crate) fn unheld_resultant(", "unheld resultant")})
       and refuses a body whose part does not halve
-      (${codeSource("crates/kofem-fem/src/loose_body.rs", 1041, "check")}). The
+      (${sourceLink("crates/kofem-fem/src/loose_body.rs", "pub(crate) fn check_held(", "check")}). The
       operator's shifts are the deficit
-      (${codeSource("crates/kofem-fem/src/loose_body.rs", 232, "deficit")}), the
+      (${sourceLink("crates/kofem-fem/src/loose_body.rs", "pub(crate) fn set_deficit(", "deficit")}), the
       regularisation
-      (${codeSource("crates/kofem-fem/src/loose_body.rs", 187, "regularisation")})
+      (${sourceLink("crates/kofem-fem/src/loose_body.rs", "pub(crate) fn regularise(&mut", "regularisation")})
       and the trust bound
-      (${codeSource("crates/kofem-fem/src/finite_contact.rs", 1648, "damping")}),
+      (${sourceLink("crates/kofem-fem/src/finite_contact.rs", "fn damp_rigid_motions(", "damping")}),
       and the stability check runs restricted conjugate gradients
-      (${codeSource("crates/kofem-fem/src/finite_contact.rs", 1451, "stability check")}).
+      (${sourceLink("crates/kofem-fem/src/finite_contact.rs", "fn check_solve(", "stability check")}).
       Both contact solves, under small and large deformation, use it; contact
       acts between solids of linear tetrahedra.</p>
 

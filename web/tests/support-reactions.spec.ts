@@ -167,3 +167,26 @@ test("the reactions view shows the reaction force, without the displacement fiel
   await page.getByTestId("tree-reactions-1").click();
   await expect(legend).toContainText("|F| [N]");
 });
+
+test("a table with moments fits the panel, names its supports in full on hover, and reads short numbers @pipeline", async ({
+  page,
+}) => {
+  // NAFEMS LE2: its supports hold rotations, so a moments table is listed.
+  await solveExample(page, "nafems-le2");
+  const panel = await page.getByTestId("support-reactions").boundingBox();
+  if (panel === null) throw new Error("the reactions are not shown");
+  for (const name of ["Reaction forces", "Reaction moments"]) {
+    const table = page.getByRole("table", { name });
+    const box = await table.boundingBox();
+    if (box === null) throw new Error(`${name} is not shown`);
+    expect(box.width).toBeLessThanOrEqual(panel.width);
+    // Every number reads in at most four significant digits, with no
+    // run of zeros: a large table names its power of ten in its corner.
+    for (const cell of await table.locator("tbody td:not(:first-child)").all())
+      expect(await cell.innerText()).toMatch(/^-?(\d{1,4}(\.\d{1,4})?|0)$/);
+  }
+  const first = page.getByTestId("reaction-0").getByRole("cell").first();
+  const name = await first.getAttribute("title");
+  expect(name).toBeTruthy();
+  await expect(first).toHaveText(name ?? "");
+});

@@ -163,7 +163,7 @@ export function useRunProgress(
 
 // Whether the user unfolded a channel's log under its progress line.
 export function useRunLogOpen(
-  channel: "mesh" | "solve",
+  channel: LogChannel,
 ): [boolean, (open: boolean) => void] {
   const open = useWorkerLogStore((s) => s.logOpen[channel] === true);
   const setLogOpen = useWorkerLogStore((s) => s.setLogOpen);

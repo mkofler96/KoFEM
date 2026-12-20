@@ -55,6 +55,17 @@ export interface PlaneFrame {
   normal: Vec3;
 }
 
+// How far a unit normal's component may be from ±1 and still lie along its
+// axis: round-off of the frame, not a tilt.
+const ALONG_AXIS = 1e-9;
+
+/** The axis (0, 1 or 2 for x, y, z) a plane with unit `normal` lies across,
+ *  or null for a plane tilted to every axis. */
+export function axisAcross(normal: readonly number[]): 0 | 1 | 2 | null {
+  const axis = normal.findIndex((c) => Math.abs(Math.abs(c) - 1) < ALONG_AXIS);
+  return axis === 0 || axis === 1 || axis === 2 ? axis : null;
+}
+
 export interface PlaneBasisMesh {
   /** xyz per node (mm). */
   vertices: Float64Array;
@@ -65,6 +76,12 @@ export interface PlaneBasisMesh {
   /** [a, b, face] per boundary edge, run with the domain on its left; `face`
    *  is the 1-based CAD face of the 3D body the edge lies on. */
   boundaryEdges: Int32Array;
+  /** [a, b] per mesh edge on a CAD edge of the domain: its boundary, and
+   *  where two bodies meet. */
+  edgeSegments: Int32Array;
+  /** xyz per edgeSegments entry: the point of its CAD edge where a quadratic
+   *  triangle puts the edge's midpoint, so it follows the curve (KOF-635). */
+  edgeMidpoints: Float64Array;
   /** The 1-based body of each triangle. */
   triangleBodies: Int32Array;
   frame: PlaneFrame;
@@ -146,11 +163,25 @@ function checkedPlaneBasis(raw: PlaneBasisArrays): PlaneBasisMesh {
       throw new Error(
         `plane_basis: triangle ${Math.floor(k / 3)} refers to node ${raw.triangles[k]} of ${nodes}`,
       );
+  if (
+    raw.edgeSegments.length % 2 !== 0 ||
+    raw.edgeMidpoints.length !== (3 * raw.edgeSegments.length) / 2
+  )
+    throw new Error(
+      `plane_basis: ${raw.edgeSegments.length / 2} edge segments and ${raw.edgeMidpoints.length / 3} edge midpoints`,
+    );
+  for (let k = 0; k < raw.edgeSegments.length; k++)
+    if (raw.edgeSegments[k] < 0 || raw.edgeSegments[k] >= nodes)
+      throw new Error(
+        `plane_basis: edge segment ${Math.floor(k / 2)} refers to node ${raw.edgeSegments[k]} of ${nodes}`,
+      );
   return {
     vertices: raw.vertices,
     uv: raw.uv,
     triangles: raw.triangles,
     boundaryEdges: raw.boundaryEdges,
+    edgeSegments: raw.edgeSegments,
+    edgeMidpoints: raw.edgeMidpoints,
     triangleBodies: raw.triangleBodies,
     frame: {
       origin: [...raw.frame.origin],

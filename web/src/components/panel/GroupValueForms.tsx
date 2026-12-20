@@ -21,6 +21,8 @@ import type {
 } from "../../store/modelStore";
 import {
   DOF_LABELS,
+  LOAD_VECTOR_DEFAULTS,
+  PRESSURE_DEFAULT,
   parsePressure,
   parseLoadVector,
   parseTieDistance,
@@ -32,10 +34,11 @@ import {
   LoadVectorInputs,
   PressureInput,
   ReferencePointInputs,
+  referencePointCoords,
   SupportDirections,
   TieExtentInputs,
 } from "./BcLoadFormControls";
-import { parseSupport, useOffersRotations } from "./supportForm";
+import { parseSupport, useSupportDirections } from "./supportForm";
 import { intlTag, useLocale, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import styles from "./Panel.module.css";
@@ -64,7 +67,7 @@ export function BcValueForm({
   );
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
-  const offersRotations = useOffersRotations(group.faces);
+  const directions = useSupportDirections(group.faces, group.dofs);
 
   function handleSave() {
     const support = parseSupport(checkedDofs, dofValues, setError);
@@ -82,7 +85,7 @@ export function BcValueForm({
       <SupportDirections
         checkedDofs={checkedDofs}
         values={dofValues}
-        showRotations={offersRotations}
+        directions={directions}
         onToggle={(index) =>
           setCheckedDofs((prev) =>
             prev.map((checked, i) => (i === index ? !checked : checked)),
@@ -181,17 +184,24 @@ export function LoadValueForm({
   onCancel(): void;
 }) {
   const initialKind = loadKind(group);
-  const initialVec = loadComponents(group);
   const [kindSel, setKindSel] = useState<LoadKind>(initialKind);
-  const [vec, setVec] = useState<[string, string, string]>([
-    formatExact(initialVec[0], intlTag()),
-    formatExact(initialVec[1], intlTag()),
-    formatExact(initialVec[2], intlTag()),
-  ]);
+  // One vector per kind, the group's own in its kind's (see
+  // LOAD_VECTOR_DEFAULTS).
+  const [vectors, setVectors] = useState<
+    Record<"force" | "moment", [string, string, string]>
+  >(() => {
+    const own = loadComponents(group).map((value) =>
+      formatExact(value, intlTag()),
+    ) as [string, string, string];
+    return {
+      force: initialKind === "force" ? own : [...LOAD_VECTOR_DEFAULTS.force],
+      moment: initialKind === "moment" ? own : [...LOAD_VECTOR_DEFAULTS.moment],
+    };
+  });
   const [pressureVal, setPressureVal] = useState(
     initialKind === "pressure"
       ? formatExact(group.totalForce, intlTag())
-      : "10",
+      : PRESSURE_DEFAULT,
   );
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
@@ -203,7 +213,7 @@ export function LoadValueForm({
       onSave("pressure", pressure);
       return;
     }
-    const components = parseLoadVector(vec, kindSel, setError);
+    const components = parseLoadVector(vectors[kindSel], kindSel, setError);
     if (components === null) return;
     onSave(kindSel, 0, components);
   }
@@ -216,18 +226,22 @@ export function LoadValueForm({
           <button onClick={() => setError(null)}>×</button>
         </div>
       )}
-      <LoadKindSelect value={kindSel} onChange={setKindSel} />
+      <LoadKindSelect
+        value={kindSel}
+        onChange={setKindSel}
+        hint={kindSel === "pressure" ? text.notePressure : undefined}
+      />
       {kindSel === "pressure" ? (
         <PressureInput value={pressureVal} onChange={setPressureVal} />
       ) : (
         <LoadVectorInputs
           kind={kindSel}
-          vec={vec}
+          vec={vectors[kindSel]}
           onChange={(index, value) =>
-            setVec((prev) => {
-              const next = [...prev] as [string, string, string];
+            setVectors((prev) => {
+              const next = [...prev[kindSel]] as [string, string, string];
               next[index] = value;
-              return next;
+              return { ...prev, [kindSel]: next };
             })
           }
         />
@@ -354,11 +368,7 @@ export function CouplingValueForm({
           })
         }
         onPickOption={(option) =>
-          setCoords([
-            formatExact(option.point[0], intlTag()),
-            formatExact(option.point[1], intlTag()),
-            formatExact(option.point[2], intlTag()),
-          ])
+          setCoords(referencePointCoords(option, intlTag()))
         }
       />
       <div className={styles.formBtns}>

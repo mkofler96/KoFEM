@@ -46,7 +46,7 @@
               "https://kofem.org/examples/plate-with-hole-shell/plate-with-hole-shell-quarter-plate-diagram.png",
               "https://kofem.org/examples/plate-with-hole-shell/plate-with-hole-shell-mesh-convergence.png"
             ],
-            "dateModified": "2026-12-13",
+            "dateModified": "2026-12-18",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -1074,7 +1074,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 1 mm maximum element size: 18,261 3-node shell triangles (OPT drilling membrane, DKT bending)</td></tr>
           <tr><th scope="row">Unknowns</th><td>9,387 nodes, 56,322 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients, KoFEM's Rust module, build fem-768d6482e650); geometry and mesh by the KoFEM engine (OCCT, Netgen), the WebAssembly build the app runs: engine-2e3c4281d03e</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's shell solver (conjugate gradients) in <span class="build-name" title="Build fem-86b88e36a24a">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The strip is symmetric about <math><mi>x</mi><mo>=</mo><mn>0</mn></math> and <math><mi>y</mi><mo>=</mo><mn>0</mn></math>,
@@ -1113,9 +1113,9 @@
         <figure class="chart">
           <div class="legend"><span class="key"><span class="swatch s1"></span>Shell (linear)</span><span class="key"><span class="dot under"></span>below the reference</span><span class="key"><span class="dot over"></span>above</span></div>
           <picture class="figure-image theme-light conv"><source srcset="/examples/plate-with-hole-shell/plate-with-hole-shell-mesh-convergence.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-shell/plate-with-hole-shell-mesh-convergence.png" width="440" height="250" alt="Plate with a hole, shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture><picture class="figure-image theme-dark conv"><source srcset="/examples/plate-with-hole-shell/plate-with-hole-shell-mesh-convergence-dark.svg" type="image/svg+xml" /><img src="/examples/plate-with-hole-shell/plate-with-hole-shell-mesh-convergence.png" width="440" height="250" alt="Plate with a hole, shell triangles: difference from the reference against degrees of freedom, logarithmic axes" loading="lazy" decoding="async" /></picture>
-          <figcaption>Difference from the reference on refined meshes, logarithmic axes. The ringed point is this example's mesh.</figcaption>
+          <figcaption>Difference from the reference as the whole mesh is refined, logarithmic axes.</figcaption>
         </figure>
-        <p>Kt rises on every finer mesh as the plate and its hole edge are refined together, the hole edge at h/8: from 1.1 % below Howland's 3.14 at 4 mm to 0.4 % above it at 0.5 mm.</p>
+        <p>Kt rises to Howland's 3.14 from below on every finer mesh, from 25 % below at 4 mm to 1.6 % below at 0.5 mm.</p>
         <p>The read-out is a stress at a point on a shell of flat facets; the rate check covers energy-type results and point displacements on solid meshes only.</p>
         <details>
           <summary>Data</summary>
@@ -1134,30 +1134,30 @@
                 <tr>
                   <td>Shell (linear)</td>
                   <td>4 mm</td>
-                  <td class="num">4,308</td>
-                  <td class="num">3.1063</td>
-                  <td class="num">−1.07&nbsp;%</td>
+                  <td class="num">3,498</td>
+                  <td class="num">2.3458</td>
+                  <td class="num">−25.29&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>2 mm</td>
-                  <td class="num">15,072</td>
-                  <td class="num">3.1310</td>
-                  <td class="num">−0.29&nbsp;%</td>
+                  <td class="num">13,380</td>
+                  <td class="num">2.7900</td>
+                  <td class="num">−11.15&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
-                  <td>1 mm (this example)</td>
-                  <td class="num">56,322</td>
-                  <td class="num">3.1330</td>
-                  <td class="num">−0.22&nbsp;%</td>
+                  <td>1 mm</td>
+                  <td class="num">52,518</td>
+                  <td class="num">3.0178</td>
+                  <td class="num">−3.89&nbsp;%</td>
                 </tr>
                 <tr>
                   <td>Shell (linear)</td>
                   <td>0.5 mm</td>
-                  <td class="num">214,962</td>
-                  <td class="num">3.1516</td>
-                  <td class="num">+0.37&nbsp;%</td>
+                  <td class="num">206,406</td>
+                  <td class="num">3.0906</td>
+                  <td class="num">−1.57&nbsp;%</td>
                 </tr>
               </tbody>
             </table>
@@ -1175,11 +1175,12 @@
         that meet at A differ there. The plotted value at a node is a linear
         fit to the stresses of the triangles around it, evaluated at the node
         (patch recovery), so it is not held down to the stress a fraction of
-        an element inside the plate. In the mesh study above the plate and
-        its hole edge are refined together, the hole edge always at an eighth
-        of the plate's size, and <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> rises on every
-        finer mesh, from 1.07&nbsp;% below 3.14 to
-        0.37&nbsp;% above it, every level within 1.1 %.</p>
+        an element inside the plate. In the mesh study above the whole plate
+        is refined at one element size, and <math><msub><mi>K</mi><mrow><mi mathvariant="normal">t</mi></mrow></msub></math> rises
+        to 3.14 from below on every finer mesh, from
+        25.3&nbsp;% to 1.6&nbsp;% below it. This
+        example's own mesh, with the hole edge at an eighth of the plate's
+        size, is closer than the finest of them.</p>
         <p>For a peak stress, refine where the stress peaks: an element size
         on the face that carries the peak moves the reading far more than a
         finer mesh everywhere. Shells pay off when a thin wall bends: one

@@ -6,6 +6,7 @@ import { useModelStore } from "../store/modelStore";
 import { selectRunning } from "../store/runSlice";
 import type { TopOptHistoryEntry } from "../lib/solve/contracts.js";
 import {
+  loadCounts,
   loadsSummary,
   materialCheckLabel,
   meshCheckLabel,
@@ -225,6 +226,9 @@ export function useTopOpt() {
       history: TopOptHistoryEntry[];
       converged: boolean;
       iterations: number;
+      lengthScale: number;
+      fullCompliance: number;
+      loadPathBroken?: boolean;
     }>(
       "optimize_topology",
       {
@@ -246,16 +250,9 @@ export function useTopOpt() {
       },
       "optimize",
     )
-      .then(({ density, levelSet, history, converged, iterations }) => {
+      .then((result) => {
         if (!runIsActive(run)) throw new WorkerResetError();
-        setDensityResult({
-          density,
-          levelSet,
-          history,
-          converged,
-          iterations,
-          run: settings,
-        });
+        setDensityResult({ ...result, run: settings });
         trackSolveCompleted({
           ...workflow,
           analysis_type: "topology",
@@ -336,17 +333,21 @@ export function useTopOpt() {
           ? solveText.deletedMaterial
           : unconfirmedMaterial !== null
             ? unconfirmedMaterial
-            : materialCheckLabel(materials, properties.length),
+            : materialCheckLabel(materials, properties),
     ],
     [
       bcOk,
       bcOk
-        ? solveText.bcsApplied(new Set(constraints.map((c) => c.nodeId)).size)
-        : solveText.noBoundaryConditions,
+        ? solveText.supportsApplied(
+            new Set(constraints.map((c) => c.nodeId)).size,
+          )
+        : solveText.noSupport,
     ],
     [
       loadOk,
-      loadOk ? loadsSummary(loads.length, surfaceLoads.length) : text.noLoads,
+      loadOk
+        ? loadsSummary(loadCounts(loadGroups, couplingGroups))
+        : text.noLoads,
     ],
   ];
 

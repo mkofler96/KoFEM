@@ -23,6 +23,28 @@ export const solveMessages = defineMessages({
     es: "correcto",
     pt: "aprovado",
   },
+  checkPending: {
+    en: "being checked",
+    de: "wird geprüft",
+    fr: "en cours de vérification",
+    it: "in verifica",
+    es: "en comprobación",
+    pt: "em verificação",
+  },
+  supportsCheckFailed: {
+    en: (reason: string) =>
+      `Whether the supports hold every body could not be checked: ${reason}`,
+    de: (reason: string) =>
+      `Ob die Lager jeden Körper halten, konnte nicht geprüft werden: ${reason}`,
+    fr: (reason: string) =>
+      `Impossible de vérifier que les appuis tiennent chaque corps : ${reason}`,
+    it: (reason: string) =>
+      `Non è stato possibile verificare che i vincoli trattengano ogni corpo: ${reason}`,
+    es: (reason: string) =>
+      `No se pudo comprobar que los apoyos sujetan cada cuerpo: ${reason}`,
+    pt: (reason: string) =>
+      `Não foi possível verificar se os apoios seguram cada corpo: ${reason}`,
+  },
   checkFailed: {
     en: "failed",
     de: "nicht bestanden",
@@ -343,25 +365,21 @@ export const solveMessages = defineMessages({
     pt: (name: string, young: string) =>
       `Material atribuído · ${name} · E=${young} MPa`,
   },
-  noBoundaryConditions: {
-    en: "No boundary conditions",
-    de: "Keine Randbedingungen",
-    fr: "Aucune condition aux limites",
-    it: "Nessuna condizione al contorno",
-    es: "Sin condiciones de contorno",
-    pt: "Nenhuma condição de contorno",
+  noSupport: {
+    en: "No support",
+    de: "Keine Lagerung",
+    fr: "Aucun appui",
+    it: "Nessun vincolo",
+    es: "Sin apoyo",
+    pt: "Nenhum apoio",
   },
-  bcsApplied: {
-    en: (nodes: number) => `BCs applied · ${nodes} nodes fixed`,
-    de: (nodes: number) => `Randbedingungen gesetzt · ${nodes} Knoten gelagert`,
-    fr: (nodes: number) =>
-      `Conditions aux limites appliquées · ${nodes} nœuds bloqués`,
-    it: (nodes: number) =>
-      `Condizioni al contorno applicate · ${nodes} nodi vincolati`,
-    es: (nodes: number) =>
-      `Condiciones de contorno aplicadas · ${nodes} nodos fijados`,
-    pt: (nodes: number) =>
-      `Condições de contorno aplicadas · ${nodes} nós fixados`,
+  supportsApplied: {
+    en: (nodes: number) => `Supports applied · ${nodes} nodes fixed`,
+    de: (nodes: number) => `Lagerungen gesetzt · ${nodes} Knoten gelagert`,
+    fr: (nodes: number) => `Appuis appliqués · ${nodes} nœuds bloqués`,
+    it: (nodes: number) => `Vincoli applicati · ${nodes} nodi vincolati`,
+    es: (nodes: number) => `Apoyos aplicados · ${nodes} nodos fijados`,
+    pt: (nodes: number) => `Apoios aplicados · ${nodes} nós fixados`,
   },
   prescribedDrives: {
     en: "Prescribed displacement drives the model",

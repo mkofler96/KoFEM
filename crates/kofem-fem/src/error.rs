@@ -138,6 +138,8 @@ pub enum FemError {
          force cannot be spread over them"
     )]
     SurfaceLoadArea { load: usize, area: f64 },
+    #[error("moment load: {reason}")]
+    MomentLoad { reason: &'static str },
     #[error(
         "triangle {triangle}: the recovered stress is {value}, not a finite number — the \
          displacements it was recovered from are not finite or overflow"
@@ -212,6 +214,8 @@ pub enum FemError {
     LoadWithoutStiffness { node: usize, component: usize },
     #[error("triangle array has {len} indices, which is not a multiple of 3")]
     TriangleArrayLength { len: usize },
+    #[error("a 2D model has no solid elements, got {solids} beside {triangles} 2D triangles")]
+    SolidsWith2dTriangles { solids: usize, triangles: usize },
     #[error("the shell mesh has no triangles")]
     EmptyShellMesh,
     #[error("triangle {triangle} references vertex {vertex}, but the mesh has {count} vertices")]
@@ -348,6 +352,16 @@ pub enum FemError {
     Beam { reason: String },
     #[error("contact: {reason}")]
     Contact { reason: String },
+    #[error("contact: {}: {reason}", contact_pairs(pairs))]
+    ContactPair {
+        /// The pairs it is about, as indices into the contact's pairs: the
+        /// user's first, in the order given.
+        pairs: Vec<usize>,
+        /// Whether the solve added each pair (general contact found it, or
+        /// a contact grew into it) rather than the user picking it.
+        added: Vec<bool>,
+        reason: String,
+    },
     #[error(
         "general contact: after {rounds} round(s) of adding contact where the deformed surfaces \
          pass through each other, node {node} still passes {depth:e} through a surface — the \
@@ -366,6 +380,19 @@ pub enum FemError {
     ContactUnheld {
         node: usize,
         motion: crate::contact::UnheldMotion,
+    },
+    #[error(
+        "contact: the body with node {node} is held only by contact, and reaching it moves the \
+         body {travel:.3}, more than its own size {size:.3}: a small-deformation solve does not \
+         follow a move that large — close the gap in the model, or add a support"
+    )]
+    ContactTravel {
+        node: usize,
+        /// How far the solution moves the furthest node of the body
+        /// rigidly.
+        travel: f64,
+        /// The body's bounding-box diagonal.
+        size: f64,
     },
     #[error(
         "contact: the body with node {node} is held only by contact, which pushes it to {motion} \
@@ -491,4 +518,19 @@ pub enum SectionError {
         angle: f64,
         limit: f64,
     },
+}
+
+/// "contact pair 0", or "contact pairs 0 and 1", for a message.
+fn contact_pairs(pairs: &[usize]) -> String {
+    match pairs {
+        [one] => format!("contact pair {one}"),
+        _ => format!(
+            "contact pairs {}",
+            pairs
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(" and ")
+        ),
+    }
 }

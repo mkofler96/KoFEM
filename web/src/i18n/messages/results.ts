@@ -375,34 +375,34 @@ export const resultsMessages = defineMessages({
     pt: "Estudo de refinamento da malha · convergência",
   },
   handCheckChanged: {
-    en: "The loads, supports or material changed, so the hand calculation no longer applies.",
-    de: "Lasten, Lagerungen oder Werkstoff wurden geändert, daher gilt die Handrechnung nicht mehr.",
-    fr: "Les charges, les appuis ou le matériau ont changé : le calcul manuel ne s'applique plus.",
-    it: "Carichi, vincoli o materiale sono cambiati, quindi il calcolo manuale non vale più.",
-    es: "Las cargas, los apoyos o el material cambiaron, así que el cálculo manual ya no es válido.",
-    pt: "As cargas, os apoios ou o material mudaram, então o cálculo manual não vale mais.",
+    en: "The loads, supports or material changed, so the reference value no longer applies.",
+    de: "Lasten, Lagerungen oder Werkstoff wurden geändert, daher gilt der Referenzwert nicht mehr.",
+    fr: "Les charges, les appuis ou le matériau ont changé : la valeur de référence ne s'applique plus.",
+    it: "Carichi, vincoli o materiale sono cambiati, quindi il valore di riferimento non vale più.",
+    es: "Las cargas, los apoyos o el material cambiaron, así que el valor de referencia ya no es válido.",
+    pt: "As cargas, os apoios ou o material mudaram, então o valor de referência não vale mais.",
   },
   handCheckUnreadable: {
     en: (reason: string) =>
-      `The hand calculation cannot be compared on this mesh. ${reason}`,
+      `The reference value cannot be compared on this mesh. ${reason}`,
     de: (reason: string) =>
-      `Die Handrechnung lässt sich auf diesem Netz nicht vergleichen. ${reason}`,
+      `Der Referenzwert lässt sich auf diesem Netz nicht vergleichen. ${reason}`,
     fr: (reason: string) =>
-      `Le calcul manuel ne peut pas être comparé sur ce maillage. ${reason}`,
+      `La valeur de référence ne peut pas être comparée sur ce maillage. ${reason}`,
     it: (reason: string) =>
-      `Il calcolo manuale non può essere confrontato su questa mesh. ${reason}`,
+      `Il valore di riferimento non può essere confrontato su questa mesh. ${reason}`,
     es: (reason: string) =>
-      `El cálculo manual no se puede comparar en esta malla. ${reason}`,
+      `El valor de referencia no se puede comparar en esta malla. ${reason}`,
     pt: (reason: string) =>
-      `O cálculo manual não pode ser comparado nesta malha. ${reason}`,
+      `O valor de referência não pode ser comparado nesta malha. ${reason}`,
   },
-  handCalculation: {
-    en: "hand calculation",
-    de: "Handrechnung",
-    fr: "calcul manuel",
-    it: "calcolo manuale",
-    es: "cálculo manual",
-    pt: "cálculo manual",
+  reference: {
+    en: "reference",
+    de: "Referenz",
+    fr: "référence",
+    it: "riferimento",
+    es: "referencia",
+    pt: "referência",
   },
   remove: {
     en: (name: string) => `Remove ${name}`,
@@ -526,13 +526,15 @@ export const resultsMessages = defineMessages({
       `Haz clic en el modelo para leer ${symbol} en ese punto.`,
     pt: (symbol: string) => `Clique no modelo para ler ${symbol} nesse ponto.`,
   },
-  enterXyz: {
-    en: "Enter x, y and z as numbers.",
-    de: "Geben Sie x, y und z als Zahlen ein.",
-    fr: "Saisissez x, y et z sous forme de nombres.",
-    it: "Inserisci x, y e z come numeri.",
-    es: "Introduce x, y y z como números.",
-    pt: "Informe x, y e z como números.",
+  // `axes`: the coordinates asked for, joined as a list in the language
+  // ("x, y and z"; "x and y" on a 2D model).
+  enterCoordinates: {
+    en: (axes: string) => `Enter ${axes} as numbers.`,
+    de: (axes: string) => `Geben Sie ${axes} als Zahlen ein.`,
+    fr: (axes: string) => `Saisissez ${axes} sous forme de nombres.`,
+    it: (axes: string) => `Inserisci ${axes} come numeri.`,
+    es: (axes: string) => `Introduce ${axes} como números.`,
+    pt: (axes: string) => `Informe ${axes} como números.`,
   },
   readAtPoint: {
     en: (symbol: string) => `Or read ${symbol} at a point (mm):`,
@@ -557,6 +559,14 @@ export const resultsMessages = defineMessages({
     it: "Aggiungi",
     es: "Añadir",
     pt: "Adicionar",
+  },
+  plotName: {
+    en: "Name",
+    de: "Name",
+    fr: "Nom",
+    it: "Nome",
+    es: "Nombre",
+    pt: "Nome",
   },
   deletePlot: {
     en: "Delete plot",
@@ -823,18 +833,26 @@ export const resultsMessages = defineMessages({
     pt: "Em equilíbrio",
   },
   offBy: {
+    en: (amount: string) => `Off by ${amount} N.`,
+    de: (amount: string) => `Abweichung ${amount} N.`,
+    fr: (amount: string) => `Écart de ${amount} N.`,
+    it: (amount: string) => `Scarto di ${amount} N.`,
+    es: (amount: string) => `Diferencia de ${amount} N.`,
+    pt: (amount: string) => `Diferença de ${amount} N.`,
+  },
+  offBySprings: {
     en: (amount: string) =>
-      `Off by ${amount} N. The solve may have stopped short of its tolerance, or a coupling or tie carries load to a node no support lists.`,
+      `Off by ${amount} N, which the stabilising springs of a body only contact holds carry.`,
     de: (amount: string) =>
-      `Abweichung ${amount} N. Die Berechnung hat ihre Toleranz eventuell nicht erreicht, oder eine Kopplung oder Verbindung leitet Last an einen Knoten, den keine Lagerung enthält.`,
+      `Abweichung ${amount} N, die die stabilisierenden Federn eines nur durch Kontakt gehaltenen Körpers tragen.`,
     fr: (amount: string) =>
-      `Écart de ${amount} N. Le calcul s'est peut-être arrêté avant sa tolérance, ou un couplage ou une liaison transmet de la charge à un nœud qu'aucun appui ne contient.`,
+      `Écart de ${amount} N, porté par les ressorts de stabilisation d'un corps tenu seulement par le contact.`,
     it: (amount: string) =>
-      `Scarto di ${amount} N. Il calcolo potrebbe essersi fermato prima della tolleranza, oppure un accoppiamento o un vincolo tie porta carico a un nodo che nessun vincolo contiene.`,
+      `Scarto di ${amount} N, portato dalle molle di stabilizzazione di un corpo tenuto solo dal contatto.`,
     es: (amount: string) =>
-      `Diferencia de ${amount} N. Puede que el cálculo se detuviera antes de su tolerancia, o que un acoplamiento o una unión lleve carga a un nodo que ningún apoyo incluye.`,
+      `Diferencia de ${amount} N, que llevan los resortes de estabilización de un cuerpo sujeto solo por el contacto.`,
     pt: (amount: string) =>
-      `Diferença de ${amount} N. O cálculo pode ter parado antes da tolerância, ou um acoplamento ou ligação leva carga a um nó que nenhum apoio inclui.`,
+      `Diferença de ${amount} N, carregada pelas molas de estabilização de um corpo segurado só pelo contato.`,
   },
   loadOnSupports: {
     en: (amount: string) =>
@@ -1270,6 +1288,15 @@ export const resultsMessages = defineMessages({
     it: "Coefficiente di sicurezza allo snervamento",
     es: "Factor de seguridad frente a la fluencia",
     pt: "Fator de segurança ao escoamento",
+  },
+  // On hover over the mark of a displacement larger than the part.
+  beyondThePart: {
+    en: "Larger than the part: a linear solve holds only for small displacements. Check the loads and units.",
+    de: "Größer als das Bauteil: Eine lineare Berechnung gilt nur für kleine Verschiebungen. Prüfen Sie Lasten und Einheiten.",
+    fr: "Plus grand que la pièce : un calcul linéaire ne vaut que pour de petits déplacements. Vérifiez les charges et les unités.",
+    it: "Più grande del pezzo: un calcolo lineare vale solo per piccoli spostamenti. Controlla carichi e unità.",
+    es: "Mayor que la pieza: un cálculo lineal solo vale para desplazamientos pequeños. Revisa las cargas y las unidades.",
+    pt: "Maior que a peça: um cálculo linear só vale para pequenos deslocamentos. Verifique as cargas e as unidades.",
   },
   safetyOnMax: {
     en: "On max σ_vm",

@@ -10,7 +10,11 @@
     monospace;
   color: var(--ink);
   white-space: nowrap;
-  transform: translate(6px, -50%);
+  /* Placed by ProbeLabels from the canvas's top left corner. */
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
   cursor: default;
   user-select: none;
 }

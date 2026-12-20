@@ -122,7 +122,7 @@ async function pickSupport(
     const box = page.getByLabel(dof, { exact: true });
     if ((await box.isChecked()) !== keep.includes(dof)) await box.click();
   }
-  await page.getByRole("button", { name: "Apply BC" }).click();
+  await page.getByRole("button", { name: "Apply support" }).click();
 }
 
 test("the MBB beam example can be built by hand, and survives a finer re-mesh @pipeline", async ({

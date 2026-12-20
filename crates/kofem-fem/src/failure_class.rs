@@ -112,6 +112,7 @@ impl FemError {
             | Self::InvalidSettings { .. }
             | Self::SurfaceLoadUnmatched { .. }
             | Self::SurfaceLoadArea { .. }
+            | Self::MomentLoad { .. }
             | Self::ShellEdgeLoad { .. }
             | Self::Coupling { .. }
             | Self::CouplingInput { .. }
@@ -125,10 +126,12 @@ impl FemError {
             | Self::Thickness { .. }
             | Self::Section(_)
             | Self::Contact { .. }
+            | Self::ContactPair { .. }
             | Self::Plane { .. }
             | Self::CrossSection { .. }
             | Self::Beam { .. }
             | Self::ContactUnheld { .. }
+            | Self::ContactTravel { .. }
             | Self::ContactStabilised { .. }
             | Self::PartialHexTetInterface { .. }
             | Self::AxisymmetricNonPositive { .. }
@@ -162,6 +165,7 @@ impl FemError {
             | Self::SafetyFactorInput { .. }
             | Self::RigidBodyInput { .. }
             | Self::TriangleArrayLength { .. }
+            | Self::SolidsWith2dTriangles { .. }
             | Self::TriangleVertexOutOfRange { .. }
             | Self::ThicknessCount { .. }
             | Self::ShellMaterialIdCount { .. }

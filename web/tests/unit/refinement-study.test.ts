@@ -16,6 +16,9 @@ import {
   levelSizes,
   nextLevelNodes,
   parseRefinementSettings,
+  sizeLabel,
+  solverNodes,
+  STUDY_NODE_BUDGET,
   studyFingerprint,
   verdictLine,
   type Extrapolator,
@@ -67,12 +70,46 @@ describe("levelSizes", () => {
     expect(fine.regions[2]).toBeCloseTo(1, 12);
   });
 
+  // KOF-630: a level opened from a study said "made with max
+  // 9.999999999999998 mm"; 20 / √2² is not 10 in floating point.
+  test("a finer level meshes at the sizes the study lists, not float noise", () => {
+    const coarse = { max: 20, min: 2, regions: { 2: 7 }, faces: { 5: 3 } };
+    const fine = levelSizes(coarse, 2, Math.SQRT2);
+    expect(fine.max).toBe(10);
+    expect(fine.min).toBe(1);
+    expect(fine.regions[2]).toBe(3.5);
+    expect(fine.faces[5]).toBe(1.5);
+    expect(levelSizes(coarse, 1, Math.SQRT2).max).toBe(14.1);
+    expect(sizeLabel(levelSizes(coarse, 1, Math.SQRT2).max)).toBe("14.1");
+  });
+
+  test("level 0 keeps the sizes as typed, every digit", () => {
+    const typed = { max: 2.714, min: 0.2714, regions: {}, faces: {} };
+    expect(levelSizes(typed, 0, ratio)).toEqual(typed);
+  });
+
   test("a ratio of 1 or less is refused: the levels would not refine", () => {
     expect(() => levelSizes(base, 1, 1)).toThrow(/ratio/);
   });
 
   test("a negative level is refused", () => {
     expect(() => levelSizes(base, -1, ratio)).toThrow(/level/);
+  });
+});
+
+// KOF-630: a study estimated 245K nodes for its next level, Netgen made 309K,
+// and the study solved it although its limit is 250K. The limit is checked on
+// the estimate before a level is meshed and on the mesh before it is solved.
+describe("solverNodes", () => {
+  test("a linear mesh solves on its vertices", () => {
+    expect(solverNodes(250_000, 1)).toBe(250_000);
+    expect(solverNodes(250_000, 1) > STUDY_NODE_BUDGET).toBe(false);
+    expect(solverNodes(250_001, 1) > STUDY_NODE_BUDGET).toBe(true);
+  });
+
+  test("a quadratic mesh adds about seven edge nodes per vertex", () => {
+    expect(solverNodes(31_250, 2)).toBe(STUDY_NODE_BUDGET);
+    expect(solverNodes(31_251, 2) > STUDY_NODE_BUDGET).toBe(true);
   });
 });
 

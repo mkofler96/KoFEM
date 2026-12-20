@@ -7,8 +7,12 @@
 
 import { useModelStore } from "../../store/modelStore";
 import {
+  balanceNote,
+  powerOfTen,
   reactionBalance,
   reactionComponent as component,
+  reactionTableExponent,
+  type BalanceNote,
   type ReactionSummary,
   type Vec3,
 } from "../../lib/solve/reactions";
@@ -20,6 +24,9 @@ const magnitude = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
 
 export function SupportReactions({ summary }: { summary: ReactionSummary }) {
   const bcGroups = useModelStore((s) => s.bcGroups);
+  const springs = useModelStore(
+    (s) => (s.result?.contact?.stabilisation ?? null) !== null,
+  );
   const text = useT(resultsMessages);
   const balance = reactionBalance(summary);
   const scale = Math.max(
@@ -33,6 +40,12 @@ export function SupportReactions({ summary }: { summary: ReactionSummary }) {
   const anyRotation = summary.supports.some((support) =>
     bcGroups.at(support.support)?.dofs.some((dof) => dof >= 3),
   );
+  const noteText = (note: BalanceNote) =>
+    note.kind === "balanced"
+      ? text.balanced
+      : note.kind === "springs"
+        ? text.offBySprings(note.amount)
+        : text.offBy(note.amount);
   const nameOf = (support: number) =>
     bcGroups.at(support)?.name ?? text.support(support + 1);
   return (
@@ -82,7 +95,13 @@ export function SupportReactions({ summary }: { summary: ReactionSummary }) {
         data-testid="reaction-balance"
         data-balanced={String(balance.balanced)}
       >
-        {balance.balanced ? text.balanced : text.offBy(component(offBy, scale))}
+        {noteText(
+          balanceNote({
+            balanced: balance.balanced,
+            offBy: component(offBy, scale),
+            springs,
+          }),
+        )}
       </p>
       {balance.loadOnSupports && (
         <p className={styles.formNote}>
@@ -95,14 +114,24 @@ export function SupportReactions({ summary }: { summary: ReactionSummary }) {
   );
 }
 
-// A vector's components and its length, as table cells.
-function VectorCells({ v, scale }: { v: Vec3; scale: number }) {
+// A vector's components and its length, as table cells, divided by the
+// table's power of ten `unit`.
+function VectorCells({
+  v,
+  scale,
+  unit,
+}: {
+  v: Vec3;
+  scale: number;
+  unit: number;
+}) {
+  const cell = (value: number) => component(value / unit, scale / unit);
   return (
     <>
-      <td>{component(v[0], scale)}</td>
-      <td>{component(v[1], scale)}</td>
-      <td>{component(v[2], scale)}</td>
-      <td>{component(magnitude(v), scale)}</td>
+      <td>{cell(v[0])}</td>
+      <td>{cell(v[1])}</td>
+      <td>{cell(v[2])}</td>
+      <td>{cell(magnitude(v))}</td>
     </>
   );
 }
@@ -118,7 +147,9 @@ interface VectorRowData {
 }
 
 // A table of vectors: a row per support (or sum), its x, y, z components and
-// length; `symbol` heads the columns (F or M).
+// length; `symbol` heads the columns (F or M). A table of very large or small
+// values is shown in a power of ten, named in its corner, so its
+// numbers stay short and the table fits the panel.
 function VectorTable({
   label,
   caption,
@@ -134,10 +165,18 @@ function VectorTable({
   rows: VectorRowData[];
   footer?: VectorRowData[];
 }) {
-  const heads = ["", `${symbol}x`, `${symbol}y`, `${symbol}z`, `|${symbol}|`];
+  const exponent = reactionTableExponent(scale);
+  const unit = 10 ** exponent;
+  const heads = [
+    exponent === 0 ? "" : powerOfTen(exponent),
+    `${symbol}x`,
+    `${symbol}y`,
+    `${symbol}z`,
+    `|${symbol}|`,
+  ];
   const headCells = heads.map((head) => <th key={head}>{head}</th>);
   const row = (data: VectorRowData) => (
-    <VectorRow key={data.key} data={data} scale={scale} />
+    <VectorRow key={data.key} data={data} scale={scale} unit={unit} />
   );
   return (
     <table className={styles.reactionTable} aria-label={label}>
@@ -151,17 +190,25 @@ function VectorTable({
   );
 }
 
-function VectorRow({ data, scale }: { data: VectorRowData; scale: number }) {
+function VectorRow({
+  data,
+  scale,
+  unit,
+}: {
+  data: VectorRowData;
+  scale: number;
+  unit: number;
+}) {
   const text = useT(resultsMessages);
   return (
     <tr data-testid={data.testId} data-force={data.force?.join(",")}>
-      <td>{data.name}</td>
+      <td title={data.name}>{data.name}</td>
       {data.vector === null ? (
         <td colSpan={4} className={styles.reactionMissing}>
           {text.notInMesh}
         </td>
       ) : (
-        <VectorCells v={data.vector} scale={scale} />
+        <VectorCells v={data.vector} scale={scale} unit={unit} />
       )}
     </tr>
   );
