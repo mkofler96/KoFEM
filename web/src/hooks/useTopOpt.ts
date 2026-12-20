@@ -122,11 +122,7 @@ export function useTopOpt() {
     ? loadGroups.length > 0
     : loads.length > 0 || surfaceLoads.length > 0;
 
-  const solidElements = elements.filter(
-    (e) => e.type !== "CTRIA3" && e.type !== "CPLANE3",
-  );
   const shellElements = elements.filter((e) => e.type === "CTRIA3");
-  const planeTriangles = elements.filter((e) => e.type === "CPLANE3");
 
   // The optimizer refuses a non-zero prescribed displacement. Catch it in
   // pre-flight and explain, rather than enable a run that predictably fails.
@@ -352,21 +348,6 @@ export function useTopOpt() {
   });
   const measuringFullPart = useModelStore(selectRunning("fullPart"));
 
-  // What the optimizer treats as design variables (KOF-237): every solid tet and
-  // shell facet carries a density; the RBE3/coupling DOFs of a coupled model do
-  // not. The panel shows this so the design domain is never a surprise.
-  const nSolid = solidElements.length;
-  const nShell = shellElements.length;
-  const couplingNote =
-    couplingGroups.length > 0 ? text.couplingsHeld(couplingGroups.length) : "";
-  const designDomain = is2D
-    ? text.planeTriangles(planeTriangles.length)
-    : nShell === 0
-      ? text.solidElements(nSolid)
-      : nSolid === 0
-        ? text.shellFacets(nShell)
-        : `${text.solidElements(nSolid)} + ${text.shellFacets(nShell)}${couplingNote}`;
-
   // What the static case checks: the Optimize panel folds it into the static
   // case's row while it passes (lib/preflight).
   const caseChecks: [boolean, string][] = [
@@ -434,6 +415,5 @@ export function useTopOpt() {
     checks,
     errors,
     logs,
-    designDomain,
   };
 }

@@ -584,12 +584,12 @@ export const planeMessages = defineMessages({
       `${support} fixa uma rotação. Elementos 2D não têm rotações: fixe apenas deslocamentos.`,
   },
   topOptLevelSetRefusal: {
-    en: "The level-set method optimizes solid models only. Use SIMP to optimize a 2D model.",
-    de: "Die Level-Set-Methode optimiert nur Volumenmodelle. Verwenden Sie SIMP, um ein 2D-Modell zu optimieren.",
-    fr: "La méthode level-set n'optimise que les modèles volumiques. Utilisez SIMP pour optimiser un modèle 2D.",
-    it: "Il metodo level-set ottimizza solo modelli solidi. Usa SIMP per ottimizzare un modello 2D.",
-    es: "El método level-set solo optimiza modelos sólidos. Usa SIMP para optimizar un modelo 2D.",
-    pt: "O método level-set otimiza apenas modelos sólidos. Use SIMP para otimizar um modelo 2D.",
+    en: "The level-set method optimizes solid models only. Use Density to optimize a 2D model.",
+    de: "Die Level-Set-Methode optimiert nur Volumenmodelle. Verwenden Sie Dichte, um ein 2D-Modell zu optimieren.",
+    fr: "La méthode level-set n'optimise que les modèles volumiques. Utilisez Densité pour optimiser un modèle 2D.",
+    it: "Il metodo level-set ottimizza solo modelli solidi. Usa Densità per ottimizzare un modello 2D.",
+    es: "El método level-set solo optimiza modelos sólidos. Usa Densidad para optimizar un modelo 2D.",
+    pt: "O método level-set otimiza apenas modelos sólidos. Use Densidade para otimizar um modelo 2D.",
   },
   topOptStressRefusal: {
     en: "A stress limit applies to solid models only. Remove it to optimize a 2D model.",

@@ -22,14 +22,6 @@ export const optimizeMessages = defineMessages({
     es: "Sin caso estático: elige el estudio estático para el que optimizar",
     pt: "Nenhum caso estático — escolha o estudo estático para o qual otimizar",
   },
-  designDomain: {
-    en: "Design domain",
-    de: "Designbereich",
-    fr: "Domaine de conception",
-    it: "Dominio di progetto",
-    es: "Dominio de diseño",
-    pt: "Domínio de projeto",
-  },
   method: {
     en: "Method",
     de: "Methode",
@@ -53,6 +45,14 @@ export const optimizeMessages = defineMessages({
     it: "Level set nodale (reazione–diffusione): un contorno netto e liscio. Modelli solidi, cedevolezza minima.",
     es: "Level set nodal (reacción–difusión): un contorno nítido y suave. Modelos sólidos, flexibilidad mínima.",
     pt: "Level set nodal (reação–difusão): um contorno nítido e suave. Modelos sólidos, flexibilidade mínima.",
+  },
+  methodDensity: {
+    en: "Density",
+    de: "Dichte",
+    fr: "Densité",
+    it: "Densità",
+    es: "Densidad",
+    pt: "Densidade",
   },
   simpNote: {
     en: "Density per element (SIMP + MMA). Supports every objective and shell models.",
@@ -95,12 +95,12 @@ export const optimizeMessages = defineMessages({
     pt: "Restrição",
   },
   volumeFraction: {
-    en: "Volume frac.",
+    en: "Volume fraction",
     de: "Volumenanteil",
-    fr: "Fraction vol.",
-    it: "Frazione vol.",
-    es: "Fracción vol.",
-    pt: "Fração vol.",
+    fr: "Fraction volumique",
+    it: "Frazione di volume",
+    es: "Fracción de volumen",
+    pt: "Fração de volume",
   },
   volumeFractionHint: {
     en: "Target fraction of material to keep, 0–1 (e.g. 0.5)",
@@ -181,12 +181,12 @@ export const optimizeMessages = defineMessages({
     pt: "Menor escala de barra/curvatura, em unidades de comprimento do modelo — cerca de um tamanho de elemento mantém as barras finas",
   },
   simpParameters: {
-    en: "SIMP parameters",
-    de: "SIMP-Parameter",
-    fr: "Paramètres SIMP",
-    it: "Parametri SIMP",
-    es: "Parámetros SIMP",
-    pt: "Parâmetros SIMP",
+    en: "Density parameters",
+    de: "Dichte-Parameter",
+    fr: "Paramètres de densité",
+    it: "Parametri di densità",
+    es: "Parámetros de densidad",
+    pt: "Parâmetros de densidade",
   },
   penalty: {
     en: "Penalty p",
@@ -197,28 +197,28 @@ export const optimizeMessages = defineMessages({
     pt: "Penalização p",
   },
   penaltyHint: {
-    en: "SIMP penalization exponent, ≥ 1 (typically 3)",
-    de: "SIMP-Penalisierungsexponent, ≥ 1 (typisch 3)",
-    fr: "Exposant de pénalisation SIMP, ≥ 1 (typiquement 3)",
-    it: "Esponente di penalizzazione SIMP, ≥ 1 (tipicamente 3)",
-    es: "Exponente de penalización SIMP, ≥ 1 (normalmente 3)",
-    pt: "Expoente de penalização SIMP, ≥ 1 (tipicamente 3)",
+    en: "Pushes each element towards solid or empty, ≥ 1 (typically 3): the SIMP penalty exponent",
+    de: "Drängt jedes Element zu voll oder leer, ≥ 1 (typisch 3): der SIMP-Penalisierungsexponent",
+    fr: "Pousse chaque élément vers plein ou vide, ≥ 1 (typiquement 3) : l'exposant de pénalisation SIMP",
+    it: "Spinge ogni elemento verso pieno o vuoto, ≥ 1 (tipicamente 3): l'esponente di penalizzazione SIMP",
+    es: "Empuja cada elemento hacia lleno o vacío, ≥ 1 (normalmente 3): el exponente de penalización SIMP",
+    pt: "Empurra cada elemento para cheio ou vazio, ≥ 1 (tipicamente 3): o expoente de penalização SIMP",
   },
   filterRadius: {
-    en: "Filter r_min",
-    de: "Filter r_min",
-    fr: "Filtre r_min",
-    it: "Filtro r_min",
-    es: "Filtro r_min",
-    pt: "Filtro r_min",
+    en: "Filter radius",
+    de: "Filterradius",
+    fr: "Rayon du filtre",
+    it: "Raggio del filtro",
+    es: "Radio del filtro",
+    pt: "Raio do filtro",
   },
   filterRadiusHint: {
-    en: "Density filter radius, in model length units",
-    de: "Radius des Dichtefilters, in Längeneinheiten des Modells",
-    fr: "Rayon du filtre de densité, en unités de longueur du modèle",
-    it: "Raggio del filtro di densità, in unità di lunghezza del modello",
-    es: "Radio del filtro de densidad, en unidades de longitud del modelo",
-    pt: "Raio do filtro de densidade, em unidades de comprimento do modelo",
+    en: "Density filter radius r_min. A larger radius gives thicker, simpler members.",
+    de: "Radius r_min des Dichtefilters. Ein größerer Radius ergibt dickere, einfachere Stäbe.",
+    fr: "Rayon r_min du filtre de densité. Un rayon plus grand donne des barres plus épaisses et plus simples.",
+    it: "Raggio r_min del filtro di densità. Un raggio maggiore dà aste più spesse e più semplici.",
+    es: "Radio r_min del filtro de densidad. Un radio mayor da barras más gruesas y más simples.",
+    pt: "Raio r_min do filtro de densidade. Um raio maior dá barras mais grossas e mais simples.",
   },
   advanced: {
     en: "Advanced",
@@ -237,12 +237,12 @@ export const optimizeMessages = defineMessages({
     pt: "Limite de passo",
   },
   moveLimitHint: {
-    en: "MMA step cap per iteration, (0, 1] (default 0.2)",
-    de: "MMA-Schrittbegrenzung je Iteration, (0, 1] (Standard 0,2)",
-    fr: "Limite de pas MMA par itération, (0, 1] (défaut 0,2)",
-    it: "Limite di passo MMA per iterazione, (0, 1] (predefinito 0,2)",
-    es: "Límite de paso MMA por iteración, (0, 1] (por defecto 0,2)",
-    pt: "Limite de passo MMA por iteração, (0, 1] (padrão 0,2)",
+    en: "Largest change of an element's density per iteration, (0, 1] (default 0.2): the MMA move limit",
+    de: "Größte Änderung der Dichte eines Elements je Iteration, (0, 1] (Standard 0,2): die MMA-Schrittgrenze",
+    fr: "Plus grande variation de la densité d'un élément par itération, (0, 1] (défaut 0,2) : la limite de pas MMA",
+    it: "Massima variazione della densità di un elemento per iterazione, (0, 1] (predefinito 0,2): il limite di passo MMA",
+    es: "Mayor cambio de la densidad de un elemento por iteración, (0, 1] (por defecto 0,2): el límite de paso MMA",
+    pt: "Maior variação da densidade de um elemento por iteração, (0, 1] (padrão 0,2): o limite de passo MMA",
   },
   maxIterations: {
     en: "Max iters",
@@ -398,12 +398,12 @@ export const optimizeMessages = defineMessages({
     pt: "penalização p ≥ 1",
   },
   filterRequirement: {
-    en: "filter radius r_min > 0",
-    de: "Filterradius r_min > 0",
-    fr: "rayon de filtre r_min > 0",
-    it: "raggio del filtro r_min > 0",
-    es: "radio del filtro r_min > 0",
-    pt: "raio do filtro r_min > 0",
+    en: "filter radius > 0",
+    de: "Filterradius > 0",
+    fr: "rayon du filtre > 0",
+    it: "raggio del filtro > 0",
+    es: "radio del filtro > 0",
+    pt: "raio do filtro > 0",
   },
   lengthRequirement: {
     en: "length scale ℓ > 0",
@@ -520,57 +520,6 @@ export const optimizeMessages = defineMessages({
     es: "No se pudo repetir la optimización: resuelve primero las comprobaciones previas fallidas en el panel Optimizar.",
     pt: "Não foi possível executar a otimização novamente: resolva primeiro as verificações prévias reprovadas no painel Otimizar.",
   },
-  solidElements: {
-    en: (count: number) => `${count} solid element${count === 1 ? "" : "s"}`,
-    de: (count: number) =>
-      `${count} ${count === 1 ? "Volumenelement" : "Volumenelemente"}`,
-    fr: (count: number) =>
-      `${count} élément${count === 1 ? "" : "s"} volumique${count === 1 ? "" : "s"}`,
-    it: (count: number) =>
-      `${count} ${count === 1 ? "elemento solido" : "elementi solidi"}`,
-    es: (count: number) =>
-      `${count} ${count === 1 ? "elemento sólido" : "elementos sólidos"}`,
-    pt: (count: number) =>
-      `${count} ${count === 1 ? "elemento sólido" : "elementos sólidos"}`,
-  },
-  shellFacets: {
-    en: (count: number) => `${count} shell facet${count === 1 ? "" : "s"}`,
-    de: (count: number) =>
-      `${count} ${count === 1 ? "Schalenfacette" : "Schalenfacetten"}`,
-    fr: (count: number) => `${count} facette${count === 1 ? "" : "s"} de coque`,
-    it: (count: number) =>
-      `${count} ${count === 1 ? "faccetta guscio" : "faccette guscio"}`,
-    es: (count: number) =>
-      `${count} ${count === 1 ? "faceta de lámina" : "facetas de lámina"}`,
-    pt: (count: number) =>
-      `${count} ${count === 1 ? "faceta de casca" : "facetas de casca"}`,
-  },
-  planeTriangles: {
-    en: (count: number) => `${count} 2D triangle${count === 1 ? "" : "s"}`,
-    de: (count: number) =>
-      `${count} ${count === 1 ? "2D-Dreieck" : "2D-Dreiecke"}`,
-    fr: (count: number) => `${count} triangle${count === 1 ? "" : "s"} 2D`,
-    it: (count: number) =>
-      `${count} ${count === 1 ? "triangolo" : "triangoli"} 2D`,
-    es: (count: number) =>
-      `${count} ${count === 1 ? "triángulo" : "triángulos"} 2D`,
-    pt: (count: number) =>
-      `${count} ${count === 1 ? "triângulo" : "triângulos"} 2D`,
-  },
-  couplingsHeld: {
-    en: (count: number) =>
-      ` (${count} coupling${count === 1 ? "" : "s"} held fixed)`,
-    de: (count: number) =>
-      ` (${count} ${count === 1 ? "Kopplung" : "Kopplungen"} fest)`,
-    fr: (count: number) =>
-      ` (${count} couplage${count === 1 ? "" : "s"} maintenu${count === 1 ? "" : "s"} fixe${count === 1 ? "" : "s"})`,
-    it: (count: number) =>
-      ` (${count} ${count === 1 ? "accoppiamento tenuto fisso" : "accoppiamenti tenuti fissi"})`,
-    es: (count: number) =>
-      ` (${count} ${count === 1 ? "acoplamiento fijo" : "acoplamientos fijos"})`,
-    pt: (count: number) =>
-      ` (${count} ${count === 1 ? "acoplamento mantido fixo" : "acoplamentos mantidos fixos"})`,
-  },
   noLoads: {
     en: "No loads — topology optimization needs an applied load",
     de: "Keine Lasten – die Topologieoptimierung braucht eine Last",
@@ -599,28 +548,28 @@ export const optimizeMessages = defineMessages({
     pt: "Toda região está como Manter sólido ou Manter vazio — defina pelo menos uma como Projeto para que o otimizador tenha material a moldar",
   },
   levelSetShells: {
-    en: "The level-set method supports solid models only — use SIMP for shell and coupled models",
-    de: "Die Level-Set-Methode unterstützt nur Volumenmodelle – verwenden Sie SIMP für Schalen- und gekoppelte Modelle",
-    fr: "La méthode level set ne prend en charge que les modèles volumiques — utilisez SIMP pour les modèles coque et couplés",
-    it: "Il metodo level set supporta solo modelli solidi — usa SIMP per modelli a gusci e accoppiati",
-    es: "El método level set solo admite modelos sólidos: usa SIMP para modelos de láminas y acoplados",
-    pt: "O método level set aceita apenas modelos sólidos — use SIMP para modelos de cascas e acoplados",
+    en: "The level-set method supports solid models only — use Density for shell and coupled models",
+    de: "Die Level-Set-Methode unterstützt nur Volumenmodelle – verwenden Sie Dichte für Schalen- und gekoppelte Modelle",
+    fr: "La méthode level set ne prend en charge que les modèles volumiques — utilisez Densité pour les modèles coque et couplés",
+    it: "Il metodo level set supporta solo modelli solidi — usa Densità per modelli a gusci e accoppiati",
+    es: "El método level set solo admite modelos sólidos: usa Densidad para modelos de láminas y acoplados",
+    pt: "O método level set aceita apenas modelos sólidos — use Densidade para modelos de cascas e acoplados",
   },
   levelSetCouplings: {
-    en: "The level-set method does not support couplings yet — remove them, or use SIMP",
-    de: "Die Level-Set-Methode unterstützt noch keine Kopplungen – entfernen Sie sie oder verwenden Sie SIMP",
-    fr: "La méthode level set ne prend pas encore en charge les couplages — supprimez-les, ou utilisez SIMP",
-    it: "Il metodo level set non supporta ancora gli accoppiamenti — rimuovili, o usa SIMP",
-    es: "El método level set aún no admite acoplamientos: elimínalos, o usa SIMP",
-    pt: "O método level set ainda não aceita acoplamentos — remova-os, ou use SIMP",
+    en: "The level-set method does not support couplings yet — remove them, or use Density",
+    de: "Die Level-Set-Methode unterstützt noch keine Kopplungen – entfernen Sie sie oder verwenden Sie Dichte",
+    fr: "La méthode level set ne prend pas encore en charge les couplages — supprimez-les, ou utilisez Densité",
+    it: "Il metodo level set non supporta ancora gli accoppiamenti — rimuovili, o usa Densità",
+    es: "El método level set aún no admite acoplamientos: elimínalos, o usa Densidad",
+    pt: "O método level set ainda não aceita acoplamentos — remova-os, ou use Densidade",
   },
   levelSetObjective: {
-    en: "The level-set method minimizes compliance only — switch the objective, or use SIMP",
-    de: "Die Level-Set-Methode minimiert nur die Nachgiebigkeit – wechseln Sie die Zielfunktion oder verwenden Sie SIMP",
-    fr: "La méthode level set ne minimise que la souplesse — changez d'objectif, ou utilisez SIMP",
-    it: "Il metodo level set minimizza solo la cedevolezza — cambia obiettivo, o usa SIMP",
-    es: "El método level set solo minimiza la flexibilidad: cambia el objetivo, o usa SIMP",
-    pt: "O método level set minimiza apenas a flexibilidade — mude o objetivo, ou use SIMP",
+    en: "The level-set method minimizes compliance only — switch the objective, or use Density",
+    de: "Die Level-Set-Methode minimiert nur die Nachgiebigkeit – wechseln Sie die Zielfunktion oder verwenden Sie Dichte",
+    fr: "La méthode level set ne minimise que la souplesse — changez d'objectif, ou utilisez Densité",
+    it: "Il metodo level set minimizza solo la cedevolezza — cambia obiettivo, o usa Densità",
+    es: "El método level set solo minimiza la flexibilidad: cambia el objetivo, o usa Densidad",
+    pt: "O método level set minimiza apenas a flexibilidade — mude o objetivo, ou use Densidade",
   },
   prescribedDisplacements: {
     en: "Remove non-zero prescribed displacements — topology optimization supports fixed (zero) supports only",

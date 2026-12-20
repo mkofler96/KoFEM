@@ -28,23 +28,31 @@ import styles from "./StatusBar.module.css";
 type StatusText = (typeof statusMessages)["en"];
 type LoadText = (typeof modelSummaryMessages)["en"];
 
+// A count as the status bar shows it, and for an element count the element
+// type's exact name, shown on hover.
 function countLabel(
   text: StatusText,
   loadText: LoadText,
   kind: CountKind,
   value: number,
-): string {
+): { label: string; term?: ElementType } {
   return {
-    nodes: () => text.nodes(value),
-    hexes: () => `${value} CHEXA`,
-    tets: () => `${value} CTETRA`,
-    shells: () => `${value} CTRIA3`,
-    beams: () => `${value} CBEAM`,
-    planes: () => `${value} CPLANE3`,
-    fixedNodes: () => text.nodesFixed(value),
-    faceLoads: () => loadText.faceLoads(value),
-    edgeLoads: () => loadText.edgeLoads(value),
-    pointLoads: () => loadText.pointLoads(value),
+    nodes: () => ({ label: text.nodes(value) }),
+    hexes: () => ({ label: text.hexahedra(value), term: "CHEXA" as const }),
+    tets: () => ({ label: text.tetrahedra(value), term: "CTETRA" as const }),
+    shells: () => ({
+      label: text.shellTriangles(value),
+      term: "CTRIA3" as const,
+    }),
+    beams: () => ({ label: text.beamElements(value), term: "CBEAM" as const }),
+    planes: () => ({
+      label: text.planeTriangles(value),
+      term: "CPLANE3" as const,
+    }),
+    fixedNodes: () => ({ label: text.nodesFixed(value) }),
+    faceLoads: () => ({ label: loadText.faceLoads(value) }),
+    edgeLoads: () => ({ label: loadText.edgeLoads(value) }),
+    pointLoads: () => ({ label: loadText.pointLoads(value) }),
   }[kind]();
 }
 
@@ -263,10 +271,12 @@ export function StatusBar() {
                   {pickedLabel}
                 </span>
               )
-            : counts.map((count, i) => (
-                <Fragment key={count}>
+            : counts.map(({ label, term }, i) => (
+                <Fragment key={label}>
                   {i > 0 && <span className={styles.sep}>·</span>}
-                  <span className={styles.stat}>{count}</span>
+                  <span className={styles.stat} title={term}>
+                    {label}
+                  </span>
                 </Fragment>
               ))}
       </div>
