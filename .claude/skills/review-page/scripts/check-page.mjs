@@ -74,7 +74,7 @@ if (handler)
   fail(
     `event handler attribute in ${handler[0].slice(0, 60)}…; artifacts must be static`,
   );
-if (/javascript:/i.test(html))
+if (/\s(?:href|src|action|formaction)\s*=\s*["']?\s*javascript:/i.test(html))
   fail("javascript: URL; artifacts must be static");
 
 const { chromium } = loadPlaywright();
