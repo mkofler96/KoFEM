@@ -49,7 +49,7 @@ alt text and captions. Never copy measured results from the generated examples.
 
 Pages are read on the website and next to the app. Keep command lines,
 review dates, commit hashes and Linear issue references out of article text;
-they belong in this README, the PR and the review HTML on the Linear issue.
+they belong in this README, the PR and its review artifact.
 Link KoFEM's own code with `sourceLink(path, anchor, label)` from
 `web/source-links.mjs`. It links the commit the site is built from, never
 `main` or a pinned commit (KOF-634): a pinned commit's lines go stale, and a
@@ -178,7 +178,7 @@ anchors consistent, introduce necessary concepts in the explanation, omit
 prerequisite labels and visible heading permalinks, and preserve published IDs.
 Check that each source link lands on the code its label names.
 
-In the PR and the issue’s review HTML, distinguish executed tests, source
+In the PR and its review artifact, distinguish executed tests, source
 review and reused evidence. Include the failing/passing reading-path check,
 site build, selected numerical output, screenshots at desktop/mobile widths,
 exact tested revision and any unresolved limitation. The public guide explains

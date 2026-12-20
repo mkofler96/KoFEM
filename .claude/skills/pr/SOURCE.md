@@ -10,9 +10,8 @@ This copy is **modified** for KoFEM:
   Checklist).
 - Evidence must be reproduced: a red run on the base and a green run on the
   branch, using the repo's own test suites.
-- Screenshots and other evidence go in a review HTML in the Linear issue's
-  Resources, which the Operations Desk opens beside the PR, since Linear
-  holds evidence and decisions (see `AGENTS.md`).
+- Screenshots and other evidence go in a static review HTML, published as
+  the PR's `Review` artifact (see `AGENTS.md`).
 - A Sources section lists the papers, standards and implementations a PR
   relies on, with open links (`AGENTS.md` asks for these citations).
 - `GLOSSARY.md` references are replaced with the KoFEM domain terms in
