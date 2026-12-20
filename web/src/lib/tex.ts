@@ -43,16 +43,10 @@ const node = (
 
 function math(src: string): MathNode {
   let i = 0;
-  // Null for a space, which separates and sets nothing.
-  const atom = (): MathNode | null => {
+  // Anything but a {group}. Null for a space, which separates and sets
+  // nothing.
+  const leaf = (): MathNode | null => {
     const char = src[i];
-    if (char === "{") {
-      i++;
-      const group: MathNode[] = [];
-      while (i < src.length && src[i] !== "}") group.push(...item());
-      i++;
-      return node("mrow", group);
-    }
     if (src.startsWith("\\u{", i)) {
       const end = src.indexOf("}", i);
       if (end < 0) throw new Error(`tex: unclosed \\u{ in "${src}"`);
@@ -83,18 +77,29 @@ function math(src: string): MathNode {
   };
   const rowOf = (part: MathNode | null): MathNode =>
     node("mrow", part === null ? [] : [part]);
-  const item = (): MathNode[] => {
-    let base = atom();
-    while (src[i] === "_" || src[i] === "^") {
-      const tag = src[i] === "_" ? "msub" : "msup";
+  // The items up to the end of the markup or, in a {group}, up to the brace
+  // that closes it.
+  function items(inGroup: boolean): MathNode[] {
+    const atom = (): MathNode | null => {
+      if (src[i] !== "{") return leaf();
       i++;
-      base = node(tag, [rowOf(base), rowOf(atom())]);
+      const group = items(true);
+      i++;
+      return node("mrow", group);
+    };
+    const out: MathNode[] = [];
+    while (i < src.length && !(inGroup && src[i] === "}")) {
+      let base = atom();
+      while (src[i] === "_" || src[i] === "^") {
+        const tag = src[i] === "_" ? "msub" : "msup";
+        i++;
+        base = node(tag, [rowOf(base), rowOf(atom())]);
+      }
+      if (base !== null) out.push(base);
     }
-    return base === null ? [] : [base];
-  };
-  const out: MathNode[] = [];
-  while (i < src.length) out.push(...item());
-  return node("math", out);
+    return out;
+  }
+  return node("math", items(false));
 }
 
 function toHtml({ tag, attrs, children }: MathNode): string {
