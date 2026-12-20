@@ -68,5 +68,5 @@ test("3 plots, 4 probes and a ×10 scale come back after Save and Load @pipeline
   await expect(page.getByTestId("probe-row-2")).toBeVisible();
   await expect(page.getByTestId("probe-row-3")).toHaveCount(0);
   await page.getByTestId("tree-plot-3").click();
-  await expect(page.getByTestId("panel-title")).toHaveText("Ux");
+  await expect(page.getByTestId("panel-title")).toHaveText("ux");
 });
