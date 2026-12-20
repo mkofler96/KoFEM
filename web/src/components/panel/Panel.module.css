@@ -318,10 +318,7 @@
   line-height: 1.4;
 }
 
-/* The symbol a setting's hint is read from on hover (HintIcon). */
-/* The symbol keeps its own weight, spacing and case, so it reads the same
-   beside a field label and in an uppercase heading, which would turn ⓘ
-   into Ⓘ. */
+/* HintIcon's symbol; keeps its case so an uppercase heading leaves ⓘ as ⓘ. */
 .hintIcon {
   margin-left: 4px;
   color: var(--muted);

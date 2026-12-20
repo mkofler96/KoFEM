@@ -28,32 +28,27 @@ import styles from "./StatusBar.module.css";
 type StatusText = (typeof statusMessages)["en"];
 type LoadText = (typeof modelSummaryMessages)["en"];
 
-// A count as the status bar shows it, and for an element count the element
-// type's exact name, shown on hover.
+type CountLabel = { label: string; term?: ElementType };
+
 function countLabel(
   text: StatusText,
   loadText: LoadText,
   kind: CountKind,
   value: number,
-): { label: string; term?: ElementType } {
-  return {
+): CountLabel {
+  const labels: Record<CountKind, () => CountLabel> = {
     nodes: () => ({ label: text.nodes(value) }),
-    hexes: () => ({ label: text.hexahedra(value), term: "CHEXA" as const }),
-    tets: () => ({ label: text.tetrahedra(value), term: "CTETRA" as const }),
-    shells: () => ({
-      label: text.shellTriangles(value),
-      term: "CTRIA3" as const,
-    }),
-    beams: () => ({ label: text.beamElements(value), term: "CBEAM" as const }),
-    planes: () => ({
-      label: text.planeTriangles(value),
-      term: "CPLANE3" as const,
-    }),
+    hexes: () => ({ label: text.hexahedra(value), term: "CHEXA" }),
+    tets: () => ({ label: text.tetrahedra(value), term: "CTETRA" }),
+    shells: () => ({ label: text.shellTriangles(value), term: "CTRIA3" }),
+    beams: () => ({ label: text.beamElements(value), term: "CBEAM" }),
+    planes: () => ({ label: text.planeTriangles(value), term: "CPLANE3" }),
     fixedNodes: () => ({ label: text.nodesFixed(value) }),
     faceLoads: () => ({ label: loadText.faceLoads(value) }),
     edgeLoads: () => ({ label: loadText.edgeLoads(value) }),
     pointLoads: () => ({ label: loadText.pointLoads(value) }),
-  }[kind]();
+  };
+  return labels[kind]();
 }
 
 function pickedCadFace(
