@@ -185,3 +185,24 @@ function sameValue(lhs: unknown, rhs: unknown): boolean {
     )
   );
 }
+
+// The run that measures the full part for a minimum-volume limit before any
+// optimization (KOF-629; topOptRust.measureFullPart). Its full part is the
+// one every SIMP run measures without a stress limit: the design elements
+// solid, the regions kept solid or empty as they are. The other settings do
+// not reach that solve (ρ = 1 is stiff for every penalty, and the filter
+// leaves it alone), so the panel's fields, which may be half typed, are not
+// read.
+export function fullPartSettings(
+  passive: TopOptSettings["passive"],
+): TopOptSettings {
+  return {
+    method: "simp",
+    objective: "min_compliance",
+    constraints: { volumeFraction: 1 },
+    filterRadius: "auto",
+    maxIterations: 1,
+    tolerance: 0.01,
+    ...(passive === undefined ? {} : { passive }),
+  };
+}

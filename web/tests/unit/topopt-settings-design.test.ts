@@ -227,3 +227,130 @@ describe("autoLengthOf", () => {
     expect(autoLengthOf(null, "simp")).toBeUndefined();
   });
 });
+
+// Minimum volume on a model that was never optimized: the panel solves the
+// full part once (useTopOpt) and the limit starts at twice its compliance.
+// The value holds until the model changes, as a design does (KOF-616).
+describe("minimum volume before any run", () => {
+  test("asks for the full part when no run has measured it", () => {
+    model().setTopOptObjective("min_volume");
+    expect(model().fullPartWanted).toBe(true);
+  });
+
+  test("does not ask when a run has measured it", () => {
+    model().setDensityResult(finished(13333));
+    model().setTopOptObjective("min_volume");
+    expect(model().fullPartWanted).toBe(false);
+  });
+
+  test("does not ask for a limit the user typed", () => {
+    model().setTopOptSetting("complianceLimit", "5e4");
+    model().setTopOptObjective("min_volume");
+    expect(model().fullPartWanted).toBe(false);
+  });
+
+  test("the full part's compliance fills the limit with twice it", () => {
+    model().setTopOptObjective("min_volume");
+    model().setFullPartCompliance(13333);
+    expect(model().topOpt.complianceLimit).toBe("27000");
+    expect(model().fullPartWanted).toBe(false);
+    const { errors } = parseTopOptSettings(model().topOpt);
+    expect(errors.complianceLimit).toBeUndefined();
+  });
+
+  test("a limit typed while the full part is solved stays", () => {
+    model().setTopOptObjective("min_volume");
+    model().setTopOptSetting("complianceLimit", "5e4");
+    expect(model().fullPartWanted).toBe(false);
+    model().setFullPartCompliance(13333);
+    expect(model().topOpt.complianceLimit).toBe("5e4");
+  });
+
+  test("back to minimum compliance no longer asks", () => {
+    model().setTopOptObjective("min_volume");
+    model().setTopOptObjective("min_compliance");
+    expect(model().fullPartWanted).toBe(false);
+    model().setFullPartCompliance(13333);
+    expect(model().topOpt.complianceLimit).toBe("");
+  });
+
+  test("a measured full part serves the next switch without another solve", () => {
+    model().setTopOptObjective("min_volume");
+    model().setFullPartCompliance(13333);
+    model().setTopOptSetting("complianceLimit", "");
+    model().setTopOptObjective("min_compliance");
+    model().setTopOptObjective("min_volume");
+    expect(model().topOpt.complianceLimit).toBe("27000");
+    expect(model().fullPartWanted).toBe(false);
+  });
+
+  test("a failed or cancelled solve does not ask again", () => {
+    model().setTopOptObjective("min_volume");
+    model().abandonFullPart();
+    expect(model().fullPartWanted).toBe(false);
+    expect(model().topOpt.complianceLimit).toBe("");
+  });
+
+  test("a load change makes the filled limit stale and asks again", () => {
+    model().setTopOptObjective("min_volume");
+    model().setFullPartCompliance(13333);
+    model().updateLoadGroup(1, "force", 500, [0, 0, 500]);
+    expect(model().fullPartCompliance).toBeNull();
+    expect(model().topOpt.complianceLimit).toBe("");
+    expect(model().fullPartWanted).toBe(true);
+  });
+
+  test("a new mesh makes the filled limit stale and asks again", () => {
+    model().setTopOptObjective("min_volume");
+    model().setFullPartCompliance(13333);
+    const { nodes, elements } = model();
+    model().applyMeshResult(
+      nodes,
+      elements,
+      { min: 1, max: 1, regions: {}, faces: {} },
+      null,
+      null,
+    );
+    expect(model().fullPartCompliance).toBeNull();
+    expect(model().topOpt.complianceLimit).toBe("");
+    expect(model().fullPartWanted).toBe(true);
+  });
+
+  test("a limit filled from a finished run is refreshed the same way", () => {
+    model().setDensityResult(finished(13333));
+    model().setTopOptObjective("min_volume");
+    model().updateLoadGroup(1, "force", 500, [0, 0, 500]);
+    expect(model().topOpt.complianceLimit).toBe("");
+    expect(model().fullPartWanted).toBe(true);
+  });
+
+  test("a load change keeps a limit the user typed", () => {
+    model().setTopOptObjective("min_volume");
+    model().setFullPartCompliance(13333);
+    model().setTopOptSetting("complianceLimit", "5e4");
+    model().updateLoadGroup(1, "force", 500, [0, 0, 500]);
+    expect(model().topOpt.complianceLimit).toBe("5e4");
+    expect(model().fullPartWanted).toBe(false);
+  });
+
+  test("on minimum compliance a load change clears the filled limit, and the way back asks again", () => {
+    model().setTopOptObjective("min_volume");
+    model().setFullPartCompliance(13333);
+    model().setTopOptObjective("min_compliance");
+    model().updateLoadGroup(1, "force", 500, [0, 0, 500]);
+    expect(model().fullPartCompliance).toBeNull();
+    expect(model().topOpt.complianceLimit).toBe("");
+    expect(model().fullPartWanted).toBe(false);
+    model().setTopOptObjective("min_volume");
+    expect(model().fullPartWanted).toBe(true);
+  });
+
+  test("a full-part solve going is outdated by a load change", () => {
+    model().setTopOptObjective("min_volume");
+    const run = model().beginRun("fullPart");
+    if (run === null) throw new Error("the solve did not start");
+    model().updateLoadGroup(1, "force", 500, [0, 0, 500]);
+    expect(model().activeRun?.outdated).toBe(true);
+    model().endRun(run);
+  });
+});

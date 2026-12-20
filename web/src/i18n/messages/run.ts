@@ -45,6 +45,14 @@ export const runMessages = defineMessages({
     es: "Hay una optimización en curso.",
     pt: "Uma otimização está em andamento.",
   },
+  fullPartRunning: {
+    en: "The full part is being solved for a starting compliance limit.",
+    de: "Das volle Bauteil wird für eine Start-Nachgiebigkeitsgrenze berechnet.",
+    fr: "La pièce pleine est en cours de calcul pour une limite de souplesse de départ.",
+    it: "Il pezzo pieno è in fase di calcolo per un limite di cedevolezza iniziale.",
+    es: "Se está calculando la pieza completa para un límite de flexibilidad inicial.",
+    pt: "A peça cheia está sendo calculada para um limite de flexibilidade inicial.",
+  },
   // Why a request ended that was in the worker when the engine was restarted.
   engineRestarted: {
     en: "The engine was restarted. Please start again.",

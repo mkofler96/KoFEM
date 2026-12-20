@@ -10,7 +10,9 @@ import type { SliceCreator } from "./modelStore";
 
 // "geometry" reads a CAD file or edits the shape (split, Boolean, repair);
 // "study" is the mesh refinement study with the meshes and solves of its levels.
-export type RunKind = "geometry" | "mesh" | "solve" | "study" | "optimize";
+// "fullPart" solves the full part for a minimum-volume limit (KOF-629).
+export type RunKind =
+  "geometry" | "mesh" | "solve" | "study" | "optimize" | "fullPart";
 
 export interface RunSlice {
   // `outdated`: the model it works on has changed, so what it computes is no
