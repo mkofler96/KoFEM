@@ -292,10 +292,8 @@ your environment (e.g. no WASM build), say so in Evidence.
 
 One page per revision, holding the evidence a reviewer needs and nothing the
 PR page already shows. It is the PR's only evidence record. Write its
-content with the `kofem-operations:review-page` skill (template, worked
-example, check script); if it is not installed, ask the user to run
-`/plugin install kofem-operations@kofem-private`. Where that skill's template
-has a script, leave the script out: step 1 wins.
+content with the [`review-page`](../review-page/SKILL.md) skill (template,
+worked example, check script).
 
 1. **Write it.** One static UTF-8 `.html` file, saved in the scratchpad and
    never committed. Inline all CSS and embed images as `data:` URIs (JPEG
@@ -303,11 +301,9 @@ has a script, leave the script out: step 1 wins.
    the publish is refused if the page has a `<script>`, so there are no
    scripts, event handlers or toggles. Show before and after side by side,
    desktop and phone one after the other, and fold long output in
-   `<details>`, which needs no script. Inside `<pre>` and `<code>`, write
-   `<` as `&lt;`, `[` as `&#91;` and `]` as `&#93;`: the same check refuses
-   text that looks like markup or a code fence. Start with the first
-   substantive section: no page header, PR stats, footer or files table,
-   since the PR page shows those. It must read well at phone width.
+   `<details>`, which needs no script. Start with the first substantive
+   section: no page header, PR stats, footer or files table, since the PR
+   page shows those. It must read well at phone width.
 2. **Fill it.** For each piece of evidence, say what the reader is looking at
    and what it proves, for example: "Auto-shell now detects the I-beam
    flanges as thin-walled (t/L = 0.04, below the 0.1 threshold). Left:
@@ -317,8 +313,8 @@ has a script, leave the script out: step 1 wins.
    before/after screenshots side by side at both widths. Leave out progress
    narration, routine green-run screenshots and CI failure screenshots (those
    stay as the run's GitHub Actions artifact).
-3. **Check it.** Open the file with Playwright and confirm that every image
-   loads (`complete && naturalWidth > 0`) and that it reads well at 390 px.
+3. **Check it** with the `review-page` skill's `check-page.mjs`, then look
+   at its desktop and phone screenshots.
 4. **Publish it** as the PR's `Review` artifact, tied to the commit the
    evidence ran on (normally the head):
 

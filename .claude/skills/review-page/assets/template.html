@@ -1,0 +1,101 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>‹KOF-nn› review</title>
+<style>
+/* Light only: a review page that follows the OS into dark mode loses its red and green. */
+:root{color-scheme:light;--bg:#fff;--fg:#1b1c21;--mut:#5f616a;--card:#fbfbfc;--line:#e7e7ea;
+--red:#9a3342;--redbg:#fcede9;--green:#176249;--greenbg:#e6f5ee;--accent:#5e6ad2;--accbg:#eef0fb;
+--amber:#8c5104;--amberbg:#fff3da;--blue:#275b99;--bluebg:#e9f1fb;
+--s0:#eceef2;--s1:#d3d7de;--s2:#b9bfc9;--sheet:#3b73d9;--wx:#2a9d8f;--wy:#8e5cc9}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0 auto;padding:16px;max-width:980px}
+h2{font-size:1.2rem;margin:2em 0 .5em;padding-top:.6em;border-top:1px solid var(--line)}
+h2:first-child{border:0;margin-top:0;padding-top:0}
+h3{font-size:1rem;margin:1.2em 0 .3em}
+p,li{max-width:72ch} code{font-size:.88em;background:var(--card);border:1px solid var(--line);padding:0 4px;border-radius:3px}
+.tldr{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin:12px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.card h4{margin:0 0 4px;font-size:.95rem}
+.card.ok{border-left:5px solid var(--green)} .card.fix{border-left:5px solid var(--accent)} .card.ask{border-left:5px solid var(--amber)}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;padding:1px 8px;border-radius:10px;margin-bottom:6px}
+.tag.ok{background:var(--greenbg);color:var(--green)} .tag.fix{background:var(--accbg);color:var(--accent)} .tag.ask{background:var(--amberbg);color:var(--amber)}
+.figs{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:start;margin:10px 0}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+figure img{width:100%;height:auto;display:block;border-radius:4px}
+figcaption{font-size:.85rem;color:var(--mut);margin-top:6px} figcaption b{color:var(--fg)}
+svg{width:100%;height:auto;display:block;max-height:420px}
+svg .s0{fill:var(--s0);stroke:var(--mut);stroke-width:.8} svg .s1{fill:var(--s1);stroke:var(--mut);stroke-width:.8} svg .s2{fill:var(--s2);stroke:var(--mut);stroke-width:.8}
+svg .sheet{fill:var(--sheet);fill-opacity:.55;stroke:var(--sheet);stroke-width:1.2}
+svg .bad{fill:var(--red);fill-opacity:.55;stroke:var(--red);stroke-width:1.5}
+svg .good{fill:var(--green);fill-opacity:.55;stroke:var(--green);stroke-width:1.5}
+svg .mid{stroke:var(--mut);stroke-width:1.2;stroke-dasharray:5 4;fill:none}
+svg .lbl{fill:var(--fg);font:13px system-ui,sans-serif} svg .xs{font-size:10.5px;fill:var(--mut)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.85rem;margin:6px 0}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+td,th{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top} th{background:var(--card)}
+td.bad{color:var(--red);font-weight:600} td.good{color:var(--green);font-weight:600}
+.msg{border:1px solid var(--red);background:var(--redbg);border-radius:6px;padding:10px 12px;font-size:.9rem}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;font-size:.9rem}
+.flow div{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.flow .x{border-color:var(--red);background:var(--redbg)} .flow .y{border-color:var(--green);background:var(--greenbg)}
+.opt{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.opt .card ul{padding-left:18px;margin:6px 0}
+.rec{font-size:.8rem;font-weight:700;color:var(--green)}
+pre{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px;overflow-x:auto;font-size:12px;line-height:1.4}
+pre.red{border-left:4px solid var(--red)} pre.green{border-left:4px solid var(--green)}
+details{margin:8px 0} summary{cursor:pointer;font-weight:600}
+</style></head><body>
+<!-- Replace every ‹…›; check-page.mjs fails while one is left. Delete any section or card this PR does not need. No scripts: GitHub refuses an artifact that has one. -->
+
+<h2>In one minute</h2>
+<p>‹Two or three sentences: what changed for the user and why.› <b>‹Nothing in this PR waits on you. / One decision waits on you: section N.›</b></p>
+<div class="tldr">
+ <div class="card ok"><span class="tag ok">done</span><h4>‹What the issue asked for›</h4>‹One sentence of proof.›</div>
+ <div class="card fix"><span class="tag fix">bug fixed</span><h4>‹A defect found on the way›</h4>‹What the user saw before, and now.›</div>
+ <div class="card ask"><span class="tag ask">your call</span><h4>‹The open question›</h4>‹One line; the options are in section N.›</div>
+</div>
+
+<h2>1 · ‹The model or mechanism›</h2>
+<p>‹What part, load case or code path this is about, in the user's words: body, face, shell, solid.›</p>
+<div class="figs">
+ <figure>
+  <svg viewBox="0 0 300 200" role="img" aria-label="‹what the drawing shows›">
+   <rect class="s1" x="40" y="60" width="220" height="90"/>
+   <line class="mid" x1="40" y1="105" x2="260" y2="105"/>
+   <text class="lbl" x="150" y="40" text-anchor="middle">‹label›</text>
+  </svg>
+  <figcaption><b>‹What you are looking at.›</b> ‹What it proves.›</figcaption>
+ </figure>
+</div>
+
+<h2>2 · Before and after</h2>
+<div class="legend"><span style="--c:var(--green)">‹correct›</span><span style="--c:var(--red)">‹wrong on develop›</span></div>
+<div class="figs">
+ <figure>‹develop drawing or screenshot›<figcaption><b>Before (develop @ ‹sha›).</b> ‹What is wrong, with the measured number.›</figcaption></figure>
+ <figure>‹this branch›<figcaption><b>After.</b> ‹What is right now, with the measured number.›</figcaption></figure>
+</div>
+<details><summary>Red on develop, green on this branch (test output)</summary>
+<pre class="red">‹trimmed failing output›</pre>
+<pre class="green">‹trimmed passing output›</pre>
+</details>
+
+<h2>3 · What it meant for a user</h2>
+<div class="flow"><div>‹step›</div>→<div>‹step›</div>→<div class="x">‹what went wrong›</div></div>
+<div class="msg">‹The real message or result the user got on develop, quoted exactly.›</div>
+<div class="tw"><table>
+ <tr><th>Case</th><th>develop</th><th>this PR</th></tr>
+ <tr><td>‹the case the issue is about›</td><td class="bad">‹before›</td><td class="good">‹after›</td></tr>
+ <tr><td>Any model that worked before</td><td colspan="2">‹same results, and how you know›</td></tr>
+</table></div>
+
+<h2>4 · ‹The one question left for you›</h2>
+<p>‹The decision, and what does not depend on it.›</p>
+<div class="opt">
+ <div class="card"><span class="rec">RECOMMENDED</span><h4>A · ‹name›</h4><ul><li>User sees: ‹…›</li><li>Work: ‹…›</li><li>Risk: ‹…›</li></ul></div>
+ <div class="card"><h4>B · ‹name›</h4><ul><li>User sees: ‹…›</li><li>Work: ‹…›</li><li>Risk: ‹…›</li></ul></div>
+</div>
+
+<h2>Checks run</h2>
+<ul><li><code>‹command›</code>: ‹result›</li></ul>
+</body></html>
