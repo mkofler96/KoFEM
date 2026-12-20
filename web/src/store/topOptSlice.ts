@@ -160,6 +160,24 @@ export function startingComplianceLimit(fullCompliance: number): string {
   return String(Number((2 * fullCompliance).toPrecision(2)));
 }
 
+// The full part's compliance as far as the model has been solved: by a run,
+// or by the solve for a minimum-volume limit.
+function knownFullCompliance(
+  s: Pick<ModelState, "densityResult" | "parkedDesign" | "fullPartCompliance">,
+): number | null {
+  const run = (s.densityResult ?? s.parkedDesign)?.fullCompliance;
+  return run === undefined ? s.fullPartCompliance : run;
+}
+
+function fillComplianceLimit(
+  s: Pick<ModelState, "topOpt" | "filledComplianceLimit">,
+  fullCompliance: number,
+): void {
+  const limit = startingComplianceLimit(fullCompliance);
+  s.topOpt.complianceLimit = limit;
+  s.filledComplianceLimit = limit;
+}
+
 // The settings the panel describes are the ones `run` was made with.
 function describesRun(state: TopOptSettingsState, run: TopOptSettings) {
   const { settings } = parseTopOptSettings(state);
@@ -196,6 +214,10 @@ export interface TopOptSlice {
   // Why the last run failed, for whichever panel is open: the run hands off to
   // Results as it starts, so the Optimize panel is gone by the time it fails.
   topOptError: FailureNotice | null;
+  fullPartCompliance: number | null;
+  fullPartWanted: boolean;
+  // Tells a limit the app filled (KOF-629) from one the user typed.
+  filledComplianceLimit: string | null;
 
   setTopOptMethod(method: TopOptMethod): void;
   setTopOptObjective(objective: TopOptObjective): void;
@@ -206,6 +228,8 @@ export interface TopOptSlice {
   setLiveDensity(live: LiveDensity | null): void;
   setTopOptView(view: TopOptView): void;
   setTopOptError(error: FailureNotice | null): void;
+  setFullPartCompliance(compliance: number): void;
+  abandonFullPart(): void;
   // Open Results → Density, adding its plot when there is none yet: where a
   // run goes as it starts.
   showTopOptResult(): void;
@@ -221,6 +245,9 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
   topOptRunRequested: false,
   topOptView: "density",
   topOptError: null,
+  fullPartCompliance: null,
+  fullPartWanted: false,
+  filledComplianceLimit: null,
 
   // Changing any setting makes an existing density stale — it was computed with
   // the previous setup. Set it aside so the Optimize/Results nav steps no
@@ -233,25 +260,28 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
     }),
   // Minimum compliance starts without a stress limit: one left on from a
   // minimum-volume setup would bound a run nobody asked to bound (KOF-629).
-  // Minimum volume needs a limit: an empty one starts at twice the last
-  // run's full part.
+  // Minimum volume needs a limit: an empty one starts at twice the full
+  // part's compliance, which a run has measured or useTopOpt solves for.
   setTopOptObjective: (objective) =>
     set((s) => {
       if (objective === s.topOpt.objective) return;
       s.topOpt.objective = objective;
+      s.fullPartWanted = false;
       if (objective === "min_compliance") s.topOpt.stressConstraint = false;
-      const full = (s.densityResult ?? s.parkedDesign)?.fullCompliance;
       if (
         objective === "min_volume" &&
-        s.topOpt.complianceLimit.trim() === "" &&
-        full !== undefined
-      )
-        s.topOpt.complianceLimit = startingComplianceLimit(full);
+        s.topOpt.complianceLimit.trim() === ""
+      ) {
+        const full = knownFullCompliance(s);
+        if (full === null) s.fullPartWanted = true;
+        else fillComplianceLimit(s, full);
+      }
       settingsChanged(s, (run) => describesRun(s.topOpt, run));
     }),
   setTopOptSetting: (field, value) =>
     set((s) => {
       s.topOpt[field] = value;
+      if (field === "complianceLimit") s.fullPartWanted = false;
       settingsChanged(s, (run) => describesRun(s.topOpt, run));
     }),
   setStressConstraint: (enabled) =>
@@ -296,6 +326,18 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
       s.densityResult = null;
       s.parkedDesign = null;
       s.topOptRunRequested = true;
+    }),
+  setFullPartCompliance: (compliance) =>
+    set((s) => {
+      s.fullPartCompliance = compliance;
+      if (!s.fullPartWanted) return;
+      s.fullPartWanted = false;
+      fillComplianceLimit(s, compliance);
+      settingsChanged(s, (run) => describesRun(s.topOpt, run));
+    }),
+  abandonFullPart: () =>
+    set((s) => {
+      s.fullPartWanted = false;
     }),
   setTopOptView: (view) =>
     set((s) => {

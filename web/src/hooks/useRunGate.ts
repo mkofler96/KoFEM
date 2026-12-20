@@ -15,6 +15,7 @@ const RUNNING: Record<RunKind, keyof RunText> = {
   solve: "solveRunning",
   study: "studyRunning",
   optimize: "optimizeRunning",
+  fullPart: "fullPartRunning",
 };
 
 /** What the worker is busy with, for code outside React; null when it is not. */

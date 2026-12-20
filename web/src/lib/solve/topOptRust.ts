@@ -309,19 +309,47 @@ function iterationLine(entry: TopOptHistoryEntry): string {
     : `${line} sigma=${general(entry.stress, 6)} sigma_max=${general(entry.max_stress, 6)}`;
 }
 
+// What is done with a run once it is built, before it is freed: step it to
+// its end (finishOptimization), or measure the full part.
+export type FinishRun<R> = (run: TopologyRun) => R;
+
+// Step the run to its end: the optimization. `onDensity` receives the design
+// every `streamEvery` iterations and always on the last, whose field is the
+// returned density.
+export function finishOptimization(
+  settings: TopOptSettings,
+  log: (line: string) => void,
+  onDensity: (iteration: number, density: Float64Array) => void,
+): FinishRun<TopOptRunResult> {
+  return (run) => runToCompletion(run, settings.objective, log, onDensity);
+}
+
 // Optimize an all-solid model of linear tetrahedra and hexahedra (one design
 // density per element, tets first, then hexes) in Rust, with SIMP or, for
 // method "level_set", the level-set method, which also returns φ per store
 // node. Ties are not applied to the design domain (routeTopOpt refuses them).
-// `onDensity` receives the design every `streamEvery` iterations and always on
-// the last, whose field is the returned density. Throws on an ill-posed
-// problem.
+// Throws on an ill-posed problem.
 export function optimizeSolidInRust(
   fem: TopologyFemModule,
   payload: TopOptPayload,
   log: (line: string) => void,
   onDensity: (iteration: number, density: Float64Array) => void,
 ): TopOptRunResult {
+  return solidTopologyRun(
+    fem,
+    payload,
+    log,
+    finishOptimization(payload.settings, log, onDensity),
+  );
+}
+
+// Build the run of an all-solid model, log its header and `finish` it.
+export function solidTopologyRun<R>(
+  fem: TopologyFemModule,
+  payload: TopOptPayload,
+  log: (line: string) => void,
+  finish: FinishRun<R>,
+): R {
   const { settings } = payload;
   const levelSet = methodOf(settings) === "level_set";
   // Refuse the settings before the model is built: a bad setting costs no
@@ -368,7 +396,7 @@ export function optimizeSolidInRust(
             `tol=${general(settings.tolerance, 4)} — solving with Rust multigrid CG`,
         );
         log(describeLevelSetUpdate(run));
-        return runToCompletion(run, settings.objective, log, onDensity);
+        return finish(run);
       } finally {
         release(run);
       }
@@ -382,16 +410,16 @@ export function optimizeSolidInRust(
         `[topopt] ${header}: ${describeSolidElements(tetCount, hexCount)}, ${run.dofCount} dofs, ` +
         `${describeLoop(run, settings, penalty, moveLimit)} — solving with Rust multigrid CG`,
       log,
-      onDensity,
+      finish,
     );
   } finally {
     release(elastic);
   }
 }
 
-// Build the run with `start`, log its header and step it to completion,
-// freeing the Rust settings and run on every path.
-function runRust(
+// Build the run with `start`, log its header and `finish` it, freeing the
+// Rust settings and run on every path.
+function runRust<R>(
   fem: { TopologySettings: typeof TopologySettings },
   settings: TopOptSettings,
   start: (rust: TopologySettings) => TopologyRun,
@@ -402,8 +430,8 @@ function runRust(
     moveLimit: number,
   ) => string,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
-): TopOptRunResult {
+  finish: FinishRun<R>,
+): R {
   const { rust, header, penalty, moveLimit } = buildSettings(fem, settings);
   let run: TopologyRun;
   try {
@@ -413,7 +441,7 @@ function runRust(
   }
   try {
     log(describe(run, header, penalty, moveLimit));
-    return runToCompletion(run, settings.objective, log, onDensity);
+    return finish(run);
   } finally {
     release(run);
   }
@@ -439,11 +467,34 @@ function describeLoop(
 // problem.
 export function optimizeShellInRust(
   fem: ShellTopologyFemModule,
-  inputs: { mesh: ShellMesh; matJson: string; bcsJson: string },
+  inputs: ShellTopologyInputs,
   settings: TopOptSettings,
   log: (line: string) => void,
   onDensity: (iteration: number, density: Float64Array) => void,
 ): TopOptRunResult {
+  return shellTopologyRun(
+    fem,
+    inputs,
+    settings,
+    log,
+    finishOptimization(settings, log, onDensity),
+  );
+}
+
+type ShellTopologyInputs = {
+  mesh: ShellMesh;
+  matJson: string;
+  bcsJson: string;
+};
+
+// Build the run of a pure-shell model, log its header and `finish` it.
+export function shellTopologyRun<R>(
+  fem: ShellTopologyFemModule,
+  inputs: ShellTopologyInputs,
+  settings: TopOptSettings,
+  log: (line: string) => void,
+  finish: FinishRun<R>,
+): R {
   const { model, bcs, forces, nodeCount, triangleCount } = createShellModel(
     fem,
     inputs,
@@ -466,7 +517,7 @@ export function optimizeShellInRust(
         `${run.dofCount} dofs, ${describeLoop(run, settings, penalty, moveLimit)} — ` +
         "solving with Rust IC(0) CG",
       log,
-      onDensity,
+      finish,
     );
   } finally {
     release(model);
@@ -484,6 +535,23 @@ export function optimizeCoupledInRust(
   log: (line: string) => void,
   onDensity: (iteration: number, density: Float64Array) => void,
 ): TopOptRunResult {
+  return coupledTopologyRun(
+    fem,
+    args,
+    settings,
+    log,
+    finishOptimization(settings, log, onDensity),
+  );
+}
+
+// Build the run of a coupled model, log its header and `finish` it.
+export function coupledTopologyRun<R>(
+  fem: CoupledTopologyFemModule,
+  args: CoupledEngineArgs,
+  settings: TopOptSettings,
+  log: (line: string) => void,
+  finish: FinishRun<R>,
+): R {
   const { model, couplings, fixedDofs, fixedValues, forces } = createMixedModel(
     fem,
     args,
@@ -509,7 +577,7 @@ export function optimizeCoupledInRust(
         `${args.coupling.ref.length} couplings, ${run.dofCount} dofs, ` +
         `${describeLoop(run, settings, penalty, moveLimit)} — solving with Rust IC(0) CG`,
       log,
-      onDensity,
+      finish,
     );
   } finally {
     release(couplings);
@@ -528,6 +596,23 @@ export function optimizePlaneInRust(
   log: (line: string) => void,
   onDensity: (iteration: number, density: Float64Array) => void,
 ): TopOptRunResult {
+  return planeTopologyRun(
+    fem,
+    input,
+    settings,
+    log,
+    finishOptimization(settings, log, onDensity),
+  );
+}
+
+// Build the run of a 2D model, log its header and `finish` it.
+export function planeTopologyRun<R>(
+  fem: PlaneTopologyFemModule,
+  input: PlaneSolveInput,
+  settings: TopOptSettings,
+  log: (line: string) => void,
+  finish: FinishRun<R>,
+): R {
   const model = createPlaneModel(fem, input);
   try {
     return runRust(
@@ -540,7 +625,7 @@ export function optimizePlaneInRust(
         `t = ${input.thickness} mm, ${run.dofCount} dofs, ` +
         `${describeLoop(run, settings, penalty, moveLimit)} — solving with Rust IC(0) CG`,
       log,
-      onDensity,
+      finish,
     );
   } finally {
     release(model);

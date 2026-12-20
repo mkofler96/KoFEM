@@ -185,3 +185,20 @@ function sameValue(lhs: unknown, rhs: unknown): boolean {
     )
   );
 }
+
+// The run that measures the full part for a minimum-volume limit (KOF-629):
+// SIMP without a stress limit. Its other settings do not reach the full-part
+// solve, so the panel's fields are not read.
+export function fullPartSettings(
+  passive: TopOptSettings["passive"],
+): TopOptSettings {
+  return {
+    method: "simp",
+    objective: "min_compliance",
+    constraints: { volumeFraction: 1 },
+    filterRadius: "auto",
+    maxIterations: 1,
+    tolerance: 0.01,
+    ...(passive === undefined ? {} : { passive }),
+  };
+}

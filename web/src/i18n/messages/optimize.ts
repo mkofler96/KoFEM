@@ -498,6 +498,20 @@ export const optimizeMessages = defineMessages({
     es: (reason: string) => `Error de optimización: ${reason}`,
     pt: (reason: string) => `Erro de otimização: ${reason}`,
   },
+  fullPartError: {
+    en: (reason: string) =>
+      `The starting compliance limit could not be computed: ${reason}`,
+    de: (reason: string) =>
+      `Die Start-Nachgiebigkeitsgrenze konnte nicht berechnet werden: ${reason}`,
+    fr: (reason: string) =>
+      `La limite de souplesse de départ n'a pas pu être calculée : ${reason}`,
+    it: (reason: string) =>
+      `Non è stato possibile calcolare il limite di cedevolezza iniziale: ${reason}`,
+    es: (reason: string) =>
+      `No se pudo calcular el límite de flexibilidad inicial: ${reason}`,
+    pt: (reason: string) =>
+      `Não foi possível calcular o limite de flexibilidade inicial: ${reason}`,
+  },
   rerunBlocked: {
     en: "Could not run the optimization again: resolve the failed pre-flight checks on the Optimize panel first.",
     de: "Die Optimierung konnte nicht erneut gestartet werden: beheben Sie zuerst die fehlgeschlagenen Vorabprüfungen im Optimierungs-Bereich.",

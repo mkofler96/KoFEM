@@ -110,6 +110,8 @@ export function OptimizePanel({
     error,
     setError,
     isOptimizing,
+    measuringFullPart,
+    cancelFullPart,
     allOk: modelOk,
     caseChecks,
     checks: ownChecks,
@@ -226,6 +228,7 @@ export function OptimizePanel({
             hint={stressOn ? text.complianceStressHint : text.complianceHint}
             errors={errors}
             unit={COMPLIANCE_UNIT}
+            placeholder={measuringFullPart ? "…" : undefined}
           />
         )}
 
@@ -362,11 +365,11 @@ export function OptimizePanel({
         >
           {isOptimizing ? text.optimizing : text.runOptimization}
         </button>
-        {isOptimizing && (
+        {(isOptimizing || measuringFullPart) && (
           <button
             className={styles.cancelBtn}
             style={{ width: "100%", marginTop: 8 }}
-            onClick={cancel}
+            onClick={isOptimizing ? cancel : cancelFullPart}
           >
             {text.cancel}
           </button>

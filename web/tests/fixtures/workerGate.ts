@@ -17,6 +17,7 @@ export type MessagePattern = { [key: string]: unknown };
 interface GateWindow {
   __workerGate: {
     arm(pattern: MessagePattern): void;
+    hold(): void;
     release(): void;
     holding(): boolean;
   };
@@ -68,6 +69,9 @@ export async function installWorkerGate(page: Page): Promise<void> {
       arm(next) {
         pattern = next;
       },
+      hold() {
+        holding = true;
+      },
       release() {
         holding = false;
         const held = queue;
@@ -87,6 +91,13 @@ export async function holdAfter(
   await page.evaluate(
     (p) => (window as unknown as GateWindow).__workerGate.arm(p),
     pattern,
+  );
+}
+
+// Hold every message from now on, for work whose only message is its answer.
+export async function holdNow(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    (window as unknown as GateWindow).__workerGate.hold(),
   );
 }
 

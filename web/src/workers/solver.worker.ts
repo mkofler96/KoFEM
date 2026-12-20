@@ -98,6 +98,7 @@ import {
   topOptPlaneInput,
   routeVolume,
   topOptStartLog,
+  type TopOptDomain,
 } from "../lib/solve/route.js";
 import { buildShellEngineInputs } from "../lib/solve/shell.js";
 import { solveShellInRust } from "../lib/solve/shellRust.js";
@@ -139,10 +140,12 @@ import {
   type SupportOwners,
 } from "../lib/solve/reactions.js";
 import {
-  optimizeCoupledInRust,
-  optimizePlaneInRust,
-  optimizeShellInRust,
-  optimizeSolidInRust,
+  coupledTopologyRun,
+  finishOptimization,
+  planeTopologyRun,
+  shellTopologyRun,
+  solidTopologyRun,
+  type FinishRun,
   type TopOptRunResult,
 } from "../lib/solve/topOptRust.js";
 import { elementOrderOf } from "../lib/solve/messageDefaults.js";
@@ -1160,28 +1163,52 @@ function postDensityResult(id: number, result: TopOptRunResult) {
 // calling resetWorker() (terminate), which discards the in-flight run; the
 // streamed live density is discarded with it — no best-so-far is kept.
 function handleTopOpt(id: number, payload: TopOptPayload) {
-  const domain = routeTopOpt(payload);
-  const onDensity = densityStreamer(id);
-  const startLog = (nElems: number) =>
-    self.postMessage({ id, log: topOptStartLog(payload, nElems, domain) });
+  postDensityResult(
+    id,
+    onTopologyRun(
+      id,
+      payload,
+      finishOptimization(payload.settings, logTo(id), densityStreamer(id)),
+      (domain, elementCount) =>
+        self.postMessage({
+          id,
+          log: topOptStartLog(payload, elementCount, domain),
+        }),
+    ),
+  );
+}
 
-  let result: TopOptRunResult;
+// The minimum-volume starting limit (KOF-629): the optimization's run,
+// measured without a step.
+function handleFullPartCompliance(id: number, payload: TopOptPayload) {
+  const compliance = onTopologyRun(id, payload, (run) => run.fullCompliance());
+  self.postMessage({ id, ok: true, compliance });
+}
+
+// Build the topology run of the payload's design domain (routeTopOpt), tell
+// `announce` its domain and element count, and `finish` it.
+function onTopologyRun<R>(
+  id: number,
+  payload: TopOptPayload,
+  finish: FinishRun<R>,
+  announce?: (domain: TopOptDomain, elementCount: number) => void,
+): R {
+  const domain = routeTopOpt(payload);
+  const log = logTo(id);
+  const startLog = (elementCount: number) => announce?.(domain, elementCount);
+
   if (domain === "plane") {
     // The 2D load case refuses a part its supports leave free in the plane,
     // as the 2D solve does (planeRust.ts); routeTopOpt has checked the input.
     const plane = topOptPlaneInput(payload);
     startLog(plane.mesh.triangles.length / 3);
-    postDensityResult(
-      id,
-      optimizePlaneInRust(
-        { PlaneModel, PlaneSettings, TopologySettings, TopologyRun },
-        plane,
-        payload.settings,
-        logTo(id),
-        onDensity,
-      ),
+    return planeTopologyRun(
+      { PlaneModel, PlaneSettings, TopologySettings, TopologyRun },
+      plane,
+      payload.settings,
+      log,
+      finish,
     );
-    return;
   }
   if (domain !== "coupled")
     refuseUnheldBodies(modelRigidBodyInput(payload), payload);
@@ -1190,36 +1217,35 @@ function handleTopOpt(id: number, payload: TopOptPayload) {
     // routeTopOpt has refused the level-set method.
     const inputs = buildShellEngineInputs(payload);
     startLog(payload.elements.length);
-    result = optimizeShellInRust(
+    return shellTopologyRun(
       { ShellModel, TopologySettings, TopologyRun },
       inputs,
       payload.settings,
-      logTo(id),
-      onDensity,
+      log,
+      finish,
     );
-  } else if (domain === "coupled") {
-    const inp = buildCoupledEngineInputs(payload, logTo(id));
+  }
+  if (domain === "coupled") {
+    const inp = buildCoupledEngineInputs(payload, log);
     refuseUnheldBodies(coupledRigidBodyInput(payload, inp), payload);
     startLog(inp.solidElements.length + inp.shellElements.length);
-    result = optimizeCoupledInRust(
+    return coupledTopologyRun(
       { MixedModel, Couplings, TopologySettings, TopologyRun },
       inp,
       payload.settings,
-      logTo(id),
-      onDensity,
-    );
-  } else {
-    // SIMP and the level-set method on a solid design domain run in Rust
-    // too (KOF-358). routeTopOpt has refused a tied model already.
-    startLog(payload.elements.length);
-    result = optimizeSolidInRust(
-      { ElasticModel, TopologySettings, TopologyRun },
-      payload,
-      logTo(id),
-      onDensity,
+      log,
+      finish,
     );
   }
-  postDensityResult(id, result);
+  // SIMP and the level-set method on a solid design domain run in Rust
+  // too (KOF-358). routeTopOpt has refused a tied model already.
+  startLog(payload.elements.length);
+  return solidTopologyRun(
+    { ElasticModel, TopologySettings, TopologyRun },
+    payload,
+    log,
+    finish,
+  );
 }
 
 // ── test_generate_fem_mesh ────────────────────────────────────────────────────
@@ -1361,6 +1387,11 @@ function dispatchRequest({
       return null;
     case "optimize_topology":
       inStage("solving", () => handleTopOpt(id, payload as TopOptPayload));
+      return null;
+    case "full_part_compliance":
+      inStage("solving", () =>
+        handleFullPartCompliance(id, payload as TopOptPayload),
+      );
       return null;
     case "test_generate_fem_mesh":
       handleTestGenerateFemMesh(id);

@@ -32,14 +32,32 @@ export function invalidateStaticResult(
   outdateRun(s, "solve");
 }
 
+type DesignState = Pick<
+  ModelState,
+  | "densityResult"
+  | "parkedDesign"
+  | "activeRun"
+  | "topOpt"
+  | "fullPartCompliance"
+  | "fullPartWanted"
+  | "filledComplianceLimit"
+>;
+
 // A change of the model the optimization reads. A design set aside while the
 // panel showed other settings (topOptSlice) was made on the old model too.
-export function invalidateDesign(
-  s: Pick<ModelState, "densityResult" | "parkedDesign" | "activeRun">,
-): void {
+// So is the full part's compliance (KOF-629): a limit filled from it is
+// cleared and, on minimum volume, solved for again.
+export function invalidateDesign(s: DesignState): void {
   s.densityResult = null;
   s.parkedDesign = null;
   outdateRun(s, "optimize");
+  s.fullPartCompliance = null;
+  outdateRun(s, "fullPart");
+  const filled = s.filledComplianceLimit;
+  s.filledComplianceLimit = null;
+  if (filled === null || s.topOpt.complianceLimit !== filled) return;
+  s.topOpt.complianceLimit = "";
+  if (s.topOpt.objective === "min_volume") s.fullPartWanted = true;
 }
 
 // A change of the optimization's own settings, such as its volume fraction.
@@ -69,14 +87,7 @@ export function settingsChanged(
 // new mesh or geometry drops the element set a density was computed over
 // (KOF-233), so a stale design does not read as complete.
 export function invalidateResults(
-  s: Pick<
-    ModelState,
-    | "result"
-    | "refinementLevelShown"
-    | "densityResult"
-    | "parkedDesign"
-    | "activeRun"
-  >,
+  s: Pick<ModelState, "result" | "refinementLevelShown"> & DesignState,
 ): void {
   invalidateStaticResult(s);
   invalidateDesign(s);

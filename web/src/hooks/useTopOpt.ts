@@ -4,7 +4,10 @@
 import { useEffect } from "react";
 import { useModelStore } from "../store/modelStore";
 import { selectRunning } from "../store/runSlice";
-import type { TopOptHistoryEntry } from "../lib/solve/contracts.js";
+import type {
+  TopOptHistoryEntry,
+  TopOptSettings,
+} from "../lib/solve/contracts.js";
 import {
   loadCounts,
   loadsSummary,
@@ -42,7 +45,8 @@ import { tr, useT } from "../i18n/useLocale";
 import { optimizeMessages } from "../i18n/messages/optimize";
 import { planeMessages } from "../i18n/messages/plane";
 import { usePlaneSolveInput } from "./usePlaneSolveInput";
-import { parseTopOptSettings } from "../lib/topOptSettings";
+import { fullPartSettings, parseTopOptSettings } from "../lib/topOptSettings";
+import type { TopOptPayload } from "../workers/solverTypes";
 import { solveMessages } from "../i18n/messages/solve";
 
 export type { FieldErrors } from "../lib/topOptSettings";
@@ -173,24 +177,49 @@ export function useTopOpt() {
     topOptGeneralContactRefusal(generalContact);
   const largeDeformationRefusal =
     topOptLargeDeformationRefusal(largeDeformationRun);
-  const allOk =
+  // What the model must be for the optimizer to take it, whatever the
+  // settings: the full-part solve for a minimum-volume limit waits for it too.
+  const modelOk =
     plane.refusal === null &&
-    !levelSetPlaneBlock &&
-    !stressOn2D &&
     tieRefusal === null &&
     contactRefusal === null &&
     largeDeformationRefusal === null &&
     !noDesignRegion &&
-    !levelSetShellBlock &&
-    !levelSetCouplingBlock &&
-    !levelSetObjectiveBlock &&
     meshOk &&
     matOk &&
     bcOk &&
     loadOk &&
-    !hasPrescribed &&
+    !hasPrescribed;
+  const allOk =
+    modelOk &&
+    !levelSetPlaneBlock &&
+    !stressOn2D &&
+    !levelSetShellBlock &&
+    !levelSetCouplingBlock &&
+    !levelSetObjectiveBlock &&
     !stressOnShell &&
     settingsOk;
+
+  // What the worker optimizes, or measures the full part of.
+  function payload(runSettings: TopOptSettings): TopOptPayload {
+    return {
+      nodes,
+      elements,
+      materials,
+      properties,
+      constraints,
+      loads,
+      surfaceLoads,
+      temperature,
+      tieGroups,
+      couplings: couplingGroups,
+      contacts: contactGroups,
+      generalContact,
+      largeDeformation: largeDeformationRun,
+      ...(plane.input === null ? {} : { plane: plane.input }),
+      settings: runSettings,
+    };
+  }
 
   function optimize() {
     // __kofemTriggerOptimize (E2E) can reach this without the button's gate, so
@@ -205,7 +234,6 @@ export function useTopOpt() {
       );
       return;
     }
-    const passive = passiveElements(elements, properties);
     const { beginRun, endRun, runIsActive } = useModelStore.getState();
     const run = beginRun("optimize");
     if (run === null) return;
@@ -231,23 +259,7 @@ export function useTopOpt() {
       loadPathBroken?: boolean;
     }>(
       "optimize_topology",
-      {
-        nodes,
-        elements,
-        materials,
-        properties,
-        constraints,
-        loads,
-        surfaceLoads,
-        temperature,
-        tieGroups,
-        couplings: couplingGroups,
-        contacts: contactGroups,
-        generalContact,
-        largeDeformation: largeDeformationRun,
-        ...(plane.input === null ? {} : { plane: plane.input }),
-        settings: { ...settings, passive },
-      },
+      payload({ ...settings, passive: passiveElements(elements, properties) }),
       "optimize",
     )
       .then((result) => {
@@ -305,6 +317,40 @@ export function useTopOpt() {
     if (allOk) optimize();
     else setError(plainNotice(tr(optimizeMessages).rerunBlocked));
   });
+
+  // Minimum volume with no measured full part (KOF-629): solve it once while
+  // the worker is free, as a run of its own (KOF-617).
+  const fullPartWanted = useModelStore((s) => s.fullPartWanted);
+  const workerFree = useModelStore((s) => s.activeRun === null);
+  useEffect(() => {
+    if (!fullPartWanted || !workerFree || !modelOk) return;
+    const { beginRun, endRun, runIsActive } = useModelStore.getState();
+    const run = beginRun("fullPart");
+    if (run === null) return;
+    sendToWorker<{ compliance: number }>(
+      "full_part_compliance",
+      payload(fullPartSettings(passiveElements(elements, properties))),
+      null,
+    )
+      .then(({ compliance }) => {
+        if (runIsActive(run))
+          useModelStore.getState().setFullPartCompliance(compliance);
+      })
+      .catch((err: Error) => {
+        // Cancelled, or the model changed and it is solved again.
+        if (!runIsActive(run)) return;
+        console.error("[topopt] the full-part solve failed:", err.message);
+        useModelStore.getState().abandonFullPart();
+        setError(
+          failureNotice(
+            classifyFailure(err),
+            tr(optimizeMessages).fullPartError(err.message),
+          ),
+        );
+      })
+      .finally(() => endRun(run));
+  });
+  const measuringFullPart = useModelStore(selectRunning("fullPart"));
 
   // What the optimizer treats as design variables (KOF-237): every solid tet and
   // shell facet carries a density; the RBE3/coupling DOFs of a coupled model do
@@ -374,6 +420,12 @@ export function useTopOpt() {
   return {
     optimize,
     cancel: () => cancelRun("optimize"),
+    measuringFullPart,
+    // The limit is then left to the user.
+    cancelFullPart: () => {
+      useModelStore.getState().abandonFullPart();
+      cancelRun("fullPart");
+    },
     error,
     setError,
     isOptimizing,
