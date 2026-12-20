@@ -199,7 +199,7 @@ test("one click solves three ever finer meshes and judges convergence @pipeline"
   // Linear tets are too stiff and soften as they refine.
   expect(levels[1].maxDisplacement).toBeGreaterThan(levels[0].maxDisplacement);
   expect(levels[2].maxDisplacement).toBeGreaterThan(levels[1].maxDisplacement);
-  await expect(verdict).toHaveText(/^(Converged: max \|U\||Not converged: )/);
+  await expect(verdict).toHaveText(/^(Converged: max \|u\||Not converged: )/);
   // KOF-564: the verdict fits the element sizes each mesh has, measured as
   // its mean edge length; three levels are enough to extrapolate or to say
   // the levels are not in the asymptotic range.
@@ -217,9 +217,7 @@ test("one click solves three ever finer meshes and judges convergence @pipeline"
   expect(after.hasResult).toBe(true);
   expect(after.nodes).toBeGreaterThan(before.nodes);
   expect(after.groupFaces).toEqual(before.groupFaces);
-  expect(after.remeshNotice).toBe(
-    "Kept 2 support/load/tie groups on their CAD faces.",
-  );
+  expect(after.remeshNotice).toBeNull();
   expect(after.maxElementSize).toBe(before.maxElementSize);
 
   // Opening a level shows its mesh and result in 3D in place of the chart: it

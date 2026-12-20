@@ -722,12 +722,12 @@ export const reportMessages = defineMessages({
     pt: "Resultados",
   },
   maxDisplacement: {
-    en: "Max displacement $|U|$",
-    de: "Max. Verschiebung $|U|$",
-    fr: "Déplacement max. $|U|$",
-    it: "Spostamento max. $|U|$",
-    es: "Desplazamiento máx. $|U|$",
-    pt: "Deslocamento máx. $|U|$",
+    en: "Max displacement $|u|$",
+    de: "Max. Verschiebung $|u|$",
+    fr: "Déplacement max. $|u|$",
+    it: "Spostamento max. $|u|$",
+    es: "Desplazamiento máx. $|u|$",
+    pt: "Deslocamento máx. $|u|$",
   },
   maxVonMises: {
     en: "Max von Mises stress $σ_{\\u{vm}}$",
@@ -1078,26 +1078,26 @@ export const reportMessages = defineMessages({
     pt: "Estudo de refinamento da malha",
   },
   refinementCaption: {
-    en: "Maximum displacement $|U|$ (left) and maximum von Mises stress $σ_{\\u{vm}}$ (right) against the number of elements.",
-    de: "Maximale Verschiebung $|U|$ (links) und maximale Von-Mises-Spannung $σ_{\\u{vm}}$ (rechts) über der Anzahl der Elemente.",
-    fr: "Déplacement maximal $|U|$ (à gauche) et contrainte de von Mises maximale $σ_{\\u{vm}}$ (à droite) en fonction du nombre d'éléments.",
-    it: "Spostamento massimo $|U|$ (a sinistra) e tensione di von Mises massima $σ_{\\u{vm}}$ (a destra) in funzione del numero di elementi.",
-    es: "Desplazamiento máximo $|U|$ (izquierda) y tensión de von Mises máxima $σ_{\\u{vm}}$ (derecha) frente al número de elementos.",
-    pt: "Deslocamento máximo $|U|$ (à esquerda) e tensão de von Mises máxima $σ_{\\u{vm}}$ (à direita) em função do número de elementos.",
+    en: "Maximum displacement $|u|$ (left) and maximum von Mises stress $σ_{\\u{vm}}$ (right) against the number of elements.",
+    de: "Maximale Verschiebung $|u|$ (links) und maximale Von-Mises-Spannung $σ_{\\u{vm}}$ (rechts) über der Anzahl der Elemente.",
+    fr: "Déplacement maximal $|u|$ (à gauche) et contrainte de von Mises maximale $σ_{\\u{vm}}$ (à droite) en fonction du nombre d'éléments.",
+    it: "Spostamento massimo $|u|$ (a sinistra) e tensione di von Mises massima $σ_{\\u{vm}}$ (a destra) in funzione del numero di elementi.",
+    es: "Desplazamiento máximo $|u|$ (izquierda) y tensión de von Mises máxima $σ_{\\u{vm}}$ (derecha) frente al número de elementos.",
+    pt: "Deslocamento máximo $|u|$ (à esquerda) e tensão de von Mises máxima $σ_{\\u{vm}}$ (à direita) em função do número de elementos.",
   },
   refinementFit: {
     en: (order: string, value: string) =>
-      `Observed order $p = ${order}$; max $|U|$ extrapolated to zero element size: $${value}$ mm.`,
+      `Observed order $p = ${order}$; max $|u|$ extrapolated to zero element size: $${value}$ mm.`,
     de: (order: string, value: string) =>
-      `Beobachtete Ordnung $p = ${order}$; max $|U|$ extrapoliert auf Elementgröße null: $${value}$ mm.`,
+      `Beobachtete Ordnung $p = ${order}$; max $|u|$ extrapoliert auf Elementgröße null: $${value}$ mm.`,
     fr: (order: string, value: string) =>
-      `Ordre observé $p = ${order}$ ; max $|U|$ extrapolé à une taille d'élément nulle : $${value}$ mm.`,
+      `Ordre observé $p = ${order}$ ; max $|u|$ extrapolé à une taille d'élément nulle : $${value}$ mm.`,
     it: (order: string, value: string) =>
-      `Ordine osservato $p = ${order}$; max $|U|$ estrapolato a dimensione degli elementi nulla: $${value}$ mm.`,
+      `Ordine osservato $p = ${order}$; max $|u|$ estrapolato a dimensione degli elementi nulla: $${value}$ mm.`,
     es: (order: string, value: string) =>
-      `Orden observado $p = ${order}$; max $|U|$ extrapolado a tamaño de elemento nulo: $${value}$ mm.`,
+      `Orden observado $p = ${order}$; max $|u|$ extrapolado a tamaño de elemento nulo: $${value}$ mm.`,
     pt: (order: string, value: string) =>
-      `Ordem observada $p = ${order}$; max $|U|$ extrapolado para tamanho de elemento nulo: $${value}$ mm.`,
+      `Ordem observada $p = ${order}$; max $|u|$ extrapolado para tamanho de elemento nulo: $${value}$ mm.`,
   },
   meanEdge: {
     en: "Mean edge",

@@ -47,7 +47,7 @@
               "https://kofem.org/examples/plate-with-hole/plate-with-hole-kirsch-stress-distribution.png",
               "https://kofem.org/examples/plate-with-hole/plate-with-hole-mesh-convergence.png"
             ],
-            "dateModified": "2026-12-18",
+            "dateModified": "2026-12-20",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -1099,7 +1099,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 2 mm maximum element size: 13,522 quadratic 10-node tetrahedra (P2)</td></tr>
           <tr><th scope="row">Unknowns</th><td>27,705 nodes, 83,115 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-86b88e36a24a">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's default solver (conjugate gradients with algebraic multigrid) in <span class="build-name" title="Build fem-cf6ccee5a71d">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The strip is symmetric about <math><mi>x</mi><mo>=</mo><mn>0</mn></math>, about <math><mi>y</mi><mo>=</mo><mn>0</mn></math>
@@ -1232,8 +1232,8 @@
       <p>
         In the app: <a href="/app/?example=plate-with-hole" data-testid="reproduce-open">open the model</a>,
         then Studies → Static 1 → Run static solve, select the result plot and set Field to
-        Ux. Under Min and max, the panel shows
-        <span class="readout" data-testid="app-readout" data-field="Ux" data-stat="Max Ux" data-value="7.380e-2 mm">Max Ux 7.380e-2 mm</span>.
+        ux. Under Min and max, the panel shows
+        <span class="readout" data-testid="app-readout" data-field="Ux" data-stat="Max ux" data-value="7.380e-2 mm">Max ux 7.380e-2 mm</span>.
       </p>
       <p>Or build it yourself, as this page's number was built:</p>
       <ol class="steps">

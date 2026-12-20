@@ -4,13 +4,13 @@ Self-hosted copies of the fonts previously loaded from the Google Fonts CDN
 (the external requests made page load depend on a third-party host and broke
 Playwright runs in offline/sandboxed environments).
 
-| Family                    | Weights            | Used by                                                    |
-| ------------------------- | ------------------ | ---------------------------------------------------------- |
-| Geist / Geist Mono        | 400–700 / 400, 500 | landing page (`/`), example pages (`/examples/`)           |
-| IBM Plex Sans / Plex Mono | 400–600 / 400, 600 | solver app (`/app/`)                                       |
-| KoFEM Math                | 400                | example pages (`/examples/`): equations and figure symbols |
-| STIX Two Text             | 400, 600           | analysis report (`lib/report`): body text                  |
-| Caladea                   | 700                | analysis report (`lib/report`): headings                   |
+| Family                    | Weights            | Used by                                                                               |
+| ------------------------- | ------------------ | ------------------------------------------------------------------------------------- |
+| Geist / Geist Mono        | 400–700 / 400, 500 | landing page (`/`), example pages (`/examples/`)                                      |
+| IBM Plex Sans / Plex Mono | 400–600 / 400, 600 | solver app (`/app/`)                                                                  |
+| KoFEM Math                | 400                | example pages (`/examples/`): equations and figure symbols; solver app: field symbols |
+| STIX Two Text             | 400, 600           | analysis report (`lib/report`): body text                                             |
+| Caladea                   | 700                | analysis report (`lib/report`): headings                                              |
 
 Only the `latin` and `latin-ext` subsets are included (STIX Two Text and
 Caladea: `latin` only). The `.css` files are

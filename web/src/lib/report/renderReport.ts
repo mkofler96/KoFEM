@@ -40,7 +40,7 @@ import type { ShellSurface } from "../stressFields";
 import { sharedValue } from "../../store/boundaryGroups";
 import type { FigureImage } from "./figures";
 import { scientificChart } from "./chart";
-import { escapeHtml, tex } from "./tex";
+import { escapeHtml, tex } from "../tex";
 import { intlTag, tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { materialsMessages } from "../../i18n/messages/materials";
@@ -911,7 +911,7 @@ function refinementSection(
     `${text.meanEdge} (mm)`,
     text.elements,
     text.nodes,
-    "Max $|U|$ (mm)",
+    "Max $|u|$ (mm)",
     text.change,
     "Max $σ_{\\u{vm}}$ (MPa)",
   ];

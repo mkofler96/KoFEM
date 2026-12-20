@@ -588,6 +588,46 @@ export function resultTypesOf(
   );
 }
 
+export type ResultGroup = "displacement" | "stress" | "strain" | "contact";
+
+const RESULT_GROUPS: readonly ResultGroup[] = [
+  "displacement",
+  "stress",
+  "strain",
+  "contact",
+];
+
+function resultGroupOf(resultType: ResultType): ResultGroup {
+  if (isContactField(resultType)) return "contact";
+  if (resultType === "Out-of-plane strain εzz") return "strain";
+  return isElementField(resultType) ? "stress" : "displacement";
+}
+
+// The principal stresses are read beside von Mises; the tensor's own
+// components, in the model's axes, are the detail behind them.
+function isStressComponent(resultType: ResultType): boolean {
+  return (
+    resultType === "Out-of-plane stress σzz" ||
+    (isStressField(resultType) && !resultType.includes("principal"))
+  );
+}
+
+/** `fields` by kind, in the order of RESULT_GROUPS and each in its own order,
+ *  without the kinds it has none of: the values a user reads first, and apart
+ *  from them the components of the stress tensor. */
+export function groupResultFields(
+  fields: readonly ResultType[],
+): { group: ResultGroup; fields: ResultType[]; components: ResultType[] }[] {
+  return RESULT_GROUPS.map((group) => {
+    const inGroup = fields.filter((field) => resultGroupOf(field) === group);
+    return {
+      group,
+      fields: inGroup.filter((field) => !isStressComponent(field)),
+      components: inGroup.filter(isStressComponent),
+    };
+  }).filter((entry) => entry.fields.length + entry.components.length > 0);
+}
+
 // Min/max of the plotted field. Returns null when the field cannot be
 // computed (e.g. von Mises requested but unavailable).
 export function computeResultRange(
@@ -612,17 +652,40 @@ export function computeResultRange(
   return field && fieldRange(field);
 }
 
+const DISPLACEMENT_AXES: Partial<Record<ResultType, string>> = {
+  Ux: "x",
+  Uy: "y",
+  Uz: "z",
+};
+
+// A field's symbol in plain text, for the legend: a lowercase u for
+// displacement, as the Theory Guide's notation has it.
 export function resultFieldSymbol(resultType: ResultType): string {
   // "Normal stress σxx" → "σxx", "Max principal stress σ1" → "σ1".
   if (isStressField(resultType) || isPlaneField(resultType))
     return resultType.split(" ").at(-1) as string;
   if (resultType === "Contact pressure") return "p_c";
   if (resultType === "Contact status") return "touching";
-  return resultType === "Von Mises stress"
-    ? "σ_vm"
-    : resultType === "Displacement (magnitude)"
-      ? "|U|"
-      : resultType;
+  if (resultType === "Von Mises stress") return "σ_vm";
+  if (resultType === "Displacement (magnitude)") return "|u|";
+  const axis = DISPLACEMENT_AXES[resultType];
+  if (axis === undefined)
+    throw new Error(`No symbol for the result field "${resultType}"`);
+  return `u${axis}`;
+}
+
+/** A field's symbol as markup for lib/tex, or null for a field that has none
+ *  (the contact status is a flag). */
+export function resultFieldTex(resultType: ResultType): string | null {
+  if (resultType === "Contact status") return null;
+  if (resultType === "Contact pressure") return "$p_{\\u{c}}$";
+  if (resultType === "Von Mises stress") return "$σ_{\\u{vm}}$";
+  if (resultType === "Displacement (magnitude)") return "$|u|$";
+  // "σxx" → σ with the index xx, "ux" → u with the index x.
+  const [letter, ...index] = resultFieldSymbol(resultType);
+  return index.length === 1
+    ? `$${letter}_${index[0]}$`
+    : `$${letter}_{${index.join("")}}$`;
 }
 
 // Canonical unit system is N · mm · MPa: displacements come out in mm and

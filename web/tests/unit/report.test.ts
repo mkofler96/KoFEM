@@ -141,7 +141,7 @@ function input(
     topology: null,
     contactFigure: null,
     legend: {
-      title: "|U| [mm]",
+      title: "|u| [mm]",
       min: 0,
       max: 1.5,
       clampsAbove: false,

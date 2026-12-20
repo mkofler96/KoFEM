@@ -215,6 +215,25 @@ describe("the remesh notice", () => {
     );
     expect(remeshNotice(nothing)).toBeNull();
   });
+
+  // KOF-633: with nothing to pick again there is nothing to decide.
+  test("a remesh that kept every group has no notice", () => {
+    const allKept = carryGroupsToMesh(
+      {
+        bcGroups: [groups.bcGroups[0]],
+        loadGroups: [],
+        tieGroups: [],
+        contactGroups: [],
+        couplingGroups: [],
+      },
+      surfaceTriangles,
+      surfaceFaceIds,
+      nodeIds,
+    );
+    expect(allKept.kept).toBeGreaterThan(0);
+    expect(allKept.dropped).toEqual([]);
+    expect(remeshNotice(allKept)).toBeNull();
+  });
 });
 
 describe("a new mesh without CAD face ids", () => {

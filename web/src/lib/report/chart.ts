@@ -6,7 +6,7 @@
 // all four sides, no grid, every label in Computer Modern (KoFEM Math), and
 // the values at the curve's ends written beside it.
 
-import { escapeHtml } from "./tex";
+import { escapeHtml } from "../tex";
 
 export interface TickSet {
   major: number[];

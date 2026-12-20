@@ -129,10 +129,12 @@ test("a section cut is a result output: added under its plot, with its own panel
   await expect(page.getByTestId("tree-section-1")).toHaveCount(0);
   expect(await drawnSection(page)).toBeNull();
 
-  // Results → + Add → Section cut: a cut of the plot on screen.
+  // Results → + Add → Section cut: a cut of the plot on screen, which the row
+  // names on hover.
   await page.getByTestId("tree-add-results").click();
-  await expect(page.getByTestId("add-plot-section")).toContainText(
-    "Displacement (magnitude)",
+  await expect(page.getByTestId("add-plot-section")).toHaveAttribute(
+    "title",
+    "Cut through Displacement (magnitude)",
   );
   await page.getByTestId("add-plot-section").click();
 

@@ -79,12 +79,17 @@ test("a body suppressed and un-suppressed comes back with its loads @pipeline", 
   await openBody(page, 2);
   await page.getByTestId("body-suppressed-2").check();
   await mesh(page);
-  const notice = await page.evaluate(
-    () =>
-      (window as unknown as { __kofemStore: Store }).__kofemStore.getState()
-        .remeshNotice,
+  // The load is suppressed with its body: listed as such, with no notice.
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __kofemStore: Store }).__kofemStore.getState()
+          .remeshNotice,
+    ),
+  ).toBeNull();
+  await expect(page.locator('[data-testid^="tree-load-"]')).toContainText(
+    "suppressed",
   );
-  expect(notice ?? "").not.toMatch(/pick again/i);
   expect(
     await page.evaluate(() =>
       (window as unknown as { __kofemStore: Store }).__kofemStore

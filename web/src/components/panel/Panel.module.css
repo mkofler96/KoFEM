@@ -1184,6 +1184,109 @@ label.sectionHeadAction {
     background 100ms ease;
 }
 
+/* Results → + Add: a heading per kind of result over the card that lists its
+   rows, each row a name and, at its end, the field's symbol. */
+.addGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.addGroupLabel {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.addList {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(13 17 23 / 4%);
+  overflow: hidden;
+}
+
+.addRow {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+
+.addRow:first-child {
+  border-top: none;
+}
+
+/* A component of the stress tensor, folded out under its row. */
+.addRowNested {
+  padding-left: 28px;
+  background: var(--surface-2);
+}
+
+.addRow:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.addRow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.addRow:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.addRowChevron {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 100ms ease;
+}
+
+.addRowChevronOpen {
+  transform: rotate(180deg);
+}
+
+@media (pointer: coarse) {
+  .addRow {
+    min-height: 44px;
+  }
+}
+
+/* A symbol set in Computer Modern, as the Theory Guide and the analysis
+   report set it (public/fonts/README.md). Its strokes are thinner than the
+   panel's text, so it is set larger and darker than a caption. */
+@font-face {
+  font-family: "KoFEM Math";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/kofem-math.woff2") format("woff2");
+}
+
+.math {
+  flex-shrink: 0;
+  font-size: 17px;
+  color: var(--ink-2);
+}
+
+.math math {
+  font-family: "KoFEM Math", math;
+  math-style: normal;
+}
+
 .addChoice:hover:not(:disabled),
 .addChoiceActive {
   border-color: var(--accent);

@@ -162,7 +162,7 @@ test("the reactions view shows the reaction force, without the displacement fiel
 
   // The plot brings its field back.
   await page.getByTestId("tree-plot-1").click();
-  await expect(legend).toContainText("|U| [mm]");
+  await expect(legend).toContainText("|u| [mm]");
   await expect(page.getByTestId("probe-label-max")).toBeVisible();
   await page.getByTestId("tree-reactions-1").click();
   await expect(legend).toContainText("|F| [N]");

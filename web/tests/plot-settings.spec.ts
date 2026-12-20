@@ -77,16 +77,16 @@ test("a plot can be renamed, and an empty name gives back its field's @pipeline"
   await solveAxialBar(page);
   await addPlot(page, "uy");
   await addPlot(page, "uy");
-  await expect(page.getByTestId("tree-plot-2")).toHaveText("Uy");
-  await expect(page.getByTestId("tree-plot-3")).toHaveText("Uy");
+  await expect(page.getByTestId("tree-plot-2")).toHaveText("uy");
+  await expect(page.getByTestId("tree-plot-3")).toHaveText("uy");
 
   await page.getByTestId("plot-name").fill("Uy, second look");
   await expect(page.getByTestId("tree-plot-3")).toHaveText("Uy, second look");
   await expect(page.getByTestId("panel-title")).toHaveText("Uy, second look");
-  await expect(page.getByTestId("tree-plot-2")).toHaveText("Uy");
+  await expect(page.getByTestId("tree-plot-2")).toHaveText("uy");
 
   await page.getByTestId("plot-name").fill("");
-  await expect(page.getByTestId("tree-plot-3")).toHaveText("Uy");
+  await expect(page.getByTestId("tree-plot-3")).toHaveText("uy");
 });
 
 test("averaging set on one model does not carry over to the next @pipeline", async ({

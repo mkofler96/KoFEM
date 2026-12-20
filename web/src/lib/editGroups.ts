@@ -137,6 +137,5 @@ export function groupsAfterEdit(
     kept,
     dropped,
     waiting: NOTHING_WAITS,
-    waitingNames: [],
   };
 }

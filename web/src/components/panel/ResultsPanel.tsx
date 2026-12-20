@@ -10,9 +10,10 @@ import type {
   SolverResult,
 } from "../../store/modelStore";
 import { SMALL_SCREEN_QUERY, type TreeTarget } from "../../store/viewSlice";
-import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { plotLabel } from "../../store/studySlice";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import {
+  groupResultFields,
   isElementField,
   resultCarriesField,
   resultFieldSymbol,
@@ -62,118 +63,11 @@ import {
 } from "../../i18n/messages/results";
 import { reportMessages } from "../../i18n/messages/report";
 import { saveReport } from "../../lib/report/saveReport";
+import { AddResultPlot, useGroupNames } from "./AddResultPlot";
 import { HintIcon } from "./HintIcon";
 import { beyondThePart, unsafe } from "../../lib/resultWarnings";
 import { modelExtent } from "../../lib/deformScale";
 import styles from "./Panel.module.css";
-
-// "Von Mises stress" → "von-mises-stress", "Normal stress σxx" →
-// "normal-stress-sigmaxx", for test ids.
-function fieldSlug(field: ResultType): string {
-  return field
-    .toLowerCase()
-    .replace(/σ/g, "sigma")
-    .replace(/τ/g, "tau")
-    .replace(/[^a-z]+/g, "-")
-    .replace(/^-|-$/g, "");
-}
-
-// Results → + Add: pick the result to plot — a field of the static solve, or
-// the optimization's density. A result its study has not produced yet cannot
-// be picked.
-function AddResultPlot() {
-  const result = useModelStore((s) => s.result);
-  const planeNormal = useModelStore((s) => s.planeMesh?.frame.normal ?? null);
-  const hasStatic = result !== null;
-  // The contact fields only once a solve found a contact.
-  const staticFields = resultTypesOf(result, planeNormal);
-  const hasDensity = useModelStore((s) => s.densityResult !== null);
-  const hasRefinement = useModelStore(
-    (s) => s.refinementStudy?.status === "done",
-  );
-  const addResultPlot = useModelStore((s) => s.addResultPlot);
-  const addPlotSection = useModelStore((s) => s.addPlotSection);
-  const showReactions = useModelStore((s) => s.showReactions);
-  const addReactions = useModelStore((s) => s.addReactions);
-  // A cut is added to the plot on screen, a field of the static solve.
-  const shownPlot = useModelStore((s) =>
-    s.resultPlots.find((p) => p.id === s.shownPlotId && p.source === "static"),
-  );
-  const text = useT(resultsMessages);
-  const fields = useT(resultFieldMessages);
-  return (
-    <div className={styles.addChooser}>
-      {staticFields.map((field) => (
-        <button
-          key={field}
-          className={styles.addChoice}
-          data-testid={`add-plot-${fieldSlug(field)}`}
-          disabled={!hasStatic}
-          onClick={() => addResultPlot("static", field)}
-        >
-          <span className={styles.addChoiceLabel}>{fields[field]}</span>
-          <span className={styles.addChoiceHint}>
-            {hasStatic
-              ? text.staticSolveHint(resultUnit(field))
-              : text.runStaticFirst}
-          </span>
-        </button>
-      ))}
-      <button
-        className={styles.addChoice}
-        data-testid="add-plot-section"
-        disabled={!shownPlot || shownPlot.section !== null}
-        onClick={() => shownPlot && addPlotSection(shownPlot.id)}
-      >
-        <span className={styles.addChoiceLabel}>{text.sectionCut}</span>
-        <span className={styles.addChoiceHint}>
-          {!shownPlot
-            ? text.showStaticFieldFirst
-            : shownPlot.section !== null
-              ? text.alreadyHasCut(plotLabel(shownPlot))
-              : text.cutThrough(plotLabel(shownPlot))}
-        </span>
-      </button>
-      <button
-        className={styles.addChoice}
-        data-testid="add-reactions"
-        disabled={!hasStatic || showReactions}
-        onClick={addReactions}
-      >
-        <span className={styles.addChoiceLabel}>{text.reactions}</span>
-        <span className={styles.addChoiceHint}>
-          {!hasStatic
-            ? text.runStaticFirst
-            : showReactions
-              ? text.alreadyListed
-              : text.reactionsHint}
-        </span>
-      </button>
-      <button
-        className={styles.addChoice}
-        data-testid="add-plot-density"
-        disabled={!hasDensity}
-        onClick={() => addResultPlot("density", null)}
-      >
-        <span className={styles.addChoiceLabel}>{text.density}</span>
-        <span className={styles.addChoiceHint}>
-          {hasDensity ? text.densityHint : text.runTopOptFirst}
-        </span>
-      </button>
-      <button
-        className={styles.addChoice}
-        data-testid="add-plot-refinement"
-        disabled={!hasRefinement}
-        onClick={() => addResultPlot("refinement", null)}
-      >
-        <span className={styles.addChoiceLabel}>{text.meshRefinement}</span>
-        <span className={styles.addChoiceHint}>
-          {hasRefinement ? text.refinementHint : text.runRefinementFirst}
-        </span>
-      </button>
-    </div>
-  );
-}
 
 // The example's reference value beside its solved value (KOF-261).
 function HandCheckNote({
@@ -826,6 +720,7 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
   const planeNormal = useModelStore((s) => s.planeMesh?.frame.normal ?? null);
   const text = useT(resultsMessages);
   const fields = useT(resultFieldMessages);
+  const groupNames = useGroupNames();
 
   const footer = (
     <button
@@ -883,11 +778,17 @@ function PlotDetail({ plot }: { plot: ResultPlot }) {
           value={resultType}
           onChange={(e) => setPlotField(plot.id, e.target.value as ResultType)}
         >
-          {resultTypesOf(result, planeNormal).map((type) => (
-            <option key={type} value={type}>
-              {fields[type]}
-            </option>
-          ))}
+          {groupResultFields(resultTypesOf(result, planeNormal)).map(
+            ({ group, fields: leading, components }) => (
+              <optgroup key={group} label={groupNames[group]}>
+                {[...leading, ...components].map((type) => (
+                  <option key={type} value={type}>
+                    {fields[type]}
+                  </option>
+                ))}
+              </optgroup>
+            ),
+          )}
         </select>
 
         {surfaceChoice && (
