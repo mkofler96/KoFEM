@@ -7,6 +7,7 @@
 import { NOTHING_WAITS, restoreWaiting } from "../lib/waitingGroups";
 import { groupsAfterEdit } from "../lib/editGroups";
 import { current } from "immer";
+import { validGroupName } from "./boundaryGroups";
 import type { ModelState, SliceCreator } from "./modelStore";
 import { invalidateDesign, invalidateResults } from "./invalidateResults";
 import { addSelection, noHiddenBoundary } from "./viewSlice";
@@ -507,6 +508,9 @@ export interface GeometrySlice {
   // Stop joining the interface's bodies across its faces, for good (KOF-541).
   // Takes effect in the mesh at the next mesh.
   removeInterface(interfaceId: number): void;
+  // Give the interface the user's name (KOF-627). Throws on a blank name
+  // (validGroupName) or an unknown interface.
+  renameInterface(interfaceId: number, name: string): void;
   setStepSurface(tessellation: StepTessellation | null): void;
   setStepBytes(bytes: Uint8Array, cadFaces: CadFaceProperties[]): void;
   setModelName(name: string): void;
@@ -851,6 +855,18 @@ export const createGeometrySlice: SliceCreator<GeometrySlice> = (set) => ({
       s.highlightInterfaceId = null;
       s.highlightTreeItem = null;
     }),
+  // A name is not physics: the mesh and the result stand.
+  renameInterface: (interfaceId, name) => {
+    const valid = validGroupName(name);
+    set((s) => {
+      const iface = s.interfaces?.find((i) => i.id === interfaceId);
+      if (!iface)
+        throw new Error(
+          `Cannot rename interface: interface ${interfaceId} does not exist`,
+        );
+      iface.name = valid;
+    });
+  },
   assignBodyMaterial: (propertyId, materialId) =>
     set((s) => {
       const prop = s.properties.find((p) => p.id === propertyId);

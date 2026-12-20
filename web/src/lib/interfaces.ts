@@ -55,6 +55,9 @@ export interface BodyInterface {
   // Set when the user removed the interface; absent, it joins the bodies.
   // Absent in every file saved before an interface could be removed.
   removed?: true;
+  // The user's name for it (KOF-627), trimmed and never blank; absent, it is
+  // named by its two bodies.
+  name?: string;
 }
 
 // The interfaces of a tessellated geometry, or null when the tessellation
@@ -120,11 +123,20 @@ export function detectInterfaces(
     }));
 }
 
-export function interfaceLabel(
+// The two bodies an interface joins, as "Body 1 ↔ Body 2".
+export function interfaceBodies(
   i: { bodyA: number; bodyB: number },
   properties: Property[],
 ): string {
   return `${solidName(properties, i.bodyA)} ↔ ${solidName(properties, i.bodyB)}`;
+}
+
+// What the app calls an interface: the user's name, or its two bodies.
+export function interfaceLabel(
+  i: { bodyA: number; bodyB: number; name?: string },
+  properties: Property[],
+): string {
+  return i.name ?? interfaceBodies(i, properties);
 }
 
 // An interface between two regions of one body (KOF-257): the cut of a body
@@ -225,7 +237,7 @@ export function unconnectedBodies(
 
 // Restore the interfaces of a saved analysis: the list is re-detected from the
 // saved tessellation and must match what was saved — the user's per-interface
-// type and whether they removed it are all the file adds. A mismatch means the file was edited
+// type, its name and whether they removed it are all the file adds. A mismatch means the file was edited
 // or its geometry changed underneath it, so it is refused rather than guessed.
 // `saved` is undefined for files written before interfaces existed: they were
 // all bonded, which is what detection yields.
@@ -272,10 +284,16 @@ export function restoreInterfaces(
       throw new Error(
         tr(fileRefusalMessages).interfaceRemoved(k + 1, String(entry.removed)),
       );
+    if (
+      entry.name !== undefined &&
+      (typeof entry.name !== "string" || entry.name.trim() === "")
+    )
+      throw new Error(tr(fileRefusalMessages).interfaceBlankName(k + 1));
     return {
       ...d,
       type: entry.type as InterfaceType,
       ...(entry.removed === true ? { removed: true as const } : {}),
+      ...(typeof entry.name === "string" ? { name: entry.name.trim() } : {}),
     };
   });
 }

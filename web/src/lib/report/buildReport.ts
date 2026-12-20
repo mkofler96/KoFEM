@@ -47,6 +47,14 @@ import { verdictLine, type StudyLevel } from "../refinementStudy";
 import { safetyRowLabel, type SafetyFactorRow } from "../safetyFactor";
 import { connectionFaceName, elementBodyName, solidName } from "../regions";
 import { faceEntryName } from "../facePick";
+import {
+  interfaceBodies,
+  interfaceLabel,
+  interfaceTypeLabel,
+  isInterfaceActive,
+  isInternalInterface,
+  type BodyInterface,
+} from "../interfaces";
 import { tr } from "../../i18n/useLocale";
 import { reportMessages } from "../../i18n/messages/report";
 import { boundaryMessages } from "../../i18n/messages/boundary";
@@ -69,6 +77,8 @@ export interface ReportInput {
   beamSections: ReadonlyMap<number, BeamSection>;
   bcGroups: NamedBcGroup[];
   loadGroups: NamedLoadGroup[];
+  // Null when the geometry cannot tell (lib/interfaces detectInterfaces).
+  interfaces: BodyInterface[] | null;
   tieGroups: TieGroup[];
   contactGroups: ContactGroup[];
   generalContact: GeneralContactSetting | null;
@@ -131,6 +141,15 @@ export interface ConnectionRow {
   facesB: string[];
   nodesA: number;
   nodesB: number;
+}
+
+// An interface that joins two bodies in the analysis, named as the model
+// tree names it (KOF-627), with the bodies it joins and its type.
+export interface InterfaceRow {
+  id: number;
+  name: string;
+  bodies: string;
+  type: string;
 }
 
 // How far a contact let its surfaces slide: as set on it, or finitely in a
@@ -241,6 +260,7 @@ export interface ReportDocument {
   solidStressOnly: boolean;
   supports: SupportRow[];
   loads: LoadRow[];
+  interfaces: InterfaceRow[];
   ties: TieRow[];
   contacts: ContactRow[];
   generalContact: {
@@ -555,6 +575,19 @@ export function buildReport(input: ReportInput): ReportDocument {
       faces: group.faces.map((face, i) => faceEntryName(face, i)),
       ...loadValue(group),
     })),
+    interfaces: (input.interfaces ?? [])
+      .filter(
+        (i) =>
+          !i.removed &&
+          !isInternalInterface(i, input.properties) &&
+          isInterfaceActive(i, input.properties),
+      )
+      .map((i) => ({
+        id: i.id,
+        name: interfaceLabel(i, input.properties),
+        bodies: interfaceBodies(i, input.properties),
+        type: interfaceTypeLabel(i.type),
+      })),
     ties: input.tieGroups.map((group) => tieRow(group, input)),
     contacts: input.contactGroups.map((group) => ({
       ...connectionRow(group, input),

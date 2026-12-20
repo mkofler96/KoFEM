@@ -47,6 +47,7 @@ import { materialsMessages } from "../../i18n/messages/materials";
 import type { MaterialLaw } from "../materialLaw";
 import { resultsMessages } from "../../i18n/messages/results";
 import { boundaryMessages } from "../../i18n/messages/boundary";
+import { geometryMessages } from "../../i18n/messages/geometry";
 import { beamMessages } from "../../i18n/messages/beams";
 
 const STYLE = `
@@ -676,6 +677,22 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
   ];
   const boundary = tr(boundaryMessages);
   const connectionHeads = [boundary.surfaceA, boundary.surfaceB, text.nodesAB];
+  const interfaces =
+    doc.interfaces.length === 0
+      ? ""
+      : numbering.table(escapeHtml(text.interfaces)) +
+        table(
+          [
+            text.interface,
+            text.joinedBodies,
+            tr(geometryMessages).interfaceType,
+          ],
+          doc.interfaces.map((i) => [
+            `<span data-testid="report-interface-${i.id}">${escapeHtml(i.name)}</span>`,
+            escapeHtml(i.bodies),
+            escapeHtml(i.type),
+          ]),
+        );
   const ties =
     doc.ties.length === 0
       ? ""
@@ -721,7 +738,7 @@ function boundarySection(doc: ReportDocument, numbering: Numbering): string {
           `(${doc.appliedTotal.map((c) => sig4(c)).join(",~")})~\\u{N}`,
         )}</p>`;
   return block(
-    `${heading(text.boundaryConditions)}${supports}${loads}${ties}${contacts}${general}${temperature}${total}`,
+    `${heading(text.boundaryConditions)}${supports}${loads}${interfaces}${ties}${contacts}${general}${temperature}${total}`,
   );
 }
 

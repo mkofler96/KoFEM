@@ -242,8 +242,9 @@ interface KofemFieldData {
   nextFaceEntryId: number;
   nextMatId: number;
   stepSurface: StepTessellation | null;
-  // The body-to-body interfaces and their types. Written only when the
-  // geometry has some, so single-body files are unchanged; absent in files
+  // The body-to-body interfaces, their types and the names the user gave
+  // them (KOF-627; absent, an interface is named by its bodies). Written only
+  // when the geometry has some, so single-body files are unchanged; absent in files
   // written before interfaces existed (all bonded, as re-detection yields).
   // Validated against the interfaces re-detected from stepSurface on load.
   interfaces?: BodyInterface[];

@@ -268,6 +268,7 @@ export async function saveReport(): Promise<void> {
     beamSections: beamSections(solved.properties, solved.materials),
     bcGroups: state.bcGroups,
     loadGroups: state.loadGroups,
+    interfaces: state.interfaces,
     tieGroups: state.tieGroups,
     contactGroups: state.contactGroups,
     generalContact: state.generalContact,

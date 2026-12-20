@@ -124,6 +124,7 @@ function input(
         faces: [{ id: 2, label: "Face 2", nodeIds: [4] }],
       },
     ],
+    interfaces: null,
     tieGroups: [],
     contactGroups: [],
     generalContact: null,
@@ -1345,5 +1346,64 @@ describe("the report names faces as the app does (KOF-632)", () => {
       ],
     });
     expect(doc.contacts[0].facesA).toEqual(["Face 4 · Body 1"]);
+  });
+});
+
+// KOF-627: an interface is named in the report as in the model tree: by the
+// user's name, or by its two bodies until it has one. A removed interface and
+// the cut between two regions of one body join nothing the user set up.
+describe("the report's interfaces", () => {
+  const twoBodies: Property[] = [
+    { id: 1, materialId: 1 },
+    { id: 2, materialId: 1 },
+    { id: 3, materialId: 1, body: 2 },
+  ];
+  const base = () =>
+    input(twoBodies, [element(1, "CTETRA", 1)], result(run("solid")));
+  const iface = (id: number, bodyA: number, bodyB: number) => ({
+    id,
+    bodyA,
+    bodyB,
+    faceIds: [id],
+    type: "bonded" as const,
+  });
+
+  test("lists each interface by its name, with its bodies and type", () => {
+    const doc = buildReport({
+      ...base(),
+      interfaces: [
+        { ...iface(1, 1, 2), name: "Weld seam" },
+        iface(2, 1, 3),
+        { ...iface(3, 1, 2), removed: true },
+        iface(4, 2, 3),
+      ],
+    });
+    expect(doc.interfaces).toEqual([
+      {
+        id: 1,
+        name: "Weld seam",
+        bodies: "Body 1 ↔ Body 2 · Region 1",
+        type: "Bonded",
+      },
+      {
+        id: 2,
+        name: "Body 1 ↔ Body 2 · Region 2",
+        bodies: "Body 1 ↔ Body 2 · Region 2",
+        type: "Bonded",
+      },
+    ]);
+    const html = renderReport(doc);
+    const boundary = html.slice(
+      html.indexOf("Boundary conditions"),
+      html.indexOf("Mesh and solver"),
+    );
+    expect(boundary).toContain('data-testid="report-interface-1"');
+    expect(boundary).toContain("Weld seam");
+    expect(boundary).not.toContain('data-testid="report-interface-3"');
+  });
+
+  test("a model without interfaces has no interface table", () => {
+    const html = renderReport(buildReport({ ...base(), interfaces: null }));
+    expect(html).not.toContain("report-interface-");
   });
 });
