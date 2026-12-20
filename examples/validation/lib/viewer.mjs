@@ -17,7 +17,7 @@ import { join } from "node:path";
 
 /** Field names and units, as the page's figure caption names them. */
 export const FIELDS = {
-  displacement: { name: "Displacement magnitude |U|", unit: "mm" },
+  displacement: { name: "Displacement magnitude |u|", unit: "mm" },
   vonMises: { name: "Von Mises stress", unit: "MPa" },
   density: { name: "Element density", unit: "" },
 };

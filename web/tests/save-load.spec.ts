@@ -37,7 +37,7 @@ test("save → load → re-save round-trips the analysis losslessly", async ({
     .filter({ hasText: "Run static solve" });
   await expect(solveBtn).toBeEnabled();
   await solveBtn.click();
-  await expect(page.getByText(/Max \|U\|/)).toBeVisible();
+  await expect(page.getByText(/Max \|u\|/)).toBeVisible();
 
   // ── 2. Save the analysis ──────────────────────────────────────────────────
   const file1 = path.join(tmpDir, "first.vtu");
@@ -57,7 +57,7 @@ test("save → load → re-save round-trips the analysis losslessly", async ({
   await page.getByTestId("load-analysis-input").setInputFiles(file1);
 
   // Saved in results mode → restored session shows the result stats again
-  await expect(page.getByText(/Max \|U\|/)).toBeVisible();
+  await expect(page.getByText(/Max \|u\|/)).toBeVisible();
   await expect(
     page.getByRole("banner").getByText("Cantilever Beam"),
   ).toBeVisible();
@@ -101,7 +101,7 @@ test("save → load → re-save round-trips the analysis losslessly", async ({
     .filter({ hasText: "Run static solve" });
   await expect(reSolveBtn).toBeEnabled();
   await reSolveBtn.click();
-  await expect(page.getByText(/Max \|U\|/)).toBeVisible();
+  await expect(page.getByText(/Max \|u\|/)).toBeVisible();
 
   const reSolved = await readResult();
   expect(reSolved.displacements.length).toBe(loaded.displacements.length);

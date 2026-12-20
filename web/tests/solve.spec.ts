@@ -119,7 +119,7 @@ test("results panel switches to von Mises stress", async ({ page }) => {
   });
 
   await Promise.race([
-    expect(page.getByText(/Max \|U\|/)).toBeVisible(),
+    expect(page.getByText(/Max \|u\|/)).toBeVisible(),
     fatal,
   ]);
 
@@ -149,7 +149,7 @@ test("solver log panel streams CG residuals and survives tab switches", async ({
 
   // A successful solve hands off to Results mode automatically.
   await Promise.race([
-    expect(page.getByText(/Max \|U\|/)).toBeVisible(),
+    expect(page.getByText(/Max \|u\|/)).toBeVisible(),
     fatal,
   ]);
 

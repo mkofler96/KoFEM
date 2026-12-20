@@ -672,14 +672,24 @@ function inApp(e) {
   if (!e.readout)
     return `<p>In the app: <a href="/app/?example=${encodeURIComponent(e.id)}" data-testid="reproduce-open">open the model</a>, with its supports, loads and settings.</p>`;
   const { field, stat, value } = e.readout;
-  const plotField = field === "|U|" ? "Displacement (magnitude)" : field;
+  const symbol = APP_SYMBOLS[field];
+  if (symbol === undefined)
+    throw new Error(`${e.id}: no app symbol for the read-out field "${field}"`);
+  // The app stores a plot's field under one name (data-field, the value of
+  // its Field list) and shows it under another.
+  const stored = field === "|U|" ? "Displacement (magnitude)" : field;
+  const shown = field === "|U|" ? stored : symbol;
   return `<p>
         In the app: <a href="/app/?example=${encodeURIComponent(e.id)}" data-testid="reproduce-open">open the model</a>,
         then Studies → Static 1 → Run static solve, select the result plot and set Field to
-        ${esc(plotField)}. Under Min and max, the panel shows
-        <span class="readout" data-testid="app-readout" data-field="${esc(plotField)}" data-stat="${esc(`${stat} ${field}`)}" data-value="${esc(value)}">${esc(`${stat} ${field}`)} ${esc(value)}</span>.
+        ${esc(shown)}. Under Min and max, the panel shows
+        <span class="readout" data-testid="app-readout" data-field="${esc(stored)}" data-stat="${esc(`${stat} ${symbol}`)}" data-value="${esc(value)}">${esc(`${stat} ${symbol}`)} ${esc(value)}</span>.
       </p>`;
 }
+
+// A read-out's field as the app writes it in its legend and its Min and max
+// rows (web/src/lib/resultField.ts, resultFieldSymbol).
+const APP_SYMBOLS = { "|U|": "|u|", Ux: "ux", Uy: "uy", Uz: "uz" };
 
 const DOF_NAMES = ["Ux", "Uy", "Uz", "Rx", "Ry", "Rz"];
 const AXES = ["x", "y", "z"];

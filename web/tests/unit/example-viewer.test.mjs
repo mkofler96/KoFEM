@@ -48,7 +48,7 @@ describe("viewerPayload", () => {
       values: [10, 20, 30, 0.33333],
     });
     expect(payload.fields[1]).toMatchObject({
-      name: "Displacement magnitude |U|",
+      name: "Displacement magnitude |u|",
       unit: "mm",
       values: [0, 0.1, 0.22361, 0.2],
     });
