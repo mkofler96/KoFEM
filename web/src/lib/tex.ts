@@ -87,8 +87,9 @@ function math(src: string): MathNode {
       i++;
       return node("mrow", group);
     };
+    const atEnd = (): boolean => i >= src.length || (inGroup && src[i] === "}");
     const out: MathNode[] = [];
-    while (i < src.length && !(inGroup && src[i] === "}")) {
+    while (!atEnd()) {
       let base = atom();
       while (src[i] === "_" || src[i] === "^") {
         const tag = src[i] === "_" ? "msub" : "msup";
