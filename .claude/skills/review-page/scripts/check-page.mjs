@@ -10,7 +10,7 @@
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 // KoFEM's own budget, so a page with screenshots stays quick to open.
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -22,7 +22,7 @@ const WIDTHS = [
 function loadPlaywright() {
   const tried = [];
   for (const [from, name] of [
-    [import.meta.url, "playwright"],
+    [fileURLToPath(import.meta.url), "playwright"],
     [join(process.cwd(), "noop.js"), "playwright"],
     [join(process.cwd(), "noop.js"), "@playwright/test"],
   ]) {
@@ -30,7 +30,7 @@ function loadPlaywright() {
       return createRequire(from)(name);
     } catch (error) {
       if (error.code !== "MODULE_NOT_FOUND") throw error;
-      tried.push(`${name} from ${dirname(from.replace("file://", ""))}`);
+      tried.push(`${name} from ${dirname(from)}`);
     }
   }
   throw new Error(
@@ -45,7 +45,7 @@ if (!file) {
 }
 const page = resolve(file);
 const out = resolve(
-  outArg ?? join(dirname(page), basename(page, ".html") + "-check"),
+  outArg ?? join(dirname(page), `${basename(page, ".html")}-check`),
 );
 mkdirSync(out, { recursive: true });
 
@@ -58,9 +58,8 @@ if (bytes > MAX_BYTES)
     `${(bytes / 1048576).toFixed(1)} MB is over the 5 MB budget; use JPEG screenshots`,
   );
 
-// GitHub refuses an artifact that holds a script.
 const html = readFileSync(page, "utf8");
-const placeholders = html.match(/‹[^›]*›/g);
+const placeholders = html.match(/‹[^›]*›/gu);
 if (placeholders)
   fail(
     `${placeholders.length} template placeholders left, first: ${placeholders[0]}`,
@@ -145,7 +144,7 @@ try {
       fullPage: true,
     });
     console.log(
-      `${view.name}: ${view.width}px wide, ${facts.height}px tall, ${facts.figures} figures → ${join(out, view.name + ".png")}`,
+      `${view.name}: ${view.width}px wide, ${facts.height}px tall, ${facts.figures} figures → ${join(out, `${view.name}.png`)}`,
     );
     await context.close();
   }
