@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The analysis report's symbol markup (KOF-391): text with $…$ spans whose
+// Symbol markup for the analysis report (KOF-391) and the panels: $…$ spans whose
 // content becomes MathML, set in Computer Modern (KoFEM Math) like LaTeX.
 // Inside $…$: _ and ^ for sub- and superscripts, {…} to group, \u{mm} for
 // upright text (units, labels), ~ for a thin space, - for a minus; a single
@@ -34,7 +34,7 @@ function math(src: string): string {
     }
     if (src.startsWith("\\u{", i)) {
       const end = src.indexOf("}", i);
-      if (end < 0) throw new Error(`report: unclosed \\u{ in "${src}"`);
+      if (end < 0) throw new Error(`tex: unclosed \\u{ in "${src}"`);
       const text = escapeHtml(src.slice(i + 3, end));
       i = end + 1;
       return `<mi mathvariant="normal">${text}</mi>`;

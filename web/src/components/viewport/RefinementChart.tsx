@@ -49,7 +49,7 @@ const FIELDS: {
   axis: string;
   unit: string;
 }[] = [
-  { value: "displacement", axis: "Max |U|", unit: "mm" },
+  { value: "displacement", axis: "Max |u|", unit: "mm" },
   { value: "stress", axis: "Max σ_vm", unit: "MPa" },
 ];
 

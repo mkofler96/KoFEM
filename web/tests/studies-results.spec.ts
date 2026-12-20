@@ -57,19 +57,27 @@ test("a static study runs and its result is plotted, field by field", async ({
   ]);
 
   // + Add → Von Mises stress: a second plot, shown as soon as it is made.
-  // A field's card is its name alone.
+  // The fields are listed by kind, a row each: its name, then its symbol.
   await page.getByTestId("tree-add-results").click();
-  await expect(page.getByTestId("add-plot-von-mises-stress")).toHaveText(
-    "Von Mises stress",
-  );
-  // The fields are listed by kind, under a heading each.
   const group = (name: string) => page.getByRole("group", { name });
-  await expect(group("Displacement").getByTestId("add-plot-uy")).toBeVisible();
+  await expect(group("Displacement").getByTestId("add-plot-uy")).toContainText(
+    "In y",
+  );
+  await expect(
+    group("Displacement").getByTestId("add-plot-uy").locator("math"),
+  ).toHaveText("uy");
+  await expect(
+    group("Stress").getByTestId("add-plot-von-mises-stress"),
+  ).toContainText("Von Mises");
+  await expect(group("Other").getByTestId("add-reactions")).toBeEnabled();
+  await expect(page.getByText("Run a static study first")).toHaveCount(0);
+  // A stress tensor's components wait behind their own row.
+  const sigmaXx = page.getByTestId("add-plot-normal-stress-sigmaxx");
+  await expect(sigmaXx).toHaveCount(0);
+  await page.getByTestId("add-stress-components").click();
   await expect(
     group("Stress").getByTestId("add-plot-normal-stress-sigmaxx"),
   ).toBeVisible();
-  await expect(group("More").getByTestId("add-reactions")).toBeVisible();
-  await expect(page.getByText("Run a static study first")).toHaveCount(0);
   await page.getByTestId("add-plot-von-mises-stress").click();
   await expect(title).toHaveText("Von Mises stress");
   expect((await state(page)).resultType).toBe("Von Mises stress");
@@ -80,7 +88,7 @@ test("a static study runs and its result is plotted, field by field", async ({
 
   // A plot's field can be changed in place; deleting it leaves the other.
   await page.getByTestId("plot-field").selectOption("Uy");
-  await expect(page.getByTestId("tree-plot-1")).toHaveText("Uy");
+  await expect(page.getByTestId("tree-plot-1")).toHaveText("uy");
   expect((await state(page)).resultType).toBe("Uy");
   await page.getByTestId("delete-plot").click();
   await expect(page.locator('[data-testid^="tree-plot-"]')).toHaveCount(1);

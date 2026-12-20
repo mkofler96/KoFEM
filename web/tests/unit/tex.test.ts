@@ -1,20 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The report's symbol markup (KOF-391): text with $…$ spans becomes MathML,
+// The symbol markup (KOF-391): text with $…$ spans becomes MathML,
 // set in Computer Modern like LaTeX: italic variables, upright units and
 // labels, a true minus and thin-space digit groups.
 
 import { expect, test } from "bun:test";
-import { tex } from "../../src/lib/report/tex";
+import { tex } from "../../src/lib/tex";
 
 test("plain text is escaped, nothing else", () => {
   expect(tex('a < b & "c"')).toBe("a &lt; b &amp; &quot;c&quot;");
 });
 
 test("a variable is italic math", () => {
-  expect(tex("Max $|U|$")).toBe(
-    "Max <math><mo>|</mo><mi>U</mi><mo>|</mo></math>",
+  expect(tex("Max $|u|$")).toBe(
+    "Max <math><mo>|</mo><mi>u</mi><mo>|</mo></math>",
   );
 });
 

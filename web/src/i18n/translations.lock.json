@@ -7512,12 +7512,12 @@
     "pt": "007e73a3ca72"
   },
   "report.ts:reportMessages.maxDisplacement": {
-    "en": "2cd946baa6d2",
-    "de": "9045be28f9cb",
-    "fr": "ac09186c2427",
-    "it": "2c139ce4f7fb",
-    "es": "98e70dcf32fb",
-    "pt": "b6015571045e"
+    "en": "ab0a9ca03513",
+    "de": "d45298c8014c",
+    "fr": "c3a6149dc463",
+    "it": "1982bf423cf1",
+    "es": "f735093bde4d",
+    "pt": "e4c33b7383bb"
   },
   "report.ts:reportMessages.maxIterations": {
     "en": "325a0d28bf4b",
@@ -7928,20 +7928,20 @@
     "pt": "f78e47b76347"
   },
   "report.ts:reportMessages.refinementCaption": {
-    "en": "b91ae770cfc2",
-    "de": "94c9784288eb",
-    "fr": "4ee39dfe9c61",
-    "it": "d903104ad322",
-    "es": "dab8fcec4b8c",
-    "pt": "92fd24144d87"
+    "en": "2bcefab930d6",
+    "de": "e1ebfcb4ce76",
+    "fr": "488d818cd904",
+    "it": "3259292dbadc",
+    "es": "c25b7c7dcf10",
+    "pt": "414bf43942ed"
   },
   "report.ts:reportMessages.refinementFit": {
-    "en": "b39f55d36280",
-    "de": "3d78cfe379c1",
-    "fr": "b6aca40177f8",
-    "it": "31527e034f47",
-    "es": "d6cb935a31a3",
-    "pt": "a835c591fa63"
+    "en": "ca0d1fa54b57",
+    "de": "13a7895a5a9f",
+    "fr": "49c0b57ba3e4",
+    "it": "948f6847692a",
+    "es": "627caa9c3b76",
+    "pt": "9d32f39c747c"
   },
   "report.ts:reportMessages.refinementLevels": {
     "en": "58fefe054e68",
@@ -8392,28 +8392,28 @@
     "pt": "b8fc6296aec2"
   },
   "results.ts:resultFieldMessages.Ux": {
-    "en": "d0df8a7147d1",
-    "de": "d0df8a7147d1",
-    "fr": "d0df8a7147d1",
-    "it": "d0df8a7147d1",
-    "es": "d0df8a7147d1",
-    "pt": "d0df8a7147d1"
+    "en": "701ba01a6cfe",
+    "de": "701ba01a6cfe",
+    "fr": "701ba01a6cfe",
+    "it": "701ba01a6cfe",
+    "es": "701ba01a6cfe",
+    "pt": "701ba01a6cfe"
   },
   "results.ts:resultFieldMessages.Uy": {
-    "en": "75f61b65fee9",
-    "de": "75f61b65fee9",
-    "fr": "75f61b65fee9",
-    "it": "75f61b65fee9",
-    "es": "75f61b65fee9",
-    "pt": "75f61b65fee9"
+    "en": "cf486766160e",
+    "de": "cf486766160e",
+    "fr": "cf486766160e",
+    "it": "cf486766160e",
+    "es": "cf486766160e",
+    "pt": "cf486766160e"
   },
   "results.ts:resultFieldMessages.Uz": {
-    "en": "5380ea22cf00",
-    "de": "5380ea22cf00",
-    "fr": "5380ea22cf00",
-    "it": "5380ea22cf00",
-    "es": "5380ea22cf00",
-    "pt": "5380ea22cf00"
+    "en": "ddcbbdfb64ec",
+    "de": "ddcbbdfb64ec",
+    "fr": "ddcbbdfb64ec",
+    "it": "ddcbbdfb64ec",
+    "es": "ddcbbdfb64ec",
+    "pt": "ddcbbdfb64ec"
   },
   "results.ts:resultFieldMessages.Von Mises stress": {
     "en": "56a32de470e0",
@@ -8743,13 +8743,13 @@
     "es": "d6a1811a8048",
     "pt": "a33355cc4435"
   },
-  "results.ts:resultsMessages.groupMore": {
-    "en": "eaa063e8c7ea",
+  "results.ts:resultsMessages.groupOther": {
+    "en": "06285049f72e",
     "de": "8982bceefa18",
     "fr": "cfcf78a0fdcd",
     "it": "bc88e50b5e13",
-    "es": "dfdb5bf9d2dc",
-    "pt": "ba3bea91b202"
+    "es": "031bbf7e4f0d",
+    "pt": "88438d4c0d90"
   },
   "results.ts:resultsMessages.groupStrain": {
     "en": "8f316183fa05",
@@ -9295,13 +9295,93 @@
     "es": "265f432b0820",
     "pt": "265f432b0820"
   },
-  "results.ts:resultsMessages.runRefinementFirst": {
-    "en": "3779b632e818",
-    "de": "0264b388c839",
-    "fr": "5832fef9245c",
-    "it": "fd8d121800b7",
-    "es": "4041fba9ebe0",
-    "pt": "641f9f9c3df3"
+  "results.ts:resultsMessages.rowAlongAxis": {
+    "en": "3838874a7d77",
+    "de": "3838874a7d77",
+    "fr": "81a8a6cd6f8b",
+    "it": "daeb250d7915",
+    "es": "2efbdcc913f8",
+    "pt": "1c31fbd3e01a"
+  },
+  "results.ts:resultsMessages.rowComponents": {
+    "en": "ad682cfcfca6",
+    "de": "d791d29e3bae",
+    "fr": "3d84e9c12cae",
+    "it": "b541b205f0c8",
+    "es": "57c3a0a629aa",
+    "pt": "57c3a0a629aa"
+  },
+  "results.ts:resultsMessages.rowMagnitude": {
+    "en": "487203aa0000",
+    "de": "56370c49f8ce",
+    "fr": "8d2c5734bc46",
+    "it": "39615ae471e4",
+    "es": "42678efd10a2",
+    "pt": "487203aa0000"
+  },
+  "results.ts:resultsMessages.rowMaxPrincipal": {
+    "en": "909487b8fb47",
+    "de": "8eb668aab3be",
+    "fr": "ac8f755ab038",
+    "it": "b3c4900f701a",
+    "es": "e4573451114b",
+    "pt": "e4573451114b"
+  },
+  "results.ts:resultsMessages.rowMinPrincipal": {
+    "en": "4daa7eda9568",
+    "de": "146c024b8a4e",
+    "fr": "fb4d04ac82c9",
+    "it": "f9905c3f2567",
+    "es": "6ada7b8939f9",
+    "pt": "6ada7b8939f9"
+  },
+  "results.ts:resultsMessages.rowNormal": {
+    "en": "9e94d473a4cf",
+    "de": "9e94d473a4cf",
+    "fr": "33e033282203",
+    "it": "33e033282203",
+    "es": "9e94d473a4cf",
+    "pt": "9e94d473a4cf"
+  },
+  "results.ts:resultsMessages.rowOutOfPlane": {
+    "en": "bd14f00deaf0",
+    "de": "da830e00923b",
+    "fr": "d8ac59150ab7",
+    "it": "bfa0c156815c",
+    "es": "345e356490dd",
+    "pt": "47678745d812"
+  },
+  "results.ts:resultsMessages.rowPressure": {
+    "en": "950c179040a3",
+    "de": "010b0df202f8",
+    "fr": "a801063ca63e",
+    "it": "d62011d19325",
+    "es": "6e41c7b93dde",
+    "pt": "b8805e756078"
+  },
+  "results.ts:resultsMessages.rowShear": {
+    "en": "c8dea5e3f866",
+    "de": "67cf0d934bef",
+    "fr": "08f3cab38be2",
+    "it": "2153ffd0c272",
+    "es": "beb184b6de11",
+    "pt": "207eb4a8d4ad"
+  },
+  "results.ts:resultsMessages.rowStatus": {
+    "en": "b0f27b5da4aa",
+    "de": "b0f27b5da4aa",
+    "fr": "21b94cfa61d6",
+    "it": "a23cfacff6d0",
+    "es": "a5c20d1db0a6",
+    "pt": "a5c20d1db0a6"
+  },
+  "results.ts:resultsMessages.rowVonMises": {
+    "en": "c4f045631798",
+    "de": "c4f045631798",
+    "fr": "c4f045631798",
+    "it": "c4f045631798",
+    "es": "c4f045631798",
+    "pt": "c4f045631798"
   },
   "results.ts:resultsMessages.runStaticFirst": {
     "en": "aa73a384686b",
@@ -9318,14 +9398,6 @@
     "it": "209b470fe422",
     "es": "08f46afd1309",
     "pt": "a7e5f8cd507f"
-  },
-  "results.ts:resultsMessages.runTopOptFirst": {
-    "en": "9815171b20d1",
-    "de": "9b34f5a59ca0",
-    "fr": "1a567d291ef7",
-    "it": "83fa27f517d7",
-    "es": "f18b5f2213bf",
-    "pt": "fd452e90ed1b"
   },
   "results.ts:resultsMessages.safetyFactor": {
     "en": "95ed0babd7ad",
@@ -11080,12 +11152,12 @@
     "pt": "348c06e0d697"
   },
   "studies.ts:studiesMessages.converged": {
-    "en": "42e240d8dedd",
-    "de": "a97154a5a572",
-    "fr": "f35d0044a8a6",
-    "it": "dbc811519a05",
-    "es": "25e0cb7fa97f",
-    "pt": "dd91eb22dd0c"
+    "en": "8f83bcde9973",
+    "de": "239cedaf4805",
+    "fr": "632a19ac7481",
+    "it": "659f9a845ed6",
+    "es": "a5b0fccbeaa1",
+    "pt": "e5640f9966ac"
   },
   "studies.ts:studiesMessages.convergenceChart": {
     "en": "6d838399e4f7",
@@ -11288,12 +11360,12 @@
     "pt": "7efd9a342e26"
   },
   "studies.ts:studiesMessages.notConverged": {
-    "en": "2f248449f40c",
-    "de": "c575cba05b11",
-    "fr": "87de573b302a",
-    "it": "31d7272256f4",
-    "es": "ddf2a8ef8ba1",
-    "pt": "600fccae4132"
+    "en": "7571b5f11809",
+    "de": "1256724735b0",
+    "fr": "08a4167e7619",
+    "it": "662d4253642c",
+    "es": "21c2c66827fd",
+    "pt": "0e7980d40cbf"
   },
   "studies.ts:studiesMessages.notFaces": {
     "en": "48ecf29f2d4d",

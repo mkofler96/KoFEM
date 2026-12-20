@@ -445,26 +445,26 @@ export const studiesMessages = defineMessages({
       `A malha em ${size} mm adicionou os corpos ${bodies}: escolha os materiais deles na etapa Geometria e execute o estudo novamente.`,
   },
   converged: {
-    en: (error: string) => `Converged: max |U| within ${error}`,
-    de: (error: string) => `Konvergiert: max |U| innerhalb ${error}`,
-    fr: (error: string) => `Convergé : max |U| à ${error} près`,
-    it: (error: string) => `A convergenza: max |U| entro ${error}`,
-    es: (error: string) => `Convergió: max |U| dentro de ${error}`,
-    pt: (error: string) => `Convergiu: max |U| dentro de ${error}`,
+    en: (error: string) => `Converged: max |u| within ${error}`,
+    de: (error: string) => `Konvergiert: max |u| innerhalb ${error}`,
+    fr: (error: string) => `Convergé : max |u| à ${error} près`,
+    it: (error: string) => `A convergenza: max |u| entro ${error}`,
+    es: (error: string) => `Convergió: max |u| dentro de ${error}`,
+    pt: (error: string) => `Convergiu: max |u| dentro de ${error}`,
   },
   notConverged: {
     en: (error: string, target: string) =>
-      `Not converged: max |U| still ${error} off (target ${target} %)`,
+      `Not converged: max |u| still ${error} off (target ${target} %)`,
     de: (error: string, target: string) =>
-      `Nicht konvergiert: max |U| noch ${error} entfernt (Ziel ${target} %)`,
+      `Nicht konvergiert: max |u| noch ${error} entfernt (Ziel ${target} %)`,
     fr: (error: string, target: string) =>
-      `Non convergé : max |U| encore à ${error} (cible ${target} %)`,
+      `Non convergé : max |u| encore à ${error} (cible ${target} %)`,
     it: (error: string, target: string) =>
-      `Non a convergenza: max |U| ancora a ${error} (obiettivo ${target} %)`,
+      `Non a convergenza: max |u| ancora a ${error} (obiettivo ${target} %)`,
     es: (error: string, target: string) =>
-      `No convergió: max |U| aún a ${error} (objetivo ${target} %)`,
+      `No convergió: max |u| aún a ${error} (objetivo ${target} %)`,
     pt: (error: string, target: string) =>
-      `Não convergiu: max |U| ainda a ${error} (meta ${target} %)`,
+      `Não convergiu: max |u| ainda a ${error} (meta ${target} %)`,
   },
   notAsymptotic: {
     en: "Not converged: no error estimate yet",

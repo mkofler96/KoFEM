@@ -264,7 +264,7 @@ describe("verdictLine", () => {
     );
     expect(line).toEqual({
       converged: true,
-      text: "Converged: max |U| within 0.5 %",
+      text: "Converged: max |u| within 0.5 %",
     });
   });
 
