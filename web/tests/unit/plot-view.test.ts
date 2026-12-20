@@ -100,9 +100,9 @@ describe("per-plot settings", () => {
     store().renamePlot(second, "Uy at the tip");
     const plot = (id: number) => store().resultPlots.find((p) => p.id === id)!;
     expect(plotLabel(plot(second))).toBe("Uy at the tip");
-    expect(plotLabel(plot(uy))).toBe("Uy");
+    expect(plotLabel(plot(uy))).toBe("uy");
     store().renamePlot(second, "  ");
-    expect(plotLabel(plot(second))).toBe("Uy");
+    expect(plotLabel(plot(second))).toBe("uy");
     expect(plotLabel(plot(vonMises))).toBe("Von Mises stress");
   });
 

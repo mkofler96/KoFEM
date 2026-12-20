@@ -127,11 +127,26 @@ describe("meshing with a body suppressed (KOF-628)", () => {
     expect(remeshNotice(suppressed)).not.toMatch(/pick again/i);
   });
 
+  test("with nothing cleared, the notice says only what waits (KOF-633)", () => {
+    expect(remeshNotice(suppressed)).toMatch(/^Waiting for suppressed bodies:/);
+  });
+
   test("the notice counts as kept only what still applies", () => {
-    // Clamp and Push; Fin load and Point load wait.
-    expect(remeshNotice(suppressed)).toMatch(
-      /^Kept 2 support\/load\/tie groups/,
+    // A support on a face the new mesh lost is cleared, so the notice says
+    // what was kept: Clamp and Push. Fin load and Point load wait.
+    const lostFace = carry(
+      {
+        ...groups,
+        bcGroups: [
+          ...groups.bcGroups,
+          { id: 2, name: "Lost", dofs: [0], values: [0], faces: [face(10, 4)] },
+        ],
+      },
+      withoutBody2,
+      [2],
     );
+    expect(lostFace.dropped).not.toEqual([]);
+    expect(remeshNotice(lostFace)).toMatch(/^Kept 2 support\/load\/tie groups/);
   });
 
   test("the notice says what waits for the body", () => {
