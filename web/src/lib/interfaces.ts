@@ -123,7 +123,6 @@ export function detectInterfaces(
     }));
 }
 
-// The two bodies an interface joins, as "Body 1 ↔ Body 2".
 export function interfaceBodies(
   i: { bodyA: number; bodyB: number },
   properties: Property[],
@@ -147,6 +146,18 @@ export function isInternalInterface(
   properties: Property[],
 ): boolean {
   return sameBody(properties, i.bodyA, i.bodyB);
+}
+
+// The interfaces the user sets up and sees: not removed (KOF-541), and not
+// the cut between two regions of one body (KOF-257), which joins them by
+// construction.
+export function listedInterfaces(
+  interfaces: BodyInterface[] | null,
+  properties: Property[],
+): BodyInterface[] {
+  return (interfaces ?? []).filter(
+    (i) => !i.removed && !isInternalInterface(i, properties),
+  );
 }
 
 function suppressedIds(properties: Property[]): Set<number> {
@@ -288,7 +299,12 @@ export function restoreInterfaces(
       entry.name !== undefined &&
       (typeof entry.name !== "string" || entry.name.trim() === "")
     )
-      throw new Error(tr(fileRefusalMessages).interfaceBlankName(k + 1));
+      throw new Error(
+        tr(fileRefusalMessages).interfaceName(
+          k + 1,
+          JSON.stringify(entry.name) ?? String(entry.name),
+        ),
+      );
     return {
       ...d,
       type: entry.type as InterfaceType,

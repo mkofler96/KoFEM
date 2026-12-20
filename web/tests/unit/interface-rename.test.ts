@@ -106,15 +106,18 @@ describe("the analysis file", () => {
     );
   });
 
-  test("a blank or non-text name is refused", () => {
+  test("a blank or non-text name is refused, naming what the file holds", () => {
     const saved = (name: unknown) => [
       { id: 1, bodyA: 1, bodyB: 2, faceIds: [7], type: "bonded", name },
     ];
     expect(() => restoreInterfaces(surface, saved("  "))).toThrow(
-      "interface 1 has a blank name",
+      'interface 1 has name = "  "; it is non-blank text or absent',
     );
-    expect(() => restoreInterfaces(surface, saved(3))).toThrow(
-      "interface 1 has a blank name",
+    expect(() => restoreInterfaces(surface, saved(5))).toThrow(
+      "interface 1 has name = 5; it is non-blank text or absent",
+    );
+    expect(() => restoreInterfaces(surface, saved(null))).toThrow(
+      "interface 1 has name = null; it is non-blank text or absent",
     );
   });
 });

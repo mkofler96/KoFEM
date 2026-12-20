@@ -140,7 +140,6 @@ export function removeFaceAsking(
   else remove(faceId);
 }
 
-// The group's name field, set apart inside its group card.
 export function GroupNameField(props: {
   name: string;
   onRename(name: string): void;
@@ -154,8 +153,7 @@ export function GroupNameField(props: {
 
 // A name, renamed as the user types (KOF-339): the model tree and the panel
 // title follow each keystroke. A blank name is never applied; the object
-// keeps its last name and the field says so until a name is typed. Used
-// bare where the panel is the object's own, as an interface's (KOF-627).
+// keeps its last name and the field says so until a name is typed.
 export function NameField({
   name,
   onRename,

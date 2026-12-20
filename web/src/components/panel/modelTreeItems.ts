@@ -14,7 +14,7 @@ import { geometryMessages } from "../../i18n/messages/geometry";
 import {
   interfaceLabel,
   isInterfaceActive,
-  isInternalInterface,
+  listedInterfaces,
   unconnectedBodies,
 } from "../../lib/interfaces";
 import { bodyGroups, solidName } from "../../lib/regions";
@@ -260,22 +260,18 @@ export function useTreeItems(): Record<TreeGroup, TreeItem[]> {
             ]
           : []),
         // The interface conditions between bodies, detected from the geometry
-        // and marked with their type. One the user deleted is gone (KOF-541).
-        // The cut between two regions of one body is not an interface the user
-        // sets up — the regions are connected there by construction.
-        ...(interfaces ?? [])
-          .filter((i) => !i.removed && !isInternalInterface(i, properties))
-          .map((i) => {
-            const active = isInterfaceActive(i, properties);
-            return {
-              kind: "interface" as const,
-              id: i.id,
-              label: interfaceLabel(i, properties),
-              symbol: "interface" as const,
-              detail: active ? { bonded: text.bonded }[i.type] : text.inactive,
-              inactive: !active,
-            };
-          }),
+        // and marked with their type.
+        ...listedInterfaces(interfaces, properties).map((i) => {
+          const active = isInterfaceActive(i, properties);
+          return {
+            kind: "interface" as const,
+            id: i.id,
+            label: interfaceLabel(i, properties),
+            symbol: "interface" as const,
+            detail: active ? { bonded: text.bonded }[i.type] : text.inactive,
+            inactive: !active,
+          };
+        }),
       ],
       studies: studies.map((st) => ({
         kind: "study" as const,

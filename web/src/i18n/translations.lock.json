@@ -2287,14 +2287,6 @@
     "es": "8247e5203f46",
     "pt": "7dd8eed15f51"
   },
-  "fileRefusals.ts:fileRefusalMessages.interfaceBlankName": {
-    "en": "9a3e369bf61e",
-    "de": "4a97ff0a4ca5",
-    "fr": "ccdaf598b7cf",
-    "it": "c39953f1467b",
-    "es": "759dc557506b",
-    "pt": "3aea7fcd03e2"
-  },
   "fileRefusals.ts:fileRefusalMessages.interfaceCount": {
     "en": "8b3831edd459",
     "de": "b87f6e346401",
@@ -2310,6 +2302,14 @@
     "it": "1882f1570a32",
     "es": "c5f04552ae5e",
     "pt": "958ab3904bc1"
+  },
+  "fileRefusals.ts:fileRefusalMessages.interfaceName": {
+    "en": "55d02a64f00d",
+    "de": "c0252c873ecd",
+    "fr": "0a57a6e6b4dd",
+    "it": "7a788f7ee6e0",
+    "es": "88ca03463114",
+    "pt": "9b7024ded9e2"
   },
   "fileRefusals.ts:fileRefusalMessages.interfaceNotObject": {
     "en": "a53b930b0d13",

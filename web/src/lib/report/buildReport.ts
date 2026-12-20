@@ -52,7 +52,7 @@ import {
   interfaceLabel,
   interfaceTypeLabel,
   isInterfaceActive,
-  isInternalInterface,
+  listedInterfaces,
   type BodyInterface,
 } from "../interfaces";
 import { tr } from "../../i18n/useLocale";
@@ -575,13 +575,8 @@ export function buildReport(input: ReportInput): ReportDocument {
       faces: group.faces.map((face, i) => faceEntryName(face, i)),
       ...loadValue(group),
     })),
-    interfaces: (input.interfaces ?? [])
-      .filter(
-        (i) =>
-          !i.removed &&
-          !isInternalInterface(i, input.properties) &&
-          isInterfaceActive(i, input.properties),
-      )
+    interfaces: listedInterfaces(input.interfaces, input.properties)
+      .filter((i) => isInterfaceActive(i, input.properties))
       .map((i) => ({
         id: i.id,
         name: interfaceLabel(i, input.properties),
