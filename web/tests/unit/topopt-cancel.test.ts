@@ -30,13 +30,17 @@ const history = [1, 2, 3].map((it) => ({
   max_change: 0.1,
 }));
 
-const live = (it: number) => ({
+// A streamed design that brings the history from `from` up to `it`.
+const piece = (it: number, from = 0) => ({
   it,
   density: new Float64Array([0.2, 0.9, 0.6]),
-  history: history.slice(0, it),
+  historyFrom: from,
+  history: history.slice(from, it),
   lengthScale: 7.5,
-  run: settings(),
 });
+
+const stream = (it: number, from = 0) =>
+  useModelStore.getState().streamLiveDesign(piece(it, from), settings());
 
 describe("cancelling a run", () => {
   beforeEach(() => {
@@ -54,7 +58,7 @@ describe("cancelling a run", () => {
   test("keeps the last streamed design, marked as cancelled and not converged", () => {
     const store = useModelStore.getState();
     store.beginRun("optimize");
-    store.setLiveDensity(live(3));
+    stream(3);
     useModelStore.getState().keepCancelledDesign();
     const kept = useModelStore.getState().densityResult;
     expect(kept).not.toBeNull();
@@ -72,9 +76,45 @@ describe("cancelling a run", () => {
     const store = useModelStore.getState();
     store.beginRun("optimize");
     const levelSet = new Float64Array([-1, 0.5, 2]);
-    store.setLiveDensity({ ...live(2), levelSet });
+    store.streamLiveDesign(
+      { ...piece(2), levelSet, loadPathBroken: false },
+      settings(),
+    );
     useModelStore.getState().keepCancelledDesign();
     expect(useModelStore.getState().densityResult?.levelSet).toEqual(levelSet);
+    expect(useModelStore.getState().densityResult?.loadPathBroken).toBe(false);
+  });
+
+  // The level set's broken-load-path warning (KOF-629) holds for a cancelled
+  // design as for a finished one.
+  test("keeps whether a level-set design still carries the load", () => {
+    const store = useModelStore.getState();
+    store.beginRun("optimize");
+    store.streamLiveDesign(
+      { ...piece(2), levelSet: new Float64Array(3), loadPathBroken: true },
+      settings(),
+    );
+    useModelStore.getState().keepCancelledDesign();
+    expect(useModelStore.getState().densityResult?.loadPathBroken).toBe(true);
+  });
+
+  test("adds up the history the designs stream piece by piece", () => {
+    useModelStore.getState().beginRun("optimize");
+    stream(1);
+    stream(3, 1);
+    expect(useModelStore.getState().liveDensity?.history).toEqual(history);
+    // A capped run that falls back streams an earlier design.
+    stream(2, 2);
+    expect(useModelStore.getState().liveDensity?.history).toEqual(
+      history.slice(0, 2),
+    );
+    expect(useModelStore.getState().liveDensity?.it).toBe(2);
+  });
+
+  test("a piece that starts past the history held is refused", () => {
+    useModelStore.getState().beginRun("optimize");
+    stream(1);
+    expect(() => stream(3, 2)).toThrow("history");
   });
 
   test("before the first iteration there is nothing to keep", () => {
@@ -84,7 +124,7 @@ describe("cancelling a run", () => {
   });
 
   test("a design streamed by no running optimization is not kept", () => {
-    useModelStore.getState().setLiveDensity(live(3));
+    stream(3);
     useModelStore.getState().keepCancelledDesign();
     expect(useModelStore.getState().densityResult).toBeNull();
   });
@@ -93,7 +133,7 @@ describe("cancelling a run", () => {
     const store = useModelStore.getState();
     store.setTopOptSetting("maxIterations", "100");
     store.beginRun("optimize");
-    store.setLiveDensity(live(3));
+    stream(3);
     useModelStore.getState().keepCancelledDesign();
     useModelStore.setState({ activeRun: null });
     useModelStore.getState().rerunTopOpt();

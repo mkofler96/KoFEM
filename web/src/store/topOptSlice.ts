@@ -23,7 +23,7 @@ import {
 import { ensurePlot, showPlot } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
 import type { FailureNotice } from "../lib/solve/failureAdvice";
-import type { StreamedDesign } from "../lib/solve/topOptRust.js";
+import type { StreamedIteration } from "../lib/solve/topOptRust.js";
 
 // The two objectives the panel offers: minimize compliance under a volume
 // fraction (KOF-230) or minimize volume under a compliance limit (KOF-235).
@@ -143,12 +143,17 @@ export function topOptChartVisible(s: ModelState): boolean {
 }
 
 // The design of the iteration currently being streamed from a running
-// optimization (KOF-240), with the settings the run was started with. Set per
-// progress message and cleared when a run starts or ends; cancelling keeps it
-// as the result, marked as cancelled (keepCancelledDesign, KOF-629).
-export interface LiveDensity extends StreamedDesign {
+// optimization (KOF-240), with the history so far and the settings the run
+// was started with. Built from each progress message (streamLiveDesign) and
+// cleared when a run starts or ends; cancelling keeps it as the result,
+// marked as cancelled (keepCancelledDesign, KOF-629).
+export interface LiveDensity {
   it: number;
   density: Float64Array;
+  history: TopOptHistoryEntry[];
+  levelSet?: Float64Array;
+  loadPathBroken?: boolean;
+  lengthScale: number;
   run: TopOptSettings;
 }
 
@@ -164,6 +169,9 @@ function cancelledDesign(live: LiveDensity): DensityResult {
     iterations: live.it,
     run: live.run,
     lengthScale: live.lengthScale,
+    ...(live.loadPathBroken === undefined
+      ? {}
+      : { loadPathBroken: live.loadPathBroken }),
   };
 }
 
@@ -245,6 +253,9 @@ export interface TopOptSlice {
   setStressAggregation(aggregation: StressAggregation): void;
   setDensityResult(result: DensityResult | null): void;
   setLiveDensity(live: LiveDensity | null): void;
+  // Take one streamed iteration of the run made with `run`: its design, and
+  // the history it adds to what the store holds.
+  streamLiveDesign(step: StreamedIteration, run: TopOptSettings): void;
   // Keep the running optimization's last streamed design as the result,
   // marked as cancelled: called as the user cancels it (useTopOpt).
   keepCancelledDesign(): void;
@@ -333,6 +344,29 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
   setLiveDensity: (live) =>
     set((s) => {
       s.liveDensity = live;
+    }),
+  streamLiveDesign: (step, run) =>
+    set((s) => {
+      const held = s.liveDensity?.history ?? [];
+      if (step.historyFrom > held.length)
+        throw new Error(
+          `streamLiveDesign: the streamed history starts at entry ${step.historyFrom}, but only ${held.length} are held`,
+        );
+      // Appended in place: the draft copies the array once per message, not
+      // its entries, and the worker sends each entry once.
+      held.length = step.historyFrom;
+      held.push(...step.history);
+      s.liveDensity = {
+        it: step.it,
+        density: step.density,
+        history: held,
+        ...(step.levelSet === undefined ? {} : { levelSet: step.levelSet }),
+        ...(step.loadPathBroken === undefined
+          ? {}
+          : { loadPathBroken: step.loadPathBroken }),
+        lengthScale: step.lengthScale,
+        run,
+      };
     }),
   keepCancelledDesign: () =>
     set((s) => {

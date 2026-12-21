@@ -28,44 +28,47 @@ export function NotConvergedNotice({
   const text = useT(optimizeMessages);
   const intl = useIntlTag();
   // A level set cut between load and supports (KOF-629): more iterations do
-  // not join it again, a smaller length scale does.
-  if (run.loadPathBroken === true) {
-    if (run.lengthScale === undefined)
-      throw new Error(
-        "NotConvergedNotice: a design with a broken load path must carry its length scale",
-      );
-    return (
-      <div
-        className={styles.errorBanner}
-        role="alert"
-        data-testid="topopt-load-path-broken"
-      >
-        {text.loadPathBroken(
-          `${formatSignificant(run.lengthScale, 3, intl)} mm`,
-        )}
-      </div>
+  // not join it again, a smaller length scale does. A cancelled design keeps
+  // its cancelled mark with it: it never converged either.
+  const broken = run.loadPathBroken === true;
+  if (broken && run.lengthScale === undefined)
+    throw new Error(
+      "NotConvergedNotice: a design with a broken load path must carry its length scale",
     );
-  }
-  if (notice === null) return null;
-  return (
+  const brokenBanner = broken && run.lengthScale !== undefined && (
     <div
-      className={styles.warnNotice}
-      role="status"
-      data-testid={
-        run.cancelled === true ? "topopt-cancelled" : "topopt-not-converged"
-      }
+      className={styles.errorBanner}
+      role="alert"
+      data-testid="topopt-load-path-broken"
     >
-      <span>{notice}</span>
-      <button
-        className={styles.outlineBtn}
-        disabled={gate.blocked}
-        title={gate.reason}
-        onClick={onRerun}
-      >
-        {run.cancelled === true
-          ? text.runAgainSame
-          : text.runAgain(raisedIterationLimit(run.iterations))}
-      </button>
+      {text.loadPathBroken(`${formatSignificant(run.lengthScale, 3, intl)} mm`)}
     </div>
+  );
+  const showNotice = notice !== null && (!broken || run.cancelled === true);
+  return (
+    <>
+      {showNotice && (
+        <div
+          className={styles.warnNotice}
+          role="status"
+          data-testid={
+            run.cancelled === true ? "topopt-cancelled" : "topopt-not-converged"
+          }
+        >
+          <span>{notice}</span>
+          <button
+            className={styles.outlineBtn}
+            disabled={gate.blocked}
+            title={gate.reason}
+            onClick={onRerun}
+          >
+            {run.cancelled === true
+              ? text.runAgainSame
+              : text.runAgain(raisedIterationLimit(run.iterations))}
+          </button>
+        </div>
+      )}
+      {brokenBanner}
+    </>
   );
 }

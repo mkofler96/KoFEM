@@ -242,7 +242,7 @@ export function useTopOpt() {
     clearLogs();
     setLiveDensity(null);
     setProgressCallback((progress) =>
-      setLiveDensity({ ...progress, run: settings }),
+      useModelStore.getState().streamLiveDesign(progress, settings),
     );
     const workflow = workflowParams();
     const elapsed = startTimer();

@@ -15,7 +15,7 @@ import {
 } from "../lib/workerError";
 import { askCgContinuation, dismissCgContinuation } from "./cgContinuation";
 import type { CgLimitProgress } from "../lib/solve/contracts.js";
-import type { StreamedDesign } from "../lib/solve/topOptRust.js";
+import type { StreamedIteration } from "../lib/solve/topOptRust.js";
 import type { StageProgress } from "./solverTypes";
 import { useEngineStatus, type EngineFailureStage } from "../store/engineStore";
 import { useLocaleStore } from "../i18n/useLocale";
@@ -45,10 +45,7 @@ const _pending = new Map<
 // Intermediate results a long-running call streams before it resolves — today
 // only the topology optimizer's per-iteration design (KOF-240), complete
 // enough to keep when the run is cancelled (KOF-629).
-export interface WorkerProgress extends StreamedDesign {
-  it: number;
-  density: Float64Array;
-}
+export type WorkerProgress = StreamedIteration;
 let _progressCallback: ((progress: WorkerProgress) => void) | null = null;
 
 export function setProgressCallback(
