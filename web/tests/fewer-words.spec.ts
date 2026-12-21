@@ -8,7 +8,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./coverage";
 import { gotoExample } from "./fixtures/app";
-import { openTree } from "./fixtures/tree";
+import { addBoundary, openTree } from "./fixtures/tree";
 
 type Face = { label: string; nodeIds: number[]; geometry: string };
 type Store = {
@@ -21,7 +21,13 @@ type Store = {
       thickness?: number;
     }[];
     tieGroups: { id: number }[];
-    loadGroups: { faces: { nodeIds: number[] }[] }[];
+    loadGroups: { id: number; faces: { nodeIds: number[] }[] }[];
+    updateLoadGroup(
+      id: number,
+      kind: string,
+      totalForce: number,
+      components: [number, number, number],
+    ): void;
     renameTieGroup(id: number, name: string): void;
     createBcGroup(faces: Face[], dofs: number[], values: number[]): void;
   };
@@ -57,7 +63,7 @@ test("the solve settings list only what the user sets", async ({ page }) => {
   const panel = page.getByRole("main");
   await expect(page.getByText("U, S, RF")).toHaveCount(0);
   await expect(panel.getByText(/^Static · /)).toHaveCount(0);
-  await expect(page.getByText("Solver", { exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Solver" })).toBeVisible();
 });
 
 test("the averaging threshold is named, and explained on hover @pipeline", async ({
@@ -148,4 +154,120 @@ test("the density view explains its threshold on hover @pipeline", async ({
   await expect(hint).toBeVisible();
   await expect(hint).not.toHaveAttribute("aria-label", /level set/);
   await expect(page.getByText(/crosses the cutoff/)).toHaveCount(0);
+});
+
+test("the tie form explains its choices on hover", async ({ page }) => {
+  await gotoExample(page, "tie-cantilever");
+  await addBoundary(page, "tie");
+  const method = page.getByRole("combobox", { name: "Method" });
+  await expect(method.locator("option:checked")).toHaveText("Constraint (MPC)");
+  await expect(page.getByText(/follow the opposite surface/)).toHaveCount(0);
+  await expect(page.getByText(/whole of the two surfaces/i)).toHaveCount(0);
+  await expect(page.getByText(/leave Surface B empty/i)).toHaveCount(0);
+  await expect(
+    page.getByRole("img", { name: /follow the opposite surface/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /whole of the two surfaces/i }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /leave Surface B empty/i }),
+  ).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Extent" })).toBeVisible();
+});
+
+test("the contact form explains itself on hover", async ({ page }) => {
+  await gotoExample(page, "tie-cantilever");
+  await addBoundary(page, "contact");
+  await expect(page.getByText(/press on each other/)).toHaveCount(0);
+  await expect(page.getByText(/finer surface follows/)).toHaveCount(0);
+  await expect(
+    page.getByRole("img", { name: /press on each other.*finer surface/s }),
+  ).toBeVisible();
+});
+
+test("a load card shows its figures on hover, and its value fields are named", async ({
+  page,
+}) => {
+  await gotoExample(page, "axial-bar");
+  await page.locator('[data-testid^="tree-load-"]').click();
+  await expect(page.getByText("10,000 mm² → 100 MPa")).toHaveCount(0);
+  await expect(
+    page.getByRole("img", { name: "10,000 mm² → 100 MPa" }),
+  ).toBeVisible();
+  const form = page.getByTestId("load-edit-form");
+  await expect(form.getByRole("textbox", { name: "Fx (N)" })).toBeVisible();
+  await form.getByRole("combobox", { name: "Type" }).selectOption("pressure");
+  await expect(
+    form.getByRole("textbox", { name: "Pressure (MPa)" }),
+  ).toBeVisible();
+});
+
+test("a load card without a value says so in view", async ({ page }) => {
+  await gotoExample(page, "axial-bar");
+  await page.evaluate(() => {
+    const store = (window as unknown as { __kofemStore: Store }).__kofemStore;
+    const [load] = store.getState().loadGroups;
+    store.getState().updateLoadGroup(load.id, "force", 0, [0, 0, 0]);
+  });
+  await page.locator('[data-testid^="tree-load-"]').click();
+  await expect(page.getByTestId("group-summary")).toHaveText(
+    "No value set · 10,000 mm²",
+  );
+});
+
+test("the solver and averaging choices are explained on hover @pipeline", async ({
+  page,
+}) => {
+  await gotoExample(page, "axial-bar");
+  await openTree(page, "static");
+  const solver = page.getByRole("combobox", { name: "Solver" });
+  await expect(solver.locator("option:checked")).toHaveText(
+    "AMG multigrid (recommended)",
+  );
+  await expect(
+    page.getByRole("img", { name: /conjugate gradients/ }),
+  ).toBeVisible();
+  await solve(page);
+  await page.getByTestId("plot-field").selectOption("Von Mises stress");
+  const averaging = page.getByRole("combobox", { name: "Nodal averaging" });
+  await expect(averaging.locator("option:checked")).toHaveText("Automatic");
+  await expect(averaging.locator("option")).toContainText(["Patch recovery"]);
+  await expect(page.getByRole("img", { name: /patch recovery/ })).toBeVisible();
+});
+
+test("the status bar names element kinds plainly, the exact type on hover @pipeline", async ({
+  page,
+}) => {
+  await gotoExample(page, "cantilever-beam");
+  await openTree(page, "mesh");
+  const bar = page.getByTestId("status-bar");
+  await expect(bar).not.toContainText(/C(TETRA|HEXA)/);
+  await expect(bar.getByTitle(/^C(TETRA|HEXA)$/)).toHaveText(
+    /^\d+ (tetrahedra|hexahedra)$/,
+  );
+});
+
+test("the optimization labels its settings in full and does not repeat the element count", async ({
+  page,
+}) => {
+  await gotoExample(page, "mbb-beam-topopt");
+  await openTree(page, "topopt");
+  const panel = page.getByTestId("optimize-panel");
+  await expect(panel.getByText("Design domain")).toHaveCount(0);
+  await expect(panel.getByText(/\d+ solid elements?/)).toHaveCount(0);
+  await expect(
+    panel.getByRole("button", { name: "SIMP", exact: true }),
+  ).toBeVisible();
+  await expect(panel.getByText(/r_min|Volume frac\./)).toHaveCount(0);
+  await expect(
+    panel.getByRole("textbox", { name: "Filter radius" }),
+  ).toBeVisible();
+  await expect(panel.getByRole("img", { name: /r_min/ })).toBeVisible();
+  await expect(
+    panel.getByRole("textbox", { name: "Volume fraction" }),
+  ).toBeVisible();
+  await panel.getByRole("button", { name: "Advanced" }).click();
+  await expect(panel.getByRole("img", { name: /MMA/ })).toBeVisible();
+  await expect(panel.getByText(/MMA/)).toHaveCount(0);
 });

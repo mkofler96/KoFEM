@@ -9,6 +9,7 @@ import { useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { BoundarySymbolIcon, type BoundarySymbol } from "./BoundarySymbolIcon";
 import { faceEntryName } from "../../lib/facePick";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // One entry in the BC / load group list: name + summary header with the
@@ -60,6 +61,18 @@ export function GroupCard({
         <span className={styles.bcGroupMeta} title={meta}>
           {meta}
         </span>
+        {summary && !summary.missing && (
+          <HintIcon
+            symbol="ⓘ"
+            hint={
+              summary.hint === undefined
+                ? summary.summary
+                : `${summary.summary} (${summary.hint})`
+            }
+            testId="group-summary"
+            tone="hint"
+          />
+        )}
         <div className={styles.treeItemActions}>
           <button
             className={styles.iconBtn}
@@ -84,9 +97,13 @@ export function GroupCard({
           </button>
         </div>
       </div>
-      {(summary || planeWarning) && (
-        <div className={styles.bcGroupSummary} data-testid="group-summary">
-          {summary && <div title={summary.hint}>{summary.summary}</div>}
+      {(summary?.missing || summary?.warning || planeWarning) && (
+        <div className={styles.bcGroupSummary}>
+          {summary?.missing && (
+            <div title={summary.hint} data-testid="group-summary">
+              {summary.summary}
+            </div>
+          )}
           {summary?.warning && (
             <div
               className={styles.bcGroupWarning}

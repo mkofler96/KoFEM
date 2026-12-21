@@ -6,11 +6,11 @@
 // reason, beside the optimization's own blockers.
 
 import { describe, expect, test } from "bun:test";
-import { derivedStudyChecks } from "../../src/lib/preflight";
+import { derivedStudyChecks, type Check } from "../../src/lib/preflight";
 
-const caseRow: [boolean, string] = [true, "Static case · Static 1"];
-const mesh: [boolean, string] = [true, "Mesh ready"];
-const loads: [boolean, string] = [true, "Loads applied"];
+const caseRow: Check = { ok: true, label: "Static case · Static 1" };
+const mesh: Check = { ok: true, label: "Mesh ready" };
+const loads: Check = { ok: true, label: "Loads applied" };
 
 describe("derivedStudyChecks", () => {
   test("a static case that passes is one row", () => {
@@ -18,15 +18,15 @@ describe("derivedStudyChecks", () => {
   });
 
   test("a failing check of the case shows, and fails the case row", () => {
-    const noLoads: [boolean, string] = [false, "No loads"];
+    const noLoads: Check = { ok: false, label: "No loads" };
     expect(derivedStudyChecks(caseRow, [mesh, noLoads], [])).toEqual([
-      [false, "Static case · Static 1"],
+      { ok: false, label: "Static case · Static 1" },
       noLoads,
     ]);
   });
 
   test("the study's own blockers follow", () => {
-    const blocker: [boolean, string] = [false, "Fix the settings: p ≥ 1"];
+    const blocker: Check = { ok: false, label: "Fix the settings: p ≥ 1" };
     expect(derivedStudyChecks(caseRow, [mesh], [blocker])).toEqual([
       caseRow,
       blocker,
@@ -34,7 +34,7 @@ describe("derivedStudyChecks", () => {
   });
 
   test("without a static case its row fails on its own", () => {
-    const none: [boolean, string] = [false, "Choose a static case"];
+    const none: Check = { ok: false, label: "Choose a static case" };
     expect(derivedStudyChecks(none, [mesh], [])).toEqual([none]);
   });
 });

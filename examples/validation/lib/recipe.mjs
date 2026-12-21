@@ -186,9 +186,9 @@
 //                                       a user types. The run takes the place of the
 //                                       static solve.
 // @property {"min_compliance"} objective
-// @property {number} volumeFraction     "Volume frac.", in (0, 1)
+// @property {number} volumeFraction     "Volume fraction", in (0, 1)
 // @property {number} penalty            "Penalty p", ≥ 1
-// @property {number} filterRadius       "Filter r_min", mm, > 0
+// @property {number} filterRadius       "Filter radius", mm, > 0
 // @property {number} moveLimit          Advanced → "Move limit", in (0, 1]
 // @property {number} maxIterations      Advanced → "Max iters", a whole number > 0
 // @property {number} tolerance          Advanced → "Tolerance", > 0

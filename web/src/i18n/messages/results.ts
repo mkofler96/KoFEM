@@ -617,12 +617,12 @@ export const resultsMessages = defineMessages({
     pt: "Média nos nós",
   },
   averagingByElement: {
-    en: "By element type",
-    de: "Nach Elementtyp",
-    fr: "Selon le type d'élément",
-    it: "Per tipo di elemento",
-    es: "Según el tipo de elemento",
-    pt: "Por tipo de elemento",
+    en: "Automatic",
+    de: "Automatisch",
+    fr: "Automatique",
+    it: "Automatico",
+    es: "Automático",
+    pt: "Automático",
   },
   averagingPatch: {
     en: "Patch recovery",
@@ -647,6 +647,14 @@ export const resultsMessages = defineMessages({
     it: "Senza media",
     es: "Sin promediar",
     pt: "Sem média",
+  },
+  averagingMethodHint: {
+    en: "Automatic: the mean for solid elements and quadratic 2D triangles, patch recovery for the other triangles. Average: the volume-weighted mean of the elements at the node. Patch recovery: a least-squares fit over the elements around each node (superconvergent patch recovery). Unaveraged: each element keeps its own values.",
+    de: "Automatisch: der Mittelwert für Volumenelemente und quadratische 2D-Dreiecke, Patch-Recovery für die übrigen Dreiecke. Mittelwert: das volumengewichtete Mittel der Elemente am Knoten. Patch-Recovery: eine Kleinste-Quadrate-Anpassung über die Elemente um jeden Knoten (superkonvergente Patch-Recovery). Ungemittelt: jedes Element behält seine eigenen Werte.",
+    fr: "Automatique : la moyenne pour les éléments volumiques et les triangles 2D quadratiques, la récupération par patch pour les autres triangles. Moyenne : la moyenne pondérée par le volume des éléments au nœud. Récupération par patch : un ajustement aux moindres carrés sur les éléments autour de chaque nœud (récupération superconvergente par patch). Sans moyenne : chaque élément garde ses propres valeurs.",
+    it: "Automatico: la media per gli elementi solidi e i triangoli 2D quadratici, il recupero a patch per gli altri triangoli. Media: la media pesata sul volume degli elementi al nodo. Recupero a patch: un adattamento ai minimi quadrati sugli elementi attorno a ogni nodo (recupero superconvergente a patch). Senza media: ogni elemento mantiene i propri valori.",
+    es: "Automático: el promedio para los elementos sólidos y los triángulos 2D cuadráticos, la recuperación por parches para los demás triángulos. Promedio: la media ponderada por volumen de los elementos en el nodo. Recuperación por parches: un ajuste por mínimos cuadrados sobre los elementos alrededor de cada nodo (recuperación superconvergente por parches). Sin promediar: cada elemento conserva sus propios valores.",
+    pt: "Automático: a média para os elementos sólidos e os triângulos 2D quadráticos, a recuperação por patch para os demais triângulos. Média: a média ponderada pelo volume dos elementos no nó. Recuperação por patch: um ajuste por mínimos quadrados sobre os elementos em torno de cada nó (recuperação superconvergente por patch). Sem média: cada elemento mantém seus próprios valores.",
   },
   averagingThreshold: {
     en: "Averaging threshold (%)",

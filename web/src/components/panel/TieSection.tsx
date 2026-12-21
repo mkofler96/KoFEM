@@ -24,6 +24,7 @@ import { requestDelete } from "../../store/confirmDelete";
 import { intlTag, tr, useT } from "../../i18n/useLocale";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
+import { HintIcon } from "./HintIcon";
 import { faceEntryName } from "../../lib/facePick";
 import { GroupNameField, removeFaceAsking } from "./GroupCard";
 import styles from "./Panel.module.css";
@@ -181,6 +182,13 @@ export function TieSection({
               {targetTieGroup
                 ? text.addFaceTo(targetTieGroup.name)
                 : text.newTie}
+              {!targetTieGroup && pickedOf("b").length === 0 && (
+                <HintIcon
+                  symbol="ⓘ"
+                  hint={text.noteSurfaceBEmpty}
+                  tone="hint"
+                />
+              )}
             </span>
             <button
               className={styles.iconBtn}
@@ -229,12 +237,6 @@ export function TieSection({
                 onExtentChange={setExtent}
                 onDistanceChange={setDistance}
               />
-              <div className={styles.pickNote}>
-                {extent === "full" ? text.noteTieFull : text.noteTieRegion}
-              </div>
-              {pickedOf("b").length === 0 && (
-                <div className={styles.pickNote}>{text.noteSurfaceBEmpty}</div>
-              )}
             </>
           )}
 

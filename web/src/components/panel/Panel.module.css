@@ -333,11 +333,14 @@
   line-height: 1.4;
 }
 
-/* The symbol a setting's hint is read from on hover (HintIcon). */
+/* HintIcon's symbol; keeps its case so an uppercase heading leaves ⓘ as ⓘ. */
 .hintIcon {
   margin-left: 4px;
   color: var(--muted);
   font-style: normal;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
   cursor: help;
 }
 
@@ -1088,6 +1091,30 @@ label.sectionHeadAction {
   font-size: 12px;
   color: var(--ink-2);
   line-height: 1.5;
+}
+
+.checkAction {
+  display: block;
+  margin-top: 4px;
+  padding: 3px 10px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background 100ms,
+    border-color 100ms;
+}
+.checkAction:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-2);
+}
+.checkAction:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* ── Error banner ───────────────────────────────────────────── */

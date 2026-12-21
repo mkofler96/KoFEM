@@ -39,13 +39,13 @@ const PENDING = (
 
 // The readiness list a study shows before it runs: one badge per check, green
 // tick when it holds, amber cross when it does not, a ring while it is still
-// being checked.
+// being checked. A row that offers a fix shows it as a button (KOF-633).
 export function PreflightChecks({ checks }: { checks: Check[] }) {
   const text = useT(solveMessages);
   return (
     <>
       <div className={styles.sectionLabel}>{text.preflight}</div>
-      {checks.map(([ok, label, detail]) => (
+      {checks.map(({ ok, label, detail, action }) => (
         <div
           key={label}
           className={styles.checkRow}
@@ -75,6 +75,16 @@ export function PreflightChecks({ checks }: { checks: Check[] }) {
             {label}
             {detail !== undefined && (
               <HintIcon symbol="ⓘ" hint={detail} tone="hint" />
+            )}
+            {action !== undefined && (
+              <button
+                type="button"
+                className={styles.checkAction}
+                disabled={action.disabled}
+                onClick={action.run}
+              >
+                {action.label}
+              </button>
             )}
           </span>
         </div>

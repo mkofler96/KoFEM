@@ -34,7 +34,10 @@ export function StressAveragingSection({ bodies }: { bodies: number }) {
   const averaged = averaging.method !== "none";
   return (
     <>
-      <div className={styles.sectionLabel}>{text.averaging}</div>
+      <div className={styles.sectionLabel}>
+        {text.averaging}
+        <HintIcon symbol="ⓘ" hint={text.averagingMethodHint} tone="hint" />
+      </div>
       <select
         className={`${styles.formSelect} ${styles.averagingSelect}`}
         data-testid="nodal-averaging"

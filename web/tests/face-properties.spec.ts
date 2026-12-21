@@ -66,7 +66,7 @@ test("the status bar describes the face picked for a mesh face size @pipeline", 
   await openShaft(page);
   await openTree(page, "mesh");
   const bar = page.getByTestId("status-bar");
-  await expect(bar).toContainText(/\d+ nodes.*\d+ CTETRA/);
+  await expect(bar).toContainText(/\d+ nodes.*\d+ tetrahedra/);
   await expect(bar).not.toContainText("fixed");
 
   await page.getByTestId("mesh-refinement-add").click();

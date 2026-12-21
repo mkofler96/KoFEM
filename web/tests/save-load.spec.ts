@@ -178,7 +178,7 @@ test("max-stress TO settings round-trip; older files load with it off", async ({
 
   await bootstrapCantilever(page);
   await openTree(page, "topopt");
-  await page.getByLabel("Volume frac.").fill("0.35");
+  await page.getByLabel("Volume fraction", { exact: true }).fill("0.35");
   await page.getByTestId("topopt-stress-constraint").check();
   await page.getByLabel("σ_vm ≤").fill("250");
   await page.getByRole("button", { name: "Advanced" }).click();

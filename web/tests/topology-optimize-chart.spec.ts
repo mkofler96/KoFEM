@@ -14,7 +14,7 @@ import { openTree } from "./fixtures/tree";
 async function runCapped(page: Page, maxIterations: string) {
   await bootstrapCantilever(page);
   await openTree(page, "topopt");
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill(maxIterations);
   // A tolerance no design meets in a few iterations: every run hits its cap.

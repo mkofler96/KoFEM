@@ -84,6 +84,7 @@ describe("loadSummaryText", () => {
       summary: "10,000 mm² → 100 MPa",
       hint: undefined,
       warning: null,
+      missing: false,
     });
   });
 
@@ -185,26 +186,28 @@ describe("loadSummaryText", () => {
     );
   });
 
-  test("no faces is said, never 0 N", () => {
-    expect(
-      loadSummaryText(
-        { kind: "force", axes: 1, area: { state: "empty" }, value: null },
-        [],
-        en,
-        "en-US",
-      ).summary,
-    ).toBe("No faces selected");
+  // KOF-633: the card shows its figures on hover, but what the group still
+  // lacks is for the user to fix, so it stays in view.
+  test("no faces is said, never 0 N, and is missing", () => {
+    const text = loadSummaryText(
+      { kind: "force", axes: 1, area: { state: "empty" }, value: null },
+      [],
+      en,
+      "en-US",
+    );
+    expect(text.summary).toBe("No faces selected");
+    expect(text.missing).toBe(true);
   });
 
-  test("no value is said, never 0 N", () => {
-    expect(
-      loadSummaryText(
-        { kind: "force", axes: 0, area: measured(10_000), value: null },
-        [],
-        en,
-        "en-US",
-      ).summary,
-    ).toBe("No value set · 10,000 mm²");
+  test("no value is said, never 0 N, and is missing", () => {
+    const text = loadSummaryText(
+      { kind: "force", axes: 0, area: measured(10_000), value: null },
+      [],
+      en,
+      "en-US",
+    );
+    expect(text.summary).toBe("No value set · 10,000 mm²");
+    expect(text.missing).toBe(true);
   });
 
   test("a face picked twice is flagged by the rows that repeat it", () => {
@@ -270,6 +273,7 @@ describe("supportSummaryText", () => {
       summary: "10,000 mm²",
       hint: undefined,
       warning: null,
+      missing: false,
     });
   });
 
@@ -281,10 +285,10 @@ describe("supportSummaryText", () => {
     );
   });
 
-  test("a support without faces says so", () => {
-    expect(
-      supportSummaryText({ state: "empty" }, [], en, "en-US").summary,
-    ).toBe("No faces selected");
+  test("a support without faces says so, and is missing", () => {
+    const text = supportSummaryText({ state: "empty" }, [], en, "en-US");
+    expect(text.summary).toBe("No faces selected");
+    expect(text.missing).toBe(true);
   });
 });
 
@@ -316,6 +320,7 @@ describe("a group on a 2D body", () => {
       summary: "100 mm × 5 mm → 20 MPa",
       hint: undefined,
       warning: null,
+      missing: false,
     });
   });
 
