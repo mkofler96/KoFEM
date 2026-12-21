@@ -605,9 +605,12 @@ describe("buildDensityStl", () => {
   });
 
   test("file name encodes model and threshold", () => {
-    expect(densityStlFileName("crane hook", 0.5)).toBe(
-      "crane_hook_topopt_t0.50.stl",
-    );
+    expect(
+      densityStlFileName("crane hook", 0.5, {
+        outcome: "converged",
+        iterations: 9,
+      }),
+    ).toBe("crane_hook_topopt_t0.50.stl");
   });
 });
 

@@ -26,6 +26,7 @@ import {
   verticesWhere,
 } from "../../../examples/validation/topopt/lib/topopt.mjs";
 import { loadEngine, loadFem } from "../support/wasm.mjs";
+import { expectStreamedDesignsComplete } from "../support/streamed-designs.mjs";
 import { engineTopOptSettings } from "../support/engine-solves.mjs";
 
 const NODE_OFFSET = 101;
@@ -214,7 +215,8 @@ function optimizeInRust(model, settings) {
     fem,
     { ...model, settings },
     (line) => logs.push(line),
-    (iteration, density) => streamed.push({ iteration, density }),
+    (iteration, density, design) =>
+      streamed.push({ iteration, density, design }),
   );
   return { ...result, logs, streamed };
 }
@@ -352,6 +354,7 @@ describe("solid topology optimization: Rust against the C++ engine", () => {
     expect(Array.from(rust.streamed.at(-1).density)).toEqual(
       Array.from(rust.density),
     );
+    expectStreamedDesignsComplete(rust);
     const points = rust.logs
       .map((line) => parseTopOptLogLine(line))
       .filter((point) => point !== null);
@@ -630,6 +633,7 @@ describe("level-set topology optimization: Rust against the C++ engine", () => {
     expect(Array.from(rust.streamed.at(-1).density)).toEqual(
       Array.from(rust.density),
     );
+    expectStreamedDesignsComplete(rust);
     const points = rust.logs
       .map((line) => parseTopOptLogLine(line))
       .filter((point) => point !== null);

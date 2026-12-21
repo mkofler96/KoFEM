@@ -869,7 +869,8 @@
       state for every iteration; only the iteration report and, when asked,
       the density cross into JavaScript.</p>
     <p>The tradeoff is control. The worker steps the run to its end without
-      pausing, so cancelling a run terminates the worker and discards it.
+      pausing, so cancelling a run terminates the worker; the app keeps the
+      last streamed design, marked as cancelled and not converged.
       Progress is visible because each iteration is logged and its analysed
       density is streamed to the viewport.</p>
 

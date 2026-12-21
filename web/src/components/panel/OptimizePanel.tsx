@@ -145,9 +145,7 @@ export function OptimizePanel({
   // and the convergence chart are on Results → Density, where a run goes as
   // it starts.
   const densityResult = useModelStore((s) => s.densityResult);
-  const rerunTopOptWithMoreIterations = useModelStore(
-    (s) => s.rerunTopOptWithMoreIterations,
-  );
+  const rerunTopOpt = useModelStore((s) => s.rerunTopOpt);
   // An empty radius is sized from the mesh: once a run has done so with this
   // method, the field shows that length (KOF-629).
   const intl = useIntlTag();
@@ -384,10 +382,7 @@ export function OptimizePanel({
         )}
 
         {densityResult && !isOptimizing && (
-          <NotConvergedNotice
-            run={densityResult}
-            onRerun={rerunTopOptWithMoreIterations}
-          />
+          <NotConvergedNotice run={densityResult} onRerun={rerunTopOpt} />
         )}
 
         <button

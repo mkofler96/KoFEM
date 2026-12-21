@@ -146,6 +146,7 @@ import {
   shellTopologyRun,
   solidTopologyRun,
   type FinishRun,
+  type OnDensity,
   type TopOptRunResult,
 } from "../lib/solve/topOptRust.js";
 import {
@@ -1120,10 +1121,13 @@ async function handleVolumeSolve(id: number, given: VolumeSolvePayload) {
 // inside its loop with a fresh Float64Array copy of the design density (copied
 // out of the WASM heap), so the buffer is ours to transfer. The final iteration
 // is always streamed, so the last progress message carries exactly the density
-// the result then returns.
-function densityStreamer(id: number) {
-  return (it: number, density: Float64Array) => {
-    self.postMessage({ id, progress: { it, density } }, [density.buffer]);
+// the result then returns. The level set, a fresh copy too, is transferred
+// with it.
+function densityStreamer(id: number): OnDensity {
+  return (it, density, design) => {
+    const transfer = [density.buffer];
+    if (design.levelSet) transfer.push(design.levelSet.buffer);
+    self.postMessage({ id, progress: { it, density, ...design } }, transfer);
   };
 }
 
@@ -1164,8 +1168,8 @@ function postDensityResult(id: number, result: TopOptRunResult) {
 //
 // Cancellation is owned by the worker lifecycle, exactly as meshing is: the
 // optimization runs synchronously in the worker, so the app cancels it by
-// calling resetWorker() (terminate), which discards the in-flight run; the
-// streamed live density is discarded with it — no best-so-far is kept.
+// calling resetWorker() (terminate), which discards the in-flight run. The
+// app keeps the last streamed design, marked as cancelled (KOF-629).
 function handleTopOpt(id: number, payload: TopOptPayload) {
   postDensityResult(
     id,

@@ -10,6 +10,7 @@
 // Multidisc. Optim. 21, 2001, https://www.topopt.mek.dtu.dk/apps-and-software)
 // on a tilted plane, and the inputs the path refuses.
 
+import { expectStreamedDesignsComplete } from "../support/streamed-designs.mjs";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { optimizePlaneInRust } from "../../src/lib/solve/topOptRust.ts";
 import { parseTopOptLogLine } from "../../src/lib/topOptProgress.ts";
@@ -97,7 +98,8 @@ function run(input, settings = SETTINGS) {
     input,
     settings,
     (line) => lines.push(line),
-    (iteration, density) => streamed.push({ iteration, density }),
+    (iteration, density, design) =>
+      streamed.push({ iteration, density, design }),
   );
   return { result, lines, streamed };
 }
@@ -144,6 +146,7 @@ describe("SIMP on a 2D model", () => {
     expect(parsed.length).toBe(result.history.length);
     // The last streamed design is the returned one.
     expect(streamed.at(-1).density).toEqual(result.density);
+    expectStreamedDesignsComplete({ ...result, streamed });
   });
 
   test("quadratic triangles keep one density each", () => {

@@ -44,7 +44,7 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
   const maxIterations = useModelStore((s) => s.topOpt.maxIterations);
   const view = useModelStore((s) => s.topOptView);
   const setView = useModelStore((s) => s.setTopOptView);
-  const rerun = useModelStore((s) => s.rerunTopOptWithMoreIterations);
+  const rerun = useModelStore((s) => s.rerunTopOpt);
   const text = useT(optimizeMessages);
   const live = isOptimizing ? liveDensity : null;
   // The density the threshold filters: the finished run's, or the live one.
@@ -86,7 +86,8 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
                 ? text.starting
                 : text.iterationOf(live.it, maxIterations)}
             </div>
-          ) : densityResult?.converged && !densityResult.loadPathBroken ? (
+          ) : densityResult?.outcome === "converged" &&
+            !densityResult.loadPathBroken ? (
             <div className={own.converged} data-testid="topopt-converged">
               {text.convergedAfter(densityResult.iterations)}
             </div>
@@ -131,12 +132,8 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
 }
 
 // The finished run: its numbers and the shape's export.
-function TopOptSummary({
-  density,
-  levelSet,
-  history,
-  lengthScale,
-}: DensityResult) {
+function TopOptSummary(design: DensityResult) {
+  const { density, levelSet, history, lengthScale } = design;
   // Changing any TO setting clears the density result, so the store's settings
   // are the ones this run used — including its σ_allow (KOF-236).
   const stressConstraint = useModelStore((s) => s.topOpt.stressConstraint);
@@ -250,7 +247,7 @@ function TopOptSummary({
       </div>
       <button
         className={styles.outlineBtn}
-        onClick={() => downloadDensityStl(density, levelSet, threshold, smooth)}
+        onClick={() => downloadDensityStl(design, threshold, smooth)}
         disabled={!anyKept}
       >
         {text.exportStl}
@@ -269,11 +266,11 @@ function TopOptSummary({
 // node-averaged density for SIMP — the same field DensityField draws), the
 // element boundary in Elements mode.
 function downloadDensityStl(
-  density: Float64Array,
-  levelSet: Float64Array | undefined,
+  design: DensityResult,
   threshold: number,
   smooth: boolean,
 ) {
+  const { density, levelSet } = design;
   const { nodes, elements, modelName } = useModelStore.getState();
   let stl: ArrayBuffer | null;
   if (!smooth) stl = buildDensityStl(nodes, elements, density, threshold);
@@ -298,7 +295,7 @@ function downloadDensityStl(
   const url = URL.createObjectURL(new Blob([stl], { type: "model/stl" }));
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = densityStlFileName(modelName, threshold);
+  anchor.download = densityStlFileName(modelName, threshold, design);
   anchor.click();
   URL.revokeObjectURL(url);
 }

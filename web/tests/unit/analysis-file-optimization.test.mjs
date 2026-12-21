@@ -55,7 +55,7 @@ beforeAll(() => {
         max_change: 0.004,
       },
     ],
-    converged: true,
+    outcome: "converged",
     iterations: 2,
     run: {
       method: "level_set",
@@ -91,6 +91,37 @@ test("it reopens with its study and its density plot", () => {
   expect(state.densityResult).toEqual(run);
   expect(state.studies.map((study) => study.kind)).toContain("topopt");
   expect(state.resultPlots.map((plot) => plot.source)).toContain("density");
+});
+
+// KOF-629: a cancelled run's design is saved as cancelled, so it reopens
+// marked as not converged; a file from before carries no mark.
+test("a cancelled design round-trips with its mark", () => {
+  const cancelled = { ...run, outcome: "cancelled" };
+  const saved = serializeAnalysis({ ...analysis, densityResult: cancelled });
+  const loaded = parseAnalysisFile(saved);
+  expect(loaded.densityResult).toEqual(cancelled);
+  expect(serializeAnalysis(loaded)).toBe(saved);
+});
+
+test("a file saved before the mark loads as a design that ended by itself", () => {
+  const capped = { ...run, outcome: "limit" };
+  const saved = serializeAnalysis({ ...analysis, densityResult: capped });
+  expect(saved).not.toContain('"cancelled"');
+  expect(parseAnalysisFile(saved).densityResult.outcome).toBe("limit");
+});
+
+test("a cancelled design must not claim it converged", () => {
+  const saved = serializeAnalysis({
+    ...analysis,
+    densityResult: { ...run, outcome: "cancelled" },
+  });
+  expect(() =>
+    parseAnalysisFile(
+      editMeta(saved, (meta) => {
+        meta.topOptRun.converged = true;
+      }),
+    ),
+  ).toThrow('"topOptRun"');
 });
 
 test("a density that does not fit the mesh is refused", () => {

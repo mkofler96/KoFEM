@@ -8,7 +8,7 @@
 
 import { parseStored } from "../i18n/numbers";
 import type { ConvergencePoint } from "./topOptProgress";
-import type { TopOptConvergence } from "./topOptConvergence";
+import { cancelledNotice, type TopOptConvergence } from "./topOptConvergence";
 import type { TopOptSettingsState } from "../store/topOptSlice";
 import { tr } from "../i18n/useLocale";
 import { optimizeMessages } from "../i18n/messages/optimize";
@@ -178,9 +178,14 @@ export function chartStatus(
       ? text.starting
       : text.iterationOf(lastIteration, maxIterations);
   if (result === null) return null;
-  return result.converged
-    ? text.convergedAfter(result.iterations)
-    : text.stoppedAtLimit(result.iterations);
+  switch (result.outcome) {
+    case "converged":
+      return text.convergedAfter(result.iterations);
+    case "limit":
+      return text.stoppedAtLimit(result.iterations);
+    case "cancelled":
+      return cancelledNotice(result.iterations);
+  }
 }
 
 export function chartAxis(field: TopOptChartField, stressUnit: string): string {

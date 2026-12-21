@@ -753,7 +753,7 @@ describe("the printed report", () => {
     const density: DensityResult = {
       density: new Float64Array(3),
       history,
-      converged: true,
+      outcome: "converged",
       iterations: 4,
       run: {
         method: "simp",
@@ -787,6 +787,38 @@ describe("the printed report", () => {
       'data-testid="report-density-cutoff" data-value="0.5"',
     );
     expect(html).toContain('data-testid="report-figure-density"');
+  });
+
+  // KOF-629: a cancelled run's design is reported as such, never as converged.
+  test("a cancelled optimization says where it was cancelled", () => {
+    const history = [192.5, 120, 60].map((c, k) => ({
+      it: k + 1,
+      objective: c,
+      compliance: c,
+      volume: 0.5,
+      max_change: 0.1,
+    }));
+    const html = renderReport(
+      buildReport({
+        ...base(),
+        topology: {
+          result: {
+            density: new Float64Array(3),
+            history,
+            outcome: "cancelled",
+            iterations: 3,
+          },
+          threshold: 0.5,
+          figure: { src: "data:image/png;base64,CC", width: 300, height: 200 },
+        },
+      }),
+    );
+    expect(html).toContain("(cancelled — not converged)");
+    expect(html).toContain(
+      "cancelled at iteration <math><mn>3</mn></math>, not converged",
+    );
+    expect(html).not.toContain("(converged)");
+    expect(html).not.toContain("stopped at the limit");
   });
 });
 

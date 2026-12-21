@@ -34,8 +34,12 @@ export default {
     <p>Early iterations look gray and blurred: densities start uniform and
       move by at most the move limit per step. A shape that looks finished can
       still be reorganising, so judge the final result, not an early frame.</p>
-    <p><strong>Cancel</strong> terminates the solver worker. The partial run
-      and its live density are discarded; there is no best-so-far design.
+    <p><strong>Cancel</strong> terminates the solver worker and keeps the
+      last design it streamed, marked "Cancelled at iteration N — not
+      converged": it is the design of that iteration, not a best-so-far one
+      and not an optimum. Its history, report, STL name and saved file say it
+      was cancelled, and <strong>Run again</strong> starts a fresh run with
+      the same settings.
       Changing any optimization setting also clears an existing result. A
       saved analysis file keeps the optimization settings and a finished
       run: its densities, history and convergence come back when the file is
@@ -163,7 +167,7 @@ export default {
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
       <li>${sourceLink("web/src/lib/solve/topOptRust.ts", "if (step.stream)", "density streaming")} and
-        ${sourceLink("web/src/hooks/useTopOpt.ts", 'cancel: () => cancelRun("optimize"),', "cancellation")}.</li>
+        ${sourceLink("web/src/hooks/useTopOpt.ts", "keepCancelledDesign();", "cancellation")}.</li>
       <li>${sourceLink("web/src/store/viewSlice.ts", "export const DEFAULT_DENSITY_THRESHOLD", "default threshold")},
         ${sourceLink("web/src/lib/densityField.ts", "export function buildDensityStl(", "thresholded STL export")} and
         ${sourceLink("web/src/lib/analysisFile.ts", "// A finished optimization (KOF-632), its density", "settings and a finished run in saved files")}.</li>
