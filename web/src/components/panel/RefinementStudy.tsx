@@ -115,12 +115,12 @@ export function RefinementStudyPanel({
   const gate = useRunGate("study");
   const text = useT(studiesMessages);
   const running = run?.status === "running";
-  const notReady = checks.find(([ok]) => !ok);
+  const notReady = checks.find(({ ok }) => !ok);
   const blocked =
     staticCase === null
       ? text.pickStaticToRefine
       : !allOk && notReady !== undefined
-        ? text.notReady(studyName(text, staticCase), notReady[1])
+        ? text.notReady(studyName(text, staticCase), notReady.label)
         : refusal;
   const settingsOk = Object.keys(settingsErrors).length === 0;
 

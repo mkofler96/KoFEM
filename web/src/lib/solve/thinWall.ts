@@ -248,11 +248,13 @@ export function thinWallRemedies(
   return { quadratic: takes({ ...model, elementOrder: 2 }), shellBodies };
 }
 
-// One pre-flight warning: what the user must do, in the row, and how thin
-// each wall is, on hover (KOF-633).
+// One pre-flight warning: what the user must do, in the row, how thin each
+// wall is, on hover, and whether quadratic elements are a remedy the row can
+// apply (KOF-633).
 export interface ThinWallWarning {
   message: string;
   detail?: string;
+  quadratic: boolean;
 }
 
 type Remedy =
@@ -284,6 +286,7 @@ export function thinWallWarnings(
         message: remedies.quadratic
           ? text.thinWallCheckFailed
           : text.thinWallCheckFailedRefine,
+        quadratic: remedies.quadratic,
       },
     ];
   const groups = new Map<Remedy, ThinWallFinding[]>();
@@ -311,5 +314,6 @@ export function thinWallWarnings(
         ),
       )
       .join(" "),
+    quadratic: remedies.quadratic,
   }));
 }

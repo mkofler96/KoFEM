@@ -1078,6 +1078,30 @@ label.sectionHeadAction {
   line-height: 1.5;
 }
 
+.checkAction {
+  display: block;
+  margin-top: 4px;
+  padding: 3px 10px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background 100ms,
+    border-color 100ms;
+}
+.checkAction:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-2);
+}
+.checkAction:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* ── Error banner ───────────────────────────────────────────── */
 
 .errorBanner {

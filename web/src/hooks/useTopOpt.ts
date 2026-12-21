@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { useEffect } from "react";
+import type { Check } from "../lib/preflight";
 import { useModelStore } from "../store/modelStore";
 import { selectRunning } from "../store/runSlice";
 import type {
@@ -350,53 +351,58 @@ export function useTopOpt() {
 
   // What the static case checks: the Optimize panel folds it into the static
   // case's row while it passes (lib/preflight).
-  const caseChecks: [boolean, string][] = [
-    [meshOk, meshCheckLabel(nodes.length, elements.length, meshStale)],
-    [
-      matOk,
-      materials.length === 0
-        ? solveText.noMaterial
-        : !materialsExist
-          ? solveText.deletedMaterial
-          : unconfirmedMaterial !== null
-            ? unconfirmedMaterial
-            : materialCheckLabel(materials, properties),
-    ],
-    [
-      bcOk,
-      bcOk
+  const caseChecks: Check[] = [
+    {
+      ok: meshOk,
+      label: meshCheckLabel(nodes.length, elements.length, meshStale),
+    },
+    {
+      ok: matOk,
+      label:
+        materials.length === 0
+          ? solveText.noMaterial
+          : !materialsExist
+            ? solveText.deletedMaterial
+            : unconfirmedMaterial !== null
+              ? unconfirmedMaterial
+              : materialCheckLabel(materials, properties),
+    },
+    {
+      ok: bcOk,
+      label: bcOk
         ? solveText.supportsApplied(
             new Set(constraints.map((c) => c.nodeId)).size,
           )
         : solveText.noSupport,
-    ],
-    [
-      loadOk,
-      loadOk
+    },
+    {
+      ok: loadOk,
+      label: loadOk
         ? loadsSummary(loadCounts(loadGroups, couplingGroups))
         : text.noLoads,
-    ],
+    },
   ];
 
   // The optimization's own rows, each only when it blocks the run: the
   // settings show their values in their fields.
-  const checks: [boolean, string][] = settingsOk
-    ? []
-    : [[false, text.fixSettings(Object.values(errors).join("; "))]];
-  if (tieRefusal !== null) checks.push([false, tieRefusal]);
-  if (contactRefusal !== null) checks.push([false, contactRefusal]);
-  if (largeDeformationRefusal !== null)
-    checks.push([false, largeDeformationRefusal]);
-  if (noDesignRegion) checks.push([false, text.noDesignRegion]);
-  if (levelSetShellBlock) checks.push([false, text.levelSetShells]);
-  if (levelSetCouplingBlock) checks.push([false, text.levelSetCouplings]);
-  if (levelSetObjectiveBlock) checks.push([false, text.levelSetObjective]);
-  if (hasPrescribed) checks.push([false, text.prescribedDisplacements]);
-  if (stressOnShell) checks.push([false, text.stressOnShells]);
-  if (plane.refusal !== null) checks.push([false, plane.refusal]);
-  if (levelSetPlaneBlock)
-    checks.push([false, tr(planeMessages).topOptLevelSetRefusal]);
-  if (stressOn2D) checks.push([false, tr(planeMessages).topOptStressRefusal]);
+  const blockers: (string | null)[] = [
+    settingsOk ? null : text.fixSettings(Object.values(errors).join("; ")),
+    tieRefusal,
+    contactRefusal,
+    largeDeformationRefusal,
+    noDesignRegion ? text.noDesignRegion : null,
+    levelSetShellBlock ? text.levelSetShells : null,
+    levelSetCouplingBlock ? text.levelSetCouplings : null,
+    levelSetObjectiveBlock ? text.levelSetObjective : null,
+    hasPrescribed ? text.prescribedDisplacements : null,
+    stressOnShell ? text.stressOnShells : null,
+    plane.refusal,
+    levelSetPlaneBlock ? tr(planeMessages).topOptLevelSetRefusal : null,
+    stressOn2D ? tr(planeMessages).topOptStressRefusal : null,
+  ];
+  const checks: Check[] = blockers
+    .filter((label): label is string => label !== null)
+    .map((label) => ({ ok: false, label }));
 
   return {
     optimize,

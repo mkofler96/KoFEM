@@ -265,6 +265,15 @@ export const solveMessages = defineMessages({
     es: "Orden de los elementos",
     pt: "Ordem dos elementos",
   },
+  // A pre-flight row's action: switch the model to quadratic elements (KOF-633).
+  useQuadratic: {
+    en: "Use quadratic elements",
+    de: "Quadratische Elemente verwenden",
+    fr: "Utiliser des éléments quadratiques",
+    it: "Usa elementi quadratici",
+    es: "Usar elementos cuadráticos",
+    pt: "Usar elementos quadráticos",
+  },
   quadratic: {
     en: "Quadratic (2nd order)",
     de: "Quadratisch (2. Ordnung)",

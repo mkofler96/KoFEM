@@ -120,12 +120,12 @@ export function OptimizePanel({
   } = useTopOpt();
   // Without a static case there is nothing to optimize for.
   const checks = derivedStudyChecks(
-    [
-      staticCase !== null,
-      staticCase
+    {
+      ok: staticCase !== null,
+      label: staticCase
         ? text.staticCase(studyName(studyText, staticCase))
         : text.noStaticCase,
-    ],
+    },
     caseChecks,
     ownChecks,
   );
