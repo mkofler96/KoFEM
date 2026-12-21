@@ -25,14 +25,19 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 
 // Optimizer settings as the engine's JSON took them. The engine had no option
-// to keep the loads and supports solid (KOF-644), so its runs are those with
-// the option off; a run with it on has no stored result.
+// to keep the loads and supports solid (KOF-644) and no projection (KOF-249),
+// so its runs are those with both off; a run with either on has no stored
+// result.
 export function engineTopOptSettings(settings) {
-  const { keepLoadsAndSupportsSolid, ...engine } = settings;
-  if (keepLoadsAndSupportsSolid !== false)
-    throw new Error(
-      `the C++ engine ran without keepLoadsAndSupportsSolid; a stored result exists only for false, not ${String(keepLoadsAndSupportsSolid)}`,
-    );
+  const { keepLoadsAndSupportsSolid, projection, ...engine } = settings;
+  for (const [name, value] of Object.entries({
+    keepLoadsAndSupportsSolid,
+    projection,
+  }))
+    if (value !== false)
+      throw new Error(
+        `the C++ engine ran without ${name}; a stored result exists only for false, not ${String(value)}`,
+      );
   return engine;
 }
 

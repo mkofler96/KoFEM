@@ -142,6 +142,8 @@ function topOptSettings(optimize, method) {
     maxIterations: optimize.maxIterations,
     tolerance: optimize.tolerance,
     keepLoadsAndSupportsSolid: optimize.keepLoadsAndSupportsSolid,
+    // The level-set method has no projection.
+    projection: method === "simp" && optimize.projection,
   };
   return method === "simp"
     ? { ...common, penalty: optimize.penalty, moveLimit: optimize.moveLimit }

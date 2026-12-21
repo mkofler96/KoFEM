@@ -54,6 +54,7 @@ describe("the MBB beam's two models", () => {
       moveLimit: 0.2,
       maxIterations: 200,
       tolerance: 0.01,
+      projection: false,
       keepLoadsAndSupportsSolid: false,
     });
   });

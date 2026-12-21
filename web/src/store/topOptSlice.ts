@@ -71,6 +71,9 @@ export interface TopOptSettingsState {
   tolerance: string;
   // KOF-644
   keepLoadsAndSupportsSolid: boolean;
+  // Project the SIMP design toward void and solid (KOF-249): without it the
+  // filter leaves a band of intermediate density that no part can be made of.
+  projection: boolean;
 }
 
 // A completed run's output: one density per element (solve/element order) plus
@@ -109,9 +112,12 @@ export const DEFAULT_TOPOPT_SETTINGS: TopOptSettingsState = {
   // length is wrong for every mesh but one.
   filterRadius: "",
   moveLimit: "0.2",
-  maxIterations: "50",
+  // The projection sharpens over five stages of at most 10 iterations, so a
+  // projected run needs more than 50 to settle at its sharpest.
+  maxIterations: "100",
   tolerance: "0.01",
   keepLoadsAndSupportsSolid: true,
+  projection: true,
 };
 
 // The numeric fields, so the setter and the panel can iterate them generically.
@@ -122,6 +128,7 @@ export type TopOptNumericField = Exclude<
   | "stressConstraint"
   | "stressAggregation"
   | "keepLoadsAndSupportsSolid"
+  | "projection"
 >;
 
 // Default aggregation parameter per method: the P-norm is tight at 8, while KS
@@ -257,6 +264,7 @@ export interface TopOptSlice {
   setTopOptSetting(field: TopOptNumericField, value: string): void;
   setStressConstraint(enabled: boolean): void;
   setKeepLoadsAndSupportsSolid(keep: boolean): void;
+  setTopOptProjection(project: boolean): void;
   setStressAggregation(aggregation: StressAggregation): void;
   setDensityResult(result: DensityResult | null): void;
   setLiveDensity(live: LiveDensity | null): void;
@@ -332,6 +340,11 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
   setKeepLoadsAndSupportsSolid: (keep) =>
     set((s) => {
       s.topOpt.keepLoadsAndSupportsSolid = keep;
+      settingsChanged(s, (run) => describesRun(s.topOpt, run));
+    }),
+  setTopOptProjection: (project) =>
+    set((s) => {
+      s.topOpt.projection = project;
       settingsChanged(s, (run) => describesRun(s.topOpt, run));
     }),
   // Switching method resets P to that method's default: a P-norm exponent and a

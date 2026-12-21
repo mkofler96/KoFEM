@@ -546,6 +546,7 @@ impl LevelSetOptimizer {
             max_change,
             stress: None,
             max_stress: None,
+            beta: None,
         };
         self.history.push(entry);
         self.displacements = evaluation.displacements;

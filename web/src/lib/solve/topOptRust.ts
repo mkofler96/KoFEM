@@ -147,8 +147,9 @@ function objectiveBound(settings: TopOptSettings): number | undefined {
 // or ℓ (level set) the run used, in model length units: the one the mesh set
 // when the settings left it "auto" (KOF-629). `fullCompliance` is the
 // compliance of the full part, the reference for a minimum-volume limit.
-// `loadPathBroken` (level set only) says the returned design no longer joins
-// the load to the supports.
+// `loadPathBroken` says the returned design no longer joins the load to the
+// supports: on a level-set run, and on a converged SIMP run with the
+// projection (KOF-249), whose crisp design the check can read.
 export interface TopOptRunResult {
   density: Float64Array;
   levelSet?: Float64Array;
@@ -166,7 +167,8 @@ export interface TopOptRunResult {
 // pieces, each design sending only what the receiver lacks: it keeps the
 // first `historyFrom` entries it holds and appends `history`, so a long run
 // streams each entry once. `levelSet` is φ per vertex and `loadPathBroken`
-// whether the design still joins load and supports, on level-set runs only.
+// whether the design still joins load and supports, where the run has
+// checked it: on level-set runs, and on a converged crisp SIMP run (KOF-249).
 export interface StreamedDesign {
   historyFrom: number;
   history: TopOptHistoryEntry[];
@@ -198,6 +200,10 @@ function levelSetArguments(settings: TopOptSettings): {
   keepLoadsAndSupportsSolid: boolean;
 } {
   const keepLoadsAndSupportsSolid = keepsLoadsAndSupportsSolid(settings);
+  if (projects(settings))
+    throw new Error(
+      "the level-set method has no density projection: its boundary is sharp already — turn the projection off, or use SIMP",
+    );
   const bound = objectiveBound(settings);
   if (present(settings.constraints.maxStress) || present(settings.stress))
     throw new Error(
@@ -272,6 +278,26 @@ function keepSolidNote(keep: boolean): string {
   return keep ? ", solid at loads and supports" : "";
 }
 
+// Whether a SIMP run projects its densities (KOF-249); refused when left out,
+// as keepsLoadsAndSupportsSolid.
+function projects(settings: TopOptSettings): boolean {
+  const projection: unknown = settings.projection;
+  if (typeof projection !== "boolean")
+    throw new Error("projection must be true or false");
+  return projection;
+}
+
+// The run header's mention of the Heaviside projection (KOF-249), with the
+// β range the Rust settings hold.
+function projectionNote(rust: TopologySettings, projection: boolean): string {
+  if (!projection) return "";
+  const start = rust.projectionBetaStart;
+  const max = rust.projectionBetaMax;
+  if (start === undefined || max === undefined)
+    throw new Error("the projected run's settings hold no β range");
+  return `, projection beta ${start} to ${max}`;
+}
+
 // Translate the wire settings into the Rust settings, refusing missing or
 // contradictory fields. Returns the settings and the run header to log.
 function buildSettings(
@@ -286,6 +312,7 @@ function buildSettings(
 } {
   const { objective, constraints } = settings;
   const keep = keepsLoadsAndSupportsSolid(settings);
+  const projection = projects(settings);
   const bound = objectiveBound(settings);
   if (methodOf(settings) !== "simp")
     throw new Error(
@@ -343,6 +370,7 @@ function buildSettings(
         rust.setKeepSolidAtLoadsAndSupports();
       else rust.setKeepSolidAtNodes(keepSolidAt);
     }
+    if (projection) rust.setHeavisideProjection();
     // Without a bound only a stress-limited min_volume run gets this far.
     const formulation = !present(bound)
       ? "min_volume"
@@ -351,7 +379,7 @@ function buildSettings(
         : `min_compliance volfrac=${bound.toFixed(3)}`;
     return {
       rust,
-      header: `${formulation}${stressNote}${keepSolidNote(keep)}`,
+      header: `${formulation}${stressNote}${keepSolidNote(keep)}${projectionNote(rust, projection)}`,
       penalty,
       moveLimit,
     };
@@ -364,9 +392,13 @@ function buildSettings(
 // The progress line of one iteration (parseTopOptLogLine reads it).
 function iterationLine(entry: TopOptHistoryEntry): string {
   const line = `[topopt] it ${entry.it}: c=${general(entry.compliance, 6)} vol=${entry.volume.toFixed(4)} change=${general(entry.max_change, 4)}`;
-  return entry.stress === undefined || entry.max_stress === undefined
-    ? line
-    : `${line} sigma=${general(entry.stress, 6)} sigma_max=${general(entry.max_stress, 6)}`;
+  const stressed =
+    entry.stress === undefined || entry.max_stress === undefined
+      ? line
+      : `${line} sigma=${general(entry.stress, 6)} sigma_max=${general(entry.max_stress, 6)}`;
+  return entry.beta === undefined
+    ? stressed
+    : `${stressed} beta=${general(entry.beta, 3)}`;
 }
 
 // What is done with a run once it is built, before it is freed: step it to
@@ -381,7 +413,7 @@ export function finishOptimization(
   log: (line: string) => void,
   onDensity: OnDensity,
 ): FinishRun<TopOptRunResult> {
-  return (run) => runToCompletion(run, settings.objective, log, onDensity);
+  return (run) => runToCompletion(run, settings, log, onDensity);
 }
 
 // Optimize an all-solid model of linear tetrahedra and hexahedra (one design
@@ -715,7 +747,7 @@ export function planeTopologyRun<R>(
 // design when the run asks to.
 function runToCompletion(
   run: TopologyRun,
-  objective: TopOptSettings["objective"],
+  settings: TopOptSettings,
   log: (line: string) => void,
   onDensity: OnDensity,
 ): TopOptRunResult {
@@ -729,14 +761,17 @@ function runToCompletion(
     try {
       const stress = step.stress;
       const maxStress = step.maxStress;
+      const beta = step.beta;
       const entry: TopOptHistoryEntry = {
         it: step.iteration,
-        objective: objective === "min_volume" ? step.volume : step.compliance,
+        objective:
+          settings.objective === "min_volume" ? step.volume : step.compliance,
         compliance: step.compliance,
         volume: step.volume,
         max_change: step.maxChange,
         ...(stress === undefined ? {} : { stress }),
         ...(maxStress === undefined ? {} : { max_stress: maxStress }),
+        ...(beta === undefined ? {} : { beta }),
       };
       history.push(entry);
       log(iterationLine(entry));
@@ -783,9 +818,14 @@ function runToCompletion(
   // the full part.
   const fullCompliance = run.fullCompliance();
   const loadPathBroken = run.loadPathBroken;
+  const checked = levelSet !== undefined || (settings.projection && converged);
+  if (checked && loadPathBroken === undefined)
+    throw new Error("The run did not say whether its design carries the load.");
   if (loadPathBroken === true)
     log(
-      "[topopt] the design no longer joins the load to the supports: the void carries most of the load",
+      levelSet === undefined
+        ? "[topopt] the design no longer joins the load to the supports: a load has no material joined to a support through whole element faces"
+        : "[topopt] the design no longer joins the load to the supports: the void carries most of the load",
     );
   if (levelSet === undefined)
     return {
@@ -795,11 +835,8 @@ function runToCompletion(
       iterations,
       lengthScale,
       fullCompliance,
+      ...(checked ? { loadPathBroken } : {}),
     };
-  if (loadPathBroken === undefined)
-    throw new Error(
-      "The level-set run did not say whether its design carries the load.",
-    );
   return {
     density,
     levelSet,

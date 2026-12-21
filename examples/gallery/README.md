@@ -142,9 +142,10 @@ from its recipe, `recipes/mbb-beam-topopt.mjs`, through
 3. **Mesh** at a 2.5 mm max element size (the app's mesher options → ~71k tets).
 4. **Constraints**: the left pad Ux Uy Uz, the right pad Uy; **Load**: Fy = −1000 N
    on the mid-span pad.
-5. **Optimize**: volume fraction 0.5, p = 3, r_min = 10 mm, at most 200
-   iterations, with the app's own optimizer (the Rust module); fails if it
-   does not converge or no topology emerges.
+5. **Optimize**: volume fraction 0.5, p = 3, r_min = 10 mm, Crisp design and
+   Keep loads and supports solid ticked, at most 300 iterations, with the
+   app's own optimizer (the Rust module); fails if it does not converge or no
+   topology emerges.
 
 The page's number is the final compliance, which the Results panel's run
 summary shows after the run. The figure and the 3D view show the design as the
@@ -159,8 +160,8 @@ re-mesh.
 It ships `mbb-beam-topopt.step`, the plain block the page links, and
 `mbb-beam-topopt.model.step`, the block after the four splits, whose CAD faces
 the `.vtu`'s supports and load name. The example opens in the Optimize step,
-ready to run. The run converges 199.5 → 51.7 N·mm in 93 iterations, about
-143 s in the browser: the time the page states, the "optimize" stage that
+ready to run. The run converges 173.0 → 37.4 N·mm in 138 iterations, about
+342 s in the browser: the time the page states, the "optimize" stage that
 `web/tests/examples-by-hand.spec.ts` logs, in headless Chromium on a 4-core
 machine. The page fails to build when a regenerated record no longer matches
 the measured run.
@@ -170,13 +171,13 @@ kept with that model, `mbb-beam-topopt-oracle` in
 `examples/validation/oracle-models.mjs`, which the oracle checks and nothing
 publishes; the page's example has no C++ result.
 
-The design does not come to rest. Once the truss has formed, the nearly void
-elements beside its members rise together by the move limit and fall back,
-about every 20 iterations, and the run meets its tolerance in a quiet stretch
-between two such bursts. Round-off or a different mesh moves the first stretch
-that is quiet enough, so the cap of 200 iterations leaves room for several
-more, and the compliance is the same in every stretch within 0.1 %
-(`web/tests/integration/mbb-example.test.mjs`).
+The run ends once the design settles at the sharpest projection (β = 32).
+The largest density change jumps each time the projection sharpens, so how
+long each stage takes changes with round-off and the mesh; the cap of 300
+iterations leaves a third of it unused
+(`web/tests/integration/mbb-example.test.mjs`). Without the projection the
+design did not come to rest: the nearly void elements beside the members rose
+and fell back about every 20 iterations (KOF-360).
 
 Showcase recipes are listed in `recipes/index.mjs`, where the rule check
 (`examples/validation/rules.mjs`), the page and the GUI test find them.

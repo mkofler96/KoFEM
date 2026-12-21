@@ -14,10 +14,12 @@
 pub mod filter;
 pub mod formulation;
 pub mod level_set;
+pub mod load_path;
 pub mod mixed;
 pub mod mma;
 pub mod optimize;
 pub mod plane;
+pub mod projection;
 pub mod simp;
 pub mod stress;
 
@@ -27,6 +29,7 @@ pub use level_set::{
     level_set_density, optimize_level_set, tet_positive_fraction, LevelSetOptimizer,
     LevelSetResult, LevelSetSettings,
 };
+pub use load_path::{load_path_joined, ElementTopology};
 pub use mixed::{MixedSimpModel, MixedSolver};
 pub use mma::Mma;
 pub use optimize::{
@@ -34,6 +37,10 @@ pub use optimize::{
     StepReport,
 };
 pub use plane::PlaneSimpModel;
+pub use projection::{
+    chain_projected_sensitivity, projected_density, BetaContinuation, HeavisideProjection,
+    ProjectionSettings,
+};
 pub use simp::{
     simp_scale, simp_scale_deriv, ComplianceEvaluation, SimpModel, SimpPreconditioner, SimpSolver,
     AMG_REBUILD_EVERY,
@@ -59,21 +66,24 @@ fn elements_touching<Nodes: IntoIterator<Item = usize>>(
         .collect()
 }
 
-/// Whether each of `node_count` nodes (`dofs_per_node` DOFs each) carries a
-/// support or an applied load: a DOF `held` marks, or a non-zero entry of
-/// `forces`.
-fn nodes_held_or_loaded(
+/// Per node (`dofs_per_node` DOFs, `node_count` nodes): whether an applied
+/// load acts there (a non-zero entry of `forces` on a DOF `held` leaves
+/// free; one on a held DOF goes into the support's reaction), and whether a
+/// support holds a DOF there (one `held` marks).
+fn loaded_and_held(
     node_count: usize,
     dofs_per_node: usize,
     held: impl Fn(usize) -> bool,
     forces: &[f64],
-) -> Vec<bool> {
-    (0..node_count)
+) -> (Vec<bool>, Vec<bool>) {
+    let dofs = |node: usize| dofs_per_node * node..dofs_per_node * (node + 1);
+    let loaded = (0..node_count)
         .map(|node| {
-            (dofs_per_node * node..dofs_per_node * (node + 1))
-                .any(|dof| held(dof) || forces.get(dof).is_some_and(|&force| force != 0.0))
+            dofs(node).any(|dof| !held(dof) && forces.get(dof).is_some_and(|&force| force != 0.0))
         })
-        .collect()
+        .collect();
+    let supported = (0..node_count).map(|node| dofs(node).any(&held)).collect();
+    (loaded, supported)
 }
 
 /// `nodes` as a mask over `node_count` nodes, refusing a node off the mesh.

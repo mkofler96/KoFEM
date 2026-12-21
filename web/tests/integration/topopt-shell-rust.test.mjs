@@ -90,6 +90,7 @@ const PLATE_SETTINGS = {
   maxIterations: 40,
   tolerance: 0.01,
   keepLoadsAndSupportsSolid: false,
+  projection: false,
 };
 
 // The C++ suite's coupled case as solve_coupled arguments: a 40×8×8 block
@@ -215,6 +216,7 @@ const WALL_SETTINGS = {
   maxIterations: 30,
   tolerance: 0.01,
   keepLoadsAndSupportsSolid: false,
+  projection: false,
 };
 
 // Run one engine entry, keeping its log and stream.
@@ -648,4 +650,25 @@ describe("shell and coupled topology optimization report whether they converged"
     expect(rust.converged).toBe(false);
     expect(rust.iterations).toBe(2);
   });
+});
+
+// KOF-249: the shell and coupled paths pass the projection to their runs.
+// A load on every node makes a thinner plate everywhere the true optimum, so
+// the plate is checked for the projection's β, not for a crisp design (the
+// Rust suite checks a point-loaded plate's ribs).
+describe("shell and coupled topology optimization with the Heaviside projection", () => {
+  for (const [domain, args, settings] of [
+    ["shell", () => buildShellEngineInputs(plateModel(8)), PLATE_SETTINGS],
+    ["coupled", wallOnBlock, WALL_SETTINGS],
+  ])
+    test(`a ${domain} run raises β to 32 and logs it`, () => {
+      const rust = inRust(domain, args(), {
+        ...settings,
+        maxIterations: 300,
+        projection: true,
+      });
+      expect(rust.logs[0]).toContain("projection");
+      expect(rust.history[0].beta).toBe(1);
+      expect(rust.history.at(-1).beta).toBe(32);
+    });
 });

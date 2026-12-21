@@ -364,6 +364,7 @@ describe("hanger hook", () => {
         maxIterations: 10,
         tolerance: 0.01,
         keepLoadsAndSupportsSolid: false,
+        projection: false,
       },
       readout: {
         quantity: "Final compliance",

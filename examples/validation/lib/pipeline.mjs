@@ -1198,6 +1198,7 @@ async function optimizeLikeTheApp(where, payload, optimize) {
     moveLimit: optimize.moveLimit,
     maxIterations: optimize.maxIterations,
     tolerance: optimize.tolerance,
+    projection: optimize.projection,
     keepLoadsAndSupportsSolid: optimize.keepLoadsAndSupportsSolid,
   };
   const topOptPayload = {
@@ -1231,9 +1232,7 @@ async function optimizeLikeTheApp(where, payload, optimize) {
   const history = result.history.map((h) => ({ ...h }));
   const last = history.at(-1);
   if (!last) throw new Error(`${where}: the optimizer returned no iterations`);
-  // The optimizer's own rule for a minimum-compliance run: the largest
-  // density change of the last step is below the tolerance.
-  if (!(last.max_change < optimize.tolerance))
+  if (!result.converged)
     throw new Error(
       `${where}: the optimization did not converge in ${history.length} iterations (largest density change ${last.max_change}, tolerance ${optimize.tolerance})`,
     );

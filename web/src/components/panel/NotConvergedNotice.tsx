@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  loadPathBrokenNotice,
   notConvergedNotice,
   raisedIterationLimit,
   type TopOptConvergence,
 } from "../../lib/topOptConvergence";
 import { useRunGate } from "../../hooks/useRunGate";
 import { useIntlTag, useT } from "../../i18n/useLocale";
-import { formatSignificant } from "../../i18n/numbers";
 import { optimizeMessages } from "../../i18n/messages/optimize";
 import styles from "./Panel.module.css";
 
@@ -17,33 +17,35 @@ import styles from "./Panel.module.css";
 // warning and the way out: run again with a higher limit. A run the user
 // cancelled (KOF-629) gets Run again with the same limit, and the sentence
 // saying where it was cancelled on hover: the user has just cancelled it, and
-// the chart's header says it too. A level set cut between load and supports
-// gets its warning in either case. Renders nothing for a converged run.
+// the chart's header says it too. A design cut between load and supports (a
+// level set, or a crisp SIMP design) gets its warning in either case.
+// Renders nothing for a converged run.
 export function NotConvergedNotice({
   run,
   onRerun,
 }: {
-  run: TopOptConvergence & { loadPathBroken?: boolean; lengthScale?: number };
+  run: TopOptConvergence & {
+    loadPathBroken?: boolean;
+    lengthScale?: number;
+    levelSet?: Float64Array;
+  };
   onRerun: () => void;
 }) {
   const notice = notConvergedNotice(run);
   const gate = useRunGate("optimize");
   const text = useT(optimizeMessages);
   const intl = useIntlTag();
-  const broken = run.loadPathBroken === true;
-  if (broken && run.lengthScale === undefined)
-    throw new Error(
-      "NotConvergedNotice: a design with a broken load path must carry its length scale",
-    );
-  // More iterations do not join a broken load path again, a smaller length
-  // scale does (KOF-629).
-  const brokenBanner = broken && run.lengthScale !== undefined && (
+  // More iterations do not join a broken load path again; the notice says
+  // what does: a smaller length scale for a level set (KOF-629), a filter
+  // that spans more of the mesh for a crisp SIMP design (KOF-249).
+  const broken = loadPathBrokenNotice(run, intl);
+  const brokenBanner = broken !== null && (
     <div
       className={styles.errorBanner}
       role="alert"
       data-testid="topopt-load-path-broken"
     >
-      {text.loadPathBroken(`${formatSignificant(run.lengthScale, 3, intl)} mm`)}
+      {broken}
     </div>
   );
   if (run.outcome === "cancelled")
@@ -61,7 +63,7 @@ export function NotConvergedNotice({
         {brokenBanner}
       </>
     );
-  if (broken) return brokenBanner;
+  if (broken !== null) return brokenBanner;
   if (notice === null) return null;
   return (
     <div

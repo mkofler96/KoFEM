@@ -1046,12 +1046,14 @@
         and the optimum is pushed towards 0 or 1. The problem is to minimise
         the compliance, the work done by the load, at a fixed volume:</p>
         <math display="block"><msub><mi mathvariant="normal">min</mi><mrow><mi>ρ</mi></mrow></msub><mspace width="0.28em"/><mi>c</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>ρ</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>=</mo><msup><mi>F</mi><mrow><mi mathvariant="normal">T</mi></mrow></msup><mi>u</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>ρ</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mspace width="1em"/><mtext>subject to</mtext><mspace width="1em"/><mfrac><mrow><mi>V</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>ρ</mi><mo stretchy="false" lspace="0" rspace="0">)</mo></mrow><mrow><msub><mi>V</mi><mrow><mn>0</mn></mrow></msub></mrow></mfrac><mo>=</mo><mn>0.5</mn><mo lspace="0" rspace="0">.</mo></math>
-        <p>Lower compliance means a stiffer structure. The sensitivities are
-        filtered over a radius <math><msub><mi>r</mi><mrow><mi mathvariant="normal">min</mi></mrow></msub><mo>=</mo><mn>10</mn><mtext> mm</mtext></math>,
+        <p>Lower compliance means a stiffer structure. The densities are
+        averaged over a radius <math><msub><mi>r</mi><mrow><mi mathvariant="normal">min</mi></mrow></msub><mo>=</mo><mn>10</mn><mtext> mm</mtext></math>,
         which prevents checkerboard patterns and makes the layout independent
-        of the mesh. The densities are updated by MMA, the method of moving
-        asymptotes, with a move limit of 0.2 per
-        iteration.</p>
+        of the mesh. With Crisp design on, the averaged densities are then
+        pushed towards 0 or 1 by a smoothed step that sharpens during the run,
+        so the design ends nearly black and white. The design is updated by
+        MMA, the method of moving asymptotes, with a move limit of
+        0.2 per iteration.</p>
         <p>There is no closed-form answer to compare with. The check is that
         the run converges and that the layout matches the published one.</p>
 
@@ -1062,23 +1064,24 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 2.5 mm maximum element size: 71,204 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>15,522 nodes, 46,566 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's topology optimizer (SIMP with MMA) in <span class="build-name" title="Build fem-8d7159093fbe">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's topology optimizer (SIMP with MMA) in <span class="build-name" title="Build fem-eb217843fdbf">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The block is a STEP file, cut with the app's split tool so that
         the two supports and the load each sit on their own CAD face. Netgen
         meshes it at 2.5&nbsp;mm. The whole beam is
-        modelled rather than the symmetric half. The optimizer stops when no
-        density changes by more than 0.01 between
-        iterations, or after 200. The run takes about 143&nbsp;s in the browser.</p>
+        modelled rather than the symmetric half. The optimizer stops
+        when, at the sharpest step, no density changes by more than
+        0.01 between iterations, or after
+        300. The run takes about 342&nbsp;s in the browser.</p>
 
       <h2 id="results">Results</h2>
       <div class="table-wrap">
         <table class="spec">
-          <tr><th scope="row">Iterations</th><td>93, converged (largest density change 9.9425&thinsp;×&thinsp;10<sup>−3</sup>)</td></tr>
-          <tr><th scope="row">Compliance</th><td>199.50&nbsp;N·mm at the start, <strong>51.662&nbsp;N·mm</strong> at the end</td></tr>
+          <tr><th scope="row">Iterations</th><td>138, converged (largest density change 9.5182&thinsp;×&thinsp;10<sup>−3</sup>)</td></tr>
+          <tr><th scope="row">Compliance</th><td>173.00&nbsp;N·mm at the start, <strong>37.383&nbsp;N·mm</strong> at the end</td></tr>
           <tr><th scope="row">Volume</th><td>0.500 of the block (target 0.5)</td></tr>
-          <tr><th scope="row">Elements</th><td>16,636 solid (ρ &gt; 0.9), 15,452 void (ρ &lt; 0.1)</td></tr>
+          <tr><th scope="row">Elements</th><td>32,242 solid (ρ &gt; 0.9), 34,696 void (ρ &lt; 0.1)</td></tr>
         </table>
       </div>
       <figure class="chart">
@@ -1087,7 +1090,7 @@
       </figure>
 
       <h2 id="discussion">Discussion</h2>
-        <p>The compliance falls by 74&nbsp;% from the
+        <p>The compliance falls by 78&nbsp;% from the
         uniform start, most of it in the first iterations, while the volume
         stays at the target. The layout is the one in the literature: a
         chord along the top, a tie along the bottom and diagonals between
@@ -1115,7 +1118,7 @@
         <li>Support “Pin”: Ux, Uy, Uz = 0 on the face through (2.5, 0, 5).</li>
         <li>Support “Roller”: Uy = 0 on the face through (297.5, 0, 5).</li>
         <li>Load “Central load”: force (0, −1000, 0) N on the face through (150, 50, 5).</li>
-        <li>Add an optimization study and run it: minimum compliance, volume fraction 0.5, penalty p = 3, filter r<sub>min</sub> = 10 mm, Keep loads and supports solid unchecked; under Advanced, move limit 0.2, at most 200 iterations, tolerance 0.01. The Results panel's run summary shows the final compliance.</li>
+        <li>Add an optimization study and run it: minimum compliance, volume fraction 0.5, penalty p = 3, filter r<sub>min</sub> = 10 mm, Crisp design checked, Keep loads and supports solid checked; under Advanced, move limit 0.2, at most 300 iterations, tolerance 0.01. The Results panel's run summary shows the final compliance.</li>
       </ol>
 
       <h2 id="references">References</h2>

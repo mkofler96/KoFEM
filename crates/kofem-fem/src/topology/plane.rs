@@ -264,8 +264,16 @@ impl DesignModel for PlaneSimpModel {
             .map(|&node| node as usize)
     }
 
-    fn nodes_at_loads_and_supports(&self) -> Vec<bool> {
-        super::nodes_held_or_loaded(
+    /// A quadratic triangle lists its 3 corners first.
+    fn element_corners(&self, triangle: usize) -> Vec<usize> {
+        self.mesh.element_nodes(triangle)[..3]
+            .iter()
+            .map(|&node| node as usize)
+            .collect()
+    }
+
+    fn loaded_and_held_nodes(&self) -> (Vec<bool>, Vec<bool>) {
+        super::loaded_and_held(
             self.mesh.node_count(),
             PLANE_NODE_DOFS,
             |dof| self.constraints.value(dof).is_some(),

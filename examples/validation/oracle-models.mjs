@@ -28,8 +28,9 @@ export const oracleModels = {
       moveLimit: 0.2,
       maxIterations: 200,
       tolerance: 0.01,
-      // The stored C++ runs kept nothing solid at the loads and supports
-      // (KOF-644).
+      // The stored C++ runs had no projection (KOF-249) and kept nothing
+      // solid at the loads and supports (KOF-644).
+      projection: false,
       keepLoadsAndSupportsSolid: false,
     },
   },

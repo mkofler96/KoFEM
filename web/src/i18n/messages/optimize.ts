@@ -164,6 +164,22 @@ export const optimizeMessages = defineMessages({
     es: "Mantiene como material los elementos donde actúan las cargas y los apoyos, para que el diseño siga unido a ellos.",
     pt: "Mantém como material os elementos onde atuam as cargas e os apoios, para que o projeto continue ligado a eles.",
   },
+  projection: {
+    en: "Crisp design",
+    de: "Scharfes Design",
+    fr: "Conception nette",
+    it: "Progetto netto",
+    es: "Diseño nítido",
+    pt: "Projeto nítido",
+  },
+  projectionHint: {
+    en: "Pushes every element to solid or void, so the design has no gray elements. Takes more iterations.",
+    de: "Drängt jedes Element zu Material oder Leerraum, sodass das Design keine grauen Elemente hat. Braucht mehr Iterationen.",
+    fr: "Pousse chaque élément vers le plein ou le vide, pour que la conception n'ait pas d'éléments gris. Demande plus d'itérations.",
+    it: "Spinge ogni elemento verso il pieno o il vuoto, così il progetto non ha elementi grigi. Richiede più iterazioni.",
+    es: "Lleva cada elemento a lleno o vacío, para que el diseño no tenga elementos grises. Requiere más iteraciones.",
+    pt: "Leva cada elemento a cheio ou vazio, para que o projeto não tenha elementos cinzentos. Requer mais iterações.",
+  },
   levelSetParameters: {
     en: "Level-set parameters",
     de: "Level-Set-Parameter",
@@ -382,6 +398,20 @@ export const optimizeMessages = defineMessages({
       `El diseño se rompe: con ℓ = ${length} la carga ya no está unida a los apoyos. Usa un ℓ menor o déjalo vacío.`,
     pt: (length: string) =>
       `O projeto parte-se: com ℓ = ${length} a carga deixa de estar ligada aos apoios. Use um ℓ menor, ou deixe-o vazio.`,
+  },
+  loadPathBrokenFilter: {
+    en: (radius: string) =>
+      `The design falls apart: at r_min = ${radius} the load is no longer joined to the supports through whole elements. Use a larger r_min or a finer mesh.`,
+    de: (radius: string) =>
+      `Das Design zerfällt: Bei r_min = ${radius} ist die Last nicht mehr über ganze Elemente mit den Lagern verbunden. Wählen Sie ein größeres r_min oder ein feineres Netz.`,
+    fr: (radius: string) =>
+      `La forme se rompt : avec r_min = ${radius}, la charge n'est plus reliée aux appuis par des éléments entiers. Prenez un r_min plus grand ou un maillage plus fin.`,
+    it: (radius: string) =>
+      `Il progetto si spezza: con r_min = ${radius} il carico non è più collegato ai vincoli da elementi interi. Usa un r_min più grande o una mesh più fine.`,
+    es: (radius: string) =>
+      `El diseño se rompe: con r_min = ${radius} la carga ya no está unida a los apoyos por elementos enteros. Usa un r_min mayor o una malla más fina.`,
+    pt: (radius: string) =>
+      `O projeto parte-se: com r_min = ${radius} a carga deixa de estar ligada aos apoios por elementos inteiros. Use um r_min maior ou uma malha mais fina.`,
   },
   stressAboveLimit: {
     en: (peak: string, limit: string) =>

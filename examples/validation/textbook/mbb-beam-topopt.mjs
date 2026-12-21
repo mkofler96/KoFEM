@@ -51,9 +51,9 @@ const last = (row) => row.history[row.history.length - 1];
 // headless Chromium on a 4-core machine. A regenerated record with another
 // mesh or iteration count fails the page until it is measured again.
 const BROWSER_RUN = {
-  seconds: 142.7,
+  seconds: 342.4,
   maxElementSize: 2.5,
-  iterations: 93,
+  iterations: 138,
 };
 
 function browserRun(row) {
@@ -92,21 +92,28 @@ export default {
         and the optimum is pushed towards 0 or 1. The problem is to minimise
         the compliance, the work done by the load, at a fixed volume:</p>
         ${texBlock(`\\mathrm{min}_{ρ} \\; c(ρ) = F^{\\mathrm{T}} u(ρ) \\quad \\text{subject to} \\quad \\frac{V(ρ)}{V_{0}} = ${row.settings.volumeFraction}.`)}
-        <p>Lower compliance means a stiffer structure. The sensitivities are
-        filtered over a radius ${tex(`r_{\\mathrm{min}} = ${row.settings.filterRadius}\\text{ mm}`)},
+        <p>Lower compliance means a stiffer structure. The densities are
+        averaged over a radius ${tex(`r_{\\mathrm{min}} = ${row.settings.filterRadius}\\text{ mm}`)},
         which prevents checkerboard patterns and makes the layout independent
-        of the mesh. The densities are updated by MMA, the method of moving
-        asymptotes, with a move limit of ${row.settings.moveLimit} per
-        iteration.</p>
+        of the mesh.${
+          row.settings.projection
+            ? ` With Crisp design on, the averaged densities are then
+        pushed towards 0 or 1 by a smoothed step that sharpens during the run,
+        so the design ends nearly black and white.`
+            : ""
+        } The design is updated by
+        MMA, the method of moving asymptotes, with a move limit of
+        ${row.settings.moveLimit} per iteration.</p>
         <p>There is no closed-form answer to compare with. The check is that
         the run converges and that the layout matches the published one.</p>`,
   model: ({ row }) => `
         <p>The block is a STEP file, cut with the app's split tool so that
         the two supports and the load each sit on their own CAD face. Netgen
         meshes it at ${row.mesh.maxElementSize}&nbsp;mm. The whole beam is
-        modelled rather than the symmetric half. The optimizer stops when no
-        density changes by more than ${row.settings.tolerance} between
-        iterations, or after ${row.settings.maxIterations}. ${browserRun(row)}</p>`,
+        modelled rather than the symmetric half. The optimizer stops
+        when${row.settings.projection ? ", at the sharpest step," : ""} no density changes by more than
+        ${row.settings.tolerance} between iterations, or after
+        ${row.settings.maxIterations}. ${browserRun(row)}</p>`,
   results: ({ row, num }) => {
     const first = row.history[0];
     const end = last(row);

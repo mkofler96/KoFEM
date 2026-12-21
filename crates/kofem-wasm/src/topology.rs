@@ -8,8 +8,8 @@
 
 use kofem_fem::topology::{
     Aggregation, KeepSolid, LevelSetOptimizer, LevelSetSettings, MixedSimpModel, MixedSolver,
-    Objective, PlaneSimpModel, SimpModel, SimpOptimizer, SimpSettings, SimpSolver, StepReport,
-    StressConstraint,
+    Objective, PlaneSimpModel, ProjectionSettings, SimpModel, SimpOptimizer, SimpSettings,
+    SimpSolver, StepReport, StressConstraint,
 };
 use kofem_fem::{AmgSettings, MixedPreconditioner, PreconditionerChoice};
 use wasm_bindgen::prelude::*;
@@ -26,7 +26,8 @@ pub struct TopologySettings {
 impl TopologySettings {
     /// `objective`: `"min_compliance"` (needs `volumeFraction`) or
     /// `"min_volume"` (needs `complianceLimit`, a stress limit, or both).
-    /// `filterRadius`: > 0, or undefined for 1.5 mean element sizes. `rhoMin`
+    /// `filterRadius`: > 0, or undefined for the default (1.5 mean element
+    /// sizes, 2 with the projection). `rhoMin`
     /// is the design lower bound (> 0 with a stress limit). The run checks the
     /// remaining settings when it starts.
     ///
@@ -143,6 +144,34 @@ impl TopologySettings {
         self.settings.keep_solid = Some(KeepSolid::AtNodes(
             nodes.iter().map(|&node| node as usize).collect(),
         ));
+    }
+
+    /// Project the density-filtered design toward void and solid, with η =
+    /// 0.5 and β doubling from 1 to 32 ([`ProjectionSettings::default`]).
+    #[wasm_bindgen(js_name = setHeavisideProjection)]
+    pub fn set_heaviside_projection(&mut self) {
+        self.settings.projection = Some(ProjectionSettings::default());
+    }
+
+    /// β of the first iteration; undefined without the projection.
+    #[wasm_bindgen(getter, js_name = projectionBetaStart)]
+    #[must_use]
+    pub fn projection_beta_start(&self) -> Option<f64> {
+        self.settings
+            .projection
+            .as_ref()
+            .map(|projection| projection.beta_start)
+    }
+
+    /// β at which a projected run may converge; undefined without the
+    /// projection.
+    #[wasm_bindgen(getter, js_name = projectionBetaMax)]
+    #[must_use]
+    pub fn projection_beta_max(&self) -> Option<f64> {
+        self.settings
+            .projection
+            .as_ref()
+            .map(|projection| projection.beta_max)
     }
 }
 
@@ -447,15 +476,20 @@ impl TopologyRun {
         .map_err(|error| to_js(&error))
     }
 
-    /// Whether the analysed design leaves its load to the void's ersatz
-    /// stiffness: cut between the load and the supports (level-set runs
-    /// only, KOF-629; undefined for SIMP).
+    /// Whether the design does not carry its load to the supports: on a
+    /// level-set run, the void's ersatz stiffness carries it (KOF-629); on a
+    /// converged projected SIMP run, a load lacks material joined to a support
+    /// through shared faces (KOF-249). Undefined on a SIMP run without
+    /// projection, on one that did not converge, and before a SIMP run
+    /// ends.
     #[wasm_bindgen(getter, js_name = loadPathBroken)]
     #[must_use]
     pub fn load_path_broken(&self) -> Option<bool> {
         match &self.optimizer {
             Optimizer::LevelSet(optimizer) => Some(optimizer.load_path_broken()),
-            Optimizer::Solid(_) | Optimizer::Mixed(_) | Optimizer::Plane(_) => None,
+            Optimizer::Solid(optimizer) => optimizer.load_path_broken(),
+            Optimizer::Mixed(optimizer) => optimizer.load_path_broken(),
+            Optimizer::Plane(optimizer) => optimizer.load_path_broken(),
         }
     }
 
@@ -574,6 +608,14 @@ impl TopologyStep {
     #[must_use]
     pub fn max_stress(&self) -> Option<f64> {
         self.report.entry.max_stress
+    }
+
+    /// The projection sharpness β the design was analysed at; undefined
+    /// without a projection.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn beta(&self) -> Option<f64> {
+        self.report.entry.beta
     }
 
     #[wasm_bindgen(getter)]

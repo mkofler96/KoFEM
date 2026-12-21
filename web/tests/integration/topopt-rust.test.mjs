@@ -116,6 +116,7 @@ const MBB_SETTINGS = {
   maxIterations: 80,
   tolerance: 0.01,
   keepLoadsAndSupportsSolid: false,
+  projection: false,
 };
 
 // A 4×1×1 tetrahedral cantilever (Kuhn-split cubes, 16×4×4), clamped at
@@ -386,6 +387,9 @@ describe("solid topology optimization: Rust against the C++ engine", () => {
     expect(run(withoutKeep)).toThrow(
       "keepLoadsAndSupportsSolid must be true or false",
     );
+    // KOF-249: likewise for the projection.
+    const { projection: _projection, ...withoutProjection } = MBB_SETTINGS;
+    expect(run(withoutProjection)).toThrow("projection must be true or false");
     // A radius from the mesh is asked for as "auto", never as 0 (KOF-415).
     for (const filterRadius of [0, -0.3])
       expect(run({ ...MBB_SETTINGS, filterRadius })).toThrow(
@@ -433,6 +437,7 @@ const LEVEL_SET_SETTINGS = {
   maxIterations: 60,
   tolerance: 0.01,
   keepLoadsAndSupportsSolid: false,
+  projection: false,
 };
 
 // KOF-644: a solid run that keeps the elements at its loads and supports
@@ -680,6 +685,10 @@ describe("level-set topology optimization: Rust against the C++ engine", () => {
     expect(
       run({ ...LEVEL_SET_SETTINGS, constraints: { volumeFraction: 1.5 } }),
     ).toThrow("the volume fraction must be in (0, 1]");
+    // KOF-249: the density projection is SIMP's.
+    expect(run({ ...LEVEL_SET_SETTINGS, projection: true })).toThrow(
+      "the level-set method has no density projection",
+    );
     expect(run({ ...LEVEL_SET_SETTINGS, tolerance: 0 })).toThrow(
       "the tolerance must be finite and positive",
     );
@@ -695,5 +704,72 @@ describe("level-set topology optimization: Rust against the C++ engine", () => {
       expect(() =>
         optimizeInRust(model, { ...LEVEL_SET_SETTINGS, filterRadius }),
       ).toThrow("the regularization length must be finite and positive");
+  });
+});
+
+// Mean of 4ρ(1 − ρ): 0 for a black-and-white design, 1 for one all at ρ = 0.5.
+const grayness = (density) =>
+  Array.from(density).reduce((sum, rho) => sum + 4 * rho * (1 - rho), 0) /
+  density.length;
+
+// KOF-249: a Heaviside-projected run raises β from 1 to 32 and returns a
+// black-and-white design where the plain run leaves gray elements.
+describe("solid topology optimization with the Heaviside projection", () => {
+  const settings = { ...MBB_SETTINGS, filterRadius: 0.25, maxIterations: 400 };
+
+  test("the MBB half-beam turns black and white at its volume", () => {
+    const plain = optimizeInRust(mbb(), settings);
+    const projected = optimizeInRust(mbb(), { ...settings, projection: true });
+    expect(grayness(plain.density)).toBeGreaterThan(0.1);
+    expect(grayness(projected.density)).toBeLessThan(0.05);
+    expect(projected.converged).toBe(true);
+    expect(projected.history.at(-1).volume).toBeLessThanOrEqual(0.505);
+    expect(projected.logs[0]).toContain("projection");
+  });
+
+  test("its log header states the β range the Rust settings hold", () => {
+    const rust = new fem.TopologySettings(
+      "min_compliance",
+      0.5,
+      undefined,
+      3,
+      undefined,
+      0.2,
+      10,
+      0.01,
+      1e-3,
+      1,
+    );
+    rust.setHeavisideProjection();
+    const range = [rust.projectionBetaStart, rust.projectionBetaMax];
+    rust.free();
+    expect(range).toEqual([1, 32]);
+    const projected = optimizeInRust(mbb(), {
+      ...settings,
+      projection: true,
+      maxIterations: 2,
+    });
+    expect(projected.logs[0]).toContain(
+      `projection beta ${range[0]} to ${range[1]}`,
+    );
+  });
+
+  test("its history and log lines carry β, which only rises to 32", () => {
+    const projected = optimizeInRust(mbb(), { ...settings, projection: true });
+    const betas = projected.history.map((entry) => entry.beta);
+    expect(betas[0]).toBe(1);
+    expect(betas.at(-1)).toBe(32);
+    for (let index = 1; index < betas.length; index++)
+      expect(betas[index]).toBeGreaterThanOrEqual(betas[index - 1]);
+    expect(projected.logs.some((line) => line.endsWith(" beta=32"))).toBe(true);
+    expect(loggedIterations(projected.logs).length).toBe(
+      projected.history.length,
+    );
+  });
+
+  test("a plain run has no β", () => {
+    const plain = optimizeInRust(mbb(), { ...settings, maxIterations: 3 });
+    for (const entry of plain.history) expect("beta" in entry).toBe(false);
+    expect(plain.logs.some((line) => line.includes("beta="))).toBe(false);
   });
 });

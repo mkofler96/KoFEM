@@ -62,12 +62,11 @@ describe("the MBB beam example", () => {
   });
 
   test("meets its tolerance with room to spare under the iteration cap", () => {
-    // The design does not come to rest: it meets the tolerance in the quiet
-    // stretch of a cycle about 20 iterations long, and which cycle's stretch
-    // is the first one deep enough changes with round-off and the mesh. A run
-    // that stops close to the cap converged only because that stretch
-    // happened to come in time; this one must leave a third of its cap,
-    // several cycles, unused.
+    // The run ends once the design settles at the sharpest projection, and
+    // how long each stage of the projection takes changes with round-off and
+    // the mesh. A run that stops close to the cap converged only because it
+    // happened to settle in time; this one must leave a third of its cap
+    // unused.
     const { settings, history } = build.optimization;
     expect(history.at(-1).max_change).toBeLessThan(settings.tolerance);
     expect(history.length).toBeLessThanOrEqual(
@@ -99,9 +98,10 @@ describe("the MBB beam example's design", () => {
       penalty: 3,
       filterRadius: 10,
       moveLimit: 0.2,
-      maxIterations: 200,
+      maxIterations: 300,
       tolerance: 0.01,
-      keepLoadsAndSupportsSolid: false,
+      projection: true,
+      keepLoadsAndSupportsSolid: true,
     });
     expect(showcaseRecord(ID).mesh.maxElementSize).toBe(2.5);
   });

@@ -283,6 +283,7 @@ function optimizeSetup(settings) {
       moveLimit: String(settings.moveLimit),
       maxIterations: String(settings.maxIterations),
       tolerance: String(settings.tolerance),
+      projection: settings.projection,
       keepLoadsAndSupportsSolid: settings.keepLoadsAndSupportsSolid,
     },
   };

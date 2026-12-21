@@ -707,7 +707,7 @@ function planeStep(d, point) {
 
 /** A recipe's optimization study, as the Optimize panel asks for it. */
 function optimizeStep(o) {
-  return `Add an optimization study and run it: minimum compliance, volume fraction ${trim(o.volumeFraction)}, penalty p = ${trim(o.penalty)}, filter r<sub>min</sub> = ${trim(o.filterRadius)} mm, Keep loads and supports solid ${o.keepLoadsAndSupportsSolid ? "checked" : "unchecked"}; under Advanced, move limit ${trim(o.moveLimit)}, at most ${trim(o.maxIterations)} iterations, tolerance ${trim(o.tolerance)}.`;
+  return `Add an optimization study and run it: minimum compliance, volume fraction ${trim(o.volumeFraction)}, penalty p = ${trim(o.penalty)}, filter r<sub>min</sub> = ${trim(o.filterRadius)} mm, Crisp design ${o.projection ? "checked" : "unchecked"}, Keep loads and supports solid ${o.keepLoadsAndSupportsSolid ? "checked" : "unchecked"}; under Advanced, move limit ${trim(o.moveLimit)}, at most ${trim(o.maxIterations)} iterations, tolerance ${trim(o.tolerance)}.`;
 }
 
 /** The GUI steps that rebuild a recipe example from its STEP file (lib/recipe.mjs). */

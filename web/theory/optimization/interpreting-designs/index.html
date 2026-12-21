@@ -850,7 +850,12 @@
     <p>A density between 0 and 1 is a numerical intermediate, not a
       manufacturable porous material. Penalization and filtering push most
       elements towards 0 or 1, but gray elements remain along member
-      boundaries, in a band whose width is set mainly by the filter radius.</p>
+      boundaries, in a band whose width is set mainly by the filter radius.
+      A SIMP run with <strong>Crisp design</strong> (the default) projects
+      the densities to nearly 0 or 1, so that band shrinks to about one
+      element and the threshold changes the shape little; see
+      <a href="/theory/optimization/constraints-and-convergence/#projection">the
+      Heaviside projection</a>.</p>
     <p>The Results view hides elements below a <strong>threshold</strong>
       (default <math><mi>ρ</mi><mo>≥</mo></math>​<span class="math-nowrap"><math><mn>0.5</mn></math>).</span> The element view draws the boundary of the
       kept elements, which shows exactly what was analysed but makes curved

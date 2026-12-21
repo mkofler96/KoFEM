@@ -215,6 +215,7 @@ describe("hex/tet interface through the app's topology optimization", () => {
             maxIterations: 3,
             tolerance: 0.01,
             keepLoadsAndSupportsSolid: false,
+            projection: false,
           },
         },
         (line) => logs.push(line),
