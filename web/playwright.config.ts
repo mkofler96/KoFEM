@@ -4,6 +4,7 @@
 import { chromium, defineConfig } from "@playwright/test";
 import fs from "fs";
 import { resolveChromiumExecutable } from "./playwright-browser";
+import { termsAcceptedState } from "./tests/support/termsAccepted";
 
 // The browser suite: `just test-e2e`. What needs no browser is a bun test
 // (tests/unit, tests/integration; `just test-web`), not a spec here.
@@ -24,6 +25,7 @@ import { resolveChromiumExecutable } from "./playwright-browser";
 // project wants a per-test number (the lint rule kofem/no-test-timeouts).
 
 const CI = Boolean(process.env.CI);
+const BASE_URL = "http://localhost:4173";
 
 // The pinned headless shell where installed (CI), else the pre-installed
 // Chromium of a cloud session; see playwright-browser.ts.
@@ -57,7 +59,8 @@ export default defineConfig({
     ? [["github"], ["list"], ["html", { open: "never" }]]
     : [["list"], ["html", { open: "never" }]],
   use: {
-    baseURL: "http://localhost:4173",
+    baseURL: BASE_URL,
+    storageState: termsAcceptedState(BASE_URL),
     headless: true,
     // The app opens in the browser's language (KOF-468); the suite reads its
     // English text whatever the machine's language.
@@ -92,7 +95,7 @@ export default defineConfig({
   ],
   webServer: {
     command: "bun run build:dev && bun run preview",
-    url: "http://localhost:4173",
+    url: BASE_URL,
     reuseExistingServer: !CI,
     timeout: 300_000,
   },

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fills the operator's part of /impressum/ and /privacy/ from KOFEM_LEGAL (see
+# Fills the operator's part of /impressum/, /privacy/ and /terms/ from KOFEM_LEGAL (see
 # README.md). Every file is checked before any page is written: a lost mount
 # must not publish a placeholder, and Docker turns a bind mount whose source is
 # missing into an empty directory.
@@ -7,7 +7,7 @@ set -eu
 
 ROOT="${1:-/usr/share/nginx/html}"
 LEGAL="${KOFEM_LEGAL:-}"
-PAGES="impressum privacy"
+PAGES="impressum privacy terms"
 BEGIN='<!-- kofem-legal -->'
 END='<!-- /kofem-legal -->'
 
@@ -17,7 +17,7 @@ fail() {
 }
 
 if [ -z "$LEGAL" ]; then
-  echo "[kofem] KOFEM_LEGAL not set — the Impressum and privacy pages say no operator notice is published."
+  echo "[kofem] KOFEM_LEGAL not set — the Impressum, privacy and terms pages say no operator notice is published."
   exit 0
 fi
 
@@ -50,4 +50,4 @@ for name in $PAGES; do
   mv "$page.tmp" "$page"
 done
 
-echo "[kofem] Impressum and privacy notice filled from $LEGAL."
+echo "[kofem] Impressum, privacy notice and terms filled from $LEGAL."

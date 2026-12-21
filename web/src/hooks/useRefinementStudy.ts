@@ -12,6 +12,7 @@
 
 import type { ElementStress } from "../lib/stressFields";
 import { useMemo } from "react";
+import { requireTerms } from "../store/termsGate";
 import { useModelStore, type ModelState } from "../store/modelStore";
 import type { MeshSizes } from "../store/geometrySlice";
 import type {
@@ -311,7 +312,11 @@ export function useRefinementStudy() {
     return plannedMaxSizes(sizes, settings);
   }, [refusal, settings, source, nodes.length]);
 
-  async function start(): Promise<void> {
+  function start(): void {
+    requireTerms(() => void startNow());
+  }
+
+  async function startNow(): Promise<void> {
     const get = useModelStore.getState;
     const s0 = get();
     const refused = refinementRefusal(s0);

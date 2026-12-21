@@ -1639,6 +1639,38 @@
     "es": "1a498a6b7479",
     "pt": "e9f3b0ad1f87"
   },
+  "dialogs.ts:dialogMessages.termsAgree": {
+    "en": "bd07fbfb2abb",
+    "de": "641c61244a1b",
+    "fr": "a81867253cc2",
+    "it": "15836cb9ee26",
+    "es": "42ecaf62e542",
+    "pt": "c2124831be3e"
+  },
+  "dialogs.ts:dialogMessages.termsBody": {
+    "en": "4626c7159588",
+    "de": "3b72361f5a12",
+    "fr": "89b595b22e1b",
+    "it": "1da3337cfa6e",
+    "es": "a1dfb292b9d2",
+    "pt": "cd4103aeb2bc"
+  },
+  "dialogs.ts:dialogMessages.termsLink": {
+    "en": "e6946fde4dec",
+    "de": "47d26e99eea0",
+    "fr": "598e7f3a34a4",
+    "it": "fc3939196b4b",
+    "es": "62be962b0221",
+    "pt": "279f4ce83a16"
+  },
+  "dialogs.ts:dialogMessages.termsTitle": {
+    "en": "76bdf9eaeb77",
+    "de": "157ec6cdfe4d",
+    "fr": "08045b3eff0d",
+    "it": "2ea401b5ea95",
+    "es": "dbcf4b6fbef0",
+    "pt": "45e7c10278f9"
+  },
   "examples.ts:exampleNameMessages.angle-bracket": {
     "en": "30a6d461ff28",
     "de": "73eb33c1c3cb",

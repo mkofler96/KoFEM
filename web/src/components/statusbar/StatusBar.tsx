@@ -396,7 +396,7 @@ export function StatusBar() {
         </span>
         <a
           className={styles.discLink}
-          href="https://github.com/mkofler96/KoFEM/blob/main/DISCLAIMER.md"
+          href="/terms/"
           target="_blank"
           rel="noopener"
           title={text.noWarrantyTip}

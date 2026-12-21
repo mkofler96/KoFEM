@@ -12,6 +12,7 @@ import { Viewport } from "./components/viewport/Viewport";
 import { StatusBar } from "./components/statusbar/StatusBar";
 import { CgContinuationDialog } from "./components/CgContinuationDialog";
 import { ConfirmDeleteDialog } from "./components/ConfirmDeleteDialog";
+import { TermsDialog } from "./components/TermsDialog";
 import { LoadFailedDialog } from "./components/LoadFailedDialog";
 import { UpdatePrompt } from "./components/update/UpdatePrompt";
 import { useModelStore } from "./store/modelStore";
@@ -104,6 +105,7 @@ function Workspace() {
       <StatusBar />
       <CgContinuationDialog />
       <ConfirmDeleteDialog />
+      <TermsDialog />
       <LoadFailedDialog />
       <UpdatePrompt />
     </div>

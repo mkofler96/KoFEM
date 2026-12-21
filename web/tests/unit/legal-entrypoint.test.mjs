@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Runs docker-entrypoint.d/35-kofem-legal.sh (KOF-659) on scratch copies of the pages.
+// Runs docker-entrypoint.d/35-kofem-legal.sh (KOF-659, KOF-661) on scratch
+// copies of the pages.
 
 import { spawnSync } from "bun";
 import { afterEach, beforeEach, expect, test } from "bun:test";
@@ -25,14 +26,17 @@ const PAGES = {
     new URL("../../impressum/index.html", import.meta.url),
   ),
   privacy: fileURLToPath(new URL("../../privacy/index.html", import.meta.url)),
+  terms: fileURLToPath(new URL("../../terms/index.html", import.meta.url)),
 };
 const PLACEHOLDER = {
   impressum: "has not published a legal notice",
   privacy: "has not published a privacy notice",
+  terms: "has not published terms of its own",
 };
 const NOTICE = {
   impressum: `<p>Medieninhaber: Jane Operator</p>\n<p>Example Street 1, 1010 Vienna</p>`,
   privacy: `<h2>Contact</h2>\n<p>Jane Operator, privacy@example.org</p>`,
+  terms: `<h2>Haftung</h2>\n<p>Jane Operator haftet nach österreichischem Recht.</p>`,
 };
 
 let scratch = "";
@@ -81,7 +85,7 @@ test("without KOFEM_LEGAL the placeholders stay", () => {
   expect(Object.keys(PAGES).map(served)).toEqual(before);
 });
 
-test("KOFEM_LEGAL fills in the operator's part of both pages", () => {
+test("KOFEM_LEGAL fills in the operator's part of every legal page", () => {
   writeNotices();
   expect(run({ KOFEM_LEGAL: legal }).exitCode).toBe(0);
   for (const name of Object.keys(PAGES)) {
@@ -95,6 +99,10 @@ test("KOFEM_LEGAL fills in the operator's part of both pages", () => {
   );
   expect(served("privacy")).toContain("<h1>Privacy &amp; Cookies</h1>");
   expect(served("privacy")).toContain('<a class="back" href="/">');
+  // KOF-661: the general terms around the operator's part stay.
+  expect(served("terms")).toContain("<h1>Nutzungsbedingungen</h1>");
+  expect(served("terms")).toContain("nicht zertifiziert");
+  expect(served("terms")).toContain("not certified");
 });
 
 // A restarted container (restart: always, a crash) runs the entrypoint again

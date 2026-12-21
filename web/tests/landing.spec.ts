@@ -28,11 +28,16 @@ test("landing page renders and links to the solver app", async ({ page }) => {
     page.getByRole("link", { name: "Impressum", exact: true }),
   ).toHaveAttribute("href", "/impressum/");
   await expect(
+    page.getByRole("link", { name: "Terms", exact: true }),
+  ).toHaveAttribute("href", "/terms/");
+  await expect(
     page.getByRole("link", { name: "Cookie settings", exact: true }),
   ).toBeVisible();
 });
 
-test("every site page's footer links to the Impressum", async ({ page }) => {
+test("every site page's footer links to the Impressum and the Terms", async ({
+  page,
+}) => {
   for (const path of ["/examples/", "/theory/", "/notes/", "/privacy/"]) {
     await page.goto(path);
     const footer = page.getByRole("contentinfo");
@@ -40,7 +45,30 @@ test("every site page's footer links to the Impressum", async ({ page }) => {
       footer.getByRole("link", { name: "Impressum", exact: true }),
       path,
     ).toHaveAttribute("href", "/impressum/");
+    await expect(
+      footer.getByRole("link", { name: "Terms", exact: true }),
+      path,
+    ).toHaveAttribute("href", "/terms/");
   }
+});
+
+// KOF-661: the general terms are the same for every copy; the operator's
+// part (liability, law and courts) comes from the deployment.
+test("the Terms of Use show in German and English, without an operator part on a self-hosted copy", async ({
+  page,
+}) => {
+  await page.goto("/terms/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nutzungsbedingungen" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Terms of Use (English translation)" }),
+  ).toBeVisible();
+  await expect(page.getByText("nicht zertifiziert").first()).toBeVisible();
+  await expect(page.getByText("not certified").first()).toBeVisible();
+  await expect(
+    page.getByText("has not published terms of its own"),
+  ).toBeVisible();
 });
 
 test("a copy without an operator notice says so on the legal pages", async ({
@@ -75,6 +103,21 @@ test("the Impressum is kept out of search results", async ({
   expect(robots).not.toContain("/impressum");
   const sitemap = await (await request.get("/sitemap.xml")).text();
   expect(sitemap).not.toContain("/impressum/");
+});
+
+test("the Terms of Use are kept out of search results", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/terms/");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    "noindex",
+  );
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).not.toContain("/terms");
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).not.toContain("/terms/");
 });
 
 test("bracket turns 90 degrees during transfer and a full turn during optimization", async ({

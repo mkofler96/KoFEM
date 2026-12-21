@@ -79,6 +79,7 @@ test("unknown addresses return 404 with the Page not found page", async ({
     "/theory/",
     "/privacy/",
     "/impressum/",
+    "/terms/",
     "/app/",
   ]) {
     expect((await request.get(path)).status(), path).toBe(200);

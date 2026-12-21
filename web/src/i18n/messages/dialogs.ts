@@ -4,7 +4,7 @@
 import { defineMessages } from "../messages";
 
 // The modal questions: deleting a boundary object, continuing a solve past
-// its iteration limit, and loading an example.
+// its iteration limit, loading an example, and accepting the Terms of Use.
 export const dialogMessages = defineMessages({
   alsoDeletes: {
     en: (names: string) => `This also deletes ${names}.`,
@@ -37,6 +37,38 @@ export const dialogMessages = defineMessages({
     it: "Non chiedere più in questa sessione",
     es: "No volver a preguntar en esta sesión",
     pt: "Não perguntar novamente nesta sessão",
+  },
+  termsTitle: {
+    en: "Terms of Use",
+    de: "Nutzungsbedingungen",
+    fr: "Conditions d'utilisation",
+    it: "Condizioni d'uso",
+    es: "Condiciones de uso",
+    pt: "Termos de uso",
+  },
+  termsBody: {
+    en: "Results are approximations and are not certified. Check every result independently before you rely on it.",
+    de: "Ergebnisse sind Näherungen und nicht zertifiziert. Prüfen Sie jedes Ergebnis unabhängig, bevor Sie sich darauf verlassen.",
+    fr: "Les résultats sont des approximations et ne sont pas certifiés. Vérifiez chaque résultat de manière indépendante avant de vous y fier.",
+    it: "I risultati sono approssimazioni e non sono certificati. Verifica ogni risultato in modo indipendente prima di farvi affidamento.",
+    es: "Los resultados son aproximaciones y no están certificados. Comprueba cada resultado de forma independiente antes de confiar en él.",
+    pt: "Os resultados são aproximações e não são certificados. Verifique cada resultado de forma independente antes de confiar nele.",
+  },
+  termsLink: {
+    en: "Read the Terms of Use",
+    de: "Nutzungsbedingungen lesen",
+    fr: "Lire les conditions d'utilisation",
+    it: "Leggi le condizioni d'uso",
+    es: "Leer las condiciones de uso",
+    pt: "Ler os termos de uso",
+  },
+  termsAgree: {
+    en: "I agree",
+    de: "Ich stimme zu",
+    fr: "J'accepte",
+    it: "Accetto",
+    es: "Acepto",
+    pt: "Concordo",
   },
   cancel: {
     en: "Cancel",
