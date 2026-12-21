@@ -32,9 +32,10 @@ test("landing page renders and links to the solver app", async ({ page }) => {
   ).toBeVisible();
 });
 
-// KOF-659: the legal notice is one click from every site page.
+// KOF-659: the legal notice is one click from every site page with a footer;
+// the homepage has none and links it from the More menu.
 test("every site page's footer links to the Impressum", async ({ page }) => {
-  for (const path of ["/", "/examples/", "/theory/", "/notes/", "/privacy/"]) {
+  for (const path of ["/examples/", "/theory/", "/notes/", "/privacy/"]) {
     await page.goto(path);
     const footer = page.getByRole("contentinfo");
     await expect(
@@ -45,9 +46,9 @@ test("every site page's footer links to the Impressum", async ({ page }) => {
 });
 
 // KOF-659: the operator's notice is filled in at container start
-// (docker-entrypoint.d/35-kofem-impressum.sh); a copy run without one, as
-// this build is, says so.
-test("the Impressum of a copy without a legal notice says so", async ({
+// (docker-entrypoint.d/35-kofem-legal.sh); a copy run without one, as this
+// build is, says so on the Impressum and in the privacy contact.
+test("a copy without an operator notice says so on the legal pages", async ({
   page,
 }) => {
   await page.goto("/impressum/");
@@ -56,6 +57,10 @@ test("the Impressum of a copy without a legal notice says so", async ({
   ).toBeVisible();
   await expect(
     page.getByText("has not published a legal notice"),
+  ).toBeVisible();
+  await page.goto("/privacy/");
+  await expect(
+    page.getByText("its operator has not published contact details"),
   ).toBeVisible();
 });
 

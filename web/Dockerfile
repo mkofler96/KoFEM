@@ -109,19 +109,19 @@ COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 # engines.
 ENV KOFEM_CHANNEL=""
 
-# The operator's legal notice for /impressum/, an HTML fragment mounted into the
-# container, applied at container start (see
-# docker-entrypoint.d/35-kofem-impressum.sh). Empty: the page says this copy's
-# operator has published none. Set but not a non-empty file: the container
-# stops.
-ENV KOFEM_IMPRESSUM=""
+# The operator's part of the legal pages: a folder mounted into the container
+# with impressum.html and privacy.html, HTML fragments applied at container
+# start (see docker-entrypoint.d/35-kofem-legal.sh). Empty: both pages say this
+# copy's operator has published none. Set but either file missing or empty:
+# the container stops.
+ENV KOFEM_LEGAL=""
 
 # Run before nginx starts (the base image executes /docker-entrypoint.d/*.sh in
 # name order).
 COPY docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/30-kofem-channel.sh
-COPY docker-entrypoint.d/35-kofem-impressum.sh /docker-entrypoint.d/35-kofem-impressum.sh
+COPY docker-entrypoint.d/35-kofem-legal.sh /docker-entrypoint.d/35-kofem-legal.sh
 COPY docker-entrypoint.d/40-kofem-ga-config.sh /docker-entrypoint.d/40-kofem-ga-config.sh
-RUN chmod +x /docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/35-kofem-impressum.sh /docker-entrypoint.d/40-kofem-ga-config.sh
+RUN chmod +x /docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/35-kofem-legal.sh /docker-entrypoint.d/40-kofem-ga-config.sh
 
 EXPOSE 10000
 
