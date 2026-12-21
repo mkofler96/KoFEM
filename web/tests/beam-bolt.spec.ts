@@ -18,8 +18,10 @@ import {
 import { APP_STEEL } from "../../examples/validation/lib/recipe.mjs";
 import {
   buildByHand,
+  fillCoupling,
   snapshot,
   type BuildSteps,
+  type CouplingStep,
   type FaceRef,
 } from "./fixtures/recipe";
 import { openBody } from "./fixtures/tree";
@@ -64,6 +66,13 @@ function pinInSlot(): string {
 
 const pinEnd = (z: number): FaceRef => ({ at: [AXIS[0], AXIS[1], z] });
 
+// An RBE3 from the slot's bottom to the pin's axis point over it.
+const SLOT_COUPLING: CouplingStep = {
+  faces: [{ at: [12, SLOT_BOTTOM, 4] }],
+  kind: "distributing",
+  placeAt: "Beam axis (body 2)",
+};
+
 const recipe: BuildSteps = {
   step: pinInSlot,
   splits: [],
@@ -85,14 +94,18 @@ const recipe: BuildSteps = {
     faces: [pinEnd(z)],
     components: [0, -END_FORCE, 0],
   })),
-  couplings: [
-    {
-      faces: [{ at: [12, SLOT_BOTTOM, 4] }],
-      kind: "distributing",
-      placeAt: "Beam axis (body 2)",
-    },
-  ],
+  couplings: [SLOT_COUPLING],
 };
+
+const couplingCount = (page: Page): Promise<number> =>
+  page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __kofemStore: { getState(): { couplingGroups: unknown[] } };
+        }
+      ).__kofemStore.getState().couplingGroups.length,
+  );
 
 // Σ of the support reactions as Results → Reactions lists them.
 async function shownReactionSum(page: Page): Promise<number[]> {
@@ -121,7 +134,11 @@ test("a beam bolt through an open slot carries its end loads into the slot's bot
       window as unknown as {
         __kofemStore: {
           getState(): {
-            couplingGroups: { refNodeId: number; point: number[] }[];
+            couplingGroups: {
+              refNodeId: number;
+              name: string;
+              point: number[];
+            }[];
             elements: { type: string; nodeIds: number[] }[];
           };
         };
@@ -129,6 +146,7 @@ test("a beam bolt through an open slot carries its end loads into the slot's bot
     ).__kofemStore.getState();
     const [coupling] = st.couplingGroups;
     return {
+      name: coupling.name,
       point: coupling.point,
       beamElements: st.elements.filter(
         (e) => e.type === "CBEAM" && e.nodeIds.includes(coupling.refNodeId),
@@ -152,5 +170,14 @@ test("a beam bolt through an open slot carries its end loads into the slot's bot
   // The pin is held by the coupling: the Body panel does not call it unbonded.
   await openBody(page, 2);
   await expect(page.getByTestId("body-unbonded-note")).toHaveCount(0);
+
+  // A second coupling at the same point of the pin is refused before the
+  // model changes: two couplings cannot share one beam node.
+  await fillCoupling(page, { ...SLOT_COUPLING, kind: "kinematic" });
+  await page.getByTestId("apply-coupling").click();
+  await expect(page.getByTestId("constraints-error")).toContainText(
+    `Coupling "${ref.name}" already sits at this point of the beam.`,
+  );
+  expect(await couplingCount(page)).toBe(1);
   await expect(page.getByText("unbonded", { exact: true })).toHaveCount(0);
 });

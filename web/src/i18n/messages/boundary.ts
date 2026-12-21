@@ -1141,6 +1141,20 @@ export const boundaryMessages = defineMessages({
     es: "Un acoplamiento necesita al menos una cara seleccionada",
     pt: "Um acoplamento precisa de pelo menos uma face selecionada",
   },
+  beamPointShared: {
+    en: (other: string) =>
+      `Coupling "${other}" already sits at this point of the beam. Move the reference point along the beam.`,
+    de: (other: string) =>
+      `Die Kopplung "${other}" sitzt bereits an diesem Punkt des Balkens. Verschieben Sie den Referenzpunkt entlang des Balkens.`,
+    fr: (other: string) =>
+      `Le couplage "${other}" se trouve déjà à ce point de la poutre. Déplacez le point de référence le long de la poutre.`,
+    it: (other: string) =>
+      `L'accoppiamento "${other}" si trova già in questo punto della trave. Sposta il punto di riferimento lungo la trave.`,
+    es: (other: string) =>
+      `El acoplamiento "${other}" ya está en este punto de la viga. Mueve el punto de referencia a lo largo de la viga.`,
+    pt: (other: string) =>
+      `O acoplamento "${other}" já está neste ponto da viga. Mova o ponto de referência ao longo da viga.`,
+  },
   kinematicNeedsDof: {
     en: "A kinematic coupling must tie at least one DOF",
     de: "Eine kinematische Kopplung muss mindestens einen Freiheitsgrad koppeln",

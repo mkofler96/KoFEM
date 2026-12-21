@@ -123,15 +123,14 @@ test("deleting it leaves the beam whole and takes only its own node", () => {
   expect(nodes.every((node) => used.has(node.id))).toBe(true);
 });
 
+// The panel checks this first (sharedBeamPoint); the store still refuses it.
 test("a second coupling at the same beam point is refused and changes nothing", () => {
   const store = useModelStore.getState();
   store.createCouplingGroup([face], [15, 5, 5], "distributing", [0, 1, 2]);
   const before = useModelStore.getState();
-  const first = before.couplingGroups[0].name;
-  const second = `Coupling ${before.nextCouplingGroupId}`;
   expect(() =>
     store.createCouplingGroup([face], [15, 5, 5], "kinematic", [0, 1, 2]),
-  ).toThrow(`"${first}" and "${second}"`);
+  ).toThrow(/stays where it is/);
   const after = useModelStore.getState();
   expect(after.couplingGroups).toEqual(before.couplingGroups);
   expect(after.nodes).toEqual(before.nodes);

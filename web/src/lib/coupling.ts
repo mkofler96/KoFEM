@@ -106,7 +106,7 @@ export interface ReferencePointOption {
   // to (roundedPoint).
   size: number;
   // The beam body whose axis the point lies on: the point is that beam's node
-  // (lib/beamReference), so it is applied exactly, not as shown.
+  // (lib/beamReference), so it is applied exactly (appliedReferencePoint).
   beam?: number;
 }
 
@@ -211,6 +211,15 @@ function smallestEigenvector(matrix: number[][]): Vec3 {
   let best = 0;
   for (let i = 1; i < 3; i++) if (work[i][i] < work[best][best]) best = i;
   return [vectors[0][best], vectors[1][best], vectors[2][best]];
+}
+
+// Where a picked option places the coupling. A point on a beam's axis is that
+// beam's own node, so it is applied exactly; any other is applied as the
+// coordinate boxes show it (roundedPoint), the same as if it were typed.
+export function appliedReferencePoint(option: ReferencePointOption): Vec3 {
+  return option.beam === undefined
+    ? roundedPoint(option.point, option.size)
+    : option.point;
 }
 
 // A derived reference point as the coordinate boxes show it (KOF-627): each

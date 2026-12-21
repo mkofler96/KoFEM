@@ -15,6 +15,7 @@ import type {
   LoadKind,
   NamedBcGroup,
   NamedLoadGroup,
+  ReferencePointOption,
   TieExtent,
   TieGroup,
   TieMethod,
@@ -27,15 +28,16 @@ import {
   parseLoadVector,
   parseTieDistance,
 } from "./bcFormUtils";
+import { sharedBeamPoint } from "../../lib/beamReference";
 import {
   CouplingKindSelect,
   DofCheckboxes,
-  referencePointOf,
   LoadKindSelect,
   LoadVectorInputs,
   PressureInput,
   ReferencePointInputs,
   referencePointCoords,
+  referencePointToApply,
   SupportDirections,
   TieExtentInputs,
 } from "./BcLoadFormControls";
@@ -288,6 +290,10 @@ export function CouplingValueForm({
     formatExact(group.point[1], intlTag()),
     formatExact(group.point[2], intlTag()),
   ]);
+  // The option the boxes were last filled from, applied as it is; null while
+  // they hold the coupling's own point or numbers the user typed.
+  const [picked, setPicked] = useState<ReferencePointOption | null>(null);
+  const couplingGroups = useModelStore((s) => s.couplingGroups);
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
 
@@ -323,7 +329,7 @@ export function CouplingValueForm({
   useEffect(() => () => setCouplingDraft(null), [setCouplingDraft]);
 
   function handleSave() {
-    const point = referencePointOf(coords, options, intlTag());
+    const point = referencePointToApply(coords, picked, intlTag());
     if (point === null) {
       setError(text.refPointInvalid);
       return;
@@ -333,6 +339,16 @@ export function CouplingValueForm({
       .filter((i) => i >= 0);
     if (kind === "kinematic" && dofs.length === 0) {
       setError(text.kinematicNeedsDof);
+      return;
+    }
+    const shared = sharedBeamPoint(
+      point,
+      group.refNodeId,
+      couplingGroups,
+      properties,
+    );
+    if (shared !== null) {
+      setError(text.beamPointShared(shared));
       return;
     }
     onSave(kind, dofs, point);
@@ -361,16 +377,18 @@ export function CouplingValueForm({
       <ReferencePointInputs
         options={options}
         coords={coords}
-        onCoordChange={(index, value) =>
+        onCoordChange={(index, value) => {
+          setPicked(null);
           setCoords((prev) => {
             const next = [...prev] as [string, string, string];
             next[index] = value;
             return next;
-          })
-        }
-        onPickOption={(option) =>
-          setCoords(referencePointCoords(option, intlTag()))
-        }
+          });
+        }}
+        onPickOption={(option) => {
+          setPicked(option);
+          setCoords(referencePointCoords(option, intlTag()));
+        }}
       />
       <div className={styles.formBtns}>
         <button className={styles.cancelBtn} onClick={onCancel}>

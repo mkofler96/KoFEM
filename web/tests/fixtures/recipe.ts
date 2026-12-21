@@ -1318,15 +1318,23 @@ async function addTie(page: Page, tie: Tie): Promise<void> {
   await expect(page.getByTestId("panel-title")).toHaveText(/^Tie \d+$/);
 }
 
-// Each face is clicked with the other bodies hidden, as for a tie: a bore's
-// or slot's face lies behind the bolt through it.
-async function addCoupling(page: Page, coupling: CouplingStep): Promise<void> {
+// Fill in a new coupling up to Apply. Each face is clicked with the other
+// bodies hidden, as for a tie: a bore's or slot's face lies behind the bolt
+// through it.
+export async function fillCoupling(
+  page: Page,
+  coupling: CouplingStep,
+): Promise<void> {
   await addBoundary(page, "coupling");
   await pickTieFaces(page, coupling.faces);
   await page.getByTestId("coupling-kind").selectOption(coupling.kind);
   await page
     .getByTestId("coupling-place-at")
     .selectOption({ label: coupling.placeAt });
+}
+
+async function addCoupling(page: Page, coupling: CouplingStep): Promise<void> {
+  await fillCoupling(page, coupling);
   await page.getByTestId("apply-coupling").click();
   await expect(page.getByTestId("panel-title")).toHaveText(/^Coupling \d+$/);
 }

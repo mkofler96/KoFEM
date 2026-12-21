@@ -19,7 +19,7 @@ import {
 import { useModelStore } from "../../store/modelStore";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { formatExact, parseDecimal } from "../../i18n/numbers";
-import { roundedPoint } from "../../lib/coupling";
+import { appliedReferencePoint, roundedPoint } from "../../lib/coupling";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
@@ -460,23 +460,15 @@ export function ReferencePointInputs({
   );
 }
 
-// The reference point the coordinate boxes stand for: a point on a beam's
-// axis exactly as derived, since rounding for display would move it off the
-// axis and off the beam; any other point as typed. Null for coordinates that
-// are not numbers.
-export function referencePointOf(
+// The point a coupling form applies: the picked option's (appliedReferencePoint)
+// while the boxes still hold it, the typed coordinates once the user edits
+// them, or null when they are not all numbers.
+export function referencePointToApply(
   coords: [string, string, string],
-  options: ReferencePointOption[],
+  picked: ReferencePointOption | null,
   intl: string,
 ): [number, number, number] | null {
-  const onBeam = options.find(
-    (option) =>
-      option.beam !== undefined &&
-      referencePointCoords(option, intl).every(
-        (coord, axis) => coord === coords[axis],
-      ),
-  );
-  if (onBeam) return onBeam.point;
+  if (picked !== null) return appliedReferencePoint(picked);
   const parsed = coords.map((coord) => parseDecimal(coord, intl));
   if (parsed.some((coord) => !isFinite(coord))) return null;
   return [parsed[0], parsed[1], parsed[2]];

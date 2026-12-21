@@ -18,7 +18,6 @@ import type {
 } from "../workers/solverTypes.js";
 import { beamAxisPoints, beamFaceSection } from "../wasm/fem/kofem_wasm.js";
 import { meshPlaneBasis } from "./planeBasis.js";
-import type { AxisPoints } from "./beamReference.js";
 import { NETGEN_OPTIONS } from "./engineOptions.js";
 import { tr } from "../i18n/useLocale.js";
 import { beamMessages } from "../i18n/messages/beams.js";
@@ -155,20 +154,6 @@ export function checkBeamEnds(beams: ReadonlyMap<number, BeamBody>): void {
     }
 }
 
-// The beam mesher's nodes on an axis (kofem_fem::beam::beam_axis_points), as
-// lib/beamReference takes them.
-export const beamAxisNodes: AxisPoints = (start, end, maxSize) => {
-  const flat = beamAxisPoints(
-    Float64Array.from(start),
-    Float64Array.from(end),
-    maxSize,
-  );
-  const points: Vec3[] = [];
-  for (let k = 0; k < flat.length; k += 3)
-    points.push([flat[k], flat[k + 1], flat[k + 2]]);
-  return points;
-};
-
 export function beamNodesAndElements(
   beams: ReadonlyMap<number, BeamBody>,
   sizeOf: (body: number) => number,
@@ -209,6 +194,11 @@ type Mesh = {
   elements: readonly Pick<Element, "type" | "nodeIds" | "propertyId">[];
 };
 
+// How near a point must lie to a beam's axis or node, as a fraction of the
+// beam's length: for its end nodes here, and for a coupling's reference point
+// on the axis (lib/beamReference).
+export const BEAM_AXIS_TOLERANCE = 1e-6;
+
 export function beamEndNodes(
   mesh: Mesh,
   properties: readonly Pick<Property, "id" | "beamBody">[],
@@ -224,7 +214,7 @@ export function beamEndNodes(
         .flatMap((e) => e.nodeIds),
     );
     if (ids.size === 0) continue;
-    const tolerance = 1e-6 * beam.length;
+    const tolerance = BEAM_AXIS_TOLERANCE * beam.length;
     const at = (point: Vec3, face: number) => {
       for (const id of ids) {
         const node = position.get(id) as Node;

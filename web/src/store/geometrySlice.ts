@@ -25,11 +25,7 @@ import {
 } from "../lib/planeModel";
 import type { PlaneBasis, PlaneBasisMesh, PlaneFrame } from "../lib/planeBasis";
 import type { PlaneEdge } from "../lib/planeLoads";
-import {
-  beamAxisNodes,
-  freeBeamEndFaceNodes,
-  type BeamBody,
-} from "../lib/beamBodies";
+import { freeBeamEndFaceNodes, type BeamBody } from "../lib/beamBodies";
 import { placeReferenceOnBeam } from "../lib/beamReference";
 import {
   faceSizesMatch,
@@ -1328,7 +1324,6 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
         coupling,
         carried.couplingGroups,
         s.properties,
-        beamAxisNodes,
         nextReferenceNodeId(
           model.nodes.map((node) => node.id),
           carried.waiting.couplings.map((w) => w.group),

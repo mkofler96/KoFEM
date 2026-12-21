@@ -13,7 +13,6 @@ import { namesMessages } from "../i18n/messages/names";
 import type { Element, Node } from "./geometrySlice";
 import type { CouplingDefinition, CouplingKind } from "../lib/coupling";
 import { ALL_DOFS } from "../lib/coupling";
-import { beamAxisNodes } from "../lib/beamBodies";
 import { placeReferenceOnBeam, releaseBeamNode } from "../lib/beamReference";
 import type { Property } from "../workers/solverTypes";
 import type { WaitingGroups } from "../lib/waitingGroups";
@@ -267,7 +266,6 @@ function placeOnBeam(s: BeamState, group: CouplingGroup): void {
     group,
     s.couplingGroups,
     s.properties,
-    beamAxisNodes,
     firstFreeNodeId(s),
   );
   s.nodes = placed.nodes;
