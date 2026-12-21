@@ -32,8 +32,6 @@ test("landing page renders and links to the solver app", async ({ page }) => {
   ).toBeVisible();
 });
 
-// KOF-659: the legal notice is one click from every site page with a footer;
-// the homepage has none and links it from the More menu.
 test("every site page's footer links to the Impressum", async ({ page }) => {
   for (const path of ["/examples/", "/theory/", "/notes/", "/privacy/"]) {
     await page.goto(path);
@@ -45,9 +43,6 @@ test("every site page's footer links to the Impressum", async ({ page }) => {
   }
 });
 
-// KOF-659: the operator's notice is filled in at container start
-// (docker-entrypoint.d/35-kofem-legal.sh); a copy run without one, as this
-// build is, says so on the Impressum and in the privacy contact.
 test("a copy without an operator notice says so on the legal pages", async ({
   page,
 }) => {
@@ -64,9 +59,8 @@ test("a copy without an operator notice says so on the legal pages", async ({
   ).toBeVisible();
 });
 
-// KOF-659: the legal notice stays out of search results. robots.txt does not
-// block it: a crawler kept off the page never reads the noindex and can still
-// list the bare address.
+// KOF-659: robots.txt must not block the page: a crawler kept off it never
+// reads the noindex and can still list the bare address.
 test("the Impressum is kept out of search results", async ({
   page,
   request,
