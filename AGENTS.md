@@ -94,7 +94,7 @@ them; whatever follows a recipe name goes to its runner
 | -------------------- | ------------------------------------------------------ | ---------------------------------------- |
 | `just check`         | `cargo fmt`, `clippy`, `tsc`, `eslint`, `prettier`     | anything                                 |
 | `just check-cpp`     | `clang-tidy` (`docker-clang-tidy.sh` without an emsdk) | `engine/cpp`                             |
-| `just check-secrets` | `gitleaks` over the whole history                      | anything (CI runs it on every PR)        |
+| `just check-secrets` | `gitleaks` over the whole history                      | anything                                 |
 | `just test-rust`     | `cargo test --workspace`                               | `crates/`                                |
 | `just test-web`      | `bun test`: `web/tests/unit`, `web/tests/integration`  | `web/src`, `engine/cpp`, any solver path |
 | `just test-e2e`      | Playwright: `web/tests/*.spec.ts`                      | anything a user sees                     |
