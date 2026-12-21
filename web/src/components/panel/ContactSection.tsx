@@ -14,6 +14,7 @@ import { BoundarySymbolIcon } from "./BoundarySymbolIcon";
 import { FiniteSlidingRow } from "./FiniteSlidingRow";
 import { connectionFaceName } from "../../lib/regions";
 import { GroupNameField, removeFaceAsking } from "./GroupCard";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 import {
   showsItem,
@@ -143,6 +144,13 @@ export function ContactSection({
               {targetGroup
                 ? text.addFaceTo(targetGroup.name)
                 : text.newContactForm}
+              {!targetGroup && (
+                <HintIcon
+                  symbol="ⓘ"
+                  hint={`${text.noteContact} ${text.noteContactScope}`}
+                  tone="hint"
+                />
+              )}
             </span>
             <button
               className={styles.iconBtn}
@@ -182,13 +190,6 @@ export function ContactSection({
             onRemove={removePickedFace}
             geometry="face"
           />
-
-          {!targetGroup && (
-            <>
-              <div className={styles.pickNote}>{text.noteContact}</div>
-              <div className={styles.pickNote}>{text.noteContactScope}</div>
-            </>
-          )}
 
           <button
             className={styles.primaryBtn}

@@ -87,7 +87,6 @@ test("a 2D plate optimizes in its plane, one density per triangle @pipeline", as
 
   const { triangles } = await densityState(page);
   expect(triangles).toBeGreaterThan(0);
-  await expect(page.getByText(`${triangles} 2D triangles`)).toBeVisible();
 
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("15");

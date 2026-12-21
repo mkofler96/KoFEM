@@ -1345,9 +1345,9 @@ async function optimize(page: Page, step: OptimizeStep): Promise<void> {
   const stress = page.getByTestId("topopt-stress-constraint");
   if (await stress.isChecked()) await stress.click();
   const fields: [string, number][] = [
-    ["Volume frac.", step.volumeFraction],
+    ["Volume fraction", step.volumeFraction],
     ["Penalty p", step.penalty],
-    ["Filter r_min", step.filterRadius],
+    ["Filter radius", step.filterRadius],
   ];
   for (const [label, value] of fields)
     await page.getByLabel(label, { exact: true }).fill(String(value));

@@ -65,7 +65,7 @@ test("TO results: density field renders, threshold reveals the shape, convergenc
 
   // A filter radius sized to the beam and a small iteration cap keep the run
   // fast and deterministic (mirrors optimize-panel.spec.ts).
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("10");
 
@@ -152,7 +152,7 @@ test("TO live density: the viewport updates per iteration during the run @pipeli
   await goToOptimizePanel(page);
   await setThreshold(page, 0.5);
 
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("15");
   await page.getByLabel("Tolerance").fill("0.0001");

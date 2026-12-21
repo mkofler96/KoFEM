@@ -46,8 +46,8 @@ test("a body switched Solid → Shell → Solid solves as if never switched @pip
   ).toBeVisible();
   await expect(page.getByText("Loads applied · 1 face load")).toBeVisible();
   await page.getByTestId("tree-mesh-1").click();
-  await expect(page.getByTestId("status-bar")).toContainText("CTRIA3");
-  await expect(page.getByTestId("status-bar")).toContainText("CTETRA");
+  await expect(page.getByTestId("status-bar")).toContainText("shell triangles");
+  await expect(page.getByTestId("status-bar")).toContainText("tetrahedra");
 
   await setElementType(page, 2, "solid");
   await mesh(page);

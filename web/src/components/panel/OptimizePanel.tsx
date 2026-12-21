@@ -117,16 +117,15 @@ export function OptimizePanel({
     checks: ownChecks,
     errors,
     logs,
-    designDomain,
   } = useTopOpt();
   // Without a static case there is nothing to optimize for.
   const checks = derivedStudyChecks(
-    [
-      staticCase !== null,
-      staticCase
+    {
+      ok: staticCase !== null,
+      label: staticCase
         ? text.staticCase(studyName(studyText, staticCase))
         : text.noStaticCase,
-    ],
+    },
     caseChecks,
     ownChecks,
   );
@@ -165,11 +164,6 @@ export function OptimizePanel({
         )}
 
         <PreflightChecks checks={checks} />
-
-        <div className={styles.sectionLabel} style={{ marginTop: 16 }}>
-          {text.designDomain}
-        </div>
-        <div className={styles.formNote}>{designDomain}</div>
 
         {(!is2D || levelSet) && (
           <>

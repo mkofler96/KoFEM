@@ -11,7 +11,7 @@ import {
   meshCheckLabel,
 } from "../lib/modelDisplay";
 import { sendToWorker } from "../workers/sharedWorker";
-import type { Check } from "../lib/preflight";
+import type { Check, CheckAction } from "../lib/preflight";
 import { WorkerResetError } from "../lib/workerError";
 import { planeSolveModel, solvePayload } from "../lib/solve/payload";
 import type { SolveModel, SolvePayload } from "../workers/solverTypes";
@@ -102,6 +102,11 @@ export function useSolver() {
   const setResult = useModelStore((s) => s.setResult);
   const setMode = useModelStore((s) => s.setMode);
   const elementOrder = useModelStore((s) => s.elementOrder);
+  const setElementOrder = useModelStore((s) => s.setElementOrder);
+  // A solve or a study runs with the settings it started with.
+  const settingsLocked = useModelStore(
+    (s) => s.activeRun?.kind === "solve" || s.activeRun?.kind === "study",
+  );
   const solverMethod = useModelStore((s) => s.solverMethod);
   const setSolverMethod = useModelStore((s) => s.setSolverMethod);
   const tieGroups = useModelStore((s) => s.tieGroups);
@@ -492,49 +497,57 @@ export function useSolver() {
   );
   const supportsRow: Check =
     constraints.length === 0
-      ? [false, text.noSupport]
+      ? { ok: false, label: text.noSupport }
       : rigidBody.status === "pending"
-        ? [null, supportsApplied]
+        ? { ok: null, label: supportsApplied }
         : rigidBody.status === "failed"
-          ? [false, text.supportsCheckFailed(rigidBody.reason)]
+          ? { ok: false, label: text.supportsCheckFailed(rigidBody.reason) }
           : unheld !== null
-            ? [false, unheld]
-            : [bcOk, supportsApplied];
+            ? { ok: false, label: unheld }
+            : { ok: bcOk, label: supportsApplied };
+  const quadraticAction: CheckAction = {
+    label: text.useQuadratic,
+    run: () => setElementOrder(2),
+    disabled: settingsLocked,
+  };
   const checks: Check[] = [
-    [meshOk, meshCheckLabel(nodes.length, elements.length, meshStale)],
-    [
-      matOk,
-      materials.length === 0
-        ? text.noMaterial
-        : !materialsExist
-          ? text.deletedMaterial
-          : unconfirmedMaterial !== null
-            ? unconfirmedMaterial
-            : materialCheckLabel(materials, properties),
-    ],
+    {
+      ok: meshOk,
+      label: meshCheckLabel(nodes.length, elements.length, meshStale),
+    },
+    {
+      ok: matOk,
+      label:
+        materials.length === 0
+          ? text.noMaterial
+          : !materialsExist
+            ? text.deletedMaterial
+            : unconfirmedMaterial !== null
+              ? unconfirmedMaterial
+              : materialCheckLabel(materials, properties),
+    },
     supportsRow,
-    [
-      drivingOk,
-      loadOk
+    {
+      ok: drivingOk,
+      label: loadOk
         ? loadsSummary(loadCounts(loadGroups, couplingGroups))
         : prescribedOk
           ? text.prescribedDrives
           : temperatureOk
             ? text.temperatureDrives
             : text.nothingDrives,
-    ],
-    ...thinWallNotes.map(({ message, detail }): Check => [
-      false,
-      message,
+    },
+    ...thinWallNotes.map(({ message, detail, quadratic }): Check => ({
+      ok: false,
+      label: message,
       detail,
-    ]),
-    ...incompressible.map((f): [boolean, string] => [
-      false,
-      incompressibleMessage(f),
-    ]),
-    ...(routeRefusal === null
-      ? []
-      : [[false, routeRefusal] satisfies [boolean, string]]),
+      action: quadratic ? quadraticAction : undefined,
+    })),
+    ...incompressible.map((f): Check => ({
+      ok: false,
+      label: incompressibleMessage(f),
+    })),
+    ...(routeRefusal === null ? [] : [{ ok: false, label: routeRefusal }]),
   ];
 
   return {

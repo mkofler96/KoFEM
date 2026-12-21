@@ -70,12 +70,12 @@ export const solveMessages = defineMessages({
     pt: "Solucionador",
   },
   solverHint: {
-    en: "Every solver solves the same equations to the same accuracy. AMG multigrid needs far fewer iterations on large and thin-walled models.",
-    de: "Alle Löser lösen dieselben Gleichungen mit derselben Genauigkeit. AMG-Mehrgitter braucht bei großen und dünnwandigen Modellen weit weniger Iterationen.",
-    fr: "Tous les solveurs résolvent les mêmes équations avec la même précision. Le multigrille AMG demande beaucoup moins d'itérations sur les modèles grands et à parois minces.",
-    it: "Tutti i solutori risolvono le stesse equazioni con la stessa precisione. Il multigrid AMG richiede molte meno iterazioni su modelli grandi e a parete sottile.",
-    es: "Todos los solucionadores resuelven las mismas ecuaciones con la misma precisión. El multimalla AMG necesita muchas menos iteraciones en modelos grandes y de pared delgada.",
-    pt: "Todos os solucionadores resolvem as mesmas equações com a mesma precisão. O multigrid AMG precisa de muito menos iterações em modelos grandes e de parede fina.",
+    en: "Every solver solves the same equations to the same accuracy, by conjugate gradients with a preconditioner: algebraic multigrid (AMG), Gauss–Seidel or incomplete Cholesky. AMG multigrid needs far fewer iterations on large and thin-walled models.",
+    de: "Alle Löser lösen dieselben Gleichungen mit derselben Genauigkeit, mit konjugierten Gradienten und einem Vorkonditionierer: algebraisches Mehrgitter (AMG), Gauß-Seidel oder unvollständiger Cholesky. AMG-Mehrgitter braucht bei großen und dünnwandigen Modellen weit weniger Iterationen.",
+    fr: "Tous les solveurs résolvent les mêmes équations avec la même précision, par gradient conjugué avec un préconditionneur : multigrille algébrique (AMG), Gauss–Seidel ou Cholesky incomplet. Le multigrille AMG demande beaucoup moins d'itérations sur les modèles grands et à parois minces.",
+    it: "Tutti i solutori risolvono le stesse equazioni con la stessa precisione, con il gradiente coniugato e un precondizionatore: multigrid algebrico (AMG), Gauss–Seidel o Cholesky incompleto. Il multigrid AMG richiede molte meno iterazioni su modelli grandi e a parete sottile.",
+    es: "Todos los solucionadores resuelven las mismas ecuaciones con la misma precisión, con gradiente conjugado y un precondicionador: multimalla algebraico (AMG), Gauss–Seidel o Cholesky incompleto. El multimalla AMG necesita muchas menos iteraciones en modelos grandes y de pared delgada.",
+    pt: "Todos os solucionadores resolvem as mesmas equações com a mesma precisão, com gradiente conjugado e um precondicionador: multigrid algébrico (AMG), Gauss–Seidel ou Cholesky incompleto. O multigrid AMG precisa de muito menos iterações em modelos grandes e de parede fina.",
   },
   methodAmg: {
     en: "AMG multigrid",
@@ -264,6 +264,15 @@ export const solveMessages = defineMessages({
     it: "Ordine degli elementi",
     es: "Orden de los elementos",
     pt: "Ordem dos elementos",
+  },
+  // A pre-flight row's action: switch the model to quadratic elements (KOF-633).
+  useQuadratic: {
+    en: "Use quadratic elements",
+    de: "Quadratische Elemente verwenden",
+    fr: "Utiliser des éléments quadratiques",
+    it: "Usa elementi quadratici",
+    es: "Usar elementos cuadráticos",
+    pt: "Usar elementos quadráticos",
   },
   quadratic: {
     en: "Quadratic (2nd order)",

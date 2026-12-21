@@ -21,6 +21,7 @@ import { parseDecimal } from "../../i18n/numbers";
 import { solveMessages } from "../../i18n/messages/solve";
 import { FailureBanner } from "./FailureBanner";
 import { ContactStabilisationRow } from "./ContactStabilisationRow";
+import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
 
 // One static study: the pre-flight check, the solver settings and the run.
@@ -85,17 +86,20 @@ export function SolvePanel({
         </div>
         {solverChoice !== null && (
           <div className={styles.formRow}>
-            <span className={styles.formLabel}>{text.solver}</span>
+            <span className={styles.formLabel}>
+              {text.solver}
+              <HintIcon symbol="ⓘ" hint={text.solverHint} tone="hint" />
+            </span>
             <select
               className={styles.formSelect}
               data-testid="solver-method"
+              aria-label={text.solver}
               value={solverChoice.selected.method}
               disabled={settingsLocked}
               onChange={(e) => {
                 if (isPreconditioner(e.target.value))
                   setSolverMethod(e.target.value);
               }}
-              title={text.solverHint}
             >
               {solverChoice.options.map((option) => (
                 <option key={option.method} value={option.method}>

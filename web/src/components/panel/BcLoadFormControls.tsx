@@ -130,6 +130,7 @@ export function PressureInput({
         className={styles.formInput}
         type="text"
         inputMode="decimal"
+        aria-label={text.pressureMpa}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -160,6 +161,7 @@ export function LoadVectorInputs({
             type="text"
             inputMode="decimal"
             data-testid={`load-component-${i}`}
+            aria-label={`${label} (${unit})`}
             value={vec[i]}
             onChange={(e) => onChange(i, e.target.value)}
           />
@@ -222,7 +224,6 @@ export function TieExtentInputs({
   onDistanceChange(distance: string): void;
 }) {
   const text = useT(boundaryMessages);
-  // What each tie method does to the model, in one line under the select.
   const methodHint: Record<TieMethod, string> = {
     mpc: text.methodMpcHint,
     merge: text.methodMergeHint,
@@ -230,10 +231,14 @@ export function TieExtentInputs({
   return (
     <>
       <div className={styles.formRow}>
-        <span className={styles.formLabel}>{text.method}</span>
+        <span className={styles.formLabel}>
+          {text.method}
+          <HintIcon symbol="ⓘ" hint={methodHint[method]} tone="hint" />
+        </span>
         <select
           className={styles.formSelect}
           data-testid="tie-method"
+          aria-label={text.method}
           value={method}
           onChange={(e) => onMethodChange(e.target.value as TieMethod)}
         >
@@ -241,12 +246,19 @@ export function TieExtentInputs({
           <option value="merge">{text.methodMerge}</option>
         </select>
       </div>
-      <div className={styles.pickNote}>{methodHint[method]}</div>
       <div className={styles.formRow}>
-        <span className={styles.formLabel}>{text.extent}</span>
+        <span className={styles.formLabel}>
+          {text.extent}
+          <HintIcon
+            symbol="ⓘ"
+            hint={extent === "full" ? text.noteTieFull : text.noteTieRegion}
+            tone="hint"
+          />
+        </span>
         <select
           className={styles.formSelect}
           data-testid="tie-extent"
+          aria-label={text.extent}
           value={extent}
           onChange={(e) => onExtentChange(e.target.value as TieExtent)}
         >
@@ -262,6 +274,7 @@ export function TieExtentInputs({
             data-testid="tie-distance"
             type="text"
             inputMode="decimal"
+            aria-label={text.searchDistance}
             value={distance}
             onChange={(e) => onDistanceChange(e.target.value)}
           />

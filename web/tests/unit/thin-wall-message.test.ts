@@ -11,6 +11,7 @@ import {
   thinWallFindings,
   thinWallRemedies,
   thinWallWarnings,
+  type ThinWallCheck,
   type ThinWallRemedies,
 } from "../../src/lib/solve/thinWall";
 import type { VolumeSolveModel } from "../../src/workers/solverTypes";
@@ -35,8 +36,9 @@ describe("the thin-wall warning", () => {
     expect(warn(remedies(true, true))).toEqual([
       {
         message:
-          "Thin wall on body 2: results may be far too stiff. Use quadratic elements (Mesh panel) or set the body to Shell.",
+          "Thin wall on body 2: results may be far too stiff. Use quadratic elements or set the body to Shell.",
         detail: "Body 2: about 2.0 linear elements across 3.0 mm.",
+        quadratic: true,
       },
     ]);
   });
@@ -44,7 +46,7 @@ describe("the thin-wall warning", () => {
   test("where a shell is refused it advises quadratic elements only", () => {
     const [{ message }] = warn(remedies(true, false));
     expect(message).toBe(
-      "Thin wall on body 2: results may be far too stiff. Use quadratic elements (Mesh panel).",
+      "Thin wall on body 2: results may be far too stiff. Use quadratic elements.",
     );
   });
 
@@ -63,6 +65,22 @@ describe("the thin-wall warning", () => {
     expect(message).toContain("refine the mesh across the wall");
   });
 
+  // KOF-633: the row switches to quadratic elements in one click, but only
+  // where the model's routing takes them.
+  test("a warning says whether its row can switch to quadratic elements", () => {
+    const flags = (check: ThinWallCheck, open: ThinWallRemedies) =>
+      thinWallWarnings(check, open).map((warning) => warning.quadratic);
+    const done: ThinWallCheck = { status: "done", findings: [finding] };
+    expect(flags(done, remedies(true, true))).toEqual([true]);
+    expect(flags(done, remedies(true, false))).toEqual([true]);
+    expect(flags(done, remedies(false, true))).toEqual([false]);
+    expect(flags(done, remedies(false, false))).toEqual([false]);
+    expect(flags({ status: "failed" }, remedies(true, false))).toEqual([true]);
+    expect(flags({ status: "failed" }, remedies(false, false))).toEqual([
+      false,
+    ]);
+  });
+
   // KOF-633: one warning for all bodies, not 30–40 words per body; how thin
   // each wall is goes on hover.
   test("thin walls on several bodies are one warning", () => {
@@ -76,9 +94,10 @@ describe("the thin-wall warning", () => {
     ).toEqual([
       {
         message:
-          "Thin walls on bodies 2, 5: results may be far too stiff. Use quadratic elements (Mesh panel) or set the bodies to Shell.",
+          "Thin walls on bodies 2, 5: results may be far too stiff. Use quadratic elements or set the bodies to Shell.",
         detail:
           "Body 2: about 2.0 linear elements across 3.0 mm. Body 5: about 1.0 linear elements across 1.5 mm.",
+        quadratic: true,
       },
     ]);
   });
@@ -94,8 +113,8 @@ describe("the thin-wall warning", () => {
       open,
     );
     expect(warnings.map((w) => w.message)).toEqual([
-      "Thin wall on body 2: results may be far too stiff. Use quadratic elements (Mesh panel).",
-      "Thin wall on body 5: results may be far too stiff. Use quadratic elements (Mesh panel) or set the body to Shell.",
+      "Thin wall on body 2: results may be far too stiff. Use quadratic elements.",
+      "Thin wall on body 5: results may be far too stiff. Use quadratic elements or set the body to Shell.",
     ]);
   });
 });
@@ -187,7 +206,8 @@ describe("the thin-wall check result", () => {
     ).toEqual([
       {
         message:
-          "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. To be safe, use quadratic elements (Mesh panel), and please report this problem.",
+          "Wall thickness could not be checked, so a wall too thin for linear elements would not be flagged. To be safe, use quadratic elements, and please report this problem.",
+        quadratic: true,
       },
     ]);
   });
