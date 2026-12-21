@@ -8,11 +8,14 @@
 //! pin — the crane hook's bolt in its eye (TU Wien FE-Lab 317.051, Aufgabe
 //! 7).
 //!
-//! The pin is a 6 mm round bar, its section given by the closed-form values
-//! of a circle (Roark's Formulas for Stress and Strain, table A.1; the shear
-//! coefficient 6(1 + ν)/(7 + 6ν) of Cowper, "The Shear Coefficient in
-//! Timoshenko's Beam Theory", J. Appl. Mech. 33 (1966) 335–340), so the hand
-//! calculation reads the same numbers the element does.
+//! The pin is a 6 mm round bar. Its section is the one the app gives a beam
+//! (`BeamSection::from_properties`), computed by
+//! `cross_section_properties` on a 128-gon mesh of the disc, the method of
+//! R. van Leeuwen's *sectionproperties* (MIT licence,
+//! <https://sectionproperties.readthedocs.io/en/stable/user_guide/theory.html>).
+//! The hand calculation reads the same area, second moment and shear area
+//! the element does, so it checks the coupling and the element, not the
+//! section.
 
 #![allow(
     clippy::expect_used,
@@ -22,15 +25,15 @@
               and a fixture that fails to build should abort the test"
 )]
 
+mod cross_section_support;
 #[allow(
     dead_code,
     reason = "this suite takes only the Kuhn split from the shared fixtures"
 )]
 mod support;
 
-use std::f64::consts::PI;
-
-use kofem_fem::beam::{assemble_beam_stiffness, BeamMesh, BeamSection, SecondMoments};
+use cross_section_support::annulus;
+use kofem_fem::beam::{assemble_beam_stiffness, BeamMesh, BeamSection, CrossSectionProperties};
 use kofem_fem::{
     assemble_stiffness, mixed_residual, prepare_mixed_static, solve_mixed_static, AmgSettings,
     BeamPart, CgSettings, Coupling, CouplingKind, CsrMatrix, Isotropic, MixedParts,
@@ -77,32 +80,14 @@ fn shear_modulus() -> f64 {
     YOUNG / (2.0 * (1.0 + POISSON))
 }
 
-fn pin_area() -> f64 {
-    PI * PIN_RADIUS.powi(2)
-}
-
-fn pin_second_moment() -> f64 {
-    PI * PIN_RADIUS.powi(4) / 4.0
-}
-
-fn pin_shear_area() -> f64 {
-    6.0 * (1.0 + POISSON) / (7.0 + 6.0 * POISSON) * pin_area()
+/// The pin's section: a 128-gon disc in 16 rings, whose quarter-turn
+/// symmetry makes both bending planes alike.
+fn pin_properties() -> CrossSectionProperties {
+    annulus(0.0, PIN_RADIUS, 16, 128).properties(POISSON)
 }
 
 fn pin_section() -> BeamSection {
-    let second = pin_second_moment();
-    BeamSection::new(
-        0,
-        pin_area(),
-        SecondMoments {
-            iy: second,
-            iz: second,
-            iyz: 0.0,
-        },
-        2.0 * second,
-        Some([pin_shear_area(); 2]),
-    )
-    .expect("valid section")
+    BeamSection::from_properties(0, &pin_properties()).expect("valid section")
 }
 
 /// The plate with its slot, clamped on its bottom face, and the pin through
@@ -411,9 +396,14 @@ fn an_rbe2_at_a_node_inside_a_beam_carries_the_end_loads_into_the_slot() {
 /// at mid-plate passes 2F straight down to the coupling and no moment, and
 /// the line of that force runs through the centroid of the slot's bottom
 /// face. So the RBE3 presses each of the face's n nodes down by 2F/n — a
-/// uniform bearing load — and each half of the pin bends as a Timoshenko
-/// cantilever of length a from that node: its end sinks, relative to the
-/// node's own rigid motion, by F·a³/(3EI) + F·a/(G·Aₛ).
+/// uniform bearing load — and each half of the pin is a Timoshenko
+/// cantilever of length a from that node, its end sinking relative to the
+/// node's own rigid motion by bending plus shear:
+///
+/// * bending: EI·w'' = F·(a − s) along the half, with w(0) = w'(0) = 0,
+///   integrates twice to w(a) = F·a³/(3EI);
+/// * shear: the shear force F is the same all along, so the half shears by
+///   the angle F/(G·Aₛ) and its end sinks by F·a/(G·Aₛ).
 #[test]
 fn a_pin_in_an_open_slot_matches_the_hand_calculation() {
     let model = PinInSlot::new();
@@ -436,6 +426,9 @@ fn a_pin_in_an_open_slot_matches_the_hand_calculation() {
         }
     }
 
+    // A force along −z bends the section about its y axis.
+    let section = pin_properties();
+    let (second, shear) = (section.second_moments.iy, section.shear_areas.along_z);
     let at = DOFS_PER_NODE * model.reference;
     let (moved, turned) = (&dofs[at..at + 3], &dofs[at + 3..at + 6]);
     let reference = model.point(model.reference);
@@ -444,8 +437,8 @@ fn a_pin_in_an_open_slot_matches_the_hand_calculation() {
         let length = arm.abs();
         // u_z of the node's rigid motion at the end: u_z + θ_x·Δy − θ_y·Δx.
         let rigid = moved[2] - turned[1] * arm;
-        let bending = END_FORCE * length.powi(3) / (3.0 * YOUNG * pin_second_moment())
-            + END_FORCE * length / (shear_modulus() * pin_shear_area());
+        let bending = END_FORCE * length.powi(3) / (3.0 * YOUNG * second)
+            + END_FORCE * length / (shear_modulus() * shear);
         let sinks = rigid - dofs[DOFS_PER_NODE * end + 2];
         println!("pin end {end}: sinks {sinks:.6e} mm, hand calculation {bending:.6e} mm");
         assert!(

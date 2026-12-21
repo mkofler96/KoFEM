@@ -765,10 +765,6 @@ fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemE
                 reason,
             })
         };
-        // A node inside a beam is a reference point the model states, not a
-        // beam ending on a face: the RBE3 carries any offset of it from the
-        // coupled nodes' centroid as the moment of that offset, which is the
-        // point of tying a bolt's axis to the bore it bears on.
         let Some(end) = beam.beam_ends().iter().find(|end| end.vertex == node) else {
             continue;
         };

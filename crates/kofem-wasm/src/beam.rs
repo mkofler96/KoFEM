@@ -6,7 +6,9 @@
 use kofem_fem::beam::{
     assemble_beam_stiffness, beam_constraints, BeamMesh, BeamSection, SecondMoments, BEAM_NODE_DOFS,
 };
-use kofem_fem::{narrow_to_translations, prepare_ic_static, CgSettings, StoppingRule};
+use kofem_fem::{
+    index_as_u32, narrow_to_translations, prepare_ic_static, CgSettings, StoppingRule,
+};
 use wasm_bindgen::prelude::*;
 
 use crate::stiffness::Stiffness;
@@ -231,17 +233,13 @@ pub fn beam_face_section(
 /// Malformed points, an axis of no length or a size that is not positive.
 #[wasm_bindgen(js_name = beamAxisPoints)]
 pub fn beam_axis_points(start: &[f64], end: &[f64], max_size: f64) -> Result<Vec<f64>, JsError> {
-    let point = |values: &[f64], name: &str| -> Result<[f64; 3], JsError> {
-        values.try_into().map_err(|_| {
-            JsError::new(&format!(
-                "beamAxisPoints: {name} has {} values, expected x,y,z",
-                values.len()
-            ))
-        })
-    };
-    let points =
-        kofem_fem::beam::beam_axis_points(point(start, "start")?, point(end, "end")?, max_size)
-            .map_err(|error| to_js(&error))?;
+    let name = "beamAxisPoints";
+    let points = kofem_fem::beam::beam_axis_points(
+        xyz(start, name, "start")?,
+        xyz(end, name, "end")?,
+        max_size,
+    )
+    .map_err(|error| to_js(&error))?;
     Ok(points.into_iter().flatten().collect())
 }
 
@@ -322,5 +320,168 @@ pub fn beam_shape(
         stress: shape.points.iter().flat_map(|point| point.stress).collect(),
         positions: shape.positions,
         triangles: shape.triangles,
+    })
+}
+
+/// `values` as one point x,y,z, for the error of `function`'s argument `name`.
+fn xyz(values: &[f64], function: &str, name: &str) -> Result<[f64; 3], JsError> {
+    values.try_into().map_err(|_| {
+        JsError::new(&format!(
+            "{function}: {name} has {} values, expected x,y,z",
+            values.len()
+        ))
+    })
+}
+
+/// Where `point` lies on the axis from `start` to `end` (x,y,z each): its
+/// distance along the axis from `start` in mm, or undefined when it does not
+/// lie on the axis strictly between the ends within `tolerance` of the
+/// axis's length (`kofem_fem::beam::axis_station`).
+///
+/// # Errors
+/// Malformed points or an axis of no length.
+#[wasm_bindgen(js_name = beamAxisStation)]
+pub fn beam_axis_station(
+    start: &[f64],
+    end: &[f64],
+    point: &[f64],
+    tolerance: f64,
+) -> Result<Option<f64>, JsError> {
+    let name = "beamAxisStation";
+    kofem_fem::beam::axis_station(
+        xyz(start, name, "start")?,
+        xyz(end, name, "end")?,
+        xyz(point, name, "point")?,
+        tolerance,
+    )
+    .map_err(|error| to_js(&error))
+}
+
+/// The point of the axis from `start` to `end` nearest `point`, x,y,z, or
+/// undefined when its foot lies outside the ends or farther than `reach` mm
+/// (`kofem_fem::beam::nearest_axis_point`).
+///
+/// # Errors
+/// Malformed points or an axis of no length.
+#[wasm_bindgen(js_name = beamNearestAxisPoint)]
+pub fn beam_nearest_axis_point(
+    start: &[f64],
+    end: &[f64],
+    point: &[f64],
+    reach: f64,
+    tolerance: f64,
+) -> Result<Option<Vec<f64>>, JsError> {
+    let name = "beamNearestAxisPoint";
+    let foot = kofem_fem::beam::nearest_axis_point(
+        xyz(start, name, "start")?,
+        xyz(end, name, "end")?,
+        xyz(point, name, "point")?,
+        reach,
+        tolerance,
+    )
+    .map_err(|error| to_js(&error))?;
+    Ok(foot.map(Vec::from))
+}
+
+/// How a beam changes to pass through a reference point
+/// (`kofem_fem::beam::thread_axis_node`). Nodes are numbered as the call gave
+/// them, then the reference point, then `newNodes` in order.
+#[wasm_bindgen]
+pub struct BeamThread {
+    removed_nodes: Vec<u32>,
+    removed_elements: Vec<u32>,
+    new_nodes: Vec<f64>,
+    new_elements: Vec<u32>,
+}
+
+#[wasm_bindgen]
+impl BeamThread {
+    /// The beam's nodes no element uses any more.
+    #[wasm_bindgen(getter, js_name = removedNodes)]
+    #[must_use]
+    pub fn removed_nodes(&self) -> Vec<u32> {
+        self.removed_nodes.clone()
+    }
+
+    /// The beam's elements replaced, by index.
+    #[wasm_bindgen(getter, js_name = removedElements)]
+    #[must_use]
+    pub fn removed_elements(&self) -> Vec<u32> {
+        self.removed_elements.clone()
+    }
+
+    /// x,y,z per added node, from the beam's start to its end.
+    #[wasm_bindgen(getter, js_name = newNodes)]
+    #[must_use]
+    pub fn new_nodes(&self) -> Vec<f64> {
+        self.new_nodes.clone()
+    }
+
+    /// Two node indices per new element, from the beam's start to its end.
+    #[wasm_bindgen(getter, js_name = newElements)]
+    #[must_use]
+    pub fn new_elements(&self) -> Vec<u32> {
+        self.new_elements.clone()
+    }
+}
+
+/// Split a beam to pass through `point` on its axis: `nodes` x,y,z per node,
+/// `elements` two node indices per element, `pinned` the nodes that stay
+/// besides the beam's ends (`kofem_fem::beam::thread_axis_node`).
+///
+/// # Errors
+/// Malformed arrays, elements that are not one open chain, a point off the
+/// axis between the ends, or a point at a node that stays.
+#[wasm_bindgen(js_name = threadBeamNode)]
+pub fn thread_beam_node(
+    nodes: &[f64],
+    elements: &[u32],
+    point: &[f64],
+    pinned: &[u32],
+    tolerance: f64,
+) -> Result<BeamThread, JsError> {
+    let name = "threadBeamNode";
+    let (positions, rest) = nodes.as_chunks::<3>();
+    if !rest.is_empty() {
+        return Err(JsError::new(&format!(
+            "{name}: nodes has {} values, not x,y,z per node",
+            nodes.len()
+        )));
+    }
+    let (pairs, rest) = elements.as_chunks::<2>();
+    if !rest.is_empty() {
+        return Err(JsError::new(&format!(
+            "{name}: elements has {} values, not two per element",
+            elements.len()
+        )));
+    }
+    let index = |value: &u32| -> Result<usize, JsError> {
+        usize::try_from(*value)
+            .map_err(|_| JsError::new(&format!("{name}: node index {value} does not fit")))
+    };
+    let pairs = pairs
+        .iter()
+        .map(|[from, to]| Ok([index(from)?, index(to)?]))
+        .collect::<Result<Vec<_>, JsError>>()?;
+    let pinned = pinned.iter().map(index).collect::<Result<Vec<_>, _>>()?;
+    let threaded = kofem_fem::beam::thread_axis_node(
+        positions,
+        &pairs,
+        xyz(point, name, "point")?,
+        &pinned,
+        tolerance,
+    )
+    .map_err(|error| to_js(&error))?;
+    let indices = |values: &[usize]| values.iter().copied().map(index_as_u32).collect();
+    Ok(BeamThread {
+        removed_nodes: indices(&threaded.removed_nodes),
+        removed_elements: indices(&threaded.removed_elements),
+        new_nodes: threaded.new_nodes.into_iter().flatten().collect(),
+        new_elements: threaded
+            .new_elements
+            .into_iter()
+            .flatten()
+            .map(index_as_u32)
+            .collect(),
     })
 }
