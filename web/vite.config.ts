@@ -54,6 +54,7 @@ const STATIC_PAGES = [
   "404.html",
   "privacy/index.html",
   "impressum/index.html",
+  "terms/index.html",
   "examples/index.html",
   ...readdirSync(htmlEntry("./examples/"), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())

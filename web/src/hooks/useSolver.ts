@@ -3,6 +3,7 @@
 
 import type { ElementStress } from "../lib/stressFields";
 import { useEffect, useMemo, useState } from "react";
+import { requireTerms } from "../store/termsGate";
 import { useModelStore } from "../store/modelStore";
 import {
   loadCounts,
@@ -359,6 +360,10 @@ export function useSolver() {
         );
 
   function solve() {
+    requireTerms(solveNow);
+  }
+
+  function solveNow() {
     // What the Solve panel shows now goes with the result into the report. A
     // model no route takes is refused by the worker, so it has no run to keep.
     const run: SolveRun | undefined =
