@@ -263,7 +263,12 @@ describe("reference point placement", () => {
       .filter((n) => Math.hypot(n.x, n.y) < 10 + 1e-6)
       .map((n) => n.id),
   };
-  const options = referencePointOptions([boreFace], bore.nodes, bore.elements);
+  const options = referencePointOptions(
+    [boreFace],
+    bore.nodes,
+    bore.elements,
+    [],
+  );
 
   test("a cylindrical bore offers the centre plus both axis ends", () => {
     expect(
@@ -300,6 +305,7 @@ describe("reference point placement", () => {
       [endFace],
       beam.nodes,
       beam.elements,
+      [],
     );
     expect(
       flatOptions,

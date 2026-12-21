@@ -637,6 +637,13 @@ pub fn solve_mixed_static(
 /// area; no node may belong to a beam and a shell facet both. A support or
 /// load on a beam's free end acts on its end node.
 ///
+/// A coupling may also have a node inside a beam as its reference node, the
+/// point the model states it acts through — a bolt's axis tied to the bore
+/// it bears on (KOF-658). An RBE3 there makes the node's six DOFs follow
+/// the coupled nodes, the beams on both sides of it carried by them; an
+/// RBE2 keeps the node independent and moves the coupled nodes rigidly
+/// with it.
+///
 /// `fixed_dofs`/`fixed_values` and `forces` use the 6-per-node numbering: a
 /// fixed or prescribed rotation, or a moment, is valid on a node with
 /// rotations only — except a zero rotation on another node, which holds a
@@ -650,7 +657,7 @@ pub fn solve_mixed_static(
 /// A shell or beam mesh over another node pool, a beam node that a solid
 /// element uses too, a node of a beam and a shell facet both, a shell
 /// coupling (relaxed MPC or footprint) without shell facets, a beam joint at
-/// a node inside a beam or off the centroid of its face, malformed
+/// a beam end off the centroid of its face, malformed
 /// couplings (see [`CouplingConstraints::build`]) or a cycle of them,
 /// malformed forces or constraints, a constraint on a DOF a coupling
 /// eliminates, a rotation load or prescribed rotation on a node without
@@ -738,10 +745,11 @@ fn check_beam_part(mesh: &TetMesh, part: BeamPart<'_>) -> Result<(), FemError> {
     Ok(())
 }
 
-/// Check every joint of a beam to a solid: each distributing coupling (with
-/// its surface weights derived, see [`surface_couplings`]) whose reference
-/// node is a beam node must have a beam end there, at the weighted centroid
-/// of the coupled nodes within [`JOINT_TOLERANCE`].
+/// Check every joint of a beam end to a solid: each distributing coupling
+/// (with its surface weights derived, see [`surface_couplings`]) whose
+/// reference node is a beam end must have that end at the weighted centroid
+/// of the coupled nodes within [`JOINT_TOLERANCE`]. A distributing coupling
+/// at a node inside a beam is no such joint and is not checked here.
 fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemError> {
     let used = beam.used_vertices();
     let points = beam.vertices();
@@ -758,10 +766,7 @@ fn check_beam_joints(beam: &BeamMesh, couplings: &[Coupling]) -> Result<(), FemE
             })
         };
         let Some(end) = beam.beam_ends().iter().find(|end| end.vertex == node) else {
-            return fail(format!(
-                "it joins beam node {node} to a solid face, but the node lies inside a beam — \
-                 a beam joins a solid at an end node only"
-            ));
+            continue;
         };
         // CouplingConstraints::build checks these too, but only after this
         // check reads the coupling.

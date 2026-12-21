@@ -29,6 +29,7 @@
 import { tr } from "../i18n/useLocale.js";
 import { boundaryMessages } from "../i18n/messages/boundary.js";
 import { boundaryChecksMessages } from "../i18n/messages/boundaryChecks.js";
+import { beamAxisOptions, type BeamProperty } from "./beamReference.js";
 
 // ── Model types ───────────────────────────────────────────────────────────────
 
@@ -104,6 +105,9 @@ export interface ReferencePointOption {
   // The picked surface's bounding-box diagonal, the scale the point is shown
   // to (roundedPoint).
   size: number;
+  // The beam body whose axis the point lies on: the point is that beam's node
+  // (lib/beamReference), so it is applied exactly (appliedReferencePoint).
+  beam?: number;
 }
 
 type Vec3 = [number, number, number];
@@ -207,6 +211,15 @@ function smallestEigenvector(matrix: number[][]): Vec3 {
   let best = 0;
   for (let i = 1; i < 3; i++) if (work[i][i] < work[best][best]) best = i;
   return [vectors[0][best], vectors[1][best], vectors[2][best]];
+}
+
+// Where a picked option places the coupling. A point on a beam's axis is that
+// beam's own node, so it is applied exactly; any other is applied as the
+// coordinate boxes show it (roundedPoint), the same as if it were typed.
+export function appliedReferencePoint(option: ReferencePointOption): Vec3 {
+  return option.beam === undefined
+    ? roundedPoint(option.point, option.size)
+    : option.point;
 }
 
 // A derived reference point as the coordinate boxes show it (KOF-627): each
@@ -400,6 +413,8 @@ export function referencePointOptions(
   faces: { nodeIds: number[] }[],
   nodes: CouplingNode[],
   elements: CouplingElement[],
+  // The model's bodies: a beam passing the surface offers its axis point.
+  properties: readonly BeamProperty[],
   // eslint-disable-next-line kofem/no-silent-fallback -- a tuning option of the cylinder fit, documented here; no caller passes model data through it
   { cylinderTolerance = 0.12 }: { cylinderTolerance?: number } = {},
 ): ReferencePointOption[] {
@@ -426,6 +441,14 @@ export function referencePointOptions(
   const size = boundingDiagonal(points);
   const options: ReferencePointOption[] = [
     { label: tr(boundaryMessages).selectionCentre, point: centroid, size },
+    // A bolt modelled as a beam through a bore or slot is tied to it at its
+    // own node there (KOF-658, lib/beamReference).
+    ...beamAxisOptions(centroid, size, properties).map(({ body, point }) => ({
+      label: tr(boundaryMessages).beamAxisPoint(body),
+      point,
+      size,
+      beam: body,
+    })),
   ];
 
   const fit = fitCylinderAxis(

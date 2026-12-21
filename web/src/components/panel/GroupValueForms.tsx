@@ -15,6 +15,7 @@ import type {
   LoadKind,
   NamedBcGroup,
   NamedLoadGroup,
+  ReferencePointOption,
   TieExtent,
   TieGroup,
   TieMethod,
@@ -27,6 +28,7 @@ import {
   parseLoadVector,
   parseTieDistance,
 } from "./bcFormUtils";
+import { sharedBeamPoint } from "../../lib/beamReference";
 import {
   CouplingKindSelect,
   DofCheckboxes,
@@ -35,6 +37,7 @@ import {
   PressureInput,
   ReferencePointInputs,
   referencePointCoords,
+  referencePointToApply,
   SupportDirections,
   TieExtentInputs,
 } from "./BcLoadFormControls";
@@ -276,6 +279,7 @@ export function CouplingValueForm({
 }) {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
   const setCouplingDraft = useModelStore((s) => s.setCouplingDraft);
   const [kind, setKind] = useState<CouplingKind>(group.kind);
   const [checkedDofs, setCheckedDofs] = useState<boolean[]>(
@@ -286,6 +290,10 @@ export function CouplingValueForm({
     formatExact(group.point[1], intlTag()),
     formatExact(group.point[2], intlTag()),
   ]);
+  // The option the boxes were last filled from, applied as it is; null while
+  // they hold the coupling's own point or numbers the user typed.
+  const [picked, setPicked] = useState<ReferencePointOption | null>(null);
+  const couplingGroups = useModelStore((s) => s.couplingGroups);
   const [error, setError] = useState<string | null>(null);
   const text = useT(boundaryMessages);
 
@@ -293,8 +301,8 @@ export function CouplingValueForm({
   // after the surface was extended or trimmed.
   const locale = useLocale();
   const options = useMemo(
-    () => referencePointOptions(group.faces, nodes, elements),
-    [group.faces, nodes, elements, locale],
+    () => referencePointOptions(group.faces, nodes, elements, properties),
+    [group.faces, nodes, elements, properties, locale],
   );
 
   // Preview the edited position in the viewport, alongside the coupling's
@@ -321,9 +329,8 @@ export function CouplingValueForm({
   useEffect(() => () => setCouplingDraft(null), [setCouplingDraft]);
 
   function handleSave() {
-    const intl = intlTag();
-    const parsed = coords.map((c) => parseDecimal(c, intl));
-    if (parsed.some((c) => !isFinite(c))) {
+    const point = referencePointToApply(coords, picked, intlTag());
+    if (point === null) {
       setError(text.refPointInvalid);
       return;
     }
@@ -334,7 +341,17 @@ export function CouplingValueForm({
       setError(text.kinematicNeedsDof);
       return;
     }
-    onSave(kind, dofs, [parsed[0], parsed[1], parsed[2]]);
+    const shared = sharedBeamPoint(
+      point,
+      group.refNodeId,
+      couplingGroups,
+      properties,
+    );
+    if (shared !== null) {
+      setError(text.beamPointShared(shared));
+      return;
+    }
+    onSave(kind, dofs, point);
   }
 
   return (
@@ -360,16 +377,18 @@ export function CouplingValueForm({
       <ReferencePointInputs
         options={options}
         coords={coords}
-        onCoordChange={(index, value) =>
+        onCoordChange={(index, value) => {
+          setPicked(null);
           setCoords((prev) => {
             const next = [...prev] as [string, string, string];
             next[index] = value;
             return next;
-          })
-        }
-        onPickOption={(option) =>
-          setCoords(referencePointCoords(option, intlTag()))
-        }
+          });
+        }}
+        onPickOption={(option) => {
+          setPicked(option);
+          setCoords(referencePointCoords(option, intlTag()));
+        }}
       />
       <div className={styles.formBtns}>
         <button className={styles.cancelBtn} onClick={onCancel}>

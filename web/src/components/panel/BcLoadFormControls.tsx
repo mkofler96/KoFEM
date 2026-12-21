@@ -18,8 +18,8 @@ import {
 } from "./bcFormUtils";
 import { useModelStore } from "../../store/modelStore";
 import { useIntlTag, useT } from "../../i18n/useLocale";
-import { formatExact } from "../../i18n/numbers";
-import { roundedPoint } from "../../lib/coupling";
+import { formatExact, parseDecimal } from "../../i18n/numbers";
+import { appliedReferencePoint, roundedPoint } from "../../lib/coupling";
 import { boundaryMessages } from "../../i18n/messages/boundary";
 import { HintIcon } from "./HintIcon";
 import styles from "./Panel.module.css";
@@ -458,6 +458,20 @@ export function ReferencePointInputs({
       ))}
     </>
   );
+}
+
+// The point a coupling form applies: the picked option's (appliedReferencePoint)
+// while the boxes still hold it, the typed coordinates once the user edits
+// them, or null when they are not all numbers.
+export function referencePointToApply(
+  coords: [string, string, string],
+  picked: ReferencePointOption | null,
+  intl: string,
+): [number, number, number] | null {
+  if (picked !== null) return appliedReferencePoint(picked);
+  const parsed = coords.map((coord) => parseDecimal(coord, intl));
+  if (parsed.some((coord) => !isFinite(coord))) return null;
+  return [parsed[0], parsed[1], parsed[2]];
 }
 
 // A derived reference point as the coordinate boxes hold it: rounded for

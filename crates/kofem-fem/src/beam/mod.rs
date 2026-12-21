@@ -20,6 +20,7 @@
 //! [`BeamRegion`] the stress at each vertex of the region's display
 //! tessellation, so a beam is drawn as its own shape.
 
+pub mod axis_node;
 pub mod cross_section;
 pub mod element;
 pub mod face_section;
@@ -31,6 +32,7 @@ pub mod solve;
 pub mod surface_display;
 pub mod surface_stress;
 
+pub use axis_node::{axis_station, nearest_axis_point, thread_axis_node, AxisNode};
 pub use cross_section::{
     cross_section_properties, CrossSectionProperties, ExtremeFibres, Fibre, PrincipalAxes,
     SecondMoments, ShearAreas,

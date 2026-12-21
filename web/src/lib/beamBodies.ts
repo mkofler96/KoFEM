@@ -194,6 +194,11 @@ type Mesh = {
   elements: readonly Pick<Element, "type" | "nodeIds" | "propertyId">[];
 };
 
+// How near a point must lie to a beam's axis or node, as a fraction of the
+// beam's length: for its end nodes here, and for a coupling's reference point
+// on the axis (lib/beamReference).
+export const BEAM_AXIS_TOLERANCE = 1e-6;
+
 export function beamEndNodes(
   mesh: Mesh,
   properties: readonly Pick<Property, "id" | "beamBody">[],
@@ -209,7 +214,7 @@ export function beamEndNodes(
         .flatMap((e) => e.nodeIds),
     );
     if (ids.size === 0) continue;
-    const tolerance = 1e-6 * beam.length;
+    const tolerance = BEAM_AXIS_TOLERANCE * beam.length;
     const at = (point: Vec3, face: number) => {
       for (const id of ids) {
         const node = position.get(id) as Node;

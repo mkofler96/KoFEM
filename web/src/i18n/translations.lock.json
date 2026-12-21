@@ -319,6 +319,22 @@
     "es": "b58b6cd4485b",
     "pt": "9664ead95f4e"
   },
+  "boundary.ts:boundaryMessages.beamAxisPoint": {
+    "en": "41bc7759a4ba",
+    "de": "a720b883b8e5",
+    "fr": "34dbaf74d281",
+    "it": "ad18d85a8a67",
+    "es": "5f6cbdcf2e5d",
+    "pt": "14b2e051994d"
+  },
+  "boundary.ts:boundaryMessages.beamPointShared": {
+    "en": "ef49bc07ef04",
+    "de": "4fffb9930520",
+    "fr": "edfb0b539abb",
+    "it": "e9e1b38384aa",
+    "es": "b5b229253fef",
+    "pt": "c91ab1a61e48"
+  },
   "boundary.ts:boundaryMessages.blankName": {
     "en": "6b65e416ce25",
     "de": "ba34e980dcc7",
