@@ -290,10 +290,8 @@ export function OptimizePanel({
           </>
         )}
 
-        {/* The hint sits outside the label, so reading it does not toggle
-            the box. */}
-        <div className={styles.formRow}>
-          <label className={styles.formRow} style={{ marginBottom: 0 }}>
+        <div className={styles.checkboxHintRow}>
+          <label className={styles.checkboxLabel}>
             <input
               type="checkbox"
               data-testid="topopt-keep-loads-and-supports"

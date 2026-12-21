@@ -298,6 +298,21 @@
   margin-bottom: 8px;
 }
 
+/* A checkbox with its hint beside the label, not in it, so reading the hint
+   does not toggle the box. */
+.checkboxHintRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Marks a material form still holding the structural-steel defaults (KOF-562);
    its title says to check them. */
 .defaultsTag {

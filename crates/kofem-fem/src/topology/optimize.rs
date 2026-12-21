@@ -46,15 +46,36 @@ pub trait DesignModel {
     fn centroids(&self) -> &[[f64; 3]];
     /// Unknowns of each solve.
     fn dof_count(&self) -> usize;
+    /// Nodes of the mesh the elements are numbered over.
+    fn node_count(&self) -> usize;
+    /// An element's nodes; a node may come more than once.
+    fn element_nodes(&self, element: usize) -> impl Iterator<Item = usize> + '_;
+    /// Whether each node carries a support or an applied load: a held DOF
+    /// or a non-zero force.
+    fn nodes_at_loads_and_supports(&self) -> Vec<bool>;
     /// The elements with a node that carries a support or an applied load,
     /// in ascending order: what [`KeepSolid::AtLoadsAndSupports`] keeps solid.
-    fn elements_at_loads_and_supports(&self) -> Vec<usize>;
+    fn elements_at_loads_and_supports(&self) -> Vec<usize> {
+        let marked = self.nodes_at_loads_and_supports();
+        super::elements_touching(
+            self.element_count(),
+            |element| self.element_nodes(element),
+            |node| marked[node],
+        )
+    }
     /// The elements with a node in `nodes`, in ascending order: what
     /// [`KeepSolid::AtNodes`] keeps solid.
     ///
     /// # Errors
     /// A node off the mesh.
-    fn elements_at_nodes(&self, nodes: &[usize]) -> Result<Vec<usize>, FemError>;
+    fn elements_at_nodes(&self, nodes: &[usize]) -> Result<Vec<usize>, FemError> {
+        let marked = super::node_mask(self.node_count(), nodes)?;
+        Ok(super::elements_touching(
+            self.element_count(),
+            |element| self.element_nodes(element),
+            |node| marked[node],
+        ))
+    }
     /// The length the default filter radius is a multiple of: the cube root
     /// of the mean element volume, unless the domain measures its elements
     /// otherwise.
@@ -110,12 +131,19 @@ impl DesignModel for SimpModel {
         self.mesh().dof_count()
     }
 
-    fn elements_at_loads_and_supports(&self) -> Vec<usize> {
-        Self::elements_at_loads_and_supports(self)
+    fn node_count(&self) -> usize {
+        self.mesh().node_count()
     }
 
-    fn elements_at_nodes(&self, nodes: &[usize]) -> Result<Vec<usize>, FemError> {
-        Self::elements_at_nodes(self, nodes)
+    fn element_nodes(&self, element: usize) -> impl Iterator<Item = usize> + '_ {
+        self.mesh()
+            .element_nodes(element)
+            .iter()
+            .map(|&node| node as usize)
+    }
+
+    fn nodes_at_loads_and_supports(&self) -> Vec<bool> {
+        Self::nodes_at_loads_and_supports(self)
     }
 
     fn evaluate_compliance(

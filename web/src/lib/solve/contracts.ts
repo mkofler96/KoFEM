@@ -54,9 +54,8 @@ export interface TopOptSettings {
   tolerance: number; // convergence on max |Δρ|, default 0.01
   passive?: { solid?: number[]; void?: number[] }; // reserved, element indices
   /** KOF-644: keep the design elements with a node at a support or an
-   *  applied load solid; `passive` roles still win. Absent: they are design
-   *  elements like any other, as in every run before the option. */
-  keepLoadsAndSupportsSolid?: boolean;
+   *  applied load solid; `passive` roles still win. */
+  keepLoadsAndSupportsSolid: boolean;
   streamEvery?: number; // live density every N iterations (KOF-240), default 1
 }
 

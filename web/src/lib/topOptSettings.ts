@@ -145,10 +145,7 @@ export function parseTopOptSettings(state: TopOptSettingsState): {
       moveLimit,
       maxIterations,
       tolerance,
-      // Off, the settings are those of a run made before the option.
-      ...(state.keepLoadsAndSupportsSolid
-        ? { keepLoadsAndSupportsSolid: true }
-        : {}),
+      keepLoadsAndSupportsSolid: state.keepLoadsAndSupportsSolid,
     },
     errors,
   };
@@ -203,6 +200,8 @@ export function fullPartSettings(
     filterRadius: "auto",
     maxIterations: 1,
     tolerance: 0.01,
+    // The full part is solid throughout.
+    keepLoadsAndSupportsSolid: false,
     ...(passive === undefined ? {} : { passive }),
   };
 }

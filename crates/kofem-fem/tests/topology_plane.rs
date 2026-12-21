@@ -17,7 +17,8 @@ mod plane_support;
 
 use kofem_fem::plane::{Idealisation, PlaneLoadCase};
 use kofem_fem::topology::{
-    optimize, PlaneSimpModel, SimpOptimizer, SimpSettings, StressConstraint, VOLUME_LIMIT_SLACK,
+    optimize, DesignModel, PlaneSimpModel, SimpOptimizer, SimpSettings, StressConstraint,
+    VOLUME_LIMIT_SLACK,
 };
 use kofem_fem::ElementOrder;
 use plane_support::{force, group, rectangle, relative, support, Grid, Model};

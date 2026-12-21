@@ -48,9 +48,7 @@ use crate::error::FemError;
 /// What a run keeps solid ([`KeepSolid`]): the regions where the loads and
 /// supports act. Where the bending moment vanishes, at a loaded free end,
 /// the strain energy is lowest, so an energy-driven update removes that
-/// material first and cuts the load path. Keeping such regions out of the
-/// design domain is the usual remedy (Bendsøe and Sigmund, *Topology
-/// Optimization*, Springer 2003, §1.1, non-design areas; closed access).
+/// material first and cuts the load path.
 fn elements_touching<Nodes: IntoIterator<Item = usize>>(
     element_count: usize,
     nodes_of: impl Fn(usize) -> Nodes,
@@ -61,17 +59,21 @@ fn elements_touching<Nodes: IntoIterator<Item = usize>>(
         .collect()
 }
 
-/// Whether a node (`dofs_per_node` DOFs) carries a support or an applied
-/// load: a DOF `held` marks, or a non-zero entry of `forces`.
-fn held_or_loaded<'a>(
+/// Whether each of `node_count` nodes (`dofs_per_node` DOFs each) carries a
+/// support or an applied load: a DOF `held` marks, or a non-zero entry of
+/// `forces`.
+fn nodes_held_or_loaded(
+    node_count: usize,
     dofs_per_node: usize,
-    held: impl Fn(usize) -> bool + 'a,
-    forces: &'a [f64],
-) -> impl Fn(usize) -> bool + 'a {
-    move |node: usize| {
-        (dofs_per_node * node..dofs_per_node * (node + 1))
-            .any(|dof| held(dof) || forces.get(dof).is_some_and(|&force| force != 0.0))
-    }
+    held: impl Fn(usize) -> bool,
+    forces: &[f64],
+) -> Vec<bool> {
+    (0..node_count)
+        .map(|node| {
+            (dofs_per_node * node..dofs_per_node * (node + 1))
+                .any(|dof| held(dof) || forces.get(dof).is_some_and(|&force| force != 0.0))
+        })
+        .collect()
 }
 
 /// `nodes` as a mask over `node_count` nodes, refusing a node off the mesh.

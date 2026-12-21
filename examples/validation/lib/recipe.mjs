@@ -192,6 +192,7 @@
 // @property {number} moveLimit          Advanced → "Move limit", in (0, 1]
 // @property {number} maxIterations      Advanced → "Max iters", a whole number > 0
 // @property {number} tolerance          Advanced → "Tolerance", > 0
+// @property {boolean} keepLoadsAndSupportsSolid  "Keep loads and supports solid"
 //
 // @typedef {object} Recipe
 // @property {() => string} step         the STEP text of the geometry file the
@@ -795,6 +796,10 @@ function validateOptimization(at, r) {
     "a whole number > 0",
   );
   check("tolerance", (v) => v > 0, "positive");
+  if (typeof o.keepLoadsAndSupportsSolid !== "boolean")
+    throw new Error(
+      `${at}: optimize.keepLoadsAndSupportsSolid must be true or false, the "Keep loads and supports solid" box`,
+    );
   if (r.mesh.order !== 1)
     throw new Error(
       `${at}: the optimizer runs on linear tetrahedra; mesh.order must be 1`,

@@ -24,6 +24,7 @@ import {
 } from "../../src/lib/solve/topOptRust.ts";
 import { parseTopOptLogLine } from "../../src/lib/topOptProgress.ts";
 import { loadEngine, loadFem } from "../support/wasm.mjs";
+import { engineTopOptSettings } from "../support/engine-solves.mjs";
 
 const NODE_OFFSET = 101;
 
@@ -87,6 +88,7 @@ const PLATE_SETTINGS = {
   moveLimit: 0.2,
   maxIterations: 40,
   tolerance: 0.01,
+  keepLoadsAndSupportsSolid: false,
 };
 
 // The C++ suite's coupled case as solve_coupled arguments: a 40×8×8 block
@@ -211,6 +213,7 @@ const WALL_SETTINGS = {
   moveLimit: 0.2,
   maxIterations: 30,
   tolerance: 0.01,
+  keepLoadsAndSupportsSolid: false,
 };
 
 // Run one engine entry, keeping its log and stream.
@@ -223,7 +226,7 @@ async function inEngine(domain, args, settings) {
   });
   const onDensity = (iteration, density) =>
     streamed.push({ iteration, density: Array.from(density) });
-  const json = JSON.stringify(settings);
+  const json = JSON.stringify(engineTopOptSettings(settings));
   const result =
     domain === "shell"
       ? engine.optimize_topology_shell(
@@ -427,7 +430,7 @@ describe("shell topology optimization keeping the loads and supports solid", () 
     const rust = inRust(
       "shell",
       buildShellEngineInputs(pressurePlate),
-      { ...settings, keepLoadsAndSupportsSolid: undefined },
+      { ...settings, keepLoadsAndSupportsSolid: false },
       keepSolidAtVertices(pressurePlate),
     );
     expect(rust.logs[0]).not.toContain("solid at loads and supports");

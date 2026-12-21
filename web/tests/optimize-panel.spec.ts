@@ -319,6 +319,9 @@ test("Optimize panel: a Keep solid region stays at full density @pipeline", asyn
   expect(kept.filter(Boolean).length).toBeGreaterThan(0);
 
   await goToOptimizePanel(page);
+  // The kept half and the solid layer at the loads and supports already fill
+  // 60% of the volume; the target leaves the rest of the beam to design.
+  await page.getByLabel("Volume frac.").fill("0.7");
   await page.getByLabel("Filter r_min").fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("8");

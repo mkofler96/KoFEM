@@ -20,8 +20,8 @@
 )]
 
 use kofem_fem::topology::{
-    optimize, KeepSolid, MixedSimpModel, MixedSolver, Objective, SimpOptimizer, SimpResult,
-    SimpSettings, StressConstraint, COMPLIANCE_LIMIT_SLACK,
+    optimize, DesignModel, KeepSolid, MixedSimpModel, MixedSolver, Objective, SimpOptimizer,
+    SimpResult, SimpSettings, StressConstraint, COMPLIANCE_LIMIT_SLACK,
 };
 use kofem_fem::{
     assemble_shell_stiffness, solve_shell_static, AmgSettings, CgSettings, Coupling, CouplingKind,

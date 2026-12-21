@@ -149,41 +149,6 @@ impl PlaneSimpModel {
         PLANE_NODE_DOFS * self.mesh.node_count()
     }
 
-    /// The elements with a node that carries a support or an applied load
-    /// (a held DOF or a non-zero force), in ascending order.
-    #[must_use]
-    pub fn elements_at_loads_and_supports(&self) -> Vec<usize> {
-        super::elements_touching(
-            self.element_count(),
-            |triangle| self.nodes_of(triangle),
-            super::held_or_loaded(
-                PLANE_NODE_DOFS,
-                |dof| self.constraints.value(dof).is_some(),
-                &self.forces,
-            ),
-        )
-    }
-
-    /// The triangles with a node in `nodes`, in ascending order.
-    ///
-    /// # Errors
-    /// A node off the mesh.
-    pub fn elements_at_nodes(&self, nodes: &[usize]) -> Result<Vec<usize>, FemError> {
-        let mask = super::node_mask(self.mesh.node_count(), nodes)?;
-        Ok(super::elements_touching(
-            self.element_count(),
-            |triangle| self.nodes_of(triangle),
-            |node| mask[node],
-        ))
-    }
-
-    fn nodes_of(&self, triangle: usize) -> impl Iterator<Item = usize> + '_ {
-        self.mesh
-            .element_nodes(triangle)
-            .iter()
-            .map(|&node| node as usize)
-    }
-
     /// Solve K(ρ)·u = f and return the compliance and its element
     /// sensitivities (see [`ComplianceEvaluation`]); the displacements are
     /// the x, y, z translations per node.
@@ -288,12 +253,24 @@ impl DesignModel for PlaneSimpModel {
         Self::dof_count(self)
     }
 
-    fn elements_at_loads_and_supports(&self) -> Vec<usize> {
-        Self::elements_at_loads_and_supports(self)
+    fn node_count(&self) -> usize {
+        self.mesh.node_count()
     }
 
-    fn elements_at_nodes(&self, nodes: &[usize]) -> Result<Vec<usize>, FemError> {
-        Self::elements_at_nodes(self, nodes)
+    fn element_nodes(&self, triangle: usize) -> impl Iterator<Item = usize> + '_ {
+        self.mesh
+            .element_nodes(triangle)
+            .iter()
+            .map(|&node| node as usize)
+    }
+
+    fn nodes_at_loads_and_supports(&self) -> Vec<bool> {
+        super::nodes_held_or_loaded(
+            self.mesh.node_count(),
+            PLANE_NODE_DOFS,
+            |dof| self.constraints.value(dof).is_some(),
+            &self.forces,
+        )
     }
 
     /// The square root of the mean triangle area: a length in the plane,

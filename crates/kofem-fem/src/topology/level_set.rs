@@ -44,7 +44,7 @@ use crate::mesh::{ElementShape, TetMesh};
 use crate::sparse::CsrMatrix;
 
 use super::filter::mean_element_size;
-use super::optimize::{HistoryEntry, StepReport};
+use super::optimize::{DesignModel, HistoryEntry, StepReport};
 use super::simp::{simp_scale, SimpModel};
 use super::{check_sensitivity, topology_error};
 
@@ -73,7 +73,7 @@ pub struct LevelSetSettings {
     pub passive_solid: Vec<usize>,
     pub passive_void: Vec<usize>,
     /// Keep the elements at the supports and loads solid
-    /// ([`SimpModel::elements_at_loads_and_supports`]): their vertices are
+    /// ([`DesignModel::elements_at_loads_and_supports`]): their vertices are
     /// pinned to φ = +1, except where a passive-void element pins one to −1.
     pub keep_loads_and_supports_solid: bool,
     /// Report the design every this many iterations, and always the last.

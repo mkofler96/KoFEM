@@ -68,7 +68,7 @@ test("keeping loads and supports solid is a checkbox explained on hover", async 
   await expect(panel.getByText(/so the design stays attached/)).toHaveCount(0);
   await expect(
     panel.getByRole("img", { name: /so the design stays attached/ }),
-  ).toHaveAttribute("title", /pressure on a shell/);
+  ).toHaveAttribute("title", /where loads and supports act/);
   await panel.getByText("Keep loads and supports solid").click();
   await expect(keep).toBeChecked();
 });

@@ -85,6 +85,7 @@ const SETTINGS = {
   filterRadius: "auto",
   maxIterations: 60,
   tolerance: 0.01,
+  keepLoadsAndSupportsSolid: false,
 };
 
 function run(input, settings = SETTINGS) {

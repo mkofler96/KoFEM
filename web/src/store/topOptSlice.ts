@@ -68,9 +68,7 @@ export interface TopOptSettingsState {
   moveLimit: string;
   maxIterations: string;
   tolerance: string;
-  // Keep the elements at the supports and loads solid (KOF-644): an
-  // energy-driven design otherwise removes the material where the load
-  // enters, which carries little strain energy at a free end.
+  // KOF-644
   keepLoadsAndSupportsSolid: boolean;
 }
 

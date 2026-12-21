@@ -164,6 +164,7 @@ export interface OptimizeStep {
   moveLimit: number;
   maxIterations: number;
   tolerance: number;
+  keepLoadsAndSupportsSolid: boolean;
 }
 // An optimum has no closed form: the read-out is the run's final compliance.
 export interface ComplianceReadout {
@@ -1344,6 +1345,9 @@ async function optimize(page: Page, step: OptimizeStep): Promise<void> {
     .click();
   const stress = page.getByTestId("topopt-stress-constraint");
   if (await stress.isChecked()) await stress.click();
+  await page
+    .getByTestId("topopt-keep-loads-and-supports")
+    .setChecked(step.keepLoadsAndSupportsSolid);
   const fields: [string, number][] = [
     ["Volume frac.", step.volumeFraction],
     ["Penalty p", step.penalty],
@@ -1377,6 +1381,7 @@ async function optimize(page: Page, step: OptimizeStep): Promise<void> {
     moveLimit: String(step.moveLimit),
     maxIterations: String(step.maxIterations),
     tolerance: String(step.tolerance),
+    keepLoadsAndSupportsSolid: step.keepLoadsAndSupportsSolid,
   });
   const run = page.getByRole("button", { name: /Run optimization/ });
   await expect(run).toBeEnabled();

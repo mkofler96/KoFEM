@@ -168,7 +168,9 @@ function levelSetArguments(settings: TopOptSettings): {
   streamEvery: number;
   passiveSolid: Uint32Array;
   passiveVoid: Uint32Array;
+  keepLoadsAndSupportsSolid: boolean;
 } {
+  const keepLoadsAndSupportsSolid = keepsLoadsAndSupportsSolid(settings);
   const bound = objectiveBound(settings);
   if (present(settings.constraints.maxStress) || present(settings.stress))
     throw new Error(
@@ -188,6 +190,7 @@ function levelSetArguments(settings: TopOptSettings): {
     streamEvery: streamEveryOf(settings),
     passiveSolid: Uint32Array.from(passive?.solid ?? []),
     passiveVoid: Uint32Array.from(passive?.void ?? []),
+    keepLoadsAndSupportsSolid,
   };
 }
 
@@ -227,11 +230,19 @@ function lengthScale(settings: TopOptSettings): number | undefined {
 const LOADS_AND_SUPPORTS = "loads_and_supports";
 type KeepSolidAt = typeof LOADS_AND_SUPPORTS | Uint32Array;
 
+// Whether the run keeps the elements at its loads and supports solid; a
+// caller without the type checker can leave the field out, and that is
+// refused rather than read as off.
+function keepsLoadsAndSupportsSolid(settings: TopOptSettings): boolean {
+  const keep: unknown = settings.keepLoadsAndSupportsSolid;
+  if (typeof keep !== "boolean")
+    throw new Error("keepLoadsAndSupportsSolid must be true or false");
+  return keep;
+}
+
 // The run header's mention of the elements kept solid.
-function keepSolidNote(settings: TopOptSettings): string {
-  return settings.keepLoadsAndSupportsSolid === true
-    ? ", solid at loads and supports"
-    : "";
+function keepSolidNote(keep: boolean): string {
+  return keep ? ", solid at loads and supports" : "";
 }
 
 // Translate the wire settings into the Rust settings, refusing missing or
@@ -247,6 +258,7 @@ function buildSettings(
   moveLimit: number;
 } {
   const { objective, constraints } = settings;
+  const keep = keepsLoadsAndSupportsSolid(settings);
   const bound = objectiveBound(settings);
   if (methodOf(settings) !== "simp")
     throw new Error(
@@ -299,7 +311,7 @@ function buildSettings(
         Uint32Array.from(settings.passive.solid ?? []),
         Uint32Array.from(settings.passive.void ?? []),
       );
-    if (settings.keepLoadsAndSupportsSolid === true) {
+    if (keep) {
       if (keepSolidAt === LOADS_AND_SUPPORTS)
         rust.setKeepSolidAtLoadsAndSupports();
       else rust.setKeepSolidAtNodes(keepSolidAt);
@@ -312,7 +324,7 @@ function buildSettings(
         : `min_compliance volfrac=${bound.toFixed(3)}`;
     return {
       rust,
-      header: `${formulation}${stressNote}${keepSolidNote(settings)}`,
+      header: `${formulation}${stressNote}${keepSolidNote(keep)}`,
       penalty,
       moveLimit,
     };
@@ -408,11 +420,11 @@ export function solidTopologyRun<R>(
         levelSetArgs.streamEvery,
         levelSetArgs.passiveSolid,
         levelSetArgs.passiveVoid,
-        settings.keepLoadsAndSupportsSolid === true,
+        levelSetArgs.keepLoadsAndSupportsSolid,
       );
       try {
         log(
-          `[topopt] level_set min_compliance volfrac=${levelSetArgs.volumeFraction.toFixed(3)}${keepSolidNote(settings)}: ` +
+          `[topopt] level_set min_compliance volfrac=${levelSetArgs.volumeFraction.toFixed(3)}${keepSolidNote(levelSetArgs.keepLoadsAndSupportsSolid)}: ` +
             `${describeSolidElements(tetCount, hexCount)}, ${run.dofCount} dofs, ` +
             `l=${general(run.filterRadius, 4)}, maxit=${levelSetArgs.maxIterations}, ` +
             `tol=${general(settings.tolerance, 4)} — solving with Rust multigrid CG`,

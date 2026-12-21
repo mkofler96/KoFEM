@@ -14,8 +14,8 @@
 mod topology_support;
 
 use kofem_fem::topology::{
-    default_filter_radius, optimize, KeepSolid, Objective, SimpOptimizer, SimpResult, SimpSettings,
-    SimpSolver, COMPLIANCE_LIMIT_SLACK,
+    default_filter_radius, optimize, DesignModel, KeepSolid, Objective, SimpOptimizer, SimpResult,
+    SimpSettings, SimpSolver, COMPLIANCE_LIMIT_SLACK,
 };
 use kofem_fem::FemError;
 use topology_support::{cantilever, mbb, Problem, TOL};
