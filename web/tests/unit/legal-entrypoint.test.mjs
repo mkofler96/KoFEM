@@ -106,6 +106,24 @@ test("KOFEM_LEGAL fills in the operator's part of both pages", () => {
   expect(served("privacy")).toContain("<h2>Analytics cookies</h2>");
 });
 
+// A restarted container (restart: always, a crash) runs the entrypoint again
+// on the pages it already filled; the block must still be there to refill,
+// and an edited notice replaces the old one.
+test("a restarted container fills the pages again", () => {
+  writeNotices();
+  expect(run({ KOFEM_LEGAL: legal }).exitCode).toBe(0);
+  const edited = "<p>Edited notice</p>";
+  writeNotices({ ...NOTICE, impressum: edited });
+  const result = run({ KOFEM_LEGAL: legal });
+  expect(result.stderr).toBe("");
+  expect(result.exitCode).toBe(0);
+  const page = served("impressum");
+  expect(page).toContain(edited);
+  expect(page).not.toContain(NOTICE.impressum);
+  expect(page.split(edited)).toHaveLength(2);
+  expect(served("privacy").split(NOTICE.privacy)).toHaveLength(2);
+});
+
 test("a notice with sed and awk metacharacters arrives verbatim", () => {
   const tricky = `<p>A & B / C \\1 $HOME "quoted" | pipe</p>`;
   writeNotices({ ...NOTICE, impressum: tricky });

@@ -54,14 +54,16 @@ for name in $PAGES; do
   done
 done
 
+# The markers stay around the notice: a restarted container runs this again
+# on the pages it already filled, and must find the block to refill.
 # awk reads the notice with getline, so its text is never parsed as a sed or
 # awk expression: &, \, / and $ arrive as written.
 for name in $PAGES; do
   page="$ROOT/$name/index.html"
   awk -v notice="$LEGAL/$name.html" -v begin="$BEGIN" -v end="$END" '
     function trim(s) { gsub(/^[ \t]+|[ \t\r]+$/, "", s); return s }
-    trim($0) == begin { while ((getline line < notice) > 0) print line; skip = 1; next }
-    trim($0) == end { skip = 0; next }
+    trim($0) == begin { print; while ((getline line < notice) > 0) print line; close(notice); skip = 1; next }
+    trim($0) == end { skip = 0; print; next }
     !skip { print }
   ' "$page" > "$page.tmp"
   mv "$page.tmp" "$page"
