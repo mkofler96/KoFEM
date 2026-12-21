@@ -542,7 +542,31 @@ export function extrudedProfilesStep(profiles, depth, name) {
   if (!(depth > 0)) throw new Error(`depth must be positive, got ${depth}`);
   if (profiles.length === 0) throw new Error("no profile to extrude");
   const step = stepEntities(real);
-  const shells = profiles.map((profile) => extrudedFaces(step, profile, depth));
+  const shells = profiles.map((profile) =>
+    extrudedFaces(step, profile, 0, depth),
+  );
+  return stepFile(step, shells, name);
+}
+
+/**
+ * STEP file of several extruded profiles, one solid each (see
+ * extrudedProfileStep), each over its own span of z: a pin through a plate,
+ * longer than the plate is thick. Separate bodies in the app, as in
+ * extrudedProfilesStep; face order likewise.
+ *
+ * @param {{ profile: Profile, from: number, to: number }[]} parts
+ * @param {string} name      product name written into the file
+ * @returns {string} the STEP file text
+ */
+export function extrudedSpansStep(parts, name) {
+  if (parts.length === 0) throw new Error("no profile to extrude");
+  for (const { from, to } of parts)
+    if (!(to > from))
+      throw new Error(`a span must run up in z, got ${from} to ${to}`);
+  const step = stepEntities(real);
+  const shells = parts.map(({ profile, from, to }) =>
+    extrudedFaces(step, profile, from, to),
+  );
   return stepFile(step, shells, name);
 }
 
@@ -551,10 +575,12 @@ export function extrudedProfilesStep(profiles, depth, name) {
  *
  * @param {ReturnType<typeof stepEntities>} step
  * @param {Profile} profile
- * @param {number} depth
+ * @param {number} bottom  the z of the bottom cap (mm)
+ * @param {number} top     the z of the top cap (mm)
  * @returns {number[]} ADVANCED_FACE ids
  */
-function extrudedFaces(step, profile, depth) {
+function extrudedFaces(step, profile, bottom, top) {
+  const depth = top - bottom;
   const loops = profileLoops(profile);
   const { add, point, dir } = step;
   /** @param {number} e @param {boolean} forward */
@@ -608,10 +634,10 @@ function extrudedFaces(step, profile, depth) {
   const built = loops.map((segs) => {
     const n = segs.length;
     const vb = segs.map(({ from }) =>
-      add(`VERTEX_POINT('',#${point([from[0], from[1], 0])})`),
+      add(`VERTEX_POINT('',#${point([from[0], from[1], bottom])})`),
     );
     const vt = segs.map(({ from }) =>
-      add(`VERTEX_POINT('',#${point([from[0], from[1], depth])})`),
+      add(`VERTEX_POINT('',#${point([from[0], from[1], top])})`),
     );
     /** @param {ReturnType<typeof loopSegments>[number]} s @param {number} z @param {number} va @param {number} vb2 */
     const edge = (s, z, va, vb2) => {
@@ -648,11 +674,11 @@ function extrudedFaces(step, profile, depth) {
     const ev = [];
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
-      eb.push(edge(segs[i], 0, vb[i], vb[j]));
-      et.push(edge(segs[i], depth, vt[i], vt[j]));
+      eb.push(edge(segs[i], bottom, vb[i], vb[j]));
+      et.push(edge(segs[i], top, vt[i], vt[j]));
       const p = segs[i].from;
       const vector = add(`VECTOR('',#${dir([0, 0, 1])},${real(depth)})`);
-      const curve = add(`LINE('',#${point([p[0], p[1], 0])},#${vector})`);
+      const curve = add(`LINE('',#${point([p[0], p[1], bottom])},#${vector})`);
       ev.push(add(`EDGE_CURVE('',#${vb[i]},#${vt[i]},#${curve},.T.)`));
     }
     return { segs, eb, et, ev };
@@ -683,7 +709,7 @@ function extrudedFaces(step, profile, depth) {
       if (s.seg.type === "line") {
         const d = unit(sub([s.to[0], s.to[1], 0], [s.from[0], s.from[1], 0]));
         const plane = add(
-          `PLANE('',#${placement([s.from[0], s.from[1], 0], [d[1], -d[0], 0], d)})`,
+          `PLANE('',#${placement([s.from[0], s.from[1], bottom], [d[1], -d[0], 0], d)})`,
         );
         faces.push(add(`ADVANCED_FACE('',(#${bound}),#${plane},.T.)`));
       } else if (s.seg.type === "ellipseArc") {
@@ -691,7 +717,7 @@ function extrudedFaces(step, profile, depth) {
         // loop's right (out of the material), as the curve runs the arc's way.
         const vector = add(`VECTOR('',#${dir([0, 0, 1])},${real(depth)})`);
         const surface = add(
-          `SURFACE_OF_LINEAR_EXTRUSION('',#${ellipse(s, 0)},#${vector})`,
+          `SURFACE_OF_LINEAR_EXTRUSION('',#${ellipse(s, bottom)},#${vector})`,
         );
         faces.push(add(`ADVANCED_FACE('',(#${bound}),#${surface},.T.)`));
       } else {
@@ -701,7 +727,7 @@ function extrudedFaces(step, profile, depth) {
         const start = s.sweep > 0 ? s.from : s.to;
         const cylinder = add(
           `CYLINDRICAL_SURFACE('',#${placement(
-            [cx, cy, 0],
+            [cx, cy, bottom],
             [0, 0, 1],
             unit([start[0] - cx, start[1] - cy, 0]),
           )},${real(s.radius)})`,
@@ -730,8 +756,8 @@ function extrudedFaces(step, profile, depth) {
       `ADVANCED_FACE('',(${bounds.map((b) => `#${b}`).join(",")}),#${plane},.T.)`,
     );
   };
-  faces.push(cap(0, false));
-  faces.push(cap(depth, true));
+  faces.push(cap(bottom, false));
+  faces.push(cap(top, true));
   return faces;
 }
 

@@ -185,6 +185,13 @@ export interface Tie {
   searchDistance?: number;
   method: "mpc" | "merge";
 }
+// A surface-to-point coupling: the faces it grips, how, and the "Place at"
+// choice its reference point takes, by its label.
+export interface CouplingStep {
+  faces: FaceRef[];
+  kind: "distributing" | "kinematic";
+  placeAt: string;
+}
 interface RecipeSteps {
   step: () => string;
   splits: Split[];
@@ -197,6 +204,8 @@ interface RecipeSteps {
   loads: Load[];
   // Absent: the model has no tie (recipe.mjs Recipe).
   ties?: Tie[];
+  // Absent: the model has no coupling. Specs only; no case module has one.
+  couplings?: CouplingStep[];
   // Absent: no temperature change (recipe.mjs Recipe).
   temperature?: { formula: string };
 }
@@ -209,6 +218,8 @@ export interface OptimizationRecipe extends RecipeSteps {
   readout: ComplianceReadout;
 }
 export type Recipe = StaticRecipe | OptimizationRecipe;
+// What buildByHand performs: a recipe's steps, without its read-out.
+export type BuildSteps = RecipeSteps & { optimize?: OptimizeStep };
 
 // A recipe from a case module (plain JS): checked by the contract's own
 // validator, which throws a precise error on the first problem.
@@ -1307,6 +1318,19 @@ async function addTie(page: Page, tie: Tie): Promise<void> {
   await expect(page.getByTestId("panel-title")).toHaveText(/^Tie \d+$/);
 }
 
+// Each face is clicked with the other bodies hidden, as for a tie: a bore's
+// or slot's face lies behind the bolt through it.
+async function addCoupling(page: Page, coupling: CouplingStep): Promise<void> {
+  await addBoundary(page, "coupling");
+  await pickTieFaces(page, coupling.faces);
+  await page.getByTestId("coupling-kind").selectOption(coupling.kind);
+  await page
+    .getByTestId("coupling-place-at")
+    .selectOption({ label: coupling.placeAt });
+  await page.getByTestId("apply-coupling").click();
+  await expect(page.getByTestId("panel-title")).toHaveText(/^Coupling \d+$/);
+}
+
 async function solve(page: Page): Promise<void> {
   await openTree(page, "static");
   const run = page.getByRole("button", { name: /Run static solve/ });
@@ -1441,7 +1465,7 @@ export interface BuildReport {
 // or the optimization of a recipe with an optimize step.
 export async function buildByHand(
   page: Page,
-  recipe: Recipe,
+  recipe: BuildSteps,
 ): Promise<BuildReport> {
   const seconds: Record<string, number> = {};
   let mark = Date.now();
@@ -1467,6 +1491,8 @@ export async function buildByHand(
   for (const support of recipe.supports) await addSupport(page, support);
   for (const load of recipe.loads) await addLoad(page, load);
   for (const tie of recipe.ties ?? []) await addTie(page, tie);
+  for (const coupling of recipe.couplings ?? [])
+    await addCoupling(page, coupling);
   if (recipe.temperature) await addTemperature(page, recipe.temperature);
   lap("boundary");
   if (recipe.optimize === undefined) {
