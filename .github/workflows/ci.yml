@@ -69,6 +69,21 @@ jobs:
             echo "Only prose changed: the build and test jobs are skipped."
           fi
 
+  # Any secret in the history fails the run (gitleaks, see
+  # scripts/install-tools.sh). A pull request is checked out as its merge
+  # into the base, so this covers every commit it adds. Prose too: it runs
+  # whatever the path filter says.
+  secrets:
+    name: Secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: bash scripts/install-tools.sh
+      - run: just check-secrets
+
   # The product version, from web/package.json — also checks that Cargo.toml and
   # CHANGELOG.md agree with it, so a half-done release PR fails here.
   version:
@@ -528,6 +543,7 @@ jobs:
     name: ci
     needs:
       - changes
+      - secrets
       - version
       - rust
       - clang-tidy
