@@ -46,7 +46,7 @@
               "https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-diagram.png",
               "https://kofem.org/examples/mbb-beam-topopt/mbb-beam-topopt-compliance-history.png"
             ],
-            "dateModified": "2026-12-13",
+            "dateModified": "2026-12-21",
             "isPartOf": {
               "@type": "CollectionPage",
               "url": "https://kofem.org/examples/"
@@ -1062,7 +1062,7 @@
           <tr><th scope="row">Mesh</th><td>Netgen, 2.5 mm maximum element size: 71,204 linear 4-node tetrahedra (P1)</td></tr>
           <tr><th scope="row">Unknowns</th><td>15,522 nodes, 46,566 degrees of freedom</td></tr>
           <tr><th scope="row">Material</th><td>Linear elastic, isotropic</td></tr>
-          <tr><th scope="row">Solver</th><td>The app's topology optimizer (SIMP with MMA) in <span class="build-name" title="Build fem-768d6482e650">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-2e3c4281d03e">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
+          <tr><th scope="row">Solver</th><td>The app's topology optimizer (SIMP with MMA) in <span class="build-name" title="Build fem-8d7159093fbe">KoFEM's Rust module</span>; geometry and mesh by <span class="build-name" title="Build engine-07087884861f">the KoFEM engine</span> (OCCT, Netgen)</td></tr>
         </table>
       </div>
         <p>The block is a STEP file, cut with the app's split tool so that
@@ -1115,7 +1115,7 @@
         <li>Support “Pin”: Ux, Uy, Uz = 0 on the face through (2.5, 0, 5).</li>
         <li>Support “Roller”: Uy = 0 on the face through (297.5, 0, 5).</li>
         <li>Load “Central load”: force (0, −1000, 0) N on the face through (150, 50, 5).</li>
-        <li>Add an optimization study and run it: minimum compliance, volume fraction 0.5, penalty p = 3, filter r<sub>min</sub> = 10 mm; under Advanced, move limit 0.2, at most 200 iterations, tolerance 0.01. The Results panel's run summary shows the final compliance.</li>
+        <li>Add an optimization study and run it: minimum compliance, volume fraction 0.5, penalty p = 3, filter r<sub>min</sub> = 10 mm, Keep loads and supports solid unchecked; under Advanced, move limit 0.2, at most 200 iterations, tolerance 0.01. The Results panel's run summary shows the final compliance.</li>
       </ol>
 
       <h2 id="references">References</h2>

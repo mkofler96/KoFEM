@@ -64,6 +64,7 @@ beforeAll(() => {
       filterRadius: "auto",
       maxIterations: 50,
       tolerance: 0.01,
+      keepLoadsAndSupportsSolid: false,
     },
   };
 });

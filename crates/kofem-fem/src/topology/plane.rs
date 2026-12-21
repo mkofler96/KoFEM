@@ -253,6 +253,26 @@ impl DesignModel for PlaneSimpModel {
         Self::dof_count(self)
     }
 
+    fn node_count(&self) -> usize {
+        self.mesh.node_count()
+    }
+
+    fn element_nodes(&self, triangle: usize) -> impl Iterator<Item = usize> + '_ {
+        self.mesh
+            .element_nodes(triangle)
+            .iter()
+            .map(|&node| node as usize)
+    }
+
+    fn nodes_at_loads_and_supports(&self) -> Vec<bool> {
+        super::nodes_held_or_loaded(
+            self.mesh.node_count(),
+            PLANE_NODE_DOFS,
+            |dof| self.constraints.value(dof).is_some(),
+            &self.forces,
+        )
+    }
+
     /// The square root of the mean triangle area: a length in the plane,
     /// whatever the thickness.
     fn mean_element_size(&self) -> Result<f64, FemError> {

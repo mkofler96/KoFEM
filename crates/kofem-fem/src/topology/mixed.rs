@@ -425,6 +425,30 @@ impl DesignModel for MixedSimpModel {
         Self::dof_count(self)
     }
 
+    fn node_count(&self) -> usize {
+        self.node_count
+    }
+
+    /// Once per DOF the element has at the node.
+    fn element_nodes(&self, element: usize) -> impl Iterator<Item = usize> + '_ {
+        self.element_dofs(element)
+            .iter()
+            .map(|&dof| dof / DOFS_PER_NODE)
+    }
+
+    fn nodes_at_loads_and_supports(&self) -> Vec<bool> {
+        let mut held = vec![false; self.dof_count()];
+        for &dof in &self.fixed_dofs {
+            held[dof as usize] = true;
+        }
+        super::nodes_held_or_loaded(
+            self.node_count,
+            DOFS_PER_NODE,
+            |dof| held[dof],
+            &self.forces,
+        )
+    }
+
     fn evaluate_compliance(
         &mut self,
         rho: &[f64],

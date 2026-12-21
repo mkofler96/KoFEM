@@ -109,9 +109,11 @@ export default {
         stress is not controlled. With one, a relaxed element-centre aggregate
         is controlled, not the stress of the rebuilt part.</li>
       <li><strong>The design space and supports.</strong> Every element of a
-        design region is a design variable, including those at supports and
-        loads. Check
-        that the interpreted shape still carries each load into each support.</li>
+        design region is a design variable, except, by default, those at its
+        supports and loads, which are kept solid
+        (<a href="/theory/optimization/simp/#domains">design domains</a>).
+        Check that the interpreted shape still carries each load into each
+        support.</li>
       <li><strong>Discretisation and filter.</strong> The minimum member size
         follows from ${tex("r_{\\mathrm{min}}")} and the mesh; a different
         choice gives a different, locally optimal design.</li>
@@ -129,7 +131,7 @@ export default {
       [
         [
           "Design domain",
-          "Every element of a design region is a design variable. Regions can be kept solid or kept empty.",
+          "Every element of a design region is a design variable, except, by default, those at its supports and loads. Regions can be kept solid or kept empty.",
           "Keep-in and keep-out selections finer than a region.",
         ],
         [

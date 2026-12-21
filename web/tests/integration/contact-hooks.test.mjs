@@ -363,6 +363,7 @@ describe("hanger hook", () => {
         moveLimit: 0.2,
         maxIterations: 10,
         tolerance: 0.01,
+        keepLoadsAndSupportsSolid: false,
       },
       readout: {
         quantity: "Final compliance",

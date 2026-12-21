@@ -271,6 +271,16 @@ impl SimpModel {
         &self.mesh
     }
 
+    /// See [`DesignModel::nodes_at_loads_and_supports`].
+    pub(crate) fn nodes_at_loads_and_supports(&self) -> Vec<bool> {
+        super::nodes_held_or_loaded(
+            self.mesh.node_count(),
+            3,
+            |dof| self.constrained[dof],
+            &self.forces,
+        )
+    }
+
     /// Global DOFs of `element`, in its stiffness order.
     pub(crate) fn element_dofs(&self, element: usize) -> impl Iterator<Item = usize> + '_ {
         self.mesh

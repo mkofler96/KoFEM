@@ -17,7 +17,8 @@ mod plane_support;
 
 use kofem_fem::plane::{Idealisation, PlaneLoadCase};
 use kofem_fem::topology::{
-    optimize, PlaneSimpModel, SimpOptimizer, SimpSettings, StressConstraint, VOLUME_LIMIT_SLACK,
+    optimize, DesignModel, PlaneSimpModel, SimpOptimizer, SimpSettings, StressConstraint,
+    VOLUME_LIMIT_SLACK,
 };
 use kofem_fem::ElementOrder;
 use plane_support::{force, group, rectangle, relative, support, Grid, Model};
@@ -74,6 +75,32 @@ fn varied_density(count: usize) -> Vec<f64> {
     (0..count)
         .map(|element| 0.35 + 0.5 * ((element * 7) % 11) as f64 / 11.0)
         .collect()
+}
+
+#[test]
+fn the_triangles_at_loads_and_supports_touch_the_clamped_or_the_loaded_edge() {
+    let grid = rectangle(8, 4, 40.0, 20.0, true);
+    let model = Model::new(&grid, Idealisation::PlaneStress, ElementOrder::Linear);
+    let mesh = model.mesh();
+    let edge_nodes: Vec<u32> = grid
+        .sides
+        .left
+        .iter()
+        .chain(&grid.sides.right)
+        .flatten()
+        .copied()
+        .collect();
+    let expected: Vec<usize> = (0..mesh.triangle_count())
+        .filter(|&triangle| {
+            mesh.element_nodes(triangle)
+                .iter()
+                .any(|node| edge_nodes.contains(node))
+        })
+        .collect();
+    // The first and the last column of cells.
+    assert_eq!(expected.len(), 2 * 2 * 4);
+    let design = PlaneSimpModel::new(mesh, &cantilever(&grid), TIGHT).expect("valid 2D design");
+    assert_eq!(design.elements_at_loads_and_supports(), expected);
 }
 
 #[test]
