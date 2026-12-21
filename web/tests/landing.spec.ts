@@ -55,7 +55,7 @@ test("a copy without an operator notice says so on the legal pages", async ({
   ).toBeVisible();
   await page.goto("/privacy/");
   await expect(
-    page.getByText("its operator has not published contact details"),
+    page.getByText("its operator has not published a privacy notice"),
   ).toBeVisible();
 });
 

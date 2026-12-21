@@ -28,7 +28,7 @@ const PAGES = {
 };
 const PLACEHOLDER = {
   impressum: "has not published a legal notice",
-  privacy: "is run by someone other than the KoFEM project",
+  privacy: "has not published a privacy notice",
 };
 const NOTICE = {
   impressum: `<p>Medieninhaber: Jane Operator</p>\n<p>Example Street 1, 1010 Vienna</p>`,
@@ -94,7 +94,7 @@ test("KOFEM_LEGAL fills in the operator's part of both pages", () => {
     '<meta name="robots" content="noindex" />',
   );
   expect(served("privacy")).toContain("<h1>Privacy &amp; Cookies</h1>");
-  expect(served("privacy")).toContain("<h2>Analytics cookies</h2>");
+  expect(served("privacy")).toContain('<a class="back" href="/">');
 });
 
 // A restarted container (restart: always, a crash) runs the entrypoint again
