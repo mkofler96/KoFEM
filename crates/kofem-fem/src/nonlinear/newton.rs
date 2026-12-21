@@ -19,8 +19,7 @@
 //! Any other solver's corrections are applied in full
 //! ([`TangentSolver::imbalance`]). Along a motion the out-of-balance force
 //! does not change with, which no correction lowers, the solver can ask for
-//! that motion instead, taken whole as an iteration of its own
-//! ([`TangentSolver::travel`]).
+//! that motion instead, taken whole ([`TangentSolver::travel`]).
 //!
 //! A problem whose tangent varies with the displacement can lose stability
 //! ([`NonlinearProblem::tangent_varies`]). Its converged increments are
@@ -137,6 +136,15 @@ pub enum NewtonStatus {
         iteration: usize,
         relative_residual: f64,
     },
+    /// The increment's `travels`th travel ([`TangentSolver::travel`]) was
+    /// taken.
+    Travelled {
+        increment: u32,
+        /// Newton iterations of the increment finished so far.
+        iteration: usize,
+        travels: usize,
+        relative_residual: f64,
+    },
     /// Every increment has converged; the solution is final.
     Converged,
 }
@@ -159,6 +167,8 @@ pub struct IncrementReport {
     pub load_factor: f64,
     /// Newton iterations (correction solves) it took.
     pub iterations: usize,
+    /// Travels it took ([`TangentSolver::travel`]), besides its iterations.
+    pub travels: usize,
     /// Relative residual after each iteration (see
     /// [`NewtonSettings::tolerance`]).
     pub residuals: Vec<f64>,
@@ -286,6 +296,8 @@ pub struct NewtonRun<P, S> {
     tangent: Option<CsrMatrix>,
     increment: u32,
     iteration: usize,
+    /// Travels taken in the current increment ([`TangentSolver::travel`]).
+    travels: usize,
     relative_residual: f64,
     report: IncrementReport,
     reports: Vec<IncrementReport>,
@@ -410,10 +422,12 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             tangent: Some(tangent),
             increment: 1,
             iteration: 0,
+            travels: 0,
             relative_residual: 0.0,
             report: IncrementReport {
                 load_factor: 0.0,
                 iterations: 0,
+                travels: 0,
                 residuals: Vec::new(),
                 cg_iterations: 0,
             },
@@ -460,8 +474,8 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                         self.begin_increment()?;
                         continue;
                     }
-                    if self.begin_iteration()? {
-                        return Ok(self.iterated());
+                    if let Some(status) = self.begin_iteration()? {
+                        return Ok(status);
                     }
                 }
                 Phase::Checking { cg_iterations } => {
@@ -587,9 +601,11 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
 
     fn begin_increment(&mut self) -> Result<(), FemError> {
         self.iteration = 0;
+        self.travels = 0;
         self.report = IncrementReport {
             load_factor: self.load_factor(),
             iterations: 0,
+            travels: 0,
             residuals: Vec::new(),
             cg_iterations: 0,
         };
@@ -734,14 +750,27 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             .max(internal)
     }
 
-    /// Start the next iteration of an unconverged increment: the solver's
-    /// travel ([`TangentSolver::travel`]), taken whole, or a correction.
-    /// Returns whether the iteration is done, as a travel's is.
+    /// Takes the solver's travel ([`TangentSolver::travel`]), or starts a
+    /// correction; returns the travel's status.
     ///
     /// # Errors
     /// The solver's verdict, or [`FemError::NewtonNotConverged`], once the
     /// increment's iterations are spent.
-    fn begin_iteration(&mut self) -> Result<bool, FemError> {
+    fn begin_iteration(&mut self) -> Result<Option<NewtonStatus>, FemError> {
+        let floor = self.settings.tolerance * self.residual_scale();
+        if let Some(motion) = self
+            .solver
+            .travel(floor)
+            .map_err(|error| self.tangent_failure(error))?
+        {
+            self.take_travel(&motion)?;
+            return Ok(Some(NewtonStatus::Travelled {
+                increment: self.increment,
+                iteration: self.iteration,
+                travels: self.travels,
+                relative_residual: self.relative_residual,
+            }));
+        }
         if self.iteration == self.settings.max_iterations {
             if let Some(reason) = self.solver.unconverged() {
                 return Err(reason);
@@ -754,19 +783,13 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
                 target: self.settings.tolerance,
             });
         }
-        let floor = self.settings.tolerance * self.residual_scale();
-        if let Some(motion) = self.solver.travel(floor) {
-            self.take_travel(&motion)?;
-            return Ok(true);
-        }
         self.start_correction()?;
-        Ok(false)
+        Ok(None)
     }
 
-    /// Move by the solver's `motion` ([`TangentSolver::travel`]) as an
-    /// iteration, retracted as a correction is ([`TangentSolver::retract`]):
-    /// the supports stay where they are, and the next correction moves
-    /// them on.
+    /// Move by the solver's `motion` ([`TangentSolver::travel`]), retracted
+    /// as a correction is ([`TangentSolver::retract`]): the supports stay
+    /// where they are, and the next correction moves them on.
     fn take_travel(&mut self, motion: &[f64]) -> Result<(), FemError> {
         if motion.len() != self.displacements.len() {
             return Err(FemError::DisplacementLength {
@@ -782,7 +805,11 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             }
         }
         self.evaluate()?;
-        self.finish_iteration(0.0)
+        self.travels += 1;
+        self.report.travels = self.travels;
+        self.settle()?;
+        self.phase = Phase::Evaluated;
+        Ok(())
     }
 
     fn start_correction(&mut self) -> Result<(), FemError> {
@@ -1255,6 +1282,7 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             error,
             FemError::ContactUnheld { .. }
                 | FemError::ContactTravel { .. }
+                | FemError::ContactLanding { .. }
                 | FemError::ContactPair { .. }
                 | FemError::ContactStabilised { .. }
                 | FemError::ContactPenetration { .. }

@@ -314,7 +314,9 @@ fn step(
         match status {
             NewtonStatus::Converged => break,
             NewtonStatus::Iterated { .. } => gmres.push(run.solver().last_gmres_iterations()),
-            NewtonStatus::Solving { .. } | NewtonStatus::Checking { .. } => {}
+            NewtonStatus::Solving { .. }
+            | NewtonStatus::Checking { .. }
+            | NewtonStatus::Travelled { .. } => {}
         }
     }
     let (solution, _, solver) = run.into_parts().expect("converged");

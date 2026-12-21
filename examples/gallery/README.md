@@ -68,6 +68,7 @@ it.
 | `generate-mbb-topopt.mjs`               | MBB beam, topology optimization             | `bun run examples:generate-mbb-topopt`               |
 | `generate-angle-bracket.mjs`            | Angle bracket, meshing the fillet (dataset) | `bun run examples:generate-angle-bracket`            |
 | `generate-plate-with-hole-symmetry.mjs` | Plate with a hole, full and quarter model   | `bun run examples:generate-plate-with-hole-symmetry` |
+| `generate-hook-interlock.mjs`           | Hook interlock, held by contact (dataset)   | `bun run examples:generate-hook-interlock`           |
 
 A page's figure is drawn by `examples/validation/lib/render.mjs` from the solved
 model, coloured as the app colours it, so the page needs no script or WebGL.
@@ -126,6 +127,20 @@ each model's Kt, degrees of freedom and solve time, and the displacements at
 CAD vertices both models share; the generator fails if the quarter leaves the
 tolerances its page states (1 % on Kt, 0.5 % on a displacement) or if the
 off-centre pull no longer shows its error.
+
+## The hook interlock, held by contact
+
+`generate-hook-interlock.mjs` builds the filleted hook interlock of
+[GitHub #654](https://github.com/mkofler96/KoFEM/issues/654) from
+`recipes/hook-interlock.mjs`: a clip hung in the two slots of a clamped
+bracket, held by frictionless contact alone, with large deformation. Its STEP
+is in the dataset (`cad/hook-interlock-filleted/`, with the CadQuery script
+that fillets `cad/hook-interlock/`). The generator checks each contact's
+statics against the clip as a free body, builds the model again on a 0.4 mm
+mesh, shows both meshes' contact forces on the page (they differ by under
+0.2 % of the load) and fails at 1 %, and
+colours the figure up to the 99th percentile of von Mises, since the peak is a
+single node at a contact edge.
 
 ## The MBB beam (topology optimization)
 

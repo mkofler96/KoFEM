@@ -179,6 +179,11 @@
     <priority>0.6</priority>
     <image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-whole-strip-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-quarter-strip-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/plate-with-hole-symmetry/plate-with-hole-symmetry-off-centre-pull-diagram.png</image:loc></image:image>
   </url>
+  <url>
+    <loc>https://kofem.org/examples/hook-interlock/</loc>
+    <priority>0.6</priority>
+    <image:image><image:loc>https://kofem.org/examples/hook-interlock.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/hook-interlock/hook-interlock-diagram.png</image:loc></image:image><image:image><image:loc>https://kofem.org/examples/hook-interlock/hook-interlock-free-body.png</image:loc></image:image>
+  </url>
   <!-- examples:end -->
   <url>
     <loc>https://kofem.org/privacy/</loc>

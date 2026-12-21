@@ -136,6 +136,14 @@ export const exampleNameMessages = defineMessages({
     es: "Viga en voladizo con unión",
     pt: "Viga em balanço com ligação",
   },
+  "hook-interlock": {
+    en: "Hook Interlock, Held by Contact",
+    de: "Hakenverbindung, durch Kontakt gehalten",
+    fr: "Crochet emboîté, tenu par contact",
+    it: "Aggancio a uncino, tenuto dal contatto",
+    es: "Enganche de gancho, sujeto por contacto",
+    pt: "Engate de gancho, preso por contato",
+  },
   "mixed-cantilever": {
     en: "Cantilever, Half Solid and Half Shell",
     de: "Kragträger, halb Volumen, halb Schale",

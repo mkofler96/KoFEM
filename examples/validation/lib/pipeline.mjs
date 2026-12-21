@@ -94,6 +94,7 @@ import {
   plottedField,
 } from "../../../web/src/lib/resultField.ts";
 import { anchorAtPoint, readProbes } from "../../../web/src/lib/resultProbe.ts";
+import { contactSummaryOf } from "../../../web/src/lib/contact.ts";
 import {
   shellMeshOptions,
   storedMesh,
@@ -789,7 +790,10 @@ export async function buildFromRecipe(
   const probeFaces = ro.probe.faces
     ? resolve(ro.probe.faces, `${where}.readout.probe`)
     : null;
-  const probe = resolvedProbe(ro.probe, probeFaces);
+  const probe =
+    ro.probe.kind === "contactForce"
+      ? contactForceProbe(ro.probe, contactGroups, `${where}.readout.probe`)
+      : resolvedProbe(ro.probe, probeFaces);
   const fe = evaluateProbe(probe, {
     nodes,
     elements,
@@ -797,6 +801,7 @@ export async function buildFromRecipe(
     surfaceTriangles,
     surfaceFaceIds,
     result,
+    contactGroups,
   });
 
   const handCheck = {
@@ -1475,6 +1480,22 @@ function distinct(faces, where) {
 
 // ── The probe ─────────────────────────────────────────────────────────────────
 
+// A contact force probe: the recipe's contact of that name, by the CAD faces
+// of its two sides, as the analysis file's handCheck.probe holds it.
+function contactForceProbe(p, contactGroups, where) {
+  const group = contactGroups.find((g) => g.name === p.contact);
+  if (group === undefined)
+    throw new Error(`${where}: the recipe has no contact "${p.contact}"`);
+  const ids = (faces) => faces.map((f) => f.cadFaceId);
+  return {
+    spec: {
+      kind: "contactForce",
+      cadFaceIdsA: ids(group.facesA),
+      cadFaceIdsB: ids(group.facesB),
+    },
+  };
+}
+
 // A recipe probe with its faces resolved: `spec` is what the analysis file's
 // handCheck.probe holds.
 function resolvedProbe(p, cadFaceIds) {
@@ -1527,11 +1548,14 @@ function resolvedProbe(p, cadFaceIds) {
  *   stress at point         the app's probe at those coordinates
  *                           (anchorAtPoint, readProbes): the plotted field
  *                           interpolated at the nearest surface point
+ *   contact force           the normal force of the contact whose sides are
+ *                           those CAD faces, as its Contact section shows it
+ *                           (contactSummaryOf)
  *
  * then divided by `divideBy` when the probe has one.
  *
  * @param {{spec: object, divideBy?: number}} probe
- * @param {{nodes, elements, properties, surfaceTriangles, surfaceFaceIds, result}} model
+ * @param {{nodes, elements, properties, surfaceTriangles, surfaceFaceIds, result, contactGroups?}} model
  */
 export function evaluateProbe(probe, model) {
   const { spec } = probe;
@@ -1554,7 +1578,22 @@ export function evaluateProbe(probe, model) {
     return [...set].sort((a, b) => a - b);
   };
   let value;
-  if (spec.kind === "displacement" && spec.cadFaceIds) {
+  if (spec.kind === "contactForce") {
+    if (!result.contact)
+      throw new Error("probe: the solve returned no contact forces");
+    const same = (faces, ids) =>
+      faces.length === ids.length &&
+      ids.every((id) => faces.some((f) => f.cadFaceId === id));
+    const index = (model.contactGroups ?? []).findIndex(
+      (g) =>
+        same(g.facesA, spec.cadFaceIdsA) && same(g.facesB, spec.cadFaceIdsB),
+    );
+    if (index < 0)
+      throw new Error(
+        `probe: no contact has side A on CAD faces [${spec.cadFaceIdsA.join(", ")}] and side B on [${spec.cadFaceIdsB.join(", ")}]`,
+      );
+    value = contactSummaryOf(index, result.contact).force;
+  } else if (spec.kind === "displacement" && spec.cadFaceIds) {
     const ids = faceNodes(spec.cadFaceIds);
     value = ids.reduce((s, v) => s + u[3 * v + spec.component], 0) / ids.length;
   } else if (spec.kind === "displacement") {

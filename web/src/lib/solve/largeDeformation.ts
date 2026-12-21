@@ -119,8 +119,12 @@ export async function runLargeDeformationSolve(
           pairs === null
             ? ""
             : `, ${run.closedNodes} of ${run.slaveNodes} slave nodes touching`;
+        const step =
+          run.travels > 0
+            ? `travel ${run.travels} to contact`
+            : `Newton iteration ${run.iteration}`;
         log(
-          `Increment ${run.increment}/${run.increments} (load factor ${(run.increment / run.increments).toFixed(3)}), Newton iteration ${run.iteration}: residual ${run.relativeResidual.toExponential(2)}${touching}`,
+          `Increment ${run.increment}/${run.increments} (load factor ${(run.increment / run.increments).toFixed(3)}), ${step}: residual ${run.relativeResidual.toExponential(2)}${touching}`,
         );
       }
       if (performance.now() - lastYield >= YIELD_AFTER_MS) {

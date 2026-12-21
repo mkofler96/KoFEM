@@ -246,15 +246,18 @@ function exampleRecipe(id: string): Recipe {
   return asRecipe(id, raw);
 }
 
-// Every support and load entry: its CAD face, and whether its nodes are
-// exactly that face's nodes on the current mesh (an Edge entry: the face's
-// rim on the shell).
-// The faces of every support, load and tie surface (a tie's two surfaces are
-// two entries), in the store's order.
+// The faces of every support, load, tie and contact surface (a tie's or a
+// contact's two surfaces are two entries), in the store's order: each one's
+// CAD face, and whether its nodes are exactly that face's nodes on the
+// current mesh (an Edge entry: the face's rim on the shell).
 function groupEntries(snap: Snapshot) {
   return [
     ...[...snap.bcGroups, ...snap.loadGroups].map((group) => group.faces),
     ...snap.tieGroups.flatMap((tie) => [tie.facesA, tie.facesB]),
+    ...snap.contactGroups.flatMap((contact) => [
+      contact.facesA,
+      contact.facesB,
+    ]),
   ].map((faces) => groupFaces(snap, faces));
 }
 
@@ -304,8 +307,9 @@ for (const id of ORDER as string[]) {
     const before = await snapshot(page);
     const entries = groupEntries(before);
     const ties = recipe.ties?.length ?? 0;
+    const contacts = recipe.contacts?.length ?? 0;
     expect(entries.length).toBe(
-      recipe.supports.length + recipe.loads.length + 2 * ties,
+      recipe.supports.length + recipe.loads.length + 2 * (ties + contacts),
     );
     for (const faces of entries)
       for (const face of faces) {

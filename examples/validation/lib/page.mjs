@@ -39,6 +39,12 @@ const esc = (s) =>
     .replace(/"/g, "&quot;");
 
 const minus = (s) => s.replace(/^-/, MINUS);
+// Three significant digits, written out where toPrecision would switch to an
+// exponent (1367 → 1370, not 1.37e+3).
+const threeDigits = (x) => {
+  const s = x.toPrecision(3);
+  return s.includes("e+") ? String(Number(s)) : s;
+};
 
 /** Five significant digits as HTML — the digits run.mjs prints, typeset. */
 function num(x) {
@@ -237,8 +243,12 @@ const imagePath = (id) => `/examples/${id}.png`;
 // view (public/theory/viewer.js) can relabel them when the reader switches
 // fields.
 function fieldRange(fig) {
-  const v = (x) => withUnit(minus(x.toPrecision(3)), fig.unit);
-  return `<span data-legend="min">${v(fig.min)}</span><span class="bar" aria-hidden="true"></span><span data-legend="max">${v(fig.max)}</span>`;
+  const v = (x) => withUnit(minus(threeDigits(x)), fig.unit);
+  const top =
+    fig.cap === undefined
+      ? `<span data-legend="max">${v(fig.max)}</span>`
+      : `<span data-legend="max" role="img" aria-label="at least ${v(fig.max)}, peak ${v(fig.peak)}" title="Peak ${v(fig.peak)}">≥ ${v(fig.max)}</span>`;
+  return `<span data-legend="min">${v(fig.min)}</span><span class="bar" aria-hidden="true"></span>${top}`;
 }
 
 /**
@@ -792,6 +802,15 @@ export function byHand(e) {
       (l, i) =>
         `Load “${esc(l.name)}”: ${load(l)} on ${faces(l.faces, pickOf("loads", i))}.`,
     ),
+    ...(r.contacts ?? []).map(
+      (c) =>
+        `Contact “${esc(c.name)}”: side A ${faces(c.facesA, showcasePick)}, side B ${faces(c.facesB, showcasePick)}${c.sliding === "finite" ? ", Finite sliding" : ""}.`,
+    ),
+    ...(r.largeDeformation
+      ? [
+          `In the Solve panel, tick Large deformation with ${r.largeDeformation.increments} load increments.`,
+        ]
+      : []),
     ...(r.temperature
       ? [
           `Under Boundary conditions, add a temperature change ΔT = ${esc(r.temperature.formula)} °C.`,

@@ -32,7 +32,9 @@ const round = (v, digits) => Number(v.toPrecision(digits));
  *
  * `surface` is { positions, displacements?, triangles }: flat xyz per node
  * and vertex-index triples. `fields` maps a field key to one value per node.
- * `figure` is the static figure's { field, deform, view, focus? }.
+ * `figure` is the static figure's { field, deform, view, focus?, caps? }:
+ * `caps` maps a field key to the value its colours stop at, as the static
+ * figure's (lib/render.mjs resultFigure `cap`).
  */
 export function viewerPayload(id, surface, fields, figure) {
   const nodes = surface.positions.length / 3;
@@ -83,6 +85,7 @@ export function viewerPayload(id, surface, fields, figure) {
         key,
         ...FIELDS[key],
         values: values[f],
+        ...(figure.caps?.[key] === undefined ? {} : { cap: figure.caps[key] }),
       })),
     }) + "\n"
   );

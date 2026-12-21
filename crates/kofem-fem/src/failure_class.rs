@@ -132,6 +132,7 @@ impl FemError {
             | Self::Beam { .. }
             | Self::ContactUnheld { .. }
             | Self::ContactTravel { .. }
+            | Self::ContactLanding { .. }
             | Self::ContactStabilised { .. }
             | Self::PartialHexTetInterface { .. }
             | Self::AxisymmetricNonPositive { .. }

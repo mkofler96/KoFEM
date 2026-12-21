@@ -1743,6 +1743,14 @@
     "es": "36981dcdaffb",
     "pt": "854cf45230c5"
   },
+  "examples.ts:exampleNameMessages.hook-interlock": {
+    "en": "e3479d0d0f8a",
+    "de": "7ba2916d9b4c",
+    "fr": "31757baf5979",
+    "it": "3e9be346f0f8",
+    "es": "472ee4f5d9c7",
+    "pt": "834688d25184"
+  },
   "examples.ts:exampleNameMessages.lame-cylinder-2d": {
     "en": "9c1b340ea074",
     "de": "b2bc5029b606",
@@ -3982,6 +3990,14 @@
     "it": "9292ec07b783",
     "es": "20bb4c923881",
     "pt": "f6b9b20bf6dd"
+  },
+  "handCheck.ts:handCheckMessages.slotFloorContactForce": {
+    "en": "4013bae0ba1a",
+    "de": "8efc485a734c",
+    "fr": "901ce6d55979",
+    "it": "811f1b55329d",
+    "es": "46390a891e34",
+    "pt": "1eba475ed1df"
   },
   "handCheck.ts:handCheckMessages.stressConcentrationFactor": {
     "en": "38ac7aa12d40",

@@ -161,8 +161,12 @@
 //       a probe placed there by its coordinates reads it (MPa). `surface`
 //       ("top", "middle" or "bottom") is required on a shell model and
 //       absent on a solid one.
+//   { kind: "contactForce", contact: string, unit: "N" }
+//       the normal force the recipe's contact of that name carries (N), as
+//       its Contact section shows it: pressure × area summed over its
+//       conditions (KOF-660)
 //   Any probe may carry `divideBy` (a positive number, e.g. the nominal
-//   stress, to read Kt) and must carry `unit` ("mm", "rad", "MPa", "").
+//   stress, to read Kt) and must carry `unit` ("mm", "rad", "MPa", "N", "").
 //
 //   A topology optimisation (`optimize`) is read out by one more kind:
 //   { kind: "compliance", unit: "N·mm" }
@@ -768,6 +772,17 @@ export function validateRecipe(id, r) {
         `${at}: stress probe supports field "vonMises", stat "max"`,
       );
     if (p.faces !== undefined) faceRefs(p.faces, `${at}.readout.probe`);
+  } else if (p.kind === "contactForce") {
+    if (p.unit !== "N")
+      throw new Error(`${at}: a contact force probe reads newtons, unit "N"`);
+    if (!(r.contacts ?? []).some((c) => c.name === p.contact))
+      throw new Error(
+        `${at}: the contact force probe names contact ${JSON.stringify(p.contact)}, which the recipe does not have`,
+      );
+    if (p.faces !== undefined || p.at !== undefined)
+      throw new Error(
+        `${at}: a contact force probe names its contact, not faces or a point`,
+      );
   } else throw new Error(`${at}: unknown probe kind "${p.kind}"`);
 }
 

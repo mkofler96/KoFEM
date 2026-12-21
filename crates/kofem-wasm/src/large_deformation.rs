@@ -374,6 +374,7 @@ impl LargeDeformationRun {
         match self.status {
             NewtonStatus::Solving { increment, .. }
             | NewtonStatus::Iterated { increment, .. }
+            | NewtonStatus::Travelled { increment, .. }
             | NewtonStatus::Checking { increment, .. } => increment,
             NewtonStatus::Converged => self.increments,
         }
@@ -391,26 +392,45 @@ impl LargeDeformationRun {
     pub fn iteration(&self) -> usize {
         match self.status {
             NewtonStatus::Solving { iteration, .. } => iteration.saturating_sub(1),
-            NewtonStatus::Iterated { iteration, .. } => iteration,
+            NewtonStatus::Iterated { iteration, .. }
+            | NewtonStatus::Travelled { iteration, .. } => iteration,
             NewtonStatus::Checking { .. } | NewtonStatus::Converged => 0,
         }
     }
 
     /// Whether the last `advance` returned after a finished Newton
-    /// iteration, so `relativeResidual` belongs to it.
+    /// iteration or a travel, so `relativeResidual` belongs to it.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn iterated(&self) -> bool {
-        matches!(self.status, NewtonStatus::Iterated { .. })
+        matches!(
+            self.status,
+            NewtonStatus::Iterated { .. } | NewtonStatus::Travelled { .. }
+        )
     }
 
-    /// The out-of-balance force after the last iteration, relative to the
-    /// load; NaN unless `iterated`.
+    /// Travels of the current increment so far
+    /// (`kofem_fem::nonlinear::TangentSolver::travel`), where the last
+    /// `advance` returned after one; 0 otherwise.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn travels(&self) -> usize {
+        match self.status {
+            NewtonStatus::Travelled { travels, .. } => travels,
+            _ => 0,
+        }
+    }
+
+    /// The out-of-balance force after the last iteration or travel,
+    /// relative to the load; NaN unless `iterated`.
     #[wasm_bindgen(getter, js_name = relativeResidual)]
     #[must_use]
     pub fn relative_residual(&self) -> f64 {
         match self.status {
             NewtonStatus::Iterated {
+                relative_residual, ..
+            }
+            | NewtonStatus::Travelled {
                 relative_residual, ..
             } => relative_residual,
             _ => f64::NAN,
