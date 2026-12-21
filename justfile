@@ -51,6 +51,14 @@ check-web:
     cd web && bun run lint
     cd web && bun run format:check
 
+# gitleaks over every commit in the checkout: fails on any secret, redacted.
+# Colour off for its git calls: gitleaks 8.30.1 reads no diff from coloured
+# output (color.ui or color.diff = always) and then reports no leaks.
+check-secrets:
+    GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=never \
+        GIT_CONFIG_KEY_1=color.diff GIT_CONFIG_VALUE_1=never \
+        gitleaks git --redact --no-banner --verbose
+
 # clang-tidy on the C++ engine (needs the Emscripten toolchain).
 check-cpp:
     bash scripts/clang-tidy.sh
