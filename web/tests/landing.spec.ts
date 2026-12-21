@@ -25,8 +25,56 @@ test("landing page renders and links to the solver app", async ({ page }) => {
     page.getByRole("link", { name: "Privacy", exact: true }),
   ).toHaveAttribute("href", "/privacy/");
   await expect(
+    page.getByRole("link", { name: "Impressum", exact: true }),
+  ).toHaveAttribute("href", "/impressum/");
+  await expect(
     page.getByRole("link", { name: "Cookie settings", exact: true }),
   ).toBeVisible();
+});
+
+test("every site page's footer links to the Impressum", async ({ page }) => {
+  for (const path of ["/examples/", "/theory/", "/notes/", "/privacy/"]) {
+    await page.goto(path);
+    const footer = page.getByRole("contentinfo");
+    await expect(
+      footer.getByRole("link", { name: "Impressum", exact: true }),
+      path,
+    ).toHaveAttribute("href", "/impressum/");
+  }
+});
+
+test("a copy without an operator notice says so on the legal pages", async ({
+  page,
+}) => {
+  await page.goto("/impressum/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Impressum" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("has not published a legal notice"),
+  ).toBeVisible();
+  await page.goto("/privacy/");
+  await expect(
+    page.getByText("its operator has not published a privacy notice"),
+  ).toBeVisible();
+});
+
+// KOF-659: robots.txt must not block the page: a crawler kept off it never
+// reads the noindex and can still list the bare address.
+test("the Impressum is kept out of search results", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/impressum/");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    "noindex",
+  );
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).not.toContain("/impressum");
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).not.toContain("/impressum/");
 });
 
 test("bracket turns 90 degrees during transfer and a full turn during optimization", async ({

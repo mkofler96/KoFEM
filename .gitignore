@@ -42,9 +42,11 @@ web/.nyc_output/
 web/coverage/
 
 
-# Env
+# Env: only the .env.example templates are committed
 .env
-.env.local
+.env.*
+*.env
+!.env.example
 
 # Temp file written by scripts/docker-build-wasm.sh
 .docker-wasm-inner.sh

@@ -28,6 +28,7 @@ export function siteHeader(current = "", { themeSwitch = false } = {}) {
           <summary>More</summary>
           <div>
             <a href="/privacy/">Privacy</a>
+            <a href="/impressum/">Impressum</a>
             <a href="#cookie-settings" id="kofem-cookie-settings">Cookie settings</a>
           </div>
         </details>
@@ -46,6 +47,7 @@ export function siteFooter() {
       <nav aria-label="Footer">
         ${SITE_PAGES.map((page) => `<a href="${page.href}">${page.label}</a>`).join("\n        ")}
         <a href="/privacy/">Privacy</a>
+        <a href="/impressum/">Impressum</a>
         <a href="https://github.com/mkofler96/KoFEM">GitHub</a>
       </nav>
     </footer>`;

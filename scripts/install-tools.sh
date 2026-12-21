@@ -2,13 +2,15 @@
 # SPDX-FileCopyrightText: 2026 Michael Kofler
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Install the two command-line tools the repo needs that no lockfile provides:
+# Install the three command-line tools the repo needs that no lockfile provides:
 #
 #   just          the task runner behind `just setup`, `just check`, `just test`
 #   wasm-bindgen  the CLI that turns the Rust module into its browser package;
 #                 its version must equal the wasm-bindgen pin in Cargo.toml
+#   gitleaks      the secret scanner behind `just check-secrets` and the
+#                 pre-commit hook
 #
-# Both come as release binaries, at a pinned version and checked against a
+# All come as release binaries, at a pinned version and checked against a
 # pinned SHA-256, so CI, cloud sessions and laptops run the same tools and a
 # fresh machine is ready in seconds instead of compiling them. Idempotent: a
 # tool that is already at its pinned version is left alone.
@@ -17,14 +19,16 @@
 #
 # `just setup` runs this too. On Linux the binaries go to ~/.cargo/bin when it
 # exists (rustup put it on PATH), else ~/.local/bin. Other systems have no
-# pinned binary here: install `just` with your package manager, and this
-# script builds wasm-bindgen from source with cargo, at the pinned version.
+# pinned binary here: install `just` and `gitleaks` with your package manager,
+# and this script builds wasm-bindgen from source with cargo, at the pinned
+# version.
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 JUST_VERSION="1.58.0"
+GITLEAKS_VERSION="8.30.1"
 WASM_BINDGEN_VERSION="$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' "$REPO_ROOT/Cargo.toml")"
 if [ -z "$WASM_BINDGEN_VERSION" ]; then
     echo "ERROR: no exact wasm-bindgen pin (wasm-bindgen = \"=x.y.z\") in Cargo.toml." >&2
@@ -39,6 +43,8 @@ checksum() {
         just-1.58.0-aarch64-unknown-linux-musl) echo 748237128c4c40cbdabc65e841d05ceba13cc23a91eaba395495894c1d9764df ;;
         wasm-bindgen-0.2.129-x86_64-unknown-linux-musl) echo 82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e ;;
         wasm-bindgen-0.2.129-aarch64-unknown-linux-musl) echo 2ed4351c35dd9440308bbb02767d47ea278efe851a52465300f3c94f5b6c2a87 ;;
+        gitleaks_8.30.1_linux_x64) echo 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;;
+        gitleaks_8.30.1_linux_arm64) echo e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 ;;
         *)
             echo "ERROR: no pinned checksum for $1 in scripts/install-tools.sh." >&2
             echo "Download the release archive, verify it, and add its sha256sum to checksum()." >&2
@@ -49,7 +55,7 @@ checksum() {
 
 installed_version() {
     command -v "$1" >/dev/null 2>&1 || return 0
-    "$1" --version 2>/dev/null | awk '{print $2}'
+    "$1" --version 2>/dev/null | awk '{print $NF}'
 }
 
 # Bun has its own installer (https://bun.sh) and CI action. Its pin is the
@@ -71,10 +77,11 @@ check_bun() {
 }
 
 TRIPLE=""
+GITLEAKS_ARCH=""
 if [ "$(uname -s)" = "Linux" ]; then
     case "$(uname -m)" in
-        x86_64) TRIPLE="x86_64-unknown-linux-musl" ;;
-        aarch64 | arm64) TRIPLE="aarch64-unknown-linux-musl" ;;
+        x86_64) TRIPLE="x86_64-unknown-linux-musl" GITLEAKS_ARCH="x64" ;;
+        aarch64 | arm64) TRIPLE="aarch64-unknown-linux-musl" GITLEAKS_ARCH="arm64" ;;
     esac
 fi
 
@@ -84,12 +91,17 @@ if [ -z "$TRIPLE" ]; then
         echo "Install it with your package manager (e.g. brew install just), then run this again." >&2
         exit 1
     fi
+    if [ "$(installed_version gitleaks)" = "" ]; then
+        echo "ERROR: \`gitleaks\` is not installed, and there is no pinned binary for $(uname -s) $(uname -m)." >&2
+        echo "Install it with your package manager (e.g. brew install gitleaks), then run this again." >&2
+        exit 1
+    fi
     if [ "$(installed_version wasm-bindgen)" != "$WASM_BINDGEN_VERSION" ]; then
         echo "▶ building wasm-bindgen $WASM_BINDGEN_VERSION from source (no pinned binary for this system)…"
         cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked --force
     fi
     check_bun
-    echo "✓ just $(installed_version just), wasm-bindgen $(installed_version wasm-bindgen)"
+    echo "✓ just $(installed_version just), wasm-bindgen $(installed_version wasm-bindgen), gitleaks $(installed_version gitleaks)"
     exit 0
 fi
 
@@ -134,6 +146,11 @@ if [ "$(installed_version wasm-bindgen)" != "$WASM_BINDGEN_VERSION" ]; then
     fetch "$name" "https://github.com/rustwasm/wasm-bindgen/releases/download/$WASM_BINDGEN_VERSION/$name.tar.gz" "$name/wasm-bindgen"
 fi
 
+if [ "$(installed_version gitleaks)" != "$GITLEAKS_VERSION" ]; then
+    name="gitleaks_${GITLEAKS_VERSION}_linux_$GITLEAKS_ARCH"
+    fetch "$name" "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/$name.tar.gz" gitleaks
+fi
+
 # Later steps of a GitHub Actions job get the directory on PATH.
 if [ -n "${GITHUB_PATH:-}" ]; then
     echo "$BIN_DIR" >>"$GITHUB_PATH"
@@ -150,7 +167,7 @@ check_resolves() {
         echo "Add it: export PATH=\"$BIN_DIR:\$PATH\"" >&2
         exit 1
     fi
-    if [ "$("$found" --version | awk '{print $2}')" != "$pinned" ]; then
+    if [ "$("$found" --version | awk '{print $NF}')" != "$pinned" ]; then
         echo "ERROR: \`$tool\` resolves to $found, which is not the pinned $pinned." >&2
         echo "Remove that copy, or put $BIN_DIR before it on PATH." >&2
         exit 1
@@ -158,6 +175,7 @@ check_resolves() {
 }
 check_resolves just "$JUST_VERSION"
 check_resolves wasm-bindgen "$WASM_BINDGEN_VERSION"
+check_resolves gitleaks "$GITLEAKS_VERSION"
 check_bun
 
-echo "✓ just $(installed_version just), wasm-bindgen $(installed_version wasm-bindgen) in $BIN_DIR"
+echo "✓ just $(installed_version just), wasm-bindgen $(installed_version wasm-bindgen), gitleaks $(installed_version gitleaks) in $BIN_DIR"

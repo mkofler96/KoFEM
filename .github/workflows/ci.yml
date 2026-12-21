@@ -487,9 +487,40 @@ jobs:
             exit 1
           fi
 
+      # The operator's legal pages are mounted at start (KOF-659): served on
+      # /impressum/ and /privacy/ in place of the placeholders, and a missing
+      # folder refuses to start rather than publish the placeholders.
+      - name: Smoke-test legal pages
+        run: |
+          curl -sf http://localhost:10000/impressum/ | grep -q 'has not published a legal notice'
+          curl -sf http://localhost:10000/privacy/ | grep -q 'has not published a privacy notice'
+          docker run -d --name kofem-smoke-legal \
+            -v "$PWD/web/tests/fixtures/legal:/etc/kofem/legal:ro" \
+            -e KOFEM_LEGAL=/etc/kofem/legal -p 10002:10000 kofem-web:smoke
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:10002/ >/dev/null && break
+            sleep 1
+          done
+          impressum=$(curl -sf http://localhost:10002/impressum/) || { docker logs kofem-smoke-legal; exit 1; }
+          privacy=$(curl -sf http://localhost:10002/privacy/)
+          printf '%s' "$impressum" | grep -q 'Example Street 1'
+          printf '%s' "$privacy" | grep -q 'privacy@example.org'
+          if printf '%s%s' "$impressum" "$privacy" | grep -q 'has not published'; then
+            echo "ERROR: the mounted notices did not replace the placeholders" >&2
+            exit 1
+          fi
+          set +e
+          timeout 30 docker run --rm -e KOFEM_LEGAL=/etc/kofem/legal kofem-web:smoke
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ] || [ "$status" -eq 124 ]; then
+            echo "ERROR: a missing legal folder must stop the container (exit $status)" >&2
+            exit 1
+          fi
+
       - name: Tear down smoke container
         if: always()
-        run: docker rm -f kofem-smoke kofem-smoke-dev || true
+        run: docker rm -f kofem-smoke kofem-smoke-dev kofem-smoke-legal || true
 
   # The one check to require before merging: green only when every gate above
   # passed (or was skipped because only prose changed).

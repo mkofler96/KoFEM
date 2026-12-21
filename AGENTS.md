@@ -80,7 +80,7 @@ decisions. The first priority of the UI is not to overwhelm the user.
 
 ```sh
 git config core.hooksPath .githooks
-bash scripts/install-tools.sh   # just and wasm-bindgen, pinned
+bash scripts/install-tools.sh   # just, wasm-bindgen and gitleaks, pinned
 just setup                      # web dependencies, the engine, the Rust module
 cd web && bun run dev
 ```
@@ -90,14 +90,15 @@ cd web && bun run dev
 them; whatever follows a recipe name goes to its runner
 (`just test-e2e couplings --repeat-each 20`).
 
-| Command          | Runs                                                   | For changes to                           |
-| ---------------- | ------------------------------------------------------ | ---------------------------------------- |
-| `just check`     | `cargo fmt`, `clippy`, `tsc`, `eslint`, `prettier`     | anything                                 |
-| `just check-cpp` | `clang-tidy` (`docker-clang-tidy.sh` without an emsdk) | `engine/cpp`                             |
-| `just test-rust` | `cargo test --workspace`                               | `crates/`                                |
-| `just test-web`  | `bun test`: `web/tests/unit`, `web/tests/integration`  | `web/src`, `engine/cpp`, any solver path |
-| `just test-e2e`  | Playwright: `web/tests/*.spec.ts`                      | anything a user sees                     |
-| `just test`      | all three                                              | several parts, before a PR               |
+| Command              | Runs                                                   | For changes to                           |
+| -------------------- | ------------------------------------------------------ | ---------------------------------------- |
+| `just check`         | `cargo fmt`, `clippy`, `tsc`, `eslint`, `prettier`     | anything                                 |
+| `just check-cpp`     | `clang-tidy` (`docker-clang-tidy.sh` without an emsdk) | `engine/cpp`                             |
+| `just check-secrets` | `gitleaks` over the whole history                      | anything                                 |
+| `just test-rust`     | `cargo test --workspace`                               | `crates/`                                |
+| `just test-web`      | `bun test`: `web/tests/unit`, `web/tests/integration`  | `web/src`, `engine/cpp`, any solver path |
+| `just test-e2e`      | Playwright: `web/tests/*.spec.ts`                      | anything a user sees                     |
+| `just test`          | all three                                              | several parts, before a PR               |
 
 Web scripts fetch the matching compiled engine and build the Rust module
 (`scripts/build-fem-wasm.sh`; needs Rust, the `wasm32-unknown-unknown` target
