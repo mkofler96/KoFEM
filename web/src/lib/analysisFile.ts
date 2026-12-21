@@ -18,6 +18,7 @@ import type { PlaneMesh } from "../store/geometrySlice";
 import type { BeamBody } from "./beamBodies";
 import type { PlaneResult } from "./planeResult";
 import type { PlaneIdealisation } from "./solve/planeRust";
+import type { TopOptSettings } from "./solve/contracts";
 import { isPlaneDiscretization } from "./planeModel";
 import type { MidSurfaceLinks } from "./cadShell";
 import type { ShellRoute } from "../wasm/pkg/kofem_wasm";
@@ -1792,6 +1793,15 @@ function restoredTopOptRun(
     history: saved.history,
     converged: saved.converged,
     iterations: saved.iterations,
-    ...(saved.run ? { run: saved.run } : {}),
+    ...(saved.run ? { run: legacyRunSettings(saved.run) } : {}),
   };
+}
+
+// Legacy: a design saved before KOF-644 ran without the layer at loads and
+// supports, and its settings did not name it.
+function legacyRunSettings(run: TopOptSettings): TopOptSettings {
+  const keep: unknown = run.keepLoadsAndSupportsSolid;
+  return keep === undefined
+    ? { ...run, keepLoadsAndSupportsSolid: false }
+    : run;
 }

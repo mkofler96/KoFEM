@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // KOF-644: the elements at loads and supports stay solid unless the user
-// turns that off. A new optimization keeps them; turned off, the settings are
-// the ones a run made before the option sent; the choice is a setting like
+// turns that off. A new optimization keeps them; turned off, the settings say
+// so; the choice is a setting like
 // the others, and an analysis file keeps it. A file written before the
-// option ran without the layer, so it opens with the option off.
+// option ran without the layer, so it opens with the option off, and its
+// design reads as made with it off.
 
 import { beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -17,6 +18,7 @@ const { DEFAULT_TOPOPT_SETTINGS } = await import("../../src/store/topOptSlice");
 const { parseTopOptSettings } = await import("../../src/lib/topOptSettings");
 const { parseAnalysisFile, serializeAnalysis } =
   await import("../../src/lib/analysisFile");
+const { orderedDesignElements } = await import("../../src/lib/designElements");
 
 const model = () => useModelStore.getState();
 
@@ -36,13 +38,10 @@ describe("keeping the loads and supports solid", () => {
     expect(settings?.keepLoadsAndSupportsSolid).toBe(true);
   });
 
-  test("turned off, sends the settings a run without the option sent", () => {
+  test("turned off, says so in the settings", () => {
     model().setKeepLoadsAndSupportsSolid(false);
     const { settings } = parseTopOptSettings(model().topOpt);
-    expect(settings).not.toBeNull();
-    expect(settings !== null && "keepLoadsAndSupportsSolid" in settings).toBe(
-      false,
-    );
+    expect(settings?.keepLoadsAndSupportsSolid).toBe(false);
   });
 
   test("is a setting of the design: a change sets the design aside, and back brings it back", () => {
@@ -90,6 +89,41 @@ describe("an analysis file", () => {
     expect(parseAnalysisFile(saved).topOpt?.keepLoadsAndSupportsSolid).toBe(
       false,
     );
+  });
+
+  test("written before the option keeps its design, made with it off", () => {
+    const run = {
+      method: "simp" as const,
+      objective: "min_compliance" as const,
+      constraints: { volumeFraction: 0.5 },
+      filterRadius: "auto" as const,
+      maxIterations: 50,
+      tolerance: 0.01,
+      keepLoadsAndSupportsSolid: false,
+    };
+    const design = {
+      density: new Float64Array(
+        orderedDesignElements(analysis.elements).length,
+      ).fill(0.5),
+      history: [
+        { it: 1, objective: 1, compliance: 1, volume: 0.5, max_change: 0.001 },
+      ],
+      converged: true,
+      iterations: 1,
+      run,
+    };
+    const saved = editMeta(
+      serializeAnalysis({
+        ...analysis,
+        topOpt: DEFAULT_TOPOPT_SETTINGS,
+        densityResult: design,
+      }),
+      (meta) => {
+        delete meta.topOpt.keepLoadsAndSupportsSolid;
+        delete meta.topOptRun.run.keepLoadsAndSupportsSolid;
+      },
+    );
+    expect(parseAnalysisFile(saved).densityResult?.run).toEqual(run);
   });
 
   test("that holds something other than a yes or no is refused", () => {
