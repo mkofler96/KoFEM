@@ -18,7 +18,9 @@ import {
   PickGeometryToggle,
   ReferencePointInputs,
   referencePointCoords,
+  referencePointOf,
 } from "./BcLoadFormControls";
+import { beamOnAxis } from "../../lib/beamReference";
 import { CouplingValueForm } from "./GroupValueForms";
 import { GroupCard } from "./GroupCard";
 import { couplingDependents } from "../../store/couplingSlice";
@@ -37,7 +39,11 @@ import styles from "./Panel.module.css";
 // One-line summary of a coupling: how it ties, and — for a kinematic one — the
 // DOFs it ties. A distributing coupling always ties all six, so listing them
 // would say nothing.
-export function couplingGroupMeta(group: CouplingGroup): string {
+export function couplingGroupMeta(
+  group: CouplingGroup,
+  // The beam body the reference point is a node of, or null.
+  beam: number | null,
+): string {
   const text = tr(boundaryMessages);
   const nNodes = new Set(group.faces.flatMap((face) => face.nodeIds)).size;
   const kind =
@@ -48,25 +54,24 @@ export function couplingGroupMeta(group: CouplingGroup): string {
     group.kind === "kinematic"
       ? ` · ${group.dofs.map((dof) => DOF_LABELS[dof]).join(", ")}`
       : "";
+  const onBeam = beam === null ? "" : ` · ${text.couplingMetaBeam(beam)}`;
   return `${kind}${dofs} · ${text.couplingMetaNodes(nNodes)} → (${group.point
     .map((c) => fmt(c))
-    .join(", ")})`;
+    .join(", ")})${onBeam}`;
 }
 
-// Parse the reference point's coordinate boxes. A point at the origin is
-// perfectly valid, so only non-finite input is rejected — never coerced to 0,
-// which would silently move the coupling somewhere the user did not ask for.
+// The reference point the coordinate boxes stand for (referencePointOf). A
+// point at the origin is perfectly valid, so only non-finite input is
+// rejected — never coerced to 0, which would silently move the coupling
+// somewhere the user did not ask for.
 function parsePoint(
   coords: [string, string, string],
+  options: ReferencePointOption[],
   onError: (msg: string) => void,
 ): [number, number, number] | null {
-  const intl = intlTag();
-  const parsed = coords.map((c) => parseDecimal(c, intl));
-  if (parsed.some((c) => !isFinite(c))) {
-    onError(tr(boundaryMessages).refPointInvalid);
-    return null;
-  }
-  return [parsed[0], parsed[1], parsed[2]];
+  const point = referencePointOf(coords, options, intlTag());
+  if (point === null) onError(tr(boundaryMessages).refPointInvalid);
+  return point;
 }
 
 // Surface-to-point coupling section: pick the surface, choose how it ties to its
@@ -81,6 +86,7 @@ export function CouplingSection({
 }) {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
   const couplingGroups = useModelStore((s) => s.couplingGroups);
   const bcGroups = useModelStore((s) => s.bcGroups);
   const loadGroups = useModelStore((s) => s.loadGroups);
@@ -139,8 +145,8 @@ export function CouplingSection({
   // ends of its axis when it is a cylinder (KOF-208).
   const locale = useLocale();
   const options = useMemo(
-    () => referencePointOptions(allPickedFaces, nodes, elements),
-    [allPickedFaces, nodes, elements, locale],
+    () => referencePointOptions(allPickedFaces, nodes, elements, properties),
+    [allPickedFaces, nodes, elements, properties, locale],
   );
   // Default the point to the surface centre as soon as one is picked, and keep
   // following it while more faces are added — until the user picks another
@@ -221,7 +227,7 @@ export function CouplingSection({
       endPick();
       return;
     }
-    const point = parsePoint(coords, onError);
+    const point = parsePoint(coords, options, onError);
     if (point === null) return;
     const dofs = checkedDofs
       .map((checked, i) => (checked ? i : -1))
@@ -230,12 +236,18 @@ export function CouplingSection({
       onError(text.kinematicNeedsDof);
       return;
     }
-    createCouplingGroup(
-      toFaceEntries(allPickedFaces, 0, pickGeometry),
-      point,
-      kind,
-      dofs,
-    );
+    try {
+      createCouplingGroup(
+        toFaceEntries(allPickedFaces, 0, pickGeometry),
+        point,
+        kind,
+        dofs,
+      );
+    } catch (error) {
+      // Two couplings on one beam node (lib/beamReference).
+      onError(error instanceof Error ? error.message : String(error));
+      return;
+    }
     endPick();
   }
 
@@ -335,7 +347,7 @@ export function CouplingSection({
           <GroupCard
             key={group.id}
             name={group.name}
-            meta={couplingGroupMeta(group)}
+            meta={couplingGroupMeta(group, beamOnAxis(group.point, properties))}
             symbol="coupling"
             editTitle={text.editCoupling}
             deleteTitle={text.deleteCoupling}
@@ -345,12 +357,19 @@ export function CouplingSection({
                 <CouplingValueForm
                   group={group}
                   onSave={(nextKind, nextDofs, nextPoint) => {
-                    updateCouplingGroup(
-                      group.id,
-                      nextKind,
-                      nextDofs,
-                      nextPoint,
-                    );
+                    try {
+                      updateCouplingGroup(
+                        group.id,
+                        nextKind,
+                        nextDofs,
+                        nextPoint,
+                      );
+                    } catch (error) {
+                      onError(
+                        error instanceof Error ? error.message : String(error),
+                      );
+                      return;
+                    }
                     setEditingId(null);
                   }}
                   onCancel={() => setEditingId(null)}

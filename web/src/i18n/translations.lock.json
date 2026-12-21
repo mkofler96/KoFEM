@@ -319,6 +319,14 @@
     "es": "b58b6cd4485b",
     "pt": "9664ead95f4e"
   },
+  "boundary.ts:boundaryMessages.beamAxisPoint": {
+    "en": "41bc7759a4ba",
+    "de": "a720b883b8e5",
+    "fr": "34dbaf74d281",
+    "it": "ad18d85a8a67",
+    "es": "5f6cbdcf2e5d",
+    "pt": "14b2e051994d"
+  },
   "boundary.ts:boundaryMessages.blankName": {
     "en": "6b65e416ce25",
     "de": "ba34e980dcc7",
@@ -398,6 +406,14 @@
     "it": "c9e1eaaac833",
     "es": "1ee62d7b8b49",
     "pt": "5368a88ad53c"
+  },
+  "boundary.ts:boundaryMessages.couplingMetaBeam": {
+    "en": "f3b553b23fe8",
+    "de": "ceb50a0a5637",
+    "fr": "f22ca5503422",
+    "it": "dca481bce633",
+    "es": "11de4880ce3a",
+    "pt": "b905e53ccd01"
   },
   "boundary.ts:boundaryMessages.couplingMetaDistributing": {
     "en": "246ff0091f7d",
@@ -1342,6 +1358,14 @@
     "it": "ac6ee98d506c",
     "es": "ac6ee98d506c",
     "pt": "ac6ee98d506c"
+  },
+  "boundaryChecks.ts:boundaryChecksMessages.beamNodeShared": {
+    "en": "a4456dcbb7f5",
+    "de": "cec9508a3338",
+    "fr": "b47457539d7a",
+    "it": "cedc6f6ef62a",
+    "es": "1134976f015f",
+    "pt": "0612b615cc37"
   },
   "boundaryChecks.ts:boundaryChecksMessages.couplingGripsNothing": {
     "en": "42b21b9e929a",

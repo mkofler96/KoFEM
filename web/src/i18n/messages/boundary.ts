@@ -1101,6 +1101,14 @@ export const boundaryMessages = defineMessages({
     es: "Centro de la selección",
     pt: "Centro da seleção",
   },
+  beamAxisPoint: {
+    en: (body: number) => `Beam axis (body ${body})`,
+    de: (body: number) => `Balkenachse (Körper ${body})`,
+    fr: (body: number) => `Axe de la poutre (corps ${body})`,
+    it: (body: number) => `Asse della trave (corpo ${body})`,
+    es: (body: number) => `Eje de la viga (cuerpo ${body})`,
+    pt: (body: number) => `Eixo da viga (corpo ${body})`,
+  },
   axisEndMinus: {
     en: "Axis end (−)",
     de: "Achsende (−)",
@@ -1156,6 +1164,14 @@ export const boundaryMessages = defineMessages({
     it: "distribuito",
     es: "distribuido",
     pt: "distribuído",
+  },
+  couplingMetaBeam: {
+    en: (body: number) => `on beam body ${body}`,
+    de: (body: number) => `auf Balken Körper ${body}`,
+    fr: (body: number) => `sur la poutre corps ${body}`,
+    it: (body: number) => `sulla trave corpo ${body}`,
+    es: (body: number) => `en la viga cuerpo ${body}`,
+    pt: (body: number) => `na viga corpo ${body}`,
   },
   couplingMetaNodes: {
     en: (count: number) => (count === 1 ? "1 node" : `${count} nodes`),

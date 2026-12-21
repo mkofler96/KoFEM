@@ -4,7 +4,11 @@
 // Geometry slice: FEM nodes/elements, the imported CAD geometry (tessellation
 // + retained source bytes), and the meshing pipeline state.
 
-import { NOTHING_WAITS, restoreWaiting } from "../lib/waitingGroups";
+import {
+  NOTHING_WAITS,
+  nextReferenceNodeId,
+  restoreWaiting,
+} from "../lib/waitingGroups";
 import { groupsAfterEdit } from "../lib/editGroups";
 import { current } from "immer";
 import { validGroupName } from "./boundaryGroups";
@@ -21,7 +25,12 @@ import {
 } from "../lib/planeModel";
 import type { PlaneBasis, PlaneBasisMesh, PlaneFrame } from "../lib/planeBasis";
 import type { PlaneEdge } from "../lib/planeLoads";
-import { freeBeamEndFaceNodes, type BeamBody } from "../lib/beamBodies";
+import {
+  beamAxisNodes,
+  freeBeamEndFaceNodes,
+  type BeamBody,
+} from "../lib/beamBodies";
+import { placeReferenceOnBeam } from "../lib/beamReference";
 import {
   faceSizesMatch,
   removeFaceRefinement,
@@ -1310,9 +1319,25 @@ function applyMesh(s: ModelState, mesh: MeshToApply): void {
     },
   );
   s.waitingGroups = carried.waiting;
-  // A carried coupling's reference point is a node of the new mesh too.
-  const meshNodes = [...nodes, ...carried.referenceNodes];
-  s.nodes = meshNodes;
+  // A carried coupling's reference point is a node of the new mesh too, and
+  // of the beam it lies on (lib/beamReference).
+  const placed = carried.couplingGroups.reduce(
+    (model, coupling) =>
+      placeReferenceOnBeam(
+        model,
+        coupling,
+        carried.couplingGroups,
+        s.properties,
+        beamAxisNodes,
+        nextReferenceNodeId(
+          model.nodes.map((node) => node.id),
+          carried.waiting.couplings.map((w) => w.group),
+        ),
+      ),
+    { nodes: [...nodes, ...carried.referenceNodes], elements },
+  );
+  s.nodes = placed.nodes;
+  s.elements = placed.elements;
   s.bcGroups = carried.bcGroups;
   s.loadGroups = carried.loadGroups;
   s.tieGroups = carried.tieGroups;

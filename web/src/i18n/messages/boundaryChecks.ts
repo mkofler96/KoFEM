@@ -143,6 +143,20 @@ export const boundaryChecksMessages = defineMessages({
     pt: (coupling: string) =>
       `O acoplamento "${coupling}" é cinemático, mas não vincula nenhum grau de liberdade — selecione pelo menos um entre Ux…Rz.`,
   },
+  beamNodeShared: {
+    en: (first: string, second: string) =>
+      `Couplings "${first}" and "${second}" have their reference points at the same point of a beam. Move one of them along the beam.`,
+    de: (first: string, second: string) =>
+      `Die Kopplungen "${first}" und "${second}" haben ihre Referenzpunkte im selben Punkt eines Balkens. Verschieben Sie einen davon entlang des Balkens.`,
+    fr: (first: string, second: string) =>
+      `Les couplages "${first}" et "${second}" ont leurs points de référence au même point d'une poutre. Déplacez l'un d'eux le long de la poutre.`,
+    it: (first: string, second: string) =>
+      `Gli accoppiamenti "${first}" e "${second}" hanno i punti di riferimento nello stesso punto di una trave. Sposta uno dei due lungo la trave.`,
+    es: (first: string, second: string) =>
+      `Los acoplamientos "${first}" y "${second}" tienen sus puntos de referencia en el mismo punto de una viga. Mueve uno de ellos a lo largo de la viga.`,
+    pt: (first: string, second: string) =>
+      `Os acoplamentos "${first}" e "${second}" têm os pontos de referência no mesmo ponto de uma viga. Mova um deles ao longo da viga.`,
+  },
   couplingOverlap: {
     en: (node: number, first: string, second: string) =>
       `Node ${node} is gripped by both kinematic couplings "${first}" and "${second}" — a DOF can be eliminated by only one constraint. Make one of them distributing, or pick surfaces that do not overlap.`,

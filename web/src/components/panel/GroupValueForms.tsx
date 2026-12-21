@@ -30,6 +30,7 @@ import {
 import {
   CouplingKindSelect,
   DofCheckboxes,
+  referencePointOf,
   LoadKindSelect,
   LoadVectorInputs,
   PressureInput,
@@ -276,6 +277,7 @@ export function CouplingValueForm({
 }) {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
+  const properties = useModelStore((s) => s.properties);
   const setCouplingDraft = useModelStore((s) => s.setCouplingDraft);
   const [kind, setKind] = useState<CouplingKind>(group.kind);
   const [checkedDofs, setCheckedDofs] = useState<boolean[]>(
@@ -293,8 +295,8 @@ export function CouplingValueForm({
   // after the surface was extended or trimmed.
   const locale = useLocale();
   const options = useMemo(
-    () => referencePointOptions(group.faces, nodes, elements),
-    [group.faces, nodes, elements, locale],
+    () => referencePointOptions(group.faces, nodes, elements, properties),
+    [group.faces, nodes, elements, properties, locale],
   );
 
   // Preview the edited position in the viewport, alongside the coupling's
@@ -321,9 +323,8 @@ export function CouplingValueForm({
   useEffect(() => () => setCouplingDraft(null), [setCouplingDraft]);
 
   function handleSave() {
-    const intl = intlTag();
-    const parsed = coords.map((c) => parseDecimal(c, intl));
-    if (parsed.some((c) => !isFinite(c))) {
+    const point = referencePointOf(coords, options, intlTag());
+    if (point === null) {
       setError(text.refPointInvalid);
       return;
     }
@@ -334,7 +335,7 @@ export function CouplingValueForm({
       setError(text.kinematicNeedsDof);
       return;
     }
-    onSave(kind, dofs, [parsed[0], parsed[1], parsed[2]]);
+    onSave(kind, dofs, point);
   }
 
   return (

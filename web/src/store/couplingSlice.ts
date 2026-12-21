@@ -13,6 +13,10 @@ import { namesMessages } from "../i18n/messages/names";
 import type { Element, Node } from "./geometrySlice";
 import type { CouplingDefinition, CouplingKind } from "../lib/coupling";
 import { ALL_DOFS } from "../lib/coupling";
+import { beamAxisNodes } from "../lib/beamBodies";
+import { placeReferenceOnBeam, releaseBeamNode } from "../lib/beamReference";
+import type { Property } from "../workers/solverTypes";
+import type { WaitingGroups } from "../lib/waitingGroups";
 import {
   faceEntry,
   validGroupName,
@@ -91,7 +95,7 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
         s.waitingGroups.couplings.map((w) => w.group),
       );
       s.nodes.push({ id: refNodeId, x: point[0], y: point[1], z: point[2] });
-      s.couplingGroups.push({
+      const group: CouplingGroup = {
         id: s.nextCouplingGroupId,
         name: tr(namesMessages).coupling(s.nextCouplingGroupId),
         kind,
@@ -99,7 +103,9 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
         refNodeId,
         point,
         faces: faces.map((face) => faceEntry(face, () => s.nextFaceEntryId++)),
-      });
+      };
+      s.couplingGroups.push(group);
+      placeOnBeam(s, group);
       s.nextCouplingGroupId++;
       invalidateResults(s);
     }),
@@ -127,12 +133,14 @@ export const createCouplingSlice: SliceCreator<CouplingSlice> = (set) => ({
       // partial one would describe a constraint the solver does not apply.
       group.dofs = kind === "kinematic" ? dofs : ALL_DOFS;
       group.point = point;
+      leaveBeam(s, group.refNodeId);
       const refNode = s.nodes.find((node) => node.id === group.refNodeId);
       if (refNode) {
         refNode.x = point[0];
         refNode.y = point[1];
         refNode.z = point[2];
       }
+      placeOnBeam(s, group);
       // Moving the point changes the lever arms of a moment applied to it.
       s.loads = rebuildLoads(s.loadGroups, s.couplingGroups);
       invalidateResults(s);
@@ -195,7 +203,7 @@ export function couplingDependents(
 // belongs to no element, a free node in the mesh that the all-solid solve would
 // assemble into a singular system.
 function removeCoupling(
-  s: {
+  s: BeamState & {
     couplingGroups: CouplingGroup[];
     bcGroups: NamedBcGroup[];
     loadGroups: NamedLoadGroup[];
@@ -211,6 +219,7 @@ function removeCoupling(
   const group = s.couplingGroups.find((c) => c.id === id);
   if (!group) return;
   s.couplingGroups = s.couplingGroups.filter((c) => c.id !== id);
+  leaveBeam(s, group.refNodeId);
   s.nodes = s.nodes.filter((node) => node.id !== group.refNodeId);
 
   // A group left with nothing by the point goes with it. One that had no
@@ -233,4 +242,46 @@ function removeCoupling(
     s.couplingGroups,
     s.midSurfaceLinks,
   );
+}
+
+interface BeamState {
+  nodes: Node[];
+  elements: Element[];
+  properties: Property[];
+  couplingGroups: CouplingGroup[];
+  waitingGroups: WaitingGroups;
+}
+
+function firstFreeNodeId(s: BeamState): number {
+  return nextReferenceNodeId(
+    s.nodes.map((node) => node.id),
+    s.waitingGroups.couplings.map((w) => w.group),
+  );
+}
+
+// A reference point on a beam's axis is a node of that beam (KOF-658,
+// lib/beamReference): the beam's elements are split to pass through it.
+function placeOnBeam(s: BeamState, group: CouplingGroup): void {
+  const placed = placeReferenceOnBeam(
+    { nodes: s.nodes, elements: s.elements },
+    group,
+    s.couplingGroups,
+    s.properties,
+    beamAxisNodes,
+    firstFreeNodeId(s),
+  );
+  s.nodes = placed.nodes;
+  s.elements = placed.elements;
+}
+
+// A reference point that moves or goes hands its place in a beam to a plain
+// node.
+function leaveBeam(s: BeamState, refNodeId: number): void {
+  const released = releaseBeamNode(
+    { nodes: s.nodes, elements: s.elements },
+    refNodeId,
+    firstFreeNodeId(s),
+  );
+  s.nodes = released.nodes;
+  s.elements = released.elements;
 }

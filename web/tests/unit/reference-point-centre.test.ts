@@ -47,7 +47,12 @@ function gradedBox() {
 describe("the selection centre", () => {
   test("is the area centroid of the picked face, not the mean of its nodes", () => {
     const { nodes, elements, top } = gradedBox();
-    const [centre] = referencePointOptions([{ nodeIds: top }], nodes, elements);
+    const [centre] = referencePointOptions(
+      [{ nodeIds: top }],
+      nodes,
+      elements,
+      [],
+    );
     expect(centre.point[0]).toBeCloseTo(5, 12);
     expect(centre.point[1]).toBeCloseTo(5, 12);
     expect(centre.point[2]).toBeCloseTo(1, 12);
@@ -59,6 +64,7 @@ describe("the selection centre", () => {
       [{ nodeIds: [0] }, { nodeIds: [3] }],
       nodes,
       elements,
+      [],
     );
     expect(centre.point).toEqual([5, 0, 0]);
   });
@@ -71,7 +77,12 @@ describe("the rounded selection centre", () => {
   test("of a part far from the origin stays on the part", () => {
     const { nodes, elements, top } = gradedBox();
     const far = nodes.map((node) => ({ ...node, x: node.x + 1e9 }));
-    const [centre] = referencePointOptions([{ nodeIds: top }], far, elements);
+    const [centre] = referencePointOptions(
+      [{ nodeIds: top }],
+      far,
+      elements,
+      [],
+    );
     expect(roundedPoint(centre.point, centre.size)).toEqual([1000000005, 5, 1]);
   });
 
