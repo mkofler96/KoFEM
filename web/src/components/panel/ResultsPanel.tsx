@@ -87,6 +87,7 @@ function HandCheckNote({
   const properties = useModelStore((s) => s.properties);
   const averaging = useModelStore((s) => s.resultAveraging);
   const temperature = useModelStore((s) => s.temperature);
+  const contactGroups = useModelStore((s) => s.contactGroups);
   const text = useT(resultsMessages);
   const locale = useLocale();
   const intl = useIntlTag();
@@ -109,6 +110,7 @@ function HandCheckNote({
         result,
         averaging,
         temperature,
+        contactGroups,
       });
       return evaluated.kind === "compare"
         ? { ...evaluated, quantity: handCheckQuantity(check) }
@@ -134,6 +136,7 @@ function HandCheckNote({
     result,
     averaging,
     temperature,
+    contactGroups,
     locale,
   ]);
   if (outcome === null) return null;

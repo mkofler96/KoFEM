@@ -205,6 +205,27 @@ async function checkBuild(
       for (const face of picked) expect(face.onMesh).toBe(true);
     }
   });
+  // Every contact: its name, its sliding and its two surfaces on whole CAD
+  // faces.
+  const contacts = recipe.contacts ?? [];
+  expect(snap.contactGroups).toHaveLength(contacts.length);
+  contacts.forEach((contact, i) => {
+    const group = snap.contactGroups[i];
+    expect(group.name, "contact named as on the example page").toBe(
+      contact.name,
+    );
+    expect(group.finiteSliding, `contact "${contact.name}" sliding`).toBe(
+      contact.sliding === "finite",
+    );
+    for (const [faces, refs] of [
+      [group.facesA, contact.facesA],
+      [group.facesB, contact.facesB],
+    ] as const) {
+      const picked = groupFaces(snap, faces);
+      expect(picked.map((f) => f.cadFaceId)).toEqual(recipeFaceIds(snap, refs));
+      for (const face of picked) expect(face.onMesh).toBe(true);
+    }
+  });
 }
 
 // Build, check, read out. Returns the read-out.

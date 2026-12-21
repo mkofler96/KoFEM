@@ -238,7 +238,8 @@ const imagePath = (id) => `/examples/${id}.png`;
 // fields.
 function fieldRange(fig) {
   const v = (x) => withUnit(minus(x.toPrecision(3)), fig.unit);
-  return `<span data-legend="min">${v(fig.min)}</span><span class="bar" aria-hidden="true"></span><span data-legend="max">${v(fig.max)}</span>`;
+  const top = fig.cap === undefined ? v(fig.max) : `≥ ${v(fig.max)}`;
+  return `<span data-legend="min">${v(fig.min)}</span><span class="bar" aria-hidden="true"></span><span data-legend="max">${top}</span>`;
 }
 
 /**
@@ -263,7 +264,7 @@ function resultFigure(e) {
           <p class="viewer-hint" hidden></p>
         </div>
         <div class="colorbar">${fieldRange(fig)}</div>
-        <figcaption><span data-legend="name">${esc(name)}</span>, ${esc(shape)}. The result of running the model that Open in KoFEM loads.</figcaption>
+        <figcaption><span data-legend="name">${esc(name)}</span>, ${esc(shape)}.${fig.cap === undefined ? "" : ` Colours stop at the ${esc(fig.cap)}; the few nodes above it, up to ${withUnit(minus(fig.peak.toPrecision(3)), fig.unit)}, take the top colour.`} The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>`;
 }
 
@@ -792,6 +793,15 @@ export function byHand(e) {
       (l, i) =>
         `Load “${esc(l.name)}”: ${load(l)} on ${faces(l.faces, pickOf("loads", i))}.`,
     ),
+    ...(r.contacts ?? []).map(
+      (c) =>
+        `Contact “${esc(c.name)}”: side A ${faces(c.facesA, showcasePick)}, side B ${faces(c.facesB, showcasePick)}${c.sliding === "finite" ? ", Finite sliding" : ""}.`,
+    ),
+    ...(r.largeDeformation
+      ? [
+          `In the Solve panel, tick Large deformation with ${r.largeDeformation.increments} load increments.`,
+        ]
+      : []),
     ...(r.temperature
       ? [
           `Under Boundary conditions, add a temperature change ΔT = ${esc(r.temperature.formula)} °C.`,

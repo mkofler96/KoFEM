@@ -31,7 +31,7 @@ export const SHOWCASE_DIR = join(here, "../gallery/showcase");
 // `just fetch-dataset`: the analysis file, STEP files, figure and 3D view of
 // the showcases listed below. Their diagrams and charts stay in SITE_DIR.
 export const DATASET_SITE_DIR = join(here, "../dataset/site");
-export const DATASET_SHOWCASES = new Set(["angle-bracket"]);
+export const DATASET_SHOWCASES = new Set(["angle-bracket", "hook-interlock"]);
 // Examples the app's start screen leaves out (lib/start-panel.mjs). Every
 // other example is offered there, so a new one appears without being listed.
 export const HIDDEN_FROM_START_PANEL = new Set([]);
@@ -108,6 +108,7 @@ export const ORDER = [
   "mbb-beam-topopt",
   "angle-bracket",
   "plate-with-hole-symmetry",
+  "hook-interlock",
 ];
 
 const caseIds = new Set(cases.map((c) => c.id));

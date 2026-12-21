@@ -64,7 +64,14 @@ function normalised(payload) {
   const fields = payload.colour
     ? []
     : payload.fields
-      ? payload.fields.map((f) => ({ ...f, ...rangeOf(f.values) }))
+      ? payload.fields.map((f) => {
+          const range = rangeOf(f.values);
+          // A field whose colours stop at `cap` (a contact point's spike
+          // above it takes the top colour).
+          return f.cap === undefined
+            ? { ...f, ...range }
+            : { ...f, min: range.min, max: f.cap, capped: true };
+        })
       : [
           {
             key: payload.field,
@@ -438,7 +445,10 @@ function relabel(figure, field) {
       el.textContent = text;
   };
   set("min", legendValue(field.min, field.unit));
-  set("max", legendValue(field.max, field.unit));
+  set(
+    "max",
+    `${field.capped ? "≥ " : ""}${legendValue(field.max, field.unit)}`,
+  );
   set("name", field.name);
 }
 

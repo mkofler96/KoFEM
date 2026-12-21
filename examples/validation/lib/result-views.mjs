@@ -32,6 +32,7 @@ export function solvedViews(build, id, fig = {}) {
       deform,
       view: fig.view ?? ISO_VIEW,
       focus: fig.focus,
+      caps: fig.caps,
     });
   return { field, surface, payload };
 }

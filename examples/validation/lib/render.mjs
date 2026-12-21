@@ -310,10 +310,15 @@ function niceBelow(x) {
  * field and its range, and how much the displacements are enlarged). Drawn
  * displacements are about a tenth of the model size, rounded down to a
  * 1-2-5 factor; `deform: false` draws the undeformed shape.
+ *
+ * `cap` ({ value, name }) stops the colours at `value`, named by `name` in
+ * the caption, so a few nodes far above the rest (a contact point's spike)
+ * take the top colour rather than squeezing the whole part into the bottom
+ * of the scale. The scale then reads "≥ value" at its top.
  */
 export function resultFigure(
   surface,
-  { field, unit, view = ISO_VIEW, deform = true, focus, width = 1200 },
+  { field, unit, view = ISO_VIEW, deform = true, focus, width = 1200, cap },
 ) {
   const { positions, displacements, scalars } = surface;
   let size = 0;
@@ -329,7 +334,12 @@ export function resultFigure(
   const maxU = displacements.reduce((m, d) => Math.max(m, Math.abs(d)), 0);
   const scale = deform && maxU > 0 ? niceBelow((0.1 * size) / maxU) : 0;
   const min = scalars.reduce((m, s) => Math.min(m, s), Infinity);
-  const max = scalars.reduce((m, s) => Math.max(m, s), -Infinity);
+  const peak = scalars.reduce((m, s) => Math.max(m, s), -Infinity);
+  if (cap !== undefined && !(cap.value > min && cap.value < peak))
+    throw new Error(
+      `figure cap ${cap.value} ${unit} is not inside the field's range [${min}, ${peak}]`,
+    );
+  const max = cap === undefined ? peak : cap.value;
   const png = renderPng(surface, {
     width,
     view,
@@ -339,7 +349,15 @@ export function resultFigure(
   });
   return {
     png,
-    meta: { field, unit, min, max, deform: scale, ...pngSize(png) },
+    meta: {
+      field,
+      unit,
+      min,
+      max,
+      ...(cap === undefined ? {} : { cap: cap.name, peak }),
+      deform: scale,
+      ...pngSize(png),
+    },
   };
 }
 
