@@ -29,7 +29,7 @@ const meshShift = (row) =>
   Math.max(...row.meshStudy.contacts.map((c) => Math.abs(c.coarse - c.fine)));
 
 export default {
-  searchTitle: "Contact in FEA: a sheet-metal clip held by contact alone",
+  searchTitle: "Contact FEA: a sheet-metal clip held by contact",
   description:
     "A sheet-metal clip hooked into a slotted bracket and held by frictionless contact alone, solved in KoFEM with large deformation and checked against the statics of the clip. Runs in your browser.",
   intro: () => `
