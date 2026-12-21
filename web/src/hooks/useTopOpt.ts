@@ -3,6 +3,7 @@
 
 import { useEffect } from "react";
 import type { Check } from "../lib/preflight";
+import { requireTerms } from "../store/termsGate";
 import { useModelStore } from "../store/modelStore";
 import { selectRunning } from "../store/runSlice";
 import type {
@@ -219,7 +220,12 @@ export function useTopOpt() {
     };
   }
 
+  // Asked once per browser and Terms version (KOF-661).
   function optimize() {
+    requireTerms(optimizeNow);
+  }
+
+  function optimizeNow() {
     // __kofemTriggerOptimize (E2E) can reach this without the button's gate, so
     // re-check the settings here rather than trust the caller.
     if (!settings) {
@@ -329,6 +335,13 @@ export function useTopOpt() {
   const workerFree = useModelStore((s) => s.activeRun === null);
   useEffect(() => {
     if (!fullPartWanted || !workerFree || !modelOk) return;
+    // Not agreeing to the Terms (KOF-661) leaves the limit to the user, as
+    // cancelling the measurement does.
+    requireTerms(measureFullPart, localStorage, () =>
+      useModelStore.getState().abandonFullPart(),
+    );
+  });
+  function measureFullPart() {
     const { beginRun, endRun, runIsActive } = useModelStore.getState();
     const run = beginRun("fullPart");
     if (run === null) return;
@@ -354,7 +367,7 @@ export function useTopOpt() {
         );
       })
       .finally(() => endRun(run));
-  });
+  }
   const measuringFullPart = useModelStore(selectRunning("fullPart"));
 
   // What the static case checks: the Optimize panel folds it into the static

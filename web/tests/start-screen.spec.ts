@@ -68,7 +68,10 @@ test("the solver opens on the start screen, without the tree or the import panel
   // The status bar keeps only the version and the disclaimer link.
   const bar = page.getByTestId("status-bar");
   await expect(bar.getByTestId("app-version")).toBeVisible();
-  await expect(bar.getByRole("link", { name: "No warranty" })).toBeVisible();
+  await expect(bar.getByRole("link", { name: "No warranty" })).toHaveAttribute(
+    "href",
+    "/terms/",
+  );
   await expect(bar.getByRole("toolbar")).toHaveCount(0);
   await expect(bar.getByTestId("engine-status")).toHaveCount(0);
   await expect(bar).not.toContainText("MPa");
