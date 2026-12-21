@@ -1,16 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// docker-entrypoint.d/35-kofem-legal.sh fills in the operator's part of the
-// legal pages at container start (KOF-659): the whole Impressum, and the
-// contact section of the privacy notice. Who runs a site is deployment data,
-// not part of the public source: KOFEM_LEGAL names a folder mounted into the
-// container that holds impressum.html and privacy.html. Without it (a
-// self-hosted copy) both pages keep their placeholders. With it, a missing,
-// empty or unreadable file stops the container, so a lost mount never
-// publishes a placeholder.
-//
-// Each test runs the real script on scratch copies of the pages.
+// Runs docker-entrypoint.d/35-kofem-legal.sh (KOF-659) on scratch copies of the pages.
 
 import { spawnSync } from "bun";
 import { afterEach, beforeEach, expect, test } from "bun:test";

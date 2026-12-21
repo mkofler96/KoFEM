@@ -1,27 +1,8 @@
 #!/bin/sh
-# Runs at container start (nginx image executes /docker-entrypoint.d/*.sh before
-# starting nginx). Fills in the operator's part of the legal pages (KOF-659):
-# the whole of /impressum/ and the contact section of /privacy/. Who runs a
-# site and how to reach them is deployment data, not part of the public
-# source, so the image ships placeholders and the deployment mounts its own:
-#
-#   KOFEM_LEGAL unset/empty — both pages keep their placeholders, which say
-#                             the copy is run by someone other than the KoFEM
-#                             project (a self-hosted copy).
-#   KOFEM_LEGAL=<folder>    — <folder>/impressum.html and <folder>/privacy.html,
-#                             HTML fragments, replace the placeholders, e.g. with
-#                             -v ./legal:/etc/kofem/legal:ro
-#                             -e KOFEM_LEGAL=/etc/kofem/legal
-#
-# A folder without both as readable, non-empty files stops the container
-# before any page is changed: a lost mount must not publish a placeholder on
-# a site that has a notice. Docker turns a bind mount whose source is missing
-# into an empty directory, which is refused the same way.
-#
-# The fragments are the operator's own content and are inserted as is.
-#
-# The first argument overrides the served root, for the unit test
-# (web/tests/unit/legal-entrypoint.test.mjs); nginx passes none.
+# Fills the operator's part of /impressum/ and /privacy/ from KOFEM_LEGAL (see
+# README.md). Every file is checked before any page is written: a lost mount
+# must not publish a placeholder, and Docker turns a bind mount whose source is
+# missing into an empty directory.
 set -eu
 
 ROOT="${1:-/usr/share/nginx/html}"

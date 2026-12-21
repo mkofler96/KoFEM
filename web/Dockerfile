@@ -109,11 +109,7 @@ COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 # engines.
 ENV KOFEM_CHANNEL=""
 
-# The operator's part of the legal pages: a folder mounted into the container
-# with impressum.html and privacy.html, HTML fragments applied at container
-# start (see docker-entrypoint.d/35-kofem-legal.sh). Empty: both pages say this
-# copy's operator has published none. Set but either file missing or empty:
-# the container stops.
+# The operator's legal pages (README.md, "Run it with Docker").
 ENV KOFEM_LEGAL=""
 
 # Run before nginx starts (the base image executes /docker-entrypoint.d/*.sh in
