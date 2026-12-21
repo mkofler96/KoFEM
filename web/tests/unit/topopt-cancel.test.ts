@@ -62,8 +62,7 @@ describe("cancelling a run", () => {
     useModelStore.getState().keepCancelledDesign();
     const kept = useModelStore.getState().densityResult;
     expect(kept).not.toBeNull();
-    expect(kept?.cancelled).toBe(true);
-    expect(kept?.converged).toBe(false);
+    expect(kept?.outcome).toBe("cancelled");
     expect(kept?.iterations).toBe(3);
     expect(Array.from(kept?.density ?? [])).toEqual([0.2, 0.9, 0.6]);
     expect(kept?.history).toEqual(history);
@@ -147,7 +146,7 @@ describe("cancelling a run", () => {
     useModelStore.getState().setDensityResult({
       density: new Float64Array([0.5]),
       history,
-      converged: false,
+      outcome: "limit",
       iterations: 10,
     });
     useModelStore.getState().rerunTopOpt();
@@ -156,7 +155,7 @@ describe("cancelling a run", () => {
 });
 
 describe("a cancelled design never reads as converged", () => {
-  const cancelled = { converged: false, iterations: 85, cancelled: true };
+  const cancelled = { outcome: "cancelled" as const, iterations: 85 };
 
   test("the notice says where it was cancelled", () => {
     expect(notConvergedNotice(cancelled)).toBe(
@@ -176,7 +175,7 @@ describe("a cancelled design never reads as converged", () => {
     );
     expect(
       densityStlFileName("crane hook", 0.5, {
-        converged: true,
+        outcome: "converged",
         iterations: 12,
       }),
     ).toBe("crane_hook_topopt_t0.50.stl");

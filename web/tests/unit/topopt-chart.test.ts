@@ -138,10 +138,10 @@ describe("chartStatus", () => {
 
   test("a finished run gives its verdict", () => {
     expect(
-      chartStatus(false, 9, "50", { converged: true, iterations: 9 }),
+      chartStatus(false, 9, "50", { outcome: "converged", iterations: 9 }),
     ).toBe("Converged after 9 iterations");
     expect(
-      chartStatus(false, 50, "50", { converged: false, iterations: 50 }),
+      chartStatus(false, 50, "50", { outcome: "limit", iterations: 50 }),
     ).toBe("Not converged: stopped at the 50-iteration limit");
   });
 

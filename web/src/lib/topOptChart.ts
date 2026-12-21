@@ -178,10 +178,14 @@ export function chartStatus(
       ? text.starting
       : text.iterationOf(lastIteration, maxIterations);
   if (result === null) return null;
-  if (result.cancelled === true) return cancelledNotice(result.iterations);
-  return result.converged
-    ? text.convergedAfter(result.iterations)
-    : text.stoppedAtLimit(result.iterations);
+  switch (result.outcome) {
+    case "converged":
+      return text.convergedAfter(result.iterations);
+    case "limit":
+      return text.stoppedAtLimit(result.iterations);
+    case "cancelled":
+      return cancelledNotice(result.iterations);
+  }
 }
 
 export function chartAxis(field: TopOptChartField, stressUnit: string): string {

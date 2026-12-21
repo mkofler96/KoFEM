@@ -3,8 +3,8 @@
 
 // KOF-629: cancelling a topology optimization keeps its last design, marked
 // "Cancelled at iteration N — not converged", with "Run again". It never
-// reads as converged: not on Results, not on the chart, not in the exported
-// shape's name. The run is cancelled while the gate holds the worker's
+// reads as converged: not on Results, where Run again carries the sentence on
+// hover, not on the chart, not in the exported shape's name. The run is cancelled while the gate holds the worker's
 // messages after iteration 2, so the cancel lands part-way at a known
 // iteration.
 
@@ -23,8 +23,7 @@ interface TopOptWindow {
     getState(): {
       studies: { id: number; kind: string }[];
       densityResult: {
-        cancelled?: boolean;
-        converged: boolean;
+        outcome: string;
         iterations: number;
         history: unknown[];
         levelSet?: Float64Array;
@@ -54,8 +53,7 @@ const design = (page: Page) =>
     return kept === null
       ? null
       : {
-          cancelled: kept.cancelled,
-          converged: kept.converged,
+          outcome: kept.outcome,
           iterations: kept.iterations,
           history: kept.history.length,
           levelSet: kept.levelSet !== undefined,
@@ -82,14 +80,17 @@ for (const method of ["SIMP", "Level set"] as const) {
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await releaseGate(page);
 
-    const notice = page.getByTestId("topopt-cancelled");
-    await expect(notice).toContainText(
+    // The panel offers Run again; the sentence is on hover, and in the
+    // chart's header below.
+    const runAgain = page.getByTestId("topopt-cancelled");
+    await expect(runAgain).toHaveAccessibleName("Run again");
+    await expect(runAgain).toHaveAttribute(
+      "title",
       "Cancelled at iteration 2 — not converged",
     );
     await expect(page.getByTestId("topopt-converged")).toHaveCount(0);
     expect(await design(page)).toEqual({
-      cancelled: true,
-      converged: false,
+      outcome: "cancelled",
       iterations: 2,
       history: 2,
       levelSet: method === "Level set",
@@ -108,9 +109,7 @@ for (const method of ["SIMP", "Level set"] as const) {
     expect((await download).suggestedFilename()).toContain("_cancelled_it2");
 
     // Run again starts a fresh run with the same limit.
-    await notice
-      .getByRole("button", { name: "Run again", exact: true })
-      .click();
+    await runAgain.click();
     await expect(page.getByTestId("topopt-cancelled")).toHaveCount(0);
     await expect
       .poll(() =>
@@ -122,7 +121,7 @@ for (const method of ["SIMP", "Level set"] as const) {
       )
       .toBeNull();
     const rerun = await design(page);
-    expect(rerun?.cancelled).toBeUndefined();
+    expect(rerun?.outcome).not.toBe("cancelled");
     expect(rerun?.iterations).toBeLessThanOrEqual(4);
     expect(rerun?.history).toBeGreaterThan(2);
   });

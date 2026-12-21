@@ -10,7 +10,6 @@
 // table shares a row with a figure. Test ids and data-* attributes carry the
 // exact numbers for the e2e test.
 
-import { topOptOutcome } from "../topOptConvergence";
 import { formatSafetyFactor } from "../safetyFactor";
 import { reportNumber } from "./buildReport";
 import type {
@@ -950,7 +949,7 @@ function topologySettings(topology: ReportTopology): KvRow[] {
     converged: text.converged,
     limit: text.notConverged,
     cancelled: text.cancelledNotConverged,
-  }[topOptOutcome(topology.result)];
+  }[topology.result.outcome];
   const outcome: KvRow[] = [
     [
       text.iterations,
@@ -1042,10 +1041,7 @@ function topologySection(
           xLabel: text.axisIteration,
           yLabel: text.axisVolumeDeviation,
         });
-  const ending = text.topologyEnding(
-    iterations,
-    topOptOutcome(topology.result),
-  );
+  const ending = text.topologyEnding(iterations, topology.result.outcome);
   const caption =
     target === undefined
       ? text.topologyCaptionVolume(ending)

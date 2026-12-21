@@ -49,6 +49,7 @@ import { usePlaneSolveInput } from "./usePlaneSolveInput";
 import { fullPartSettings, parseTopOptSettings } from "../lib/topOptSettings";
 import type { TopOptPayload } from "../workers/solverTypes";
 import { solveMessages } from "../i18n/messages/solve";
+import { finishedOutcome } from "../lib/topOptConvergence";
 
 export type { FieldErrors } from "../lib/topOptSettings";
 
@@ -263,7 +264,12 @@ export function useTopOpt() {
     )
       .then((result) => {
         if (!runIsActive(run)) throw new WorkerResetError();
-        setDensityResult({ ...result, run: settings });
+        const { converged, ...design } = result;
+        setDensityResult({
+          ...design,
+          outcome: finishedOutcome(converged),
+          run: settings,
+        });
         trackSolveCompleted({
           ...workflow,
           analysis_type: "topology",

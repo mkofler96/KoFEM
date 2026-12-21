@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { finishedOutcome } from "./topOptConvergence";
 import {
   NOTHING_WAITS,
   nothingWaits,
@@ -413,9 +414,9 @@ interface SavedTopOptRun {
 
 function savedTopOptRun(result: DensityResult): SavedTopOptRun {
   return {
-    converged: result.converged,
+    converged: result.outcome === "converged",
     iterations: result.iterations,
-    ...(result.cancelled === true ? { cancelled: true } : {}),
+    ...(result.outcome === "cancelled" ? { cancelled: true } : {}),
     history: result.history,
     ...(result.run ? { run: result.run } : {}),
     levelSet: result.levelSet !== undefined,
@@ -1785,8 +1786,8 @@ function restoredTopOptRun(
     density: Float64Array.from(density),
     ...(levelSet !== null ? { levelSet: Float64Array.from(levelSet) } : {}),
     history: saved.history,
-    converged: saved.converged,
-    ...(saved.cancelled === true ? { cancelled: true } : {}),
+    outcome:
+      saved.cancelled === true ? "cancelled" : finishedOutcome(saved.converged),
     iterations: saved.iterations,
     ...(saved.run ? { run: saved.run } : {}),
   };

@@ -86,7 +86,8 @@ export function TopOptResult({ footer }: { footer: ReactNode }) {
                 ? text.starting
                 : text.iterationOf(live.it, maxIterations)}
             </div>
-          ) : densityResult?.converged && !densityResult.loadPathBroken ? (
+          ) : densityResult?.outcome === "converged" &&
+            !densityResult.loadPathBroken ? (
             <div className={own.converged} data-testid="topopt-converged">
               {text.convergedAfter(densityResult.iterations)}
             </div>

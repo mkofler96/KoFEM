@@ -2,12 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { defineMessages } from "../messages";
+import type { TopologyOutcome } from "../../lib/topOptConvergence";
 
 // Results → Report (KOF-391): the button, and the text of the HTML report it
 // saves (lib/report).
-// How a topology optimization ended (lib/topOptConvergence topOptOutcome).
-export type TopologyOutcome = "converged" | "limit" | "cancelled";
-
 export const reportMessages = defineMessages({
   saveReport: {
     en: "Save report",

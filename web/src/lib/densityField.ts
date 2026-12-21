@@ -281,7 +281,7 @@ export function densityStlFileName(
   run: TopOptConvergence,
 ): string {
   const cancelled =
-    run.cancelled === true ? `_cancelled_it${run.iterations}` : "";
+    run.outcome === "cancelled" ? `_cancelled_it${run.iterations}` : "";
   return downloadName(
     modelName,
     `_topopt_t${threshold.toFixed(2)}${cancelled}`,

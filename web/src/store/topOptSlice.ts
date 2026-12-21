@@ -158,14 +158,13 @@ export interface LiveDensity {
 }
 
 // The last streamed design of a cancelled run, as a result that says so: it
-// never converged, and it stopped at the iteration it was streamed at.
+// stopped at the iteration it was streamed at.
 function cancelledDesign(live: LiveDensity): DensityResult {
   return {
     density: live.density,
     ...(live.levelSet === undefined ? {} : { levelSet: live.levelSet }),
     history: live.history,
-    converged: false,
-    cancelled: true,
+    outcome: "cancelled",
     iterations: live.it,
     run: live.run,
     lengthScale: live.lengthScale,

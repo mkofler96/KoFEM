@@ -753,7 +753,7 @@ describe("the printed report", () => {
     const density: DensityResult = {
       density: new Float64Array(3),
       history,
-      converged: true,
+      outcome: "converged",
       iterations: 4,
       run: {
         method: "simp",
@@ -803,8 +803,7 @@ describe("the printed report", () => {
           result: {
             density: new Float64Array(3),
             history,
-            converged: false,
-            cancelled: true,
+            outcome: "cancelled",
             iterations: 3,
           },
           threshold: 0.5,

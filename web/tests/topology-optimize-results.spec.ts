@@ -241,7 +241,7 @@ test("TO results: a peak stress above its limit is pointed out", async ({
             setDensityResult(result: {
               density: Float64Array;
               history: Entry[];
-              converged: boolean;
+              outcome: "converged" | "limit" | "cancelled";
               iterations: number;
             }): void;
             showTopOptResult(): void;
@@ -263,7 +263,7 @@ test("TO results: a peak stress above its limit is pointed out", async ({
     store.setDensityResult({
       density: new Float64Array(store.elements.length).fill(0.5),
       history: [entry(1, 118.9), entry(2, 120.9)],
-      converged: true,
+      outcome: "converged",
       iterations: 2,
     });
     store.showTopOptResult();

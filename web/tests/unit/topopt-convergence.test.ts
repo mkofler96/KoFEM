@@ -17,9 +17,9 @@ const { useModelStore } = await import("../../src/store/modelStore");
 const { topOptChartVisible } = await import("../../src/store/topOptSlice");
 
 const run = (converged: boolean, iterations: number) => ({
+  outcome: converged ? ("converged" as const) : ("limit" as const),
   density: new Float64Array([0.2, 0.9]),
   history: [],
-  converged,
   iterations,
 });
 
@@ -50,7 +50,7 @@ describe("the density result in the store", () => {
   test("keeps whether the run converged and its iteration count", () => {
     useModelStore.getState().setDensityResult(run(false, 10));
     const result = useModelStore.getState().densityResult;
-    expect(result?.converged).toBe(false);
+    expect(result?.outcome).toBe("limit");
     expect(result?.iterations).toBe(10);
   });
 
