@@ -35,8 +35,9 @@ import { startTiles } from "./vite-start-tiles";
 
 const htmlEntry = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
-// The static pages (index.html, 404.html, privacy/index.html, and examples/index.html
-// plus one examples/<id>/index.html per example, which
+// The static pages (index.html, 404.html, privacy/index.html,
+// impressum/index.html, and examples/index.html plus one
+// examples/<id>/index.html per example, which
 // examples/validation/run.mjs --report generates, and the theory and notes
 // pages their generate.mjs writes) are fully static — Vite
 // emits them byte-for-byte, they import no hashed assets. Feeding them as extra
@@ -52,6 +53,7 @@ const STATIC_PAGES = [
   "index.html",
   "404.html",
   "privacy/index.html",
+  "impressum/index.html",
   "examples/index.html",
   ...readdirSync(htmlEntry("./examples/"), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())

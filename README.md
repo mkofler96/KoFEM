@@ -55,6 +55,17 @@ gh attestation verify oci://ghcr.io/mkofler96/kofem-web@sha256:<digest> \
 
 `latest` follows `main` and `dev` follows `develop`.
 
+A public site may need a legal notice (Impressum) and a privacy notice. Write
+both as HTML fragments, `impressum.html` and `privacy.html`, in one folder and
+mount it. Without one, `/impressum/` and `/privacy/` say that the site's
+operator has published none. The container refuses to start if `KOFEM_LEGAL`
+names a folder without both files.
+
+```bash
+docker run -v ./legal:/etc/kofem/legal:ro \
+  -e KOFEM_LEGAL=/etc/kofem/legal ghcr.io/mkofler96/kofem-web:latest
+```
+
 Option B — Build it yourself
 
 ```bash

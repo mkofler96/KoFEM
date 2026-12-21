@@ -109,11 +109,15 @@ COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 # engines.
 ENV KOFEM_CHANNEL=""
 
+# The operator's legal pages (README.md, "Run it with Docker").
+ENV KOFEM_LEGAL=""
+
 # Run before nginx starts (the base image executes /docker-entrypoint.d/*.sh in
 # name order).
 COPY docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/30-kofem-channel.sh
+COPY docker-entrypoint.d/35-kofem-legal.sh /docker-entrypoint.d/35-kofem-legal.sh
 COPY docker-entrypoint.d/40-kofem-ga-config.sh /docker-entrypoint.d/40-kofem-ga-config.sh
-RUN chmod +x /docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/40-kofem-ga-config.sh
+RUN chmod +x /docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/35-kofem-legal.sh /docker-entrypoint.d/40-kofem-ga-config.sh
 
 EXPOSE 10000
 
