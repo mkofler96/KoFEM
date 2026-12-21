@@ -15,7 +15,7 @@ import { openTree } from "./fixtures/tree";
 async function configureRun(page: Page, maxIterations: string, tol: string) {
   await bootstrapCantilever(page);
   await openTree(page, "topopt");
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill(maxIterations);
   await page.getByLabel("Tolerance").fill(tol);

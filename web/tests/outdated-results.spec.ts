@@ -130,7 +130,7 @@ test("a changed load clears the optimized design @pipeline", async ({
 }) => {
   await bootstrapCantilever(page);
   await openTree(page, "topopt");
-  await page.getByLabel("Filter r_min").fill("0.15");
+  await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByLabel("Max iters").fill("8");
   await page.getByRole("button", { name: /Run optimization/ }).click();

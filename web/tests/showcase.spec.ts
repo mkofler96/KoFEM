@@ -288,7 +288,7 @@ test.describe("Full workflow showcase", () => {
 
     // A filter radius sized to the beam and a small iteration cap keep the run
     // fast; the emerged shape reads clearly at these settings.
-    await page.getByLabel("Filter r_min").fill("0.15");
+    await page.getByLabel("Filter radius", { exact: true }).fill("0.15");
     await page.getByRole("button", { name: "Advanced" }).click();
     await page.getByLabel("Max iters").fill("20");
 
