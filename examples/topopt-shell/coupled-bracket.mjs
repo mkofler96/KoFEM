@@ -140,6 +140,7 @@ const { density, history, converged } = optimizeCoupled(
     moveLimit: 0.2,
     maxIterations: 40,
     tolerance: 0.01,
+    keepLoadsAndSupportsSolid: false,
   },
 );
 
@@ -148,15 +149,25 @@ const last = history[history.length - 1];
 const nDesign = tets.length + triangles.length;
 const stats = densityStats(density);
 console.log("");
-console.log(`design els : ${density.length} (expected ${nDesign}: ${tets.length} tets + ${triangles.length} facets)`);
-console.log(`iterations : ${history.length} (${converged ? "converged" : "hit cap"})`);
-console.log(`compliance : ${first.objective.toPrecision(5)} → ${last.objective.toPrecision(5)}`);
+console.log(
+  `design els : ${density.length} (expected ${nDesign}: ${tets.length} tets + ${triangles.length} facets)`,
+);
+console.log(
+  `iterations : ${history.length} (${converged ? "converged" : "hit cap"})`,
+);
+console.log(
+  `compliance : ${first.objective.toPrecision(5)} → ${last.objective.toPrecision(5)}`,
+);
 console.log(`volume frac: ${last.volume.toFixed(4)} (target ${VOLFRAC})`);
-console.log(`density    : mean ${stats.mean.toFixed(3)}, ${stats.solid} solid / ${stats.void} void, std ${stats.std.toFixed(3)}`);
+console.log(
+  `density    : mean ${stats.mean.toFixed(3)}, ${stats.solid} solid / ${stats.void} void, std ${stats.std.toFixed(3)}`,
+);
 
 let failures = 0;
 const check = (name, ok, detail) => {
-  console.log(`  [${ok ? "PASS" : "FAIL"}] ${name}${detail ? ` — ${detail}` : ""}`);
+  console.log(
+    `  [${ok ? "PASS" : "FAIL"}] ${name}${detail ? ` — ${detail}` : ""}`,
+  );
   if (!ok) failures++;
 };
 check(
@@ -164,7 +175,11 @@ check(
   density.length === nDesign,
   `${density.length} vs ${nDesign}`,
 );
-check("run converged (RBE3 solve stable every iteration)", converged, `${history.length} iterations`);
+check(
+  "run converged (RBE3 solve stable every iteration)",
+  converged,
+  `${history.length} iterations`,
+);
 check(
   "compliance decreased",
   last.objective < first.objective,
@@ -175,8 +190,16 @@ check(
   last.volume <= VOLFRAC * 1.05,
   `vol ${last.volume.toFixed(4)}`,
 );
-check("material redistributed", stats.std > 0.15, `std ${stats.std.toFixed(3)}`);
+check(
+  "material redistributed",
+  stats.std > 0.15,
+  `std ${stats.std.toFixed(3)}`,
+);
 
 console.log("");
-console.log(failures === 0 ? "coupled-bracket showcase OK" : "coupled-bracket showcase FAILED");
+console.log(
+  failures === 0
+    ? "coupled-bracket showcase OK"
+    : "coupled-bracket showcase FAILED",
+);
 process.exit(failures === 0 ? 0 : 1);

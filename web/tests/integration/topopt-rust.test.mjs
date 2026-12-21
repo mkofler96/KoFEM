@@ -26,6 +26,7 @@ import {
   verticesWhere,
 } from "../../../examples/validation/topopt/lib/topopt.mjs";
 import { loadEngine, loadFem } from "../support/wasm.mjs";
+import { engineTopOptSettings } from "../support/engine-solves.mjs";
 
 const NODE_OFFSET = 101;
 
@@ -113,6 +114,7 @@ const MBB_SETTINGS = {
   moveLimit: 0.2,
   maxIterations: 80,
   tolerance: 0.01,
+  keepLoadsAndSupportsSolid: false,
 };
 
 // A 4×1×1 tetrahedral cantilever (Kuhn-split cubes, 16×4×4), clamped at
@@ -163,10 +165,12 @@ function tetCantilever() {
 
 // The settings as the engine's JSON took them, the form its stored results
 // were recorded in: a length the mesh sets ("auto") was written as 0.
-const recordedSettings = (settings) =>
-  settings.filterRadius === "auto"
-    ? { ...settings, filterRadius: 0 }
-    : settings;
+const recordedSettings = (settings) => {
+  const engine = engineTopOptSettings(settings);
+  return engine.filterRadius === "auto"
+    ? { ...engine, filterRadius: 0 }
+    : engine;
+};
 
 // Run the engine's optimize_topology on the model as the worker did, keeping
 // its log.
@@ -374,6 +378,11 @@ describe("solid topology optimization: Rust against the C++ engine", () => {
     expect(run({ ...MBB_SETTINGS, maxIterations: 0 })).toThrow(
       "maxIterations must be a positive integer",
     );
+    // KOF-644: off is `false`, never an absent field.
+    const { keepLoadsAndSupportsSolid: _keep, ...withoutKeep } = MBB_SETTINGS;
+    expect(run(withoutKeep)).toThrow(
+      "keepLoadsAndSupportsSolid must be true or false",
+    );
     // A radius from the mesh is asked for as "auto", never as 0 (KOF-415).
     for (const filterRadius of [0, -0.3])
       expect(run({ ...MBB_SETTINGS, filterRadius })).toThrow(
@@ -420,7 +429,37 @@ const LEVEL_SET_SETTINGS = {
   filterRadius: "auto",
   maxIterations: 60,
   tolerance: 0.01,
+  keepLoadsAndSupportsSolid: false,
 };
+
+// KOF-644: a solid run that keeps the elements at its loads and supports
+// solid keeps every tet with a corner on the clamped face or the pressed top.
+describe("solid topology optimization keeping the loads and supports solid", () => {
+  const model = tetCantilever();
+  const marked = new Set([
+    ...model.constraints.map(({ nodeId }) => nodeId),
+    ...model.surfaceLoads.flatMap(({ faces }) => faces.flat()),
+  ]);
+  const kept = model.elements.flatMap((element, index) =>
+    element.nodeIds.some((nodeId) => marked.has(nodeId)) ? [index] : [],
+  );
+
+  for (const [method, settings] of [
+    ["SIMP", { ...MBB_SETTINGS, filterRadius: "auto" }],
+    ["the level-set method", LEVEL_SET_SETTINGS],
+  ])
+    test(`${method} keeps them, and leaves them to the design when off`, () => {
+      const keeping = optimizeInRust(model, {
+        ...settings,
+        maxIterations: 15,
+        keepLoadsAndSupportsSolid: true,
+      });
+      expect(keeping.logs[0]).toContain("solid at loads and supports");
+      for (const element of kept) expect(keeping.density[element]).toBe(1);
+      const free = optimizeInRust(model, { ...settings, maxIterations: 15 });
+      expect(kept.some((element) => free.density[element] < 1)).toBe(true);
+    });
+});
 
 // Largest absolute difference of two equally long arrays.
 const largestDifference = (lhs, rhs) =>

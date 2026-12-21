@@ -16,7 +16,8 @@
 //   4. Supports: the left pad Ux Uy Uz, the right pad Uy only (a roller).
 //      Load: Fy = −1000 N on the mid-span pad.
 //   5. Optimize: minimum compliance, volume fraction 0.5, p = 3, r_min = 10 mm,
-//      move limit 0.2, at most 200 iterations, tolerance 0.01.
+//      move limit 0.2, at most 200 iterations, tolerance 0.01, loads and
+//      supports not kept solid.
 //
 // The read-out is the final compliance the Results panel shows after the run.
 // It has no closed form; the page publishes the app's own converged value.
@@ -100,6 +101,8 @@ export default {
     // or a finer mesh does not stop the bursts.
     maxIterations: 200,
     tolerance: 0.01,
+    // The published run designs the whole beam, pads included.
+    keepLoadsAndSupportsSolid: false,
   },
   readout: {
     quantity: "Final compliance",

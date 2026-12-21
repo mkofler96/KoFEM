@@ -18,6 +18,7 @@ import type { PlaneMesh } from "../store/geometrySlice";
 import type { BeamBody } from "./beamBodies";
 import type { PlaneResult } from "./planeResult";
 import type { PlaneIdealisation } from "./solve/planeRust";
+import type { TopOptSettings } from "./solve/contracts";
 import { isPlaneDiscretization } from "./planeModel";
 import type { MidSurfaceLinks } from "./cadShell";
 import type { ShellRoute } from "../wasm/pkg/kofem_wasm";
@@ -1492,7 +1493,7 @@ function parseMetadata(xml: string): KofemFieldData {
     } else {
       if (typeof to.stressConstraint !== "boolean")
         throw new Error(
-          refuse.topOptStressConstraint(typeof to.stressConstraint),
+          refuse.topOptBoolean("stressConstraint", typeof to.stressConstraint),
         );
       for (const field of ["maxStress", "stressP"] as const)
         if (typeof to[field] !== "string")
@@ -1502,6 +1503,17 @@ function parseMetadata(xml: string): KofemFieldData {
       )
         throw new Error(refuse.topOptAggregation(String(to.stressAggregation)));
     }
+    // Legacy: a file written before KOF-644 ran without the layer at loads
+    // and supports, so its setup is the one with the option off.
+    if (to.keepLoadsAndSupportsSolid === undefined)
+      to.keepLoadsAndSupportsSolid = false;
+    if (typeof to.keepLoadsAndSupportsSolid !== "boolean")
+      throw new Error(
+        refuse.topOptBoolean(
+          "keepLoadsAndSupportsSolid",
+          typeof to.keepLoadsAndSupportsSolid,
+        ),
+      );
   }
 
   if (
@@ -1781,6 +1793,15 @@ function restoredTopOptRun(
     history: saved.history,
     converged: saved.converged,
     iterations: saved.iterations,
-    ...(saved.run ? { run: saved.run } : {}),
+    ...(saved.run ? { run: legacyRunSettings(saved.run) } : {}),
   };
+}
+
+// Legacy: a design saved before KOF-644 ran without the layer at loads and
+// supports, and its settings did not name it.
+function legacyRunSettings(run: TopOptSettings): TopOptSettings {
+  const keep: unknown = run.keepLoadsAndSupportsSolid;
+  return keep === undefined
+    ? { ...run, keepLoadsAndSupportsSolid: false }
+    : run;
 }

@@ -44,7 +44,7 @@ use crate::mesh::{ElementShape, TetMesh};
 use crate::sparse::CsrMatrix;
 
 use super::filter::mean_element_size;
-use super::optimize::{HistoryEntry, StepReport};
+use super::optimize::{DesignModel, HistoryEntry, StepReport};
 use super::simp::{simp_scale, SimpModel};
 use super::{check_sensitivity, topology_error};
 
@@ -72,6 +72,10 @@ pub struct LevelSetSettings {
     /// Elements kept solid and void: their vertices are pinned to φ = +1 / −1.
     pub passive_solid: Vec<usize>,
     pub passive_void: Vec<usize>,
+    /// Keep the elements at the supports and loads solid
+    /// ([`DesignModel::elements_at_loads_and_supports`]): their vertices are
+    /// pinned to φ = +1, except where a passive-void element pins one to −1.
+    pub keep_loads_and_supports_solid: bool,
     /// Report the design every this many iterations, and always the last.
     pub stream_every: usize,
 }
@@ -88,6 +92,7 @@ impl Default for LevelSetSettings {
             emin_rel: 1e-3,
             passive_solid: Vec::new(),
             passive_void: Vec::new(),
+            keep_loads_and_supports_solid: false,
             stream_every: 1,
         }
     }
@@ -307,6 +312,23 @@ impl LevelSetOptimizer {
                 }
             }
         }
+        if settings.keep_loads_and_supports_solid {
+            let mut passive = vec![false; count];
+            for &element in settings.passive_solid.iter().chain(&settings.passive_void) {
+                passive[element] = true;
+            }
+            for element in model.elements_at_loads_and_supports() {
+                if passive[element] {
+                    continue;
+                }
+                for &vertex in mesh.element_corners(element) {
+                    let slot = &mut pins[vertex as usize];
+                    if *slot == Pin::Free {
+                        *slot = Pin::Solid;
+                    }
+                }
+            }
+        }
         // A vertex no element uses carries no material.
         for (vertex, pin) in pins.iter_mut().enumerate() {
             if !mesh.is_used(vertex) {
@@ -345,8 +367,13 @@ impl LevelSetOptimizer {
         let target = optimizer.settings.volume_fraction;
         if target < least - 1e-9 || target > most + 1e-9 {
             return Err(topology_error(format!(
-                "volume fraction {target} is infeasible — with the passive solid/void regions \
-                 the design can only reach volume fractions in [{least}, {most}]"
+                "volume fraction {target} is infeasible — with the passive solid/void regions{} \
+                 the design can only reach volume fractions in [{least}, {most}]",
+                if optimizer.settings.keep_loads_and_supports_solid {
+                    " and the solid elements at loads and supports"
+                } else {
+                    ""
+                }
             )));
         }
 

@@ -54,3 +54,21 @@ test("a ready static case is one pre-flight row", async ({ page }) => {
   await expect(panel.getByTestId("check-ok")).toContainText("Static case");
   await expect(panel.getByText(/Mesh ready/)).toHaveCount(0);
 });
+
+// KOF-644: keeping the elements at loads and supports solid is one checkbox,
+// its reason one hover away. The example was saved before the option, so it
+// opens with the option off, as its design was made.
+test("keeping loads and supports solid is a checkbox explained on hover", async ({
+  page,
+}) => {
+  await openOptimization(page);
+  const panel = page.getByTestId("optimize-panel");
+  const keep = panel.getByTestId("topopt-keep-loads-and-supports");
+  await expect(keep).not.toBeChecked();
+  await expect(panel.getByText(/so the design stays attached/)).toHaveCount(0);
+  await expect(
+    panel.getByRole("img", { name: /so the design stays attached/ }),
+  ).toHaveAttribute("title", /where loads and supports act/);
+  await panel.getByText("Keep loads and supports solid").click();
+  await expect(keep).toBeChecked();
+});

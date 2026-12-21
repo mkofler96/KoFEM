@@ -1198,6 +1198,7 @@ async function optimizeLikeTheApp(where, payload, optimize) {
     moveLimit: optimize.moveLimit,
     maxIterations: optimize.maxIterations,
     tolerance: optimize.tolerance,
+    keepLoadsAndSupportsSolid: optimize.keepLoadsAndSupportsSolid,
   };
   const topOptPayload = {
     nodes: payload.nodes,

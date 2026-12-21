@@ -430,19 +430,19 @@ export const fileRefusalMessages = defineMessages({
     pt: (field: string, type: string) =>
       `Arquivo de análise inválido: topOpt.${field} deve ser uma string, encontrado: ${type}`,
   },
-  topOptStressConstraint: {
-    en: (type: string) =>
-      `Invalid analysis file: topOpt.stressConstraint must be a boolean, got ${type}`,
-    de: (type: string) =>
-      `Ungültige Analysedatei: topOpt.stressConstraint muss ein Boolean sein, gefunden: ${type}`,
-    fr: (type: string) =>
-      `Fichier d'analyse invalide : topOpt.stressConstraint doit être un booléen, trouvé : ${type}`,
-    it: (type: string) =>
-      `File di analisi non valido: topOpt.stressConstraint deve essere un booleano, trovato: ${type}`,
-    es: (type: string) =>
-      `Archivo de análisis no válido: topOpt.stressConstraint debe ser un booleano, se encontró: ${type}`,
-    pt: (type: string) =>
-      `Arquivo de análise inválido: topOpt.stressConstraint deve ser um booleano, encontrado: ${type}`,
+  topOptBoolean: {
+    en: (field: string, type: string) =>
+      `Invalid analysis file: topOpt.${field} must be a boolean, got ${type}`,
+    de: (field: string, type: string) =>
+      `Ungültige Analysedatei: topOpt.${field} muss ein Boolean sein, gefunden: ${type}`,
+    fr: (field: string, type: string) =>
+      `Fichier d'analyse invalide : topOpt.${field} doit être un booléen, trouvé : ${type}`,
+    it: (field: string, type: string) =>
+      `File di analisi non valido: topOpt.${field} deve essere un booleano, trovato: ${type}`,
+    es: (field: string, type: string) =>
+      `Archivo de análisis no válido: topOpt.${field} debe ser un booleano, se encontró: ${type}`,
+    pt: (field: string, type: string) =>
+      `Arquivo de análise inválido: topOpt.${field} deve ser um booleano, encontrado: ${type}`,
   },
   topOptAggregation: {
     en: (aggregation: string) =>

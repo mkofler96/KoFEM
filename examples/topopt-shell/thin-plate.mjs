@@ -13,7 +13,12 @@
 // Exits non-zero if the run does not converge, leaves the volume constraint, or
 // fails to separate solid from void — so it doubles as a verification gate.
 
-import { loadOptimizer, plateMesh, optimizeShell, densityStats } from "./lib.mjs";
+import {
+  loadOptimizer,
+  plateMesh,
+  optimizeShell,
+  densityStats,
+} from "./lib.mjs";
 
 const a = 100.0; // plate edge, mm
 const n = 24; // cells per edge
@@ -61,6 +66,7 @@ const { density, history, converged } = optimizeShell(
     moveLimit: 0.2,
     maxIterations: 60,
     tolerance: 0.01,
+    keepLoadsAndSupportsSolid: false,
   },
 );
 
@@ -68,8 +74,12 @@ const first = history[0];
 const last = history[history.length - 1];
 const stats = densityStats(density);
 console.log("");
-console.log(`iterations : ${history.length} (${converged ? "converged" : "hit cap"})`);
-console.log(`compliance : ${first.objective.toPrecision(5)} → ${last.objective.toPrecision(5)}`);
+console.log(
+  `iterations : ${history.length} (${converged ? "converged" : "hit cap"})`,
+);
+console.log(
+  `compliance : ${first.objective.toPrecision(5)} → ${last.objective.toPrecision(5)}`,
+);
 console.log(`volume frac: ${last.volume.toFixed(4)} (target ${VOLFRAC})`);
 console.log(
   `density    : mean ${stats.mean.toFixed(3)}, ${stats.solid} solid / ${stats.void} void of ${density.length}, std ${stats.std.toFixed(3)}`,
@@ -78,7 +88,9 @@ console.log(
 // ── Verification gates ────────────────────────────────────────────────────────
 let failures = 0;
 const check = (name, ok, detail) => {
-  console.log(`  [${ok ? "PASS" : "FAIL"}] ${name}${detail ? ` — ${detail}` : ""}`);
+  console.log(
+    `  [${ok ? "PASS" : "FAIL"}] ${name}${detail ? ` — ${detail}` : ""}`,
+  );
   if (!ok) failures++;
 };
 check("run converged", converged, `${history.length} iterations`);
@@ -99,5 +111,7 @@ check(
 );
 
 console.log("");
-console.log(failures === 0 ? "thin-plate showcase OK" : "thin-plate showcase FAILED");
+console.log(
+  failures === 0 ? "thin-plate showcase OK" : "thin-plate showcase FAILED",
+);
 process.exit(failures === 0 ? 0 : 1);

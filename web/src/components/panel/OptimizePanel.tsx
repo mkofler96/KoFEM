@@ -92,6 +92,12 @@ export function OptimizePanel({
   const setTopOptObjective = useModelStore((s) => s.setTopOptObjective);
   const stressConstraint = useModelStore((s) => s.topOpt.stressConstraint);
   const setStressConstraint = useModelStore((s) => s.setStressConstraint);
+  const keepLoadsAndSupportsSolid = useModelStore(
+    (s) => s.topOpt.keepLoadsAndSupportsSolid,
+  );
+  const setKeepLoadsAndSupportsSolid = useModelStore(
+    (s) => s.setKeepLoadsAndSupportsSolid,
+  );
   const stressAggregation = useModelStore((s) => s.topOpt.stressAggregation);
   const setStressAggregation = useModelStore((s) => s.setStressAggregation);
   const levelSet = method === "level_set";
@@ -277,6 +283,25 @@ export function OptimizePanel({
             />
           </>
         )}
+
+        <div className={styles.checkboxHintRow}>
+          <label className={styles.checkboxLabel}>
+            <input
+              type="checkbox"
+              data-testid="topopt-keep-loads-and-supports"
+              checked={keepLoadsAndSupportsSolid}
+              onChange={(e) => setKeepLoadsAndSupportsSolid(e.target.checked)}
+            />
+            <span className={styles.bodyLabel}>
+              {text.keepLoadsAndSupportsSolid}
+            </span>
+          </label>
+          <HintIcon
+            symbol="ⓘ"
+            hint={text.keepLoadsAndSupportsSolidHint}
+            tone="hint"
+          />
+        </div>
 
         <button
           className={styles.advancedToggle}

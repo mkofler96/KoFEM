@@ -24,7 +24,7 @@ use kofem_fem::topology::{
     LevelSetOptimizer, LevelSetResult, LevelSetSettings, SimpSettings, SimpSolver,
 };
 use kofem_fem::{FemError, TetMesh};
-use topology_support::{mbb_with_cells, unit_material, Problem};
+use topology_support::{cantilever_of, mbb_with_cells, unit_material, Problem, TOL};
 
 fn near(value: f64, expected: f64, tol: f64) -> bool {
     (value - expected).abs() <= tol
@@ -241,6 +241,53 @@ fn passive_regions_are_honoured() {
         .all(|&element| result.density[element] == 0.0));
     let last = result.history.last().expect("history");
     assert!((last.volume - 0.5).abs() < 0.01, "volume {}", last.volume);
+}
+
+#[test]
+fn keeping_loads_and_supports_solid_keeps_the_load_on_the_part() {
+    // A slender cantilever: the bending moment vanishes at the loaded end,
+    // so that is where the strain energy, and the update's forcing, is
+    // lowest.
+    let (length, height) = (12.0, 2.0);
+    let problem = cantilever_of([24, 4, 4], [length, height, height]);
+    let touching = |plane: f64| -> Vec<usize> {
+        (0..problem.mesh.element_count())
+            .filter(|&element| {
+                problem
+                    .mesh
+                    .element_nodes(element)
+                    .iter()
+                    .any(|&node| (problem.vertices[node as usize][0] - plane).abs() < TOL)
+            })
+            .collect()
+    };
+    let settings = LevelSetSettings {
+        keep_loads_and_supports_solid: true,
+        ..base_settings()
+    };
+    let result = optimize_level_set(problem.model(SimpSolver::default()), &settings, |_, _| {})
+        .expect("the cantilever run succeeds");
+    for element in touching(0.0).into_iter().chain(touching(length)) {
+        assert_eq!(result.density[element], 1.0, "element {element}");
+    }
+    assert!(!result.load_path_broken);
+    let last = result.history.last().expect("history");
+    assert!((last.volume - 0.5).abs() < 0.01, "volume {}", last.volume);
+    // Every analysed design carried its load: the compliance never jumped by
+    // the factor a cut through the part costs.
+    let first = result.history.first().expect("history").compliance;
+    assert!(
+        result
+            .history
+            .iter()
+            .all(|entry| entry.compliance < 5.0 * first),
+        "{:?}",
+        result
+            .history
+            .iter()
+            .map(|entry| entry.compliance)
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]

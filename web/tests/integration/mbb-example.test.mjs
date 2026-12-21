@@ -101,6 +101,7 @@ describe("the MBB beam example's design", () => {
       moveLimit: 0.2,
       maxIterations: 200,
       tolerance: 0.01,
+      keepLoadsAndSupportsSolid: false,
     });
     expect(showcaseRecord(ID).mesh.maxElementSize).toBe(2.5);
   });

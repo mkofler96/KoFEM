@@ -141,6 +141,7 @@ function topOptSettings(optimize, method) {
     filterRadius: method === "simp" ? optimize.filterRadius : "auto",
     maxIterations: optimize.maxIterations,
     tolerance: optimize.tolerance,
+    keepLoadsAndSupportsSolid: optimize.keepLoadsAndSupportsSolid,
   };
   return method === "simp"
     ? { ...common, penalty: optimize.penalty, moveLimit: optimize.moveLimit }

@@ -7,8 +7,8 @@
 //! draw the emerging design between them.
 
 use kofem_fem::topology::{
-    Aggregation, LevelSetOptimizer, LevelSetSettings, MixedSimpModel, MixedSolver, Objective,
-    PlaneSimpModel, SimpModel, SimpOptimizer, SimpSettings, SimpSolver, StepReport,
+    Aggregation, KeepSolid, LevelSetOptimizer, LevelSetSettings, MixedSimpModel, MixedSolver,
+    Objective, PlaneSimpModel, SimpModel, SimpOptimizer, SimpSettings, SimpSolver, StepReport,
     StressConstraint,
 };
 use kofem_fem::{AmgSettings, MixedPreconditioner, PreconditionerChoice};
@@ -124,6 +124,25 @@ impl TopologySettings {
     pub fn set_passive(&mut self, solid: &[u32], void: &[u32]) {
         self.settings.passive_solid = solid.iter().map(|&element| element as usize).collect();
         self.settings.passive_void = void.iter().map(|&element| element as usize).collect();
+    }
+
+    /// Keep the elements with a node at a support or an applied load solid,
+    /// except those `setPassive` already keeps solid or empty: for a model
+    /// whose loads all act at their nodes.
+    #[wasm_bindgen(js_name = setKeepSolidAtLoadsAndSupports)]
+    pub fn set_keep_solid_at_loads_and_supports(&mut self) {
+        self.settings.keep_solid = Some(KeepSolid::AtLoadsAndSupports);
+    }
+
+    /// Keep the elements with a node in `nodes` (the model's node numbering)
+    /// solid, except those `setPassive` already keeps solid or empty: the
+    /// nodes where the supports and the loads that do not act on the design
+    /// itself are applied.
+    #[wasm_bindgen(js_name = setKeepSolidAtNodes)]
+    pub fn set_keep_solid_at_nodes(&mut self, nodes: &[u32]) {
+        self.settings.keep_solid = Some(KeepSolid::AtNodes(
+            nodes.iter().map(|&node| node as usize).collect(),
+        ));
     }
 }
 
@@ -310,6 +329,8 @@ impl TopologyRun {
     /// `regularizationLength`: > 0, or undefined for the mean element size.
     /// Elements `passiveSolid` / `passiveVoid` (tets, then hexes) keep their
     /// vertices at φ = +1 / −1.
+    /// `keepLoadsAndSupportsSolid` pins the vertices of the other elements
+    /// with a node at a support or an applied load to φ = +1.
     ///
     /// # Errors
     /// As [`TopologyRun::new`], settings out of range, contradictory passive
@@ -331,6 +352,7 @@ impl TopologyRun {
         stream_every: usize,
         passive_solid: &[u32],
         passive_void: &[u32],
+        keep_loads_and_supports_solid: bool,
     ) -> Result<TopologyRun, JsError> {
         check_homogeneous(fixed_dofs, fixed_values)?;
         let simp = SimpModel::new(
@@ -354,6 +376,7 @@ impl TopologyRun {
                 .iter()
                 .map(|&element| element as usize)
                 .collect(),
+            keep_loads_and_supports_solid,
             ..LevelSetSettings::default()
         };
         let optimizer = LevelSetOptimizer::new(simp, &settings).map_err(|error| to_js(&error))?;

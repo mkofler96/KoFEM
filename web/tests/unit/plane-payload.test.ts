@@ -239,6 +239,7 @@ describe("topology optimization of a 2D model", () => {
       filterRadius: "auto",
       maxIterations: 50,
       tolerance: 0.01,
+      keepLoadsAndSupportsSolid: false,
       ...settings,
     },
     ...extra,

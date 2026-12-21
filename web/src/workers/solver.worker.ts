@@ -148,6 +148,10 @@ import {
   type FinishRun,
   type TopOptRunResult,
 } from "../lib/solve/topOptRust.js";
+import {
+  keepSolidAtPool,
+  keepSolidAtVertices,
+} from "../lib/solve/keepSolid.js";
 import { elementOrderOf } from "../lib/solve/messageDefaults.js";
 import { decodeCadFaceProperties } from "../lib/cadFaceProperties.js";
 import { meshPlaneBasisBodies } from "../lib/planeBasis.js";
@@ -1222,6 +1226,7 @@ function onTopologyRun<R>(
       inputs,
       payload.settings,
       log,
+      keepSolidAtVertices(payload),
       finish,
     );
   }
@@ -1234,6 +1239,7 @@ function onTopologyRun<R>(
       inp,
       payload.settings,
       log,
+      keepSolidAtPool(payload, inp.model.poolOfVertex),
       finish,
     );
   }

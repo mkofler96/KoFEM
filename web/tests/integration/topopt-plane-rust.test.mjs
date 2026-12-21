@@ -85,6 +85,7 @@ const SETTINGS = {
   filterRadius: "auto",
   maxIterations: 60,
   tolerance: 0.01,
+  keepLoadsAndSupportsSolid: false,
 };
 
 function run(input, settings = SETTINGS) {
@@ -101,6 +102,32 @@ function run(input, settings = SETTINGS) {
 }
 
 describe("SIMP on a 2D model", () => {
+  test("keeping the loads and supports solid keeps the triangles at their edges", () => {
+    // KOF-644: every 2D load acts on an edge, so the run keeps the
+    // triangles at the supported and the loaded edges.
+    const input = mbbBeam(30, 10);
+    const edgeNodes = new Set(
+      input.edgeGroups.flatMap(({ edges }) => edges.flat()),
+    );
+    const { triangles } = input.mesh;
+    const atEdge = Array.from({ length: triangles.length / 3 }, (_, t) =>
+      triangles.slice(3 * t, 3 * t + 3).some((node) => edgeNodes.has(node)),
+    );
+    const settings = {
+      ...SETTINGS,
+      maxIterations: 15,
+      keepLoadsAndSupportsSolid: true,
+    };
+    const { result, lines } = run(input, settings);
+    expect(lines[0]).toContain("solid at loads and supports");
+    for (const [triangle, kept] of atEdge.entries())
+      if (kept) expect(result.density[triangle]).toBe(1);
+    const free = run(input, { ...SETTINGS, maxIterations: 15 }).result;
+    expect(
+      atEdge.some((kept, triangle) => kept && free.density[triangle] < 1),
+    ).toBe(true);
+  });
+
   test("the MBB half-beam drops its compliance at half the material", () => {
     const { result, lines, streamed } = run(mbbBeam(30, 10));
     expect(result.density.length).toBe(600);

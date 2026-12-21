@@ -17,12 +17,14 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { buildShellEngineInputs } from "../../src/lib/solve/shell.ts";
+import { keepSolidAtVertices } from "../../src/lib/solve/keepSolid.ts";
 import {
   optimizeCoupledInRust,
   optimizeShellInRust,
 } from "../../src/lib/solve/topOptRust.ts";
 import { parseTopOptLogLine } from "../../src/lib/topOptProgress.ts";
 import { loadEngine, loadFem } from "../support/wasm.mjs";
+import { engineTopOptSettings } from "../support/engine-solves.mjs";
 
 const NODE_OFFSET = 101;
 
@@ -86,6 +88,7 @@ const PLATE_SETTINGS = {
   moveLimit: 0.2,
   maxIterations: 40,
   tolerance: 0.01,
+  keepLoadsAndSupportsSolid: false,
 };
 
 // The C++ suite's coupled case as solve_coupled arguments: a 40×8×8 block
@@ -210,6 +213,7 @@ const WALL_SETTINGS = {
   moveLimit: 0.2,
   maxIterations: 30,
   tolerance: 0.01,
+  keepLoadsAndSupportsSolid: false,
 };
 
 // Run one engine entry, keeping its log and stream.
@@ -222,7 +226,7 @@ async function inEngine(domain, args, settings) {
   });
   const onDensity = (iteration, density) =>
     streamed.push({ iteration, density: Array.from(density) });
-  const json = JSON.stringify(settings);
+  const json = JSON.stringify(engineTopOptSettings(settings));
   const result =
     domain === "shell"
       ? engine.optimize_topology_shell(
@@ -249,7 +253,10 @@ async function inEngine(domain, args, settings) {
   };
 }
 
-function inRust(domain, args, settings) {
+// The nodes a run that keeps nothing solid is given (KOF-644).
+const NOTHING_KEPT = new Uint32Array();
+
+function inRust(domain, args, settings, keepSolidAt = NOTHING_KEPT) {
   const logs = [];
   const streamed = [];
   const optimize =
@@ -261,6 +268,7 @@ function inRust(domain, args, settings) {
     (line) => logs.push(line),
     (iteration, density) =>
       streamed.push({ iteration, density: Array.from(density) }),
+    keepSolidAt,
   );
   return { ...result, logs, streamed };
 }
@@ -370,6 +378,71 @@ describe("shell topology optimization: Rust against the C++ engine", () => {
   });
 });
 
+// KOF-644: a pressure on the plate acts on the design itself, so a run that
+// keeps the elements at its loads and supports solid keeps the facets at the
+// supported edges only, and leaves the rest to the design.
+describe("shell topology optimization keeping the loads and supports solid", () => {
+  const n = 16;
+  const model = plateModel(n);
+  const pressurePlate = {
+    ...model,
+    loads: [],
+    surfaceLoads: [
+      {
+        type: "pressure",
+        pressure: 0.01,
+        faces: model.elements.map((element) => element.nodeIds),
+        name: "Pressure",
+      },
+    ],
+  };
+  const settings = {
+    ...PLATE_SETTINGS,
+    maxIterations: 10,
+    keepLoadsAndSupportsSolid: true,
+  };
+  const onEdge = (nodeId) => {
+    const index = nodeId - NODE_OFFSET;
+    const [i, j] = [Math.floor(index / (n + 1)), index % (n + 1)];
+    return i === 0 || j === 0 || i === n || j === n;
+  };
+
+  test("keeps the facets at the supported edges, and designs the rest", () => {
+    const rust = inRust(
+      "shell",
+      buildShellEngineInputs(pressurePlate),
+      settings,
+      keepSolidAtVertices(pressurePlate),
+    );
+    expect(rust.logs[0]).toContain("solid at loads and supports");
+    const atEdge = model.elements.map((element) =>
+      element.nodeIds.some(onEdge),
+    );
+    expect(atEdge.filter(Boolean)).toHaveLength(2 * (4 * n - 4));
+    for (const [facet, kept] of atEdge.entries())
+      if (kept) expect(rust.density[facet]).toBe(1);
+    expect(rust.density.some((rho, facet) => !atEdge[facet] && rho < 0.5)).toBe(
+      true,
+    );
+  });
+
+  test("off, the same run leaves the edges to the design", () => {
+    const rust = inRust(
+      "shell",
+      buildShellEngineInputs(pressurePlate),
+      { ...settings, keepLoadsAndSupportsSolid: false },
+      keepSolidAtVertices(pressurePlate),
+    );
+    expect(rust.logs[0]).not.toContain("solid at loads and supports");
+    expect(
+      model.elements.some(
+        (element, facet) =>
+          element.nodeIds.some(onEdge) && rust.density[facet] < 1,
+      ),
+    ).toBe(true);
+  });
+});
+
 // The wall hangs from the block on distributing couplings whose reference
 // nodes sit up to 20 mm from their patches' centroids. The C++ engine measured
 // the patch motion at the centroid, not at the reference node (KOF-410), so
@@ -406,6 +479,23 @@ describe("coupled topology optimization: the wall on a block", () => {
       limit * (1 + WALL_SETTINGS.tolerance),
     );
     expect(Math.abs(last.volume - 0.5)).toBeLessThan(WALL_SETTINGS.tolerance);
+  });
+
+  test("keeps the elements at the given pool nodes solid", () => {
+    // The clamped face of the block: the first column of its cells.
+    const args = wallOnBlock();
+    const clamped = Uint32Array.from([0, 1, 2, 3]);
+    const rust = inRust(
+      "coupled",
+      args,
+      { ...WALL_SETTINGS, maxIterations: 5, keepLoadsAndSupportsSolid: true },
+      clamped,
+    );
+    expect(rust.logs[0]).toContain("solid at loads and supports");
+    const tets = args.mesh.tets;
+    for (let tet = 0; tet < tets.length / 4; tet++)
+      if (tets.slice(4 * tet, 4 * tet + 4).some((node) => node < 4))
+        expect(rust.density[tet]).toBe(1);
   });
 
   test("refuses a prescribed displacement, as the engine does", async () => {
