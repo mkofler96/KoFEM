@@ -208,7 +208,8 @@ impl ContactRun {
     pub fn iteration(&self) -> usize {
         match self.status {
             NewtonStatus::Solving { iteration, .. } => iteration.saturating_sub(1),
-            NewtonStatus::Iterated { iteration, .. } => iteration,
+            NewtonStatus::Iterated { iteration, .. }
+            | NewtonStatus::Travelled { iteration, .. } => iteration,
             // Linear elasticity has no stability check to run.
             NewtonStatus::Checking { .. } | NewtonStatus::Converged => 0,
         }

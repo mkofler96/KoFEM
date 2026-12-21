@@ -382,6 +382,14 @@ pub enum FemError {
         motion: crate::contact::UnheldMotion,
     },
     #[error(
+        "contact: a body held only by contact was carried towards what holds it {travels} times \
+         in a row without coming to rest on it — add a support"
+    )]
+    ContactLanding {
+        /// Travels taken in a row, one per contact condition.
+        travels: usize,
+    },
+    #[error(
         "contact: the body with node {node} is held only by contact, and reaching it moves the \
          body {travel:.3}, more than its own size {size:.3}: a small-deformation solve does not \
          follow a move that large — close the gap in the model, or add a support"

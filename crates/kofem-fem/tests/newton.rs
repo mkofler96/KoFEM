@@ -397,6 +397,7 @@ fn a_nonlinear_problem_with_a_known_solution_converges_quadratically() {
             NewtonStatus::Solving { .. } | NewtonStatus::Checking { .. } => {
                 panic!("an unlimited budget finishes every solve")
             }
+            NewtonStatus::Travelled { .. } => panic!("an elastic solve has no travel"),
         }
     }
     println!(
@@ -1286,4 +1287,120 @@ fn a_step_that_raises_the_imbalance_far_below_the_start_is_taken() {
         (residuals[1] / residuals[0] - 1.5).abs() <= 1e-2,
         "the overshot correction taken in full: {residuals:?}"
     );
+}
+
+/// A tangent solver that, before its first correction, carries the model
+/// `travels` times along a motion that changes nothing, as a contact solve
+/// carries a body held only by contact to one more node of what will hold
+/// it per travel.
+struct TravelsFirst {
+    inner: DirichletCg,
+    travels: usize,
+    dofs: usize,
+}
+
+impl TangentSolver for TravelsFirst {
+    fn settle(
+        &mut self,
+        displacements: &[f64],
+        residual: Vec<f64>,
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Settled, FemError> {
+        self.inner
+            .settle(displacements, residual, tangent, supports)
+    }
+
+    fn imbalance(
+        &self,
+        displacements: &[f64],
+        residual: &[f64],
+        tangent: &CsrMatrix,
+        supports: &Dirichlet,
+    ) -> Result<Option<f64>, FemError> {
+        self.inner
+            .imbalance(displacements, residual, tangent, supports)
+    }
+
+    fn start(
+        &mut self,
+        tangent: CsrMatrix,
+        residual: Vec<f64>,
+        prescribed: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start(tangent, residual, prescribed)
+    }
+
+    fn start_check(
+        &mut self,
+        tangent: CsrMatrix,
+        probe: Vec<f64>,
+        held: &Dirichlet,
+    ) -> Result<(), FemError> {
+        self.inner.start_check(tangent, probe, held)
+    }
+
+    fn advance(&mut self, budget: usize) -> Result<SolveProgress, FemError> {
+        self.inner.advance(budget)
+    }
+
+    fn finish(&mut self) -> Result<(Vec<f64>, CsrMatrix), FemError> {
+        self.inner.finish()
+    }
+
+    fn travel(&mut self, _floor: f64) -> Result<Option<Vec<f64>>, FemError> {
+        if self.travels == 0 {
+            return Ok(None);
+        }
+        self.travels -= 1;
+        Ok(Some(vec![0.0; self.dofs]))
+    }
+}
+
+/// Travels carry a body to what will hold it; they are not Newton
+/// iterations and do not spend the increment's iteration limit, however many
+/// a body held only by contact needs to land on a curved surface one node at
+/// a time. The hook interlock on a 0.5 mm mesh took 26 travels before its
+/// first correction, and then hit the limit of 30 one correction short of
+/// converging. The report counts both.
+#[test]
+fn travels_do_not_spend_the_newton_iteration_limit() {
+    let mesh = tet_mesh(ElementOrder::Linear);
+    let case = load_case(&mesh);
+    let limit = settings(1).max_iterations;
+    let travels = limit + 5;
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&mesh)),
+        TravelsFirst {
+            inner: DirichletCg::new(&mesh, CG, GS),
+            travels,
+            dofs: mesh.dof_count(),
+        },
+        &mesh,
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        settings(1),
+    )
+    .expect("starts");
+    let mut reported = 0;
+    loop {
+        match run.advance(usize::MAX).expect("converges") {
+            NewtonStatus::Converged => break,
+            NewtonStatus::Travelled { travels, .. } => reported = travels,
+            _ => {}
+        }
+    }
+    assert_eq!(reported, travels, "each travel reported as it is taken");
+    let solution = run.into_solution().expect("finished");
+    let [increment] = solution.increments.as_slice() else {
+        panic!("one increment");
+    };
+    assert_eq!(increment.travels, travels);
+    assert!(
+        increment.iterations <= 2,
+        "{} iterations",
+        increment.iterations
+    );
+    assert_eq!(increment.residuals.len(), increment.iterations);
 }

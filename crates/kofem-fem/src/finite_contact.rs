@@ -547,6 +547,10 @@ pub struct FiniteContact {
     /// correction, carrying the unheld body to what it meets first, with
     /// the conditions that meet there ([`FiniteContact::travel_to_contact`]).
     travel: Option<(Vec<f64>, Vec<ConditionKey>)>,
+    /// Travels taken in a row since the last correction started. Each
+    /// closes at least one open condition, so a run longer than there are
+    /// conditions reopens what it closed and would not end.
+    travels: usize,
     /// Whether the springs have been released in this increment.
     released: bool,
     /// Settles in a row whose active set the correction before left as it
@@ -680,6 +684,7 @@ impl FiniteContact {
             unheld: None,
             stabilisation: Vec::new(),
             travel: None,
+            travels: 0,
             released: false,
             steady: 0,
             load_scale: 0.0,
@@ -2244,6 +2249,7 @@ impl TangentSolver for FiniteContact {
         let tangent = stabilised(&self.loose, &tangent).unwrap_or(tangent);
         let balance = self.balance(&residual);
         let taken = vec![0.0; balance.len()];
+        self.travels = 0;
         self.opened_on_way.clear();
         self.landed.clear();
         let correction =
@@ -2282,12 +2288,22 @@ impl TangentSolver for FiniteContact {
     /// of its resultant that nothing holds is more than `floor`; the nodes
     /// that meet there are closed, and the springs' anchor moves with the
     /// body.
-    fn travel(&mut self, floor: f64) -> Option<Vec<f64>> {
-        let (_, unheld) = self.unheld?;
+    fn travel(&mut self, floor: f64) -> Result<Option<Vec<f64>>, FemError> {
+        let Some((_, unheld)) = self.unheld else {
+            return Ok(None);
+        };
         if norm(&unheld) <= floor {
-            return None;
+            return Ok(None);
         }
-        let (motion, meeting) = self.travel.take()?;
+        let Some((motion, meeting)) = self.travel.take() else {
+            return Ok(None);
+        };
+        if self.travels == self.status.len() {
+            return Err(FemError::ContactLanding {
+                travels: self.travels,
+            });
+        }
+        self.travels += 1;
         // The springs hold the body near where it was, not against the
         // motion that carries it: they move with it.
         if self.anchor.is_empty() {
@@ -2304,7 +2320,7 @@ impl TangentSolver for FiniteContact {
                 self.closed_on_way = true;
             }
         }
-        Some(motion)
+        Ok(Some(motion))
     }
 
     /// Refuses a loose body the condensed operator leaves unstable

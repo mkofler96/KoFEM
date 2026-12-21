@@ -205,15 +205,23 @@ pub trait TangentSolver {
     }
 
     /// A motion the driver is to take from the settled iterate in place of
-    /// the next correction, whole and without a line search, as an
-    /// iteration of its own: one along which the out-of-balance force does
-    /// not change, so that no correction lowers it, such as a body carried
-    /// across a gap to what will hold it. Only where what drives it is more
-    /// than `floor`, the out-of-balance force the driver takes as
-    /// converged. `None`, the default, for none.
-    fn travel(&mut self, floor: f64) -> Option<Vec<f64>> {
+    /// the next correction, whole and without a line search: one along
+    /// which the out-of-balance force does not change, so that no
+    /// correction lowers it, such as a body carried across a gap to what
+    /// will hold it. Only where what drives it is more than `floor`, the
+    /// out-of-balance force the driver takes as converged. `None`, the
+    /// default, for none.
+    ///
+    /// A travel is not a Newton iteration and spends none of an increment's
+    /// ([`super::NewtonSettings::max_iterations`]), so the solver bounds
+    /// them: each must bring something more to bear, and a solver refuses
+    /// a run of travels longer than what it has to bring.
+    ///
+    /// # Errors
+    /// The solver's refusal of a travel past its bound.
+    fn travel(&mut self, floor: f64) -> Result<Option<Vec<f64>>, FemError> {
         let _ = floor;
-        None
+        Ok(None)
     }
 
     /// The fraction of the solved correction the last [`TangentSolver::finish`]

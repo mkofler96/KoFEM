@@ -363,6 +363,9 @@ fn run_loaded(
                 before = now;
                 gmres_iterations.push(newton.solver().last_gmres_iterations());
             }
+            // A travel is no Newton iteration: what it closes is not the
+            // next iteration's change of set.
+            NewtonStatus::Travelled { .. } => before = closed_set(&newton),
             NewtonStatus::Solving { .. } | NewtonStatus::Checking { .. } => {}
         }
     }
