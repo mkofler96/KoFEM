@@ -6,6 +6,7 @@
 
 import { create } from "zustand";
 import {
+  browserStorage,
   recordAcceptance,
   termsAccepted,
   type TermsStorage,
@@ -29,13 +30,17 @@ export const useTermsGate = create<TermsGateState>(() => ({
   acceptedThisPage: false,
 }));
 
-// Start `run` now if the Terms are accepted, else ask; `declined` runs when the
-// user does not agree. A run asked for while the question is open is not
-// started: the click that asked is still waiting.
+interface RequireTermsOptions {
+  // Runs when the user does not agree.
+  declined?: () => void;
+  storage?: TermsStorage;
+}
+
+// Start `run` now if the Terms are accepted, else ask. A run asked for while
+// the question is open is not started: the click that asked is still waiting.
 export function requireTerms(
   run: () => void,
-  storage: TermsStorage = localStorage,
-  declined: () => void = () => {},
+  { declined = () => {}, storage = browserStorage }: RequireTermsOptions = {},
 ): void {
   const { pending, acceptedThisPage } = useTermsGate.getState();
   if (acceptedThisPage || termsAccepted(storage)) {
@@ -48,7 +53,7 @@ export function requireTerms(
 
 export function answerTerms(
   agreed: boolean,
-  storage: TermsStorage = localStorage,
+  storage: TermsStorage = browserStorage,
 ): void {
   const { pending } = useTermsGate.getState();
   if (!pending) throw new Error("no run is waiting for the Terms of Use");

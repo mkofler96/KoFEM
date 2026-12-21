@@ -5,13 +5,23 @@
 // The acceptance is kept in the browser only; there are no accounts.
 
 // The date of the Terms in force. Any change to /terms/ (web/terms/index.html)
-// or to an operator's part (KOFEM_LEGAL/terms.html) bumps it, and the page's
-// <time datetime> with it, so the app asks again before the next solve.
+// bumps it, and the page's <time datetime> with it, so the app asks again
+// before the next solve. It is built into the app: an operator's part
+// (KOFEM_LEGAL/terms.html) is mounted at container start, so a change there
+// asks again only with a release that bumps this date.
 export const TERMS_VERSION = "2026-12-21";
 
 export const TERMS_STORAGE_KEY = "kofem.termsAccepted";
 
 export type TermsStorage = Pick<Storage, "getItem" | "setItem">;
+
+// The browser's localStorage, reached only when read or written: a browser
+// that blocks site storage throws on `localStorage` itself, and the callers
+// below handle that as they handle a refused read or write.
+export const browserStorage: TermsStorage = {
+  getItem: (key) => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+};
 
 interface Acceptance {
   version: string;

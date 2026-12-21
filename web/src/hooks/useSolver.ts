@@ -359,7 +359,6 @@ export function useSolver() {
           choice.selected.unavailable,
         );
 
-  // Asked once per browser and Terms version (KOF-661).
   function solve() {
     requireTerms(solveNow);
   }

@@ -220,7 +220,6 @@ export function useTopOpt() {
     };
   }
 
-  // Asked once per browser and Terms version (KOF-661).
   function optimize() {
     requireTerms(optimizeNow);
   }
@@ -337,9 +336,9 @@ export function useTopOpt() {
     if (!fullPartWanted || !workerFree || !modelOk) return;
     // Not agreeing to the Terms (KOF-661) leaves the limit to the user, as
     // cancelling the measurement does.
-    requireTerms(measureFullPart, localStorage, () =>
-      useModelStore.getState().abandonFullPart(),
-    );
+    requireTerms(measureFullPart, {
+      declined: () => useModelStore.getState().abandonFullPart(),
+    });
   });
   function measureFullPart() {
     const { beginRun, endRun, runIsActive } = useModelStore.getState();

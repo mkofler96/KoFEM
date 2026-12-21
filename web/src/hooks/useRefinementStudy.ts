@@ -312,7 +312,6 @@ export function useRefinementStudy() {
     return plannedMaxSizes(sizes, settings);
   }, [refusal, settings, source, nodes.length]);
 
-  // Asked once per browser and Terms version (KOF-661).
   function start(): void {
     requireTerms(() => void startNow());
   }
