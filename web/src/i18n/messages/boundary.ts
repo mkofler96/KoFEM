@@ -1165,14 +1165,6 @@ export const boundaryMessages = defineMessages({
     es: "distribuido",
     pt: "distribuído",
   },
-  couplingMetaBeam: {
-    en: (body: number) => `on beam body ${body}`,
-    de: (body: number) => `auf Balken Körper ${body}`,
-    fr: (body: number) => `sur la poutre corps ${body}`,
-    it: (body: number) => `sulla trave corpo ${body}`,
-    es: (body: number) => `en la viga cuerpo ${body}`,
-    pt: (body: number) => `na viga corpo ${body}`,
-  },
   couplingMetaNodes: {
     en: (count: number) => (count === 1 ? "1 node" : `${count} nodes`),
     de: (count: number) => (count === 1 ? "1 Knoten" : `${count} Knoten`),

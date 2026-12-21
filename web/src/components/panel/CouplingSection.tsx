@@ -20,7 +20,6 @@ import {
   referencePointCoords,
   referencePointOf,
 } from "./BcLoadFormControls";
-import { beamOnAxis } from "../../lib/beamReference";
 import { CouplingValueForm } from "./GroupValueForms";
 import { GroupCard } from "./GroupCard";
 import { couplingDependents } from "../../store/couplingSlice";
@@ -39,11 +38,7 @@ import styles from "./Panel.module.css";
 // One-line summary of a coupling: how it ties, and — for a kinematic one — the
 // DOFs it ties. A distributing coupling always ties all six, so listing them
 // would say nothing.
-export function couplingGroupMeta(
-  group: CouplingGroup,
-  // The beam body the reference point is a node of, or null.
-  beam: number | null,
-): string {
+export function couplingGroupMeta(group: CouplingGroup): string {
   const text = tr(boundaryMessages);
   const nNodes = new Set(group.faces.flatMap((face) => face.nodeIds)).size;
   const kind =
@@ -54,10 +49,9 @@ export function couplingGroupMeta(
     group.kind === "kinematic"
       ? ` · ${group.dofs.map((dof) => DOF_LABELS[dof]).join(", ")}`
       : "";
-  const onBeam = beam === null ? "" : ` · ${text.couplingMetaBeam(beam)}`;
   return `${kind}${dofs} · ${text.couplingMetaNodes(nNodes)} → (${group.point
     .map((c) => fmt(c))
-    .join(", ")})${onBeam}`;
+    .join(", ")})`;
 }
 
 // The reference point the coordinate boxes stand for (referencePointOf). A
@@ -347,7 +341,7 @@ export function CouplingSection({
           <GroupCard
             key={group.id}
             name={group.name}
-            meta={couplingGroupMeta(group, beamOnAxis(group.point, properties))}
+            meta={couplingGroupMeta(group)}
             symbol="coupling"
             editTitle={text.editCoupling}
             deleteTitle={text.deleteCoupling}
