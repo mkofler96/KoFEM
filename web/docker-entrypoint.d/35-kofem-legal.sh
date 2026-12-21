@@ -17,7 +17,7 @@ fail() {
 }
 
 if [ -z "$LEGAL" ]; then
-  echo "[kofem] KOFEM_LEGAL not set — the Impressum and privacy contact say no operator notice is published."
+  echo "[kofem] KOFEM_LEGAL not set — the Impressum and privacy pages say no operator notice is published."
   exit 0
 fi
 
@@ -50,4 +50,4 @@ for name in $PAGES; do
   mv "$page.tmp" "$page"
 done
 
-echo "[kofem] Impressum and privacy contact filled from $LEGAL."
+echo "[kofem] Impressum and privacy notice filled from $LEGAL."
