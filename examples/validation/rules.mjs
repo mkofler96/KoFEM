@@ -280,6 +280,7 @@ function optimizationViolations(id, recipe, setup) {
     moveLimit: String(o.moveLimit),
     maxIterations: String(o.maxIterations),
     tolerance: String(o.tolerance),
+    projection: o.projection,
     keepLoadsAndSupportsSolid: o.keepLoadsAndSupportsSolid,
   };
   for (const [key, value] of Object.entries(expected))

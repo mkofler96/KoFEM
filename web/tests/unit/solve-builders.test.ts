@@ -675,6 +675,7 @@ test("topology optimization routing refuses models it would optimize wrongly", (
     maxIterations: 20,
     tolerance: 0.01,
     keepLoadsAndSupportsSolid: false,
+    projection: false,
   };
   const solid: TopOptPayload = {
     nodes: tetNodes,
@@ -749,6 +750,7 @@ test("topology optimization refuses tied models in every design domain", () => {
     maxIterations: 20,
     tolerance: 0.01,
     keepLoadsAndSupportsSolid: false,
+    projection: false,
   };
   const solid: TopOptPayload = {
     nodes: tetNodes,

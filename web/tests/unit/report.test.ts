@@ -765,6 +765,7 @@ describe("the printed report", () => {
         maxIterations: 200,
         tolerance: 0.01,
         keepLoadsAndSupportsSolid: false,
+        projection: false,
       },
     };
     const html = renderReport(

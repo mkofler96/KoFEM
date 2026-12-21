@@ -192,6 +192,7 @@
 // @property {number} moveLimit          Advanced → "Move limit", in (0, 1]
 // @property {number} maxIterations      Advanced → "Max iters", a whole number > 0
 // @property {number} tolerance          Advanced → "Tolerance", > 0
+// @property {boolean} projection        "Crisp design": the Heaviside projection
 // @property {boolean} keepLoadsAndSupportsSolid  "Keep loads and supports solid"
 //
 // @typedef {object} Recipe
@@ -796,6 +797,10 @@ function validateOptimization(at, r) {
     "a whole number > 0",
   );
   check("tolerance", (v) => v > 0, "positive");
+  if (typeof o.projection !== "boolean")
+    throw new Error(
+      `${at}: optimize.projection must be true or false, the "Crisp design" box`,
+    );
   if (typeof o.keepLoadsAndSupportsSolid !== "boolean")
     throw new Error(
       `${at}: optimize.keepLoadsAndSupportsSolid must be true or false, the "Keep loads and supports solid" box`,

@@ -67,6 +67,7 @@ const { density, history, converged } = optimizeShell(
     maxIterations: 60,
     tolerance: 0.01,
     keepLoadsAndSupportsSolid: false,
+    projection: false,
   },
 );
 

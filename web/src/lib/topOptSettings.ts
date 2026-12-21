@@ -146,6 +146,8 @@ export function parseTopOptSettings(state: TopOptSettingsState): {
       maxIterations,
       tolerance,
       keepLoadsAndSupportsSolid: state.keepLoadsAndSupportsSolid,
+      // The level-set method draws a sharp boundary without it.
+      projection: state.projection && state.method === "simp",
     },
     errors,
   };
@@ -202,6 +204,7 @@ export function fullPartSettings(
     tolerance: 0.01,
     // The full part is solid throughout.
     keepLoadsAndSupportsSolid: false,
+    projection: false,
     ...(passive === undefined ? {} : { passive }),
   };
 }

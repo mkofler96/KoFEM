@@ -65,6 +65,7 @@ beforeAll(() => {
       maxIterations: 50,
       tolerance: 0.01,
       keepLoadsAndSupportsSolid: false,
+      projection: false,
     },
   };
 });

@@ -13,18 +13,18 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <title>Constraints and convergence | KoFEM Theory Guide</title>
-    <meta name="description" content="What happens in each SIMP iteration: reused analysis objects, the radius filter and mesh dependence, MMA updates and move limits, stress constraints, and what convergence does and does not establish, checked on the MBB and cantilever benchmarks." />
+    <meta name="description" content="What happens in each SIMP iteration: reused analysis objects, the radius filter and mesh dependence, the projection that makes a design crisp, MMA updates and move limits, stress constraints, and what convergence does and does not establish, checked on the MBB and cantilever benchmarks." />
     <link rel="canonical" href="https://kofem.org/theory/optimization/constraints-and-convergence/" />
     <meta name="robots" content="index, follow" />
 
     <meta property="og:type" content="article" />
     <meta property="og:title" content="Constraints and convergence | KoFEM Theory Guide" />
-    <meta property="og:description" content="What happens in each SIMP iteration: reused analysis objects, the radius filter and mesh dependence, MMA updates and move limits, stress constraints, and what convergence does and does not establish, checked on the MBB and cantilever benchmarks." />
+    <meta property="og:description" content="What happens in each SIMP iteration: reused analysis objects, the radius filter and mesh dependence, the projection that makes a design crisp, MMA updates and move limits, stress constraints, and what convergence does and does not establish, checked on the MBB and cantilever benchmarks." />
     <meta property="og:url" content="https://kofem.org/theory/optimization/constraints-and-convergence/" />
     <meta property="og:image" content="https://kofem.org/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Constraints and convergence | KoFEM Theory Guide" />
-    <meta name="twitter:description" content="What happens in each SIMP iteration: reused analysis objects, the radius filter and mesh dependence, MMA updates and move limits, stress constraints, and what convergence does and does not establish, checked on the MBB and cantilever benchmarks." />
+    <meta name="twitter:description" content="What happens in each SIMP iteration: reused analysis objects, the radius filter and mesh dependence, the projection that makes a design crisp, MMA updates and move limits, stress constraints, and what convergence does and does not establish, checked on the MBB and cantilever benchmarks." />
     <meta name="twitter:image" content="https://kofem.org/og-image.png" />
 
     <!-- Self-hosted fonts (SIL OFL) — see public/fonts/README.md -->
@@ -37,7 +37,7 @@
         "@context": "https://schema.org",
         "@type": "TechArticle",
         "headline": "Constraints and convergence",
-        "description": "What happens in each SIMP iteration: reused analysis objects, the radius filter and mesh dependence, MMA updates and move limits, stress constraints, and what convergence does and does not establish, checked on the MBB and cantilever benchmarks.",
+        "description": "What happens in each SIMP iteration: reused analysis objects, the radius filter and mesh dependence, the projection that makes a design crisp, MMA updates and move limits, stress constraints, and what convergence does and does not establish, checked on the MBB and cantilever benchmarks.",
         "url": "https://kofem.org/theory/optimization/constraints-and-convergence/",
         "isPartOf": {
           "@type": "CollectionPage",
@@ -818,7 +818,7 @@
         </div></details>
         <nav class="crumbs" aria-label="Breadcrumb"><a href="/">KoFEM</a> / <a href="/theory/">Theory</a> / Optimization / Constraints and convergence</nav>
         <h1>Constraints and convergence</h1>
-        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#iteration">One iteration, step by step</a></li><li><a href="#in-engine">Why the loop runs in the solver module</a></li><li><a href="#filtering">Filtering, radius and mesh dependence</a></li><li><a href="#mma">Updating densities with MMA</a></li><li><a href="#stress-constraint">Maximum-stress constraints</a></li><li><a href="#termination">When a run stops</a></li><li><a href="#benchmarks">Check the MBB beam and mesh independence</a></li><li><a href="#references">Implementation and references</a></li></ul></details>
+        <details class="article-contents"><summary>On this page</summary><ul><li><a href="#iteration">One iteration, step by step</a></li><li><a href="#in-engine">Why the loop runs in the solver module</a></li><li><a href="#filtering">Filtering, radius and mesh dependence</a></li><li><a href="#projection">A crisp design: the Heaviside projection</a></li><li><a href="#mma">Updating densities with MMA</a></li><li><a href="#stress-constraint">Maximum-stress constraints</a></li><li><a href="#termination">When a run stops</a></li><li><a href="#benchmarks">Check the MBB beam and mesh independence</a></li><li><a href="#references">Implementation and references</a></li></ul></details>
 
     <p class="lede">How do filtering, constraints and convergence shape an optimized design?</p>
     <p><a href="/theory/optimization/simp/">SIMP</a> defines the design
@@ -844,7 +844,9 @@
       <li><strong>Evaluates</strong> compliance, volume and their
         sensitivities from that one displacement field.</li>
       <li><strong>Filters</strong> the compliance sensitivities over a radius
-        <span class="math-nowrap"><math><msub><mi>r</mi><mrow><mi mathvariant="normal">min</mi></mrow></msub></math>.</span></li>
+        <span class="math-nowrap"><math><msub><mi>r</mi><mrow><mi mathvariant="normal">min</mi></mrow></msub></math>,</span> or, in a <a href="#projection">crisp
+        design</a> run, filters and projects the densities and chains every
+        sensitivity back through both.</li>
       <li><strong>Updates</strong> all active densities with one step of the
         method of moving asymptotes (MMA).</li>
       <li><strong>Reports</strong> the analysed design: compliance, volume
@@ -896,18 +898,68 @@
       discouraged, so <math><msub><mi>r</mi><mrow><mi mathvariant="normal">min</mi></mrow></msub></math> acts as a minimum length
       scale only if it spans several elements. In the app,
       <strong>Filter r_min is an absolute length in model units</strong>
-      (default 1.5, i.e. 1.5&nbsp;mm in the app’s mm units), not a multiple of
-      element size. Compare it with your mesh size: a radius smaller than one
-      element leaves each element as its own only neighbour and disables the
-      filter. Values of 1.5–3 element sizes are common. The optimizer’s own
-      fallback of 1.5 × the mean element size applies only when an API caller
-      sends no positive radius.</p>
+      (mm). Left empty, it follows the mesh: 1.5 mean element sizes, or 2 for
+      a <a href="#projection">crisp design</a>, where the mean element size is
+      the cube root of the mean element volume (on a 2D model, the square root
+      of the mean triangle area). A radius you type stays as typed. Compare it
+      with your mesh size: a radius smaller than one element leaves each
+      element as its own only neighbour and disables the filter.</p>
     <p>Keeping <math><msub><mi>r</mi><mrow><mi mathvariant="normal">min</mi></mrow></msub></math> fixed while refining the mesh is
       what can make designs mesh-independent: the resolution improves, but the
       admissible member size does not shrink. Changing
       <math><msub><mi>r</mi><mrow><mi mathvariant="normal">min</mi></mrow></msub></math> changes the problem and therefore the design.
       Mesh independence is a property to check, not a guarantee; see the
       <a href="#benchmarks">two-resolution benchmark</a>.</p>
+
+    <h2 id="projection">A crisp design: the Heaviside projection</h2>
+    <p>A filter leaves a band of gray elements about <math><msub><mi>r</mi><mrow><mi mathvariant="normal">min</mi></mrow></msub></math>
+      wide along every member boundary, and where a member is thin compared
+      with the radius it can stay gray throughout. <strong>Crisp design</strong>,
+      on by default for SIMP, removes that band. The design variables
+      <math><mi>x</mi></math> are first averaged with the cone weights of the
+      <a href="#filtering">filter</a>, <math><msubsup><mi>ρ</mi><mi>e</mi><mrow><mi mathvariant="normal">f</mi></mrow></msubsup><mo>=</mo></math>​<span class="math-nowrap"><math><msub><mo largeop="true">∑</mo><mi>i</mi></msub><msub><mi>H</mi><mrow><mi>e</mi><mi>i</mi></mrow></msub><msub><mi>v</mi><mi>i</mi></msub><msub><mi>x</mi><mi>i</mi></msub><mo lspace="0" rspace="0">/</mo><msub><mo largeop="true">∑</mo><mi>i</mi></msub><msub><mi>H</mi><mrow><mi>e</mi><mi>i</mi></mrow></msub><msub><mi>v</mi><mi>i</mi></msub></math>,</span>
+      with <math><msub><mi>v</mi><mi>i</mi></msub></math> the element volumes, and the analysed density
+      <math><msub><mi>ρ</mi><mi>e</mi></msub></math> is that average pushed towards 0 or 1 by a
+      smoothed step at <math><mi>η</mi><mo>=</mo></math>​<span class="math-nowrap"><math><mn>0.5</mn></math>:</span></p>
+    <div class="equation" tabindex="0" role="region" aria-label="The tanh projection of Wang, Lazarov and Sigmund in the form of Ferrari and Sigmund, eq. (9): β sets the sharpness, η the density the step is centred on; scroll horizontally if needed"><math display="block"><msub><mi>ρ</mi><mi>e</mi></msub><mo>=</mo><mfrac><mrow><mi mathvariant="normal">tanh</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>β</mi><mi>η</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>+</mo><mi mathvariant="normal">tanh</mi><mrow><mo stretchy="true" lspace="0" rspace="0">(</mo><mi>β</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><msubsup><mi>ρ</mi><mi>e</mi><mrow><mi mathvariant="normal">f</mi></mrow></msubsup><mo>−</mo><mi>η</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo stretchy="true" lspace="0" rspace="0">)</mo></mrow></mrow><mrow><mi mathvariant="normal">tanh</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mi>β</mi><mi>η</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo>+</mo><mi mathvariant="normal">tanh</mi><mrow><mo stretchy="true" lspace="0" rspace="0">(</mo><mi>β</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mn>1</mn><mo>−</mo><mi>η</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo stretchy="true" lspace="0" rspace="0">)</mo></mrow></mrow></mfrac><mo lspace="0" rspace="0">.</mo></math></div>
+    <p>At <math><mi>β</mi><mo>=</mo></math>​<math><mn>1</mn></math> the projection is nearly the identity; as <math><mi>β</mi></math>
+      grows it approaches a step, so every analysed element is close to solid
+      or void. Starting sharp traps the design in its first layout, so the
+      run starts at <math><mi>β</mi><mo>=</mo></math>​<math><mn>1</mn></math> and doubles it, up to 32, each time the
+      design settles at the current <math><mi>β</mi></math> or after 10 iterations at it.
+      Ferrari and Sigmund raise <math><mi>β</mi></math> by a fixed step on a fixed
+      schedule instead; doubling reaches the final sharpness in five steps on
+      any mesh. MMA keeps its asymptotes across a change of <span class="math-nowrap"><math><mi>β</mi></math>:</span>
+      restarting them let the first steps at a sharper projection flip whole
+      members between void and solid.</p>
+    <p>Each sensitivity is chained exactly through the projection and the
+      filter. The change that ends a stage, and the run, is measured on the
+      analysed density, as Ferrari and Sigmund do: near <math><mi>β</mi><mo>=</mo></math>​<math><mn>32</mn></math> a design
+      variable can still move while its projected density no longer does. A
+      crisp run takes more iterations, which is why the app allows 100. In the
+      same mesh the design also comes out stiffer: on the 3D cantilever
+      benchmark (30 × 10 × 10 elements) the mean of <math><mn>4</mn><mi>ρ</mi><mo stretchy="false" lspace="0" rspace="0">(</mo><mn>1</mn><mo>−</mo><mi>ρ</mi><mo stretchy="false" lspace="0" rspace="0">)</mo></math> fell from
+      0.26 to 0.013 and the compliance from 348 to 249.</p>
+    <p>The gray band also held a plain design’s members together. Without it,
+      a mesh only a few elements across a member can give a design whose
+      elements touch only at an edge or a corner: linear elements pass force
+      through the shared node, so the compliance stays low, but the shape
+      falls apart. A crisp run therefore widens the radius it picks from the
+      mesh to 2 element sizes; on a beam four cells deep, the design held
+      together at 2 and not at 1.5. Ferrari and Sigmund run their projected
+      MBB beam at 4 to 8.75 elements; 2 is the smallest that held, since a
+      wider filter leaves more gray on the same mesh. After a converged run,
+      KoFEM checks the design at <math><mi>ρ</mi><mo>≥</mo></math>​<span class="math-nowrap"><math><mn>0.5</mn></math>:</span> every load must reach a support
+      through elements that share whole faces (or through a coupling). If one
+      does not, the run says the design falls apart and asks for a larger
+      radius or a finer mesh. A run stopped at its iteration limit is still
+      gray at a lower β, so it is not checked: the limit is what it
+      reports.</p>
+    <p>A load spread over the whole design domain, such as a pressure on
+      every node of a shell, makes a thinner plate everywhere the true optimum.
+      The projection then has no member boundary to sharpen and the design
+      stays gray. The level-set method draws a sharp boundary by construction
+      and does not use the projection.</p>
 
     <h2 id="mma">Updating densities with MMA</h2>
     <p>The method of moving asymptotes (Svanberg 1987) is KoFEM’s only
@@ -954,16 +1006,18 @@
 
     <h2 id="termination">When a run stops</h2>
     <p>A run is reported as <em>converged</em> when the largest density change
-      of an MMA step is below the tolerance (default 0.01) <em>and</em> the
+      of an MMA step is below the tolerance (default 0.01), in a crisp design
+      run at the final <math><mi>β</mi><mo>=</mo></math>​<span class="math-nowrap"><math><mn>32</mn></math>,</span> <em>and</em> the
       analysed design meets its limits within small slack: 0.5% on a
       compliance limit and on a volume cap that accompanies a stress limit, and
       2% on the true maximum relaxed stress. Otherwise it stops at the
-      iteration limit (app default 50). A minimum-volume or stress-constrained run that
-      ends above its limits returns its last design that met them. If no
+      iteration limit (app default 100). A minimum-volume, crisp design or
+      stress-constrained run that ends above its limits returns its last
+      design that met them. If no
       iteration ever met a stress limit, the run fails with an explicit error.</p>
-    <p>A minimum-compliance run without a stress limit meets its volume
-      constraint through MMA itself, so the stopping test there is the density
-      change alone. Convergence therefore means “this design stopped moving
+    <p>A minimum-compliance run without a stress limit or projection meets
+      its volume constraint through MMA itself, so the stopping test there is
+      the density change alone. Convergence therefore means “this design stopped moving
       and meets the stated limits”. It does not mean:</p>
     <ul>
       <li>the design is a global optimum, or that small densities have become
@@ -1025,12 +1079,16 @@
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
       <li>Sigmund (2001), <cite>A 99 line topology optimization code written in Matlab</cite>, Structural and Multidisciplinary Optimization 21, 120–127; and Andreassen et al. (2011), <cite>Efficient topology optimization in MATLAB using 88 lines of code</cite>, Structural and Multidisciplinary Optimization 43, 1–16.</li>
+      <li>Wang, Lazarov and Sigmund (2011), <cite>On projection methods, convergence and robust formulations in topology optimization</cite>, Structural and Multidisciplinary Optimization 43, 767–784 (no open copy reached), in the form given by Ferrari and Sigmund (2020), <cite>A new generation 99 line Matlab code for compliance topology optimization and its extension to 3D</cite>, Structural and Multidisciplinary Optimization, eqs. (1) and (9) and section 3 (<a href="https://arxiv.org/abs/2005.05436">arXiv:2005.05436</a>).</li>
       <li>Svanberg (1987), <cite>The method of moving asymptotes — a new method for structural optimization</cite>, International Journal for Numerical Methods in Engineering 24, 359–373.</li>
       <li>Le, Norato, Bruns, Ha and Tortorelli (2010), <cite>Stress-based topology optimization for continua</cite>, Structural and Multidisciplinary Optimization 41, 605–620; and Bruggi (2008), <cite>On an alternative approach to stress constraints relaxation in topology optimization</cite>, Structural and Multidisciplinary Optimization 36, 125–141.</li>
       <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/optimize.rs#__KOFEM_LINE_OF__pub%20fn%20step(%26mut">iteration loop</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/optimize.rs#__KOFEM_LINE_OF__let%20converged%20%3D">stopping rule</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/filter.rs#__KOFEM_LINE_OF__pub%20fn%20filter_sensitivity(%26self%2C">sensitivity filter</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/filter.rs#__KOFEM_LINE_OF__pub%20fn%20default_filter_radius(volumes%3A">default radius</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/projection.rs#__KOFEM_LINE_OF__pub%20struct%20HeavisideProjection">projection</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/projection.rs#__KOFEM_LINE_OF__pub%20struct%20BetaContinuation">β continuation</a>,
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/load_path.rs#__KOFEM_LINE_OF__pub%20fn%20load_path_joined(">load-path check</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/mma.rs#__KOFEM_LINE_OF__pub%20struct%20Mma">MMA optimizer</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/topology/stress.rs#__KOFEM_LINE_OF__pub%20fn%20evaluate_stress(">relaxed, aggregated stress and adjoint</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/topOptRust.ts#__KOFEM_LINE_OF__const%20STRESS_RHO_MIN">stress density floor</a> and
@@ -1041,7 +1099,7 @@
       <a class="prev" rel="prev" href="/theory/optimization/simp/"><small>Previous</small>← SIMP</a>
       <a class="next" rel="next" href="/theory/optimization/interpreting-designs/"><small>Next</small>Interpreting optimized designs →</a></nav>
       </main>
-      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#iteration">One iteration, step by step</a></li><li><a href="#in-engine">Why the loop runs in the solver module</a></li><li><a href="#filtering">Filtering, radius and mesh dependence</a></li><li><a href="#mma">Updating densities with MMA</a></li><li><a href="#stress-constraint">Maximum-stress constraints</a></li><li><a href="#termination">When a run stops</a></li><li><a href="#benchmarks">Check the MBB beam and mesh independence</a></li><li><a href="#references">Implementation and references</a></li></ul></nav>
+      <nav class="docs-toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#iteration">One iteration, step by step</a></li><li><a href="#in-engine">Why the loop runs in the solver module</a></li><li><a href="#filtering">Filtering, radius and mesh dependence</a></li><li><a href="#projection">A crisp design: the Heaviside projection</a></li><li><a href="#mma">Updating densities with MMA</a></li><li><a href="#stress-constraint">Maximum-stress constraints</a></li><li><a href="#termination">When a run stops</a></li><li><a href="#benchmarks">Check the MBB beam and mesh independence</a></li><li><a href="#references">Implementation and references</a></li></ul></nav>
     </div><footer class="site-footer">
       <span>KoFEM — finite element analysis in your browser</span>
       <nav aria-label="Footer">

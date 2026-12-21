@@ -1514,6 +1514,10 @@ function parseMetadata(xml: string): KofemFieldData {
           typeof to.keepLoadsAndSupportsSolid,
         ),
       );
+    // Legacy: a file written before KOF-249 ran without the projection.
+    if (to.projection === undefined) to.projection = false;
+    if (typeof to.projection !== "boolean")
+      throw new Error(refuse.topOptBoolean("projection", typeof to.projection));
   }
 
   if (
@@ -1798,10 +1802,14 @@ function restoredTopOptRun(
 }
 
 // Legacy: a design saved before KOF-644 ran without the layer at loads and
-// supports, and its settings did not name it.
+// supports, and one saved before KOF-249 without the projection; their
+// settings did not name the option.
 function legacyRunSettings(run: TopOptSettings): TopOptSettings {
   const keep: unknown = run.keepLoadsAndSupportsSolid;
-  return keep === undefined
-    ? { ...run, keepLoadsAndSupportsSolid: false }
-    : run;
+  const projection: unknown = run.projection;
+  return {
+    ...run,
+    ...(keep === undefined ? { keepLoadsAndSupportsSolid: false } : {}),
+    ...(projection === undefined ? { projection: false } : {}),
+  };
 }

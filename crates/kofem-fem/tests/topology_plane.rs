@@ -17,8 +17,8 @@ mod plane_support;
 
 use kofem_fem::plane::{Idealisation, PlaneLoadCase};
 use kofem_fem::topology::{
-    optimize, DesignModel, PlaneSimpModel, SimpOptimizer, SimpSettings, StressConstraint,
-    VOLUME_LIMIT_SLACK,
+    optimize, DesignModel, PlaneSimpModel, ProjectionSettings, SimpOptimizer, SimpSettings,
+    StressConstraint, VOLUME_LIMIT_SLACK,
 };
 use kofem_fem::ElementOrder;
 use plane_support::{force, group, rectangle, relative, support, Grid, Model};
@@ -221,6 +221,42 @@ fn the_mbb_half_beam_forms_a_truss() {
     assert!(top > 0.9, "top chord mean density {top}");
     assert!(bottom > 0.9, "bottom chord mean density {bottom}");
     assert!(pocket < 0.1, "pocket mean density {pocket}");
+}
+
+#[test]
+fn projection_makes_the_2d_mbb_truss_black_and_white() {
+    let (nx, ny) = (30, 10);
+    let grid = rectangle(nx, ny, 60.0, 20.0, false);
+    let case = PlaneLoadCase {
+        groups: vec![
+            group(&grid.sides.left),
+            group(&[grid.sides.bottom[nx - 1]]),
+            group(&[grid.sides.top[0]]),
+        ],
+        supports: vec![support(0, Some(0.0), None), support(1, None, Some(0.0))],
+        loads: vec![force(2, [0.0, -1.0])],
+    };
+    let model = Model::new(&grid, Idealisation::PlaneStress, ElementOrder::Linear);
+    let settings = SimpSettings {
+        volume_fraction: 0.5,
+        filter_radius: Some(1.5 * 60.0 / nx as f64 * 2.0_f64.sqrt()),
+        max_iterations: 200,
+        projection: Some(ProjectionSettings::default()),
+        ..SimpSettings::default()
+    };
+    let simp = PlaneSimpModel::new(model.mesh(), &case, 1e-8).expect("valid 2D design");
+    let areas = simp.volumes().to_vec();
+    let result = optimize(simp, &settings, |_, _| {}).expect("the MBB beam optimizes");
+    let total: f64 = areas.iter().sum();
+    let grayness = areas
+        .iter()
+        .zip(&result.density)
+        .map(|(area, rho)| 4.0 * rho * (1.0 - rho) * area)
+        .sum::<f64>()
+        / total;
+    assert!(grayness < 0.05, "projected 2D grayness {grayness}");
+    let last = result.history.last().expect("history");
+    assert!(last.volume <= 0.5 * 1.01, "volume {}", last.volume);
 }
 
 #[test]

@@ -240,6 +240,7 @@ describe("topology optimization of a 2D model", () => {
       maxIterations: 50,
       tolerance: 0.01,
       keepLoadsAndSupportsSolid: false,
+      projection: false,
       ...settings,
     },
     ...extra,

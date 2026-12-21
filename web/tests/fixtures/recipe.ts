@@ -164,6 +164,7 @@ export interface OptimizeStep {
   moveLimit: number;
   maxIterations: number;
   tolerance: number;
+  projection: boolean;
   keepLoadsAndSupportsSolid: boolean;
 }
 // An optimum has no closed form: the read-out is the run's final compliance.
@@ -1345,6 +1346,7 @@ async function optimize(page: Page, step: OptimizeStep): Promise<void> {
     .click();
   const stress = page.getByTestId("topopt-stress-constraint");
   if (await stress.isChecked()) await stress.click();
+  await page.getByTestId("topopt-projection").setChecked(step.projection);
   await page
     .getByTestId("topopt-keep-loads-and-supports")
     .setChecked(step.keepLoadsAndSupportsSolid);
@@ -1381,6 +1383,7 @@ async function optimize(page: Page, step: OptimizeStep): Promise<void> {
     moveLimit: String(step.moveLimit),
     maxIterations: String(step.maxIterations),
     tolerance: String(step.tolerance),
+    projection: step.projection,
     keepLoadsAndSupportsSolid: step.keepLoadsAndSupportsSolid,
   });
   const run = page.getByRole("button", { name: /Run optimization/ });
@@ -1394,8 +1397,8 @@ async function optimize(page: Page, step: OptimizeStep): Promise<void> {
           throw new Error((await failed.textContent()) as string);
         return page.getByTestId("topopt-final-compliance").count();
       },
-      // eslint-disable-next-line kofem/no-test-timeouts -- ~100 iterations at about half a second each in the browser: longer than any other wait of the pipeline project
-      { timeout: 300_000 },
+      // eslint-disable-next-line kofem/no-test-timeouts -- the MBB beam's crisp design takes 138 iterations at about 2.5 s each (342 s) in the browser: longer than any other wait of the pipeline project
+      { timeout: 480_000 },
     )
     .toBe(1);
 }

@@ -100,6 +100,7 @@ describe("an analysis file", () => {
       maxIterations: 50,
       tolerance: 0.01,
       keepLoadsAndSupportsSolid: false,
+      projection: false,
     };
     const design = {
       density: new Float64Array(

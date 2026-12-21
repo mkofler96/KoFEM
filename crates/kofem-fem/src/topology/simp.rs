@@ -271,9 +271,9 @@ impl SimpModel {
         &self.mesh
     }
 
-    /// See [`DesignModel::nodes_at_loads_and_supports`].
-    pub(crate) fn nodes_at_loads_and_supports(&self) -> Vec<bool> {
-        super::nodes_held_or_loaded(
+    /// See [`DesignModel::loaded_and_held_nodes`].
+    pub(crate) fn loaded_and_held_nodes(&self) -> (Vec<bool>, Vec<bool>) {
+        super::loaded_and_held(
             self.mesh.node_count(),
             3,
             |dof| self.constrained[dof],

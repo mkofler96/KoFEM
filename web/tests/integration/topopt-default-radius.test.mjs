@@ -14,6 +14,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import {
   optimizePlaneInRust,
   optimizeSolidInRust,
+  solidTopologyRun,
 } from "../../src/lib/solve/topOptRust.ts";
 import { DEFAULT_TOPOPT_SETTINGS } from "../../src/store/topOptSlice.ts";
 import { parseTopOptSettings } from "../../src/lib/topOptSettings.ts";
@@ -222,26 +223,24 @@ describe("the default filter radius follows the mesh", () => {
       (line) => lines.push(line),
       ignoreStreamedDesigns,
     );
-    // 1.5 mean element sizes: the cube root of the mean tet volume.
+    // A new optimization is crisp (KOF-249): 2 mean element sizes, the cube
+    // root of the mean tet volume. At 1.5 mm (the fixed default before
+    // KOF-629) the same beam breaks up.
     const meanSize = Math.cbrt((1000 * 100 * 100) / tets.length);
-    expect(loggedRadius(lines)).toBeCloseTo(1.5 * meanSize, 2);
-    // A section four cells deep keeps some gray in a SIMP design: the piece
-    // is counted at a 0.3 cut. At 1.5 mm (the fixed default before KOF-629)
-    // the same beam breaks up even there.
-    expect(connects(tets, result.density, 0.3, atRoot, atTip)).toBe(true);
+    expect(loggedRadius(lines)).toBeCloseTo(2 * meanSize, 2);
+    expect(connects(tets, result.density, 0.5, atRoot, atTip)).toBe(true);
+    expect(result.loadPathBroken).toBe(false);
   });
 
   test("the radius scales with the beam's mesh", () => {
     const radius = (n) => {
       const { model } = beam(n, 4, 4);
-      const lines = [];
-      optimizeSolidInRust(
+      return solidTopologyRun(
         fem,
-        { ...model, settings: { ...defaultSettings(), maxIterations: 1 } },
-        (line) => lines.push(line),
-        ignoreStreamedDesigns,
+        { ...model, settings: defaultSettings() },
+        () => {},
+        (run) => run.filterRadius,
       );
-      return loggedRadius(lines);
     };
     // Cells twice as long hold twice the volume: the radius grows by ∛2.
     expect(radius(18) / radius(36)).toBeCloseTo(Math.cbrt(2), 3);
@@ -257,9 +256,50 @@ describe("the default filter radius follows the mesh", () => {
       (line) => lines.push(line),
       ignoreStreamedDesigns,
     );
-    // 1.5 mean element sizes: the square root of the mean triangle area.
-    expect(loggedRadius(lines)).toBeCloseTo(1.5 * Math.sqrt(12.5), 2);
+    // 2 mean element sizes for a crisp design: the square root of the mean
+    // triangle area.
+    expect(loggedRadius(lines)).toBeCloseTo(2 * Math.sqrt(12.5), 2);
     expect(connects(corners, result.density, 0.5, atLeft, atLoad)).toBe(true);
+    expect(result.loadPathBroken).toBe(false);
+  });
+});
+
+// KOF-249: a crisp design on a mesh too coarse for its filter radius can come
+// out held together only by tets that touch at an edge; the run checks the
+// design it returns and says so.
+describe("a crisp design that falls apart says so", () => {
+  test("at 1.5 mean element sizes the beam's design is cut, and the run reports it", () => {
+    const { model, tets, atRoot, atTip } = beam(36, 4, 4);
+    const meanSize = Math.cbrt((1000 * 100 * 100) / tets.length);
+    const lines = [];
+    const result = optimizeSolidInRust(
+      fem,
+      {
+        ...model,
+        settings: { ...defaultSettings(), filterRadius: 1.5 * meanSize },
+      },
+      (line) => lines.push(line),
+      ignoreStreamedDesigns,
+    );
+    expect(connects(tets, result.density, 0.5, atRoot, atTip)).toBe(false);
+    expect(result.loadPathBroken).toBe(true);
+    expect(
+      lines.some((line) => line.includes("no longer joins the load")),
+    ).toBe(true);
+  });
+
+  test("a run without the projection is not checked", () => {
+    const { model } = beam(36, 4, 4);
+    const result = optimizeSolidInRust(
+      fem,
+      {
+        ...model,
+        settings: { ...defaultSettings(), projection: false, maxIterations: 3 },
+      },
+      () => {},
+      ignoreStreamedDesigns,
+    );
+    expect("loadPathBroken" in result).toBe(false);
   });
 });
 
@@ -279,6 +319,8 @@ describe("a level set that cuts the part says so", () => {
         settings: {
           ...defaultSettings(),
           method: "level_set",
+          // As the app sends a level-set run: the projection is SIMP's.
+          projection: false,
           filterRadius: length,
           maxIterations: 100,
         },

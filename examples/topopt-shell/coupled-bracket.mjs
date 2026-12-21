@@ -141,6 +141,7 @@ const { density, history, converged } = optimizeCoupled(
     maxIterations: 40,
     tolerance: 0.01,
     keepLoadsAndSupportsSolid: false,
+    projection: false,
   },
 );
 

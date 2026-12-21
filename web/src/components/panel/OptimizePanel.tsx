@@ -98,6 +98,8 @@ export function OptimizePanel({
   const setKeepLoadsAndSupportsSolid = useModelStore(
     (s) => s.setKeepLoadsAndSupportsSolid,
   );
+  const projection = useModelStore((s) => s.topOpt.projection);
+  const setTopOptProjection = useModelStore((s) => s.setTopOptProjection);
   const stressAggregation = useModelStore((s) => s.topOpt.stressAggregation);
   const setStressAggregation = useModelStore((s) => s.setStressAggregation);
   const levelSet = method === "level_set";
@@ -287,6 +289,18 @@ export function OptimizePanel({
               unit="mm"
               placeholder={autoLength}
             />
+            <div className={styles.formRow}>
+              <label className={styles.formRow} style={{ marginBottom: 0 }}>
+                <input
+                  type="checkbox"
+                  data-testid="topopt-projection"
+                  checked={projection}
+                  onChange={(e) => setTopOptProjection(e.target.checked)}
+                />
+                <span className={styles.bodyLabel}>{text.projection}</span>
+              </label>
+              <HintIcon symbol="ⓘ" hint={text.projectionHint} tone="hint" />
+            </div>
           </>
         )}
 

@@ -151,6 +151,7 @@ const topOptSettings: TopOptPayload["settings"] = {
   maxIterations: 20,
   tolerance: 0.01,
   keepLoadsAndSupportsSolid: false,
+  projection: false,
 };
 
 test("every solve route refuses a surface load with faces off the mesh boundary, naming it", () => {

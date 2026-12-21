@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  loadPathBrokenNotice,
   notConvergedNotice,
   raisedIterationLimit,
   type TopOptConvergence,
 } from "../../lib/topOptConvergence";
 import { useRunGate } from "../../hooks/useRunGate";
 import { useIntlTag, useT } from "../../i18n/useLocale";
-import { formatSignificant } from "../../i18n/numbers";
 import { optimizeMessages } from "../../i18n/messages/optimize";
 import styles from "./Panel.module.css";
 
@@ -19,32 +19,30 @@ export function NotConvergedNotice({
   run,
   onRerun,
 }: {
-  run: TopOptConvergence & { loadPathBroken?: boolean; lengthScale?: number };
+  run: TopOptConvergence & {
+    loadPathBroken?: boolean;
+    lengthScale?: number;
+    levelSet?: Float64Array;
+  };
   onRerun: () => void;
 }) {
   const notice = notConvergedNotice(run);
   const gate = useRunGate("optimize");
   const text = useT(optimizeMessages);
   const intl = useIntlTag();
-  // A level set cut between load and supports (KOF-629): more iterations do
-  // not join it again, a smaller length scale does.
-  if (run.loadPathBroken === true) {
-    if (run.lengthScale === undefined)
-      throw new Error(
-        "NotConvergedNotice: a design with a broken load path must carry its length scale",
-      );
+  // A design cut between load and supports: more iterations do not join it
+  // again, so the notice says what does.
+  const broken = loadPathBrokenNotice(run, intl);
+  if (broken !== null)
     return (
       <div
         className={styles.errorBanner}
         role="alert"
         data-testid="topopt-load-path-broken"
       >
-        {text.loadPathBroken(
-          `${formatSignificant(run.lengthScale, 3, intl)} mm`,
-        )}
+        {broken}
       </div>
     );
-  }
   if (notice === null) return null;
   return (
     <div

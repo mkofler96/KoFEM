@@ -436,17 +436,35 @@ impl DesignModel for MixedSimpModel {
             .map(|&dof| dof / DOFS_PER_NODE)
     }
 
-    fn nodes_at_loads_and_supports(&self) -> Vec<bool> {
+    /// Tets and facets are linear: every node is a corner.
+    fn element_corners(&self, element: usize) -> Vec<usize> {
+        let mut nodes: Vec<usize> = self.element_nodes(element).collect();
+        nodes.dedup();
+        nodes
+    }
+
+    fn loaded_and_held_nodes(&self) -> (Vec<bool>, Vec<bool>) {
         let mut held = vec![false; self.dof_count()];
         for &dof in &self.fixed_dofs {
             held[dof as usize] = true;
         }
-        super::nodes_held_or_loaded(
+        super::loaded_and_held(
             self.node_count,
             DOFS_PER_NODE,
             |dof| held[dof],
             &self.forces,
         )
+    }
+
+    fn coupled_node_groups(&self) -> Vec<Vec<usize>> {
+        self.couplings
+            .iter()
+            .map(|coupling| {
+                std::iter::once(coupling.reference)
+                    .chain(coupling.nodes.iter().copied())
+                    .collect()
+            })
+            .collect()
     }
 
     fn evaluate_compliance(

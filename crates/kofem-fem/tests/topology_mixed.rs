@@ -20,8 +20,8 @@
 )]
 
 use kofem_fem::topology::{
-    optimize, DesignModel, KeepSolid, MixedSimpModel, MixedSolver, Objective, SimpOptimizer,
-    SimpResult, SimpSettings, StressConstraint, COMPLIANCE_LIMIT_SLACK,
+    optimize, DesignModel, KeepSolid, MixedSimpModel, MixedSolver, Objective, ProjectionSettings,
+    SimpOptimizer, SimpResult, SimpSettings, StressConstraint, COMPLIANCE_LIMIT_SLACK,
 };
 use kofem_fem::{
     assemble_shell_stiffness, solve_shell_static, AmgSettings, CgSettings, Coupling, CouplingKind,
@@ -488,6 +488,78 @@ fn the_plate_forms_ribs_and_both_formulations_agree() {
         end.volume,
         last.volume
     );
+}
+
+/// Σ 4ρ(1 − ρ)·`V_e` / V: 0 for a black-and-white design, 1 for all gray.
+fn grayness(model: &MixedSimpModel, density: &[f64]) -> f64 {
+    let volumes = model.volumes();
+    let total: f64 = volumes.iter().sum();
+    volumes
+        .iter()
+        .zip(density)
+        .map(|(volume, rho)| 4.0 * rho * (1.0 - rho) * volume)
+        .sum::<f64>()
+        / total
+}
+
+/// Under a central point load: a pressure on every node keeps every facet
+/// loaded, so the stiffest plate of that volume is a thinner one everywhere,
+/// which SIMP draws gray with or without the projection.
+#[test]
+fn projection_makes_the_plate_ribs_black_and_white() {
+    let measure = plate_model(16, false, MixedSolver::default());
+    let settings = SimpSettings {
+        max_iterations: 200,
+        ..plate_settings()
+    };
+    let gray = run(plate_model(16, false, MixedSolver::default()), &settings);
+    let crisp = run(
+        plate_model(16, false, MixedSolver::default()),
+        &SimpSettings {
+            projection: Some(ProjectionSettings::default()),
+            ..settings
+        },
+    );
+    let (before, after) = (
+        grayness(&measure, &gray.density),
+        grayness(&measure, &crisp.density),
+    );
+    assert!(
+        after < 0.05,
+        "projected plate grayness {after} (unprojected {before})"
+    );
+    assert!(
+        after < 0.5 * before,
+        "projected {after} vs unprojected {before}"
+    );
+    let last = crisp.history.last().expect("history");
+    assert!(last.volume <= 0.4 * 1.01, "volume {}", last.volume);
+    assert_eq!(last.beta, Some(ProjectionSettings::default().beta_max));
+}
+
+#[test]
+fn a_projected_coupled_run_raises_beta_and_returns_its_last_design() {
+    let settings = SimpSettings {
+        volume_fraction: 0.5,
+        max_iterations: 120,
+        projection: Some(ProjectionSettings::default()),
+        ..SimpSettings::default()
+    };
+    let result = run(wall_on_block(MixedSolver::default()), &settings);
+    let betas: Vec<f64> = result
+        .history
+        .iter()
+        .map(|entry| entry.beta.expect("a projected run records β"))
+        .collect();
+    assert_eq!(betas[0], 1.0);
+    assert!(betas.windows(2).all(|pair| pair[1] >= pair[0]), "{betas:?}");
+    assert!(*betas.last().expect("history") > 1.0, "β rose: {betas:?}");
+    let last = result.history.last().expect("history").compliance;
+    let again = wall_on_block(MixedSolver::default())
+        .evaluate_compliance(&result.density, settings.penalty, settings.emin_rel)
+        .expect("re-evaluate")
+        .compliance;
+    assert!((again - last).abs() <= 1e-6 * last, "{again} vs {last}");
 }
 
 #[test]

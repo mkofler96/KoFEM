@@ -56,19 +56,39 @@ test("a ready static case is one pre-flight row", async ({ page }) => {
 });
 
 // KOF-644: keeping the elements at loads and supports solid is one checkbox,
-// its reason one hover away. The example was saved before the option, so it
-// opens with the option off, as its design was made.
+// its reason one hover away. The example was made with it, as a new
+// optimization is.
 test("keeping loads and supports solid is a checkbox explained on hover", async ({
   page,
 }) => {
   await openOptimization(page);
   const panel = page.getByTestId("optimize-panel");
   const keep = panel.getByTestId("topopt-keep-loads-and-supports");
-  await expect(keep).not.toBeChecked();
+  await expect(keep).toBeChecked();
   await expect(panel.getByText(/so the design stays attached/)).toHaveCount(0);
   await expect(
     panel.getByRole("img", { name: /so the design stays attached/ }),
   ).toHaveAttribute("title", /where loads and supports act/);
   await panel.getByText("Keep loads and supports solid").click();
-  await expect(keep).toBeChecked();
+  await expect(keep).not.toBeChecked();
+});
+
+// KOF-249: the Heaviside projection is one SIMP checkbox, its reason one
+// hover away. The level-set method draws a sharp boundary without it, so it
+// is not offered there.
+test("a crisp design is a SIMP checkbox explained on hover", async ({
+  page,
+}) => {
+  await openOptimization(page);
+  const panel = page.getByTestId("optimize-panel");
+  const crisp = panel.getByTestId("topopt-projection");
+  await expect(crisp).toBeChecked();
+  await expect(panel.getByText(/no gray elements/)).toHaveCount(0);
+  await expect(
+    panel.getByRole("img", { name: /no gray elements/ }),
+  ).toHaveAttribute("title", /more iterations/);
+  await panel.getByText("Crisp design").click();
+  await expect(crisp).not.toBeChecked();
+  await panel.getByRole("button", { name: "Level set" }).click();
+  await expect(crisp).toHaveCount(0);
 });

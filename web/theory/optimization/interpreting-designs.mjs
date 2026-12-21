@@ -45,7 +45,12 @@ export default {
     <p>A density between 0 and 1 is a numerical intermediate, not a
       manufacturable porous material. Penalization and filtering push most
       elements towards 0 or 1, but gray elements remain along member
-      boundaries, in a band whose width is set mainly by the filter radius.</p>
+      boundaries, in a band whose width is set mainly by the filter radius.
+      A SIMP run with <strong>Crisp design</strong> (the default) projects
+      the densities to nearly 0 or 1, so that band shrinks to about one
+      element and the threshold changes the shape little; see
+      <a href="/theory/optimization/constraints-and-convergence/#projection">the
+      Heaviside projection</a>.</p>
     <p>The Results view hides elements below a <strong>threshold</strong>
       (default ${tex("ρ≥0.5")}). The element view draws the boundary of the
       kept elements, which shows exactly what was analysed but makes curved
@@ -158,7 +163,7 @@ export default {
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
       <li>${sourceLink("web/src/lib/solve/topOptRust.ts", "if (step.stream)", "density streaming")} and
-        ${sourceLink("web/src/hooks/useTopOpt.ts", "cancel: () => cancelRun(\"optimize\"),", "cancellation")}.</li>
+        ${sourceLink("web/src/hooks/useTopOpt.ts", 'cancel: () => cancelRun("optimize"),', "cancellation")}.</li>
       <li>${sourceLink("web/src/store/viewSlice.ts", "export const DEFAULT_DENSITY_THRESHOLD", "default threshold")},
         ${sourceLink("web/src/lib/densityField.ts", "export function buildDensityStl(", "thresholded STL export")} and
         ${sourceLink("web/src/lib/analysisFile.ts", "// A finished optimization (KOF-632), its density", "settings and a finished run in saved files")}.</li>

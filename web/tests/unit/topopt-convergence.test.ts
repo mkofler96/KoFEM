@@ -8,6 +8,7 @@
 
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
+  loadPathBrokenNotice,
   notConvergedNotice,
   raisedIterationLimit,
 } from "../../src/lib/topOptConvergence";
@@ -129,5 +130,47 @@ describe("the optimization's result view", () => {
     const notice = { advice: null, detail: "Optimization error: boom" };
     useModelStore.getState().setTopOptError(notice);
     expect(useModelStore.getState().topOptError).toEqual(notice);
+  });
+});
+
+// KOF-249: a broken load path is told apart by the method: a level set asks
+// for a smaller ℓ, a crisp SIMP design for a larger filter radius or a finer
+// mesh.
+describe("the broken-load-path notice", () => {
+  const broken = {
+    converged: true,
+    iterations: 40,
+    loadPathBroken: true,
+    lengthScale: 21.4,
+  };
+
+  test("a design that carries its load has none", () => {
+    expect(
+      loadPathBrokenNotice({ ...broken, loadPathBroken: false }, "en"),
+    ).toBeNull();
+    expect(
+      loadPathBrokenNotice({ converged: true, iterations: 40 }, "en"),
+    ).toBeNull();
+  });
+
+  test("a level set asks for a smaller length", () => {
+    const notice = loadPathBrokenNotice(
+      { ...broken, levelSet: new Float64Array([1, -1]) },
+      "en",
+    );
+    expect(notice).toContain("ℓ = 21.4 mm");
+    expect(notice).toContain("smaller ℓ");
+  });
+
+  test("a crisp SIMP design asks for a larger filter radius or a finer mesh", () => {
+    const notice = loadPathBrokenNotice(broken, "en");
+    expect(notice).toContain("r_min = 21.4 mm");
+    expect(notice).toContain("larger r_min");
+    expect(notice).toContain("finer mesh");
+  });
+
+  test("a broken design without its length is refused", () => {
+    const { lengthScale: _, ...unmeasured } = broken;
+    expect(() => loadPathBrokenNotice(unmeasured, "en")).toThrow(/length/);
   });
 });

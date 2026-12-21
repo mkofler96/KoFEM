@@ -86,6 +86,7 @@ const SETTINGS = {
   maxIterations: 60,
   tolerance: 0.01,
   keepLoadsAndSupportsSolid: false,
+  projection: false,
 };
 
 function run(input, settings = SETTINGS) {
@@ -172,5 +173,27 @@ describe("SIMP on a 2D model", () => {
     expect(() =>
       run(mbbBeam(6, 2), { ...SETTINGS, method: "level_set" }),
     ).toThrow("solid models only");
+  });
+});
+
+// Mean of 4ρ(1 − ρ): 0 for a black-and-white design.
+const grayness = (density) =>
+  Array.from(density).reduce((sum, rho) => sum + 4 * rho * (1 - rho), 0) /
+  density.length;
+
+// KOF-249: the 2D path passes the projection to its run.
+describe("SIMP on a 2D model with the Heaviside projection", () => {
+  test("the MBB half-beam turns black and white at half the material", () => {
+    const settings = { ...SETTINGS, maxIterations: 400 };
+    const plain = run(mbbBeam(30, 10), settings).result;
+    const { result, lines } = run(mbbBeam(30, 10), {
+      ...settings,
+      projection: true,
+    });
+    expect(grayness(plain.density)).toBeGreaterThan(0.1);
+    expect(grayness(result.density)).toBeLessThan(0.05);
+    expect(result.history.at(-1).beta).toBe(32);
+    expect(result.history.at(-1).volume).toBeLessThanOrEqual(0.505);
+    expect(lines[0]).toContain("projection");
   });
 });

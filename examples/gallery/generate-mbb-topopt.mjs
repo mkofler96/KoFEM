@@ -155,6 +155,8 @@ writeShowcase(
       moveLimit: settings.moveLimit,
       maxIterations: settings.maxIterations,
       tolerance: settings.tolerance,
+      projection: settings.projection === true,
+      keepLoadsAndSupportsSolid: settings.keepLoadsAndSupportsSolid === true,
       threshold: THRESHOLD,
     },
     history: history.map((h) => ({
