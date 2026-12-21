@@ -786,6 +786,39 @@ describe("the printed report", () => {
     );
     expect(html).toContain('data-testid="report-figure-density"');
   });
+
+  // KOF-629: a cancelled run's design is reported as such, never as converged.
+  test("a cancelled optimization says where it was cancelled", () => {
+    const history = [192.5, 120, 60].map((c, k) => ({
+      it: k + 1,
+      objective: c,
+      compliance: c,
+      volume: 0.5,
+      max_change: 0.1,
+    }));
+    const html = renderReport(
+      buildReport({
+        ...base(),
+        topology: {
+          result: {
+            density: new Float64Array(3),
+            history,
+            converged: false,
+            cancelled: true,
+            iterations: 3,
+          },
+          threshold: 0.5,
+          figure: { src: "data:image/png;base64,CC", width: 300, height: 200 },
+        },
+      }),
+    );
+    expect(html).toContain("(cancelled — not converged)");
+    expect(html).toContain(
+      "cancelled at iteration <math><mn>3</mn></math>, not converged",
+    );
+    expect(html).not.toContain("(converged)");
+    expect(html).not.toContain("stopped at the limit");
+  });
 });
 
 // A model without contact or ties prints the report it printed before

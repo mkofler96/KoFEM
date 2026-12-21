@@ -13,8 +13,9 @@ import { optimizeMessages } from "../../i18n/messages/optimize";
 import styles from "./Panel.module.css";
 
 // The warning for an optimization that stopped at its iteration limit
-// (KOF-412), with the way out: run again with a higher limit. Renders nothing
-// for a converged run.
+// (KOF-412), with the way out: run again with a higher limit; or for one the
+// user cancelled (KOF-629), with the same limit. Renders nothing for a
+// converged run.
 export function NotConvergedNotice({
   run,
   onRerun,
@@ -50,7 +51,9 @@ export function NotConvergedNotice({
     <div
       className={styles.warnNotice}
       role="status"
-      data-testid="topopt-not-converged"
+      data-testid={
+        run.cancelled === true ? "topopt-cancelled" : "topopt-not-converged"
+      }
     >
       <span>{notice}</span>
       <button
@@ -59,7 +62,9 @@ export function NotConvergedNotice({
         title={gate.reason}
         onClick={onRerun}
       >
-        {text.runAgain(raisedIterationLimit(run.iterations))}
+        {run.cancelled === true
+          ? text.runAgainSame
+          : text.runAgain(raisedIterationLimit(run.iterations))}
       </button>
     </div>
   );

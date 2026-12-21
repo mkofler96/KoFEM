@@ -5367,6 +5367,14 @@
     "es": "4ec826066543",
     "pt": "4ec826066543"
   },
+  "optimize.ts:optimizeMessages.cancelledAt": {
+    "en": "ae1e6c382d4b",
+    "de": "4abb2e683bf6",
+    "fr": "12ea15431a24",
+    "it": "f39fe09c8d1f",
+    "es": "08f67995c11e",
+    "pt": "13a4455d2aa1"
+  },
   "optimize.ts:optimizeMessages.chartField": {
     "en": "fb1356f7739f",
     "de": "3da282a5ae1a",
@@ -5926,6 +5934,14 @@
     "it": "49b5fd566358",
     "es": "7bbbc95793f0",
     "pt": "e5d9732c09b6"
+  },
+  "optimize.ts:optimizeMessages.runAgainSame": {
+    "en": "910d1e364dc8",
+    "de": "fe6a2fa0d4ca",
+    "fr": "8f0a1bfb1cef",
+    "it": "aea18ceebc86",
+    "es": "072dc07091a7",
+    "pt": "4f872e6c1a89"
   },
   "optimize.ts:optimizeMessages.runOptimization": {
     "en": "e0dcf26361c3",
@@ -7303,6 +7319,14 @@
     "es": "4abbfab42fcb",
     "pt": "92fbc869ff03"
   },
+  "report.ts:reportMessages.cancelledNotConverged": {
+    "en": "d95a52f67907",
+    "de": "d22620a89138",
+    "fr": "ae106e2effd0",
+    "it": "142845fa7db8",
+    "es": "ad1cd7dd5553",
+    "pt": "6e4dd183ee52"
+  },
   "report.ts:reportMessages.centroid": {
     "en": "365e5197904d",
     "de": "fd73c063cf23",
@@ -8472,20 +8496,28 @@
     "pt": "bbf10396294b"
   },
   "report.ts:reportMessages.topologyCaption": {
-    "en": "1c0052c6a247",
-    "de": "9594b8cb4d41",
-    "fr": "343ba5efb846",
-    "it": "c6a5b02c4fa1",
-    "es": "368a7cfff664",
-    "pt": "13aca7d2ffe6"
+    "en": "2b53f17ee035",
+    "de": "063f80db2d6b",
+    "fr": "3074a5612d01",
+    "it": "c996af5c80e7",
+    "es": "ad41dbf872a6",
+    "pt": "d0d361dd565b"
   },
   "report.ts:reportMessages.topologyCaptionVolume": {
-    "en": "79871e5bdc86",
-    "de": "164f385c6f4e",
-    "fr": "956b4779b79d",
-    "it": "70b140e8c91d",
-    "es": "f7413ba19232",
-    "pt": "ef1799794e12"
+    "en": "1255e12b8c5b",
+    "de": "e0a5f2def010",
+    "fr": "9950e4ae7bcb",
+    "it": "b3e052f5ae98",
+    "es": "9930ac6279d1",
+    "pt": "59942af57e4e"
+  },
+  "report.ts:reportMessages.topologyEnding": {
+    "en": "7c64a580cb00",
+    "de": "784add05f3f7",
+    "fr": "6bf8b0de8358",
+    "it": "d579468802d0",
+    "es": "85b119e2433e",
+    "pt": "210a3aef9288"
   },
   "report.ts:reportMessages.topologySettings": {
     "en": "31d2b0a67624",

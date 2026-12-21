@@ -10,6 +10,7 @@
 // table shares a row with a figure. Test ids and data-* attributes carry the
 // exact numbers for the e2e test.
 
+import { topOptOutcome } from "../topOptConvergence";
 import { formatSafetyFactor } from "../safetyFactor";
 import { reportNumber } from "./buildReport";
 import type {
@@ -942,13 +943,18 @@ function refinementSection(
 
 function topologySettings(topology: ReportTopology): KvRow[] {
   const text = tr(reportMessages);
-  const { run, history, density, iterations, converged } = topology.result;
+  const { run, history, density, iterations } = topology.result;
   const first = history[0].compliance;
   const final = history[history.length - 1].compliance;
+  const ended = {
+    converged: text.converged,
+    limit: text.notConverged,
+    cancelled: text.cancelledNotConverged,
+  }[topOptOutcome(topology.result)];
   const outcome: KvRow[] = [
     [
       text.iterations,
-      `${math(String(iterations))} (${escapeHtml(converged ? text.converged : text.notConverged)})`,
+      `${math(String(iterations))} (${escapeHtml(ended)})`,
       ` data-testid="report-topology-iterations" data-value="${iterations}"`,
     ],
     [text.compliance, withUnit(`${sig4(first)} → ${sig4(final)}`, "N mm")],
@@ -996,7 +1002,7 @@ function topologySection(
   numbering: Numbering,
 ): string {
   const text = tr(reportMessages);
-  const { history, iterations, converged } = topology.result;
+  const { history, iterations } = topology.result;
   const its = history.map((h) => h.it);
   const xRange: [number, number] = [0, Math.max(...its) + 2];
   const compliance = history.map((h) => h.compliance);
@@ -1036,10 +1042,14 @@ function topologySection(
           xLabel: text.axisIteration,
           yLabel: text.axisVolumeDeviation,
         });
+  const ending = text.topologyEnding(
+    iterations,
+    topOptOutcome(topology.result),
+  );
   const caption =
     target === undefined
-      ? text.topologyCaptionVolume(iterations, converged)
-      : text.topologyCaption(sig4(target), iterations, converged);
+      ? text.topologyCaptionVolume(ending)
+      : text.topologyCaption(sig4(target), ending);
   const charts = block(
     `${heading(text.topology)}<figure><div class="pair">${complianceChart}${volumeChart}</div>${numbering.figure(tex(caption))}</figure>`,
   );

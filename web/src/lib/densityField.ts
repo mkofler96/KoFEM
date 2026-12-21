@@ -7,6 +7,7 @@
 // and extracts the boundary surface of the retained (kept) material so the user
 // sees the emerged structure rather than a fuzzy volumetric gradient.
 
+import type { TopOptConvergence } from "./topOptConvergence";
 import * as THREE from "three";
 import type { Element, Node } from "../store/modelStore";
 import { orderedDesignElements } from "./designElements";
@@ -272,12 +273,20 @@ export function buildDensityStl(
 }
 
 // Download filename for the exported shape; encodes the cutoff so exports at
-// different thresholds do not overwrite each other.
+// different thresholds do not overwrite each other, and marks a cancelled
+// run's design (KOF-629) so the file never passes for a finished one.
 export function densityStlFileName(
   modelName: string,
   threshold: number,
+  run: TopOptConvergence,
 ): string {
-  return downloadName(modelName, `_topopt_t${threshold.toFixed(2)}`, "stl");
+  const cancelled =
+    run.cancelled === true ? `_cancelled_it${run.iterations}` : "";
+  return downloadName(
+    modelName,
+    `_topopt_t${threshold.toFixed(2)}${cancelled}`,
+    "stl",
+  );
 }
 
 // ── Smooth boundary (isosurface) ──────────────────────────────────────────────

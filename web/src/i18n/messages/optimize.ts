@@ -602,6 +602,28 @@ export const optimizeMessages = defineMessages({
     pt: (iterations: number) =>
       `Executar novamente com ${iterations} iterações`,
   },
+  cancelledAt: {
+    en: (iteration: number) =>
+      `Cancelled at iteration ${iteration} — not converged`,
+    de: (iteration: number) =>
+      `Bei Iteration ${iteration} abgebrochen – nicht konvergiert`,
+    fr: (iteration: number) =>
+      `Annulé à l'itération ${iteration} — non convergé`,
+    it: (iteration: number) =>
+      `Annullata all'iterazione ${iteration} — non a convergenza`,
+    es: (iteration: number) =>
+      `Cancelado en la iteración ${iteration}: no convergió`,
+    pt: (iteration: number) =>
+      `Cancelado na iteração ${iteration} — não convergiu`,
+  },
+  runAgainSame: {
+    en: "Run again",
+    de: "Erneut starten",
+    fr: "Relancer",
+    it: "Ripeti",
+    es: "Repetir",
+    pt: "Executar novamente",
+  },
   starting: {
     en: "Optimizing · starting",
     de: "Optimierung · startet",

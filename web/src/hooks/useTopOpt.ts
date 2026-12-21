@@ -57,8 +57,8 @@ export type { FieldErrors } from "../lib/topOptSettings";
 // optimize_topology protocol (KOF-231) and its live iteration log stream, and
 // the hand-off to Results with the density field. While the run is active each
 // streamed iteration density lands in `liveDensity` for the viewport (KOF-240).
-// Cancelling discards the in-flight run and its live density (cancelRun): no
-// best-so-far is kept.
+// Cancelling stops the worker (cancelRun) and keeps the last streamed design,
+// marked "Cancelled at iteration N — not converged" (KOF-629).
 export function useTopOpt() {
   const nodes = useModelStore((s) => s.nodes);
   const elements = useModelStore((s) => s.elements);
@@ -241,7 +241,9 @@ export function useTopOpt() {
     showTopOptResult();
     clearLogs();
     setLiveDensity(null);
-    setProgressCallback(({ it, density }) => setLiveDensity({ it, density }));
+    setProgressCallback((progress) =>
+      setLiveDensity({ ...progress, run: settings }),
+    );
     const workflow = workflowParams();
     const elapsed = startTimer();
     track("solve_started", { ...workflow, analysis_type: "topology" });
@@ -406,7 +408,10 @@ export function useTopOpt() {
 
   return {
     optimize,
-    cancel: () => cancelRun("optimize"),
+    cancel: () => {
+      useModelStore.getState().keepCancelledDesign();
+      cancelRun("optimize");
+    },
     measuringFullPart,
     // The limit is then left to the user.
     cancelFullPart: () => {

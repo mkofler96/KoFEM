@@ -835,8 +835,12 @@
     <p>Early iterations look gray and blurred: densities start uniform and
       move by at most the move limit per step. A shape that looks finished can
       still be reorganising, so judge the final result, not an early frame.</p>
-    <p><strong>Cancel</strong> terminates the solver worker. The partial run
-      and its live density are discarded; there is no best-so-far design.
+    <p><strong>Cancel</strong> terminates the solver worker and keeps the
+      last design it streamed, marked "Cancelled at iteration N — not
+      converged": it is the design of that iteration, not a best-so-far one
+      and not an optimum. Its history, report, STL name and saved file say it
+      was cancelled, and <strong>Run again</strong> starts a fresh run with
+      the same settings.
       Changing any optimization setting also clears an existing result. A
       saved analysis file keeps the optimization settings and a finished
       run: its densities, history and convergence come back when the file is
@@ -929,7 +933,7 @@
     <h2 id="references">Implementation and references</h2>
     <ol class="refs">
       <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/topOptRust.ts#__KOFEM_LINE_OF__if%20(step.stream)">density streaming</a> and
-        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/hooks/useTopOpt.ts#__KOFEM_LINE_OF__cancel%3A%20()%20%3D%3E%20cancelRun(%22optimize%22)%2C">cancellation</a>.</li>
+        <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/hooks/useTopOpt.ts#__KOFEM_LINE_OF__keepCancelledDesign()%3B">cancellation</a>.</li>
       <li><a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/store/viewSlice.ts#__KOFEM_LINE_OF__export%20const%20DEFAULT_DENSITY_THRESHOLD">default threshold</a>,
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/densityField.ts#__KOFEM_LINE_OF__export%20function%20buildDensityStl(">thresholded STL export</a> and
         <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/analysisFile.ts#__KOFEM_LINE_OF__%2F%2F%20A%20finished%20optimization%20(KOF-632)%2C%20its%20density">settings and a finished run in saved files</a>.</li>

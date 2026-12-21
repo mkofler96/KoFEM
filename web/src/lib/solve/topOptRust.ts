@@ -160,6 +160,22 @@ export interface TopOptRunResult {
   loadPathBroken?: boolean;
 }
 
+// What a streamed design carries besides its densities: what Results, the
+// report and the analysis file show for it, so a cancelled run can keep its
+// last design (KOF-629). `history` runs up to the streamed iteration;
+// `levelSet` is φ per vertex on level-set runs.
+export interface StreamedDesign {
+  history: TopOptHistoryEntry[];
+  levelSet?: Float64Array;
+  lengthScale: number;
+}
+
+export type OnDensity = (
+  iteration: number,
+  density: Float64Array,
+  design: StreamedDesign,
+) => void;
+
 // The level-set run's arguments from the wire settings: the method takes
 // minimum compliance only, without a stress limit.
 function levelSetArguments(settings: TopOptSettings): {
@@ -319,7 +335,7 @@ export type FinishRun<R> = (run: TopologyRun) => R;
 export function finishOptimization(
   settings: TopOptSettings,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): FinishRun<TopOptRunResult> {
   return (run) => runToCompletion(run, settings.objective, log, onDensity);
 }
@@ -333,7 +349,7 @@ export function optimizeSolidInRust(
   fem: TopologyFemModule,
   payload: TopOptPayload,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): TopOptRunResult {
   return solidTopologyRun(
     fem,
@@ -470,7 +486,7 @@ export function optimizeShellInRust(
   inputs: ShellTopologyInputs,
   settings: TopOptSettings,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): TopOptRunResult {
   return shellTopologyRun(
     fem,
@@ -533,7 +549,7 @@ export function optimizeCoupledInRust(
   args: CoupledEngineArgs,
   settings: TopOptSettings,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): TopOptRunResult {
   return coupledTopologyRun(
     fem,
@@ -594,7 +610,7 @@ export function optimizePlaneInRust(
   input: PlaneSolveInput,
   settings: TopOptSettings,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): TopOptRunResult {
   return planeTopologyRun(
     fem,
@@ -638,7 +654,7 @@ function runToCompletion(
   run: TopologyRun,
   objective: TopOptSettings["objective"],
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): TopOptRunResult {
   const history: TopOptHistoryEntry[] = [];
   let converged = false;
@@ -661,7 +677,14 @@ function runToCompletion(
       log(iterationLine(entry));
       const note = step.note;
       if (note !== undefined) log(`[topopt] ${note}`);
-      if (step.stream) onDensity(step.densityIteration, run.density);
+      if (step.stream) {
+        const levelSet = run.levelSet;
+        onDensity(step.densityIteration, run.density, {
+          history: history.slice(0, step.densityIteration),
+          ...(levelSet === undefined ? {} : { levelSet }),
+          lengthScale: run.filterRadius,
+        });
+      }
       if (step.finished) {
         converged = step.converged;
         iterations = step.iteration;
