@@ -39,6 +39,12 @@ const esc = (s) =>
     .replace(/"/g, "&quot;");
 
 const minus = (s) => s.replace(/^-/, MINUS);
+// Three significant digits, written out where toPrecision would switch to an
+// exponent (1367 → 1370, not 1.37e+3).
+const threeDigits = (x) => {
+  const s = x.toPrecision(3);
+  return s.includes("e+") ? String(Number(s)) : s;
+};
 
 /** Five significant digits as HTML — the digits run.mjs prints, typeset. */
 function num(x) {
@@ -237,9 +243,12 @@ const imagePath = (id) => `/examples/${id}.png`;
 // view (public/theory/viewer.js) can relabel them when the reader switches
 // fields.
 function fieldRange(fig) {
-  const v = (x) => withUnit(minus(x.toPrecision(3)), fig.unit);
-  const top = fig.cap === undefined ? v(fig.max) : `≥ ${v(fig.max)}`;
-  return `<span data-legend="min">${v(fig.min)}</span><span class="bar" aria-hidden="true"></span><span data-legend="max">${top}</span>`;
+  const v = (x) => withUnit(minus(threeDigits(x)), fig.unit);
+  const top =
+    fig.cap === undefined
+      ? `<span data-legend="max">${v(fig.max)}</span>`
+      : `<span data-legend="max" role="img" aria-label="at least ${v(fig.max)}, peak ${v(fig.peak)}" title="Peak ${v(fig.peak)}">≥ ${v(fig.max)}</span>`;
+  return `<span data-legend="min">${v(fig.min)}</span><span class="bar" aria-hidden="true"></span>${top}`;
 }
 
 /**
@@ -264,7 +273,7 @@ function resultFigure(e) {
           <p class="viewer-hint" hidden></p>
         </div>
         <div class="colorbar">${fieldRange(fig)}</div>
-        <figcaption><span data-legend="name">${esc(name)}</span>, ${esc(shape)}.${fig.cap === undefined ? "" : ` Colours stop at the ${esc(fig.cap)}; the few nodes above it, up to ${withUnit(minus(fig.peak.toPrecision(3)), fig.unit)}, take the top colour.`} The result of running the model that Open in KoFEM loads.</figcaption>
+        <figcaption><span data-legend="name">${esc(name)}</span>, ${esc(shape)}. The result of running the model that Open in KoFEM loads.</figcaption>
       </figure>`;
 }
 

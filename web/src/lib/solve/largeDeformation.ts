@@ -119,8 +119,6 @@ export async function runLargeDeformationSolve(
           pairs === null
             ? ""
             : `, ${run.closedNodes} of ${run.slaveNodes} slave nodes touching`;
-        // A travel carries a body held only by contact to what holds it; it
-        // is no Newton iteration and spends none of the limit.
         const step =
           run.travels > 0
             ? `travel ${run.travels} to contact`

@@ -1358,11 +1358,7 @@ impl TangentSolver for TravelsFirst {
 }
 
 /// Travels carry a body to what will hold it; they are not Newton
-/// iterations and do not spend the increment's iteration limit, however many
-/// a body held only by contact needs to land on a curved surface one node at
-/// a time. The hook interlock on a 0.5 mm mesh took 26 travels before its
-/// first correction, and then hit the limit of 30 one correction short of
-/// converging. The report counts both.
+/// iterations and do not spend the increment's iteration limit.
 #[test]
 fn travels_do_not_spend_the_newton_iteration_limit() {
     let mesh = tet_mesh(ElementOrder::Linear);

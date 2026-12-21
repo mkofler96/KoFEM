@@ -1470,7 +1470,7 @@ async function solve(
   const run = page.getByRole("button", { name: /Run static solve/ });
   await expect(run).toBeEnabled();
   await run.click();
-  await awaitRun(page, /^Solver error:/, () =>
+  await awaitRun(page, /^Solver error:/, largeDeformation !== undefined, () =>
     page.evaluate(() => {
       const st = (
         window as unknown as {
@@ -1488,28 +1488,30 @@ async function solve(
 }
 
 // Waits until `done` holds, and fails with the panel's error as soon as one
-// shows. Two runs outlast the pipeline project's expect budget, so this is the
-// one wait that sets its own: the MBB beam's crisp design takes 138 iterations
-// at about 2.5 s each (342 s), and the hook interlock's large-deformation
+// shows. A `long` run, an optimization or a large-deformation solve, can
+// outlast the pipeline project's expect budget: the MBB beam's crisp design
+// takes 138 iterations at about 2.5 s each (342 s), and the hook interlock's
 // contact solve, 9 Newton iterations on 46 176 unknowns, took 160 s in a
-// browser alone on its machine. Both run on a CI worker that shares its
-// machine with another.
+// browser alone on its machine; CI shares that machine with a second worker.
 async function awaitRun(
   page: Page,
   error: RegExp,
+  long: boolean,
   done: () => Promise<boolean>,
 ): Promise<void> {
   const failed = page.getByText(error);
+  const check = async (): Promise<boolean> => {
+    if (await failed.isVisible())
+      throw new Error((await failed.textContent()) as string);
+    return done();
+  };
+  if (!long) {
+    await expect.poll(check).toBe(true);
+    return;
+  }
   await expect
-    .poll(
-      async () => {
-        if (await failed.isVisible())
-          throw new Error((await failed.textContent()) as string);
-        return done();
-      },
-      // eslint-disable-next-line kofem/no-test-timeouts -- the two runs named above are longer than any other wait of the pipeline project
-      { timeout: 480_000 },
-    )
+    // eslint-disable-next-line kofem/no-test-timeouts -- the long runs named above are longer than any other wait of the pipeline project
+    .poll(check, { timeout: 480_000 })
     .toBe(true);
 }
 
@@ -1570,6 +1572,7 @@ async function optimize(page: Page, step: OptimizeStep): Promise<void> {
   await awaitRun(
     page,
     /^Optimization error:/,
+    true,
     async () =>
       (await page.getByTestId("topopt-final-compliance").count()) === 1,
   );

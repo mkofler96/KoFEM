@@ -19,10 +19,7 @@
 //! Any other solver's corrections are applied in full
 //! ([`TangentSolver::imbalance`]). Along a motion the out-of-balance force
 //! does not change with, which no correction lowers, the solver can ask for
-//! that motion instead, taken whole ([`TangentSolver::travel`]). Such a
-//! travel is no Newton iteration and spends none of an increment's: a body
-//! held only by contact can need many to land on a curved surface one node
-//! at a time, and the solver bounds them.
+//! that motion instead, taken whole ([`TangentSolver::travel`]).
 //!
 //! A problem whose tangent varies with the displacement can lose stability
 //! ([`NonlinearProblem::tangent_varies`]). Its converged increments are
@@ -139,9 +136,8 @@ pub enum NewtonStatus {
         iteration: usize,
         relative_residual: f64,
     },
-    /// The solver's travel ([`TangentSolver::travel`]) was taken: the
-    /// increment's `travels`th, which leaves the out-of-balance force as it
-    /// was and spends none of its Newton iterations.
+    /// The increment's `travels`th travel ([`TangentSolver::travel`]) was
+    /// taken.
     Travelled {
         increment: u32,
         /// Newton iterations of the increment finished so far.
@@ -754,12 +750,8 @@ impl<P: NonlinearProblem, S: TangentSolver> NewtonRun<P, S> {
             .max(internal)
     }
 
-    /// Take the solver's travel ([`TangentSolver::travel`]) whole, or start
-    /// the next iteration of an unconverged increment, a correction. Returns
-    /// the travel's status; none for a correction, which is still to solve.
-    /// A travel spends none of the increment's iterations: it closes the
-    /// gap to what will hold a body, which no correction can, and is bounded
-    /// by the solver ([`TangentSolver::travel`]).
+    /// Takes the solver's travel ([`TangentSolver::travel`]), or starts a
+    /// correction; returns the travel's status.
     ///
     /// # Errors
     /// The solver's verdict, or [`FemError::NewtonNotConverged`], once the

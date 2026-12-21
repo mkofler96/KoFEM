@@ -66,11 +66,9 @@ function normalised(payload) {
     : payload.fields
       ? payload.fields.map((f) => {
           const range = rangeOf(f.values);
-          // A field whose colours stop at `cap` (a contact point's spike
-          // above it takes the top colour).
           return f.cap === undefined
             ? { ...f, ...range }
-            : { ...f, min: range.min, max: f.cap, capped: true };
+            : { ...f, min: range.min, max: f.cap, peak: range.max };
         })
       : [
           {
@@ -85,9 +83,13 @@ function normalised(payload) {
   return { data, fields };
 }
 
-/** A legend value as the pages print it: three digits, a true minus. */
+/** A legend value as the pages print it: three digits written out, a true minus. */
 function legendValue(value, unit) {
-  const digits = value.toPrecision(3).replace(/^-/, "\u2212");
+  const three = value.toPrecision(3);
+  const digits = (three.includes("e+") ? String(Number(three)) : three).replace(
+    /^-/,
+    "\u2212",
+  );
   return unit ? `${digits}\u00a0${unit}` : digits;
 }
 
@@ -445,10 +447,19 @@ function relabel(figure, field) {
       el.textContent = text;
   };
   set("min", legendValue(field.min, field.unit));
-  set(
-    "max",
-    `${field.capped ? "≥ " : ""}${legendValue(field.max, field.unit)}`,
-  );
+  const max = legendValue(field.max, field.unit);
+  for (const el of figure.querySelectorAll('[data-legend="max"]')) {
+    if (field.peak === undefined) {
+      el.textContent = max;
+      for (const a of ["role", "aria-label", "title"]) el.removeAttribute(a);
+    } else {
+      const peak = legendValue(field.peak, field.unit);
+      el.textContent = `≥ ${max}`;
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", `at least ${max}, peak ${peak}`);
+      el.title = `Peak ${peak}`;
+    }
+  }
   set("name", field.name);
 }
 

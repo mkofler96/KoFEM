@@ -409,9 +409,9 @@ impl LargeDeformationRun {
         )
     }
 
-    /// Travels of the current increment so far, where the last `advance`
-    /// returned after one: a body held only by contact carried to what
-    /// holds it, which spends no Newton iteration; 0 otherwise.
+    /// Travels of the current increment so far
+    /// (`kofem_fem::nonlinear::TangentSolver::travel`), where the last
+    /// `advance` returned after one; 0 otherwise.
     #[wasm_bindgen(getter)]
     #[must_use]
     pub fn travels(&self) -> usize {
