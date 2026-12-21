@@ -1470,7 +1470,7 @@ async function solve(
   const run = page.getByRole("button", { name: /Run static solve/ });
   await expect(run).toBeEnabled();
   await run.click();
-  await awaitRun(page, /^Solver error:/, largeDeformation !== undefined, () =>
+  await awaitRun(page, /^Solver error:/, false, () =>
     page.evaluate(() => {
       const st = (
         window as unknown as {
@@ -1488,11 +1488,8 @@ async function solve(
 }
 
 // Waits until `done` holds, and fails with the panel's error as soon as one
-// shows. A `long` run, an optimization or a large-deformation solve, can
-// outlast the pipeline project's expect budget: the MBB beam's crisp design
-// takes 138 iterations at about 2.5 s each (342 s), and the hook interlock's
-// contact solve, 9 Newton iterations on 46 176 unknowns, took 160 s in a
-// browser alone on its machine; CI shares that machine with a second worker.
+// shows. A `long` run, the MBB beam's crisp design at 138 iterations, outlasts
+// the pipeline project's expect budget.
 async function awaitRun(
   page: Page,
   error: RegExp,
@@ -1510,7 +1507,7 @@ async function awaitRun(
     return;
   }
   await expect
-    // eslint-disable-next-line kofem/no-test-timeouts -- the long runs named above are longer than any other wait of the pipeline project
+    // eslint-disable-next-line kofem/no-test-timeouts -- the long run named above is longer than any other wait of the pipeline project
     .poll(check, { timeout: 480_000 })
     .toBe(true);
 }

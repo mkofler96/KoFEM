@@ -1297,6 +1297,9 @@ struct TravelsFirst {
     inner: DirichletCg,
     travels: usize,
     dofs: usize,
+    /// Refuse the travel after the last one, as a contact solver refuses a
+    /// run of travels past its bound.
+    refuse: bool,
 }
 
 impl TangentSolver for TravelsFirst {
@@ -1350,6 +1353,9 @@ impl TangentSolver for TravelsFirst {
 
     fn travel(&mut self, _floor: f64) -> Result<Option<Vec<f64>>, FemError> {
         if self.travels == 0 {
+            if self.refuse {
+                return Err(FemError::ContactLanding { travels: 0 });
+            }
             return Ok(None);
         }
         self.travels -= 1;
@@ -1371,6 +1377,7 @@ fn travels_do_not_spend_the_newton_iteration_limit() {
             inner: DirichletCg::new(&mesh, CG, GS),
             travels,
             dofs: mesh.dof_count(),
+            refuse: false,
         },
         &mesh,
         &case.fixed_dofs,
@@ -1399,4 +1406,38 @@ fn travels_do_not_spend_the_newton_iteration_limit() {
         increment.iterations
     );
     assert_eq!(increment.residuals.len(), increment.iterations);
+}
+
+/// A solver's refusal of a travel reaches the caller as it was raised, so it
+/// keeps its failure class.
+#[test]
+fn a_refused_travel_is_reported_unchanged() {
+    let mesh = tet_mesh(ElementOrder::Linear);
+    let case = load_case(&mesh);
+    let mut run = NewtonRun::start(
+        LinearElastic::new(assemble_stiffness(&mesh)),
+        TravelsFirst {
+            inner: DirichletCg::new(&mesh, CG, GS),
+            travels: 2,
+            dofs: mesh.dof_count(),
+            refuse: true,
+        },
+        &mesh,
+        &case.fixed_dofs,
+        &case.fixed_values,
+        &case.forces,
+        settings(1),
+    )
+    .expect("starts");
+    let error = loop {
+        match run.advance(usize::MAX) {
+            Ok(NewtonStatus::Converged) => panic!("converged past the refusal"),
+            Ok(_) => {}
+            Err(error) => break error,
+        }
+    };
+    assert!(
+        matches!(error, FemError::ContactLanding { .. }),
+        "{error:?}"
+    );
 }
