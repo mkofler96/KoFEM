@@ -67,8 +67,9 @@ fn elements_touching<Nodes: IntoIterator<Item = usize>>(
 }
 
 /// Per node (`dofs_per_node` DOFs, `node_count` nodes): whether an applied
-/// load acts there (a non-zero entry of `forces`), and whether a support
-/// holds a DOF there (one `held` marks).
+/// load acts there (a non-zero entry of `forces` on a DOF `held` leaves
+/// free; one on a held DOF goes into the support's reaction), and whether a
+/// support holds a DOF there (one `held` marks).
 fn loaded_and_held(
     node_count: usize,
     dofs_per_node: usize,
@@ -77,7 +78,9 @@ fn loaded_and_held(
 ) -> (Vec<bool>, Vec<bool>) {
     let dofs = |node: usize| dofs_per_node * node..dofs_per_node * (node + 1);
     let loaded = (0..node_count)
-        .map(|node| dofs(node).any(|dof| forces.get(dof).is_some_and(|&force| force != 0.0)))
+        .map(|node| {
+            dofs(node).any(|dof| !held(dof) && forces.get(dof).is_some_and(|&force| force != 0.0))
+        })
         .collect();
     let supported = (0..node_count).map(|node| dofs(node).any(&held)).collect();
     (loaded, supported)

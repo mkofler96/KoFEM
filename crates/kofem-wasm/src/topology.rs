@@ -26,7 +26,8 @@ pub struct TopologySettings {
 impl TopologySettings {
     /// `objective`: `"min_compliance"` (needs `volumeFraction`) or
     /// `"min_volume"` (needs `complianceLimit`, a stress limit, or both).
-    /// `filterRadius`: > 0, or undefined for 1.5 mean element sizes. `rhoMin`
+    /// `filterRadius`: > 0, or undefined for the default (1.5 mean element
+    /// sizes, 2 with the projection). `rhoMin`
     /// is the design lower bound (> 0 with a stress limit). The run checks the
     /// remaining settings when it starts.
     ///
@@ -150,6 +151,27 @@ impl TopologySettings {
     #[wasm_bindgen(js_name = setHeavisideProjection)]
     pub fn set_heaviside_projection(&mut self) {
         self.settings.projection = Some(ProjectionSettings::default());
+    }
+
+    /// β of the first iteration; undefined without the projection.
+    #[wasm_bindgen(getter, js_name = projectionBetaStart)]
+    #[must_use]
+    pub fn projection_beta_start(&self) -> Option<f64> {
+        self.settings
+            .projection
+            .as_ref()
+            .map(|projection| projection.beta_start)
+    }
+
+    /// β at which a projected run may converge; undefined without the
+    /// projection.
+    #[wasm_bindgen(getter, js_name = projectionBetaMax)]
+    #[must_use]
+    pub fn projection_beta_max(&self) -> Option<f64> {
+        self.settings
+            .projection
+            .as_ref()
+            .map(|projection| projection.beta_max)
     }
 }
 

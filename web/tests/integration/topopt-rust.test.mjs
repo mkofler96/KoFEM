@@ -723,6 +723,33 @@ describe("solid topology optimization with the Heaviside projection", () => {
     expect(projected.logs[0]).toContain("projection");
   });
 
+  test("its log header states the β range the Rust settings hold", () => {
+    const rust = new fem.TopologySettings(
+      "min_compliance",
+      0.5,
+      undefined,
+      3,
+      undefined,
+      0.2,
+      10,
+      0.01,
+      1e-3,
+      1,
+    );
+    rust.setHeavisideProjection();
+    const range = [rust.projectionBetaStart, rust.projectionBetaMax];
+    rust.free();
+    expect(range).toEqual([1, 32]);
+    const projected = optimizeInRust(mbb(), {
+      ...settings,
+      projection: true,
+      maxIterations: 2,
+    });
+    expect(projected.logs[0]).toContain(
+      `projection beta ${range[0]} to ${range[1]}`,
+    );
+  });
+
   test("its history and log lines carry β, which only rises to 32", () => {
     const projected = optimizeInRust(mbb(), { ...settings, projection: true });
     const betas = projected.history.map((entry) => entry.beta);

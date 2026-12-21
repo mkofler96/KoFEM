@@ -259,9 +259,15 @@ function projects(settings: TopOptSettings): boolean {
   return projection;
 }
 
-// The run header's mention of the Heaviside projection (KOF-249).
-function projectionNote(projection: boolean): string {
-  return projection ? ", projection beta 1 to 32" : "";
+// The run header's mention of the Heaviside projection (KOF-249), with the
+// β range the Rust settings hold.
+function projectionNote(rust: TopologySettings, projection: boolean): string {
+  if (!projection) return "";
+  const start = rust.projectionBetaStart;
+  const max = rust.projectionBetaMax;
+  if (start === undefined || max === undefined)
+    throw new Error("the projected run's settings hold no β range");
+  return `, projection beta ${start} to ${max}`;
 }
 
 // Translate the wire settings into the Rust settings, refusing missing or
@@ -345,7 +351,7 @@ function buildSettings(
         : `min_compliance volfrac=${bound.toFixed(3)}`;
     return {
       rust,
-      header: `${formulation}${stressNote}${keepSolidNote(keep)}${projectionNote(projection)}`,
+      header: `${formulation}${stressNote}${keepSolidNote(keep)}${projectionNote(rust, projection)}`,
       penalty,
       moveLimit,
     };

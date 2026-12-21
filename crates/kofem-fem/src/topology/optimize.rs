@@ -728,13 +728,12 @@ impl<M: DesignModel> SimpOptimizer<M> {
         if !self.filters_density() {
             return Ok((Vec::new(), xfull.to_vec()));
         }
-        let filtered = self.filter.filter_density(xfull)?;
-        let mut rho = match self.projection()? {
-            None => filtered.clone(),
-            Some(projection) => filtered
-                .iter()
-                .map(|&value| projection.project(value))
-                .collect(),
+        let (filtered, mut rho) = match self.projection()? {
+            None => {
+                let filtered = self.filter.filter_density(xfull)?;
+                (filtered.clone(), filtered)
+            }
+            Some(projection) => super::projected_density(&self.filter, &projection, xfull)?,
         };
         for (element, value) in rho.iter_mut().enumerate() {
             if self.pins[element] != Pin::Active {

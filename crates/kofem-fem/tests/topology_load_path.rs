@@ -12,8 +12,8 @@
 mod topology_support;
 
 use kofem_fem::topology::{
-    load_path_joined, mean_element_size, optimize, ElementTopology, KeepSolid, ProjectionSettings,
-    SimpOptimizer, SimpResult, SimpSettings, SimpSolver,
+    load_path_joined, mean_element_size, optimize, DesignModel, ElementTopology, KeepSolid,
+    ProjectionSettings, SimpOptimizer, SimpResult, SimpSettings, SimpSolver,
 };
 use topology_support::{cantilever_of, Problem};
 
@@ -113,6 +113,27 @@ fn a_coupling_carries_a_load_at_its_reference_node() {
     model.links = vec![vec![5, 1, 2, 3]];
     assert!(load_path_joined(&model, &[1.0], 0.5));
     assert!(!load_path_joined(&model, &[0.1], 0.5));
+}
+
+/// A force on a held DOF goes into the support's reaction, so the design
+/// need not carry it; a force on the free DOF of a partly held node must.
+#[test]
+fn only_a_force_on_a_free_dof_makes_a_node_loaded() {
+    let mut problem = cantilever_of([2, 1, 1], [2.0, 1.0, 1.0]);
+    let fully_held = problem.fixed[0] as usize / 3;
+    let partly_held = problem.fixed[3] as usize / 3;
+    assert_ne!(fully_held, partly_held);
+    problem.forces[3 * fully_held] = 5.0;
+    problem
+        .fixed
+        .retain(|&dof| dof as usize != 3 * partly_held + 1);
+    problem.forces[3 * partly_held + 1] = 5.0;
+
+    let topology = problem.model(SimpSolver::default()).topology();
+    assert!(!topology.loaded[fully_held]);
+    assert!(topology.held[fully_held]);
+    assert!(topology.loaded[partly_held]);
+    assert!(topology.held[partly_held]);
 }
 
 /// The beam of the KOF-629 report: 1000 × 100 × 100 of 36 × 4 × 4 cubes,

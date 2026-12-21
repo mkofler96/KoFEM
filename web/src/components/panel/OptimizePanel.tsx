@@ -283,8 +283,8 @@ export function OptimizePanel({
               unit="mm"
               placeholder={autoLength}
             />
-            <div className={styles.formRow}>
-              <label className={styles.formRow} style={{ marginBottom: 0 }}>
+            <div className={styles.checkboxHintRow}>
+              <label className={styles.checkboxLabel}>
                 <input
                   type="checkbox"
                   data-testid="topopt-projection"

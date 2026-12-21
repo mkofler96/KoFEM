@@ -112,6 +112,32 @@ fn plate_model(n: usize, pressure: bool, solver: MixedSolver) -> MixedSimpModel 
     .expect("valid plate model")
 }
 
+/// A force on a held DOF goes into the support's reaction, so the load-path
+/// check must not ask the design to carry it (KOF-249).
+#[test]
+fn a_force_on_a_held_dof_does_not_make_its_node_loaded() {
+    let n = 4;
+    let shell = plate(100.0, n, 2.0);
+    let mut forces = vec![0.0; DOFS_PER_NODE * shell.vertex_count()];
+    let middle = (n / 2) * (n + 1) + n / 2;
+    forces[DOFS_PER_NODE * middle + 2] = -50.0;
+    forces[2] = -50.0;
+    let model = MixedSimpModel::new(
+        None,
+        Some(shell),
+        Vec::new(),
+        &simply_supported(n),
+        forces,
+        MixedSolver::default(),
+    )
+    .expect("valid plate model");
+
+    let topology = model.topology();
+    assert!(topology.held[0]);
+    assert!(!topology.loaded[0]);
+    assert!(topology.loaded[middle]);
+}
+
 /// Central differences of the compliance against the analytic sensitivity,
 /// at `elements`, within `percent`.
 fn assert_sensitivities(model: &mut MixedSimpModel, rho: &[f64], elements: &[usize], percent: f64) {

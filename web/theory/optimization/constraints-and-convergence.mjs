@@ -148,9 +148,7 @@ export default {
       through the shared node, so the compliance stays low, but the shape
       falls apart. A crisp run therefore widens the radius it picks from the
       mesh to 2 element sizes; on a beam four cells deep, the design held
-      together at 2 and not at 1.5. Ferrari and Sigmund run their projected
-      MBB beam at 4 to 8.75 elements; 2 is the smallest that held, since a
-      wider filter leaves more gray on the same mesh. After a converged run,
+      together at 2 and not at 1.5. After a converged run,
       KoFEM checks the design at ${tex("ρ≥0.5")}: every load must reach a support
       through elements that share whole faces (or through a coupling). If one
       does not, the run says the design falls apart and asks for a larger

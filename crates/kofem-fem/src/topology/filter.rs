@@ -51,14 +51,9 @@ pub const FILTER_RADIUS_IN_ELEMENT_SIZES: f64 = 1.5;
 
 /// The default filter radius of a projected run, in mean element sizes
 /// (KOF-249). The projection removes the gray band that holds a plain
-/// design's members together, so the filter must span more of the mesh to
-/// keep members whole faces thick: on a beam four cells deep, a projected
-/// design at 1.5 sizes hung together only by tets touching at edges, and at 2
-/// sizes it held together. Ferrari & Sigmund run their projected MBB beam at
-/// 4 to 8.75 elements ("A new generation 99 line Matlab code for compliance
-/// topology optimization and its extension to 3D", 2020, sections 3 and 4,
-/// <https://arxiv.org/abs/2005.05436>); KoFEM stays at 2, the smallest that
-/// held, because a wider filter leaves a run more gray at the same mesh.
+/// design's members together and sets no member size of its own, so the
+/// filter must span more elements; the load-path check reports a converged
+/// design whose members still do not share faces.
 pub const PROJECTED_FILTER_RADIUS_IN_ELEMENT_SIZES: f64 = 2.0;
 
 /// The default filter radius: 1.5 mean element sizes (ADR-0002).
