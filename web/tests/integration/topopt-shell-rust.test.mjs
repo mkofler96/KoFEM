@@ -15,6 +15,7 @@
 // stored C++ runs carry the KOF-410 coupling error, so it is checked on its
 // own (see its describe below); the refusals still match the engine.
 
+import { expectStreamedDesignsComplete } from "../support/streamed-designs.mjs";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { buildShellEngineInputs } from "../../src/lib/solve/shell.ts";
 import { keepSolidAtVertices } from "../../src/lib/solve/keepSolid.ts";
@@ -266,8 +267,8 @@ function inRust(domain, args, settings, keepSolidAt = NOTHING_KEPT) {
     args,
     settings,
     (line) => logs.push(line),
-    (iteration, density) =>
-      streamed.push({ iteration, density: Array.from(density) }),
+    (iteration, density, design) =>
+      streamed.push({ iteration, density: Array.from(density), design }),
     keepSolidAt,
   );
   return { ...result, logs, streamed };
@@ -361,6 +362,7 @@ describe("shell topology optimization: Rust against the C++ engine", () => {
       .filter((point) => point !== null);
     expect(points.map((point) => point.it)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(rust.logs[0]).toContain("[topopt] shell min_compliance");
+    expectStreamedDesignsComplete(rust);
     expect(rust.logs.at(-1)).toContain("[topopt] complete: 7 iteration(s)");
   });
 
@@ -455,6 +457,7 @@ describe("coupled topology optimization: the wall on a block", () => {
     expect(rust.density).toHaveLength(12 + 8);
     expect(rust.logs[0]).toContain("12 tets + 8 facets");
     expect(rust.logs.at(-1)).toContain("converged");
+    expectStreamedDesignsComplete(rust);
     const [first, last] = [rust.history[0], rust.history.at(-1)];
     expect(last.compliance).toBeLessThan(first.compliance);
     expect(Math.abs(last.volume - 0.5)).toBeLessThan(1e-3);

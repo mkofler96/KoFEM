@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { defineMessages } from "../messages";
+import type { TopologyOutcome } from "../../lib/topOptConvergence";
 
 // Results → Report (KOF-391): the button, and the text of the HTML report it
 // saves (lib/report).
@@ -1228,32 +1229,67 @@ export const reportMessages = defineMessages({
     pt: "Desvio do volume em relação à meta em %",
   },
   topologyCaption: {
-    en: (target: string, iterations: number, converged: boolean) =>
-      `Compliance (left) and the volume's deviation from its target fraction $${target}$ (right) per iteration; ${converged ? "converged" : "stopped at the limit"} after $${iterations}$ iterations.`,
-    de: (target: string, iterations: number, converged: boolean) =>
-      `Nachgiebigkeit (links) und Abweichung des Volumens vom Zielanteil $${target}$ (rechts) je Iteration; ${converged ? "konvergiert" : "am Limit gestoppt"} nach $${iterations}$ Iterationen.`,
-    fr: (target: string, iterations: number, converged: boolean) =>
-      `Compliance (à gauche) et écart du volume à sa fraction cible $${target}$ (à droite) par itération ; ${converged ? "convergé" : "arrêté à la limite"} après $${iterations}$ itérations.`,
-    it: (target: string, iterations: number, converged: boolean) =>
-      `Cedevolezza (a sinistra) e scostamento del volume dalla frazione obiettivo $${target}$ (a destra) per iterazione; ${converged ? "convergente" : "fermato al limite"} dopo $${iterations}$ iterazioni.`,
-    es: (target: string, iterations: number, converged: boolean) =>
-      `Flexibilidad (izquierda) y desviación del volumen respecto a su fracción objetivo $${target}$ (derecha) por iteración; ${converged ? "convergió" : "detenido en el límite"} tras $${iterations}$ iteraciones.`,
-    pt: (target: string, iterations: number, converged: boolean) =>
-      `Flexibilidade (à esquerda) e desvio do volume em relação à fração alvo $${target}$ (à direita) por iteração; ${converged ? "convergiu" : "parou no limite"} após $${iterations}$ iterações.`,
+    en: (target: string, ending: string) =>
+      `Compliance (left) and the volume's deviation from its target fraction $${target}$ (right) per iteration; ${ending}.`,
+    de: (target: string, ending: string) =>
+      `Nachgiebigkeit (links) und Abweichung des Volumens vom Zielanteil $${target}$ (rechts) je Iteration; ${ending}.`,
+    fr: (target: string, ending: string) =>
+      `Compliance (à gauche) et écart du volume à sa fraction cible $${target}$ (à droite) par itération ; ${ending}.`,
+    it: (target: string, ending: string) =>
+      `Cedevolezza (a sinistra) e scostamento del volume dalla frazione obiettivo $${target}$ (a destra) per iterazione; ${ending}.`,
+    es: (target: string, ending: string) =>
+      `Flexibilidad (izquierda) y desviación del volumen respecto a su fracción objetivo $${target}$ (derecha) por iteración; ${ending}.`,
+    pt: (target: string, ending: string) =>
+      `Flexibilidade (à esquerda) e desvio do volume em relação à fração alvo $${target}$ (à direita) por iteração; ${ending}.`,
+  },
+  // How a run ended, for the topology captions (KOF-629: a cancelled run).
+  topologyEnding: {
+    en: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `cancelled at iteration $${iterations}$, not converged`
+        : `${outcome === "converged" ? "converged" : "stopped at the limit"} after $${iterations}$ iterations`,
+    de: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `bei Iteration $${iterations}$ abgebrochen, nicht konvergiert`
+        : `${outcome === "converged" ? "konvergiert" : "am Limit gestoppt"} nach $${iterations}$ Iterationen`,
+    fr: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `annulé à l'itération $${iterations}$, non convergé`
+        : `${outcome === "converged" ? "convergé" : "arrêté à la limite"} après $${iterations}$ itérations`,
+    it: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `annullato all'iterazione $${iterations}$, non convergente`
+        : `${outcome === "converged" ? "convergente" : "fermato al limite"} dopo $${iterations}$ iterazioni`,
+    es: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `cancelado en la iteración $${iterations}$, no convergió`
+        : `${outcome === "converged" ? "convergió" : "detenido en el límite"} tras $${iterations}$ iteraciones`,
+    pt: (iterations: number, outcome: TopologyOutcome) =>
+      outcome === "cancelled"
+        ? `cancelado na iteração $${iterations}$, não convergiu`
+        : `${outcome === "converged" ? "convergiu" : "parou no limite"} após $${iterations}$ iterações`,
+  },
+  cancelledNotConverged: {
+    en: "cancelled — not converged",
+    de: "abgebrochen – nicht konvergiert",
+    fr: "annulé — non convergé",
+    it: "annullato — non convergente",
+    es: "cancelado: no convergió",
+    pt: "cancelado — não convergiu",
   },
   topologyCaptionVolume: {
-    en: (iterations: number, converged: boolean) =>
-      `Compliance (left) and volume fraction (right) per iteration; ${converged ? "converged" : "stopped at the limit"} after $${iterations}$ iterations.`,
-    de: (iterations: number, converged: boolean) =>
-      `Nachgiebigkeit (links) und Volumenanteil (rechts) je Iteration; ${converged ? "konvergiert" : "am Limit gestoppt"} nach $${iterations}$ Iterationen.`,
-    fr: (iterations: number, converged: boolean) =>
-      `Compliance (à gauche) et fraction volumique (à droite) par itération ; ${converged ? "convergé" : "arrêté à la limite"} après $${iterations}$ itérations.`,
-    it: (iterations: number, converged: boolean) =>
-      `Cedevolezza (a sinistra) e frazione di volume (a destra) per iterazione; ${converged ? "convergente" : "fermato al limite"} dopo $${iterations}$ iterazioni.`,
-    es: (iterations: number, converged: boolean) =>
-      `Flexibilidad (izquierda) y fracción de volumen (derecha) por iteración; ${converged ? "convergió" : "detenido en el límite"} tras $${iterations}$ iteraciones.`,
-    pt: (iterations: number, converged: boolean) =>
-      `Flexibilidade (à esquerda) e fração de volume (à direita) por iteração; ${converged ? "convergiu" : "parou no limite"} após $${iterations}$ iterações.`,
+    en: (ending: string) =>
+      `Compliance (left) and volume fraction (right) per iteration; ${ending}.`,
+    de: (ending: string) =>
+      `Nachgiebigkeit (links) und Volumenanteil (rechts) je Iteration; ${ending}.`,
+    fr: (ending: string) =>
+      `Compliance (à gauche) et fraction volumique (à droite) par itération ; ${ending}.`,
+    it: (ending: string) =>
+      `Cedevolezza (a sinistra) e frazione di volume (a destra) per iterazione; ${ending}.`,
+    es: (ending: string) =>
+      `Flexibilidad (izquierda) y fracción de volumen (derecha) por iteración; ${ending}.`,
+    pt: (ending: string) =>
+      `Flexibilidade (à esquerda) e fração de volume (à direita) por iteração; ${ending}.`,
   },
   densityCaption: {
     en: (cutoff: string) =>

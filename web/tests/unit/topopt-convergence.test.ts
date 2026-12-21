@@ -17,9 +17,9 @@ const { useModelStore } = await import("../../src/store/modelStore");
 const { topOptChartVisible } = await import("../../src/store/topOptSlice");
 
 const run = (converged: boolean, iterations: number) => ({
+  outcome: converged ? ("converged" as const) : ("limit" as const),
   density: new Float64Array([0.2, 0.9]),
   history: [],
-  converged,
   iterations,
 });
 
@@ -50,13 +50,13 @@ describe("the density result in the store", () => {
   test("keeps whether the run converged and its iteration count", () => {
     useModelStore.getState().setDensityResult(run(false, 10));
     const result = useModelStore.getState().densityResult;
-    expect(result?.converged).toBe(false);
+    expect(result?.outcome).toBe("limit");
     expect(result?.iterations).toBe(10);
   });
 
   test("a rerun of a capped run raises the limit and asks for a run", () => {
     useModelStore.getState().setDensityResult(run(false, 10));
-    useModelStore.getState().rerunTopOptWithMoreIterations();
+    useModelStore.getState().rerunTopOpt();
     const state = useModelStore.getState();
     expect(state.topOpt.maxIterations).toBe("20");
     // The old design was computed with the old limit: it is stale now.
@@ -68,9 +68,7 @@ describe("the density result in the store", () => {
 
   test("a converged run has nothing to rerun", () => {
     useModelStore.getState().setDensityResult(run(true, 7));
-    expect(() =>
-      useModelStore.getState().rerunTopOptWithMoreIterations(),
-    ).toThrow("converged");
+    expect(() => useModelStore.getState().rerunTopOpt()).toThrow("converged");
   });
 });
 

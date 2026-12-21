@@ -24,7 +24,7 @@ function finished(fullCompliance?: number) {
   return {
     density: new Float64Array([0.5, 0.5]),
     history: [],
-    converged: true,
+    outcome: "converged" as const,
     iterations: 52,
     run: settings,
     lengthScale: 21.4,

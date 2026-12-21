@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { finishedOutcome } from "./topOptConvergence";
 import {
   NOTHING_WAITS,
   nothingWaits,
@@ -404,6 +405,9 @@ function savedPlots(
 interface SavedTopOptRun {
   converged: boolean;
   iterations: number;
+  // Written only for a cancelled design (KOF-629), so a file without one, or
+  // from before, reads as a run that ended by itself.
+  cancelled?: true;
   history: DensityResult["history"];
   run?: DensityResult["run"];
   levelSet: boolean;
@@ -411,8 +415,9 @@ interface SavedTopOptRun {
 
 function savedTopOptRun(result: DensityResult): SavedTopOptRun {
   return {
-    converged: result.converged,
+    converged: result.outcome === "converged",
     iterations: result.iterations,
+    ...(result.outcome === "cancelled" ? { cancelled: true } : {}),
     history: result.history,
     ...(result.run ? { run: result.run } : {}),
     levelSet: result.levelSet !== undefined,
@@ -1232,6 +1237,8 @@ function checkTopOptRun(value: unknown): void {
   const valid =
     run !== null &&
     typeof run.converged === "boolean" &&
+    (run.cancelled === undefined ||
+      (run.cancelled === true && run.converged === false)) &&
     Number.isInteger(run.iterations) &&
     (run.iterations as number) > 0 &&
     Array.isArray(run.history) &&
@@ -1791,7 +1798,8 @@ function restoredTopOptRun(
     density: Float64Array.from(density),
     ...(levelSet !== null ? { levelSet: Float64Array.from(levelSet) } : {}),
     history: saved.history,
-    converged: saved.converged,
+    outcome:
+      saved.cancelled === true ? "cancelled" : finishedOutcome(saved.converged),
     iterations: saved.iterations,
     ...(saved.run ? { run: legacyRunSettings(saved.run) } : {}),
   };

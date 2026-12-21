@@ -71,7 +71,7 @@ function solved(): void {
     densityResult: {
       density: new Float64Array([0.5, 0.5]),
       history: [],
-      converged: true,
+      outcome: "converged" as const,
       iterations: 52,
     },
   });

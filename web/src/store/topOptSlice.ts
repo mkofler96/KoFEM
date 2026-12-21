@@ -17,12 +17,13 @@ import { settingsChanged } from "./invalidateResults";
 import { parseTopOptSettings, sameTopOptSettings } from "../lib/topOptSettings";
 import { selectRunning } from "./runSlice";
 import {
-  raisedIterationLimit,
+  rerunIterationLimit,
   type TopOptConvergence,
 } from "../lib/topOptConvergence";
 import { ensurePlot, showPlot } from "./studySlice";
 import { endPickSessionOutside } from "./pickSlice";
 import type { FailureNotice } from "../lib/solve/failureAdvice";
+import type { StreamedIteration } from "../lib/solve/topOptRust.js";
 
 // The two objectives the panel offers: minimize compliance under a volume
 // fraction (KOF-230) or minimize volume under a compliance limit (KOF-235).
@@ -74,7 +75,8 @@ export interface TopOptSettingsState {
 
 // A completed run's output: one density per element (solve/element order) plus
 // the per-iteration history that drives the convergence plot (KOF-233), and
-// whether the run converged or stopped at its iteration limit (KOF-412).
+// whether the run converged, stopped at its iteration limit (KOF-412) or was
+// cancelled (KOF-629).
 export interface DensityResult extends TopOptConvergence {
   density: Float64Array;
   // Level-set runs only: φ per node, aligned with the store's `nodes` array.
@@ -147,12 +149,36 @@ export function topOptChartVisible(s: ModelState): boolean {
   );
 }
 
-// The design density of the iteration currently being streamed from a running
-// optimization (KOF-240). Transient: set per progress message, cleared when a
-// run starts, finishes or is cancelled — never persisted, never a "best so far".
+// The design of the iteration currently being streamed from a running
+// optimization (KOF-240), with the history so far and the settings the run
+// was started with. Built from each progress message (streamLiveDesign) and
+// cleared when a run starts or ends; cancelling keeps it as the result,
+// marked as cancelled (keepCancelledDesign, KOF-629).
 export interface LiveDensity {
   it: number;
   density: Float64Array;
+  history: TopOptHistoryEntry[];
+  levelSet?: Float64Array;
+  loadPathBroken?: boolean;
+  lengthScale: number;
+  run: TopOptSettings;
+}
+
+// The last streamed design of a cancelled run, as a result that says so: it
+// stopped at the iteration it was streamed at.
+function cancelledDesign(live: LiveDensity): DensityResult {
+  return {
+    density: live.density,
+    ...(live.levelSet === undefined ? {} : { levelSet: live.levelSet }),
+    history: live.history,
+    outcome: "cancelled",
+    iterations: live.it,
+    run: live.run,
+    lengthScale: live.lengthScale,
+    ...(live.loadPathBroken === undefined
+      ? {}
+      : { loadPathBroken: live.loadPathBroken }),
+  };
 }
 
 // A minimum-volume limit to start from: twice the full part's compliance,
@@ -234,6 +260,12 @@ export interface TopOptSlice {
   setStressAggregation(aggregation: StressAggregation): void;
   setDensityResult(result: DensityResult | null): void;
   setLiveDensity(live: LiveDensity | null): void;
+  // Take one streamed iteration of the run made with `run`: its design, and
+  // the history it adds to what the store holds.
+  streamLiveDesign(step: StreamedIteration, run: TopOptSettings): void;
+  // Keep the running optimization's last streamed design as the result,
+  // marked as cancelled: called as the user cancels it (useTopOpt).
+  keepCancelledDesign(): void;
   setTopOptView(view: TopOptView): void;
   setTopOptError(error: FailureNotice | null): void;
   setFullPartCompliance(compliance: number): void;
@@ -241,7 +273,7 @@ export interface TopOptSlice {
   // Open Results → Density, adding its plot when there is none yet: where a
   // run goes as it starts.
   showTopOptResult(): void;
-  rerunTopOptWithMoreIterations(): void;
+  rerunTopOpt(): void;
   clearTopOptRunRequest(): void;
 }
 
@@ -325,17 +357,49 @@ export const createTopOptSlice: SliceCreator<TopOptSlice> = (set) => ({
     set((s) => {
       s.liveDensity = live;
     }),
-  // Run a capped optimization again with twice its iteration limit. It starts
-  // from scratch: the optimizers take no starting design. Raising the limit
-  // makes the capped design stale, as any settings change does.
-  rerunTopOptWithMoreIterations: () =>
+  streamLiveDesign: (step, run) =>
+    set((s) => {
+      const held = s.liveDensity?.history ?? [];
+      if (step.historyFrom > held.length)
+        throw new Error(
+          `streamLiveDesign: the streamed history starts at entry ${step.historyFrom}, but only ${held.length} are held`,
+        );
+      // Appended in place: the draft copies the array once per message, not
+      // its entries, and the worker sends each entry once.
+      held.length = step.historyFrom;
+      held.push(...step.history);
+      s.liveDensity = {
+        it: step.it,
+        density: step.density,
+        history: held,
+        ...(step.levelSet === undefined ? {} : { levelSet: step.levelSet }),
+        ...(step.loadPathBroken === undefined
+          ? {}
+          : { loadPathBroken: step.loadPathBroken }),
+        lengthScale: step.lengthScale,
+        run,
+      };
+    }),
+  keepCancelledDesign: () =>
+    set((s) => {
+      if (!selectRunning("optimize")(s) || s.liveDensity === null) return;
+      s.densityResult = cancelledDesign(s.liveDensity);
+      s.parkedDesign = null;
+      s.activeResult = "density";
+      ensurePlot(s, "density");
+    }),
+  // Run an optimization that did not converge again: a capped one with twice
+  // its iteration limit, a cancelled one with the same. It starts from
+  // scratch: the optimizers take no starting design. The design it replaces
+  // is cleared, so the new run's live design shows.
+  rerunTopOpt: () =>
     set((s) => {
       const run = s.densityResult;
-      if (run === null || run.converged)
+      if (run === null)
         throw new Error(
-          "rerunTopOptWithMoreIterations: the last optimization converged or there is none — nothing to run again",
+          "rerunTopOpt: there is no optimization result to run again",
         );
-      s.topOpt.maxIterations = String(raisedIterationLimit(run.iterations));
+      s.topOpt.maxIterations = rerunIterationLimit(run, s.topOpt.maxIterations);
       s.densityResult = null;
       s.parkedDesign = null;
       s.topOptRunRequested = true;

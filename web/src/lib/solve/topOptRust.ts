@@ -160,6 +160,33 @@ export interface TopOptRunResult {
   loadPathBroken?: boolean;
 }
 
+// What a streamed design carries besides its densities: what Results, the
+// report and the analysis file show for it, so a cancelled run can keep its
+// last design (KOF-629). The history up to the streamed iteration arrives in
+// pieces, each design sending only what the receiver lacks: it keeps the
+// first `historyFrom` entries it holds and appends `history`, so a long run
+// streams each entry once. `levelSet` is φ per vertex and `loadPathBroken`
+// whether the design still joins load and supports, on level-set runs only.
+export interface StreamedDesign {
+  historyFrom: number;
+  history: TopOptHistoryEntry[];
+  levelSet?: Float64Array;
+  loadPathBroken?: boolean;
+  lengthScale: number;
+}
+
+// One streamed iteration as the worker posts it.
+export interface StreamedIteration extends StreamedDesign {
+  it: number;
+  density: Float64Array;
+}
+
+export type OnDensity = (
+  iteration: number,
+  density: Float64Array,
+  design: StreamedDesign,
+) => void;
+
 // The level-set run's arguments from the wire settings: the method takes
 // minimum compliance only, without a stress limit.
 function levelSetArguments(settings: TopOptSettings): {
@@ -352,7 +379,7 @@ export type FinishRun<R> = (run: TopologyRun) => R;
 export function finishOptimization(
   settings: TopOptSettings,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): FinishRun<TopOptRunResult> {
   return (run) => runToCompletion(run, settings.objective, log, onDensity);
 }
@@ -366,7 +393,7 @@ export function optimizeSolidInRust(
   fem: TopologyFemModule,
   payload: TopOptPayload,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): TopOptRunResult {
   return solidTopologyRun(
     fem,
@@ -511,7 +538,7 @@ export function optimizeShellInRust(
   inputs: ShellTopologyInputs,
   settings: TopOptSettings,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
   keepSolidAt: Uint32Array,
 ): TopOptRunResult {
   return shellTopologyRun(
@@ -580,7 +607,7 @@ export function optimizeCoupledInRust(
   args: CoupledEngineArgs,
   settings: TopOptSettings,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
   keepSolidAt: Uint32Array,
 ): TopOptRunResult {
   return coupledTopologyRun(
@@ -645,7 +672,7 @@ export function optimizePlaneInRust(
   input: PlaneSolveInput,
   settings: TopOptSettings,
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): TopOptRunResult {
   return planeTopologyRun(
     fem,
@@ -690,9 +717,11 @@ function runToCompletion(
   run: TopologyRun,
   objective: TopOptSettings["objective"],
   log: (line: string) => void,
-  onDensity: (iteration: number, density: Float64Array) => void,
+  onDensity: OnDensity,
 ): TopOptRunResult {
   const history: TopOptHistoryEntry[] = [];
+  // How much of the history the last streamed design brought the receiver.
+  let historyStreamed = 0;
   let converged = false;
   let iterations = 0;
   for (;;) {
@@ -713,7 +742,21 @@ function runToCompletion(
       log(iterationLine(entry));
       const note = step.note;
       if (note !== undefined) log(`[topopt] ${note}`);
-      if (step.stream) onDensity(step.densityIteration, run.density);
+      if (step.stream) {
+        // A capped run that falls back streams an earlier design than the
+        // last one, whose history ends before what was already sent.
+        const historyFrom = Math.min(historyStreamed, step.densityIteration);
+        const levelSet = run.levelSet;
+        const loadPathBroken = run.loadPathBroken;
+        onDensity(step.densityIteration, run.density, {
+          historyFrom,
+          history: history.slice(historyFrom, step.densityIteration),
+          ...(levelSet === undefined ? {} : { levelSet }),
+          ...(loadPathBroken === undefined ? {} : { loadPathBroken }),
+          lengthScale: run.filterRadius,
+        });
+        historyStreamed = step.densityIteration;
+      }
       if (step.finished) {
         converged = step.converged;
         iterations = step.iteration;
