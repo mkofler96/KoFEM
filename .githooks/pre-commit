@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# First, and for every commit: a secret pushed to this public repository is
+# public at once, and rewriting history does not take it back.
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "✗ gitleaks is not installed — run: bash scripts/install-tools.sh" >&2
+    exit 1
+fi
+echo "▶ gitleaks (staged changes)…"
+gitleaks git --pre-commit --staged --redact --no-banner --verbose
+
 echo "▶ cargo fmt check…"
 cargo fmt --all --check
 

@@ -51,6 +51,10 @@ check-web:
     cd web && bun run lint
     cd web && bun run format:check
 
+# gitleaks over every commit in the checkout: fails on any secret, redacted.
+check-secrets:
+    gitleaks git --redact --no-banner --verbose
+
 # clang-tidy on the C++ engine (needs the Emscripten toolchain).
 check-cpp:
     bash scripts/clang-tidy.sh
