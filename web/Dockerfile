@@ -109,11 +109,19 @@ COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 # engines.
 ENV KOFEM_CHANNEL=""
 
+# The operator's legal notice for /impressum/, an HTML fragment mounted into the
+# container, applied at container start (see
+# docker-entrypoint.d/35-kofem-impressum.sh). Empty: the page says this copy's
+# operator has published none. Set but not a non-empty file: the container
+# stops.
+ENV KOFEM_IMPRESSUM=""
+
 # Run before nginx starts (the base image executes /docker-entrypoint.d/*.sh in
 # name order).
 COPY docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/30-kofem-channel.sh
+COPY docker-entrypoint.d/35-kofem-impressum.sh /docker-entrypoint.d/35-kofem-impressum.sh
 COPY docker-entrypoint.d/40-kofem-ga-config.sh /docker-entrypoint.d/40-kofem-ga-config.sh
-RUN chmod +x /docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/40-kofem-ga-config.sh
+RUN chmod +x /docker-entrypoint.d/30-kofem-channel.sh /docker-entrypoint.d/35-kofem-impressum.sh /docker-entrypoint.d/40-kofem-ga-config.sh
 
 EXPOSE 10000
 

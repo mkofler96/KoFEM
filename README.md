@@ -55,6 +55,16 @@ gh attestation verify oci://ghcr.io/mkofler96/kofem-web@sha256:<digest> \
 
 `latest` follows `main` and `dev` follows `develop`.
 
+A public site may need a legal notice (Impressum). Write yours as an HTML
+fragment and mount it; without one, `/impressum/` says that the site's operator
+has published none. The container refuses to start if `KOFEM_IMPRESSUM` names a
+file that is missing or empty.
+
+```bash
+docker run -v ./impressum.html:/etc/kofem/impressum.html:ro \
+  -e KOFEM_IMPRESSUM=/etc/kofem/impressum.html ghcr.io/mkofler96/kofem-web:latest
+```
+
 Option B — Build it yourself
 
 ```bash

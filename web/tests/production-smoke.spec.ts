@@ -73,7 +73,14 @@ test("unknown addresses return 404 with the Page not found page", async ({
     expect(html, path).toContain("<h1>Page not found</h1>");
     expect(html, path).toContain('<meta name="robots" content="noindex" />');
   }
-  for (const path of ["/", "/examples/", "/theory/", "/privacy/", "/app/"]) {
+  for (const path of [
+    "/",
+    "/examples/",
+    "/theory/",
+    "/privacy/",
+    "/impressum/",
+    "/app/",
+  ]) {
     expect((await request.get(path)).status(), path).toBe(200);
   }
 });
