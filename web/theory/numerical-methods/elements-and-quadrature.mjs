@@ -314,7 +314,7 @@ export default {
       elements (one element: 20%; four: 80%), so the converged solve would
       hold ${tex("U_b(1 - r)/r")} more energy than the ${tex("U_b")} the wall
       shows. KoFEM warns after the solve when that lacks at least 20% of the
-      model's compliance, the shortfall of four elements through a wall in
+      model's compliance over all its walls, the shortfall of four elements through a wall in
       pure bending, and suggests order 2 or a shell
       (${sourceLink("web/src/lib/solve/thinWall.ts", "export const THIN_WALL_SHORTFALL", "thinWall.ts")},
       ${sourceLink("crates/kofem-fem/src/wall_bending.rs", "pub fn wall_bending(", "wall_bending.rs")}).

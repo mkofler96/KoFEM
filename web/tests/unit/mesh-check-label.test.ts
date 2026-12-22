@@ -5,7 +5,7 @@
 // counts the nodes the solve has, as the Mesh panel does (KOF-665).
 
 import { expect, test } from "bun:test";
-import { meshCheckLabel } from "../../src/lib/modelDisplay";
+import { meshCheckLabel, meshRowDetail } from "../../src/lib/modelDisplay";
 
 const counted = (nodes: number) => ({ kind: "value" as const, nodes });
 
@@ -39,4 +39,20 @@ test("a mesh made before a body was suppressed shows why it is stale", () => {
   expect(
     meshCheckLabel(true, counted(12), 5, "Remesh: body 2 was suppressed"),
   ).toBe("Remesh: body 2 was suppressed");
+});
+
+// The mesh's row in the model tree.
+test("the tree row gives the solve's nodes, and nothing while they are counted", () => {
+  expect(meshRowDetail(counted(5532), false, "en")).toBe("5,532 nodes");
+  expect(meshRowDetail(null, false, "en")).toBeUndefined();
+});
+
+test("the tree row says so when the nodes could not be counted", () => {
+  expect(
+    meshRowDetail({ kind: "unreadable", reason: "no module" }, false, "en"),
+  ).toBe("not counted");
+});
+
+test("the tree row of a stale mesh says it is out of date", () => {
+  expect(meshRowDetail(counted(5532), true, "en")).toBe("out of date");
 });

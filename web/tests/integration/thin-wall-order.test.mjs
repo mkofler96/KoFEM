@@ -134,6 +134,7 @@ function model(mesh, elementOrder, field = bend) {
     surfaceFaceIds: mesh.surfFace,
     elementOrder,
     materials: [{ id: 1, name: "Steel", young: 210000, poisson: 0.3 }],
+    temperature: null,
     displacements: Float64Array.from(
       nodes.flatMap((node) => field([node.x, node.y, node.z])),
     ),
@@ -186,6 +187,78 @@ describe("linear thin-wall check", () => {
       model(boxes([slab([60, 40], [6, 4, 1])]), 1, () => [0, 0, 0]),
     );
     expect(found).toHaveLength(0);
+  });
+
+  // The estimate is of the whole model's compliance, so what the bodies lack
+  // adds up: here neither plate reaches the bar alone.
+  test("two bodies that only together lack enough: both are flagged", () => {
+    const plate = { ...slab([60, 40], [12, 8, 2]), min: [0, 0, 0] };
+    const second = {
+      ...plate,
+      min: [0, 100, 0],
+      max: [60, 140, 2],
+      body: 2,
+      faceBase: 10,
+    };
+    // A stretched third body whose energy weighs each plate's share down.
+    const third = {
+      min: [0, 200, 0],
+      max: [60, 260, 60],
+      cells: [2, 2, 2],
+      body: 3,
+      faceBase: 20,
+    };
+    const pull = 1e-4;
+    const both = model(boxes([plate, second, third]), 1, (point) =>
+      point[1] < 200 ? bend(point) : [pull * point[0], 0, 0],
+    );
+    const one = model(boxes([plate, second, third]), 1, (point) =>
+      point[1] < 100
+        ? bend(point)
+        : point[1] < 200
+          ? [0, 0, 0]
+          : [pull * point[0], 0, 0],
+    );
+    expect(thinWallFindings(one)).toEqual([]);
+    expect(thinWallFindings(both).map((found) => found.bodyId)).toEqual([1, 2]);
+  });
+
+  test("an element of a body the model does not have is refused", () => {
+    const input = model(boxes([slab([60, 40], [6, 4, 1])]), 1);
+    input.elements[3].propertyId = 9;
+    expect(() => thinWallFindings(input)).toThrow(/Element 4.*property 9/i);
+  });
+
+  // Free thermal expansion stores no energy: a warm part's bending counts as
+  // much as a cold one's.
+  const warm = (field) => {
+    const input = model(boxes([slab([60, 40], [6, 4, 1])]), 1, field);
+    input.materials[0].expansion = 1.2e-5;
+    return { ...input, temperature: { formula: "100" } };
+  };
+  const expand = (point) => point.map((value) => 1.2e-3 * value);
+
+  test("bending under a temperature change: still flagged", () => {
+    const found = thinWallFindings(
+      warm((point) => {
+        const bent = bend(point);
+        return expand(point).map((value, axis) => value + bent[axis]);
+      }),
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0].shortfall).toBeGreaterThan(0.5);
+  });
+
+  test("free thermal expansion: round-off is no bending", () => {
+    const noise = (x) => 1e-9 * Math.sin(1e3 * x);
+    const found = thinWallFindings(
+      warm(([x, y, z]) =>
+        expand([x, y, z]).map(
+          (value, axis) => value + noise(x + 7 * y + 3 * z + axis),
+        ),
+      ),
+    );
+    expect(found).toEqual([]);
   });
 
   test("displacements that do not match the nodes are refused", () => {

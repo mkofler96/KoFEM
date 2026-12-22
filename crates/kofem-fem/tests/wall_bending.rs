@@ -18,7 +18,7 @@ mod support;
 use kofem_fem::{
     assemble_stiffness, linear_tet_bending_ratio, solid_strain_energy, solve_static, wall_bending,
     AmgSettings, CgSettings, ElementOrder, Isotropic, PreconditionerChoice, StoppingRule,
-    WallFaces,
+    TetMaterial, WallFaces,
 };
 use std::collections::HashSet;
 
@@ -134,7 +134,7 @@ fn estimate(plate: &Cantilever) -> f64 {
         },
     )
     .expect("the wall is measured");
-    let materials = vec![(YOUNG, POISSON); plate.tets.len()];
+    let materials = vec![steel(0.0); plate.tets.len()];
     let energy = solid_strain_energy(
         &plate.vertices,
         &plate.displacements,
@@ -143,6 +143,14 @@ fn estimate(plate: &Cantilever) -> f64 {
     )
     .expect("the energy is summed");
     wall.missing_energy / (energy + wall.missing_energy)
+}
+
+fn steel(thermal_strain: f64) -> TetMaterial {
+    TetMaterial {
+        young: YOUNG,
+        poisson: POISSON,
+        thermal_strain,
+    }
 }
 
 const ACROSS: usize = 2;
@@ -212,7 +220,7 @@ fn a_rigid_motion_has_no_strain_energy() {
     let rigid = field(&vertices, |point| {
         [1.0 - 1e-3 * point[1], 2.0 + 1e-3 * point[0], 3.0]
     });
-    let materials = vec![(YOUNG, POISSON); tets.len()];
+    let materials = vec![steel(0.0); tets.len()];
     let energy =
         solid_strain_energy(&vertices, &rigid, &tets, &materials).expect("the energy is summed");
     assert!(energy.abs() < 1e-9, "energy {energy:e}");
@@ -230,7 +238,7 @@ fn a_uniaxial_stretch_stores_its_textbook_energy() {
             -POISSON * strain * point[2],
         ]
     });
-    let materials = vec![(YOUNG, POISSON); tets.len()];
+    let materials = vec![steel(0.0); tets.len()];
     let energy =
         solid_strain_energy(&vertices, &stretch, &tets, &materials).expect("the energy is summed");
     let expected = 0.5 * YOUNG * strain * strain * 60.0 * 40.0 * 2.0;
@@ -238,6 +246,47 @@ fn a_uniaxial_stretch_stores_its_textbook_energy() {
         (energy - expected).abs() < 1e-9 * expected,
         "{energy} vs {expected}"
     );
+}
+
+#[test]
+fn free_thermal_expansion_stores_no_energy() {
+    let (vertices, tets) = slab();
+    let strain = 1.2e-3;
+    let expansion = field(&vertices, |point| point.map(|value| strain * value));
+    let free = solid_strain_energy(
+        &vertices,
+        &expansion,
+        &tets,
+        &vec![steel(strain); tets.len()],
+    )
+    .expect("the energy is summed");
+    // Held instead of free, the same strain stores 3/2 · E ε² / (1 − 2ν) · V.
+    let still = vec![0.0; 3 * vertices.len()];
+    let held = solid_strain_energy(&vertices, &still, &tets, &vec![steel(strain); tets.len()])
+        .expect("the energy is summed");
+    let expected = 1.5 * YOUNG * strain * strain / (1.0 - 2.0 * POISSON) * 60.0 * 40.0 * 2.0;
+    assert!(free.abs() < 1e-9 * expected, "free {free:e}");
+    assert!((held - expected).abs() < 1e-9 * expected, "held {held:e}");
+}
+
+#[test]
+fn an_energy_with_an_invalid_material_is_refused() {
+    let (vertices, tets) = slab();
+    let still = vec![0.0; 3 * vertices.len()];
+    for (young, poisson, thermal_strain) in [
+        (YOUNG, 0.5, 0.0),
+        (0.0, POISSON, 0.0),
+        (f64::NAN, POISSON, 0.0),
+        (YOUNG, POISSON, f64::INFINITY),
+    ] {
+        let mut materials = vec![steel(0.0); tets.len()];
+        materials[7] = TetMaterial {
+            young,
+            poisson,
+            thermal_strain,
+        };
+        assert!(solid_strain_energy(&vertices, &still, &tets, &materials).is_err());
+    }
 }
 
 #[test]

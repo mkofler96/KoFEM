@@ -159,6 +159,6 @@ pub use tie::{
 };
 pub use transition::{find_interface_faces, Diagonal, InterfaceFace};
 pub use wall_bending::{
-    linear_tet_bending_ratio, solid_strain_energy, wall_bending, WallBending, WallFaces,
-    LINEAR_TET_LOCKING,
+    linear_tet_bending_ratio, solid_strain_energy, wall_bending, TetMaterial, WallBending,
+    WallFaces, LINEAR_TET_LOCKING,
 };

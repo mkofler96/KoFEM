@@ -51,7 +51,7 @@ test.describe("German browser", () => {
     await page.getByTestId("probe-at-z").fill("50,5");
     await page.getByTestId("probe-at-add").click();
     await expect(page.getByTestId("probe-at-error")).toHaveText(
-      "Der Punkt liegt 49,5 mm von der Oberfläche des Bauteils entfernt. Eine Sonde liest die Oberfläche: Geben Sie einen Punkt darauf ein.",
+      "Der Punkt liegt 49,5 mm neben der Oberfläche des Bauteils. Geben Sie einen Punkt darauf ein.",
     );
     await expect(page.getByTestId("probe-row-1")).toHaveCount(0);
 

@@ -190,6 +190,15 @@ fn nearest(
     best.map(|(index, _)| index)
 }
 
+fn check_material(young: f64, poisson: f64) -> Result<(), FemError> {
+    if young.is_finite() && young > 0.0 && poisson > -1.0 && poisson < 0.5 {
+        return Ok(());
+    }
+    Err(wall_error(format!(
+        "E = {young}, ν = {poisson} is not a valid material"
+    )))
+}
+
 /// The bending and membrane energy of a solved wall, and the bending energy
 /// its linear elements miss. Each triangle of the face is paired with the
 /// nearest triangle of the partner face.
@@ -216,12 +225,7 @@ pub fn wall_bending(
             wall.thickness
         )));
     }
-    if !(wall.young.is_finite() && wall.young > 0.0 && wall.poisson > -1.0 && wall.poisson < 0.5) {
-        return Err(wall_error(format!(
-            "E = {}, ν = {} is not a valid material",
-            wall.young, wall.poisson
-        )));
-    }
+    check_material(wall.young, wall.poisson)?;
     if wall.face.is_empty() || wall.partner.is_empty() {
         return Err(wall_error("a wall face has no triangles"));
     }
@@ -268,17 +272,30 @@ pub fn wall_bending(
     })
 }
 
-/// The strain energy `½·∫ ε:C:ε dV` of a displacement field over linear
-/// tetrahedra, each with its own `(E, ν)`.
+/// What a tetrahedron's strain energy depends on besides its strain.
+#[derive(Debug, Clone, Copy)]
+pub struct TetMaterial {
+    pub young: f64,
+    pub poisson: f64,
+    /// The free thermal strain α·ΔT at the tetrahedron's centre; 0 without a
+    /// temperature change.
+    pub thermal_strain: f64,
+}
+
+/// The strain energy `½·∫ (ε − ε_th):C:(ε − ε_th) dV` of a displacement field
+/// over linear tetrahedra, where `ε_th = α·ΔT·I` is the free thermal strain
+/// the solve subtracts too ([`crate::thermal_load`]): free expansion stores
+/// no energy.
 ///
 /// # Errors
 /// A displacement array that is not three per vertex, a material per
-/// tetrahedron that does not match, or a tetrahedron outside the mesh.
+/// tetrahedron that does not match or is not valid, or a tetrahedron outside
+/// the mesh.
 pub fn solid_strain_energy(
     vertices: &[[f64; 3]],
     displacements: &[f64],
     tets: &[[u32; 4]],
-    materials: &[(f64, f64)],
+    materials: &[TetMaterial],
 ) -> Result<f64, FemError> {
     if displacements.len() != 3 * vertices.len() {
         return Err(wall_error(format!(
@@ -295,7 +312,16 @@ pub fn solid_strain_energy(
         )));
     }
     let mut energy = 0.0;
-    for (tet, &(young, poisson)) in tets.iter().zip(materials) {
+    for (tet, material) in tets.iter().zip(materials) {
+        let &TetMaterial {
+            young,
+            poisson,
+            thermal_strain,
+        } = material;
+        check_material(young, poisson)?;
+        if !thermal_strain.is_finite() {
+            return Err(wall_error(format!("a thermal strain of {thermal_strain}")));
+        }
         let corners = [
             point(vertices, tet[0])?,
             point(vertices, tet[1])?,
@@ -312,11 +338,14 @@ pub fn solid_strain_energy(
                 }
             }
         }
-        let strain: Tensor = std::array::from_fn(|row| {
+        let mut strain: Tensor = std::array::from_fn(|row| {
             std::array::from_fn(|column| {
                 f64::midpoint(gradient[row][column], gradient[column][row])
             })
         });
+        for (axis, row) in strain.iter_mut().enumerate() {
+            row[axis] -= thermal_strain;
+        }
         let shear = young / (2.0 * (1.0 + poisson));
         let lame = young * poisson / ((1.0 + poisson) * (1.0 - 2.0 * poisson));
         let contracted: f64 = strain.iter().flatten().map(|value| value * value).sum();

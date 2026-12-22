@@ -370,13 +370,13 @@ describe("anchorAtPoint", () => {
   // it, is refused rather than read at the nearest surface point.
   test("refuses a point inside the part, away from its surface", () => {
     expect(() => anchorAtPoint([5, 5, -3], coarse)).toThrow(
-      "The point is 3 mm from the part's surface. A probe reads the surface: enter a point on it.",
+      "The point is 3 mm off the part's surface. Enter a point on it.",
     );
   });
 
   test("refuses a point far outside the part", () => {
     expect(() => anchorAtPoint([4000, 0, 0], coarse)).toThrow(
-      /3990 mm from the part's surface/,
+      /3990 mm off the part's surface/,
     );
   });
 
@@ -387,6 +387,43 @@ describe("anchorAtPoint", () => {
       point: [5, 5, -1.7],
       cadFaceId: 1,
     });
+  });
+
+  // A bore of radius 10 with six facets around it: the CAD surface is
+  // R·(1 − cos 30°) = 1.34 mm from the middle of each, whose edge is 10 mm.
+  test("takes a point on the CAD surface of a tightly curved face", () => {
+    const around = (count: number): ProbeModel => {
+      const points: [number, Vec3][] = [];
+      const triangles: [number, number, number][] = [];
+      for (let k = 0; k < count; k++) {
+        const angle = (2 * Math.PI * k) / count;
+        const at = [10 * Math.cos(angle), 10 * Math.sin(angle)];
+        points.push([2 * k + 1, [at[0], at[1], 0]]);
+        points.push([2 * k + 2, [at[0], at[1], 1]]);
+        const next = (2 * (k + 1)) % (2 * count);
+        triangles.push([2 * k + 1, next + 1, 2 * k + 2]);
+        triangles.push([next + 1, next + 2, 2 * k + 2]);
+      }
+      return model(
+        points,
+        triangles,
+        triangles.map(() => 1),
+      );
+    };
+    const onCircle = (count: number): Vec3 => [
+      10 * Math.cos(Math.PI / count),
+      10 * Math.sin(Math.PI / count),
+      0.5,
+    ];
+    for (const count of [3, 4, 6, 24])
+      expect(anchorAtPoint(onCircle(count), around(count))).toEqual({
+        point: onCircle(count),
+        cadFaceId: 1,
+      });
+    // The axis is on no surface.
+    expect(() => anchorAtPoint([0, 0, 0.5], around(6))).toThrow(
+      /off the part's surface/,
+    );
   });
 
   test("refuses a point that is not finite, and a mesh without a surface", () => {

@@ -645,8 +645,6 @@ export const meshMessages = defineMessages({
         ? `Escolha o material do corpo ${bodies}: a malha o adicionou`
         : `Escolha os materiais dos corpos ${bodies}: a malha os adicionou`,
   },
-  // The way out is the one the user has: Solid. A removed interface stays
-  // removed (KOF-627), and the user's name for it is the one they know.
   removedInterfaceNotSolid: {
     en: (name: string, body: string) =>
       `The interface ${name} is removed, and only solids can be parted there. Set ${body} to Solid.`,

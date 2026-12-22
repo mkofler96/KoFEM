@@ -30,6 +30,7 @@ test("the tied thick-walled cylinder has no wall too thin for linear elements", 
     surfaceFaceIds: build.surfaceFaceIds,
     elementOrder: 1,
     materials: build.materials,
+    temperature: null,
     displacements: build.result.displacements,
   });
   expect(found).toEqual([]);

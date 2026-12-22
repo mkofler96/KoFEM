@@ -99,6 +99,7 @@ function meshTube(engine, rInner, rOuter, length, maxElementSize) {
     surfaceFaceIds: Array.from(dto.surfaceFaceIds),
     elementOrder: 1,
     materials: [{ id: 1, name: "Steel", young: 210000, poisson: 0.3 }],
+    temperature: null,
   };
 }
 

@@ -1080,7 +1080,7 @@
       elements (one element: 20%; four: 80%), so the converged solve would
       hold <math><msub><mi>U</mi><mi>b</mi></msub><mo stretchy="false" lspace="0" rspace="0">(</mo><mn>1</mn><mo>−</mo><mi>r</mi><mo stretchy="false" lspace="0" rspace="0">)</mo><mo lspace="0" rspace="0">/</mo><mi>r</mi></math> more energy than the <math><msub><mi>U</mi><mi>b</mi></msub></math> the wall
       shows. KoFEM warns after the solve when that lacks at least 20% of the
-      model's compliance, the shortfall of four elements through a wall in
+      model's compliance over all its walls, the shortfall of four elements through a wall in
       pure bending, and suggests order 2 or a shell
       (<a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/web/src/lib/solve/thinWall.ts#__KOFEM_LINE_OF__export%20const%20THIN_WALL_SHORTFALL">thinWall.ts</a>,
       <a href="https://github.com/mkofler96/KoFEM/blob/__KOFEM_BUILD_COMMIT__/crates/kofem-fem/src/wall_bending.rs#__KOFEM_LINE_OF__pub%20fn%20wall_bending(">wall_bending.rs</a>).

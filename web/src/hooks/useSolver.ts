@@ -320,6 +320,7 @@ export function useSolver() {
           surfaceFaceIds,
           elementOrder,
           materials,
+          temperature,
           displacements,
         },
         wanted,

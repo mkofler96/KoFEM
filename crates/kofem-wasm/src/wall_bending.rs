@@ -4,7 +4,7 @@
 //! Browser binding for how much too stiff a solved wall of linear
 //! tetrahedra is (`kofem_fem::wall_bending`, KOF-665).
 
-use kofem_fem::{FemError, WallFaces};
+use kofem_fem::{FemError, TetMaterial, WallFaces};
 use wasm_bindgen::prelude::*;
 
 use crate::to_js;
@@ -99,8 +99,8 @@ pub fn wall_bending(
 }
 
 /// The strain energy of a displacement field over linear tetrahedra (four
-/// corner indices each), with Young's modulus and Poisson's ratio per
-/// tetrahedron.
+/// corner indices each), with Young's modulus, Poisson's ratio and the free
+/// thermal strain α·ΔT at the centre per tetrahedron.
 ///
 /// # Errors
 /// Arrays that do not match, or the checks of
@@ -112,6 +112,7 @@ pub fn solid_strain_energy(
     tets: &[u32],
     young: &[f64],
     poisson: &[f64],
+    thermal_strain: &[f64],
 ) -> Result<f64, JsError> {
     let vertices = points_of(points)?;
     if !tets.len().is_multiple_of(4) {
@@ -121,14 +122,24 @@ pub fn solid_strain_energy(
         )));
     }
     let tets = tets.as_chunks::<4>().0.to_vec();
-    if young.len() != poisson.len() {
+    if young.len() != poisson.len() || young.len() != thermal_strain.len() {
         return Err(wall_input(format!(
-            "{} Young's moduli but {} Poisson's ratios",
+            "{} Young's moduli, {} Poisson's ratios and {} thermal strains",
             young.len(),
-            poisson.len()
+            poisson.len(),
+            thermal_strain.len()
         )));
     }
-    let materials: Vec<(f64, f64)> = young.iter().copied().zip(poisson.iter().copied()).collect();
+    let materials: Vec<TetMaterial> = young
+        .iter()
+        .zip(poisson)
+        .zip(thermal_strain)
+        .map(|((&young, &poisson), &thermal_strain)| TetMaterial {
+            young,
+            poisson,
+            thermal_strain,
+        })
+        .collect();
     kofem_fem::solid_strain_energy(&vertices, displacements, &tets, &materials)
         .map_err(|error| to_js(&error))
 }

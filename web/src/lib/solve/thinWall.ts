@@ -14,13 +14,14 @@ import {
   detectPlanarWalls,
   shellThinWallRule,
 } from "../shellize.js";
-import { buildVertexIndexer } from "../solveMeshPacking.js";
+import { buildVertexIndexer, type VertexIndexer } from "../solveMeshPacking.js";
 import { buildShellizeMesh } from "./autoShell.js";
 import type {
   Element,
   Material,
   Node,
   Property,
+  TemperatureLoad,
   VolumeSolveModel,
 } from "../../workers/solverTypes.js";
 import { routeSolve } from "./route.js";
@@ -28,10 +29,15 @@ import { ModelRefusal, type RefusalKind } from "./refusals.js";
 import { intlTag, tr } from "../../i18n/useLocale.js";
 import { formatFixed, formatList } from "../../i18n/numbers.js";
 import { refusalMessages } from "../../i18n/messages/refusals.js";
-import { solidStrainEnergy, wallBending } from "../../wasm/fem/kofem_wasm.js";
+import {
+  evaluateFieldExpression,
+  solidStrainEnergy,
+  wallBending,
+} from "../../wasm/fem/kofem_wasm.js";
 import { release } from "./rustFailure.js";
+import { thermalInputs } from "./thermal.js";
 
-// A body is flagged when its walls' bending, by the estimate, leaves the
+// Bodies are flagged when their walls' bending, by the estimate, leaves the
 // solve this much of its compliance short: what four linear elements through
 // a wall in pure bending lack (r(4) = 16/20.1 of the converged deflection),
 // the bar the check held before it read the result.
@@ -44,10 +50,12 @@ export interface ThinWallFinding {
   elementsThrough: number; // estimated linear elements across the wall
   // A tube or bend rather than a flat wall.
   curved: boolean;
-  // The share of the solve's compliance the body's walls lack, by the
+  // The share of the model's compliance the body's walls lack, by the
   // estimate.
   shortfall: number;
 }
+
+type WallFinding = Omit<ThinWallFinding, "shortfall">;
 
 // KOF-567; "pending" while the check waits for the solver worker (KOF-630).
 // It reads a solved result, so a model has none before its first solve.
@@ -64,6 +72,8 @@ export interface ThinWallCheckInput {
   surfaceFaceIds?: number[];
   elementOrder: number;
   materials: Material[];
+  // The temperature change the result was solved with; null: none.
+  temperature: TemperatureLoad | null;
   // The solved displacements, three per node in `nodes` order.
   displacements: Float64Array;
 }
@@ -80,14 +90,14 @@ function materialOf(
   return material;
 }
 
-// The solid bodies whose walls' bending leaves the solve at least
+// The solid bodies whose walls' bending, together, leaves the solve at least
 // THIN_WALL_SHORTFALL of its compliance short. A wall that only stretches,
 // or one held across its thickness so that it cannot bend (KOF-630), lacks
-// nothing. Empty for a quadratic mesh, a
-// mixed shell/solid mesh, or a mesh without surface data. Needs the Rust
-// module loaded. Throws on surface data whose triangles and face ids do not
-// pair up, displacements that are not three per node, or a body whose
-// material is missing.
+// nothing. Empty for a quadratic mesh, a mixed shell/solid mesh, or a mesh
+// without surface data. Needs the Rust module loaded. Throws on surface data
+// whose triangles and face ids do not pair up, displacements that are not
+// three per node, an element whose body is missing, or a body whose material
+// is.
 export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
   const { nodes, elements, properties, surfaceTriangles, surfaceFaceIds } =
     input;
@@ -108,28 +118,11 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
   const points = new Float64Array(3 * nodes.length);
   nodes.forEach((node, i) => points.set([node.x, node.y, node.z], 3 * i));
 
-  // The whole model's strain energy: the work the load did on it.
-  const solids = elements.filter((e) => {
-    const property = properties.find((p) => p.id === e.propertyId);
-    return property !== undefined && !property.suppressed;
-  });
-  const materialOfElement = solids.map((e) => {
-    const property = properties.find((p) => p.id === e.propertyId);
-    if (!property)
-      throw new Error(`element ${e.id} has no body ${e.propertyId}`);
-    return materialOf(property, input.materials);
-  });
-  const energy = solidStrainEnergy(
-    points,
-    input.displacements,
-    Uint32Array.from(
-      solids.flatMap((e) => e.nodeIds.map((id) => vid(id, "element"))),
-    ),
-    Float64Array.from(materialOfElement, (m) => m.young),
-    Float64Array.from(materialOfElement, (m) => m.poisson),
-  );
+  const energies = strainEnergies(input, points, vid);
 
-  const findings: ThinWallFinding[] = [];
+  // Each body's walls: the energy their bending lacks, and the wall that
+  // lacks the most.
+  const lacking: { missing: number; finding: WallFinding }[] = [];
   const maxWall = shellThinWallRule().max_wall;
   for (const property of properties) {
     if (property.suppressed || property.discretization === "shell") continue;
@@ -169,10 +162,7 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
         ),
       );
     let missing = 0;
-    let worst: {
-      missing: number;
-      finding: Omit<ThinWallFinding, "shortfall">;
-    } | null = null;
+    let worst: { missing: number; finding: WallFinding } | null = null;
     for (const wall of measured) {
       if (wall.body !== property.id) continue;
       const estimate = wallBending(
@@ -200,13 +190,93 @@ export function thinWallFindings(input: ThinWallCheckInput): ThinWallFinding[] {
         release(estimate);
       }
     }
-    if (worst === null) continue;
-    // An unloaded model stores no energy and lacks none.
-    const shortfall = missing === 0 ? 0 : missing / (energy + missing);
-    if (shortfall >= THIN_WALL_SHORTFALL)
-      findings.push({ ...worst.finding, shortfall });
+    if (worst !== null) lacking.push({ missing, finding: worst.finding });
   }
-  return findings;
+  return flagged(lacking, energies);
+}
+
+// The solve's strain energy: `elastic` is the work the load did on the
+// model, `total` counts the strain of free thermal expansion too.
+interface StrainEnergies {
+  elastic: number;
+  total: number;
+}
+
+// Strain energies, relative to the model's total, that the solve's round-off
+// can leave where there is none.
+const ROUND_OFF = 1e-8;
+
+function strainEnergies(
+  input: ThinWallCheckInput,
+  points: Float64Array,
+  vid: VertexIndexer,
+): StrainEnergies {
+  const propertyById = new Map(input.properties.map((p) => [p.id, p]));
+  const solids: Element[] = [];
+  const materials: Material[] = [];
+  for (const element of input.elements) {
+    const property = propertyById.get(element.propertyId);
+    if (!property)
+      throw new Error(
+        `Element ${element.id} names property ${element.propertyId}, which the model does not have`,
+      );
+    if (property.suppressed) continue;
+    solids.push(element);
+    materials.push(materialOf(property, input.materials));
+  }
+  const tets = Uint32Array.from(
+    solids.flatMap((e) => e.nodeIds.map((id) => vid(id, "element"))),
+  );
+  const energy = (thermalStrain: Float64Array) =>
+    solidStrainEnergy(
+      points,
+      input.displacements,
+      tets,
+      Float64Array.from(materials, (m) => m.young),
+      Float64Array.from(materials, (m) => m.poisson),
+      thermalStrain,
+    );
+  const total = energy(new Float64Array(solids.length));
+  if (input.temperature === null) return { elastic: total, total };
+  const { alpha, deltaT } = thermalInputs(
+    evaluateFieldExpression,
+    input.temperature,
+    solids,
+    input.materials,
+    input.properties,
+    points,
+  );
+  // ΔT is linear in a tetrahedron, so its value at the centre is the mean of
+  // its corners'.
+  const atCentre = alpha.map((expansion, e) => {
+    const corners = tets.subarray(4 * e, 4 * e + 4);
+    return (expansion * corners.reduce((sum, v) => sum + deltaT[v], 0)) / 4;
+  });
+  return { elastic: energy(atCentre), total };
+}
+
+// The bodies a warning names lack together this share of what the model lacks,
+// so that one with a small part in it is not named beside the cause.
+const NAMED_SHARE = 0.9;
+
+// The bodies to warn of: none while the model as a whole lacks less than
+// THIN_WALL_SHORTFALL of its compliance, else those that lack the most.
+function flagged(
+  lacking: readonly { missing: number; finding: WallFinding }[],
+  { elastic, total }: StrainEnergies,
+): ThinWallFinding[] {
+  const missing = lacking.reduce((sum, body) => sum + body.missing, 0);
+  if (missing <= ROUND_OFF * total) return [];
+  const converged = elastic + missing;
+  if (missing / converged < THIN_WALL_SHORTFALL) return [];
+  const findings: ThinWallFinding[] = [];
+  let named = 0;
+  for (const body of [...lacking].sort((a, b) => b.missing - a.missing)) {
+    if (named >= NAMED_SHARE * missing) break;
+    findings.push({ ...body.finding, shortfall: body.missing / converged });
+    named += body.missing;
+  }
+  return findings.sort((a, b) => a.bodyId - b.bodyId);
 }
 
 // The remedies for a thin wall that the model's routing takes: quadratic

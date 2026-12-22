@@ -231,6 +231,55 @@ function shellHalfThickness(
   return property.thickness / 2;
 }
 
+function unitNormal(a: Vec3, b: Vec3, c: Vec3): Vec3 {
+  const toB = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const toC = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const normal: Vec3 = [
+    toB[1] * toC[2] - toB[2] * toC[1],
+    toB[2] * toC[0] - toB[0] * toC[2],
+    toB[0] * toC[1] - toB[1] * toC[0],
+  ];
+  const length = Math.hypot(...normal);
+  return [normal[0] / length, normal[1] / length, normal[2] / length];
+}
+
+// The farthest a CAD face can lie from its facet `t`. On a face curved no
+// tighter than the facet's longest edge L, a chord sags at most
+// R − √(R² − L²/4) ≤ L·(1 − √3/2). Where the face is tighter, its facets
+// show it: with the angle θ to the next facet on the face, the sag is at
+// most L·tan(θ/2)/√3, the small-angle sag of an equilateral facet on a
+// sphere (a cylinder's, L/2·tan(θ/4), is less), and never more than the
+// facet's circumradius L/√3.
+function facetSag(
+  t: number,
+  triangles: readonly Tri[],
+  faceIds: readonly number[] | null | undefined,
+  position: (id: number) => Vec3,
+): number {
+  const [a, b, c] = triangles[t].map(position);
+  const edge = Math.max(distance(a, b), distance(b, c), distance(c, a));
+  const normal = unitNormal(a, b, c);
+  let tangent = 0;
+  if (faceIds)
+    triangles.forEach((other, k) => {
+      if (k === t || faceIds[k] !== faceIds[t]) return;
+      if (other.filter((id) => triangles[t].includes(id)).length !== 2) return;
+      const [p, q, r] = other.map(position);
+      const next = unitNormal(p, q, r);
+      const cos = Math.min(
+        1,
+        Math.max(
+          -1,
+          normal[0] * next[0] + normal[1] * next[1] + normal[2] * next[2],
+        ),
+      );
+      tangent = Math.max(tangent, Math.tan(Math.acos(cos) / 2));
+    });
+  return (
+    edge * Math.max(1 - Math.sqrt(3) / 2, Math.min(1, tangent) / Math.sqrt(3))
+  );
+}
+
 // A probe anchor for a point given by its coordinates (KOF-447): the CAD face
 // of the surface triangle nearest the point (or that triangle, where it has no
 // CAD face), so the probe reads the point as one placed there by a click. A
@@ -265,7 +314,6 @@ export function anchorAtPoint(
   };
   let best = -1;
   let bestDist = Infinity;
-  let bestEdge = 0;
   surfaceTriangles.forEach((tri, t) => {
     const [a, b, c] = tri.map(position);
     const at = blend(closestWeights(point, a, b, c), a, b, c);
@@ -276,17 +324,14 @@ export function anchorAtPoint(
     if (dist < bestDist) {
       bestDist = dist;
       best = t;
-      bestEdge = Math.max(distance(a, b), distance(b, c), distance(c, a));
     }
   });
-  // A point on a curved CAD face lies between the face and its facets: a
-  // chord of length L on a circle of radius R ≥ L sags at most
-  // R − √(R² − L²/4) ≤ L·(1 − √3/2) from it. Farther off, the point is inside
+  // Farther off than the CAD face can be from its facet, the point is inside
   // the part or outside it, and reading the surface instead would move the
   // probe without a word (KOF-665).
   const gap = Math.sqrt(bestDist);
   const reach =
-    bestEdge * (1 - Math.sqrt(3) / 2) +
+    facetSag(best, surfaceTriangles, surfaceFaceIds, position) +
     shellHalfThickness(surfaceTriangles[best], model);
   if (gap > reach)
     throw new Error(

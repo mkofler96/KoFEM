@@ -392,7 +392,7 @@ describe("Hand check: probes", () => {
     // A point off the part is refused, not moved to the nearest surface
     // point (KOF-665).
     expect(() => at([120, -5, 3], "top")).toThrow(
-      "The point is 20.8 mm from the part's surface.",
+      "The point is 20.8 mm off the part's surface.",
     );
   });
 

@@ -9664,12 +9664,12 @@
     "pt": "ecc83e206ff6"
   },
   "results.ts:resultsMessages.probeOffSurface": {
-    "en": "041f1a8c6802",
-    "de": "8062885ef433",
-    "fr": "a28c3357e739",
-    "it": "6603872a50f0",
-    "es": "7b48c8bab23a",
-    "pt": "8a951420db24"
+    "en": "3b5c858f77e0",
+    "de": "f4c471ac48ce",
+    "fr": "fc9d1815a115",
+    "it": "b15ff5c2041b",
+    "es": "71e57aa13792",
+    "pt": "1486b985f329"
   },
   "results.ts:resultsMessages.probeSnapped": {
     "en": "79967ecf5503",
@@ -10550,6 +10550,14 @@
     "it": "5ae160af1be7",
     "es": "4ce47800fecd",
     "pt": "c4f675c7f447"
+  },
+  "shell.ts:shellMessages.nodesNotCounted": {
+    "en": "fe8c80a3a577",
+    "de": "ef8dc2b503df",
+    "fr": "96f792f850a0",
+    "it": "918810ff35cd",
+    "es": "b4c5ce649f79",
+    "pt": "8194be00590f"
   },
   "shell.ts:shellMessages.outOfDate": {
     "en": "c1092ab19971",
