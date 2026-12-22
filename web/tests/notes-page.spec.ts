@@ -2,10 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { test, expect } from "./coverage";
+import { releases } from "../notes/releases.mjs";
 
 const RELEASE = "/notes/v0.7.0/";
 const ARTICLE = "/notes/v0.7.0/rust-solver/";
 const TITLE = "Rewriting KoFEM’s finite-element solver in Rust";
+// Tagged before CHANGELOG.md existed: their section of v0.4.0's.
+const V040_CHANGELOG =
+  "https://github.com/mkofler96/KoFEM/blob/v0.4.0/CHANGELOG.md";
+const CHANGELOG_LINKS: Record<string, string> = {
+  "0.3.0": `${V040_CHANGELOG}#030---2026-09-28`,
+  "0.2.0": `${V040_CHANGELOG}#020---2026-09-08`,
+  "0.1.0": `${V040_CHANGELOG}#010---2026-07-05`,
+};
 
 test.describe("static notes", () => {
   test.use({ javaScriptEnabled: false });
@@ -71,6 +80,61 @@ test.describe("static notes", () => {
     await expect(page).toHaveURL(new RegExp(`${RELEASE}$`));
   });
 
+  // The page stays valid when the release PR sets the date: whether it says
+  // "Not released yet" follows the release metadata. The upcoming rendering
+  // itself is checked on fixtures in tests/integration/notes.test.mjs.
+  test("the v0.8.0 notes say whether it is released and link each highlight to where it can be tried", async ({
+    page,
+  }) => {
+    const v080 = releases.find((release) => release.version === "0.8.0");
+    if (!v080) throw new Error("no v0.8.0 notes");
+    const upcoming = v080.date === null;
+    await page.goto("/notes/");
+    await page
+      .getByRole("navigation", { name: "Releases", exact: true })
+      .getByRole("link", { name: /^v0\.8\.0 · / })
+      .click();
+    await expect(page).toHaveURL(/\/notes\/v0\.8\.0\/$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "KoFEM 0.8.0",
+    );
+    await expect(page.getByText("Not released yet")).toHaveCount(
+      upcoming ? 1 : 0,
+    );
+    await expect(
+      page.getByRole("link", { name: "full list of changes" }),
+    ).toHaveCount(upcoming ? 0 : 1);
+    for (const [name, href] of [
+      ["Beams", "/theory/beams/formulation/"],
+      [
+        "plane stress or plane strain",
+        "/theory/solid-mechanics/plane-stress-and-plane-strain/",
+      ],
+      ["Scordelis–Lo roof", "/examples/scordelis-lo-roof/"],
+      ["patch-recovered", "/theory/results/nodal-and-element-results/"],
+      ["hook interlock", "/examples/hook-interlock/"],
+      ["Beams: a straight region solved on its axis", "/notes/v0.8.0/beams/"],
+      [
+        "2D plane stress and plane strain",
+        "/notes/v0.8.0/plane-stress-and-plane-strain/",
+      ],
+      [
+        "Contact and large deformation",
+        "/notes/v0.8.0/contact-and-large-deformation/",
+      ],
+      ["The analysis report", "/notes/v0.8.0/analysis-report/"],
+    ] as const)
+      await expect(
+        page.getByRole("main").getByRole("link", { name, exact: true }),
+      ).toHaveAttribute("href", href);
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Results that changed" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Known limitations" }),
+    ).toBeVisible();
+  });
+
   test("every release from v0.1.0 to v0.7.0 has its own page, newest first", async ({
     page,
   }) => {
@@ -86,7 +150,7 @@ test.describe("static notes", () => {
     await page.goto("/notes/");
     await expect(
       page.getByRole("main").getByRole("heading", { level: 2 }),
-    ).toHaveText(versions.map((version) => `KoFEM ${version}`));
+    ).toHaveText(["0.8.0", ...versions].map((version) => `KoFEM ${version}`));
     const releases = page.getByRole("navigation", {
       name: "Releases",
       exact: true,
@@ -103,7 +167,8 @@ test.describe("static notes", () => {
         page.getByRole("link", { name: "full list of changes" }),
       ).toHaveAttribute(
         "href",
-        `https://github.com/mkofler96/KoFEM/blob/v${version}/CHANGELOG.md`,
+        CHANGELOG_LINKS[version] ??
+          `https://github.com/mkofler96/KoFEM/blob/v${version}/CHANGELOG.md`,
       );
     }
   });
@@ -141,7 +206,16 @@ test.describe("static notes", () => {
   for (const width of [320, 390]) {
     test(`notes can be read on a ${width}px screen`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
-      for (const path of ["/notes/", RELEASE, ARTICLE]) {
+      for (const path of [
+        "/notes/",
+        RELEASE,
+        "/notes/v0.8.0/",
+        ...releases
+          .find((release) => release.version === "0.8.0")!
+          .notes.map((note) => `/notes/v0.8.0/${note.slug}/`),
+        // Last: the checks below read its table.
+        ARTICLE,
+      ]) {
         await page.goto(path);
         expect(
           await page.evaluate(

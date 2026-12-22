@@ -67,6 +67,9 @@ branch). Keep the diff to release metadata:
    **Fixed**, and **Breaking**, only when populated. Include **Known limitations**
    when applicable. Leave internal work out. Explain numerical effects and
    user action explicitly; a research study must not be described as an app fix.
+4. Set `date` in `web/notes/releases/vX.Y.Z.mjs` to the changelog date (write
+   the page first if it is missing, as `docs/notes/README.md` says), check that
+   it says what the changelog says, and run `cd web && bun run notes:generate`.
 
 Run and read the output:
 

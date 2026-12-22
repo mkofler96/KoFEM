@@ -155,16 +155,17 @@ silently drop out of the structural problem.</p>
 
     <h2 id="what-the-rust-module-solves-now">What the Rust module solves now</h2>
 
-    <p>Since the switch, new analysis features are written in Rust from the start. In
-v0.8.0 the module solves:</p>
+    <p>Since the switch, new analysis features are written in Rust from the start. As
+of v0.8.0, the module solves:</p>
 
     <ul>
       <li>linear and quadratic tetrahedra, hexahedra, and transition elements that join them;</li>
       <li>shells, alone or joined to solids, and Timoshenko beams joined to solids;</li>
       <li><a href="/theory/solid-mechanics/plane-stress-and-plane-strain/">2D plane stress and plane strain</a>;</li>
-      <li>ties, couplings, frictionless contact and temperature loads;</li>
-      <li>large deformation with a Neo-Hookean material;</li>
-      <li>topology optimization with SIMP or level sets.</li>
+      <li>ties, couplings and temperature loads;</li>
+      <li>frictionless contact between picked surfaces or between all solid bodies;</li>
+      <li>large deformation, linear elastic or Neo-Hookean, with contact;</li>
+      <li>topology optimization with SIMP on solid, shell, mixed and 2D models, or with level sets on solids.</li>
     </ul>
 
     <p>The numbers shown after a solve, such as stress recovery, the safety factor and

@@ -61,6 +61,27 @@ describe("site capabilities", () => {
     }
   });
 
+  test("the capabilities name beams", () => {
+    expect(
+      CAPABILITIES.some((capability) =>
+        /\bbeams?\b/i.test(`${capability.title} ${capabilityText(capability)}`),
+      ),
+    ).toBe(true);
+  });
+
+  // v0.8.0 optimizes 2D models too (#771); the release notes say so.
+  test("topology optimization names 2D models", () => {
+    const topology = CAPABILITIES.find(
+      (capability) => capability.title === "Topology optimization",
+    );
+    if (!topology) throw new Error("no topology optimization capability");
+    expect(capabilityText(topology)).toMatch(/\b2D\b/);
+  });
+
+  test("llms.txt links the release notes", () => {
+    expect(llmsTxt()).toContain("(https://kofem.org/notes/)");
+  });
+
   test("llms.txt opens with the title and summary and lists every capability", () => {
     const text = llmsTxt();
     expect(text.startsWith(`# KoFEM\n\n> ${SITE_SUMMARY}\n`)).toBe(true);

@@ -98,7 +98,6 @@ body {
 .site-links .site-launch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   color: var(--bg);
   background: var(--text);
   border-radius: 6px;
@@ -108,11 +107,6 @@ body {
   line-height: 1.4;
   white-space: nowrap;
   transition: opacity 0.15s;
-}
-
-.site-launch svg {
-  width: 10px;
-  height: 10px;
 }
 
 .site-links .site-launch:hover {
