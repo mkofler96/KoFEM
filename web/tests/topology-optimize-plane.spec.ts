@@ -7,6 +7,7 @@
 // design domain is its triangles, and Results shows one density per triangle
 // as the density field, with the smooth view drawn in the plane.
 
+import { readFile } from "node:fs/promises";
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { importStepText } from "./fixtures/split";
@@ -46,6 +47,41 @@ function densityState(page: Page): Promise<DensityState> {
       converged: state.densityResult?.converged ?? null,
     };
   });
+}
+
+// The exported shape: corners per triangle, read from the binary STL.
+async function exportedTriangles(page: Page): Promise<number[][][]> {
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export shape as STL" }).click();
+  const path = await (await download).path();
+  const bytes = await readFile(path);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const count = view.getUint32(80, true);
+  expect(bytes.byteLength).toBe(84 + 50 * count);
+  return Array.from({ length: count }, (_, tri) =>
+    [0, 1, 2].map((corner) =>
+      [0, 1, 2].map((axis) =>
+        view.getFloat32(84 + 50 * tri + 12 + 12 * corner + 4 * axis, true),
+      ),
+    ),
+  );
+}
+
+// Directed edges not used exactly once, or whose reverse is not: 0 for a
+// closed, consistently wound surface.
+function openEdges(triangles: number[][][]): number {
+  const uses = new Map<string, number>();
+  for (const tri of triangles)
+    for (let corner = 0; corner < 3; corner++) {
+      const edge = `${tri[corner].join(",")}|${tri[(corner + 1) % 3].join(",")}`;
+      uses.set(edge, (uses.get(edge) ?? 0) + 1);
+    }
+  let open = 0;
+  for (const [edge, count] of uses) {
+    const [from, to] = edge.split("|");
+    if (count !== 1 || uses.get(`${to}|${from}`) !== 1) open++;
+  }
+  return open;
 }
 
 async function plateIn2D(page: Page): Promise<void> {
@@ -103,6 +139,31 @@ test("a 2D plate optimizes in its plane, one density per triangle @pipeline", as
   expect(
     Math.max(...result.density) - Math.min(...result.density),
   ).toBeGreaterThan(0.5);
+  // KOF-666: the exported shape is the design through the plate's
+  // thickness, behind the top face it was meshed on, and closed — in the
+  // smooth view and in the element view.
+  for (const smooth of [true, false]) {
+    await page.evaluate(
+      (on) =>
+        (
+          window as unknown as {
+            __kofemStore: {
+              getState(): { setDensitySmooth(on: boolean): void };
+            };
+          }
+        ).__kofemStore
+          .getState()
+          .setDensitySmooth(on),
+      smooth,
+    );
+    const shape = await exportedTriangles(page);
+    expect(shape.length).toBeGreaterThan(0);
+    expect(openEdges(shape)).toBe(0);
+    const heights = shape.flat().map((corner) => corner[2]);
+    expect(Math.min(...heights)).toBeCloseTo(0, 4);
+    expect(Math.max(...heights)).toBeCloseTo(THICKNESS, 4);
+  }
+
   // Every triangle shows at threshold 0.
   await page.evaluate(() =>
     (

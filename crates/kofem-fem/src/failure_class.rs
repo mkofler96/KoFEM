@@ -151,6 +151,7 @@ impl FemError {
             | Self::ReactionInput { .. }
             | Self::ReportField { .. }
             | Self::BoundarySummary { .. }
+            | Self::ExtrusionInput { .. }
             | Self::ReducedSystem
             | Self::MatrixEntry { .. }
             | Self::DofOutOfRange { .. }

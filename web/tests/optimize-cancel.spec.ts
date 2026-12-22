@@ -3,16 +3,17 @@
 
 // KOF-629: cancelling a topology optimization keeps its last design, marked
 // "Cancelled at iteration N — not converged", with "Run again". It never
-// reads as converged: not on Results, where Run again carries the sentence on
-// hover, not on the chart, not in the exported shape's name. The run is cancelled while the gate holds the worker's
-// messages after iteration 2, so the cancel lands part-way at a known
-// iteration.
+// reads as converged: not on Results, not in the 3D view, not on the chart,
+// not in the exported shape's name (KOF-666). The run is cancelled while the
+// gate holds the worker's messages after iteration 2, so the cancel lands
+// part-way at a known iteration.
 
 import { test, expect } from "./coverage";
 import type { Page } from "@playwright/test";
 import { gotoExample } from "./fixtures/app";
 import {
   holdAfter,
+  holdNow,
   installWorkerGate,
   releaseGate,
   waitUntilHeld,
@@ -35,6 +36,11 @@ interface TopOptWindow {
 
 async function openOptimization(page: Page): Promise<void> {
   await gotoExample(page, "mbb-beam-topopt");
+  await openStudy(page);
+}
+
+// The Optimize panel of the example's optimization, from the model tree.
+async function openStudy(page: Page): Promise<void> {
   const id = await page.evaluate(
     () =>
       (window as unknown as TopOptWindow).__kofemStore
@@ -80,15 +86,16 @@ for (const method of ["SIMP", "Level set"] as const) {
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await releaseGate(page);
 
-    // The panel offers Run again; the sentence is on hover, and in the
-    // chart's header below.
+    // The panel says where the run was cancelled, and offers Run again.
+    const cancelled = "Cancelled at iteration 2 — not converged";
+    await expect(page.getByTestId("topopt-cancelled-notice")).toContainText(
+      cancelled,
+    );
     const runAgain = page.getByTestId("topopt-cancelled");
     await expect(runAgain).toHaveAccessibleName("Run again");
-    await expect(runAgain).toHaveAttribute(
-      "title",
-      "Cancelled at iteration 2 — not converged",
-    );
     await expect(page.getByTestId("topopt-converged")).toHaveCount(0);
+    // So does the 3D view of its design.
+    await expect(page.getByTestId("design-cancelled")).toHaveText(cancelled);
     expect(await design(page)).toEqual({
       outcome: "cancelled",
       iterations: 2,
@@ -96,11 +103,10 @@ for (const method of ["SIMP", "Level set"] as const) {
       levelSet: method === "Level set",
     });
 
-    // The chart says so too.
+    // The chart says so too, in place of the 3D view.
     await page.getByTestId("topopt-view-chart").click();
-    await expect(page.getByTestId("topopt-chart-status")).toHaveText(
-      "Cancelled at iteration 2 — not converged",
-    );
+    await expect(page.getByTestId("topopt-chart-status")).toHaveText(cancelled);
+    await expect(page.getByTestId("design-cancelled")).toHaveCount(0);
     await page.getByTestId("topopt-view-density").click();
 
     // The exported shape's name says it was cancelled.
@@ -126,3 +132,42 @@ for (const method of ["SIMP", "Level set"] as const) {
     expect(rerun?.history).toBeGreaterThan(2);
   });
 }
+
+// KOF-666: a new run does not show the previous run's summary, design or
+// chart while it waits for its first iteration.
+test("a new run clears the previous run's design until its first iteration @pipeline", async ({
+  page,
+}) => {
+  await installWorkerGate(page);
+  await openOptimization(page);
+  const panel = page.getByTestId("optimize-panel");
+  await panel.getByRole("button", { name: "Advanced" }).click();
+  await panel.getByLabel("Max iters").fill("2");
+  await panel.getByRole("button", { name: /Run optimization/ }).click();
+  await expect(page.getByText("Run summary")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as TopOptWindow).__kofemStore.getState().activeRun,
+      ),
+    )
+    .toBeNull();
+
+  await openStudy(page);
+  await holdNow(page);
+  await panel.getByRole("button", { name: /Run optimization/ }).click();
+  await expect(page.getByTestId("topopt-run-status")).toHaveText(
+    "Optimizing · starting",
+  );
+  await expect(page.getByText("Run summary")).toHaveCount(0);
+  expect(await design(page)).toBeNull();
+  await page.getByTestId("topopt-view-chart").click();
+  await expect(page.getByTestId("topopt-chart")).toHaveAttribute(
+    "data-points",
+    "0",
+  );
+
+  await releaseGate(page);
+  await expect(page.getByText("Run summary")).toBeVisible();
+});
