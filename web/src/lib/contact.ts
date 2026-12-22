@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Michael Kofler
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { isSolidBody } from "../store/geometrySlice";
+import type { Element, Property } from "../store/geometrySlice";
+
 // Frictionless contact between two picked surfaces (KOF-485): the surfaces
 // are not connected, carry load where they touch under the load, and
 // separate where they pull apart, and may slide along each other. Solved in
@@ -46,6 +49,36 @@ export interface GeneralContactSetting {
   finiteSliding: boolean;
 }
 
+// Bodies each contact holds, so they are not called unbonded (KOF-664);
+// general contact holds every solid.
+export function contactBodies(
+  contacts: readonly Pick<ContactDefinition, "facesA" | "facesB">[],
+  general: GeneralContactSetting | null,
+  elements: readonly Pick<Element, "nodeIds" | "propertyId">[],
+  properties: readonly Pick<Property, "id" | "discretization">[],
+): number[][] {
+  const bodiesOf = new Map<number, Set<number>>();
+  for (const element of elements)
+    for (const id of element.nodeIds) {
+      let set = bodiesOf.get(id);
+      if (!set) bodiesOf.set(id, (set = new Set()));
+      set.add(element.propertyId);
+    }
+  const held = contacts.map(({ facesA, facesB }) => {
+    const regions = new Set<number>();
+    for (const face of [...facesA, ...facesB])
+      for (const id of face.nodeIds)
+        for (const body of bodiesOf.get(id) ?? []) regions.add(body);
+    return [...regions].sort((first, second) => first - second);
+  });
+  if (general === null) return held;
+  const solids = properties
+    .filter(isSolidBody)
+    .map(({ id }) => id)
+    .sort((first, second) => first - second);
+  return [...held, solids];
+}
+
 // A typed candidate limit the store takes: a positive, finite length.
 export function isContactLimit(value: number): boolean {
   return Number.isFinite(value) && value > 0;
@@ -88,7 +121,8 @@ export interface ContactResult {
   gap: Float64Array;
   // 1 where the surfaces touch, 0 where they are apart.
   closed: Uint8Array;
-  // The area each node's pressure acts on.
+  // The area each node's pressure is taken over: pressure × area is the
+  // node's normal force.
   area: Float64Array;
   // Index of the contact holding each node's condition; grown contacts
   // follow the picked ones.

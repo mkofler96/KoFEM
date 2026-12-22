@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useModelStore } from "../../store/modelStore";
 import { GENERAL_CONTACT_ITEM_ID } from "../../store/viewSlice";
 import { isContactLimit } from "../../lib/contact";
+import { requestDelete } from "../../store/confirmDelete";
 import { useIntlTag, useT } from "../../i18n/useLocale";
 import { formatExact, parseDecimal } from "../../i18n/numbers";
 import { boundaryMessages } from "../../i18n/messages/boundary";
@@ -107,7 +108,11 @@ export function GeneralContactSection() {
           <button
             className={styles.cancelBtn}
             data-testid="general-contact-remove"
-            onClick={() => setGeneralContact(null)}
+            onClick={() =>
+              requestDelete(text.kindGeneralContact, () =>
+                setGeneralContact(null),
+              )
+            }
           >
             {text.remove}
           </button>
